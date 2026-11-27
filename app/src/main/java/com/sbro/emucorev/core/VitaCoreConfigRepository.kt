@@ -21,7 +21,6 @@ data class VitaCoreConfig(
     val turboMode: Boolean = false,
     val resolutionMultiplier: Float = 1.0f,
     val disableSurfaceSync: Boolean = false,
-    val eagerSurfaceSync: Boolean = false,
     val screenFilter: String = "Bilinear",
     val anisotropicFiltering: Int = 1,
     val textureCache: Boolean = true,
@@ -162,7 +161,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         "gyro-invert-x",
         "gyro-invert-y",
         "disable-surface-sync",
-        "eager-surface-sync",
         "discord-rich-presence",
         "enable-cheats",
         "enable-gamepad-overlay",
@@ -260,7 +258,6 @@ class VitaCoreConfigRepository(private val context: Context) {
                 turboMode = values["turbo-mode"]?.toBooleanStrictOrNull() ?: defaults.turboMode,
                 resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
                 disableSurfaceSync = values["disable-surface-sync"]?.toBooleanStrictOrNull() ?: defaults.disableSurfaceSync,
-                eagerSurfaceSync = values["eager-surface-sync"]?.toBooleanStrictOrNull() ?: defaults.eagerSurfaceSync,
                 screenFilter = values["screen-filter"] ?: defaults.screenFilter,
                 anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
                 textureCache = values["texture-cache"]?.toBooleanStrictOrNull() ?: defaults.textureCache,
@@ -403,7 +400,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["turbo-mode"] = config.turboMode.toString()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
         values["disable-surface-sync"] = config.disableSurfaceSync.toString()
-        values["eager-surface-sync"] = config.eagerSurfaceSync.toString()
         values["screen-filter"] = config.screenFilter
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
         values["texture-cache"] = config.textureCache.toString()

@@ -33,7 +33,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("backendRenderer", "gpu", "backend-renderer", outs.backend_renderer...);
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
     fn("disableSurfaceSync", "gpu", "disable-surface-sync", outs.disable_surface_sync...);
-    fn("eagerSurfaceSync", "gpu", "eager-surface-sync", outs.eager_surface_sync...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
     fn("memoryMapping", "gpu", "memory-mapping", outs.memory_mapping...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);

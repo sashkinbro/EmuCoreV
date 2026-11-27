@@ -52,7 +52,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.show_compile_shaders = cfg.show_compile_shaders;
     current.show_shader_cache_warn = cfg.show_shader_cache_warn;
     current.accurate_thread_scheduling = cfg.accurate_thread_scheduling;
-    current.eager_surface_sync = cfg.eager_surface_sync;
     current.guest_cores = cfg.guest_cores;
     current.import_textures = cfg.import_textures;
     current.export_textures = cfg.export_textures;
@@ -101,7 +100,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.show_compile_shaders = current.show_compile_shaders;
     cfg.show_shader_cache_warn = current.show_shader_cache_warn;
     cfg.accurate_thread_scheduling = current.accurate_thread_scheduling;
-    cfg.eager_surface_sync = current.eager_surface_sync;
     cfg.guest_cores = current.guest_cores;
     cfg.import_textures = current.import_textures;
     cfg.export_textures = current.export_textures;
@@ -154,7 +152,6 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
     append_if_changed(before.audio_backend != after.audio_backend, RestartRequiredSetting::AudioBackend);
     append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
     append_if_changed(before.accurate_thread_scheduling != after.accurate_thread_scheduling, RestartRequiredSetting::AccurateThreadScheduling);
-    append_if_changed(before.eager_surface_sync != after.eager_surface_sync, RestartRequiredSetting::EagerSurfaceSync);
 
     return changed;
 }

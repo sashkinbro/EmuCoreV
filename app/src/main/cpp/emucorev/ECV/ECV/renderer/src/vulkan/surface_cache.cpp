@@ -127,8 +127,12 @@ static bool surface_sync_needs_cpu_repack(const ColorSurfaceCacheInfo &surface) 
 }
 
 static bool protect_surface(MemState &mem, ColorSurfaceCacheInfo &info) {
+    // A read only has to be trapped while the surface is not yet written back every scene
+    // (a surface whose sync state came from elsewhere, e.g. a save state); once it is, reads
+    // see current bytes and trapping them would only cost a fault per re-arm.
     const bool trap_reads = (info.tiling == SurfaceTiling::Linear
-        && format_support_surface_sync(info.format));
+        && format_support_surface_sync(info.format))
+        && !(info.need_surface_sync && *info.need_surface_sync);
 
     // Every surface, whatever its size, is trapped over the whole page span that covers its bytes
     // (B131: small surfaces used to be untracked and big ones skipped their first/last partial page).
@@ -189,12 +193,15 @@ bool VKSurfaceCache::arm_guest_trap(MemState &mem, ColorSurfaceCacheInfo &info) 
     // surface's trap also catches reads). A CPU write in the few instructions before add_protect is
     // not trapped; it is only missed if it also hits no later fault, and such a write targets memory
     // the GPU image already superseded.
+    // A surface the GPU writes back every scene changes its bytes without a CPU write, so its hash is
+    // never consulted (judge_trap): skip hashing it on every re-arm.
     info.guest_hash_valid = false;
-    if (info.total_bytes != 0 && info.total_bytes <= surface_policy::verify_hash_limit_bytes
+    const bool gpu_writes_memory = info.need_surface_sync && *info.need_surface_sync;
+    if (!gpu_writes_memory && info.total_bytes != 0 && info.total_bytes <= surface_policy::verify_hash_limit_bytes
         && is_valid_addr_range(mem, info.data.address(), info.data.address() + info.total_bytes)) {
         info.guest_hash = XXH3_64bits(info.data.get(mem), info.total_bytes);
         info.guest_hash_valid = true;
-        info.guest_trap->verify_by_hash.store(!(info.need_surface_sync && *info.need_surface_sync));
+        info.guest_trap->verify_by_hash.store(true);
     }
     return protect_surface(mem, info);
 }
@@ -1264,18 +1271,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     info_added.content_is_blended = false;
     info_added.reinterpret_view_is_raw = false;
 
-    // we only support surface sync of linear surfaces for now
-    if (!can_mprotect_mapped_memory) {
-        // Without protection, write back every linear surface.
-        *info_added.need_surface_sync = color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR;
-    } else {
+    // On the Vita the GPU writes a linear colour surface straight into memory: its bytes are
+    // CPU-visible the moment the scene's notification fires. Every scene on a linear surface
+    // is therefore written back at scene end. A lazy "write back once the CPU first reads it"
+    // scheme cannot be correct: the read trap fires after the GPU finished, so that first read
+    // (a one-shot render target copied by the CPU) would see the stale bytes.
+    *info_added.need_surface_sync = color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR;
+    // the trap still catches CPU writes, which invalidate the cached image
+    if (can_mprotect_mapped_memory)
         arm_guest_trap(mem, info_added);
-    }
-    // A first-read trap only requests future writeback. Games that CPU-copy a
-    // one-shot render target need its initial scene written before notification.
-    // Retain protection above so subsequent CPU writes still invalidate the cache.
-    if (state.eager_surface_sync && color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR)
-        *info_added.need_surface_sync = true;
 
     // it's not impossible that this surface will be rendered once and only used after, so do not skip any shader on it
     state.pipeline_cache.can_use_deferred_compilation = false;
