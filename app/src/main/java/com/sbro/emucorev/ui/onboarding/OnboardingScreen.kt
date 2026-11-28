@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -105,9 +106,13 @@ import com.sbro.emucorev.core.VitaStorageLocation
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.pro.ProBenefitCards
 import com.sbro.emucorev.ui.pro.ProPurchasePanel
-import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+// Onboarding is a full-screen flow: wider side margins than list screens so cards and the Back/Next buttons never touch the
+// screen edges, and nav buttons hug their label (the stock 24 dp content padding made them much wider than the text).
+private val OnboardingHorizontalPadding = 20.dp
+private val OnboardingNavButtonPadding = PaddingValues(start = 14.dp, top = 8.dp, end = 14.dp, bottom = 8.dp)
 
 @Composable
 fun OnboardingScreen(
@@ -273,8 +278,8 @@ fun OnboardingScreen(
                         .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                         .navigationBarsPadding()
                         .padding(
-                            start = ScreenHorizontalPadding,
-                            end = ScreenHorizontalPadding,
+                            start = OnboardingHorizontalPadding,
+                            end = OnboardingHorizontalPadding,
                             top = if (isSetupPage) 12.dp else 48.dp,
                             bottom = if (isSetupPage) 144.dp else 160.dp
                         ),
@@ -320,7 +325,7 @@ fun OnboardingScreen(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = ScreenHorizontalPadding, vertical = 20.dp),
+                    .padding(horizontal = OnboardingHorizontalPadding, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 OnboardingIndicator(
@@ -337,9 +342,10 @@ fun OnboardingScreen(
                         if (pagerState.currentPage > 0) {
                             OutlinedButton(
                                 onClick = backClick,
-                                shape = neonShape(12.dp)
+                                shape = neonShape(12.dp),
+                                contentPadding = OnboardingNavButtonPadding
                             ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.onboarding_back))
                             }
@@ -350,21 +356,23 @@ fun OnboardingScreen(
                         if (pagerState.currentPage < uiState.totalPages - 1) {
                             Button(
                                 onClick = nextClick,
-                                shape = neonShape(12.dp)
+                                shape = neonShape(12.dp),
+                                contentPadding = OnboardingNavButtonPadding
                             ) {
                                 Text(stringResource(R.string.onboarding_next))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                         } else {
                             Button(
                                 onClick = completeClick,
                                 enabled = canComplete,
-                                shape = neonShape(12.dp)
+                                shape = neonShape(12.dp),
+                                contentPadding = OnboardingNavButtonPadding
                             ) {
                                 Text(stringResource(R.string.onboarding_get_started))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
