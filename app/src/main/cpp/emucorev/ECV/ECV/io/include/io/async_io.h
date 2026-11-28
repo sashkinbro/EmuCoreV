@@ -83,9 +83,14 @@ public:
         ops_.erase(fd);
     }
 
-    void clear() {
+    // Drops every parked result. Returns how many were still uncollected.
+    size_t clear() {
         std::lock_guard<std::mutex> lock(mutex_);
+        size_t parked = 0;
+        for (const auto &[_, queue] : ops_)
+            parked += queue.size();
         ops_.clear();
+        return parked;
     }
 
 private:
@@ -128,6 +133,13 @@ public:
     void set_thread_default(int32_t priority) {
         std::lock_guard<std::mutex> lock(mutex_);
         thread_default_ = priority;
+    }
+    // A new guest process starts with no per-fd priorities and the default process/thread values.
+    void clear() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        fd_priority_.clear();
+        process_default_ = DEFAULT_PRIORITY;
+        thread_default_ = DEFAULT_PRIORITY;
     }
 
 private:

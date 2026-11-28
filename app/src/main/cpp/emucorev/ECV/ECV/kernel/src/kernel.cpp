@@ -595,6 +595,7 @@ void KernelState::deinit(MemState &mem) {
         func_binding_infos.clear();
         var_binding_infos.clear();
         module_uid_by_nid.clear();
+        nid_libraries.clear();
     }
 
     corenum_allocator.alloc.reset();
@@ -627,6 +628,21 @@ void KernelState::deinit(MemState &mem) {
 
     paused_threads_status.clear();
     session_pause_active.store(false, std::memory_order_release);
+
+    {
+        // A capture (save state / page-table transition) left open would make every thread
+        // creation of the next process wait in begin_thread_creation for a resume that never comes.
+        const std::lock_guard<std::mutex> lock(mutex);
+        if (capture_active || initializing_threads != 0 || !world_stopped_threads.empty())
+            LOG_WARN("Session teardown: world stop left open (capture {}, {} creating, {} stopped); cleared",
+                capture_active, initializing_threads, world_stopped_threads.size());
+        capture_active = false;
+        captured_clock.reset();
+        capture_owner = {};
+        initializing_threads = 0;
+        world_stopped_threads.clear();
+    }
+    creation_changed.notify_all();
 
     // Per-process state that the next guest process must not inherit (B151).
     if (process_clock_pause.paused())

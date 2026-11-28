@@ -546,8 +546,24 @@ void DisplayState::deinit() {
     abort = false;
 
     {
+        // Every guest thread is joined before this (KernelState::process_exit). A queued vblank
+        // waiter left behind (a restored continuation node) points into the finished process; a
+        // fresh boot never runs the restore path's clear, so the next process inherited it (B151).
         const std::lock_guard<std::mutex> guard(mutex);
+        if (!vblank_waiters.empty())
+            LOG_WARN("Session teardown: {} vblank waiter(s) still queued; cleared", vblank_waiters.size());
+        vblank_waiters = {};
         vblank_callbacks.clear();
+    }
+
+    {
+        // The producer gate is per session: a freeze or an in-flight update that never ended
+        // would park the next session's vblank thread before its first vblank.
+        const std::lock_guard<std::mutex> guard(producer_mutex);
+        if (producer_freeze_count != 0 || producer_active)
+            LOG_WARN("Session teardown: vblank producer left frozen ({}) / active ({}); cleared", producer_freeze_count, producer_active);
+        producer_freeze_count = 0;
+        producer_active = false;
     }
 
     {

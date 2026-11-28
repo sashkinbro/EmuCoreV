@@ -146,6 +146,12 @@ void io_deinit(IOState &io) {
         io.next_fd = 0;
     }
 
+    // fd numbers restart at the same values in the next guest process: a result the previous
+    // game never collected would be handed to the next game's sceIoComplete on that fd (B151).
+    if (const size_t parked = io.async_ops.clear())
+        LOG_WARN("Session teardown: {} uncollected async I/O result(s) dropped", parked);
+    io.priorities.clear();
+
     io.device_paths = {};
     io.addcont.clear();
     io.content_id.clear();

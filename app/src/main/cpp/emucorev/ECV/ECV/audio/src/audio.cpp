@@ -68,6 +68,9 @@ void AudioState::deinit() {
     audio_in_close_all(in_port);
 
     next_port_id = 1;
+    // sceAudioOutSetAlcMode / SetEffectType values belong to the guest process that set them.
+    alc_mode = 0;
+    effect_type = 0;
 }
 
 bool audio_in_has_open_ports(AudioInPort &in) {

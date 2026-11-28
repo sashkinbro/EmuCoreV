@@ -3,8 +3,10 @@
 // Host tests for the header-only pieces of that teardown.
 
 #include <cpu/owner_lock.h>
+#include <io/async_io.h>
 #include <kernel/process_clock_pause.h>
 #include <ngs/param_lock.h>
+#include <ngs/update_admission.h>
 #include <power_battery.h>
 
 #include <gtest/gtest.h>
@@ -134,4 +136,75 @@ TEST(SessionLifecycle, PowerCallbackRegistryIsPerProcess) {
     EXPECT_EQ(registry.add(5), power_battery::CallbackRegistry::Ok);
     registry.bind_process(1); // same process: kept
     EXPECT_TRUE(registry.contains(5));
+}
+
+// Two guest processes back to back on the same IOState: fd numbers restart (io_deinit resets
+// next_fd), so an async result game A never collected sits on game B's first fds.
+TEST(SessionLifecycle, AsyncIoResultOfPreviousProcessReachesNextProcessWithoutClear) {
+    async_io::AsyncOpTable table;
+    // Game A: async read on fd 3 still parked when the game is closed.
+    table.push(3, 0x20000);
+
+    // Game B (no teardown clear): opens fd 3, submits a 16-byte async read, collects it.
+    table.push(3, 16);
+    int64_t res = 0;
+    ASSERT_TRUE(table.pop(3, res));
+    EXPECT_EQ(res, 0x20000) << "game B receives game A's stale result";
+}
+
+TEST(SessionLifecycle, AsyncIoTeardownClearStartsNextProcessClean) {
+    async_io::AsyncOpTable table;
+    async_io::PriorityTable priorities;
+    table.push(3, 0x20000);
+    table.push(3, 0);
+    table.push(7, -1);
+    priorities.set(3, 5);
+    priorities.set_process_default(9);
+    priorities.set_thread_default(4);
+
+    EXPECT_EQ(table.clear(), 3u); // io_deinit
+    priorities.clear();
+
+    int64_t res = 0;
+    EXPECT_FALSE(table.pop(3, res));
+    EXPECT_EQ(table.pending(7), 0u);
+    table.push(3, 16);
+    ASSERT_TRUE(table.pop(3, res));
+    EXPECT_EQ(res, 16);
+    EXPECT_EQ(priorities.get(3), async_io::DEFAULT_PRIORITY);
+    EXPECT_EQ(priorities.process_default(), async_io::DEFAULT_PRIORITY);
+    EXPECT_EQ(priorities.thread_default(), async_io::DEFAULT_PRIORITY);
+    EXPECT_EQ(table.clear(), 0u);
+}
+
+TEST(SessionLifecycle, NgsUpdateLeaseLeakedByPreviousProcessIsDropped) {
+    ngs::UpdateAdmission admission;
+    // Game A: a guest thread torn down inside sceNgsSystemUpdate / a rack release wait never
+    // returns its leases (simulated by leaking them).
+    auto *update = new ngs::UpdateAdmission::UpdateLease(admission.try_enter_update());
+    auto *wait = new ngs::UpdateAdmission::WaitLease(admission.track_wait(ngs::UpdateAdmission::WaitKind::RackRelease));
+    ASSERT_TRUE(*update);
+    EXPECT_EQ(admission.active_update_count(), 1u);
+
+    // Without the reset the next process's save cannot drain.
+    {
+        ngs::UpdateAdmission::SnapshotLease lease;
+        EXPECT_EQ(admission.close_and_drain(20ms, lease), ngs::UpdateAdmission::DrainStatus::timed_out);
+    }
+
+    EXPECT_EQ(admission.reset_for_new_process(), 2u); // ngs::deinit
+    EXPECT_EQ(admission.active_update_count(), 0u);
+    EXPECT_EQ(admission.active_wait_count(ngs::UpdateAdmission::WaitKind::RackRelease), 0u);
+    {
+        ngs::UpdateAdmission::SnapshotLease lease;
+        EXPECT_EQ(admission.close_and_drain(1s, lease), ngs::UpdateAdmission::DrainStatus::drained);
+    }
+    // Updates are admitted again after the snapshot lease is gone.
+    EXPECT_TRUE(admission.try_enter_update());
+
+    // A stale lease released after the reset neither underflows nor blocks.
+    delete wait;
+    delete update;
+    EXPECT_EQ(admission.active_update_count(), 0u);
+    EXPECT_EQ(admission.active_wait_count(ngs::UpdateAdmission::WaitKind::RackRelease), 0u);
 }

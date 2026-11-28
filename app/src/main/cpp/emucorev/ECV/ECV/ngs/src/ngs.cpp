@@ -27,6 +27,7 @@
 #include <ngs/param_lock.h>
 #include <ngs/state.h>
 #include <ngs/system.h>
+#include <ngs/update_admission.h>
 #include <util/lock_and_find.h>
 #include <util/log.h>
 
@@ -444,6 +445,10 @@ void deinit(State &ngs, MemState &mem) {
     // block the next process's systems at the same host addresses (B151).
     if (const auto held = system_param_lock_clear_all())
         LOG_WARN("Session teardown: {} NGS system lock(s) still held; cleared", held);
+    // The update admission is process-wide (a function-local static); its counts belong to the
+    // guest threads that are gone now.
+    if (const auto leaked = system_update_admission().reset_for_new_process())
+        LOG_WARN("Session teardown: {} NGS update/wait lease(s) never returned; cleared", leaked);
 
     ngs.system_infos.clear();
     {

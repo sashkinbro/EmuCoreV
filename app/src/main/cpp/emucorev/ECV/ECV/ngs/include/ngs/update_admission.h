@@ -198,6 +198,23 @@ public:
         return active_waits_[static_cast<std::size_t>(kind)].load(std::memory_order_relaxed);
     }
 
+    // Process teardown, once every guest thread is joined: an update or wait whose guest thread
+    // was torn down inside sceNgsSystemUpdate never returned its lease, and the next process's
+    // save would wait for it until timeout (B151). Returns how many leases were dropped.
+    std::size_t reset_for_new_process() {
+        std::size_t leaked = 0;
+        {
+            std::lock_guard lock(mutex_);
+            leaked = active_updates_;
+            active_updates_ = 0;
+            closed_ = false;
+        }
+        for (auto &waits : active_waits_)
+            leaked += waits.exchange(0, std::memory_order_relaxed);
+        drained_.notify_all();
+        return leaked;
+    }
+
 private:
     void leave_update() {
         std::lock_guard lock(mutex_);
@@ -214,7 +231,11 @@ private:
     }
 
     void leave_wait(WaitKind kind) {
-        active_waits_[static_cast<std::size_t>(kind)].fetch_sub(1, std::memory_order_relaxed);
+        // Saturating: a lease outliving reset_for_new_process must not wrap the count.
+        auto &waits = active_waits_[static_cast<std::size_t>(kind)];
+        std::size_t current = waits.load(std::memory_order_relaxed);
+        while (current > 0 && !waits.compare_exchange_weak(current, current - 1, std::memory_order_relaxed)) {
+        }
     }
 
     std::mutex mutex_;
