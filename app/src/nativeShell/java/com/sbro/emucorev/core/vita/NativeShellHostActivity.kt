@@ -100,6 +100,31 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         }
     }
 
+    // Package Installer: the application's own installer, files picked through SAF.
+    override fun shellApps() = super.shellApps() + ShellInstallerApp(application, object : ShellInstallerActions {
+        override fun pick(onPicked: (android.net.Uri?) -> Unit) = pickDocument(arrayOf("*/*"), onPicked)
+        override fun askZrif(current: String, onResult: (String?) -> Unit) = runOnUiThread { showZrifDialog(current, onResult) }
+        override fun installed() = refreshHomeCatalog()
+    })
+
+    private var zrifDialog: android.app.AlertDialog? = null
+
+    private fun showZrifDialog(current: String, onResult: (String?) -> Unit) {
+        if (isFinishing || isDestroyed || zrifDialog?.isShowing == true) return
+        val input = android.widget.EditText(this).apply {
+            setText(current)
+            hint = getString(R.string.setup_pkg_zrif_placeholder)
+            isSingleLine = true
+        }
+        zrifDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(R.string.setup_pkg_zrif_label)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ -> onResult(input.text.toString()) }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> onResult(null) }
+            .setOnCancelListener { onResult(null) }
+            .show()
+    }
+
     override fun onLiveAreaTarget(titleId: String, target: String) {
         // The gate (Start) target carries the title id; other live items are
         // web/store links the shell does not open.
@@ -109,9 +134,12 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
 
     private fun launch(start: suspend () -> VitaLaunchBridge.LaunchResult) {
         if (!launching.compareAndSet(false, true)) return
+        showLaunchTransition(true)
         scope.launch {
             try {
-                when (start()) {
+                val result = start()
+                if (result != VitaLaunchBridge.LaunchResult.Success) showLaunchTransition(false)
+                when (result) {
                     // Busy: an earlier launch has not reported ready (or timed out) yet; do not start another.
                     VitaLaunchBridge.LaunchResult.Success, VitaLaunchBridge.LaunchResult.Busy -> Unit
                     VitaLaunchBridge.LaunchResult.MissingFirmware ->
@@ -121,6 +149,9 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
                     VitaLaunchBridge.LaunchResult.StorageUnavailable -> toast(R.string.storage_unavailable_message)
                     VitaLaunchBridge.LaunchResult.Failure -> toast(R.string.game_launch_failed)
                 }
+            } catch (error: Throwable) {
+                showLaunchTransition(false)
+                throw error
             } finally {
                 launching.set(false)
             }
@@ -150,6 +181,8 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         // A dialog that outlives its Activity leaks its window.
         exitDialog?.dismiss()
         exitDialog = null
+        zrifDialog?.dismiss()
+        zrifDialog = null
         scope.cancel()
         super.onDestroy()
     }

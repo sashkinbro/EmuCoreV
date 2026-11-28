@@ -173,7 +173,10 @@ internal object VitaLoadingDialogRenderer {
     private val FILL_TINT = floatArrayOf(0.659f, 1f, 0f, 1f)   // style 501d508e bar_fore_obj
     private val BUSY_TINT = floatArrayOf(0.66f, 0.9f, 1f)      // shell.cpp busy_ball_tint
 
-    /** [progress] null draws the busy indicator instead of the bar. */
+    /**
+     * [progress] null draws the busy indicator instead of the bar. Returns the area of the
+     * bar / busy indicator block (callers without either place their own control there).
+     */
     fun draw(
         canvas: Canvas,
         width: Float,
@@ -182,7 +185,7 @@ internal object VitaLoadingDialogRenderer {
         message: String,
         progress: Float?,
         busy: VitaBusyIndicator?,
-    ) {
+    ): RectF {
         val s = min(width / UNITS_W, height / UNITS_H)
         val messagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = assets.typeface; textSize = MESSAGE_SIZE * s; color = 0xFFFFFFFF.toInt()
@@ -216,6 +219,7 @@ internal object VitaLoadingDialogRenderer {
 
         var y = top + MARGIN * s + textH + MARGIN * s
         val contentLeft = left + MARGIN * s
+        val block = RectF(contentLeft, top + panelH - MARGIN * s - blockH, contentLeft + CONTENT_W * s, top + panelH - MARGIN * s)
         if (progress != null) {
             val value = progress.coerceIn(0f, 1f)
             val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -253,6 +257,7 @@ internal object VitaLoadingDialogRenderer {
                 canvas.drawBitmap(assets.busyDot, null, dst, paint)
             }
         }
+        return block
     }
 
     /**
