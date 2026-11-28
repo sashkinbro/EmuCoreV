@@ -1478,6 +1478,11 @@
     <string name="emulation_savestate_loaded_toast">Chargé</string>
     <string name="emulation_savestate_deleted_toast">Supprimé</string>
     <string name="emulation_savestate_failed_toast">Échec de l’opération</string>
+    <string name="emulation_savestate_save_failed_title">Échec de la sauvegarde d’état</string>
+    <string name="emulation_savestate_failure_no_space">Espace de stockage insuffisant pour la sauvegarde d’état.</string>
+    <string name="emulation_savestate_failure_storage">La sauvegarde d’état n’a pas pu être écrite dans le stockage.</string>
+    <string name="emulation_savestate_failure_internal">L’émulateur n’a pas pu capturer l’état du jeu. Le jeu continue ; réessayez de sauvegarder.</string>
+    <string name="emulation_savestate_failure_not_running">Aucun jeu n’est en cours.</string>
     <string name="emulation_savestate_other_version_toast">Cette sauvegarde d’état a été créée par une autre version de l’application et ne peut pas être chargée. Le fichier a été conservé.</string>
     <string name="emulation_savestate_other_version_boot_toast">La sauvegarde rapide a été créée par une autre version de l’application et ne peut pas être chargée. Le jeu démarre normalement ; le fichier a été conservé.</string>
     <string name="emulation_savestate_vulkan_only">Les sauvegardes d’état nécessitent le moteur de rendu Vulkan</string>

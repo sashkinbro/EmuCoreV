@@ -87,7 +87,8 @@ fun OverlayConfirmDialog(
                     modifier = Modifier.align(Alignment.End),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    TextButton(
+                    // an empty dismissText leaves a single-button (acknowledge) dialog
+                    if (dismissText.isNotEmpty()) TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.controllerFocus(neonShape(16.dp))
                     ) { Text(text = dismissText) }

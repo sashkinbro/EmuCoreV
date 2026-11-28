@@ -1480,6 +1480,11 @@
     <string name="emulation_savestate_loaded_toast">Načteno</string>
     <string name="emulation_savestate_deleted_toast">Smazáno</string>
     <string name="emulation_savestate_failed_toast">Operace se nezdařila</string>
+    <string name="emulation_savestate_save_failed_title">Uložení stavu selhalo</string>
+    <string name="emulation_savestate_failure_no_space">Pro uložení stavu není dost volného místa.</string>
+    <string name="emulation_savestate_failure_storage">Uložený stav se nepodařilo zapsat do úložiště.</string>
+    <string name="emulation_savestate_failure_internal">Emulátor nedokázal zachytit stav hry. Hra běží dál; zkuste uložit znovu.</string>
+    <string name="emulation_savestate_failure_not_running">Neběží žádná hra.</string>
     <string name="emulation_savestate_other_version_toast">Tento uložený stav vytvořila jiná verze aplikace a nelze jej načíst. Soubor byl zachován.</string>
     <string name="emulation_savestate_other_version_boot_toast">Rychlé uložení vytvořila jiná verze aplikace a nelze jej načíst. Hra se spouští normálně; soubor byl zachován.</string>
     <string name="emulation_savestate_vulkan_only">Uložené stavy vyžadují renderer Vulkan</string>

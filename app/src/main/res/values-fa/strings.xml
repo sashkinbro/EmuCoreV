@@ -1478,6 +1478,11 @@
     <string name="emulation_savestate_loaded_toast">بارگذاری شد</string>
     <string name="emulation_savestate_deleted_toast">حذف شد</string>
     <string name="emulation_savestate_failed_toast">انجام عملیات ممکن نبود</string>
+    <string name="emulation_savestate_save_failed_title">ذخیره وضعیت ناموفق بود</string>
+    <string name="emulation_savestate_failure_no_space">فضای ذخیره‌سازی کافی برای ذخیره وضعیت وجود ندارد.</string>
+    <string name="emulation_savestate_failure_storage">ذخیره وضعیت در حافظه نوشته نشد.</string>
+    <string name="emulation_savestate_failure_internal">شبیه‌ساز نتوانست وضعیت بازی را ثبت کند. بازی ادامه دارد؛ دوباره ذخیره کنید.</string>
+    <string name="emulation_savestate_failure_not_running">هیچ بازی‌ای در حال اجرا نیست.</string>
     <string name="emulation_savestate_other_version_toast">این وضعیت ذخیره با نسخه دیگری از برنامه ساخته شده و بارگیری نمی‌شود. فایل حفظ شد.</string>
     <string name="emulation_savestate_other_version_boot_toast">ذخیره سریع با نسخه دیگری از برنامه ساخته شده و بارگیری نمی‌شود. بازی به‌صورت عادی اجرا می‌شود؛ فایل حفظ شد.</string>
     <string name="emulation_savestate_vulkan_only">ذخیره وضعیت به رندرر Vulkan نیاز دارد</string>

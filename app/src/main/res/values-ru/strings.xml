@@ -1479,6 +1479,11 @@
     <string name="emulation_savestate_loaded_toast">Загружено</string>
     <string name="emulation_savestate_deleted_toast">Удалено</string>
     <string name="emulation_savestate_failed_toast">Не удалось выполнить действие</string>
+    <string name="emulation_savestate_save_failed_title">Не удалось сохранить состояние</string>
+    <string name="emulation_savestate_failure_no_space">Недостаточно свободного места для сохранения состояния.</string>
+    <string name="emulation_savestate_failure_storage">Не удалось записать сохранение состояния в хранилище.</string>
+    <string name="emulation_savestate_failure_internal">Эмулятору не удалось зафиксировать состояние игры. Игра продолжается; попробуйте сохранить ещё раз.</string>
+    <string name="emulation_savestate_failure_not_running">Игра не запущена.</string>
     <string name="emulation_savestate_other_version_toast">Это сохранение состояния создано другой версией приложения и не может быть загружено. Файл сохранён.</string>
     <string name="emulation_savestate_other_version_boot_toast">Быстрое сохранение создано другой версией приложения и не может быть загружено. Игра запускается обычным образом; файл сохранён.</string>
     <string name="emulation_savestate_vulkan_only">Сохранения состояния работают только с рендерером Vulkan</string>

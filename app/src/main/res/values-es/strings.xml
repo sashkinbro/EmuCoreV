@@ -1478,6 +1478,11 @@
     <string name="emulation_savestate_loaded_toast">Cargado</string>
     <string name="emulation_savestate_deleted_toast">Eliminado</string>
     <string name="emulation_savestate_failed_toast">No se pudo completar la operación</string>
+    <string name="emulation_savestate_save_failed_title">No se pudo guardar el estado</string>
+    <string name="emulation_savestate_failure_no_space">No hay suficiente almacenamiento libre para el estado guardado.</string>
+    <string name="emulation_savestate_failure_storage">No se pudo escribir el estado guardado en el almacenamiento.</string>
+    <string name="emulation_savestate_failure_internal">El emulador no pudo capturar el estado del juego. El juego sigue en marcha; intenta guardar de nuevo.</string>
+    <string name="emulation_savestate_failure_not_running">No hay ningún juego en ejecución.</string>
     <string name="emulation_savestate_other_version_toast">Este estado guardado se creó con otra versión de la app y no se puede cargar. Se ha conservado el archivo.</string>
     <string name="emulation_savestate_other_version_boot_toast">El guardado rápido se creó con otra versión de la app y no se puede cargar. El juego se inicia normalmente; se ha conservado el archivo.</string>
     <string name="emulation_savestate_vulkan_only">Los estados guardados requieren el renderizador Vulkan</string>

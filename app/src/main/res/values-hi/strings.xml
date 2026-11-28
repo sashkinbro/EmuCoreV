@@ -1477,6 +1477,11 @@
     <string name="emulation_savestate_loaded_toast">लोड हो गया</string>
     <string name="emulation_savestate_deleted_toast">हटा दिया गया</string>
     <string name="emulation_savestate_failed_toast">कार्रवाई पूरी नहीं हो सकी</string>
+    <string name="emulation_savestate_save_failed_title">स्टेट सेव विफल रहा</string>
+    <string name="emulation_savestate_failure_no_space">सेव स्टेट के लिए पर्याप्त खाली स्टोरेज नहीं है।</string>
+    <string name="emulation_savestate_failure_storage">सेव स्टेट स्टोरेज में नहीं लिखा जा सका।</string>
+    <string name="emulation_savestate_failure_internal">एमुलेटर गेम की स्थिति कैप्चर नहीं कर सका। गेम चलता रहेगा; फिर से सेव करें।</string>
+    <string name="emulation_savestate_failure_not_running">कोई गेम नहीं चल रहा है।</string>
     <string name="emulation_savestate_other_version_toast">यह सेव स्टेट ऐप के किसी अन्य संस्करण से बनाई गई थी और लोड नहीं हो सकती। फ़ाइल रखी गई है।</string>
     <string name="emulation_savestate_other_version_boot_toast">क्विक सेव ऐप के किसी अन्य संस्करण से बनाई गई थी और लोड नहीं हो सकती। गेम सामान्य रूप से शुरू हो रहा है; फ़ाइल रखी गई है।</string>
     <string name="emulation_savestate_vulkan_only">सेव स्टेट के लिए Vulkan रेंडरर आवश्यक है</string>

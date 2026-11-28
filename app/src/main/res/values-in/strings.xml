@@ -1477,6 +1477,11 @@
     <string name="emulation_savestate_loaded_toast">Dimuat</string>
     <string name="emulation_savestate_deleted_toast">Dihapus</string>
     <string name="emulation_savestate_failed_toast">Operasi tidak dapat diselesaikan</string>
+    <string name="emulation_savestate_save_failed_title">Gagal menyimpan state</string>
+    <string name="emulation_savestate_failure_no_space">Penyimpanan kosong tidak cukup untuk save state.</string>
+    <string name="emulation_savestate_failure_storage">Save state tidak dapat ditulis ke penyimpanan.</string>
+    <string name="emulation_savestate_failure_internal">Emulator tidak dapat menangkap kondisi game. Game tetap berjalan; coba simpan lagi.</string>
+    <string name="emulation_savestate_failure_not_running">Tidak ada game yang berjalan.</string>
     <string name="emulation_savestate_other_version_toast">Status simpanan ini dibuat oleh versi aplikasi lain dan tidak dapat dimuat. File tetap disimpan.</string>
     <string name="emulation_savestate_other_version_boot_toast">Simpanan cepat dibuat oleh versi aplikasi lain dan tidak dapat dimuat. Game dimulai secara normal; file tetap disimpan.</string>
     <string name="emulation_savestate_vulkan_only">Status simpan memerlukan renderer Vulkan</string>

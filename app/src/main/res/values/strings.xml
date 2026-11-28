@@ -1478,6 +1478,11 @@
     <string name="emulation_savestate_loaded_toast">Loaded</string>
     <string name="emulation_savestate_deleted_toast">Deleted</string>
     <string name="emulation_savestate_failed_toast">Could not complete the operation</string>
+    <string name="emulation_savestate_save_failed_title">Save state failed</string>
+    <string name="emulation_savestate_failure_no_space">There is not enough free storage for the save state.</string>
+    <string name="emulation_savestate_failure_storage">The save state could not be written to storage.</string>
+    <string name="emulation_savestate_failure_internal">The emulator could not capture the game state. The game keeps running; try saving again.</string>
+    <string name="emulation_savestate_failure_not_running">No game is running.</string>
     <string name="emulation_savestate_other_version_toast">This save state was made by a different app version and can\'t be loaded. The file was kept.</string>
     <string name="emulation_savestate_other_version_boot_toast">The quick save was made by a different app version and can\'t be loaded. Starting the game normally; the file was kept.</string>
     <string name="emulation_savestate_vulkan_only">Save states need the Vulkan renderer</string>

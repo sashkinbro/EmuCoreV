@@ -1481,6 +1481,11 @@
     <string name="emulation_savestate_loaded_toast">تم التحميل</string>
     <string name="emulation_savestate_deleted_toast">تم الحذف</string>
     <string name="emulation_savestate_failed_toast">تعذر إكمال العملية</string>
+    <string name="emulation_savestate_save_failed_title">فشل حفظ الحالة</string>
+    <string name="emulation_savestate_failure_no_space">لا توجد مساحة تخزين كافية لحفظ الحالة.</string>
+    <string name="emulation_savestate_failure_storage">تعذرت كتابة حالة الحفظ إلى التخزين.</string>
+    <string name="emulation_savestate_failure_internal">تعذر على المحاكي التقاط حالة اللعبة. تستمر اللعبة في العمل؛ حاول الحفظ مرة أخرى.</string>
+    <string name="emulation_savestate_failure_not_running">لا توجد لعبة قيد التشغيل.</string>
     <string name="emulation_savestate_other_version_toast">تم إنشاء حالة الحفظ هذه بإصدار مختلف من التطبيق ولا يمكن تحميلها. تم الاحتفاظ بالملف.</string>
     <string name="emulation_savestate_other_version_boot_toast">تم إنشاء الحفظ السريع بإصدار مختلف من التطبيق ولا يمكن تحميله. يتم تشغيل اللعبة بشكل عادي؛ تم الاحتفاظ بالملف.</string>
     <string name="emulation_savestate_vulkan_only">حالات الحفظ تتطلب عارض Vulkan</string>

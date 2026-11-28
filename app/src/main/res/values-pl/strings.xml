@@ -1480,6 +1480,11 @@
     <string name="emulation_savestate_loaded_toast">Wczytano</string>
     <string name="emulation_savestate_deleted_toast">Usunięto</string>
     <string name="emulation_savestate_failed_toast">Nie udało się wykonać operacji</string>
+    <string name="emulation_savestate_save_failed_title">Nie udało się zapisać stanu</string>
+    <string name="emulation_savestate_failure_no_space">Za mało wolnego miejsca na zapis stanu.</string>
+    <string name="emulation_savestate_failure_storage">Nie udało się zapisać stanu w pamięci.</string>
+    <string name="emulation_savestate_failure_internal">Emulator nie mógł przechwycić stanu gry. Gra działa dalej; spróbuj zapisać ponownie.</string>
+    <string name="emulation_savestate_failure_not_running">Żadna gra nie jest uruchomiona.</string>
     <string name="emulation_savestate_other_version_toast">Ten stan zapisu utworzyła inna wersja aplikacji i nie można go wczytać. Plik został zachowany.</string>
     <string name="emulation_savestate_other_version_boot_toast">Szybki zapis utworzyła inna wersja aplikacji i nie można go wczytać. Gra uruchamia się normalnie; plik został zachowany.</string>
     <string name="emulation_savestate_vulkan_only">Zapisy stanu wymagają renderera Vulkan</string>

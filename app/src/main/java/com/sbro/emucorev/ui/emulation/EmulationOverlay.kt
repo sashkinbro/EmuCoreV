@@ -229,6 +229,8 @@ fun EmulationOverlayHost(
     }
     var saveStateBusyLoading by remember { mutableStateOf(false) }
     var saveStateBusySaving by remember { mutableStateOf(false) }
+    // A save that did not complete: shown as a dialog, so the closing progress dialog never reads as success.
+    var saveStateFailure by remember { mutableStateOf<SaveStateFailure?>(null) }
     var pendingSaveStateAction by remember { mutableStateOf<SaveStateAction?>(null) }
     // Remembered per game (applied again at session start); only meaningful while the touch switch is shown.
     var touchMode by remember(gameId) {
@@ -260,7 +262,7 @@ fun EmulationOverlayHost(
     val controlsVisible = config.enableGamepadOverlay && !controlsSuppressedByGamepad
     val touchControlsActive = !nativeImeActive && (controlsEditMode || (config.enableGamepadOverlay && !controlsSuppressedByGamepad))
     val showTouchControls = !activity.exitInProgress && !nativeImeActive && !menuOpen && !saveStateBusyLoading && !waitingForStateFrame &&
-        !saveStateBusySaving && pendingSaveStateAction == null &&
+        !saveStateBusySaving && pendingSaveStateAction == null && saveStateFailure == null &&
         (
             controlsEditMode ||
                 (
@@ -269,7 +271,7 @@ fun EmulationOverlayHost(
                 )
             )
     val effectivePaused = userPaused || menuOpen || controlsEditMode || saveStateBusyLoading ||
-        saveStateBusySaving || autoSaving || activity.exitInProgress || pendingSaveStateAction != null
+        saveStateBusySaving || autoSaving || activity.exitInProgress || pendingSaveStateAction != null || saveStateFailure != null
     val lifecycleOwner = LocalLifecycleOwner.current
     var inputResumed by remember(lifecycleOwner) {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
@@ -448,7 +450,9 @@ fun EmulationOverlayHost(
                 saveStateBusy = false
                 saveStateBusySaving = false
                 saveStateBusyLoading = false
-                if (showRoutineStateFeedback || !result.isOk || action is SaveStateAction.Delete) {
+                if (action is SaveStateAction.Save && !result.isOk) {
+                    saveStateFailure = saveStateFailureReason(result.status)
+                } else if (showRoutineStateFeedback || !result.isOk || action is SaveStateAction.Delete) {
                     Toast.makeText(activity, messageRes, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -479,7 +483,7 @@ fun EmulationOverlayHost(
 
     val keyboardMouseInputActive = inputResumed && !menuOpen && !controlsEditMode && !userPaused &&
         !nativeImeActive && !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame &&
-        pendingSaveStateAction == null && !launchStateLoading.active
+        pendingSaveStateAction == null && saveStateFailure == null && !launchStateLoading.active
     LaunchedEffect(keyboardMouseInputActive) {
         KeyboardMouseManager.setEmulationInputEnabled(keyboardMouseInputActive)
     }
@@ -690,6 +694,9 @@ fun EmulationOverlayHost(
             } else if (exitDialogVisible) {
                 exitDialogVisible = false
                 true
+            } else if (saveStateFailure != null) {
+                saveStateFailure = null
+                true
             } else if (pendingSaveStateAction != null) {
                 pendingSaveStateAction = null
                 true
@@ -751,6 +758,17 @@ fun EmulationOverlayHost(
                     performSaveStateAction(action)
                 },
                 onDismiss = { pendingSaveStateAction = null }
+            )
+        }
+
+        saveStateFailure?.let { failure ->
+            OverlayConfirmDialog(
+                title = stringResource(R.string.emulation_savestate_save_failed_title),
+                body = stringResource(failure.messageRes),
+                confirmText = stringResource(R.string.common_close),
+                dismissText = "",
+                onConfirm = { saveStateFailure = null },
+                onDismiss = { saveStateFailure = null }
             )
         }
 
