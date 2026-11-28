@@ -343,14 +343,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         Toggle(stringResource(R.string.settings_shader_cache), stringResource(R.string.settings_help_shader_cache), uiState.coreConfig.shaderCache, { enabled -> viewModel.updateCoreSettings { it.copy(shaderCache = enabled) } }, { viewModel.updateCoreSettings { it.copy(shaderCache = defaults.shaderCache) } })
         Toggle(stringResource(R.string.settings_core_shader_compilation_notice), stringResource(R.string.settings_help_shader_compilation_notice), uiState.coreConfig.showCompileShaders, { enabled -> viewModel.updateCoreSettings { it.copy(showCompileShaders = enabled) } }, { viewModel.updateCoreSettings { it.copy(showCompileShaders = defaults.showCompileShaders) } })
         Toggle(stringResource(R.string.settings_core_shader_caching_warn), stringResource(R.string.settings_help_shader_caching_warn), uiState.coreConfig.showShaderCacheWarn, { enabled -> viewModel.updateCoreSettings { it.copy(showShaderCacheWarn = enabled) } }, { viewModel.updateCoreSettings { it.copy(showShaderCacheWarn = defaults.showShaderCacheWarn) } })
-        Chips(stringResource(R.string.settings_memory_mapping), stringResource(R.string.settings_help_memory_mapping), { viewModel.updateCoreSettings { it.copy(memoryMapping = defaults.memoryMapping) } }) {
-            TextChip("disabled", stringResource(R.string.settings_memory_mapping_disabled), uiState.coreConfig.memoryMapping, viewModel) { config, value -> config.copy(memoryMapping = value) }
-            TextChip("double-buffer", stringResource(R.string.settings_memory_mapping_double_buffer), uiState.coreConfig.memoryMapping, viewModel) { config, value -> config.copy(memoryMapping = value) }
-            TextChip("external-host", stringResource(R.string.settings_memory_mapping_external_host), uiState.coreConfig.memoryMapping, viewModel) { config, value -> config.copy(memoryMapping = value) }
-            TextChip("page-table", stringResource(R.string.settings_memory_mapping_page_table), uiState.coreConfig.memoryMapping, viewModel) { config, value -> config.copy(memoryMapping = value) }
-            TextChip("native-buffer", stringResource(R.string.settings_memory_mapping_native_buffer), uiState.coreConfig.memoryMapping, viewModel) { config, value -> config.copy(memoryMapping = value) }
-        }
-        Toggle(stringResource(R.string.settings_core_disable_surface_sync), stringResource(R.string.settings_help_disable_surface_sync), uiState.coreConfig.disableSurfaceSync, { enabled -> viewModel.updateCoreSettings { it.copy(disableSurfaceSync = enabled) } }, { viewModel.updateCoreSettings { it.copy(disableSurfaceSync = defaults.disableSurfaceSync) } })
         Toggle(stringResource(R.string.settings_core_vsync), stringResource(R.string.settings_help_vsync), uiState.coreConfig.vSync, { enabled -> viewModel.updateCoreSettings { it.copy(vSync = enabled) } }, { viewModel.updateCoreSettings { it.copy(vSync = defaults.vSync) } })
         Toggle(stringResource(R.string.settings_core_stretch_display), stringResource(R.string.settings_help_stretch_display), uiState.coreConfig.stretchDisplayArea, { enabled -> viewModel.updateCoreSettings { it.copy(stretchDisplayArea = enabled) } }, { viewModel.updateCoreSettings { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } })
         Toggle(stringResource(R.string.settings_pixel_perfect_fullscreen), stringResource(R.string.settings_help_pixel_perfect_fullscreen), uiState.coreConfig.fullscreenHdResPixelPerfect, { enabled -> viewModel.updateCoreSettings { it.copy(fullscreenHdResPixelPerfect = enabled) } }, { viewModel.updateCoreSettings { it.copy(fullscreenHdResPixelPerfect = defaults.fullscreenHdResPixelPerfect) } })
@@ -936,7 +928,6 @@ private fun MicTestRow(deviceId: Int, gainPercent: Int, permissionGranted: Boole
 @Composable
 private fun SystemTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel) {
     SectionCard(title = stringResource(R.string.settings_tab_system), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Toggle(stringResource(R.string.settings_core_fps_hack), stringResource(R.string.settings_help_fps_hack), uiState.coreConfig.fpsHack, { enabled -> viewModel.updateCoreSettings { it.copy(fpsHack = enabled) } }, { viewModel.updateCoreSettings { it.copy(fpsHack = defaults.fpsHack) } })
         Chips(stringResource(R.string.settings_frame_limit), stringResource(R.string.settings_help_frame_limit), { viewModel.updateCoreSettings { it.copy(frameLimit = defaults.frameLimit) } }) {
             FrameLimit.supportedValues.forEach { limit ->
                 FilterChip(
@@ -956,7 +947,6 @@ private fun SystemTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMo
                 )
             }
         }
-        Toggle(stringResource(R.string.settings_turbo_mode), stringResource(R.string.settings_help_turbo_mode), uiState.coreConfig.turboMode, { enabled -> viewModel.updateCoreSettings { it.copy(turboMode = enabled) } }, { viewModel.updateCoreSettings { it.copy(turboMode = defaults.turboMode) } })
         Toggle(stringResource(R.string.settings_boot_apps_fullscreen), stringResource(R.string.settings_help_boot_apps_fullscreen), uiState.coreConfig.bootAppsFullScreen, { enabled -> viewModel.updateCoreSettings { it.copy(bootAppsFullScreen = enabled) } }, { viewModel.updateCoreSettings { it.copy(bootAppsFullScreen = defaults.bootAppsFullScreen) } })
         Toggle(stringResource(R.string.settings_http_features), stringResource(R.string.settings_help_http_features), uiState.coreConfig.httpEnable, { enabled -> viewModel.updateCoreSettings { it.copy(httpEnable = enabled) } }, { viewModel.updateCoreSettings { it.copy(httpEnable = defaults.httpEnable) } })
         if (CHEATS_ENABLED) {
@@ -982,7 +972,6 @@ private fun AdvancedTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
             Toggle(stringResource(R.string.settings_archive_install_log), stringResource(R.string.settings_help_archive_install_log), uiState.coreConfig.archiveLog, { enabled -> viewModel.updateCoreSettings { it.copy(archiveLog = enabled) } }, { viewModel.updateCoreSettings { it.copy(archiveLog = defaults.archiveLog) } })
             Toggle(stringResource(R.string.settings_color_surface_debug), stringResource(R.string.settings_help_color_surface_debug), uiState.coreConfig.colorSurfaceDebug, { enabled -> viewModel.updateCoreSettings { it.copy(colorSurfaceDebug = enabled) } }, { viewModel.updateCoreSettings { it.copy(colorSurfaceDebug = defaults.colorSurfaceDebug) } })
         }
-        Toggle(stringResource(R.string.settings_spirv_shader_mode), stringResource(R.string.settings_help_spirv_shader_mode), uiState.coreConfig.spirvShader, { enabled -> viewModel.updateCoreSettings { it.copy(spirvShader = enabled) } }, { viewModel.updateCoreSettings { it.copy(spirvShader = defaults.spirvShader) } })
         Chips(
             title = stringResource(R.string.settings_screenshot_format),
             description = stringResource(R.string.settings_help_screenshot_format),

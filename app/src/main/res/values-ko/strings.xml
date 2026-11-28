@@ -351,7 +351,6 @@
     <string name="settings_core_audio_title">오디오</string>
     <string name="settings_core_pstv_mode">PSTV 모드 사용</string>
     <string name="settings_core_stretch_display">디스플레이 영역 늘리기</string>
-    <string name="settings_core_fps_hack">FPS 핵</string>
     <string name="settings_frame_limit">프레임 속도 제한</string>
     <string name="settings_frame_limit_unlimited">무제한</string>
     <string name="settings_core_vsync">수직 동기화</string>
@@ -373,7 +372,6 @@
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>
     <string name="settings_core_shader_compilation_notice">셰이더 컴파일 알림 표시</string>
     <string name="settings_core_shader_caching_warn">셰이더 캐싱 경고 표시</string>
-    <string name="settings_core_disable_surface_sync">표면 동기화 사용 안 함</string>
     <string name="settings_core_gamepad_overlay">게임패드 오버레이 표시</string>
     <string name="settings_core_touchpad_cursor">터치패드 커서 표시</string>
     <string name="settings_core_overlay_scale_label">오버레이 크기</string>
@@ -458,7 +456,6 @@
     <string name="settings_help_dialog_tip">한 번에 하나의 옵션만 변경한 뒤 같은 게임 장면을 테스트하여 무엇이 실제로 개선되었는지 확인하세요.</string>
     <string name="settings_help_pstv_mode">PlayStation TV 모드를 기대하는 게임을 위해 해당 모드를 활성화합니다.\n\n특정 게임에 호환성 문제, 누락된 시스템 동작 또는 비정상적인 로딩 문제가 있을 때 사용하세요. 게임이 이미 정상적으로 부팅되고 플레이된다면 기본값을 그대로 두세요. 값을 변경하면 새로운 오류가 생길 수 있습니다.</string>
     <string name="settings_help_stretch_display">화면을 더 채우지만 이미지가 늘어날 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
-    <string name="settings_help_fps_hack">일부 게임에서 일반 프레임 제한을 해제합니다. 속도가 빨라질 수 있지만 타이밍이 깨질 수도 있습니다.\n\n테스트, 느린 구간 건너뛰기, 게임별 동작 우회에 사용하세요. 타이밍, 물리, 컷신, 온라인 방식 검사가 정확해야 하는 일반 플레이에서는 사용하지 마세요.</string>
     <string name="settings_help_frame_limit">에뮬레이트된 Vita 타이밍을 변경하지 않고 표시되는 프레임을 제한합니다. 전력 사용과 발열을 줄이려면 30 또는 45 FPS를 사용하세요.</string>
     <string name="settings_help_vsync">화면 찢김을 줄이지만 일부 게임에서는 성능이 떨어질 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_resolution">값이 높을수록 이미지가 더 선명해지지만 GPU 전력을 더 많이 사용합니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
@@ -469,7 +466,6 @@
     <string name="settings_help_async_pipeline">끊김을 줄이기 위해 그래픽 파이프라인을 백그라운드에서 컴파일합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_shader_compilation_notice">새 셰이더가 컴파일될 때 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_shader_caching_warn">게임 시작 시 초기 셰이더 캐싱 단계에서 화면 모서리에 메시지를 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
-    <string name="settings_help_disable_surface_sync">일부 기기에서 속도를 개선할 수 있지만 불안정해질 수 있습니다.\n\n게임이 느리거나 끊기거나, 더 빠른 방식을 시도할 만큼 기기에 CPU/GPU 여유가 있을 때 사용하세요. 충돌, 오디오 잡음, 과열, 배터리 소모, 타이밍 오류가 나타나면 다시 끄거나 값을 낮추세요.</string>
     <string name="settings_help_gamepad_overlay">물리 컨트롤러를 사용하지 않을 때 화면 컨트롤을 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_touchpad_cursor">전면 또는 후면 터치 입력을 사용하는 게임을 위해 터치 커서를 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_overlay_scale">화면 컨트롤의 크기를 변경합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
@@ -559,8 +555,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">터치 전환 스위치 표시</string>
     <string name="settings_help_show_touch_switch">게임 플레이 중 터치 모드 전환 스위치를 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
-    <string name="settings_turbo_mode">터보 모드</string>
-    <string name="settings_help_turbo_mode">게임을 정상보다 빠르게 실행합니다. 로딩과 테스트에 유용하며 일반 플레이에는 적합하지 않습니다.\n\n테스트, 느린 구간 건너뛰기 또는 특정 게임 동작 우회에 사용하세요. 타이밍, 물리, 컷신 또는 온라인 방식 검사가 정확해야 하는 일반 플레이에는 사용하지 마세요.</string>
     <string name="settings_boot_apps_fullscreen">앱 전체 화면 부팅</string>
     <string name="settings_help_boot_apps_fullscreen">게임을 전체 화면으로 시작합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_http_features">HTTP 기능</string>
@@ -620,13 +614,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">사용자 지정 GPU 드라이버는 Vulkan에서만 작동합니다. 이 드라이버를 사용하려면 렌더러를 Vulkan으로 전환하세요.</string>
     <string name="settings_gpu_driver_status_broken">드라이버 아카이브가 불완전합니다: %1$s을(를) 찾을 수 없음</string>
     <string name="settings_gpu_driver_status_broken_desc">드라이버 메타데이터는 있지만 Vulkan 라이브러리가 없습니다. 드라이버를 다시 설치하세요.</string>
-    <string name="settings_memory_mapping">메모리 매핑</string>
-    <string name="settings_help_memory_mapping">Vulkan 메모리 매핑 모드를 변경합니다. 더블 버퍼가 가장 안전한 기본값입니다.\n\n특정 게임에 호환성 문제, 누락된 시스템 동작 또는 비정상적인 로딩 문제가 있을 때 사용하세요. 게임이 이미 정상적으로 부팅되고 플레이된다면 기본값을 그대로 두세요. 값을 변경하면 새로운 오류가 생길 수 있습니다.</string>
-    <string name="settings_memory_mapping_disabled">비활성화</string>
-    <string name="settings_memory_mapping_double_buffer">더블 버퍼</string>
-    <string name="settings_memory_mapping_external_host">외부 호스트</string>
-    <string name="settings_memory_mapping_page_table">페이지 테이블</string>
-    <string name="settings_memory_mapping_native_buffer">네이티브 버퍼</string>
     <string name="settings_log_active_shaders">활성 셰이더 기록</string>
     <string name="settings_help_log_active_shaders">활성 셰이더 정보를 로그에 기록합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
     <string name="settings_log_uniforms">유니폼 기록</string>
@@ -637,8 +624,6 @@
     <string name="settings_help_archive_install_log">콘텐츠 설치 중 더 자세한 로그를 추가합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
     <string name="settings_color_surface_debug">컬러 서피스 디버그</string>
     <string name="settings_help_color_surface_debug">그래픽 디버깅을 위해 서피스를 강조 표시합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
-    <string name="settings_spirv_shader_mode">SPIR-V 셰이더 모드</string>
-    <string name="settings_help_spirv_shader_mode">지원되는 경우 SPIR-V 셰이더를 사용합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
     <string name="settings_discord_rich_presence">Discord 리치 프레즌스</string>
     <string name="settings_help_discord_rich_presence">사용 가능한 경우 Discord 상태 연동을 허용합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_check_for_updates">업데이트 확인</string>

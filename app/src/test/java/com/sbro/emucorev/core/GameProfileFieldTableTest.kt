@@ -63,7 +63,7 @@ class GameProfileFieldTableTest {
     @Test
     fun sharedNamesAreVitaCoreConfigFieldsAndNativeOnlyNamesAreNot() {
         val fields = VitaCoreConfig::class.java.declaredFields.map { it.name }.toSet()
-        assertTrue(shared.size > 30)
+        assertTrue(shared.size > 25)
         shared.forEach { assertTrue("${it.name} is not a VitaCoreConfig field", it.name in fields) }
         native.forEach { assertTrue("${it.name} must stay native-only", it.name !in fields) }
     }
@@ -89,7 +89,7 @@ class GameProfileFieldTableTest {
         // the driver (always applied, resolved per launch) and app-only values.
         val appOnly = setOf("custom-driver-name", "cpu-pool-size", "use-angle", "frame-limit")
         val repository = VitaGameSettingsRepository(context)
-        repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(turboMode = true), setOf("turboMode"))
+        repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(showInfoBar = true), setOf("showInfoBar"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(repository.customConfigFile(titleId)).documentElement
         val known = (shared + native).map { it.section to it.attribute }.toSet()

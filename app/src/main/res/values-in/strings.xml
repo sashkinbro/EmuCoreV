@@ -351,7 +351,6 @@
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Aktifkan mode PSTV</string>
     <string name="settings_core_stretch_display">Regangkan area tampilan</string>
-    <string name="settings_core_fps_hack">Hack FPS</string>
     <string name="settings_frame_limit">Batas laju frame</string>
     <string name="settings_frame_limit_unlimited">Tanpa batas</string>
     <string name="settings_core_vsync">Sinkronisasi vertikal</string>
@@ -373,7 +372,6 @@
     <string name="settings_core_async_pipeline">Kompilasi pipeline asinkron</string>
     <string name="settings_core_shader_compilation_notice">Tampilkan pemberitahuan kompilasi shader</string>
     <string name="settings_core_shader_caching_warn">Tampilkan peringatan cache shader</string>
-    <string name="settings_core_disable_surface_sync">Nonaktifkan sinkronisasi permukaan</string>
     <string name="settings_core_gamepad_overlay">Tampilkan overlay gamepad</string>
     <string name="settings_core_touchpad_cursor">Tampilkan kursor touchpad</string>
     <string name="settings_core_overlay_scale_label">Skala overlay</string>
@@ -458,7 +456,6 @@
     <string name="settings_help_dialog_tip">Ubah satu opsi pada satu waktu, lalu uji adegan game yang sama agar Anda dapat melihat apa yang benar-benar meningkat.</string>
     <string name="settings_help_pstv_mode">Mengaktifkan mode PlayStation TV untuk game yang mengharapkannya.\n\nGunakan ini saat game tertentu memiliki masalah kompatibilitas, perilaku sistem yang hilang, atau masalah pemuatan yang tidak biasa. Biarkan nilai default jika game sudah dapat di-boot dan dimainkan dengan benar, karena mengubahnya dapat memunculkan gangguan baru.</string>
     <string name="settings_help_stretch_display">Mengisi lebih banyak layar, tetapi dapat meregangkan gambar.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
-    <string name="settings_help_fps_hack">Menghapus batas frame normal di beberapa game. Ini dapat meningkatkan kecepatan, tetapi dapat merusak pengaturan waktu.\n\nGunakan ini untuk pengujian, melewati bagian yang lambat, atau mengatasi perilaku khusus game. Hindari untuk permainan normal saat pengaturan waktu, fisika, cutscene, atau pemeriksaan bergaya online harus tetap akurat.</string>
     <string name="settings_help_frame_limit">Membatasi frame yang ditampilkan tanpa mengubah pengaturan waktu Vita yang diemulasikan. Gunakan 30 atau 45 FPS untuk mengurangi penggunaan daya dan panas.</string>
     <string name="settings_help_vsync">Mengurangi tearing layar, tetapi dapat menurunkan performa di beberapa game.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_help_resolution">Nilai yang lebih tinggi membuat gambar lebih tajam, tetapi menggunakan lebih banyak daya GPU.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
@@ -469,7 +466,6 @@
     <string name="settings_help_async_pipeline">Mengompilasi pipeline grafis di latar belakang untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_shader_compilation_notice">Menampilkan saat shader baru sedang dikompilasi.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_help_shader_caching_warn">Menampilkan pesan di sudut selama fase caching shader awal saat game dimulai.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
-    <string name="settings_help_disable_surface_sync">Dapat meningkatkan kecepatan pada beberapa perangkat, tetapi dapat menyebabkan ketidakstabilan.\n\nGunakan ini saat game lambat, stutter, atau perangkat Anda memiliki cukup ruang CPU/GPU untuk mencoba jalur yang lebih cepat. Nonaktifkan lagi atau turunkan jika Anda melihat crash, suara berderak, panas berlebih, baterai terkuras, atau pengaturan waktu rusak.</string>
     <string name="settings_help_gamepad_overlay">Menampilkan kontrol di layar saat Anda tidak menggunakan pengontrol fisik.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_touchpad_cursor">Menampilkan kursor sentuh untuk game yang menggunakan input sentuh depan atau belakang.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_overlay_scale">Mengubah ukuran kontrol di layar.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
@@ -559,8 +555,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Tampilkan sakelar sentuh</string>
     <string name="settings_help_show_touch_switch">Menampilkan sakelar mode sentuh selama bermain.\n\nGunakan ini agar input sentuh atau pengontrol terasa lebih sesuai dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa tepat, karena nilai yang ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
-    <string name="settings_turbo_mode">Mode turbo</string>
-    <string name="settings_help_turbo_mode">Menjalankan game lebih cepat dari normal. Berguna untuk pemuatan dan pengujian, bukan untuk bermain biasa.\n\nGunakan ini untuk pengujian, melewati bagian yang lambat, atau mengatasi perilaku khusus game. Hindari untuk permainan normal saat timing, fisika, cutscene, atau pemeriksaan bergaya online perlu tetap akurat.</string>
     <string name="settings_boot_apps_fullscreen">Boot aplikasi layar penuh</string>
     <string name="settings_help_boot_apps_fullscreen">Memulai game dalam mode layar penuh.\n\nGunakan ini jika Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_http_features">Fitur HTTP</string>
@@ -620,13 +614,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">Driver GPU kustom hanya berfungsi dengan Vulkan. Ganti renderer ke Vulkan untuk menggunakan driver ini.</string>
     <string name="settings_gpu_driver_status_broken">Arsip driver tidak lengkap: %1$s tidak ditemukan</string>
     <string name="settings_gpu_driver_status_broken_desc">Metadata driver ada, tetapi pustaka Vulkan tidak ditemukan. Pasang ulang driver.</string>
-    <string name="settings_memory_mapping">Pemetaan memori</string>
-    <string name="settings_help_memory_mapping">Mengubah mode pemetaan memori Vulkan. Double-buffer adalah default yang paling aman.\n\nGunakan ini saat game tertentu mengalami masalah kompatibilitas, perilaku sistem yang hilang, atau masalah pemuatan yang tidak biasa. Biarkan nilai default jika game sudah dapat boot dan berjalan dengan benar, karena mengubahnya dapat menimbulkan gangguan baru.</string>
-    <string name="settings_memory_mapping_disabled">Nonaktif</string>
-    <string name="settings_memory_mapping_double_buffer">Double-buffer</string>
-    <string name="settings_memory_mapping_external_host">Host eksternal</string>
-    <string name="settings_memory_mapping_page_table">Tabel halaman</string>
-    <string name="settings_memory_mapping_native_buffer">Buffer native</string>
     <string name="settings_log_active_shaders">Catat shader aktif</string>
     <string name="settings_help_log_active_shaders">Menulis info shader aktif ke log.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_log_uniforms">Catat uniform</string>
@@ -637,8 +624,6 @@
     <string name="settings_help_archive_install_log">Menambahkan log yang lebih rinci selama pemasangan konten.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_color_surface_debug">Debug permukaan warna</string>
     <string name="settings_help_color_surface_debug">Menyorot permukaan untuk debugging grafis.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
-    <string name="settings_spirv_shader_mode">Mode shader SPIR-V</string>
-    <string name="settings_help_spirv_shader_mode">Menggunakan shader SPIR-V saat didukung.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Mengizinkan integrasi status Discord saat tersedia.\n\nGunakan ini jika Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_check_for_updates">Periksa pembaruan</string>

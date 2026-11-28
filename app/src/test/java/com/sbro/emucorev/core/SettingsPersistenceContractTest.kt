@@ -10,59 +10,36 @@ import org.junit.Test
 
 class SettingsPersistenceContractTest {
     @Test
-    fun everyGlobalCoreSettingHasSymmetricLoadSaveAndPreferenceCoverage() {
+    fun everyGlobalCoreSettingHasSymmetricDecodeEncodeAndKeyCoverage() {
         val source = javaSource("core/VitaCoreConfigRepository.kt")
-        val fields = Regex("""val\s+(\w+)\s*:""")
-            .findAll(source.substringAfter("data class VitaCoreConfig(").substringBefore(") {"))
-            .map { it.groupValues[1] }
-            .toSet()
-        val loadBlock = source.substringAfter("return normalizeForBuild(")
-            .substringBefore("fun ensureDefaultsPersisted")
-        val loadedFields = Regex("""(?m)^\s*(\w+)\s*=""")
-            .findAll(loadBlock)
-            .map { it.groupValues[1] }
-            .toSet()
-        val saveBlock = source.substringAfter("fun save(inputConfig")
-            .substringBefore("fun resetToDefaults")
-        val savedFields = Regex("""config\.(\w+)""")
-            .findAll(saveBlock)
-            .map { it.groupValues[1] }
-            .toSet()
-        val savedKeys = Regex("""values\["([^"]+)"\]\s*=""")
-            .findAll(saveBlock)
-            .map { it.groupValues[1] }
-            .toSet()
-        val persistedKeys = Regex(""""([^"]+)"""")
-            .findAll(
-                source.substringAfter("private val persistedKeys = setOf(")
-                    .substringBefore("\n    )")
-            )
-            .map { it.groupValues[1] }
-            .toSet()
+        val fields = coreFields(source)
+        val decodeBlock = source.substringAfter("private fun decode(values: Map<String, String>): VitaCoreConfig {")
+            .substringBefore("private fun encode(config: VitaCoreConfig)")
+        val decodedFields = Regex("""(?m)^\s*(\w+)\s*=""").findAll(decodeBlock).map { it.groupValues[1] }.toSet()
+        val encodeBlock = source.substringAfter("private fun encode(config: VitaCoreConfig)")
+            .substringBefore("private fun readKeyValues")
+        val encodedFields = Regex("""config\.(\w+)""").findAll(encodeBlock).map { it.groupValues[1] }.toSet()
+        val encodedKeys = Regex("""values\["([^"]+)"\]\s*=""").findAll(encodeBlock).map { it.groupValues[1] }.toSet()
 
-        assertEquals("Every VitaCoreConfig field must be restored", fields, loadedFields.intersect(fields))
+        assertEquals("Every VitaCoreConfig field must be decoded", fields, decodedFields.intersect(fields))
         assertEquals(
-            "Every user-controlled field must be written; two upstream UI flags are intentionally fixed off",
+            "Every user-controlled field must be encoded; two upstream UI flags are intentionally fixed off",
             fields - setOf("showLiveAreaScreen", "checkForUpdates"),
-            savedFields.intersect(fields)
+            encodedFields.intersect(fields)
         )
-        assertEquals("The preference mirror must cover every serialized key", savedKeys, persistedKeys)
+        assertEquals("MANAGED_KEYS must list exactly the encoded keys", encodedKeys, VitaCoreConfigRepository.MANAGED_KEYS)
     }
 
     @Test
-    fun schemaMigrationSurvivesNativeRewritesWithoutResettingUserChoices() {
+    fun onlyEmuCoreVOnlyKeysAreMirroredAndTheSchemaMarkerSurvivesNativeRewrites() {
         val source = javaSource("core/VitaCoreConfigRepository.kt")
-        val migration = source.substringAfter("private fun applyMigrations")
-            .substringBefore("fun save(inputConfig")
-
-        assertTrue(
-            "Schema version must fall back to the SharedPreferences mirror",
-            "prefs.getString(SCHEMA_VERSION_KEY, null)" in source
-        )
-        assertFalse(
-            "A schema upgrade must never reset the shader notice preference",
-            "showCompileShaders =" in migration
-        )
+        assertTrue("Schema version must fall back to the SharedPreferences mirror", "prefs.getString(SCHEMA_VERSION_KEY, null)" in source)
+        assertTrue(VitaCoreConfigRepository.APP_ONLY_KEYS.none { it in NativeCoreConfigDefaults.defaults })
+        assertTrue("touch-haptics" in VitaCoreConfigRepository.APP_ONLY_KEYS)
+        assertFalse("resolution-multiplier" in VitaCoreConfigRepository.APP_ONLY_KEYS)
+        assertFalse("A schema reset must never reset the shader notice preference",
+            "show-shader-cache-warn" in VitaCoreConfigRepository.SCHEMA_RESET_KEYS)
+        assertTrue(VitaCoreConfigRepository.SCHEMA_RESET_KEYS.all { it in VitaCoreConfigRepository.MANAGED_KEYS })
     }
 
     @Test
@@ -122,6 +99,11 @@ class SettingsPersistenceContractTest {
         assertTrue("Legacy GUI must consume the effective compile-notice value", "current_config.show_compile_shaders" in gui)
         assertTrue("Legacy GUI must consume the effective cache-warning value", "current_config.show_shader_cache_warn" in gui)
     }
+
+    private fun coreFields(source: String): Set<String> = Regex("""val\s+(\w+)\s*:""")
+        .findAll(source.substringAfter("data class VitaCoreConfig(").substringBefore(") {"))
+        .map { it.groupValues[1] }
+        .toSet()
 
     private fun javaSource(relative: String): String = appModule()
         .resolve("src/main/java/com/sbro/emucorev")

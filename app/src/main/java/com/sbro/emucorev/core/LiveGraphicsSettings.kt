@@ -24,11 +24,6 @@ object LiveGraphicsSettings {
         /** Only the OpenGL presenter honours it; the Vulkan swapchain picks its own present mode. */
         V_SYNC,
         FRAME_LIMIT,
-        FPS_HACK,
-
-        /** Only meaningful with a custom Vulkan driver (the stock driver has no turbo hook). */
-        TURBO_MODE,
-        DISABLE_SURFACE_SYNC,
         SHADER_NOTICE
     }
 
@@ -40,7 +35,6 @@ object LiveGraphicsSettings {
         BACKEND_RENDERER,
         GRAPHICS_DEVICE,
         CUSTOM_DRIVER,
-        MEMORY_MAPPING,
         CPU_OPT,
         AUDIO_BACKEND,
         VALIDATION_LAYER,
@@ -52,8 +46,7 @@ object LiveGraphicsSettings {
     data class Capabilities(
         val vulkan: Boolean,
         /** Largest resolution multiplier the running session accepts; 0 when it cannot switch at all. */
-        val resolutionLimit: Float,
-        val customDriver: Boolean
+        val resolutionLimit: Float
     )
 
     fun capabilities(config: VitaCoreConfig, nativeResolutionLimit: Float): Capabilities {
@@ -61,8 +54,7 @@ object LiveGraphicsSettings {
         return Capabilities(
             vulkan = vulkan,
             // The native side reports 0 for anything but a running Vulkan session.
-            resolutionLimit = if (vulkan && nativeResolutionLimit >= MIN_RESOLUTION) nativeResolutionLimit else 0f,
-            customDriver = config.customDriverName.isNotBlank()
+            resolutionLimit = if (vulkan && nativeResolutionLimit >= MIN_RESOLUTION) nativeResolutionLimit else 0f
         )
     }
 
@@ -72,9 +64,6 @@ object LiveGraphicsSettings {
         add(Option.STRETCH_DISPLAY)
         if (!capabilities.vulkan) add(Option.V_SYNC)
         add(Option.FRAME_LIMIT)
-        add(Option.FPS_HACK)
-        if (capabilities.vulkan && capabilities.customDriver) add(Option.TURBO_MODE)
-        add(Option.DISABLE_SURFACE_SYNC)
         add(Option.SHADER_NOTICE)
     }
 

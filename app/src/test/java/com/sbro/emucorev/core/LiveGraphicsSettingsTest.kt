@@ -35,7 +35,6 @@ class LiveGraphicsSettingsTest {
         val options = liveOptions(VitaCoreConfig(backendRenderer = "OpenGL"), 0f)
         assertFalse(Option.RESOLUTION in options)
         assertTrue(Option.V_SYNC in options)
-        assertFalse(Option.TURBO_MODE in options)
     }
 
     @Test
@@ -46,16 +45,6 @@ class LiveGraphicsSettingsTest {
     @Test
     fun resolutionIsHiddenWhenTheCoreCannotSwitch() {
         assertFalse(Option.RESOLUTION in liveOptions(VitaCoreConfig(backendRenderer = "Vulkan"), 0f))
-    }
-
-    @Test
-    fun turboModeNeedsACustomDriver() {
-        assertFalse(Option.TURBO_MODE in liveOptions(VitaCoreConfig(backendRenderer = "Vulkan"), 4f))
-        assertTrue(
-            Option.TURBO_MODE in liveOptions(
-                VitaCoreConfig(backendRenderer = "Vulkan", customDriverName = "turnip.zip"), 4f
-            )
-        )
     }
 
     @Test

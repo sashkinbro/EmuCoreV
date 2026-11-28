@@ -12,7 +12,8 @@ import java.io.File
  * Core-owned runtime entries that are rebuilt on demand and never contain user data.
  * `config/` is NOT one of them: it holds the per-game settings (config_<TITLE>.xml), which exist
  * nowhere else; wiping it on every core update silently reset every game's settings.
- * `config.yml` is safe to drop because the app restores it from its preference mirror.
+ * `config.yml` is dropped for real: nothing mirrors its core keys any more. A core update writes back only the
+ * user's display, input and audio choices (VitaCoreConfigRepository.resetAfterCoreUpdate).
  */
 internal val REGENERABLE_CORE_ENTRIES =
     listOf("config.yml", "cache", "shaderlog", "texturelog")
@@ -86,8 +87,7 @@ class CoreMaintenanceRepository(context: Context) {
                 false
             }
             CoreUpdateResetAction.RESET_AUTOMATICALLY -> {
-                resetGeneratedCoreState()
-                VitaCoreConfigRepository(appContext).ensureDefaultsPersisted()
+                VitaCoreConfigRepository(appContext).resetAfterCoreUpdate { resetGeneratedCoreState() }
                 // Persist inside the same lock even if the initiating screen was destroyed.
                 preferences.lastCoreBinaryFingerprint = fingerprint
                 Handler(Looper.getMainLooper()).post {

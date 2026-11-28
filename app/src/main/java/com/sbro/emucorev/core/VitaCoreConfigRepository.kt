@@ -18,9 +18,7 @@ data class VitaCoreConfig(
     val useAngle: Boolean = false,
     val backendRenderer: String = "Vulkan",
     val customDriverName: String = "",
-    val turboMode: Boolean = false,
     val resolutionMultiplier: Float = 1.0f,
-    val disableSurfaceSync: Boolean = false,
     val screenFilter: String = "Bilinear",
     val anisotropicFiltering: Int = 1,
     val textureCache: Boolean = true,
@@ -29,7 +27,6 @@ data class VitaCoreConfig(
     val importTextures: Boolean = false,
     val exportTextures: Boolean = false,
     val exportAsPng: Boolean = true,
-    val memoryMapping: String = "double-buffer",
     val fullscreenHdResPixelPerfect: Boolean = false,
     val enableGamepadOverlay: Boolean = true,
     val overlayShowTouchSwitch: Boolean = false,
@@ -57,7 +54,6 @@ data class VitaCoreConfig(
     val gamepadInvertRightX: Boolean = false,
     val gamepadInvertRightY: Boolean = false,
     val stretchDisplayArea: Boolean = false,
-    val fpsHack: Boolean = false,
     val frameLimit: Int = FrameLimit.UNLIMITED,
     val vSync: Boolean = true,
     val bootAppsFullScreen: Boolean = false,
@@ -76,12 +72,12 @@ data class VitaCoreConfig(
     val cpuPoolSize: Int = 10,
     val modulesMode: Int = 0,
     val archiveLog: Boolean = false,
-    val logLevel: Int = if (BuildConfig.DEBUG) 5 else 6,
+    // spdlog level; the same build-dependent default as the core's CONFIG_DEFAULT_LOG_LEVEL (config.h)
+    val logLevel: Int = if (BuildConfig.DEBUG) 3 else 6,
     val discordRichPresence: Boolean = false,
     val checkForUpdates: Boolean = false,
     val fileLoadingDelay: Int = 0,
     val shaderCache: Boolean = true,
-    val spirvShader: Boolean = false,
     val psnSignedIn: Boolean = false,
     val httpEnable: Boolean = true,
     val enableCheats: Boolean = true,
@@ -127,99 +123,10 @@ data class VitaCoreConfig(
 
 class VitaCoreConfigRepository(private val context: Context) {
 
-    // Used to backup EmuCoreV UI settings that get dropped when native ECV rewrites config.yml
-    private val prefs = context.getSharedPreferences("emucorev_ui_config", Context.MODE_PRIVATE)
-
-    private val persistedKeys = setOf(
-        "anisotropic-filtering",
-        "archive-log",
-        "async-pipeline-compilation",
-        "audio-backend",
-        "audio-volume",
-        "backend-renderer",
-        "bgm-volume",
-        "mic-enabled",
-        "mic-gain",
-        "mic-input-device",
-        "boot-apps-full-screen",
-        "check-for-updates",
-        "color-surface-debug",
-        "resolution-multiplier",
-        "controller-analog-multiplier",
-        "cpu-pool-size",
-        "custom-driver-name",
-        "disable-motion",
-        "touch-haptics",
-        "touch-haptics-preset",
-        "touch-haptics-strength",
-        "gyro-mode",
-        "gyro-sensitivity",
-        "gyro-smoothing",
-        "gyro-invert-x",
-        "gyro-invert-y",
-        "disable-surface-sync",
-        "discord-rich-presence",
-        "enable-cheats",
-        "enable-gamepad-overlay",
-        "export-as-png",
-        "export-textures",
-        "file-loading-delay",
-        "fps-hack",
-        "frame-limit",
-        "gamepad-button-profile",
-        "gamepad-deadzone",
-        "gamepad-invert-left-x",
-        "gamepad-invert-left-y",
-        "gamepad-invert-right-x",
-        "gamepad-invert-right-y",
-        "gamepad-swap-sticks",
-        "gamepad-trigger-threshold",
-        "gamepad-vibration",
-        "gamepad-vibration-strength",
-        "device-vibration-fallback",
-        "fullscreen_hd_res_pixel_perfect",
-        "http-enable",
-        "import-textures",
-        "log-active-shaders",
-        "log-compat-warn",
-        "log-level",
-        "log-uniforms",
-        "memory-mapping",
-        "modules-mode",
-        "ngs-enable",
-        "overlay-opacity",
-        "overlay-scale",
-        "overlay-show-touch-switch",
-        "psn-signed-in",
-        "pstv-mode",
-        "screen-filter",
-        "shader-cache",
-        "show-compile-shaders",
-        "show-info-bar",
-        "show-live-area-screen",
-        "show-shader-cache-warn",
-        "show-touchpad-cursor",
-        "spirv-shader",
-        "stretch_the_display_area",
-        "sys-button",
-        "sys-lang",
-        "texture-cache",
-        "turbo-mode",
-        "use-angle",
-        "v-sync",
-        "validation-layer",
-        "front-camera-type",
-        "front-camera-id",
-        "front-camera-image",
-        "front-camera-color",
-        "back-camera-type",
-        "back-camera-id",
-        "back-camera-image",
-        "back-camera-color",
-        "screenshot-format",
-        "show-welcome",
-        "warn-missing-firmware"
-    )
+    // Mirror of the EmuCoreV-only keys (touch, gyro, gamepad, overlay, microphone, ...), which the native core drops
+    // whenever it rewrites config.yml. Core keys live in config.yml alone: removing the file really returns them to
+    // the defaults of the running build, nothing re-injects an old value.
+    private val prefs = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
     private val configFile: File
         get() {
@@ -227,160 +134,231 @@ class VitaCoreConfigRepository(private val context: Context) {
             return File(base, "config.yml")
         }
 
-    fun load(): VitaCoreConfig {
-        val defaults = defaultConfig()
+    fun load(): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
         val fileValues = readKeyValues()
-        // Native ECV drops unknown keys (like touch-haptics) when saving config.yml.
-        // We restore them from prefs so the user's UI settings don't reset to defaults.
-        val values = mutableMapOf<String, String>()
-        prefs.all.forEach { (k, v) ->
-            if (v is String) values[k] = v
-        }
-        values.putAll(fileValues)
-        PerformanceStatsPreferences(context).use { it.migrateLegacyCore(values) }
-
-        return normalizeForBuild(
-            VitaCoreConfig(
-                validationLayer = values["validation-layer"]?.toBooleanStrictOrNull() ?: defaults.validationLayer,
-                logActiveShaders = values["log-active-shaders"]?.toBooleanStrictOrNull() ?: defaults.logActiveShaders,
-                logUniforms = values["log-uniforms"]?.toBooleanStrictOrNull() ?: defaults.logUniforms,
-                logCompatWarn = values["log-compat-warn"]?.toBooleanStrictOrNull() ?: defaults.logCompatWarn,
-                pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
-                showInfoBar = values["show-info-bar"]?.toBooleanStrictOrNull() ?: defaults.showInfoBar,
-                showLiveAreaScreen = false,
-                useAngle = values["use-angle"]?.toBooleanStrictOrNull() ?: defaults.useAngle,
-                backendRenderer = values["backend-renderer"] ?: defaults.backendRenderer,
-                customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
-                turboMode = values["turbo-mode"]?.toBooleanStrictOrNull() ?: defaults.turboMode,
-                resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
-                disableSurfaceSync = values["disable-surface-sync"]?.toBooleanStrictOrNull() ?: defaults.disableSurfaceSync,
-                screenFilter = values["screen-filter"] ?: defaults.screenFilter,
-                anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
-                textureCache = values["texture-cache"]?.toBooleanStrictOrNull() ?: defaults.textureCache,
-                asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
-                showCompileShaders = values["show-compile-shaders"]?.toBooleanStrictOrNull() ?: defaults.showCompileShaders,
-                importTextures = values["import-textures"]?.toBooleanStrictOrNull() ?: defaults.importTextures,
-                exportTextures = values["export-textures"]?.toBooleanStrictOrNull() ?: defaults.exportTextures,
-                exportAsPng = values["export-as-png"]?.toBooleanStrictOrNull() ?: defaults.exportAsPng,
-                memoryMapping = values["memory-mapping"] ?: defaults.memoryMapping,
-                fullscreenHdResPixelPerfect = values["fullscreen_hd_res_pixel_perfect"]?.toBooleanStrictOrNull() ?: defaults.fullscreenHdResPixelPerfect,
-                enableGamepadOverlay = values["enable-gamepad-overlay"]?.toBooleanStrictOrNull() ?: defaults.enableGamepadOverlay,
-                overlayShowTouchSwitch = values["overlay-show-touch-switch"]?.toBooleanStrictOrNull() ?: defaults.overlayShowTouchSwitch,
-                overlayScale = values["overlay-scale"]?.toFloatOrNull() ?: defaults.overlayScale,
-                overlayOpacity = values["overlay-opacity"]?.toIntOrNull() ?: defaults.overlayOpacity,
-                disableMotion = values["disable-motion"]?.toBooleanStrictOrNull() ?: defaults.disableMotion,
-                touchHaptics = values["touch-haptics"]?.toBooleanStrictOrNull() ?: defaults.touchHaptics,
-                touchHapticsPreset = values["touch-haptics-preset"]?.toIntOrNull() ?: defaults.touchHapticsPreset,
-                touchHapticsStrength = values["touch-haptics-strength"]?.toIntOrNull() ?: defaults.touchHapticsStrength,
-                gyroMode = values["gyro-mode"]?.toIntOrNull() ?: defaults.gyroMode,
-                gyroSensitivity = values["gyro-sensitivity"]?.toIntOrNull() ?: defaults.gyroSensitivity,
-                gyroSmoothing = values["gyro-smoothing"]?.toIntOrNull() ?: defaults.gyroSmoothing,
-                gyroInvertX = values["gyro-invert-x"]?.toBooleanStrictOrNull() ?: defaults.gyroInvertX,
-                gyroInvertY = values["gyro-invert-y"]?.toBooleanStrictOrNull() ?: defaults.gyroInvertY,
-                analogMultiplier = values["controller-analog-multiplier"]?.toFloatOrNull() ?: defaults.analogMultiplier,
-                gamepadDeadzone = values["gamepad-deadzone"]?.toFloatOrNull() ?: defaults.gamepadDeadzone,
-                gamepadTriggerThreshold = values["gamepad-trigger-threshold"]?.toFloatOrNull() ?: defaults.gamepadTriggerThreshold,
-                gamepadButtonProfile = normalizeGamepadProfile(values["gamepad-button-profile"] ?: defaults.gamepadButtonProfile),
-                gamepadVibration = values["gamepad-vibration"]?.toBooleanStrictOrNull() ?: defaults.gamepadVibration,
-                gamepadVibrationStrength = values["gamepad-vibration-strength"]?.toIntOrNull() ?: defaults.gamepadVibrationStrength,
-                deviceVibrationFallback = values["device-vibration-fallback"]?.toBooleanStrictOrNull() ?: defaults.deviceVibrationFallback,
-                gamepadSwapSticks = values["gamepad-swap-sticks"]?.toBooleanStrictOrNull() ?: defaults.gamepadSwapSticks,
-                gamepadInvertLeftX = values["gamepad-invert-left-x"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertLeftX,
-                gamepadInvertLeftY = values["gamepad-invert-left-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertLeftY,
-                gamepadInvertRightX = values["gamepad-invert-right-x"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightX,
-                gamepadInvertRightY = values["gamepad-invert-right-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightY,
-                stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
-                fpsHack = values["fps-hack"]?.toBooleanStrictOrNull() ?: defaults.fpsHack,
-                frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
-                vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
-                bootAppsFullScreen = values["boot-apps-full-screen"]?.toBooleanStrictOrNull() ?: defaults.bootAppsFullScreen,
-                audioBackend = values["audio-backend"] ?: defaults.audioBackend,
-                audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
-                bgmVolume = values["bgm-volume"]?.toIntOrNull() ?: defaults.bgmVolume,
-                micEnabled = values["mic-enabled"]?.toBooleanStrictOrNull() ?: defaults.micEnabled,
-                micGainPercent = values["mic-gain"]?.toIntOrNull() ?: defaults.micGainPercent,
-                micInputDevice = values["mic-input-device"].sanitizeNullableString().orEmpty(),
-                ngsEnable = values["ngs-enable"]?.toBooleanStrictOrNull() ?: defaults.ngsEnable,
-                showTouchpadCursor = values["show-touchpad-cursor"]?.toBooleanStrictOrNull() ?: defaults.showTouchpadCursor,
-                sysButton = values["sys-button"]?.toIntOrNull() ?: defaults.sysButton,
-                sysLang = values["sys-lang"]?.toIntOrNull() ?: defaults.sysLang,
-                cpuPoolSize = values["cpu-pool-size"]?.toIntOrNull() ?: defaults.cpuPoolSize,
-                modulesMode = values["modules-mode"]?.toIntOrNull() ?: defaults.modulesMode,
-                archiveLog = values["archive-log"]?.toBooleanStrictOrNull() ?: defaults.archiveLog,
-                logLevel = normalizeLogLevel(values["log-level"]?.toIntOrNull() ?: defaults.logLevel),
-                discordRichPresence = values["discord-rich-presence"]?.toBooleanStrictOrNull() ?: defaults.discordRichPresence,
-                checkForUpdates = false,
-                fileLoadingDelay = values["file-loading-delay"]?.toIntOrNull() ?: defaults.fileLoadingDelay,
-                shaderCache = values["shader-cache"]?.toBooleanStrictOrNull() ?: defaults.shaderCache,
-                spirvShader = values["spirv-shader"]?.toBooleanStrictOrNull() ?: defaults.spirvShader,
-                psnSignedIn = values["psn-signed-in"].toBooleanLikeOrNull() ?: defaults.psnSignedIn,
-                httpEnable = values["http-enable"]?.toBooleanStrictOrNull() ?: defaults.httpEnable,
-                enableCheats = values["enable-cheats"]?.toBooleanStrictOrNull() ?: defaults.enableCheats,
-                colorSurfaceDebug = values["color-surface-debug"]?.toBooleanStrictOrNull() ?: defaults.colorSurfaceDebug,
-                showShaderCacheWarn = values["show-shader-cache-warn"]?.toBooleanStrictOrNull() ?: defaults.showShaderCacheWarn,
-                frontCameraType = values["front-camera-type"]?.toIntOrNull() ?: defaults.frontCameraType,
-                frontCameraId = values["front-camera-id"].sanitizeNullableString().orEmpty(),
-                frontCameraImage = values["front-camera-image"].sanitizeNullableString().orEmpty(),
-                frontCameraColor = values["front-camera-color"]?.toLongOrNull() ?: defaults.frontCameraColor,
-                backCameraType = values["back-camera-type"]?.toIntOrNull() ?: defaults.backCameraType,
-                backCameraId = values["back-camera-id"].sanitizeNullableString().orEmpty(),
-                backCameraImage = values["back-camera-image"].sanitizeNullableString().orEmpty(),
-                backCameraColor = values["back-camera-color"]?.toLongOrNull() ?: defaults.backCameraColor,
-                screenshotFormat = values["screenshot-format"]?.toIntOrNull() ?: defaults.screenshotFormat,
-                showWelcome = values["show-welcome"]?.toBooleanStrictOrNull() ?: defaults.showWelcome,
-                warnMissingFirmware = values["warn-missing-firmware"]?.toBooleanStrictOrNull() ?: defaults.warnMissingFirmware
-            )
-        )
+        PerformanceStatsPreferences(context).use { it.migrateLegacyCore(fileValues) }
+        normalizeForBuild(decode(currentUserValues(fileValues)))
     }
 
-    fun ensureDefaultsPersisted(): VitaCoreConfig {
+    fun ensureDefaultsPersisted(): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
         migrateLegacyConfigIfNeeded()
-        val existingValues = readKeyValues()
-        // Native ECV rewrites config.yml at startup and intentionally drops
-        // EmuCoreV-only keys. Keep the schema marker in the preference mirror as
-        // the durable source so migrations run once per app upgrade, not once per
-        // process restart.
+        val fileValues = readKeyValues()
+        // The native core drops the schema marker with every other EmuCoreV-only key: the mirror keeps it durable.
         val storedSchemaVersion = maxOf(
-            existingValues[SCHEMA_VERSION_KEY]?.toIntOrNull() ?: 0,
+            fileValues[SCHEMA_VERSION_KEY]?.toIntOrNull() ?: 0,
             prefs.getString(SCHEMA_VERSION_KEY, null)?.toIntOrNull() ?: 0
         )
-        val schemaOutdated = configFile.exists() && storedSchemaVersion < CONFIG_SCHEMA_VERSION
-        val config = applyMigrations(load(), schemaOutdated)
-        val shouldPersist = !configFile.exists() ||
-            persistedKeys.any { it !in existingValues } ||
-            schemaOutdated ||
-            storedSchemaVersion != CONFIG_SCHEMA_VERSION ||
-            releaseValuesNeedNormalization(existingValues) ||
-            LEGACY_STATISTICS_KEYS.any { it in existingValues }
-        if (shouldPersist) {
-            save(config)
+        val hasStoredState = configFile.exists() || prefs.all.isNotEmpty()
+        val userValues = if (hasStoredState && storedSchemaVersion < CONFIG_SCHEMA_VERSION) {
+            // One-time migration: older builds wrote every key (and mirrored all of them), so a stale copy of an
+            // old default looks like a choice. Keep what differs from today's default, reset the renderer,
+            // accuracy and debug keys, drop keys that no longer exist.
+            val legacy = legacyValues(fileValues)
+            PerformanceStatsPreferences(context).use { it.migrateLegacyCore(legacy) }
+            sanitize(legacy) - SCHEMA_RESET_KEYS
+        } else {
+            currentUserValues(fileValues)
         }
-        return config
-    }
-
-    private fun applyMigrations(loaded: VitaCoreConfig, schemaOutdated: Boolean): VitaCoreConfig {
-        if (!schemaOutdated) return loaded
-        // Old EmuCoreV builds shipped non-upstream defaults that caused frozen
-        // launches and weaker CPU scheduling. Snap these back to stock ECV
-        // values whenever a stale config.yml is detected.
-        // NOTE: User-facing preferences (touchHaptics, touchHapticsPreset,
-        // touchHapticsStrength, gamepadVibration, etc.) are intentionally NOT
-        // reset here — the user's choices must survive schema upgrades.
-        return loaded.copy(
-            cpuPoolSize = VitaCoreConfig().cpuPoolSize,
-            disableSurfaceSync = false,
-            validationLayer = false,
-            discordRichPresence = false,
-            psnSignedIn = false,
-            logLevel = defaultConfig().logLevel
-        )
+        val config = normalizeForBuild(decode(userValues))
+        val wanted = storedValuesFor(config, passthroughOf(userValues))
+        if (!configFile.exists() || fileValues != wanted || mirrorDiffers(wanted)) {
+            write(wanted)
+        }
+        config
     }
 
     fun save(inputConfig: VitaCoreConfig) = synchronized(CONFIG_IO_LOCK) {
         val config = normalizeForBuild(inputConfig)
-        val values = readKeyValues().toMutableMap()
-        PerformanceStatsPreferences(context).use { it.migrateLegacyCore(values) }
-        LEGACY_STATISTICS_KEYS.forEach(values::remove)
+        write(storedValuesFor(config, passthroughOf(sanitize(readKeyValues()))))
+    }
+
+    fun resetToDefaults(): VitaCoreConfig {
+        val config = normalizeForBuild(defaultConfig())
+        save(config)
+        return config
+    }
+
+    /** A restored backup goes through the same path as every load: only choices are kept, older schemas are reset. */
+    fun saveRestored(restored: VitaCoreConfig, schemaVersion: Int): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
+        val config = if (schemaVersion < CONFIG_SCHEMA_VERSION) resetKeys(restored, SCHEMA_RESET_KEYS) else restored
+        save(config)
+        load()
+    }
+
+    /**
+     * A new core binary was installed: its generated state is cleared by [clearGeneratedState] (config.yml among it)
+     * and only the user's choices come back, without the renderer, accuracy and debug keys whose meaning a new core
+     * may have changed.
+     */
+    fun resetAfterCoreUpdate(clearGeneratedState: () -> Unit): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
+        ensureDefaultsPersisted() // an older schema is migrated first
+        val kept = currentUserValues(readKeyValues()) - CORE_UPDATE_RESET_KEYS
+        clearGeneratedState()
+        val config = normalizeForBuild(decode(kept))
+        write(storedValuesFor(config, passthroughOf(kept)))
+        config
+    }
+
+    /** Values a stored file and mirror stand for: known keys only, a copy of a core default is not a choice. */
+    private fun currentUserValues(fileValues: Map<String, String>): Map<String, String> {
+        val values = mutableMapOf<String, String>()
+        prefs.all.forEach { (key, value) -> if (value is String && key in APP_ONLY_KEYS) values[key] = value }
+        values.putAll(fileValues)
+        return sanitize(values)
+    }
+
+    /** Before schema 9 the mirror held every key; it is only read here, by the one-time migration. */
+    private fun legacyValues(fileValues: Map<String, String>): MutableMap<String, String> {
+        val values = mutableMapOf<String, String>()
+        prefs.all.forEach { (key, value) -> if (value is String) values[key] = value }
+        values.putAll(fileValues)
+        return values
+    }
+
+    private fun sanitize(values: Map<String, String>): Map<String, String> = values.filter { (key, value) ->
+        when {
+            key in managedKeys -> true
+            key in NativeCoreConfigDefaults.sequenceKeys -> value.isNotEmpty() && value != "[]"
+            key in NativeCoreConfigDefaults.forBuild -> !NativeCoreConfigDefaults.sameValue(value, NativeCoreConfigDefaults.forBuild.getValue(key))
+            else -> false
+        }
+    }
+
+    private fun passthroughOf(values: Map<String, String>): Map<String, String> = values.filterKeys { it !in managedKeys }
+
+    private fun storedValuesFor(config: VitaCoreConfig, passthrough: Map<String, String>): Map<String, String> {
+        val values = passthrough.toMutableMap()
+        values.putAll(userSetValues(config))
+        values[SCHEMA_VERSION_KEY] = CONFIG_SCHEMA_VERSION.toString()
+        return values
+    }
+
+    /** Keys whose value differs from the default: a key the user never changed follows the default of every build. */
+    private fun userSetValues(config: VitaCoreConfig): Map<String, String> {
+        val defaults = encodedDefaults()
+        return encode(config).filter { (key, value) -> value != defaults[key] }
+    }
+
+    private fun mirrorDiffers(values: Map<String, String>): Boolean {
+        val expected = values.filterKeys { it in APP_ONLY_KEYS || it == SCHEMA_VERSION_KEY }
+        val mirrored = prefs.all
+        return mirrored.size != expected.size || expected.any { (key, value) -> mirrored[key] != value }
+    }
+
+    private fun write(values: Map<String, String>) {
+        val content = buildString {
+            appendLine("# EmuCoreV overrides for the ECV core: only values that differ from the defaults")
+            values.toSortedMap().forEach { (key, value) ->
+                appendLine("$key: ${formatYamlScalar(value)}")
+            }
+        }
+        AtomicTextFile.write(configFile, content)
+        prefs.edit().apply {
+            clear()
+            values.forEach { (key, value) -> if (key in APP_ONLY_KEYS || key == SCHEMA_VERSION_KEY) putString(key, value) }
+        }.apply()
+    }
+
+    private fun resetKeys(config: VitaCoreConfig, keys: Set<String>): VitaCoreConfig {
+        val defaults = encodedDefaults()
+        val values = encode(config).toMutableMap()
+        keys.forEach { key -> defaults[key]?.let { values[key] = it } }
+        return normalizeForBuild(decode(values))
+    }
+
+    private fun encodedDefaults(): Map<String, String> = encode(normalizeForBuild(defaultConfig()))
+
+    private fun decode(values: Map<String, String>): VitaCoreConfig {
+        val defaults = defaultConfig()
+        return VitaCoreConfig(
+            validationLayer = values["validation-layer"]?.toBooleanStrictOrNull() ?: defaults.validationLayer,
+            logActiveShaders = values["log-active-shaders"]?.toBooleanStrictOrNull() ?: defaults.logActiveShaders,
+            logUniforms = values["log-uniforms"]?.toBooleanStrictOrNull() ?: defaults.logUniforms,
+            logCompatWarn = values["log-compat-warn"]?.toBooleanStrictOrNull() ?: defaults.logCompatWarn,
+            pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
+            showInfoBar = values["show-info-bar"]?.toBooleanStrictOrNull() ?: defaults.showInfoBar,
+            showLiveAreaScreen = false,
+            useAngle = values["use-angle"]?.toBooleanStrictOrNull() ?: defaults.useAngle,
+            backendRenderer = values["backend-renderer"] ?: defaults.backendRenderer,
+            customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
+            resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
+            screenFilter = values["screen-filter"] ?: defaults.screenFilter,
+            anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
+            textureCache = values["texture-cache"]?.toBooleanStrictOrNull() ?: defaults.textureCache,
+            asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
+            showCompileShaders = values["show-compile-shaders"]?.toBooleanStrictOrNull() ?: defaults.showCompileShaders,
+            importTextures = values["import-textures"]?.toBooleanStrictOrNull() ?: defaults.importTextures,
+            exportTextures = values["export-textures"]?.toBooleanStrictOrNull() ?: defaults.exportTextures,
+            exportAsPng = values["export-as-png"]?.toBooleanStrictOrNull() ?: defaults.exportAsPng,
+            fullscreenHdResPixelPerfect = values["fullscreen_hd_res_pixel_perfect"]?.toBooleanStrictOrNull() ?: defaults.fullscreenHdResPixelPerfect,
+            enableGamepadOverlay = values["enable-gamepad-overlay"]?.toBooleanStrictOrNull() ?: defaults.enableGamepadOverlay,
+            overlayShowTouchSwitch = values["overlay-show-touch-switch"]?.toBooleanStrictOrNull() ?: defaults.overlayShowTouchSwitch,
+            overlayScale = values["overlay-scale"]?.toFloatOrNull() ?: defaults.overlayScale,
+            overlayOpacity = values["overlay-opacity"]?.toIntOrNull() ?: defaults.overlayOpacity,
+            disableMotion = values["disable-motion"]?.toBooleanStrictOrNull() ?: defaults.disableMotion,
+            touchHaptics = values["touch-haptics"]?.toBooleanStrictOrNull() ?: defaults.touchHaptics,
+            touchHapticsPreset = values["touch-haptics-preset"]?.toIntOrNull() ?: defaults.touchHapticsPreset,
+            touchHapticsStrength = values["touch-haptics-strength"]?.toIntOrNull() ?: defaults.touchHapticsStrength,
+            gyroMode = values["gyro-mode"]?.toIntOrNull() ?: defaults.gyroMode,
+            gyroSensitivity = values["gyro-sensitivity"]?.toIntOrNull() ?: defaults.gyroSensitivity,
+            gyroSmoothing = values["gyro-smoothing"]?.toIntOrNull() ?: defaults.gyroSmoothing,
+            gyroInvertX = values["gyro-invert-x"]?.toBooleanStrictOrNull() ?: defaults.gyroInvertX,
+            gyroInvertY = values["gyro-invert-y"]?.toBooleanStrictOrNull() ?: defaults.gyroInvertY,
+            analogMultiplier = values["controller-analog-multiplier"]?.toFloatOrNull() ?: defaults.analogMultiplier,
+            gamepadDeadzone = values["gamepad-deadzone"]?.toFloatOrNull() ?: defaults.gamepadDeadzone,
+            gamepadTriggerThreshold = values["gamepad-trigger-threshold"]?.toFloatOrNull() ?: defaults.gamepadTriggerThreshold,
+            gamepadButtonProfile = normalizeGamepadProfile(values["gamepad-button-profile"] ?: defaults.gamepadButtonProfile),
+            gamepadVibration = values["gamepad-vibration"]?.toBooleanStrictOrNull() ?: defaults.gamepadVibration,
+            gamepadVibrationStrength = values["gamepad-vibration-strength"]?.toIntOrNull() ?: defaults.gamepadVibrationStrength,
+            deviceVibrationFallback = values["device-vibration-fallback"]?.toBooleanStrictOrNull() ?: defaults.deviceVibrationFallback,
+            gamepadSwapSticks = values["gamepad-swap-sticks"]?.toBooleanStrictOrNull() ?: defaults.gamepadSwapSticks,
+            gamepadInvertLeftX = values["gamepad-invert-left-x"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertLeftX,
+            gamepadInvertLeftY = values["gamepad-invert-left-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertLeftY,
+            gamepadInvertRightX = values["gamepad-invert-right-x"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightX,
+            gamepadInvertRightY = values["gamepad-invert-right-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightY,
+            stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
+            frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
+            vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
+            bootAppsFullScreen = values["boot-apps-full-screen"]?.toBooleanStrictOrNull() ?: defaults.bootAppsFullScreen,
+            audioBackend = values["audio-backend"] ?: defaults.audioBackend,
+            audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
+            bgmVolume = values["bgm-volume"]?.toIntOrNull() ?: defaults.bgmVolume,
+            micEnabled = values["mic-enabled"]?.toBooleanStrictOrNull() ?: defaults.micEnabled,
+            micGainPercent = values["mic-gain"]?.toIntOrNull() ?: defaults.micGainPercent,
+            micInputDevice = values["mic-input-device"].sanitizeNullableString().orEmpty(),
+            ngsEnable = values["ngs-enable"]?.toBooleanStrictOrNull() ?: defaults.ngsEnable,
+            showTouchpadCursor = values["show-touchpad-cursor"]?.toBooleanStrictOrNull() ?: defaults.showTouchpadCursor,
+            sysButton = values["sys-button"]?.toIntOrNull() ?: defaults.sysButton,
+            sysLang = values["sys-lang"]?.toIntOrNull() ?: defaults.sysLang,
+            cpuPoolSize = values["cpu-pool-size"]?.toIntOrNull() ?: defaults.cpuPoolSize,
+            modulesMode = values["modules-mode"]?.toIntOrNull() ?: defaults.modulesMode,
+            archiveLog = values["archive-log"]?.toBooleanStrictOrNull() ?: defaults.archiveLog,
+            logLevel = normalizeLogLevel(values["log-level"]?.toIntOrNull() ?: defaults.logLevel),
+            discordRichPresence = values["discord-rich-presence"]?.toBooleanStrictOrNull() ?: defaults.discordRichPresence,
+            checkForUpdates = false,
+            fileLoadingDelay = values["file-loading-delay"]?.toIntOrNull() ?: defaults.fileLoadingDelay,
+            shaderCache = values["shader-cache"]?.toBooleanStrictOrNull() ?: defaults.shaderCache,
+            psnSignedIn = values["psn-signed-in"].toBooleanLikeOrNull() ?: defaults.psnSignedIn,
+            httpEnable = values["http-enable"]?.toBooleanStrictOrNull() ?: defaults.httpEnable,
+            enableCheats = values["enable-cheats"]?.toBooleanStrictOrNull() ?: defaults.enableCheats,
+            colorSurfaceDebug = values["color-surface-debug"]?.toBooleanStrictOrNull() ?: defaults.colorSurfaceDebug,
+            showShaderCacheWarn = values["show-shader-cache-warn"]?.toBooleanStrictOrNull() ?: defaults.showShaderCacheWarn,
+            frontCameraType = values["front-camera-type"]?.toIntOrNull() ?: defaults.frontCameraType,
+            frontCameraId = values["front-camera-id"].sanitizeNullableString().orEmpty(),
+            frontCameraImage = values["front-camera-image"].sanitizeNullableString().orEmpty(),
+            frontCameraColor = values["front-camera-color"]?.toLongOrNull() ?: defaults.frontCameraColor,
+            backCameraType = values["back-camera-type"]?.toIntOrNull() ?: defaults.backCameraType,
+            backCameraId = values["back-camera-id"].sanitizeNullableString().orEmpty(),
+            backCameraImage = values["back-camera-image"].sanitizeNullableString().orEmpty(),
+            backCameraColor = values["back-camera-color"]?.toLongOrNull() ?: defaults.backCameraColor,
+            screenshotFormat = values["screenshot-format"]?.toIntOrNull() ?: defaults.screenshotFormat,
+            showWelcome = values["show-welcome"]?.toBooleanStrictOrNull() ?: defaults.showWelcome,
+            warnMissingFirmware = values["warn-missing-firmware"]?.toBooleanStrictOrNull() ?: defaults.warnMissingFirmware
+        )
+    }
+
+    private fun encode(config: VitaCoreConfig): Map<String, String> {
+        val values = linkedMapOf<String, String>()
         values["validation-layer"] = config.validationLayer.toString()
         values["log-active-shaders"] = config.logActiveShaders.toString()
         values["log-uniforms"] = config.logUniforms.toString()
@@ -391,9 +369,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["use-angle"] = config.useAngle.toString()
         values["backend-renderer"] = config.backendRenderer
         values["custom-driver-name"] = config.customDriverName.sanitizeNullableString().orEmpty()
-        values["turbo-mode"] = config.turboMode.toString()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
-        values["disable-surface-sync"] = config.disableSurfaceSync.toString()
         values["screen-filter"] = config.screenFilter
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
         values["texture-cache"] = config.textureCache.toString()
@@ -402,7 +378,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["import-textures"] = config.importTextures.toString()
         values["export-textures"] = config.exportTextures.toString()
         values["export-as-png"] = config.exportAsPng.toString()
-        values["memory-mapping"] = config.memoryMapping
         values["fullscreen_hd_res_pixel_perfect"] = config.fullscreenHdResPixelPerfect.toString()
         values["enable-gamepad-overlay"] = config.enableGamepadOverlay.toString()
         values["overlay-show-touch-switch"] = config.overlayShowTouchSwitch.toString()
@@ -430,7 +405,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["gamepad-invert-right-x"] = config.gamepadInvertRightX.toString()
         values["gamepad-invert-right-y"] = config.gamepadInvertRightY.toString()
         values["stretch_the_display_area"] = config.stretchDisplayArea.toString()
-        values["fps-hack"] = config.fpsHack.toString()
         values["frame-limit"] = FrameLimit.normalize(config.frameLimit).toString()
         values["v-sync"] = config.vSync.toString()
         values["boot-apps-full-screen"] = config.bootAppsFullScreen.toString()
@@ -452,13 +426,11 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["check-for-updates"] = false.toString()
         values["file-loading-delay"] = config.fileLoadingDelay.toString()
         values["shader-cache"] = config.shaderCache.toString()
-        values["spirv-shader"] = config.spirvShader.toString()
         values["psn-signed-in"] = if (config.psnSignedIn) "1" else "0"
         values["http-enable"] = config.httpEnable.toString()
         values["enable-cheats"] = config.enableCheats.toString()
         values["color-surface-debug"] = config.colorSurfaceDebug.toString()
         values["show-shader-cache-warn"] = config.showShaderCacheWarn.toString()
-
         values["front-camera-type"] = config.frontCameraType.toString()
         values["front-camera-id"] = config.frontCameraId
         values["front-camera-image"] = config.frontCameraImage
@@ -470,35 +442,12 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["screenshot-format"] = config.screenshotFormat.toString()
         values["show-welcome"] = config.showWelcome.toString()
         values["warn-missing-firmware"] = config.warnMissingFirmware.toString()
-
-        values[SCHEMA_VERSION_KEY] = CONFIG_SCHEMA_VERSION.toString()
-        dropEmptyUpstreamSequenceValues(values)
-
-        val content = buildString {
-            appendLine("# EmuCoreV overrides for the ECV core")
-            values.toSortedMap().forEach { (key, value) ->
-                appendLine("$key: ${formatYamlScalar(value)}")
-            }
-        }
-        AtomicTextFile.write(configFile, content)
-        
-        // Backup to SharedPreferences so these settings survive native core rewrites
-        prefs.edit().apply {
-            LEGACY_STATISTICS_KEYS.forEach(::remove)
-            values.forEach { (k, v) -> putString(k, v) }
-        }.apply()
-    }
-
-    fun resetToDefaults(): VitaCoreConfig {
-        val config = normalizeForBuild(defaultConfig())
-        save(config)
-        return config
+        return values
     }
 
     private fun readKeyValues(): Map<String, String> = synchronized(CONFIG_IO_LOCK) {
         if (!configFile.exists()) return emptyMap()
-        // A restore or another process may replace/remove the file after the
-        // existence check. The preference mirror still supplies saved settings.
+        // A restore or another process may replace/remove the file after the existence check.
         val lines = try {
             configFile.readLines()
         } catch (_: java.io.FileNotFoundException) {
@@ -506,13 +455,14 @@ class VitaCoreConfigRepository(private val context: Context) {
         }
         lines
             .map(String::trim)
-            .filter { it.isNotEmpty() && !it.startsWith("#") && ":" in it }
+            .filter { it.isNotEmpty() && !it.startsWith("#") && !it.startsWith("-") && ":" in it }
             .associate { line ->
                 val index = line.indexOf(':')
                 val key = line.substring(0, index).trim()
                 val value = line.substring(index + 1).trim().trim('"')
                 key to value
             }
+            .filterValues(String::isNotEmpty)
     }
 
     private fun String?.sanitizeNullableString(): String? {
@@ -599,24 +549,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         }
     }
 
-    private fun releaseValuesNeedNormalization(values: Map<String, String>): Boolean {
-        return values["custom-driver-name"]?.equals("null", ignoreCase = true) == true ||
-            values["disable-surface-sync"]?.toBooleanStrictOrNull() == true ||
-            values["discord-rich-presence"]?.toBooleanStrictOrNull() == true ||
-            values["log-level"]?.toIntOrNull()?.let { it < defaultRuntimeLogLevel() } == true ||
-            values["psn-signed-in"]?.let { it != "0" && it != "1" && it.toBooleanStrictOrNull() != null } == true ||
-            (!BuildConfig.DEBUG && values["validation-layer"]?.toBooleanStrictOrNull() == true) ||
-            upstreamSequenceKeys.any { values[it].isNullOrEmpty() }
-    }
-
-    private fun dropEmptyUpstreamSequenceValues(values: MutableMap<String, String>) {
-        upstreamSequenceKeys.forEach { key ->
-            if (values[key].isNullOrEmpty()) {
-                values.remove(key)
-            }
-        }
-    }
-
     private fun migrateLegacyConfigIfNeeded() {
         val legacy = File(EmulatorStorage.vitaRoot(context), "config.yml")
         val target = configFile
@@ -629,38 +561,78 @@ class VitaCoreConfigRepository(private val context: Context) {
         }
     }
 
-    private fun defaultConfig(): VitaCoreConfig {
-        return VitaCoreConfig(
-            logLevel = defaultRuntimeLogLevel()
-        )
-    }
+    private fun defaultConfig(): VitaCoreConfig = VitaCoreConfig()
 
-    private fun defaultRuntimeLogLevel(): Int {
-        return if (BuildConfig.DEBUG) DEFAULT_DEBUG_LOG_LEVEL else RELEASE_LOG_LEVEL
-    }
+    private val managedKeys: Set<String> get() = MANAGED_KEYS
 
-    private companion object {
-        private val LEGACY_STATISTICS_KEYS = setOf("performance-overlay", "performance-overlay-detail", "performance-overlay-position")
+    companion object {
+        private const val PREFERENCES_NAME = "emucorev_ui_config"
         private val CONFIG_IO_LOCK = Any()
-        // 0 = TRACE (stock ECV default). EmuCoreV keeps debug gameplay at
-        // CRITICAL so logcat/file flushing does not make debug builds untestable;
-        // the Settings diagnostics toggles opt into DEBUG when needed.
+        // 0 = TRACE. EmuCoreV keeps debug gameplay at warnings so logcat/file flushing does not make debug builds
+        // untestable; the Settings diagnostics toggles opt into DEBUG when needed.
         private const val DIAGNOSTIC_LOG_LEVEL = 1
         private const val DEFAULT_DEBUG_LOG_LEVEL = 3
         private const val RELEASE_LOG_LEVEL = 6
-        // Bump whenever an old non-upstream default needs to be snapped to vanilla
-        // for users who already wrote a stale config.yml. applyMigrations() rewrites
-        // the affected keys on the next launch.
-        private const val CONFIG_SCHEMA_VERSION = 8
+
+        /**
+         * Version of the stored config and of the "core" part of a settings backup. Bump it when stored values must be
+         * re-examined; the one-time migration in ensureDefaultsPersisted (and a restore of an older backup) then
+         * resets [SCHEMA_RESET_KEYS].
+         */
+        const val CONFIG_SCHEMA_VERSION = 9
         private const val SCHEMA_VERSION_KEY = "config-schema-version"
-        private val upstreamSequenceKeys = setOf(
-            "controller-axis-binds",
-            "controller-binds",
-            "controller-led-color",
-            "ime-langs",
-            "lle-modules",
-            "tracy-advanced-profiling-modules"
+
+        /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
+        internal val MANAGED_KEYS: Set<String> = linkedSetOf(
+            "validation-layer", "log-active-shaders", "log-uniforms", "log-compat-warn", "pstv-mode", "show-info-bar",
+            "show-live-area-screen", "use-angle", "backend-renderer", "custom-driver-name", "resolution-multiplier",
+            "screen-filter", "anisotropic-filtering", "texture-cache", "async-pipeline-compilation",
+            "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
+            "fullscreen_hd_res_pixel_perfect", "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
+            "overlay-opacity", "disable-motion", "touch-haptics", "touch-haptics-preset", "touch-haptics-strength",
+            "gyro-mode", "gyro-sensitivity", "gyro-smoothing", "gyro-invert-x", "gyro-invert-y",
+            "controller-analog-multiplier", "gamepad-deadzone", "gamepad-trigger-threshold", "gamepad-button-profile",
+            "gamepad-vibration", "gamepad-vibration-strength", "device-vibration-fallback", "gamepad-swap-sticks",
+            "gamepad-invert-left-x", "gamepad-invert-left-y", "gamepad-invert-right-x", "gamepad-invert-right-y",
+            "stretch_the_display_area", "frame-limit", "v-sync", "boot-apps-full-screen", "audio-backend", "audio-volume",
+            "bgm-volume", "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable", "show-touchpad-cursor",
+            "sys-button", "sys-lang", "cpu-pool-size", "modules-mode", "archive-log", "log-level", "discord-rich-presence",
+            "check-for-updates", "file-loading-delay", "shader-cache", "psn-signed-in", "http-enable", "enable-cheats",
+            "color-surface-debug", "show-shader-cache-warn", "front-camera-type", "front-camera-id", "front-camera-image",
+            "front-camera-color", "back-camera-type", "back-camera-id", "back-camera-image", "back-camera-color",
+            "screenshot-format", "show-welcome", "warn-missing-firmware"
         )
+
+        /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
+        internal val APP_ONLY_KEYS: Set<String> = MANAGED_KEYS - NativeCoreConfigDefaults.defaults.keys
+
+        /**
+         * The renderer, accuracy and debug keys (config.yml key to VitaCoreConfig field). Reset once by the schema 9
+         * migration, by restoring a backup of an older schema and by a core update; display, input and audio
+         * preferences are never reset.
+         */
+        private val RESET_KEY_FIELDS: Map<String, String> = linkedMapOf(
+            // renderer
+            "backend-renderer" to "backendRenderer", "use-angle" to "useAngle", "texture-cache" to "textureCache",
+            "async-pipeline-compilation" to "asyncPipelineCompilation", "shader-cache" to "shaderCache",
+            // accuracy
+            "cpu-pool-size" to "cpuPoolSize", "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",
+            "ngs-enable" to "ngsEnable",
+            // debug
+            "validation-layer" to "validationLayer", "log-active-shaders" to "logActiveShaders", "log-uniforms" to "logUniforms",
+            "log-compat-warn" to "logCompatWarn", "color-surface-debug" to "colorSurfaceDebug", "archive-log" to "archiveLog",
+            "log-level" to "logLevel", "show-compile-shaders" to "showCompileShaders", "import-textures" to "importTextures",
+            "export-textures" to "exportTextures", "export-as-png" to "exportAsPng",
+            "discord-rich-presence" to "discordRichPresence", "psn-signed-in" to "psnSignedIn"
+        )
+
+        internal val SCHEMA_RESET_KEYS: Set<String> = RESET_KEY_FIELDS.keys
+
+        /** [SCHEMA_RESET_KEYS] as VitaCoreConfig field names (per-game profiles store field names as overrides). */
+        internal val SCHEMA_RESET_FIELDS: Set<String> = RESET_KEY_FIELDS.values.toSet()
+
+        /** Reset when a new core binary is installed: their meaning belongs to the core that was replaced. */
+        internal val CORE_UPDATE_RESET_KEYS: Set<String> = SCHEMA_RESET_KEYS
     }
 }
 

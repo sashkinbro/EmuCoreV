@@ -147,7 +147,6 @@
     <string name="settings_core_audio_title">ऑडियो</string>
     <string name="settings_core_pstv_mode">PSTV मोड सक्षम करें</string>
     <string name="settings_core_stretch_display">डिस्प्ले क्षेत्र को स्ट्रेच करें</string>
-    <string name="settings_core_fps_hack">FPS हैक</string>
     <string name="settings_frame_limit">फ़्रेम दर सीमा</string>
     <string name="settings_frame_limit_unlimited">असीमित</string>
     <string name="settings_core_vsync">वर्टिकल सिंक</string>
@@ -167,7 +166,6 @@
     <string name="settings_core_async_pipeline">एसिंक पाइपलाइन संकलन</string>
     <string name="settings_core_shader_compilation_notice">शेडर संकलन सूचना दिखाएं</string>
     <string name="settings_core_shader_caching_warn">शेडर कैशिंग चेतावनी दिखाएं</string>
-    <string name="settings_core_disable_surface_sync">सरफ़ेस सिंक अक्षम करें</string>
     <string name="settings_core_gamepad_overlay">गेमपैड ओवरले दिखाएं</string>
     <string name="settings_core_touchpad_cursor">टचपैड कर्सर दिखाएं</string>
     <string name="settings_core_overlay_scale_label">ओवरले स्केल</string>
@@ -194,7 +192,6 @@
     <string name="settings_help_dialog_tip">एक बार में केवल एक विकल्प बदलें, फिर उसी गेम सीन को टेस्ट करें ताकि असली सुधार साफ दिखे।</string>
     <string name="settings_help_pstv_mode">उन गेम्स के लिए PlayStation TV मोड सक्षम करता है जिन्हें इसकी आवश्यकता होती है।\n\nजब किसी खास गेम में compatibility समस्या, missing system behavior या अजीब loading issue हो तब इसे इस्तेमाल करें। अगर गेम पहले से ठीक boot और play हो रहे हैं तो default रखें, क्योंकि बदलाव नए glitches ला सकता है।</string>
     <string name="settings_help_stretch_display">स्क्रीन का अधिक हिस्सा भरता है, लेकिन छवि को खींच सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
-    <string name="settings_help_fps_hack">कुछ गेम्स में सामान्य फ्रेम सीमा को हटाता है। यह गति में सुधार कर सकता है, लेकिन यह टाइमिंग को तोड़ सकता है।\n\nTesting, slow sections skip करने या किसी game-specific behavior को workaround करने के लिए इस्तेमाल करें। Normal gameplay में timing, physics, cutscenes या online-style checks सही रखने हों तो avoid करें।</string>
     <string name="settings_help_frame_limit">एमुलेटेड Vita की टाइमिंग बदले बिना दिखाए जाने वाले फ़्रेम सीमित करता है। बिजली की खपत और गर्मी कम करने के लिए 30 या 45 FPS इस्तेमाल करें।</string>
     <string name="settings_help_vsync">स्क्रीन टियरिंग को कम करता है, लेकिन कुछ गेम्स में प्रदर्शन कम कर सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_help_resolution">उच्च मान छवि को तेज बनाते हैं, लेकिन अधिक GPU पावर का उपयोग करते हैं।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
@@ -205,7 +202,6 @@
     <string name="settings_help_async_pipeline">स्टटरिंग को कम करने के लिए पृष्ठभूमि में ग्राफ़िक्स पाइपलाइन संकलित करता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_shader_compilation_notice">दिखाता है कि नए शेडर कब संकलित हो रहे हैं।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_help_shader_caching_warn">गेम स्टार्टअप पर प्रारंभिक शेडर कैशिंग चरण के दौरान कोने में एक संदेश दिखाता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
-    <string name="settings_help_disable_surface_sync">कुछ उपकरणों पर गति में सुधार कर सकता है, लेकिन अस्थिरता का कारण बन सकता है।\n\nजब गेम slow हो, stutter करे, या device में CPU/GPU headroom हो तब इस्तेमाल करें। Crashes, audio crackle, overheating, battery drain या broken timing दिखे तो इसे वापस बंद या कम करें।</string>
     <string name="settings_help_gamepad_overlay">जब आप भौतिक कंट्रोलर का उपयोग नहीं कर रहे हों तो ऑन-स्क्रीन कंट्रोल दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_touchpad_cursor">उन गेम्स के लिए टच कर्सर दिखाता है जो फ्रंट या रियर टच इनपुट का उपयोग करते हैं।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_overlay_scale">ऑन-स्क्रीन कंट्रोल का आकार बदलता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
@@ -270,8 +266,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">टच स्विच दिखाएं</string>
     <string name="settings_help_show_touch_switch">गेमप्ले के दौरान टच मोड स्विच दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
-    <string name="settings_turbo_mode">टर्बो मोड</string>
-    <string name="settings_help_turbo_mode">गेम को सामान्य से अधिक तेज़ी से चलाता है। लोडिंग और परीक्षण के लिए उपयोगी, नियमित खेलने के लिए नहीं।\n\nTesting, slow sections skip करने या किसी game-specific behavior को workaround करने के लिए इस्तेमाल करें। Normal gameplay में timing, physics, cutscenes या online-style checks सही रखने हों तो avoid करें।</string>
     <string name="settings_boot_apps_fullscreen">ऐप्स फुलस्क्रीन में बूट करें</string>
     <string name="settings_help_boot_apps_fullscreen">गेम्स को फुलस्क्रीन में शुरू करता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_http_features">HTTP सुविधाएँ</string>
@@ -302,13 +296,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">कस्टम GPU ड्राइवर केवल Vulkan के साथ काम करते हैं। इस ड्राइवर का उपयोग करने के लिए रेंडरर को Vulkan पर स्विच करें।</string>
     <string name="settings_gpu_driver_status_broken">ड्राइवर आर्काइव अपूर्ण है: %1$s नहीं मिला</string>
     <string name="settings_gpu_driver_status_broken_desc">ड्राइवर मेटाडेटा मौजूद है, लेकिन Vulkan लाइब्रेरी गायब है। ड्राइवर को फिर से इंस्टॉल करें।</string>
-    <string name="settings_memory_mapping">मेमोरी मैपिंग</string>
-    <string name="settings_help_memory_mapping">Vulkan मेमोरी मैपिंग मोड को बदलता है। डबल-बफ़र सबसे सुरक्षित डिफ़ॉल्ट है।\n\nजब किसी खास गेम में compatibility समस्या, missing system behavior या अजीब loading issue हो तब इसे इस्तेमाल करें। अगर गेम पहले से ठीक boot और play हो रहे हैं तो default रखें, क्योंकि बदलाव नए glitches ला सकता है।</string>
-    <string name="settings_memory_mapping_disabled">अक्षम</string>
-    <string name="settings_memory_mapping_double_buffer">डबल-बफ़र</string>
-    <string name="settings_memory_mapping_external_host">बाहरी होस्ट</string>
-    <string name="settings_memory_mapping_page_table">पेज टेबल</string>
-    <string name="settings_memory_mapping_native_buffer">नेटिव बफ़र</string>
     <string name="settings_log_active_shaders">सक्रिय शेडर्स लॉग करें</string>
     <string name="settings_help_log_active_shaders">लॉग में सक्रिय शेडर की जानकारी लिखता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_log_uniforms">यूनिफ़ॉर्म्स लॉग करें</string>
@@ -319,8 +306,6 @@
     <string name="settings_help_archive_install_log">सामग्री इंस्टॉल के दौरान अधिक विस्तृत लॉग जोड़ता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_color_surface_debug">कलर सरफ़ेस डिबग</string>
     <string name="settings_help_color_surface_debug">ग्राफ़िक्स डिबगिंग के लिए सरफ़ेस को हाइलाइट करता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
-    <string name="settings_spirv_shader_mode">SPIR-V शेडर मोड</string>
-    <string name="settings_help_spirv_shader_mode">समर्थित होने पर SPIR-V शेडर्स का उपयोग करता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_discord_rich_presence">Discord रिच प्रेजेंस</string>
     <string name="settings_help_discord_rich_presence">उपलब्ध होने पर Discord स्टेटस एकीकरण की अनुमति देता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_check_for_updates">अपडेट के लिए जाँच करें</string>

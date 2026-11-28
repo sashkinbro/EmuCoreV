@@ -84,14 +84,14 @@ class GameProfileOverridesTest {
     fun overridesAccumulateAndTheFileListsThemForTheCore() {
         val repository = VitaGameSettingsRepository(context)
         val base = repository.loadProfile(titleId).config
-        repository.saveOverrides(titleId, base.copy(turboMode = true), setOf("turboMode"))
-        repository.saveOverrides(titleId, base.copy(turboMode = true, vSync = !base.vSync), setOf("vSync"))
-        assertEquals(setOf("turboMode", "vSync"), repository.loadProfile(titleId).overrides)
+        repository.saveOverrides(titleId, base.copy(showInfoBar = true), setOf("showInfoBar"))
+        repository.saveOverrides(titleId, base.copy(showInfoBar = true, vSync = !base.vSync), setOf("vSync"))
+        assertEquals(setOf("showInfoBar", "vSync"), repository.loadProfile(titleId).overrides)
 
         repository.syncEffectiveDriverForLaunch(titleId)
         val xml = repository.customConfigFile(titleId).readText()
-        assertTrue(xml, xml.contains("turbo-mode=\"true\""))
-        assertTrue(xml, xml.contains("user-overrides=\"turboMode,vSync\""))
+        assertTrue(xml, xml.contains("show-info-bar=\"true\""))
+        assertTrue(xml, xml.contains("user-overrides=\"showInfoBar,vSync\""))
     }
 
     @Test
@@ -113,7 +113,7 @@ class GameProfileOverridesTest {
         // written before user-overrides existed: every value stored, nothing marked
         repository.customConfigFile(titleId).writeText("""<?xml version="1.0" encoding="utf-8"?>
             <config>
-              <gpu backend-renderer="OpenGL" texture-cache="false" disable-surface-sync="true"/>
+              <gpu backend-renderer="OpenGL" texture-cache="false" async-pipeline-compilation="false"/>
               <audio audio-volume="50"/>
               <emucorev gpu-driver-mode="global" gamepad-swap-sticks="true"/>
             </config>""".trimIndent())
@@ -125,10 +125,10 @@ class GameProfileOverridesTest {
         assertTrue(profile.config.gamepadSwapSticks)
         assertEquals(70, profile.config.audioVolume)
         assertTrue(profile.config.textureCache)
-        assertFalse(profile.config.disableSurfaceSync)
+        assertTrue(profile.config.asyncPipelineCompilation)
 
-        repository.saveOverrides(titleId, profile.config.copy(turboMode = true), setOf("turboMode"))
-        assertEquals(ConfigOverrides.LEGACY_PINNED + "turboMode", repository.loadProfile(titleId).overrides)
+        repository.saveOverrides(titleId, profile.config.copy(showInfoBar = true), setOf("showInfoBar"))
+        assertEquals(ConfigOverrides.LEGACY_PINNED + "showInfoBar", repository.loadProfile(titleId).overrides)
         assertTrue(repository.customConfigFile(titleId).readText().contains("user-overrides="))
 
         repository.reset(titleId)
@@ -140,9 +140,9 @@ class GameProfileOverridesTest {
     fun keyboardMouseChangeKeepsTheOverrideSetOfAMenuProfile() {
         val repository = VitaGameSettingsRepository(context)
         val base = repository.loadProfile(titleId).config
-        repository.saveOverrides(titleId, base.copy(turboMode = true), setOf("turboMode"))
+        repository.saveOverrides(titleId, base.copy(showInfoBar = true), setOf("showInfoBar"))
         repository.updateKeyboardMouse(titleId, com.sbro.emucorev.data.KeyboardMouseSettings(mouseSensitivity = 150))
-        assertEquals(setOf("turboMode"), repository.loadProfile(titleId).overrides)
+        assertEquals(setOf("showInfoBar"), repository.loadProfile(titleId).overrides)
         global { it.copy(audioVolume = 12) }
         assertEquals(12, repository.loadProfile(titleId).config.audioVolume)
     }
@@ -164,13 +164,13 @@ class GameProfileOverridesTest {
         assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
         // submitted while the first write is still running: returns at once, merged into one follow-up write
         queue.submit(VitaCoreConfig(audioVolume = 10), setOf("audioVolume"))
-        queue.submit(VitaCoreConfig(audioVolume = 20), setOf("audioVolume", "turboMode"))
+        queue.submit(VitaCoreConfig(audioVolume = 20), setOf("audioVolume", "showInfoBar"))
         queue.submit(VitaCoreConfig(), emptySet()) // nothing changed: ignored
         release.countDown()
         assertTrue(done.await(5, TimeUnit.SECONDS))
         executor.shutdown()
         assertEquals(2, writes.size)
         assertEquals(20, writes[1].first.audioVolume)
-        assertEquals(setOf("audioVolume", "turboMode"), writes[1].second)
+        assertEquals(setOf("audioVolume", "showInfoBar"), writes[1].second)
     }
 }

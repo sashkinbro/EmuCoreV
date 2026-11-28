@@ -1153,10 +1153,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     external fun applyRuntimeCoreSettings(
         vSync: Boolean,
         stretchDisplayArea: Boolean,
-        disableSurfaceSync: Boolean,
-        fpsHack: Boolean,
         frameLimit: Int,
-        turboMode: Boolean,
         showCompileShaders: Boolean,
         pstvMode: Boolean
     )

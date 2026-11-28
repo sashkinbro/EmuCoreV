@@ -351,7 +351,6 @@
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Enable PSTV mode</string>
     <string name="settings_core_stretch_display">Stretch display area</string>
-    <string name="settings_core_fps_hack">FPS hack</string>
     <string name="settings_frame_limit">Frame rate limit</string>
     <string name="settings_frame_limit_unlimited">Unlimited</string>
     <string name="settings_core_vsync">Vertical sync</string>
@@ -373,7 +372,6 @@
     <string name="settings_core_async_pipeline">Async pipeline compilation</string>
     <string name="settings_core_shader_compilation_notice">Show shader compilation notice</string>
     <string name="settings_core_shader_caching_warn">Show shader caching warning</string>
-    <string name="settings_core_disable_surface_sync">Disable surface sync</string>
     <string name="settings_core_gamepad_overlay">Show gamepad overlay</string>
     <string name="settings_core_touchpad_cursor">Show touchpad cursor</string>
     <string name="settings_core_overlay_scale_label">Overlay scale</string>
@@ -458,7 +456,6 @@
     <string name="settings_help_dialog_tip">Change one option at a time, then test the same game scene so you can see what really improved.</string>
     <string name="settings_help_pstv_mode">Enables PlayStation TV mode for games that expect it.\n\nUse this when a specific game has compatibility problems, missing system behavior, or unusual loading issues. Leave the default value if games already boot and play correctly, because changing it can introduce new glitches.</string>
     <string name="settings_help_stretch_display">Fills more of the screen, but may stretch the image.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
-    <string name="settings_help_fps_hack">Removes the normal frame limit in some games. It can improve speed, but it may break timing.\n\nUse this for testing, skipping slow sections, or working around a game-specific behavior. Avoid it for normal gameplay when timing, physics, cutscenes, or online-style checks need to stay accurate.</string>
     <string name="settings_help_frame_limit">Limits presented frames without changing the emulated Vita timing. Use 30 or 45 FPS to reduce power use and heat.</string>
     <string name="settings_help_vsync">Reduces screen tearing, but may lower performance in some games.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_help_resolution">Higher values make the image sharper, but use more GPU power.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
@@ -469,7 +466,6 @@
     <string name="settings_help_async_pipeline">Compiles graphics pipelines in the background to reduce stutter.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
     <string name="settings_help_shader_compilation_notice">Shows when new shaders are compiling.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_help_shader_caching_warn">Shows a message in the corner during the initial shader caching phase at game startup.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
-    <string name="settings_help_disable_surface_sync">Can improve speed on some devices, but may cause instability.\n\nUse this when a game is slow, stutters, or your device has enough CPU/GPU headroom to try a faster path. Turn it back off or lower it if you see crashes, audio crackle, overheating, battery drain, or broken timing.</string>
     <string name="settings_help_gamepad_overlay">Shows on-screen controls when you are not using a physical controller.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
     <string name="settings_help_touchpad_cursor">Shows the touch cursor for games that use front or rear touch input.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
     <string name="settings_help_overlay_scale">Changes the size of the on-screen controls.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
@@ -559,8 +555,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Show touch switch</string>
     <string name="settings_help_show_touch_switch">Shows the touch mode switch during gameplay.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
-    <string name="settings_turbo_mode">Turbo mode</string>
-    <string name="settings_help_turbo_mode">Runs the game faster than normal. Useful for loading and testing, not regular play.\n\nUse this for testing, skipping slow sections, or working around a game-specific behavior. Avoid it for normal gameplay when timing, physics, cutscenes, or online-style checks need to stay accurate.</string>
     <string name="settings_boot_apps_fullscreen">Boot apps fullscreen</string>
     <string name="settings_help_boot_apps_fullscreen">Starts games in fullscreen.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_http_features">HTTP features</string>
@@ -620,13 +614,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">Custom GPU drivers only work with Vulkan. Switch the renderer to Vulkan to use this driver.</string>
     <string name="settings_gpu_driver_status_broken">Driver archive is incomplete: %1$s not found</string>
     <string name="settings_gpu_driver_status_broken_desc">The driver metadata exists, but the Vulkan library is missing. Reinstall the driver.</string>
-    <string name="settings_memory_mapping">Memory mapping</string>
-    <string name="settings_help_memory_mapping">Changes the Vulkan memory mapping mode. Double-buffer is the safest default.\n\nUse this when a specific game has compatibility problems, missing system behavior, or unusual loading issues. Leave the default value if games already boot and play correctly, because changing it can introduce new glitches.</string>
-    <string name="settings_memory_mapping_disabled">Disabled</string>
-    <string name="settings_memory_mapping_double_buffer">Double-buffer</string>
-    <string name="settings_memory_mapping_external_host">External host</string>
-    <string name="settings_memory_mapping_page_table">Page table</string>
-    <string name="settings_memory_mapping_native_buffer">Native buffer</string>
     <string name="settings_log_active_shaders">Log active shaders</string>
     <string name="settings_help_log_active_shaders">Writes active shader info to the log.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
     <string name="settings_log_uniforms">Log uniforms</string>
@@ -637,8 +624,6 @@
     <string name="settings_help_archive_install_log">Adds more detailed logs during content install.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
     <string name="settings_color_surface_debug">Color surface debug</string>
     <string name="settings_help_color_surface_debug">Highlights surfaces for graphics debugging.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
-    <string name="settings_spirv_shader_mode">SPIR-V shader mode</string>
-    <string name="settings_help_spirv_shader_mode">Uses SPIR-V shaders when supported.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
     <string name="settings_discord_rich_presence">Discord rich presence</string>
     <string name="settings_help_discord_rich_presence">Allows Discord status integration when available.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_check_for_updates">Check for updates</string>

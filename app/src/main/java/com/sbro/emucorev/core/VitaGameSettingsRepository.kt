@@ -198,6 +198,28 @@ class VitaGameSettingsRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Per-game files copied back from a backup or a cloud profile go through the same read and write as every
+     * profile, so attributes this build no longer knows are dropped. Files of an older config schema also stop
+     * pinning the renderer, accuracy and debug fields, which then follow the global settings again.
+     */
+    fun sanitizeRestoredProfiles(configSchemaVersion: Int) {
+        val resetFields = if (configSchemaVersion < VitaCoreConfigRepository.CONFIG_SCHEMA_VERSION)
+            VitaCoreConfigRepository.SCHEMA_RESET_FIELDS else emptySet()
+        configDirectory.listFiles().orEmpty().forEach { file ->
+            val titleId = file.name.removePrefix("config_").removeSuffix(".xml")
+            if (!file.isFile || file.name != "config_$titleId.xml" || !isUsableTitleId(titleId) || isLaunchOnlyConfig(file)) return@forEach
+            synchronized(CONFIG_IO_LOCK) {
+                val base = globalRepository.ensureDefaultsPersisted()
+                val stored = runCatching { readCustomConfig(file, base) }.getOrNull() ?: return@synchronized
+                val overrides = stored.overrides.orEmpty() - resetFields
+                val config = ConfigOverrides.merge(stored.config, base, resetFields).copy(customDriverName = stored.config.customDriverName)
+                writeCustomConfig(file, config.clampedToUiRanges(), stored.customDriverOverride.driverMode(), stored.keyboardMouse,
+                    overrides = overrides)
+            }
+        }
+    }
+
     private fun readCustomConfig(file: File, base: VitaCoreConfig): VitaGameSettingsProfile {
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
         val root = doc.documentElement ?: return VitaGameSettingsProfile(base, null)
@@ -224,19 +246,15 @@ class VitaGameSettingsRepository(private val context: Context) {
                 useAngle = gpu.boolAttr("use-angle", config.useAngle),
                 customDriverName = gpu.stringAttr("custom-driver-name", config.customDriverName),
                 resolutionMultiplier = gpu.floatAttr("resolution-multiplier", config.resolutionMultiplier),
-                disableSurfaceSync = gpu.boolAttr("disable-surface-sync", config.disableSurfaceSync),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
-                memoryMapping = gpu.stringAttr("memory-mapping", config.memoryMapping),
                 vSync = gpu.boolAttr("v-sync", config.vSync),
                 anisotropicFiltering = gpu.intAttr("anisotropic-filtering", config.anisotropicFiltering),
                 asyncPipelineCompilation = gpu.boolAttr("async-pipeline-compilation", config.asyncPipelineCompilation),
                 importTextures = gpu.boolAttr("import-textures", config.importTextures),
                 exportTextures = gpu.boolAttr("export-textures", config.exportTextures),
                 exportAsPng = gpu.boolAttr("export-as-png", config.exportAsPng),
-                fpsHack = gpu.boolAttr("fps-hack", config.fpsHack),
                 frameLimit = FrameLimit.normalize(gpu.intAttr("frame-limit", config.frameLimit)),
                 shaderCache = gpu.boolAttr("shader-cache", config.shaderCache),
-                spirvShader = gpu.boolAttr("spirv-shader", config.spirvShader),
                 textureCache = gpu.boolAttr("texture-cache", config.textureCache),
                 showCompileShaders = gpu.boolAttr("show-compile-shaders", config.showCompileShaders),
                 showShaderCacheWarn = gpu.boolAttr("show-shader-cache-warn", config.showShaderCacheWarn)
@@ -314,7 +332,6 @@ class VitaGameSettingsRepository(private val context: Context) {
                 gamepadInvertRightX = own.boolAttr("gamepad-invert-right-x", config.gamepadInvertRightX),
                 gamepadInvertRightY = own.boolAttr("gamepad-invert-right-y", config.gamepadInvertRightY),
                 showTouchpadCursor = own.boolAttr("show-touchpad-cursor", config.showTouchpadCursor),
-                turboMode = own.boolAttr("turbo-mode", config.turboMode),
                 showInfoBar = own.boolAttr("show-info-bar", config.showInfoBar),
                 bgmVolume = own.intAttr("bgm-volume", config.bgmVolume),
                 micEnabled = own.boolAttr("mic-enabled", config.micEnabled),
@@ -359,19 +376,15 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gpu-idx", "0")
             setAttribute("custom-driver-name", config.customDriverName)
             setAttribute("resolution-multiplier", config.resolutionMultiplier.toString())
-            setAttribute("disable-surface-sync", config.disableSurfaceSync.toString())
             setAttribute("screen-filter", config.screenFilter)
-            setAttribute("memory-mapping", config.memoryMapping)
             setAttribute("v-sync", config.vSync.toString())
             setAttribute("anisotropic-filtering", config.anisotropicFiltering.toString())
             setAttribute("async-pipeline-compilation", config.asyncPipelineCompilation.toString())
             setAttribute("import-textures", config.importTextures.toString())
             setAttribute("export-textures", config.exportTextures.toString())
             setAttribute("export-as-png", config.exportAsPng.toString())
-            setAttribute("fps-hack", config.fpsHack.toString())
             setAttribute("frame-limit", FrameLimit.normalize(config.frameLimit).toString())
             setAttribute("shader-cache", config.shaderCache.toString())
-            setAttribute("spirv-shader", config.spirvShader.toString())
             setAttribute("texture-cache", config.textureCache.toString())
             setAttribute("show-compile-shaders", config.showCompileShaders.toString())
             setAttribute("show-shader-cache-warn", config.showShaderCacheWarn.toString())
@@ -435,7 +448,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gamepad-invert-right-x", config.gamepadInvertRightX.toString())
             setAttribute("gamepad-invert-right-y", config.gamepadInvertRightY.toString())
             setAttribute("show-touchpad-cursor", config.showTouchpadCursor.toString())
-            setAttribute("turbo-mode", config.turboMode.toString())
             setAttribute("show-info-bar", config.showInfoBar.toString())
             setAttribute("bgm-volume", config.bgmVolume.toString())
             setAttribute("mic-enabled", config.micEnabled.toString())

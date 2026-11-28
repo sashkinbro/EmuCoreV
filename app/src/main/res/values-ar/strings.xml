@@ -270,7 +270,6 @@
     <string name="settings_core_audio_title">الصوت</string>
     <string name="settings_core_pstv_mode">تمكين وضع PSTV</string>
     <string name="settings_core_stretch_display">تمديد منطقة العرض</string>
-    <string name="settings_core_fps_hack">اختراق الإطارات (FPS hack)</string>
     <string name="settings_frame_limit">حد معدل الإطارات</string>
     <string name="settings_frame_limit_unlimited">بدون حد</string>
     <string name="settings_core_vsync">المزامنة الرأسية (V-Sync)</string>
@@ -290,7 +289,6 @@
     <string name="settings_core_async_pipeline">تجميع المسار غير المتزامن (Async)</string>
     <string name="settings_core_shader_compilation_notice">إظهار إشعار تجميع التظليل (Shader)</string>
     <string name="settings_core_shader_caching_warn">إظهار تحذير التخزين المؤقت للتظليل</string>
-    <string name="settings_core_disable_surface_sync">تعطيل مزامنة السطح</string>
     <string name="settings_core_gamepad_overlay">إظهار تراكب لوحة اللعب</string>
     <string name="settings_core_touchpad_cursor">إظهار مؤشر لوحة اللمس</string>
     <string name="settings_core_overlay_scale_label">حجم التراكب</string>
@@ -353,7 +351,6 @@
     <string name="settings_help_dialog_tip">قم بتغيير خيار واحد في كل مرة، ثم اختبر نفس المشهد في اللعبة حتى تتمكن من رؤية ما تحسن بالفعل.</string>
     <string name="settings_help_pstv_mode">يُمكّن وضع PlayStation TV للألعاب التي تتوقعه.\n\nاستخدم هذا عندما تواجه لعبة معينة مشاكل في التوافق، أو سلوك نظام مفقود، أو مشاكل تحميل غير عادية. اترك القيمة الافتراضية إذا كانت الألعاب تعمل بشكل صحيح بالفعل، لأن تغييرها قد يقدم أخطاء جديدة.</string>
     <string name="settings_help_stretch_display">يملأ المزيد من الشاشة، ولكنه قد يمدد الصورة.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
-    <string name="settings_help_fps_hack">يزيل حد الإطارات الطبيعي في بعض الألعاب. يمكن أن يحسن السرعة، لكنه قد يكسر التوقيت.\n\nاستخدم هذا للاختبار، أو تخطي الأقسام البطيئة، أو حل سلوك خاص بلعبة معينة. تجنبه للعب العادي عندما تحتاج التوقيتات، والفيزياء، والمشاهد السينمائية، أو الشيكات عبر الإنترنت إلى البقاء دقيقة.</string>
     <string name="settings_help_frame_limit">يحد من عدد الإطارات المعروضة دون تغيير توقيت Vita المحاكى. استخدم 30 أو 45 FPS لتقليل استهلاك الطاقة والحرارة.</string>
     <string name="settings_help_vsync">يقلل من تمزق الشاشة، ولكنه قد يقلل من الأداء في بعض الألعاب.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
     <string name="settings_help_resolution">القيم الأعلى تجعل الصورة أكثر حدة، ولكنها تستخدم طاقة وحدة معالجة الرسومات (GPU) أكثر.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
@@ -364,7 +361,6 @@
     <string name="settings_help_async_pipeline">يقوم بتجميع مسارات الرسومات في الخلفية لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_shader_compilation_notice">يظهر عند تجميع مظللات (Shaders) جديدة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_help_shader_caching_warn">يُظهر رسالة في الزاوية أثناء مرحلة التخزين المؤقت للتظليل الأولية عند بدء تشغيل اللعبة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
-    <string name="settings_help_disable_surface_sync">يمكن أن يحسن السرعة على بعض الأجهزة، ولكنه قد يسبب عدم استقرار.\n\nاستخدم هذا عندما تكون اللعبة بطيئة، أو متقطعة، أو عندما يحتوي جهازك على مساحة كافية في CPU/GPU لتجربة مسار أسرع. أوقفه أو خفضه إذا رأيت أعطالاً، طقطقة في الصوت، ارتفاع حرارة، استنزاف بطارية، أو توقيت مكسور.</string>
     <string name="settings_help_gamepad_overlay">يُظهر أزرار التحكم على الشاشة عندما لا تستخدم وحدة تحكم فعلية.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_touchpad_cursor">يُظهر مؤشر اللمس للألعاب التي تستخدم إدخال اللمس الأمامي أو الخلفي.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_overlay_scale">يغير حجم أزرار التحكم على الشاشة.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
@@ -443,8 +439,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">إظهار مفتاح اللمس</string>
     <string name="settings_help_show_touch_switch">يُظهر مفتاح وضع اللمس أثناء اللعب.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
-    <string name="settings_turbo_mode">وضع التيربو (Turbo)</string>
-    <string name="settings_help_turbo_mode">يشغل اللعبة بشكل أسرع من المعتاد. مفيد للتحميل والاختبار، وليس للعب العادي.\n\nاستخدم هذا للاختبار، أو تخطي الأقسام البطيئة، أو حل سلوك خاص بلعبة معينة. تجنبه للعب العادي عندما تحتاج التوقيتات، والفيزياء، والمشاهد السينمائية، أو الشيكات عبر الإنترنت إلى البقاء دقيقة.</string>
     <string name="settings_boot_apps_fullscreen">تشغيل التطبيقات في وضع ملء الشاشة</string>
     <string name="settings_help_boot_apps_fullscreen">يبدأ تشغيل الألعاب في وضع ملء الشاشة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_http_features">ميزات HTTP</string>
@@ -497,13 +491,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">تعمل تعريفات GPU المخصصة فقط مع Vulkan. قم بتبديل المُصيّر إلى Vulkan لاستخدام هذا التعريف.</string>
     <string name="settings_gpu_driver_status_broken">أرشيف التعريف غير مكتمل: لم يتم العثور على %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">البيانات الوصفية للتعريف موجودة، لكن مكتبة Vulkan مفقودة. أعد تثبيت التعريف.</string>
-    <string name="settings_memory_mapping">تخطيط الذاكرة</string>
-    <string name="settings_help_memory_mapping">يغير وضع تخطيط ذاكرة Vulkan. المخزن المؤقت المزدوج (Double-buffer) هو الوضع الافتراضي الأكثر أماناً.\n\nاستخدم هذا عندما تواجه لعبة معينة مشاكل في التوافق، أو سلوك نظام مفقود، أو مشاكل تحميل غير عادية. اترك القيمة الافتراضية إذا كانت الألعاب تعمل بشكل صحيح بالفعل، لأن تغييرها قد يقدم أخطاء جديدة.</string>
-    <string name="settings_memory_mapping_disabled">معطل</string>
-    <string name="settings_memory_mapping_double_buffer">مخزن مؤقت مزدوج (Double-buffer)</string>
-    <string name="settings_memory_mapping_external_host">مضيف خارجي</string>
-    <string name="settings_memory_mapping_page_table">جدول الصفحات (Page table)</string>
-    <string name="settings_memory_mapping_native_buffer">مخزن مؤقت أصلي (Native buffer)</string>
     <string name="settings_log_active_shaders">تسجيل المظللات (Shaders) النشطة</string>
     <string name="settings_help_log_active_shaders">يكتب معلومات التظليل النشطة إلى السجل.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_log_uniforms">تسجيل التحديثات الموحدة (Uniforms)</string>
@@ -514,8 +501,6 @@
     <string name="settings_help_archive_install_log">يضيف سجلات أكثر تفصيلاً أثناء تثبيت المحتوى.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_color_surface_debug">تصحيح أخطاء سطح اللون</string>
     <string name="settings_help_color_surface_debug">يُبرز الأسطح لتصحيح أخطاء الرسومات.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
-    <string name="settings_spirv_shader_mode">وضع التظليل SPIR-V</string>
-    <string name="settings_help_spirv_shader_mode">يستخدم مظللات SPIR-V عند دعمها.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_discord_rich_presence">حالة Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">يسمح بتكامل حالة Discord عند توفرها.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_check_for_updates">التحقق من وجود تحديثات</string>

@@ -26,6 +26,7 @@ class SettingsBackupRepository(
         val config = coreConfigRepository.ensureDefaultsPersisted()
         return JSONObject()
             .put("format", BACKUP_FORMAT_VERSION)
+            .put(CONFIG_SCHEMA_FIELD, VitaCoreConfigRepository.CONFIG_SCHEMA_VERSION)
             .put(
                 "app",
                 JSONObject()
@@ -36,7 +37,7 @@ class SettingsBackupRepository(
                     .put("appLanguage", preferences.appLanguage.name)
                     .putNullable("skippedUpdateTag", preferences.skippedUpdateTag)
             )
-            .put("core", config.toJson())
+            .put("core", config.toUserSetJson())
             .put("keyboardMouse", KeyboardMouseSettingsCodec.encode(preferences.keyboardMouseSettings))
             .put("rearTouch", com.sbro.emucorev.core.input.RearTouchProfileRepository(context).exportAll())
             .put(
@@ -205,13 +206,22 @@ class SettingsBackupRepository(
             }
         }
 
-        if (applyCore) {
-            val restoredConfig = root.optJSONObject("core")
-                ?.toVitaCoreConfig(coreConfigRepository.ensureDefaultsPersisted())
-                ?: coreConfigRepository.ensureDefaultsPersisted()
-            coreConfigRepository.save(restoredConfig)
+        if (applyCore) root.optJSONObject("core")?.let { core ->
+            // A backup carries only the user's choices: every absent field is today's default. Backups written
+            // before the config schema was stamped hold every field and get the same reset as a stale config.yml.
+            coreConfigRepository.saveRestored(core.toVitaCoreConfig(VitaCoreConfig()), backupConfigSchema(root))
         }
         return coreConfigRepository.ensureDefaultsPersisted()
+    }
+
+    /** Fields that differ from the defaults: a default the user never changed is never pinned by a restore. */
+    private fun VitaCoreConfig.toUserSetJson(): JSONObject {
+        val json = toJson()
+        val defaults = VitaCoreConfig().toJson()
+        json.keys().asSequence().toList().forEach { key ->
+            if (json.opt(key) == defaults.opt(key)) json.remove(key)
+        }
+        return json
     }
 
     fun restoreFrom(uri: Uri): VitaCoreConfig {
@@ -238,9 +248,7 @@ class SettingsBackupRepository(
         .put("useAngle", useAngle)
         .put("backendRenderer", backendRenderer)
         .put("customDriverName", customDriverName)
-        .put("turboMode", turboMode)
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
-        .put("disableSurfaceSync", disableSurfaceSync)
         .put("screenFilter", screenFilter)
         .put("anisotropicFiltering", anisotropicFiltering)
         .put("textureCache", textureCache)
@@ -249,7 +257,6 @@ class SettingsBackupRepository(
         .put("importTextures", importTextures)
         .put("exportTextures", exportTextures)
         .put("exportAsPng", exportAsPng)
-        .put("memoryMapping", memoryMapping)
         .put("fullscreenHdResPixelPerfect", fullscreenHdResPixelPerfect)
         .put("enableGamepadOverlay", enableGamepadOverlay)
         .put("overlayShowTouchSwitch", overlayShowTouchSwitch)
@@ -277,7 +284,6 @@ class SettingsBackupRepository(
         .put("gamepadInvertRightX", gamepadInvertRightX)
         .put("gamepadInvertRightY", gamepadInvertRightY)
         .put("stretchDisplayArea", stretchDisplayArea)
-        .put("fpsHack", fpsHack)
         .put("frameLimit", frameLimit)
         .put("vSync", vSync)
         .put("bootAppsFullScreen", bootAppsFullScreen)
@@ -299,7 +305,6 @@ class SettingsBackupRepository(
         .put("checkForUpdates", checkForUpdates)
         .put("fileLoadingDelay", fileLoadingDelay)
         .put("shaderCache", shaderCache)
-        .put("spirvShader", spirvShader)
         .put("psnSignedIn", psnSignedIn)
         .put("httpEnable", httpEnable)
         .put("enableCheats", enableCheats)
@@ -328,9 +333,7 @@ class SettingsBackupRepository(
         useAngle = optBoolean("useAngle", defaults.useAngle),
         backendRenderer = optString("backendRenderer", defaults.backendRenderer),
         customDriverName = optString("customDriverName", defaults.customDriverName),
-        turboMode = optBoolean("turboMode", defaults.turboMode),
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
-        disableSurfaceSync = optBoolean("disableSurfaceSync", defaults.disableSurfaceSync),
         screenFilter = optString("screenFilter", defaults.screenFilter),
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
         textureCache = optBoolean("textureCache", defaults.textureCache),
@@ -339,7 +342,6 @@ class SettingsBackupRepository(
         importTextures = optBoolean("importTextures", defaults.importTextures),
         exportTextures = optBoolean("exportTextures", defaults.exportTextures),
         exportAsPng = optBoolean("exportAsPng", defaults.exportAsPng),
-        memoryMapping = optString("memoryMapping", defaults.memoryMapping),
         fullscreenHdResPixelPerfect = optBoolean("fullscreenHdResPixelPerfect", defaults.fullscreenHdResPixelPerfect),
         enableGamepadOverlay = optBoolean("enableGamepadOverlay", defaults.enableGamepadOverlay),
         overlayShowTouchSwitch = optBoolean("overlayShowTouchSwitch", defaults.overlayShowTouchSwitch),
@@ -372,7 +374,6 @@ class SettingsBackupRepository(
         gamepadInvertRightX = optBoolean("gamepadInvertRightX", defaults.gamepadInvertRightX),
         gamepadInvertRightY = optBoolean("gamepadInvertRightY", defaults.gamepadInvertRightY),
         stretchDisplayArea = optBoolean("stretchDisplayArea", defaults.stretchDisplayArea),
-        fpsHack = optBoolean("fpsHack", defaults.fpsHack),
         frameLimit = FrameLimit.normalize(optInt("frameLimit", defaults.frameLimit)),
         vSync = optBoolean("vSync", defaults.vSync),
         bootAppsFullScreen = optBoolean("bootAppsFullScreen", defaults.bootAppsFullScreen),
@@ -394,7 +395,6 @@ class SettingsBackupRepository(
         checkForUpdates = optBoolean("checkForUpdates", defaults.checkForUpdates),
         fileLoadingDelay = optInt("fileLoadingDelay", defaults.fileLoadingDelay),
         shaderCache = optBoolean("shaderCache", defaults.shaderCache),
-        spirvShader = optBoolean("spirvShader", defaults.spirvShader),
         psnSignedIn = optBoolean("psnSignedIn", defaults.psnSignedIn),
         httpEnable = optBoolean("httpEnable", defaults.httpEnable),
         enableCheats = optBoolean("enableCheats", defaults.enableCheats),
@@ -441,7 +441,11 @@ class SettingsBackupRepository(
         return put(name, value ?: JSONObject.NULL)
     }
 
-    private companion object {
+    companion object {
         private const val BACKUP_FORMAT_VERSION = 1
+        private const val CONFIG_SCHEMA_FIELD = "configSchemaVersion"
+
+        /** Config schema a backup was written with; backups from before the stamp count as 0. */
+        fun backupConfigSchema(root: JSONObject): Int = root.optInt(CONFIG_SCHEMA_FIELD, 0)
     }
 }

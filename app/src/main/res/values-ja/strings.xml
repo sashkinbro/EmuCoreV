@@ -351,7 +351,6 @@
     <string name="settings_core_audio_title">オーディオ</string>
     <string name="settings_core_pstv_mode">PSTVモードを有効にする</string>
     <string name="settings_core_stretch_display">表示領域を引き伸ばす</string>
-    <string name="settings_core_fps_hack">FPSハック</string>
     <string name="settings_frame_limit">フレームレート制限</string>
     <string name="settings_frame_limit_unlimited">無制限</string>
     <string name="settings_core_vsync">垂直同期</string>
@@ -373,7 +372,6 @@
     <string name="settings_core_async_pipeline">非同期パイプラインコンパイル</string>
     <string name="settings_core_shader_compilation_notice">シェーダーコンパイル通知を表示</string>
     <string name="settings_core_shader_caching_warn">シェーダーキャッシュ警告を表示</string>
-    <string name="settings_core_disable_surface_sync">サーフェス同期を無効化</string>
     <string name="settings_core_gamepad_overlay">ゲームパッドオーバーレイを表示</string>
     <string name="settings_core_touchpad_cursor">タッチパッドカーソルを表示</string>
     <string name="settings_core_overlay_scale_label">オーバーレイのスケール</string>
@@ -458,7 +456,6 @@
     <string name="settings_help_dialog_tip">一度に1つのオプションだけ変更し、同じゲームシーンでテストすると、本当に改善された点を確認できます。</string>
     <string name="settings_help_pstv_mode">対応するゲーム向けにPlayStation TVモードを有効にします。\n\n特定のゲームで互換性の問題、システム動作の欠落、通常と異なる読み込みの問題が発生する場合に使用します。ゲームがすでに正常に起動してプレイできる場合は、変更すると新たな不具合が生じる可能性があるため、デフォルト値のままにしてください。</string>
     <string name="settings_help_stretch_display">画面をより広く使えますが、画像が引き伸ばされる場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
-    <string name="settings_help_fps_hack">一部のゲームで通常のフレーム制限を解除します。速度は向上する場合がありますが、タイミングが崩れる可能性があります。\n\nテスト、遅い区間のスキップ、ゲーム固有の動作の回避に使用します。タイミング、物理演算、カットシーン、オンライン風のチェックの正確さが必要な通常のプレイでは避けてください。</string>
     <string name="settings_help_frame_limit">エミュレートされたVitaのタイミングを変更せずに、表示されるフレームを制限します。消費電力と発熱を抑えるには30または45 FPSを使用してください。</string>
     <string name="settings_help_vsync">画面のティアリングを軽減しますが、一部のゲームではパフォーマンスが低下する場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_help_resolution">値を高くすると画像がよりシャープになりますが、GPUパワーをより多く使用します。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
@@ -469,7 +466,6 @@
     <string name="settings_help_async_pipeline">グラフィックパイプラインをバックグラウンドでコンパイルし、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_shader_compilation_notice">新しいシェーダーのコンパイル中に表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_help_shader_caching_warn">ゲーム起動時の最初のシェーダーキャッシュ段階で、画面の隅にメッセージを表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
-    <string name="settings_help_disable_surface_sync">一部のデバイスで速度が向上する場合がありますが、不安定になる可能性があります。\n\nゲームが遅い、スタッターする、またはデバイスに高速な経路を試すだけのCPU/GPUの余裕がある場合に使用します。クラッシュ、音の割れ、過熱、バッテリー消費、タイミングの崩れが見られる場合は、オフに戻すか値を下げてください。</string>
     <string name="settings_help_gamepad_overlay">物理コントローラーを使用していないときに、画面上のコントロールを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_touchpad_cursor">前面または背面のタッチ入力を使用するゲームで、タッチカーソルを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_overlay_scale">画面上のコントロールのサイズを変更します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
@@ -559,8 +555,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">タッチスイッチを表示</string>
     <string name="settings_help_show_touch_switch">ゲームプレイ中にタッチモードスイッチを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
-    <string name="settings_turbo_mode">ターボモード</string>
-    <string name="settings_help_turbo_mode">ゲームを通常より高速に実行します。読み込みやテストには便利ですが、通常のプレイ向けではありません。\n\nテスト、遅い区間のスキップ、ゲーム固有の動作の回避に使用します。タイミング、物理演算、カットシーン、オンライン風のチェックの正確さが必要な通常のプレイでは避けてください。</string>
     <string name="settings_boot_apps_fullscreen">アプリを全画面で起動</string>
     <string name="settings_help_boot_apps_fullscreen">ゲームを全画面で起動します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_http_features">HTTP機能</string>
@@ -620,13 +614,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">カスタムGPUドライバーはVulkanでのみ動作します。このドライバーを使用するには、レンダラーをVulkanに切り替えてください。</string>
     <string name="settings_gpu_driver_status_broken">ドライバーアーカイブが不完全です: %1$sが見つかりません</string>
     <string name="settings_gpu_driver_status_broken_desc">ドライバーのメタデータは存在しますが、Vulkanライブラリがありません。ドライバーを再インストールしてください。</string>
-    <string name="settings_memory_mapping">メモリマッピング</string>
-    <string name="settings_help_memory_mapping">Vulkanのメモリマッピングモードを変更します。ダブルバッファーが最も安全なデフォルトです。\n\n特定のゲームで互換性の問題、システム動作の欠落、通常と異なる読み込みの問題が発生する場合に使用します。ゲームがすでに正常に起動してプレイできる場合は、変更すると新たな不具合が生じる可能性があるため、デフォルト値のままにしてください。</string>
-    <string name="settings_memory_mapping_disabled">無効</string>
-    <string name="settings_memory_mapping_double_buffer">ダブルバッファー</string>
-    <string name="settings_memory_mapping_external_host">外部ホスト</string>
-    <string name="settings_memory_mapping_page_table">ページテーブル</string>
-    <string name="settings_memory_mapping_native_buffer">ネイティブバッファー</string>
     <string name="settings_log_active_shaders">アクティブシェーダーをログに記録</string>
     <string name="settings_help_log_active_shaders">アクティブなシェーダー情報をログに書き込みます。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_log_uniforms">ユニフォームをログに記録</string>
@@ -637,8 +624,6 @@
     <string name="settings_help_archive_install_log">コンテンツのインストール中により詳細なログを追加します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_color_surface_debug">カラーサーフェスデバッグ</string>
     <string name="settings_help_color_surface_debug">グラフィックのデバッグ用にサーフェスを強調表示します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
-    <string name="settings_spirv_shader_mode">SPIR-Vシェーダーモード</string>
-    <string name="settings_help_spirv_shader_mode">対応している場合にSPIR-Vシェーダーを使用します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_discord_rich_presence">Discordリッチプレゼンス</string>
     <string name="settings_help_discord_rich_presence">利用可能な場合にDiscordステータス連携を許可します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_check_for_updates">更新を確認</string>

@@ -56,10 +56,11 @@ class UpstreamCoreRegressionContractTest {
         val data = native("shader/src/translator/data.cpp")
         assertTrue(data.contains("const std::vector<spv::Id> conditions(result_components, cond_result)"))
         val renderer = native("renderer/src/vulkan/renderer.cpp")
-        assertTrue(renderer.contains("features.force_full_precision = cfg.force_full_precision"))
-        assertTrue(native("config/include/config/state.h").contains("std::string memory_mapping = \"double-buffer\""))
-        val selection = renderer.substringAfter("auto &config_mapping = cfg.current_config.memory_mapping")
+        // the memory mapping method is chosen from the driver capabilities, never from a setting or a vendor id
+        assertFalse(native("config/include/config/config.h").contains("\"memory-mapping\""))
+        val selection = renderer.substringAfter("const int requested_mapping = cfg.current_config.memory_mapping_override;")
             .substringBefore("features.enable_memory_mapping")
-        assertFalse(selection.contains("physical_device_properties.vendorID"))
+        assertTrue(selection.contains("choose_mapping_method(supported_mapping_methods_mask, requested_mapping)"))
+        assertFalse(selection.contains("vendorID"))
     }
 }

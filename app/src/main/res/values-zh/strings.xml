@@ -147,7 +147,6 @@
     <string name="settings_core_audio_title">音訊</string>
     <string name="settings_core_pstv_mode">啟用 PSTV 模式</string>
     <string name="settings_core_stretch_display">延展顯示區域</string>
-    <string name="settings_core_fps_hack">FPS 破解 (FPS hack)</string>
     <string name="settings_frame_limit">幀率限制</string>
     <string name="settings_frame_limit_unlimited">無限制</string>
     <string name="settings_core_vsync">垂直同步</string>
@@ -167,7 +166,6 @@
     <string name="settings_core_async_pipeline">非同步管線編譯</string>
     <string name="settings_core_shader_compilation_notice">顯示著色器編譯通知</string>
     <string name="settings_core_shader_caching_warn">顯示著色器快取警告</string>
-    <string name="settings_core_disable_surface_sync">停用表面同步</string>
     <string name="settings_core_gamepad_overlay">顯示遊戲手把覆疊層</string>
     <string name="settings_core_touchpad_cursor">顯示觸控板游標</string>
     <string name="settings_core_overlay_scale_label">覆疊層縮放比例</string>
@@ -194,7 +192,6 @@
     <string name="settings_help_dialog_tip">每次只更改一个选项，然后测试同一段游戏场景，这样才能看清真正改善了什么。</string>
     <string name="settings_help_pstv_mode">針對有此需求的遊戲啟用 PlayStation TV 模式。\n\n当某个游戏存在兼容性问题、缺少系统行为或加载异常时使用。若游戏已经能正常启动和游玩，请保持默认值，因为修改可能带来新的问题。</string>
     <string name="settings_help_stretch_display">填滿更多螢幕畫面，但可能會使影像變形。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
-    <string name="settings_help_fps_hack">移除某些遊戲的一般影格限制。可提升速度，但可能會破壞遊戲的時序。\n\n用于测试、跳过缓慢片段或绕过某个游戏的特殊行为。普通游玩中若需要准确时序、物理、过场或服务检查，请避免使用。</string>
     <string name="settings_help_frame_limit">在不改變模擬 Vita 時序的情況下限制顯示幀數。使用 30 或 45 FPS 可降低耗電量與發熱。</string>
     <string name="settings_help_vsync">減少螢幕畫面撕裂，但在某些遊戲中可能會降低效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_help_resolution">數值越高影像越清晰，但會耗用更多 GPU 效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
@@ -205,7 +202,6 @@
     <string name="settings_help_async_pipeline">在背景編譯圖形管線以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_shader_compilation_notice">在編譯新著色器時顯示通知。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_help_shader_caching_warn">在遊戲啟動的初始著色器快取階段，於角落顯示訊息。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
-    <string name="settings_help_disable_surface_sync">可提升某些裝置的速度，但可能會造成不穩定。\n\n当游戏变慢、卡顿，或设备还有足够 CPU/GPU 余量时使用。若出现崩溃、音频爆音、发热、耗电增加或时序异常，请关闭或降低。</string>
     <string name="settings_help_gamepad_overlay">在未使用實體控制器時顯示螢幕控制項。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_touchpad_cursor">針對使用前置或後置觸控輸入的遊戲顯示觸控游標。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_overlay_scale">變更螢幕控制項的大小。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
@@ -270,8 +266,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">顯示觸控開關</string>
     <string name="settings_help_show_touch_switch">在遊玩期間顯示觸控模式開關。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
-    <string name="settings_turbo_mode">渦輪加速模式 (Turbo mode)</string>
-    <string name="settings_help_turbo_mode">使遊戲運行速度快於正常值。適用於載入與測試，不適合正常遊玩。\n\n用于测试、跳过缓慢片段或绕过某个游戏的特殊行为。普通游玩中若需要准确时序、物理、过场或服务检查，请避免使用。</string>
     <string name="settings_boot_apps_fullscreen">以全螢幕啟動應用程式</string>
     <string name="settings_help_boot_apps_fullscreen">以全螢幕啟動遊戲。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_http_features">HTTP 功能</string>
@@ -302,13 +296,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">自訂 GPU 驅動程式僅適用於 Vulkan。請將渲染器切換至 Vulkan 以使用此驅動程式。</string>
     <string name="settings_gpu_driver_status_broken">驅動程式壓縮檔不完整：找不到 %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">存在驅動程式中繼資料，但缺少 Vulkan 函式庫。請重新安裝驅動程式。</string>
-    <string name="settings_memory_mapping">記憶體映射</string>
-    <string name="settings_help_memory_mapping">變更 Vulkan 記憶體映射模式。雙緩衝 (Double-buffer) 是最安全的預設值。\n\n当某个游戏存在兼容性问题、缺少系统行为或加载异常时使用。若游戏已经能正常启动和游玩，请保持默认值，因为修改可能带来新的问题。</string>
-    <string name="settings_memory_mapping_disabled">已停用</string>
-    <string name="settings_memory_mapping_double_buffer">雙緩衝 (Double-buffer)</string>
-    <string name="settings_memory_mapping_external_host">外部主機 (External host)</string>
-    <string name="settings_memory_mapping_page_table">分頁表 (Page table)</string>
-    <string name="settings_memory_mapping_native_buffer">原生緩衝 (Native buffer)</string>
     <string name="settings_log_active_shaders">記錄使用中的著色器</string>
     <string name="settings_help_log_active_shaders">將使用中的著色器資訊寫入記錄檔。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_log_uniforms">記錄 uniforms</string>
@@ -319,8 +306,6 @@
     <string name="settings_help_archive_install_log">在內容安裝期間新增更詳細的記錄。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_color_surface_debug">表面顏色除錯 (Color surface debug)</string>
     <string name="settings_help_color_surface_debug">突顯表面以進行圖形除錯。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
-    <string name="settings_spirv_shader_mode">SPIR-V 著色器模式</string>
-    <string name="settings_help_spirv_shader_mode">在支援時使用 SPIR-V 著色器。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_discord_rich_presence">Discord 豐富狀態 (Rich presence)</string>
     <string name="settings_help_discord_rich_presence">在可用時允許整合 Discord 狀態。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_check_for_updates">檢查更新</string>

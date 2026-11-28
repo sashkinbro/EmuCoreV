@@ -2,10 +2,14 @@ package com.sbro.emucorev.core
 
 import android.content.Context
 import com.sbro.emucorev.BuildConfig
+import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.CustomizationPreferences
 import java.io.File
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeFalse
 import org.junit.Before
@@ -20,6 +24,7 @@ import org.robolectric.annotation.Config
 class VitaCoreConfigRepositoryTest {
     private lateinit var context: Context
     private lateinit var configFile: File
+    private val prefs get() = context.getSharedPreferences("emucorev_ui_config", Context.MODE_PRIVATE)
 
     @Before
     fun setUp() {
@@ -28,42 +33,173 @@ class VitaCoreConfigRepositoryTest {
         AppStartup.awaitReady()
         configFile = File(EmulatorStorage.runtimeRoot(context), "config.yml")
         configFile.delete()
-        context.getSharedPreferences("emucorev_ui_config", Context.MODE_PRIVATE).edit().clear().commit()
+        prefs.edit().clear().commit()
     }
 
     @After
     fun tearDown() {
         configFile.delete()
-        context.getSharedPreferences("emucorev_ui_config", Context.MODE_PRIVATE).edit().clear().commit()
+        prefs.edit().clear().commit()
+    }
+
+    private fun fileKeys(): Set<String> = configFile.readLines()
+        .filter { ":" in it && !it.startsWith("#") }
+        .map { it.substringBefore(':').trim() }
+        .toSet()
+
+    @Test
+    fun onlyUserSetKeysArePersistedAndOnlyAppOnlyKeysAreMirrored() {
+        val repository = VitaCoreConfigRepository(context)
+        repository.save(VitaCoreConfig(resolutionMultiplier = 2f, touchHaptics = false))
+        assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
+        assertEquals(setOf("touch-haptics", "config-schema-version"), prefs.all.keys)
+
+        // the native core rewrites config.yml without the EmuCoreV-only keys: the mirror keeps them
+        configFile.writeText("resolution-multiplier: 2\n")
+        val loaded = VitaCoreConfigRepository(context).load()
+        assertEquals(2f, loaded.resolutionMultiplier)
+        assertFalse(loaded.touchHaptics)
     }
 
     @Test
-    fun debugValidationSelectionRoundTripsFileAndPreferenceMirror() {
-        assertTrue("This regression exercises the debug build policy", BuildConfig.DEBUG)
+    fun deletingConfigYmlReallyResetsCoreKeys() {
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig(validationLayer = true))
-        assertTrue(repository.load().validationLayer)
-        assertTrue(configFile.readText().contains("validation-layer: true"))
-        assertEquals("true", context.getSharedPreferences("emucorev_ui_config", Context.MODE_PRIVATE)
-            .getString("validation-layer", null))
+        repository.save(VitaCoreConfig(resolutionMultiplier = 3f, backendRenderer = "OpenGL", gyroMode = VitaCoreConfig.GYRO_MODE_AIM))
+        configFile.delete()
+        val config = repository.ensureDefaultsPersisted()
+        assertEquals(1f, config.resolutionMultiplier)
+        assertEquals("Vulkan", config.backendRenderer)
+        assertEquals(VitaCoreConfig.GYRO_MODE_AIM, config.gyroMode)
+    }
 
-        // Native config rewrites can omit keys; the existing preference mirror must still retain the choice.
-        configFile.writeText(configFile.readLines().filterNot { it.startsWith("validation-layer:") }.joinToString("\n"))
-        assertTrue(VitaCoreConfigRepository(context).load().validationLayer)
+    @Test
+    fun staleSchema8ConfigKeepsOnlyChoicesAndResetsRendererAccuracyDebugKeys() {
+        // what an older build left behind: every key written, every key mirrored, plus knobs that no longer exist
+        configFile.writeText(
+            """
+            config-schema-version: 8
+            backend-renderer: OpenGL
+            async-pipeline-compilation: false
+            cpu-pool-size: 4
+            log-level: 0
+            resolution-multiplier: 2
+            v-sync: true
+            screen-filter: Bilinear
+            fps-hack: true
+            turbo-mode: true
+            memory-mapping: page-table
+            guest-cores: 3
+            disable-surface-sync: true
+            surface-sync-clamp-rt: false
+            some-unknown-key: 7
+            user-id: 00
+            gdbstub: false
+            """.trimIndent()
+        )
+        prefs.edit().putString("config-schema-version", "8").putString("export-as-png", "false")
+            .putString("gamepad-swap-sticks", "true").putString("audio-volume", "40").commit()
+
+        val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
+        assertEquals("Vulkan", config.backendRenderer)
+        assertTrue(config.asyncPipelineCompilation)
+        assertEquals(10, config.cpuPoolSize)
+        assertTrue(config.exportAsPng)
+        assertEquals(2f, config.resolutionMultiplier)
+        assertTrue(config.gamepadSwapSticks)
+        assertEquals(40, config.audioVolume)
+        assertEquals(
+            setOf("resolution-multiplier", "gamepad-swap-sticks", "audio-volume", "user-id", "config-schema-version"),
+            fileKeys()
+        )
+        assertEquals(setOf("gamepad-swap-sticks", "config-schema-version"), prefs.all.keys)
+        assertEquals("9", prefs.getString("config-schema-version", null))
+
+        // the migration runs once: a later explicit renderer choice survives
+        VitaCoreConfigRepository(context).save(config.copy(backendRenderer = "OpenGL"))
+        assertEquals("OpenGL", VitaCoreConfigRepository(context).ensureDefaultsPersisted().backendRenderer)
+    }
+
+    @Test
+    fun unknownKeysAreDroppedOnLoadAtTheCurrentSchema() {
+        configFile.writeText("config-schema-version: 9\nfps-hack: true\ndisable-programmable-blending: true\nresolution-multiplier: 2\n")
+        prefs.edit().putString("config-schema-version", "9").commit()
+        VitaCoreConfigRepository(context).ensureDefaultsPersisted()
+        assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
+    }
+
+    @Test
+    fun coreUpdateKeepsDisplayAndInputChoicesButResetsRendererKeys() {
+        val repository = VitaCoreConfigRepository(context)
+        repository.save(VitaCoreConfig(backendRenderer = "OpenGL", resolutionMultiplier = 2f, touchHaptics = false))
+        var cleared = false
+        val config = repository.resetAfterCoreUpdate { cleared = configFile.delete() }
+        assertTrue(cleared)
+        assertEquals("Vulkan", config.backendRenderer)
+        assertEquals(2f, config.resolutionMultiplier)
+        assertFalse(config.touchHaptics)
+        assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
+    }
+
+    @Test
+    fun oldBackupIsSanitisedAndNewBackupHoldsOnlyChoices() {
+        val backup = SettingsBackupRepository(context, AppPreferences(context), VitaCoreConfigRepository(context), CustomizationPreferences(context))
+        // a backup written before the schema stamp: every field, including stale renderer and debug values
+        val old = JSONObject().put("format", 1).put("core", JSONObject()
+            .put("backendRenderer", "OpenGL").put("asyncPipelineCompilation", false).put("resolutionMultiplier", 2.0)
+            .put("touchHaptics", false).put("screenFilter", "Bilinear").put("fpsHack", true).put("memoryMapping", "page-table"))
+        val restored = backup.restoreJson(old, applyApp = false, applyCore = true, applyCustomization = false)
+        assertEquals("Vulkan", restored.backendRenderer)
+        assertTrue(restored.asyncPipelineCompilation)
+        assertEquals(2f, restored.resolutionMultiplier)
+        assertFalse(restored.touchHaptics)
+        assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
+
+        val exported = backup.exportJson()
+        assertEquals(VitaCoreConfigRepository.CONFIG_SCHEMA_VERSION, exported.getInt("configSchemaVersion"))
+        assertEquals(setOf("resolutionMultiplier", "touchHaptics"), exported.getJSONObject("core").keys().asSequence().toSet())
+
+        // a current-schema backup keeps an explicit renderer choice
+        exported.getJSONObject("core").put("backendRenderer", "OpenGL")
+        assertEquals("OpenGL", backup.restoreJson(exported, applyApp = false, applyCore = true, applyCustomization = false).backendRenderer)
+    }
+
+    @Test
+    fun restoredPerGameProfilesAreRewrittenAndOldSchemasStopPinningRendererFields() {
+        val games = VitaGameSettingsRepository(context)
+        val titleId = "PCSE00999"
+        val file = games.customConfigFile(titleId)
+        file.parentFile!!.mkdirs()
+        try {
+            file.writeText("""<?xml version="1.0" encoding="utf-8"?>
+                <config>
+                  <gpu backend-renderer="OpenGL" fps-hack="true" memory-mapping="page-table" resolution-multiplier="2"/>
+                  <emucorev gpu-driver-mode="global" user-overrides="backendRenderer,resolutionMultiplier"/>
+                </config>""".trimIndent())
+            games.sanitizeRestoredProfiles(configSchemaVersion = 0)
+            val text = file.readText()
+            assertFalse(text, text.contains("fps-hack"))
+            assertFalse(text, text.contains("memory-mapping"))
+            val profile = games.loadProfile(titleId)
+            assertEquals(setOf("resolutionMultiplier"), profile.overrides)
+            assertEquals("Vulkan", profile.config.backendRenderer)
+            assertEquals(2f, profile.config.resolutionMultiplier)
+        } finally {
+            file.delete()
+        }
     }
 
     @Test
     fun existingDebugValidationDoesNotAloneRewriteCurrentSchemaConfig() {
+        assertTrue("This regression exercises the debug build policy", BuildConfig.DEBUG)
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig())
-        configFile.writeText(configFile.readText().replace("validation-layer: false", "validation-layer: true") +
-            "\ncontroller-axis-binds: []\ncontroller-binds: []\ncontroller-led-color: []\nime-langs: []\nlle-modules: []\ntracy-advanced-profiling-modules: []\n")
+        repository.save(VitaCoreConfig(validationLayer = true))
         val before = configFile.readBytes()
         val timestamp = 1_700_000_000_000L
         assertTrue(configFile.setLastModified(timestamp))
         assertTrue(repository.ensureDefaultsPersisted().validationLayer)
         assertTrue("Current debug validation must not trigger an atomic rewrite", before.contentEquals(configFile.readBytes()))
         assertEquals(timestamp, configFile.lastModified())
+        assertNull("core keys are never mirrored", prefs.getString("validation-layer", null))
     }
 
     @Test
@@ -80,9 +216,9 @@ class VitaCoreConfigRepositoryTest {
         val repository = VitaCoreConfigRepository(context)
         repository.save(VitaCoreConfig(validationLayer = true))
         assertFalse(repository.load().validationLayer)
-        assertTrue(configFile.readText().contains("validation-layer: false"))
-        configFile.writeText(configFile.readText().replace("validation-layer: false", "validation-layer: true"))
+        assertFalse(configFile.readText().contains("validation-layer"))
+        configFile.appendText("validation-layer: true\n")
         assertFalse(repository.ensureDefaultsPersisted().validationLayer)
-        assertTrue(configFile.readText().contains("validation-layer: false"))
+        assertFalse(configFile.readText().contains("validation-layer"))
     }
 }

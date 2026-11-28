@@ -730,7 +730,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
 @Composable
 private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks) {
     // Only options the running session can apply immediately are offered (see LiveGraphicsSettings).
-    val live = remember(config.backendRenderer, config.customDriverName, callbacks.liveResolutionLimit) {
+    val live = remember(config.backendRenderer, callbacks.liveResolutionLimit) {
         LiveGraphicsSettings.liveOptions(LiveGraphicsSettings.capabilities(config, callbacks.liveResolutionLimit))
     }
     MenuSection(
@@ -806,23 +806,6 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
                 60 to "60 FPS"
             ),
             onSelected = callbacks.onFrameLimit
-        )
-        MenuToggleRow(
-            label = stringResource(R.string.settings_core_fps_hack),
-            checked = config.fpsHack,
-            onCheckedChange = callbacks.onFpsHack
-        )
-        if (LiveGraphicsSettings.Option.TURBO_MODE in live) {
-            MenuToggleRow(
-                label = stringResource(R.string.settings_turbo_mode),
-                checked = config.turboMode,
-                onCheckedChange = callbacks.onTurboMode
-            )
-        }
-        MenuToggleRow(
-            label = stringResource(R.string.settings_core_disable_surface_sync),
-            checked = config.disableSurfaceSync,
-            onCheckedChange = callbacks.onDisableSurfaceSync
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_core_shader_compilation_notice),
@@ -1770,10 +1753,7 @@ data class EmulationMenuCallbacks(
     /** Resolution the session renders right now (0 = unknown); the chip shows this, not the stored profile value. */
     val liveResolution: Float = 0f,
     val onStretchDisplay: (Boolean) -> Unit,
-    val onFpsHack: (Boolean) -> Unit,
     val onFrameLimit: (Int) -> Unit,
-    val onTurboMode: (Boolean) -> Unit,
-    val onDisableSurfaceSync: (Boolean) -> Unit,
     val onShowShaderNotice: (Boolean) -> Unit,
     val onPstvMode: (Boolean) -> Unit,
     val onGamepadDeadzone: (Float) -> Unit,

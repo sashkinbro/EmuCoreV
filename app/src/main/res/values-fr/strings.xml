@@ -147,7 +147,6 @@
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Activer le mode PSTV</string>
     <string name="settings_core_stretch_display">Étirer la zone d\'affichage</string>
-    <string name="settings_core_fps_hack">Hack FPS</string>
     <string name="settings_frame_limit">Limite de fréquence d\'images</string>
     <string name="settings_frame_limit_unlimited">Illimitée</string>
     <string name="settings_core_vsync">Synchronisation verticale</string>
@@ -167,7 +166,6 @@
     <string name="settings_core_async_pipeline">Compilation asynchrone des pipelines</string>
     <string name="settings_core_shader_compilation_notice">Afficher l\'avis de compilation des shaders</string>
     <string name="settings_core_shader_caching_warn">Afficher l\'avertissement de mise en cache des shaders</string>
-    <string name="settings_core_disable_surface_sync">Désactiver la synchronisation de surface</string>
     <string name="settings_core_gamepad_overlay">Afficher la superposition de la manette</string>
     <string name="settings_core_touchpad_cursor">Afficher le curseur du pavé tactile</string>
     <string name="settings_core_overlay_scale_label">Échelle de la superposition</string>
@@ -194,7 +192,6 @@
     <string name="settings_help_dialog_tip">Modifiez une seule option à la fois, puis testez la même scène du jeu pour voir ce qui s’améliore vraiment.</string>
     <string name="settings_help_pstv_mode">Active le mode PlayStation TV pour les jeux qui l\'attendent.\n\nUtilisez ce réglage lorsqu’un jeu précis a des problèmes de compatibilité, un comportement système manquant ou des chargements anormaux. Gardez la valeur par défaut si les jeux démarrent et fonctionnent déjà correctement, car un changement peut créer de nouveaux défauts.</string>
     <string name="settings_help_stretch_display">Remplit une plus grande partie de l\'écran, mais peut étirer l\'image.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
-    <string name="settings_help_fps_hack">Supprime la limite normale d\'images par seconde dans certains jeux. Cela peut améliorer la vitesse, mais peut perturber la synchronisation.\n\nUtilisez ce réglage pour tester, passer des sections lentes ou contourner un comportement propre à un jeu. Évitez-le en jeu normal lorsque le timing, la physique, les cinématiques ou les vérifications doivent rester exacts.</string>
     <string name="settings_help_frame_limit">Limite le nombre d\'images affichées sans modifier le timing de la Vita émulée. Utilisez 30 ou 45 FPS pour réduire la consommation d\'énergie et la chaleur.</string>
     <string name="settings_help_vsync">Réduit les déchirures d\'écran, mais peut diminuer les performances dans certains jeux.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_help_resolution">Des valeurs plus élevées rendent l\'image plus nette, mais utilisent plus de puissance GPU.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
@@ -205,7 +202,6 @@
     <string name="settings_help_async_pipeline">Compile les pipelines graphiques en arrière-plan pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_shader_compilation_notice">S\'affiche lorsque de nouveaux shaders sont en cours de compilation.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_help_shader_caching_warn">Affiche un message dans un coin pendant la phase initiale de mise en cache des shaders au démarrage du jeu.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
-    <string name="settings_help_disable_surface_sync">Peut améliorer la vitesse sur certains appareils, mais peut causer une instabilité.\n\nUtilisez ce réglage lorsqu’un jeu est lent, saccade ou que l’appareil a de la marge CPU/GPU. Désactivez-le ou réduisez-le en cas de plantages, craquements audio, chauffe, forte consommation ou mauvais timing.</string>
     <string name="settings_help_gamepad_overlay">Affiche les contrôles à l\'écran lorsque vous n\'utilisez pas de manette physique.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_touchpad_cursor">Affiche le curseur tactile pour les jeux qui utilisent l\'entrée tactile avant ou arrière.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_overlay_scale">Modifie la taille des contrôles à l\'écran.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
@@ -270,8 +266,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Afficher l\'interrupteur tactile</string>
     <string name="settings_help_show_touch_switch">Affiche l\'interrupteur du mode tactile pendant le jeu.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
-    <string name="settings_turbo_mode">Mode turbo</string>
-    <string name="settings_help_turbo_mode">Fait tourner le jeu plus vite que la normale. Utile pour le chargement et les tests, pas pour le jeu normal.\n\nUtilisez ce réglage pour tester, passer des sections lentes ou contourner un comportement propre à un jeu. Évitez-le en jeu normal lorsque le timing, la physique, les cinématiques ou les vérifications doivent rester exacts.</string>
     <string name="settings_boot_apps_fullscreen">Démarrer les applications en plein écran</string>
     <string name="settings_help_boot_apps_fullscreen">Lance les jeux en plein écran.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_http_features">Fonctionnalités HTTP</string>
@@ -302,13 +296,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">Les pilotes GPU personnalisés ne fonctionnent qu\'avec Vulkan. Changez le moteur de rendu pour Vulkan afin d\'utiliser ce pilote.</string>
     <string name="settings_gpu_driver_status_broken">L\'archive du pilote est incomplète : %1$s introuvable</string>
     <string name="settings_gpu_driver_status_broken_desc">Les métadonnées du pilote existent, mais la bibliothèque Vulkan est manquante. Réinstallez le pilote.</string>
-    <string name="settings_memory_mapping">Mappage de la mémoire</string>
-    <string name="settings_help_memory_mapping">Change le mode de mappage de la mémoire Vulkan. Le double tampon (Double-buffer) est la valeur par défaut la plus sûre.\n\nUtilisez ce réglage lorsqu’un jeu précis a des problèmes de compatibilité, un comportement système manquant ou des chargements anormaux. Gardez la valeur par défaut si les jeux démarrent et fonctionnent déjà correctement, car un changement peut créer de nouveaux défauts.</string>
-    <string name="settings_memory_mapping_disabled">Désactivé</string>
-    <string name="settings_memory_mapping_double_buffer">Double tampon</string>
-    <string name="settings_memory_mapping_external_host">Hôte externe</string>
-    <string name="settings_memory_mapping_page_table">Table des pages</string>
-    <string name="settings_memory_mapping_native_buffer">Tampon natif</string>
     <string name="settings_log_active_shaders">Journaliser les shaders actifs</string>
     <string name="settings_help_log_active_shaders">Écrit les informations des shaders actifs dans le journal.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_log_uniforms">Journaliser les uniformes</string>
@@ -319,8 +306,6 @@
     <string name="settings_help_archive_install_log">Ajoute des journaux plus détaillés lors de l\'installation de contenu.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_color_surface_debug">Débogage de la surface de couleur</string>
     <string name="settings_help_color_surface_debug">Met en évidence les surfaces pour le débogage graphique.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
-    <string name="settings_spirv_shader_mode">Mode shader SPIR-V</string>
-    <string name="settings_help_spirv_shader_mode">Utilise les shaders SPIR-V lorsqu\'ils sont pris en charge.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Autorise l\'intégration du statut Discord lorsque cela est disponible.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_check_for_updates">Vérifier les mises à jour</string>

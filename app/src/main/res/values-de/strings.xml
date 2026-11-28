@@ -147,7 +147,6 @@
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">PSTV-Modus aktivieren</string>
     <string name="settings_core_stretch_display">Anzeigebereich strecken</string>
-    <string name="settings_core_fps_hack">FPS-Hack</string>
     <string name="settings_frame_limit">Bildratenbegrenzung</string>
     <string name="settings_frame_limit_unlimited">Unbegrenzt</string>
     <string name="settings_core_vsync">Vertikale Synchronisation</string>
@@ -167,7 +166,6 @@
     <string name="settings_core_async_pipeline">Asynchrone Pipeline-Kompilierung</string>
     <string name="settings_core_shader_compilation_notice">Shader-Kompilierungshinweis anzeigen</string>
     <string name="settings_core_shader_caching_warn">Shader-Caching-Warnung anzeigen</string>
-    <string name="settings_core_disable_surface_sync">Surface-Sync deaktivieren</string>
     <string name="settings_core_gamepad_overlay">Gamepad-Overlay anzeigen</string>
     <string name="settings_core_touchpad_cursor">Touchpad-Cursor anzeigen</string>
     <string name="settings_core_overlay_scale_label">Overlay-Skalierung</string>
@@ -194,7 +192,6 @@
     <string name="settings_help_dialog_tip">Ändere immer nur eine Option und teste dieselbe Spielsituation, damit du echte Verbesserungen erkennst.</string>
     <string name="settings_help_pstv_mode">Aktiviert den PlayStation TV-Modus für Spiele, die ihn erwarten.\n\nNutze dies, wenn ein bestimmtes Spiel Kompatibilitätsprobleme, fehlendes Systemverhalten oder ungewöhnliche Ladeprobleme hat. Lass den Standard aktiv, wenn Spiele bereits korrekt starten und laufen, da Änderungen neue Fehler erzeugen können.</string>
     <string name="settings_help_stretch_display">Füllt mehr vom Bildschirm aus, kann das Bild jedoch strecken.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
-    <string name="settings_help_fps_hack">Hebt das normale Frame-Limit in einigen Spielen auf. Dies kann die Geschwindigkeit verbessern, jedoch das Timing stören.\n\nNutze dies zum Testen, Überspringen langsamer Stellen oder für spielbezogene Workarounds. Vermeide es im normalen Spiel, wenn Timing, Physik, Zwischensequenzen oder Dienstprüfungen korrekt bleiben müssen.</string>
     <string name="settings_help_frame_limit">Begrenzt die dargestellten Bilder, ohne das Timing der emulierten Vita zu ändern. Verwende 30 oder 45 FPS, um Energieverbrauch und Wärmeentwicklung zu reduzieren.</string>
     <string name="settings_help_vsync">Reduziert Screen Tearing, kann aber in einigen Spielen die Leistung verringern.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
     <string name="settings_help_resolution">Höhere Werte machen das Bild schärfer, verbrauchen aber mehr GPU-Leistung.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
@@ -205,7 +202,6 @@
     <string name="settings_help_async_pipeline">Kompiliert Grafik-Pipelines im Hintergrund, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_shader_compilation_notice">Wird angezeigt, wenn neue Shader kompiliert werden.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_help_shader_caching_warn">Zeigt während der anfänglichen Shader-Caching-Phase beim Spielstart eine Meldung in der Ecke an.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
-    <string name="settings_help_disable_surface_sync">Kann die Geschwindigkeit auf einigen Geräten verbessern, aber Instabilität verursachen.\n\nNutze dies, wenn ein Spiel langsam ist, ruckelt oder dein Gerät genug CPU/GPU-Reserve hat. Stelle es zurück, wenn Abstürze, Audioknistern, Hitze, hoher Akkuverbrauch oder falsches Timing auftreten.</string>
     <string name="settings_help_gamepad_overlay">Zeigt Bildschirmsteuerungen an, wenn du keinen physischen Controller verwendest.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_touchpad_cursor">Zeigt den Touch-Cursor für Spiele an, die Touch-Eingaben vorne oder hinten verwenden.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_overlay_scale">Ändert die Größe der Bildschirmsteuerungen.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
@@ -270,8 +266,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Touch-Schalter anzeigen</string>
     <string name="settings_help_show_touch_switch">Zeigt den Touch-Modus-Schalter während des Spiels an.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
-    <string name="settings_turbo_mode">Turbo-Modus</string>
-    <string name="settings_help_turbo_mode">Führt das Spiel schneller als normal aus. Nützlich zum Laden und Testen, nicht für das normale Spielen.\n\nNutze dies zum Testen, Überspringen langsamer Stellen oder für spielbezogene Workarounds. Vermeide es im normalen Spiel, wenn Timing, Physik, Zwischensequenzen oder Dienstprüfungen korrekt bleiben müssen.</string>
     <string name="settings_boot_apps_fullscreen">Apps im Vollbildmodus starten</string>
     <string name="settings_help_boot_apps_fullscreen">Startet Spiele im Vollbildmodus.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_http_features">HTTP-Funktionen</string>
@@ -302,13 +296,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">Benutzerdefinierte GPU-Treiber funktionieren nur mit Vulkan. Wechsle den Renderer auf Vulkan, um diesen Treiber zu nutzen.</string>
     <string name="settings_gpu_driver_status_broken">Treiber-Archiv ist unvollständig: %1$s nicht gefunden</string>
     <string name="settings_gpu_driver_status_broken_desc">Die Treiber-Metadaten existieren, aber die Vulkan-Bibliothek fehlt. Installiere den Treiber neu.</string>
-    <string name="settings_memory_mapping">Memory Mapping</string>
-    <string name="settings_help_memory_mapping">Ändert den Vulkan-Memory-Mapping-Modus. Double-Buffer ist der sicherste Standard.\n\nNutze dies, wenn ein bestimmtes Spiel Kompatibilitätsprobleme, fehlendes Systemverhalten oder ungewöhnliche Ladeprobleme hat. Lass den Standard aktiv, wenn Spiele bereits korrekt starten und laufen, da Änderungen neue Fehler erzeugen können.</string>
-    <string name="settings_memory_mapping_disabled">Deaktiviert</string>
-    <string name="settings_memory_mapping_double_buffer">Double-Buffer</string>
-    <string name="settings_memory_mapping_external_host">External Host</string>
-    <string name="settings_memory_mapping_page_table">Page Table</string>
-    <string name="settings_memory_mapping_native_buffer">Native Buffer</string>
     <string name="settings_log_active_shaders">Aktive Shader protokollieren</string>
     <string name="settings_help_log_active_shaders">Schreibt Informationen zu aktiven Shadern ins Protokoll.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_log_uniforms">Uniforms protokollieren</string>
@@ -319,8 +306,6 @@
     <string name="settings_help_archive_install_log">Fügt detailliertere Protokolle während der Inhaltsinstallation hinzu.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_color_surface_debug">Color Surface Debug</string>
     <string name="settings_help_color_surface_debug">Hebt Oberflächen für das Grafik-Debugging hervor.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
-    <string name="settings_spirv_shader_mode">SPIR-V-Shader-Modus</string>
-    <string name="settings_help_spirv_shader_mode">Verwendet SPIR-V-Shader, wenn dies unterstützt wird.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Erlaubt die Discord-Statusintegration, wenn verfügbar.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_check_for_updates">Nach Updates suchen</string>

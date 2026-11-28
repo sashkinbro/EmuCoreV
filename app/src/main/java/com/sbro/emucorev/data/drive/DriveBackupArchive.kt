@@ -8,6 +8,7 @@ import com.sbro.emucorev.core.BackupSessionGate
 import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.SettingsBackupRepository
 import com.sbro.emucorev.core.VitaCoreConfigRepository
+import com.sbro.emucorev.core.VitaGameSettingsRepository
 import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.data.CustomizationPreferences
 import com.sbro.emucorev.data.ProfileDeviceInfoProvider
@@ -223,11 +224,16 @@ class DriveBackupArchive(private val context: Context) {
                 val change = changes.getJSONObject(i)
                 replaceFile(File(stage, change.getString("name")), File(change.getString("target")))
             }
+            val restoredSettings = JSONObject(File(stage, "settings.json").readText())
             settingsRepository.restoreJson(
-                rebaseCustomizationPaths(JSONObject(File(stage, "settings.json").readText()), categories),
+                rebaseCustomizationPaths(restoredSettings, categories),
                 applyApp = "settings" in categories, applyCore = "settings" in categories,
                 applyCustomization = "customization" in categories
             )
+            // per-game files were copied byte for byte: read and rewrite them like every profile
+            if ("per-game" in categories) {
+                VitaGameSettingsRepository(context).sanitizeRestoredProfiles(SettingsBackupRepository.backupConfigSchema(restoredSettings))
+            }
             writeAtomic(journal.baseFile, record.put("committed", true))
         } catch (error: Throwable) {
             withContext(NonCancellable) { recoverPending() }

@@ -10,6 +10,7 @@ import com.sbro.emucorev.BuildConfig
 import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.SettingsBackupRepository
 import com.sbro.emucorev.core.VitaCoreConfigRepository
+import com.sbro.emucorev.core.VitaGameSettingsRepository
 import kotlinx.coroutines.suspendCancellableCoroutine
 import org.json.JSONObject
 import java.io.File
@@ -114,6 +115,8 @@ class CloudEmulatorSettingsRepository(context: Context) {
 
         settingsRepository.restoreJson(portable, applyApp = true, applyCore = true, applyCustomization = true)
         importPerGameSettings(perGame)
+        // the restored files are read and rewritten like every profile (unknown keys dropped, older schemas reset)
+        VitaGameSettingsRepository(appContext).sanitizeRestoredProfiles(SettingsBackupRepository.backupConfigSchema(portable))
     }
 
     suspend fun delete(profileId: String) {

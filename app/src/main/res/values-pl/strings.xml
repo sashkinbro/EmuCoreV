@@ -351,7 +351,6 @@
     <string name="settings_core_audio_title">Dźwięk</string>
     <string name="settings_core_pstv_mode">Włącz tryb PSTV</string>
     <string name="settings_core_stretch_display">Rozciągnij obszar wyświetlania</string>
-    <string name="settings_core_fps_hack">Modyfikacja FPS</string>
     <string name="settings_frame_limit">Limit klatek</string>
     <string name="settings_frame_limit_unlimited">Bez limitu</string>
     <string name="settings_core_vsync">Synchronizacja pionowa</string>
@@ -373,7 +372,6 @@
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>
     <string name="settings_core_shader_compilation_notice">Pokaż powiadomienie o kompilacji shaderów</string>
     <string name="settings_core_shader_caching_warn">Pokaż ostrzeżenie o buforowaniu shaderów</string>
-    <string name="settings_core_disable_surface_sync">Wyłącz synchronizację powierzchni</string>
     <string name="settings_core_gamepad_overlay">Pokaż nakładkę gamepada</string>
     <string name="settings_core_touchpad_cursor">Pokaż kursor touchpada</string>
     <string name="settings_core_overlay_scale_label">Skala nakładki</string>
@@ -458,7 +456,6 @@
     <string name="settings_help_dialog_tip">Zmieniaj jedną opcję naraz, a następnie przetestuj tę samą scenę w grze, aby zobaczyć, co naprawdę się poprawiło.</string>
     <string name="settings_help_pstv_mode">Włącza tryb PlayStation TV dla gier, które go oczekują.\n\nUżyj tej opcji, gdy konkretna gra ma problemy ze zgodnością, brakującą funkcję systemową lub nietypowe problemy z wczytywaniem. Pozostaw wartość domyślną, jeśli gry uruchamiają się i działają poprawnie, ponieważ zmiana może wprowadzić nowe błędy.</string>
     <string name="settings_help_stretch_display">Wypełnia większą część ekranu, ale może rozciągnąć obraz.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
-    <string name="settings_help_fps_hack">Usuwa normalny limit klatek w niektórych grach. Może poprawić szybkość, ale może zaburzyć synchronizację czasową.\n\nUżyj tej opcji do testów, pomijania wolnych fragmentów lub obejścia zachowania konkretnej gry. Unikaj jej w normalnej rozgrywce, gdy synchronizacja czasowa, fizyka, przerywniki filmowe lub sprawdzenia w stylu online muszą pozostać dokładne.</string>
     <string name="settings_help_frame_limit">Ogranicza wyświetlane klatki bez zmiany emulowanego taktowania Vita. Użyj 30 lub 45 FPS, aby zmniejszyć zużycie energii i nagrzewanie.</string>
     <string name="settings_help_vsync">Zmniejsza rozrywanie ekranu, ale w niektórych grach może obniżyć wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_resolution">Wyższe wartości wyostrzają obraz, ale zużywają więcej mocy GPU.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
@@ -469,7 +466,6 @@
     <string name="settings_help_async_pipeline">Kompiluje potoki graficzne w tle, aby zmniejszyć przycinanie.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_shader_compilation_notice">Pokazuje, kiedy kompilowane są nowe shadery.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_shader_caching_warn">Pokazuje komunikat w narożniku podczas początkowej fazy buforowania shaderów przy starcie gry.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
-    <string name="settings_help_disable_surface_sync">Może poprawić szybkość na niektórych urządzeniach, ale może powodować niestabilność.\n\nUżyj tej opcji, gdy gra działa wolno, przycina lub Twoje urządzenie ma wystarczający zapas CPU/GPU, aby wypróbować szybszą ścieżkę. Wyłącz ją lub obniż, jeśli występują awarie, trzaski w dźwięku, przegrzewanie, rozładowywanie baterii lub zaburzona synchronizacja czasowa.</string>
     <string name="settings_help_gamepad_overlay">Pokazuje sterowanie na ekranie, gdy nie używasz fizycznego kontrolera.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_touchpad_cursor">Pokazuje kursor dotyku dla gier korzystających z przedniego lub tylnego panelu dotykowego.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_overlay_scale">Zmienia rozmiar sterowania na ekranie.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
@@ -559,8 +555,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Pokaż przełącznik dotykowy</string>
     <string name="settings_help_show_touch_switch">Pokazuje przełącznik trybu dotykowego podczas rozgrywki.\n\nUżyj tej opcji, aby sterowanie dotykowe lub na kontrolerze było bliższe temu, do którego przywykłeś. Unikaj zmiany, gdy sterowanie już działa poprawnie, ponieważ skrajne wartości mogą utrudnić celowanie, korzystanie z menu lub funkcji dotykowych.</string>
-    <string name="settings_turbo_mode">Tryb turbo</string>
-    <string name="settings_help_turbo_mode">Uruchamia grę szybciej niż normalnie. Przydatne przy ładowaniu i testowaniu, nie do zwykłej gry.\n\nUżyj tej opcji do testów, pomijania wolnych fragmentów lub obejścia zachowania konkretnej gry. Unikaj jej podczas normalnej rozgrywki, gdy synchronizacja, fizyka, przerywniki filmowe lub sprawdzenia w stylu online muszą pozostać dokładne.</string>
     <string name="settings_boot_apps_fullscreen">Uruchamiaj aplikacje na pełnym ekranie</string>
     <string name="settings_help_boot_apps_fullscreen">Uruchamia gry na pełnym ekranie.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub prezentację systemu w grze do swoich preferencji. Pozostaw domyślne ustawienie, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_http_features">Funkcje HTTP</string>
@@ -620,13 +614,6 @@
     <string name="settings_gpu_driver_status_renderer_desc">Niestandardowe sterowniki GPU działają tylko z Vulkan. Przełącz renderer na Vulkan, aby użyć tego sterownika.</string>
     <string name="settings_gpu_driver_status_broken">Archiwum sterownika jest niekompletne: nie znaleziono %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">Metadane sterownika istnieją, ale brakuje biblioteki Vulkan. Zainstaluj sterownik ponownie.</string>
-    <string name="settings_memory_mapping">Mapowanie pamięci</string>
-    <string name="settings_help_memory_mapping">Zmienia tryb mapowania pamięci Vulkan. Podwójne buforowanie to najbezpieczniejsza wartość domyślna.\n\nUżyj tej opcji, gdy konkretna gra ma problemy ze zgodnością, brakuje zachowania systemu lub występują nietypowe problemy z ładowaniem. Pozostaw wartość domyślną, jeśli gry już się uruchamiają i działają poprawnie, ponieważ zmiana może wprowadzić nowe błędy.</string>
-    <string name="settings_memory_mapping_disabled">Wyłączone</string>
-    <string name="settings_memory_mapping_double_buffer">Podwójne buforowanie</string>
-    <string name="settings_memory_mapping_external_host">Zewnętrzny host</string>
-    <string name="settings_memory_mapping_page_table">Tablica stron</string>
-    <string name="settings_memory_mapping_native_buffer">Natywny bufor</string>
     <string name="settings_log_active_shaders">Zapisuj aktywne shadery w logu</string>
     <string name="settings_help_log_active_shaders">Zapisuje informacje o aktywnych shaderach w logu.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_log_uniforms">Zapisuj uniformy w logu</string>
@@ -637,8 +624,6 @@
     <string name="settings_help_archive_install_log">Dodaje bardziej szczegółowe logi podczas instalacji zawartości.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_color_surface_debug">Debugowanie powierzchni koloru</string>
     <string name="settings_help_color_surface_debug">Podświetla powierzchnie na potrzeby debugowania grafiki.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
-    <string name="settings_spirv_shader_mode">Tryb shaderów SPIR-V</string>
-    <string name="settings_help_spirv_shader_mode">Używa shaderów SPIR-V, gdy są obsługiwane.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_discord_rich_presence">Rich Presence Discord</string>
     <string name="settings_help_discord_rich_presence">Pozwala na integrację statusu Discord, gdy jest dostępna.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub prezentację systemu w grze do swoich preferencji. Pozostaw domyślne ustawienie, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_check_for_updates">Sprawdzaj aktualizacje</string>

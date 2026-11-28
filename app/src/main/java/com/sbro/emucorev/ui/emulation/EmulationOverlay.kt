@@ -570,10 +570,7 @@ fun EmulationOverlayHost(
         activity.applyRuntimeCoreSettings(
             config.vSync,
             config.stretchDisplayArea,
-            config.disableSurfaceSync,
-            config.fpsHack,
             config.frameLimit,
-            config.turboMode,
             config.showCompileShaders,
             config.pstvMode
         )
@@ -954,10 +951,7 @@ fun EmulationOverlayHost(
                 activity.setLiveScreenFilter(filter)
             },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
-            onFpsHack = { enabled -> persistConfig { it.copy(fpsHack = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },
-            onTurboMode = { enabled -> persistConfig { it.copy(turboMode = enabled) } },
-            onDisableSurfaceSync = { enabled -> persistConfig { it.copy(disableSurfaceSync = enabled) } },
             onShowShaderNotice = { enabled -> persistConfig { it.copy(showCompileShaders = enabled) } },
             onPstvMode = { enabled -> persistConfig { it.copy(pstvMode = enabled) } },
             onGamepadDeadzone = { value -> persistConfig { it.copy(gamepadDeadzone = value) } },

@@ -522,12 +522,8 @@ private fun GraphicsProfileSection(
         ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, listOf("Bilinear", "Nearest"), { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
             onUpdate { cfg -> cfg.copy(screenFilter = it) }
         }
-        ChoiceRow(stringResource(R.string.settings_memory_mapping), stringResource(R.string.settings_help_memory_mapping), config.memoryMapping, listOf("disabled", "double-buffer", "external-host", "page-table", "native-buffer"), { onUpdate { it.copy(memoryMapping = defaults.memoryMapping) } }) {
-            onUpdate { cfg -> cfg.copy(memoryMapping = it) }
-        }
         ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
         ToggleRow(stringResource(R.string.settings_core_stretch_display), config.stretchDisplayArea, stringResource(R.string.settings_help_stretch_display), { onUpdate { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } }) { onUpdate { cfg -> cfg.copy(stretchDisplayArea = it) } }
-        ToggleRow(stringResource(R.string.settings_core_fps_hack), config.fpsHack, stringResource(R.string.settings_help_fps_hack), { onUpdate { it.copy(fpsHack = defaults.fpsHack) } }) { onUpdate { cfg -> cfg.copy(fpsHack = it) } }
         val unlimitedLabel = stringResource(R.string.settings_frame_limit_unlimited)
         val frameLimitOptions = FrameLimit.supportedValues.map { limit ->
             if (limit == FrameLimit.UNLIMITED) unlimitedLabel else "$limit FPS"
@@ -543,7 +539,6 @@ private fun GraphicsProfileSection(
             val limit = FrameLimit.supportedValues.getOrElse(selectedIndex) { FrameLimit.UNLIMITED }
             onUpdate { cfg -> cfg.copy(frameLimit = limit) }
         }
-        ToggleRow(stringResource(R.string.settings_core_disable_surface_sync), config.disableSurfaceSync, stringResource(R.string.settings_help_disable_surface_sync), { onUpdate { it.copy(disableSurfaceSync = defaults.disableSurfaceSync) } }) { onUpdate { cfg -> cfg.copy(disableSurfaceSync = it) } }
         ToggleRow(stringResource(R.string.settings_core_texture_cache), config.textureCache, stringResource(R.string.settings_help_texture_cache), { onUpdate { it.copy(textureCache = defaults.textureCache) } }) { onUpdate { cfg -> cfg.copy(textureCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
         ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
