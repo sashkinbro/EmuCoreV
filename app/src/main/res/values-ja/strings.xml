@@ -1468,6 +1468,8 @@
     <string name="emulation_savestate_failure_internal">エミュレーターがゲームの状態を取得できませんでした。ゲームはそのまま続行します。もう一度セーブしてください。</string>
     <string name="emulation_savestate_failure_not_running">実行中のゲームがありません。</string>
     <string name="emulation_savestate_other_version_toast">このステートセーブは別のバージョンのアプリで作成されたため読み込めません。ファイルは保持されています。</string>
+    <string name="savestate_unsupported_version">古いバージョンで作成されました — 読み込めません</string>
+    <string name="native_ui_saves_unsupported">古いバージョンで作成されました — 読み込めません</string>
     <string name="emulation_savestate_other_version_boot_toast">クイックセーブは別のバージョンのアプリで作成されたため読み込めません。ゲームを通常どおり起動します。ファイルは保持されています。</string>
     <string name="emulation_savestate_vulkan_only">ステートセーブには Vulkan レンダラーが必要です</string>
     <string name="emulation_savestate_refused_no_game">ゲームが実行されていないため、状態を保存できません</string>

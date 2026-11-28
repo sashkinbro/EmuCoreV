@@ -1469,6 +1469,8 @@
     <string name="emulation_savestate_failure_internal">O emulador não conseguiu capturar o estado do jogo. O jogo continua; tente salvar novamente.</string>
     <string name="emulation_savestate_failure_not_running">Nenhum jogo em execução.</string>
     <string name="emulation_savestate_other_version_toast">Este estado salvo foi criado por outra versão do app e não pode ser carregado. O arquivo foi mantido.</string>
+    <string name="savestate_unsupported_version">Criado por uma versão anterior — não pode ser carregado</string>
+    <string name="native_ui_saves_unsupported">Criado por uma versão anterior — não pode ser carregado</string>
     <string name="emulation_savestate_other_version_boot_toast">O salvamento rápido foi criado por outra versão do app e não pode ser carregado. O jogo será iniciado normalmente; o arquivo foi mantido.</string>
     <string name="emulation_savestate_vulkan_only">Os estados salvos exigem o renderizador Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Nenhum jogo em execução, não é possível salvar o estado</string>

@@ -5,6 +5,7 @@ import android.widget.Toast
 import com.sbro.emucorev.MainActivity
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.EmulatorStorage
+import com.sbro.emucorev.core.SaveStateHeader
 import com.sbro.emucorev.core.SaveStateRepository
 import com.sbro.emucorev.core.VitaLaunchBridge
 import com.sbro.emucorev.nativeui.shell.ShellSaveGame
@@ -88,7 +89,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
                     val state = repository.stateFile(titleId, slot)
                     if (!state.isFile || state.length() == 0L) return@mapNotNull null
                     ShellSaveSlot(slot, repository.thumbnailFile(titleId, slot).takeIf(File::isFile),
-                        state.lastModified(), state.length())
+                        state.lastModified(), state.length(), SaveStateHeader.isUnsupportedVersion(state))
                 }
                 ShellSaveGame(titleId, game.title, game.iconPath?.let(::File), slots)
             }

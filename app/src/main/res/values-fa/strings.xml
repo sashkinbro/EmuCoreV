@@ -1469,6 +1469,8 @@
     <string name="emulation_savestate_failure_internal">شبیه‌ساز نتوانست وضعیت بازی را ثبت کند. بازی ادامه دارد؛ دوباره ذخیره کنید.</string>
     <string name="emulation_savestate_failure_not_running">هیچ بازی‌ای در حال اجرا نیست.</string>
     <string name="emulation_savestate_other_version_toast">این وضعیت ذخیره با نسخه دیگری از برنامه ساخته شده و بارگیری نمی‌شود. فایل حفظ شد.</string>
+    <string name="savestate_unsupported_version">با نسخه قدیمی‌تر ساخته شده — قابل بارگیری نیست</string>
+    <string name="native_ui_saves_unsupported">با نسخه قدیمی‌تر ساخته شده — قابل بارگیری نیست</string>
     <string name="emulation_savestate_other_version_boot_toast">ذخیره سریع با نسخه دیگری از برنامه ساخته شده و بارگیری نمی‌شود. بازی به‌صورت عادی اجرا می‌شود؛ فایل حفظ شد.</string>
     <string name="emulation_savestate_vulkan_only">ذخیره وضعیت به رندرر Vulkan نیاز دارد</string>
     <string name="emulation_savestate_refused_no_game">بازی‌ای در حال اجرا نیست، بنابراین وضعیت ذخیره نمی‌شود</string>

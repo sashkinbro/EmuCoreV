@@ -1468,6 +1468,8 @@
     <string name="emulation_savestate_failure_internal">Emülatör oyunun durumunu yakalayamadı. Oyun çalışmaya devam ediyor; yeniden kaydetmeyi deneyin.</string>
     <string name="emulation_savestate_failure_not_running">Çalışan bir oyun yok.</string>
     <string name="emulation_savestate_other_version_toast">Bu durum kaydı uygulamanın farklı bir sürümüyle oluşturuldu ve yüklenemiyor. Dosya korundu.</string>
+    <string name="savestate_unsupported_version">Eski bir sürümle oluşturuldu — yüklenemez</string>
+    <string name="native_ui_saves_unsupported">Eski bir sürümle oluşturuldu — yüklenemez</string>
     <string name="emulation_savestate_other_version_boot_toast">Hızlı kayıt uygulamanın farklı bir sürümüyle oluşturuldu ve yüklenemiyor. Oyun normal şekilde başlatılıyor; dosya korundu.</string>
     <string name="emulation_savestate_vulkan_only">Kayıt durumları Vulkan oluşturucusunu gerektirir</string>
     <string name="emulation_savestate_refused_no_game">Çalışan bir oyun yok, durum kaydedilemez</string>

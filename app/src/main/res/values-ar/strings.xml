@@ -1472,6 +1472,8 @@
     <string name="emulation_savestate_failure_internal">تعذر على المحاكي التقاط حالة اللعبة. تستمر اللعبة في العمل؛ حاول الحفظ مرة أخرى.</string>
     <string name="emulation_savestate_failure_not_running">لا توجد لعبة قيد التشغيل.</string>
     <string name="emulation_savestate_other_version_toast">تم إنشاء حالة الحفظ هذه بإصدار مختلف من التطبيق ولا يمكن تحميلها. تم الاحتفاظ بالملف.</string>
+    <string name="savestate_unsupported_version">تم إنشاؤه بإصدار أقدم — لا يمكن تحميله</string>
+    <string name="native_ui_saves_unsupported">تم إنشاؤه بإصدار أقدم — لا يمكن تحميله</string>
     <string name="emulation_savestate_other_version_boot_toast">تم إنشاء الحفظ السريع بإصدار مختلف من التطبيق ولا يمكن تحميله. يتم تشغيل اللعبة بشكل عادي؛ تم الاحتفاظ بالملف.</string>
     <string name="emulation_savestate_vulkan_only">حالات الحفظ تتطلب عارض Vulkan</string>
     <string name="emulation_savestate_refused_no_game">لا توجد لعبة قيد التشغيل، لذا لا يمكن حفظ الحالة</string>

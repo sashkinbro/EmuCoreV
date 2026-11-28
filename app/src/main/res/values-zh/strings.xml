@@ -1466,6 +1466,8 @@
     <string name="emulation_savestate_failure_internal">模拟器无法捕获游戏状态。游戏会继续运行，请再次尝试保存。</string>
     <string name="emulation_savestate_failure_not_running">没有正在运行的游戏。</string>
     <string name="emulation_savestate_other_version_toast">此即时存档由其他版本的应用创建，无法载入。文件已保留。</string>
+    <string name="savestate_unsupported_version">由旧版本创建 — 无法载入</string>
+    <string name="native_ui_saves_unsupported">由旧版本创建 — 无法载入</string>
     <string name="emulation_savestate_other_version_boot_toast">快速存档由其他版本的应用创建，无法载入。游戏将正常启动；文件已保留。</string>
     <string name="emulation_savestate_vulkan_only">存档状态需要 Vulkan 渲染器</string>
     <string name="emulation_savestate_refused_no_game">当前没有运行的游戏，无法保存状态</string>

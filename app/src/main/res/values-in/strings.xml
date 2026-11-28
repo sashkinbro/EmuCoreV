@@ -1468,6 +1468,8 @@
     <string name="emulation_savestate_failure_internal">Emulator tidak dapat menangkap kondisi game. Game tetap berjalan; coba simpan lagi.</string>
     <string name="emulation_savestate_failure_not_running">Tidak ada game yang berjalan.</string>
     <string name="emulation_savestate_other_version_toast">Status simpanan ini dibuat oleh versi aplikasi lain dan tidak dapat dimuat. File tetap disimpan.</string>
+    <string name="savestate_unsupported_version">Dibuat oleh versi lama — tidak dapat dimuat</string>
+    <string name="native_ui_saves_unsupported">Dibuat oleh versi lama — tidak dapat dimuat</string>
     <string name="emulation_savestate_other_version_boot_toast">Simpanan cepat dibuat oleh versi aplikasi lain dan tidak dapat dimuat. Game dimulai secara normal; file tetap disimpan.</string>
     <string name="emulation_savestate_vulkan_only">Status simpan memerlukan renderer Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Tidak ada game yang berjalan, status tidak dapat disimpan</string>

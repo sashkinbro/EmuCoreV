@@ -1471,6 +1471,8 @@
     <string name="emulation_savestate_failure_internal">Emulátor nedokázal zachytit stav hry. Hra běží dál; zkuste uložit znovu.</string>
     <string name="emulation_savestate_failure_not_running">Neběží žádná hra.</string>
     <string name="emulation_savestate_other_version_toast">Tento uložený stav vytvořila jiná verze aplikace a nelze jej načíst. Soubor byl zachován.</string>
+    <string name="savestate_unsupported_version">Vytvořeno starší verzí — nelze načíst</string>
+    <string name="native_ui_saves_unsupported">Vytvořeno starší verzí — nelze načíst</string>
     <string name="emulation_savestate_other_version_boot_toast">Rychlé uložení vytvořila jiná verze aplikace a nelze jej načíst. Hra se spouští normálně; soubor byl zachován.</string>
     <string name="emulation_savestate_vulkan_only">Uložené stavy vyžadují renderer Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Neběží žádná hra, stav nelze uložit</string>

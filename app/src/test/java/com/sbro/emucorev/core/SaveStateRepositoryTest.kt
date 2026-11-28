@@ -64,6 +64,15 @@ class SaveStateRepositoryTest {
         assertEquals("previous state", state.readText())
     }
 
+    @Test fun slotFromUnsupportedEngineVersionIsFlaggedUnsupported() {
+        assertFalse(repository.slot("PCSE00120", 0).unsupported)
+        backend.inspectStatus = SaveStateResult.STATUS_UNSUPPORTED_VERSION
+        val slot = repository.slot("PCSE00120", 0)
+        assertTrue(slot.exists)
+        assertTrue(slot.unsupported)
+        assertEquals("previous state", state.readText())
+    }
+
     @Test fun missingAutomaticSlotNormalBootsWithoutDiscardingOtherSlots() {
         state.delete()
         val manual = repository.stateFile("PCSE00120", 1).apply { writeText("manual") }

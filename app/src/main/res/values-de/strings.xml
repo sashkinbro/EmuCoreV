@@ -1468,6 +1468,8 @@
     <string name="emulation_savestate_failure_internal">Der Emulator konnte den Spielzustand nicht erfassen. Das Spiel läuft weiter; versuche erneut zu speichern.</string>
     <string name="emulation_savestate_failure_not_running">Es läuft kein Spiel.</string>
     <string name="emulation_savestate_other_version_toast">Dieser Speicherstand stammt aus einer anderen App-Version und kann nicht geladen werden. Die Datei bleibt erhalten.</string>
+    <string name="savestate_unsupported_version">Von einer älteren Version erstellt — kann nicht geladen werden</string>
+    <string name="native_ui_saves_unsupported">Von einer älteren Version erstellt — kann nicht geladen werden</string>
     <string name="emulation_savestate_other_version_boot_toast">Der Schnellspeicherstand stammt aus einer anderen App-Version und kann nicht geladen werden. Das Spiel startet normal; die Datei bleibt erhalten.</string>
     <string name="emulation_savestate_vulkan_only">Speicherstände benötigen den Vulkan-Renderer</string>
     <string name="emulation_savestate_refused_no_game">Es läuft kein Spiel, der Zustand kann nicht gespeichert werden</string>

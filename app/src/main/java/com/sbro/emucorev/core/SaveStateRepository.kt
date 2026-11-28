@@ -20,7 +20,9 @@ data class SaveStateSlot(
     val sizeBytes: Long,
     val timestamp: Long,
     val sessionMatch: Boolean,
-    val engineVersion: Int
+    val engineVersion: Int,
+    // Written by an engine version this build cannot interpret: never loadable, only deletable.
+    val unsupported: Boolean = false
 ) {
     val isQuick: Boolean get() = slot == SaveStateRepository.QUICK_SLOT
 }
@@ -173,7 +175,8 @@ class SaveStateRepository internal constructor(
                 sizeBytes = if (exists) state.length() else 0L,
                 timestamp = if (exists) state.lastModified() else 0L,
                 sessionMatch = inspection?.sessionMatch ?: true,
-                engineVersion = inspection?.engineVersion ?: 0
+                engineVersion = inspection?.engineVersion ?: 0,
+                unsupported = inspection?.isUnsupportedVersion ?: false
             )
         }
     }

@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -308,7 +309,7 @@ private fun SaveStateSlotRow(
 ) {
     val slotName = saveStateSlotName(slot)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().alpha(if (slot.unsupported) 0.6f else 1f),
         shape = neonShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
     ) {
@@ -357,7 +358,13 @@ private fun SaveStateSlotRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (slot.sessionMatch) {
+                    if (slot.unsupported) {
+                        Text(
+                            text = stringResource(R.string.savestate_unsupported_version),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else if (slot.sessionMatch) {
                         Text(
                             text = stringResource(R.string.emulation_savestate_session_current),
                             style = MaterialTheme.typography.labelSmall,
@@ -367,7 +374,7 @@ private fun SaveStateSlotRow(
                 }
             }
 
-            if (!running) {
+            if (!running && !slot.unsupported) {
                 Text(
                     text = loadUnavailableMessage,
                     style = MaterialTheme.typography.labelSmall,
@@ -382,7 +389,7 @@ private fun SaveStateSlotRow(
                 FilledTonalButton(
                     shape = neonButtonShape(),
                     onClick = onLoad,
-                    enabled = !busy,
+                    enabled = !busy && !slot.unsupported,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(

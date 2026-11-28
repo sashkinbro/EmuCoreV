@@ -14,6 +14,8 @@ data class ShellSaveSlot(
     val thumbnail: File?,
     val timestampMillis: Long,
     val sizeBytes: Long,
+    /** Written by an engine version this build refuses to load: listed dimmed, not startable. */
+    val unsupported: Boolean = false,
 )
 
 data class ShellSaveGame(
@@ -156,8 +158,20 @@ class QuickSavesApp(private val source: ShellSaveSource) : ShellApp(TITLE_ID) {
         val name = if (slot.slot == 0) host.string(R.string.native_ui_saves_quick)
             else host.string(R.string.native_ui_saves_slot).format(slot.slot)
         text.line(c, name, 270f, 34f, 590f, text.paint(24f, bold = true))
+        if (slot.unsupported) {
+            // Dimmed and not selectable: the file is kept, but this build can never load it.
+            text.line(c, host.string(R.string.native_ui_saves_unsupported), 270f, 66f, 590f, text.paint(20f))
+            return ShellRow(dimmed(bitmap), 0, 0, 0f, 960f, 90f, selectable = false)
+        }
         text.line(c, "${date(slot.timestampMillis)}  ·  ${host.formatSize(slot.sizeBytes)}", 270f, 66f, 590f, text.paint(20f))
         return ShellRow(bitmap, TrophyCollectionApp.ROW_PLATE, TrophyCollectionApp.ROW_GLOW, 0f, 960f, 90f)
+    }
+
+    private fun dimmed(source: Bitmap): Bitmap {
+        val out = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).drawBitmap(source, 0f, 0f, Paint().apply { alpha = 110 })
+        source.recycle()
+        return out
     }
 
     private fun messageRow(text: PafText, message: String): ShellRow {

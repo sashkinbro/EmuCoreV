@@ -1469,6 +1469,8 @@
     <string name="emulation_savestate_failure_internal">The emulator could not capture the game state. The game keeps running; try saving again.</string>
     <string name="emulation_savestate_failure_not_running">No game is running.</string>
     <string name="emulation_savestate_other_version_toast">This save state was made by a different app version and can\'t be loaded. The file was kept.</string>
+    <string name="savestate_unsupported_version">Created by an older version — cannot be loaded</string>
+    <string name="native_ui_saves_unsupported">Created by an older version — cannot be loaded</string>
     <string name="emulation_savestate_other_version_boot_toast">The quick save was made by a different app version and can\'t be loaded. Starting the game normally; the file was kept.</string>
     <string name="emulation_savestate_vulkan_only">Save states need the Vulkan renderer</string>
     <string name="emulation_savestate_refused_no_game">No game is running, so the state cannot be saved</string>

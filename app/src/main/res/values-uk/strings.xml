@@ -1470,6 +1470,8 @@
     <string name="emulation_savestate_failure_internal">Емулятору не вдалося зафіксувати стан гри. Гра продовжується; спробуйте зберегти ще раз.</string>
     <string name="emulation_savestate_failure_not_running">Гру не запущено.</string>
     <string name="emulation_savestate_other_version_toast">Цей стан збереження створено іншою версією застосунку, тому його не можна завантажити. Файл збережено.</string>
+    <string name="savestate_unsupported_version">Створено старою версією — завантажити неможливо</string>
+    <string name="native_ui_saves_unsupported">Створено старою версією — завантажити неможливо</string>
     <string name="emulation_savestate_other_version_boot_toast">Швидке збереження створено іншою версією застосунку, тому його не можна завантажити. Гра запускається звичайно; файл збережено.</string>
     <string name="emulation_savestate_vulkan_only">Збереження стану працюють лише з рендерером Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Гру не запущено, стан зберегти неможливо</string>

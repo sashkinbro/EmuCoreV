@@ -844,7 +844,9 @@ private fun SaveStatesTab(
     val slot = saveStates.slots.firstOrNull { it.slot == selected }
     val hasState = slot?.exists == true
     val busy = saveStates.busy || !saveStates.canInteract
-    val statusText = if (slot?.exists == true) {
+    val statusText = if (slot?.exists == true && slot.unsupported) {
+        stringResource(R.string.savestate_unsupported_version)
+    } else if (slot?.exists == true) {
         stringResource(R.string.emulation_savestate_saved_at, formatSaveStateDate(slot.timestamp))
     } else {
         stringResource(R.string.emulation_savestate_empty)
@@ -897,7 +899,8 @@ private fun SaveStateActionBar(
 ) {
     val slotOrder = SaveStateRepository.SLOT_ORDER
     val selected = slotOrder[slotOrder.indexOf(saveStates.selectedSlot).coerceAtLeast(0)]
-    val hasState = saveStates.slots.firstOrNull { it.slot == selected }?.exists == true
+    val selectedSlot = saveStates.slots.firstOrNull { it.slot == selected }
+    val hasState = selectedSlot?.exists == true
     val busy = saveStates.busy || !saveStates.canInteract
     Row(
         modifier = Modifier
@@ -916,7 +919,7 @@ private fun SaveStateActionBar(
         SaveStateActionButton(
             icon = Icons.Rounded.Restore,
             contentDescription = stringResource(R.string.emulation_savestate_load_action),
-            enabled = hasState && !busy && !saveStates.vulkanOnly,
+            enabled = hasState && selectedSlot?.unsupported != true && !busy && !saveStates.vulkanOnly,
             showProgress = saveStates.busy && !saveStates.busySaving,
             onClick = { callbacks.onSaveStateLoad(selected) },
             modifier = Modifier.weight(1f)

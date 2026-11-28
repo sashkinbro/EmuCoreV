@@ -1471,6 +1471,8 @@
     <string name="emulation_savestate_failure_internal">Emulator nie mógł przechwycić stanu gry. Gra działa dalej; spróbuj zapisać ponownie.</string>
     <string name="emulation_savestate_failure_not_running">Żadna gra nie jest uruchomiona.</string>
     <string name="emulation_savestate_other_version_toast">Ten stan zapisu utworzyła inna wersja aplikacji i nie można go wczytać. Plik został zachowany.</string>
+    <string name="savestate_unsupported_version">Utworzono w starszej wersji — nie można wczytać</string>
+    <string name="native_ui_saves_unsupported">Utworzono w starszej wersji — nie można wczytać</string>
     <string name="emulation_savestate_other_version_boot_toast">Szybki zapis utworzyła inna wersja aplikacji i nie można go wczytać. Gra uruchamia się normalnie; plik został zachowany.</string>
     <string name="emulation_savestate_vulkan_only">Zapisy stanu wymagają renderera Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Żadna gra nie jest uruchomiona, nie można zapisać stanu</string>
