@@ -1619,6 +1619,9 @@
     <string name="library_sort_title_asc">タイトル昇順 (A-Z)</string>
     <string name="library_sort_title_desc">タイトル降順 (Z-A)</string>
     <string name="library_sort_recent_desc">最近の更新</string>
+    <string name="library_recent_title">最近開いたゲーム</string>
+    <string name="settings_show_recent_games">最近のゲームを表示</string>
+    <string name="settings_show_recent_games_desc">ホーム画面に最近プレイしたゲームのセクションを表示します。</string>
     <string name="library_sort_recent_asc">古い更新</string>
     <string name="library_sort_size_desc">サイズが大きい順</string>
     <string name="library_sort_size_asc">サイズが小さい順</string>

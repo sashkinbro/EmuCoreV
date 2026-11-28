@@ -1617,6 +1617,9 @@
     <string name="library_sort_title_asc">标题 A-Z</string>
     <string name="library_sort_title_desc">标题 Z-A</string>
     <string name="library_sort_recent_desc">最近更新</string>
+    <string name="library_recent_title">最近開啟</string>
+    <string name="settings_show_recent_games">显示最近游戏</string>
+    <string name="settings_show_recent_games_desc">在主屏幕上显示最近玩过的游戏部分。</string>
     <string name="library_sort_recent_asc">最早更新</string>
     <string name="library_sort_size_desc">檔案最大</string>
     <string name="library_sort_size_asc">檔案最小</string>

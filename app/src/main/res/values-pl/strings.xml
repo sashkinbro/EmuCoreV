@@ -1621,6 +1621,9 @@
     <string name="library_sort_title_asc">Tytuł A-Z</string>
     <string name="library_sort_title_desc">Tytuł Z-A</string>
     <string name="library_sort_recent_desc">Ostatnio aktualizowane</string>
+    <string name="library_recent_title">Ostatnio otwierane</string>
+    <string name="settings_show_recent_games">Pokaż ostatnie gry</string>
+    <string name="settings_show_recent_games_desc">Wyświetla sekcję ostatnio ogrywanych gier na ekranie głównym.</string>
     <string name="library_sort_recent_asc">Najdawniej aktualizowane</string>
     <string name="library_sort_size_desc">Największe</string>
     <string name="library_sort_size_asc">Najmniejsze</string>

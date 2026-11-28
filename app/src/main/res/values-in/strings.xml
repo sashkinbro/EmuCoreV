@@ -1619,6 +1619,9 @@
     <string name="library_sort_title_asc">Judul A-Z</string>
     <string name="library_sort_title_desc">Judul Z-A</string>
     <string name="library_sort_recent_desc">Baru diperbarui</string>
+    <string name="library_recent_title">Baru dibuka</string>
+    <string name="settings_show_recent_games">Tampilkan game terbaru</string>
+    <string name="settings_show_recent_games_desc">Tampilkan bagian game yang baru dimainkan di layar beranda.</string>
     <string name="library_sort_recent_asc">Pembaruan terlama</string>
     <string name="library_sort_size_desc">Terbesar</string>
     <string name="library_sort_size_asc">Terkecil</string>

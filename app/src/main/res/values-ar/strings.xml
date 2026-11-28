@@ -1623,6 +1623,9 @@
     <string name="library_sort_title_asc">العنوان أ-ي</string>
     <string name="library_sort_title_desc">العنوان ي-أ</string>
     <string name="library_sort_recent_desc">تم تحديثها مؤخرًا</string>
+    <string name="library_recent_title">تم فتحها مؤخرًا</string>
+    <string name="settings_show_recent_games">إظهار الألعاب الأخيرة</string>
+    <string name="settings_show_recent_games_desc">عرض قسم الألعاب التي تم لعبها مؤخرًا على الشاشة الرئيسية.</string>
     <string name="library_sort_recent_asc">الأقدم تحديثًا</string>
     <string name="library_sort_size_desc">الأكبر حجمًا</string>
     <string name="library_sort_size_asc">الأصغر حجمًا</string>

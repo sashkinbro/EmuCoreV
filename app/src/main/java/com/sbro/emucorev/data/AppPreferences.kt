@@ -352,6 +352,32 @@ class AppPreferences(context: Context) {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }.distinctUntilChanged()
 
+    var showRecentGames: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_RECENT_GAMES, true)
+        set(value) = prefs.edit { putBoolean(KEY_SHOW_RECENT_GAMES, value) }
+
+    val showRecentGamesFlow: Flow<Boolean>
+        get() = callbackFlow {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY_SHOW_RECENT_GAMES) trySend(showRecentGames)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(showRecentGames)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.distinctUntilChanged()
+
+    /** Title ids of the most recently launched games, newest first. */
+    val recentGameIds: List<String>
+        get() = (prefs.getString(KEY_RECENT_GAME_IDS, null) ?: "").split('\n').filter { it.isNotBlank() }
+
+    @Synchronized
+    fun markGameLaunched(titleId: String) {
+        val id = titleId.trim()
+        if (id.isEmpty()) return
+        val updated = (listOf(id) + recentGameIds.filterNot { it.equals(id, ignoreCase = true) }).take(MAX_RECENT_GAMES)
+        prefs.edit { putString(KEY_RECENT_GAME_IDS, updated.joinToString("\n")) }
+    }
+
     var lastCoreBinaryFingerprint: String?
         get() = prefs.getString(KEY_LAST_CORE_BINARY_FINGERPRINT, null)
         set(value) = prefs.edit { putString(KEY_LAST_CORE_BINARY_FINGERPRINT, value) }
@@ -478,6 +504,9 @@ class AppPreferences(context: Context) {
         private const val KEY_AGE_INSTALL_ID = "age_signals_install_id"
         private const val KEY_AGE_TIMESTAMP = "age_signals_timestamp"
         private const val KEY_LIBRARY_LAYOUT_MODE = "library_layout_mode"
+        private const val KEY_SHOW_RECENT_GAMES = "show_recent_games"
+        private const val KEY_RECENT_GAME_IDS = "recent_game_ids"
+        private const val MAX_RECENT_GAMES = 8
         private const val KEY_CONFIRM_SAVE_STATE_ACTIONS = "confirm_save_state_actions"
         private const val KEY_SHOW_EMULATION_QUICK_BAR = "show_emulation_quick_bar"
         private const val KEY_LAST_CORE_BINARY_FINGERPRINT = "last_core_binary_fingerprint"

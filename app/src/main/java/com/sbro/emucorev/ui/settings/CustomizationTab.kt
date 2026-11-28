@@ -164,6 +164,14 @@ fun CustomizationTab(
                     )
                 }
             }
+            val showRecentGames by preferences.showRecentGamesFlow.collectAsState(initial = preferences.showRecentGames)
+            SettingToggleRow(
+                title = stringResource(R.string.settings_show_recent_games),
+                description = stringResource(R.string.settings_show_recent_games_desc),
+                checked = showRecentGames,
+                onCheckedChange = { preferences.showRecentGames = it },
+                onResetDefault = { preferences.showRecentGames = true }
+            )
             CustomizationSlider(
                 title = stringResource(R.string.customization_cover_size),
                 valueLabel = stringResource(

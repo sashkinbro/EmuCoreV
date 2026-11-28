@@ -131,6 +131,7 @@ import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.LocalCustomizationSettings
 import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
+import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.LocalNeonTheme
 
@@ -157,6 +158,8 @@ fun LibraryScreen(
     val neon = LocalNeonTheme.current
     val refreshClick = rememberDebouncedClick(onClick = viewModel::refresh)
     val preferences = remember(context) { AppPreferences(context) }
+    val showRecentGames by remember(preferences) { preferences.showRecentGamesFlow }
+        .collectAsState(initial = preferences.showRecentGames)
     val layoutMode by remember(preferences) { preferences.libraryLayoutModeFlow }
         .collectAsState(initial = preferences.libraryLayoutMode)
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
@@ -452,6 +455,21 @@ fun LibraryScreen(
                     }
                 }
             }
+        } else {
+            if (showRecentGames && uiState.recentItems.isNotEmpty()) {
+                item(key = "recent", contentType = "recent") {
+                    LibraryRecentRow(
+                        games = uiState.recentItems,
+                        artworkVersion = uiState.artworkVersion,
+                        coverScale = customization.coverSizePercent / 100f,
+                        onLaunchGame = onLaunchGame,
+                        contextMenu = gameContextMenu
+                    )
+                }
+            }
+        }
+        if (uiState.isLoading || uiState.items.isEmpty()) {
+            // Loading and empty states are handled above.
         } else if (layoutMode == LibraryLayoutMode.LIST) {
             items(uiState.items, key = { it.titleId }) { game ->
                 val selectGameClick = rememberDebouncedClick { onLaunchGame(game.titleId) }
@@ -876,6 +894,77 @@ private fun LibraryGameContextMenuDivider() {
         modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f)
     )
+}
+
+/**
+ * Recently launched games. The row scrolls edge to edge: the horizontal inset is applied to the
+ * covers (content padding of the row), not to the container.
+ */
+@Composable
+private fun LibraryRecentRow(
+    games: List<com.sbro.emucorev.data.InstalledVitaGame>,
+    artworkVersion: Long,
+    coverScale: Float,
+    onLaunchGame: (String) -> Unit,
+    contextMenu: @Composable (com.sbro.emucorev.data.InstalledVitaGame, Boolean, () -> Unit) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.library_recent_title),
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(vertical = 4.dp)
+        )
+        androidx.compose.foundation.lazy.LazyRow(
+            modifier = Modifier
+                .horizontalBleed(ScreenHorizontalPadding)
+                .padding(top = 8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenHorizontalPadding),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(games, key = { "recent_${it.titleId}" }) { game ->
+                val launchClick = rememberDebouncedClick { onLaunchGame(game.titleId) }
+                var menuExpanded by remember(game.titleId) { mutableStateOf(false) }
+                var is3dCover by remember(game.titleId, game.iconPath, artworkVersion) { mutableStateOf(false) }
+                val interaction = remember(game.titleId) { MutableInteractionSource() }
+                val pressed by interaction.collectIsPressedAsState()
+                val pressScale by animateFloatAsState(if (pressed) 0.95f else 1f, tween(100), label = "library-recent-press")
+                Box(modifier = Modifier.width(108.dp * coverScale)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+                            .gamepadFocusableCard(shape = RectangleShape, interactionSource = interaction, addFocusTarget = false, showIdleBorder = !is3dCover)
+                            .combinedClickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                onClick = launchClick,
+                                onLongClick = { menuExpanded = true }
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        GameCoverArt(
+                            titleId = game.titleId,
+                            fallbackIconPath = game.iconPath,
+                            artworkVersion = artworkVersion,
+                            contentDescription = game.title,
+                            fallbackTitle = game.title,
+                            onPresentationChanged = { is3dCover = it },
+                            modifier = Modifier.fillMaxWidth().aspectRatio(GameCoverAspectRatio)
+                        )
+                        Text(
+                            text = game.title,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    contextMenu(game, menuExpanded) { menuExpanded = false }
+                }
+            }
+        }
+    }
 }
 
 @Composable

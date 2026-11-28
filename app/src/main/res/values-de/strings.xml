@@ -1619,6 +1619,9 @@
     <string name="library_sort_title_asc">Titel A-Z</string>
     <string name="library_sort_title_desc">Titel Z-A</string>
     <string name="library_sort_recent_desc">Zuletzt aktualisiert</string>
+    <string name="library_recent_title">Zuletzt geöffnet</string>
+    <string name="settings_show_recent_games">Kürzlich gespielte Spiele anzeigen</string>
+    <string name="settings_show_recent_games_desc">Den Bereich für kürzlich gespielte Spiele auf dem Startbildschirm anzeigen.</string>
     <string name="library_sort_recent_asc">Älteste aktualisiert</string>
     <string name="library_sort_size_desc">Größte</string>
     <string name="library_sort_size_asc">Kleinste</string>

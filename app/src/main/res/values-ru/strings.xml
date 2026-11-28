@@ -1621,6 +1621,9 @@
     <string name="library_sort_title_asc">Название А-Я</string>
     <string name="library_sort_title_desc">Название Я-А</string>
     <string name="library_sort_recent_desc">Недавно обновленные</string>
+    <string name="library_recent_title">Недавно открытые</string>
+    <string name="settings_show_recent_games">Показывать недавние игры</string>
+    <string name="settings_show_recent_games_desc">Отображать раздел недавно сыгранных игр на главном экране.</string>
     <string name="library_sort_recent_asc">Старые обновленные</string>
     <string name="library_sort_size_desc">Самые большие</string>
     <string name="library_sort_size_asc">Самые маленькие</string>

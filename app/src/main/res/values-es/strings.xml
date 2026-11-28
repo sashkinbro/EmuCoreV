@@ -1620,6 +1620,9 @@
     <string name="library_sort_title_asc">Título A-Z</string>
     <string name="library_sort_title_desc">Título Z-A</string>
     <string name="library_sort_recent_desc">Actualizado recientemente</string>
+    <string name="library_recent_title">Abiertos recientemente</string>
+    <string name="settings_show_recent_games">Mostrar juegos recientes</string>
+    <string name="settings_show_recent_games_desc">Muestra la sección de juegos jugados recientemente en la pantalla de inicio.</string>
     <string name="library_sort_recent_asc">Actualizado hace más tiempo</string>
     <string name="library_sort_size_desc">Más grande</string>
     <string name="library_sort_size_asc">Más pequeño</string>

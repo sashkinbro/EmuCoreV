@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.PlayTimeRepository
 import com.sbro.emucorev.core.InstallStateBus
+import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.data.InstalledGameRepository
 import com.sbro.emucorev.data.InstalledVitaGame
 import com.sbro.emucorev.ui.common.warmCachedGameCoverArt
@@ -25,11 +26,14 @@ data class LibraryUiState(
     val isLoading: Boolean = true,
     val artworkVersion: Long = 0L,
     val recentTitleId: String? = null,
+    val recentItems: List<InstalledVitaGame> = emptyList(),
     val sortOption: LibrarySortOption = LibrarySortOption.TITLE_ASC,
     val isSorting: Boolean = false,
     /** The selected storage (for example an SD card) is missing, so an empty library is not real. */
     val storageUnavailable: Boolean = false
 )
+
+private const val MAX_RECENT_ITEMS = 8
 
 class LibraryViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -37,6 +41,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
     private var allItems: List<InstalledVitaGame> = emptyList()
     private val playTimeRepository = PlayTimeRepository(application)
     private var recentTitleIds: List<String> = emptyList()
+    private val appPreferences = AppPreferences(application)
     private var sortMetadata: Map<String, LibraryGameSortMetadata> = emptyMap()
     private var sizesLoaded = false
     private var refreshJob: Job? = null
@@ -67,7 +72,9 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             val snapshot = withContext(Dispatchers.IO) {
                 val games = repository.loadInstalledGames(context)
                 val metadata = games.associate { it.titleId to readInstalledGameSortMetadata(it, includeSize = false) }
-                val recent = playTimeRepository.loadSessions().sortedByDescending { it.startedAt }.map { it.titleId }.distinct()
+                val recent = (appPreferences.recentGameIds +
+                    playTimeRepository.loadSessions().sortedByDescending { it.startedAt }.map { it.titleId })
+                    .distinctBy { it.lowercase() }
                 Triple(games, metadata, recent)
             }
             allItems = snapshot.first
@@ -168,7 +175,10 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             artworkVersion = artworkVersion,
             recentTitleId = recentTitleIds.firstOrNull { id ->
                 filteredItems.any { it.titleId.equals(id, ignoreCase = true) }
-            }
+            },
+            recentItems = recentTitleIds.mapNotNull { id ->
+                filteredItems.firstOrNull { it.titleId.equals(id, ignoreCase = true) }
+            }.take(MAX_RECENT_ITEMS)
         )
     }
 }

@@ -1584,6 +1584,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             ?: gameId
 
         val session = PlayTimeRepository(this).startSession(gameId, title) ?: return
+        AppPreferences(this).markGameLaunched(gameId)
         playTimeSessionId = session.id
         playTimeSessionTitleId = gameId
         playTimeSessionStartedAt = session.startedAt

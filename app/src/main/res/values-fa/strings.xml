@@ -1620,6 +1620,9 @@
     <string name="library_sort_title_asc">عنوان الف-ی</string>
     <string name="library_sort_title_desc">عنوان ی-الف</string>
     <string name="library_sort_recent_desc">اخیراً به‌روز شده</string>
+    <string name="library_recent_title">اخیراً باز شده</string>
+    <string name="settings_show_recent_games">نمایش بازی‌های اخیر</string>
+    <string name="settings_show_recent_games_desc">نمایش بخش بازی‌های اخیراً انجام شده در صفحه اصلی.</string>
     <string name="library_sort_recent_asc">قدیمی‌ترین به‌روزرسانی</string>
     <string name="library_sort_size_desc">بزرگترین</string>
     <string name="library_sort_size_asc">کوچکترین</string>

@@ -1619,6 +1619,9 @@
     <string name="library_sort_title_asc">शीर्षक A-Z</string>
     <string name="library_sort_title_desc">शीर्षक Z-A</string>
     <string name="library_sort_recent_desc">हाल ही में अपडेट किए गए</string>
+    <string name="library_recent_title">हाल ही में खोले गए</string>
+    <string name="settings_show_recent_games">हाल के गेम्स दिखाएं</string>
+    <string name="settings_show_recent_games_desc">होम स्क्रीन पर हाल ही में खेले गए गेम्स का अनुभाग प्रदर्शित करें।</string>
     <string name="library_sort_recent_asc">सबसे पुराने अपडेट किए गए</string>
     <string name="library_sort_size_desc">सबसे बड़े</string>
     <string name="library_sort_size_asc">सबसे छोटे</string>

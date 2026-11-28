@@ -1619,6 +1619,9 @@
     <string name="library_sort_title_asc">İsim A-Z</string>
     <string name="library_sort_title_desc">İsim Z-A</string>
     <string name="library_sort_recent_desc">Son güncellenenler</string>
+    <string name="library_recent_title">Son açılanlar</string>
+    <string name="settings_show_recent_games">Son oyunları göster</string>
+    <string name="settings_show_recent_games_desc">Ana ekranda son oynanan oyunlar bölümünü görüntüleyin.</string>
     <string name="library_sort_recent_asc">En eski güncellenenler</string>
     <string name="library_sort_size_desc">En büyük</string>
     <string name="library_sort_size_asc">En küçük</string>

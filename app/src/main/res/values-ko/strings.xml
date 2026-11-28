@@ -1618,6 +1618,9 @@
     <string name="library_sort_title_asc">제목순 (A-Z)</string>
     <string name="library_sort_title_desc">제목순 (Z-A)</string>
     <string name="library_sort_recent_desc">최근 업데이트순</string>
+    <string name="library_recent_title">최근 실행함</string>
+    <string name="settings_show_recent_games">최근 게임 표시</string>
+    <string name="settings_show_recent_games_desc">홈 화면에 최근 플레이한 게임 섹션을 표시합니다.</string>
     <string name="library_sort_recent_asc">오래된 업데이트순</string>
     <string name="library_sort_size_desc">크기순 (큰 순서)</string>
     <string name="library_sort_size_asc">크기순 (작은 순서)</string>

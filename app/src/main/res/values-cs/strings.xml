@@ -1622,6 +1622,9 @@
     <string name="library_sort_title_asc">Název A-Z</string>
     <string name="library_sort_title_desc">Název Z-A</string>
     <string name="library_sort_recent_desc">Nedávno aktualizované</string>
+    <string name="library_recent_title">Nedávno spuštěné</string>
+    <string name="settings_show_recent_games">Zobrazit nedávné hry</string>
+    <string name="settings_show_recent_games_desc">Zobrazit sekci nedávno hraných her na domovské obrazovce.</string>
     <string name="library_sort_recent_asc">Nejstarší aktualizované</string>
     <string name="library_sort_size_desc">Největší</string>
     <string name="library_sort_size_asc">Nejmenší</string>
