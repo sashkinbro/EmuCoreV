@@ -264,19 +264,11 @@ EXPORT(SceInt, sceHttpCreateConnectionWithURL, SceInt tmplId, const char *url, S
     };
     addrinfo *result = { 0 };
 
-    const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-
     auto ret = getaddrinfo(parsed.hostname.c_str(), port.c_str(), &hints, &result);
     if (ret < 0) {
         if (!emuenv.cfg.http_enable) {
             LOG_WARN("getaddrinfo failed, but http is disabled, asume we still got it");
 
-            // Even if we didnt get the ip, we should send the ip obtained callback
-            for (auto &callback : emuenv.netctl.callbacks) {
-                if (callback.pc != 0) {
-                    thread->run_callback(callback.pc, { SCE_NET_CTL_EVENT_TYPE_IPOBTAINED, callback.arg });
-                }
-            }
             // Need to push the connection here so the id exists when "sending" the request
             emuenv.http.connections.emplace(connId, SceConnection{ tmplId, urlStr, enableKeepalive, isSecure, sockfd });
 
@@ -287,12 +279,7 @@ EXPORT(SceInt, sceHttpCreateConnectionWithURL, SceInt tmplId, const char *url, S
         return RET_ERROR(SCE_HTTP_ERROR_RESOLVER_ENODNS);
     }
 
-    // We got the ip, send the IPOPBTAINED callback event
-    for (auto &callback : emuenv.netctl.callbacks) {
-        if (callback.pc != 0) {
-            thread->run_callback(callback.pc, { SCE_NET_CTL_EVENT_TYPE_IPOBTAINED, callback.arg });
-        }
-    }
+    // netctl events come from netctl state changes only (it stays disconnected), never from HTTP
 
     if (!emuenv.cfg.http_enable) {
         // Need to push the connection here so the id exists when "sending" the request

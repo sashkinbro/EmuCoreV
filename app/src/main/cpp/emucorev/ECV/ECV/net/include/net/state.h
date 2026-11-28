@@ -18,6 +18,7 @@
 #pragma once
 
 #include <net/epoll.h>
+#include <net/netctl_model.h>
 #include <net/socket.h>
 #include <net/types.h>
 
@@ -37,7 +38,6 @@ struct NetState {
     NetSockets socks;
     int next_epoll_id = 0;
     NetEpolls epolls;
-    int state = -1;
     int resolver_id = 0;
     int init_memory_size = 0; // SceNetInitParam::size, reported by sceNetGetStatisticsInfo
     int current_addr_index = 0;
@@ -49,16 +49,13 @@ struct NetState {
 };
 
 struct NetCtlState {
-    std::array<SceNetCtlCallback, 8> adhocCallbacks;
-    std::array<SceNetCtlCallback, 8> callbacks;
+    // init state, Inet/ad hoc handler tables and the ad hoc events still to deliver
+    netctl::Model model;
     std::vector<SceNetCtlAdhocPeerInfo> adhocPeers;
-    bool inited = false;
     std::thread adhocThread;
     std::atomic<bool> adhocCondVarReady = false;
     std::condition_variable adhocCondVar;
     SceNetCtlState adhocState = SCE_NET_CTL_STATE_DISCONNECTED;
-    SceNetCtlEventType adhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
-    SceNetCtlEventType lastNotifiedAdhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
     std::atomic<bool> adhocThreadRun = false;
     std::mutex mutex;
 
@@ -72,13 +69,9 @@ struct NetCtlState {
         if (adhocThread.joinable())
             adhocThread.join();
 
-        adhocCallbacks.fill({ 0, 0 });
-        callbacks.fill({ 0, 0 });
+        model.term();
         adhocPeers.clear();
         adhocState = SCE_NET_CTL_STATE_DISCONNECTED;
-        adhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
-        lastNotifiedAdhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
-        inited = false;
     }
 
     ~NetCtlState() {

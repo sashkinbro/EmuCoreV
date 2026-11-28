@@ -136,6 +136,21 @@ static int ret_net_errno(EmuEnvState &emuenv, int thread_id, int ret) {
         return (_r < 0 ? RET_ERROR(_r) : _r);             \
     } while (0)
 
+// The Vita has no access point connection (netctl reports DISCONNECTED): an Internet socket only
+// reaches the loopback interface. Ad hoc traffic (P2P sockets, or any socket while an ad hoc session
+// holds an address) runs on the ad hoc network and is not affected.
+static bool offline_unreachable(EmuEnvState &emuenv, const SocketPtr &sock, const void *addr, unsigned int addrlen) {
+    if (!addr || addrlen < sizeof(SceNetSockaddrIn) || std::dynamic_pointer_cast<P2PSocket>(sock))
+        return false;
+    SceNetSockaddrIn in;
+    std::memcpy(&in, addr, sizeof(in));
+    if (in.sin_family != SCE_NET_AF_INET)
+        return false;
+    if (emuenv.netctl.adhocState == SCE_NET_CTL_STATE_IPOBTAINED)
+        return false;
+    return !netctl::offline_route_exists(in.sin_addr.s_addr);
+}
+
 EXPORT(int, sceNetAccept, int sid, SceNetSockaddr *addr, unsigned int *addrlen) {
     TRACY_FUNC(sceNetAccept, sid, addr, addrlen);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
@@ -167,6 +182,8 @@ EXPORT(int, sceNetClearDnsCache) {
 EXPORT(int, sceNetConnect, int sid, const SceNetSockaddr *addr, unsigned int addrlen) {
     TRACY_FUNC(sceNetConnect, sid, addr, addrlen);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
+    if (sock && offline_unreachable(emuenv, sock, addr, addrlen))
+        RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
 
     RET_NET_ERRNO(sock ? sock->connect(addr, addrlen) : SCE_NET_ERROR_EBADF);
 }
@@ -508,7 +525,6 @@ EXPORT(int, sceNetInit, SceNetInitParam *param) {
     WSADATA wsaData;
     WSAStartup(versionWanted, &wsaData);
 #endif
-    emuenv.net.state = 0;
     emuenv.net.init_memory_size = param->size;
     emuenv.net.inited = true;
     emuenv.net.resolver_id = ++emuenv.net.next_id;
@@ -583,20 +599,20 @@ EXPORT(int, sceNetResolverGetError) {
 
 EXPORT(int, sceNetResolverStartAton, int rid, const SceNetInAddr *addr, char *hostname, int len, int timeout, int retry, int flags) {
     TRACY_FUNC(sceNetResolverStartAton, rid, addr, hostname, len, timeout, retry, flags);
-    struct hostent *resolved = gethostbyaddr((const char *)addr, len, AF_INET);
-    strcpy(hostname, resolved->h_name);
-    return 0;
+    if (!addr || !hostname || len <= 0)
+        RET_NET_ERRNO(SCE_NET_ERROR_EINVAL);
+    // Without an access point there is no DNS server to ask (the exact error is provisional).
+    hostname[0] = '\0';
+    RET_NET_ERRNO(SCE_NET_ERROR_RESOLVER_ENODNS);
 }
 
 EXPORT(int, sceNetResolverStartNtoa, int rid, const char *hostname, SceNetInAddr *addr, int timeout, int retry, int flags) {
     TRACY_FUNC(sceNetResolverStartNtoa, rid, hostname, addr, timeout, retry, flags);
-    struct hostent *resolved = gethostbyname(hostname);
-    if (resolved == nullptr) {
-        memset(addr, 0, sizeof(*addr));
-        RET_NET_ERRNO(SCE_NET_ERROR_EHOSTUNREACH);
-    }
-    memcpy(addr, resolved->h_addr, sizeof(uint32_t));
-    return 0;
+    if (!hostname || !addr)
+        RET_NET_ERRNO(SCE_NET_ERROR_EINVAL);
+    // Without an access point there is no DNS server to ask (the exact error is provisional).
+    memset(addr, 0, sizeof(*addr));
+    RET_NET_ERRNO(SCE_NET_ERROR_RESOLVER_ENODNS);
 }
 
 EXPORT(int, sceNetSend, int sid, const void *msg, unsigned int len, int flags) {
@@ -628,6 +644,8 @@ EXPORT(int, sceNetSendmsg, int sid, const SceNetMsghdr *msg, int flags) {
         buf.insert(buf.end(), data, data + iov.iov_len);
     }
 
+    if (offline_unreachable(emuenv, sock, msg->msg_name.get(emuenv.mem), msg->msg_namelen))
+        RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
     RET_NET_ERRNO(sock->send_packet(buf.data(), total_len, flags, msg->msg_name.get(emuenv.mem), msg->msg_namelen));
 }
 
@@ -636,6 +654,8 @@ EXPORT(int, sceNetSendto, int sid, const void *msg, unsigned int len, int flags,
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
     if (!sock)
         RET_NET_ERRNO(SCE_NET_ERROR_EBADF);
+    if (offline_unreachable(emuenv, sock, to, tolen))
+        RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
 
     SceNetSockaddrIn to_in;
     std::memcpy(&to_in, to, sizeof(SceNetSockaddrIn));

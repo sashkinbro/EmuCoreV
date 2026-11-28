@@ -152,7 +152,7 @@ static void adhoc_thread(EmuEnvState &emuenv, int thread_id) {
             // Set the adhoc state and event to disconnected and notify the condition variable
             std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
             emuenv.netctl.adhocState = SCE_NET_CTL_STATE_DISCONNECTED;
-            emuenv.netctl.adhocEvent = SCE_NET_CTL_EVENT_TYPE_DISCONNECTED;
+            emuenv.netctl.model.post_adhoc_event(SCE_NET_CTL_EVENT_TYPE_DISCONNECTED);
             emuenv.netctl.adhocCondVarReady = false;
             emuenv.netctl.adhocCondVar.notify_all();
         }
@@ -303,7 +303,7 @@ static void adhoc_thread(EmuEnvState &emuenv, int thread_id) {
             // Set the adhoc event and state to indicate that the connection is established
             std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
             emuenv.netctl.adhocState = SCE_NET_CTL_STATE_IPOBTAINED;
-            emuenv.netctl.adhocEvent = SCE_NET_CTL_EVENT_TYPE_IPOBTAINED;
+            emuenv.netctl.model.post_adhoc_event(SCE_NET_CTL_EVENT_TYPE_IPOBTAINED);
         }
 
         // Timeout for peer inactivity set to 5 seconds, expressed in microseconds
@@ -362,7 +362,7 @@ static void adhoc_thread(EmuEnvState &emuenv, int thread_id) {
             // Notify the event and update the adhoc state
             std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
             emuenv.netctl.adhocState = SCE_NET_CTL_STATE_DISCONNECTED;
-            emuenv.netctl.adhocEvent = SCE_NET_CTL_EVENT_TYPE_DISCONNECT_REQ_FINISHED;
+            emuenv.netctl.model.post_adhoc_event(SCE_NET_CTL_EVENT_TYPE_DISCONNECT_REQ_FINISHED);
         }
 
         LOG_INFO("Adhoc thread: stopping network loop");
@@ -373,7 +373,7 @@ static void adhoc_thread(EmuEnvState &emuenv, int thread_id) {
 
 EXPORT(int, sceNetCtlAdhocDisconnect) {
     TRACY_FUNC(sceNetCtlAdhocDisconnect);
-    if (!emuenv.netctl.inited)
+    if (!emuenv.netctl.model.inited())
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
 
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
@@ -386,7 +386,7 @@ EXPORT(int, sceNetCtlAdhocDisconnect) {
 
 EXPORT(int, sceNetCtlAdhocGetInAddr, SceNetInAddr *inaddr) {
     TRACY_FUNC(sceNetCtlAdhocGetInAddr, inaddr);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -400,7 +400,7 @@ EXPORT(int, sceNetCtlAdhocGetInAddr, SceNetInAddr *inaddr) {
 
 EXPORT(int, sceNetCtlAdhocGetPeerList, SceSize *peerInfoNum, SceNetCtlAdhocPeerInfo *peerInfo) {
     TRACY_FUNC(sceNetCtlAdhocGetPeerList, peerInfoNum, peerInfo);
-    if (!emuenv.netctl.inited)
+    if (!emuenv.netctl.model.inited())
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
 
     if (!peerInfoNum)
@@ -417,7 +417,7 @@ EXPORT(int, sceNetCtlAdhocGetPeerList, SceSize *peerInfoNum, SceNetCtlAdhocPeerI
 
 EXPORT(int, sceNetCtlAdhocGetResult, int eventType, int *errorCode) {
     TRACY_FUNC(sceNetCtlAdhocGetResult, eventType, errorCode);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -431,7 +431,7 @@ EXPORT(int, sceNetCtlAdhocGetResult, int eventType, int *errorCode) {
 
 EXPORT(int, sceNetCtlAdhocGetState, int *state) {
     TRACY_FUNC(sceNetCtlAdhocGetState, state);
-    if (!emuenv.netctl.inited)
+    if (!emuenv.netctl.model.inited())
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
 
     if (!state)
@@ -443,7 +443,7 @@ EXPORT(int, sceNetCtlAdhocGetState, int *state) {
 
 EXPORT(int, sceNetCtlAdhocRegisterCallback, Ptr<void> func, Ptr<void> arg, int *cid) {
     TRACY_FUNC(sceNetCtlAdhocRegisterCallback, func, arg, cid);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -452,77 +452,48 @@ EXPORT(int, sceNetCtlAdhocRegisterCallback, Ptr<void> func, Ptr<void> arg, int *
     }
 
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-
-    // Find the next available slot
-    int next_id = 0;
-    for (const auto &callback : emuenv.netctl.adhocCallbacks) {
-        if (callback.pc == 0) {
-            break;
-        }
-        next_id++;
-    }
-
-    if (next_id == 8) {
-        return RET_ERROR(SCE_NET_CTL_ERROR_CALLBACK_MAX);
-    }
-
-    emuenv.netctl.adhocCallbacks[next_id].pc = func.address();
-    emuenv.netctl.adhocCallbacks[next_id].arg = arg.address();
-    *cid = next_id;
+    const uint32_t res = emuenv.netctl.model.adhoc.add(func.address(), arg.address(), *cid);
+    if (res != 0)
+        return RET_ERROR(res);
     return 0;
 }
 
 EXPORT(int, sceNetCtlAdhocUnregisterCallback, int cid) {
     TRACY_FUNC(sceNetCtlAdhocUnregisterCallback, cid);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
-    if ((cid < 0) || (cid >= 8)) {
-        return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ID);
-    }
-
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-    emuenv.netctl.adhocCallbacks[cid].pc = 0;
-    emuenv.netctl.adhocCallbacks[cid].arg = 0;
+    const uint32_t res = emuenv.netctl.model.adhoc.remove(cid);
+    if (res != 0)
+        return RET_ERROR(res);
     return 0;
 }
 
 EXPORT(int, sceNetCtlCheckCallback) {
     TRACY_FUNC(sceNetCtlCheckCallback);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
-    const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-
-    // TODO: Check if the network is connected
-    if (emuenv.net.state != 1) {
-        for (auto &callback : emuenv.netctl.callbacks) {
-            if (callback.pc != 0) {
-                thread->run_callback(callback.pc, { SCE_NET_CTL_EVENT_TYPE_DISCONNECTED, callback.arg });
-            }
-        }
-        emuenv.net.state = 1;
+    // The Inet side never changes state (no access point is joined), so only ad hoc events are due.
+    std::vector<netctl::Invocation> calls;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+        calls = emuenv.netctl.model.check_callback();
     }
-
-    // Check if there are any adhoc events to notify
-    if ((emuenv.netctl.adhocEvent != SCE_NET_CTL_EVENT_TYPE_NONE) && (emuenv.netctl.adhocEvent != emuenv.netctl.lastNotifiedAdhocEvent)) {
-        for (auto &callback : emuenv.netctl.adhocCallbacks) {
-            if (callback.pc != 0)
-                thread->run_callback(callback.pc, { emuenv.netctl.adhocEvent, callback.arg });
-        }
-
-        // Update the last notified adhoc event
-        emuenv.netctl.lastNotifiedAdhocEvent = emuenv.netctl.adhocEvent;
+    if (!calls.empty()) {
+        const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
+        for (const netctl::Invocation &call : calls)
+            thread->run_callback(call.pc, { static_cast<uint32_t>(call.event), call.arg });
     }
-
-    return STUBBED("Stub");
+    return 0;
 }
 
 EXPORT(int, sceNetCtlGetIfStat, int device, SceNetCtlIfStat *ifstat) {
     TRACY_FUNC(sceNetCtlGetIfStat, device, ifstat);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -539,7 +510,7 @@ EXPORT(int, sceNetCtlGetIfStat, int device, SceNetCtlIfStat *ifstat) {
 
 EXPORT(int, sceNetCtlGetNatInfo, SceNetCtlNatInfo *natinfo) {
     TRACY_FUNC(sceNetCtlGetNatInfo, natinfo);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -552,7 +523,7 @@ EXPORT(int, sceNetCtlGetNatInfo, SceNetCtlNatInfo *natinfo) {
 
 EXPORT(int, sceNetCtlGetPhoneMaxDownloadableSize, SceInt64 *maxDownloadableSize) {
     TRACY_FUNC(sceNetCtlGetPhoneMaxDownloadableSize, maxDownloadableSize);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -566,7 +537,7 @@ EXPORT(int, sceNetCtlGetPhoneMaxDownloadableSize, SceInt64 *maxDownloadableSize)
 
 EXPORT(int, sceNetCtlInetGetInfo, int code, SceNetCtlInfo *info) {
     TRACY_FUNC(sceNetCtlInetGetInfo, code, info);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -574,91 +545,13 @@ EXPORT(int, sceNetCtlInetGetInfo, int code, SceNetCtlInfo *info) {
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
     }
 
-    const auto addr = net_utils::get_selected_assigned_addr(emuenv.cfg.adhoc_addr);
-
-    switch (code) {
-    case SCE_NETCTL_INFO_GET_DEVICE:
-        info->device = 0; /*SCE_NET_CTL_DEVICE_WIRELESS*/
-        // STUBBED("SCE_NETCTL_INFO_GET_DEVICE return SCE_NET_CTL_DEVICE_WIRELESS");
-        break;
-    case SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE:
-        info->rssi_percentage = 100;
-        // STUBBED("code SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE return 100%");
-        break;
-    case SCE_NETCTL_INFO_GET_IP_ADDRESS:
-        std::strncpy(info->ip_address, addr.addr.c_str(), sizeof(info->ip_address) - 1);
-        info->ip_address[sizeof(info->ip_address) - 1] = '\0';
-        break;
-    case SCE_NETCTL_INFO_GET_NETMASK:
-        std::strncpy(info->netmask, addr.netMask.c_str(), sizeof(info->netmask) - 1);
-        info->netmask[sizeof(info->netmask) - 1] = '\0';
-        break;
-    default:
-        switch (code) {
-        case SCE_NETCTL_INFO_GET_CNF_NAME:
-            STUBBED("code SCE_NETCTL_INFO_GET_CNF_NAME not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_ETHER_ADDR:
-            STUBBED("code SCE_NETCTL_INFO_GET_ETHER_ADDR not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_MTU:
-            STUBBED("code SCE_NETCTL_INFO_GET_MTU not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_LINK:
-            STUBBED("code SCE_NETCTL_INFO_GET_LINK not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_BSSID:
-            STUBBED("code SCE_NETCTL_INFO_GET_BSSID not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_SSID:
-            STUBBED("code SCE_NETCTL_INFO_GET_SSID not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_WIFI_SECURITY:
-            STUBBED("code SCE_NETCTL_INFO_GET_WIFI_SECURITY not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_RSSI_DBM:
-            STUBBED("code SCE_NETCTL_INFO_GET_RSSI_DBM not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_CHANNEL:
-            STUBBED("code SCE_NETCTL_INFO_GET_CHANNEL not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_IP_CONFIG:
-            STUBBED("code SCE_NETCTL_INFO_GET_IP_CONFIG not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_DHCP_HOSTNAME:
-            STUBBED("code SCE_NETCTL_INFO_GET_DHCP_HOSTNAME not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_PPPOE_AUTH_NAME:
-            STUBBED("code SCE_NETCTL_INFO_GET_PPPOE_AUTH_NAME not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_DEFAULT_ROUTE:
-            STUBBED("code SCE_NETCTL_INFO_GET_DEFAULT_ROUTE not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_PRIMARY_DNS:
-            STUBBED("code SCE_NETCTL_INFO_GET_PRIMARY_DNS not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_SECONDARY_DNS:
-            STUBBED("code SCE_NETCTL_INFO_GET_SECONDARY_DNS not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_HTTP_PROXY_CONFIG:
-            STUBBED("code SCE_NETCTL_INFO_GET_HTTP_PROXY_CONFIG not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_HTTP_PROXY_SERVER:
-            STUBBED("code SCE_NETCTL_INFO_GET_HTTP_PROXY_SERVER not implemented");
-            break;
-        case SCE_NETCTL_INFO_GET_HTTP_PROXY_PORT:
-            STUBBED("code SCE_NETCTL_INFO_GET_HTTP_PROXY_PORT not implemented");
-            break;
-        default:
-            LOG_ERROR("Unknown code:{}", log_hex(code));
-        }
-    }
-    return 0;
+    // every piece of Inet information belongs to a connection, and there is none
+    return RET_ERROR(netctl::Model::inet_get_info(code));
 }
 
 EXPORT(int, sceNetCtlInetGetResult, int eventType, int *errorCode) {
     TRACY_FUNC(sceNetCtlInetGetResult, eventType, errorCode);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -672,7 +565,7 @@ EXPORT(int, sceNetCtlInetGetResult, int eventType, int *errorCode) {
 
 EXPORT(int, sceNetCtlInetGetState, int *state) {
     TRACY_FUNC(sceNetCtlInetGetState, state);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -680,13 +573,13 @@ EXPORT(int, sceNetCtlInetGetState, int *state) {
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
     }
 
-    *state = SCE_NET_CTL_STATE_IPOBTAINED;
-    return STUBBED("state = SCE_NETCTL_STATE_CONNECTED");
+    *state = netctl::Model::inet_state();
+    return 0;
 }
 
 EXPORT(int, sceNetCtlInetRegisterCallback, Ptr<void> func, Ptr<void> arg, int *cid) {
     TRACY_FUNC(sceNetCtlInetRegisterCallback, func, arg, cid);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
@@ -695,65 +588,39 @@ EXPORT(int, sceNetCtlInetRegisterCallback, Ptr<void> func, Ptr<void> arg, int *c
     }
 
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-
-    // Find the next available slot
-    int next_id = 0;
-    for (const auto &callback : emuenv.netctl.callbacks) {
-        if (callback.pc == 0) {
-            break;
-        }
-        next_id++;
-    }
-
-    if (next_id == 8) {
-        return RET_ERROR(SCE_NET_CTL_ERROR_CALLBACK_MAX);
-    }
-
-    emuenv.netctl.callbacks[next_id].pc = func.address();
-    emuenv.netctl.callbacks[next_id].arg = arg.address();
-    *cid = next_id;
+    const uint32_t res = emuenv.netctl.model.inet.add(func.address(), arg.address(), *cid);
+    if (res != 0)
+        return RET_ERROR(res);
     return 0;
 }
 
 EXPORT(int, sceNetCtlInetUnregisterCallback, int cid) {
     TRACY_FUNC(sceNetCtlInetUnregisterCallback, cid);
-    if (!emuenv.netctl.inited) {
+    if (!emuenv.netctl.model.inited()) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
-    if ((cid < 0) || (cid >= 8)) {
-        return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ID);
-    }
-
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-    emuenv.netctl.callbacks[cid].pc = 0;
-    emuenv.netctl.callbacks[cid].arg = 0;
-
+    const uint32_t res = emuenv.netctl.model.inet.remove(cid);
+    if (res != 0)
+        return RET_ERROR(res);
     return 0;
 }
 
 EXPORT(int, sceNetCtlInit) {
     TRACY_FUNC(sceNetCtlInit);
-    if (emuenv.netctl.inited) {
-        return RET_ERROR(SCE_NET_CTL_ERROR_NOT_TERMINATED);
-    }
-
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-    emuenv.netctl.adhocCallbacks.fill({ 0, 0 });
-    emuenv.netctl.callbacks.fill({ 0, 0 });
+    const uint32_t res = emuenv.netctl.model.init();
+    if (res != 0)
+        return RET_ERROR(res);
 
-    emuenv.netctl.inited = true;
     emuenv.netctl.adhocThreadRun = true;
     emuenv.netctl.adhocThread = std::thread(adhoc_thread, std::ref(emuenv), thread_id);
-
-    return STUBBED("Stub");
+    return 0;
 }
 
 EXPORT(void, sceNetCtlTerm) {
     TRACY_FUNC(sceNetCtlTerm);
-    STUBBED("Stub");
-    emuenv.netctl.inited = false;
-
     {
         const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
         emuenv.netctl.adhocThreadRun = false;
@@ -764,8 +631,8 @@ EXPORT(void, sceNetCtlTerm) {
     if (emuenv.netctl.adhocThread.joinable())
         emuenv.netctl.adhocThread.join();
 
+    const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+    emuenv.netctl.model.term();
     emuenv.netctl.adhocState = SCE_NET_CTL_STATE_DISCONNECTED;
-    emuenv.netctl.adhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
-    emuenv.netctl.lastNotifiedAdhocEvent = SCE_NET_CTL_EVENT_TYPE_NONE;
     emuenv.netctl.adhocPeers.clear();
 }
