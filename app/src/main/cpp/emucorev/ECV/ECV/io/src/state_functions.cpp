@@ -58,10 +58,12 @@ SceOff FileStats::read(void *input_data, const int element_size, const SceSize e
         return -1;
     }
 
+    // 64-bit: a guest size near 4 GiB overflowed the int product (B046)
+    const uint64_t total = static_cast<uint64_t>(element_size) * element_count;
     volatile uint8_t *input_addr = reinterpret_cast<volatile uint8_t *>(input_data);
-    for (int i = 0; i < element_size * element_count; i += page_size)
+    for (uint64_t i = 0; i < total; i += page_size)
         input_addr[i] = input_addr[i];
-    input_addr[element_size * element_count - 1] = input_addr[element_size * element_count - 1];
+    input_addr[total - 1] = input_addr[total - 1];
 
     return fread(input_data, element_size, element_count, wrapped_file.get());
 }

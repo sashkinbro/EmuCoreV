@@ -16,6 +16,7 @@
 #include <cstdlib>
 #include <thread>
 #include <fstream>
+#include <io/io.h>
 
 namespace {
 
@@ -1007,4 +1008,26 @@ TEST(SaveStateB156, CompressedSectionWhoseStreamDisagreesWithItsSizeIsRefused) {
     EXPECT_FALSE(reader.read_section(ss::SectionId::Meta, out, error));
     EXPECT_TRUE(out.empty());
     EXPECT_FALSE(reader.validate_sections(error));
+}
+
+// ---- B046: sceIoRead never aborts on guest input ---------------------------------------------
+
+TEST(IoReadB046, NullOrUnusableBuffersFailTheReadInsteadOfAborting) {
+    const fs::path dir = scratch_dir("b046-read");
+    const fs::path file = dir / "data.bin";
+    { std::ofstream(file.string(), std::ios::binary) << "0123456789abcdef"; }
+    IOState io;
+    const SceUID fd = 0x40001;
+    io.std_files.emplace(fd, FileStats("app0:/data.bin", "data.bin", file, SCE_O_RDONLY));
+    // LittleBigPlanet (PCSA00549) reads with a null buffer: a firmware error, not an assert
+    EXPECT_EQ(read_file(nullptr, io, fd, 16, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
+    EXPECT_EQ(read_file_at(nullptr, io, fd, 16, 0, "sceIoPread"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
+    EXPECT_EQ(read_file(nullptr, io, fd, 0, "sceIoRead"), 0);
+    EXPECT_EQ(read_file(reinterpret_cast<void *>(0x10), io, fd, 16, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
+    EXPECT_EQ(write_file(fd, nullptr, 4, io, "sceIoWrite"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
+    char buffer[8] = {};
+    EXPECT_EQ(read_file(buffer, io, 0x40099, 8, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EBADFD));
+    EXPECT_EQ(read_file(buffer, io, fd, 8, "sceIoRead"), 8);
+    EXPECT_EQ(std::string(buffer, 8), "01234567");
+    io.std_files.clear();
 }

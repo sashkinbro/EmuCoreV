@@ -428,7 +428,10 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
 }
 
 int read_file_at(void *data, IOState &io, const SceUID fd, const SceSize size, const SceOff offset, const char *export_name) {
-    assert(data != nullptr);
+    // B046: the buffer is guest input; never assert on it (a debug build aborted LittleBigPlanet PCSA00549).
+    // Provisional: the firmware's code for an unusable buffer is not recovered; EINVAL matches sceIoReadAsync.
+    if (!data && size)
+        return IO_ERROR(SCE_ERROR_ERRNO_EINVAL);
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
@@ -448,11 +451,16 @@ int read_file_at(void *data, IOState &io, const SceUID fd, const SceSize size, c
 
     // put the shared position back exactly as we found it
     file->second.seek(previous, SCE_SEEK_SET);
+    if (read < 0)
+        return IO_ERROR(file->second.get_file_pointer() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
     return static_cast<int>(read);
 }
 
 int write_file_at(const SceUID fd, const void *data, const SceSize size, const SceOff offset, IOState &io, const char *export_name) {
-    assert(data != nullptr);
+    // B046: the buffer is guest input; never assert on it (a debug build aborted LittleBigPlanet PCSA00549).
+    // Provisional: the firmware's code for an unusable buffer is not recovered; EINVAL matches sceIoReadAsync.
+    if (!data && size)
+        return IO_ERROR(SCE_ERROR_ERRNO_EINVAL);
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
@@ -476,13 +484,17 @@ int write_file_at(const SceUID fd, const void *data, const SceSize size, const S
 }
 
 int read_file(void *data, IOState &io, const SceUID fd, const SceSize size, const char *export_name) {
-    assert(data != nullptr);
-    assert(size >= 0);
+    // B046: the buffer is guest input; never assert on it (a debug build aborted LittleBigPlanet PCSA00549).
+    // Provisional: the firmware's code for an unusable buffer is not recovered; EINVAL matches sceIoReadAsync.
+    if (!data && size)
+        return IO_ERROR(SCE_ERROR_ERRNO_EINVAL);
 
     std::unique_lock<std::mutex> lock(io.file_mutex);
     const auto file = io.std_files.find(fd);
     if (file != io.std_files.end()) {
         const auto read = file->second.read(data, 1, size);
+        if (read < 0)
+            return IO_ERROR(file->second.get_file_pointer() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
         LOG_TRACE_IF(log_file_op && log_file_read, "{}: Reading {} bytes of fd {}", export_name, read, log_hex(fd));
         return static_cast<int>(read);
     }
@@ -503,8 +515,10 @@ int read_file(void *data, IOState &io, const SceUID fd, const SceSize size, cons
 }
 
 int write_file(SceUID fd, const void *data, const SceSize size, const IOState &io, const char *export_name) {
-    assert(data != nullptr);
-    assert(size >= 0);
+    // B046: the buffer is guest input; never assert on it (a debug build aborted LittleBigPlanet PCSA00549).
+    // Provisional: the firmware's code for an unusable buffer is not recovered; EINVAL matches sceIoReadAsync.
+    if (!data && size)
+        return IO_ERROR(SCE_ERROR_ERRNO_EINVAL);
 
     if (fd < 0) {
         LOG_WARN("Error writing fd: {}, size: {}", log_hex(fd), size);

@@ -22,3 +22,6 @@ constexpr int SCE_ERROR_ERRNO_EEXIST = 0x80010011; // File exists
 constexpr int SCE_ERROR_ERRNO_EMFILE = 0x80010018; // Too many files are open
 constexpr int SCE_ERROR_ERRNO_EBADFD = 0x80010051; // File descriptor is invalid for this operation
 constexpr int SCE_ERROR_ERRNO_EOPNOTSUPP = 0x8001005F; // Operation not supported
+#ifndef SCE_ERROR_ERRNO_EINVAL // also defined by kernel/types.h
+#define SCE_ERROR_ERRNO_EINVAL 0x80010016 // Invalid argument
+#endif
