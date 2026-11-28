@@ -16,6 +16,24 @@ if(ANDROID)
 	set(VITA3K_APP_NAME "ECV")
 endif()
 
+# The version stamp (ecv.log "initialize_session", window title) comes from git at configure time. Re-run configure whenever
+# HEAD moves (commit, checkout, reset, worktree switch) so an IDE build that reuses an old configure never ships a stale hash.
+execute_process(
+	COMMAND git rev-parse --path-format=absolute --git-path logs/HEAD
+	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+	OUTPUT_VARIABLE GIT_HEAD_LOG
+	OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process(
+	COMMAND git rev-parse --path-format=absolute --git-path HEAD
+	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+	OUTPUT_VARIABLE GIT_HEAD_FILE
+	OUTPUT_STRIP_TRAILING_WHITESPACE)
+foreach(git_file IN ITEMS "${GIT_HEAD_LOG}" "${GIT_HEAD_FILE}")
+	if(NOT git_file STREQUAL "" AND EXISTS "${git_file}")
+		set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${git_file}")
+	endif()
+endforeach()
+
 execute_process(
 	COMMAND git rev-list HEAD --count
 	WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
