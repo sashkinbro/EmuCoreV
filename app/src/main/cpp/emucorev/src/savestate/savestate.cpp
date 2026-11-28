@@ -1882,6 +1882,9 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         result.error = error;
         return result;
     }
+    // gpu_data now carries the render-target and surface images; drop the captured copies (B156).
+    gpu_snapshot.targets = {};
+    gpu_snapshot.surfaces = {};
 
     Writer writer;
     if (!writer.open(path, error)) {

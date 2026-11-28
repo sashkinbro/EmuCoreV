@@ -157,13 +157,13 @@ TEST_F(StateArchive, RejectsOversizedStoredDeflateBeforeAllocation) {
     EXPECT_FALSE(reader.open(path, error));
 }
 
-TEST_F(StateArchive, WriterRejectsExcessiveBufferedDataBeforeReadingInput) {
+TEST_F(StateArchive, WriterRejectsSectionsBeyondTheFormatBoundBeforeReadingInput) {
     Writer writer;
     ASSERT_TRUE(writer.open(path, error));
     ASSERT_TRUE(writer.begin_section(SectionId::Meta, true, error));
     const uint8_t dummy = 0;
-    EXPECT_FALSE(writer.append_section_data(&dummy, kMaxBufferedSectionSize + 1, error));
-    EXPECT_EQ(error, "section exceeds buffered allocation limit");
+    EXPECT_FALSE(writer.append_section_data(&dummy, kMaxSectionRawSize + 1, error));
+    EXPECT_EQ(error, "section exceeds the save-state format size bound");
 }
 
 TEST_F(StateArchive, WriterRejectsEmptyArchiveAndZeroIdentifier) {

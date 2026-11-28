@@ -42,6 +42,13 @@ bool file_size_of(FILE *file, uint64_t &size) {
     return true;
 }
 
+// mz_compressBound in 64 bits (mz_ulong is 32-bit on Windows hosts).
+uint64_t deflate_bound(uint64_t raw_size) {
+    return std::max<uint64_t>(128 + (raw_size * 110) / 100, 128 + raw_size + ((raw_size / (31 * 1024)) + 1) * 5);
+}
+
+constexpr size_t kStreamPiece = 1u << 30; // mz_stream counts in unsigned int
+
 } // namespace
 
 std::string describe_error(const char *what) {
@@ -85,6 +92,52 @@ bool decompress_buffer(const void *data, size_t size, size_t raw_size, std::vect
 Writer::~Writer() {
     if (!finalized_)
         abort();
+    release_deflate();
+}
+
+void Writer::release_deflate() {
+    if (!deflate_)
+        return;
+    mz_deflateEnd(deflate_);
+    delete deflate_;
+    deflate_ = nullptr;
+}
+
+bool Writer::deflate_pending(const uint8_t *data, size_t size, bool finish, std::string &error) {
+    if (!deflate_) {
+        if (finish)
+            return true; // nothing was appended: an empty section stores no deflate stream
+        deflate_ = new mz_stream{};
+        if (mz_deflateInit(deflate_, MZ_BEST_SPEED) != MZ_OK) {
+            release_deflate();
+            error = "compression failed";
+            return false;
+        }
+    }
+    size_t offset = 0;
+    do {
+        const size_t piece = std::min(size - offset, kStreamPiece);
+        const bool last = finish && offset + piece == size;
+        deflate_->next_in = data ? data + offset : nullptr;
+        deflate_->avail_in = static_cast<unsigned int>(piece);
+        for (;;) {
+            deflate_->next_out = comp_buf_.data();
+            deflate_->avail_out = static_cast<unsigned int>(comp_buf_.size());
+            const int status = mz_deflate(deflate_, last ? MZ_FINISH : MZ_NO_FLUSH);
+            const size_t produced = comp_buf_.size() - deflate_->avail_out;
+            if (status != MZ_OK && status != MZ_STREAM_END && !(status == MZ_BUF_ERROR && !last)) {
+                error = "compression failed";
+                return false;
+            }
+            if (!write_bytes(comp_buf_.data(), produced, error))
+                return false;
+            section_stored_size_ += produced;
+            if (last ? status == MZ_STREAM_END : (status == MZ_BUF_ERROR || (deflate_->avail_in == 0 && deflate_->avail_out != 0)))
+                break;
+        }
+        offset += piece;
+    } while (offset < size);
+    return true;
 }
 
 bool Writer::open(const fs::path &path, std::string &error) {
@@ -168,7 +221,14 @@ bool Writer::begin_section(SectionId id, bool compress, std::string &error) {
     section_stored_size_ = 0;
     section_crc_ = 0;
     in_buf_used_ = 0;
-    raw_buf_.clear();
+    release_deflate();
+    if (compress) {
+        // size prefix (raw, stored), patched by end_section once the stream is complete
+        const uint8_t prefix[16] = {};
+        if (!write_bytes(prefix, sizeof(prefix), error))
+            return false;
+        section_stored_size_ = sizeof(prefix);
+    }
     return true;
 }
 
@@ -179,8 +239,8 @@ bool Writer::append_section_data(const void *data, size_t size, std::string &err
     }
     if (size == 0)
         return true;
-    if (section_compress_ && size > kMaxBufferedSectionSize - raw_buf_.size()) {
-        error = "section exceeds buffered allocation limit";
+    if (section_compress_ && size > kMaxSectionRawSize - section_raw_size_) {
+        error = "section exceeds the save-state format size bound";
         return false;
     }
 
@@ -188,8 +248,8 @@ bool Writer::append_section_data(const void *data, size_t size, std::string &err
     section_crc_ = crc32_buffer(bytes, size, section_crc_);
 
     if (section_compress_) {
-        raw_buf_.insert(raw_buf_.end(), bytes, bytes + size);
-        return true;
+        section_raw_size_ += size;
+        return deflate_pending(bytes, size, false, error);
     }
 
     if (!flush_pending(error))
@@ -208,22 +268,20 @@ bool Writer::end_section(std::string &error) {
     }
 
     if (section_compress_) {
-        std::vector<uint8_t> compressed;
-        if (!raw_buf_.empty()) {
-            if (!compress_buffer(raw_buf_.data(), raw_buf_.size(), compressed, error))
-                return false;
-        }
-        const uint64_t raw_size = raw_buf_.size();
-        const uint64_t stored_size = compressed.size();
+        if (!deflate_pending(nullptr, 0, true, error))
+            return false;
+        release_deflate();
+        const uint64_t raw_size = section_raw_size_;
+        const uint64_t stored_size = section_stored_size_ - 16;
         uint8_t prefix[16];
         std::memcpy(prefix, &raw_size, 8);
         std::memcpy(prefix + 8, &stored_size, 8);
-        if (!write_bytes(prefix, sizeof(prefix), error))
+        if (std::fseek(file_, static_cast<int64_t>(section_offset_), SEEK_SET) != 0
+            || !write_bytes(prefix, sizeof(prefix), error) || std::fseek(file_, 0, SEEK_END) != 0) {
+            if (error.empty())
+                error = "unable to patch section header";
             return false;
-        if (!compressed.empty() && !write_bytes(compressed.data(), compressed.size(), error))
-            return false;
-        section_stored_size_ = sizeof(prefix) + compressed.size();
-        section_raw_size_ = raw_size;
+        }
     } else {
         if (!flush_pending(error))
             return false;
@@ -239,7 +297,6 @@ bool Writer::end_section(std::string &error) {
     index_.push_back(entry);
 
     in_section_ = false;
-    raw_buf_.clear();
     return true;
 }
 
@@ -338,6 +395,7 @@ void Writer::abort() {
         std::fclose(file_);
         file_ = nullptr;
     }
+    release_deflate();
     if (!temp_path_.empty()) {
         boost::system::error_code ec;
         fs::remove(temp_path_, ec);
@@ -439,8 +497,9 @@ bool Reader::open(const fs::path &path, std::string &error) {
             return false;
         }
         if ((entry.flags & kSectionFlagCompressed)
-            ? (entry.stored_size < 16 || entry.raw_size > kMaxBufferedSectionSize
-                || entry.stored_size - 16 > mz_compressBound(static_cast<mz_ulong>(entry.raw_size)))
+            ? (entry.stored_size < 16 || entry.raw_size > kMaxSectionRawSize
+                || entry.stored_size - 16 > deflate_bound(entry.raw_size)
+                || entry.raw_size / kMaxDeflateRatio > entry.stored_size - 16)
             : (entry.raw_size != entry.stored_size)) {
             error = "invalid save state section size";
             return false;
@@ -484,37 +543,101 @@ bool Reader::read_section(SectionId id, std::vector<uint8_t> &out, std::string &
     }
 
     const bool compressed = (entry->flags & kSectionFlagCompressed) != 0;
-    if (entry->raw_size > kMaxBufferedSectionSize) {
-        error = "section exceeds buffered allocation limit";
-        return false;
-    }
+    uint32_t checksum = 0;
     if (!compressed) {
+        // raw_size == stored_size, which open() bounded by the file size
         out.resize(entry->raw_size);
         if (entry->raw_size && !read_raw(entry->offset, out.data(), out.size(), error))
             return false;
-    } else {
-        uint8_t prefix[16];
-        if (!read_raw(entry->offset, prefix, sizeof(prefix), error))
-            return false;
-        uint64_t raw_size = 0;
-        uint64_t stored_size = 0;
-        std::memcpy(&raw_size, prefix, 8);
-        std::memcpy(&stored_size, prefix + 8, 8);
-        if (raw_size != entry->raw_size || stored_size != entry->stored_size - sizeof(prefix)
-            || (raw_size == 0 && stored_size != 0)) {
-            error = "corrupted section header";
-            return false;
-        }
-        std::vector<uint8_t> stored(stored_size);
-        if (stored_size && !read_raw(entry->offset + sizeof(prefix), stored.data(), stored.size(), error))
-            return false;
-        if (!decompress_buffer(stored.data(), stored.size(), raw_size, out, error))
-            return false;
+        checksum = crc32_buffer(out.data(), out.size());
+    } else if (!inflate_section(*entry, &out, checksum, error)) {
+        out.clear();
+        return false;
     }
 
-    if (crc32_buffer(out.data(), out.size()) != entry->checksum) {
+    if (checksum != entry->checksum) {
         error = "section checksum mismatch";
         out.clear();
+        return false;
+    }
+    return true;
+}
+
+bool Reader::inflate_section(const SectionIndexEntry &entry, std::vector<uint8_t> *out, uint32_t &checksum, std::string &error) {
+    uint8_t prefix[16];
+    if (!read_raw(entry.offset, prefix, sizeof(prefix), error))
+        return false;
+    uint64_t raw_size = 0;
+    uint64_t stored_size = 0;
+    std::memcpy(&raw_size, prefix, 8);
+    std::memcpy(&stored_size, prefix + 8, 8);
+    if (raw_size != entry.raw_size || stored_size != entry.stored_size - sizeof(prefix)
+        || (raw_size == 0 && stored_size != 0)) {
+        error = "corrupted section header";
+        return false;
+    }
+    checksum = 0;
+    if (out)
+        out->clear();
+    if (raw_size == 0)
+        return true;
+
+    mz_stream stream{};
+    if (mz_inflateInit(&stream) != MZ_OK) {
+        error = "decompression failed";
+        return false;
+    }
+    // The output grows only with what the stream really inflates to; open() already tied raw_size to the
+    // stored size, so a malformed index cannot make this allocate ahead of the file's data.
+    std::vector<uint8_t> input(static_cast<size_t>(std::min<uint64_t>(stored_size, 1u << 20)));
+    std::vector<uint8_t> scratch(out ? 0 : static_cast<size_t>(std::min<uint64_t>(raw_size, 1u << 20)));
+    uint8_t overflow = 0;
+    uint64_t consumed = 0;
+    uint64_t produced = 0;
+    int status = MZ_OK;
+    bool failed = false;
+    while (status != MZ_STREAM_END) {
+        if (stream.avail_in == 0) {
+            if (consumed == stored_size) {
+                failed = true;
+                break;
+            }
+            const size_t piece = static_cast<size_t>(std::min<uint64_t>(input.size(), stored_size - consumed));
+            if (!read_raw(entry.offset + sizeof(prefix) + consumed, input.data(), piece, error)) {
+                mz_inflateEnd(&stream);
+                return false;
+            }
+            consumed += piece;
+            stream.next_in = input.data();
+            stream.avail_in = static_cast<unsigned int>(piece);
+        }
+        uint8_t *dst = &overflow;
+        size_t room = 1; // past the declared size: any further output marks a malformed section
+        if (produced < raw_size) {
+            if (out) {
+                if (produced == out->size())
+                    out->resize(static_cast<size_t>(std::min<uint64_t>(raw_size, std::max<uint64_t>(produced * 2, 4u << 20))));
+                dst = out->data() + produced;
+                room = std::min(out->size() - static_cast<size_t>(produced), kStreamPiece);
+            } else {
+                dst = scratch.data();
+                room = static_cast<size_t>(std::min<uint64_t>(scratch.size(), raw_size - produced));
+            }
+        }
+        stream.next_out = dst;
+        stream.avail_out = static_cast<unsigned int>(room);
+        status = mz_inflate(&stream, MZ_NO_FLUSH);
+        const size_t got = room - stream.avail_out;
+        if ((status != MZ_OK && status != MZ_STREAM_END) || (dst == &overflow && got)) {
+            failed = true;
+            break;
+        }
+        checksum = crc32_buffer(dst, got, checksum);
+        produced += got;
+    }
+    mz_inflateEnd(&stream);
+    if (failed || produced != raw_size || consumed != stored_size || stream.avail_in != 0) {
+        error = "decompression failed";
         return false;
     }
     return true;
@@ -568,9 +691,13 @@ bool Reader::validate_sections(std::string &error) {
     std::array<uint8_t, 1u << 16> chunk;
     for (const auto &entry : index_) {
         if (entry.flags & kSectionFlagCompressed) {
-            std::vector<uint8_t> decoded;
-            if (!read_section(static_cast<SectionId>(entry.id), decoded, error))
+            uint32_t checksum = 0;
+            if (!inflate_section(entry, nullptr, checksum, error))
                 return false;
+            if (checksum != entry.checksum) {
+                error = "section checksum mismatch";
+                return false;
+            }
             continue;
         }
         uint64_t offset = 0;

@@ -128,23 +128,32 @@ void make_big(ColorSurfaceSnapshot &color, uint32_t address, uint64_t bytes) {
 }
 } // namespace
 
-// B156: capture keeps the image bytes within surface_cache_snapshot_image_cap and leaves what does not
-// fit out (an inactive slot); the decoder's cap stays a safety net for corrupt data only.
-TEST(SurfaceCodecCompat, SnapshotAtTheImageCapRoundTrips) {
+// B156: the image cap is a format bound, not a memory budget. Capture keeps under its own budget (below
+// the cap), the encoded blob fits the GPU section's u32 length, and the decoder's cap only catches corrupt data.
+static_assert(surface_cache_snapshot_capture_budget < surface_cache_snapshot_image_cap);
+static_assert(surface_cache_snapshot_image_cap + (64u << 10) < UINT32_MAX);
+
+namespace {
+constexpr uint64_t big_image_bytes = 320ull << 20; // well over the former 128 MiB cap
+}
+
+TEST(SurfaceCodecCompat, SnapshotsBeyondTheFormerCapRoundTrip) {
     auto snapshot = empty_snapshot();
-    make_big(snapshot.colors[1], 0x1000000, surface_cache_snapshot_image_cap);
+    make_big(snapshot.colors[1], 0x1000000, big_image_bytes);
+    make_big(snapshot.colors[2], 0x40000000, big_image_bytes);
     std::string error;
     std::vector<uint8_t> bytes;
     ASSERT_TRUE(encode_surface_cache_snapshot(snapshot, bytes, error)) << error;
     SurfaceCacheSnapshot decoded;
     ASSERT_TRUE(decode_surface_cache_snapshot(bytes, decoded, error)) << error;
-    EXPECT_EQ(decoded.colors[1].texture.image.bytes.size(), surface_cache_snapshot_image_cap);
+    EXPECT_EQ(decoded.colors[1].texture.image.bytes.size(), big_image_bytes);
+    EXPECT_EQ(decoded.colors[2].texture.image.bytes.size(), big_image_bytes);
 }
 
 TEST(SurfaceCodecCompat, SurfaceLeftOutOfTheSnapshotLeavesAValidSnapshot) {
     // capture dropped slot 2 (it did not fit) and cleared the association that pointed to it
     auto snapshot = empty_snapshot();
-    make_big(snapshot.colors[1], 0x1000000, surface_cache_snapshot_image_cap);
+    make_big(snapshot.colors[1], 0x1000000, 4u << 20);
     make_active(snapshot.colors[2]);
     snapshot.colors[2] = {};
     snapshot.last_written_color_slot = 1;
@@ -156,14 +165,4 @@ TEST(SurfaceCodecCompat, SurfaceLeftOutOfTheSnapshotLeavesAValidSnapshot) {
     EXPECT_TRUE(decoded.colors[1].active);
     EXPECT_FALSE(decoded.colors[2].active);
     EXPECT_EQ(decoded.last_written_color_slot, 1);
-}
-
-TEST(SurfaceCodecCompat, SnapshotBeyondTheImageCapIsRefusedByTheCodec) {
-    auto snapshot = empty_snapshot();
-    make_big(snapshot.colors[1], 0x1000000, surface_cache_snapshot_image_cap);
-    make_active(snapshot.colors[2]);
-    snapshot.colors[2].guest_address = 0x2000000;
-    std::string error;
-    std::vector<uint8_t> bytes;
-    EXPECT_FALSE(encode_surface_cache_snapshot(snapshot, bytes, error));
 }

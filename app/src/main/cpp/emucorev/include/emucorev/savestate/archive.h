@@ -17,15 +17,22 @@
 
 #include <util/fs.h>
 
+struct mz_stream_s; // miniz
+
 namespace emucorev::savestate {
 
 constexpr uint32_t kFormatVersion = 1;
 constexpr uint32_t kFooterMagic = 0x53564345; // "ECVS"
 constexpr uint32_t kMaxChunkRawSize = 1u << 20;
 constexpr uint32_t kMissingU32 = 0xFFFFFFFFu;
-// Guest RAM uses streaming chunks. Other sections must fit this bounded host
-// allocation before a file can request decompression or a vector resize.
-constexpr uint64_t kMaxBufferedSectionSize = 256ull << 20;
+// Format bound on any section's decoded size (B156). It is no buffering limit: compressed sections are
+// deflated and inflated as streams, and a reader only allocates what the file's data actually inflates to.
+// The Vita has 640 MiB of guest RAM + CDRAM; the GPU section carries render targets and cached surfaces at
+// the upscaled internal resolution, so the bound sits far above anything a game can produce.
+constexpr uint64_t kMaxSectionRawSize = 16ull << 30;
+// Deflate cannot expand data by more than ~1032:1, so a compressed section that claims more raw bytes than
+// this many times its stored bytes is malformed (this ties every decode allocation to the file size).
+constexpr uint64_t kMaxDeflateRatio = 1032;
 
 enum class SectionId : uint32_t {
     Meta = 1,
@@ -103,6 +110,8 @@ public:
 private:
     bool flush_pending(std::string &error);
     bool write_bytes(const void *data, size_t size, std::string &error);
+    bool deflate_pending(const uint8_t *data, size_t size, bool finish, std::string &error);
+    void release_deflate();
 
     fs::path path_;
     fs::path temp_path_;
@@ -121,7 +130,8 @@ private:
     uint8_t in_buf_[1u << 16];
     size_t in_buf_used_ = 0;
     std::vector<uint8_t> comp_buf_;
-    std::vector<uint8_t> raw_buf_;
+    // Compressed sections stream through one deflate state; the 16-byte size prefix is patched at the end.
+    ::mz_stream_s *deflate_ = nullptr;
 };
 
 class Reader;
@@ -161,6 +171,8 @@ public:
 private:
     friend class SectionReader;
     bool read_raw(uint64_t offset, void *dst, size_t size, std::string &error);
+    // Inflates a compressed section chunk by chunk into `out` (or only checksums it when `out` is null).
+    bool inflate_section(const SectionIndexEntry &entry, std::vector<uint8_t> *out, uint32_t &checksum, std::string &error);
     const SectionIndexEntry *find(SectionId id) const;
 
     fs::path path_;

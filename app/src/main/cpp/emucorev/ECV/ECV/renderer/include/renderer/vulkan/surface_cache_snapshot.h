@@ -21,8 +21,13 @@ namespace renderer::vulkan {
 inline constexpr uint32_t surface_cache_snapshot_slots = surface_policy::max_cache_slots;
 // Save states written before B130 carry this many slots; decode pads them to surface_cache_snapshot_slots.
 inline constexpr uint32_t surface_cache_snapshot_legacy_slots = surface_policy::legacy_cache_slots;
-// Aggregate GPU image bytes one snapshot can carry (decode refuses more); capture keeps under it.
-inline constexpr uint64_t surface_cache_snapshot_image_cap = 128ull << 20;
+// Aggregate GPU image bytes one snapshot can carry (decode refuses more). This is the format bound, not a
+// memory budget (B156): the encoded snapshot travels as one u32-length blob of the GPU save-state section, so
+// it stays under 4 GiB with room for the slot metadata.
+inline constexpr uint64_t surface_cache_snapshot_image_cap = 3ull << 30;
+// What capture keeps (B156): well above any Vita game's cache at an upscaled resolution, and below the
+// format bound so the per-image size estimates used for the selection can never push the saved total over it.
+inline constexpr uint64_t surface_cache_snapshot_capture_budget = 2ull << 30;
 
 // Image creation details needed to build a fresh, compatible Vulkan image on restore.
 // The Vulkan image/view/allocation handles themselves are deliberately absent.

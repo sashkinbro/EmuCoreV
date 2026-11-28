@@ -40,7 +40,7 @@ void write_bytes(BufferWriter &writer, const std::vector<uint8_t> &bytes) {
 }
 bool read_bytes(BufferReader &reader, std::vector<uint8_t> &bytes) {
     const auto size = reader.u32();
-    if (!reader.ok() || size > reader.remaining() || size > kMaxBufferedSectionSize)
+    if (!reader.ok() || size > reader.remaining())
         return false;
     bytes.resize(size);
     return reader.bytes(bytes.data(), size);
@@ -58,6 +58,17 @@ bool read_image(BufferReader &reader, vkutil::ImageSnapshot &image, std::string 
     image.format = static_cast<vk::Format>(reader.u32());
     image.layout = static_cast<vkutil::ImageLayout>(reader.u32());
     return read_bytes(reader, image.bytes) && vkutil::validate_image_snapshot(image, error);
+}
+// Every blob carries a u32 length, and the whole section must stay inside the container's format bound.
+bool fits_gpu_section(const GpuSnapshot &snapshot, const std::vector<uint8_t> &surfaces, uint64_t size, std::string &error) {
+    bool blobs_fit = surfaces.size() <= UINT32_MAX;
+    for (const auto &target : snapshot.targets)
+        blobs_fit = blobs_fit && target.color.bytes.size() <= UINT32_MAX && target.depth_stencil.bytes.size() <= UINT32_MAX;
+    if (!blobs_fit || size > kMaxSectionRawSize) {
+        error = "GPU snapshot exceeds the save-state format bound";
+        return false;
+    }
+    return true;
 }
 bool count(BufferReader &reader, uint32_t &value, size_t minimum) {
     value = reader.u32();
@@ -271,21 +282,12 @@ bool capture_gpu_state(EmuEnvState &env, GpuSnapshot &snapshot, std::string &err
         staged.contexts.push_back(checkpoint);
         staged.clocks.push_back({ address, context.frame_timestamp, context.scene_timestamp });
     }
-    uint64_t copied = 0;
-    uint64_t surface_bytes = 0;
-    // The render targets share the section budget with the surface images; surfaces that do not fit are
-    // written back to guest RAM and left out (B156), so the section size never fails the save.
-    uint64_t render_target_estimate = 0;
-    for (const auto &[address, target_ptr] : gxm::runtime_render_targets(env)) {
-        const auto &target = static_cast<renderer::vulkan::VKRenderTarget &>(*target_ptr);
-        for (const vkutil::Image *image : { &target.color, &target.depthstencil }) {
-            if (image->image) render_target_estimate += uint64_t{ image->width } * image->height * std::max<uint32_t>(vk::blockSize(image->format), 8);
-        }
-    }
-    const uint64_t surface_budget = render_target_estimate < kMaxBufferedSectionSize ? kMaxBufferedSectionSize - render_target_estimate : 0;
+    // B156: the GPU section is streamed (no buffered-section cap), so every render target is saved as it is and
+    // the surface cache keeps all its images up to the codec's format bound; only beyond that are surfaces
+    // written back to guest RAM and left out. The section size never fails a save.
     renderer::vulkan::SurfaceCacheSnapshotStats surface_stats;
-    if (!renderer::vulkan::capture_surface_cache_snapshot(state.surface_cache, env.mem, image_device(state), surface_budget,
-            staged.surfaces, error, &surface_stats))
+    if (!renderer::vulkan::capture_surface_cache_snapshot(state.surface_cache, env.mem, image_device(state),
+            renderer::vulkan::surface_cache_snapshot_capture_budget, staged.surfaces, error, &surface_stats))
         return false;
     if (surface_stats.dropped)
         LOG_INFO("[savestate] surface cache: {} images ({} MiB) saved, {} surfaces left to guest memory ({} written back)",
@@ -294,12 +296,6 @@ bool capture_gpu_state(EmuEnvState &env, GpuSnapshot &snapshot, std::string &err
     drop_unmapped_surface_cache_entries(staged.surfaces, [&env](uint64_t address, uint64_t size) {
         return size == 0 || (address + size <= UINT32_MAX && is_valid_addr_range(env.mem, static_cast<Address>(address), static_cast<Address>(address + size)));
     });
-    for (const auto &color : staged.surfaces.colors)
-        surface_bytes += color.texture.image.bytes.size() + color.raw_image.image.bytes.size();
-    for (const auto &ds : staged.surfaces.depth_stencil) surface_bytes += ds.texture.image.bytes.size();
-    copied = surface_bytes;
-    if (copied > kMaxBufferedSectionSize) { error = "GPU surface snapshot exceeds size limit"; return false; }
-    uint64_t render_target_bytes = 0;
     for (const auto &[address, target_ptr] : gxm::runtime_render_targets(env)) {
         auto &target = static_cast<renderer::vulkan::VKRenderTarget &>(*target_ptr);
         GpuTargetSnapshot target_snapshot;
@@ -307,13 +303,6 @@ bool capture_gpu_state(EmuEnvState &env, GpuSnapshot &snapshot, std::string &err
         if (!vkutil::capture_image_snapshot(image_device(state), target.color, target_snapshot.color, error)
             || !vkutil::capture_image_snapshot(image_device(state), target.depthstencil, target_snapshot.depth_stencil, error))
             return false;
-        const uint64_t target_bytes = target_snapshot.color.bytes.size() + target_snapshot.depth_stencil.bytes.size();
-        render_target_bytes += target_bytes;
-        copied += target_bytes;
-        if (copied > kMaxBufferedSectionSize) {
-            error = "GPU target snapshot exceeds size limit";
-            return false;
-        }
         staged.targets.push_back(std::move(target_snapshot));
     }
     if (state.mapping_method == MappingMethod::DoubleBuffer) {
@@ -382,10 +371,8 @@ bool encode_gpu_state(const GpuSnapshot &snapshot, std::vector<uint8_t> &data, s
         size += 12;
         for (const auto &page : buffer.pages) size += 8 + page.bytes.size();
     }
-    if (size > kMaxBufferedSectionSize) {
-        error = "GPU snapshot exceeds section size limit";
+    if (!fits_gpu_section(snapshot, surfaces, size, error))
         return false;
-    }
     BufferWriter writer;
     writer.u32(2);
     writer.u32(snapshot.mapping_method);
@@ -429,10 +416,8 @@ bool encode_gpu_state_metadata(const GpuSnapshot &snapshot, std::vector<uint8_t>
     for (const auto &target : snapshot.targets)
         size += 44 + target.color.bytes.size() + target.depth_stencil.bytes.size();
     size += snapshot.buffers.size() * 12;
-    if (size > kMaxBufferedSectionSize) {
-        error = "GPU snapshot metadata exceeds section size limit";
+    if (!fits_gpu_section(snapshot, surfaces, size, error))
         return false;
-    }
     BufferWriter writer;
     writer.u32(3);
     writer.u32(snapshot.mapping_method);

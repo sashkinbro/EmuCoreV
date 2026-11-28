@@ -536,7 +536,7 @@ bool encode_surface_cache_snapshot_legacy_layout(const SurfaceCacheSnapshot &sna
 
 bool decode_surface_cache_snapshot(const std::vector<uint8_t> &data, SurfaceCacheSnapshot &snapshot, std::string &error) {
     error.clear();
-    // Leave headroom under the savestate section's 256 MiB buffering limit.
+    // The image bytes plus the slot metadata (well under 64 KiB).
     if (data.size() > max_surface_cache_snapshot_bytes + (64u << 10)) {
         error = "surface-cache snapshot encoding exceeds size cap";
         return false;

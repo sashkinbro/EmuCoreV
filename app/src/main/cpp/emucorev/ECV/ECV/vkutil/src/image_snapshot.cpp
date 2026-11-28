@@ -9,7 +9,8 @@
 
 namespace vkutil {
 namespace {
-constexpr uint64_t max_image_bytes = 256ull << 20;
+// Format bound (B156): a saved image is a u32-length blob; render targets at an upscaled resolution are big.
+constexpr uint64_t max_image_bytes = UINT32_MAX;
 
 struct CopyLayout {
     uint64_t size = 0;

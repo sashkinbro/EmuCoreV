@@ -862,3 +862,149 @@ TEST(SaveStateThreadTls, MalformedPayloadIsRejected) {
     std::vector<uint8_t> huge{ 0xFF, 0xFF, 0xFF, 0xFF };
     EXPECT_FALSE(ss::parse_thread_tpidrurw(huge, out, error));
 }
+
+// ---- B156: the GPU section is streamed, its caps are format bounds --------------------------
+
+namespace {
+vkutil::ImageSnapshot patterned_image(uint32_t width, uint32_t height, vk::Format format, vkutil::ImageLayout layout,
+    uint64_t bytes, uint32_t seed) {
+    vkutil::ImageSnapshot image{ width, height, format, layout, {} };
+    image.bytes.resize(static_cast<size_t>(bytes));
+    uint32_t value = seed;
+    for (size_t i = 0; i < image.bytes.size(); i += 4096) {
+        value = value * 1664525u + 1013904223u; // a varied but compressible page pattern
+        std::fill_n(image.bytes.begin() + i, std::min<size_t>(4096, image.bytes.size() - i), static_cast<uint8_t>(value >> 24));
+    }
+    return image;
+}
+
+ss::GpuSnapshot empty_gpu_snapshot() {
+    ss::GpuSnapshot snapshot;
+    snapshot.schema_version = 3;
+    snapshot.mapping_method = 1;
+    snapshot.resolution = 4.0f;
+    snapshot.surfaces.colors.resize(renderer::vulkan::surface_cache_snapshot_slots);
+    snapshot.surfaces.depth_stencil.resize(renderer::vulkan::surface_cache_snapshot_slots);
+    for (uint32_t slot = 0; slot < renderer::vulkan::surface_cache_snapshot_slots; ++slot) {
+        snapshot.surfaces.color_mru_order.push_back(static_cast<uint8_t>(slot));
+        snapshot.surfaces.depth_stencil_mru_order.push_back(static_cast<uint8_t>(slot));
+    }
+    return snapshot;
+}
+
+// Rewrites one field of the first index entry, as a corrupt or hostile file would.
+void patch_first_index_raw_size(const fs::path &file, uint64_t raw_size) {
+    std::fstream stream(file.string(), std::ios::in | std::ios::out | std::ios::binary);
+    stream.seekg(-static_cast<std::streamoff>(sizeof(ss::Footer)), std::ios::end);
+    ss::Footer footer;
+    stream.read(reinterpret_cast<char *>(&footer), sizeof(footer));
+    stream.seekp(static_cast<std::streamoff>(footer.index_offset + offsetof(ss::SectionIndexEntry, raw_size)));
+    stream.write(reinterpret_cast<const char *>(&raw_size), sizeof(raw_size));
+}
+} // namespace
+
+// Gravity Rush (PCSA00011) at an upscaled resolution: the render targets alone are over the former
+// 256 MiB buffered-section cap. The save must succeed and the section must load back bit for bit.
+TEST(SaveStateB156, GpuSectionBeyondTheFormerBufferCapRoundTrips) {
+    ss::GpuSnapshot original = empty_gpu_snapshot();
+    ss::GpuTargetSnapshot target;
+    target.address = 0x81000000;
+    // 6144x6144 RGBA8 (144 MiB) + 6144x4096 D32S8 (120 MiB): 264 MiB of image data
+    target.color = patterned_image(6144, 6144, vk::Format::eR8G8B8A8Unorm, vkutil::ImageLayout::ColorAttachment,
+        uint64_t{ 6144 } * 6144 * 4, 1);
+    target.depth_stencil = patterned_image(6144, 4096, vk::Format::eD32SfloatS8Uint,
+        vkutil::ImageLayout::DepthStencilAttachment, uint64_t{ 6144 } * 4096 * 5, 2);
+    original.targets.push_back(std::move(target));
+
+    std::string error;
+    std::vector<uint8_t> encoded;
+    ASSERT_TRUE(ss::encode_gpu_state_metadata(original, encoded, error)) << error;
+    ASSERT_GT(encoded.size(), 256ull << 20);
+
+    const fs::path file = scratch_dir("b156-gpu") / "quick.ecvs";
+    {
+        ss::Writer writer;
+        ASSERT_TRUE(writer.open(file, error)) << error;
+        // appended in uneven pieces, as a streamed section would be
+        size_t offset = 0;
+        ASSERT_TRUE(writer.begin_section(ss::SectionId::Gpu, true, error)) << error;
+        for (size_t piece = 1; offset < encoded.size(); piece = piece * 7 + 4093) {
+            const size_t size = std::min(piece, encoded.size() - offset);
+            ASSERT_TRUE(writer.append_section_data(encoded.data() + offset, size, error)) << error;
+            offset += size;
+        }
+        ASSERT_TRUE(writer.end_section(error)) << error;
+        const uint8_t empty = 0;
+        ASSERT_TRUE(writer.write_section(ss::SectionId::Np, &empty, 0, true, error)) << error;
+        ASSERT_TRUE(writer.finalize(error)) << error;
+    }
+    EXPECT_LT(fs::file_size(file), encoded.size() / 8); // the stream really compressed
+
+    ss::Reader reader;
+    ASSERT_TRUE(reader.open(file, error)) << error;
+    ASSERT_TRUE(reader.validate_sections(error)) << error;
+    std::vector<uint8_t> loaded;
+    ASSERT_TRUE(reader.read_section(ss::SectionId::Gpu, loaded, error)) << error;
+    EXPECT_TRUE(loaded == encoded);
+    std::vector<uint8_t> empty_section{ 1 };
+    ASSERT_TRUE(reader.read_section(ss::SectionId::Np, empty_section, error)) << error;
+    EXPECT_TRUE(empty_section.empty());
+    encoded = {};
+
+    ss::GpuSnapshot parsed;
+    ASSERT_TRUE(ss::parse_gpu_state(loaded, parsed, error)) << error;
+    ASSERT_EQ(parsed.targets.size(), 1u);
+    EXPECT_TRUE(parsed.targets[0].color.bytes == original.targets[0].color.bytes);
+    EXPECT_TRUE(parsed.targets[0].depth_stencil.bytes == original.targets[0].depth_stencil.bytes);
+    boost::system::error_code ec;
+    fs::remove(file, ec);
+}
+
+TEST(SaveStateB156, CompressedSectionClaimingMoreThanDeflateCanProduceIsRefused) {
+    const fs::path file = scratch_dir("b156-ratio") / "quick.ecvs";
+    std::string error;
+    std::vector<uint8_t> payload(1u << 20, 0x11);
+    {
+        ss::Writer writer;
+        ASSERT_TRUE(writer.open(file, error)) << error;
+        ASSERT_TRUE(writer.write_section(ss::SectionId::Meta, payload.data(), payload.size(), true, error)) << error;
+        ASSERT_TRUE(writer.finalize(error)) << error;
+    }
+    {
+        ss::Reader reader;
+        ASSERT_TRUE(reader.open(file, error)) << error;
+    }
+    // a few KiB of stored data cannot inflate to 4 GiB: refused before anything is allocated
+    patch_first_index_raw_size(file, 4ull << 30);
+    ss::Reader reader;
+    EXPECT_FALSE(reader.open(file, error));
+    EXPECT_EQ(error, "invalid save state section size");
+}
+
+TEST(SaveStateB156, CompressedSectionWhoseStreamDisagreesWithItsSizeIsRefused) {
+    const fs::path file = scratch_dir("b156-short") / "quick.ecvs";
+    std::string error;
+    std::vector<uint8_t> payload(1u << 20);
+    for (size_t i = 0; i < payload.size(); ++i)
+        payload[i] = static_cast<uint8_t>(i * 31 >> 7);
+    {
+        ss::Writer writer;
+        ASSERT_TRUE(writer.open(file, error)) << error;
+        ASSERT_TRUE(writer.write_section(ss::SectionId::Meta, payload.data(), payload.size(), true, error)) << error;
+        ASSERT_TRUE(writer.finalize(error)) << error;
+    }
+    // the index and the in-section prefix both claim one byte less than the stream holds
+    patch_first_index_raw_size(file, payload.size() - 1);
+    {
+        std::fstream stream(file.string(), std::ios::in | std::ios::out | std::ios::binary);
+        const uint64_t raw = payload.size() - 1;
+        stream.seekp(0);
+        stream.write(reinterpret_cast<const char *>(&raw), sizeof(raw));
+    }
+    ss::Reader reader;
+    ASSERT_TRUE(reader.open(file, error)) << error;
+    std::vector<uint8_t> out;
+    EXPECT_FALSE(reader.read_section(ss::SectionId::Meta, out, error));
+    EXPECT_TRUE(out.empty());
+    EXPECT_FALSE(reader.validate_sections(error));
+}
