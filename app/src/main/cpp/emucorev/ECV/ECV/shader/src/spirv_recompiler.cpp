@@ -1776,7 +1776,10 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
     }
 
     // native-colour programs usually leave o0 in the surface's register layout, see fragment_color_layout
-    color_val_operand.type = apply_fragment_color_layout(color_val_operand.type, fragment_color_layout(fragment_output_in_surface_layout(program) && program_packs_bytes(program), translate_state.hints->color_format));
+    // (or hand the packed input word back unchanged, B157, see fragment_program_returns_input_word)
+    const bool output_in_surface_layout = (fragment_output_in_surface_layout(program) && program_packs_bytes(program))
+        || (fragment_input_in_surface_layout(program) && fragment_program_returns_input_word(program));
+    color_val_operand.type = apply_fragment_color_layout(color_val_operand.type, fragment_color_layout(output_in_surface_layout, translate_state.hints->color_format));
 
     spv::Decoration precision = (get_data_type_size(color_val_operand.type) < 4) ? spv::DecorationRelaxedPrecision : spv::NoPrecision;
     if (color_val_operand.type == DataType::INT16 || color_val_operand.type == DataType::UINT16)
