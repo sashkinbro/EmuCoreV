@@ -1,5 +1,5 @@
 [versions]
-agp = "9.5.2"
+agp = "9.5.3"
 coreKtx = "1.19.1"
 junit = "4.13.2"
 robolectric = "4.18.1"
