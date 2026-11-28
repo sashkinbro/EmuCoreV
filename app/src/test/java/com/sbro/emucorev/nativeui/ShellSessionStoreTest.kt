@@ -104,4 +104,13 @@ class ShellSessionStoreTest {
         assertEquals(listOf("A", "B"), ShellSessionStore.openTitles("v1\ntab A\nactive 0\ntab B\n"))
         assertTrue(ShellSessionStore.openTitles("v1\nunlocked 1\n").isEmpty())
     }
+
+    @Test
+    fun openAppRoundTripsThroughTheSessionText() {
+        val text = "v1\ntab ECVS00001\nactive 0\n" + ShellSessionStore.appLine("ECVS00001", "PCSB00001 2")
+        assertEquals("ECVS00001" to "PCSB00001 2", ShellSessionStore.openApp(text))
+        assertEquals("NPXS10015" to "", ShellSessionStore.openApp("v1\n" + ShellSessionStore.appLine("NPXS10015", "")))
+        assertEquals("A" to "x y", ShellSessionStore.openApp("v1\n" + ShellSessionStore.appLine("A", "x\ny")))
+        assertNull(ShellSessionStore.openApp("v1\ntab A\n"))
+    }
 }

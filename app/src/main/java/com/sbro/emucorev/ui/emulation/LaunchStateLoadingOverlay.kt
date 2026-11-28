@@ -55,7 +55,8 @@ internal fun LaunchStateLoadingOverlay(
             .testTag("launch_state_loading_overlay"),
         contentAlignment = Alignment.Center
     ) {
-        if (!showProgress) return@Box
+        // Vita shell sessions hide the regular card (showProgress = false) but still get the
+        // pack-built Vita dialog; other sessions never pass vitaAssets and keep the card.
         if (vitaAssets != null) {
             VitaLoadingDialog(
                 assets = vitaAssets,
@@ -67,7 +68,7 @@ internal fun LaunchStateLoadingOverlay(
             )
             return@Box
         }
-        if (vitaPending) return@Box
+        if (vitaPending || !showProgress) return@Box
         Surface(
             modifier = Modifier
                 .widthIn(max = 420.dp)

@@ -51,7 +51,9 @@ struct Page {
     float max_scroll() const noexcept { return std::max(0.f, content_height() - list_rect[3]); }
 };
 
-enum class Transition { none = 0, push = 1, pop = 2, replace = 3, open = 4 };
+// restore: the application comes back where it was (the shell returned from a game started
+// from it); the page replaces the stack and is shown without an opening animation.
+enum class Transition { none = 0, push = 1, pop = 2, replace = 3, open = 4, restore = 5 };
 
 struct Canvas {
     float cw = 960.f, ch = 544.f, cx0 = 0.f, cy0 = 0.f;
@@ -71,7 +73,39 @@ public:
     bool visible() const noexcept { return active(); }
     const std::string& app() const noexcept { static const std::string none; return pages_.empty() ? none : pages_.back().app; }
 
+    // True while the application covers the whole display (opened, not closing): the shell
+    // below it (wave, Home, LiveArea) is not drawn, as on the Vita where the application owns
+    // the screen under the status bar.
+    bool covers_display() const noexcept {
+        return !pages_.empty() && closing_ <= 0.f && open_ >= 1.f;
+    }
+
+    // Finishes running animations (the session is carried over a lost surface).
+    void settle() noexcept {
+        open_ = 1.f;
+        slide_ = 1.f;
+        previous_.clear();
+        if (closing_ > 0.f) { closing_ = 0.f; closing_page_ = Page{}; }
+        dragging_ = moved_ = back_pressed_ = false;
+        press_row_ = release_row_ = -1;
+        release_glow_ = 0.f;
+        for (auto& p : pages_) p.velocity = 0.f;
+    }
+
     void show(Page page, Transition transition) {
+        if (transition == Transition::restore) {
+            if (page.focus >= 0 && page.focus < int(page.rows.size())) {
+                // Keep the focused row (the save that was loaded) in view.
+                const float top = page.row_top(page.focus);
+                const float bottom = top + page.rows[std::size_t(page.focus)].height;
+                if (bottom > page.scroll + page.list_rect[3]) page.scroll = bottom - page.list_rect[3];
+                page.scroll = std::clamp(page.scroll, 0.f, page.max_scroll());
+            }
+            pages_.clear();
+            pages_.push_back(std::move(page));
+            settle();
+            return;
+        }
         if (transition == Transition::open || pages_.empty()) {
             pages_.clear();
             previous_.clear();
@@ -274,11 +308,15 @@ private:
     void draw_page(emucorev::paf::SpriteRenderer& sprites, const Canvas& c, const Page& p,
         float offset_x, float alpha, float scale, bool skip_background = false, float list_alpha = 1.f) {
         const std::array<float, 4> tint{1.f, 1.f, 1.f, alpha};
-        if (!skip_background && p.background) {
+        if (!skip_background) {
             // Cover the adaptive canvas with a uniform scale (never stretched).
             const float s = std::max(c.cw / 960.f, c.ch / 544.f) * (2.f - scale);
             const float w = 960.f * s, h = 544.f * s;
-            sprites.draw(p.background, 480.f - w * .5f, 272.f - h * .5f, w, h, tint);
+            // Without the background image (no resource pack entry) the page is still an opaque
+            // full-screen application: the shell below must never show through (B159).
+            // The fallback colour is provisional (not taken from firmware).
+            if (!p.background || !sprites.draw(p.background, 480.f - w * .5f, 272.f - h * .5f, w, h, tint))
+                sprites.draw(0, 480.f - w * .5f, 272.f - h * .5f, w, h, {0.07f, 0.07f, 0.09f, alpha});
         }
         const float la = alpha * list_alpha;
         const std::array<float, 4> ltint{1.f, 1.f, 1.f, la};

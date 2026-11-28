@@ -19,7 +19,7 @@ import java.security.MessageDigest
  */
 object FirmwarePack {
     /** Mirrors kExtractorRevision of the native extractor (checked when it runs). */
-    const val EXTRACTOR_REVISION = 1
+    const val EXTRACTOR_REVISION = 2
 
     private const val TAG = "FirmwarePack"
 

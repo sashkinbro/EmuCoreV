@@ -35,7 +35,7 @@ class ShellPage(
     val focus: Int = -1,
 )
 
-enum class ShellTransition(val code: Int) { NONE(0), PUSH(1), POP(2), REPLACE(3), OPEN(4) }
+enum class ShellTransition(val code: Int) { NONE(0), PUSH(1), POP(2), REPLACE(3), OPEN(4), RESTORE(5) }
 
 /** What a shell application may ask of the shell. */
 interface ShellAppHost {
@@ -51,9 +51,23 @@ interface ShellAppHost {
 
 /** A full-screen application started from its LiveArea gate (Start). */
 abstract class ShellApp(val titleId: String) {
+    /** Texture ids this application draws with, mapped to their resource pack paths. */
+    open val textures: Map<Int, String> get() = emptyMap()
     abstract fun open(host: ShellAppHost)
     open fun onRow(host: ShellAppHost, key: Int, row: Int) = Unit
     open fun onBack(host: ShellAppHost, key: Int) = host.close()
+
+    /**
+     * Where the application is, kept with the shell session so a recreated shell (after a
+     * game started from here) comes back into it. One line without line breaks.
+     */
+    open fun sessionState(): String = ""
+
+    /** Shows the application where [sessionState] left it (no opening animation). */
+    open fun restore(host: ShellAppHost, state: String) = open(host)
+
+    /** The shell is shown again with this application open (a game started from it ended). */
+    open fun onReturn(host: ShellAppHost) = Unit
 }
 
 /**

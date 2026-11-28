@@ -1815,6 +1815,7 @@
     <string name="native_ui_trophies">Призы</string>
     <string name="native_ui_settings">Настройки</string>
     <string name="native_ui_saves">Быстрые сохранения</string>
+    <string name="native_ui_installer">Установщик пакетов</string>
     <string name="native_ui_saves_quick">Быстрое сохранение</string>
     <string name="native_ui_saves_slot">Слот %1$d</string>
     <string name="native_ui_saves_count">Сохранений: %1$d</string>

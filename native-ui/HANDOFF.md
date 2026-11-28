@@ -41,6 +41,19 @@ Everything below is pushed to `main`.
 - Build: compileSdk 37.1 for the user's dependency bump; FeedbackScreen imports
   the material3 1.5 `ExposedDropdownMenu` extension.
 
+## 2026-11-28
+- B159: extractor revision 2 also takes the images of vs0:app/NPXS10008 and NPXS10015 RCOs
+  (trophy_plugin, trophy_local_plugin, system_settings_main, system_settings_plugin); revision 1
+  dropped them, so app pages had no background and the LiveArea showed through. An opened app now
+  owns the display (shell below is drawn only while it opens/closes); a page without its
+  background image gets an opaque (provisional colour) fill.
+- B160: the open application is part of the session (native: carried over surface loss; host:
+  `app <id> <state>` line in the stored session). Quick Saves returns onto the loaded save.
+- Package Installer (ECVS00002, own art): host app `ShellInstallerApp` drives the app's
+  `SetupInstallViewModel` (pkg + zRIF / license, DLC, VPK/ZIP/7z/RAR, repair); progress/result
+  use `VitaLoadingDialogRenderer` (pack) or a plain panel. Installs run in the :native_shell process.
+- Title launch from the shell: provisional 300 ms fade to black with the PAF busy indicator.
+
 ## Open / provisional
 - Exact timings (notification fade 200 ms, app open 300 ms zoom, page slide 250 ms)
   are estimates; reference capture needs the emulated SceShell (Anbernic RG556

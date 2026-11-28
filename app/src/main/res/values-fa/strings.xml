@@ -1806,6 +1806,7 @@
     <string name="native_ui_trophies">جوایز</string>
     <string name="native_ui_settings">تنظیمات</string>
     <string name="native_ui_saves">ذخیره‌های سریع</string>
+    <string name="native_ui_installer">نصب‌کننده بسته</string>
     <string name="native_ui_saves_quick">ذخیره سریع</string>
     <string name="native_ui_saves_slot">جایگاه %1$d</string>
     <string name="native_ui_saves_count">ذخیره‌ها: %1$d</string>

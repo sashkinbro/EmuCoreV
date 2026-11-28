@@ -1800,6 +1800,7 @@
     <string name="native_ui_trophies">트로피</string>
     <string name="native_ui_settings">설정</string>
     <string name="native_ui_saves">빠른 저장</string>
+    <string name="native_ui_installer">패키지 설치 프로그램</string>
     <string name="native_ui_saves_quick">빠른 저장</string>
     <string name="native_ui_saves_slot">슬롯 %1$d</string>
     <string name="native_ui_saves_count">저장: %1$d</string>

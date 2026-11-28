@@ -1799,6 +1799,7 @@
     <string name="native_ui_trophies">奖杯</string>
     <string name="native_ui_settings">设定</string>
     <string name="native_ui_saves">快速存档</string>
+    <string name="native_ui_installer">软件包安装程序</string>
     <string name="native_ui_saves_quick">快速存档</string>
     <string name="native_ui_saves_slot">存档位 %1$d</string>
     <string name="native_ui_saves_count">存档数：%1$d</string>

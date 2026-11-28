@@ -65,6 +65,15 @@ def main():
         expect("image sources", source["name"], (mine[0]["sha256"], mine[0]["images"]) if mine else None,
                (source["sha256"], source["images"]))
     extra = set(m_images) - {i["path"] for i in g_images["images"]}
+    # Images of the built-in applications' RCOs (extractor revision 2) are not listed in the
+    # golden manifest; the offline pack holds them as files: compare decoded pixels with those.
+    for path in sorted(extra):
+        golden_file = golden / path
+        if not golden_file.is_file():
+            continue
+        extra.discard(path)
+        with Image.open(pack / path) as mine, Image.open(golden_file) as theirs:
+            expect("app images", path, sha(mine.convert("RGBA").tobytes()), sha(theirs.convert("RGBA").tobytes()))
     if extra:
         problems.append(f"[images] extra files not in golden: {sorted(extra)[:5]} ({len(extra)})")
 
@@ -126,7 +135,7 @@ def main():
 
     # system applications: byte-identical copies of the firmware files
     for path in sorted((golden / "system-apps").rglob("*")):
-        if not path.is_file() or "ECVS00001" in path.parts:
+        if not path.is_file() or "ECVS00001" in path.parts or "ECVS00002" in path.parts:
             continue
         relative = path.relative_to(golden).as_posix()
         mine = pack / relative

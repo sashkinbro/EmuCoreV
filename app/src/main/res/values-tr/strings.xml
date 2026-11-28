@@ -1805,6 +1805,7 @@
     <string name="native_ui_trophies">Kupalar</string>
     <string name="native_ui_settings">Ayarlar</string>
     <string name="native_ui_saves">Hızlı Kayıtlar</string>
+    <string name="native_ui_installer">Paket Yükleyici</string>
     <string name="native_ui_saves_quick">Hızlı Kayıt</string>
     <string name="native_ui_saves_slot">Yuva %1$d</string>
     <string name="native_ui_saves_count">Kayıtlar: %1$d</string>

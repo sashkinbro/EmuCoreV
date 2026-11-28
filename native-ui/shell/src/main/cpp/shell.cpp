@@ -124,6 +124,9 @@ std::uint64_t livearea_catalog_revision = 0;
 std::string persisted_home_layout;
 std::uint64_t persisted_home_layout_revision = 0;
 std::atomic<bool> native_back_requested{false};
+// A title is being started from the shell (LiveArea Start, Quick Saves): 1 show the launch
+// transition, 2 the launch did not happen (hide it again). Consumed on the render thread.
+std::atomic<int> native_launch_request{0};
 std::atomic<int> native_ready_scene{-1};
 std::atomic<bool> native_preview_failed{false};
 std::atomic<bool> native_preview_loading{false};
@@ -307,6 +310,9 @@ struct ShellSession {
     bool unlocked = false;
     emucorev::paf::LiveAreaDeck deck;
     int focus_page = 0, focus_slot = 0;
+    // The application that was open (Quick Saves after loading a save, ...): the Vita returns
+    // into the application a title was started from, not to its LiveArea (B160).
+    shell_app::AppScreen app;
 };
 std::optional<ShellSession> shell_session;
 // The host persists the session across process death (the :native_shell process is often killed
@@ -510,6 +516,34 @@ struct Window {
         if (close) app_screen.close();
     }
 
+    // Title launch transition: the shell fades out to black and the PAF busy indicator runs
+    // until the game takes the display (the surface goes away with this Window).
+    // PROVISIONAL: 300 ms linear fade, centred 72 px busy indicator (the busy profile of the
+    // startup screen); the firmware's own launch curve is not traced yet.
+    float launch_fade = -1.f;  // < 0: no launch in progress
+    emucorev::paf::BusyIndicator launch_busy{72, 16};
+    bool launching() const noexcept { return launch_fade >= 0.f; }
+    void step_launch(float elapsed) {
+        const int request = native_launch_request.exchange(0);
+        if (request == 1 && !launching()) { launch_fade = 0.f; launch_busy.start(); }
+        if (request == 2 && launching()) { launch_fade = -1.f; launch_busy.stop(); }
+        if (!launching()) return;
+        launch_fade = std::min(1.f, launch_fade + elapsed / 0.3f);
+        launch_busy.tick(elapsed);
+    }
+    void draw_launch_overlay() {
+        if (!launching()) return;
+        sprites_begin();
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, launch_fade});
+        const auto& busy = launch_busy.snapshot();
+        if (busy.state == emucorev::paf::BusyState::idle) return;
+        for (const auto& dot : busy.dots)
+            if (dot.size > 0 && dot.alpha)
+                sprites->draw(busy_ball_image_id, 480 + dot.x - dot.size * .5f, 272 - dot.y - dot.size * .5f,
+                    dot.size, dot.size, {busy_ball_tint[0], busy_ball_tint[1], busy_ball_tint[2],
+                        float(dot.alpha) * (1.f / 255.f) * launch_fade});
+    }
+
     // Notification indicator balloon (top-right orb).
     bool notif_open = false;
     float notif_blend = 0.f;
@@ -565,6 +599,10 @@ struct Window {
             session.deck = livearea_deck;
             session.focus_page = home_focus_page;
             session.focus_slot = home_focus_slot;
+            // Pages the host published but this surface never applied belong to the session too.
+            apply_pending_app_pages();
+            session.app = app_screen;
+            session.app.settle();
             shell_session = std::move(session);
             publish_session_state();
         }
@@ -738,6 +776,8 @@ struct Window {
         ensure_canvas(sw, sh);
 
         wire_app_screen();
+        // A launch transition never carries over to a new surface (the shell is back).
+        native_launch_request.store(0);
         if (preview_scene.load() == 2 || preview_scene.load() == 3) {
             // A session persisted by the host (process death) applies once; the user having left
             // the shell discards whatever this process still remembers.
@@ -754,6 +794,8 @@ struct Window {
             livearea_deck = shell_session->deck;
             home_focus_page = shell_session->focus_page;
             home_focus_slot = shell_session->focus_slot;
+            app_screen = shell_session->app;
+            wire_app_screen();
             if (shell_session->unlocked) {
                 lock_anim_state = LockAnimState::unlocked;
                 home_visible = true;
@@ -1753,6 +1795,7 @@ struct Window {
 
     // Returns whether Back was consumed by an open shell surface.
     bool close_livearea() {
+        if (launching()) return true;
         if (app_screen.active()) {
             app_screen.key(0, 0, 0, AKEYCODE_BACK, AKEYCODE_BACK);
             return true;
@@ -1835,6 +1878,7 @@ struct Window {
         edit_visual.step(elapsed);
         apply_pending_app_pages();
         app_screen.step(elapsed);
+        step_launch(elapsed);
         // Provisional 200 ms linear fade: the emulated reference confirms the
         // end states (dimmed Home, opaque balloon) but not the exact curve.
         notif_blend = std::clamp(notif_blend + (notif_open ? elapsed : -elapsed) / 0.2f, 0.f, 1.f);
@@ -1913,6 +1957,7 @@ struct Window {
 
     int32_t handle_shell_input(AInputEvent* event) {
         if (!ensure_home_initialized()) return 0;
+        if (launching()) return 1;  // a title is starting: the shell takes no more input
         if (app_screen.active()) return handle_app_input(event);
 
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
@@ -2978,19 +3023,27 @@ struct Window {
         upload_images();
         if (preview_scene.load() == 2) {
             if (lock_needs_background()) {
-                draw_wave();
-                draw_livearea_and_home_composition();
+                // An opened application owns the display: the LiveArea it was started from
+                // (and the wave behind it) is only drawn while the application opens/closes (B159).
+                if (!app_screen.covers_display()) {
+                    draw_wave();
+                    draw_livearea_and_home_composition();
+                }
                 app_screen.draw(*sprites, app_canvas());
                 draw_notification_overlay();
             }
             draw_lock();
             draw_status(charging_texture);
+            draw_launch_overlay();
         } else if (preview_scene.load() == 3) {
-            draw_wave();
-            draw_livearea_and_home_composition();
+            if (!app_screen.covers_display()) {
+                draw_wave();
+                draw_livearea_and_home_composition();
+            }
             app_screen.draw(*sprites, app_canvas());
             draw_notification_overlay();
             draw_status(charging_texture);
+            draw_launch_overlay();
         } else if (preview_scene.load() == 4) {
             draw_wave();
         }
@@ -3347,6 +3400,13 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSafeArea(JNIEnv*
     for (auto& v : values) v = std::clamp(std::isfinite(v) ? v : 0.f, 0.f, 4096.f);
     const std::lock_guard lock(status_mutex);
     safe_area_px = values;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeLaunchTransition(JNIEnv*, jobject, jboolean active) {
+    native_launch_request.store(active == JNI_TRUE ? 1 : 2);
+    const std::lock_guard lock(status_mutex);
+    if (native_preview_looper) ALooper_wake(native_preview_looper);
 }
 
 extern "C" JNIEXPORT void JNICALL

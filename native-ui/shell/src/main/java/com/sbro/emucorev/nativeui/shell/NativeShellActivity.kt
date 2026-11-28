@@ -86,6 +86,15 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeSessionState(): String
     private external fun nativeRestoreSession(state: String)
     private external fun nativeResetSession()
+    private external fun nativeLaunchTransition(active: Boolean)
+
+    /**
+     * A title is being started from the shell: the shell fades out behind the firmware busy
+     * indicator until the game takes the display; false when the launch did not happen.
+     */
+    protected fun showLaunchTransition(active: Boolean) {
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeLaunchTransition(active) }
+    }
     private var lastLiveAreaTarget: String? = null
     // Unlocked/Home focus/open LiveAreas, kept on disk: the shell process is often killed while a game
     // runs and must not come back on the lock screen (B048).
@@ -107,8 +116,18 @@ open class NativeShellActivity : NativeActivity() {
     private fun persistSession() {
         if (isFinishing || closed.get()) return
         // Nothing published yet (not unlocked / window not up) must not erase the stored session.
-        runCatching { nativeSessionState().takeIf { it.isNotBlank() }?.let(sessionStore::save) }
+        runCatching {
+            nativeSessionState().takeIf { it.isNotBlank() }?.let { session ->
+                // The open application comes back too (B160); native ignores the line.
+                val app = activeApp?.let { id -> apps[id]?.let { ShellSessionStore.appLine(id, it.sessionState()) } }
+                sessionStore.save(session + app.orEmpty())
+            }
+        }
     }
+    /** Application the restored session had open, reopened where it was once the shell is ready. */
+    private var restoredApp: Pair<String, String>? = null
+    /** Set when the shell went to the background with an application open. */
+    private var returnToApp = false
     @Volatile private var catalogEntries: List<BundledImages.HomeCatalogEntry> = emptyList()
     private val requestedLiveAreas = java.util.Collections.synchronizedSet(HashSet<String>())
 
@@ -127,6 +146,8 @@ open class NativeShellActivity : NativeActivity() {
      */
     private fun systemCatalog(resources: File): List<BundledImages.HomeCatalogSource> =
         SYSTEM_APPS.mapNotNull { (id, title) ->
+            // Applications the host does not provide (the installer outside the app) have no bubble.
+            if (id !in apps) return@mapNotNull null
             val root = File(resources, "system-apps/$id")
             val icon = File(root, "icon0.png").takeIf(File::isFile) ?: return@mapNotNull null
             BundledImages.HomeCatalogSource(id, getString(title), "", icon,
@@ -241,10 +262,47 @@ open class NativeShellActivity : NativeActivity() {
         }.onFailure { picking = false; Log.w(TAG, "No document picker", it) }
     } }
 
+    private var documentPicked: ((android.net.Uri?) -> Unit)? = null
+
+    /**
+     * Opens the system document picker (SAF) for a shell application; [onPicked] gets the
+     * chosen document, or null when the picker was dismissed. Main thread.
+     */
+    protected fun pickDocument(mimeTypes: Array<String>, onPicked: (android.net.Uri?) -> Unit) { mainHandler.post {
+        if (closed.get() || isFinishing || picking) return@post
+        picking = true
+        documentPicked = onPicked
+        runCatching {
+            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
+            }, REQUEST_DOCUMENT)
+        }.onFailure {
+            picking = false
+            documentPicked = null
+            Log.w(TAG, "No document picker", it)
+            onPicked(null)
+        }
+    } }
+
+    /** Reloads the Home bubbles (a title was installed while the shell runs). Any thread. */
+    protected fun refreshHomeCatalog() = runApp {
+        val loader = if (::images.isInitialized) images else return@runApp
+        val resources = resourceRoot ?: return@runApp
+        loader.loadHomeImages(loadCatalog() + systemCatalog(resources)) { publishHomeCatalog(it, loader) }
+    }
+
     @Deprecated("NativeActivity has no activity result registry")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         picking = false
+        if (requestCode == REQUEST_DOCUMENT) {
+            val callback = documentPicked
+            documentPicked = null
+            callback?.invoke(data?.data?.takeIf { resultCode == RESULT_OK })
+            return
+        }
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK) return
         runApp {
@@ -325,6 +383,7 @@ open class NativeShellActivity : NativeActivity() {
 
     private fun appTexturePath(id: Int): String? =
         TrophyCollectionApp.TEXTURES[id] ?: SettingsApp.TEXTURES[id] ?: QuickSavesApp.TEXTURES[id]
+            ?: apps.values.firstNotNullOfOrNull { it.textures[id] }
 
     /** Uploads a page's rasters into a rotating id bank and hands it to native. */
     private fun publishAppPage(page: ShellPage, transition: ShellTransition) {
@@ -416,6 +475,7 @@ open class NativeShellActivity : NativeActivity() {
             // its process was killed) and returns unlocked where the user was; otherwise the lock screen.
             sessionStore.load()?.let { stored ->
                 restoredTitles = ShellSessionStore.openTitles(stored)
+                restoredApp = ShellSessionStore.openApp(stored)
                 nativeRestoreSession(stored)
             }
         }
@@ -534,6 +594,10 @@ open class NativeShellActivity : NativeActivity() {
                 if (!published) return@post
                 startStatusIfResumed()
                 runApp { applyTheme() }
+                restoredApp?.let { (id, state) ->
+                    restoredApp = null
+                    apps[id]?.let { app -> runApp { app.restore(appHost, state) } }
+                }
             }
             if (!posted) {
                 readyLoader.release()
@@ -696,6 +760,12 @@ open class NativeShellActivity : NativeActivity() {
         music?.runCatching { start() }
         soundBank?.onResume()
         startStatusIfResumed()
+        // Back from the game (or the launch never left the shell): no launch transition remains.
+        showLaunchTransition(false)
+        if (returnToApp && ready) {
+            returnToApp = false
+            activeApp?.let(apps::get)?.let { app -> runApp { app.onReturn(appHost) } }
+        }
     }
 
     private fun startStatusIfResumed() {
@@ -729,6 +799,7 @@ open class NativeShellActivity : NativeActivity() {
     override fun onStop() {
         // The surface goes away after this; the native window publishes its final state first.
         persistSession()
+        returnToApp = activeApp != null
         super.onStop()
     }
 
@@ -765,6 +836,7 @@ open class NativeShellActivity : NativeActivity() {
         private const val REQUEST_THEME = 7101
         private const val REQUEST_HOME_PHOTO = 7102
         private const val REQUEST_START_PHOTO = 7103
+        private const val REQUEST_DOCUMENT = 7104
         private const val APP_IMAGE_BANK = 3000
         const val TROPHIES_TITLE_ID = "NPXS10008"
         const val SETTINGS_TITLE_ID = "NPXS10015"
@@ -772,7 +844,10 @@ open class NativeShellActivity : NativeActivity() {
             TROPHIES_TITLE_ID to R.string.native_ui_trophies,
             SETTINGS_TITLE_ID to R.string.native_ui_settings,
             QuickSavesApp.TITLE_ID to R.string.native_ui_saves,
+            INSTALLER_TITLE_ID to R.string.native_ui_installer,
         )
+        /** Package Installer (EmuCoreV addition, supplied by the application host). */
+        const val INSTALLER_TITLE_ID = "ECVS00002"
         init { System.loadLibrary("emucorev_shell") }
     }
 }

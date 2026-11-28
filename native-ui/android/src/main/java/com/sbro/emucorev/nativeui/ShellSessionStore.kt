@@ -62,5 +62,17 @@ class ShellSessionStore(
         fun openTitles(session: String): List<String> =
             session.lineSequence().filter { it.startsWith("tab ") }.map { it.substring(4).trim() }
                 .filter { it.isNotEmpty() }.toList()
+
+        /** Session line naming the open shell application: `app <title id> <application state>`. */
+        fun appLine(titleId: String, state: String): String =
+            "app $titleId ${state.replace('\n', ' ').replace('\r', ' ')}\n"
+
+        /** The shell application a stored session had open (title id to its state), if any. */
+        fun openApp(session: String): Pair<String, String>? =
+            session.lineSequence().firstOrNull { it.startsWith("app ") }?.substring(4)?.let { rest ->
+                val split = rest.indexOf(' ')
+                val id = if (split < 0) rest.trim() else rest.substring(0, split)
+                if (id.isEmpty()) null else id to (if (split < 0) "" else rest.substring(split + 1).trimEnd())
+            }
     }
 }

@@ -1825,6 +1825,7 @@
     <string name="native_ui_trophies">الجوائز</string>
     <string name="native_ui_settings">الإعدادات</string>
     <string name="native_ui_saves">الحفظ السريع</string>
+    <string name="native_ui_installer">مثبّت الحزم</string>
     <string name="native_ui_saves_quick">حفظ سريع</string>
     <string name="native_ui_saves_slot">الخانة %1$d</string>
     <string name="native_ui_saves_count">المحفوظات: %1$d</string>

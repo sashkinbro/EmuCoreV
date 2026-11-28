@@ -19,6 +19,7 @@
 #include <set>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace emucorev::extract {
 namespace fs = std::filesystem;
@@ -34,6 +35,14 @@ constexpr const char* kShellResources[] = {"applauncher_plugin", "auth_reset_plu
 constexpr const char* kCommonResourceName = "paf-common-resource";
 constexpr const char* kCommonResourcePath = "data/external/common/common_resource.rco";
 constexpr const char* kSystemApps[] = {"NPXS10008", "NPXS10015"};
+// Plugin resources of the built-in applications (vs0:app/<title id>/*.rco). Only their
+// images are taken: the Trophy Collection / Settings pages are drawn from them; without
+// them the application pages had no background and the LiveArea showed through (B159).
+constexpr std::pair<const char*, const char*> kAppResources[] = {
+    {"system_settings_main", "app/NPXS10015/system_settings_main.rco"},
+    {"system_settings_plugin", "app/NPXS10015/system_settings_plugin.rco"},
+    {"trophy_local_plugin", "app/NPXS10008/trophy_local_plugin.rco"},
+    {"trophy_plugin", "app/NPXS10008/trophy_plugin.rco"}};
 constexpr std::size_t kMaxFileBytes = 64u * 1024 * 1024;
 
 std::string quote(const std::string& text) {
@@ -92,6 +101,15 @@ public:
                 }
                 resource(name, path, source_entries, image_entries, sound_source_entries, sound_entries,
                     image_total, sound_total);
+            }
+            for (const auto& [name, relative] : kAppResources) {
+                const fs::path path = vs0_ / relative;
+                if (!fs::is_regular_file(path)) {
+                    result_.warnings.push_back(std::string("Firmware resource missing: ") + relative);
+                    continue;
+                }
+                resource(name, path, source_entries, image_entries, sound_source_entries, sound_entries,
+                    image_total, sound_total, /*images_only=*/true);
             }
             write_text("images.json", "{\n  \"version\": 1,\n  \"runtimeSource\": \"on-device firmware extraction\",\n  \"extractorRevision\": " +
                 std::to_string(kExtractorRevision) + ",\n  \"sources\": [" + source_entries + "\n  ],\n  \"images\": [" +
@@ -161,7 +179,8 @@ private:
 
     // ---- one RCO: images and sounds ---------------------------------------------------
     void resource(const std::string& name, const fs::path& path, std::string& source_entries, std::string& image_entries,
-        std::string& sound_source_entries, std::string& sound_entries, std::size_t& image_total, std::size_t& sound_total) {
+        std::string& sound_source_entries, std::string& sound_entries, std::size_t& image_total, std::size_t& sound_total,
+        bool images_only = false) {
         const Bytes rco = read_file(path);
         const std::string rco_sha = sha256_hex(rco);
         paf::ResourceDocument document{Bytes(rco)};
@@ -171,6 +190,8 @@ private:
         for (const auto& element : document.elements()) {
             if (element.name == "texture") {
                 if (image_texture(name, document, element, image_ids, image_entries)) { ++images; ++image_total; }
+            } else if (images_only) {
+                continue;
             } else if (element.name == "sounddata") {
                 sound(name, document, element, sound_ids, sound_entries);
                 ++sounds; ++sound_total;
@@ -188,6 +209,7 @@ private:
         const std::string file = name + ".rco";
         source_entries += std::string(source_entries.empty() ? "\n" : ",\n") + "    {\"name\": " + quote(file) +
             ", \"sha256\": \"" + rco_sha + "\", \"images\": " + std::to_string(images) + "}";
+        if (images_only) return;
         sound_source_entries += std::string(sound_source_entries.empty() ? "\n" : ",\n") + "    {\"name\": " + quote(file) +
             ", \"sha256\": \"" + rco_sha + "\", \"sounds\": " + std::to_string(sounds) + ", \"bindings\": [" + bindings + "]}";
     }

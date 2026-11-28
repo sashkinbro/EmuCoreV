@@ -1815,6 +1815,7 @@
     <string name="native_ui_trophies">Trofea</string>
     <string name="native_ui_settings">Ustawienia</string>
     <string name="native_ui_saves">Szybkie zapisy</string>
+    <string name="native_ui_installer">Instalator pakietów</string>
     <string name="native_ui_saves_quick">Szybki zapis</string>
     <string name="native_ui_saves_slot">Slot %1$d</string>
     <string name="native_ui_saves_count">Zapisy: %1$d</string>
