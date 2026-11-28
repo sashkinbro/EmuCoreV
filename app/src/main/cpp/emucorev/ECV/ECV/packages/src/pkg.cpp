@@ -89,10 +89,15 @@ struct RemovePathOnExit {
     void release() { active = false; }
 };
 
+// 64-bit offsets on every host: PKGs are larger than 2 GiB and `long` is 32-bit on Windows (host installer).
 static bool seek_to(FILE *file, uint64_t offset) {
-    if (offset > static_cast<uint64_t>(LONG_MAX))
+    if (offset > static_cast<uint64_t>(INT64_MAX))
         return false;
-    return fseek(file, static_cast<long>(offset), SEEK_SET) == 0;
+#ifdef _WIN32
+    return _fseeki64(file, static_cast<int64_t>(offset), SEEK_SET) == 0;
+#else
+    return fseeko(file, static_cast<off_t>(offset), SEEK_SET) == 0;
+#endif
 }
 
 static bool read_exact(FILE *file, uint64_t offset, void *buffer, size_t size) {
