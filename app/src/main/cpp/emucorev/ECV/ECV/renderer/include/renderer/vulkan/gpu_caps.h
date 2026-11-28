@@ -100,6 +100,58 @@ inline bool rule_matches(const DriverRule &r, const GpuIdentity &id) {
         && (r.max_driver_version == 0 || id.driver_version <= r.max_driver_version);
 }
 
+// ---- driver facts --------------------------------------------------------------------------------------------
+// The only place that looks at PCI vendor ids: code outside this header asks driver_facts() instead of comparing
+// vendorID, VkDriverId or the device name.
+inline constexpr uint32_t vendor_id_qualcomm = 0x5143;
+inline constexpr uint32_t vendor_id_nvidia = 0x10DE;
+
+struct DriverFacts {
+    // adrenotools can replace the system driver: any Qualcomm GPU, stock blob or Turnip
+    bool custom_driver_capable = false;
+    // stock Adreno blob: under heavy load it drops a render pass that also draws ImGui, so the GUI gets its own pass
+    bool present_gui_in_own_pass = false;
+    // Turnip: swapchain images are created without storage usage
+    bool swapchain_storage_unsupported = false;
+    // NVIDIA refuses a queue global priority above normal
+    bool queue_global_priority_unsupported = false;
+    // desktop NVIDIA: mprotect works on buffers imported with VK_EXT_external_memory_host
+    bool mprotect_on_imported_host_memory = false;
+};
+
+inline DriverFacts driver_facts(const GpuIdentity &id) {
+    DriverFacts f;
+    const DriverFamily family = classify_driver(id);
+    const bool qualcomm = id.vendor_id == vendor_id_qualcomm;
+    f.custom_driver_capable = qualcomm;
+    bool stock_adreno = family == DriverFamily::QualcommProprietary;
+    bool turnip = family == DriverFamily::MesaTurnip;
+    if (qualcomm && family == DriverFamily::Unknown) {
+        // no VK_KHR_driver_properties (and some Turnip builds lack "Turnip" in the device name): the stock blob
+        // reports a major driver version of 100 or more, Turnip a smaller one
+        stock_adreno = (id.driver_version >> 22) >= 100;
+        turnip = !stock_adreno;
+    }
+    f.present_gui_in_own_pass = stock_adreno;
+    f.swapchain_storage_unsupported = turnip;
+    f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
+    f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
+    return f;
+}
+
+// Memory mapping method (renderer MappingMethod value) from the methods the driver supports (bit per method):
+// double buffer is the mapped path that works on every driver that can map at all; without it the
+// renderer copies guest buffers (disabled). A save state may request the method it was recorded with.
+inline constexpr int mapping_method_disabled = 0;
+inline constexpr int mapping_method_double_buffer = 1;
+inline int choose_mapping_method(int supported_mask, int requested = -1) {
+    if (requested >= 0 && requested < 31 && (supported_mask & (1 << requested)))
+        return requested;
+    if (supported_mask & (1 << mapping_method_double_buffer))
+        return mapping_method_double_buffer;
+    return mapping_method_disabled;
+}
+
 struct GpuCaps {
     GpuIdentity identity;
     // --- synchronisation ---

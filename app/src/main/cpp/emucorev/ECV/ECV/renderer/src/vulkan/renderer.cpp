@@ -683,16 +683,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         LOG_INFO("Driver version: {}", get_driver_version(physical_device_properties.vendorID, physical_device_properties.driverVersion));
     }
 
-#ifdef __ANDROID__
-    if (support_custom_drivers()) {
-        // First I was looking for "Turnip" in the device name, however some turnip driver do not have it in their name for whatever reason....
-        // so as a ugly workaround, say it is a turnip driver if the major driver version is less than 100
-        uint32_t major_driver_version = physical_device_properties.driverVersion >> 22;
-        is_adreno_stock = major_driver_version >= 100;
-        is_adreno_turnip = major_driver_version < 100;
-    }
-#endif
-
     bool support_dedicated_allocations = false;
     // Create Device
     {
@@ -898,8 +888,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 #endif
         }
 
-        if (physical_device_properties.vendorID == 4318) {
-            // Nvidia does not allow us to set the device priority higher than normal
+        if (driver_facts({ physical_device_properties.vendorID, 0, physical_device_properties.driverVersion }).queue_global_priority_unsupported) {
             // no need to remove the priority extension
             support_global_priority = false;
         }
@@ -921,10 +910,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             support_fsr = static_cast<bool>(props.get<vk::PhysicalDeviceShaderFloat16Int8Features>().shaderFloat16);
         }
 
-        if (support_rasterized_order_access && config.disable_raster_order) {
-            LOG_INFO("Rasterization order attachment access disabled by config");
-            support_rasterized_order_access = false;
-        }
         if (support_rasterized_order_access) {
             auto props = physical_device.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT>();
             support_rasterized_order_access = static_cast<bool>(props.get<vk::PhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT>().rasterizationOrderColorAttachmentAccess);
@@ -937,6 +922,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         // ---- capability layer: probe once, pick every path from what the driver exposes (gpu_caps.h) ----
         {
             gpu_caps = probe_gpu_caps(physical_device, physical_device.enumerateDeviceExtensionProperties(), has_features2_khr);
+            {
+                const DriverFacts facts = driver_facts(gpu_caps.identity);
+                present_gui_in_own_pass = facts.present_gui_in_own_pass;
+                swapchain_storage_unsupported = facts.swapchain_storage_unsupported;
+            }
             gpu_caps.sync2 = support_sync2;
             gpu_caps.roaa_color = support_rasterized_order_access;
             gpu_caps.shader_interlock = support_shader_interlock;
@@ -1357,7 +1347,6 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
     ecv::oracle::gpu::g_oracle_mem = &mem;
 #endif
 
-    surface_sync_clamp_rt = cfg.surface_sync_clamp_rt;
 
     constexpr bool force_direct_fragcolor_variant = false;
     if (force_direct_fragcolor_variant && features.support_shader_interlock) {
@@ -1376,43 +1365,19 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
         features.split_fbfetch_between_draws = true;
     }
 
-    // Diagnostic/workaround: without VK_EXT/ARM_rasterization_order_attachment_access, overlapping
-    // primitives inside ONE draw have no defined order when the shader reads the colour attachment
-    // (the per-draw barrier in scene.cpp only orders BETWEEN draws). On such devices this can corrupt
-    // framebuffer-fetch draws; turning the emulation off loses blending accuracy but removes the race.
-    if (cfg.disable_programmable_blending && features.direct_fragcolor) {
-        LOG_INFO("Programmable blending emulation disabled by config (framebuffer fetch will read nothing)");
-        features.direct_fragcolor = false;
-    }
-
     // B140: multisampling is usable when the strategy's resolve path, sample rate shading and the subpass-input fetch are all there
     msaa::init(*this);
 
-    // parse the mapping method
-    auto &config_mapping = cfg.current_config.memory_mapping;
-    MappingMethod request_mapping = MappingMethod::Disabled;
-    if (config_mapping == "double-buffer")
-        request_mapping = MappingMethod::DoubleBuffer;
-    else if (config_mapping == "external-host")
-        request_mapping = MappingMethod::ExernalHost;
-    else if (config_mapping == "page-table")
-        request_mapping = MappingMethod::PageTable;
-#ifdef __ANDROID__
-    else if (config_mapping == "native-buffer")
-        request_mapping = MappingMethod::NativeBuffer;
-#endif
+    // the mapping method follows the driver capabilities (gpu_caps.h choose_mapping_method); only a save state asks for
+    // the method it was recorded with
     const std::string_view mapping_string[] = { "Disabled", "Double buffer", "External Host", "Page Table", "Native Buffer" };
-
-    if ((1 << static_cast<int>(request_mapping)) & supported_mapping_methods_mask)
-        // we support the requested mapping method
-        mapping_method = request_mapping;
-    else
-        LOG_WARN("Requested memory mapping '{}' is unavailable on this driver (supported mask 0x{:X}); using {}",
-            config_mapping, supported_mapping_methods_mask, mapping_string[static_cast<int>(mapping_method)]);
+    const int requested_mapping = cfg.current_config.memory_mapping_override;
+    mapping_method = static_cast<MappingMethod>(choose_mapping_method(supported_mapping_methods_mask, requested_mapping));
+    if (requested_mapping >= 0 && requested_mapping != static_cast<int>(mapping_method))
+        LOG_WARN("Memory mapping {} requested by the save state is unavailable on this driver (supported mask 0x{:X}); using {}",
+            requested_mapping, supported_mapping_methods_mask, mapping_string[static_cast<int>(mapping_method)]);
 
     features.enable_memory_mapping = mapping_method != MappingMethod::Disabled;
-    features.force_full_precision = cfg.force_full_precision;
-    features.no_fp_contraction = cfg.no_fp_contraction;
 
 #ifdef __ANDROID__
     if (mapping_method == MappingMethod::NativeBuffer) {
@@ -1430,7 +1395,7 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
 
 #if defined(__linux__) && !defined(__ANDROID__) // According to my tests (Macdu), mprotect on buffers (mapped with external memory host) only works with Nvidia drivers
     surface_cache.can_mprotect_mapped_memory = mapping_method == MappingMethod::DoubleBuffer
-        || std::string_view(physical_device_properties.deviceName).contains("NVIDIA");
+        || driver_facts(gpu_caps.identity).mprotect_on_imported_host_memory;
 #endif
 
     pipeline_cache.init(support_rasterized_order_access);
@@ -1508,8 +1473,8 @@ void VKState::log_gpu_configuration(const Config &cfg) {
     LOG_INFO("  FeatureState: use_mask_bit={} support_unknown_format={} support_rgb_attributes={} support_scaled_attribute_formats={}",
         features.use_mask_bit, features.support_unknown_format, features.support_rgb_attributes,
         features.support_scaled_attribute_formats);
-    LOG_INFO("  FeatureState: enable_memory_mapping={} spirv_shader={} features_mask=0x{:X}",
-        features.enable_memory_mapping, features.spirv_shader, get_features_mask());
+    LOG_INFO("  FeatureState: enable_memory_mapping={} features_mask=0x{:X}",
+        features.enable_memory_mapping, get_features_mask());
     LOG_INFO("  derived: should_use_shader_interlock={} should_use_texture_barrier={} programmable_blending={}",
         features.should_use_shader_interlock(), features.should_use_texture_barrier(),
         features.is_programmable_blending_supported());
@@ -1521,9 +1486,9 @@ void VKState::log_gpu_configuration(const Config &cfg) {
         (mapping_idx >= 0 && mapping_idx <= 4) ? mapping_names[mapping_idx] : "?",
         screen_renderer.filter ? screen_renderer.filter->get_name() : "<not created yet>",
         res_multiplier, cfg.validation_layer);
-    LOG_INFO("  session config: fullscreen={} stretch_display_area={} hd_res_pixel_perfect={} swapchain={}x{} is_adreno_stock={} is_adreno_turnip={}",
+    LOG_INFO("  session config: fullscreen={} stretch_display_area={} hd_res_pixel_perfect={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
         fullscreen, stretch_the_display_area, fullscreen_hd_res_pixel_perfect,
-        screen_renderer.extent.width, screen_renderer.extent.height, is_adreno_stock, is_adreno_turnip);
+        screen_renderer.extent.width, screen_renderer.extent.height, present_gui_in_own_pass, swapchain_storage_unsupported);
     // shaders_path is only filled in by set_app(), which runs after this, so it is reported by the
     // pipeline failure dump instead
     LOG_INFO("  shader version: vk{}", shader::CURRENT_VERSION);
@@ -1942,8 +1907,6 @@ uint32_t VKState::get_features_mask() {
             bool use_clip_distance : 1;
             bool use_gxm_clip_planes : 1;
             bool fragment_depth_clip : 1;
-            bool force_full_precision : 1;
-            bool no_fp_contraction : 1;
             bool support_vertex_stores : 1;
             bool support_fragment_stores : 1;
         };
@@ -1964,8 +1927,6 @@ uint32_t VKState::get_features_mask() {
     features_mask.use_clip_distance = features.support_clip_distance;
     features_mask.use_gxm_clip_planes = features.support_gxm_clip_planes;
     features_mask.fragment_depth_clip = features.fragment_depth_clip;
-    features_mask.force_full_precision = features.force_full_precision;
-    features_mask.no_fp_contraction = features.no_fp_contraction;
     features_mask.support_vertex_stores = features.support_vertex_stores;
     features_mask.support_fragment_stores = features.support_fragment_stores;
 
@@ -2698,6 +2659,7 @@ renderer::VulkanDeviceInfo renderer::enumerate_vulkan_devices(const std::string 
             const vk::PhysicalDeviceProperties properties = gpu.getProperties(dispatch);
             info.gpu_names.emplace_back(properties.deviceName.data());
             info.mapping_method_masks.push_back(get_supported_mapping_methods_mask(gpu, has_properties2, dispatch));
+            info.vendor_ids.push_back(properties.vendorID);
         }
 
 #ifdef __ANDROID__
@@ -2742,22 +2704,6 @@ void VKState::preclose_action() {
     log_shader_cache_summary("session end");
     pipeline_cache.save_pipeline_cache();
 }
-
-#ifdef __ANDROID__
-bool VKState::support_custom_drivers() {
-    // vendor ID 0x5143 is Qualcomm, being stock or turnip
-    return physical_device_properties.vendorID == 0x5143;
-}
-
-void VKState::set_turbo_mode(bool set) {
-#ifdef USE_ADRENO_TOOLS
-    if (!support_custom_drivers())
-        return;
-
-    adrenotools_set_turbo(set);
-#endif
-}
-#endif
 
 BufferTrapping::BufferTrapping(VKState &state)
     : state(state) {}

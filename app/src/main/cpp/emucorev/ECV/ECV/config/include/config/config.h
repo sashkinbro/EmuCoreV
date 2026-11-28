@@ -41,6 +41,23 @@ enum UpdateStartupMode {
 
 using PhysicalKeyCode = input::PhysicalKeyCode;
 
+// spdlog level (0 trace .. 6 off). Android logs warnings in debug builds and nothing below critical in
+// release builds; the app's VitaCoreConfig uses the same default (VitaCoreConfigDefaultsParityTest).
+#ifndef NDEBUG
+#define CONFIG_DEFAULT_LOG_LEVEL 3
+#else
+#define CONFIG_DEFAULT_LOG_LEVEL 6
+#endif
+
+// Debug-build-only diagnostics: release builds neither read nor write these keys.
+#ifndef NDEBUG
+#define CONFIG_DEBUG_ONLY(code)                                                                         \
+    code(std::string, "tu-debug", "", tu_debug)                                                         \
+    code(int, "hang-dump-seconds", 0, hang_dump_seconds)
+#else
+#define CONFIG_DEBUG_ONLY(code)
+#endif
+
 // clang-format off
 // Singular options produced in config file
 // Order is code(option_type, option_name, option_default, member_name)
@@ -127,17 +144,8 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(bool, "archive-log", false, archive_log)                                                       \
     code(std::string, "backend-renderer", "Vulkan", backend_renderer)                                   \
     code(std::string, "custom-driver-name", "", custom_driver_name)                                     \
-    code(bool, "turbo-mode", false, turbo_mode)                                                         \
     code(int, "gpu-idx", 0, gpu_idx)                                                                    \
-    code(std::string, "tu-debug", "", tu_debug)                                                        \
-    code(bool, "disable-raster-order", false, disable_raster_order)                                    \
-    code(bool, "disable-programmable-blending", false, disable_programmable_blending)                   \
-    code(bool, "force-full-precision", false, force_full_precision)                                    \
-    code(bool, "no-fp-contraction", false, no_fp_contraction)                                          \
-    code(int, "hang-dump-seconds", 0, hang_dump_seconds)                                               \
     code(float, "resolution-multiplier", 1.0f, resolution_multiplier)                                   \
-    code(bool, "disable-surface-sync", false, disable_surface_sync)                                      \
-    code(bool, "surface-sync-clamp-rt", true, surface_sync_clamp_rt)                                    \
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \
@@ -148,7 +156,6 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(bool, "import-textures", false, import_textures)                                               \
     code(bool, "export-textures", false, export_textures)                                               \
     code(bool, "export-as-png", true, export_as_png)                                                    \
-    code(std::string, "memory-mapping", "double-buffer", memory_mapping)                                \
     code(bool, "boot-apps-full-screen", false, boot_apps_full_screen)                                   \
     code(bool, "enable-cheats", true, enable_cheats)                                                    \
     code(bool, "show-live-area-screen", false, show_live_area_screen)                                   \
@@ -164,10 +171,10 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(int, "delay-background", 4, delay_background)                                                  \
     code(int, "delay-start", 30, delay_start)                                                           \
     code(float, "background-alpha", .300f, background_alpha)                                            \
-    code(int, "log-level", 0 /*SPDLOG_LEVEL_TRACE*/, log_level)                                         \
+    code(int, "log-level", CONFIG_DEFAULT_LOG_LEVEL, log_level)                                         \
     code(bool, "cpu-opt", true, cpu_opt)                                                                \
     code(std::string, "pref-path", std::string{}, vita_fs_path)                                         \
-    code(bool, "discord-rich-presence", true, discord_rich_presence)                                    \
+    code(bool, "discord-rich-presence", false, discord_rich_presence)                                   \
     code(bool, "wait-for-debugger", false, wait_for_debugger)                                           \
     code(bool, "color-surface-debug", false, color_surface_debug)                                       \
     code(int, "screenshot-format", static_cast<int>(JPEG), screenshot_format)                           \
@@ -183,8 +190,6 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(int, "check-for-updates-mode", static_cast<int>(UPDATE_STARTUP_OFF), check_for_updates_mode)   \
     code(int, "file-loading-delay", 0, file_loading_delay)                                              \
     code(bool, "shader-cache", true, shader_cache)                                                      \
-    code(bool, "spirv-shader", false, spirv_shader)                                                     \
-    code(bool, "fps-hack", false, fps_hack)                                                             \
     code(uint64_t, "current-ime-lang", 4, current_ime_lang)                                             \
     code(int, "psn-signed-in", false, psn_signed_in)                                                    \
     code(bool, "http-enable", true, http_enable)                                                        \
@@ -202,7 +207,8 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "back-camera-image", std::string{}, back_camera_image)                            \
     code(uint32_t, "back-camera-color", 0xFFFFFFFF, back_camera_color)                                  \
     code(bool, "use-angle", false, use_angle)                                                           \
-    code(bool, "tracy-primitive-impl", false, tracy_primitive_impl)
+    code(bool, "tracy-primitive-impl", false, tracy_primitive_impl)                                     \
+    CONFIG_DEBUG_ONLY(code)
 
 // Vector members produced in the config file
 // Order is code(option_type, option_name, default_value)

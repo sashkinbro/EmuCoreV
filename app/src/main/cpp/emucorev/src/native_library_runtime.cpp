@@ -303,7 +303,6 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     emuenv.cfg.current_config.resolution_multiplier = 2.0f;
     // MSAA 4x for every scene of the shell, clamped by the renderer to the device's supported sample counts (4 -> 2 -> 1).
     emuenv.cfg.current_config.msaa_samples_override = 4;
-    emuenv.cfg.current_config.fps_hack = true;
     emuenv.cfg.current_config.v_sync = false;
     emuenv.cfg.current_config.export_textures = false;
     emuenv.cfg.current_config.import_textures = false;
@@ -314,6 +313,8 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     // PAF's shared-frame composition spans two display ticks. Keep its
     // animation tick in wall time while presenting at the host's 60/120 Hz.
     emuenv.display.refresh_hz = shell_refresh_hz * 2;
+    // a vcount-2 wait of the shell still ends on the next vblank (DisplayState::deinit clears it after the session)
+    emuenv.display.fps_hack = true;
     emuenv.cfg.archive_log = false;
 #ifndef NDEBUG
     emuenv.cfg.log_level = spdlog::level::warn;
@@ -323,11 +324,9 @@ bool prepare_native_library(EmuEnvState &emuenv) {
 #ifndef NDEBUG
     // Opt-in A/B probes affect only this private debug session, never user config.
     if (shell_gpu_probe == "no-mapping")
-        emuenv.cfg.current_config.memory_mapping = "disabled";
+        emuenv.cfg.current_config.memory_mapping_override = static_cast<int>(MappingMethod::Disabled);
     else if (shell_gpu_probe == "no-async-pipelines")
         emuenv.cfg.current_config.async_pipeline_compilation = false;
-    else if (shell_gpu_probe == "no-fetch")
-        emuenv.cfg.disable_programmable_blending = true;
     else if (shell_gpu_probe == "dump-textures") {
         emuenv.cfg.current_config.export_textures = true;
         emuenv.cfg.current_config.export_as_png = true;

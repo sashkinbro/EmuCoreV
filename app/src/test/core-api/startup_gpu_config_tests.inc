@@ -16,10 +16,9 @@ protected:
         env = std::make_unique<EmuEnvState>();
         env->io.title_id = "PCSE00333";
         env->cfg.backend_renderer = "OpenGL";
-        env->cfg.memory_mapping = "disabled";
         env->cfg.resolution_multiplier = 2;
         env->cfg.current_config.backend_renderer = "OpenGL";
-        env->cfg.current_config.memory_mapping = "page-table";
+        env->cfg.current_config.memory_mapping_override = 3;
         env->cfg.current_config.resolution_multiplier = 3;
         env->backend_renderer = renderer::Backend::OpenGL;
     }
@@ -51,7 +50,7 @@ protected:
     }
     void unchanged() {
         EXPECT_EQ(env->cfg.current_config.backend_renderer, "OpenGL");
-        EXPECT_EQ(env->cfg.current_config.memory_mapping, "page-table");
+        EXPECT_EQ(env->cfg.current_config.memory_mapping_override, 3);
         EXPECT_EQ(env->cfg.current_config.resolution_multiplier, 3);
         EXPECT_EQ(env->backend_renderer, renderer::Backend::OpenGL);
     }
@@ -60,16 +59,14 @@ protected:
 
 TEST_F(StartupGpuConfig, SavedGpuModesOverrideOnlyEffectiveLaunchConfig) {
     using namespace emucorev::savestate;
-    const char *names[] = {"disabled","double-buffer","external-host","page-table","native-buffer"};
     for (uint32_t method = 0; method < 5; ++method) {
         const auto result = prepare_launch_gpu_config(*env, archive(method, 1));
         ASSERT_TRUE(result.ok()) << result.error;
-        EXPECT_EQ(env->cfg.current_config.memory_mapping, names[method]);
+        EXPECT_EQ(env->cfg.current_config.memory_mapping_override, static_cast<int>(method));
         EXPECT_EQ(env->cfg.current_config.resolution_multiplier, 1);
         EXPECT_EQ(env->backend_renderer, renderer::Backend::Vulkan);
         EXPECT_EQ(env->cfg.current_config.backend_renderer, "Vulkan");
         EXPECT_EQ(env->cfg.backend_renderer, "OpenGL");
-        EXPECT_EQ(env->cfg.memory_mapping, "disabled");
         EXPECT_EQ(env->cfg.resolution_multiplier, 2);
     }
     EXPECT_STREQ(status_name(Status::ConfigurationMismatch), "configuration-mismatch");

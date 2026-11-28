@@ -32,9 +32,7 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("modulesMode", "core", "modules-mode", outs.modules_mode...);
     fn("backendRenderer", "gpu", "backend-renderer", outs.backend_renderer...);
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
-    fn("disableSurfaceSync", "gpu", "disable-surface-sync", outs.disable_surface_sync...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
-    fn("memoryMapping", "gpu", "memory-mapping", outs.memory_mapping...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);
     fn("anisotropicFiltering", "gpu", "anisotropic-filtering", outs.anisotropic_filtering...);
     fn("asyncPipelineCompilation", "gpu", "async-pipeline-compilation", outs.async_pipeline_compilation...);
@@ -43,9 +41,7 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("importTextures", "gpu", "import-textures", outs.import_textures...);
     fn("exportTextures", "gpu", "export-textures", outs.export_textures...);
     fn("exportAsPng", "gpu", "export-as-png", outs.export_as_png...);
-    fn("fpsHack", "gpu", "fps-hack", outs.fps_hack...);
     fn("shaderCache", "gpu", "shader-cache", outs.shader_cache...);
-    fn("spirvShader", "gpu", "spirv-shader", outs.spirv_shader...);
     fn("textureCache", "gpu", "texture-cache", outs.texture_cache...);
     fn("audioBackend", "audio", "audio-backend", outs.audio_backend...);
     fn("audioVolume", "audio", "audio-volume", outs.audio_volume...);

@@ -88,7 +88,8 @@ struct State {
     float res_multiplier;
     // see CurrentConfig::msaa_samples_override
     int msaa_samples_override = 0;
-    bool disable_surface_sync;
+    // OpenGL with a non-integer resolution multiplier cannot sync surfaces (scene.cpp); never a user setting
+    bool disable_surface_sync = false;
     bool stretch_the_display_area;
     bool fullscreen_hd_res_pixel_perfect;
     bool fullscreen = false;
@@ -187,9 +188,9 @@ struct State {
     int supported_mapping_methods_mask = 1;
     MappingMethod mapping_method = MappingMethod::Disabled;
 
-    // used for driver bug workaround
-    bool is_adreno_stock = false;
-    bool is_adreno_turnip = false;
+    // driver workarounds, set from the driver facts of the GPU capability layer (vulkan/gpu_caps.h driver_facts)
+    bool present_gui_in_own_pass = false; // stock Adreno blob drops a heavily loaded render pass that also draws ImGui
+    bool swapchain_storage_unsupported = false; // Turnip: swapchain images are never created with storage usage
 
     // Non-owning pointer to the overlay display manager
     overlay::display_manager *overlay_manager = nullptr;
@@ -247,9 +248,6 @@ struct State {
     virtual void set_anisotropic_filtering(int anisotropic_filtering) = 0;
     virtual int get_max_2d_texture_width() = 0;
     virtual void set_async_compilation(bool enable) {}
-    void set_surface_sync_state(bool disable) {
-        disable_surface_sync = disable;
-    }
     void set_vsync_state(bool enable) {
         pending_vsync.store(enable ? 1 : 0, std::memory_order_relaxed);
     }
@@ -274,12 +272,6 @@ struct State {
     // Write back GPU-written surface content into guest RAM so a save state
     // captures the latest pixels.
     virtual void flush_surfaces(MemState &mem) {}
-#ifdef __ANDROID__
-    virtual bool support_custom_drivers() {
-        return false;
-    }
-    virtual void set_turbo_mode(bool set) {}
-#endif
     virtual uint32_t get_gpu_version() {
         return 0;
     }

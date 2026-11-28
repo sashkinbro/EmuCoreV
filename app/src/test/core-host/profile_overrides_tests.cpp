@@ -23,9 +23,7 @@ struct Current {
     std::string backend_renderer = "Vulkan";
     int gpu_idx = 0;
     float resolution_multiplier = 1.0f;
-    bool disable_surface_sync = false;
     std::string screen_filter = "Bilinear";
-    std::string memory_mapping = "double-buffer";
     bool v_sync = true;
     int anisotropic_filtering = 1;
     bool async_pipeline_compilation = true;
@@ -33,10 +31,8 @@ struct Current {
     bool show_shader_cache_warn = true;
     bool import_textures = false;
     bool export_textures = false;
-    bool export_as_png = false;
-    bool fps_hack = false;
+    bool export_as_png = true;
     bool shader_cache = true;
-    bool spirv_shader = false;
     bool texture_cache = true;
     bool stretch_the_display_area = false;
     bool fullscreen_hd_res_pixel_perfect = false;
@@ -57,9 +53,9 @@ struct Current {
 constexpr const char *STALE_FIELDS = R"(<config>
   <core modules-mode="2"><lle-modules><module>libnet</module></lle-modules></core>
   <cpu cpu-opt="false"/>
-  <gpu backend-renderer="OpenGL" gpu-idx="1" texture-cache="false" disable-surface-sync="true"
-       guest-cores="4" fps-hack="true" accurate-thread-scheduling="true" resolution-multiplier="2"
-       anisotropic-filtering="16" v-sync="false" memory-mapping="disabled" shader-cache="false"/>
+  <gpu backend-renderer="OpenGL" gpu-idx="1" texture-cache="false" async-pipeline-compilation="false"
+       accurate-thread-scheduling="true" resolution-multiplier="2"
+       anisotropic-filtering="16" v-sync="false" shader-cache="false"/>
   <audio audio-volume="10"/>
 )";
 
@@ -72,14 +68,12 @@ pugi::xml_node load(pugi::xml_document &doc, const std::string &own) {
 TEST(ProfileOverrides, OnlyListedFieldsLeaveTheGlobalSettings) {
     pugi::xml_document doc;
     Current out;
-    config::profile_overrides::apply(out, load(doc, R"(<emucorev user-overrides="audioVolume, anisotropicFiltering,guestCores,unknownName"/>)"));
+    config::profile_overrides::apply(out, load(doc, R"(<emucorev user-overrides="audioVolume, anisotropicFiltering,unknownName"/>)"));
     EXPECT_EQ(out.audio_volume, 10);
     EXPECT_EQ(out.anisotropic_filtering, 16);
     const Current global;
     EXPECT_EQ(out.texture_cache, global.texture_cache);
-    EXPECT_EQ(out.disable_surface_sync, global.disable_surface_sync);
-    EXPECT_EQ(out.fps_hack, global.fps_hack);
-    EXPECT_EQ(out.memory_mapping, global.memory_mapping);
+    EXPECT_EQ(out.async_pipeline_compilation, global.async_pipeline_compilation);
     EXPECT_EQ(out.backend_renderer, global.backend_renderer);
     EXPECT_EQ(out.gpu_idx, global.gpu_idx);
     EXPECT_EQ(out.modules_mode, global.modules_mode);

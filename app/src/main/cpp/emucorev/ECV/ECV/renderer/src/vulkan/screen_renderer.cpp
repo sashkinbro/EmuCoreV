@@ -293,7 +293,7 @@ bool ScreenRenderer::create_swapchain() {
     select_present_mode();
     surface_capabilities = state.physical_device.getSurfaceCapabilitiesKHR(surface);
     SwapchainCapabilitiesSelection capabilities_selection;
-    if (!select_swapchain_capabilities(surface_capabilities, !state.is_adreno_turnip, capabilities_selection)) {
+    if (!select_swapchain_capabilities(surface_capabilities, !state.swapchain_storage_unsupported, capabilities_selection)) {
         LOG_ERROR("Vulkan surface has no supported swapchain capability combination");
         return false;
     }
@@ -712,7 +712,7 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
 #ifdef __ANDROID__
         const bool keep_single_pass = state.mapping_method == MappingMethod::PageTable
             || state.mapping_method == MappingMethod::NativeBuffer;
-        if (state.is_adreno_stock && !keep_single_pass) {
+        if (state.present_gui_in_own_pass && !keep_single_pass) {
             current_cmd_buffer.endRenderPass();
             vk::RenderPassBeginInfo stock_pass_info{
                 .renderPass = stock_adreno_pass,
@@ -751,7 +751,7 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
     // so as a partial fix, render the gui and screen in different render passes
     const bool keep_single_pass = state.mapping_method == MappingMethod::PageTable
         || state.mapping_method == MappingMethod::NativeBuffer;
-    if (state.is_adreno_stock && !keep_single_pass) {
+    if (state.present_gui_in_own_pass && !keep_single_pass) {
         current_cmd_buffer.endRenderPass();
         pass_info.renderPass = stock_adreno_pass;
         current_cmd_buffer.beginRenderPass(pass_info, vk::SubpassContents::eInline);
@@ -1023,7 +1023,7 @@ void ScreenRenderer::create_render_pass() {
         .setInitialLayout(vk::ImageLayout::eGeneral);
     post_filter_render_pass = state.device.createRenderPass(pass_info);
 
-    if (state.is_adreno_stock) {
+    if (state.present_gui_in_own_pass) {
         // used to fix an adreno driver bug
         color_attachment.setInitialLayout(vk::ImageLayout::ePresentSrcKHR);
         stock_adreno_pass = state.device.createRenderPass(pass_info);

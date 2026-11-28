@@ -246,9 +246,6 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
         case config::RestartRequiredSetting::ResolutionMultiplier:
             runtime_current.resolution_multiplier = previous_current.resolution_multiplier;
             break;
-        case config::RestartRequiredSetting::MemoryMapping:
-            runtime_current.memory_mapping = previous_current.memory_mapping;
-            break;
         case config::RestartRequiredSetting::AudioBackend:
             runtime_current.audio_backend = previous_current.audio_backend;
             break;
@@ -663,18 +660,12 @@ void apply_renderer_config(EmuEnvState &emuenv) {
     r.res_multiplier = cc.resolution_multiplier;
     r.msaa_samples_override = cc.msaa_samples_override;
     r.set_vsync_state(cc.v_sync);
-    r.set_surface_sync_state(cc.disable_surface_sync);
     r.set_screen_filter(cc.screen_filter);
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
     r.set_stretch_display(cc.stretch_the_display_area);
     r.stretch_hd_pixel_perfect(cc.fullscreen_hd_res_pixel_perfect);
     r.set_async_compilation(cc.async_pipeline_compilation);
     r.get_texture_cache()->set_replacement_state(cc.import_textures, cc.export_textures, cc.export_as_png);
-#ifdef __ANDROID__
-    if (r.support_custom_drivers())
-        r.set_turbo_mode(emuenv.cfg.turbo_mode);
-#endif
-    emuenv.display.fps_hack = cc.fps_hack;
 
     if (!emuenv.overlay_manager)
         emuenv.overlay_manager = std::make_unique<overlay::display_manager>();
@@ -758,18 +749,12 @@ void apply_runtime_settings(EmuEnvState &emuenv) {
 
     auto &r = *emuenv.renderer;
     r.set_vsync_state(cc.v_sync);
-    r.set_surface_sync_state(cc.disable_surface_sync);
     r.set_screen_filter(cc.screen_filter);
     r.set_anisotropic_filtering(cc.anisotropic_filtering);
     r.set_stretch_display(cc.stretch_the_display_area);
     r.stretch_hd_pixel_perfect(cc.fullscreen_hd_res_pixel_perfect);
     r.set_async_compilation(cc.async_pipeline_compilation);
     r.get_texture_cache()->set_replacement_state(cc.import_textures, cc.export_textures, cc.export_as_png);
-#ifdef __ANDROID__
-    if (r.support_custom_drivers())
-        r.set_turbo_mode(emuenv.cfg.turbo_mode);
-#endif
-    emuenv.display.fps_hack = cc.fps_hack;
     r.sys_date_format = cc.sys_date_format;
     r.sys_lang = cc.sys_lang;
     r.sys_button = cc.sys_button;

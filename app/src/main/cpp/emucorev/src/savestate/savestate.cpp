@@ -2567,14 +2567,12 @@ Result prepare_launch_gpu_config(EmuEnvState &emuenv, const fs::path &path) {
         || !std::isfinite(snapshot.resolution) || snapshot.resolution <= 0 || snapshot.resolution > 16)
         return fail(Status::InvalidFile, "invalid saved GPU configuration");
 
-    static constexpr const char *mapping_names[] = {
-        "disabled", "double-buffer", "external-host", "page-table", "native-buffer"
-    };
     auto current = emuenv.cfg.current_config;
     if (current.backend_renderer != "Vulkan")
         LOG_WARN("[savestate] launch with a save state forces Vulkan over the configured backend '{}' (B149)", current.backend_renderer);
     current.backend_renderer = "Vulkan";
-    current.memory_mapping = mapping_names[snapshot.mapping_method];
+    // the renderer uses the recorded mapping method when the driver offers it (gpu_caps.h choose_mapping_method)
+    current.memory_mapping_override = static_cast<int>(snapshot.mapping_method);
     current.resolution_multiplier = snapshot.resolution;
     emuenv.cfg.current_config = std::move(current);
     emuenv.backend_renderer = renderer::Backend::Vulkan;

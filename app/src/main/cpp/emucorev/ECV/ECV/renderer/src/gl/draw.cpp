@@ -78,7 +78,7 @@ void draw(GLState &renderer, GLContext &context, const FeatureState &features, S
     const auto fragment_hash = fragment_shader_variant_hash(context.record.fragment_program.get(mem)->renderer_data->hash, context.record.color_surface.colorFormat);
     if (context.record.vertex_program.get(mem)->renderer_data->hash != context.last_draw_vertex_program_hash || fragment_hash != context.last_draw_fragment_program_hash) {
         // Need to recompile!
-        SharedGLObject program = gl::compile_program(renderer, context, context.record, features, mem, config.shader_cache, config.spirv_shader, gxm_fragment_program.is_maskupdate);
+        SharedGLObject program = gl::compile_program(renderer, context, context.record, features, mem, config.shader_cache, gxm_fragment_program.is_maskupdate);
 
         LOG_ERROR_IF(!program, "Fail to get program!");
 
@@ -200,7 +200,7 @@ void draw(GLState &renderer, GLContext &context, const FeatureState &features, S
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, context.index_stream_ring_buffer.handle());
 
     if (fragment_program_gxp.is_native_color()) {
-        if (features.should_use_shader_interlock() && !config.spirv_shader) {
+        if (features.should_use_shader_interlock()) {
             glMemoryBarrier(GL_SHADER_IMAGE_ACCESS_BARRIER_BIT | GL_TEXTURE_FETCH_BARRIER_BIT);
         } else if (features.should_use_texture_barrier()) {
             // Needs texture barrier

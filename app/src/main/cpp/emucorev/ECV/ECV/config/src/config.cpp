@@ -214,6 +214,23 @@ static YAML::Node get(const Config &self) {
     return out;
 }
 
+// The file only carries values that differ from the built-in defaults: a key the user never changed
+// follows the default of the running build instead of pinning the default of the build that wrote it.
+static YAML::Node get_non_default(const Config &self) {
+    YAML::Node out(YAML::NodeType::Map);
+
+#define GEN_NON_DEFAULT_VALUES(option_type, option_name, option_default, member_name) \
+    if (!(self.member_name == static_cast<option_type>(option_default)))             \
+        out[option_name] = self.member_name;
+
+    CONFIG_LIST(GEN_NON_DEFAULT_VALUES)
+#undef GEN_NON_DEFAULT_VALUES
+
+    out.remove("check-for-updates");
+
+    return out;
+}
+
 // Load a function to the node network, and then update the members
 static bool load_new_config(Config &self, const fs::path &path) {
     fs::ifstream fin(path);
@@ -300,7 +317,7 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
         return InvalidApplicationPath;
     fs::create_directories(output.parent_path());
 
-    auto out_node = get(cfg);
+    auto out_node = get_non_default(cfg);
 
     YAML::Emitter emitter;
     emitter << YAML::BeginDoc;

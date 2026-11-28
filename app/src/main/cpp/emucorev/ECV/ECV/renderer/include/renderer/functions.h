@@ -176,6 +176,7 @@ int send_single_command(State &state, Context *ctx, const CommandOpcode opcode, 
 struct VulkanDeviceInfo {
     std::vector<std::string> gpu_names;
     std::vector<int> mapping_method_masks;
+    std::vector<uint32_t> vendor_ids; // per physical device, in enumeration order (gpu_caps.h driver_facts)
     bool custom_driver_requested = false;
     bool custom_driver_loaded = false;
 };

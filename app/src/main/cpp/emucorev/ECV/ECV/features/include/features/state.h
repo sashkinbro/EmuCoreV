@@ -22,7 +22,6 @@ struct FeatureState {
     bool support_texture_barrier = false; ///< Second option for blending. Slower but work on 3 vendors.
     bool direct_fragcolor = false;
     bool split_fbfetch_between_draws = false; ///< Subpass-input fetch: end the render pass instance between two consecutive fetching draws. Decided by the start-up self-test (gpu_caps_selftest.h), true when the test fails or cannot run.
-    bool spirv_shader = false;
     bool support_get_texture_sub_image = false;
     bool preserve_f16_nan_as_u16 = false; ///< Emit store of 4xU16 to draw buffer 1. This buffer is expected to be U16U16U16U16, which can be casted to F16F16F16F16. This is to preserve some drivers's behaviour of casting NaN to default value when store in framebuffer, not keeping its original value.
     bool support_unknown_format = false;
@@ -35,8 +34,6 @@ struct FeatureState {
     bool support_clip_distance = false; ///< Clip what the Vita clips (behind the eye, near wedge, far plane) via gl_ClipDistance, needed because depth clamp disables z-clipping
     bool fragment_depth_clip = false; ///< Depth clamp without clip distances: the fragment shader discards depth > 1 (far plane) and < -1 (near wedge)
     bool support_gxm_clip_planes = false; ///< Route a vertex program's own CLIP0..7 outputs into gl_ClipDistance instead of dropping them
-    bool force_full_precision = false; ///< Strip RelaxedPrecision so drivers that honour it (Mali = fp16) compute at fp32 instead
-    bool no_fp_contraction = false; ///< Decorate float arithmetic NoContraction so drivers cannot fuse mul+add into fma
 
     bool is_programmable_blending_supported() const {
         return support_shader_interlock || support_texture_barrier || direct_fragcolor;

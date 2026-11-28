@@ -27,6 +27,7 @@
 #include <lang/state.h>
 #include <renderer/functions.h>
 #include <renderer/state.h>
+#include <renderer/vulkan/gpu_caps.h>
 #include <util/log.h>
 
 #include <SDL3/SDL_gamepad.h>
@@ -45,19 +46,14 @@ struct EmulatorConfigFields {
     jfieldID cpuOpt = nullptr;
     jfieldID backendRenderer = nullptr;
     jfieldID resolutionMultiplier = nullptr;
-    jfieldID disableSurfaceSync = nullptr;
     jfieldID screenFilter = nullptr;
-    jfieldID memoryMapping = nullptr;
     jfieldID vSync = nullptr;
     jfieldID anisotropicFiltering = nullptr;
     jfieldID asyncPipelineCompilation = nullptr;
     jfieldID exportTextures = nullptr;
     jfieldID importTextures = nullptr;
     jfieldID exportAsPng = nullptr;
-    jfieldID fpsHack = nullptr;
-    jfieldID turboMode = nullptr;
     jfieldID shaderCache = nullptr;
-    jfieldID spirvShader = nullptr;
     jfieldID customDriverName = nullptr;
     jfieldID audioBackend = nullptr;
     jfieldID audioVolume = nullptr;
@@ -126,19 +122,14 @@ EmulatorConfigFields resolve_config_fields(JNIEnv *env) {
     fields.cpuOpt = env->GetFieldID(fields.cls, "cpuOpt", "Z");
     fields.backendRenderer = env->GetFieldID(fields.cls, "backendRenderer", "Ljava/lang/String;");
     fields.resolutionMultiplier = env->GetFieldID(fields.cls, "resolutionMultiplier", "F");
-    fields.disableSurfaceSync = env->GetFieldID(fields.cls, "disableSurfaceSync", "Z");
     fields.screenFilter = env->GetFieldID(fields.cls, "screenFilter", "Ljava/lang/String;");
-    fields.memoryMapping = env->GetFieldID(fields.cls, "memoryMapping", "Ljava/lang/String;");
     fields.vSync = env->GetFieldID(fields.cls, "vSync", "Z");
     fields.anisotropicFiltering = env->GetFieldID(fields.cls, "anisotropicFiltering", "I");
     fields.asyncPipelineCompilation = env->GetFieldID(fields.cls, "asyncPipelineCompilation", "Z");
     fields.exportTextures = env->GetFieldID(fields.cls, "exportTextures", "Z");
     fields.importTextures = env->GetFieldID(fields.cls, "importTextures", "Z");
     fields.exportAsPng = env->GetFieldID(fields.cls, "exportAsPng", "Z");
-    fields.fpsHack = env->GetFieldID(fields.cls, "fpsHack", "Z");
-    fields.turboMode = env->GetFieldID(fields.cls, "turboMode", "Z");
     fields.shaderCache = env->GetFieldID(fields.cls, "shaderCache", "Z");
-    fields.spirvShader = env->GetFieldID(fields.cls, "spirvShader", "Z");
     fields.customDriverName = env->GetFieldID(fields.cls, "customDriverName", "Ljava/lang/String;");
     fields.audioBackend = env->GetFieldID(fields.cls, "audioBackend", "Ljava/lang/String;");
     fields.audioVolume = env->GetFieldID(fields.cls, "audioVolume", "I");
@@ -294,15 +285,9 @@ void fill_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
         env->DeleteLocalRef(value);
     }
     env->SetFloatField(obj, fields.resolutionMultiplier, current_config.resolution_multiplier);
-    env->SetBooleanField(obj, fields.disableSurfaceSync, current_config.disable_surface_sync);
     {
         jstring value = env->NewStringUTF(current_config.screen_filter.c_str());
         env->SetObjectField(obj, fields.screenFilter, value);
-        env->DeleteLocalRef(value);
-    }
-    {
-        jstring value = env->NewStringUTF(current_config.memory_mapping.c_str());
-        env->SetObjectField(obj, fields.memoryMapping, value);
         env->DeleteLocalRef(value);
     }
     env->SetBooleanField(obj, fields.vSync, current_config.v_sync);
@@ -311,10 +296,7 @@ void fill_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     env->SetBooleanField(obj, fields.exportTextures, current_config.export_textures);
     env->SetBooleanField(obj, fields.importTextures, current_config.import_textures);
     env->SetBooleanField(obj, fields.exportAsPng, current_config.export_as_png);
-    env->SetBooleanField(obj, fields.fpsHack, current_config.fps_hack);
-    env->SetBooleanField(obj, fields.turboMode, config.turbo_mode);
     env->SetBooleanField(obj, fields.shaderCache, current_config.shader_cache);
-    env->SetBooleanField(obj, fields.spirvShader, current_config.spirv_shader);
     {
         jstring value = env->NewStringUTF(current_config.custom_driver_name.c_str());
         env->SetObjectField(obj, fields.customDriverName, value);
@@ -428,18 +410,10 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
         }
     }
     current_config.resolution_multiplier = env->GetFloatField(obj, fields.resolutionMultiplier);
-    current_config.disable_surface_sync = env->GetBooleanField(obj, fields.disableSurfaceSync) != JNI_FALSE;
     {
         auto *value = reinterpret_cast<jstring>(env->GetObjectField(obj, fields.screenFilter));
         if (value) {
             current_config.screen_filter = jstring_to_string(env, value);
-            env->DeleteLocalRef(value);
-        }
-    }
-    {
-        auto *value = reinterpret_cast<jstring>(env->GetObjectField(obj, fields.memoryMapping));
-        if (value) {
-            current_config.memory_mapping = jstring_to_string(env, value);
             env->DeleteLocalRef(value);
         }
     }
@@ -449,10 +423,7 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     current_config.export_textures = env->GetBooleanField(obj, fields.exportTextures) != JNI_FALSE;
     current_config.import_textures = env->GetBooleanField(obj, fields.importTextures) != JNI_FALSE;
     current_config.export_as_png = env->GetBooleanField(obj, fields.exportAsPng) != JNI_FALSE;
-    current_config.fps_hack = env->GetBooleanField(obj, fields.fpsHack) != JNI_FALSE;
-    config.turbo_mode = env->GetBooleanField(obj, fields.turboMode) != JNI_FALSE;
     current_config.shader_cache = env->GetBooleanField(obj, fields.shaderCache) != JNI_FALSE;
-    current_config.spirv_shader = env->GetBooleanField(obj, fields.spirvShader) != JNI_FALSE;
     {
         auto *value = reinterpret_cast<jstring>(env->GetObjectField(obj, fields.customDriverName));
         if (value) {
@@ -592,19 +563,12 @@ int get_default_supported_memory_mapping_mask(EmuEnvState *emuenv) {
     return static_cast<int>(1 << 0);
 }
 
-bool default_gpu_is_mali(EmuEnvState *emuenv) {
-    std::string gpu_name;
-    if (emuenv && emuenv->renderer && emuenv->backend_renderer == renderer::Backend::Vulkan) {
-        gpu_name = std::string(emuenv->renderer->get_gpu_name());
-    } else if (const auto *device_info = get_cached_default_vulkan_device_info(emuenv)) {
-        if (device_info->gpu_names.size() > 1)
-            gpu_name = device_info->gpu_names[1];
-    }
-
-    std::transform(gpu_name.begin(), gpu_name.end(), gpu_name.begin(), [](unsigned char ch) {
-        return static_cast<char>(std::tolower(ch));
-    });
-    return gpu_name.find("mali") != std::string::npos;
+// Custom drivers are loaded through adrenotools: a driver fact of the GPU capability layer, never a name match
+bool default_gpu_supports_custom_drivers(EmuEnvState *emuenv) {
+    const auto *device_info = get_cached_default_vulkan_device_info(emuenv);
+    if (!device_info || device_info->vendor_ids.empty())
+        return false;
+    return renderer::vulkan::driver_facts({ device_info->vendor_ids.front(), 0, 0 }).custom_driver_capable;
 }
 
 } // namespace
@@ -788,19 +752,6 @@ ECV_NativeBridge_NativeLib_getModulesList(JNIEnv *env, jclass, jobjectArray curr
     return result;
 }
 
-JNIEXPORT jint JNICALL
-ECV_NativeBridge_NativeLib_getSupportedMemoryMappingMask(JNIEnv *env, jclass, jstring custom_driver_name_str) {
-    const std::string custom_driver_name = custom_driver_name_str ? jstring_to_string(env, custom_driver_name_str) : std::string();
-    if (custom_driver_name.empty())
-        return static_cast<jint>(get_default_supported_memory_mapping_mask(get_emuenv()));
-
-    const auto device_info = renderer::enumerate_vulkan_devices(custom_driver_name);
-    if (device_info.mapping_method_masks.empty())
-        return static_cast<jint>(1 << 0);
-
-    return static_cast<jint>(device_info.mapping_method_masks.front());
-}
-
 JNIEXPORT jintArray JNICALL
 ECV_NativeBridge_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclass, jstring custom_driver_name_str) {
     const std::string custom_driver_name = custom_driver_name_str ? jstring_to_string(env, custom_driver_name_str) : std::string();
@@ -829,7 +780,7 @@ ECV_NativeBridge_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclass, jstri
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_shouldShowCustomDriverOptions(JNIEnv *, jclass) {
-    return default_gpu_is_mali(get_emuenv()) ? JNI_FALSE : JNI_TRUE;
+    return default_gpu_supports_custom_drivers(get_emuenv()) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jobjectArray JNICALL

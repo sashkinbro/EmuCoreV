@@ -176,3 +176,37 @@ TEST(GpuStrategy, DepthRangeTierFollowsDepthClampAndClipDistances) {
     EXPECT_EQ(choose_strategy(c, f).depth_range, DepthRangePath::VertexClamp);
     EXPECT_NE(describe(c, choose_strategy(c)).find("depth_range=clamp+clip-distance"), std::string::npos);
 }
+
+TEST(GpuDriverFacts, QualcommFactsComeFromTheDriverIdAndTheVersionOnlyWithoutIt) {
+    const DriverFacts blob = driver_facts({ vendor_id_qualcomm, 8, 0 });
+    EXPECT_TRUE(blob.custom_driver_capable);
+    EXPECT_TRUE(blob.present_gui_in_own_pass);
+    EXPECT_FALSE(blob.swapchain_storage_unsupported);
+    const DriverFacts turnip = driver_facts({ vendor_id_qualcomm, 18, 512u << 22 }); // the driver id wins over the version
+    EXPECT_TRUE(turnip.custom_driver_capable);
+    EXPECT_FALSE(turnip.present_gui_in_own_pass);
+    EXPECT_TRUE(turnip.swapchain_storage_unsupported);
+    // no VK_KHR_driver_properties: the stock blob reports major version >= 100
+    EXPECT_TRUE(driver_facts({ vendor_id_qualcomm, 0, 512u << 22 }).present_gui_in_own_pass);
+    EXPECT_TRUE(driver_facts({ vendor_id_qualcomm, 0, 24u << 22 }).swapchain_storage_unsupported);
+}
+
+TEST(GpuDriverFacts, OtherVendorsGetNoQualcommWorkaround) {
+    const DriverFacts mali = driver_facts({ 0x13B5, 9, 0 });
+    EXPECT_FALSE(mali.custom_driver_capable);
+    EXPECT_FALSE(mali.present_gui_in_own_pass);
+    EXPECT_FALSE(mali.swapchain_storage_unsupported);
+    EXPECT_FALSE(mali.queue_global_priority_unsupported);
+    const DriverFacts nvidia = driver_facts({ vendor_id_nvidia, 4, 0 });
+    EXPECT_TRUE(nvidia.queue_global_priority_unsupported);
+    EXPECT_TRUE(nvidia.mprotect_on_imported_host_memory);
+    EXPECT_FALSE(nvidia.custom_driver_capable);
+}
+
+TEST(GpuMemoryMapping, DoubleBufferWhenMappableDisabledOtherwiseAndASaveStateMayAskForItsMethod) {
+    EXPECT_EQ(choose_mapping_method(0b00001), mapping_method_disabled);
+    EXPECT_EQ(choose_mapping_method(0b11011), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(0b11011, 3), 3); // page table offered: the save state gets it
+    EXPECT_EQ(choose_mapping_method(0b00011, 3), mapping_method_double_buffer); // not offered: the caps choice
+    EXPECT_EQ(choose_mapping_method(0b11011, 0), mapping_method_disabled);
+}

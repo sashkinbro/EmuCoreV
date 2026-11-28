@@ -2870,8 +2870,9 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
         }
     }
 
+    // guest write-backs are bounded by the render-target extent the surface was rendered with
     bool rt_clamped = false;
-    if (state.surface_sync_clamp_rt && !sync_from_raw && !needs_copy_buffer
+    if (!sync_from_raw && !needs_copy_buffer
         && last_written_surface->rendered_w > 0 && last_written_surface->rendered_h > 0
         && (last_written_surface->rendered_w < last_written_surface->original_width || last_written_surface->rendered_h < last_written_surface->original_height)) {
         const int32_t lim_x1 = static_cast<int32_t>(last_written_surface->rendered_w);
@@ -2888,7 +2889,7 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
         }
     }
     bool skip_writeback = false;
-    if (state.surface_sync_clamp_rt && !sync_from_raw && !needs_copy_buffer) {
+    if (!sync_from_raw && !needs_copy_buffer) {
         const ColorSurfaceCacheInfo &ws = *last_written_surface;
         if (ws.written_x1 <= ws.written_x0 || ws.written_y1 <= ws.written_y0) {
             // nothing was ever drawn into it: the GPU changed no memory, there is nothing to write back

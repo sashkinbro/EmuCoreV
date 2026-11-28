@@ -34,8 +34,6 @@ QString restart_required_setting_label(config::RestartRequiredSetting setting) {
         return QCoreApplication::translate("SettingsDialogTooltips", "Custom Driver");
     case config::RestartRequiredSetting::ResolutionMultiplier:
         return QCoreApplication::translate("SettingsDialogTooltips", "Internal Resolution Upscaling");
-    case config::RestartRequiredSetting::MemoryMapping:
-        return QCoreApplication::translate("SettingsDialogTooltips", "Memory Mapping");
     case config::RestartRequiredSetting::AudioBackend:
         return QCoreApplication::translate("SettingsDialogTooltips", "Audio Backend");
     case config::RestartRequiredSetting::ValidationLayer:
