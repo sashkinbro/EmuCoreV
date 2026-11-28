@@ -58,7 +58,6 @@ class UpstreamCoreRegressionContractTest {
         val renderer = native("renderer/src/vulkan/renderer.cpp")
         assertTrue(renderer.contains("features.force_full_precision = cfg.force_full_precision"))
         assertTrue(native("config/include/config/state.h").contains("std::string memory_mapping = \"double-buffer\""))
-        assertTrue(native("config/include/config/config.h").contains("code(int, \"guest-cores\", 1, guest_cores)"))
         val selection = renderer.substringAfter("auto &config_mapping = cfg.current_config.memory_mapping")
             .substringBefore("features.enable_memory_mapping")
         assertFalse(selection.contains("physical_device_properties.vendorID"))

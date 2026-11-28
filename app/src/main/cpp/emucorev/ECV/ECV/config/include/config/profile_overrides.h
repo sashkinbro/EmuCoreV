@@ -40,8 +40,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("asyncPipelineCompilation", "gpu", "async-pipeline-compilation", outs.async_pipeline_compilation...);
     fn("showCompileShaders", "gpu", "show-compile-shaders", outs.show_compile_shaders...);
     fn("showShaderCacheWarn", "gpu", "show-shader-cache-warn", outs.show_shader_cache_warn...);
-    fn("accurateThreadScheduling", "gpu", "accurate-thread-scheduling", outs.accurate_thread_scheduling...);
-    fn("guestCores", "gpu", "guest-cores", outs.guest_cores...);
     fn("importTextures", "gpu", "import-textures", outs.import_textures...);
     fn("exportTextures", "gpu", "export-textures", outs.export_textures...);
     fn("exportAsPng", "gpu", "export-as-png", outs.export_as_png...);

@@ -371,8 +371,6 @@
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_texture_cache">Pamięć podręczna tekstur</string>
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>
-    <string name="settings_core_accurate_thread_scheduling">Dokładne planowanie wątków</string>
-    <string name="settings_core_guest_cores">Rdzenie CPU gościa</string>
     <string name="settings_core_shader_compilation_notice">Pokaż powiadomienie o kompilacji shaderów</string>
     <string name="settings_core_shader_caching_warn">Pokaż ostrzeżenie o buforowaniu shaderów</string>
     <string name="settings_core_disable_surface_sync">Wyłącz synchronizację powierzchni</string>
@@ -469,8 +467,6 @@
     <string name="settings_help_anisotropic">Poprawia ostrość tekstur pod kątem, ale może kosztować wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_texture_cache">Przechowuje tekstury w pamięci podręcznej, aby ograniczyć powtarzalną pracę.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_async_pipeline">Kompiluje potoki graficzne w tle, aby zmniejszyć przycinanie.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
-    <string name="settings_help_accurate_thread_scheduling">Ogranicza jednoczesne wykonywanie kodu gościa i ściślej przestrzega priorytetów wątków Vita.\n\nWłącz tę opcję dla gry, gdy występują zawieszenia przy starcie, błędy synchronizacji czasowej lub niestabilne wczytywanie. Może obniżyć wydajność, więc pozostaw ją wyłączoną, chyba że gra jej wymaga.</string>
-    <string name="settings_help_guest_cores">Określa, ile wątków gościa może działać jednocześnie, gdy włączone jest dokładne planowanie wątków. Jeden rdzeń to najbezpieczniejsza wartość domyślna; wyższe wartości mogą poprawić szybkość, ale mogą przywrócić problemy z synchronizacją czasową.</string>
     <string name="settings_help_shader_compilation_notice">Pokazuje, kiedy kompilowane są nowe shadery.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_shader_caching_warn">Pokazuje komunikat w narożniku podczas początkowej fazy buforowania shaderów przy starcie gry.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_disable_surface_sync">Może poprawić szybkość na niektórych urządzeniach, ale może powodować niestabilność.\n\nUżyj tej opcji, gdy gra działa wolno, przycina lub Twoje urządzenie ma wystarczający zapas CPU/GPU, aby wypróbować szybszą ścieżkę. Wyłącz ją lub obniż, jeśli występują awarie, trzaski w dźwięku, przegrzewanie, rozładowywanie baterii lub zaburzona synchronizacja czasowa.</string>

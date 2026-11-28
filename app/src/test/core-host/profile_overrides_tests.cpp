@@ -31,8 +31,6 @@ struct Current {
     bool async_pipeline_compilation = true;
     bool show_compile_shaders = false;
     bool show_shader_cache_warn = true;
-    bool accurate_thread_scheduling = false;
-    int guest_cores = 1;
     bool import_textures = false;
     bool export_textures = false;
     bool export_as_png = false;
@@ -74,14 +72,13 @@ pugi::xml_node load(pugi::xml_document &doc, const std::string &own) {
 TEST(ProfileOverrides, OnlyListedFieldsLeaveTheGlobalSettings) {
     pugi::xml_document doc;
     Current out;
-    config::profile_overrides::apply(out, load(doc, R"(<emucorev user-overrides="audioVolume, guestCores,unknownName"/>)"));
+    config::profile_overrides::apply(out, load(doc, R"(<emucorev user-overrides="audioVolume, anisotropicFiltering,guestCores,unknownName"/>)"));
     EXPECT_EQ(out.audio_volume, 10);
-    EXPECT_EQ(out.guest_cores, 4);
+    EXPECT_EQ(out.anisotropic_filtering, 16);
     const Current global;
     EXPECT_EQ(out.texture_cache, global.texture_cache);
     EXPECT_EQ(out.disable_surface_sync, global.disable_surface_sync);
     EXPECT_EQ(out.fps_hack, global.fps_hack);
-    EXPECT_EQ(out.accurate_thread_scheduling, global.accurate_thread_scheduling);
     EXPECT_EQ(out.memory_mapping, global.memory_mapping);
     EXPECT_EQ(out.backend_renderer, global.backend_renderer);
     EXPECT_EQ(out.gpu_idx, global.gpu_idx);

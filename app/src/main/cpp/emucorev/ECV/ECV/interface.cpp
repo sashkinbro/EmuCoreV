@@ -803,13 +803,8 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
     emuenv.kernel.process_exit_callback = [&emuenv](int res, std::optional<AppLaunchRequest> relaunch) {
         emuenv.post_app_launch_request(relaunch.value_or(AppLaunchRequest{ .reason = AppLaunchReason::ProcessExit }));
     };
-    emuenv.kernel.accurate_thread_scheduling = emuenv.cfg.current_config.accurate_thread_scheduling;
-    LOG_INFO("CONFIG (applied): memory_mapping={} accurate_thread_scheduling={} res_multiplier={} guest_cores={}",
-        emuenv.cfg.current_config.memory_mapping, emuenv.cfg.current_config.accurate_thread_scheduling,
-        emuenv.cfg.current_config.resolution_multiplier, emuenv.cfg.current_config.guest_cores);
-    guest_sched_set_cores(emuenv.cfg.current_config.guest_cores);
-    if (emuenv.kernel.accurate_thread_scheduling)
-        LOG_INFO("Accurate thread scheduling enabled: default-affinity guest threads run one at a time, by priority");
+    LOG_INFO("CONFIG (applied): memory_mapping={} res_multiplier={}",
+        emuenv.cfg.current_config.memory_mapping, emuenv.cfg.current_config.resolution_multiplier);
 
     if (!emuenv.kernel.init(emuenv.mem, call_import, emuenv.cfg.current_config.cpu_opt)) {
         LOG_WARN("Failed to init kernel!");

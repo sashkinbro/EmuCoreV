@@ -84,8 +84,6 @@ struct Config {
         bool async_pipeline_compilation = true;
         bool show_compile_shaders = false;
         bool show_shader_cache_warn = true;
-        bool accurate_thread_scheduling = false;
-        int guest_cores = 1;
         bool import_textures = false;
         bool export_textures = false;
         bool export_as_png = false;

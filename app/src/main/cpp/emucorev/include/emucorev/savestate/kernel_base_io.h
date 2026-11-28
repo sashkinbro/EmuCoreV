@@ -15,7 +15,7 @@ struct SavedVarBinding {
 struct KernelBaseSnapshot {
     SceUID next_uid = 0;
     SceUID main_thread_id = 0;
-    bool accurate_scheduling = false;
+    bool accurate_scheduling = false; // read for the format only: the removed scheduling option
     Address tls_address = 0;
     uint32_t tls_psize = 0;
     uint32_t tls_msize = 0;

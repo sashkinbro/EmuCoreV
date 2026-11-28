@@ -371,8 +371,6 @@
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_texture_cache">텍스처 캐시</string>
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>
-    <string name="settings_core_accurate_thread_scheduling">정확한 스레드 스케줄링</string>
-    <string name="settings_core_guest_cores">게스트 CPU 코어</string>
     <string name="settings_core_shader_compilation_notice">셰이더 컴파일 알림 표시</string>
     <string name="settings_core_shader_caching_warn">셰이더 캐싱 경고 표시</string>
     <string name="settings_core_disable_surface_sync">표면 동기화 사용 안 함</string>
@@ -469,8 +467,6 @@
     <string name="settings_help_anisotropic">비스듬한 각도에서 텍스처 선명도를 개선하지만 성능이 저하될 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_texture_cache">반복 작업을 줄이기 위해 텍스처를 캐시에 유지합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_async_pipeline">끊김을 줄이기 위해 그래픽 파이프라인을 백그라운드에서 컴파일합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
-    <string name="settings_help_accurate_thread_scheduling">동시 게스트 실행을 제한하고 Vita 스레드 우선순위를 더 엄격하게 준수합니다.\n\n시작이 멈추거나 타이밍 버그, 불안정한 로딩이 발생할 때 게임별로 사용하세요. 성능이 떨어질 수 있으므로 게임에 필요할 때만 켜 두세요.</string>
-    <string name="settings_help_guest_cores">정확한 스레드 스케줄링이 활성화된 상태에서 동시에 실행할 수 있는 게스트 스레드 수를 설정합니다. 코어 1개가 가장 안전한 기본값이며, 값을 높이면 속도가 개선될 수 있지만 타이밍 문제가 다시 나타날 수 있습니다.</string>
     <string name="settings_help_shader_compilation_notice">새 셰이더가 컴파일될 때 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_shader_caching_warn">게임 시작 시 초기 셰이더 캐싱 단계에서 화면 모서리에 메시지를 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_disable_surface_sync">일부 기기에서 속도를 개선할 수 있지만 불안정해질 수 있습니다.\n\n게임이 느리거나 끊기거나, 더 빠른 방식을 시도할 만큼 기기에 CPU/GPU 여유가 있을 때 사용하세요. 충돌, 오디오 잡음, 과열, 배터리 소모, 타이밍 오류가 나타나면 다시 끄거나 값을 낮추세요.</string>

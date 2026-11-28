@@ -371,8 +371,6 @@
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_texture_cache">Mezipaměť textur</string>
     <string name="settings_core_async_pipeline">Asynchronní kompilace pipeline</string>
-    <string name="settings_core_accurate_thread_scheduling">Přesné plánování vláken</string>
-    <string name="settings_core_guest_cores">Jádra CPU hosta</string>
     <string name="settings_core_shader_compilation_notice">Zobrazit oznámení o kompilaci shaderů</string>
     <string name="settings_core_shader_caching_warn">Zobrazit upozornění na ukládání shaderů do mezipaměti</string>
     <string name="settings_core_disable_surface_sync">Zakázat synchronizaci povrchu</string>
@@ -469,8 +467,6 @@
     <string name="settings_help_anisotropic">Zlepšuje čistotu textur pod úhlem, ale může snižovat výkon.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
     <string name="settings_help_texture_cache">Uchovává textury v mezipaměti, aby se snížila opakovaná práce.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_async_pipeline">Kompiluje grafické pipeline na pozadí, aby se snížilo škubání.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
-    <string name="settings_help_accurate_thread_scheduling">Omezuje souběžné vykonávání hosta a důsledněji dodržuje priority vláken konzole Vita.\n\nZapněte pro konkrétní hru, když dochází k zaseknutí při spuštění, chybám v časování nebo nestabilnímu načítání. Může snížit výkon, proto ji nechte vypnutou, pokud ji hra nevyžaduje.</string>
-    <string name="settings_help_guest_cores">Nastavuje, kolik vláken hosta může běžet současně, když je povoleno přesné plánování vláken. Jedno jádro je nejbezpečnější výchozí hodnota; vyšší hodnoty mohou zlepšit rychlost, ale mohou znovu zavést problémy s časováním.</string>
     <string name="settings_help_shader_compilation_notice">Zobrazuje, když se kompilují nové shadery.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_help_shader_caching_warn">Zobrazuje v rohu zprávu během počátečního ukládání shaderů do mezipaměti při spuštění hry.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_help_disable_surface_sync">Může zlepšit rychlost na některých zařízeních, ale může způsobit nestabilitu.\n\nPoužijte, když je hra pomalá, škube se nebo má vaše zařízení dostatek výkonu CPU/GPU pro vyzkoušení rychlejší cesty. Pokud se objeví pády, praskání zvuku, přehřívání, vybíjení baterie nebo rozbité časování, znovu ji vypněte nebo snižte.</string>

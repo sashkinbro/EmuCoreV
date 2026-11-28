@@ -25,8 +25,6 @@ data class VitaCoreConfig(
     val anisotropicFiltering: Int = 1,
     val textureCache: Boolean = true,
     val asyncPipelineCompilation: Boolean = true,
-    val accurateThreadScheduling: Boolean = false,
-    val guestCores: Int = 1,
     val showCompileShaders: Boolean = false,
     val importTextures: Boolean = false,
     val exportTextures: Boolean = false,
@@ -135,7 +133,6 @@ class VitaCoreConfigRepository(private val context: Context) {
     private val persistedKeys = setOf(
         "anisotropic-filtering",
         "archive-log",
-        "accurate-thread-scheduling",
         "async-pipeline-compilation",
         "audio-backend",
         "audio-volume",
@@ -179,7 +176,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         "gamepad-trigger-threshold",
         "gamepad-vibration",
         "gamepad-vibration-strength",
-        "guest-cores",
         "device-vibration-fallback",
         "fullscreen_hd_res_pixel_perfect",
         "http-enable",
@@ -262,8 +258,6 @@ class VitaCoreConfigRepository(private val context: Context) {
                 anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
                 textureCache = values["texture-cache"]?.toBooleanStrictOrNull() ?: defaults.textureCache,
                 asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
-                accurateThreadScheduling = values["accurate-thread-scheduling"]?.toBooleanStrictOrNull() ?: defaults.accurateThreadScheduling,
-                guestCores = values["guest-cores"]?.toIntOrNull() ?: defaults.guestCores,
                 showCompileShaders = values["show-compile-shaders"]?.toBooleanStrictOrNull() ?: defaults.showCompileShaders,
                 importTextures = values["import-textures"]?.toBooleanStrictOrNull() ?: defaults.importTextures,
                 exportTextures = values["export-textures"]?.toBooleanStrictOrNull() ?: defaults.exportTextures,
@@ -404,8 +398,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
         values["texture-cache"] = config.textureCache.toString()
         values["async-pipeline-compilation"] = config.asyncPipelineCompilation.toString()
-        values["accurate-thread-scheduling"] = config.accurateThreadScheduling.toString()
-        values["guest-cores"] = config.guestCores.toString()
         values["show-compile-shaders"] = config.showCompileShaders.toString()
         values["import-textures"] = config.importTextures.toString()
         values["export-textures"] = config.exportTextures.toString()
@@ -594,7 +586,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             ),
             gyroSensitivity = config.gyroSensitivity.coerceIn(25, 300),
             gyroSmoothing = config.gyroSmoothing.coerceIn(0, 90),
-            guestCores = config.guestCores.coerceIn(1, 4),
             frameLimit = FrameLimit.normalize(config.frameLimit),
             logLevel = normalizedLogLevel
         ).clampedToUiRanges()

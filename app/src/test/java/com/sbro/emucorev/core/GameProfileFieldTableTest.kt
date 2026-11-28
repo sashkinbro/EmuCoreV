@@ -71,7 +71,7 @@ class GameProfileFieldTableTest {
     @Test
     fun theAppWritesEverySharedFieldWhereTheCoreReadsIt() {
         val repository = VitaGameSettingsRepository(context)
-        val config = repository.loadProfile(titleId).config.copy(audioVolume = 37, textureCache = false, guestCores = 3)
+        val config = repository.loadProfile(titleId).config.copy(audioVolume = 37, textureCache = false, anisotropicFiltering = 8)
         repository.saveOverrides(titleId, config, setOf("audioVolume"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(repository.customConfigFile(titleId)).documentElement

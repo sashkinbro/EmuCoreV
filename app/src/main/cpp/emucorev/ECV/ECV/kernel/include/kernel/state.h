@@ -121,7 +121,6 @@ struct KernelState {
     // Host-only cache: copied guest heaps must be validated once after RAM restore.
     std::set<Address> prepared_clib_mspaces;
 
-    bool accurate_thread_scheduling = false;
     bool is_system_process = false;
     uint32_t process_cpu_affinity_mask() const {
         return is_system_process ? 0xF0000u : SCE_KERNEL_CPU_MASK_USER_ALL;

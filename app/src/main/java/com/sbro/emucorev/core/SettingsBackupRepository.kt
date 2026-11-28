@@ -245,8 +245,6 @@ class SettingsBackupRepository(
         .put("anisotropicFiltering", anisotropicFiltering)
         .put("textureCache", textureCache)
         .put("asyncPipelineCompilation", asyncPipelineCompilation)
-        .put("accurateThreadScheduling", accurateThreadScheduling)
-        .put("guestCores", guestCores)
         .put("showCompileShaders", showCompileShaders)
         .put("importTextures", importTextures)
         .put("exportTextures", exportTextures)
@@ -337,8 +335,6 @@ class SettingsBackupRepository(
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
         textureCache = optBoolean("textureCache", defaults.textureCache),
         asyncPipelineCompilation = optBoolean("asyncPipelineCompilation", defaults.asyncPipelineCompilation),
-        accurateThreadScheduling = optBoolean("accurateThreadScheduling", defaults.accurateThreadScheduling),
-        guestCores = optInt("guestCores", defaults.guestCores).coerceIn(1, 4),
         showCompileShaders = optBoolean("showCompileShaders", defaults.showCompileShaders),
         importTextures = optBoolean("importTextures", defaults.importTextures),
         exportTextures = optBoolean("exportTextures", defaults.exportTextures),

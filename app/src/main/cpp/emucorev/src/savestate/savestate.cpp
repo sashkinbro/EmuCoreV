@@ -485,7 +485,7 @@ bool write_kernel_base(EmuEnvState &emuenv, BufferWriter &buffer) {
 
     buffer.i32(kernel.peek_next_uid());
     buffer.u32(emuenv.main_thread_id);
-    buffer.boolean(kernel.accurate_thread_scheduling);
+    buffer.boolean(true); // format slot of the removed scheduling option: guest scheduling is always on
     buffer.u32(kernel.tls_address.address());
     buffer.u32(kernel.tls_psize);
     buffer.u32(kernel.tls_msize);
@@ -589,7 +589,6 @@ bool read_kernel_base(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, s
     kernel.tls_address = Ptr<const void>(snapshot.tls_address);
     kernel.tls_psize = snapshot.tls_psize;
     kernel.tls_msize = snapshot.tls_msize;
-    kernel.accurate_thread_scheduling = snapshot.accurate_scheduling;
     kernel.start_tick = snapshot.start_tick;
     kernel.base_tick = { snapshot.base_tick };
     kernel.process_param = Ptr<SceProcessParam>(snapshot.process_param);

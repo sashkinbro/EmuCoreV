@@ -21,6 +21,7 @@
 #endif
 #include <kernel/thread/thread_state.h>
 
+#include <kernel/guest_scheduler.h>
 #include <kernel/state.h>
 #include <mem/functions.h>
 #include <mem/ptr.h>
@@ -160,213 +161,81 @@ int ThreadState::start_locked(SceSize arglen, const Ptr<void> argp, bool run_ent
     return SCE_KERNEL_OK;
 }
 
-// Guest execution gate (config: accurate-thread-scheduling).
+/// Guest thread scheduling: a guest thread runs guest code only while it holds one of the Vita's user
+// cores (kernel/guest_scheduler.h has the model and its rules).
 namespace {
-std::mutex g_sched_mutex;
-std::condition_variable g_sched_cv;
-constexpr size_t GUEST_CORES_MAX = 4;
-constexpr auto SCHED_MIN_SLICE = std::chrono::microseconds(50);
-constexpr auto SCHED_TIMESLICE = std::chrono::microseconds(250);
-constexpr auto SCHED_RECHECK_INTERVAL = std::chrono::microseconds(50);
-
-thread_local bool tls_holds_token = false;
-thread_local int tls_token_priority = 0;
-thread_local CPUState *tls_token_cpu = nullptr;
-thread_local std::chrono::steady_clock::time_point tls_slice_start;
-
-int g_sched_running = 0;
-struct Holder {
-    CPUState *cpu;
-    int priority;
-    std::chrono::steady_clock::time_point since;
-    const char *name;
-    SceUID id;
-};
-
-std::array<Holder, GUEST_CORES_MAX> g_sched_holders{};
-// Do not "correct" this to 3 because the Vita has 3 cores - use the guest-cores config if you want to test it.
-int g_sched_cores = 1;
-
-std::array<uint16_t, 256> g_sched_waiter_counts{};
-int g_sched_waiters_total = 0;
-std::atomic<int> g_sched_best_waiter{ 256 };
-
-void waiter_add(int priority) {
-    g_sched_waiter_counts[priority]++;
-    g_sched_waiters_total++;
-    if (priority < g_sched_best_waiter.load(std::memory_order_relaxed))
-        g_sched_best_waiter.store(priority, std::memory_order_relaxed);
+void stop_guest_cpu(void *cpu) {
+    stop(*static_cast<CPUState *>(cpu));
 }
 
-void waiter_remove(int priority) {
-    g_sched_waiter_counts[priority]--;
-    g_sched_waiters_total--;
-    int best = g_sched_best_waiter.load(std::memory_order_relaxed);
-    if (g_sched_waiters_total == 0) {
-        g_sched_best_waiter.store(256, std::memory_order_relaxed);
-    } else if (priority == best && g_sched_waiter_counts[priority] == 0) {
-        while (best < 256 && g_sched_waiter_counts[best] == 0)
-            best++;
-        g_sched_best_waiter.store(best, std::memory_order_relaxed);
-    }
+guest_sched::Scheduler g_sched(stop_guest_cpu);
+
+thread_local int tls_core = -1;
+thread_local int tls_core_priority = 0;
+thread_local CPUState *tls_core_cpu = nullptr;
+thread_local guest_sched::Clock::time_point tls_slice_start;
+// how this thread re-enters the ready queue the next time it asks for a core
+thread_local guest_sched::Requeue tls_requeue = guest_sched::Requeue::Back;
+
+void sched_acquire(int priority, SceInt32 affinity_mask, CPUState *cpu, const std::string &name, SceUID id) {
+    if (tls_core >= 0)
+        return; // already ours until it blocks, is preempted or its timeslice ends
+    const uint32_t cores = guest_sched::user_cores_of(affinity_mask);
+    if (cores == 0)
+        return; // system core only: not one of the game's cores
+    tls_core = g_sched.acquire(cpu, priority, cores, tls_requeue, name.c_str(), id);
+    tls_requeue = guest_sched::Requeue::Back;
+    tls_core_priority = priority;
+    tls_core_cpu = cpu;
+    tls_slice_start = guest_sched::Clock::now();
 }
 
-void sched_acquire(int priority, SceInt32 affinity_mask, bool enabled, CPUState *cpu,
-    const std::string &name, SceUID id) {
-    if (affinity_mask != 0 || !enabled)
+void sched_release(guest_sched::Requeue next) {
+    if (tls_core < 0)
         return;
-    if (tls_holds_token)
-        return; // already ours for the rest of this timeslice
-
-    const auto start = std::chrono::steady_clock::now();
-    std::unique_lock<std::mutex> lock(g_sched_mutex);
-
-    if (g_sched_running < g_sched_cores && g_sched_waiters_total == 0) {
-        g_sched_running++;
-        for (auto &h : g_sched_holders) {
-            if (!h.cpu) {
-                h = { cpu, priority, start, name.c_str(), id };
-                break;
-            }
-        }
-        tls_holds_token = true;
-        tls_token_priority = priority;
-        tls_token_cpu = cpu;
-        tls_slice_start = start;
-        return;
-    }
-
-    waiter_add(priority);
-
-    auto preempt_lower = [&](const std::chrono::steady_clock::time_point now) {
-        for (auto &h : g_sched_holders) {
-            if (h.cpu && h.priority > priority && now - h.since >= SCHED_MIN_SLICE) {
-                stop(*h.cpu);
-            }
-        }
-    };
-    preempt_lower(start);
-
-    while (g_sched_running >= g_sched_cores || g_sched_best_waiter.load(std::memory_order_relaxed) < priority) {
-        // Keep the gate closed while a higher-priority guest is waiting. Recheck
-        // periodically because an active holder may need stop() before it can
-        // reach sched_maybe_yield() and release its slot.
-        g_sched_cv.wait_for(lock, SCHED_RECHECK_INTERVAL);
-        preempt_lower(std::chrono::steady_clock::now());
-    }
-    waiter_remove(priority);
-    g_sched_running++;
-    for (auto &h : g_sched_holders) {
-        if (!h.cpu) {
-            h = { cpu, priority, std::chrono::steady_clock::now(), name.c_str(), id };
-            break;
-        }
-    }
-
-    tls_holds_token = true;
-    tls_token_priority = priority;
-    tls_token_cpu = cpu;
-    tls_slice_start = std::chrono::steady_clock::now();
-
+    g_sched.release(tls_core);
+    tls_core = -1;
+    tls_core_cpu = nullptr;
+    tls_requeue = next;
 }
 
-void sched_release_internal(CPUState *cpu) {
-    bool has_waiters;
-    {
-        const std::lock_guard<std::mutex> lock(g_sched_mutex);
-        for (auto &h : g_sched_holders) {
-            if (h.cpu == cpu) {
-                h.cpu = nullptr;
-                break;
-            }
-        }
-        if (g_sched_running > 0)
-            g_sched_running--;
-        has_waiters = g_sched_waiters_total > 0;
-    }
-    tls_holds_token = false;
-    tls_token_cpu = nullptr;
-
-    if (has_waiters)
-        g_sched_cv.notify_all();
-
-}
-
-void sched_maybe_yield(SceInt32 affinity_mask, bool enabled, CPUState *cpu) {
-    if (affinity_mask != 0 || !enabled || !tls_holds_token)
+void sched_maybe_yield() {
+    if (tls_core < 0)
         return;
-
-    const int best_waiter = g_sched_best_waiter.load(std::memory_order_relaxed);
-    const bool outranked = best_waiter < tls_token_priority;
-    const bool equal_priority_waiting = best_waiter == tls_token_priority;
-    const bool slice_over = (std::chrono::steady_clock::now() - tls_slice_start) >= SCHED_TIMESLICE;
-    if (outranked || (slice_over && equal_priority_waiting)) {
-        sched_release_internal(cpu);
-    }
+    guest_sched::Requeue where = guest_sched::Requeue::Back;
+    if (g_sched.should_yield(tls_core, tls_core_priority, tls_slice_start, guest_sched::Clock::now(), where))
+        sched_release(where);
 }
 } // namespace
 
-void guest_sched_set_cores(int cores) {
-    const std::lock_guard<std::mutex> lock(g_sched_mutex);
-    g_sched_cores = std::clamp(cores, 1, static_cast<int>(GUEST_CORES_MAX));
-    if (g_sched_cores != cores)
-        LOG_WARN("[GUEST-SCHED] guest-cores {} out of range, using {}", cores, g_sched_cores);
-    LOG_INFO("[GUEST-SCHED] gate will run at most {} guest thread(s) at a time", g_sched_cores);
-}
-
 void guest_sched_reset_process() {
-    // Called once every guest thread of the process has been joined. A slot or
-    // waiter count leaked by a thread torn down mid-acquire would otherwise gate
-    // the next process's first thread forever (B151).
-    {
-        const std::lock_guard<std::mutex> lock(g_sched_mutex);
-        if (g_sched_running != 0 || g_sched_waiters_total != 0)
-            LOG_WARN("Session teardown: guest scheduler left {} running / {} waiting; cleared", g_sched_running, g_sched_waiters_total);
-        g_sched_running = 0;
-        g_sched_holders = {};
-        g_sched_waiter_counts = {};
-        g_sched_waiters_total = 0;
-        g_sched_best_waiter.store(256, std::memory_order_relaxed);
-    }
-    g_sched_cv.notify_all();
+    // Called once every guest thread of the process has been joined. A core or waiter leaked by a
+    // thread torn down mid-acquire would otherwise gate the next process's first thread forever (B151).
+    const int leaked = g_sched.reset();
+    if (leaked != 0)
+        LOG_WARN("Session teardown: guest scheduler left {} holder(s)/waiter(s); cleared", leaked);
 }
 
 void guest_sched_release_for_block() {
-    if (tls_holds_token) {
-        sched_release_internal(tls_token_cpu);
-    }
+    // a thread that blocks becomes ready again at the back of its priority
+    sched_release(guest_sched::Requeue::Back);
 }
 
 CPUState *guest_sched_token_cpu() {
-    return tls_holds_token ? tls_token_cpu : nullptr;
+    return tls_core >= 0 ? tls_core_cpu : nullptr;
 }
 
 void guest_sched_forget_cpu(CPUState *cpu) {
     if (!cpu)
         return;
-    bool found = false;
-    bool has_waiters = false;
-    {
-        const std::lock_guard<std::mutex> lock(g_sched_mutex);
-        for (auto &h : g_sched_holders) {
-            if (h.cpu == cpu) {
-                LOG_WARN("[GUEST-SCHED] thread \"{}\" (#{} prio {}) destroyed while still holding the token - a release path is missing",
-                    h.name ? h.name : "?", h.id, h.priority);
-                h.cpu = nullptr;
-                found = true;
-                break;
-            }
-        }
-        if (found && g_sched_running > 0)
-            g_sched_running--;
-        has_waiters = g_sched_waiters_total > 0;
+    const auto info = g_sched.forget(cpu);
+    if (info.found)
+        LOG_WARN("[GUEST-SCHED] thread \"{}\" (#{} prio {}) destroyed while still holding a core - a release path is missing",
+            info.name ? info.name : "?", info.id, info.priority);
+    if (tls_core_cpu == cpu) {
+        tls_core = -1;
+        tls_core_cpu = nullptr;
     }
-    if (tls_token_cpu == cpu) {
-        tls_holds_token = false;
-        tls_token_cpu = nullptr;
-    }
-    if (found && has_waiters)
-        g_sched_cv.notify_all();
 }
 
 thread_local ThreadState *g_tls_guest_thread = nullptr;
@@ -467,9 +336,8 @@ void ThreadState::run_loop() {
 
             lock.unlock();
 
-            // Take the guest execution gate before running any guest code
-            const bool gated = kernel.accurate_thread_scheduling;
-            sched_acquire(priority, affinity_mask, gated, cpu.get(), name, id);
+            // Take a user core before running any guest code
+            sched_acquire(priority, affinity_mask, cpu.get(), name, id);
 
             // Single step or run
             const int res = do_step ? step(*cpu) : run(*cpu);
@@ -484,8 +352,8 @@ void ThreadState::run_loop() {
                 clear_exclusive(*cpu);
             }
 
-            // hold the token across the HLE call; give it up on timeslice or preemption
-            sched_maybe_yield(affinity_mask, gated, cpu.get());
+            // hold the core across the HLE call; give it up on timeslice or preemption
+            sched_maybe_yield();
 
             // handle pending abort (exception handler from page fault)
             if (cpu->abort_pending.exchange(false))

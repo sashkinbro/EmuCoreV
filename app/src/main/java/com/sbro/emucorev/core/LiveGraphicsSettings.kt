@@ -44,7 +44,6 @@ object LiveGraphicsSettings {
         CPU_OPT,
         AUDIO_BACKEND,
         VALIDATION_LAYER,
-        ACCURATE_THREAD_SCHEDULING,
 
         /** Cached samplers keep their old anisotropy and cannot be rebuilt while draws are recorded. */
         ANISOTROPIC_FILTERING

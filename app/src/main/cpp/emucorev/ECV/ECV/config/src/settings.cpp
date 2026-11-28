@@ -51,8 +51,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.async_pipeline_compilation = cfg.async_pipeline_compilation;
     current.show_compile_shaders = cfg.show_compile_shaders;
     current.show_shader_cache_warn = cfg.show_shader_cache_warn;
-    current.accurate_thread_scheduling = cfg.accurate_thread_scheduling;
-    current.guest_cores = cfg.guest_cores;
     current.import_textures = cfg.import_textures;
     current.export_textures = cfg.export_textures;
     current.export_as_png = cfg.export_as_png;
@@ -99,8 +97,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.async_pipeline_compilation = current.async_pipeline_compilation;
     cfg.show_compile_shaders = current.show_compile_shaders;
     cfg.show_shader_cache_warn = current.show_shader_cache_warn;
-    cfg.accurate_thread_scheduling = current.accurate_thread_scheduling;
-    cfg.guest_cores = current.guest_cores;
     cfg.import_textures = current.import_textures;
     cfg.export_textures = current.export_textures;
     cfg.export_as_png = current.export_as_png;
@@ -151,7 +147,6 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
     append_if_changed(before.memory_mapping != after.memory_mapping, RestartRequiredSetting::MemoryMapping);
     append_if_changed(before.audio_backend != after.audio_backend, RestartRequiredSetting::AudioBackend);
     append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
-    append_if_changed(before.accurate_thread_scheduling != after.accurate_thread_scheduling, RestartRequiredSetting::AccurateThreadScheduling);
 
     return changed;
 }
