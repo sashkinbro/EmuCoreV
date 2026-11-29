@@ -49,6 +49,9 @@ std::vector<uint32_t> pre_load_shader_spirv(const fs::path &shader_path, uint64_
 
 // Identity of the translator + shader-affecting config of this renderer, and its 64-bit fingerprint stored in every entry.
 uint64_t shader_cache_key(State &renderer);
+// Other files of the shader cache directory (pipeline prewarm list): read whole; written atomically by the background writer.
+bool read_shader_cache_file(const fs::path &path, std::vector<uint8_t> &bytes);
+void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &bytes);
 
 // Counters of the shader cache for the current game (reset by get_shaders_cache_hashs), logged as one line.
 struct ShaderCacheStats {

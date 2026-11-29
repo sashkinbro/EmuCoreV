@@ -301,6 +301,38 @@ bool create(std::unique_ptr<FragmentProgram> &fp, State &state, const SceGxmProg
     return true;
 }
 
+template <typename Program>
+static void prewarm_call(State &state, Program &program, bool created) {
+    if (state.current_backend != Backend::Vulkan)
+        return;
+    auto &cache = dynamic_cast<vulkan::VKState &>(state).pipeline_cache;
+    if (created)
+        cache.prewarm_program_created(program);
+    else
+        cache.prewarm_program_released(program);
+}
+
+void prewarm_program_created(State &state, SceGxmVertexProgram &program) {
+    prewarm_call(state, program, true);
+}
+
+void prewarm_program_created(State &state, SceGxmFragmentProgram &program) {
+    prewarm_call(state, program, true);
+}
+
+void prewarm_program_released(State &state, SceGxmVertexProgram &program) {
+    prewarm_call(state, program, false);
+}
+
+void prewarm_program_released(State &state, SceGxmFragmentProgram &program) {
+    prewarm_call(state, program, false);
+}
+
+void prewarm_forget_programs(State &state) {
+    if (state.current_backend == Backend::Vulkan)
+        dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_forget_programs();
+}
+
 bool create(std::unique_ptr<VertexProgram> &vp, State &state, const SceGxmProgram &program, GXPPtrMap &gxp_ptr_map, const std::vector<SceGxmVertexAttribute> &attributes) {
     switch (state.current_backend) {
     case Backend::OpenGL:

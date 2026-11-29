@@ -2823,6 +2823,7 @@ void VKState::preclose_action() {
 
     log_shader_cache_summary("session end");
     pipeline_cache.save_pipeline_cache();
+    pipeline_cache.prewarm_stop();
 }
 
 BufferTrapping::BufferTrapping(VKState &state)

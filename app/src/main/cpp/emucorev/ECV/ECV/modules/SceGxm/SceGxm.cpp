@@ -121,6 +121,8 @@ std::shared_ptr<const std::vector<uint8_t>> copy_gxp_program_source(
 }
 
 void release_tracked_program_sources(EmuEnvState &emuenv) {
+    // the prewarm workers let go of every program object first (they pin them while running)
+    renderer::prewarm_forget_programs(*emuenv.renderer);
     for (const auto &[address, _] : emuenv.gxm.fragment_programs)
         renderer::release_program_source(*Ptr<SceGxmFragmentProgram>(address).get(emuenv.mem));
     for (const auto &[address, _] : emuenv.gxm.vertex_programs)
@@ -2171,6 +2173,7 @@ std::vector<ShaderPatcherSnapshot> capture_shader_patchers(EmuEnvState &emuenv) 
 }
 
 void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentProgramSnapshot> &snapshots) {
+    renderer::prewarm_forget_programs(*emuenv.renderer);
     emuenv.gxm.fragment_programs.clear();
     for (const FragmentProgramSnapshot &snapshot : snapshots) {
         SceGxmFragmentProgram *program = Ptr<SceGxmFragmentProgram>(snapshot.address).get(emuenv.mem);
@@ -2202,6 +2205,7 @@ void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentPr
         if (program->renderer_data)
             program->renderer_data->program_source = info.program_source;
         emuenv.gxm.fragment_programs.emplace(snapshot.address, std::move(info));
+        renderer::prewarm_program_created(*emuenv.renderer, *program);
     }
 }
 
@@ -2238,6 +2242,7 @@ void restore_vertex_programs(EmuEnvState &emuenv, const std::vector<VertexProgra
         if (program->renderer_data)
             program->renderer_data->program_source = info.program_source;
         emuenv.gxm.vertex_programs.emplace(snapshot.address, std::move(info));
+        renderer::prewarm_program_created(*emuenv.renderer, *program);
     }
 }
 
@@ -5980,6 +5985,8 @@ EXPORT(int, sceGxmShaderPatcherCreateFragmentProgram, SceGxmShaderPatcher *shade
     emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
 
     shaderPatcher->fragment_program_cache.emplace(key, *fragmentProgram);
+    // its shaders and the pipelines of earlier sessions are made in the background from now on (pipeline prewarm)
+    renderer::prewarm_program_created(*emuenv.renderer, *fp);
 
     return 0;
 }
@@ -6015,6 +6022,7 @@ EXPORT(int, sceGxmShaderPatcherCreateMaskUpdateFragmentProgram, SceGxmShaderPatc
 
     fp->renderer_data->program_source = program_info.program_source;
     emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
+    renderer::prewarm_program_created(*emuenv.renderer, *fp);
 
     return 0;
 }
@@ -6081,6 +6089,8 @@ EXPORT(int, sceGxmShaderPatcherCreateVertexProgram, SceGxmShaderPatcher *shaderP
     emuenv.gxm.vertex_programs[vertexProgram->address()] = program_info;
 
     shaderPatcher->vertex_program_cache.emplace(key, *vertexProgram);
+    // its shader and the pipelines of earlier sessions are made in the background from now on (pipeline prewarm)
+    renderer::prewarm_program_created(*emuenv.renderer, *vp);
 
     return 0;
 }
@@ -6111,6 +6121,7 @@ EXPORT(int, sceGxmShaderPatcherForceUnregisterProgram, SceGxmShaderPatcher *shad
         for (auto it = shaderPatcher->vertex_program_cache.begin(); it != shaderPatcher->vertex_program_cache.end();) {
             if (it->first.vertex_program.program == rp->program) {
                 SceGxmVertexProgram *vertex_program = it->second.get(emuenv.mem);
+                renderer::prewarm_program_released(*emuenv.renderer, *vertex_program);
                 wait_compile_threads_done(vertex_program->compile_threads_on);
 
                 renderer::release_program_source(*vertex_program);
@@ -6125,6 +6136,7 @@ EXPORT(int, sceGxmShaderPatcherForceUnregisterProgram, SceGxmShaderPatcher *shad
         for (auto it = shaderPatcher->fragment_program_cache.begin(); it != shaderPatcher->fragment_program_cache.end();) {
             if (it->first.fragment_program.program == rp->program) {
                 SceGxmFragmentProgram *frag_program = it->second.get(emuenv.mem);
+                renderer::prewarm_program_released(*emuenv.renderer, *frag_program);
                 wait_compile_threads_done(frag_program->compile_threads_on);
 
                 renderer::release_program_source(*frag_program);
@@ -6229,6 +6241,7 @@ EXPORT(int, sceGxmShaderPatcherReleaseFragmentProgram, SceGxmShaderPatcher *shad
     --fp->reference_count;
     if (fp->reference_count == 0) {
         guest_sched_release_for_block();
+        renderer::prewarm_program_released(*emuenv.renderer, *fp);
         wait_compile_threads_done(fp->compile_threads_on);
 
         renderer::finish(*emuenv.renderer, nullptr);
@@ -6256,6 +6269,7 @@ EXPORT(int, sceGxmShaderPatcherReleaseVertexProgram, SceGxmShaderPatcher *shader
     --vp->reference_count;
     if (vp->reference_count == 0) {
         guest_sched_release_for_block();
+        renderer::prewarm_program_released(*emuenv.renderer, *vp);
         wait_compile_threads_done(vp->compile_threads_on);
 
         renderer::finish(*emuenv.renderer, nullptr);

@@ -19,6 +19,7 @@
 
 #include <blockingconcurrentqueue.h>
 #include <renderer/compile_gate.h>
+#include <renderer/pipeline_prewarm.h>
 #include <renderer/vulkan/depth_stencil_model.h>
 #include <util/containers.h>
 #include <vkutil/vkutil.h>
@@ -30,6 +31,7 @@
 #include <map>
 #include <mutex>
 #include <set>
+#include <string>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -65,6 +67,17 @@ struct PipelineDsInfo {
 };
 
 using PipelineCompileQueue = moodycamel::BlockingConcurrentQueue<CompileRequest *>;
+
+// The arguments a render pass was made with (retrieve_render_pass), so a pipeline prewarm can ask for the same pass again
+struct RenderPassArgs {
+    uint32_t format = 0;
+    uint32_t ds_format = 0; // resolved (never eUndefined)
+    uint8_t depth_load = 0, stencil_load = 0, force_store = 0, is_color_transient = 0, no_color = 0, has_raw_attachment = 0;
+    uint8_t pad[2] = {};
+};
+
+// GXP vertex outputs -> varying locations written (bit = location), the vertex_output_mask of the paired fragment shader
+uint32_t vertex_varying_location_mask(const SceGxmProgram &vertex_program);
 
 class PipelineCache {
     friend struct VKState;
@@ -137,6 +150,34 @@ private:
     vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb = false);
     vk::PipelineVertexInputStateCreateInfo get_vertex_input_state(const SceGxmVertexProgram &vertex_program, MemState &mem);
 
+    // render passes are made on the render thread and by the prewarm workers
+    std::mutex render_pass_mutex;
+    std::unordered_map<VkRenderPass, RenderPassArgs> render_pass_args;
+
+    // Per-title pipeline prewarm (pipeline_prewarm.h): the pipelines used in earlier sessions are re-created in the background as
+    // soon as both their programs are registered, and a program's shaders are translated at registration
+    PrewarmScheduler prewarm;
+    PrewarmWorkers prewarm_workers;
+    // registered program objects by prewarm identity (guarded; a job pins the objects through compile_threads_on)
+    std::mutex prewarm_programs_mutex;
+    std::unordered_map<uint64_t, std::vector<SceGxmVertexProgram *>> prewarm_vertex_programs;
+    std::unordered_map<uint64_t, std::vector<SceGxmFragmentProgram *>> prewarm_fragment_programs;
+    // the list written at the next save: this session's first uses, then the loaded list
+    std::mutex prewarm_list_mutex;
+    std::vector<PrewarmEntry> prewarm_used;
+    std::unordered_set<uint64_t> prewarm_used_keys;
+    std::vector<PrewarmEntry> prewarm_loaded;
+    size_t prewarm_new = 0; // first uses not in the list
+    size_t prewarm_unrecorded = 0; // first uses whose render pass cannot be re-made (MSAA passes)
+    std::string prewarm_last_line;
+    void prewarm_run(const PrewarmJob &job);
+    void prewarm_enqueue(const std::vector<PrewarmJob> &jobs);
+    void prewarm_destroy(const std::vector<uint64_t> &handles);
+    PrewarmListIdentity prewarm_identity();
+    // the list entry of a draw's pipeline (false: its render pass cannot be made again)
+    bool make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64_t check, SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const GxmRecordState &record, const shader::Hints &hints, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples);
+    void prewarm_note_use(PrewarmEntry &&entry, bool is_new);
+
     // queue containing request sent by the main thread to the compile threads
     PipelineCompileQueue pipeline_compile_queue;
     moodycamel::ProducerToken pipeline_compile_queue_token;
@@ -187,6 +228,22 @@ public:
     vk::ShaderModule precompile_shader(const Sha256Hash &hash, bool search_first = true);
 
     void set_async_compilation(bool enable);
+
+    // pipeline prewarm (any thread: the GXM program calls run on guest threads)
+    void prewarm_program_created(SceGxmVertexProgram &program);
+    void prewarm_program_created(SceGxmFragmentProgram &program);
+    // before the program's compile_threads_on is waited for and the object freed
+    void prewarm_program_released(SceGxmVertexProgram &program);
+    void prewarm_program_released(SceGxmFragmentProgram &program);
+    // every program object is about to be torn down or overwritten (save-state load, game end): waits for running jobs
+    void prewarm_forget_programs();
+    // game launch: read_file after the shader cache manifest was accepted (read_pipeline_cache), else only a reset
+    void prewarm_load_list(bool read_file = true);
+    void prewarm_save_list();
+    // "prewarm: N pipelines from list, M ready before first use, K compiled on demand ..." (only when it changed, unless forced)
+    void prewarm_log(bool force = false);
+    // end of the game: stop the workers, destroy what was created and never used
+    void prewarm_stop();
 };
 } // namespace vulkan
 } // namespace renderer

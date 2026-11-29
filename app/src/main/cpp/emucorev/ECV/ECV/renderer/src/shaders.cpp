@@ -56,6 +56,14 @@ static ShaderCacheWriter &shader_cache_writer() {
     return writer;
 }
 
+bool read_shader_cache_file(const fs::path &path, std::vector<uint8_t> &bytes) {
+    return read_file_bytes(to_std_path(path), bytes);
+}
+
+void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &bytes) {
+    shader_cache_writer().enqueue(to_std_path(path), bytes);
+}
+
 void flush_shader_cache_writes() {
     shader_cache_writer().flush();
 }
@@ -119,6 +127,10 @@ bool get_shaders_cache_hashs(State &renderer) {
     stats.pipelines_cached = 0;
 
     renderer.shaders_cache_hashs.clear();
+    if (renderer.current_backend == Backend::Vulkan) {
+        // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)
+        dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.prewarm_load_list(false);
+    }
 
     // leftovers of writes interrupted by a crash
     remove_stale_shader_cache_temp_files(to_std_path(renderer.shaders_path));

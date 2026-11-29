@@ -1,0 +1,463 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Host tests for the per-title pipeline prewarm list and its scheduling (renderer/pipeline_prewarm.h).
+
+#include <renderer/pipeline_prewarm.h>
+
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <set>
+#include <thread>
+
+using namespace renderer;
+
+namespace {
+
+PrewarmListIdentity test_identity(uint32_t state_size = 8) {
+    PrewarmListIdentity id;
+    id.build_id = 0x1111;
+    id.shader_key = 0x2222;
+    id.path_key = 0x3333;
+    id.state_size = state_size;
+    return id;
+}
+
+PrewarmEntry make_entry(uint64_t key, uint64_t vertex, uint64_t fragment, uint8_t fill = 0xAB, size_t size = 8) {
+    PrewarmEntry e;
+    e.key = key;
+    e.check = key * 31 + 7;
+    e.vertex_id = vertex;
+    e.fragment_id = fragment;
+    e.state.assign(size, fill);
+    e.state[0] = static_cast<uint8_t>(key);
+    return e;
+}
+
+std::vector<PrewarmEntry> decode(const std::vector<uint8_t> &bytes, const PrewarmListIdentity &id, PrewarmListReject &reject) {
+    std::vector<PrewarmEntry> out;
+    reject = decode_prewarm_list(bytes.data(), bytes.size(), id, out);
+    return out;
+}
+
+} // namespace
+
+TEST(PrewarmList, RoundTrip) {
+    const auto id = test_identity();
+    const std::vector<PrewarmEntry> entries = { make_entry(1, 10, 20), make_entry(2, 10, 21), make_entry(3, 11, 20, 0x5A) };
+    PrewarmListReject reject;
+    const auto back = decode(encode_prewarm_list(id, entries), id, reject);
+    EXPECT_EQ(reject, PrewarmListReject::None);
+    EXPECT_EQ(back, entries);
+}
+
+TEST(PrewarmList, EmptyRoundTrip) {
+    const auto id = test_identity();
+    PrewarmListReject reject;
+    EXPECT_TRUE(decode(encode_prewarm_list(id, {}), id, reject).empty());
+    EXPECT_EQ(reject, PrewarmListReject::None);
+}
+
+TEST(PrewarmList, EntriesOfAnotherSizeAreNotWritten) {
+    const auto id = test_identity(8);
+    PrewarmListReject reject;
+    const auto back = decode(encode_prewarm_list(id, { make_entry(1, 1, 1), make_entry(2, 1, 1, 0, 12) }), id, reject);
+    ASSERT_EQ(back.size(), 1u);
+    EXPECT_EQ(back[0].key, 1u);
+}
+
+TEST(PrewarmList, EveryIdentityFieldRejects) {
+    const auto id = test_identity();
+    const auto bytes = encode_prewarm_list(id, { make_entry(1, 1, 1) });
+    PrewarmListReject reject;
+    auto other = id;
+    other.build_id++;
+    EXPECT_TRUE(decode(bytes, other, reject).empty());
+    EXPECT_EQ(reject, PrewarmListReject::Build);
+    other = id;
+    other.shader_key++;
+    decode(bytes, other, reject);
+    EXPECT_EQ(reject, PrewarmListReject::Shader);
+    other = id;
+    other.path_key++;
+    decode(bytes, other, reject);
+    EXPECT_EQ(reject, PrewarmListReject::Path);
+    other = id;
+    other.state_size = 16;
+    decode(bytes, other, reject);
+    EXPECT_EQ(reject, PrewarmListReject::StateSize);
+    other = id;
+    other.format_version = 2;
+    decode(bytes, other, reject);
+    EXPECT_EQ(reject, PrewarmListReject::Format);
+}
+
+TEST(PrewarmList, TruncationAtEveryLengthIsRejected) {
+    const auto id = test_identity();
+    const auto bytes = encode_prewarm_list(id, { make_entry(1, 1, 1), make_entry(2, 2, 2) });
+    for (size_t len = 0; len < bytes.size(); len++) {
+        std::vector<PrewarmEntry> out;
+        EXPECT_NE(decode_prewarm_list(bytes.data(), len, id, out), PrewarmListReject::None) << len;
+        EXPECT_TRUE(out.empty());
+    }
+    auto longer = bytes;
+    longer.push_back(0);
+    PrewarmListReject reject;
+    decode(longer, id, reject);
+    EXPECT_EQ(reject, PrewarmListReject::Truncated);
+}
+
+TEST(PrewarmList, FlippedBitIsRejected) {
+    const auto id = test_identity();
+    auto bytes = encode_prewarm_list(id, { make_entry(1, 1, 1) });
+    bytes.back() ^= 0x10;
+    PrewarmListReject reject;
+    EXPECT_TRUE(decode(bytes, id, reject).empty());
+    EXPECT_EQ(reject, PrewarmListReject::Corrupt);
+}
+
+TEST(PrewarmList, HostileCountDoesNotOverflow) {
+    const auto id = test_identity();
+    auto bytes = encode_prewarm_list(id, { make_entry(1, 1, 1) });
+    PrewarmListHeader h;
+    std::memcpy(&h, bytes.data(), sizeof(h));
+    for (const uint64_t count : { uint64_t(prewarm_list_max_entries + 1), ~uint64_t(0), uint64_t(1) << 62 }) {
+        h.entry_count = count;
+        std::memcpy(bytes.data(), &h, sizeof(h));
+        PrewarmListReject reject;
+        EXPECT_TRUE(decode(bytes, id, reject).empty());
+        EXPECT_EQ(reject, PrewarmListReject::TooMany);
+    }
+}
+
+TEST(PrewarmList, OtherMagicIsOtherFormat) {
+    const auto id = test_identity();
+    auto bytes = encode_prewarm_list(id, {});
+    bytes[0] ^= 1;
+    PrewarmListReject reject;
+    decode(bytes, id, reject);
+    EXPECT_EQ(reject, PrewarmListReject::Format);
+}
+
+TEST(PrewarmList, WriterIsBoundedToMaxEntries) {
+    const auto id = test_identity();
+    std::vector<PrewarmEntry> many;
+    for (uint64_t i = 0; i < prewarm_list_max_entries + 10; i++)
+        many.push_back(make_entry(i + 1, 1, 1));
+    PrewarmListReject reject;
+    EXPECT_EQ(decode(encode_prewarm_list(id, many), id, reject).size(), prewarm_list_max_entries);
+    EXPECT_EQ(reject, PrewarmListReject::None);
+}
+
+TEST(PrewarmList, MergeKeepsSessionFirstThenOlderBounded) {
+    const std::vector<PrewarmEntry> used = { make_entry(5, 1, 1), make_entry(2, 1, 1) };
+    const std::vector<PrewarmEntry> previous = { make_entry(1, 1, 1), make_entry(2, 1, 1, 0x11), make_entry(3, 1, 1) };
+    const auto merged = merge_prewarm_list(used, previous, 4);
+    ASSERT_EQ(merged.size(), 4u);
+    EXPECT_EQ(merged[0].key, 5u);
+    EXPECT_EQ(merged[1].key, 2u);
+    EXPECT_EQ(merged[1].state, used[1].state); // this session's state wins for a key seen in both
+    EXPECT_EQ(merged[2].key, 1u);
+    EXPECT_EQ(merged[3].key, 3u);
+    EXPECT_EQ(merge_prewarm_list(used, previous, 1).size(), 1u);
+}
+
+TEST(PrewarmScheduler, DeferredUntilBothProgramsRegistered) {
+    PrewarmScheduler s;
+    s.load({ make_entry(1, 10, 20), make_entry(2, 10, 21) });
+    // vertex first: nothing runnable yet, but both entries ask for an early vertex translation
+    auto jobs = s.on_registered(PrewarmSide::Vertex, 10);
+    ASSERT_EQ(jobs.size(), 2u);
+    for (const auto &j : jobs) {
+        EXPECT_EQ(j.kind, PrewarmJob::Kind::Shader);
+        EXPECT_EQ(j.side, PrewarmSide::Vertex);
+        EXPECT_EQ(j.program_id, 10u);
+    }
+    jobs = s.on_registered(PrewarmSide::Fragment, 20);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].kind, PrewarmJob::Kind::Pipeline);
+    EXPECT_EQ(jobs[0].key, 1u);
+    // a second object with the same identity does not queue again
+    EXPECT_TRUE(s.on_registered(PrewarmSide::Fragment, 20).empty());
+    jobs = s.on_registered(PrewarmSide::Fragment, 21);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].key, 2u);
+    // unknown programs produce nothing
+    EXPECT_TRUE(s.on_registered(PrewarmSide::Vertex, 99).empty());
+}
+
+TEST(PrewarmScheduler, ReadyBeforeFirstUse) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    EXPECT_EQ(got, e);
+    EXPECT_FALSE(s.begin(1, got)); // never twice
+    EXPECT_TRUE(s.finish(1, 0xBEEF));
+    const auto r = s.claim(1, e.check, e.state, false);
+    EXPECT_EQ(r.kind, PrewarmScheduler::Claim::Ready);
+    EXPECT_EQ(r.handle, 0xBEEFu);
+    // taken: a second claim is the normal path, never the same handle twice
+    EXPECT_EQ(s.claim(1, e.check, e.state, false).kind, PrewarmScheduler::Claim::NotListed);
+    const auto c = s.get_counters();
+    EXPECT_EQ(c.listed, 1u);
+    EXPECT_EQ(c.ready, 1u);
+    EXPECT_EQ(c.on_demand, 0u);
+    EXPECT_TRUE(s.take_unclaimed().empty());
+}
+
+TEST(PrewarmScheduler, DrawBeforeWorkerTakesItAndWorkerSkips) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20); // queued
+    EXPECT_EQ(s.claim(1, e.check, e.state, false).kind, PrewarmScheduler::Claim::OnDemand);
+    PrewarmEntry got;
+    EXPECT_FALSE(s.begin(1, got)); // no double compile
+    EXPECT_EQ(s.get_counters().on_demand, 1u);
+}
+
+TEST(PrewarmScheduler, StateMismatchIsNeverUsed) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    EXPECT_TRUE(s.finish(1, 0x1234));
+    auto other = e.state;
+    other.back() ^= 1;
+    const auto r = s.claim(1, e.check, other, false);
+    EXPECT_EQ(r.kind, PrewarmScheduler::Claim::Mismatch);
+    // the created pipeline is not used: it is handed back for destruction, exactly once
+    EXPECT_EQ(r.handle, 0x1234u);
+    EXPECT_TRUE(s.take_unclaimed().empty());
+    const auto c = s.get_counters();
+    EXPECT_EQ(c.mismatched, 1u);
+    EXPECT_EQ(c.on_demand, 1u);
+    // a different check alone is also a mismatch
+    PrewarmScheduler s2;
+    s2.load({ e });
+    EXPECT_EQ(s2.claim(1, e.check + 1, e.state, false).kind, PrewarmScheduler::Claim::Mismatch);
+}
+
+TEST(PrewarmScheduler, MismatchWhileRunningHandsThePipelineBack) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    auto other = e.state;
+    other[1] ^= 1;
+    EXPECT_EQ(s.claim(1, e.check, other, true).kind, PrewarmScheduler::Claim::Mismatch);
+    EXPECT_FALSE(s.finish(1, 0x77)); // caller destroys it
+    EXPECT_EQ(s.claim(1, e.check, e.state, true).kind, PrewarmScheduler::Claim::NotListed);
+}
+
+TEST(PrewarmScheduler, RunningJobSkipsOrWaits) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    // a skippable draw does not block and does not consume the entry
+    EXPECT_EQ(s.claim(1, e.check, e.state, false).kind, PrewarmScheduler::Claim::Running);
+    std::thread worker([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        EXPECT_TRUE(s.finish(1, 0x55));
+    });
+    const auto r = s.claim(1, e.check, e.state, true);
+    worker.join();
+    EXPECT_EQ(r.kind, PrewarmScheduler::Claim::Ready);
+    EXPECT_EQ(r.handle, 0x55u);
+    const auto c = s.get_counters();
+    EXPECT_EQ(c.waited, 1u);
+    EXPECT_EQ(c.ready, 0u);
+    EXPECT_EQ(c.on_demand, 1u);
+}
+
+TEST(PrewarmScheduler, WaitOnFailedJobCompilesOnDemand) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    std::thread worker([&] { s.finish(1, 0); });
+    const auto r = s.claim(1, e.check, e.state, true);
+    worker.join();
+    EXPECT_EQ(r.kind, PrewarmScheduler::Claim::OnDemand);
+    EXPECT_EQ(s.get_counters().failed, 1u);
+}
+
+TEST(PrewarmScheduler, ReleasedProgramDefersUntilReRegistration) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    s.on_unregistered(PrewarmSide::Fragment, 20);
+    s.defer(1); // the worker found the fragment program gone
+    EXPECT_FALSE(s.begin(1, got));
+    const auto jobs = s.on_registered(PrewarmSide::Fragment, 20);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].kind, PrewarmJob::Kind::Pipeline);
+    EXPECT_TRUE(s.begin(1, got));
+}
+
+TEST(PrewarmScheduler, ForgetRegistrationsAfterRestore) {
+    PrewarmScheduler s;
+    s.load({ make_entry(1, 10, 20) });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.forget_registrations();
+    // only the fragment side is registered now: a shader job, not a pipeline job
+    auto jobs = s.on_registered(PrewarmSide::Fragment, 20);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].kind, PrewarmJob::Kind::Shader);
+    // a job queued before the restore (its queue was dropped) is queued again by the re-registration
+    jobs = s.on_registered(PrewarmSide::Vertex, 10);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].kind, PrewarmJob::Kind::Pipeline);
+    s.forget_registrations();
+    s.on_registered(PrewarmSide::Vertex, 10);
+    jobs = s.on_registered(PrewarmSide::Fragment, 20);
+    ASSERT_EQ(jobs.size(), 1u);
+    EXPECT_EQ(jobs[0].kind, PrewarmJob::Kind::Pipeline);
+}
+
+TEST(PrewarmScheduler, UnusedPipelinesAreReturnedAtLoad) {
+    PrewarmScheduler s;
+    s.load({ make_entry(1, 10, 20), make_entry(2, 10, 20) });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got));
+    s.finish(1, 0xA1);
+    const auto orphans = s.load({});
+    EXPECT_EQ(orphans, std::vector<uint64_t>{ 0xA1 });
+    EXPECT_EQ(s.get_counters().listed, 0u);
+}
+
+TEST(PrewarmScheduler, DuplicateKeysInListAreLoadedOnce) {
+    PrewarmScheduler s;
+    s.load({ make_entry(1, 10, 20), make_entry(1, 11, 21) });
+    EXPECT_EQ(s.get_counters().listed, 1u);
+    EXPECT_TRUE(s.on_registered(PrewarmSide::Vertex, 11).empty());
+}
+
+TEST(PrewarmWorkers, ThreadCountIsBounded) {
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(0), 1u);
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(1), 1u);
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(4), 2u);
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(6), 3u);
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(16), 3u);
+}
+
+TEST(PrewarmWorkers, EndToEndEveryEntryCreatedOnceAndClaimedOnce) {
+    PrewarmScheduler s;
+    std::vector<PrewarmEntry> list;
+    for (uint64_t k = 1; k <= 200; k++)
+        list.push_back(make_entry(k, 100 + k % 7, 200 + k % 5));
+    s.load(list);
+
+    std::mutex created_mutex;
+    std::map<uint64_t, int> created;
+    std::atomic<int> init_calls{ 0 };
+    PrewarmWorkers w;
+    w.configure(3, [&](const PrewarmJob &job) {
+        if (job.kind != PrewarmJob::Kind::Pipeline)
+            return;
+        PrewarmEntry e;
+        if (!s.begin(job.key, e))
+            return;
+        {
+            std::lock_guard<std::mutex> lock(created_mutex);
+            created[job.key]++;
+        }
+        s.finish(job.key, job.key + 0x1000); }, [&] { init_calls++; });
+    EXPECT_EQ(w.running_threads(), 0u); // lazily started
+
+    // the game registers its programs while the "render thread" draws some keys early
+    std::thread render([&] {
+        for (uint64_t k = 1; k <= 200; k += 3) {
+            const auto &e = list[k - 1];
+            const auto r = s.claim(k, e.check, e.state, true);
+            if (r.kind == PrewarmScheduler::Claim::Ready)
+                EXPECT_EQ(r.handle, k + 0x1000);
+        }
+    });
+    for (uint64_t v = 100; v < 107; v++)
+        for (const auto &job : s.on_registered(PrewarmSide::Vertex, v))
+            w.enqueue(job);
+    for (uint64_t f = 200; f < 205; f++)
+        for (const auto &job : s.on_registered(PrewarmSide::Fragment, f))
+            w.enqueue(job);
+    render.join();
+    w.wait_idle();
+    EXPECT_EQ(w.running_threads(), 3u); // capped pool, started at the first job
+    for (const auto &[key, n] : created)
+        EXPECT_EQ(n, 1) << key;
+    // every key not claimed by the render thread is now ready (claimed keys were either ready or compiled on demand)
+    for (uint64_t k = 1; k <= 200; k++) {
+        if ((k - 1) % 3 == 0)
+            continue;
+        const auto &e = list[k - 1];
+        const auto r = s.claim(k, e.check, e.state, false);
+        EXPECT_EQ(r.kind, PrewarmScheduler::Claim::Ready) << k;
+    }
+    const auto c = s.get_counters();
+    EXPECT_EQ(c.ready + c.on_demand, 200u);
+    EXPECT_EQ(c.created, created.size());
+    w.stop();
+    EXPECT_EQ(w.running_threads(), 0u);
+    EXPECT_EQ(init_calls.load(), 3); // every thread ran its low-priority init
+    EXPECT_TRUE(s.take_unclaimed().empty());
+}
+
+TEST(PrewarmWorkers, StopDropsQueuedJobs) {
+    std::atomic<int> ran{ 0 };
+    PrewarmWorkers w;
+    w.configure(1, [&](const PrewarmJob &) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        ran++;
+    });
+    for (int i = 0; i < 100; i++)
+        w.enqueue({});
+    w.stop();
+    EXPECT_LT(ran.load(), 100);
+    // reusable after a stop
+    w.configure(1, [&](const PrewarmJob &) { ran++; });
+    const int before = ran.load();
+    w.enqueue({});
+    w.wait_idle();
+    EXPECT_EQ(ran.load(), before + 1);
+}

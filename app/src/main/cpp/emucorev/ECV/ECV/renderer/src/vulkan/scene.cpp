@@ -580,28 +580,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (gxm_vp && gxm_vp->renderer_data) {
             VertexProgram *vp_data = gxm_vp->renderer_data.get();
             if (vp_data->varying_location_mask == 0xFFFFFFFFu) {
-                uint32_t written_mask = 0;
+                // normally already set when the program was created (pipeline prewarm)
                 const SceGxmProgram *vp_gxp = renderer::get_program(*gxm_vp, mem);
-                if (vp_gxp) {
-                    const SceGxmVertexProgramOutputs vo_mask = gxp::get_vertex_outputs(*vp_gxp);
-                    static constexpr struct {
-                        SceGxmVertexProgramOutputs vo;
-                        int location;
-                    } vo_locations[] = {
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_POSITION, 0 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_COLOR0, 1 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_COLOR1, 2 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_FOG, 3 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD0, 4 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD1, 5 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD2, 6 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD3, 7 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD4, 8 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD5, 9 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD6, 10 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD7, 11 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD8, 12 }, { SCE_GXM_VERTEX_PROGRAM_OUTPUT_TEXCOORD9, 13 },
-                        { SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE, 14 }
-                    };
-                    for (const auto &e : vo_locations)
-                        if (vo_mask & e.vo)
-                            written_mask |= 1u << e.location;
-                }
-                vp_data->varying_location_mask = written_mask;
+                vp_data->varying_location_mask = vp_gxp ? vertex_varying_location_mask(*vp_gxp) : 0;
             }
             context.curr_frag_ublock.set_iterator_written_mask(vp_data->varying_location_mask);
         }

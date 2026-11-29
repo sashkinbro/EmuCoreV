@@ -28,6 +28,8 @@ struct FeatureState;
 struct Config;
 struct DisplayState;
 struct GxmState;
+struct SceGxmVertexProgram;
+struct SceGxmFragmentProgram;
 
 namespace renderer {
 struct Context;
@@ -40,6 +42,14 @@ struct VertexProgram;
 bool create(std::unique_ptr<FragmentProgram> &fp, State &state, const SceGxmProgram &program, const SceGxmBlendInfo *blend, GXPPtrMap &gxp_ptr_map);
 bool create(std::unique_ptr<VertexProgram> &vp, State &state, const SceGxmProgram &program, GXPPtrMap &gxp_ptr_map, const std::vector<SceGxmVertexAttribute> &attributes);
 void create(SceGxmSyncObject *sync, State &state);
+// Pipeline prewarm (Vulkan; no-op elsewhere): a program object became usable / is about to be released / every program object is
+// about to be torn down or overwritten (save-state load). Called after renderer_data->program_source is set, and before
+// compile_threads_on is waited for.
+void prewarm_program_created(State &state, SceGxmVertexProgram &program);
+void prewarm_program_created(State &state, SceGxmFragmentProgram &program);
+void prewarm_program_released(State &state, SceGxmVertexProgram &program);
+void prewarm_program_released(State &state, SceGxmFragmentProgram &program);
+void prewarm_forget_programs(State &state);
 void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc = nullptr);
 void finish(State &state, Context *context);
 
