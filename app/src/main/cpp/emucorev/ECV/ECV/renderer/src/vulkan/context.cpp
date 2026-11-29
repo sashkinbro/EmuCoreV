@@ -966,7 +966,11 @@ void VKContext::emit_pass(bool scene_end) {
             clear_values[1].depthStencil = ds_clear;
             clear_values[2].depthStencil = ds_clear;
             vk::RenderPassBeginInfo info{ .renderPass = pass, .framebuffer = framebuffer, .renderArea = pass_area };
+            // only the depth/stencil attachment (index 1, or 2 behind the raw alias) can clear; the interlock pass only loads
+            const uint32_t ds_index = current_color_raw_image ? 2U : 1U;
+            const bool ds_clears = !interlock_pass_active && !(depth_load && stencil_load);
             info.setClearValues(clear_values);
+            info.clearValueCount = ds_clears ? ds_index + 1 : 0;
             render_cmd.beginRenderPass(info, vk::SubpassContents::eSecondaryCommandBuffers);
             render_cmd.executeCommands(pass_secondary);
             render_cmd.endRenderPass();

@@ -882,6 +882,8 @@ void record_render_pass(VKContext &context, const MsaaInstance &instance) {
     clear_values[depth_index].depthStencil = ops.clear;
     vk::RenderPassBeginInfo info{ .renderPass = pass, .framebuffer = framebuffer, .renderArea = instance.area };
     info.setClearValues(clear_values);
+    // only the multisampled depth/stencil can clear (create_pass): no value past it, none when it loads
+    info.clearValueCount = ops.load ? 0 : depth_index + 1;
     context.render_cmd.beginRenderPass(info, vk::SubpassContents::eSecondaryCommandBuffers);
     context.render_cmd.executeCommands(context.pass_secondary);
     context.render_cmd.endRenderPass();

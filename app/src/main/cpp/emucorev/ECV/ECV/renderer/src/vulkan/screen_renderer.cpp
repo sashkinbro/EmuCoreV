@@ -1371,8 +1371,10 @@ void ScreenRenderer::record_pre_rotation() {
     // every screen pass ends in the default render pass family (final layout PRESENT_SRC); FSR also writes by
     // transfer or compute before it
     sync::explicit_barrier(current_cmd_buffer, swapchain_images[index], vkutil::color_subresource_range,
+        // oldLayout PRESENT_SRC takes no source access: the writes reached that layout through the pass' final transition, whose
+        // (implicit) outgoing dependency already made them available; this barrier only orders after those stages
         { sync::S::eColorAttachmentOutput | sync::S::eComputeShader | sync::S::eTransfer, sync::S::eFragmentShader,
-            sync::A::eColorAttachmentWrite | sync::A::eShaderWrite | sync::A::eTransferWrite, sync::A::eShaderRead,
+            sync::Access{}, sync::A::eShaderRead,
             vk::ImageLayout::ePresentSrcKHR, vk::ImageLayout::eShaderReadOnlyOptimal, true });
 
     vk::RenderPassBeginInfo pass_info{
