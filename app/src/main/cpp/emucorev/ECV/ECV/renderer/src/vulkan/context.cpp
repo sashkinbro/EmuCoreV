@@ -1518,6 +1518,7 @@ void new_frame(VKContext &context) {
     frame.destroy_queue.destroy_objects();
     // texture images whose last submit completed (bounded per call: no destruction hitch)
     context.state.texture_cache.collect_retired();
+    context.state.texture_cache.log_memory_state();
 
     context.last_vert_texture_count = ~0;
     context.last_frag_texture_count = ~0;

@@ -277,8 +277,12 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
     vk::PipelineLayout pipeline_layout = state.pipeline_cache.pipeline_layouts[vertex_textures_count][fragment_texture_count];
 
     // try to use last descriptor if it still matches
-    bool need_vert_descr = (vertex_textures_count != context.last_vert_texture_count);
-    bool need_frag_descr = (fragment_texture_count != context.last_frag_texture_count);
+    const uint32_t vert_used_mask = static_cast<uint32_t>(vertex_textures_used.to_ulong());
+    const uint32_t frag_used_mask = static_cast<uint32_t>(fragment_textures_used.to_ulong());
+    bool need_vert_descr = (vertex_textures_count != context.last_vert_texture_count) || vert_used_mask != context.last_vert_textures_used;
+    bool need_frag_descr = (fragment_texture_count != context.last_frag_texture_count) || frag_used_mask != context.last_frag_textures_used;
+    context.last_vert_textures_used = vert_used_mask;
+    context.last_frag_textures_used = frag_used_mask;
 
     context.last_vert_texture_count = vertex_textures_count;
     context.last_frag_texture_count = fragment_texture_count;

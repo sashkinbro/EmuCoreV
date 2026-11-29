@@ -142,6 +142,7 @@ void VKTextureCache::retire_image(TextureCacheEntry &entry) {
     vkutil::Image &image = entry.texture;
     if (!image.image && !image.view && !image.sampler)
         return;
+    retired_total++;
     if (state.submit_timeline) {
         retired_images.retire(RetiredImage{ image.image, image.view, image.sampler, image.allocation }, bytes);
         image.image = nullptr;
@@ -169,8 +170,9 @@ void VKTextureCache::collect_retired(size_t max_objects) {
 void VKTextureCache::make_room(uint64_t incoming) {
     if (static_budget_bytes == 0) {
         static_budget_bytes = texmem::static_budget(state.gpu_caps.device_local_heap_bytes);
-        LOG_INFO("Texture cache budget: {} MiB (device-local heap {} MiB, live heap budget {})", static_budget_bytes / texmem::MiB,
-            state.gpu_caps.device_local_heap_bytes / texmem::MiB, state.support_memory_budget ? "on" : "off");
+        LOG_WARN("Texture cache budget: {} MiB (device-local heap {} MiB, live heap budget {}, retirement {})", static_budget_bytes / texmem::MiB,
+            state.gpu_caps.device_local_heap_bytes / texmem::MiB, state.support_memory_budget ? "on" : "off",
+            state.submit_timeline ? "timeline" : "frame queue");
     }
     if (state.support_memory_budget && (misses_since_heap_query == 0 || misses_since_heap_query >= budget_refresh_misses)) {
         // the heap the cache images live in: the largest device-local one (the one GpuCaps measured)
@@ -224,6 +226,7 @@ void VKTextureCache::make_room(uint64_t incoming) {
                 entry.yuv.reset();
             }
             entry.memory_needed = 0;
+            evictions_total++;
             // the empty slot is the next one a miss takes
             texture_queue.set_as_lru(&info);
         });
@@ -236,6 +239,32 @@ void VKTextureCache::make_room(uint64_t incoming) {
             wait_submit_value(state, oldest);
     }
     collect_retired();
+}
+
+void VKTextureCache::log_memory_state() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now < next_memory_log)
+        return;
+    const uint64_t moved = resident_bytes > last_logged_resident ? resident_bytes - last_logged_resident : last_logged_resident - resident_bytes;
+    if (moved < 32 * texmem::MiB && retired_images.pending_bytes() < 32 * texmem::MiB)
+        return;
+    next_memory_log = now + std::chrono::seconds(2);
+    last_logged_resident = resident_bytes;
+    uint64_t vma_usage = 0, vma_budget = 0;
+    try {
+        for (const vma::Budget &b : state.allocator.getHeapBudgets()) {
+            vma_usage += b.usage;
+            vma_budget += b.budget;
+        }
+    } catch (const vk::SystemError &) {
+    }
+    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes, heap_state, learned_cap_bytes);
+    LOG_WARN("texmem: resident {} MiB / budget {} MiB (static {}, learned cap {}), retired pending {} MiB ({} objects), evicted {}, retired {}, "
+             "alloc failures {}, heap {} usage {} / budget {} MiB, VMA usage {} / budget {} MiB",
+        resident_bytes / texmem::MiB, budget / texmem::MiB, static_budget_bytes / texmem::MiB, learned_cap_bytes / texmem::MiB,
+        retired_images.pending_bytes() / texmem::MiB, retired_images.size(), evictions_total, retired_total, alloc_failures_total,
+        heap_state.valid ? "live" : "n/a", heap_state.usage / texmem::MiB, heap_state.budget / texmem::MiB, vma_usage / texmem::MiB,
+        vma_budget / texmem::MiB);
 }
 
 void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageCreateInfo &image_info) {
@@ -251,6 +280,7 @@ void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageC
                     image_info.extent.height, resident_bytes / texmem::MiB, retired_images.pending_bytes() / texmem::MiB, e.what());
                 throw;
             }
+            alloc_failures_total++;
             // out of memory: lower the budget below what was resident, evict down to it, let the GPU finish with the dropped
             // images and destroy them all, then try once more
             learned_cap_bytes = texmem::learned_cap_after_failure(resident_bytes);

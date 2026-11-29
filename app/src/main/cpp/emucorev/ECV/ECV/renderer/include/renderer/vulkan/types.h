@@ -30,6 +30,7 @@
 #include <renderer/vulkan/texture_memory.h>
 #include <renderer/vulkan/yuv_convert.h>
 #include <renderer/vulkan/vertex_stream.h>
+#include <chrono>
 #include <unordered_map>
 #include <vkutil/objects.h>
 
@@ -104,6 +105,14 @@ struct VKTextureCache : public TextureCache {
     texmem::HeapState heap_state;
     uint32_t misses_since_heap_query = 0;
     static constexpr uint32_t budget_refresh_misses = 16;
+    // diagnostics (WARN line every few seconds while memory moves, see log_memory_state)
+    uint64_t evictions_total = 0;
+    uint64_t retired_total = 0;
+    uint64_t alloc_failures_total = 0;
+    uint64_t last_logged_resident = 0;
+    std::chrono::steady_clock::time_point next_memory_log{};
+    // once per frame: one WARN line with the cache budget state and the VMA heap usage when it changed by >= 32 MiB
+    void log_memory_state();
 
     // a scene submit signalled `timeline_value`: the images dropped since the previous submit are covered by it
     void on_scene_submitted(uint64_t timeline_value);
@@ -411,6 +420,10 @@ struct VKContext : public renderer::Context {
     uint16_t last_vert_texture_count = ~0;
     vk::DescriptorSet last_vert_texture_descriptor;
     uint16_t last_frag_texture_count = ~0;
+    // unit masks the cached sets were written for: units outside the mask hold the default image, so a program with the same
+    // count but other used units must not reuse the set
+    uint32_t last_vert_textures_used = 0;
+    uint32_t last_frag_textures_used = 0;
     vk::DescriptorSet last_frag_texture_descriptor;
 
     VKRenderTarget *render_target = nullptr;
