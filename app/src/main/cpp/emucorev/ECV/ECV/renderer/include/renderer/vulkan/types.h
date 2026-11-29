@@ -27,6 +27,7 @@
 #include <renderer/vulkan/visibility_model.h>
 #include <shader/uniform_block.h>
 #include <renderer/vulkan/frame_command_buffer_cursor.h>
+#include <renderer/vulkan/texture_memory.h>
 #include <renderer/vulkan/yuv_convert.h>
 #include <renderer/vulkan/vertex_stream.h>
 #include <unordered_map>
@@ -61,8 +62,18 @@ struct TextureCacheEntry {
     bool is_cube;
     uint16_t mip_count;
     uint32_t memory_needed;
+    // bytes of the image allocation (VMA), counted against the texture budget (texture_memory.h); 0 = no image
+    uint64_t resident_bytes = 0;
     // GPU side of a YUV texture (null for every other texture)
     std::unique_ptr<YuvEntryData> yuv;
+};
+
+// Handles of a texture image the cache dropped, destroyed once the GPU completed every submit that could read it.
+struct RetiredImage {
+    vk::Image image;
+    vk::ImageView view;
+    vk::Sampler sampler;
+    vma::Allocation allocation;
 };
 
 struct VKTextureCache : public TextureCache {
@@ -80,6 +91,30 @@ struct VKTextureCache : public TextureCache {
 
     std::array<TextureCacheEntry, TextureCacheSize> textures;
     std::vector<vk::Sampler> samplers;
+
+    // ---- memory policy (texture_memory.h, B158) ----
+    // dropped images waiting for the GPU (timeline submit tracking; with fences they go to the frame destroy queue)
+    texmem::RetireQueue<RetiredImage> retired_images;
+    // bytes of every image the cache currently owns
+    uint64_t resident_bytes = 0;
+    // budget from the probed device-local heap, and the cap learned from an allocation failure (0 = none)
+    uint64_t static_budget_bytes = 0;
+    uint64_t learned_cap_bytes = 0;
+    // live heap budget (VK_EXT_memory_budget), refreshed every budget_refresh_misses misses
+    texmem::HeapState heap_state;
+    uint32_t misses_since_heap_query = 0;
+    static constexpr uint32_t budget_refresh_misses = 16;
+
+    // a scene submit signalled `timeline_value`: the images dropped since the previous submit are covered by it
+    void on_scene_submitted(uint64_t timeline_value);
+    // destroys at most max_objects dropped images the GPU is done with
+    void collect_retired(size_t max_objects = texmem::max_destroys_per_collect);
+    // drops the image of a cache slot (deferred destruction tied to GPU completion)
+    void retire_image(TextureCacheEntry &entry);
+    // evicts least recently used slots until `incoming` more bytes fit the budget
+    void make_room(uint64_t incoming);
+    // creates the image of the slot being configured; an out-of-memory failure evicts, waits for retired memory and retries
+    void create_texture_image(vkutil::Image &image, const vk::ImageCreateInfo &image_info);
 
     TextureCacheEntry *current_texture = nullptr;
     const SceGxmTexture *gxm_texture = nullptr;

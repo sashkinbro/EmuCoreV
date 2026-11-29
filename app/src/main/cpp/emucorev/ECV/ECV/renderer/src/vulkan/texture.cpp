@@ -79,12 +79,11 @@ uint64_t VKTextureCache::release_all_cached_textures() {
         reset_tracking(info);
 
         TextureCacheEntry &entry = textures[info.index];
-        if (entry.texture.image) {
-            freed += entry.memory_needed;
-            entry.texture.destroy();
-        }
+        // retired, not destroyed: the GPU may still read them and the caller does not wait for it (no stall)
+        freed += entry.resident_bytes;
+        retire_image(entry);
         if (entry.yuv) {
-            yuv_converter.destroy_entry_now(*entry.yuv);
+            yuv_converter.destroy_entry(*entry.yuv);
             entry.yuv.reset();
         }
         entry.memory_needed = 0;
@@ -94,12 +93,200 @@ uint64_t VKTextureCache::release_all_cached_textures() {
     return freed;
 }
 
+static void destroy_retired_image(VKState &state, RetiredImage &r) {
+    if (r.sampler)
+        state.device.destroySampler(r.sampler);
+    if (r.view)
+        state.device.destroyImageView(r.view);
+    if (r.image)
+        state.allocator.destroyImage(r.image, r.allocation);
+}
+
+// Highest timeline value the GPU has completed (0 = no timeline tracking or the query failed).
+static uint64_t completed_submit_value(VKState &state) {
+    if (!state.submit_timeline)
+        return 0;
+    try {
+        return state.device.getSemaphoreCounterValueKHR(state.submit_timeline);
+    } catch (const vk::SystemError &) {
+        // device lost: nothing completes any more, the wait thread reports the error
+        return 0;
+    }
+}
+
+// Bounded wait (abort-aware) until the GPU completed `value`. False when aborted or failed.
+static bool wait_submit_value(VKState &state, uint64_t value) {
+    if (!state.submit_timeline || value == 0 || value > state.submit_counter)
+        return false;
+    const vk::SemaphoreWaitInfo wait_info{ .semaphoreCount = 1, .pSemaphores = &state.submit_timeline, .pValues = &value };
+    try {
+        while (true) {
+            const vk::Result result = state.device.waitSemaphoresKHR(wait_info, 100'000'000ULL);
+            if (result == vk::Result::eSuccess)
+                return true;
+            if (result != vk::Result::eTimeout || state.render_abort.load(std::memory_order_relaxed))
+                return false;
+        }
+    } catch (const vk::DeviceLostError &) {
+        state.signal_fatal_error("texture cache: waitSemaphoresKHR: device lost", true);
+    } catch (const vk::SystemError &e) {
+        LOG_ERROR("texture cache: waitSemaphoresKHR failed: {}", e.what());
+    }
+    return false;
+}
+
+void VKTextureCache::retire_image(TextureCacheEntry &entry) {
+    resident_bytes -= std::min(resident_bytes, entry.resident_bytes);
+    const uint64_t bytes = entry.resident_bytes;
+    entry.resident_bytes = 0;
+    vkutil::Image &image = entry.texture;
+    if (!image.image && !image.view && !image.sampler)
+        return;
+    if (state.submit_timeline) {
+        retired_images.retire(RetiredImage{ image.image, image.view, image.sampler, image.allocation }, bytes);
+        image.image = nullptr;
+        image.view = nullptr;
+        image.sampler = nullptr;
+        image.allocation = nullptr;
+    } else {
+        // fence tracking: the frame slot's queue is destroyed after that slot's fences were waited for
+        state.frame().destroy_queue.add_image(image);
+    }
+}
+
+void VKTextureCache::on_scene_submitted(uint64_t timeline_value) {
+    retired_images.stamp(timeline_value);
+    collect_retired();
+}
+
+void VKTextureCache::collect_retired(size_t max_objects) {
+    if (retired_images.empty())
+        return;
+    const uint64_t completed = completed_submit_value(state);
+    retired_images.collect(completed, max_objects, [&](RetiredImage &r) { destroy_retired_image(state, r); });
+}
+
+void VKTextureCache::make_room(uint64_t incoming) {
+    if (static_budget_bytes == 0) {
+        static_budget_bytes = texmem::static_budget(state.gpu_caps.device_local_heap_bytes);
+        LOG_INFO("Texture cache budget: {} MiB (device-local heap {} MiB, live heap budget {})", static_budget_bytes / texmem::MiB,
+            state.gpu_caps.device_local_heap_bytes / texmem::MiB, state.support_memory_budget ? "on" : "off");
+    }
+    if (state.support_memory_budget && (misses_since_heap_query == 0 || misses_since_heap_query >= budget_refresh_misses)) {
+        // the heap the cache images live in: the largest device-local one (the one GpuCaps measured)
+        const std::vector<vma::Budget> budgets = state.allocator.getHeapBudgets();
+        heap_state = {};
+        for (uint32_t i = 0; i < state.physical_device_memory.memoryHeapCount && i < budgets.size(); i++) {
+            const vk::MemoryHeap &heap = state.physical_device_memory.memoryHeaps[i];
+            if ((heap.flags & vk::MemoryHeapFlagBits::eDeviceLocal) && heap.size == state.gpu_caps.device_local_heap_bytes) {
+                heap_state.valid = true;
+                heap_state.budget = budgets[i].budget;
+                heap_state.usage = budgets[i].usage;
+                break;
+            }
+        }
+        misses_since_heap_query = 0;
+    }
+    misses_since_heap_query++;
+    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes, heap_state, learned_cap_bytes);
+
+    if (texmem::over_budget(resident_bytes, incoming, budget)) {
+        // walk from the least recently used slot towards the most recent one
+        lru::Item<TextureCacheInfo> *const head = texture_queue.head;
+        lru::Item<TextureCacheInfo> *cursor = head->prev;
+        bool walked_all = false;
+        TextureCacheInfo *slot_info = nullptr;
+        texmem::SlotView view;
+        auto next = [&]() -> const texmem::SlotView * {
+            if (walked_all || !cursor)
+                return nullptr;
+            lru::Item<TextureCacheInfo> *item = cursor;
+            walked_all = item == head;
+            cursor = item->prev;
+            slot_info = &item->content;
+            const TextureCacheEntry &entry = textures[slot_info->index];
+            view.protected_slot = slot_info == current_info;
+            view.resident = slot_info->texture_size > 0 && entry.resident_bytes > 0;
+            view.used_by_current_scene = !view.protected_slot && current_scene != 0 && slot_info->validated_scene == current_scene;
+            view.bytes = entry.resident_bytes;
+            return &view;
+        };
+        texmem::evict_lru(resident_bytes, incoming, budget, texmem::max_evictions_per_miss, next, [&](const texmem::SlotView &) {
+            TextureCacheInfo &info = *slot_info;
+            texture_lookup.erase(std::bit_cast<TextureGxmDataRepr>(info.texture));
+            info.texture_size = 0;
+            info.is_imported = false;
+            reset_tracking(info);
+            TextureCacheEntry &entry = textures[info.index];
+            retire_image(entry);
+            if (entry.yuv) {
+                yuv_converter.destroy_entry(*entry.yuv);
+                entry.yuv.reset();
+            }
+            entry.memory_needed = 0;
+            // the empty slot is the next one a miss takes
+            texture_queue.set_as_lru(&info);
+        });
+    }
+
+    // the GPU is far behind the retirements: wait for the oldest submitted one instead of growing the peak further
+    if (retired_images.pending_bytes() > budget / texmem::pending_budget_divisor) {
+        const uint64_t oldest = retired_images.oldest_stamp();
+        if (oldest != 0 && completed_submit_value(state) < oldest)
+            wait_submit_value(state, oldest);
+    }
+    collect_retired();
+}
+
+void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageCreateInfo &image_info) {
+    for (int attempt = 0;; attempt++) {
+        try {
+            std::tie(image.image, image.allocation) = state.allocator.createImage(image_info, vkutil::vma_auto_alloc);
+            break;
+        } catch (const vk::SystemError &e) {
+            const bool out_of_memory = e.code() == vk::make_error_code(vk::Result::eErrorOutOfDeviceMemory)
+                || e.code() == vk::make_error_code(vk::Result::eErrorOutOfHostMemory);
+            if (!out_of_memory || attempt >= 1) {
+                LOG_ERROR("Texture image allocation failed ({}x{}, {} MiB resident, {} MiB retired): {}", image_info.extent.width,
+                    image_info.extent.height, resident_bytes / texmem::MiB, retired_images.pending_bytes() / texmem::MiB, e.what());
+                throw;
+            }
+            // out of memory: lower the budget below what was resident, evict down to it, let the GPU finish with the dropped
+            // images and destroy them all, then try once more
+            learned_cap_bytes = texmem::learned_cap_after_failure(resident_bytes);
+            LOG_WARN("Texture image allocation out of memory with {} MiB resident: texture budget capped to {} MiB", resident_bytes / texmem::MiB,
+                learned_cap_bytes / texmem::MiB);
+            const uint64_t incoming = static_cast<uint64_t>(image_info.extent.width) * image_info.extent.height * 4;
+            for (size_t round = 0; round < TextureCacheSize / texmem::max_evictions_per_miss; round++) {
+                const uint64_t before = resident_bytes;
+                make_room(incoming);
+                if (resident_bytes == before)
+                    break;
+            }
+            const uint64_t newest = retired_images.newest_stamp();
+            if (newest != 0)
+                wait_submit_value(state, newest);
+            collect_retired(retired_images.size());
+        }
+    }
+    const uint64_t bytes = state.allocator.getAllocationInfo(image.allocation).size;
+    current_texture->resident_bytes = bytes;
+    resident_bytes += bytes;
+}
+
 bool VKTextureCache::gpu_may_write_guest_range(uint32_t begin, uint32_t end) const {
     return state.surface_cache.gpu_writes_guest_range(begin, end);
 }
 
 void VKTextureCache::cleanup() {
+    // the device is idle here (reset() waits, the renderer cleanup runs after the contexts are gone)
+    retired_images.flush([&](RetiredImage &r) { destroy_retired_image(state, r); });
+    resident_bytes = 0;
+    learned_cap_bytes = 0;
+    heap_state = {};
+    misses_since_heap_query = 0;
     for (auto &entry : textures) {
+        entry.resident_bytes = 0;
         if (entry.texture.image)
             entry.texture.destroy();
         if (entry.yuv) {
@@ -345,13 +532,13 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
         staging_buffer->waiting_fence = current_fence;
         staging_buffer->used_so_far = 0;
 
-        if (!staging_buffer->buffer.buffer || !staging_buffer->buffer.mapped_data
-            || staging_buffer->buffer.size < current_texture->memory_needed) {
-            // we need to create a bigger buffer
+        if (texmem::staging_needs_realloc(staging_buffer->buffer.buffer && staging_buffer->buffer.mapped_data,
+                static_cast<uint32_t>(staging_buffer->buffer.size), current_texture->memory_needed)) {
+            // too small, or an oversized buffer an ordinary upload fits a chunk again (persistent staging stays bounded)
             // destroy the previous one if there is, no need to defer destroy it as we know it is no longer being used
             staging_buffer->buffer.destroy();
 
-            staging_buffer->buffer.size = current_texture->memory_needed;
+            staging_buffer->buffer.size = texmem::staging_size_for(current_texture->memory_needed);
             staging_buffer->buffer.init_buffer(vk::BufferUsageFlagBits::eTransferSrc, vkutil::vma_mapped_alloc);
         }
     }
@@ -570,10 +757,9 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
     current_texture->memory_needed = align(memory_needed, 16);
     vkutil::Image &image = current_texture->texture;
 
-    // In case the cache is full, no need to put the previous image in the destroy queue
-    // because of texture importation, we must be careful when destroying an image
-    if (image.image)
-        state.frame().destroy_queue.add_image(image);
+    // the slot's previous image (cache full, reconfigure) is retired: destroyed once the GPU completed every submit that reads it
+    retire_image(*current_texture);
+    make_room(current_texture->memory_needed);
 
     // manually initialize the image
     image.width = width;
@@ -599,7 +785,7 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         .initialLayout = vk::ImageLayout::eUndefined,
     };
 
-    std::tie(image.image, image.allocation) = state.allocator.createImage(image_info, vkutil::vma_auto_alloc);
+    create_texture_image(image, image_info);
 
     // create image view
     vk::ImageSubresourceRange range{
@@ -871,10 +1057,9 @@ void VKTextureCache::import_configure_impl(SceGxmTextureBaseFormat base_format, 
         current_texture->memory_needed *= 6;
 
     vkutil::Image &image = current_texture->texture;
-    // In case the cache is full, no need to put the previous image in the destroy queue
-    // because of texture importation, we must be careful when destroying an image
-    if (image.image)
-        state.frame().destroy_queue.add_image(image);
+    // the previous image is retired (destroyed once the GPU is done with it)
+    retire_image(*current_texture);
+    make_room(current_texture->memory_needed);
 
     vk::Format vk_format = texture::translate_format(base_format);
     if (is_srgb)
@@ -903,7 +1088,7 @@ void VKTextureCache::import_configure_impl(SceGxmTextureBaseFormat base_format, 
         .initialLayout = vk::ImageLayout::eUndefined,
     };
 
-    std::tie(image.image, image.allocation) = state.allocator.createImage(image_info, vkutil::vma_auto_alloc);
+    create_texture_image(image, image_info);
 
     // create image view
     vk::ImageSubresourceRange range{

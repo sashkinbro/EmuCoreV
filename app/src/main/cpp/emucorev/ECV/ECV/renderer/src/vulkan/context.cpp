@@ -1228,6 +1228,9 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     }
     cmdbuffers_to_submit.clear();
     state.frame().rendered_fences.push_back(fence);
+    // texture images dropped since the previous submit are freed once this submit completed (texture_memory.h)
+    if (timeline_value != 0)
+        state.texture_cache.on_scene_submitted(timeline_value);
 
     if (!state.features.enable_memory_mapping && (!pending_visibility.empty() || !pending_buffer_stores.empty())) {
         // no wait thread without memory mapping: wait for this scene and write the entries and the stored bytes right here
@@ -1513,6 +1516,8 @@ void new_frame(VKContext &context) {
 
     // deferred destruction of the objects
     frame.destroy_queue.destroy_objects();
+    // texture images whose last submit completed (bounded per call: no destruction hitch)
+    context.state.texture_cache.collect_retired();
 
     context.last_vert_texture_count = ~0;
     context.last_frag_texture_count = ~0;

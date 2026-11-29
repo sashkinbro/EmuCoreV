@@ -268,6 +268,11 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
 
     const uint16_t vertex_textures_count = context.record.vertex_program.get(mem)->renderer_data->texture_count;
     const uint16_t fragment_texture_count = context.record.fragment_program.get(mem)->renderer_data->texture_count;
+    // texture_count is the highest used unit + 1: a unit inside that range the program does not sample is not synced for this draw,
+    // so its context entry may name an image view or sampler destroyed long ago (texture cache eviction, surface cache) and must
+    // not be written into the set (B158: a stale view in such a gap is invalid usage; the Mali driver faulted on it)
+    const gxp::TextureInfo vertex_textures_used = context.record.vertex_program.get(mem)->renderer_data->textures_used;
+    const gxp::TextureInfo fragment_textures_used = context.record.fragment_program.get(mem)->renderer_data->textures_used;
 
     vk::PipelineLayout pipeline_layout = state.pipeline_cache.pipeline_layouts[vertex_textures_count][fragment_texture_count];
 
@@ -308,7 +313,7 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
                 .dstArrayElement = 0,
                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             };
-            write_descrs[i].setImageInfo(context.vertex_textures[i].sampler ? context.vertex_textures[i] : default_image_info);
+            write_descrs[i].setImageInfo((vertex_textures_used[i] && context.vertex_textures[i].sampler) ? context.vertex_textures[i] : default_image_info);
         }
         state.device.updateDescriptorSets(vertex_textures_count, write_descrs.data(), 0, nullptr);
     }
@@ -322,7 +327,7 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
                 .dstArrayElement = 0,
                 .descriptorType = vk::DescriptorType::eCombinedImageSampler,
             };
-            write_descrs[i].setImageInfo(context.fragment_textures[i].sampler ? context.fragment_textures[i] : default_image_info);
+            write_descrs[i].setImageInfo((fragment_textures_used[i] && context.fragment_textures[i].sampler) ? context.fragment_textures[i] : default_image_info);
         }
         state.device.updateDescriptorSets(fragment_texture_count, write_descrs.data(), 0, nullptr);
     }

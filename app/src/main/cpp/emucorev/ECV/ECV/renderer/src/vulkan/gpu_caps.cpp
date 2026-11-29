@@ -1,5 +1,6 @@
 #include <renderer/vulkan/gpu_caps_probe.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -60,8 +61,13 @@ GpuCaps probe_gpu_caps(vk::PhysicalDevice device, const std::vector<vk::Extensio
         }
     }
 
+    for (uint32_t i = 0; i < mem.memoryHeapCount; i++)
+        if (mem.memoryHeaps[i].flags & vk::MemoryHeapFlagBits::eDeviceLocal)
+            c.device_local_heap_bytes = std::max<uint64_t>(c.device_local_heap_bytes, mem.memoryHeaps[i].size);
+
     // the instance is created with at most Vulkan 1.1: everything newer is reached through its extension
     const bool has_props2 = has_features2_khr;
+    c.memory_budget = has_props2 && has_extension(exts, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
     if (has_props2 && has_extension(exts, VK_KHR_DRIVER_PROPERTIES_EXTENSION_NAME)) {
         const auto p = device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
         c.identity.driver_id = static_cast<uint32_t>(p.get<vk::PhysicalDeviceDriverProperties>().driverID);

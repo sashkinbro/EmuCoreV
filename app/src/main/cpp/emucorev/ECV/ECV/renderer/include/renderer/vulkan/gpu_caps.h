@@ -181,6 +181,8 @@ struct GpuCaps {
     bool lazily_allocated_memory = false; // a DEVICE_LOCAL | LAZILY_ALLOCATED memory type exists (tiler signal)
     bool host_visible_coherent = false;
     bool host_visible_coherent_cached = false;
+    uint64_t device_local_heap_bytes = 0; // size of the largest DEVICE_LOCAL heap (the texture cache budget derives from it, texture_memory.h)
+    bool memory_budget = false; // VK_EXT_memory_budget listed: live per-heap budget/usage through VMA
     // --- rasteriser features the P8/P15 paths choose from (a missing feature selects the documented fallback) ---
     bool wide_lines = false; // lines wider than one pixel; without it a wide line is a brush of shifted lines (raster_model.h)
     bool large_points = false; // point sizes above one pixel; without it the point size register is clamped to 1

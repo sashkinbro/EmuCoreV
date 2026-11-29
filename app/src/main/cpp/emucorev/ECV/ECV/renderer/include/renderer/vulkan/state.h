@@ -70,6 +70,8 @@ struct VKState : public renderer::State {
     vk::Instance instance;
     vk::Device device;
     bool support_device_fault = false;
+    // VK_EXT_memory_budget enabled and VMA created with it: live heap budget/usage (texture cache budget, texture_memory.h)
+    bool support_memory_budget = false;
     // capability layer + the path table chosen from it at device creation (gpu_caps.h)
     GpuCaps gpu_caps;
     Strategy gpu_strategy;

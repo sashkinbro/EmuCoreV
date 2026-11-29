@@ -757,6 +757,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             // used for accurate programmable blending on desktop GPUs
             { vk::EXTFragmentShaderInterlockExtensionName, &support_shader_interlock },
             { vk::EXTDeviceFaultExtensionName, &support_device_fault },
+            // live per-heap budget/usage: the texture cache gives memory back before the heap runs out (texture_memory.h)
+            { VK_EXT_MEMORY_BUDGET_EXTENSION_NAME, &support_memory_budget },
             // barrier granularity of the sync tracker (vkutil/sync_tracker.h); legacy masks otherwise
             { vk::KHRSynchronization2ExtensionName, &support_sync2 },
             // submit/frame completion tracking through one timeline semaphore (strategy table: SubmitTracking)
@@ -1172,6 +1174,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 
         if (support_dedicated_allocations)
             allocator_info.flags |= vma::AllocatorCreateFlagBits::eKhrDedicatedAllocation;
+        // VMA reads the heap budget through vkGetPhysicalDeviceMemoryProperties2KHR (instance properties2 is required for it)
+        if (support_memory_budget && VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceMemoryProperties2KHR != nullptr)
+            allocator_info.flags |= vma::AllocatorCreateFlagBits::eExtMemoryBudget;
+        else
+            support_memory_budget = false;
 
         // if memory mapping is supported
         if (supported_mapping_methods_mask > 1)
@@ -1857,7 +1864,7 @@ void VKState::swap_window() {
     // Android asked us to give memory back!
     const int trim_level = mem_diag::pending_trim_level.exchange(-1, std::memory_order_relaxed);
     if (trim_level >= 0) {
-        wait_device_idle();
+        // no device-idle wait (that was a visible stall): the images are retired and freed as soon as the GPU is done with them
         const uint64_t freed = texture_cache.release_all_cached_textures();
         LOG_WARN("[ANDROID MEMORY] trim level {}: released {} MiB of cached textures", trim_level, freed / (1024 * 1024));
         logging::flush();
