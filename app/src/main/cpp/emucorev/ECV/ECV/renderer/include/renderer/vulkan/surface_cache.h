@@ -160,9 +160,6 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     // pointer shared with the memory trap indicating if this surface sync is needed
     std::shared_ptr<bool> need_surface_sync;
 
-    // pointer to decoder used for surface sync (if necessary)
-    SwsContext *sws_context = nullptr;
-
     // do we need some CPU convert/unswizzling part for surface sync
     bool need_post_surface_sync = false;
 
@@ -185,8 +182,50 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     bool guest_hash_valid = false;
 
     ColorSurfaceCacheInfo() = default;
-    ~ColorSurfaceCacheInfo();
+    ~ColorSurfaceCacheInfo() = default;
 };
+
+// One queued write-back of a colour surface into guest memory (PostSurfaceSyncRequest, B165).
+// It is captured on the render thread when the request is queued and the wait thread only reads this copy:
+// the surface slot can be evicted, destroyed or reused for another surface before the wait thread gets to
+// the request, so the request must never look at the slot again. `readback` is the mapped readback buffer
+// the GPU copy wrote (copy-buffer formats only). destroy_surface defers that buffer through the frame
+// destroy queue, which is emptied only after the wait thread has passed the FrameDoneRequest of the frame
+// that queued the destruction, i.e. after every request queued before the destruction has run.
+struct PostSurfaceSync {
+    Address address = 0;
+    uint32_t total_bytes = 0;
+    SceGxmColorBaseFormat format = SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8;
+    vk::Format host_format = vk::Format::eUndefined;
+    vk::ComponentSwizzle swizzle_r = vk::ComponentSwizzle::eIdentity;
+    uint32_t stride_bytes = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    // written rectangle (diagnostics only)
+    int32_t rect_x0 = 0;
+    int32_t rect_y0 = 0;
+    uint32_t rect_width = 0;
+    uint32_t rect_height = 0;
+    const void *readback = nullptr;
+};
+
+inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surface) {
+    PostSurfaceSync job;
+    job.address = surface.data.address();
+    job.total_bytes = surface.total_bytes;
+    job.format = surface.format;
+    job.host_format = surface.texture.format;
+    job.swizzle_r = surface.swizzle.r;
+    job.stride_bytes = surface.stride_bytes;
+    job.width = surface.original_width;
+    job.height = surface.original_height;
+    job.rect_x0 = surface.post_sync_x0;
+    job.rect_y0 = surface.post_sync_y0;
+    job.rect_width = surface.post_sync_width;
+    job.rect_height = surface.post_sync_height;
+    job.readback = surface.copy_buffer ? surface.copy_buffer->mapped_data : nullptr;
+    return job;
+}
 
 // set while the emulator itself writes surface data back to guest memory, so the
 // surface write traps can tell emulator write-backs apart from genuine guest writes
@@ -459,8 +498,8 @@ public:
     // If non-null, the return value must be sent as a PostSurfaceSyncRequest
     ColorSurfaceCacheInfo *perform_surface_sync();
 
-    // Called after the render has been done
-    void perform_post_surface_sync(const MemState &mem, ColorSurfaceCacheInfo *surface);
+    // Called after the render has been done (on the wait thread, or on the render thread for a synchronous write-back)
+    void perform_post_surface_sync(const MemState &mem, const PostSurfaceSync &job);
 
     // destroy all framebuffers associated with render_target
     // (meaning their color or depth-stencil surface is not backed by memory)

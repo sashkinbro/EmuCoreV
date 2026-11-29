@@ -19,6 +19,7 @@
 
 #include <renderer/texture_cache.h>
 #include <renderer/vulkan/msaa.h>
+#include <renderer/vulkan/surface_cache.h>
 
 #include <renderer/types.h>
 #include <renderer/vulkan/depth_stencil_model.h>
@@ -287,7 +288,8 @@ struct SyncSignalRequest {
 struct ColorSurfaceCacheInfo;
 
 struct PostSurfaceSyncRequest {
-    ColorSurfaceCacheInfo *cache_info;
+    // self-contained: the surface slot may be gone or reused when the wait thread runs it (B165)
+    PostSurfaceSync job;
 };
 
 using CallbackRequestFunction = std::function<void()>;

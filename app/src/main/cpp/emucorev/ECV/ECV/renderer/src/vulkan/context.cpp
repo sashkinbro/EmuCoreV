@@ -222,9 +222,9 @@ void VKContext::wait_thread_body(const MemState &mem) {
                            const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
-                           ecv::oracle::fcap::note_memory_write(request.cache_info->data.address(), request.cache_info->total_bytes, true);
+                           ecv::oracle::fcap::note_memory_write(request.job.address, request.job.total_bytes, true);
 #endif
-                           state.surface_cache.perform_post_surface_sync(mem, request.cache_info);
+                           state.surface_cache.perform_post_surface_sync(mem, request.job);
                            renderer::vulkan::surface_sync_internal_write = false;
                        },
                        [&](SyncSignalRequest &request) {
@@ -1270,7 +1270,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         const bool post_sync_after_notifications = surface_info && surface_info->need_post_surface_sync && (surface_info->format == SCE_GXM_COLOR_BASE_FORMAT_U2F10F10F10 || surface_info->format == SCE_GXM_COLOR_BASE_FORMAT_SE5M9M9M9);
 
         if (surface_info && surface_info->need_post_surface_sync && !post_sync_after_notifications) {
-            state.request_queue.push(PostSurfaceSyncRequest{ surface_info });
+            state.request_queue.push(PostSurfaceSyncRequest{ make_post_surface_sync(*surface_info) });
         }
 
         if (notif1.address || notif2.address) {
@@ -1281,7 +1281,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         }
 
         if (post_sync_after_notifications) {
-            state.request_queue.push(PostSurfaceSyncRequest{ surface_info });
+            state.request_queue.push(PostSurfaceSyncRequest{ make_post_surface_sync(*surface_info) });
         }
     }
 }
