@@ -162,7 +162,8 @@ inline UseResult track(State &st, Stage stage, Access access, vk::ImageLayout ne
             // contents are dropped: still wait for the previous users (WAR/WAW on the memory) but nothing needs to be made available
             src_access = Access{};
     } else if (any(st.write_stages)) {
-        const bool covered = is_subset(stage, st.vis_stages) && is_subset(access, st.vis_access);
+        // a later write only needs to be ordered after a barrier that made the last write available (WAW); a read also needs visibility
+        const bool covered = is_subset(stage, st.vis_stages) && (is_write || is_subset(access, st.vis_access));
         if (!covered) {
             src_stage = st.write_stages | (is_write ? st.read_stages : Stage{});
             src_access = st.write_access;
@@ -205,14 +206,17 @@ inline UseResult track(State &st, Stage stage, Access access, vk::ImageLayout ne
         st.write_stages = stage;
         st.write_access = access;
         st.read_stages = is_write ? Stage{} : stage;
-        st.vis_stages = stage;
-        st.vis_access = access;
+        // the barrier makes the transition visible to (stage, access); a write performed after it is visible to nothing yet
+        st.vis_stages = is_write ? Stage{} : stage;
+        st.vis_access = is_write ? Access{} : access;
     } else if (is_write) {
         st.write_stages = stage;
         st.write_access = access & write_mask;
         st.read_stages = Stage{};
-        st.vis_stages = stage;
-        st.vis_access = access;
+        // a new write is visible to nothing until a later barrier: a second write of the same stage is a WAW hazard, not covered
+        // (B158: consecutive vkCmdCopyImageToBuffer into one write-back buffer had no barrier, WRITE_AFTER_WRITE on Mali)
+        st.vis_stages = Stage{};
+        st.vis_access = Access{};
     } else {
         st.read_stages |= stage;
         if (res.barrier) {

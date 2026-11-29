@@ -87,6 +87,29 @@ TEST(SyncTracker, WriteAfterWriteMakesTheFirstWriteAvailable) {
     EXPECT_TRUE(has(b.dst_stage, S::eTransfer));
 }
 
+TEST(SyncTracker, SecondWriteOfTheSameStageIsAWawBarrier) {
+    // B158: two vkCmdCopyImageToBuffer into one write-back buffer (sync validation WRITE_AFTER_WRITE on Mali)
+    State st;
+    Barrier b;
+    track(st, S::eTransfer, A::eTransferWrite, kNone, false, b);
+    UseResult r = track(st, S::eTransfer, A::eTransferWrite, kNone, false, b);
+    ASSERT_TRUE(r.barrier);
+    EXPECT_EQ(r.hazard, Hazard::Waw);
+    EXPECT_TRUE(has(b.src_access, A::eTransferWrite));
+    // the same for an image written in place after its transition
+    State im;
+    track(im, S::eTransfer, A::eTransferWrite, kDst, true, b);
+    r = track(im, S::eTransfer, A::eTransferWrite, kDst, false, b);
+    ASSERT_TRUE(r.barrier);
+    EXPECT_EQ(r.hazard, Hazard::Waw);
+    // a read of the same stage after a write is a RAW barrier, never covered by the write itself
+    State rd;
+    track(rd, S::eTransfer, A::eTransferWrite | A::eTransferRead, kNone, false, b);
+    r = track(rd, S::eTransfer, A::eTransferRead, kNone, false, b);
+    ASSERT_TRUE(r.barrier);
+    EXPECT_EQ(r.hazard, Hazard::Raw);
+}
+
 TEST(SyncTracker, ColourSurfaceRenderedThenSampledNeedsNoExtraBarrierButComputeDoes) {
     State st;
     st.layout = kGeneral;
