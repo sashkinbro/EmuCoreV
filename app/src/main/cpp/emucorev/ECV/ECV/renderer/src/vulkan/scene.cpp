@@ -531,6 +531,31 @@ static void activate_visibility(VKContext &context, const bool is_back) {
     context.running_query_slot = slot;
 }
 
+// render pass self-dependency (dependencies[3] in pipeline_cache.cpp): pixels written by earlier draws (or earlier primitives of a serialised
+// draw) -> input attachment read. Recorded inside the pass, so it is an explicit by-region barrier and does not change the tracked image state.
+static void fbfetch_self_dependency(VKContext &context) {
+    namespace sync = vkutil::sync;
+    const sync::Barrier self_dep{ sync::S::eColorAttachmentOutput, sync::S::eFragmentShader, sync::A::eColorAttachmentWrite,
+        sync::A::eInputAttachmentRead, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, true };
+    sync::Batch batch;
+    batch.set_by_region(true);
+    const bool ms = context.ms_scene.active;
+    batch.explicit_image(ms ? context.ms_scene.color_ms->image : context.current_color_base_image->image, vkutil::color_subresource_range, self_dep);
+    if (ms ? context.ms_scene.raw_ms != nullptr : context.current_color_raw_image != nullptr)
+        batch.explicit_image(ms ? context.ms_scene.raw_ms->image : context.current_color_raw_image->image, vkutil::color_subresource_range, self_dep);
+#if ECV_ORACLE
+    if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_NOBARRIER)) {
+        // debug A/B: no barrier at all (batch dropped)
+    } else {
+        if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_NOREGION))
+            batch.set_by_region(false);
+        batch.flush(context.render_cmd);
+    }
+#else
+    batch.flush(context.render_cmd);
+#endif
+}
+
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
 #if ECV_ORACLE
@@ -716,30 +741,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
     if (context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used()) {
         // the fragment shader is using programmable blending with a subpass input
-        {
-            // render pass self-dependency (dependencies[3] in pipeline_cache.cpp): pixels written by earlier draws -> input attachment read.
-            // Recorded inside the pass, so it is an explicit by-region barrier and does not change the tracked image state.
-            namespace sync = vkutil::sync;
-            const sync::Barrier self_dep{ sync::S::eColorAttachmentOutput, sync::S::eFragmentShader, sync::A::eColorAttachmentWrite,
-                sync::A::eInputAttachmentRead, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, true };
-            sync::Batch batch;
-            batch.set_by_region(true);
-            const bool ms = context.ms_scene.active;
-            batch.explicit_image(ms ? context.ms_scene.color_ms->image : context.current_color_base_image->image, vkutil::color_subresource_range, self_dep);
-            if (ms ? context.ms_scene.raw_ms != nullptr : context.current_color_raw_image != nullptr)
-                batch.explicit_image(ms ? context.ms_scene.raw_ms->image : context.current_color_raw_image->image, vkutil::color_subresource_range, self_dep);
-#if ECV_ORACLE
-            if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_NOBARRIER)) {
-                // debug A/B: no barrier at all (batch dropped)
-            } else {
-                if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_NOREGION))
-                    batch.set_by_region(false);
-                batch.flush(context.render_cmd);
-            }
-#else
-            batch.flush(context.render_cmd);
-#endif
-        }
+        fbfetch_self_dependency(context);
     } else if (context.state.features.support_shader_interlock
         && fragment_program_gxp.is_frag_color_used() != context.last_draw_was_framebuffer_fetch) {
         // restart the render pass to act as a barrier, in the other pass variant (the restarted instance loads the depth stencil)
@@ -969,12 +971,55 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.applied_cull_valid = true;
         }
     };
+    // Overlapping primitives inside one fetching draw are ordered only by ROAA. Where the start-up self-test measured that order broken on the
+    // input-attachment rung (features.serialize_fbfetch_primitives, renderer.cpp select_fbfetch_split), the draw is issued one primitive at a
+    // time (per instance) with the in-pass self-dependency between them, the barrier that orders consecutive draws. Strips go as two-triangle
+    // sub-strips from an even index (winding kept; the pair shares an edge), fans whole (every sub-range would change the centre vertex).
+    const bool serialize_prims = context.state.features.serialize_fbfetch_primitives && context.state.features.direct_fragcolor
+        && fragment_program_gxp.is_frag_color_used() && context.in_renderpass
+        && !(context.shell_fetch_snapshot && !context.ms_scene.active); // a snapshot input holds the pre-draw pixels whatever the order
+    bool prims_issued = false; // a serialised draw orders every sub-draw after the first one (also across facings, brush and clip repeats)
+    const auto issue_draw = [&]() {
+        uint32_t step = 0, size = 0, min_size = 0;
+        switch (type) {
+        case SCE_GXM_PRIMITIVE_TRIANGLES:
+        case SCE_GXM_PRIMITIVE_TRIANGLE_EDGES: step = size = min_size = 3; break;
+        case SCE_GXM_PRIMITIVE_TRIANGLE_STRIP: step = 2, size = 4, min_size = 3; break;
+        case SCE_GXM_PRIMITIVE_LINES: step = size = min_size = 2; break;
+        case SCE_GXM_PRIMITIVE_POINTS: step = size = min_size = 1; break;
+        default: break;
+        }
+        const uint32_t total = static_cast<uint32_t>(count);
+        if (!serialize_prims || (instance_count <= 1 && (step == 0 || total <= size))) {
+            if (serialize_prims && prims_issued)
+                fbfetch_self_dependency(context);
+            prims_issued = true;
+            context.render_cmd.drawIndexed(total, instance_count, 0, 0, 0);
+            return;
+        }
+        LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
+        for (uint32_t inst = 0; inst < instance_count; inst++) {
+            if (step == 0) {
+                if (prims_issued)
+                    fbfetch_self_dependency(context);
+                prims_issued = true;
+                context.render_cmd.drawIndexed(total, 1, 0, 0, inst);
+                continue;
+            }
+            for (uint32_t i = 0; i + min_size <= total; i += step) {
+                if (prims_issued)
+                    fbfetch_self_dependency(context);
+                prims_issued = true;
+                context.render_cmd.drawIndexed(std::min(size, total - i), 1, i, 0, inst);
+            }
+        }
+    };
     const auto draw_faces = [&]() {
         apply_depth_bias(context, context.face_plan == dsmodel::FacePlan::Back);
         activate_visibility(context, context.face_plan == dsmodel::FacePlan::Back);
         context.instance_draws++;
         set_cull(context.draw_variant[0]);
-        context.render_cmd.drawIndexed(count, instance_count, 0, 0, 0);
+        issue_draw();
 
         if (context.split_pipeline != nullptr) {
             // second facing: its own pipeline and bias, then bind the first pipeline back (the draw loop assumes it is bound)
@@ -983,7 +1028,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.split_pipeline);
             set_cull(context.draw_variant[1]);
             context.instance_draws++;
-            context.render_cmd.drawIndexed(count, instance_count, 0, 0, 0);
+            issue_draw();
             context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
         }
     };

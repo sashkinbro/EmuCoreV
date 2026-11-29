@@ -1337,7 +1337,8 @@ static void verify_local_read_road(VKState &s) {
 // <files dir>/fbfetch-selftest.cache so the test runs once per driver update. Never a vendor/device-name decision.
 static void select_fbfetch_split(VKState &s) {
     namespace st = renderer::vulkan::selftest;
-    constexpr int test_version = 3; // bump when the test or its shaders change (3: the cache also keeps the one-draw order verdict)
+    constexpr int test_version = 4; // bump when the test or its shaders change (3: the cache also keeps the one-draw order verdict; 4: the
+    // result line is the draw-to-draw verdict alone, the one-draw order verdict decides the per-primitive serialisation)
     fs::path flag_dir = s.vita_fs_path;
     if (!flag_dir.has_filename())
         flag_dir = flag_dir.parent_path();
@@ -1401,6 +1402,10 @@ static void select_fbfetch_split(VKState &s) {
             report = st::run_fbfetch_selftest(in);
             result = report.result;
             order_broken = result == st::Result::Fail && report.mismatch_batch > 0.0005;
+            // the split only repairs consecutive draws: the result that decides it is the draw-to-draw runs alone (the one-draw run is
+            // order_broken, handled by the per-primitive serialisation below)
+            if (result == st::Result::Fail && report.mismatch_inplace_raw <= 0.0005 && report.mismatch_inplace_float <= 0.0005)
+                result = st::Result::Pass;
             if (result != st::Result::NotRun) {
                 try {
                     std::ofstream out(cache_path.string(), std::ios::trunc);
@@ -1424,6 +1429,18 @@ static void select_fbfetch_split(VKState &s) {
         return;
     }
     s.features.split_fbfetch_between_draws = result != st::Result::Pass;
+    // Overlapping primitives inside ONE fetching draw: without ROAA nothing orders their destination reads (Vulkan leaves it undefined; the Vita
+    // reads the latest value). Where the one-draw run disagreed with the model, every fetching draw is issued one primitive at a time with the
+    // in-pass self-dependency between them (scene.cpp draw), the barrier the draw-to-draw runs proved. The dynamic road only stands after its
+    // own local-read test passed, which includes the one-draw run.
+    s.features.serialize_fbfetch_primitives = order_broken && !s.use_dynamic_rendering && !s.features.split_fbfetch_between_draws;
+    if (order_broken && s.features.split_fbfetch_between_draws)
+        LOG_WARN("fbfetch: overlapping primitives inside one draw stay unordered: the in-pass self-dependency is not coherent on this driver either (split rung)");
+#ifndef NDEBUG
+    // host replay / lab A/B (debug builds only): act as a driver whose one-draw run failed (lavapipe orders overlapping primitives, the Adreno 750 does not)
+    if (std::getenv("ECV_DBG_FBFETCH_UNORDERED") || fs::exists(flag_dir / "dbg-fbfetch-unordered"))
+        s.features.serialize_fbfetch_primitives = true;
+#endif
     // the split reference path itself disagrees with the CPU model: neither the in-pass fetch nor a split instance can be trusted on this driver,
     // the last rung of the fbfetch ladder reads a snapshot copy of the attachment instead
     if (!decided && result == st::Result::NotRun && report.mismatch_split > 0.0005 && !s.use_dynamic_rendering && !s.use_copy_snapshot) {
@@ -1432,11 +1449,11 @@ static void select_fbfetch_split(VKState &s) {
         publish_paths_line(describe(s.gpu_caps, s.gpu_strategy));
         LOG_WARN("fbfetch: self-test reference path disagrees with the model (mismatch_split {:.5f}): switching to the copy-snapshot rung", report.mismatch_split);
     }
-    LOG_INFO("Framebuffer-fetch self-test: {} (source {}), split between consecutive fetching draws = {}; mismatch in-pass raw {:.5f} float {:.5f} one-draw batch {:.5f} split {:.5f}, {:.0f} ms {}",
-        st::to_string(result), source, s.features.split_fbfetch_between_draws, report.mismatch_inplace_raw, report.mismatch_inplace_float, report.mismatch_batch, report.mismatch_split, report.ms, report.note);
+    LOG_WARN("Framebuffer-fetch self-test: {} (source {}), split between consecutive fetching draws = {}, primitives of one draw serialised = {}; mismatch in-pass raw {:.5f} float {:.5f} one-draw batch {:.5f} split {:.5f}, {:.0f} ms {}",
+        st::to_string(result), source, s.features.split_fbfetch_between_draws, s.features.serialize_fbfetch_primitives, report.mismatch_inplace_raw, report.mismatch_inplace_float, report.mismatch_batch, report.mismatch_split, report.ms, report.note);
 #if ECV_ORACLE && defined(__ANDROID__)
-    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "paths fbfetch=%s fbfetch_split=%d selftest=%s source=%s mismatch_raw=%.5f mismatch_float=%.5f mismatch_batch=%.5f mismatch_split=%.5f ms=%.0f", s.pipeline_cache.uses_coherent_framebuffer_fetch() ? "roaa" : "input-attachment",
-        s.features.split_fbfetch_between_draws ? 1 : 0, st::to_string(result), source, report.mismatch_inplace_raw, report.mismatch_inplace_float, report.mismatch_batch, report.mismatch_split, report.ms);
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "paths fbfetch=%s fbfetch_split=%d fbfetch_serial=%d selftest=%s source=%s mismatch_raw=%.5f mismatch_float=%.5f mismatch_batch=%.5f mismatch_split=%.5f ms=%.0f", s.pipeline_cache.uses_coherent_framebuffer_fetch() ? "roaa" : "input-attachment",
+        s.features.split_fbfetch_between_draws ? 1 : 0, s.features.serialize_fbfetch_primitives ? 1 : 0, st::to_string(result), source, report.mismatch_inplace_raw, report.mismatch_inplace_float, report.mismatch_batch, report.mismatch_split, report.ms);
 #endif
 }
 
