@@ -153,6 +153,10 @@ void VKTextureCache::retire_image(TextureCacheEntry &entry) {
         // fence tracking: the frame slot's queue is destroyed after that slot's fences were waited for
         state.frame().destroy_queue.add_image(image);
     }
+    // the slot's next image starts UNDEFINED: the retired image's tracked layout/access must not be inherited (a stale
+    // SHADER_READ / TRANSFER_DST oldLayout on the fresh image = VUID-vkCmdDraw-None-09600 at submit)
+    image.layout = vkutil::ImageLayout::Undefined;
+    image.sync.reset();
 }
 
 void VKTextureCache::on_scene_submitted(uint64_t timeline_value) {
