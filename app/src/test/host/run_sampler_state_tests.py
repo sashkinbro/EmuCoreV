@@ -56,21 +56,23 @@ int main() {
     // ---- anisotropy
     {
         SamplerSupport s; s.anisotropy = true; s.max_anisotropy = 16.0f;
-        AnisotropyPlan p = plan_anisotropy(8, s, true, true, false);
+        AnisotropyPlan p = plan_anisotropy(8, s, true, true, false, true);
         check(p.enable && p.max_anisotropy == 8.0f, "anisotropy 8");
-        p = plan_anisotropy(16, s, true, false, false);
+        p = plan_anisotropy(16, s, true, false, false, true);
         check(p.enable && p.max_anisotropy == 16.0f, "anisotropy with one linear filter");
-        p = plan_anisotropy(1, s, true, true, false);
+        p = plan_anisotropy(1, s, true, true, false, true);
         check(!p.enable, "host setting off");
-        p = plan_anisotropy(8, s, false, false, false);
+        p = plan_anisotropy(8, s, false, false, false, true);
         check(!p.enable, "nearest filters (the texels may hold packed data)");
-        p = plan_anisotropy(8, s, true, true, true);
+        p = plan_anisotropy(8, s, true, true, true, true);
         check(!p.enable, "never with unnormalized coordinates");
+        p = plan_anisotropy(8, s, true, true, false, false);
+        check(!p.enable, "never on a single-level texture (LUT slices would be mixed, B162)");
         s.max_anisotropy = 4.0f;
-        p = plan_anisotropy(16, s, true, true, false);
+        p = plan_anisotropy(16, s, true, true, false, true);
         check(p.enable && p.max_anisotropy == 4.0f, "clamped to the device limit");
         s.anisotropy = false;
-        p = plan_anisotropy(16, s, true, true, false);
+        p = plan_anisotropy(16, s, true, true, false, true);
         check(!p.enable && p.max_anisotropy == 1.0f, "device without samplerAnisotropy");
     }
 

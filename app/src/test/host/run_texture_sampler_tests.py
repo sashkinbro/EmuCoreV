@@ -47,10 +47,11 @@ using SceGxmTextureFormat=uint32_t;
 constexpr uint32_t SCE_GXM_TEXTURE_BASE_FORMAT_MASK=0x9f000000u;
 constexpr int SCE_GXM_TEXTURE_LINEAR_STRIDED=1;
 struct SceGxmTexture {
- int uaddr_mode=0,vaddr_mode=0,mag_filter=1,min_filter=1,mip_filter=1,lod_bias=31,lod_min0=0,lod_min1=0,type=0,normalize_mode=1;
+ int uaddr_mode=0,vaddr_mode=0,mag_filter=1,min_filter=1,mip_filter=1,lod_bias=31,lod_min0=0,lod_min1=0,type=0,normalize_mode=1,mip_count=8;
  uint32_t base_format=12,format0=0,swizzle_format=0;
  void set_format(uint32_t f){base_format=(f>>24)&31;format0=f>>31;swizzle_format=(f>>12)&7;}
  int texture_type()const{return type;}int true_lod_min()const{return (lod_min0<<2)|lod_min1;}
+ uint32_t true_mip_count()const{if(type==SCE_GXM_TEXTURE_LINEAR_STRIDED)return 1;uint32_t n=(mip_count+1)&15;return n?n:1;}
 };
 namespace gxm {
 '''+ body('app/src/main/cpp/emucorev/ECV/ECV/gxm/src/textures.cpp', 'SceGxmTextureFormat get_format(') + body('app/src/main/cpp/emucorev/ECV/ECV/gxm/src/textures.cpp', 'SceGxmTextureBaseFormat get_base_format(') + r'''
@@ -103,7 +104,7 @@ int main(){
   VKTextureCache cache;SceGxmTexture color;color.type=strided;
   int colorIndex=cache.cache_and_bind_sampler(color);auto linear=cache.info(colorIndex);
   check(linear.magFilter==vk::Filter::eLinear&&linear.minFilter==vk::Filter::eLinear,"ordinary colors retain bilinear filtering");
-  check(linear.mipmapMode==(strided?vk::SamplerMipmapMode::eNearest:vk::SamplerMipmapMode::eLinear)&&linear.anisotropyEnable,"ordinary colors retain supported filtering and anisotropy");
+  check(linear.mipmapMode==(strided?vk::SamplerMipmapMode::eNearest:vk::SamplerMipmapMode::eLinear)&&linear.anisotropyEnable==!strided,"ordinary colors retain supported filtering and anisotropy (strided: one level, none)");
   for(auto format: {SCE_GXM_TEXTURE_BASE_FORMAT_F32,SCE_GXM_TEXTURE_BASE_FORMAT_F32M,SCE_GXM_TEXTURE_BASE_FORMAT_F32F32}){
    SceGxmTexture data=color;data.set_format(format);int pointIndex=cache.cache_and_bind_sampler(data);auto point=cache.info(pointIndex);
    check(pointIndex!=colorIndex,"unfilterable guest format cannot reuse a color sampler");
@@ -183,6 +184,8 @@ int main(){
   check(i.anisotropyEnable&&i.maxAnisotropy==4.0f,"anisotropy is limited by the device");
   VKTextureCache d;d.state.sampler_support.anisotropy=false;
   check(!d.info(d.cache_and_bind_sampler(t)).anisotropyEnable,"no anisotropy without the device feature");
+  VKTextureCache e;SceGxmTexture lut;lut.mip_count=0;int mipped=e.cache_and_bind_sampler(t);int single=e.cache_and_bind_sampler(lut);
+  check(single!=mipped&&!e.info(single).anisotropyEnable&&e.info(mipped).anisotropyEnable,"single-level textures (LUTs) never get anisotropy and do not share the mipped sampler (B162)");
  }
  printf("%d checks, %d failures\n",checks,failures);return !!failures;
 }

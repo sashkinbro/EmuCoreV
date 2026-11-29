@@ -93,9 +93,13 @@ struct AnisotropyPlan {
 
 // Anisotropic filtering is a host option (GXM has no per sampler anisotropy). It needs the device feature, a
 // linear filter (nearest filtering may hold packed data), and cannot be used together with unnormalized coordinates.
-inline AnisotropyPlan plan_anisotropy(int host_setting, const SamplerSupport &support, bool mag_linear, bool min_linear, bool unnormalized_sampler) {
+// It is only an enhancement of the mip selection, so it is limited to textures with a mip chain: on a texture of one
+// level the GXM sampler takes ONE bilinear footprint, while an anisotropic sampler averages taps along the screen
+// derivative. Data textures (colour-grading LUTs: a 3D LUT packed in 2D slices, coordinates computed per pixel) jump
+// across slices between neighbouring pixels, so the anisotropic taps mix unrelated LUT entries (B162 AC3L green speckle).
+inline AnisotropyPlan plan_anisotropy(int host_setting, const SamplerSupport &support, bool mag_linear, bool min_linear, bool unnormalized_sampler, bool has_mip_chain) {
     AnisotropyPlan plan{ false, 1.0f };
-    if (host_setting <= 1 || !support.anisotropy || unnormalized_sampler || (!mag_linear && !min_linear))
+    if (host_setting <= 1 || !support.anisotropy || unnormalized_sampler || !has_mip_chain || (!mag_linear && !min_linear))
         return plan;
     plan.enable = true;
     plan.max_anisotropy = std::min(static_cast<float>(host_setting), support.max_anisotropy);

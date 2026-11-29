@@ -1062,9 +1062,11 @@ void VKTextureCache::configure_sampler(size_t index, const SceGxmTexture &textur
         .unnormalizedCoordinates = unnormalized ? VK_TRUE : VK_FALSE,
     };
 
-    // when using nearest filter, disable anisotropy as the pixels can contain data other than color
+    // when using nearest filter, disable anisotropy as the pixels can contain data other than color; single-level
+    // textures (LUTs, data) never get it (the sampler key carries the mip-chain bit, see cache.cpp)
+    const bool has_mip_chain = !no_mips && texture.true_mip_count() > 1;
     const renderer::AnisotropyPlan anisotropy = renderer::plan_anisotropy(anisotropic_filtering, support,
-        sampler_info.magFilter != vk::Filter::eNearest, sampler_info.minFilter != vk::Filter::eNearest, unnormalized);
+        sampler_info.magFilter != vk::Filter::eNearest, sampler_info.minFilter != vk::Filter::eNearest, unnormalized, has_mip_chain);
     sampler_info.anisotropyEnable = anisotropy.enable;
     sampler_info.maxAnisotropy = anisotropy.max_anisotropy;
 

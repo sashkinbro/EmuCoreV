@@ -45,10 +45,13 @@ static void apply_sampler_state(const SceGxmTexture &gxm_texture, const GLenum t
 
     // anisotropic filtering
     // when using nearest filter, disable anisotropy as the pixels can contain data other than color
-    if (anisotropic_filtering > 1 && (min_filter != GL_NEAREST || mag_filter != GL_NEAREST))
-        // we don't need to check for the existence of this extension because it is considered an ubiquitous extension
-        // for now we apply anisotropic filtering to all textures
-        glTexParameterf(texture_bind_type, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<float>(anisotropic_filtering));
+    // and only on textures with a mip chain (single-level data textures such as LUTs must take one bilinear footprint,
+    // see renderer/sampler_state.h plan_anisotropy); the texture object may be reused, so the value is set either way
+    // we don't need to check for the existence of this extension because it is considered an ubiquitous extension
+    if (anisotropic_filtering > 1) {
+        const bool aniso = gxm_texture.true_mip_count() > 1 && (min_filter != GL_NEAREST || mag_filter != GL_NEAREST);
+        glTexParameterf(texture_bind_type, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso ? static_cast<float>(anisotropic_filtering) : 1.0f);
+    }
 }
 
 bool GLTextureCache::init(const fs::path &texture_folder, const std::string_view game_id) {

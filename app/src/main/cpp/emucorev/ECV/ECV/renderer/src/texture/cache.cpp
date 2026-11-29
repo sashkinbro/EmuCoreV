@@ -1100,6 +1100,8 @@ int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool 
     compact_repr |= (static_cast<uint32_t>(no_linear) << 23);
     // unnormalized (texel unit) coordinates change how the sampler is built
     compact_repr |= (static_cast<uint32_t>(gxm_texture.normalize_mode) << 24);
+    // anisotropic filtering is only planned for textures with a mip chain (sampler_state.h plan_anisotropy)
+    compact_repr |= (static_cast<uint32_t>(gxm_texture.true_mip_count() > 1) << 25);
 
     auto it = sampler_lookup.find(compact_repr);
     if (it != sampler_lookup.end()) {
