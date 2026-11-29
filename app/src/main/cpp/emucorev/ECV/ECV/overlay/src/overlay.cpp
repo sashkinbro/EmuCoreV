@@ -99,7 +99,8 @@ int32_t user_interface::run_input_loop(overlay_input_handler *input, std::functi
     };
 
     // Start intercepting game input so the game receives nothing while this overlay is active.
-    if (m_start_pad_interception && input) {
+    const bool took_intercept = m_start_pad_interception && input;
+    if (took_intercept) {
         input->set_intercepted(true);
     }
 
@@ -144,7 +145,10 @@ int32_t user_interface::run_input_loop(overlay_input_handler *input, std::functi
     // Disable pad interception since this user interface has to be interactive.
     // Non-interactive user interfaces handle this in close in order to prevent
     // potential mutex issues.
-    if (m_stop_pad_interception.load() && input) {
+    // Whatever ended the loop (button, close, abort, error), the grab this loop took is given back unless the
+    // loop was only pushed down by a newer overlay that will keep it; a grab that outlived its loop would
+    // leave the game with neutral pad and touch data for good.
+    if (took_intercept && (m_stop_pad_interception.load() || result != selection_code::interrupted)) {
         input->set_intercepted(false);
     }
 

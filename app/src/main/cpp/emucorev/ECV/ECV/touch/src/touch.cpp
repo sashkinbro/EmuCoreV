@@ -180,7 +180,7 @@ void touch_vsync_update(EmuEnvState &emuenv) {
             buffers[port].timeStamp = timestamp;
         }
         for (int port = 0; port < 2; ++port) {
-            if (emuenv.drop_inputs || emuenv.ctrl.overlay_input_intercepted.load(std::memory_order_relaxed)
+            if (emuenv.drop_inputs || emuenv.ctrl.input_intercepted()
                 || touch.touch_mode[port] == SCE_TOUCH_SAMPLING_STATE_STOP)
                 continue;
             const auto touch_port = static_cast<SceTouchPortType>(port);
@@ -490,7 +490,7 @@ int touch_get(const SceUID thread_id, EmuEnvState &emuenv, const SceUInt32 &port
     memset(pData, 0, sizeof(SceTouchData) * count);
     // While inputs are dropped (menu open) the guest still gets the normal blocking/timing semantics,
     // only the samples are empty (pData is already zeroed), so a polling loop cannot spin.
-    const bool suppressed = emuenv.drop_inputs || emuenv.ctrl.overlay_input_intercepted.load(std::memory_order_relaxed);
+    const bool suppressed = emuenv.drop_inputs || emuenv.ctrl.input_intercepted();
 
     const int port_idx = static_cast<int>(port);
 

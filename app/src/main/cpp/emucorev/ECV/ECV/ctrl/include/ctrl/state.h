@@ -79,7 +79,14 @@ struct CtrlState {
 
     VirtualKeyboardState keyboard_state;
 
+    // Two independent owners, never one shared flag (a shared flag lets one owner's "release" cancel the
+    // other's grab, or leave it set for good): the common-dialog overlay loop, and the app session (menu).
     std::atomic<bool> overlay_input_intercepted{ false };
+    std::atomic<bool> host_input_intercepted{ false };
+    bool input_intercepted() const {
+        return overlay_input_intercepted.load(std::memory_order_relaxed)
+            || host_input_intercepted.load(std::memory_order_relaxed);
+    }
 
     struct OverlayMouseState {
         std::atomic<float> x{ 0.f };
@@ -98,6 +105,7 @@ struct CtrlState {
         std::fill_n(last_vcount, 5, 0);
         keyboard_state = {};
         overlay_input_intercepted.store(false, std::memory_order_relaxed);
+        host_input_intercepted.store(false, std::memory_order_relaxed);
         overlay_mouse.x.store(0.f, std::memory_order_relaxed);
         overlay_mouse.y.store(0.f, std::memory_order_relaxed);
         overlay_mouse.pressed.store(false, std::memory_order_relaxed);

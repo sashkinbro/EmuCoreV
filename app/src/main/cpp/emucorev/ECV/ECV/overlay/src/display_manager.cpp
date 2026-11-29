@@ -178,6 +178,28 @@ void display_manager::on_overlay_removed(const std::shared_ptr<overlay> &item) {
     iface->detach_input();
 }
 
+void display_manager::release_stale_input_intercept() {
+    if (!m_set_intercepted)
+        return;
+    {
+        std::shared_lock lock(m_list_mutex);
+        for (const auto &item : m_iface_list) {
+            const auto iface = std::dynamic_pointer_cast<user_interface>(item);
+            if (iface && !iface->is_detached() && !iface->input_loop_exited())
+                return;
+        }
+    }
+    {
+        // A live overlay queued for the input thread takes the grab itself when its loop starts.
+        std::lock_guard lock(m_input_stack_guard);
+        for (const auto &ctx : m_input_token_stack) {
+            if (ctx.target && !ctx.target->is_detached())
+                return;
+        }
+    }
+    m_set_intercepted(false);
+}
+
 void display_manager::set_input_callbacks(poll_input_callback_t poll_fn, set_intercept_callback_t intercept_fn,
     poll_touch_callback_t touch_fn) {
     m_poll_input = std::move(poll_fn);

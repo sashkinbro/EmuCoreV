@@ -167,7 +167,7 @@ void apply_pending_touch_commands_locked() {
                 auto *controller = get_app_session_controller();
                 if (!controller || !controller->is_running())
                     continue;
-                if (emuenv->drop_inputs || emuenv->ctrl.overlay_input_intercepted.load(std::memory_order_relaxed))
+                if (emuenv->drop_inputs || emuenv->ctrl.input_intercepted())
                     continue;
             }
             set_rear_touch_contact(emuenv->touch, command.a, command.pressed, command.x, command.y);

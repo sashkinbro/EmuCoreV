@@ -95,6 +95,10 @@ public:
     // Set the callback that overlays use to request async presents from the render thread.
     void set_flip_request_callback(std::function<void()> cb);
 
+    // Gives back the game-input grab when no live overlay has an input loop running (safety net for a loop that
+    // ended without releasing it). Called from the render thread once the dialog overlay is gone.
+    void release_stale_input_intercept();
+
     // Pause/unpause all overlay input processing.
     void set_paused(bool paused) { m_paused.store(paused, std::memory_order_relaxed); }
     bool is_paused() const { return m_paused.load(std::memory_order_relaxed); }

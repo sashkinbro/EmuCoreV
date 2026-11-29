@@ -288,7 +288,7 @@ void AppSessionController::apply_runtime_state_locked() {
     emuenv.drop_inputs = paused;
 
     const bool overlay_intercepted = paused || input_intercepted;
-    emuenv.ctrl.overlay_input_intercepted.store(overlay_intercepted, std::memory_order_relaxed);
+    emuenv.ctrl.host_input_intercepted.store(overlay_intercepted, std::memory_order_relaxed);
 
     emuenv.renderer->paused.store(paused, std::memory_order_relaxed);
     if (is_native_library(active_launch_request)) {

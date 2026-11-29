@@ -280,7 +280,7 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
             buttons ^= ~0;
     };
 
-    if (state.overlay_input_intercepted.load(std::memory_order_relaxed) || emuenv.drop_inputs) {
+    if (state.input_intercepted() || emuenv.drop_inputs) {
         cheat::set_buttons(emuenv.cheat, 0);
         reset_axes();
         return;

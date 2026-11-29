@@ -84,6 +84,7 @@ public:
     void detach_input() { m_input_thread_detached.store(true); }
 
     bool input_loop_exited() const { return m_input_loop_exited.load(); }
+    bool input_loop_active() const { return m_interactive.load(); }
     void reset_input_loop() {
         m_stop_input_loop.store(false);
         m_stop_pad_interception.store(false);

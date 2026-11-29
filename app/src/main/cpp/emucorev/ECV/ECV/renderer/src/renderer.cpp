@@ -97,6 +97,8 @@ void State::update_overlays() {
         } else {
             if (dlg)
                 overlay_manager->remove<overlay::common_dialog_overlay>();
+            else
+                overlay_manager->release_stale_input_intercept();
         }
     }
 }
