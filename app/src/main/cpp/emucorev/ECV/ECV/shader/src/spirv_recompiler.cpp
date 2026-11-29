@@ -1839,7 +1839,10 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         b.addDecoration(out, spv::DecorationLocation, 0);
         b.createStore(color, out);
 
-        if (features.preserve_f16_nan_as_u16) {
+        // the raw alias (colour attachment 1) exists only for an F16F16F16F16 surface (retrieve_render_pass / the MSAA pass /
+        // dynamic rendering): any other target has no attachment at Location 1 (Undefined-Value-ShaderOutputNotConsumed)
+        const bool f16_target = (translate_state.hints->color_format & SCE_GXM_COLOR_BASE_FORMAT_MASK) == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16;
+        if (features.preserve_f16_nan_as_u16 && f16_target) {
             const spv::Id u4 = b.makeVectorType(b.makeUintType(32), 4);
             const spv::Id out_u16_raw = b.createVariable(spv::NoPrecision, spv::StorageClassOutput, u4, "out_color_ui");
             translate_state.interfaces.push_back(out_u16_raw);
