@@ -1337,7 +1337,7 @@ static void verify_local_read_road(VKState &s) {
 // <files dir>/fbfetch-selftest.cache so the test runs once per driver update. Never a vendor/device-name decision.
 static void select_fbfetch_split(VKState &s) {
     namespace st = renderer::vulkan::selftest;
-    constexpr int test_version = 2; // bump when the test or its shaders change
+    constexpr int test_version = 3; // bump when the test or its shaders change (3: the cache also keeps the one-draw order verdict)
     fs::path flag_dir = s.vita_fs_path;
     if (!flag_dir.has_filename())
         flag_dir = flag_dir.parent_path();
@@ -1359,6 +1359,7 @@ static void select_fbfetch_split(VKState &s) {
     st::FbFetchReport report;
     const char *source = "selftest";
     bool decided = false;
+    bool order_broken = false; // the one-draw run (overlapping primitives inside a draw) disagreed with the model
 #if ECV_ORACLE
     if (fs::exists(flag_dir / "dbg-no-fbsplit")) {
         result = st::Result::Pass;
@@ -1373,12 +1374,13 @@ static void select_fbfetch_split(VKState &s) {
     if (!decided) {
         try {
             std::ifstream in(cache_path.string());
-            std::string cached_key, cached_result;
-            if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && cached_key == key) {
+            std::string cached_key, cached_result, cached_order;
+            if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && std::getline(in, cached_order) && cached_key == key) {
                 result = cached_result == "pass" ? st::Result::Pass : (cached_result == "fail" ? st::Result::Fail : st::Result::NotRun);
                 if (result != st::Result::NotRun) {
                     source = "cache";
                     decided = true;
+                    order_broken = cached_order == "order=broken";
                 }
             }
         } catch (...) {
@@ -1398,14 +1400,28 @@ static void select_fbfetch_split(VKState &s) {
             in.rasterization_order_access = s.pipeline_cache.uses_coherent_framebuffer_fetch();
             report = st::run_fbfetch_selftest(in);
             result = report.result;
+            order_broken = result == st::Result::Fail && report.mismatch_batch > 0.0005;
             if (result != st::Result::NotRun) {
                 try {
                     std::ofstream out(cache_path.string(), std::ios::trunc);
-                    out << key << "\n" << st::to_string(result) << "\n";
+                    out << key << "\n" << st::to_string(result) << "\n" << (order_broken ? "order=broken" : "order=ok") << "\n";
                 } catch (...) {
                 }
             }
         }
+    }
+    // ROAA is only worth its flags for the order of overlapping primitives inside one draw (a split fixes consecutive draws on any rung). A
+    // ROAA road that gets that order wrong on this driver is not used: the passes are rebuilt without ROAA and the input-attachment rung is
+    // measured instead. Same rule as EmuCoreX's failed overlap probe (Adreno 8xx proprietary: stale ROAA reads above basic blending).
+    if (order_broken && s.pipeline_cache.uses_coherent_framebuffer_fetch() && !s.use_dynamic_rendering) {
+        LOG_WARN("fbfetch: ROAA self-test gets overlapping primitives inside one draw wrong (batch mismatch {:.5f}, source {}): dropping ROAA for the input-attachment rung",
+            report.mismatch_batch, source);
+        s.pipeline_cache.drop_coherent_framebuffer_fetch();
+        s.support_rasterized_order_access = false;
+        s.gpu_strategy.fbfetch = FbFetchPath::InputAttachmentBarrier;
+        publish_paths_line(describe(s.gpu_caps, s.gpu_strategy));
+        select_fbfetch_split(s); // the key now says roaa=0: the input-attachment rung gets its own measurement
+        return;
     }
     s.features.split_fbfetch_between_draws = result != st::Result::Pass;
     // the split reference path itself disagrees with the CPU model: neither the in-pass fetch nor a split instance can be trusted on this driver,

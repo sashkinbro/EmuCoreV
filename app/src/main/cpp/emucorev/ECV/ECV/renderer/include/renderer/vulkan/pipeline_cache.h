@@ -149,6 +149,9 @@ private:
 
 public:
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }
+    // start-up only, before any scene: the ROAA self-test failed; the render passes made so far (the test's) are dropped and every
+    // render pass / pipeline from now on is built without the ROAA flags
+    void drop_coherent_framebuffer_fetch();
     // if not 0, next time the pipeline cache should be saved (in seconds since epoch)
     uint64_t next_pipeline_cache_save = std::numeric_limits<uint64_t>::max();
     // periodic save: a session that ends with a kill (lab runs, crashes) still leaves the cache of the last 30 s behind

@@ -698,6 +698,25 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
     return make_stage(module);
 }
 
+void PipelineCache::drop_coherent_framebuffer_fetch() {
+    for (auto &a : render_passes)
+        for (auto &b : a)
+            for (auto &c : b)
+                for (auto &m : c) {
+                    for (auto &[key, pass] : m)
+                        state.device.destroy(pass);
+                    m.clear();
+                }
+    for (auto &a : render_passes_with_raw)
+        for (auto &b : a)
+            for (auto &m : b) {
+                for (auto &[key, pass] : m)
+                    state.device.destroy(pass);
+                m.clear();
+            }
+    support_coherent_framebuffer_fetch = false;
+}
+
 vk::RenderPass PipelineCache::retrieve_render_pass(vk::Format format, bool depth_load, bool stencil_load, bool force_store, bool is_color_transient, bool no_color, bool has_raw_attachment, vk::Format ds_format) {
     // eUndefined = the combined format used for attachments without a guest surface
     if (ds_format == vk::Format::eUndefined)
