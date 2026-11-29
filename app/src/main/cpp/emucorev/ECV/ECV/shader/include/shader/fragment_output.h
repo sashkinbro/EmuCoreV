@@ -44,7 +44,8 @@ inline FragmentColorLayout fragment_color_layout(bool surface_layout, SceGxmColo
     }
 }
 
-// Whether o0 holds the surface pixel in its register layout when the program starts (programmable blending).
+// Whether the header flags allow o0 to hold the surface pixel in its register layout when the program starts (programmable
+// blending). The program code decides in the end, see fragment_input_is_surface_word.
 inline bool fragment_input_in_surface_layout(const SceGxmProgram &program) {
     return program.is_native_color() && !(program.program_flags & SCE_GXM_PROGRAM_FLAG_NATIVECOLOR_HALF);
 }
@@ -73,7 +74,56 @@ constexpr uint32_t usse_field(uint64_t word, std::string_view pattern, char lett
 constexpr std::string_view USSE_VMOV = "00111pppstrydecbmmaanoooiwwwwkllffgghhhhjjjjjjqqqqqquuuuuuvvvvvv";
 constexpr std::string_view USSE_VBW = "01ooopppsnrydecxaaaaittttthhbwkkffggjjjjjjjlllllllmmmmmmmqqqqqqq";
 constexpr std::string_view USSE_NOP = "11111----000-----------101--------------------------------------";
+constexpr std::string_view USSE_VPCK = "01000pppsnuydercaaaaffftttmmmmbbkkllgggggggoohiijjqqqqqqvwwwwwwx";
+// VBW shares its leading bits with VPCK (op 0), VTST (op 1) and VTSTMSK (op 7), which the decoder matches first
+constexpr bool usse_is_vbw(uint64_t word) {
+    if (!usse_matches(word, USSE_VBW))
+        return false;
+    const uint32_t op = usse_field(word, USSE_VBW, 'o');
+    return op != 0 && op != 1 && op != 7;
+}
 } // namespace detail
+
+// Whether the program itself packs bytes (VPCK to U8/S8/O8) anywhere in its primary or secondary phase. Only such a
+// native-colour program can leave a packed U8x4 pixel in o0; one that never packs (a plain texture copy "VMOV.f16 o0 pa0",
+// NFS / Uncharted) leaves unpacked halves there even when its header flags do not say so, and reading them as bytes gives
+// colour noise. The destination format `ttt` of the VPCK decoder entry is 0 = U8, 1 = S8, 2 = O8.
+inline bool fragment_program_packs_bytes(const SceGxmProgram &program) {
+    const auto packs_bytes = [](const uint64_t *begin, const uint64_t *end) {
+        for (const uint64_t *word = begin; word < end; ++word)
+            if (detail::usse_matches(*word, detail::USSE_VPCK) && detail::usse_field(*word, detail::USSE_VPCK, 't') <= 2)
+                return true;
+        return false;
+    };
+    const uint64_t *primary = program.primary_program_start();
+    return packs_bytes(primary, primary + program.primary_program_instr_count)
+        || packs_bytes(program.secondary_program_start(), program.secondary_program_end());
+}
+
+// Whether the program reads o0 as a raw word: a bitwise op (VBW: OR/AND/XOR/shift) with o0 as its first source, the
+// compiler's idiom for fetching the packed surface pixel (`OR r0.x o0.x 0x0`, then VPCKF16U8 or a raw move back).
+inline bool fragment_program_reads_output_word(const SceGxmProgram &program) {
+    using detail::USSE_VBW;
+    using detail::usse_field;
+    const uint64_t *code = program.primary_program_start();
+    for (uint32_t i = 0; i < program.primary_program_instr_count; i++) {
+        const uint64_t w = code[i];
+        // first source: bank 1 without extension = OUTPUT, register 0
+        if (detail::usse_is_vbw(w) && usse_field(w, USSE_VBW, 'c') == 0 && usse_field(w, USSE_VBW, 'f') == 1 && usse_field(w, USSE_VBW, 'm') == 0)
+            return true;
+    }
+    return false;
+}
+
+// B046/B168: whether o0 holds the packed surface pixel when the program starts. The header flags are not enough: a
+// native-colour program that works on halves gets the pixel unpacked into halves (and packed again behind it), only a program
+// that handles the packed word itself sees the word. Such a program reads o0 as a raw word or packs bytes itself (shader
+// corpus, 3,181 native-colour programs reading o0: every raw reader matches one of the two, of the 468 reading o0 with F16
+// arithmetic only one does, and it packs). A half program (LBP legal text, Ninja Gaiden fade pass:
+// `VF16ADD o0.xyz o0.xyz sa2.zzz ... VMOV.f32 o0.xy pa0.xy`) handed the packed word drew magenta / red-only colours.
+inline bool fragment_input_is_surface_word(const SceGxmProgram &program) {
+    return fragment_input_in_surface_layout(program) && (fragment_program_packs_bytes(program) || fragment_program_reads_output_word(program));
+}
 
 // B157: whether a half4 native-colour program hands the incoming o0 word back unchanged. Tearaway's stencil/depth-only passes
 // (e.g. a900f9b5, 0x1826c1) end with the compiler's colour-preserving idiom

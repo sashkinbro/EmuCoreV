@@ -115,10 +115,13 @@ int main() {
     // ---- texture format decoding (swizzle = SceGxmTexture::swizzle_format = (format >> 12) & 7)
     {
         auto sw = [](uint32_t fmt) { return (fmt >> 12) & 7u; };
-        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P2_CSC0)) == 0 && !chroma_swapped_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P2_CSC0)), "YUV420P2_CSC0");
-        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0)) == 0 && chroma_swapped_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0)), "YVU420P2_CSC0");
-        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P3_CSC1)) == 1 && !chroma_swapped_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P3_CSC1)), "YUV420P3_CSC1");
-        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P3_CSC1)) == 1 && chroma_swapped_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P3_CSC1)), "YVU420P3_CSC1");
+        // P2 names its chroma bytes from the most significant one: YVU420P2 = U byte then V byte (NV12, the sceAvcdec
+        // YUV420_PACKED_RASTER / sceAvPlayer output); P3 names its planes in memory order (B046)
+        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P2_CSC0)) == 0 && chroma_swapped_420(false, sw(SCE_GXM_TEXTURE_FORMAT_YUV420P2_CSC0)), "YUV420P2_CSC0 is V byte first");
+        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0)) == 0 && !chroma_swapped_420(false, sw(SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC0)), "YVU420P2_CSC0 is U byte first (NV12)");
+        check(!chroma_swapped_420(false, sw(SCE_GXM_TEXTURE_FORMAT_YVU420P2_CSC1)) && chroma_swapped_420(false, sw(SCE_GXM_TEXTURE_FORMAT_YUV420P2_CSC1)), "P2 CSC1 chroma order");
+        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YUV420P3_CSC1)) == 1 && !chroma_swapped_420(true, sw(SCE_GXM_TEXTURE_FORMAT_YUV420P3_CSC1)), "YUV420P3_CSC1");
+        check(csc_of_420(sw(SCE_GXM_TEXTURE_FORMAT_YVU420P3_CSC1)) == 1 && chroma_swapped_420(true, sw(SCE_GXM_TEXTURE_FORMAT_YVU420P3_CSC1)), "YVU420P3_CSC1");
         const uint32_t f422[8] = { SCE_GXM_TEXTURE_FORMAT_YUYV422_CSC0, SCE_GXM_TEXTURE_FORMAT_YVYU422_CSC0, SCE_GXM_TEXTURE_FORMAT_UYVY422_CSC0, SCE_GXM_TEXTURE_FORMAT_VYUY422_CSC0,
             SCE_GXM_TEXTURE_FORMAT_YUYV422_CSC1, SCE_GXM_TEXTURE_FORMAT_YVYU422_CSC1, SCE_GXM_TEXTURE_FORMAT_UYVY422_CSC1, SCE_GXM_TEXTURE_FORMAT_VYUY422_CSC1 };
         for (int i = 0; i < 8; i++) {

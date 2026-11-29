@@ -141,26 +141,6 @@ static DataType apply_fragment_color_layout(DataType declared, FragmentColorLayo
     }
 }
 
-// Whether the program itself packs bytes (VPCK to U8/S8/O8) anywhere in its primary or secondary phase. Only such a native-colour
-// program can leave a packed U8x4 pixel in o0; one that never packs (a plain texture copy "VMOV.f16 o0 pa0", NFS / Uncharted)
-// leaves unpacked halves there even when its header flags do not say so, and reading them as bytes gives colour noise.
-// Matches the VPCK entry of the decoder table in usse_translator_entry.cpp: "01000pppsnuydercaaaaffftttmmmm...", the
-// destination format `ttt` (bits 40..38) is 0 = U8, 1 = S8, 2 = O8.
-static bool program_packs_bytes(const SceGxmProgram &program) {
-    const auto packs_bytes = [](const uint64_t *begin, const uint64_t *end) {
-        for (const uint64_t *word = begin; word < end; ++word) {
-            if ((*word >> 59) != 0b01000)
-                continue;
-            if (((*word >> 38) & 7) <= 2)
-                return true;
-        }
-        return false;
-    };
-    const uint64_t *primary = program.primary_program_start();
-    return packs_bytes(primary, primary + program.primary_program_instr_count)
-        || packs_bytes(program.secondary_program_start(), program.secondary_program_end());
-}
-
 static bool is_u8_alpha_color_surface(const TranslationState &state) {
     return state.hints->color_format == SCE_GXM_COLOR_FORMAT_U8_A;
 }
@@ -935,8 +915,9 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 target_to_store.type = DataType::F32;
         }
 
-        // a native-colour program usually finds the surface pixel in o0 in its register layout, see fragment_color_layout
-        target_to_store.type = apply_fragment_color_layout(target_to_store.type, fragment_color_layout(fragment_input_in_surface_layout(program), translation_state.hints->color_format));
+        // a native-colour program that handles the packed pixel itself finds it in o0 in its register layout, see
+        // fragment_color_layout and fragment_input_is_surface_word (B046/B168); a half program gets the unpacked halves
+        target_to_store.type = apply_fragment_color_layout(target_to_store.type, fragment_color_layout(fragment_input_is_surface_word(program), translation_state.hints->color_format));
 
         spv::Decoration precision = (get_data_type_size(target_to_store.type) < 4) ? spv::DecorationRelaxedPrecision : spv::NoPrecision;
         if (target_to_store.type == DataType::INT16 || target_to_store.type == DataType::UINT16)
@@ -1777,7 +1758,7 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
 
     // native-colour programs usually leave o0 in the surface's register layout, see fragment_color_layout
     // (or hand the packed input word back unchanged, B157, see fragment_program_returns_input_word)
-    const bool output_in_surface_layout = (fragment_output_in_surface_layout(program) && program_packs_bytes(program))
+    const bool output_in_surface_layout = (fragment_output_in_surface_layout(program) && fragment_program_packs_bytes(program))
         || (fragment_input_in_surface_layout(program) && fragment_program_returns_input_word(program));
     color_val_operand.type = apply_fragment_color_layout(color_val_operand.type, fragment_color_layout(output_in_surface_layout, translate_state.hints->color_format));
 

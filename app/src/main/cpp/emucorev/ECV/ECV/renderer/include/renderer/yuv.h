@@ -104,12 +104,17 @@ inline void convert_pixel(uint8_t profile, uint8_t y, uint8_t u, uint8_t v, uint
 // ---- texture format decoding -------------------------------------------------------------------------------------
 // swizzle = (SceGxmTextureFormat >> 12) & 7, i.e. SceGxmTexture::swizzle_format.
 
-// YUV420P2 / YUV420P3: bit 0 = chroma order (0 = U then V, 1 = V then U), bit 1 = CSC slot.
+// YUV420P2 / YUV420P3: bit 0 = chroma order (0 = YUV, 1 = YVU), bit 1 = CSC slot.
 constexpr uint32_t csc_of_420(uint32_t swizzle) {
     return (swizzle >> 1) & 1;
 }
-constexpr bool chroma_swapped_420(uint32_t swizzle) {
-    return (swizzle & 1) != 0;
+// Whether V comes first in memory (V plane before the U plane for P3, V byte before the U byte for P2).
+// P3 names its planes in memory order: YUV420P3 = Y, U, V planes (the sceAvcdec YUV420_RASTER output). P2 names the two
+// chroma bytes of its interleaved 16 bit element from the most significant one, like every other GXM format (U8U8U8U8_ABGR
+// keeps R in the lowest byte): YVU420P2 = U byte then V byte (NV12), the sceAvcdec YUV420_PACKED_RASTER / sceAvPlayer output,
+// and YUV420P2 = V byte then U byte (NV21). B046: reading YVU420P2 as V-first swapped red and blue in FMVs (blue faces).
+constexpr bool chroma_swapped_420(bool is_p3, uint32_t swizzle) {
+    return is_p3 ? (swizzle & 1) != 0 : (swizzle & 1) == 0;
 }
 
 // YUV422: bits 0-1 = byte order (YUYV, YVYU, UYVY, VYUY), bit 2 = CSC slot.

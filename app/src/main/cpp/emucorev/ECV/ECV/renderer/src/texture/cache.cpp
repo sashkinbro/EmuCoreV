@@ -571,7 +571,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
                     pixels_per_stride, layout_width, layout_height))
                 return;
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
-            yuv420_texture_to_rgb(gxm_texture.unk2, yuv::chroma_swapped_420(swizzle), texture_data_decompressed.data(),
+            yuv420_texture_to_rgb(gxm_texture.unk2, yuv::chroma_swapped_420(base_format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3, swizzle), texture_data_decompressed.data(),
                 static_cast<const uint8_t *>(pixels), pixels_per_stride, memory_height, layout_width, layout_height,
                 base_format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3);
             pixels = texture_data_decompressed.data();

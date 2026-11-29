@@ -109,3 +109,51 @@ TEST(FragmentOutput, ProgramsLeavingHalvesAreNotColourPreserving) {
     TestProgram not_native(SCE_GXM_PROGRAM_FLAG_FRAGMENT, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VMOV_R0ZW_O0ZW, VMOV_O0_R0 });
     EXPECT_FALSE(shader::fragment_program_returns_input_word(*not_native.program()));
 }
+
+// B046 / B168: half programs that blend on o0 (LBP legal text 1ad53b49, flags 0x838c1; Ninja Gaiden Sigma Plus fade pass
+// 40d78143, flags 0x30c1) read o0 with F16 arithmetic and never pack: o0 holds the unpacked halves, not the packed pixel.
+TEST(FragmentOutput, HalfProgramsGetHalvesInO0) {
+    constexpr uint64_t VF16ADD_O0_O0_SA2 = 0x10a4238570041001ull; // VF16ADD o0.xyz o0.xyz sa2.zzz
+    constexpr uint64_t VF16MAD2_PA0_O0 = 0x048092a6600c0001ull; // VF16MAD2 pa0.xyzw pa0.wwww -o0.xyzw pa2.xyzw
+    constexpr uint64_t VF16ADD_PA2_PA0_O0 = 0x10c0478690441000ull; // VF16ADD pa2.xyzw pa0.xyz0 o0.xyzw
+    TestProgram fade(0x30c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, VF16ADD_O0_O0_SA2, VMOV_F32_O0_PA0 });
+    EXPECT_TRUE(shader::fragment_input_in_surface_layout(*fade.program()));
+    EXPECT_FALSE(shader::fragment_program_packs_bytes(*fade.program()));
+    EXPECT_FALSE(shader::fragment_program_reads_output_word(*fade.program()));
+    EXPECT_FALSE(shader::fragment_input_is_surface_word(*fade.program()));
+    TestProgram text(0x838c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, VF16ADD_PA2_PA0_O0, VF16MAD2_PA0_O0, VMOV_F32_O0_PA0 });
+    EXPECT_FALSE(shader::fragment_input_is_surface_word(*text.program()));
+    // and the output side stays the declared halves for both
+    EXPECT_FALSE(shader::fragment_program_returns_input_word(*text.program()));
+}
+
+TEST(FragmentOutput, ProgramsHandlingThePackedWordGetTheWord) {
+    constexpr uint64_t VPCKU8F16_O0_PA0 = 0x40810a3da01d8000ull; // VPCKU8F16 o0.xyzw pa0.xyzw [scale]
+    constexpr uint64_t OR_PA0_O0 = 0x5081000a60000000ull; // OR pa0.x o0.x 0x0
+    constexpr uint64_t OR_O0_PA0 = 0x50a10009a0000000ull; // OR o0.x pa0.x 0x0 (o0 is the destination, not a source)
+    constexpr uint64_t TEST_AND = 0x488b0185a00c0000ull; // AND.equalzero.u32 p1 0 0 (VTST, shares VBW's leading bits)
+    // Tearaway vignette (0x182ec1): reads the raw word, unpacks it, never packs
+    TestProgram vignette(0x182ec1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VPCKF16U8_O0_R0 });
+    EXPECT_TRUE(shader::fragment_program_reads_output_word(*vignette.program()));
+    EXPECT_FALSE(shader::fragment_program_packs_bytes(*vignette.program()));
+    EXPECT_TRUE(shader::fragment_input_is_surface_word(*vignette.program()));
+    // self-packing program (0x3880 class): raw read + VPCKU8F16 into o0
+    TestProgram packer(0x38c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_PA0_O0, VPCKU8F16_O0_PA0 });
+    EXPECT_TRUE(shader::fragment_program_packs_bytes(*packer.program()));
+    EXPECT_TRUE(shader::fragment_input_is_surface_word(*packer.program()));
+    // packing alone is enough
+    TestProgram pack_only(0x38c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, VPCKU8F16_O0_PA0 });
+    EXPECT_TRUE(shader::fragment_input_is_surface_word(*pack_only.program()));
+    // B157 colour-preserving pass keeps the word
+    TestProgram pass_through(0x1826c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VMOV_R0ZW_O0ZW, VMOV_O0_R0 });
+    EXPECT_TRUE(shader::fragment_input_is_surface_word(*pass_through.program()));
+    // writing o0 with a bitwise op or a VTST is not a raw read of it
+    TestProgram writes(0x38c1, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, TEST_AND, OR_O0_PA0 });
+    EXPECT_FALSE(shader::fragment_program_reads_output_word(*writes.program()));
+    // the half flag keeps halves whatever the code does
+    TestProgram half(0x182ac5, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VPCKU8F16_O0_PA0 });
+    EXPECT_FALSE(shader::fragment_input_is_surface_word(*half.program()));
+    // not native colour
+    TestProgram plain(SCE_GXM_PROGRAM_FLAG_FRAGMENT, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VPCKU8F16_O0_PA0 });
+    EXPECT_FALSE(shader::fragment_input_is_surface_word(*plain.program()));
+}

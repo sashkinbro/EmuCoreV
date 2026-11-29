@@ -633,7 +633,7 @@ void YuvConverter::finish_upload(VKTextureCache &cache, TextureCacheEntry &entry
         push.info[0] = static_cast<int32_t>(data.width);
         push.info[1] = static_cast<int32_t>(data.height);
         push.info[2] = data.kind == yuv::Kind::Packed422 ? 2 : (data.kind == yuv::Kind::P3 ? 1 : 0);
-        push.info[3] = data.kind == yuv::Kind::Packed422 ? (data.swizzle & 3) : (data.swizzle & 1);
+        push.info[3] = data.kind == yuv::Kind::Packed422 ? (data.swizzle & 3) : (yuv::chroma_swapped_420(data.kind == yuv::Kind::P3, data.swizzle) ? 1 : 0);
         cmd.bindPipeline(vk::PipelineBindPoint::eCompute, planar_pipeline);
         cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, planar_pipeline_layout, 0, data.pending_set, {});
         cmd.pushConstants(planar_pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push);

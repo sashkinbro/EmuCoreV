@@ -89,7 +89,7 @@ void main() {
             d = vec2(texelFetch(plane1, ivec2(x1, y1), 0).r, texelFetch(plane2, ivec2(x1, y1), 0).r);
         }
         vec2 chroma = mix(mix(a, b, fx), mix(c, d, fx), fyv);
-        // order 0: first plane/byte is U (YUV), order 1: V (YVU)
+        // order 0: first plane/byte is U, order 1: V (yuv::chroma_swapped_420)
         u = (order == 0) ? chroma.x : chroma.y;
         v = (order == 0) ? chroma.y : chroma.x;
     }
