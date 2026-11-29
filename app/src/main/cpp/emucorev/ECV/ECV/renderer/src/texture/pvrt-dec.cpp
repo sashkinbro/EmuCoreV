@@ -803,6 +803,20 @@ uint32_t PVRTDecompressPVRTC(const void *pCompressedData, uint32_t Do2bitMode, u
         pDecompressedData = pTempDataVector.data();
     }
 
+    // The decoder reads the words of the padded XTrueDim x YTrueDim image, but a level smaller than that only stores the words of
+    // its own size (8 bytes per 4x4 / 8x4 block; the texture uploader advances by that much). Reading the padded size ran up to
+    // 24 bytes past the end of the source (the last levels of every PVRTC mip chain; host replay crash at a page edge): decode a
+    // zero-padded copy instead.
+    std::vector<uint8_t> padded_source;
+    if ((XTrueDim != XDim) || (YTrueDim != YDim)) {
+        const uint32_t word_width = (Do2bitMode == 1u) ? 8u : 4u;
+        const size_t stored_bytes = static_cast<size_t>((XDim + word_width - 1) / word_width) * ((YDim + 3) / 4) * 8;
+        const size_t needed_bytes = static_cast<size_t>(XTrueDim / word_width) * (YTrueDim / 4) * 8;
+        padded_source.assign(needed_bytes, 0);
+        std::memcpy(padded_source.data(), pCompressedData, std::min(stored_bytes, needed_bytes));
+        pCompressedData = padded_source.data();
+    }
+
     // Decompress the surface.
     int retval = pvrtcDecompress((uint8_t *)pCompressedData, pDecompressedData, XTrueDim, YTrueDim, (Do2bitMode == 1 ? 2 : 4), DoPvrtType);
 
