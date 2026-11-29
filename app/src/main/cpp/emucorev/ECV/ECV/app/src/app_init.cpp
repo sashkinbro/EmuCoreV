@@ -70,6 +70,10 @@
 
 #include <gdbstub/functions.h>
 
+#if ECV_ORACLE
+#include <ecv_lab_input.h> // oracle: lab input also drives the host overlays (common dialogs), debug builds only
+#endif
+
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_gamepad.h>
 
@@ -153,6 +157,12 @@ static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
             axes[3] += sdl_axis_to_float(SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[3])), mult);
         }
     }
+
+#if ECV_ORACLE
+    // While an overlay (common dialog, pause menu) owns the pad, guest sceCtrl reads return neutral data and never reach the
+    // lab hook in ctrl.cpp, so the lab commands are merged here too, like a physical pad.
+    ecv::oracle::lab_input::apply_ctrl(true, buttons, axes);
+#endif
 
     auto set = [&](uint32_t mask, overlay::pad_button btn) {
         if (buttons & mask)
@@ -700,6 +710,15 @@ void apply_renderer_config(EmuEnvState &emuenv) {
             state.x = mouse.x.load(std::memory_order_relaxed);
             state.y = mouse.y.load(std::memory_order_relaxed);
             state.pressed = mouse.pressed.load(std::memory_order_relaxed);
+#if ECV_ORACLE
+            // Lab front-touch contact (report coordinates 1920x1088) as the overlay's 960x544 pointer.
+            ecv::oracle::lab_input::TouchPointOut lab_point{};
+            if (!state.pressed && ecv::oracle::lab_input::touch_points(0, &lab_point, 1) != 0) {
+                state.x = lab_point.x * (960.f / 1920.f);
+                state.y = lab_point.y * (544.f / 1088.f);
+                state.pressed = true;
+            }
+#endif
             return state;
         });
 
