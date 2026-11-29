@@ -75,6 +75,8 @@ struct VKState : public renderer::State {
     // capability layer + the path table chosen from it at device creation (gpu_caps.h)
     GpuCaps gpu_caps;
     Strategy gpu_strategy;
+    // the forced lower tiers the strategy was chosen with (debug flag files / ECV_FORCE_PATHS); kept for a re-choice after a start-up self-test
+    ForcedPaths gpu_forced;
     // RenderPath::DynamicRendering: scenes use vkCmdBeginRendering (+ local read), no VkRenderPass/VkFramebuffer objects
     bool use_dynamic_rendering = false;
     // StrategyL::extended_dynamic_state: the cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)

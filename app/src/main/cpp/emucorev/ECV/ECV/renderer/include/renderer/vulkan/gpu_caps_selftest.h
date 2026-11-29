@@ -12,6 +12,10 @@
 // reference path, must match the model or the test itself is not trusted), (4) ALL quads in ONE instanced draw call, raw input: overlapping
 // primitives inside a single draw are ordered only by the destination-read (rasterization order) path, the case Mali ROAA breaks in other
 // projects (EmuCoreX lessons item 1) and the one particle batches of Rayman/GR rely on.
+// The same runs drive either road the renderer can take: the VkRenderPass rungs (FbFetchInput::render_pass) or the dynamic-rendering
+// local-read rung (FbFetchInput::dynamic_rendering, B168: that road was default-on from 8d967fd00 without ever being measured; the only device
+// on it, Adreno 840 stock, shows white frames after the fetching fade pass, the same title is correct on the VkRenderPass road). A road is
+// only used when it passes.
 //
 // Self-contained on purpose (header only, no renderer state): the caller passes handles and gets a report back, so the shared capability
 // layer (gpu_caps.h / choose_strategy) can call it as the "verified" probe of the FbFetchPath rungs.
@@ -27,9 +31,11 @@
 #include <renderer/vulkan/gpu_caps_selftest_spv.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -57,6 +63,10 @@ struct FbFetchInput {
     vk::RenderPass render_pass;
     vk::Format depth_stencil_format = vk::Format::eD32SfloatS8Uint;
     bool rasterization_order_access = false; // the render pass was created with the ROAA subpass flag and pipelines must carry the blend flag
+    // RenderPath::DynamicRendering (B168): no render pass; the test drives the local-read road exactly as the renderer does (context.cpp
+    // begin_deferred_pass / emit_pass): attachments in GENERAL, draws + the per-draw by-region barrier recorded into a SECONDARY command buffer
+    // inheriting the rendering formats, executed inside vkCmdBeginRendering(CONTENTS_SECONDARY_COMMAND_BUFFERS). render_pass stays null.
+    bool dynamic_rendering = false;
     uint32_t width = 2048; // the failing case needs a large target (GR: 2160x1224 at 3x)
     uint32_t height = 1152;
     uint32_t draws = 64;
@@ -69,6 +79,7 @@ struct FbFetchReport {
     double mismatch_inplace_float = -1.0;
     double mismatch_split = -1.0;
     double mismatch_batch = -1.0; // ONE draw call with all quads (overlapping primitives inside a draw: the destination-read order of ROAA)
+    double mismatch_inplace_rgba8 = -1.0; // dynamic road only: in-pass, float input, R8G8B8A8_UNORM colour attachment
     double ms = 0.0;
     std::string note;
 };
@@ -160,16 +171,16 @@ struct Mem {
 
 struct Resources {
     vk::Device device;
-    vk::Image color, raw, depth;
-    vk::ImageView color_view, raw_view, depth_view;
-    vk::DeviceMemory color_mem, raw_mem, depth_mem, buf_mem, ubo_mem;
+    vk::Image color, raw, depth, color8;
+    vk::ImageView color_view, raw_view, depth_view, color8_view;
+    vk::DeviceMemory color_mem, raw_mem, depth_mem, buf_mem, ubo_mem, color8_mem;
     vk::Buffer buf, ubo;
     vk::Framebuffer fb;
     vk::DescriptorSetLayout set_layout;
     vk::DescriptorPool pool;
     vk::PipelineLayout pipe_layout;
     vk::ShaderModule vs, fs;
-    vk::Pipeline pipeline;
+    vk::Pipeline pipeline, pipeline8;
     vk::CommandPool cmd_pool;
     vk::Fence fence;
     ~Resources() {
@@ -178,6 +189,10 @@ struct Resources {
         if (fence) device.destroyFence(fence);
         if (cmd_pool) device.destroyCommandPool(cmd_pool);
         if (pipeline) device.destroyPipeline(pipeline);
+        if (pipeline8) device.destroyPipeline(pipeline8);
+        if (color8_view) device.destroyImageView(color8_view);
+        if (color8) device.destroyImage(color8);
+        if (color8_mem) device.freeMemory(color8_mem);
         if (vs) device.destroyShaderModule(vs);
         if (fs) device.destroyShaderModule(fs);
         if (pipe_layout) device.destroyPipelineLayout(pipe_layout);
@@ -214,7 +229,7 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
     FbFetchReport rep;
     const auto t0 = std::chrono::steady_clock::now();
     try {
-        if (!in.device || !in.render_pass || !in.queue) {
+        if (!in.device || (!in.render_pass && !in.dynamic_rendering) || !in.queue) {
             rep.note = "missing handles";
             return rep;
         }
@@ -255,16 +270,31 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
         make_image(in.depth_stencil_format,
             vk::ImageUsageFlagBits::eDepthStencilAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eSampled,
             vk::ImageCreateFlags(), r.depth, r.depth_mem);
+        // dynamic road: an R8G8B8A8_UNORM colour attachment too (most guest surfaces; the NGSP fade of B168 reads one)
+        if (in.dynamic_rendering)
+            make_image(vk::Format::eR8G8B8A8Unorm,
+                vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eInputAttachment,
+                vk::ImageCreateFlags(), r.color8, r.color8_mem);
 
         const vk::ImageSubresourceRange color_range{ vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1 };
         const vk::ImageSubresourceRange ds_range{ vk::ImageAspectFlagBits::eDepth | vk::ImageAspectFlagBits::eStencil, 0, 1, 0, 1 };
         r.color_view = dev.createImageView(vk::ImageViewCreateInfo{ .image = r.color, .viewType = vk::ImageViewType::e2D, .format = vk::Format::eR16G16B16A16Sfloat, .subresourceRange = color_range });
         r.raw_view = dev.createImageView(vk::ImageViewCreateInfo{ .image = r.raw, .viewType = vk::ImageViewType::e2D, .format = vk::Format::eR16G16B16A16Uint, .subresourceRange = color_range });
         r.depth_view = dev.createImageView(vk::ImageViewCreateInfo{ .image = r.depth, .viewType = vk::ImageViewType::e2D, .format = in.depth_stencil_format, .subresourceRange = ds_range });
+        if (r.color8)
+            r.color8_view = dev.createImageView(vk::ImageViewCreateInfo{ .image = r.color8, .viewType = vk::ImageViewType::e2D, .format = vk::Format::eR8G8B8A8Unorm, .subresourceRange = color_range });
 
-        const vk::ImageView fb_views[] = { r.color_view, r.raw_view, r.depth_view };
-        vk::FramebufferCreateInfo fbi{ .renderPass = in.render_pass, .attachmentCount = 3, .pAttachments = fb_views, .width = W, .height = H, .layers = 1 };
-        r.fb = dev.createFramebuffer(fbi);
+        if (!in.dynamic_rendering) {
+            const vk::ImageView fb_views[] = { r.color_view, r.raw_view, r.depth_view };
+            vk::FramebufferCreateInfo fbi{ .renderPass = in.render_pass, .attachmentCount = 3, .pAttachments = fb_views, .width = W, .height = H, .layers = 1 };
+            r.fb = dev.createFramebuffer(fbi);
+        }
+        const bool ds_has_depth = vkutil::format_has_depth(in.depth_stencil_format);
+        const bool ds_has_stencil = vkutil::format_has_stencil(in.depth_stencil_format);
+        const std::array<vk::Format, 2> rendering_color_formats = { vk::Format::eR16G16B16A16Sfloat, vk::Format::eR16G16B16A16Uint };
+        const std::array<vk::Format, 2> rendering_color8_formats = { vk::Format::eR8G8B8A8Unorm, vk::Format::eR16G16B16A16Uint };
+        // the depth-stencil layout inside the pass: the render pass object defines its own; dynamic rendering uses the renderer's
+        const vk::ImageLayout ds_pass_layout = in.dynamic_rendering ? vk::ImageLayout::eDepthStencilAttachmentOptimal : vk::ImageLayout::eDepthStencilReadOnlyOptimal;
 
         // staging / readback buffer (8 bytes per texel)
         const vk::DeviceSize buf_size = static_cast<vk::DeviceSize>(W) * H * 8;
@@ -287,10 +317,14 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             { .binding = 2, .descriptorType = vk::DescriptorType::eUniformBuffer, .descriptorCount = 1, .stageFlags = vk::ShaderStageFlagBits::eVertex }
         };
         r.set_layout = dev.createDescriptorSetLayout(vk::DescriptorSetLayoutCreateInfo{ .bindingCount = 3, .pBindings = bindings });
-        const vk::DescriptorPoolSize pool_sizes[2] = { { vk::DescriptorType::eInputAttachment, 2 }, { vk::DescriptorType::eUniformBuffer, 1 } };
-        r.pool = dev.createDescriptorPool(vk::DescriptorPoolCreateInfo{ .maxSets = 1, .poolSizeCount = 2, .pPoolSizes = pool_sizes });
-        const vk::DescriptorSet set = dev.allocateDescriptorSets(vk::DescriptorSetAllocateInfo{ .descriptorPool = r.pool, .descriptorSetCount = 1, .pSetLayouts = &r.set_layout })[0];
+        const vk::DescriptorPoolSize pool_sizes[2] = { { vk::DescriptorType::eInputAttachment, 4 }, { vk::DescriptorType::eUniformBuffer, 2 } };
+        r.pool = dev.createDescriptorPool(vk::DescriptorPoolCreateInfo{ .maxSets = 2, .poolSizeCount = 2, .pPoolSizes = pool_sizes });
+        const vk::DescriptorSetLayout set_layouts[2] = { r.set_layout, r.set_layout };
+        const auto sets = dev.allocateDescriptorSets(vk::DescriptorSetAllocateInfo{ .descriptorPool = r.pool, .descriptorSetCount = 2, .pSetLayouts = set_layouts });
+        const vk::DescriptorSet set = sets[0];
+        const vk::DescriptorSet set8 = sets[1]; // the RGBA8 run: binding 0 = the RGBA8 attachment
         const vk::DescriptorImageInfo di_color{ nullptr, r.color_view, vk::ImageLayout::eGeneral };
+        const vk::DescriptorImageInfo di_color8{ nullptr, r.color8 ? r.color8_view : r.color_view, vk::ImageLayout::eGeneral };
         const vk::DescriptorImageInfo di_raw{ nullptr, r.raw_view, vk::ImageLayout::eGeneral };
         // all quads for the single-draw (instanced) run: rect + colour per instance, std140 arrays of 128 vec4
         constexpr uint32_t max_batch = 128;
@@ -327,6 +361,12 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             { .dstSet = set, .dstBinding = 2, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eUniformBuffer, .pBufferInfo = &di_ubo }
         };
         dev.updateDescriptorSets(3, writes, 0, nullptr);
+        const vk::WriteDescriptorSet writes8[3] = {
+            { .dstSet = set8, .dstBinding = 0, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eInputAttachment, .pImageInfo = &di_color8 },
+            { .dstSet = set8, .dstBinding = 1, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eInputAttachment, .pImageInfo = &di_raw },
+            { .dstSet = set8, .dstBinding = 2, .descriptorCount = 1, .descriptorType = vk::DescriptorType::eUniformBuffer, .pBufferInfo = &di_ubo }
+        };
+        dev.updateDescriptorSets(3, writes8, 0, nullptr);
 
         const vk::PushConstantRange pcr{ vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, 48 };
         r.pipe_layout = dev.createPipelineLayout(vk::PipelineLayoutCreateInfo{ .setLayoutCount = 1, .pSetLayouts = &r.set_layout, .pushConstantRangeCount = 1, .pPushConstantRanges = &pcr });
@@ -357,12 +397,31 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             .pRasterizationState = &rs, .pMultisampleState = &ms, .pDepthStencilState = &ds, .pColorBlendState = &cb,
             .layout = r.pipe_layout, .renderPass = in.render_pass, .subpass = 0
         };
+        // dynamic rendering: the attachment formats as pipeline_cache.cpp passes them (colour + raw, depth/stencil of the format)
+        vk::PipelineRenderingCreateInfo rendering_info{};
+        if (in.dynamic_rendering) {
+            rendering_info.colorAttachmentCount = 2;
+            rendering_info.pColorAttachmentFormats = rendering_color_formats.data();
+            rendering_info.depthAttachmentFormat = ds_has_depth ? in.depth_stencil_format : vk::Format::eUndefined;
+            rendering_info.stencilAttachmentFormat = ds_has_stencil ? in.depth_stencil_format : vk::Format::eUndefined;
+            gp.pNext = &rendering_info;
+            gp.renderPass = nullptr;
+        }
         auto pr = dev.createGraphicsPipeline(nullptr, gp);
         if (pr.result != vk::Result::eSuccess) {
             rep.note = "pipeline creation failed";
             return rep;
         }
         r.pipeline = pr.value;
+        if (r.color8) {
+            rendering_info.pColorAttachmentFormats = rendering_color8_formats.data();
+            auto pr8 = dev.createGraphicsPipeline(nullptr, gp);
+            if (pr8.result != vk::Result::eSuccess) {
+                rep.note = "pipeline creation failed (rgba8)";
+                return rep;
+            }
+            r.pipeline8 = pr8.value;
+        }
 
         r.cmd_pool = dev.createCommandPool(vk::CommandPoolCreateInfo{ .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer, .queueFamilyIndex = in.queue_family });
         r.fence = dev.createFence(vk::FenceCreateInfo{});
@@ -399,9 +458,31 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             dev.unmapMemory(r.buf_mem);
         };
 
+        // the RGBA8 run (dynamic road only, last run): the initial pattern quantised to 8 bits, uploaded into the RGBA8 attachment
+        bool run_rgba8 = false;
+        auto initial8 = [](uint32_t x, uint32_t y, uint32_t c) {
+            return static_cast<uint8_t>(std::lround(half_to_float(initial_texel(x, y, c)) * 255.0f));
+        };
+        auto upload_initial8 = [&]() {
+            uint8_t *p = static_cast<uint8_t *>(dev.mapMemory(r.buf_mem, 0, buf_size));
+            for (uint32_t y = 0; y < H; y++)
+                for (uint32_t x = 0; x < W; x++)
+                    for (uint32_t c = 0; c < 4; c++)
+                        p[(static_cast<size_t>(y) * W + x) * 4 + c] = initial8(x, y, c);
+            dev.unmapMemory(r.buf_mem);
+            return submit_wait([&](vk::CommandBuffer c) {
+                image_barrier(c, r.color8, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, vk::AccessFlags(), vk::AccessFlagBits::eTransferWrite, vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTransfer, color_range);
+                const vk::BufferImageCopy region{ .imageSubresource = { vk::ImageAspectFlagBits::eColor, 0, 0, 1 }, .imageExtent = { W, H, 1 } };
+                c.copyBufferToImage(r.buf, r.color8, vk::ImageLayout::eTransferDstOptimal, region);
+                image_barrier(c, r.color8, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eGeneral, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite, vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eAllCommands, color_range);
+            });
+        };
+
         bool depth_ready = false;
         bool first_upload = true;
         auto upload_initial = [&]() {
+            if (run_rgba8)
+                return upload_initial8();
             fill_initial();
             return submit_wait([&](vk::CommandBuffer c) {
                 const vk::ImageLayout from = first_upload ? vk::ImageLayout::eUndefined : vk::ImageLayout::eGeneral;
@@ -416,7 +497,7 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                     image_barrier(c, r.depth, vk::ImageLayout::eUndefined, vk::ImageLayout::eTransferDstOptimal, vk::AccessFlags(), vk::AccessFlagBits::eTransferWrite, vk::PipelineStageFlagBits::eTopOfPipe, vk::PipelineStageFlagBits::eTransfer, ds_range);
                     const vk::ClearDepthStencilValue dclear{ 1.0f, 0 };
                     c.clearDepthStencilImage(r.depth, vk::ImageLayout::eTransferDstOptimal, dclear, ds_range);
-                    image_barrier(c, r.depth, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eDepthStencilReadOnlyOptimal, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite, vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eAllCommands, ds_range);
+                    image_barrier(c, r.depth, vk::ImageLayout::eTransferDstOptimal, ds_pass_layout, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite, vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eAllCommands, ds_range);
                 }
             });
         };
@@ -429,18 +510,61 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             float pad[2];
         };
 
+        std::vector<vk::CommandBuffer> secondaries; // dynamic rendering: one per pass instance, freed after the submit
         auto draw_all = [&](bool split, bool use_raw, bool batch) {
-            return submit_wait([&](vk::CommandBuffer c) {
+            const bool ok = submit_wait([&](vk::CommandBuffer primary) {
+                vk::CommandBuffer c = primary;
                 auto begin = [&]() {
-                    const vk::RenderPassBeginInfo bi{ .renderPass = in.render_pass, .framebuffer = r.fb, .renderArea = { { 0, 0 }, { W, H } } };
-                    c.beginRenderPass(bi, vk::SubpassContents::eInline);
-                    c.bindPipeline(vk::PipelineBindPoint::eGraphics, r.pipeline);
-                    c.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, r.pipe_layout, 0, set, {});
+                    if (in.dynamic_rendering) {
+                        const vk::CommandBufferInheritanceRenderingInfo inherit_rendering{
+                            .colorAttachmentCount = 2,
+                            .pColorAttachmentFormats = run_rgba8 ? rendering_color8_formats.data() : rendering_color_formats.data(),
+                            .depthAttachmentFormat = ds_has_depth ? in.depth_stencil_format : vk::Format::eUndefined,
+                            .stencilAttachmentFormat = ds_has_stencil ? in.depth_stencil_format : vk::Format::eUndefined,
+                            .rasterizationSamples = vk::SampleCountFlagBits::e1
+                        };
+                        const vk::CommandBufferInheritanceInfo inherit{ .pNext = &inherit_rendering };
+                        c = dev.allocateCommandBuffers(vk::CommandBufferAllocateInfo{ .commandPool = r.cmd_pool, .level = vk::CommandBufferLevel::eSecondary, .commandBufferCount = 1 })[0];
+                        secondaries.push_back(c);
+                        c.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit | vk::CommandBufferUsageFlagBits::eRenderPassContinue, .pInheritanceInfo = &inherit });
+                    } else {
+                        const vk::RenderPassBeginInfo bi{ .renderPass = in.render_pass, .framebuffer = r.fb, .renderArea = { { 0, 0 }, { W, H } } };
+                        c.beginRenderPass(bi, vk::SubpassContents::eInline);
+                    }
+                    c.bindPipeline(vk::PipelineBindPoint::eGraphics, run_rgba8 ? r.pipeline8 : r.pipeline);
+                    c.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, r.pipe_layout, 0, run_rgba8 ? set8 : set, {});
+                };
+                const vk::Image target = run_rgba8 ? r.color8 : r.color;
+                auto end = [&]() {
+                    if (!in.dynamic_rendering) {
+                        c.endRenderPass();
+                        return;
+                    }
+                    c.end();
+                    std::array<vk::RenderingAttachmentInfo, 2> colors{};
+                    for (size_t k = 0; k < colors.size(); k++)
+                        colors[k] = vk::RenderingAttachmentInfo{ .imageView = k == 0 ? (run_rgba8 ? r.color8_view : r.color_view) : r.raw_view, .imageLayout = vk::ImageLayout::eGeneral,
+                            .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                    const vk::RenderingAttachmentInfo ds_att{ .imageView = r.depth_view, .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
+                        .loadOp = vk::AttachmentLoadOp::eLoad, .storeOp = vk::AttachmentStoreOp::eStore };
+                    const vk::RenderingInfo rendering{
+                        .flags = vk::RenderingFlagBits::eContentsSecondaryCommandBuffers,
+                        .renderArea = { { 0, 0 }, { W, H } },
+                        .layerCount = 1,
+                        .colorAttachmentCount = 2,
+                        .pColorAttachments = colors.data(),
+                        .pDepthAttachment = ds_has_depth ? &ds_att : nullptr,
+                        .pStencilAttachment = ds_has_stencil ? &ds_att : nullptr,
+                    };
+                    primary.beginRenderingKHR(rendering);
+                    primary.executeCommands(c);
+                    primary.endRenderingKHR();
+                    c = primary;
                 };
                 begin();
                 for (size_t i = 0; i < (batch ? 1 : quads.size()); i++) {
                     if (split && i > 0) {
-                        c.endRenderPass();
+                        end();
                         begin();
                     }
                     // the same per-draw barrier the renderer records before a fetching draw (scene.cpp)
@@ -450,7 +574,7 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                             vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, true };
                         sync::Batch fetch_barrier;
                         fetch_barrier.set_by_region(true);
-                        fetch_barrier.explicit_image(r.color, color_range, self_dep);
+                        fetch_barrier.explicit_image(target, color_range, self_dep);
                         fetch_barrier.explicit_image(r.raw, color_range, self_dep);
                         fetch_barrier.flush(c);
                     }
@@ -466,13 +590,18 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                     c.pushConstants(r.pipe_layout, vk::ShaderStageFlagBits::eVertex | vk::ShaderStageFlagBits::eFragment, 0, sizeof(PC), &pc);
                     c.draw(4, batch ? static_cast<uint32_t>(quads.size()) : 1u, 0, 0);
                 }
-                c.endRenderPass();
+                end();
                 // make the colour image readable by the transfer
-                image_barrier(c, r.color, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
+                image_barrier(c, target, vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, vk::AccessFlagBits::eColorAttachmentWrite, vk::AccessFlagBits::eTransferRead,
                     vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eFragmentShader, vk::PipelineStageFlagBits::eTransfer, color_range);
                 const vk::BufferImageCopy region{ .imageSubresource = { vk::ImageAspectFlagBits::eColor, 0, 0, 1 }, .imageExtent = { W, H, 1 } };
-                c.copyImageToBuffer(r.color, vk::ImageLayout::eGeneral, r.buf, region);
+                c.copyImageToBuffer(target, vk::ImageLayout::eGeneral, r.buf, region);
             });
+            if (!secondaries.empty()) {
+                dev.freeCommandBuffers(r.cmd_pool, secondaries);
+                secondaries.clear();
+            }
+            return ok;
         };
 
         // CPU model of the draw sequence
@@ -523,6 +652,37 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             }
             *run.out = compare();
         }
+        if (r.color8) {
+            // model of the RGBA8 run: the attachment holds 8-bit values, every draw reads them back and stores a rounded result
+            std::vector<uint8_t> expected8(static_cast<size_t>(W) * H * 4);
+            for (uint32_t y = 0; y < H; y++)
+                for (uint32_t x = 0; x < W; x++)
+                    for (uint32_t c = 0; c < 4; c++)
+                        expected8[(static_cast<size_t>(y) * W + x) * 4 + c] = initial8(x, y, c);
+            for (const Quad &q : quads)
+                for (uint32_t y = q.y; y < q.y + q.h; y++)
+                    for (uint32_t x = q.x; x < q.x + q.w; x++)
+                        for (uint32_t c = 0; c < 4; c++) {
+                            uint8_t &t = expected8[(static_cast<size_t>(y) * W + x) * 4 + c];
+                            const float v = static_cast<float>(t) / 255.0f * 0.75f + q.color[c] * 0.25f;
+                            t = static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+                        }
+            run_rgba8 = true;
+            if (!upload_initial() || !draw_all(false, false, false)) {
+                rep.note = "rgba8 run timed out";
+                return rep;
+            }
+            const uint8_t *p = static_cast<const uint8_t *>(dev.mapMemory(r.buf_mem, 0, buf_size));
+            size_t bad = 0;
+            for (size_t i = 0; i < expected8.size(); i += 4) {
+                bool diff = false;
+                for (int c = 0; c < 4; c++)
+                    diff |= std::abs(static_cast<int>(p[i + c]) - static_cast<int>(expected8[i + c])) > 3; // rounding of 64 requantised steps
+                bad += diff ? 1 : 0;
+            }
+            dev.unmapMemory(r.buf_mem);
+            rep.mismatch_inplace_rgba8 = static_cast<double>(bad) / static_cast<double>(expected8.size() / 4);
+        }
         rep.ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
         if (rep.mismatch_split > fail_fraction) {
             // the reference path itself disagrees with the model: the test cannot be trusted on this driver
@@ -530,7 +690,10 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
             rep.note = "reference (split) path disagrees with the CPU model";
             return rep;
         }
-        rep.result = (rep.mismatch_inplace_raw > fail_fraction || rep.mismatch_inplace_float > fail_fraction || rep.mismatch_batch > fail_fraction) ? Result::Fail : Result::Pass;
+        rep.result = (rep.mismatch_inplace_raw > fail_fraction || rep.mismatch_inplace_float > fail_fraction || rep.mismatch_batch > fail_fraction
+                         || rep.mismatch_inplace_rgba8 > fail_fraction)
+            ? Result::Fail
+            : Result::Pass;
         return rep;
     } catch (const std::exception &e) {
         rep.note = std::string("exception: ") + e.what();
