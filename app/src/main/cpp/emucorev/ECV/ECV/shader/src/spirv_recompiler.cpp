@@ -948,6 +948,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 b.addCapability(spv::CapabilitySampleRateShading);
                 sample_id = b.createVariable(spv::NoPrecision, spv::StorageClassInput, b.makeIntType(32), "gl_SampleID");
                 b.addDecoration(sample_id, spv::DecorationBuiltIn, spv::BuiltInSampleId);
+                // VUID-StandaloneSpirv-Flat-04744: an integer fragment Input (built-ins included) must be Flat
+                b.addDecoration(sample_id, spv::DecorationFlat);
                 translation_state.interfaces.push_back(sample_id);
                 sample_id = b.createLoad(sample_id, spv::NoPrecision);
             }
