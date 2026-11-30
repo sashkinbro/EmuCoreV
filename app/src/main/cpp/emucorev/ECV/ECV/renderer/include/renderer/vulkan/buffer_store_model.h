@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace renderer::vulkan::buffer_store {
@@ -28,6 +29,31 @@ struct Block {
     uint32_t ring_wraps = 0; // ring wrap counter at the time the region was allocated (collected blocks only)
     uint8_t stage = Vertex;
     int32_t block_num = 0;
+};
+
+// Which stages of each live pipeline hold a module that stores into the guest buffers. An entry lives exactly as long as its
+// pipeline: the driver reuses the handle value of a destroyed pipeline, and a stale entry would make an unrelated pipeline
+// write back (or a storing one not).
+class PipelineStores {
+public:
+    // a pipeline was created; `stages` 0 = it stores nothing (any entry of an earlier pipeline with this handle is dropped)
+    void created(uint64_t pipeline, uint8_t stages) {
+        if (stages)
+            by_pipeline[pipeline] = stages;
+        else
+            by_pipeline.erase(pipeline);
+    }
+    // the pipeline is about to be destroyed
+    void destroyed(uint64_t pipeline) { by_pipeline.erase(pipeline); }
+    uint8_t stages(uint64_t pipeline) const {
+        const auto it = by_pipeline.find(pipeline);
+        return it == by_pipeline.end() ? 0 : it->second;
+    }
+    void clear() { by_pipeline.clear(); }
+    size_t size() const { return by_pipeline.size(); }
+
+private:
+    std::unordered_map<uint64_t, uint8_t> by_pipeline;
 };
 
 // The guest binds one buffer per block number and stage: setting a block again within a draw replaces the earlier upload.

@@ -21,6 +21,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,8 @@ uint64_t shader_cache_key(State &renderer);
 // Other files of the shader cache directory (pipeline prewarm list): read whole; written atomically by the background writer.
 bool read_shader_cache_file(const fs::path &path, std::vector<uint8_t> &bytes);
 void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &bytes);
+// the bytes are made by `make` on the writer thread (empty: nothing is written)
+void write_shader_cache_file(const fs::path &path, std::function<std::vector<uint8_t>()> make);
 
 // Counters of the shader cache for the current game (reset by get_shaders_cache_hashs), logged as one line.
 struct ShaderCacheStats {

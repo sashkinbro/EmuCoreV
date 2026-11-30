@@ -18,6 +18,7 @@
 #include <condition_variable>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -311,7 +312,19 @@ public:
             std::lock_guard<std::mutex> lock(mutex_);
             if (!thread_.joinable())
                 thread_ = std::thread(&ShaderCacheWriter::run, this);
-            queue_.push_back({ std::move(path), std::move(bytes) });
+            queue_.push_back({ std::move(path), std::move(bytes), {} });
+            ++pending_;
+        }
+        cv_.notify_all();
+    }
+
+    // the file's bytes are made on the writer thread (work the caller's thread must not pay for); jobs run in queue order
+    void enqueue(std::filesystem::path path, std::function<std::vector<uint8_t>()> make) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!thread_.joinable())
+                thread_ = std::thread(&ShaderCacheWriter::run, this);
+            queue_.push_back({ std::move(path), {}, std::move(make) });
             ++pending_;
         }
         cv_.notify_all();
@@ -328,6 +341,7 @@ private:
     struct Job {
         std::filesystem::path path;
         std::vector<uint8_t> bytes;
+        std::function<std::vector<uint8_t>()> make; // set: produces `bytes` on the writer thread (empty result: nothing written)
     };
 
     void run() {
@@ -339,7 +353,17 @@ private:
             Job job = std::move(queue_.front());
             queue_.pop_front();
             lock.unlock();
-            if (!write_file_atomic(job.path, job.bytes))
+            bool write = true;
+            if (job.make) {
+                try {
+                    job.bytes = job.make();
+                    write = !job.bytes.empty();
+                } catch (const std::exception &) {
+                    write = false;
+                    ++failed_;
+                }
+            }
+            if (write && !write_file_atomic(job.path, job.bytes))
                 ++failed_;
             lock.lock();
             --pending_;

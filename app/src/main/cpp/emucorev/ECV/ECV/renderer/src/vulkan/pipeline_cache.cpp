@@ -50,6 +50,7 @@
 #include <SDL3/SDL_cpuinfo.h>
 
 #if defined(__ANDROID__) || defined(__linux__)
+#include <cerrno>
 #include <sys/resource.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -57,6 +58,40 @@
 #if ECV_ORACLE && defined(__ANDROID__)
 #include <android/log.h>
 #endif
+
+namespace {
+// Pipeline prewarm threads: nice 10 (background work), capped, so they never compete with the render and guest threads.
+constexpr int prewarm_worker_nice = 10;
+
+uint64_t prewarm_thread_id() {
+#if defined(__ANDROID__) || defined(__linux__)
+    return static_cast<uint64_t>(syscall(SYS_gettid));
+#else
+    return 0;
+#endif
+}
+
+// per-thread nice value on Linux/Android
+void prewarm_set_nice([[maybe_unused]] uint64_t thread_id, [[maybe_unused]] int nice) {
+#if defined(__ANDROID__) || defined(__linux__)
+    if (thread_id)
+        setpriority(PRIO_PROCESS, static_cast<id_t>(thread_id), nice);
+#endif
+}
+
+// A draw that cannot be skipped waits for the background job of its pipeline: the worker gets the waiting thread's priority
+// until its next job (priority inheritance; otherwise the render thread waits on a nice-10 thread that every other thread
+// preempts). The worker is the one thread compiling that key, so lending it the priority is the shortest wait: compiling the
+// key again on the render thread would only race the worker for the same driver work.
+void prewarm_lend_priority([[maybe_unused]] uint64_t worker) {
+#if defined(__ANDROID__) || defined(__linux__)
+    errno = 0;
+    const int own = getpriority(PRIO_PROCESS, 0); // this thread's nice value (Linux: per thread)
+    if (errno == 0 && own < prewarm_worker_nice)
+        prewarm_set_nice(worker, own);
+#endif
+}
+} // namespace
 
 #if defined(__ANDROID__) || defined(__linux__)
 #include <dlfcn.h>
@@ -114,6 +149,11 @@ struct CompileRequest {
 PipelineCache::PipelineCache(VKState &state)
     : state(state)
     , pipeline_compile_queue_token(pipeline_compile_queue) {
+}
+
+PipelineCache::~PipelineCache() {
+    // before any member goes away: a running prewarm job uses them
+    prewarm_workers.shutdown();
 }
 
 void PipelineCache::init(bool support_rasterized_order_access) {
@@ -311,12 +351,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
     // pipeline prewarm: capped and low priority so it never competes with the render and guest threads
     prewarm_workers.configure(PrewarmWorkers::default_thread_count(std::thread::hardware_concurrency()),
         [this](const PrewarmJob &job) { prewarm_run(job); },
-        [] {
-#if defined(__ANDROID__) || defined(__linux__)
-            // per-thread nice value on Linux/Android (10 = background work)
-            setpriority(PRIO_PROCESS, static_cast<id_t>(syscall(SYS_gettid)), 10);
-#endif
-        });
+        [] { prewarm_set_nice(prewarm_thread_id(), prewarm_worker_nice); });
 
     if (use_async_compilation) {
         // we could not initialize the worker threads previously
@@ -548,7 +583,7 @@ void PipelineCache::cleanup() {
 
     for (auto &[hash, pipeline] : pipelines) {
         if (pipeline && pipeline != kPipelineCompiling && pipeline != kPipelineFailed)
-            state.device.destroy(pipeline);
+            destroy_pipeline(pipeline);
     }
     pipelines.clear();
 
@@ -1282,8 +1317,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
                 stages |= buffer_store::Vertex;
             if (!is_fragment_disabled && container_writable_modules.contains(static_cast<VkShaderModule>(fragment_shader.module)))
                 stages |= buffer_store::Fragment;
-            if (stages)
-                pipeline_store_stages[static_cast<VkPipeline>(result.value)] = stages;
+            pipeline_store_stages.created(std::bit_cast<uint64_t>(result.value), stages);
         }
         return result.value;
     } catch (const vk::SystemError &err) {
@@ -1392,7 +1426,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     {
         PrewarmEntry entry;
         if (make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
-            const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async);
+            const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async, prewarm_lend_priority);
             if (claim.kind == PrewarmScheduler::Claim::Running) {
                 // skippable draw: like an async compile, it is drawn once the worker is done
                 if (!already_in_cache)
@@ -1400,7 +1434,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
                 return nullptr;
             }
             if (claim.kind == PrewarmScheduler::Claim::Mismatch && claim.handle)
-                state.device.destroy(std::bit_cast<vk::Pipeline>(claim.handle));
+                destroy_pipeline(std::bit_cast<vk::Pipeline>(claim.handle));
             prewarm_note_use(std::move(entry), claim.kind == PrewarmScheduler::Claim::NotListed);
             if (claim.kind == PrewarmScheduler::Claim::Ready) {
                 it->second = std::bit_cast<vk::Pipeline>(claim.handle);
@@ -1493,8 +1527,17 @@ uint8_t PipelineCache::pipeline_buffer_stores(vk::Pipeline pipeline) {
     if (state.features.enable_memory_mapping || !pipeline)
         return 0;
     std::lock_guard<std::mutex> guard(shaders_mutex);
-    const auto it = pipeline_store_stages.find(static_cast<VkPipeline>(pipeline));
-    return it == pipeline_store_stages.end() ? 0 : it->second;
+    return pipeline_store_stages.stages(std::bit_cast<uint64_t>(pipeline));
+}
+
+void PipelineCache::destroy_pipeline(vk::Pipeline pipeline) {
+    if (!pipeline)
+        return;
+    {
+        std::lock_guard<std::mutex> guard(shaders_mutex);
+        pipeline_store_stages.destroyed(std::bit_cast<uint64_t>(pipeline));
+    }
+    state.device.destroy(pipeline);
 }
 
 vk::ShaderModule PipelineCache::precompile_shader(const Sha256Hash &hash, bool search_first) {
@@ -1701,8 +1744,8 @@ void PipelineCache::prewarm_note_use(PrewarmEntry &&entry, bool is_new) {
     std::lock_guard<std::mutex> guard(prewarm_list_mutex);
     if (is_new)
         prewarm_new++;
-    if (prewarm_used.size() < prewarm_list_max_entries && prewarm_used_keys.insert(entry.key).second)
-        prewarm_used.push_back(std::move(entry));
+    if (prewarm_used_keys.size() < prewarm_list_max_entries && prewarm_used_keys.insert(entry.key).second)
+        prewarm_fresh.push_back(std::move(entry));
 }
 
 PrewarmListIdentity PipelineCache::prewarm_identity() {
@@ -1727,8 +1770,9 @@ static fs::path prewarm_list_path(const VKState &state) {
 }
 
 void PipelineCache::prewarm_load_list(bool read_file) {
-    // the previous game's jobs and programs are gone
+    // the previous game's jobs and programs are gone; a new game's jobs are accepted again
     prewarm_workers.stop();
+    prewarm_workers.rearm();
     {
         std::lock_guard<std::mutex> guard(prewarm_programs_mutex);
         prewarm_vertex_programs.clear();
@@ -1752,9 +1796,11 @@ void PipelineCache::prewarm_load_list(bool read_file) {
     }
     prewarm_destroy(prewarm.load(entries));
     std::lock_guard<std::mutex> guard(prewarm_list_mutex);
-    prewarm_used.clear();
+    prewarm_fresh.clear();
     prewarm_used_keys.clear();
-    prewarm_loaded = std::move(entries);
+    prewarm_loaded = std::make_shared<const std::vector<PrewarmEntry>>(std::move(entries));
+    // a save of the previous game still queued keeps its own vector
+    prewarm_saved = std::make_shared<std::vector<PrewarmEntry>>();
     prewarm_new = 0;
     prewarm_unrecorded = 0;
     prewarm_last_line.clear();
@@ -1763,18 +1809,28 @@ void PipelineCache::prewarm_load_list(bool read_file) {
 void PipelineCache::prewarm_save_list() {
     if (state.shaders_path.empty())
         return;
-    std::vector<PrewarmEntry> merged;
+    // the render thread only takes the first uses since the last save (a swap) and two references; merging, encoding and
+    // hashing the list (up to 4096 entries) happen on the writer thread
+    std::vector<PrewarmEntry> fresh;
+    std::shared_ptr<std::vector<PrewarmEntry>> saved;
+    std::shared_ptr<const std::vector<PrewarmEntry>> loaded;
     {
         std::lock_guard<std::mutex> guard(prewarm_list_mutex);
-        if (prewarm_used.empty())
-            return;
-        merged = merge_prewarm_list(prewarm_used, prewarm_loaded);
+        if (prewarm_fresh.empty() || !prewarm_saved || !prewarm_loaded)
+            return; // nothing new since the last save
+        fresh.swap(prewarm_fresh);
+        saved = prewarm_saved;
+        loaded = prewarm_loaded;
     }
     fs::create_directories(state.shaders_path);
-    renderer::write_shader_cache_file(prewarm_list_path(state), encode_prewarm_list(prewarm_identity(), merged));
+    renderer::write_shader_cache_file(prewarm_list_path(state),
+        [id = prewarm_identity(), fresh = std::move(fresh), saved = std::move(saved), loaded = std::move(loaded)]() mutable {
+            saved->insert(saved->end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+            return encode_prewarm_list(id, merge_prewarm_list(*saved, *loaded));
+        });
 }
 
-void PipelineCache::prewarm_log(bool force) {
+void PipelineCache::prewarm_log() {
     const PrewarmScheduler::Counters c = prewarm.get_counters();
     std::string line;
     {
@@ -1783,7 +1839,7 @@ void PipelineCache::prewarm_log(bool force) {
             return;
         line = fmt::format("prewarm: {} pipelines from list, {} ready before first use, {} compiled on demand ({} waited for a running prewarm, {} with another state, {} failed in the background); {} new, {} not recordable",
             c.listed, c.ready, c.on_demand, c.waited, c.mismatched, c.failed, prewarm_new, prewarm_unrecorded);
-        if (!force && line == prewarm_last_line)
+        if (line == prewarm_last_line)
             return;
         prewarm_last_line = line;
     }
@@ -1795,12 +1851,13 @@ void PipelineCache::prewarm_log(bool force) {
 
 void PipelineCache::prewarm_destroy(const std::vector<uint64_t> &handles) {
     for (const uint64_t handle : handles)
-        if (handle)
-            state.device.destroy(std::bit_cast<vk::Pipeline>(handle));
+        destroy_pipeline(std::bit_cast<vk::Pipeline>(handle));
 }
 
 void PipelineCache::prewarm_stop() {
-    prewarm_workers.stop();
+    // terminal: a program registered after this (guest threads still running at game end) must not start workers on a device
+    // that is being destroyed
+    prewarm_workers.shutdown();
     {
         std::lock_guard<std::mutex> guard(prewarm_programs_mutex);
         prewarm_vertex_programs.clear();
@@ -1811,12 +1868,16 @@ void PipelineCache::prewarm_stop() {
 }
 
 void PipelineCache::prewarm_forget_programs() {
-    // running jobs finish first (they pin their objects); queued ones are dropped and queued again by the next registrations
-    prewarm_workers.stop();
-    std::lock_guard<std::mutex> guard(prewarm_programs_mutex);
-    prewarm_vertex_programs.clear();
-    prewarm_fragment_programs.clear();
+    // first unregister every object, so no job can pin one any more (a job started after this, by a registration racing
+    // the teardown, only finds objects registered after it); then running jobs finish (they pin their objects); queued
+    // ones are dropped and queued again by the next registrations
+    {
+        std::lock_guard<std::mutex> guard(prewarm_programs_mutex);
+        prewarm_vertex_programs.clear();
+        prewarm_fragment_programs.clear();
+    }
     prewarm.forget_registrations();
+    prewarm_workers.stop();
 }
 
 void PipelineCache::prewarm_enqueue(const std::vector<PrewarmJob> &jobs) {
@@ -1884,9 +1945,12 @@ void PipelineCache::prewarm_program_released(SceGxmFragmentProgram &program) {
 
 void PipelineCache::prewarm_run(const PrewarmJob &job) {
     MemState &mem = *state.mem;
+    const uint64_t thread_id = prewarm_thread_id();
+    // back to background priority if a waiting draw lent this thread its own for the previous job
+    prewarm_set_nice(thread_id, prewarm_worker_nice);
     const bool is_pipeline = job.kind == PrewarmJob::Kind::Pipeline;
     PrewarmEntry entry;
-    if (is_pipeline ? !prewarm.begin(job.key, entry) : (job.from_list && !prewarm.peek(job.key, entry)))
+    if (is_pipeline ? !prewarm.begin(job.key, entry, thread_id) : (job.from_list && !prewarm.peek(job.key, entry)))
         return;
     PrewarmRecipe recipe;
     if (job.from_list && !parse_prewarm_recipe(entry.state, recipe)) {
@@ -1941,7 +2005,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                 : vk::Pipeline{};
             finished = true;
             if (!prewarm.finish(job.key, std::bit_cast<uint64_t>(pipeline)) && pipeline)
-                state.device.destroy(pipeline); // a draw took the key with another state meanwhile
+                destroy_pipeline(pipeline); // a draw took the key with another state meanwhile
             if (pipeline) {
                 const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                 next_pipeline_cache_save = time_s + pipeline_cache_save_delay;

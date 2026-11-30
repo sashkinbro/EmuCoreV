@@ -23,6 +23,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <future>
 #include <map>
 #include <set>
 #include <thread>
@@ -302,6 +303,30 @@ TEST(PrewarmScheduler, RunningJobSkipsOrWaits) {
     EXPECT_EQ(c.on_demand, 1u);
 }
 
+TEST(PrewarmScheduler, AWaitingDrawLendsItsPriorityToTheRunningWorker) {
+    PrewarmScheduler s;
+    const auto e = make_entry(1, 10, 20);
+    s.load({ e });
+    s.on_registered(PrewarmSide::Vertex, 10);
+    s.on_registered(PrewarmSide::Fragment, 20);
+    PrewarmEntry got;
+    ASSERT_TRUE(s.begin(1, got, 4242));
+    std::vector<uint64_t> boosted;
+    const auto boost = [&](uint64_t runner) { boosted.push_back(runner); };
+    // a skippable draw neither waits nor boosts
+    EXPECT_EQ(s.claim(1, e.check, e.state, false, boost).kind, PrewarmScheduler::Claim::Running);
+    EXPECT_TRUE(boosted.empty());
+    std::thread worker([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        s.finish(1, 0x55);
+    });
+    const auto r = s.claim(1, e.check, e.state, true, boost);
+    worker.join();
+    EXPECT_EQ(r.kind, PrewarmScheduler::Claim::Ready);
+    ASSERT_EQ(boosted.size(), 1u);
+    EXPECT_EQ(boosted[0], 4242u);
+}
+
 TEST(PrewarmScheduler, WaitOnFailedJobCompilesOnDemand) {
     PrewarmScheduler s;
     const auto e = make_entry(1, 10, 20);
@@ -460,4 +485,128 @@ TEST(PrewarmWorkers, StopDropsQueuedJobs) {
     w.enqueue({});
     w.wait_idle();
     EXPECT_EQ(ran.load(), before + 1);
+}
+
+namespace {
+// fails the test instead of hanging the run when `fn` deadlocks
+template <typename Fn>
+bool finishes_within(std::chrono::milliseconds limit, Fn fn) {
+    auto done = std::make_shared<std::promise<void>>();
+    std::future<void> f = done->get_future();
+    std::thread([done, fn]() mutable {
+        fn();
+        done->set_value();
+    }).detach();
+    return f.wait_for(limit) == std::future_status::ready;
+}
+} // namespace
+
+// review finding: an enqueue between stop()'s swap and its join started a new pool and cleared the shared stop flag, so the
+// old worker never exited and stop() joined forever (guest thread creating a program vs sceGxm teardown / save-state load)
+TEST(PrewarmWorkers, EnqueueDuringStopStartsANewPoolAndTheOldOneStillExits) {
+    std::atomic<bool> started{ false };
+    std::atomic<bool> release{ false };
+    std::atomic<int> ran{ 0 };
+    auto w = std::make_shared<PrewarmWorkers>();
+    w->configure(1, [&](const PrewarmJob &job) {
+        if (job.key == 1) {
+            started = true;
+            while (!release)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        ran++;
+    });
+    w->enqueue({ PrewarmJob::Kind::Pipeline, PrewarmSide::Vertex, 1, 0, true });
+    while (!started)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    std::thread stopper([w] { w->stop(); });
+    // stop() has swapped the threads out and now joins the busy worker
+    while (w->running_threads() != 0)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    w->enqueue({ PrewarmJob::Kind::Pipeline, PrewarmSide::Vertex, 2, 0, true });
+    EXPECT_EQ(w->running_threads(), 1u); // a new pool
+    release = true;
+    EXPECT_TRUE(finishes_within(std::chrono::seconds(10), [&stopper] { stopper.join(); }));
+    EXPECT_TRUE(finishes_within(std::chrono::seconds(10), [w] { w->wait_idle(); }));
+    EXPECT_EQ(ran.load(), 2); // the job queued during the stop ran on the new pool
+    EXPECT_TRUE(finishes_within(std::chrono::seconds(10), [w] { w->shutdown(); }));
+}
+
+TEST(PrewarmWorkers, EnqueueRacingStopNeverDeadlocks) {
+    auto w = std::make_shared<PrewarmWorkers>();
+    std::atomic<int> ran{ 0 };
+    w->configure(3, [&](const PrewarmJob &) {
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+        ran++;
+    });
+    const bool finished = finishes_within(std::chrono::seconds(30), [w] {
+        std::atomic<bool> done{ false };
+        std::thread producer([&] {
+            while (!done)
+                w->enqueue({});
+        });
+        std::thread stopper2([&] {
+            for (int i = 0; i < 300; i++)
+                w->stop();
+        });
+        for (int i = 0; i < 300; i++)
+            w->stop();
+        stopper2.join();
+        done = true;
+        producer.join();
+        w->stop();
+    });
+    ASSERT_TRUE(finished) << "stop() deadlocked against a racing enqueue()";
+    EXPECT_EQ(w->running_threads(), 0u);
+}
+
+TEST(PrewarmWorkers, ShutdownIsTerminalUntilRearmedOrConfigured) {
+    std::atomic<int> ran{ 0 };
+    PrewarmWorkers w;
+    w.configure(2, [&](const PrewarmJob &) { ran++; });
+    w.enqueue({});
+    w.wait_idle();
+    EXPECT_EQ(ran.load(), 1);
+    w.shutdown();
+    // a program registered after the end of the game: no thread, no job
+    for (int i = 0; i < 10; i++)
+        w.enqueue({});
+    EXPECT_EQ(w.running_threads(), 0u);
+    w.wait_idle();
+    EXPECT_EQ(ran.load(), 1);
+    // stop() does not re-arm
+    w.stop();
+    w.enqueue({});
+    EXPECT_EQ(w.running_threads(), 0u);
+    // the next game's list load
+    w.rearm();
+    w.enqueue({});
+    w.wait_idle();
+    EXPECT_EQ(ran.load(), 2);
+    w.shutdown();
+    w.enqueue({});
+    EXPECT_EQ(w.running_threads(), 0u);
+    // a new device
+    w.configure(1, [&](const PrewarmJob &) { ran += 10; });
+    w.enqueue({});
+    w.wait_idle();
+    EXPECT_EQ(ran.load(), 12);
+}
+
+TEST(PrewarmWorkers, ShutdownRacingEnqueueLeavesNoThread) {
+    for (int round = 0; round < 50; round++) {
+        auto w = std::make_shared<PrewarmWorkers>();
+        w->configure(2, [](const PrewarmJob &) { std::this_thread::sleep_for(std::chrono::microseconds(100)); });
+        const bool finished = finishes_within(std::chrono::seconds(10), [w] {
+            std::thread producer([&] {
+                for (int i = 0; i < 200; i++)
+                    w->enqueue({});
+            });
+            w->shutdown();
+            producer.join();
+        });
+        ASSERT_TRUE(finished) << round;
+        // whatever the interleaving, nothing runs after the shutdown returned and the producer is done
+        EXPECT_EQ(w->running_threads(), 0u) << round;
+    }
 }

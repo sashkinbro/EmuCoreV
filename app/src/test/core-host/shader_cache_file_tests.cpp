@@ -346,3 +346,23 @@ TEST(ShaderCacheWriter, WritesInTheBackgroundAndFlushWaits) {
     }
     EXPECT_EQ(count_files(dir.path), 51u);
 }
+
+TEST(ShaderCacheWriter, ProducedBytesAreMadeOnTheWriterThreadInQueueOrder) {
+    TempDir dir;
+    ShaderCacheWriter writer;
+    const std::thread::id caller = std::this_thread::get_id();
+    std::thread::id producer;
+    writer.enqueue(dir.path / "list.dat", std::vector<uint8_t>{ 1 });
+    writer.enqueue(dir.path / "list.dat", std::function<std::vector<uint8_t>()>([&] {
+        producer = std::this_thread::get_id();
+        return std::vector<uint8_t>{ 1, 2, 3 };
+    }));
+    writer.enqueue(dir.path / "empty.dat", std::function<std::vector<uint8_t>()>([] { return std::vector<uint8_t>{}; }));
+    writer.flush();
+    EXPECT_NE(producer, caller);
+    std::vector<uint8_t> bytes;
+    ASSERT_TRUE(read_file_bytes(dir.path / "list.dat", bytes));
+    EXPECT_EQ(bytes, (std::vector<uint8_t>{ 1, 2, 3 }));
+    EXPECT_FALSE(std::filesystem::exists(dir.path / "empty.dat")); // nothing to write
+    EXPECT_EQ(writer.failed_writes(), 0u);
+}

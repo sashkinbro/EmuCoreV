@@ -24,7 +24,7 @@
 //   Pending  -- both programs registered --> Queued -- worker --> Running --> Ready / Failed
 //   Pending/Queued/Failed -- first draw claims it --> Taken (the draw compiles it itself: "compiled on demand")
 //   Ready -- first draw claims it --> Taken ("ready before first use")
-//   Running -- first draw that may not skip --> waits for the worker (never a second compile of the same key)
+//   Running -- first draw that may not skip --> waits for the worker, lending it its priority (never a second compile of the same key)
 //   Queued -- worker finds a program released --> Pending again (re-queued at the next registration)
 
 #pragma once
@@ -310,12 +310,14 @@ public:
     }
 
     // Worker: start the Pipeline job of `key`. False if a draw took it meanwhile (or it is not queued).
-    bool begin(uint64_t key, PrewarmEntry &entry) {
+    // runner: the worker's thread id, handed to the boost of a draw that waits for this job (claim)
+    bool begin(uint64_t key, PrewarmEntry &entry, uint64_t runner = 0) {
         std::lock_guard<std::mutex> lock(mutex);
         const auto it = table.find(key);
         if (it == table.end() || it->second.state != State::Queued)
             return false;
         it->second.state = State::Running;
+        it->second.runner = runner;
         entry = it->second.entry;
         return true;
     }
@@ -370,7 +372,10 @@ public:
     // Render thread, first use of `key` this session. `state` is the draw's own entry state (same encoding as the list):
     // an entry is used only when it is byte-identical, so a background pipeline is exactly the one the draw would create.
     // may_wait: the draw cannot be skipped, so it waits for a running job instead of compiling the same key a second time.
-    ClaimResult claim(uint64_t key, uint64_t check, const std::vector<uint8_t> &state, bool may_wait) {
+    // boost: called with the job's runner (begin) before such a wait, while the job is certainly still running (the worker
+    // leaves Running only under this lock). The background worker runs at a low priority; the waiting thread lends it its own
+    // (priority inheritance), the worker drops back at its next job.
+    ClaimResult claim(uint64_t key, uint64_t check, const std::vector<uint8_t> &state, bool may_wait, const std::function<void(uint64_t runner)> &boost = {}) {
         std::unique_lock<std::mutex> lock(mutex);
         const auto it = table.find(key);
         if (it == table.end())
@@ -390,6 +395,8 @@ public:
         if (slot.state == State::Running) {
             if (!may_wait)
                 return { Claim::Running, 0 };
+            if (boost)
+                boost(slot.runner);
             cv.wait(lock, [&] { return slot.state != State::Running; });
             counters.waited++;
             if (slot.state == State::Ready) {
@@ -408,11 +415,6 @@ public:
         counters.on_demand++;
         take_locked(slot);
         return { Claim::OnDemand, 0 };
-    }
-
-    bool is_listed(uint64_t key) {
-        std::lock_guard<std::mutex> lock(mutex);
-        return table.contains(key);
     }
 
     // Pipelines created in the background and never used (end of session): the caller destroys them.
@@ -439,6 +441,7 @@ private:
         PrewarmEntry entry;
         State state = State::Pending;
         uint64_t handle = 0;
+        uint64_t runner = 0; // Running: the worker's thread id (begin)
         bool claimed = false; // a draw took the key while its job was running
     };
 
@@ -478,6 +481,11 @@ private:
 };
 
 // Bounded pool of low-priority workers with a FIFO job queue. Threads start at the first job.
+//
+// Every start of the threads is a new generation; stop() retires every generation started so far, so a worker of a retired
+// pool exits even when an enqueue() racing the stop has already started the next pool (it must never pick up the new pool's
+// work and keep its joiner waiting). Stops are serialised: when stop() returns, no job of a retired pool runs any more.
+// shutdown() is terminal: enqueue() is a no-op until configure() or rearm() (the device the jobs use is being destroyed).
 class PrewarmWorkers {
 public:
     using Run = std::function<void(const PrewarmJob &)>;
@@ -488,37 +496,66 @@ public:
         return std::clamp(hardware_threads / 2, 1u, 3u);
     }
 
-    ~PrewarmWorkers() { stop(); }
+    ~PrewarmWorkers() { shutdown(); }
 
     void configure(unsigned threads, Run run_fn, ThreadInit init_fn = {}) {
-        stop();
+        shutdown();
         std::lock_guard<std::mutex> lock(mutex);
         thread_count = std::max(1u, threads);
         run = std::move(run_fn);
         init = std::move(init_fn);
+        shut = false;
+    }
+
+    // after shutdown(): jobs are accepted again (a new session on the same device)
+    void rearm() {
+        std::lock_guard<std::mutex> lock(mutex);
+        shut = false;
     }
 
     void enqueue(const PrewarmJob &job) {
         {
             std::lock_guard<std::mutex> lock(mutex);
-            if (!run)
+            if (!run || shut)
                 return;
             jobs.push_back(job);
             if (threads.empty()) {
-                stopping = false;
+                const uint64_t generation = ++started;
                 for (unsigned i = 0; i < thread_count; i++)
-                    threads.emplace_back([this] { worker(); });
+                    threads.emplace_back([this, generation] { worker(generation); });
             }
         }
-        cv.notify_one();
+        cv.notify_all();
     }
 
-    // drops the queued jobs and joins the threads (a running job finishes first)
-    void stop() {
+    // drops the queued jobs and joins the threads (a running job finishes first); later jobs start a new pool
+    void stop() { halt(false); }
+
+    // stop() and refuse every job until configure() / rearm()
+    void shutdown() { halt(true); }
+
+    // test helper: blocks until the queue is empty and no job runs
+    void wait_idle() {
+        std::unique_lock<std::mutex> lock(mutex);
+        idle_cv.wait(lock, [&] { return jobs.empty() && busy == 0; });
+    }
+
+    // test helper
+    size_t running_threads() {
+        std::lock_guard<std::mutex> lock(mutex);
+        return threads.size();
+    }
+
+private:
+    void halt(bool terminal) {
+        // a second stop must not return while the first one still joins threads that run jobs
+        std::lock_guard<std::mutex> halting(halt_mutex);
         std::vector<std::thread> joining;
         {
             std::lock_guard<std::mutex> lock(mutex);
-            stopping = true;
+            if (terminal)
+                shut = true;
+            retired = started;
             jobs.clear();
             joining.swap(threads);
         }
@@ -529,25 +566,13 @@ public:
         idle_cv.notify_all();
     }
 
-    // test helper: blocks until the queue is empty and no job runs
-    void wait_idle() {
-        std::unique_lock<std::mutex> lock(mutex);
-        idle_cv.wait(lock, [&] { return jobs.empty() && busy == 0; });
-    }
-
-    size_t running_threads() {
-        std::lock_guard<std::mutex> lock(mutex);
-        return threads.size();
-    }
-
-private:
-    void worker() {
+    void worker(uint64_t generation) {
         if (init)
             init();
         std::unique_lock<std::mutex> lock(mutex);
         while (true) {
-            cv.wait(lock, [&] { return stopping || !jobs.empty(); });
-            if (stopping)
+            cv.wait(lock, [&] { return generation <= retired || !jobs.empty(); });
+            if (generation <= retired)
                 break;
             const PrewarmJob job = jobs.front();
             jobs.pop_front();
@@ -561,6 +586,7 @@ private:
         }
     }
 
+    std::mutex halt_mutex;
     std::mutex mutex;
     std::condition_variable cv;
     std::condition_variable idle_cv;
@@ -568,7 +594,9 @@ private:
     std::vector<std::thread> threads;
     unsigned thread_count = 1;
     unsigned busy = 0;
-    bool stopping = false;
+    uint64_t started = 0; // generation of the newest pool
+    uint64_t retired = 0; // every pool up to this generation is stopping
+    bool shut = false;
     Run run;
     ThreadInit init;
 };

@@ -64,6 +64,10 @@ void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &b
     shader_cache_writer().enqueue(to_std_path(path), bytes);
 }
 
+void write_shader_cache_file(const fs::path &path, std::function<std::vector<uint8_t>()> make) {
+    shader_cache_writer().enqueue(to_std_path(path), std::move(make));
+}
+
 void flush_shader_cache_writes() {
     shader_cache_writer().flush();
 }

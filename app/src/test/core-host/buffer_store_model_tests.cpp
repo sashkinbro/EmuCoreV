@@ -115,3 +115,30 @@ TEST(BufferStoreModule, OtherStorageClassesAndBrokenModulesAreNotContainers) {
     EXPECT_FALSE(spirv_has_writable_storage_buffer(bad_magic.data(), bad_magic.size()));
     EXPECT_FALSE(spirv_has_writable_storage_buffer(nullptr, 0));
 }
+
+// review finding: the prewarm destroys pipelines mid-session (state mismatch, never used); the driver then reuses the handle value
+TEST(BufferStorePipelines, ADestroyedPipelineTakesItsStoreStagesAlong) {
+    PipelineStores stores;
+    stores.created(0xA000, Vertex | Fragment);
+    stores.created(0xB000, Fragment);
+    EXPECT_EQ(stores.stages(0xA000), Vertex | Fragment);
+    stores.destroyed(0xA000);
+    EXPECT_EQ(stores.stages(0xA000), 0);
+    // a pipeline without stores gets the old handle value: it must not write back
+    stores.created(0xA000, 0);
+    EXPECT_EQ(stores.stages(0xA000), 0);
+    EXPECT_EQ(stores.stages(0xB000), Fragment);
+    EXPECT_EQ(stores.size(), 1u);
+}
+
+TEST(BufferStorePipelines, ANewPipelineReplacesAStaleEntryOfItsHandle) {
+    PipelineStores stores;
+    // destroyed elsewhere without being forgotten: the creation of the next pipeline with this handle still overrides it
+    stores.created(0xC000, Vertex);
+    stores.created(0xC000, 0);
+    EXPECT_EQ(stores.stages(0xC000), 0);
+    stores.created(0xC000, Fragment);
+    EXPECT_EQ(stores.stages(0xC000), Fragment);
+    stores.clear();
+    EXPECT_EQ(stores.size(), 0u);
+}

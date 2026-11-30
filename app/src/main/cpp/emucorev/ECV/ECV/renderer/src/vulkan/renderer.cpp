@@ -1986,11 +1986,13 @@ void VKState::swap_window() {
     // look once a frame if we need to save the pipeline cache
     const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 
-    if (time_s >= pipeline_cache.next_pipeline_cache_save) {
+    uint64_t save_due = pipeline_cache.next_pipeline_cache_save.load();
+    if (static_cast<uint64_t>(time_s) >= save_due) {
         pipeline_cache.save_pipeline_cache();
     flush_shader_cache_writes();
 
-        pipeline_cache.next_pipeline_cache_save = std::numeric_limits<uint64_t>::max();
+        // a worker that compiled a pipeline during the save has set a later deadline: it stays
+        pipeline_cache.next_pipeline_cache_save.compare_exchange_strong(save_due, std::numeric_limits<uint64_t>::max());
     } else if (pipeline_cache.pipelines.size() != pipeline_cache.last_saved_pipeline_count
         && time_s >= pipeline_cache.last_save_time_s + 30 && pipeline_cache.last_save_time_s != 0) {
         // new pipelines since the last save and the debounce never fired (compiles keep coming): save at least every 30 s
