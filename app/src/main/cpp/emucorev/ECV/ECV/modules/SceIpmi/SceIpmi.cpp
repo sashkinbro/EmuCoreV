@@ -68,6 +68,17 @@ EXPORT(int, _ZN4IPMI6Client13waitEventFlagEjjjPjS1_) {
 }
 
 EXPORT(int, _ZN4IPMI6Client16invokeSyncMethodEjPKNS_8DataInfoEjPiPNS_10BufferInfoEj, Ptr<void> client, uint32_t method, Ptr<uint32_t> input, uint32_t count, Ptr<int> result, Ptr<BufferInfo> output, uint32_t output_count) {
+    // The shell's SceDownload service (system background downloader; PKGj's bgdl.cpp is the client).
+    if (const auto state = emuenv.kernel.obj_store.get_shared<LocalIpmiState>()) {
+        std::string service;
+        {
+            const std::lock_guard lock(state->mutex);
+            if (const auto it = state->services.find(client.address()); it != state->services.end())
+                service = it->second;
+        }
+        if (service == "SceDownload")
+            return bgdl::invoke(emuenv, method, input.address(), count, result.address(), output.address(), output_count);
+    }
 #ifndef NDEBUG
     if (emuenv.io.app_path == "__VITA_NATIVE_TROPHIES__") {
         const auto state = emuenv.kernel.obj_store.get_shared<LocalIpmiState>();
@@ -89,18 +100,6 @@ EXPORT(int, _ZN4IPMI6Client16invokeSyncMethodEjPKNS_8DataInfoEjPiPNS_10BufferInf
 }
 
 EXPORT(int, _ZN4IPMI6Client16invokeSyncMethodEjPKvjPiPvPjj, Ptr<void> client, uint32_t method, Ptr<void> input, uint32_t size, Ptr<int> result, Ptr<void> output, Ptr<uint32_t> written, uint32_t output_size) {
-    // The shell's SceDownload service is called through this vtable slot with the DataInfo/BufferInfo
-    // argument form (in = DataInfo[size], result, out = BufferInfo[written], as PKGj's bgdl.cpp passes it).
-    if (const auto state = emuenv.kernel.obj_store.get_shared<LocalIpmiState>()) {
-        std::string service;
-        {
-            const std::lock_guard lock(state->mutex);
-            if (const auto it = state->services.find(client.address()); it != state->services.end())
-                service = it->second;
-        }
-        if (service == "SceDownload")
-            return bgdl::invoke(emuenv, method, input.address(), size, result.address(), output.address(), written.address());
-    }
     if (emuenv.io.app_path == "__VITA_NATIVE_TROPHIES__" && output_size == 0 && method <= 1 && result && result.valid(emuenv.mem)) {
         const auto state = emuenv.kernel.obj_store.get_shared<LocalIpmiState>();
         if (!state)

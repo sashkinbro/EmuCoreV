@@ -3,5 +3,8 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">dus01.psv.update.playstation.net</domain>
         <domain includeSubdomains="true">dus01.psp2.update.playstation.net</domain>
+        <!-- PSN content servers (cleartext http): packages the guest's system background downloader
+             (SceDownload) hands to DownloadManager, which applies this policy -->
+        <domain includeSubdomains="true">dl.playstation.net</domain>
     </domain-config>
 </network-security-config>

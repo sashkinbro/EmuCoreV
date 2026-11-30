@@ -54,6 +54,8 @@ object GuestDownloads {
                 entries.filterNot { it.key == key } to entry
             }
             if (removed != null && removed.dmId >= 0) backend(context).remove(removed.dmId)
+            // a cancelled system task leaves the guest's queue as well
+            if (removed != null && removed.bgdlDir.isNotBlank()) File(removed.bgdlDir).deleteRecursively()
         } catch (error: Throwable) {
             Log.w(TAG, "cancel failed", error)
         }
@@ -75,6 +77,9 @@ object GuestDownloads {
             }
             // A failed row keeps its partial file in DownloadManager until removed.
             if (removed != null && removed.isLiveDownload) backend.remove(removed.dmId)
+            if (removed != null && removed.bgdlDir.isNotBlank()) File(removed.bgdlDir).deleteRecursively()
+            // a failed install keeps its package for a retry until the entry is dismissed
+            if (removed != null && removed.isSystemTask && removed.phaseValue == GuestTransferPhase.INSTALL_FAILED) backend.remove(removed.dmId)
         } catch (error: Throwable) {
             Log.w(TAG, "dismiss failed", error)
         }
