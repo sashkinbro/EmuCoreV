@@ -2017,4 +2017,17 @@
     <string name="store_title">Магазин</string>
     <string name="store_unavailable_body">Подключитесь к интернету и повторите попытку.</string>
     <string name="store_unavailable_title">Магазин недоступен</string>
+    <string name="guest_transfers_title">Загрузки</string>
+    <string name="guest_transfer_phase_queued">В очереди</string>
+    <string name="guest_transfer_phase_downloading">Загрузка…</string>
+    <string name="guest_transfer_phase_paused">Приостановлено</string>
+    <string name="guest_transfer_phase_download_failed">Не удалось загрузить</string>
+    <string name="guest_transfer_phase_downloaded">Загружено</string>
+    <string name="guest_transfer_phase_installing">Установка</string>
+    <string name="guest_transfer_phase_installed">Установлено</string>
+    <string name="guest_transfer_phase_install_failed">Не удалось установить</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Отменить загрузку</string>
+    <string name="guest_transfer_dismiss">Убрать из списка</string>
+    <string name="guest_transfer_untitled">Загрузка PS Vita</string>
 </resources>

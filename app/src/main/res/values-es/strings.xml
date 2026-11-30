@@ -2012,4 +2012,17 @@
     <string name="store_title">Tienda</string>
     <string name="store_unavailable_body">Conéctate a internet e inténtalo de nuevo.</string>
     <string name="store_unavailable_title">La Tienda no está disponible</string>
+    <string name="guest_transfers_title">Descargas</string>
+    <string name="guest_transfer_phase_queued">En cola</string>
+    <string name="guest_transfer_phase_downloading">Descargando</string>
+    <string name="guest_transfer_phase_paused">En pausa</string>
+    <string name="guest_transfer_phase_download_failed">Error en la descarga</string>
+    <string name="guest_transfer_phase_downloaded">Descargado</string>
+    <string name="guest_transfer_phase_installing">Instalando</string>
+    <string name="guest_transfer_phase_installed">Instalado</string>
+    <string name="guest_transfer_phase_install_failed">Error en la instalación</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Cancelar descarga</string>
+    <string name="guest_transfer_dismiss">Quitar de la lista</string>
+    <string name="guest_transfer_untitled">Descarga de PS Vita</string>
 </resources>

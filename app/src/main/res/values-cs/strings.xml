@@ -2018,4 +2018,17 @@
     <string name="store_title">Obchod</string>
     <string name="store_unavailable_body">Připojte se k internetu a zkuste to znovu.</string>
     <string name="store_unavailable_title">Obchod není dostupný</string>
+    <string name="guest_transfers_title">Stahování</string>
+    <string name="guest_transfer_phase_queued">Ve frontě</string>
+    <string name="guest_transfer_phase_downloading">Stahování</string>
+    <string name="guest_transfer_phase_paused">Pozastaveno</string>
+    <string name="guest_transfer_phase_download_failed">Stahování se nezdařilo</string>
+    <string name="guest_transfer_phase_downloaded">Staženo</string>
+    <string name="guest_transfer_phase_installing">Instalace</string>
+    <string name="guest_transfer_phase_installed">Nainstalováno</string>
+    <string name="guest_transfer_phase_install_failed">Instalace se nezdařila</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Zrušit stahování</string>
+    <string name="guest_transfer_dismiss">Odebrat ze seznamu</string>
+    <string name="guest_transfer_untitled">Stahování PS Vita</string>
 </resources>

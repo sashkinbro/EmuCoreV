@@ -2007,4 +2007,17 @@
     <string name="store_title">स्टोर</string>
     <string name="store_unavailable_body">इंटरनेट से जुड़ें और फिर कोशिश करें।</string>
     <string name="store_unavailable_title">स्टोर उपलब्ध नहीं है</string>
+    <string name="guest_transfers_title">डाउनलोड</string>
+    <string name="guest_transfer_phase_queued">कतार में</string>
+    <string name="guest_transfer_phase_downloading">डाउनलोड हो रहा है</string>
+    <string name="guest_transfer_phase_paused">रोका गया</string>
+    <string name="guest_transfer_phase_download_failed">डाउनलोड विफल</string>
+    <string name="guest_transfer_phase_downloaded">डाउनलोड हो गया</string>
+    <string name="guest_transfer_phase_installing">इंस्टॉल हो रहा है</string>
+    <string name="guest_transfer_phase_installed">इंस्टॉल हो गया</string>
+    <string name="guest_transfer_phase_install_failed">इंस्टॉलेशन विफल</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">डाउनलोड रद्द करें</string>
+    <string name="guest_transfer_dismiss">सूची से हटाएं</string>
+    <string name="guest_transfer_untitled">PS Vita डाउनलोड</string>
 </resources>

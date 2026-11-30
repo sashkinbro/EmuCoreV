@@ -2027,4 +2027,17 @@
     <string name="store_title">المتجر</string>
     <string name="store_unavailable_body">اتصل بالإنترنت وحاول مرة أخرى.</string>
     <string name="store_unavailable_title">المتجر غير متاح</string>
+    <string name="guest_transfers_title">التنزيلات</string>
+    <string name="guest_transfer_phase_queued">في قائمة الانتظار</string>
+    <string name="guest_transfer_phase_downloading">جارٍ التنزيل</string>
+    <string name="guest_transfer_phase_paused">متوقف مؤقتًا</string>
+    <string name="guest_transfer_phase_download_failed">فشل التنزيل</string>
+    <string name="guest_transfer_phase_downloaded">تم التنزيل</string>
+    <string name="guest_transfer_phase_installing">جارٍ التثبيت</string>
+    <string name="guest_transfer_phase_installed">تم التثبيت</string>
+    <string name="guest_transfer_phase_install_failed">فشل التثبيت</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">إلغاء التنزيل</string>
+    <string name="guest_transfer_dismiss">إزالة من القائمة</string>
+    <string name="guest_transfer_untitled">تنزيل PS Vita</string>
 </resources>

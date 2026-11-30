@@ -107,6 +107,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.rememberCoroutineScope
+import com.sbro.emucorev.core.downloads.GuestDownloads
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -151,6 +155,8 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val guestTransfers by rememberGuestTransfers(onInstalled = viewModel::refresh)
+    val transferScope = rememberCoroutineScope()
     val context = LocalContext.current
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
@@ -407,6 +413,20 @@ fun LibraryScreen(
                 variant = ProPromoVariant.LIBRARY,
                 onLearnMore = onOpenProSettings
             )
+        }
+
+        if (guestTransfers.isNotEmpty()) {
+            item(key = "guest_transfers", contentType = "guest_transfers") {
+                GuestTransfersSection(
+                    transfers = guestTransfers,
+                    onCancel = { key ->
+                        transferScope.launch(Dispatchers.IO) { GuestDownloads.cancel(context.applicationContext, key) }
+                    },
+                    onDismiss = { key ->
+                        transferScope.launch(Dispatchers.IO) { GuestDownloads.dismiss(context.applicationContext, key) }
+                    }
+                )
+            }
         }
 
         if (uiState.isLoading) {

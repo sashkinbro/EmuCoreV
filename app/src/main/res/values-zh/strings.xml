@@ -2001,4 +2001,17 @@
     <string name="store_title">商店</string>
     <string name="store_unavailable_body">请连接互联网后重试。</string>
     <string name="store_unavailable_title">商店不可用</string>
+    <string name="guest_transfers_title">下载</string>
+    <string name="guest_transfer_phase_queued">排队中</string>
+    <string name="guest_transfer_phase_downloading">正在下载</string>
+    <string name="guest_transfer_phase_paused">已暂停</string>
+    <string name="guest_transfer_phase_download_failed">下载失败</string>
+    <string name="guest_transfer_phase_downloaded">已下载</string>
+    <string name="guest_transfer_phase_installing">正在安装</string>
+    <string name="guest_transfer_phase_installed">已安装</string>
+    <string name="guest_transfer_phase_install_failed">安装失败</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">取消下载</string>
+    <string name="guest_transfer_dismiss">从列表中移除</string>
+    <string name="guest_transfer_untitled">PS Vita 下载</string>
 </resources>

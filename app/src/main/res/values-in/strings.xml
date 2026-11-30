@@ -2003,4 +2003,17 @@
     <string name="store_title">Toko</string>
     <string name="store_unavailable_body">Hubungkan ke internet lalu coba lagi.</string>
     <string name="store_unavailable_title">Toko tidak tersedia</string>
+    <string name="guest_transfers_title">Unduhan</string>
+    <string name="guest_transfer_phase_queued">Dalam antrean</string>
+    <string name="guest_transfer_phase_downloading">Mengunduh</string>
+    <string name="guest_transfer_phase_paused">Dijeda</string>
+    <string name="guest_transfer_phase_download_failed">Unduhan gagal</string>
+    <string name="guest_transfer_phase_downloaded">Terunduh</string>
+    <string name="guest_transfer_phase_installing">Memasang</string>
+    <string name="guest_transfer_phase_installed">Terpasang</string>
+    <string name="guest_transfer_phase_install_failed">Pemasangan gagal</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Batalkan unduhan</string>
+    <string name="guest_transfer_dismiss">Hapus dari daftar</string>
+    <string name="guest_transfer_untitled">Unduhan PS Vita</string>
 </resources>

@@ -102,6 +102,7 @@ import com.sbro.emucorev.core.InputGateWatchdog
 import com.sbro.emucorev.core.LaunchGate
 import com.sbro.emucorev.core.LabSession
 import com.sbro.emucorev.core.LaunchIntents
+import com.sbro.emucorev.core.downloads.GuestDownloads
 import com.sbro.emucorev.data.TrophySoundRepository
 import com.sbro.emucorev.data.TrophySyncSessionGate
 import com.sbro.emucorev.data.drive.DriveBackupWork
@@ -401,6 +402,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
                 shellCatalogFingerprint = fingerprint
                 check(prepareNativeLibraryRuntime(sandbox.absolutePath, shellRefreshHz))
             }
+            startHostNetworkMonitor()
             super.main()
             return
         }
@@ -416,6 +418,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             if (!prepareLaunch()) return
             // Native callbacks find this Activity through SDL's context (see NativeLibraryLoader).
             org.libsdl.app.SDL.setContext(this)
+            startHostNetworkMonitor()
             super.main()
         } finally {
             TrophySyncSessionGate.shared.gameStopped()
@@ -752,6 +755,8 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         finishPlayTimeSessionIfNeeded()
         stopRetroArchShaderSession()
         inputGateJob?.cancel()
+        hostNetworkMonitor?.stop()
+        hostNetworkMonitor = null
         if (!isFirmwareSession) GameSessionMarker.forContext(this).clear(android.os.Process.myPid())
         inputManager?.unregisterInputDeviceListener(this)
         inputManager = null
@@ -1105,6 +1110,97 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
 
     /** Push UI-driven audio volume (0..100) into the running emulator state. */
     external fun setAudioVolume(volume: Int)
+
+    @Volatile private var hostNetworkMonitor: HostNetworkMonitor? = null
+
+    /** On SDLThread after the core is loaded, before the guest starts: current state now, then every change. */
+    private fun startHostNetworkMonitor() {
+        if (hostNetworkMonitor != null) return
+        val monitor = HostNetworkMonitor(this) { state ->
+            try {
+                nativeSetHostNetwork(
+                    state.connected, state.ipv4, state.netmask, state.gateway,
+                    state.dns1, state.dns2, state.wifi, state.ssid
+                )
+            } catch (_: UnsatisfiedLinkError) {
+                // Core without the host network bridge.
+            }
+        }
+        hostNetworkMonitor = monitor
+        monitor.start()
+    }
+
+    private external fun nativeSetHostNetwork(
+        connected: Boolean,
+        ipv4: String,
+        netmask: String,
+        gateway: String,
+        dns1: String,
+        dns2: String,
+        wifi: Boolean,
+        ssid: String
+    )
+
+    /**
+     * Called from a guest thread (sceHttp): hands a large GET body to the system DownloadManager.
+     * Returns "<dmId>|<absolute file path>" or "" on failure.
+     */
+    @Suppress("unused") // JNI
+    fun guestDownloadOpen(
+        url: String,
+        requestHeaders: String,
+        title: String,
+        titleId: String,
+        contentId: String,
+        totalBytes: Long
+    ): String = try {
+        GuestDownloads.open(this, url, requestHeaders, title, titleId, contentId, totalBytes)
+    } catch (error: Throwable) {
+        Log.w(TAG, "guestDownloadOpen failed", error)
+        ""
+    }
+
+    /** Called from a guest thread while a read waits: [status, bytesDone, bytesTotal, reason]. */
+    @Suppress("unused") // JNI
+    fun guestDownloadQuery(dmId: Long): LongArray = try {
+        GuestDownloads.query(this, dmId)
+    } catch (_: Throwable) {
+        longArrayOf(android.app.DownloadManager.STATUS_FAILED.toLong(), 0L, -1L, -1L)
+    }
+
+    /** Called from a guest thread: the guest read the whole body and deleted its request. */
+    @Suppress("unused") // JNI
+    fun guestDownloadConsumed(dmId: Long) {
+        try {
+            GuestDownloads.consumed(this, dmId)
+        } catch (error: Throwable) {
+            Log.w(TAG, "guestDownloadConsumed failed", error)
+        }
+    }
+
+    /** Called from a guest thread (promoter): state 0 started, 1 progress, 2 succeeded, 3 failed. */
+    @Suppress("unused") // JNI
+    fun guestInstallState(titleId: String, contentId: String, title: String, state: Int, percent: Int) {
+        try {
+            GuestDownloads.installState(this, titleId, contentId, title, state, percent)
+        } catch (error: Throwable) {
+            Log.w(TAG, "guestInstallState failed", error)
+        }
+        if (state == 2) {
+            // Same completion path as our own installer (VitaInstallBridge.installPkg + finishSuccess),
+            // off the guest thread: rescan the core's app list, then refresh the library screens.
+            guestInstallExecutor.execute {
+                try {
+                    com.sbro.emucorev.core.NativeLib.refreshAppsList()
+                } catch (error: Throwable) {
+                    Log.w(TAG, "refreshAppsList after guest install failed", error)
+                }
+                com.sbro.emucorev.core.InstallStateBus.notifyCompleted()
+            }
+        }
+    }
+
+    private val guestInstallExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
     private val recordAudioGate = RecordAudioPermissionGate()
 

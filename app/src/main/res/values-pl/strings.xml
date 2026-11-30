@@ -2017,4 +2017,17 @@
     <string name="store_title">Sklep</string>
     <string name="store_unavailable_body">Połącz się z internetem i spróbuj ponownie.</string>
     <string name="store_unavailable_title">Sklep jest niedostępny</string>
+    <string name="guest_transfers_title">Pobrane</string>
+    <string name="guest_transfer_phase_queued">W kolejce</string>
+    <string name="guest_transfer_phase_downloading">Pobieranie</string>
+    <string name="guest_transfer_phase_paused">Wstrzymano</string>
+    <string name="guest_transfer_phase_download_failed">Pobieranie nie powiodło się</string>
+    <string name="guest_transfer_phase_downloaded">Pobrano</string>
+    <string name="guest_transfer_phase_installing">Instalowanie</string>
+    <string name="guest_transfer_phase_installed">Zainstalowano</string>
+    <string name="guest_transfer_phase_install_failed">Instalacja nie powiodła się</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Anuluj pobieranie</string>
+    <string name="guest_transfer_dismiss">Usuń z listy</string>
+    <string name="guest_transfer_untitled">Pobieranie PS Vita</string>
 </resources>

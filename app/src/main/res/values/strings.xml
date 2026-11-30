@@ -2010,4 +2010,17 @@
     <string name="store_title">Store</string>
     <string name="store_unavailable_body">Connect to the internet and try again.</string>
     <string name="store_unavailable_title">The Store is unavailable</string>
+    <string name="guest_transfers_title">Downloads</string>
+    <string name="guest_transfer_phase_queued">Queued</string>
+    <string name="guest_transfer_phase_downloading">Downloading</string>
+    <string name="guest_transfer_phase_paused">Paused</string>
+    <string name="guest_transfer_phase_download_failed">Download failed</string>
+    <string name="guest_transfer_phase_downloaded">Downloaded</string>
+    <string name="guest_transfer_phase_installing">Installing</string>
+    <string name="guest_transfer_phase_installed">Installed</string>
+    <string name="guest_transfer_phase_install_failed">Installation failed</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">Cancel download</string>
+    <string name="guest_transfer_dismiss">Remove from list</string>
+    <string name="guest_transfer_untitled">PS Vita download</string>
 </resources>

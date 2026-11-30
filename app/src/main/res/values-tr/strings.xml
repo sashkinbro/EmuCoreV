@@ -2007,4 +2007,17 @@
     <string name="store_title">Mağaza</string>
     <string name="store_unavailable_body">İnternete bağlanıp tekrar deneyin.</string>
     <string name="store_unavailable_title">Mağaza kullanılamıyor</string>
+    <string name="guest_transfers_title">İndirmeler</string>
+    <string name="guest_transfer_phase_queued">Sırada</string>
+    <string name="guest_transfer_phase_downloading">İndiriliyor</string>
+    <string name="guest_transfer_phase_paused">Duraklatıldı</string>
+    <string name="guest_transfer_phase_download_failed">İndirme başarısız</string>
+    <string name="guest_transfer_phase_downloaded">İndirildi</string>
+    <string name="guest_transfer_phase_installing">Yükleniyor</string>
+    <string name="guest_transfer_phase_installed">Yüklendi</string>
+    <string name="guest_transfer_phase_install_failed">Yükleme başarısız</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">İndirmeyi iptal et</string>
+    <string name="guest_transfer_dismiss">Listeden kaldır</string>
+    <string name="guest_transfer_untitled">PS Vita indirmesi</string>
 </resources>

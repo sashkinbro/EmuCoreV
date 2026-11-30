@@ -2003,4 +2003,17 @@
     <string name="store_title">ストア</string>
     <string name="store_unavailable_body">インターネットに接続して、もう一度お試しください。</string>
     <string name="store_unavailable_title">ストアを利用できません</string>
+    <string name="guest_transfers_title">ダウンロード</string>
+    <string name="guest_transfer_phase_queued">待機中</string>
+    <string name="guest_transfer_phase_downloading">ダウンロード中</string>
+    <string name="guest_transfer_phase_paused">一時停止中</string>
+    <string name="guest_transfer_phase_download_failed">ダウンロードに失敗しました</string>
+    <string name="guest_transfer_phase_downloaded">ダウンロード完了</string>
+    <string name="guest_transfer_phase_installing">インストール中</string>
+    <string name="guest_transfer_phase_installed">インストール完了</string>
+    <string name="guest_transfer_phase_install_failed">インストールに失敗しました</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">ダウンロードをキャンセル</string>
+    <string name="guest_transfer_dismiss">リストから削除</string>
+    <string name="guest_transfer_untitled">PS Vita ダウンロード</string>
 </resources>

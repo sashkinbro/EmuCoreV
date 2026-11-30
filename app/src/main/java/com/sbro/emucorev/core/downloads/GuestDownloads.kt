@@ -1,0 +1,241 @@
+package com.sbro.emucorev.core.downloads
+
+import android.app.DownloadManager
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import java.io.File
+
+/**
+ * Guest (PS Vita app) downloads handed to the Android system DownloadManager, and the guest's
+ * promoter installs. The registry file is shared by every process; live byte counts come from
+ * DownloadManager queries and are never written to the file.
+ */
+object GuestDownloads {
+    private const val TAG = "GuestDownloads"
+    private const val DIRECTORY = "downloads"
+    private const val PROGRESS_WRITE_INTERVAL_MS = 250L
+
+    @Volatile private var lastProgressWriteMs = 0L
+
+    /** Newest first. Callable from any process; one registry read plus at most one DownloadManager query. */
+    fun snapshot(context: Context): List<GuestTransfer> = try {
+        val entries = store(context).read()
+        if (entries.isEmpty()) emptyList()
+        else GuestTransferLogic.toTransfers(entries, backend(context).query(liveIds(entries)))
+    } catch (error: Throwable) {
+        Log.w(TAG, "snapshot failed", error)
+        emptyList()
+    }
+
+    /** User cancel: DownloadManager.remove (deletes the partial file) and the entry goes. */
+    fun cancel(context: Context, key: String) {
+        try {
+            val removed = store(context).update { entries ->
+                val entry = entries.firstOrNull { it.key == key }
+                entries.filterNot { it.key == key } to entry
+            }
+            if (removed != null && removed.dmId >= 0) backend(context).remove(removed.dmId)
+        } catch (error: Throwable) {
+            Log.w(TAG, "cancel failed", error)
+        }
+    }
+
+    /** Removes a finished or failed entry; an active download stays (use [cancel]). */
+    fun dismiss(context: Context, key: String) {
+        try {
+            val backend = backend(context)
+            val removed = store(context).update { entries ->
+                val entry = entries.firstOrNull { it.key == key } ?: return@update entries to null
+                val phase = GuestTransferLogic.toTransfers(listOf(entry), backend.query(liveIds(listOf(entry))))
+                    .single().phase
+                val finished = phase !in setOf(
+                    GuestTransferPhase.QUEUED, GuestTransferPhase.DOWNLOADING, GuestTransferPhase.PAUSED,
+                    GuestTransferPhase.INSTALLING
+                )
+                if (finished) entries.filterNot { it.key == key } to entry else entries to null
+            }
+            // A failed row keeps its partial file in DownloadManager until removed.
+            if (removed != null && removed.isLiveDownload) backend.remove(removed.dmId)
+        } catch (error: Throwable) {
+            Log.w(TAG, "dismiss failed", error)
+        }
+    }
+
+    /** <getExternalFilesDir(null)>/downloads/registry.json */
+    fun registryFile(context: Context): File = File(downloadsDir(context), "registry.json")
+
+    /** See Emulator.guestDownloadOpen. Returns "<dmId>|<absolute path>" or "". */
+    internal fun open(
+        context: Context,
+        url: String,
+        requestHeaders: String,
+        title: String,
+        titleId: String,
+        contentId: String,
+        totalBytes: Long,
+    ): String {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return ""
+        val directory = downloadsDir(context)
+        directory.mkdirs()
+        val backend = backend(context)
+        val now = System.currentTimeMillis()
+        return store(context).update { entries ->
+            val candidates = entries.filter { it.url == url && it.isLiveDownload }
+            val rows = if (candidates.isEmpty()) emptyMap() else backend.query(candidates.map { it.dmId })
+            val reusable = GuestTransferLogic.findReusable(entries, url, rows) { File(it).isFile }
+            if (reusable != null) {
+                val merged = reusable.copy(
+                    titleId = titleId.ifBlank { reusable.titleId },
+                    contentId = contentId.ifBlank { reusable.contentId },
+                    title = title.ifBlank { reusable.title },
+                    bytesTotal = if (totalBytes > 0) totalBytes else reusable.bytesTotal,
+                    updatedAtMs = now,
+                )
+                return@update entries.map { if (it.key == reusable.key) merged else it } to
+                    "${reusable.dmId}|${reusable.filePath}"
+            }
+            val usedNames = entries.map { File(it.filePath).name }.toSet()
+            val name = GuestTransferLogic.uniqueFileName(url) { it in usedNames || File(directory, it).exists() }
+            val file = File(directory, name)
+            val notificationTitle = title.ifBlank { titleId }.ifBlank { name }
+            val dmId = backend.enqueue(
+                DownloadRequestSpec(
+                    url = url,
+                    headers = GuestTransferLogic.parseHeaderLines(requestHeaders),
+                    notificationTitle = notificationTitle,
+                    description = contentId.ifBlank { titleId },
+                    relativePath = "$DIRECTORY/$name",
+                )
+            )
+            if (dmId < 0) return@update entries to ""
+            val record = GuestTransferRecord(
+                key = dmId.toString(),
+                url = url,
+                filePath = file.absolutePath,
+                dmId = dmId,
+                titleId = titleId,
+                contentId = contentId,
+                title = title,
+                phase = GuestTransferPhase.QUEUED.name,
+                bytesTotal = if (totalBytes > 0) totalBytes else -1L,
+                updatedAtMs = now,
+            )
+            GuestTransferLogic.prune(listOf(record) + entries) to "$dmId|${file.absolutePath}"
+        }
+    }
+
+    /** [status, bytesDone, bytesTotal, reason]; a missing row reads as FAILED. One DownloadManager query. */
+    internal fun query(context: Context, dmId: Long): LongArray {
+        val row = backend(context).query(listOf(dmId))[dmId]
+            ?: return longArrayOf(GuestTransferLogic.STATUS_FAILED.toLong(), 0L, -1L, -1L)
+        return longArrayOf(row.status.toLong(), row.bytesDone, row.bytesTotal, row.reason)
+    }
+
+    /** The guest read the whole body: entry -> DOWNLOADED (kept), the DownloadManager row and file are freed. */
+    internal fun consumed(context: Context, dmId: Long) {
+        val backend = backend(context)
+        val row = backend.query(listOf(dmId))[dmId]
+        store(context).update { entries ->
+            entries.map { entry ->
+                if (entry.dmId != dmId) entry
+                else {
+                    val total = row?.bytesTotal?.takeIf { it > 0 } ?: entry.bytesTotal
+                    entry.copy(
+                        phase = GuestTransferPhase.DOWNLOADED.name,
+                        bytesDone = row?.bytesDone ?: total.coerceAtLeast(0L),
+                        bytesTotal = total,
+                        updatedAtMs = System.currentTimeMillis(),
+                    )
+                }
+            } to Unit
+        }
+        backend.remove(dmId)
+    }
+
+    /** state: 0 started, 1 progress, 2 succeeded, 3 failed. Progress writes are throttled. */
+    internal fun installState(
+        context: Context,
+        titleId: String,
+        contentId: String,
+        title: String,
+        state: Int,
+        percent: Int,
+    ) {
+        val now = System.currentTimeMillis()
+        if (state == 1 && percent < 100 && now - lastProgressWriteMs < PROGRESS_WRITE_INTERVAL_MS) return
+        lastProgressWriteMs = now
+        store(context).update { entries ->
+            GuestTransferLogic.applyInstallState(entries, titleId, contentId, title, state, percent, now) to Unit
+        }
+    }
+
+    private fun liveIds(entries: List<GuestTransferRecord>): List<Long> =
+        entries.filter { it.isLiveDownload }.map { it.dmId }
+
+    private fun downloadsDir(context: Context): File {
+        val root = context.getExternalFilesDir(null) ?: File(context.filesDir, "external")
+        return File(root, DIRECTORY)
+    }
+
+    private fun store(context: Context) = GuestTransferStore(registryFile(context))
+
+    private fun backend(context: Context): DownloadBackend = AndroidDownloadBackend(context.applicationContext ?: context)
+}
+
+/** DownloadManager behind [DownloadBackend]. */
+internal class AndroidDownloadBackend(private val context: Context) : DownloadBackend {
+    private val manager: DownloadManager? = context.getSystemService(DownloadManager::class.java)
+
+    override fun enqueue(request: DownloadRequestSpec): Long {
+        val manager = manager ?: return -1L
+        return try {
+            val dmRequest = DownloadManager.Request(Uri.parse(request.url))
+                .setTitle(request.notificationTitle)
+                .setDescription(request.description)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                .setAllowedOverMetered(true)
+                .setAllowedOverRoaming(true)
+                .setDestinationInExternalFilesDir(context, null, request.relativePath)
+            request.headers.forEach { (name, value) -> dmRequest.addRequestHeader(name, value) }
+            manager.enqueue(dmRequest)
+        } catch (error: Throwable) {
+            Log.w("GuestDownloads", "enqueue failed", error)
+            -1L
+        }
+    }
+
+    override fun query(ids: Collection<Long>): Map<Long, DownloadRow> {
+        val manager = manager ?: return emptyMap()
+        if (ids.isEmpty()) return emptyMap()
+        val cursor = manager.query(DownloadManager.Query().setFilterById(*ids.toLongArray())) ?: return emptyMap()
+        return cursor.use {
+            val idColumn = it.getColumnIndexOrThrow(DownloadManager.COLUMN_ID)
+            val statusColumn = it.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)
+            val doneColumn = it.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+            val totalColumn = it.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+            val reasonColumn = it.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)
+            buildMap {
+                while (it.moveToNext()) {
+                    put(
+                        it.getLong(idColumn),
+                        DownloadRow(
+                            status = it.getInt(statusColumn),
+                            bytesDone = it.getLong(doneColumn),
+                            bytesTotal = it.getLong(totalColumn),
+                            reason = it.getLong(reasonColumn),
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    override fun remove(id: Long) {
+        try {
+            manager?.remove(id)
+        } catch (error: Throwable) {
+            Log.w("GuestDownloads", "remove failed", error)
+        }
+    }
+}

@@ -2002,4 +2002,17 @@
     <string name="store_title">스토어</string>
     <string name="store_unavailable_body">인터넷에 연결한 후 다시 시도하세요.</string>
     <string name="store_unavailable_title">스토어를 사용할 수 없습니다</string>
+    <string name="guest_transfers_title">다운로드</string>
+    <string name="guest_transfer_phase_queued">대기 중</string>
+    <string name="guest_transfer_phase_downloading">다운로드 중</string>
+    <string name="guest_transfer_phase_paused">일시중지됨</string>
+    <string name="guest_transfer_phase_download_failed">다운로드 실패</string>
+    <string name="guest_transfer_phase_downloaded">다운로드 완료</string>
+    <string name="guest_transfer_phase_installing">설치 중</string>
+    <string name="guest_transfer_phase_installed">설치 완료</string>
+    <string name="guest_transfer_phase_install_failed">설치 실패</string>
+    <string name="guest_transfer_bytes">%1$s / %2$s</string>
+    <string name="guest_transfer_cancel">다운로드 취소</string>
+    <string name="guest_transfer_dismiss">목록에서 삭제</string>
+    <string name="guest_transfer_untitled">PS Vita 다운로드</string>
 </resources>
