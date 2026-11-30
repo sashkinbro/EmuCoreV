@@ -7,13 +7,26 @@ data class ResolvedVitaCover(
     val path: String?,
     val is3d: Boolean = false,
     val igdbId: Long? = null,
-    val publicUrl: String? = null
+    val publicUrl: String? = null,
+    /** Built from the game's own sce_sys images, never a managed repository asset. */
+    val fromGame: Boolean = false,
+    /** A repository cover exists but is not on disk yet; a later load may replace this art. */
+    val upgradable: Boolean = false
 )
 
-/** Candidate artwork and library icons have separate roles; custom art wins. */
+/** A portrait cover composed from the installed game's own icon0/pic0; null when unusable. */
+fun interface GameArtworkSource {
+    suspend fun compose(titleId: String, iconPath: String): File?
+}
+
+/**
+ * Order: custom art, repository cover (exact reviewed serial; every regional serial of a game
+ * maps to the same IGDB entry in the index), the game's own images, then the title placeholder.
+ */
 internal class VitaCoverResolver(
     private val index: VitaCoverIndex,
     private val cache: CoverDiskCache,
+    private val gameArtwork: GameArtworkSource? = null,
     private val usableLocal: (String) -> Boolean
 ) {
     suspend fun resolve(titleId: String?, igdbId: Long?, candidatePath: String?, fallbackIconPath: String?,
@@ -27,7 +40,20 @@ internal class VitaCoverResolver(
                 return ResolvedVitaCover(file.absolutePath, style == VitaCoverStyle.THREE_D, asset.igdbId, asset.url)
             }
         }
-        return ResolvedVitaCover(null)
+        return gameFallback(titleId, fallbackIconPath, repositoryPending = asset != null, cachedOnly = cachedOnly)
+    }
+
+    /**
+     * The game's own artwork when the repository has no usable cover. A cache-only probe for a
+     * title the repository does have leaves the slot to the managed load (no fallback flash).
+     */
+    suspend fun gameFallback(titleId: String?, iconPath: String?, repositoryPending: Boolean,
+                             cachedOnly: Boolean): ResolvedVitaCover {
+        if (repositoryPending && cachedOnly) return ResolvedVitaCover(null)
+        val serial = titleId?.let(VitaCoverIndex::normalizeTitleId) ?: return ResolvedVitaCover(null)
+        val icon = iconPath?.takeIf { localFile(it) != null } ?: return ResolvedVitaCover(null)
+        val file = gameArtwork?.compose(serial, icon) ?: return ResolvedVitaCover(null)
+        return ResolvedVitaCover(file.absolutePath, fromGame = true, upgradable = repositoryPending)
     }
 
     companion object {

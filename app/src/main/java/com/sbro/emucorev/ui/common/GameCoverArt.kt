@@ -52,7 +52,8 @@ const val GameCoverAspectRatio: Float = 2f / 3f
 
 private val coverLoads = CoverLoadCoordinator()
 private val bitmapGeneration = CoverImageCacheGeneration()
-private data class DisplayedGameCover(val bitmap: Bitmap, val is3d: Boolean = false)
+/** [fromGame] art (the game's own images) is revalidated on every load: the game may have changed. */
+private data class DisplayedGameCover(val bitmap: Bitmap, val is3d: Boolean = false, val fromGame: Boolean = false)
 private val bitmapCache = object : LruCache<String, Bitmap>(CoverImagePolicy.MEMORY_CACHE_BYTES) {
     override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
 }
@@ -86,7 +87,7 @@ fun GameCoverArt(
                 bitmapCache.get(bitmapKey(path, artworkVersion, style, cacheVersion, decodeWidth, decodeHeight))
             }
         }
-        mutableStateOf(bitmap?.let { DisplayedGameCover(it, resolved.is3d) })
+        mutableStateOf(bitmap?.let { DisplayedGameCover(it, resolved.is3d, resolved.fromGame) })
     }
     val presentationChanged by rememberUpdatedState(onPresentationChanged)
     val is3d = artwork?.is3d == true
@@ -95,7 +96,8 @@ fun GameCoverArt(
 
     val retryVersion by repository.retryVersion.collectAsState()
     LaunchedEffect(titleId, igdbId, coverPath, fallbackIconPath, style, artworkVersion, cacheVersion, memoryVersion, decodeWidth, retryVersion) {
-        if (artwork != null) return@LaunchedEffect
+        // Game-derived art stays visible while the repository cover or a recomposition is looked up.
+        if (artwork != null && artwork?.fromGame != true) return@LaunchedEffect
         fun isCurrent() = repository.cacheVersion.value == cacheVersion && bitmapGeneration.version.value == memoryVersion
         coverLoads.loadVisible(
             localCustom = {
@@ -125,7 +127,7 @@ fun GameCoverArt(
                 }
                 currentCoroutineContext().ensureActive()
                 if (loaded == null || !isCurrent()) false else {
-                    artwork = DisplayedGameCover(loaded, resolved.is3d)
+                    artwork = DisplayedGameCover(loaded, resolved.is3d, resolved.fromGame)
                     true
                 }
             },
@@ -137,7 +139,7 @@ fun GameCoverArt(
                     }
                 }
                 currentCoroutineContext().ensureActive()
-                if (loaded != null && isCurrent()) artwork = DisplayedGameCover(loaded, resolved.is3d)
+                if (loaded != null && isCurrent()) artwork = DisplayedGameCover(loaded, resolved.is3d, resolved.fromGame)
             }
         )
     }

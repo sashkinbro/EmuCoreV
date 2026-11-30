@@ -48,6 +48,63 @@ class VitaCoverResolverTest {
         val result = resolver.resolve("PCSA00001", null, null, icon.path, VitaCoverStyle.THREE_D)
         assertNull(result.path); assertFalse(result.is3d)
     } }
+    private fun composer(root: File, calls: MutableList<String> = mutableListOf()) = GameArtworkSource { serial, icon ->
+        calls += "$serial|$icon"
+        File(root, "game/$serial.jpg").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+    }
+    @Test fun repositoryCoverWinsOverGameArtwork() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, temp, _ -> temp.writeBytes(bytes); CoverFetchResult.DOWNLOADED }, { true })
+        val calls = mutableListOf<String>()
+        val result = VitaCoverResolver(index, cache, composer(root, calls)) { File(it).isFile }
+            .resolve("PCSA00001", null, null, icon.path, VitaCoverStyle.THREE_D)
+        assertTrue(result.is3d); assertFalse(result.fromGame); assertTrue(calls.isEmpty())
+    } }
+    @Test fun unreachableRepositoryCoverFallsBackToGameArtThatMayBeUpgraded() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> CoverFetchResult.RETRYABLE_FAILURE }, { true })
+        val result = VitaCoverResolver(index, cache, composer(root)) { File(it).isFile }
+            .resolve("pcsa-00001", null, null, icon.path, VitaCoverStyle.THREE_D)
+        assertEquals(File(root, "game/PCSA00001.jpg").absolutePath, result.path)
+        assertTrue(result.fromGame); assertTrue(result.upgradable); assertFalse(result.is3d)
+    } }
+    @Test fun cachedOnlyProbeLeavesPendingRepositoryCoverToTheManagedLoad() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> error("cache-only must not fetch") }, { true })
+        val calls = mutableListOf<String>()
+        val result = VitaCoverResolver(index, cache, composer(root, calls)) { File(it).isFile }
+            .resolve("PCSA00001", null, null, icon.path, VitaCoverStyle.THREE_D, cachedOnly = true)
+        assertNull(result.path); assertTrue(calls.isEmpty())
+    } }
+    @Test fun titleWithoutRepositoryEntryUsesComposedGameArtWithoutNetwork() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> error("no repository entry: no network") }, { true })
+        val resolver = VitaCoverResolver(index, cache, composer(root)) { File(it).isFile }
+        for (cachedOnly in listOf(true, false)) {
+            val result = resolver.resolve("PCSG00575", null, null, icon.path, VitaCoverStyle.THREE_D, cachedOnly)
+            assertTrue(result.fromGame); assertFalse(result.upgradable)
+            assertNotEquals(icon.path, result.path); assertNull(result.publicUrl)
+        }
+    } }
+    @Test fun negativeIdentityFallbackGoesStraightToGameArt() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> error("known-missing must not fetch") }, { true })
+        val calls = mutableListOf<String>()
+        val resolver = VitaCoverResolver(index, cache, composer(root, calls)) { File(it).isFile }
+        val result = resolver.gameFallback("PCSG00575", icon.path, repositoryPending = false, cachedOnly = true)
+        assertTrue(result.fromGame); assertEquals(listOf("PCSG00575|${icon.path}"), calls)
+    } }
+    @Test fun noIconUnusableArtOrNoSerialLeavesTheTitlePlaceholder() = runBlocking { fixture { root ->
+        val icon = File(root, "sce_sys/icon0.png").apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+        val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> error("no network") }, { true })
+        assertNull(VitaCoverResolver(index, cache, composer(root)) { File(it).isFile }
+            .resolve("PCSG00575", null, null, null, VitaCoverStyle.THREE_D).path)
+        assertNull(VitaCoverResolver(index, cache, { _, _ -> null }) { File(it).isFile }
+            .resolve("PCSG00575", null, null, icon.path, VitaCoverStyle.THREE_D).path)
+        // Catalog-only cards (IGDB id, no installed serial) never borrow a game's own art.
+        assertNull(VitaCoverResolver(index, cache, composer(root)) { File(it).isFile }
+            .resolve(null, 7, null, icon.path, VitaCoverStyle.THREE_D).path)
+    } }
     @Test fun unknownSerialNeverUsesGameIconAsCover() = runBlocking { fixture { root ->
         val icon = File(root, "icon.png").apply { writeBytes(bytes) }
         val cache = CoverDiskCache(File(root, "cache"), { _, _, _ -> error("unknown serial must not download") }, { true })

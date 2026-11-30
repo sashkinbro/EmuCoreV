@@ -43,6 +43,8 @@ class CoverArtRepository private constructor(context: Context) {
         download(asset, target, limit)
     }, ::validImageFile)
 
+    private val gameArtwork = GameCoverComposer(File(app.cacheDir, "vita-managed-covers-v2/game"))
+
     private val indexJson: String by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         runCatching {
             app.assets.open("catalog/vita_covers.json").bufferedReader().use { reader ->
@@ -106,18 +108,20 @@ class CoverArtRepository private constructor(context: Context) {
         styleOverride: VitaCoverStyle? = null,
         cachedOnly: Boolean = false
     ): ResolvedVitaCover = withContext(Dispatchers.IO) {
-        val request = Request(titleId, igdbId, candidatePath, fallbackIconPath.takeIf { candidatePath != null },
+        val request = Request(titleId, igdbId, candidatePath, fallbackIconPath,
             styleOverride ?: style.value, cacheVersion.value)
         val serialOnly = titleId != null && igdbId == null && candidatePath.isNullOrBlank()
         val known = if (serialOnly) identities.find(titleId, request.style) else null
+        val resolver = VitaCoverResolver(index, cache, gameArtwork, ::usableLocalArtwork)
         val result = if (serialOnly && identities.isKnownMissing(titleId, request.style)) {
-            ResolvedVitaCover(null)
+            // Negative identity cache: no index walk and no network, straight to the game's own art.
+            resolver.gameFallback(titleId, fallbackIconPath, repositoryPending = false, cachedOnly = cachedOnly)
         } else if (known != null) {
             val file = if (cachedOnly) cache.findCached(known) else cache.resolve(known)
-            ResolvedVitaCover(file?.absolutePath, file != null && request.style == VitaCoverStyle.THREE_D,
-                known.igdbId, known.url)
+            if (file == null) resolver.gameFallback(titleId, fallbackIconPath, repositoryPending = true, cachedOnly = cachedOnly)
+            else ResolvedVitaCover(file.absolutePath, request.style == VitaCoverStyle.THREE_D, known.igdbId, known.url)
         } else {
-            val resolved = VitaCoverResolver(index, cache, ::usableLocalArtwork)
+            val resolved = resolver
                 .resolve(titleId, igdbId, candidatePath, fallbackIconPath, request.style, cachedOnly)
             if (serialOnly) {
                 val asset = index.find(titleId, style = request.style)
@@ -133,8 +137,7 @@ class CoverArtRepository private constructor(context: Context) {
     /** Memory-only identity lookup; safe during composition, without disk or network work. */
     fun peekResolvedCover(titleId: String?, igdbId: Long?, candidatePath: String?,
                           fallbackIconPath: String?, style: VitaCoverStyle): ResolvedVitaCover? =
-        resolvedPaths.get(Request(titleId, igdbId, candidatePath,
-            fallbackIconPath.takeIf { candidatePath != null }, style, cacheVersion.value))
+        resolvedPaths.get(Request(titleId, igdbId, candidatePath, fallbackIconPath, style, cacheVersion.value))
 
     /** Stable shareable URL without fetching; local custom artwork is never uploaded. */
     suspend fun buildPublicCoverUrl(
