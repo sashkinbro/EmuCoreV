@@ -145,6 +145,26 @@ TEST(SyncTracker, DepthSampledAfterTheSceneCoversVertexAndFragment) {
     EXPECT_EQ(r.hazard, Hazard::None);
 }
 
+TEST(SyncTracker, MultisampledDepthResolveTargetIsWrittenAtColourAttachmentOutput) {
+    // B158/B168 dynamic rendering: the single-sample depth/stencil is the RESOLVE target of a multisampled instance. Resolves write at
+    // COLOR_ATTACHMENT_OUTPUT with COLOR_ATTACHMENT_WRITE (also for depth/stencil); emit_pass declares that use, so both the transition into
+    // the attachment layout and the barrier back to read-only order against the resolve (sync validation WRITE_AFTER_WRITE x3 before).
+    constexpr vk::ImageLayout kDsAtt = vk::ImageLayout::eDepthStencilAttachmentOptimal;
+    const Stage ds = S::eEarlyFragmentTests | S::eLateFragmentTests;
+    const Access dsa = A::eDepthStencilAttachmentRead | A::eDepthStencilAttachmentWrite;
+    State st;
+    st.layout = kDsRo;
+    note_pass_end(st, PassAttachment::DepthStencil);
+    Barrier in;
+    ASSERT_TRUE(track(st, ds | S::eColorAttachmentOutput, dsa | A::eColorAttachmentWrite, kDsAtt, true, in).barrier);
+    EXPECT_TRUE(has(in.dst_stage, S::eColorAttachmentOutput));
+    EXPECT_TRUE(has(in.dst_access, A::eColorAttachmentWrite));
+    Barrier out;
+    ASSERT_TRUE(track(st, vf | S::eTransfer, A::eShaderRead | A::eTransferRead | A::eInputAttachmentRead, kDsRo, false, out).barrier);
+    EXPECT_TRUE(has(out.src_stage, S::eColorAttachmentOutput));
+    EXPECT_TRUE(has(out.src_access, A::eColorAttachmentWrite));
+}
+
 TEST(SyncTracker, DepthCopiedToAnotherSurfaceThenBackToReadOnly) {
     State st;
     st.layout = kDsRo;

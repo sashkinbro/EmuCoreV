@@ -235,6 +235,13 @@ constexpr bool texture_fits_surface(uint64_t surface_base, uint64_t surface_byte
     return texture_address >= surface_base && texture_address + texture_bytes <= surface_base + surface_bytes + 4;
 }
 
+// Bytes a linear (strided) texture addresses: every row but the last spans the whole stride, the last row only its own texels.
+// A sub-rectangle at a column offset inside a surface (a downsample chain in the right part of a 512x128 buffer, B168) ends inside the
+// surface although offset + stride * height runs past it: stride * height would hand such a read to the texture cache (stale guest bytes).
+constexpr uint64_t linear_texture_span(uint64_t stride_bytes, uint64_t row_bytes, uint64_t height) {
+    return height == 0 ? 0 : stride_bytes * (height - 1) + row_bytes;
+}
+
 // ---------------------------------------------------------------------------------------------
 // B131: what a framebuffer request does to an existing overlapping surface.
 // ---------------------------------------------------------------------------------------------

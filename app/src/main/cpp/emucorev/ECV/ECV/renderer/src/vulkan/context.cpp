@@ -1049,7 +1049,14 @@ void VKContext::emit_pass(bool scene_end) {
     const vk::Format ds_format = current_ds_image ? current_ds_image->format : vk::Format::eUndefined;
     const bool ds_has_stencil = vkutil::format_has_stencil(ds_format);
     const bool ds_has_depth = vkutil::format_has_depth(ds_format);
-    prepare(current_ds_image, ds_stages, ds_access, vk::ImageLayout::eDepthStencilAttachmentOptimal, ds_loaded, vkutil::aspect_clamped_range(ds_format, vkutil::ds_subresource_range));
+    // A multisampled instance renders into its own MS depth/stencil and RESOLVES into this image at vkCmdEndRendering. Resolves are writes of the
+    // COLOR_ATTACHMENT_OUTPUT stage with COLOR_ATTACHMENT_WRITE access, also for depth/stencil (Vulkan spec, dynamic rendering resolve operations):
+    // the transition into the attachment layout must make it available to that stage, and the tracked last write must name it so the barrier after
+    // the pass waits for the resolve (sync validation: WRITE_AFTER_WRITE of the resolve vs both layout transitions).
+    const sync::Stage ds_target_stages = ms_scene.active ? ds_stages | sync::S::eColorAttachmentOutput : ds_stages;
+    const sync::Access ds_target_access = ms_scene.active ? ds_access | sync::A::eColorAttachmentWrite : ds_access;
+    prepare(current_ds_image, ds_target_stages, ds_target_access, vk::ImageLayout::eDepthStencilAttachmentOptimal, ds_loaded,
+        vkutil::aspect_clamped_range(ds_format, vkutil::ds_subresource_range));
     batch.flush(render_cmd);
 
     std::array<vk::RenderingAttachmentInfo, 2> colors{};

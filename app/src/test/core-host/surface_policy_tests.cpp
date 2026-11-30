@@ -219,6 +219,19 @@ TEST(SurfacePolicyTexture, TextureMustLieInsideTheSurfaceWithTheFourByteGbufferS
     EXPECT_FALSE(texture_fits_surface(0x1000, 0x1000, 0xfff, 0x10));
 }
 
+TEST(SurfacePolicyTextureFit, LinearSubRectangleAtAColumnOffsetFitsBySpanNotByStrideTimesHeight) {
+    // B168: 512x128 RGBA8 surface (stride 2048, 262144 bytes); the 128x128 texture at column 256 (+0x400) ends at 0x400 + 127 * 2048 + 512
+    constexpr uint64_t base = 0x633b1c90, bytes = 2048ull * 128;
+    EXPECT_EQ(linear_texture_span(2048, 128 * 4, 128), 2048ull * 127 + 512);
+    EXPECT_TRUE(texture_fits_surface(base, bytes, base + 0x400, linear_texture_span(2048, 128 * 4, 128)));
+    EXPECT_FALSE(texture_fits_surface(base, bytes, base + 0x400, 2048ull * 128)); // the old stride * height test refused it
+    // the 128x64 read at column 384 and the full-width read at column 0 fit either way; one more row does not
+    EXPECT_TRUE(texture_fits_surface(base, bytes, base + 0x600, linear_texture_span(2048, 128 * 4, 64)));
+    EXPECT_TRUE(texture_fits_surface(base, bytes, base, linear_texture_span(2048, 2048, 128)));
+    EXPECT_FALSE(texture_fits_surface(base, bytes, base + 0x400, linear_texture_span(2048, 128 * 4, 129)));
+    EXPECT_EQ(linear_texture_span(2048, 512, 0), 0u);
+}
+
 // ---- B131: framebuffer requests on an overlapping surface -------------------------------------
 
 TEST(SurfacePolicyFramebuffer, OnlyAnIdenticalOrSmallerRequestAtTheSameBaseReusesTheSurface) {

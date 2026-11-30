@@ -1756,8 +1756,11 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         return std::nullopt;
     }
 
-    // Check if we can use this surface
-    bool addr_in_range_of_cache = surface_policy::texture_fits_surface(ite->first, info.total_bytes, address, total_surface_size);
+    // Check if we can use this surface: a linear texture addresses stride * (height - 1) + its own row, not stride * height
+    const uint64_t texture_span = tiling == SurfaceTiling::Linear
+        ? surface_policy::linear_texture_span(stride_bytes, static_cast<uint64_t>(original_width) * gxm::bits_per_pixel(base_format) / 8, original_height)
+        : total_surface_size;
+    bool addr_in_range_of_cache = surface_policy::texture_fits_surface(ite->first, info.total_bytes, address, texture_span);
 
     if (ite->first != address && !addr_in_range_of_cache) {
         return std::nullopt;
