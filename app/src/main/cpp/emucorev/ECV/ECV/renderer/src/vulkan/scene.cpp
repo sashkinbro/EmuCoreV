@@ -79,40 +79,6 @@ static void copy_uniform_slack(VKContext &context, MemState &mem, const Address 
     std::memcpy(mirror + copy_range->offset, guest + copy_range->offset, static_cast<size_t>(copy_range->size));
 }
 
-// Zero-copy mapping: the draw's uniform data as it is when the draw is recorded, in a host ring the shader reads through its device
-// address. The GPU executes the scene later; meanwhile the guest legitimately reuses uniform memory: SceGxm's default-uniform ring
-// wraps without waiting for the GPU (the Vita's driver ring would stall), and games refill buffers they consider consumed. The double
-// buffer gets the same record-time snapshot from its per-draw mirror copy. Small buffers only, like the double buffer's per-draw copy
-// (PROVISIONAL bound = its 3-page threshold); larger ones (bone palettes, big constant tables) are read in place.
-// Returns 0 when the data is read in place.
-constexpr uint32_t uniform_snapshot_max_bytes = 3 * 4096;
-static uint64_t snapshot_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *program, const bool vertex_shader,
-    const int block_num, const Address address, const uint32_t declared) {
-    VKState &state = context.state;
-    const std::optional<GuestSpan> span = state.mapping_span_at(address);
-    if (!span || declared == 0 || declared > uniform_snapshot_max_bytes)
-        return 0;
-    uint32_t bytes = declared;
-    if (block_num >= 0 && block_num < 32 && (program->dynamic_uniform_buffers & (1u << block_num))) {
-        // a shader that indexes past the declared span reads the guest bytes after it (bounded, as the double buffer's slack copy)
-        const auto slack = uniform_slack_copy_range(address, declared, span->end - address, state.surface_cache.color_surface_limit(address), uniform_slack_window);
-        if (slack)
-            bytes = static_cast<uint32_t>(slack->offset + slack->size);
-    }
-    bytes = static_cast<uint32_t>(std::min<uint64_t>(bytes, span->end - address));
-    vkutil::HostRingBuffer &ring = vertex_shader ? context.vertex_uniform_stream_ring_buffer : context.fragment_uniform_stream_ring_buffer;
-    const uint64_t ring_address = vertex_shader ? context.vertex_uniform_snapshot_address : context.fragment_uniform_snapshot_address;
-    if (ring_address == 0)
-        return 0;
-    ring.allocate(bytes);
-    std::memcpy(ring.write_ptr(), Ptr<const uint8_t>(address).get(mem), bytes);
-    ring.flush_written(bytes);
-#if ECV_LAB_PROF
-    ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, bytes);
-#endif
-    return ring_address + ring.data_offset;
-}
-
 void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *program, const bool vertex_shader, const int block_num, const int size, Ptr<uint8_t> data) {
     auto offset = program->uniform_buffer_data_offsets.at(block_num);
     if (offset == static_cast<std::uint32_t>(-1)) {
@@ -145,11 +111,7 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
                 copy_uniform_slack(context, mem, data.address(), data_size_upload);
         }
 
-        uint64_t buffer_address = 0;
-        if (!aliases_surface && context.state.mapping_method != MappingMethod::DoubleBuffer)
-            buffer_address = snapshot_uniform_buffer(context, mem, program, vertex_shader, block_num, data.address(), data_size_upload);
-        if (buffer_address == 0)
-            buffer_address = context.state.get_matching_device_address(data.address());
+        uint64_t buffer_address = context.state.get_matching_device_address(data.address());
 #if ECV_ORACLE
         if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_SNAPSHOT) && data.address()) {
             // debug A/B: give the GPU a private per-draw snapshot of the uniform data (+16 KiB slack)

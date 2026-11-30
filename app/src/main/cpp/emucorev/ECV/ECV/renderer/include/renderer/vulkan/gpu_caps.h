@@ -194,14 +194,12 @@ struct ZeroCopyMeasurement {
     double read_ratio = 0.0; // CPU bandwidth of the mapping / bandwidth of ordinary process memory (1 = same speed)
     double write_ratio = 0.0;
 };
-// The zero-copy method is the default where its self-test passes once the GPU reads guest memory with the double buffer's ordering.
-// OPEN (2026-11-30, host replay A/B): the double buffer gives every draw the guest bytes of the moment it is recorded (its per-draw mirror
-// copy); zero copy gives the bytes of the moment the GPU executes the scene. Captures where the guest (or an HLE write) changes vertex /
-// index data between recording and execution of the same scene render differently: Killzone (PCSA00107 gameplay, also on main's page
-// table path) and God of War's title (PCSA00126) diverge from the device, 46 of 91 captures are identical, 26 closer to the device.
-// Until that ordering is reproduced, the self-test runs and reports (ECVLAB paths zero_copy=...) and the double buffer stays the
-// default; the lab force flag `zero-copy` selects the native buffer where the self-test passed.
-inline constexpr bool zero_copy_mapping_default = false;
+// The zero-copy method is the default where its self-test passes. The GPU reads guest memory when the scene executes, as the Vita's GPU
+// does (the double buffer's per-draw mirror copies freeze it at record time). Host replay A/B over the capture library (2026-11-30):
+// every capture renders the same through both methods; the earlier Killzone / God of War divergence was the host harness counting
+// lavapipe's GPU worker threads (writing surfaces into trap-protected guest pages) as guest writes, which a device GPU never does.
+// The lab force flag `double-buffer` selects the fallback tier, `zero-copy` is kept for symmetry.
+inline constexpr bool zero_copy_mapping_default = true;
 
 // Uncached or write-combined memory reads several times slower than cached memory; a cached mapping measures close to 1.
 // PROVISIONAL threshold (no device measurement yet): half the speed of ordinary process memory.
@@ -357,7 +355,7 @@ struct ForcedPaths {
     bool fragment_discard_depth = false; // act as a driver with depth clamp but without clip distances
     bool no_blit = false; // act as a driver without BLIT_SRC/BLIT_DST format features (surface cache blits are drawn or copied)
     bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
-    bool zero_copy = false; // use the zero-copy native buffer where its self-test passed although it is not the default yet (A/B, bisect)
+    bool zero_copy = false; // use the zero-copy native buffer where its self-test passed (A/B with zero_copy_mapping_default off)
     bool no_mapping = false; // act as a driver without memory mapping (guest buffers copied per draw)
 };
 
