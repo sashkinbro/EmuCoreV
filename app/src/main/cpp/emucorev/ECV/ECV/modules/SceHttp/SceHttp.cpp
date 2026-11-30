@@ -17,32 +17,19 @@
 
 #include <module/module.h>
 
+#include <cctype>
 #include <cstring>
-#include <filesystem>
+#include <http/client.h>
 #include <http/state.h>
 
-#ifdef _WIN32 // windows moment
-#include <io.h>
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#define write(x, y, z) _write(x, y, z)
-#define read(x, y, z) _read(x, y, z)
-#else
-#include <netdb.h>
-#include <sys/socket.h>
-#endif
-
 #include <kernel/state.h>
-#include <net/state.h>
-#include <openssl/err.h>
-#include <openssl/ssl.h>
+#include <net/host_network.h>
 #include <util/log.h>
 #include <util/net_utils.h>
 #include <util/string_utils.h>
 #include <util/tracy.h>
 
 #include <string>
-#include <thread>
 
 TRACY_MODULE_NAME(SceHttp);
 
@@ -116,14 +103,130 @@ std::string to_debug_str<SceHttpsFlags>(const MemState &mem, SceHttpsFlags type)
     return out;
 }
 
-EXPORT(int, sceHttpAbortRequest) {
-    TRACY_FUNC(sceHttpAbortRequest);
-    return UNIMPLEMENTED();
+namespace {
+
+using ecv::http::Timeouts;
+
+int32_t method_from_enum(SceHttpMethods method, std::string &out) {
+    switch (method) {
+    case SCE_HTTP_METHOD_GET: out = "GET"; return 0;
+    case SCE_HTTP_METHOD_POST: out = "POST"; return 0;
+    case SCE_HTTP_METHOD_HEAD: out = "HEAD"; return 0;
+    case SCE_HTTP_METHOD_OPTIONS: out = "OPTIONS"; return 0;
+    case SCE_HTTP_METHOD_PUT: out = "PUT"; return 0;
+    case SCE_HTTP_METHOD_DELETE: out = "DELETE"; return 0;
+    case SCE_HTTP_METHOD_TRACE: out = "TRACE"; return 0;
+    case SCE_HTTP_METHOD_CONNECT: out = "CONNECT"; return 0;
+    default: return SCE_HTTP_ERROR_UNKNOWN_METHOD;
+    }
 }
 
-EXPORT(int, sceHttpAbortRequestForce) {
-    TRACY_FUNC(sceHttpAbortRequestForce);
-    return UNIMPLEMENTED();
+// RFC 9110 token
+bool is_method_token(std::string_view method) {
+    if (method.empty())
+        return false;
+    for (const char c : method) {
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || std::string_view("!#$%&'*+-.^_`|~").find(c) != std::string_view::npos))
+            return false;
+    }
+    return true;
+}
+
+std::shared_ptr<SceRequest> find_request(HTTPState &http, SceInt reqId) {
+    const std::lock_guard<std::mutex> lock(http.mutex);
+    const auto it = http.requests.find(reqId);
+    return it == http.requests.end() ? nullptr : it->second;
+}
+
+// sceHttpSet*TimeOut / SetResolveRetry / SetAutoRedirect address a template, a connection or a request; a
+// value set on a template or connection is inherited by the objects created from it afterwards.
+template <typename Fn>
+bool apply_to_object(HTTPState &http, SceInt id, Fn &&fn) {
+    const std::lock_guard<std::mutex> lock(http.mutex);
+    if (const auto it = http.templates.find(id); it != http.templates.end()) {
+        fn(it->second.timeouts, it->second.autoRedirect);
+        return true;
+    }
+    if (const auto it = http.connections.find(id); it != http.connections.end()) {
+        fn(it->second.timeouts, it->second.autoRedirect);
+        return true;
+    }
+    if (const auto it = http.requests.find(id); it != http.requests.end()) {
+        auto &config = it->second->request->config();
+        fn(config.timeouts, config.auto_redirect);
+        return true;
+    }
+    return false;
+}
+
+SceInt create_request(EmuEnvState &emuenv, SceInt connId, const std::string &method, const char *url_or_path, bool is_path, SceULong64 contentLength) {
+    HTTPState &http = emuenv.http;
+    const std::lock_guard<std::mutex> lock(http.mutex);
+    const auto conn_it = http.connections.find(connId);
+    if (conn_it == http.connections.end())
+        return SCE_HTTP_ERROR_INVALID_ID;
+    const SceConnection &conn = conn_it->second;
+    const auto tmpl_it = http.templates.find(conn.tmplId);
+    if (tmpl_it == http.templates.end())
+        return SCE_HTTP_ERROR_INVALID_ID;
+
+    std::string url_text = url_or_path;
+    if (is_path) {
+        if (url_text.empty() || url_text.front() != '/')
+            url_text.insert(url_text.begin(), '/');
+        url_text = conn.conn->origin().origin() + url_text;
+    }
+    const auto url = ecv::http::parse_url(url_text);
+    if (!url)
+        return url_text.find("://") == std::string::npos || url_text.starts_with("http") ? SCE_HTTP_ERROR_INVALID_URL : SCE_HTTP_ERROR_UNKNOWN_SCHEME;
+
+    ecv::http::RequestConfig config;
+    config.method = method;
+    config.url = *url;
+    config.http10 = tmpl_it->second.httpVersion == SCE_HTTP_VERSION_1_0;
+    config.user_agent = tmpl_it->second.userAgent;
+    config.declared_length = contentLength;
+    config.timeouts = conn.timeouts;
+    config.auto_redirect = conn.autoRedirect;
+    config.ssl_flags = tmpl_it->second.sslFlags;
+    config.header_max = static_cast<size_t>(http.defaultResponseHeaderSize);
+
+    auto req = std::make_shared<SceRequest>();
+    req->connId = connId;
+    req->tmplId = conn.tmplId;
+    req->method = 0;
+    req->url = url->str();
+    req->contentLength = contentLength;
+    req->conn = conn.conn;
+    req->request = std::make_shared<ecv::http::Request>(std::move(config));
+
+    const SceInt reqId = http.next_id++;
+    http.requests.emplace(reqId, std::move(req));
+    return reqId;
+}
+
+Ptr<char> copy_to_guest(EmuEnvState &emuenv, const std::string &text, const char *name) {
+    auto h = Ptr<char>(alloc(emuenv.mem, static_cast<uint32_t>(text.length() + 1), name));
+    memcpy(h.get(emuenv.mem), text.c_str(), text.length() + 1);
+    return h;
+}
+
+} // namespace
+
+EXPORT(int, sceHttpAbortRequest, SceInt reqId) {
+    TRACY_FUNC(sceHttpAbortRequest, reqId);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    req->request->abort();
+    return 0;
+}
+
+EXPORT(int, sceHttpAbortRequestForce, SceInt reqId) {
+    TRACY_FUNC(sceHttpAbortRequestForce, reqId);
+    return CALL_EXPORT(sceHttpAbortRequest, reqId);
 }
 
 EXPORT(int, sceHttpAbortWaitRequest) {
@@ -144,32 +247,19 @@ EXPORT(SceInt, sceHttpAddRequestHeader, SceInt reqId, const char *name, const ch
     if (mode != SCE_HTTP_HEADER_OVERWRITE && mode != SCE_HTTP_HEADER_ADD)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    if (mode == SCE_HTTP_HEADER_OVERWRITE && !name)
-        return RET_ERROR(SCE_HTTP_ERROR_NOT_FOUND);
-
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
     if (!name || !value)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto &req = emuenv.http.requests.find(reqId)->second;
-
-    if (mode == SCE_HTTP_HEADER_OVERWRITE) {
-        auto foundIt = req.headers.find(name);
-        if (foundIt != req.headers.end()) {
-            // Entry already exists
-            foundIt->second = std::string(value);
-        } else {
-            // entry doesn't exists, we can insert it
-            req.headers.insert({ name, value });
-        }
-    } else { // mode == SCE_HTTP_HEADER_ADD
-        if (req.headers.contains(name))
-            return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
-
-        req.headers.insert({ name, value });
-    }
+    const std::lock_guard<std::mutex> lock(req->io);
+    auto &headers = req->request->config().headers;
+    if (mode == SCE_HTTP_HEADER_OVERWRITE)
+        ecv::http::set_header(headers, name, value);
+    else
+        headers.emplace_back(name, value);
     return 0;
 }
 
@@ -203,124 +293,31 @@ EXPORT(SceInt, sceHttpCreateConnectionWithURL, SceInt tmplId, const char *url, S
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
     if (!url)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_URL);
 
-    auto urlStr = std::string(url);
-
-    auto tmpl = emuenv.http.templates.find(tmplId);
-
-    int connId = emuenv.http.next_conn;
-    emuenv.http.next_conn++;
-
-    net_utils::parsedUrl parsed;
-    auto parseRet = net_utils::parse_url(url, parsed);
-    if (parseRet != 0) {
-        switch (parseRet) {
-        case SCE_HTTP_ERROR_UNKNOWN_SCHEME: {
-            LOG_WARN("SCHEME IS: {}", parsed.scheme);
-            return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_SCHEME);
-        }
-        case SCE_HTTP_ERROR_OUT_OF_SIZE: return RET_ERROR(SCE_HTTP_ERROR_OUT_OF_SIZE);
-        default:
-            LOG_WARN("Returning missing case of parse_url {}", (int)parseRet);
-            assert(false);
-            return parseRet;
-        }
+    const std::string url_text(url);
+    const auto parsed = ecv::http::parse_url(url_text);
+    if (!parsed) {
+        const bool known_scheme = url_text.starts_with("http://") || url_text.starts_with("https://");
+        return RET_ERROR(known_scheme || url_text.find("://") == std::string::npos ? SCE_HTTP_ERROR_INVALID_URL : SCE_HTTP_ERROR_UNKNOWN_SCHEME);
     }
 
-    if (parsed.invalid)
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_URL);
+    // The socket is opened by the first sceHttpSendRequest (the firmware connects lazily as well): creating
+    // a connection object never touches the network.
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    const auto tmpl = emuenv.http.templates.find(tmplId);
+    if (tmpl == emuenv.http.templates.end())
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    bool isSecure = urlStr[4] == 's';
-    // Check if scheme is https
-    // https://
-    // 012345
-    //     ^Check this one
-
-    std::string port; // 65535\0
-    // if URL doesn't have port, use protocol default
-    if (parsed.port.empty())
-        port = isSecure ? "443" : "80";
-    else
-        port = parsed.port;
-    // If fifth character is an s (meaning https) use 443, else 80
-
-    int sockfd = socket(AF_INET, SOCK_STREAM, 0);
-    assert(sockfd);
-    if (sockfd < 0) {
-        LOG_ERROR("ERROR opening socket");
-        return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN);
-    }
-
-    const addrinfo hints = {
-        AI_PASSIVE, /* For wildcard IP address */
-        AF_UNSPEC, /* Allow IPv4 or IPv6 */
-        SOCK_DGRAM, /* Datagram socket */
-        0, /* Any protocol */
-    };
-    addrinfo *result = { 0 };
-
-    auto ret = getaddrinfo(parsed.hostname.c_str(), port.c_str(), &hints, &result);
-    if (ret < 0) {
-        if (!emuenv.cfg.http_enable) {
-            LOG_WARN("getaddrinfo failed, but http is disabled, asume we still got it");
-
-            // Need to push the connection here so the id exists when "sending" the request
-            emuenv.http.connections.emplace(connId, SceConnection{ tmplId, urlStr, enableKeepalive, isSecure, sockfd });
-
-            return connId;
-        }
-
-        LOG_ERROR("getaddrinfo({},{},...) = {}", url, port, ret);
-        return RET_ERROR(SCE_HTTP_ERROR_RESOLVER_ENODNS);
-    }
-
-    // netctl events come from netctl state changes only (it stays disconnected), never from HTTP
-
-    if (!emuenv.cfg.http_enable) {
-        // Need to push the connection here so the id exists when "sending" the request
-        emuenv.http.connections.emplace(connId, SceConnection{ tmplId, urlStr, enableKeepalive, isSecure, sockfd });
-        return connId;
-    }
-
-    ret = connect(sockfd, result->ai_addr, result->ai_addrlen);
-    if (ret < 0) {
-        LOG_ERROR("connect({},...) = {}, errno={}({})", sockfd, ret, errno, strerror(errno));
-        return RET_ERROR(SCE_HTTP_ERROR_RESOLVER_ENOHOST);
-    }
-
-    LOG_TRACE("Connected to {}", url);
-
-    if (isSecure) {
-        if (!emuenv.http.sslInited) {
-            LOG_ERROR("SSL not inited on secure connection");
-            return RET_ERROR(SCE_HTTP_ERROR_SSL);
-        }
-
-        SSL_set_fd((SSL *)tmpl->second.ssl, sockfd);
-
-        // This is needed as some servers are using handshake protocols older than the person writing this code
-        SSL_set_security_level((SSL *)tmpl->second.ssl, 0);
-
-        int err = SSL_connect((SSL *)tmpl->second.ssl);
-        if (err != 1) {
-            int sslErr = SSL_get_error((SSL *)tmpl->second.ssl, err);
-            LOG_ERROR("SSL_connect(...) = {}, SSLERR = {}", err, sslErr);
-            if (sslErr == SSL_ERROR_SSL)
-                return RET_ERROR(SCE_HTTP_ERROR_SSL);
-        }
-
-        long verify_flag = SSL_get_verify_result((SSL *)tmpl->second.ssl);
-        if (verify_flag != X509_V_OK && verify_flag != X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY)
-            LOG_ERROR("Certificate verification error ({}) but continuing...\n", (int)verify_flag);
-    }
-
-    emuenv.http.connections.emplace(connId, SceConnection{ tmplId, urlStr, enableKeepalive, isSecure, sockfd });
-
+    SceConnection conn;
+    conn.tmplId = tmplId;
+    conn.url = parsed->str();
+    conn.conn = std::make_shared<ecv::http::Connection>(*parsed, enableKeepalive != SCE_FALSE);
+    conn.timeouts = tmpl->second.timeouts;
+    conn.autoRedirect = tmpl->second.autoRedirect;
+    const SceInt connId = emuenv.http.next_id++;
+    emuenv.http.connections.emplace(connId, std::move(conn));
     return connId;
 }
 
@@ -328,9 +325,6 @@ EXPORT(SceInt, sceHttpCreateConnection, SceInt tmplId, const char *hostname, con
     TRACY_FUNC(sceHttpCreateConnection, tmplId, hostname, scheme, port, enableKeepalive);
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
-
-    if (!emuenv.http.templates.contains(tmplId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
     if (!scheme)
         return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_SCHEME);
@@ -347,7 +341,9 @@ EXPORT(SceInt, sceHttpCreateConnection, SceInt tmplId, const char *hostname, con
     if (port == 0)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    std::string url = std::string(scheme) + "://" + std::string(hostname) + ":" + std::to_string(port);
+    const std::string host(hostname);
+    const std::string authority = host.find(':') != std::string::npos && host.front() != '[' ? "[" + host + "]" : host;
+    const std::string url = std::string(scheme) + "://" + authority + ":" + std::to_string(port) + "/";
 
     return CALL_EXPORT(sceHttpCreateConnectionWithURL, tmplId, url.c_str(), enableKeepalive);
 }
@@ -362,100 +358,15 @@ EXPORT(SceInt, sceHttpCreateRequestWithURL, SceInt connId, SceHttpMethods method
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.connections.contains(connId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    if (method >= SCE_HTTP_METHOD_INVALID || method < 0)
+    std::string methodStr;
+    if (method_from_enum(method, methodStr) != 0)
         return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_METHOD);
 
     if (!url)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_URL);
 
-    auto urlStr = std::string(url);
-
-    auto conn = emuenv.http.connections.find(connId);
-    auto tmpl = emuenv.http.templates.find(conn->second.tmplId);
-
-    // Check if the URL of the request and connection are the same
-    if (conn->second.url != urlStr)
-        LOG_WARN("URL != Connection URL");
-
-    int reqId = emuenv.http.next_req;
-    emuenv.http.next_req++;
-
-    std::string httpVer = tmpl->second.httpVersion == SCE_HTTP_VERSION_1_0 ? "HTTP/1.0" : "HTTP/1.1";
-
-    net_utils::parsedUrl parsed;
-    auto parseRet = net_utils::parse_url(urlStr, parsed);
-    if (parseRet != 0) {
-        switch (parseRet) {
-        case SCE_HTTP_ERROR_UNKNOWN_SCHEME: {
-            LOG_WARN("SCHEME IS: {}", parsed.scheme);
-            return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_SCHEME);
-        }
-        case SCE_HTTP_ERROR_OUT_OF_SIZE: return RET_ERROR(SCE_HTTP_ERROR_OUT_OF_SIZE);
-        default:
-            LOG_WARN("Returning missing case of parse_url {}", (int)parseRet);
-            assert(false);
-            return parseRet;
-        }
-    }
-
-    if (parsed.invalid)
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_URL);
-
-    if (parsed.path.empty())
-        parsed.path = "/";
-    std::string resourcePath = parsed.path + parsed.query + parsed.fragment;
-
-    SceRequest req;
-    req.connId = connId;
-    req.method = method;
-
-    req.url = urlStr;
-    req.contentLength = contentLength;
-
-    req.headers.emplace("Host", parsed.hostname);
-    req.headers.emplace("User-Agent", tmpl->second.userAgent);
-
-    if (tmpl->second.httpVersion == SCE_HTTP_VERSION_1_1 && conn->second.keepAlive)
-        req.headers.emplace("Connection", "Keep-Alive");
-
-    std::string methodStr;
-    switch (method) {
-    case SCE_HTTP_METHOD_GET:
-        methodStr = "GET";
-        break;
-    case SCE_HTTP_METHOD_POST:
-        methodStr = "POST";
-        break;
-    case SCE_HTTP_METHOD_HEAD:
-        methodStr = "HEAD";
-        break;
-    case SCE_HTTP_METHOD_OPTIONS:
-        methodStr = "OPTIONS";
-        break;
-    case SCE_HTTP_METHOD_PUT:
-        methodStr = "PUT";
-        break;
-    case SCE_HTTP_METHOD_DELETE:
-        methodStr = "DELETE";
-        break;
-    case SCE_HTTP_METHOD_TRACE:
-        methodStr = "TRACE";
-        break;
-    case SCE_HTTP_METHOD_CONNECT:
-        methodStr = "CONNECT";
-        break;
-    default:
-        return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_METHOD);
-    }
-
-    req.requestLine = methodStr + " " + resourcePath + " " + httpVer;
-
-    emuenv.http.requests.emplace(reqId, req);
-
-    return reqId;
+    const SceInt res = create_request(emuenv, connId, methodStr, url, false, contentLength);
+    return res < 0 ? RET_ERROR(static_cast<uint32_t>(res)) : res;
 }
 
 EXPORT(SceInt, sceHttpCreateRequest, SceInt connId, SceHttpMethods method, const char *path, SceULong64 contentLength) {
@@ -463,18 +374,15 @@ EXPORT(SceInt, sceHttpCreateRequest, SceInt connId, SceHttpMethods method, const
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.connections.contains(connId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    if (method >= SCE_HTTP_METHOD_INVALID || method < 0)
+    std::string methodStr;
+    if (method_from_enum(method, methodStr) != 0)
         return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_METHOD);
 
     if (!path)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto conn = emuenv.http.connections.find(connId);
-
-    return CALL_EXPORT(sceHttpCreateRequestWithURL, connId, method, conn->second.url.c_str(), contentLength);
+    const SceInt res = create_request(emuenv, connId, methodStr, path, true, contentLength);
+    return res < 0 ? RET_ERROR(static_cast<uint32_t>(res)) : res;
 }
 
 EXPORT(SceInt, sceHttpCreateRequest2, SceInt connId, const char *method, const char *path, SceULong64 contentLength) {
@@ -482,35 +390,29 @@ EXPORT(SceInt, sceHttpCreateRequest2, SceInt connId, const char *method, const c
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.connections.contains(connId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    if (!method || !is_method_token(method))
+        return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_METHOD);
 
     if (!path)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto conn = emuenv.http.connections.find(connId);
-
-    auto intMethod = (SceHttpMethods)net_utils::char_method_to_int(method);
-    // Even if it returns error (-1), it will get handled in the call
-
-    return CALL_EXPORT(sceHttpCreateRequestWithURL, connId, intMethod, conn->second.url.c_str(), contentLength);
+    const SceInt res = create_request(emuenv, connId, method, path, true, contentLength);
+    return res < 0 ? RET_ERROR(static_cast<uint32_t>(res)) : res;
 }
 
-EXPORT(SceInt, sceHttpCreateRequestWithURL2, SceInt connId, const char *method, const char *path, SceULong64 contentLength) {
-    TRACY_FUNC(sceHttpCreateRequestWithURL2, connId, method, path, contentLength);
+EXPORT(SceInt, sceHttpCreateRequestWithURL2, SceInt connId, const char *method, const char *url, SceULong64 contentLength) {
+    TRACY_FUNC(sceHttpCreateRequestWithURL2, connId, method, url, contentLength);
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.connections.contains(connId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    if (!method || !is_method_token(method))
+        return RET_ERROR(SCE_HTTP_ERROR_UNKNOWN_METHOD);
 
-    if (!path)
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
+    if (!url)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_URL);
 
-    auto intMethod = (SceHttpMethods)net_utils::char_method_to_int(method);
-    // Even if it returns error (-1), it will get handled in the call
-
-    return CALL_EXPORT(sceHttpCreateRequestWithURL, connId, intMethod, path, contentLength);
+    const SceInt res = create_request(emuenv, connId, method, url, false, contentLength);
+    return res < 0 ? RET_ERROR(static_cast<uint32_t>(res)) : res;
 }
 
 EXPORT(SceInt, sceHttpCreateTemplate, const char *userAgent, SceHttpVersion httpVer, SceBool autoProxyConf) {
@@ -524,21 +426,14 @@ EXPORT(SceInt, sceHttpCreateTemplate, const char *userAgent, SceHttpVersion http
     if (httpVer != SceHttpVersion::SCE_HTTP_VERSION_1_0 && httpVer != SceHttpVersion::SCE_HTTP_VERSION_1_1)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VERSION);
 
-    SceInt tmplId = emuenv.http.next_temp;
-    emuenv.http.next_temp++;
-
-    void *ssl_ctx = nullptr;
-    if (emuenv.http.sslInited)
-        ssl_ctx = emuenv.http.ssl_ctx;
-    else
-        ssl_ctx = SSL_CTX_new(TLS_method());
-
-    SSL_CTX_set_mode((SSL_CTX *)ssl_ctx, SSL_MODE_AUTO_RETRY);
-
-    auto ssl = SSL_new((SSL_CTX *)ssl_ctx);
-
-    emuenv.http.templates.emplace(tmplId, SceTemplate{ std::string(userAgent), httpVer, autoProxyConf, ssl });
-
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    SceTemplate tmpl;
+    tmpl.userAgent = userAgent;
+    tmpl.httpVersion = httpVer;
+    tmpl.autoProxyConf = autoProxyConf;
+    tmpl.sslFlags = emuenv.http.defaultSslFlags;
+    const SceInt tmplId = emuenv.http.next_id++;
+    emuenv.http.templates.emplace(tmplId, std::move(tmpl));
     return tmplId;
 }
 
@@ -547,18 +442,12 @@ EXPORT(SceInt, sceHttpDeleteConnection, SceInt connId) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    auto connIt = emuenv.http.connections.find(connId);
-
-    if (connIt == emuenv.http.connections.end())
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    const auto it = emuenv.http.connections.find(connId);
+    if (it == emuenv.http.connections.end())
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-#ifdef _WIN32
-    closesocket(connIt->second.sockfd);
-#else
-    close(connIt->second.sockfd);
-#endif // _WIN32
-
-    emuenv.http.connections.erase(connIt);
-
+    it->second.conn->close_idle();
+    emuenv.http.connections.erase(it);
     return 0;
 }
 
@@ -567,16 +456,20 @@ EXPORT(SceInt, sceHttpDeleteRequest, SceInt reqId) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    auto it = emuenv.http.requests.find(reqId);
-    if (it == emuenv.http.requests.end())
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    delete[] it->second.res.responseRaw;
-    for (auto pointer : it->second.guestPointers) {
-        free(emuenv.mem, pointer.address());
+    std::shared_ptr<SceRequest> req;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+        const auto it = emuenv.http.requests.find(reqId);
+        if (it == emuenv.http.requests.end())
+            return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+        req = it->second;
+        emuenv.http.requests.erase(it);
     }
-    emuenv.http.requests.erase(it);
-
+    // a thread still blocked in this request returns ABORTED; the objects go with the last reference
+    req->request->abort();
+    for (auto pointer : req->guestPointers)
+        free(emuenv.mem, pointer.address());
+    req->guestPointers.clear();
     return 0;
 }
 
@@ -585,15 +478,9 @@ EXPORT(SceInt, sceHttpDeleteTemplate, SceInt tmplId) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    if (emuenv.http.templates.erase(tmplId) == 0)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    auto it = emuenv.http.templates.find(tmplId);
-
-    SSL_free((SSL *)it->second.ssl);
-
-    emuenv.http.templates.erase(it);
-
     return 0;
 }
 
@@ -612,21 +499,23 @@ EXPORT(SceInt, sceHttpGetAllResponseHeaders, SceInt reqId, Ptr<char> *header, Sc
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
+    if (!header || !headerSize)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto headers = net_utils::constructHeaders(req->second.res.headers);
+    const std::lock_guard<std::mutex> lock(req->io);
+    if (!req->request->sent())
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_SEND);
 
-    // is alloc name ok?
-    auto h = Ptr<char>(alloc(emuenv.mem, headers.length() + 1, "header")); // Allocate on guest mem
-    memcpy(h.get(emuenv.mem), headers.data(), headers.length() + 1); // Put header data on guest mem
-    req->second.guestPointers.emplace_back(h); // Save the pointer to free it later
-    *header = h; // make header point to the guest address where headers are located
-
-    *headerSize = headers.length() + 1;
-
+    // the raw head as received: status line and header fields, terminated by the empty line
+    const std::string &raw = req->request->raw_head();
+    const auto h = copy_to_guest(emuenv, raw, "header");
+    req->guestPointers.emplace_back(h);
+    *header = h;
+    *headerSize = static_cast<SceSize>(raw.length());
     return 0;
 }
 
@@ -635,9 +524,17 @@ EXPORT(int, sceHttpGetAuthEnabled) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceHttpGetAutoRedirect) {
-    TRACY_FUNC(sceHttpGetAutoRedirect);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpGetAutoRedirect, SceInt id, SceBool *isEnable) {
+    TRACY_FUNC(sceHttpGetAutoRedirect, id, isEnable);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!isEnable)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
+    bool enabled = true;
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &, bool &redirect) { enabled = redirect; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    *isEnable = enabled ? SCE_TRUE : SCE_FALSE;
+    return 0;
 }
 
 EXPORT(int, sceHttpGetCookie) {
@@ -675,11 +572,14 @@ EXPORT(SceInt, sceHttpGetLastErrno, SceInt reqId, SceInt *errNum) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    *errNum = errno;
+    if (!errNum)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
+    *errNum = req->request->last_errno();
     return 0;
 }
 
@@ -704,27 +604,25 @@ EXPORT(SceInt, sceHttpGetResponseContentLength, SceInt reqId, SceULong64 *conten
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!contentLength)
-        return RET_ERROR(SCE_HTTP_ERROR_NO_CONTENT_LENGTH);
-
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
-    if (!emuenv.cfg.http_enable) {
-        *contentLength = req->second.res.contentLength;
-        return 0;
-    }
+    if (!contentLength)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto length_it = req->second.res.headers.find("Content-Length");
-    if (length_it == req->second.res.headers.end())
+    const std::lock_guard<std::mutex> lock(req->io);
+    if (!req->request->sent())
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_SEND);
+
+    // the length of this answer's body (a 206 answer: the length of the range)
+    const auto &framing = req->request->framing();
+    if (framing.kind == ecv::http::Framing::Chunked)
+        return RET_ERROR(SCE_HTTP_ERROR_CHUNK_ENC);
+    const std::string *length = ecv::http::find_header(req->request->head().headers, "Content-Length");
+    if (!length || framing.kind == ecv::http::Framing::UntilClose)
         return RET_ERROR(SCE_HTTP_ERROR_NO_CONTENT_LENGTH);
-
-    SceULong64 length = string_utils::stoi_def(length_it->second);
-    *contentLength = length;
-
-    req->second.res.contentLength = length;
-
+    *contentLength = ecv::http::parse_uint(*length).value_or(0);
     return 0;
 }
 
@@ -733,12 +631,18 @@ EXPORT(SceInt, sceHttpGetStatusCode, SceInt reqId, SceInt *statusCode) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
+    if (!statusCode)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    *statusCode = req->second.res.statusCode;
+    const std::lock_guard<std::mutex> lock(req->io);
+    if (!req->request->sent())
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_SEND);
+
+    *statusCode = req->request->head().status;
     return 0;
 }
 
@@ -750,13 +654,8 @@ EXPORT(SceInt, sceHttpInit, SceSize poolSize) {
     if (poolSize == 0)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    STUBBED("ignore poolSize");
-
-    if (emuenv.http.sslInited)
-        emuenv.http.ssl_ctx = SSL_CTX_new(TLS_method());
-
+    // the pool backs libhttp's own allocations; the host client allocates on the host heap
     emuenv.http.inited = true;
-
     return 0;
 }
 
@@ -850,35 +749,18 @@ EXPORT(SceInt, sceHttpReadData, SceInt reqId, void *data, SceSize size) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
+    if (!data && size != 0)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    // These methods have no body
-    if (req->second.method == SCE_HTTP_METHOD_HEAD || req->second.method == SCE_HTTP_METHOD_OPTIONS)
-        return 0;
-
-    // If the game wants to read more than whats available, change the read ammount to what is available
-    if (size > (req->second.res.contentLength - req->second.res.responseRead)) {
-        size = req->second.res.contentLength - req->second.res.responseRead;
-    }
-
-    if (req->second.res.responseRead == req->second.res.contentLength) {
-        // If we already have read all the response.
-        return 0;
-    }
-
-    if (!emuenv.cfg.http_enable) {
-        memset(data, 0, size);
-        LOG_WARN("READ DATA FILLED WITH 0");
-    } else {
-        memcpy(data, req->second.res.body + req->second.res.responseRead, size);
-    }
-
-    req->second.res.responseRead += size;
-
-    return size;
+    const std::lock_guard<std::mutex> lock(req->io);
+    const int32_t res = req->request->read(*req->conn, static_cast<uint8_t *>(data), size);
+    if (res < 0)
+        return RET_ERROR(static_cast<uint32_t>(res));
+    return res;
 }
 
 EXPORT(int, sceHttpRedirectCacheFlush) {
@@ -891,14 +773,15 @@ EXPORT(SceInt, sceHttpRemoveRequestHeader, SceInt reqId, const char *name) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
+    if (!name)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    if (req->second.headers.contains(name))
-        req->second.headers.erase(name);
-
+    const std::lock_guard<std::mutex> lock(req->io);
+    ecv::http::remove_header(req->request->config().headers, name);
     return 0;
 }
 
@@ -907,20 +790,21 @@ EXPORT(SceInt, sceHttpRequestGetAllHeaders, SceInt reqId, Ptr<char> *header, Sce
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
+    if (!header || !headerSize)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    auto headers = net_utils::constructHeaders(req->second.headers);
-
-    auto h = Ptr<char>(alloc(emuenv.mem, sizeof(char), "headers"));
-    memcpy(h.get(emuenv.mem), headers.data(), headers.length() + 1);
-    req->second.guestPointers.emplace_back(h);
+    const std::lock_guard<std::mutex> lock(req->io);
+    std::string headers;
+    for (const auto &[key, value] : req->request->config().headers)
+        headers.append(key).append(": ").append(value).append("\r\n");
+    const auto h = copy_to_guest(emuenv, headers, "headers");
+    req->guestPointers.emplace_back(h);
     *header = h;
-
-    *headerSize = headers.length() + 1;
-
+    *headerSize = static_cast<SceSize>(headers.length());
     return 0;
 }
 
@@ -929,265 +813,33 @@ EXPORT(SceInt, sceHttpSendRequest, SceInt reqId, const char *postData, SceSize s
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
-    auto conn = emuenv.http.connections.find(req->second.connId);
-    auto tmpl = emuenv.http.templates.find(conn->second.tmplId);
+    if (!postData && size != 0)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    if (!emuenv.cfg.http_enable) {
-        req->second.res.statusCode = 200;
-        req->second.res.reasonPhrase = "OK";
-        req->second.res.contentLength = 4096;
-        STUBBED("statusCode = 200; reason = \"OK\"; contentLength = 4096");
+    // The console is online exactly while the host has a default network (and the network features of the
+    // emulator are enabled).
+    const bool online = emuenv.cfg.http_enable && host_network::snapshot().connected;
 
-        return 0;
+    const std::lock_guard<std::mutex> lock(req->io);
+    ecv::http::TlsError tls;
+    const uint32_t res = req->request->send(*req->conn, reinterpret_cast<const uint8_t *>(postData), size, online, tls);
+    if (tls.error != 0) {
+        const std::lock_guard<std::mutex> state_lock(emuenv.http.mutex);
+        if (const auto tmpl = emuenv.http.templates.find(req->tmplId); tmpl != emuenv.http.templates.end())
+            tmpl->second.lastSslError = tls;
     }
-
-    LOG_DEBUG("Sending {} request to {}", net_utils::int_method_to_char(req->second.method), req->second.url);
-
-    // TODO: Also support file scheme, doesn't really require any connections, not sure how it handles headers and such
-    if (req->second.method == SCE_HTTP_METHOD_TRACE || req->second.method == SCE_HTTP_METHOD_CONNECT) {
-        LOG_WARN("Unimplemented method {}, report to devs", req->second.method);
-        return 0;
+    if (res != 0) {
+        LOG_WARN("sceHttpSendRequest {} {} failed: 0x{:08X}", req->request->config().method, req->url, res);
+        return RET_ERROR(res);
     }
-
-    /* TODO:
-        TRACE
-        CONNECT
-     */
-
-    if (req->second.method == SCE_HTTP_METHOD_POST || req->second.method == SCE_HTTP_METHOD_PUT) {
-        if (req->second.headers.contains("Content-Length")) {
-            // There is a content length header, probably by the game, use it
-            auto contHeader = req->second.headers.find("Content-Length");
-            SceSize contLen = string_utils::stoi_def(contHeader->second);
-
-            // Its ok to have the content length be less or equal than size,
-            // but not the other way around. It would be sending undefined data leading to undefined behavior
-            if (contLen > size)
-                LOG_WARN("POST/PUT request Header: ContentLength > size.");
-
-            // Set size to contLen to not send extra stuff the server will ignore
-            size = contLen;
-        } else {
-            // No Content-Length header
-
-            // if size and predefined aren't equal, we will use predefined
-            if (req->second.contentLength != size) {
-                LOG_WARN("POST/PUT request Header: predefined != size.");
-                size = req->second.contentLength;
-            }
-
-            auto contLen = std::to_string(size);
-            auto ret = CALL_EXPORT(sceHttpAddRequestHeader, reqId, "Content-Length", contLen.c_str(), SCE_HTTP_HEADER_ADD);
-            if (ret < 0) {
-                LOG_WARN("huh?");
-                assert(false);
-            }
-        }
-    }
-
-    auto headers = net_utils::constructHeaders(req->second.headers);
-
-    req->second.message = req->second.requestLine + "\r\n" + headers + "\r\n";
-
-    int msgLength = req->second.message.length();
-    int reqBytesSent = 0;
-    do {
-        int bytes = 0;
-        if (conn->second.isSecure)
-            bytes = SSL_write((SSL *)tmpl->second.ssl, req->second.message.c_str() + reqBytesSent, msgLength - reqBytesSent);
-        else
-            bytes = write(conn->second.sockfd, req->second.message.c_str() + reqBytesSent, msgLength - reqBytesSent);
-
-        if (bytes < 0) {
-            LOG_ERROR("ERROR writing GET message to socket");
-            assert(false);
-            return RET_ERROR(SCE_HTTP_ERROR_NETWORK);
-        }
-        LOG_TRACE("Sent {} bytes to {}", bytes, req->second.url);
-        if (bytes == 0)
-            break;
-        reqBytesSent += bytes;
-    } while (reqBytesSent < msgLength);
-
-    if (req->second.method == SCE_HTTP_METHOD_POST || req->second.method == SCE_HTTP_METHOD_PUT) {
-        //  Once we send the request we need to send the actual data
-        SceSize dataSent = 0;
-        auto dataBytes = 0;
-        do {
-            if (conn->second.isSecure)
-                dataBytes = SSL_write((SSL *)tmpl->second.ssl, postData + dataSent, size - dataSent);
-            else
-                dataBytes = write(conn->second.sockfd, postData + dataSent, size - dataSent);
-
-            if (dataBytes < 0) {
-                LOG_ERROR("ERROR writing POST data to socket");
-                assert(false);
-                return RET_ERROR(SCE_HTTP_ERROR_NETWORK);
-            }
-            LOG_TRACE("Sent {} data bytes to {}", dataBytes, req->second.url);
-            if (dataBytes == 0)
-                break;
-            dataSent += dataBytes;
-        } while (dataSent < size);
-    }
-
-    // Make sockets non blocking only for the response
-    // as we can run out of data to read so it blocks like a whole minute
-    if (!net_utils::socketSetBlocking(conn->second.sockfd, false)) {
-        LOG_WARN("Failed to change blocking, socket={}, blocking={}", conn->second.sockfd, false);
-        assert(false);
-    }
-
-    /* receive the response */
-    int attempts = 1;
-
-    auto resHeaders = new char[emuenv.http.defaultResponseHeaderSize]();
-    auto resHeadersMaxSize = emuenv.http.defaultResponseHeaderSize;
-    int totalReceived = 0;
-    do {
-        int bytes = 0;
-        if (conn->second.isSecure)
-            bytes = SSL_read((SSL *)tmpl->second.ssl, resHeaders + totalReceived, resHeadersMaxSize - totalReceived);
-        else
-            bytes = read(conn->second.sockfd, resHeaders + totalReceived, resHeadersMaxSize - totalReceived);
-        if (bytes < 0) {
-            if (bytes == -1) {
-                if (errno == EWOULDBLOCK) {
-                    if (attempts > emuenv.cfg.http_read_end_attempts)
-                        break; // we can assume there is no more data to read
-                    LOG_TRACE("No data available. Sleep for {}. Attempt {}", emuenv.cfg.http_read_end_sleep_ms, attempts);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.http_read_end_sleep_ms));
-                    attempts++;
-                    continue;
-                } else {
-                    LOG_ERROR("ERROR reading GET response headers");
-                    assert(false);
-                    delete[] resHeaders;
-                    return RET_ERROR(SCE_HTTP_ERROR_NETWORK);
-                }
-            }
-        }
-        LOG_TRACE("Received {} bytes from {}", bytes, req->second.url);
-        if (bytes == 0) {
-            if (strcmp(resHeaders, "") == 0) {
-                if (attempts > emuenv.cfg.http_timeout_attempts)
-                    break; // Give up
-                LOG_TRACE("Response is null. Sleep for {}. Attempt {}", emuenv.cfg.http_timeout_sleep_ms, attempts);
-                std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.http_timeout_sleep_ms));
-                attempts++;
-                continue;
-            }
-            break;
-        }
-
-        totalReceived += bytes;
-    } while (!std::string_view(resHeaders).contains("\r\n\r\n") || totalReceived == resHeadersMaxSize); // receive headers until we start receiving body
-
-    if (totalReceived != resHeadersMaxSize && !std::string_view(resHeaders).contains("\r\n\r\n")) {
-        delete[] resHeaders;
-        return RET_ERROR(SCE_HTTP_ERROR_TIMEOUT);
-    }
-
-    // Headers are too big
-    if (totalReceived == resHeadersMaxSize && !std::string_view(resHeaders).contains("\r\n\r\n")) {
-        delete[] resHeaders;
-        return RET_ERROR(SCE_HTTP_ERROR_TOO_LARGE_RESPONSE_HEADER);
-    }
-
-    const auto resHeadersStr = std::string(resHeaders);
-    const auto resHeadersOnly = resHeadersStr.substr(0, resHeadersStr.find("\r\n\r\n"));
-    if (!net_utils::parseResponse(resHeadersOnly, req->second.res)) {
-        delete[] resHeaders;
-        return RET_ERROR(SCE_HTTP_ERROR_PARSE_HTTP_INVALID_RESPONSE);
-    }
-
-    // TODO: does a HEAD/OPTIONS request need content-length to exist?
-    if (req->second.res.headers.find("content-length") == req->second.headers.end()) {
-        delete[] resHeaders;
-        return RET_ERROR(SCE_HTTP_ERROR_NO_CONTENT_LENGTH);
-    }
-
-    LOG_TRACE("Request replied with status code {}", req->second.res.statusCode);
-
-    // Now we get the body or the rest of the body
-    attempts = 1; // Reset attempts
-    int responseLength = resHeadersStr.find("\r\n\r\n") + strlen("\r\n\r\n") + req->second.res.contentLength;
-    if (req->second.method == SCE_HTTP_METHOD_HEAD || req->second.method == SCE_HTTP_METHOD_OPTIONS) // even if we have content-length, there will be no body
-        responseLength = resHeadersStr.find("\r\n\r\n") + strlen("\r\n\r\n");
-
-    // This is the entire response, including headers and everything
-    auto reqResponse = new uint8_t[responseLength]();
-    memcpy(reqResponse, resHeaders, std::min(emuenv.http.defaultResponseHeaderSize, responseLength));
-    delete[] resHeaders;
-
-    int remainingToRead = responseLength - totalReceived;
-
-    while (remainingToRead != 0) {
-        int bytes = 0;
-        if (conn->second.isSecure)
-            bytes = SSL_read((SSL *)tmpl->second.ssl, reqResponse + totalReceived, remainingToRead);
-        else
-            bytes = read(conn->second.sockfd, reqResponse + totalReceived, remainingToRead);
-        if (bytes < 0) {
-            if (bytes == -1) {
-                if (errno == EWOULDBLOCK) {
-                    if (attempts > emuenv.cfg.http_read_end_attempts)
-                        break; // we can assume there is no more data to read
-                    LOG_TRACE("No data available. Sleep for {}. Attempt {}", emuenv.cfg.http_read_end_sleep_ms, attempts);
-                    std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.http_read_end_sleep_ms));
-                    attempts++;
-                    continue;
-                } else {
-                    LOG_ERROR("ERROR reading GET response");
-                    assert(false);
-                    delete[] reqResponse;
-                    return RET_ERROR(SCE_HTTP_ERROR_NETWORK);
-                }
-            }
-        }
-        LOG_TRACE("Received {} bytes from {}", bytes, req->second.url);
-        if (bytes == 0) {
-            if (attempts > emuenv.cfg.http_timeout_attempts)
-                break; // Give up
-            LOG_TRACE("Response is null. Sleep for {}. Attempt {}", emuenv.cfg.http_timeout_sleep_ms, attempts);
-            std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.http_timeout_sleep_ms));
-            attempts++;
-            continue;
-        }
-
-        totalReceived += bytes;
-        remainingToRead -= bytes;
-    }
-
-    if (!net_utils::socketSetBlocking(conn->second.sockfd, true)) {
-        LOG_WARN("Failed to change blocking, socket={}, blocking={}", conn->second.sockfd, true);
-        assert(false);
-    }
-
-    if (remainingToRead != 0) {
-        LOG_WARN("Could not read entire body length");
-        delete[] reqResponse;
-        return RET_ERROR(SCE_HTTP_ERROR_TIMEOUT);
-    }
-
-    if (*reqResponse == 0) {
-        LOG_ERROR("Received empty GET response. Probably due to unknown protocol");
-        assert(false);
-        delete[] reqResponse;
-        return RET_ERROR(SCE_HTTP_ERROR_BAD_RESPONSE);
-    }
-
-    req->second.res.responseRaw = reqResponse;
-    req->second.res.body = reqResponse + resHeadersOnly.length() + strlen("\r\n\r\n");
-
-    LOG_TRACE("Request finished nicely");
-
+    LOG_INFO("sceHttpSendRequest {} {} -> {}", req->request->config().method, req->request->final_url().str(), req->request->head().status);
     return 0;
 }
+
 
 EXPORT(int, sceHttpSetAcceptEncodingGZIPEnabled) {
     TRACY_FUNC(sceHttpSetAcceptEncodingGZIPEnabled);
@@ -1204,14 +856,22 @@ EXPORT(int, sceHttpSetAuthInfoCallback) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceHttpSetAutoRedirect) {
-    TRACY_FUNC(sceHttpSetAutoRedirect);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetAutoRedirect, SceInt id, SceBool enable) {
+    TRACY_FUNC(sceHttpSetAutoRedirect, id, enable);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &, bool &redirect) { redirect = enable != SCE_FALSE; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
-EXPORT(int, sceHttpSetConnectTimeOut) {
-    TRACY_FUNC(sceHttpSetConnectTimeOut);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetConnectTimeOut, SceInt id, SceUInt usec) {
+    TRACY_FUNC(sceHttpSetConnectTimeOut, id, usec);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &t, bool &) { t.connect_us = usec; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
 EXPORT(int, sceHttpSetCookieEnabled) {
@@ -1279,9 +939,13 @@ EXPORT(int, sceHttpSetNonblock) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceHttpSetRecvTimeOut) {
-    TRACY_FUNC(sceHttpSetRecvTimeOut);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetRecvTimeOut, SceInt id, SceUInt usec) {
+    TRACY_FUNC(sceHttpSetRecvTimeOut, id, usec);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &t, bool &) { t.recv_us = usec; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
 EXPORT(int, sceHttpSetRedirectCallback) {
@@ -1289,51 +953,67 @@ EXPORT(int, sceHttpSetRedirectCallback) {
     return UNIMPLEMENTED();
 }
 
+
 EXPORT(SceInt, sceHttpSetRequestContentLength, SceInt reqId, SceULong64 contentLength) {
     TRACY_FUNC(sceHttpSetRequestContentLength, reqId, contentLength);
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
+    const auto req = find_request(emuenv.http, reqId);
+    if (!req)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
-    auto req = emuenv.http.requests.find(reqId);
-
-    req->second.contentLength = contentLength;
-
+    const std::lock_guard<std::mutex> lock(req->io);
+    req->contentLength = contentLength;
+    req->request->config().declared_length = contentLength;
+    ecv::http::set_header(req->request->config().headers, "Content-Length", std::to_string(contentLength));
     return 0;
 }
 
-EXPORT(int, sceHttpSetResolveRetry) {
-    TRACY_FUNC(sceHttpSetResolveRetry);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetResolveRetry, SceInt id, SceInt retry) {
+    TRACY_FUNC(sceHttpSetResolveRetry, id, retry);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (retry < 0)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &t, bool &) { t.resolve_retry = retry; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
-EXPORT(int, sceHttpSetResolveTimeOut) {
-    TRACY_FUNC(sceHttpSetResolveTimeOut);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetResolveTimeOut, SceInt id, SceUInt usec) {
+    TRACY_FUNC(sceHttpSetResolveTimeOut, id, usec);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &t, bool &) { t.resolve_us = usec; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
-EXPORT(SceInt, sceHttpSetResponseHeaderMaxSize, SceInt reqId, SceSize headerSize) {
-    TRACY_FUNC(sceHttpSetResponseHeaderMaxSize, reqId, headerSize);
+EXPORT(SceInt, sceHttpSetResponseHeaderMaxSize, SceInt id, SceSize headerSize) {
+    TRACY_FUNC(sceHttpSetResponseHeaderMaxSize, id, headerSize);
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.requests.contains(reqId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    if (headerSize > SCE_HTTP_DEFAULT_RESPONSE_HEADER_MAX)
+    if (headerSize == 0 || headerSize > SCE_HTTP_DEFAULT_RESPONSE_HEADER_MAX)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
-    // TODO: set this per http request
-    emuenv.http.defaultResponseHeaderSize = headerSize;
+    const auto req = find_request(emuenv.http, id);
+    if (!req)
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
 
+    const std::lock_guard<std::mutex> lock(req->io);
+    req->request->config().header_max = headerSize;
     return 0;
 }
 
-EXPORT(int, sceHttpSetSendTimeOut) {
-    TRACY_FUNC(sceHttpSetSendTimeOut);
-    return UNIMPLEMENTED();
+EXPORT(SceInt, sceHttpSetSendTimeOut, SceInt id, SceUInt usec) {
+    TRACY_FUNC(sceHttpSetSendTimeOut, id, usec);
+    if (!emuenv.http.inited)
+        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
+    if (!apply_to_object(emuenv.http, id, [&](Timeouts &t, bool &) { t.send_us = usec; }))
+        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    return 0;
 }
 
 EXPORT(int, sceHttpSslIsCtxCreated) {
@@ -1346,27 +1026,24 @@ EXPORT(SceInt, sceHttpTerm) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    // clear everything
-
-    for (auto &tmpl : emuenv.http.templates) {
-        CALL_EXPORT(sceHttpDeleteTemplate, tmpl.first);
+    std::map<SceInt, std::shared_ptr<SceRequest>> requests;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+        requests.swap(emuenv.http.requests);
+        emuenv.http.connections.clear();
+        emuenv.http.templates.clear();
     }
-    emuenv.http.templates.clear();
-
-    for (auto &conn : emuenv.http.connections) {
-        CALL_EXPORT(sceHttpDeleteConnection, conn.first);
+    for (auto &[id, req] : requests) {
+        req->request->abort();
+        for (auto pointer : req->guestPointers)
+            free(emuenv.mem, pointer.address());
+        req->guestPointers.clear();
     }
-    emuenv.http.connections.clear();
-
-    for (auto &req : emuenv.http.requests) {
-        CALL_EXPORT(sceHttpDeleteRequest, req.first);
-    }
-    emuenv.http.requests.clear();
-
-    for (auto &pointer : emuenv.http.guestPointers) {
+    for (auto &pointer : emuenv.http.guestPointers)
         free(emuenv.mem, pointer.address());
-    }
-
+    emuenv.http.guestPointers.clear();
+    emuenv.http.inited = false;
+    emuenv.http.next_id = 1;
     return 0;
 }
 
@@ -1374,6 +1051,7 @@ EXPORT(int, sceHttpUnsetEpoll) {
     TRACY_FUNC(sceHttpUnsetEpoll);
     return UNIMPLEMENTED();
 }
+
 
 EXPORT(SceInt, sceHttpUriBuild, char *out, SceSize *require, SceSize prepare, const SceHttpUriElement *srcElement, SceUInt option) {
     TRACY_FUNC(sceHttpUriBuild, out, require, prepare, srcElement, option);
@@ -1528,10 +1206,9 @@ EXPORT(SceInt, sceHttpsDisableOption, SceHttpsFlags sslFlags) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    // TODO: Do sslFlags match the ones of openssl?
-    STUBBED("Directly pass ssl flags to context");
-    SSL_CTX_clear_options((SSL_CTX *)emuenv.http.ssl_ctx, sslFlags);
-
+    // the default of the templates created afterwards
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    emuenv.http.defaultSslFlags &= ~static_cast<uint32_t>(sslFlags);
     return 0;
 }
 
@@ -1540,17 +1217,11 @@ EXPORT(SceInt, sceHttpsDisableOption2, SceInt tmplId, SceHttpsFlags sslFlags) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    const auto tmpl = emuenv.http.templates.find(tmplId);
+    if (tmpl == emuenv.http.templates.end())
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    auto tmpl = emuenv.http.templates.find(tmplId);
-
-    // TODO: Do sslFlags match the ones of openssl?
-    STUBBED("Directly pass ssl flags to context");
-    SSL_CTX *ctx = SSL_get_SSL_CTX((SSL *)tmpl->second.ssl);
-
-    SSL_CTX_clear_options(ctx, sslFlags);
-
+    tmpl->second.sslFlags &= ~static_cast<uint32_t>(sslFlags);
     return 0;
 }
 
@@ -1564,17 +1235,11 @@ EXPORT(SceInt, sceHttpsEnableOption2, SceInt tmplId, SceHttpsFlags sslFlags) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    const auto tmpl = emuenv.http.templates.find(tmplId);
+    if (tmpl == emuenv.http.templates.end())
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    auto tmpl = emuenv.http.templates.find(tmplId);
-
-    // TODO: Do sslFlags match the ones of openssl?
-    STUBBED("Directly pass ssl flags to context");
-    SSL_CTX *ctx = SSL_get_SSL_CTX((SSL *)tmpl->second.ssl);
-
-    SSL_CTX_set_options(ctx, sslFlags);
-
+    tmpl->second.sslFlags |= static_cast<uint32_t>(sslFlags);
     return 0;
 }
 
@@ -1583,10 +1248,8 @@ EXPORT(SceInt, sceHttpsEnableOption, SceHttpsFlags sslFlags) {
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    // TODO: Do sslFlags match the ones of openssl?
-    STUBBED("Directly pass ssl flags to context");
-    SSL_CTX_set_options((SSL_CTX *)emuenv.http.ssl_ctx, sslFlags);
-
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    emuenv.http.defaultSslFlags |= static_cast<uint32_t>(sslFlags);
     return 0;
 }
 
@@ -1610,10 +1273,15 @@ EXPORT(SceInt, sceHttpsGetSslError, SceInt tmplId, SceInt *errNum, SceUInt *deta
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
+    const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+    const auto tmpl = emuenv.http.templates.find(tmplId);
+    if (tmpl == emuenv.http.templates.end())
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
-
-    return UNIMPLEMENTED();
+    if (errNum)
+        *errNum = static_cast<SceInt>(tmpl->second.lastSslError.error);
+    if (detail)
+        *detail = tmpl->second.lastSslError.detail;
+    return 0;
 }
 
 EXPORT(int, sceHttpsLoadCert) {
@@ -1626,8 +1294,11 @@ EXPORT(SceInt, sceHttpsSetSslCallback, SceInt tmplId, SceHttpsCallback cbFunctio
     if (!emuenv.http.inited)
         return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
 
-    if (!emuenv.http.templates.contains(tmplId))
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.http.mutex);
+        if (!emuenv.http.templates.contains(tmplId))
+            return RET_ERROR(SCE_HTTP_ERROR_INVALID_ID);
+    }
 
     if (!cbFunction)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);

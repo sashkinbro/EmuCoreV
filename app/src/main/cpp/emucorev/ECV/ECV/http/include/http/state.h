@@ -20,7 +20,11 @@
 #include <mem/ptr.h>
 #include <util/types.h>
 
+#include <http/client.h>
+
 #include <map>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -191,7 +195,7 @@ enum SceHttpErrorCode : uint32_t {
     SCE_HTTP_ERROR_NO_CONTENT_LENGTH = 0x80431071,
     SCE_HTTP_ERROR_CHUNK_ENC = 0x80431072,
     SCE_HTTP_ERROR_TOO_LARGE_RESPONSE_HEADER = 0x80431073,
-    SCE_HTTP_ERROR_SSL = 0x80431073,
+    SCE_HTTP_ERROR_SSL = 0x80431075,
     SCE_HTTP_ERROR_ABORTED = 0x80431080,
     SCE_HTTP_ERROR_UNKNOWN = 0x80431081,
 
@@ -227,15 +231,18 @@ struct SceTemplate {
     std::string userAgent;
     SceHttpVersion httpVersion;
     SceBool autoProxyConf;
-    void *ssl;
+    ecv::http::Timeouts timeouts;
+    bool autoRedirect = true;
+    uint32_t sslFlags = ecv::http::SSL_DEFAULT_FLAGS;
+    ecv::http::TlsError lastSslError;
 };
 
 struct SceConnection {
     SceInt tmplId;
     std::string url;
-    SceBool keepAlive;
-    bool isSecure;
-    int sockfd;
+    std::shared_ptr<ecv::http::Connection> conn;
+    ecv::http::Timeouts timeouts;
+    bool autoRedirect = true;
 };
 
 struct SceRequestResponse {
@@ -253,14 +260,14 @@ struct SceRequestResponse {
 };
 
 struct SceRequest {
-    int connId;
+    SceInt connId;
+    SceInt tmplId;
     int method;
     std::string url;
-    std::string message;
-    std::string requestLine;
     SceULong64 contentLength;
-    HeadersMapType headers;
-    SceRequestResponse res;
+    std::shared_ptr<ecv::http::Request> request;
+    std::shared_ptr<ecv::http::Connection> conn;
+    std::mutex io; // one blocking send/read at a time per request
     std::vector<Ptr<void>> guestPointers;
 };
 
@@ -268,12 +275,14 @@ struct HTTPState {
     bool inited = false;
     bool sslInited = false;
     SceInt defaultResponseHeaderSize = SCE_HTTP_DEFAULT_RESPONSE_HEADER_MAX;
-    SceInt next_temp = 0;
-    SceInt next_conn = 0;
-    SceInt next_req = 0;
+    uint32_t defaultSslFlags = ecv::http::SSL_DEFAULT_FLAGS; // sceHttpsEnableOption / DisableOption
+    // templates, connections and requests share one id space starting at 1 (timeouts and redirect settings
+    // address any of them by id)
+    SceInt next_id = 1;
+    std::mutex mutex; // guards the maps; blocking I/O runs outside it on the request's own objects
     std::map<SceInt, SceTemplate> templates;
     std::map<SceInt, SceConnection> connections;
-    std::map<SceInt, SceRequest> requests;
+    std::map<SceInt, std::shared_ptr<SceRequest>> requests;
     std::vector<Ptr<void>> guestPointers;
     void *ssl_ctx = nullptr;
 

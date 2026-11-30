@@ -2051,4 +2051,5 @@
     <string name="guest_transfer_cancel">إلغاء التنزيل</string>
     <string name="guest_transfer_dismiss">إزالة من القائمة</string>
     <string name="guest_transfer_untitled">تنزيل PS Vita</string>
+    <string name="guest_transfer_retry_install">إعادة محاولة التثبيت</string>
 </resources>

@@ -1,0 +1,182 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+package com.sbro.emucorev.core.downloads
+
+import android.app.Application
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.util.Log
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.sbro.emucorev.core.InstallStateBus
+import com.sbro.emucorev.core.VitaCoreConfigRepository
+import com.sbro.emucorev.core.VitaInstallBridge
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * The second half of the guest's system background downloader: a package queued with SceDownload is
+ * installed by the system as soon as its download completes (as the PS Vita shell does), through the
+ * same installer core as the app's own package installs. Triggered by DownloadManager's completion
+ * broadcast, and reconciled whenever the app looks at its transfers, so a download that finished while
+ * the app was not running is installed later.
+ */
+object GuestPackageInstaller {
+    private const val TAG = "GuestPackageInstaller"
+    private const val WORK_PREFIX = "guest-package-install-"
+    private const val RECONCILE_INTERVAL_MS = 3_000L
+
+    @Volatile private var lastReconcileMs = 0L
+
+    /** Schedules one install per completed system task (WorkManager, main process only). */
+    fun reconcile(context: Context) {
+        if (!isMainProcess(context)) return
+        lastReconcileMs = System.currentTimeMillis()
+        try {
+            GuestDownloads.pendingInstalls(context).forEach { entry -> schedule(context, entry.key) }
+        } catch (error: Throwable) {
+            Log.w(TAG, "reconcile failed", error)
+        }
+    }
+
+    /** [reconcile], at most every few seconds (called from the transfer pollers). */
+    internal fun reconcileThrottled(context: Context) {
+        if (System.currentTimeMillis() - lastReconcileMs < RECONCILE_INTERVAL_MS) return
+        reconcile(context)
+    }
+
+    private fun schedule(context: Context, key: String) {
+        val request = OneTimeWorkRequestBuilder<GuestPackageInstallWorker>()
+            .setInputData(workDataOf(GuestPackageInstallWorker.KEY to key))
+            .build()
+        // KEEP: a running or queued install of the same task is not started twice
+        WorkManager.getInstance(context).enqueueUniqueWork(WORK_PREFIX + key, ExistingWorkPolicy.KEEP, request)
+    }
+
+    private fun isMainProcess(context: Context): Boolean {
+        val name = if (Build.VERSION.SDK_INT >= 28) Application.getProcessName() else null
+        return name == null || name == context.packageName
+    }
+
+    /** Installs one completed task; true when it is installed (or nothing is left to do). */
+    internal suspend fun install(context: Context, key: String): Boolean = withContext(Dispatchers.IO) {
+        val entry = GuestDownloads.record(context, key) ?: return@withContext true
+        if (!entry.isSystemTask || entry.phaseValue == GuestTransferPhase.INSTALLED) return@withContext true
+        val pkg = File(entry.filePath)
+        if (!pkg.isFile) return@withContext true
+
+        val info = runCatching { VitaInstallBridge.inspectPkg(context, pkg.absolutePath) }.getOrNull()
+        val contentId = info?.contentId.orEmpty()
+        val titleId = if (contentId.length >= 16) contentId.substring(7, 16) else ""
+        GuestDownloads.updateRecord(context, key) {
+            it.copy(
+                phase = GuestTransferPhase.INSTALLING.name,
+                installPercent = 0,
+                contentId = contentId.ifBlank { it.contentId },
+                titleId = titleId.ifBlank { it.titleId },
+                bytesDone = pkg.length(),
+                bytesTotal = pkg.length(),
+                updatedAtMs = System.currentTimeMillis(),
+            )
+        }
+
+        val installed = GuestTransferLogic.isInstallableType(entry.bgdlType) && runCatching {
+            val language = VitaCoreConfigRepository(context).load().sysLang
+            val license = File(entry.licensePath)
+            if (entry.licensePath.isNotBlank() && license.isFile) VitaInstallBridge.installLicense(context, license.absolutePath, language)
+            withInstallProgress(context, key) {
+                VitaInstallBridge.installPkg(context, pkg.absolutePath, "", language)
+            }
+        }.onFailure { Log.w(TAG, "install of $key failed", it) }.getOrDefault(false)
+
+        val now = System.currentTimeMillis()
+        if (installed) {
+            GuestDownloads.updateRecord(context, key) {
+                it.copy(phase = GuestTransferPhase.INSTALLED.name, installPercent = 100, updatedAtMs = now)
+            }
+            // the task and its package are done with (DownloadManager deletes the file with its row)
+            if (entry.bgdlDir.isNotBlank()) File(entry.bgdlDir).deleteRecursively()
+            GuestDownloads.removeDownload(context, entry.dmId)
+            InstallStateBus.notifyCompleted()
+        } else {
+            GuestDownloads.updateRecord(context, key) {
+                it.copy(phase = GuestTransferPhase.INSTALL_FAILED.name, updatedAtMs = now)
+            }
+        }
+        Log.i(TAG, "task ${entry.bgdlId} ($contentId) ${if (installed) "installed" else "not installed"}")
+        true
+    }
+
+    /** Forwards the installer core's progress into the transfer entry, keeping any listener already set. */
+    private inline fun <T> withInstallProgress(context: Context, key: String, block: () -> T): T {
+        var lastWriteMs = 0L
+        val previous = VitaInstallBridge.currentListener()
+        VitaInstallBridge.setListener { progress ->
+            previous?.onProgress(progress)
+            if (progress.stage != "pkg") return@setListener
+            val now = System.currentTimeMillis()
+            if (now - lastWriteMs < 250L) return@setListener
+            lastWriteMs = now
+            val percent = progress.progress.toInt().coerceIn(0, 99)
+            GuestDownloads.updateRecord(context, key) { it.copy(installPercent = percent, updatedAtMs = now) }
+        }
+        return try {
+            block()
+        } finally {
+            VitaInstallBridge.setListener(previous)
+        }
+    }
+}
+
+class GuestPackageInstallWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        val key = inputData.getString(KEY) ?: return Result.success()
+        GuestPackageInstaller.install(applicationContext, key)
+        return Result.success()
+    }
+
+    internal companion object {
+        const val KEY = "key"
+    }
+}
+
+/** DownloadManager announces every finished download of this app; completed system tasks get installed. */
+class GuestDownloadCompleteReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+        val pending = goAsync()
+        Thread {
+            try {
+                GuestPackageInstaller.reconcile(context.applicationContext)
+            } finally {
+                pending.finish()
+            }
+        }.start()
+    }
+}

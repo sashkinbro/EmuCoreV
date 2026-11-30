@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -98,6 +99,7 @@ fun rememberGuestTransfers(onInstalled: () -> Unit): State<List<GuestTransfer>> 
 fun GuestTransfersSection(
     transfers: List<GuestTransfer>,
     onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
     onDismiss: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -109,7 +111,7 @@ fun GuestTransfersSection(
             modifier = Modifier.padding(vertical = 4.dp)
         )
         transfers.forEach { transfer ->
-            GuestTransferCard(transfer = transfer, onCancel = onCancel, onDismiss = onDismiss)
+            GuestTransferCard(transfer = transfer, onCancel = onCancel, onRetry = onRetry, onDismiss = onDismiss)
         }
     }
 }
@@ -118,6 +120,7 @@ fun GuestTransfersSection(
 private fun GuestTransferCard(
     transfer: GuestTransfer,
     onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
     onDismiss: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -211,6 +214,11 @@ private fun GuestTransferCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1
                     )
+                }
+            }
+            if (transfer.retryable) {
+                IconButton(onClick = { onRetry(transfer.key) }) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.guest_transfer_retry_install))
                 }
             }
             when {

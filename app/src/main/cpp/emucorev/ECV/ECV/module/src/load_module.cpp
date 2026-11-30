@@ -138,11 +138,11 @@ static SysmoduleInternalPaths init_sysmodule_internal_paths() {
 extern const SysmodulePaths sysmodule_paths = init_sysmodule_paths();
 extern const SysmoduleInternalPaths sysmodule_internal_paths = init_sysmodule_internal_paths();
 
-// Current modules works for loading
+// Current modules works for loading.
+// HTTP/SSL/HTTPS are HLE (modules/SceHttp, SceSsl): the host client gives TLS with the host's trust store,
+// follows the host's connection and hands large file downloads to the system downloader, which the
+// firmware's libhttp/libssl on top of emulated sockets cannot.
 static constexpr auto auto_lle_modules = {
-    SCE_SYSMODULE_HTTP,
-    SCE_SYSMODULE_SSL,
-    SCE_SYSMODULE_HTTPS,
     SCE_SYSMODULE_FIBER,
     SCE_SYSMODULE_ULT,
     SCE_SYSMODULE_SAS,

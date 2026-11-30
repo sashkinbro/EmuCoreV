@@ -37,6 +37,7 @@ object GuestDownloads {
 
     /** Newest first. Callable from any process; one registry read plus at most one DownloadManager query. */
     fun snapshot(context: Context): List<GuestTransfer> = try {
+        GuestPackageInstaller.reconcileThrottled(context)
         val entries = store(context).read()
         if (entries.isEmpty()) emptyList()
         else GuestTransferLogic.toTransfers(entries, backend(context).query(liveIds(entries)))
@@ -77,6 +78,32 @@ object GuestDownloads {
         } catch (error: Throwable) {
             Log.w(TAG, "dismiss failed", error)
         }
+    }
+
+    /** Install failed: try again with the package that is still on disk (system tasks only). */
+    fun retryInstall(context: Context, key: String) {
+        try {
+            val retried = store(context).update { entries ->
+                val entry = entries.firstOrNull { it.key == key }
+                if (entry == null || !entry.isSystemTask || entry.phaseValue != GuestTransferPhase.INSTALL_FAILED ||
+                    !File(entry.filePath).isFile
+                ) return@update entries to false
+                val ready = entry.copy(phase = GuestTransferPhase.DOWNLOADED.name, installPercent = 0, updatedAtMs = System.currentTimeMillis())
+                entries.map { if (it.key == key) ready else it } to true
+            }
+            if (retried) GuestPackageInstaller.reconcile(context)
+        } catch (error: Throwable) {
+            Log.w(TAG, "retryInstall failed", error)
+        }
+    }
+
+    /** True when the entry is a system task whose install failed and whose package is still there. */
+    fun canRetryInstall(context: Context, key: String): Boolean = try {
+        store(context).read().firstOrNull { it.key == key }?.let {
+            it.isSystemTask && it.phaseValue == GuestTransferPhase.INSTALL_FAILED && File(it.filePath).isFile
+        } ?: false
+    } catch (_: Throwable) {
+        false
     }
 
     /** <getExternalFilesDir(null)>/downloads/registry.json */
@@ -140,6 +167,90 @@ object GuestDownloads {
             )
             GuestTransferLogic.prune(listOf(record) + entries) to "$dmId|${file.absolutePath}"
         }
+    }
+
+    /**
+     * See Emulator.guestBackgroundDownload: a package queued with the guest's system background downloader.
+     * The download runs in DownloadManager; [GuestPackageInstaller] installs it when it completes.
+     */
+    internal fun backgroundDownload(
+        context: Context,
+        url: String,
+        title: String,
+        licensePath: String,
+        type: Int,
+        bgdlId: Int,
+        bgdlDir: String,
+    ): Boolean {
+        if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return false
+        val directory = downloadsDir(context)
+        directory.mkdirs()
+        val backend = backend(context)
+        val now = System.currentTimeMillis()
+        return store(context).update { entries ->
+            val candidates = entries.filter { it.url == url && it.isLiveDownload }
+            val rows = if (candidates.isEmpty()) emptyMap() else backend.query(candidates.map { it.dmId })
+            val reusable = GuestTransferLogic.findReusable(entries, url, rows) { File(it).isFile }
+            if (reusable != null) {
+                val merged = reusable.copy(
+                    title = title.ifBlank { reusable.title },
+                    bgdlId = bgdlId,
+                    bgdlDir = bgdlDir,
+                    licensePath = licensePath,
+                    bgdlType = type,
+                    updatedAtMs = now,
+                )
+                return@update entries.map { if (it.key == reusable.key) merged else it } to true
+            }
+            val usedNames = entries.map { File(it.filePath).name }.toSet()
+            val name = GuestTransferLogic.uniqueFileName(url) { it in usedNames || File(directory, it).exists() }
+            val file = File(directory, name)
+            val dmId = backend.enqueue(
+                DownloadRequestSpec(
+                    url = url,
+                    headers = emptyList(),
+                    notificationTitle = title.ifBlank { name },
+                    description = "",
+                    relativePath = "$DIRECTORY/$name",
+                )
+            )
+            if (dmId < 0) return@update entries to false
+            val record = GuestTransferRecord(
+                key = dmId.toString(),
+                url = url,
+                filePath = file.absolutePath,
+                dmId = dmId,
+                title = title,
+                phase = GuestTransferPhase.QUEUED.name,
+                updatedAtMs = now,
+                bgdlId = bgdlId,
+                bgdlDir = bgdlDir,
+                licensePath = licensePath,
+                bgdlType = type,
+            )
+            GuestTransferLogic.prune(listOf(record) + entries) to true
+        }
+    }
+
+    /** System tasks ready to install (package complete); one registry read plus one DownloadManager query. */
+    internal fun pendingInstalls(context: Context): List<GuestTransferRecord> {
+        val entries = store(context).read()
+        if (entries.none { it.isSystemTask }) return emptyList()
+        val rows = backend(context).query(liveIds(entries.filter { it.isSystemTask }))
+        return GuestTransferLogic.pendingInstalls(entries, rows) { File(it).isFile }
+    }
+
+    internal fun record(context: Context, key: String): GuestTransferRecord? =
+        store(context).read().firstOrNull { it.key == key }
+
+    internal fun updateRecord(context: Context, key: String, transform: (GuestTransferRecord) -> GuestTransferRecord) {
+        store(context).update { entries ->
+            entries.map { if (it.key == key) transform(it) else it } to Unit
+        }
+    }
+
+    internal fun removeDownload(context: Context, dmId: Long) {
+        if (dmId >= 0) backend(context).remove(dmId)
     }
 
     /** [status, bytesDone, bytesTotal, reason]; a missing row reads as FAILED. One DownloadManager query. */

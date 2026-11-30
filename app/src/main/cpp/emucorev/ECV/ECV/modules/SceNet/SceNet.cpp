@@ -19,6 +19,7 @@
 
 #include <kernel/state.h>
 
+#include <net/host_network.h>
 #include <net/state.h>
 
 #include <util/lock_and_find.h>
@@ -136,8 +137,8 @@ static int ret_net_errno(EmuEnvState &emuenv, int thread_id, int ret) {
         return (_r < 0 ? RET_ERROR(_r) : _r);             \
     } while (0)
 
-// The Vita has no access point connection (netctl reports DISCONNECTED): an Internet socket only
-// reaches the loopback interface. Ad hoc traffic (P2P sockets, or any socket while an ad hoc session
+// Without an access point connection (the host is offline, netctl reports DISCONNECTED) an Internet socket
+// only reaches the loopback interface. Ad hoc traffic (P2P sockets, or any socket while an ad hoc session
 // holds an address) runs on the ad hoc network and is not affected.
 static bool offline_unreachable(EmuEnvState &emuenv, const SocketPtr &sock, const void *addr, unsigned int addrlen) {
     if (!addr || addrlen < sizeof(SceNetSockaddrIn) || std::dynamic_pointer_cast<P2PSocket>(sock))
@@ -147,6 +148,8 @@ static bool offline_unreachable(EmuEnvState &emuenv, const SocketPtr &sock, cons
     if (in.sin_family != SCE_NET_AF_INET)
         return false;
     if (emuenv.netctl.adhocState == SCE_NET_CTL_STATE_IPOBTAINED)
+        return false;
+    if (emuenv.cfg.http_enable && host_network::snapshot().connected)
         return false;
     return !netctl::offline_route_exists(in.sin_addr.s_addr);
 }

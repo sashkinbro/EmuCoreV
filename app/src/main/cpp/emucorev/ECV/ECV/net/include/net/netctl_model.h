@@ -17,14 +17,17 @@
 
 #pragma once
 
-// SceNetCtl as a Vita that has no infrastructure (Wi-Fi access point) connection and is signed out.
+// SceNetCtl of a Vita whose infrastructure (Wi-Fi access point) connection follows the host's Internet
+// connection (net/host_network.h) and that is signed out of PSN.
 // Header-only and free of emulator state so the host tests (app/src/test/core-host) drive it.
 //
 //  - sceNetCtlInit once, a second init before sceNetCtlTerm is NOT_TERMINATED, every other call
 //    before init is NOT_INITIALIZED;
-//  - the infrastructure ("Inet") side stays DISCONNECTED: nothing ever connects, so no Inet state
-//    transition happens and sceNetCtlCheckCallback has no Inet event to deliver;
-//  - Inet information needs a connection: sceNetCtlInetGetInfo answers NOT_CONNECTED for a valid code;
+//  - the infrastructure ("Inet") state is IPOBTAINED while the host is online and DISCONNECTED otherwise;
+//    every change after init is delivered once to every Inet handler on the next sceNetCtlCheckCallback
+//    (IPOBTAINED when the connection comes up, DISCONNECTED when it goes away);
+//  - Inet information needs a connection: offline, sceNetCtlInetGetInfo answers NOT_CONNECTED for a valid
+//    code;
 //  - the ad hoc side (local play) keeps working; its state changes are delivered once to every ad hoc
 //    handler on the next sceNetCtlCheckCallback.
 // Which errors answer an offline query (NOT_CONNECTED, ID_NOT_FOUND for an unused slot) follows the
@@ -110,6 +113,7 @@ public:
         adhoc.clear();
         adhoc_event_ = EVENT_NONE;
         adhoc_notified_ = EVENT_NONE;
+        inet_event_ = EVENT_NONE;
         inited_ = true;
         return 0;
     }
@@ -120,26 +124,45 @@ public:
         adhoc.clear();
         adhoc_event_ = EVENT_NONE;
         adhoc_notified_ = EVENT_NONE;
+        inet_event_ = EVENT_NONE;
     }
 
     bool inited() const { return inited_; }
 
-    // No access point is ever joined.
-    static constexpr int inet_state() { return STATE_DISCONNECTED; }
+    // The host connection as of now; a change while inited queues the Inet event for the next check.
+    void set_inet_connected(bool connected) {
+        if (connected == inet_connected_)
+            return;
+        inet_connected_ = connected;
+        if (inited_)
+            inet_event_ = connected ? EVENT_IPOBTAINED : EVENT_DISCONNECTED;
+    }
 
-    static uint32_t inet_get_info(int code) {
+    bool inet_connected() const { return inet_connected_; }
+
+    int inet_state() const { return inet_connected_ ? STATE_IPOBTAINED : STATE_DISCONNECTED; }
+
+    // 0 when the caller may answer `code` from the connection's information, else the error.
+    uint32_t inet_get_info(int code) const {
         if (code < INFO_CODE_FIRST || code > INFO_CODE_LAST)
             return ERROR_INVALID_CODE;
-        return ERROR_NOT_CONNECTED;
+        return inet_connected_ ? 0 : ERROR_NOT_CONNECTED;
     }
 
     // An ad hoc state change (from the ad hoc service) to deliver on the next check.
     void post_adhoc_event(int event) { adhoc_event_ = event; }
 
-    // sceNetCtlCheckCallback: the handler calls due now, in slot order. An ad hoc event is delivered
-    // once; the Inet side has nothing to report while it stays disconnected.
+    // sceNetCtlCheckCallback: the handler calls due now, Inet handlers first, each table in slot order.
+    // Every event is delivered once.
     std::vector<Invocation> check_callback() {
         std::vector<Invocation> calls;
+        if (inet_event_ != EVENT_NONE) {
+            for (const Handler &h : inet.slots()) {
+                if (h.pc != 0)
+                    calls.push_back({ h.pc, inet_event_, h.arg });
+            }
+            inet_event_ = EVENT_NONE;
+        }
         if (adhoc_event_ != EVENT_NONE && adhoc_event_ != adhoc_notified_) {
             for (const Handler &h : adhoc.slots()) {
                 if (h.pc != 0)
@@ -155,11 +178,13 @@ public:
 
 private:
     bool inited_ = false;
+    bool inet_connected_ = false;
+    int inet_event_ = EVENT_NONE;
     int adhoc_event_ = EVENT_NONE;
     int adhoc_notified_ = EVENT_NONE;
 };
 
-// Without an access point the only route of an Internet socket is the loopback interface
+// Without an access point (host offline) the only route of an Internet socket is the loopback interface
 // (127.0.0.0/8; 0.0.0.0 as a destination is the local host). `s_addr` is in network byte order.
 inline bool offline_route_exists(uint32_t s_addr) {
     const uint8_t *bytes = reinterpret_cast<const uint8_t *>(&s_addr);

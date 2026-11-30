@@ -23,6 +23,7 @@
 
 #include <dialog/state.h>
 #include <kernel/state.h>
+#include <net/host_network.h>
 #include <net/state.h>
 #include <net/types.h>
 #include <packages/sfo.h>
@@ -31,6 +32,10 @@
 #include <util/net_utils.h>
 
 #include <util/tracy.h>
+
+#include <algorithm>
+#include <cstring>
+
 TRACY_MODULE_NAME(SceNetCtl);
 
 #define SCE_NETCTL_INFO_SSID_LEN_MAX 32
@@ -119,6 +124,21 @@ typedef union SceNetCtlInfo {
     char http_proxy_server[256];
     unsigned int http_proxy_port;
 } SceNetCtlInfo;
+
+// The Inet state follows the host's default network (and the network features switch of the emulator).
+static host_network::Info sync_inet(EmuEnvState &emuenv) {
+    host_network::Info info = host_network::snapshot();
+    info.connected = info.connected && emuenv.cfg.http_enable;
+    const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+    emuenv.netctl.model.set_inet_connected(info.connected);
+    return info;
+}
+
+static void copy_info_string(char *dst, size_t size, const std::string &value) {
+    const size_t n = std::min(size - 1, value.size());
+    std::memcpy(dst, value.data(), n);
+    dst[n] = '\0';
+}
 
 struct SceNetCtlNatInfo {
     SceSize size;
@@ -477,7 +497,7 @@ EXPORT(int, sceNetCtlCheckCallback) {
         return RET_ERROR(SCE_NET_CTL_ERROR_NOT_INITIALIZED);
     }
 
-    // The Inet side never changes state (no access point is joined), so only ad hoc events are due.
+    sync_inet(emuenv);
     std::vector<netctl::Invocation> calls;
     {
         const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
@@ -545,8 +565,42 @@ EXPORT(int, sceNetCtlInetGetInfo, int code, SceNetCtlInfo *info) {
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
     }
 
-    // every piece of Inet information belongs to a connection, and there is none
-    return RET_ERROR(netctl::Model::inet_get_info(code));
+    const host_network::Info net = sync_inet(emuenv);
+    uint32_t res;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+        res = emuenv.netctl.model.inet_get_info(code);
+    }
+    if (res != 0)
+        return RET_ERROR(res);
+
+    // Facts of the host connection where Android tells them; the radio details the host does not expose
+    // (BSSID, security, signal, channel) are provisional fixed answers of a good Wi-Fi link.
+    std::memset(info, 0, sizeof(*info));
+    switch (code) {
+    case SCE_NETCTL_INFO_GET_CNF_NAME: copy_info_string(info->cnf_name, sizeof(info->cnf_name), net.ssid); break;
+    case SCE_NETCTL_INFO_GET_DEVICE: info->device = 0; break; // SCE_NET_CTL_DEVICE_WIRELESS
+    case SCE_NETCTL_INFO_GET_ETHER_ADDR: break;
+    case SCE_NETCTL_INFO_GET_MTU: info->mtu = 1500; break;
+    case SCE_NETCTL_INFO_GET_LINK: info->link = 1; break; // SCE_NET_CTL_LINK_CONNECTED
+    case SCE_NETCTL_INFO_GET_BSSID: break;
+    case SCE_NETCTL_INFO_GET_SSID: copy_info_string(info->ssid, sizeof(info->ssid), net.ssid); break;
+    case SCE_NETCTL_INFO_GET_WIFI_SECURITY: info->wifi_security = 4; break; // provisional: WPA2-PSK
+    case SCE_NETCTL_INFO_GET_RSSI_DBM: info->rssi_dbm = 50; break; // provisional
+    case SCE_NETCTL_INFO_GET_RSSI_PERCENTAGE: info->rssi_percentage = 100; break; // provisional
+    case SCE_NETCTL_INFO_GET_CHANNEL: info->channel = 1; break; // provisional
+    case SCE_NETCTL_INFO_GET_IP_CONFIG: info->ip_config = 0; break; // SCE_NET_CTL_IP_DHCP
+    case SCE_NETCTL_INFO_GET_DHCP_HOSTNAME: break;
+    case SCE_NETCTL_INFO_GET_PPPOE_AUTH_NAME: break;
+    case SCE_NETCTL_INFO_GET_IP_ADDRESS: copy_info_string(info->ip_address, sizeof(info->ip_address), net.ipv4); break;
+    case SCE_NETCTL_INFO_GET_NETMASK: copy_info_string(info->netmask, sizeof(info->netmask), net.netmask); break;
+    case SCE_NETCTL_INFO_GET_DEFAULT_ROUTE: copy_info_string(info->default_route, sizeof(info->default_route), net.gateway); break;
+    case SCE_NETCTL_INFO_GET_PRIMARY_DNS: copy_info_string(info->primary_dns, sizeof(info->primary_dns), net.dns1); break;
+    case SCE_NETCTL_INFO_GET_SECONDARY_DNS: copy_info_string(info->secondary_dns, sizeof(info->secondary_dns), net.dns2); break;
+    case SCE_NETCTL_INFO_GET_HTTP_PROXY_CONFIG: info->http_proxy_config = 0; break; // SCE_NET_CTL_HTTP_PROXY_OFF
+    default: break;
+    }
+    return 0;
 }
 
 EXPORT(int, sceNetCtlInetGetResult, int eventType, int *errorCode) {
@@ -573,7 +627,9 @@ EXPORT(int, sceNetCtlInetGetState, int *state) {
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
     }
 
-    *state = netctl::Model::inet_state();
+    sync_inet(emuenv);
+    const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+    *state = emuenv.netctl.model.inet_state();
     return 0;
 }
 
@@ -609,6 +665,7 @@ EXPORT(int, sceNetCtlInetUnregisterCallback, int cid) {
 
 EXPORT(int, sceNetCtlInit) {
     TRACY_FUNC(sceNetCtlInit);
+    sync_inet(emuenv); // the state at init needs no event
     const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
     const uint32_t res = emuenv.netctl.model.init();
     if (res != 0)

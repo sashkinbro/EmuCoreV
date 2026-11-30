@@ -879,6 +879,17 @@ EXPORT(int, taiGetModuleExportFunc, const char *modname, uint32_t libnid, uint32
         }
     }
 
+    // A function the core implements (HLE) is exported by its module on the emulated system as well: answer
+    // with a guest-callable trampoline into the implementation, created once per NID.
+    if (has_hle_implementation(funcnid)) {
+        const Ptr<void> table = create_vtable({ funcnid }, emuenv.mem);
+        const Address trampoline = *table.cast<Address>().get(emuenv.mem);
+        const std::lock_guard<std::mutex> guard(emuenv.kernel.export_nids_mutex);
+        const auto [it, inserted] = emuenv.kernel.export_nids.emplace(funcnid, trampoline);
+        *func.get(emuenv.mem) = it->second;
+        return 0;
+    }
+
     LOG_WARN("taiGetModuleExportFunc: NID {} not found (module '{}')", log_hex(funcnid), modname ? modname : "<null>");
     return TAI_ERROR_NOT_FOUND;
 }

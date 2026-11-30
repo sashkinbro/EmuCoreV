@@ -2027,4 +2027,5 @@
     <string name="guest_transfer_cancel">ダウンロードをキャンセル</string>
     <string name="guest_transfer_dismiss">リストから削除</string>
     <string name="guest_transfer_untitled">PS Vita ダウンロード</string>
+    <string name="guest_transfer_retry_install">インストールを再試行</string>
 </resources>

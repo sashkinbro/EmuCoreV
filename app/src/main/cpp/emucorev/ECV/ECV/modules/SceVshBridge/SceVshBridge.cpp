@@ -20,6 +20,7 @@
 #include <kernel/state.h>
 
 #include "../SceDisplay/SceDisplay.h"
+#include "../SceKernelModulemgr/sw_version.h"
 
 TRACY_MODULE_NAME(SceVshBridge);
 
@@ -177,6 +178,16 @@ EXPORT(SceUID, _vshKernelSearchModuleByName, const char *module_name, const void
         if (strcmp(mod->info.module_name, module_name) == 0)
             return uid;
     }
+    // The emulated system decrypts NoNpDrm content (fake licenses: work.bin / zRIF) natively, which is what
+    // the "NoNpDrm" kernel plugin adds to a real console; homebrew asks for the plugin by this name before
+    // it installs such content (PKGj). The built-in plugin answers with one uid per session.
+    if (strcmp(module_name, "NoNpDrm") == 0) {
+        static SceUID builtin_uid = 0;
+        // a uid at or above the kernel's next one belongs to an earlier session (the counter restarted)
+        if (builtin_uid == 0 || builtin_uid >= emuenv.kernel.peek_next_uid())
+            builtin_uid = emuenv.kernel.get_next_uid();
+        return builtin_uid;
+    }
     return RET_ERROR(SCE_KERNEL_ERROR_MODULEMGR_NO_MOD);
 }
 
@@ -296,8 +307,15 @@ EXPORT(int, _vshSblGcAuthMgrMlnpsnlAuth2) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, _vshSblGetSystemSwVersion) {
-    return UNIMPLEMENTED();
+// The shell's view of the system software version: the same answer as sceKernelGetSystemSwVersion.
+EXPORT(int, _vshSblGetSystemSwVersion, Ptr<sw_version::FwInfo> fwInfo) {
+    if (!fwInfo || !fwInfo.valid(emuenv.mem))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    sw_version::FwInfo *const info = fwInfo.get(emuenv.mem);
+    if (info->size != sizeof(sw_version::FwInfo))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_SIZE);
+    sw_version::fill(*info);
+    return 0;
 }
 
 EXPORT(int, _vshSblSsCreatePassPhrase) {

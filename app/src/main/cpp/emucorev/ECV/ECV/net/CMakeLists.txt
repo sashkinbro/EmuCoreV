@@ -3,10 +3,12 @@ add_library(
     STATIC
     include/net/epoll.h
     include/net/functions.h
+    include/net/host_network.h
     include/net/state.h
     include/net/types.h
     include/net/socket.h
     src/net.cpp
+    src/host_network.cpp
     src/epoll.cpp
     src/posixsocket.cpp
     src/p2psocket.cpp

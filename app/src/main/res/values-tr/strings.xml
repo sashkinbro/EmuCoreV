@@ -2031,4 +2031,5 @@
     <string name="guest_transfer_cancel">İndirmeyi iptal et</string>
     <string name="guest_transfer_dismiss">Listeden kaldır</string>
     <string name="guest_transfer_untitled">PS Vita indirmesi</string>
+    <string name="guest_transfer_retry_install">Yüklemeyi yeniden dene</string>
 </resources>

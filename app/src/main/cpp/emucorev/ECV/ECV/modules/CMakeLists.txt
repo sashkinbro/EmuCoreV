@@ -61,6 +61,7 @@ set(SOURCE_LIST
 	SceHttp/SceHttp.cpp
 	SceIme/SceIme.cpp
 	SceIpmi/SceIpmi.cpp
+	SceIpmi/SceDownloadService.cpp
 	SceIncomingDialog/SceIncomingDialog.cpp
 	SceIofilemgr/SceIofilemgr.cpp
 	SceJpeg/SceJpegUser.cpp

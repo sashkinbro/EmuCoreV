@@ -2041,4 +2041,5 @@
     <string name="guest_transfer_cancel">Anuluj pobieranie</string>
     <string name="guest_transfer_dismiss">Usuń z listy</string>
     <string name="guest_transfer_untitled">Pobieranie PS Vita</string>
+    <string name="guest_transfer_retry_install">Ponów instalację</string>
 </resources>

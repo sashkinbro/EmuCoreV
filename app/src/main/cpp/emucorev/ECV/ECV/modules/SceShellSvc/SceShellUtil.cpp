@@ -17,12 +17,15 @@
 
 #include <module/module.h>
 
-EXPORT(int, sceShellUtilInitEvents) {
-    return UNIMPLEMENTED();
+// The shell's event delivery (PS button, power, USB) and its locks guard the system UI around an
+// application; the emulated console has no such UI in the guest's process, so registering, locking and
+// unlocking always succeed (the firmware answers 0 for a valid call).
+EXPORT(int, sceShellUtilInitEvents, int unk) {
+    return 0;
 }
 
-EXPORT(int, sceShellUtilLock) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceShellUtilLock, uint32_t type) {
+    return 0;
 }
 
 EXPORT(int, sceShellUtilRegisterEventHandler) {
@@ -33,6 +36,6 @@ EXPORT(int, sceShellUtilRequestLaunchApp) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceShellUtilUnlock) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceShellUtilUnlock, uint32_t type) {
+    return 0;
 }

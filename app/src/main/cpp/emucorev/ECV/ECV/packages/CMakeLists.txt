@@ -2,6 +2,7 @@ add_library(packages STATIC
             src/exfat.cpp
             src/license.cpp
             src/pkg.cpp
+            src/promote.cpp
             src/pup.cpp
             src/sce_utils.cpp
             src/sfo.cpp
@@ -10,6 +11,7 @@ add_library(packages STATIC
             include/packages/license.h
             include/packages/functions.h
             include/packages/pkg.h
+            include/packages/promote.h
             include/packages/sce_types.h
             include/packages/sfo.h
             include/packages/vci.h

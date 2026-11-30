@@ -48,6 +48,8 @@ class EmuCoreVApp : Application() {
                 EmulatorStorage.prepareRuntime(app)
                 VitaCoreConfigRepository(app).ensureDefaultsPersisted()
             }
+            // packages the guest's system downloader finished while the app was not running
+            runCatching { com.sbro.emucorev.core.downloads.GuestPackageInstaller.reconcile(app) }
             if (prewarmNative) {
                 // Native init (Vulkan enumeration, app-list scan, compat DB) blocks for
                 // seconds on low-end devices. Running it on the UI thread stalls

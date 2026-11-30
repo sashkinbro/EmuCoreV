@@ -252,4 +252,43 @@ class GuestTransferLogicTest {
         assertEquals("0.0.0.0", HostNetworkState.netmaskFor(0))
         assertEquals("255.255.255.252", HostNetworkState.netmaskFor(30))
     }
+
+    @Test
+    fun systemTasksAreInstalledOnceTheirPackageIsComplete() {
+        val system = { key: String, dmId: Long, phase: GuestTransferPhase ->
+            record(key, url = "http://x/$key.pkg", dmId = dmId, phase = phase, filePath = "/d/$key.pkg")
+                .copy(bgdlId = dmId.toInt(), bgdlDir = "/bgdl/$key", bgdlType = GuestTransferLogic.BGDL_TYPE_GAME)
+        }
+        val entries = listOf(
+            system("1", 1, GuestTransferPhase.DOWNLOADING), // finished row -> install
+            system("2", 2, GuestTransferPhase.DOWNLOADING), // still running
+            system("3", 3, GuestTransferPhase.INSTALLING), // a killed install is resumed
+            system("4", 4, GuestTransferPhase.INSTALLED),
+            system("5", 5, GuestTransferPhase.DOWNLOADED),
+            system("6", 6, GuestTransferPhase.DOWNLOADED), // package gone
+            record("7", url = "http://x/7.pkg", dmId = 7, phase = GuestTransferPhase.DOWNLOADING, filePath = "/d/7.pkg"), // streamed by the guest
+        )
+        val rows = mapOf(
+            1L to DownloadRow(STATUS_SUCCESSFUL, 10, 10, 0),
+            2L to DownloadRow(STATUS_RUNNING, 5, 10, 0),
+            7L to DownloadRow(STATUS_SUCCESSFUL, 10, 10, 0),
+        )
+        val pending = GuestTransferLogic.pendingInstalls(entries, rows) { it != "/d/6.pkg" }.map { it.key }
+        assertEquals(listOf("1", "3", "5"), pending)
+
+        // the UI sees a complete system download as DOWNLOADED, a guest-streamed one as still downloading
+        val transfers = GuestTransferLogic.toTransfers(entries, rows).associateBy { it.key }
+        assertEquals(GuestTransferPhase.DOWNLOADED, transfers.getValue("1").phase)
+        assertEquals(GuestTransferPhase.DOWNLOADING, transfers.getValue("7").phase)
+
+        val failed = system("8", 8, GuestTransferPhase.INSTALL_FAILED)
+        assertTrue(GuestTransferLogic.toTransfers(listOf(failed), emptyMap()).single().retryable)
+        assertFalse(GuestTransferLogic.toTransfers(listOf(record("9", phase = GuestTransferPhase.INSTALL_FAILED)), emptyMap()).single().retryable)
+
+        assertTrue(GuestTransferLogic.isInstallableType(0x16))
+        assertTrue(GuestTransferLogic.isInstallableType(0x17))
+        assertTrue(GuestTransferLogic.isInstallableType(0x0C))
+        assertFalse(GuestTransferLogic.isInstallableType(0x06))
+        assertFalse(GuestTransferLogic.isInstallableType(0x00))
+    }
 }

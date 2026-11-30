@@ -1178,6 +1178,25 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /**
+     * Called from a guest thread (SceDownload, the guest's system background downloader): queues the
+     * package with DownloadManager; it is installed when the download completes.
+     */
+    @Suppress("unused") // JNI
+    fun guestBackgroundDownload(
+        url: String,
+        title: String,
+        licensePath: String,
+        type: Int,
+        bgdlId: Int,
+        bgdlDir: String
+    ): Boolean = try {
+        GuestDownloads.backgroundDownload(this, url, title, licensePath, type, bgdlId, bgdlDir)
+    } catch (error: Throwable) {
+        Log.w(TAG, "guestBackgroundDownload failed", error)
+        false
+    }
+
     /** Called from a guest thread (promoter): state 0 started, 1 progress, 2 succeeded, 3 failed. */
     @Suppress("unused") // JNI
     fun guestInstallState(titleId: String, contentId: String, title: String, state: Int, percent: Int) {

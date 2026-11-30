@@ -44,7 +44,19 @@ internal data class GuestTransferRecord(
     val bytesTotal: Long = -1L,
     val installPercent: Int = 0,
     val updatedAtMs: Long = 0L,
+    /** Task of the guest's system background downloader (SceDownload): installed by us on completion; -1 otherwise. */
+    val bgdlId: Int = -1,
+    /** Host path of ux0:bgdl/t/<id>, removed after the install. */
+    val bgdlDir: String = "",
+    /** Host path of the task's license (.rif) or "". */
+    val licensePath: String = "",
+    /** SceDownload package type (0x16 game, 0x17 add-on, 0x0C theme, 0x06 PSM, 0x00 PSP). */
+    val bgdlType: Int = -1,
 ) {
+    /** Queued with the system background downloader: the system installs it when the download completes. */
+    val isSystemTask: Boolean
+        get() = bgdlId >= 0
+
     val phaseValue: GuestTransferPhase
         get() = runCatching { GuestTransferPhase.valueOf(phase) }.getOrDefault(GuestTransferPhase.DOWNLOAD_FAILED)
 
@@ -255,7 +267,7 @@ internal object GuestTransferLogic {
                     // A finished row the guest has not read to its end yet is still its download in progress;
                     // DOWNLOADED comes from guestDownloadConsumed (and then the row and file are freed).
                     phase = phaseForStatus(row.status).let {
-                        if (it == GuestTransferPhase.DOWNLOADED) GuestTransferPhase.DOWNLOADING else it
+                        if (it == GuestTransferPhase.DOWNLOADED && !entry.isSystemTask) GuestTransferPhase.DOWNLOADING else it
                     }
                     done = row.bytesDone.coerceAtLeast(0L)
                     total = if (row.bytesTotal > 0) row.bytesTotal else entry.bytesTotal
@@ -271,8 +283,33 @@ internal object GuestTransferLogic {
                 bytesTotal = total,
                 installPercent = entry.installPercent,
                 updatedAtMs = entry.updatedAtMs,
+                retryable = entry.isSystemTask && phase == GuestTransferPhase.INSTALL_FAILED,
             )
         }
+
+    // SceDownload package types the installer core takes (game, add-on, theme)
+    const val BGDL_TYPE_GAME = 0x16
+    const val BGDL_TYPE_ADDON = 0x17
+    const val BGDL_TYPE_THEME = 0x0C
+
+    fun isInstallableType(type: Int): Boolean = type == BGDL_TYPE_GAME || type == BGDL_TYPE_ADDON || type == BGDL_TYPE_THEME
+
+    /**
+     * System tasks whose package is complete and not installed yet: finished DownloadManager rows of live
+     * entries, entries already marked DOWNLOADED, and installs a killed process left INSTALLING.
+     */
+    fun pendingInstalls(
+        entries: List<GuestTransferRecord>,
+        rows: Map<Long, DownloadRow>,
+        fileExists: (String) -> Boolean,
+    ): List<GuestTransferRecord> = entries.filter { entry ->
+        if (!entry.isSystemTask || !fileExists(entry.filePath)) return@filter false
+        when (entry.phaseValue) {
+            GuestTransferPhase.DOWNLOADED, GuestTransferPhase.INSTALLING -> true
+            in LIVE_PHASES -> rows[entry.dmId]?.status == STATUS_SUCCESSFUL
+            else -> false
+        }
+    }
 
     /** Keeps the list bounded: active entries always stay, the oldest finished ones go first. */
     fun prune(entries: List<GuestTransferRecord>): List<GuestTransferRecord> {

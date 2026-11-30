@@ -27,38 +27,22 @@
 #endif
 
 void HTTPState::shutdown_connections() {
-    for (auto &[id, conn] : connections) {
-#ifdef _WIN32
-        shutdown(conn.sockfd, SD_BOTH);
-#else
-        shutdown(conn.sockfd, SHUT_RDWR);
-#endif
-    }
+    // session stop: every blocked send/read returns ERR_ABORTED within one abort slice
+    const std::lock_guard<std::mutex> lock(mutex);
+    for (auto &[id, req] : requests)
+        req->request->abort();
+    for (auto &[id, conn] : connections)
+        conn.conn->close_idle();
 }
 
 void HTTPState::deinit() {
-    for (auto &[id, tmpl] : templates) {
-        if (tmpl.ssl) {
-            SSL_free((SSL *)tmpl.ssl);
-        }
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        templates.clear();
+        connections.clear();
+        requests.clear();
+        guestPointers.clear();
     }
-    templates.clear();
-
-    for (auto &[id, conn] : connections) {
-#ifdef _WIN32
-        closesocket(conn.sockfd);
-#else
-        close(conn.sockfd);
-#endif
-    }
-    connections.clear();
-
-    for (auto &[id, req] : requests) {
-        delete[] req.res.responseRaw;
-    }
-    requests.clear();
-
-    guestPointers.clear();
 
     if (ssl_ctx) {
         SSL_CTX_free((SSL_CTX *)ssl_ctx);
@@ -68,7 +52,6 @@ void HTTPState::deinit() {
     inited = false;
     sslInited = false;
     defaultResponseHeaderSize = SCE_HTTP_DEFAULT_RESPONSE_HEADER_MAX;
-    next_temp = 0;
-    next_conn = 0;
-    next_req = 0;
+    defaultSslFlags = ecv::http::SSL_DEFAULT_FLAGS;
+    next_id = 1;
 }

@@ -2041,4 +2041,5 @@
     <string name="guest_transfer_cancel">Скасувати завантаження</string>
     <string name="guest_transfer_dismiss">Прибрати зі списку</string>
     <string name="guest_transfer_untitled">Завантаження PS Vita</string>
+    <string name="guest_transfer_retry_install">Повторити встановлення</string>
 </resources>

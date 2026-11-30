@@ -1,7 +1,10 @@
 add_library(
     http
     STATIC
+    include/http/client.h
+    include/http/protocol.h
     include/http/state.h
+    src/client.cpp
     src/http.cpp
 )
 

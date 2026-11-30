@@ -2036,4 +2036,5 @@
     <string name="guest_transfer_cancel">Cancelar download</string>
     <string name="guest_transfer_dismiss">Remover da lista</string>
     <string name="guest_transfer_untitled">Download de PS Vita</string>
+    <string name="guest_transfer_retry_install">Tentar instalar novamente</string>
 </resources>

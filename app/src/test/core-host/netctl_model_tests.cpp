@@ -1,4 +1,4 @@
-// SceNetCtl offline model (net/netctl_model.h): init order, handler tables, callbacks, Inet answers.
+// SceNetCtl model (net/netctl_model.h): init order, handler tables, callbacks, Inet answers online and offline.
 
 #include <net/netctl_model.h>
 
@@ -19,12 +19,19 @@ TEST(NetCtlModel, InitOrderAndDoubleInit) {
     EXPECT_EQ(m.init(), 0u);
 }
 
-TEST(NetCtlModel, InetStaysDisconnectedAndHasNoInfo) {
-    EXPECT_EQ(Model::inet_state(), STATE_DISCONNECTED);
+TEST(NetCtlModel, InetFollowsTheHostConnection) {
+    Model m;
+    EXPECT_EQ(m.inet_state(), STATE_DISCONNECTED);
     for (int code = INFO_CODE_FIRST; code <= INFO_CODE_LAST; code++)
-        EXPECT_EQ(Model::inet_get_info(code), static_cast<uint32_t>(ERROR_NOT_CONNECTED)) << code;
-    EXPECT_EQ(Model::inet_get_info(0), static_cast<uint32_t>(ERROR_INVALID_CODE));
-    EXPECT_EQ(Model::inet_get_info(INFO_CODE_LAST + 1), static_cast<uint32_t>(ERROR_INVALID_CODE));
+        EXPECT_EQ(m.inet_get_info(code), static_cast<uint32_t>(ERROR_NOT_CONNECTED)) << code;
+    EXPECT_EQ(m.inet_get_info(0), static_cast<uint32_t>(ERROR_INVALID_CODE));
+    EXPECT_EQ(m.inet_get_info(INFO_CODE_LAST + 1), static_cast<uint32_t>(ERROR_INVALID_CODE));
+
+    m.set_inet_connected(true);
+    EXPECT_EQ(m.inet_state(), STATE_IPOBTAINED);
+    for (int code = INFO_CODE_FIRST; code <= INFO_CODE_LAST; code++)
+        EXPECT_EQ(m.inet_get_info(code), 0u) << code;
+    EXPECT_EQ(m.inet_get_info(0), static_cast<uint32_t>(ERROR_INVALID_CODE));
 }
 
 TEST(NetCtlModel, HandlerSlotsReuseLowestFreeAndRejectBadIds) {
@@ -50,6 +57,43 @@ TEST(NetCtlModel, InetHandlersAreNeverCalledWhileOffline) {
     ASSERT_EQ(m.inet.add(0x81000100u, 0x1234, cid), 0u);
     for (int i = 0; i < 4; i++)
         EXPECT_TRUE(m.check_callback().empty());
+}
+
+TEST(NetCtlModel, InetChangesAreDeliveredOnceAfterInit) {
+    Model m;
+    // the state at init is not an event
+    m.set_inet_connected(true);
+    ASSERT_EQ(m.init(), 0u);
+    int a = -1, b = -1, adhoc = -1;
+    ASSERT_EQ(m.inet.add(0x81000500u, 7, a), 0u);
+    ASSERT_EQ(m.inet.add(0x81000600u, 8, b), 0u);
+    ASSERT_EQ(m.adhoc.add(0x81000700u, 9, adhoc), 0u);
+    EXPECT_TRUE(m.check_callback().empty());
+
+    m.set_inet_connected(false);
+    auto calls = m.check_callback();
+    ASSERT_EQ(calls.size(), 2u);
+    EXPECT_EQ(calls[0].pc, 0x81000500u);
+    EXPECT_EQ(calls[0].event, EVENT_DISCONNECTED);
+    EXPECT_EQ(calls[0].arg, 7u);
+    EXPECT_EQ(calls[1].pc, 0x81000600u);
+    EXPECT_TRUE(m.check_callback().empty());
+    EXPECT_EQ(m.inet_state(), STATE_DISCONNECTED);
+
+    // a repeated report of the same state is no event
+    m.set_inet_connected(false);
+    EXPECT_TRUE(m.check_callback().empty());
+
+    m.set_inet_connected(true);
+    calls = m.check_callback();
+    ASSERT_EQ(calls.size(), 2u);
+    EXPECT_EQ(calls[0].event, EVENT_IPOBTAINED);
+
+    // term drops a pending event
+    m.set_inet_connected(false);
+    m.term();
+    ASSERT_EQ(m.init(), 0u);
+    EXPECT_TRUE(m.check_callback().empty());
 }
 
 TEST(NetCtlModel, AdhocEventIsDeliveredOnceToEveryHandler) {

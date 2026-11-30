@@ -2025,4 +2025,5 @@
     <string name="guest_transfer_cancel">取消下载</string>
     <string name="guest_transfer_dismiss">从列表中移除</string>
     <string name="guest_transfer_untitled">PS Vita 下载</string>
+    <string name="guest_transfer_retry_install">重试安装</string>
 </resources>

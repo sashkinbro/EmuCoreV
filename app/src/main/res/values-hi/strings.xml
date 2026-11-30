@@ -2031,4 +2031,5 @@
     <string name="guest_transfer_cancel">डाउनलोड रद्द करें</string>
     <string name="guest_transfer_dismiss">सूची से हटाएं</string>
     <string name="guest_transfer_untitled">PS Vita डाउनलोड</string>
+    <string name="guest_transfer_retry_install">इंस्टॉलेशन फिर से आज़माएँ</string>
 </resources>

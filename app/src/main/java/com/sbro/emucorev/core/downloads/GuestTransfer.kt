@@ -37,4 +37,6 @@ data class GuestTransfer(
     /** 0..100, meaningful while [GuestTransferPhase.INSTALLING]. */
     val installPercent: Int,
     val updatedAtMs: Long,
+    /** A failed install whose package is still kept: [GuestDownloads.retryInstall] tries again. */
+    val retryable: Boolean = false,
 )

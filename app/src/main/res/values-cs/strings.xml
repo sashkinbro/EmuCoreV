@@ -2042,4 +2042,5 @@
     <string name="guest_transfer_cancel">Zrušit stahování</string>
     <string name="guest_transfer_dismiss">Odebrat ze seznamu</string>
     <string name="guest_transfer_untitled">Stahování PS Vita</string>
+    <string name="guest_transfer_retry_install">Zkusit instalaci znovu</string>
 </resources>

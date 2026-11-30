@@ -422,6 +422,9 @@ fun LibraryScreen(
                     onCancel = { key ->
                         transferScope.launch(Dispatchers.IO) { GuestDownloads.cancel(context.applicationContext, key) }
                     },
+                    onRetry = { key ->
+                        transferScope.launch(Dispatchers.IO) { GuestDownloads.retryInstall(context.applicationContext, key) }
+                    },
                     onDismiss = { key ->
                         transferScope.launch(Dispatchers.IO) { GuestDownloads.dismiss(context.applicationContext, key) }
                     }

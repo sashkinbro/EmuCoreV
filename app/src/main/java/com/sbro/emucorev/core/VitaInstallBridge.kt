@@ -44,6 +44,8 @@ object VitaInstallBridge {
     @Volatile
     private var listener: Listener? = null
 
+    fun currentListener(): Listener? = listener
+
     fun setListener(listener: Listener?) {
         this.listener = listener
     }
