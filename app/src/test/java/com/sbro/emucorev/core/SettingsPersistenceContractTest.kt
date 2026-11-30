@@ -85,7 +85,7 @@ class SettingsPersistenceContractTest {
         val profileTable = cppSource("emucorev/ECV/ECV/config/include/config/profile_overrides.h")
         val runtime = cppSource("emucorev/src/runtime_bridge.cpp")
         val appInit = cppSource("emucorev/ECV/ECV/app/src/app_init.cpp")
-        val gui = cppSource("emucorev/ECV/ECV/gui/src/gui.cpp")
+        val nativeConfig = cppSource("emucorev/ECV/ECV/android/jni/native_config.cpp")
 
         assertTrue("show-compile-shaders must be a serialized global option", "\"show-compile-shaders\"" in configHeader)
         assertTrue("Per-game compile notice must default off", "bool show_compile_shaders = false;" in stateHeader)
@@ -94,7 +94,8 @@ class SettingsPersistenceContractTest {
         assertFalse("A per-game profile must not carry the retired cache warning", "show-shader-cache-warn" in profileTable)
         assertTrue("Runtime toggle must update the effective profile", "current.show_compile_shaders =" in runtime)
         assertTrue("Renderer must consume the effective compile-notice value", "r.show_compile_shaders = cc.show_compile_shaders;" in appInit)
-        assertTrue("Legacy GUI must consume the effective compile-notice value", "current_config.show_compile_shaders" in gui)
+        assertTrue("Native config bridge must export the compile-notice value", "config.show_compile_shaders" in nativeConfig)
+        assertTrue("Native config bridge must import the compile-notice value", "fields.showCompileShaders" in nativeConfig)
     }
 
     private fun coreFields(source: String): Set<String> = Regex("""val\s+(\w+)\s*:""")
