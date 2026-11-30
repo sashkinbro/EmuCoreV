@@ -45,4 +45,6 @@ data class GuestTransfer(
     val bytesPerSecond: Long = -1L,
     /** Estimated seconds until the download completes, -1 when unknown. */
     val etaSeconds: Long = -1L,
+    /** Refused before downloading: not PS Vita content (PSP/PSX/PSM), phase DOWNLOAD_FAILED. */
+    val unsupported: Boolean = false,
 )

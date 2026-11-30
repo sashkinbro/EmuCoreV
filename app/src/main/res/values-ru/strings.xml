@@ -1873,6 +1873,7 @@
     <string name="native_ui_notif_downloading">Идет загрузка...</string>
     <string name="native_ui_notif_paused">Приостановлено</string>
     <string name="native_ui_notif_download_failed">Не удалось выполнить загрузку.</string>
+    <string name="native_ui_notif_unsupported">Этот тип содержимого не поддерживается</string>
     <string name="native_ui_notif_waiting_install">Ожидание установки...</string>
     <string name="native_ui_notif_installing">Идет установка...</string>
     <string name="native_ui_notif_installed">Установка завершена.</string>
@@ -2047,4 +2048,5 @@
     <string name="guest_transfer_retry_install">Повторить установку</string>
     <string name="guest_transfer_speed">%1$s/с</string>
     <string name="guest_transfer_time_left">осталось %1$s</string>
+    <string name="guest_transfer_unsupported">Этот тип содержимого не поддерживается</string>
 </resources>

@@ -232,6 +232,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         retryable = transfer.retryable,
         iconPath = transfer.iconPath,
         etaSeconds = transfer.etaSeconds,
+        unsupported = transfer.unsupported,
     )
 
     private companion object {

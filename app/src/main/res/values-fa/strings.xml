@@ -1864,6 +1864,7 @@
     <string name="native_ui_notif_downloading">در حال دانلود...</string>
     <string name="native_ui_notif_paused">متوقف شده</string>
     <string name="native_ui_notif_download_failed">دانلود انجام نشد.</string>
+    <string name="native_ui_notif_unsupported">این نوع محتوا پشتیبانی نمی‌شود</string>
     <string name="native_ui_notif_waiting_install">در انتظار نصب...</string>
     <string name="native_ui_notif_installing">در حال نصب...</string>
     <string name="native_ui_notif_installed">نصب کامل شد.</string>
@@ -2038,4 +2039,5 @@
     <string name="guest_transfer_retry_install">تلاش دوباره برای نصب</string>
     <string name="guest_transfer_speed">%1$s/ث</string>
     <string name="guest_transfer_time_left">%1$s باقی مانده</string>
+    <string name="guest_transfer_unsupported">این نوع محتوا پشتیبانی نمی‌شود</string>
 </resources>

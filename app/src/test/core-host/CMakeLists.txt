@@ -77,6 +77,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/net/include"
     "${CORE_ROOT}/http/include"
     "${CORE_ROOT}/packages/include"
+    "${CORE_ROOT}/modules/include"
     "${CORE_ROOT}/modules/SceAppUtil"
     "${CORE_ROOT}/modules/SceCodecEngine"
     "${CORE_ROOT}/modules/SceKernelModulemgr"

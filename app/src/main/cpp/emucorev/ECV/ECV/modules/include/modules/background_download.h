@@ -46,7 +46,16 @@ struct Task {
     std::string title;
     std::string license_path; // host path of the license copy inside `directory`, "" without one
     std::string directory; // host path of ux0:bgdl/t/<id>
+    // the package is content this system does not run (PSP/PSX/PSM): it is not downloaded, the platform
+    // layer only records the refusal so the user sees why
+    bool unsupported = false;
 };
+
+// PKG content types (header info record 2) of PS Vita content: application, add-on, theme. Everything else
+// (PSX 0x06, PSP 0x07/0x0E/0x0F/0x10, PSM 0x18/0x1D) is refused before it is downloaded.
+inline bool is_vita_content_type(uint32_t content_type) {
+    return content_type == 0x15 || content_type == 0x16 || content_type == 0x1F;
+}
 
 // Registered by the platform layer; true when the host downloader accepted the task.
 using Queue = std::function<bool(const Task &)>;

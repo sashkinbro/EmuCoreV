@@ -1873,6 +1873,7 @@
     <string name="native_ui_notif_downloading">Pobieranie...</string>
     <string name="native_ui_notif_paused">Wstrzymane</string>
     <string name="native_ui_notif_download_failed">Nie można pobrać zawartości.</string>
+    <string name="native_ui_notif_unsupported">Ten typ zawartości nie jest obsługiwany</string>
     <string name="native_ui_notif_waiting_install">Oczekiwanie na instalację...</string>
     <string name="native_ui_notif_installing">Instalowanie...</string>
     <string name="native_ui_notif_installed">Instalacja ukończona.</string>
@@ -2047,4 +2048,5 @@
     <string name="guest_transfer_retry_install">Ponów instalację</string>
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">pozostało %1$s</string>
+    <string name="guest_transfer_unsupported">Ten typ zawartości nie jest obsługiwany</string>
 </resources>

@@ -1883,6 +1883,7 @@
     <string name="native_ui_notif_downloading">جارٍ التنزيل...</string>
     <string name="native_ui_notif_paused">متوقف مؤقتًا</string>
     <string name="native_ui_notif_download_failed">تعذّر التنزيل.</string>
+    <string name="native_ui_notif_unsupported">نوع المحتوى هذا غير مدعوم</string>
     <string name="native_ui_notif_waiting_install">في انتظار التثبيت...</string>
     <string name="native_ui_notif_installing">جارٍ التثبيت...</string>
     <string name="native_ui_notif_installed">اكتمل التثبيت.</string>
@@ -2057,4 +2058,5 @@
     <string name="guest_transfer_retry_install">إعادة محاولة التثبيت</string>
     <string name="guest_transfer_speed">%1$s/ث</string>
     <string name="guest_transfer_time_left">متبقٍ %1$s</string>
+    <string name="guest_transfer_unsupported">نوع المحتوى هذا غير مدعوم</string>
 </resources>

@@ -1873,6 +1873,7 @@
     <string name="native_ui_notif_downloading">Триває завантаження...</string>
     <string name="native_ui_notif_paused">Призупинено</string>
     <string name="native_ui_notif_download_failed">Не вдалося завантажити.</string>
+    <string name="native_ui_notif_unsupported">Цей тип вмісту не підтримується</string>
     <string name="native_ui_notif_waiting_install">Очікування встановлення...</string>
     <string name="native_ui_notif_installing">Триває встановлення...</string>
     <string name="native_ui_notif_installed">Встановлення завершено.</string>
@@ -2047,4 +2048,5 @@
     <string name="guest_transfer_retry_install">Повторити встановлення</string>
     <string name="guest_transfer_speed">%1$s/с</string>
     <string name="guest_transfer_time_left">залишилося %1$s</string>
+    <string name="guest_transfer_unsupported">Цей тип вмісту не підтримується</string>
 </resources>

@@ -1859,6 +1859,7 @@
     <string name="native_ui_notif_downloading">ダウンロード中です...</string>
     <string name="native_ui_notif_paused">一時停止中</string>
     <string name="native_ui_notif_download_failed">ダウンロードできませんでした。</string>
+    <string name="native_ui_notif_unsupported">このコンテンツの種類には対応していません</string>
     <string name="native_ui_notif_waiting_install">インストール待機中です...</string>
     <string name="native_ui_notif_installing">インストール中です...</string>
     <string name="native_ui_notif_installed">インストールしました。</string>
@@ -2033,4 +2034,5 @@
     <string name="guest_transfer_retry_install">インストールを再試行</string>
     <string name="guest_transfer_speed">%1$s/秒</string>
     <string name="guest_transfer_time_left">残り %1$s</string>
+    <string name="guest_transfer_unsupported">このコンテンツの種類には対応していません</string>
 </resources>

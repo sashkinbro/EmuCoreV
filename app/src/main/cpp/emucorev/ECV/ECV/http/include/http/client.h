@@ -168,6 +168,7 @@ struct RequestConfig {
     bool auto_redirect = true;
     uint32_t ssl_flags = SSL_DEFAULT_FLAGS;
     size_t header_max = 5 * 1024;
+    bool allow_hand_off = true; // false: never hand the body to the system downloader (header probes)
 };
 
 class Request {

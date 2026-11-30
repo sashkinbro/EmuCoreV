@@ -1874,6 +1874,7 @@
     <string name="native_ui_notif_downloading">Stahování...</string>
     <string name="native_ui_notif_paused">Pozastaveno</string>
     <string name="native_ui_notif_download_failed">Stažení se nezdařilo.</string>
+    <string name="native_ui_notif_unsupported">Tento typ obsahu není podporován</string>
     <string name="native_ui_notif_waiting_install">Čekání na instalaci...</string>
     <string name="native_ui_notif_installing">Instalace...</string>
     <string name="native_ui_notif_installed">Instalace dokončena.</string>
@@ -2048,4 +2049,5 @@
     <string name="guest_transfer_retry_install">Zkusit instalaci znovu</string>
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">zbývá %1$s</string>
+    <string name="guest_transfer_unsupported">Tento typ obsahu není podporován</string>
 </resources>

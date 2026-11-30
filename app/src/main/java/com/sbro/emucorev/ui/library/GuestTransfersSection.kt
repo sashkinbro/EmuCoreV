@@ -208,7 +208,7 @@ private fun GuestTransferCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = stringResource(phaseText),
+                    text = stringResource(if (transfer.unsupported) R.string.guest_transfer_unsupported else phaseText),
                     style = MaterialTheme.typography.bodySmall,
                     color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

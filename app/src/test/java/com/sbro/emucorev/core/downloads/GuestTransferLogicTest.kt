@@ -290,6 +290,13 @@ class GuestTransferLogicTest {
         assertTrue(GuestTransferLogic.isInstallableType(0x0C))
         assertFalse(GuestTransferLogic.isInstallableType(0x06))
         assertFalse(GuestTransferLogic.isInstallableType(0x00))
+
+        // a refused (not PS Vita) task is listed as a failed download that says why, never retried or installed
+        val refused = record("unsupported:3-1", phase = GuestTransferPhase.DOWNLOAD_FAILED).copy(unsupported = true, bgdlType = 0x16)
+        val shown = GuestTransferLogic.toTransfers(listOf(refused), emptyMap()).single()
+        assertTrue(shown.unsupported)
+        assertFalse(shown.retryable)
+        assertTrue(GuestTransferLogic.pendingInstalls(listOf(refused), emptyMap()) { true }.isEmpty())
     }
 
     @Test

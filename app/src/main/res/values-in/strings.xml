@@ -1859,6 +1859,7 @@
     <string name="native_ui_notif_downloading">Mengunduh...</string>
     <string name="native_ui_notif_paused">Dijeda</string>
     <string name="native_ui_notif_download_failed">Tidak dapat mengunduh.</string>
+    <string name="native_ui_notif_unsupported">Jenis konten ini tidak didukung</string>
     <string name="native_ui_notif_waiting_install">Menunggu untuk menginstal...</string>
     <string name="native_ui_notif_installing">Menginstal...</string>
     <string name="native_ui_notif_installed">Instalasi selesai.</string>
@@ -2033,4 +2034,5 @@
     <string name="guest_transfer_retry_install">Coba instal lagi</string>
     <string name="guest_transfer_speed">%1$s/dtk</string>
     <string name="guest_transfer_time_left">sisa %1$s</string>
+    <string name="guest_transfer_unsupported">Jenis konten ini tidak didukung</string>
 </resources>

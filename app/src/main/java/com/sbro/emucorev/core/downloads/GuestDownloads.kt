@@ -234,7 +234,25 @@ object GuestDownloads {
         type: Int,
         bgdlId: Int,
         bgdlDir: String,
+        unsupported: Boolean = false,
     ): Boolean {
+        if (unsupported) {
+            // refused by the system downloader: listed so the user sees why nothing downloads
+            val now = System.currentTimeMillis()
+            store(context).update { entries ->
+                val record = GuestTransferRecord(
+                    key = "unsupported:$bgdlId-$now",
+                    url = url,
+                    title = title,
+                    phase = GuestTransferPhase.DOWNLOAD_FAILED.name,
+                    updatedAtMs = now,
+                    bgdlType = type,
+                    unsupported = true,
+                )
+                GuestTransferLogic.prune(listOf(record) + entries) to Unit
+            }
+            return true
+        }
         if (!url.startsWith("http://", ignoreCase = true) && !url.startsWith("https://", ignoreCase = true)) return false
         val directory = downloadsDir(context)
         directory.mkdirs()

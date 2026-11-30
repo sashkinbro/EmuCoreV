@@ -24,6 +24,9 @@
 
 #include <modules/background_download.h>
 
+#include <http/client.h>
+#include <net/host_network.h>
+
 #include <emuenv/state.h>
 #include <io/functions.h>
 #include <io/state.h>
@@ -35,6 +38,8 @@
 #include <algorithm>
 #include <cstring>
 #include <mutex>
+#include <optional>
+#include <vector>
 
 namespace bgdl {
 
@@ -46,6 +51,7 @@ Queue g_queue;
 // Result codes of the service (provisional: the download_plugin error table is not recovered).
 constexpr int32_t ERROR_INVALID_REQUEST = static_cast<int32_t>(0x80550001u);
 constexpr int32_t ERROR_QUEUE_REFUSED = static_cast<int32_t>(0x80550002u);
+constexpr int32_t ERROR_UNSUPPORTED_CONTENT = static_cast<int32_t>(0x80550003u);
 
 struct DataInfo {
     uint32_t ptr;
@@ -101,6 +107,48 @@ int32_t next_task_id(const fs::path &tasks) {
     return highest + 1;
 }
 
+// The package's content type from its first bytes (a ranged GET of the header and the info records), or
+// nullopt when the server cannot be asked (the downloader then fetches it and the installer decides).
+std::optional<uint32_t> probe_content_type(const std::string &url_text) {
+    const auto url = ecv::http::parse_url(url_text);
+    if (!url || !host_network::snapshot().connected)
+        return std::nullopt;
+    ecv::http::RequestConfig config;
+    config.method = "GET";
+    config.url = *url;
+    config.user_agent = "libhttp/3.74 (PS Vita)"; // provisional: the system downloader's agent is not recovered
+    config.headers.emplace_back("Range", "bytes=0-4095");
+    config.allow_hand_off = false;
+    config.timeouts.recv_us = 15'000'000;
+    ecv::http::Request request(config);
+    ecv::http::Connection connection(*url, false);
+    ecv::http::TlsError tls;
+    if (request.send(connection, nullptr, 0, true, tls) != 0 || (request.head().status != 200 && request.head().status != 206))
+        return std::nullopt;
+    std::vector<uint8_t> head(4096);
+    size_t got = 0;
+    while (got < head.size()) {
+        const int32_t n = request.read(connection, head.data() + got, static_cast<uint32_t>(head.size() - got));
+        if (n <= 0)
+            break;
+        got += static_cast<size_t>(n);
+    }
+    request.abort(); // a 200 answer would carry the whole package
+    if (got < 0x20 || ecv::http::read_be32(head.data()) != 0x7F504B47u)
+        return std::nullopt;
+    const uint32_t info_offset = ecv::http::read_be32(head.data() + 8);
+    const uint32_t info_count = ecv::http::read_be32(head.data() + 12);
+    uint64_t cursor = info_offset;
+    for (uint32_t i = 0; i < info_count && i < 64 && cursor + 12 <= got; i++) {
+        const uint32_t type = ecv::http::read_be32(head.data() + cursor);
+        const uint32_t size = ecv::http::read_be32(head.data() + cursor + 4);
+        if (type == 2 && size >= 4)
+            return ecv::http::read_be32(head.data() + cursor + 8);
+        cursor += 8ull + size;
+    }
+    return std::nullopt;
+}
+
 int32_t register_task(EmuEnvState &emuenv, uint32_t input_infos, uint32_t input_count, uint32_t output_infos, uint32_t output_count) {
     const auto *in = guest<DataInfo>(emuenv, input_infos, std::max<uint32_t>(input_count, 1));
     if (!in || input_count < 1 || in[0].size < PARAM_SIZE)
@@ -145,6 +193,23 @@ int32_t register_task(EmuEnvState &emuenv, uint32_t input_infos, uint32_t input_
         const std::lock_guard<std::mutex> lock(g_mutex);
         queue = g_queue;
     }
+
+    // Only PS Vita content runs here: PSP/PSM tasks and packages whose header says PSX/PSP/PSM are refused
+    // before anything is downloaded; the user sees the refusal in the transfer list.
+    std::optional<uint32_t> content_type;
+    if (task.type == TYPE_GAME || task.type == TYPE_ADDON || task.type == TYPE_THEME)
+        content_type = probe_content_type(task.url);
+    task.unsupported = (task.type != TYPE_GAME && task.type != TYPE_ADDON && task.type != TYPE_THEME)
+        || (content_type && !is_vita_content_type(*content_type));
+    if (task.unsupported) {
+        LOG_WARN("SceDownload: task type 0x{:X} (package content type 0x{:X}) is not PS Vita content, refused: {}", task.type,
+            content_type.value_or(0), task.url);
+        if (queue)
+            queue(task);
+        fs::remove_all(directory, ec);
+        return ERROR_UNSUPPORTED_CONTENT;
+    }
+
     if (!queue || !queue(task)) {
         LOG_ERROR("SceDownload: the host downloader refused task {} ({})", task.id, task.url);
         fs::remove_all(directory, ec);

@@ -1863,6 +1863,7 @@
     <string name="native_ui_notif_downloading">İndiriliyor...</string>
     <string name="native_ui_notif_paused">Duraklatıldı</string>
     <string name="native_ui_notif_download_failed">İndirilemedi.</string>
+    <string name="native_ui_notif_unsupported">Bu içerik türü desteklenmiyor</string>
     <string name="native_ui_notif_waiting_install">Kurulum bekleniyor...</string>
     <string name="native_ui_notif_installing">Kuruluyor...</string>
     <string name="native_ui_notif_installed">Kurulum tamamlandı.</string>
@@ -2037,4 +2038,5 @@
     <string name="guest_transfer_retry_install">Yüklemeyi yeniden dene</string>
     <string name="guest_transfer_speed">%1$s/sn</string>
     <string name="guest_transfer_time_left">%1$s kaldı</string>
+    <string name="guest_transfer_unsupported">Bu içerik türü desteklenmiyor</string>
 </resources>

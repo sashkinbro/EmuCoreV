@@ -1863,6 +1863,7 @@
     <string name="native_ui_notif_downloading">डाउनलोड हो रहा है...</string>
     <string name="native_ui_notif_paused">रोका गया</string>
     <string name="native_ui_notif_download_failed">डाउनलोड नहीं किया जा सका.</string>
+    <string name="native_ui_notif_unsupported">यह सामग्री प्रकार समर्थित नहीं है</string>
     <string name="native_ui_notif_waiting_install">इंस्टॉल की प्रतीक्षा की जा रही है...</string>
     <string name="native_ui_notif_installing">इंस्टॉल हो रहा है...</string>
     <string name="native_ui_notif_installed">इंस्टॉलेशन पूरा हुआ.</string>
@@ -2037,4 +2038,5 @@
     <string name="guest_transfer_retry_install">इंस्टॉलेशन फिर से आज़माएँ</string>
     <string name="guest_transfer_speed">%1$s/से.</string>
     <string name="guest_transfer_time_left">%1$s शेष</string>
+    <string name="guest_transfer_unsupported">यह सामग्री प्रकार समर्थित नहीं है</string>
 </resources>

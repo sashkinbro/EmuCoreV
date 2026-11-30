@@ -54,6 +54,8 @@ data class ShellTransfer(
     val iconPath: String = "",
     /** Estimated seconds until the download completes, -1 when unknown. */
     val etaSeconds: Long = -1L,
+    /** Refused before downloading: not PS Vita content (shown instead of the failure text). */
+    val unsupported: Boolean = false,
 ) {
     /** Same order as native shell_transfers::Phase. */
     enum class Phase { QUEUED, DOWNLOADING, PAUSED, DOWNLOAD_FAILED, DOWNLOADED, INSTALLING, INSTALLED, INSTALL_FAILED }

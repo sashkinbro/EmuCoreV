@@ -54,6 +54,8 @@ internal data class GuestTransferRecord(
     val bgdlType: Int = -1,
     /** The title's icon (PNG) once read from the package, "" before. */
     val iconPath: String = "",
+    /** Refused before downloading: not PS Vita content. */
+    val unsupported: Boolean = false,
 ) {
     /** Queued with the system background downloader: the system installs it when the download completes. */
     val isSystemTask: Boolean
@@ -287,6 +289,7 @@ internal object GuestTransferLogic {
                 updatedAtMs = entry.updatedAtMs,
                 retryable = entry.isSystemTask && phase == GuestTransferPhase.INSTALL_FAILED,
                 iconPath = entry.iconPath,
+                unsupported = entry.unsupported,
             )
         }
 

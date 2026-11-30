@@ -1857,6 +1857,7 @@
     <string name="native_ui_notif_downloading">正在下载…</string>
     <string name="native_ui_notif_paused">下载暂停</string>
     <string name="native_ui_notif_download_failed">无法下载。</string>
+    <string name="native_ui_notif_unsupported">不支持此内容类型</string>
     <string name="native_ui_notif_waiting_install">正在等待安装…</string>
     <string name="native_ui_notif_installing">正在安装…</string>
     <string name="native_ui_notif_installed">安装完毕。</string>
@@ -2031,4 +2032,5 @@
     <string name="guest_transfer_retry_install">重试安装</string>
     <string name="guest_transfer_speed">%1$s/秒</string>
     <string name="guest_transfer_time_left">剩余 %1$s</string>
+    <string name="guest_transfer_unsupported">不支持此内容类型</string>
 </resources>

@@ -392,7 +392,7 @@ open class NativeShellActivity : NativeActivity() {
         val textIds = IntArray(list.size) { index ->
             val transfer = list[index]
             val title = transfer.title.ifBlank { transfer.titleId }.ifBlank { transfer.contentId }
-            val status = getString(transferStatus(transfer.phase))
+            val status = getString(if (transfer.unsupported) R.string.native_ui_notif_unsupported else transferStatus(transfer.phase))
             // Downloads: "done / total" (PROVISIONAL, no firmware size format) and the firmware's
             // "%1 Minutes Left" / "%1 Seconds Left". No speed: the firmware shows none.
             val downloading = transfer.phase == ShellTransfer.Phase.DOWNLOADING ||

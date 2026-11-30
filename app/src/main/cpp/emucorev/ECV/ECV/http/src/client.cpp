@@ -697,7 +697,7 @@ uint32_t Request::read_head() {
 
 void Request::try_hand_off() {
     host_ = download_host();
-    if (!host_ || !should_hand_off(method_, head_, framing_))
+    if (!host_ || !config_.allow_hand_off || !should_hand_off(method_, head_, framing_))
         return;
 
     uint64_t first = 0;

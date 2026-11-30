@@ -1189,9 +1189,10 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         licensePath: String,
         type: Int,
         bgdlId: Int,
-        bgdlDir: String
+        bgdlDir: String,
+        unsupported: Boolean
     ): Boolean = try {
-        GuestDownloads.backgroundDownload(this, url, title, licensePath, type, bgdlId, bgdlDir)
+        GuestDownloads.backgroundDownload(this, url, title, licensePath, type, bgdlId, bgdlDir, unsupported)
     } catch (error: Throwable) {
         Log.w(TAG, "guestBackgroundDownload failed", error)
         false

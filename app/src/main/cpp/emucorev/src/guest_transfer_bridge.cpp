@@ -153,13 +153,14 @@ void install_event(const promote::Event &event) {
 
 bool background_download(const bgdl::Task &task) {
     bool accepted = false;
-    with_activity_method("guestBackgroundDownload", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;)Z",
+    with_activity_method("guestBackgroundDownload", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Z)Z",
         [&](JNIEnv *env, jobject activity, jmethodID method) {
             jstring url = env->NewStringUTF(task.url.c_str());
             jstring title = env->NewStringUTF(task.title.c_str());
             jstring license = env->NewStringUTF(task.license_path.c_str());
             jstring directory = env->NewStringUTF(task.directory.c_str());
-            accepted = env->CallBooleanMethod(activity, method, url, title, license, static_cast<jint>(task.type), static_cast<jint>(task.id), directory) == JNI_TRUE;
+            accepted = env->CallBooleanMethod(activity, method, url, title, license, static_cast<jint>(task.type), static_cast<jint>(task.id), directory,
+                                      task.unsupported ? JNI_TRUE : JNI_FALSE) == JNI_TRUE;
             env->DeleteLocalRef(url);
             env->DeleteLocalRef(title);
             env->DeleteLocalRef(license);

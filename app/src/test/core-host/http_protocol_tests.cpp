@@ -19,6 +19,8 @@
 
 #include <http/protocol.h>
 
+#include <modules/background_download.h>
+
 #define ECV_PROMOTE_PLAN_ONLY
 #include <packages/promote.h>
 
@@ -312,4 +314,12 @@ TEST(PromoterPlan, PlacesApplicationsPatchesAndAddOns) {
 
     EXPECT_EQ(promote::plan("gd", "../evil", "x", true, false).error, static_cast<uint32_t>(promote::ERROR_INVALID_PACKAGE));
     EXPECT_EQ(promote::plan("gd", "", "x", true, false).error, static_cast<uint32_t>(promote::ERROR_INVALID_PACKAGE));
+}
+
+TEST(BackgroundDownload, OnlyPsVitaPackagesAreQueued) {
+    EXPECT_TRUE(bgdl::is_vita_content_type(0x15)); // application
+    EXPECT_TRUE(bgdl::is_vita_content_type(0x16)); // add-on
+    EXPECT_TRUE(bgdl::is_vita_content_type(0x1F)); // theme
+    for (uint32_t other : { 0x06u, 0x07u, 0x0Eu, 0x0Fu, 0x10u, 0x18u, 0x1Du, 0u })
+        EXPECT_FALSE(bgdl::is_vita_content_type(other)) << other;
 }

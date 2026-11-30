@@ -1866,6 +1866,7 @@
     <string name="native_ui_notif_downloading">Downloading...</string>
     <string name="native_ui_notif_paused">Paused</string>
     <string name="native_ui_notif_download_failed">Could not download.</string>
+    <string name="native_ui_notif_unsupported">This content type is not supported</string>
     <string name="native_ui_notif_waiting_install">Waiting to install...</string>
     <string name="native_ui_notif_installing">Installing...</string>
     <string name="native_ui_notif_installed">Installation complete.</string>
@@ -2040,4 +2041,5 @@
     <string name="guest_transfer_retry_install">Retry installation</string>
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">%1$s left</string>
+    <string name="guest_transfer_unsupported">This content type is not supported</string>
 </resources>
