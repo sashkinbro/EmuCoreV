@@ -279,7 +279,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         root.childElement("debug")?.let { debug ->
             config = config.copy(
                 logActiveShaders = debug.boolAttr("log-active-shaders", config.logActiveShaders),
-                logUniforms = debug.boolAttr("log-uniforms", config.logUniforms),
                 colorSurfaceDebug = debug.boolAttr("color-surface-debug", config.colorSurfaceDebug),
                 validationLayer = debug.boolAttr("validation-layer", config.validationLayer)
             )
@@ -400,7 +399,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         })
         root.appendChild(doc.createElement("debug").apply {
             setAttribute("log-active-shaders", config.logActiveShaders.toString())
-            setAttribute("log-uniforms", config.logUniforms.toString())
             setAttribute("color-surface-debug", config.colorSurfaceDebug.toString())
             setAttribute("validation-layer", config.validationLayer.toString())
         })

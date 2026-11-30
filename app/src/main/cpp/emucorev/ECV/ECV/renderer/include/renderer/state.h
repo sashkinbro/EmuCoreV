@@ -91,7 +91,6 @@ struct State {
     // OpenGL with a non-integer resolution multiplier cannot sync surfaces (scene.cpp); never a user setting
     bool disable_surface_sync = false;
     bool stretch_the_display_area;
-    bool fullscreen_hd_res_pixel_perfect;
     bool fullscreen = false;
 
     Context *context = nullptr;
@@ -253,9 +252,6 @@ struct State {
     }
     void set_stretch_display(bool enable) {
         stretch_the_display_area = enable;
-    }
-    void stretch_hd_pixel_perfect(bool enable) {
-        fullscreen_hd_res_pixel_perfect = enable;
     }
     void set_fullscreen(bool enable) {
         fullscreen = enable;

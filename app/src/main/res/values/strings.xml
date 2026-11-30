@@ -603,8 +603,6 @@
     <string name="settings_gpu_driver_status_broken_desc">The driver metadata exists, but the Vulkan library is missing. Reinstall the driver.</string>
     <string name="settings_log_active_shaders">Log active shaders</string>
     <string name="settings_help_log_active_shaders">Writes active shader info to the log.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
-    <string name="settings_log_uniforms">Log uniforms</string>
-    <string name="settings_help_log_uniforms">Writes uniform updates to the log.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
     <string name="settings_compatibility_warnings">Compatibility warnings</string>
     <string name="settings_help_compatibility_warnings">Logs compatibility warnings from the runtime.\n\nUse this only when collecting logs or diagnosing a bug. Keep it off for gameplay because debug features can slow the emulator, fill logs, or expose developer-only visual overlays.</string>
     <string name="settings_archive_install_log">Archive install log</string>

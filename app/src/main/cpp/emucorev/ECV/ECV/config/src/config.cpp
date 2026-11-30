@@ -409,8 +409,6 @@ ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths,
         ->check(CLI::Range( 0, 6 ))->group("Logging");
     config->add_flag("--log-active-shaders,-S", command_line.log_active_shaders, "Log Active Shaders")
         ->group("Logging");
-    config->add_flag("--log-uniforms,-U", command_line.log_uniforms, "Log Uniforms")
-        ->group("Logging");
     // clang-format on
 
     // Parse the inputs
@@ -492,7 +490,6 @@ ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths,
         LOG_INFO_IF(cfg.run_app_path, "input-installed-path: {}", *cfg.run_app_path);
         LOG_INFO("log-level: {}", LIST_LOG_LEVEL[cfg.log_level]);
         LOG_INFO_IF(cfg.log_active_shaders, "log-active-shaders: enabled");
-        LOG_INFO_IF(cfg.log_uniforms, "log-uniforms: enabled");
     }
     // Save any changes made in command-line arguments
     if (cfg.overwrite_config || !fs::exists(check_path(cfg.config_path))) {

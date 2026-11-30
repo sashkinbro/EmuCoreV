@@ -63,7 +63,7 @@ class GameProfileFieldTableTest {
     @Test
     fun sharedNamesAreVitaCoreConfigFieldsAndNativeOnlyNamesAreNot() {
         val fields = VitaCoreConfig::class.java.declaredFields.map { it.name }.toSet()
-        assertTrue(shared.size > 25)
+        assertTrue(shared.size >= 25)
         shared.forEach { assertTrue("${it.name} is not a VitaCoreConfig field", it.name in fields) }
         native.forEach { assertTrue("${it.name} must stay native-only", it.name !in fields) }
     }

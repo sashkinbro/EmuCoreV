@@ -240,7 +240,6 @@ class SettingsBackupRepository(
     private fun VitaCoreConfig.toJson(): JSONObject = JSONObject()
         .put("validationLayer", validationLayer)
         .put("logActiveShaders", logActiveShaders)
-        .put("logUniforms", logUniforms)
         .put("logCompatWarn", logCompatWarn)
         .put("pstvMode", pstvMode)
         .put("showInfoBar", showInfoBar)
@@ -318,7 +317,6 @@ class SettingsBackupRepository(
     private fun JSONObject.toVitaCoreConfig(defaults: VitaCoreConfig): VitaCoreConfig = defaults.copy(
         validationLayer = optBoolean("validationLayer", defaults.validationLayer),
         logActiveShaders = optBoolean("logActiveShaders", defaults.logActiveShaders),
-        logUniforms = optBoolean("logUniforms", defaults.logUniforms),
         logCompatWarn = optBoolean("logCompatWarn", defaults.logCompatWarn),
         pstvMode = optBoolean("pstvMode", defaults.pstvMode),
         showInfoBar = optBoolean("showInfoBar", defaults.showInfoBar),

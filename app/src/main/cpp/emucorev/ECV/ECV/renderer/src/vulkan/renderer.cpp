@@ -1628,8 +1628,8 @@ void VKState::log_gpu_configuration(const Config &cfg) {
         (mapping_idx >= 0 && mapping_idx <= 4) ? mapping_names[mapping_idx] : "?",
         screen_renderer.filter ? screen_renderer.filter->get_name() : "<not created yet>",
         res_multiplier, cfg.validation_layer);
-    LOG_INFO("  session config: fullscreen={} stretch_display_area={} hd_res_pixel_perfect={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
-        fullscreen, stretch_the_display_area, fullscreen_hd_res_pixel_perfect,
+    LOG_INFO("  session config: fullscreen={} stretch_display_area={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
+        fullscreen, stretch_the_display_area,
         screen_renderer.extent.width, screen_renderer.extent.height, present_gui_in_own_pass, swapchain_storage_unsupported);
     // shaders_path is only filled in by set_app(), which runs after this, so it is reported by the
     // pipeline failure dump instead
@@ -1861,15 +1861,12 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
         if (fb_h > 0.0f) {
             const float window_aspect = fb_w / fb_h;
             constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-            const bool pixel_perfect = fullscreen_hd_res_pixel_perfect && fullscreen
-                && !(screen_renderer.extent.width % DEFAULT_RES_WIDTH)
-                && !(screen_renderer.extent.height % (DEFAULT_RES_HEIGHT - 4));
-            if (stretch_the_display_area && !pixel_perfect) {
+            if (stretch_the_display_area) {
                 display.viewport_x = 0.0f;
                 display.viewport_y = 0.0f;
                 display.viewport_w = fb_w;
                 display.viewport_h = fb_h;
-            } else if ((window_aspect > vita_aspect) && !pixel_perfect) {
+            } else if (window_aspect > vita_aspect) {
                 display.viewport_w = fb_h * vita_aspect;
                 display.viewport_h = fb_h;
                 display.viewport_x = (fb_w - display.viewport_w) / 2.0f;

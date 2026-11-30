@@ -289,8 +289,6 @@
     <string name="settings_gpu_driver_status_broken_desc">ड्राइवर मेटाडेटा मौजूद है, लेकिन Vulkan लाइब्रेरी गायब है। ड्राइवर को फिर से इंस्टॉल करें।</string>
     <string name="settings_log_active_shaders">सक्रिय शेडर्स लॉग करें</string>
     <string name="settings_help_log_active_shaders">लॉग में सक्रिय शेडर की जानकारी लिखता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
-    <string name="settings_log_uniforms">यूनिफ़ॉर्म्स लॉग करें</string>
-    <string name="settings_help_log_uniforms">लॉग में यूनिफ़ॉर्म अपडेट लिखता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_compatibility_warnings">अनुकूलता चेतावनियाँ</string>
     <string name="settings_help_compatibility_warnings">रनटाइम से अनुकूलता चेतावनियों को लॉग करता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_archive_install_log">आर्काइव इंस्टॉल लॉग</string>

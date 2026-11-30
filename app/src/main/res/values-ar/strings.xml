@@ -480,8 +480,6 @@
     <string name="settings_gpu_driver_status_broken_desc">البيانات الوصفية للتعريف موجودة، لكن مكتبة Vulkan مفقودة. أعد تثبيت التعريف.</string>
     <string name="settings_log_active_shaders">تسجيل المظللات (Shaders) النشطة</string>
     <string name="settings_help_log_active_shaders">يكتب معلومات التظليل النشطة إلى السجل.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
-    <string name="settings_log_uniforms">تسجيل التحديثات الموحدة (Uniforms)</string>
-    <string name="settings_help_log_uniforms">يكتب التحديثات الموحدة إلى السجل.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_compatibility_warnings">تحذيرات التوافق</string>
     <string name="settings_help_compatibility_warnings">يسجل تحذيرات التوافق من وقت التشغيل.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_archive_install_log">سجل تثبيت الأرشيف</string>

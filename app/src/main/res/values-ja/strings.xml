@@ -603,8 +603,6 @@
     <string name="settings_gpu_driver_status_broken_desc">ドライバーのメタデータは存在しますが、Vulkanライブラリがありません。ドライバーを再インストールしてください。</string>
     <string name="settings_log_active_shaders">アクティブシェーダーをログに記録</string>
     <string name="settings_help_log_active_shaders">アクティブなシェーダー情報をログに書き込みます。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
-    <string name="settings_log_uniforms">ユニフォームをログに記録</string>
-    <string name="settings_help_log_uniforms">ユニフォームの更新をログに書き込みます。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_compatibility_warnings">互換性の警告</string>
     <string name="settings_help_compatibility_warnings">ランタイムからの互換性警告をログに記録します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_archive_install_log">アーカイブインストールログ</string>

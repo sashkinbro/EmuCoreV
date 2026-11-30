@@ -289,8 +289,6 @@
     <string name="settings_gpu_driver_status_broken_desc">I metadati del driver esistono, ma manca la libreria Vulkan. Reinstalla il driver.</string>
     <string name="settings_log_active_shaders">Registra shader attivi</string>
     <string name="settings_help_log_active_shaders">Scrive le info sugli shader attivi nel log.\n\nUsalo solo per raccogliere log o diagnosticare un bug. Tienilo spento durante il gioco, perché le funzioni debug possono rallentare l’emulatore, riempire i log o mostrare overlay da sviluppo.</string>
-    <string name="settings_log_uniforms">Registra uniformi</string>
-    <string name="settings_help_log_uniforms">Scrive gli aggiornamenti delle uniformi nel log.\n\nUsalo solo per raccogliere log o diagnosticare un bug. Tienilo spento durante il gioco, perché le funzioni debug possono rallentare l’emulatore, riempire i log o mostrare overlay da sviluppo.</string>
     <string name="settings_compatibility_warnings">Avvisi di compatibilità</string>
     <string name="settings_help_compatibility_warnings">Registra gli avvisi di compatibilità dal runtime.\n\nUsalo solo per raccogliere log o diagnosticare un bug. Tienilo spento durante il gioco, perché le funzioni debug possono rallentare l’emulatore, riempire i log o mostrare overlay da sviluppo.</string>
     <string name="settings_archive_install_log">Log di installazione dell\'archivio</string>

@@ -21,7 +21,10 @@ object LiveGraphicsSettings {
         SCREEN_FILTER,
         STRETCH_DISPLAY,
 
-        /** Only the OpenGL presenter honours it; the Vulkan swapchain picks its own present mode. */
+        /**
+         * Both presenters honour it (the Vulkan swapchain is rebuilt with the new present mode at the next present);
+         * the in-game menu still offers it only for OpenGL.
+         */
         V_SYNC,
         FRAME_LIMIT,
         SHADER_NOTICE

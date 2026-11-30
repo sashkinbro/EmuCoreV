@@ -51,7 +51,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("fileLoadingDelay", "emulator", "file-loading-delay", outs.file_loading_delay...);
     fn("stretchDisplayArea", "emulator", "stretch-the-display-area", outs.stretch_the_display_area...);
     fn("logActiveShaders", "debug", "log-active-shaders", outs.log_active_shaders...);
-    fn("logUniforms", "debug", "log-uniforms", outs.log_uniforms...);
     fn("colorSurfaceDebug", "debug", "color-surface-debug", outs.color_surface_debug...);
     fn("validationLayer", "debug", "validation-layer", outs.validation_layer...);
     fn("psnSignedIn", "network", "psn-signed-in", outs.psn_signed_in...);

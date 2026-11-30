@@ -603,8 +603,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Metadata driver ada, tetapi pustaka Vulkan tidak ditemukan. Pasang ulang driver.</string>
     <string name="settings_log_active_shaders">Catat shader aktif</string>
     <string name="settings_help_log_active_shaders">Menulis info shader aktif ke log.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
-    <string name="settings_log_uniforms">Catat uniform</string>
-    <string name="settings_help_log_uniforms">Menulis pembaruan uniform ke log.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_compatibility_warnings">Peringatan kompatibilitas</string>
     <string name="settings_help_compatibility_warnings">Mencatat peringatan kompatibilitas dari runtime.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_archive_install_log">Log pemasangan arsip</string>

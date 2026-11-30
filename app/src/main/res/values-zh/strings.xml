@@ -289,8 +289,6 @@
     <string name="settings_gpu_driver_status_broken_desc">存在驅動程式中繼資料，但缺少 Vulkan 函式庫。請重新安裝驅動程式。</string>
     <string name="settings_log_active_shaders">記錄使用中的著色器</string>
     <string name="settings_help_log_active_shaders">將使用中的著色器資訊寫入記錄檔。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
-    <string name="settings_log_uniforms">記錄 uniforms</string>
-    <string name="settings_help_log_uniforms">將 uniform 更新寫入記錄檔。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_compatibility_warnings">相容性警告</string>
     <string name="settings_help_compatibility_warnings">從執行環境記錄相容性警告。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_archive_install_log">存檔安裝記錄</string>

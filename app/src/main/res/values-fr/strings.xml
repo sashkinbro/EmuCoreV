@@ -289,8 +289,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Les métadonnées du pilote existent, mais la bibliothèque Vulkan est manquante. Réinstallez le pilote.</string>
     <string name="settings_log_active_shaders">Journaliser les shaders actifs</string>
     <string name="settings_help_log_active_shaders">Écrit les informations des shaders actifs dans le journal.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
-    <string name="settings_log_uniforms">Journaliser les uniformes</string>
-    <string name="settings_help_log_uniforms">Écrit les mises à jour uniformes dans le journal.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_compatibility_warnings">Avertissements de compatibilité</string>
     <string name="settings_help_compatibility_warnings">Enregistre les avertissements de compatibilité depuis le runtime.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_archive_install_log">Journal d\'installation de l\'archive</string>

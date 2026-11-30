@@ -603,8 +603,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Metadata ovladače existují, ale chybí knihovna Vulkan. Přeinstalujte ovladač.</string>
     <string name="settings_log_active_shaders">Logovat aktivní shadery</string>
     <string name="settings_help_log_active_shaders">Zapisuje informace o aktivních shaderech do logu.\n\nPoužijte jej jen při sběru logů nebo diagnostice chyby. Pro hraní jej nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
-    <string name="settings_log_uniforms">Logovat uniformy</string>
-    <string name="settings_help_log_uniforms">Zapisuje aktualizace uniformů do logu.\n\nPoužijte jej jen při sběru logů nebo diagnostice chyby. Pro hraní jej nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
     <string name="settings_compatibility_warnings">Upozornění na kompatibilitu</string>
     <string name="settings_help_compatibility_warnings">Zapisuje upozornění na kompatibilitu z běhového prostředí do logu.\n\nPoužijte je jen při sběru logů nebo diagnostice chyby. Pro hraní je nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
     <string name="settings_archive_install_log">Log instalace archivu</string>

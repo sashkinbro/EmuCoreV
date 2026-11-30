@@ -289,8 +289,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Die Treiber-Metadaten existieren, aber die Vulkan-Bibliothek fehlt. Installiere den Treiber neu.</string>
     <string name="settings_log_active_shaders">Aktive Shader protokollieren</string>
     <string name="settings_help_log_active_shaders">Schreibt Informationen zu aktiven Shadern ins Protokoll.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
-    <string name="settings_log_uniforms">Uniforms protokollieren</string>
-    <string name="settings_help_log_uniforms">Schreibt Uniform-Updates ins Protokoll.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_compatibility_warnings">Kompatibilitätswarnungen</string>
     <string name="settings_help_compatibility_warnings">Protokolliert Kompatibilitätswarnungen der Runtime.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_archive_install_log">Archiv-Installationsprotokoll</string>

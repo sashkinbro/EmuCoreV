@@ -663,14 +663,10 @@ void GLState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
     if (fb_h > 0.0f) {
         const float window_aspect = fb_w / fb_h;
         constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-        const bool pixel_perfect = fullscreen_hd_res_pixel_perfect && fullscreen
-            && !(static_cast<int>(fb_w) % DEFAULT_RES_WIDTH)
-            && !(static_cast<int>(fb_h) % (DEFAULT_RES_HEIGHT - 4));
-
-        if (stretch_the_display_area && !pixel_perfect) {
+        if (stretch_the_display_area) {
             vp_pos = { 0.0f, 0.0f };
             vp_size = { fb_w, fb_h };
-        } else if ((window_aspect > vita_aspect) && !pixel_perfect) {
+        } else if (window_aspect > vita_aspect) {
             vp_size.x = fb_h * vita_aspect;
             vp_size.y = fb_h;
             vp_pos.x = (fb_w - vp_size.x) / 2.0f;

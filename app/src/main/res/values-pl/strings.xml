@@ -603,8 +603,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Metadane sterownika istnieją, ale brakuje biblioteki Vulkan. Zainstaluj sterownik ponownie.</string>
     <string name="settings_log_active_shaders">Zapisuj aktywne shadery w logu</string>
     <string name="settings_help_log_active_shaders">Zapisuje informacje o aktywnych shaderach w logu.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
-    <string name="settings_log_uniforms">Zapisuj uniformy w logu</string>
-    <string name="settings_help_log_uniforms">Zapisuje aktualizacje uniformów w logu.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_compatibility_warnings">Ostrzeżenia o zgodności</string>
     <string name="settings_help_compatibility_warnings">Zapisuje ostrzeżenia o zgodności ze środowiska uruchomieniowego w logu.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_archive_install_log">Log instalacji archiwum</string>

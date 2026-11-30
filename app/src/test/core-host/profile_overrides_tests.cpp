@@ -28,14 +28,12 @@ struct Current {
     int anisotropic_filtering = 1;
     bool async_pipeline_compilation = true;
     bool show_compile_shaders = false;
-    bool show_shader_cache_warn = true;
     bool import_textures = false;
     bool export_textures = false;
     bool export_as_png = true;
     bool shader_cache = true;
     bool texture_cache = true;
     bool stretch_the_display_area = false;
-    bool fullscreen_hd_res_pixel_perfect = false;
     int file_loading_delay = 0;
     bool psn_signed_in = false;
     int sys_button = 1;
@@ -44,7 +42,6 @@ struct Current {
     int sys_time_format = 0;
     std::vector<uint64_t> ime_langs = { 4 };
     bool log_active_shaders = false;
-    bool log_uniforms = false;
     bool color_surface_debug = false;
     bool validation_layer = false;
 };

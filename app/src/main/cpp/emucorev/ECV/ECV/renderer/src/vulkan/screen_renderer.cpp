@@ -763,14 +763,12 @@ vk::Viewport ScreenRenderer::display_viewport() const {
     vk::Viewport viewport{};
     const float window_aspect = static_cast<float>(extent.width) / extent.height;
     constexpr float vita_aspect = static_cast<float>(DEFAULT_RES_WIDTH) / DEFAULT_RES_HEIGHT;
-    const bool fullscreen_hd_res_pixel_perfect_en = state.fullscreen_hd_res_pixel_perfect
-        && state.fullscreen && !(extent.width % DEFAULT_RES_WIDTH) && !(extent.height % (DEFAULT_RES_HEIGHT - 4));
-    if (state.stretch_the_display_area && !fullscreen_hd_res_pixel_perfect_en) {
+    if (state.stretch_the_display_area) {
         viewport.width = static_cast<float>(extent.width);
         viewport.height = static_cast<float>(extent.height);
         viewport.x = 0.0f;
         viewport.y = 0.0f;
-    } else if (window_aspect > vita_aspect && !fullscreen_hd_res_pixel_perfect_en) {
+    } else if (window_aspect > vita_aspect) {
         viewport.width = extent.height * vita_aspect;
         viewport.height = static_cast<float>(extent.height);
         viewport.x = (extent.width - viewport.width) / 2.0f;

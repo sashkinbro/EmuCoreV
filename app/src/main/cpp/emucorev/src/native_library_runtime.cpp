@@ -307,7 +307,6 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     emuenv.cfg.current_config.export_textures = false;
     emuenv.cfg.current_config.import_textures = false;
     emuenv.cfg.current_config.log_active_shaders = false;
-    emuenv.cfg.current_config.log_uniforms = false;
     emuenv.cfg.current_config.color_surface_debug = false;
     emuenv.cfg.current_config.validation_layer = false;
     // PAF's shared-frame composition spans two display ticks. Keep its

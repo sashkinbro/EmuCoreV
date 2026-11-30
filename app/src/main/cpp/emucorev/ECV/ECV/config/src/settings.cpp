@@ -49,7 +49,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.anisotropic_filtering = cfg.anisotropic_filtering;
     current.async_pipeline_compilation = cfg.async_pipeline_compilation;
     current.show_compile_shaders = cfg.show_compile_shaders;
-    current.show_shader_cache_warn = cfg.show_shader_cache_warn;
     current.import_textures = cfg.import_textures;
     current.export_textures = cfg.export_textures;
     current.export_as_png = cfg.export_as_png;
@@ -60,7 +59,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.ngs_enable = cfg.ngs_enable;
     current.pstv_mode = cfg.pstv_mode;
     current.stretch_the_display_area = cfg.stretch_the_display_area;
-    current.fullscreen_hd_res_pixel_perfect = cfg.fullscreen_hd_res_pixel_perfect;
     current.file_loading_delay = cfg.file_loading_delay;
     current.psn_signed_in = cfg.psn_signed_in;
     current.sys_button = cfg.sys_button;
@@ -69,7 +67,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.sys_time_format = cfg.sys_time_format;
     current.ime_langs = cfg.ime_langs;
     current.log_active_shaders = cfg.log_active_shaders;
-    current.log_uniforms = cfg.log_uniforms;
     current.color_surface_debug = cfg.color_surface_debug;
     current.validation_layer = cfg.validation_layer;
     current.tracy_primitive_impl = cfg.tracy_primitive_impl;
@@ -91,7 +88,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.anisotropic_filtering = current.anisotropic_filtering;
     cfg.async_pipeline_compilation = current.async_pipeline_compilation;
     cfg.show_compile_shaders = current.show_compile_shaders;
-    cfg.show_shader_cache_warn = current.show_shader_cache_warn;
     cfg.import_textures = current.import_textures;
     cfg.export_textures = current.export_textures;
     cfg.export_as_png = current.export_as_png;
@@ -102,7 +98,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.ngs_enable = current.ngs_enable;
     cfg.pstv_mode = current.pstv_mode;
     cfg.stretch_the_display_area = current.stretch_the_display_area;
-    cfg.fullscreen_hd_res_pixel_perfect = current.fullscreen_hd_res_pixel_perfect;
     cfg.file_loading_delay = current.file_loading_delay;
     cfg.psn_signed_in = current.psn_signed_in;
     cfg.sys_button = current.sys_button;
@@ -111,7 +106,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.sys_time_format = current.sys_time_format;
     cfg.ime_langs = current.ime_langs;
     cfg.log_active_shaders = current.log_active_shaders;
-    cfg.log_uniforms = current.log_uniforms;
     cfg.color_surface_debug = current.color_surface_debug;
     cfg.validation_layer = current.validation_layer;
     cfg.tracy_primitive_impl = current.tracy_primitive_impl;

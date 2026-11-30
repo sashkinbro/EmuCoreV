@@ -10,7 +10,6 @@ import java.io.File
 data class VitaCoreConfig(
     val validationLayer: Boolean = false,
     val logActiveShaders: Boolean = false,
-    val logUniforms: Boolean = false,
     val logCompatWarn: Boolean = false,
     val pstvMode: Boolean = false,
     val showInfoBar: Boolean = false,
@@ -267,7 +266,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         return VitaCoreConfig(
             validationLayer = values["validation-layer"]?.toBooleanStrictOrNull() ?: defaults.validationLayer,
             logActiveShaders = values["log-active-shaders"]?.toBooleanStrictOrNull() ?: defaults.logActiveShaders,
-            logUniforms = values["log-uniforms"]?.toBooleanStrictOrNull() ?: defaults.logUniforms,
             logCompatWarn = values["log-compat-warn"]?.toBooleanStrictOrNull() ?: defaults.logCompatWarn,
             pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
             showInfoBar = values["show-info-bar"]?.toBooleanStrictOrNull() ?: defaults.showInfoBar,
@@ -348,7 +346,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         val values = linkedMapOf<String, String>()
         values["validation-layer"] = config.validationLayer.toString()
         values["log-active-shaders"] = config.logActiveShaders.toString()
-        values["log-uniforms"] = config.logUniforms.toString()
         values["log-compat-warn"] = config.logCompatWarn.toString()
         values["pstv-mode"] = config.pstvMode.toString()
         values["show-info-bar"] = config.showInfoBar.toString()
@@ -483,7 +480,6 @@ class VitaCoreConfigRepository(private val context: Context) {
 
     private fun normalizeForBuild(config: VitaCoreConfig): VitaCoreConfig {
         val diagnosticsEnabled = config.logActiveShaders ||
-            config.logUniforms ||
             config.logCompatWarn ||
             config.archiveLog ||
             config.colorSurfaceDebug
@@ -496,7 +492,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         return config.copy(
             validationLayer = BuildConfig.DEBUG && config.validationLayer,
             logActiveShaders = BuildConfig.DEBUG && config.logActiveShaders,
-            logUniforms = BuildConfig.DEBUG && config.logUniforms,
             logCompatWarn = BuildConfig.DEBUG && config.logCompatWarn,
             archiveLog = BuildConfig.DEBUG && config.archiveLog,
             colorSurfaceDebug = BuildConfig.DEBUG && config.colorSurfaceDebug,
@@ -564,7 +559,7 @@ class VitaCoreConfigRepository(private val context: Context) {
 
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
-            "validation-layer", "log-active-shaders", "log-uniforms", "log-compat-warn", "pstv-mode", "show-info-bar",
+            "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode", "show-info-bar",
             "show-live-area-screen", "use-angle", "backend-renderer", "custom-driver-name", "resolution-multiplier",
             "screen-filter", "anisotropic-filtering", "texture-cache", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
@@ -584,14 +579,14 @@ class VitaCoreConfigRepository(private val context: Context) {
         )
 
         /**
-         * Core keys the app no longer offers, dropped from a stored config.yml on load and never written back: nothing
-         * reads them on Android (show-shader-cache-warn, show-welcome, warn-missing-firmware and boot-apps-full-screen
-         * belong to the desktop GUI, cpu-pool-size has no reader) or the renderer cannot honour them
-         * (fullscreen_hd_res_pixel_perfect needs a fullscreen renderer state the Android core never sets).
+         * Keys of options that were removed from the app and the core, dropped from a stored config.yml on load and never
+         * written back: show-shader-cache-warn, show-welcome, warn-missing-firmware and boot-apps-full-screen belonged to
+         * the desktop GUI, cpu-pool-size and log-uniforms had no reader, fullscreen_hd_res_pixel_perfect needed a
+         * fullscreen renderer state the Android core never sets.
          */
         internal val RETIRED_KEYS: Set<String> = linkedSetOf(
             "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
-            "fullscreen_hd_res_pixel_perfect"
+            "fullscreen_hd_res_pixel_perfect", "log-uniforms"
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
@@ -610,7 +605,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",
             "ngs-enable" to "ngsEnable",
             // debug
-            "validation-layer" to "validationLayer", "log-active-shaders" to "logActiveShaders", "log-uniforms" to "logUniforms",
+            "validation-layer" to "validationLayer", "log-active-shaders" to "logActiveShaders",
             "log-compat-warn" to "logCompatWarn", "color-surface-debug" to "colorSurfaceDebug", "archive-log" to "archiveLog",
             "log-level" to "logLevel", "show-compile-shaders" to "showCompileShaders", "import-textures" to "importTextures",
             "export-textures" to "exportTextures", "export-as-png" to "exportAsPng",

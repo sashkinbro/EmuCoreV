@@ -320,8 +320,6 @@
     <string name="settings_gpu_driver_status_broken_desc">Sürücü meta verileri mevcut, ancak Vulkan kütüphanesi eksik. Sürücüyü yeniden yükleyin.</string>
     <string name="settings_log_active_shaders">Aktif gölgelendiricileri (shader) kaydet</string>
     <string name="settings_help_log_active_shaders">Aktif gölgelendirici bilgilerini günlüğe yazar.\n\nYalnızca log toplamak veya hata teşhisi yapmak için kullanın. Oynarken kapalı tutun; debug özellikleri emülatörü yavaşlatabilir, logları doldurabilir veya geliştirici görselleri gösterebilir.</string>
-    <string name="settings_log_uniforms">Uniformları kaydet</string>
-    <string name="settings_help_log_uniforms">Uniform güncellemelerini günlüğe yazar.\n\nYalnızca log toplamak veya hata teşhisi yapmak için kullanın. Oynarken kapalı tutun; debug özellikleri emülatörü yavaşlatabilir, logları doldurabilir veya geliştirici görselleri gösterebilir.</string>
     <string name="settings_compatibility_warnings">Uyumluluk uyarıları</string>
     <string name="settings_help_compatibility_warnings">Çalışma zamanından gelen uyumluluk uyarılarını günlüğe kaydeder.\n\nYalnızca log toplamak veya hata teşhisi yapmak için kullanın. Oynarken kapalı tutun; debug özellikleri emülatörü yavaşlatabilir, logları doldurabilir veya geliştirici görselleri gösterebilir.</string>
     <string name="settings_archive_install_log">Arşiv yükleme günlüğü</string>
