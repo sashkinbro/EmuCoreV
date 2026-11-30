@@ -44,6 +44,7 @@
 #include <atomic>
 #include <cmath>
 #include <shared_mutex>
+#include <string_view>
 #include <variant>
 #include <limits>
 #include <mem/functions.h>
@@ -85,6 +86,298 @@ static bool format_need_additional_memory(SceGxmColorBaseFormat format) {
 }
 
 namespace renderer::vulkan {
+
+// vkCmdBlitImage only where the probed optimal-tiling features allow it (BLIT_SRC / BLIT_DST, FILTER_LINEAR for a linear blit:
+// VUID-vkCmdBlitImage-srcImage-01999 / -dstImage-02000 / -filter-02001; Gravity Rush blits A2R10G10B10 on Mali-G57 without them).
+// Otherwise an unscaled, unflipped region between images of the same format is exactly a vkCmdCopyImage (a blit samples texel
+// centres, so even a linear filter returns the texels unchanged); everything else - scaled or flipped regions, format
+// conversions - is the same blit done as a draw (blit_draw).
+void VKSurfaceCache::blit_or_copy(vk::CommandBuffer cmd, vk::Image src, vk::Format src_format, vk::Extent2D src_extent, vk::ImageLayout src_layout,
+    vk::Image dst, vk::Format dst_format, vk::ImageLayout dst_layout, const vk::ImageBlit &blit, vk::Filter filter, const char *site) {
+    const vk::FormatFeatureFlags sf = optimal_format_features(src_format);
+    const vk::FormatFeatureFlags df = optimal_format_features(dst_format);
+    const bool can_blit = (sf & vk::FormatFeatureFlagBits::eBlitSrc) && (df & vk::FormatFeatureFlagBits::eBlitDst)
+        && (filter != vk::Filter::eLinear || (sf & vk::FormatFeatureFlagBits::eSampledImageFilterLinear));
+    if (can_blit) {
+        cmd.blitImage(src, src_layout, dst, dst_layout, blit, filter);
+        return;
+    }
+    const vk::Offset3D &s0 = blit.srcOffsets[0], &s1 = blit.srcOffsets[1];
+    const vk::Offset3D &d0 = blit.dstOffsets[0], &d1 = blit.dstOffsets[1];
+    // a blit of an empty region writes nothing
+    if (s1.x == s0.x || s1.y == s0.y || d1.x == d0.x || d1.y == d0.y)
+        return;
+    if (src_format == dst_format && s1.x > s0.x && s1.y > s0.y && s1.x - s0.x == d1.x - d0.x && s1.y - s0.y == d1.y - d0.y) {
+        const vk::ImageCopy copy{
+            .srcSubresource = blit.srcSubresource,
+            .srcOffset = s0,
+            .dstSubresource = blit.dstSubresource,
+            .dstOffset = d0,
+            .extent = { static_cast<uint32_t>(s1.x - s0.x), static_cast<uint32_t>(s1.y - s0.y), 1 }
+        };
+        cmd.copyImage(src, src_layout, dst, dst_layout, copy);
+        return;
+    }
+    if (blit_draw(cmd, src, src_format, src_extent, src_layout, dst, dst_format, dst_layout, blit, filter, site))
+        return;
+    LOG_ERROR_ONCE("{}: {} -> {} has neither blit support nor a draw path (format features {} / {}): region not written", site,
+        vk::to_string(src_format), vk::to_string(dst_format), vk::to_string(sf), vk::to_string(df));
+}
+
+vk::FormatFeatureFlags VKSurfaceCache::optimal_format_features(vk::Format format) {
+    auto it = format_features_cache.find(static_cast<VkFormat>(format));
+    if (it == format_features_cache.end()) {
+        vk::FormatFeatureFlags features = state.physical_device.getFormatProperties(format).optimalTilingFeatures;
+        // debug/lab force "no-blit" (gpu_caps.h): exercise the copy / draw paths of blit_or_copy on a driver that can blit
+        if (state.gpu_forced.no_blit)
+            features &= ~(vk::FormatFeatureFlagBits::eBlitSrc | vk::FormatFeatureFlagBits::eBlitDst);
+        it = format_features_cache.emplace(static_cast<VkFormat>(format), features).first;
+    }
+    return it->second;
+}
+
+vk::ImageUsageFlags VKSurfaceCache::blit_draw_usages(vk::Format format) {
+    const vk::FormatFeatureFlags features = optimal_format_features(format);
+    vk::ImageUsageFlags usages{};
+    if (features & vk::FormatFeatureFlagBits::eSampledImage)
+        usages |= vk::ImageUsageFlagBits::eSampled;
+    if (features & vk::FormatFeatureFlagBits::eColorAttachment)
+        usages |= vk::ImageUsageFlagBits::eColorAttachment;
+    return usages;
+}
+
+#include "surface_blit_spv.inc"
+
+namespace {
+// layout of the push constants of shaders-builtin/vulkan/surface_blit.frag
+struct BlitDrawPushConstants {
+    float src_origin[2];
+    float src_per_dst[2];
+    float dst_origin[2];
+    float inv_src_size[2];
+    int32_t src_max[2];
+    int32_t linear;
+};
+
+// 0 = float (unorm, snorm, float, srgb), 1 = uint, 2 = sint: the sampler and output type of the draw
+int blit_numeric_variant(vk::Format format) {
+    const std::string_view numeric = vk::componentNumericFormat(format, 0);
+    return numeric == "UINT" ? 1 : (numeric == "SINT" ? 2 : 0);
+}
+} // namespace
+
+// The blit as a draw (blit_or_copy), same sample positions and filtering as vkCmdBlitImage (surface_blit.frag). The images need
+// SAMPLED (source) and COLOR_ATTACHMENT (destination) usage: the images that get blitted are created with blit_draw_usages. Both
+// are in src_layout / dst_layout before and after; the barriers here continue the caller's transfer-stage barriers and hand back
+// with all-commands scopes, so the caller's later transfer-stage barriers stay correct.
+bool VKSurfaceCache::blit_draw(vk::CommandBuffer cmd, vk::Image src, vk::Format src_format, vk::Extent2D src_extent, vk::ImageLayout src_layout,
+    vk::Image dst, vk::Format dst_format, vk::ImageLayout dst_layout, const vk::ImageBlit &blit, vk::Filter filter, const char *site) {
+    const int variant = blit_numeric_variant(src_format);
+    const vk::FormatFeatureFlags sf = optimal_format_features(src_format);
+    const vk::FormatFeatureFlags df = optimal_format_features(dst_format);
+    // a blit allows a linear filter only for non-integer formats
+    const bool linear = filter == vk::Filter::eLinear && variant == 0;
+    if (src == dst || !src_extent.width || !src_extent.height || variant != blit_numeric_variant(dst_format)
+        || !(sf & vk::FormatFeatureFlagBits::eSampledImage) || (linear && !(sf & vk::FormatFeatureFlagBits::eSampledImageFilterLinear))
+        || !(df & vk::FormatFeatureFlagBits::eColorAttachment))
+        return false;
+
+    if (!blit_draw_desc_layout) {
+        blit_draw_vert = vkutil::load_shader(state.device, surface_blit_vert_spv, sizeof(surface_blit_vert_spv));
+        blit_draw_frag[0] = vkutil::load_shader(state.device, surface_blit_frag_float_spv, sizeof(surface_blit_frag_float_spv));
+        blit_draw_frag[1] = vkutil::load_shader(state.device, surface_blit_frag_uint_spv, sizeof(surface_blit_frag_uint_spv));
+        blit_draw_frag[2] = vkutil::load_shader(state.device, surface_blit_frag_sint_spv, sizeof(surface_blit_frag_sint_spv));
+        for (size_t i = 0; i < blit_draw_samplers.size(); i++) {
+            const vk::Filter f = i ? vk::Filter::eLinear : vk::Filter::eNearest;
+            blit_draw_samplers[i] = state.device.createSampler(vk::SamplerCreateInfo{
+                .magFilter = f,
+                .minFilter = f,
+                .mipmapMode = vk::SamplerMipmapMode::eNearest,
+                .addressModeU = vk::SamplerAddressMode::eClampToEdge,
+                .addressModeV = vk::SamplerAddressMode::eClampToEdge,
+                .addressModeW = vk::SamplerAddressMode::eClampToEdge,
+                .maxLod = 0.0f });
+        }
+        const vk::DescriptorSetLayoutBinding binding{
+            .binding = 0,
+            .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eFragment
+        };
+        vk::DescriptorSetLayoutCreateInfo layout_info{};
+        layout_info.setBindings(binding);
+        blit_draw_desc_layout = state.device.createDescriptorSetLayout(layout_info);
+        const vk::PushConstantRange push_range{ .stageFlags = vk::ShaderStageFlagBits::eFragment, .offset = 0, .size = sizeof(BlitDrawPushConstants) };
+        vk::PipelineLayoutCreateInfo pl_info{};
+        pl_info.setSetLayouts(blit_draw_desc_layout);
+        pl_info.setPushConstantRanges(push_range);
+        blit_draw_pipeline_layout = state.device.createPipelineLayout(pl_info);
+    }
+
+    const uint64_t key = (static_cast<uint64_t>(dst_format) << 2) | static_cast<uint64_t>(variant);
+    auto pipeline_it = blit_draw_pipelines.find(key);
+    if (pipeline_it == blit_draw_pipelines.end()) {
+        const vk::AttachmentDescription attachment{
+            .format = dst_format,
+            .samples = vk::SampleCountFlagBits::e1,
+            .loadOp = vk::AttachmentLoadOp::eLoad,
+            .storeOp = vk::AttachmentStoreOp::eStore,
+            .stencilLoadOp = vk::AttachmentLoadOp::eDontCare,
+            .stencilStoreOp = vk::AttachmentStoreOp::eDontCare,
+            .initialLayout = vk::ImageLayout::eColorAttachmentOptimal,
+            .finalLayout = vk::ImageLayout::eColorAttachmentOptimal
+        };
+        const vk::AttachmentReference color_ref{ .attachment = 0, .layout = vk::ImageLayout::eColorAttachmentOptimal };
+        vk::SubpassDescription subpass{ .pipelineBindPoint = vk::PipelineBindPoint::eGraphics };
+        subpass.setColorAttachments(color_ref);
+        vk::RenderPassCreateInfo rp_info{};
+        rp_info.setAttachments(attachment);
+        rp_info.setSubpasses(subpass);
+        BlitDrawPipeline created{};
+        created.render_pass = state.device.createRenderPass(rp_info);
+
+        const std::array<vk::PipelineShaderStageCreateInfo, 2> stages{
+            vk::PipelineShaderStageCreateInfo{ .stage = vk::ShaderStageFlagBits::eVertex, .module = blit_draw_vert, .pName = "main" },
+            vk::PipelineShaderStageCreateInfo{ .stage = vk::ShaderStageFlagBits::eFragment, .module = blit_draw_frag[variant], .pName = "main" }
+        };
+        const vk::PipelineVertexInputStateCreateInfo vertex_input{};
+        const vk::PipelineInputAssemblyStateCreateInfo input_assembly{ .topology = vk::PrimitiveTopology::eTriangleList };
+        const vk::PipelineViewportStateCreateInfo viewport_state{ .viewportCount = 1, .scissorCount = 1 };
+        const vk::PipelineRasterizationStateCreateInfo rasterization{
+            .polygonMode = vk::PolygonMode::eFill,
+            .cullMode = vk::CullModeFlagBits::eNone,
+            .frontFace = vk::FrontFace::eCounterClockwise,
+            .lineWidth = 1.0f
+        };
+        const vk::PipelineMultisampleStateCreateInfo multisample{ .rasterizationSamples = vk::SampleCountFlagBits::e1 };
+        const vk::PipelineColorBlendAttachmentState blend_attachment{
+            .blendEnable = VK_FALSE,
+            .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA
+        };
+        vk::PipelineColorBlendStateCreateInfo color_blend{};
+        color_blend.setAttachments(blend_attachment);
+        const std::array<vk::DynamicState, 2> dynamic_states{ vk::DynamicState::eViewport, vk::DynamicState::eScissor };
+        vk::PipelineDynamicStateCreateInfo dynamic{};
+        dynamic.setDynamicStates(dynamic_states);
+        vk::GraphicsPipelineCreateInfo pipeline_info{
+            .pVertexInputState = &vertex_input,
+            .pInputAssemblyState = &input_assembly,
+            .pViewportState = &viewport_state,
+            .pRasterizationState = &rasterization,
+            .pMultisampleState = &multisample,
+            .pColorBlendState = &color_blend,
+            .pDynamicState = &dynamic,
+            .layout = blit_draw_pipeline_layout,
+            .renderPass = created.render_pass,
+            .subpass = 0
+        };
+        pipeline_info.setStages(stages);
+        created.pipeline = state.device.createGraphicsPipeline(nullptr, pipeline_info).value;
+        pipeline_it = blit_draw_pipelines.emplace(key, created).first;
+        LOG_WARN("{}: no blit support for {} -> {}, the blit is drawn", site, vk::to_string(src_format), vk::to_string(dst_format));
+    }
+
+    const vk::Offset3D &s0 = blit.srcOffsets[0], &s1 = blit.srcOffsets[1];
+    const vk::Offset3D &d0 = blit.dstOffsets[0], &d1 = blit.dstOffsets[1];
+    const int32_t rx0 = std::min(d0.x, d1.x), ry0 = std::min(d0.y, d1.y);
+    const uint32_t rw = static_cast<uint32_t>(std::abs(d1.x - d0.x)), rh = static_cast<uint32_t>(std::abs(d1.y - d0.y));
+    const auto range_of = [](const vk::ImageSubresourceLayers &layers) {
+        return vk::ImageSubresourceRange{ layers.aspectMask, layers.mipLevel, 1, layers.baseArrayLayer, 1 };
+    };
+
+    // per-blit objects, freed with the frame like the surface cache's other transient objects
+    const auto make_view = [&](vk::Image image, vk::Format format, const vk::ImageSubresourceLayers &layers) {
+        return state.device.createImageView(vk::ImageViewCreateInfo{
+            .image = image,
+            .viewType = vk::ImageViewType::e2D,
+            .format = format,
+            .components = {},
+            .subresourceRange = range_of(layers) });
+    };
+    vk::ImageView src_view = make_view(src, src_format, blit.srcSubresource);
+    vk::ImageView dst_view = make_view(dst, dst_format, blit.dstSubresource);
+    vk::Framebuffer framebuffer = state.device.createFramebuffer(vk::FramebufferCreateInfo{
+        .renderPass = pipeline_it->second.render_pass,
+        .attachmentCount = 1,
+        .pAttachments = &dst_view,
+        .width = static_cast<uint32_t>(rx0) + rw,
+        .height = static_cast<uint32_t>(ry0) + rh,
+        .layers = 1 });
+    const vk::DescriptorPoolSize pool_size{ vk::DescriptorType::eCombinedImageSampler, 1 };
+    vk::DescriptorPoolCreateInfo pool_info{ .maxSets = 1 };
+    pool_info.setPoolSizes(pool_size);
+    vk::DescriptorPool pool = state.device.createDescriptorPool(pool_info);
+    vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = pool };
+    alloc_info.setSetLayouts(blit_draw_desc_layout);
+    const vk::DescriptorSet set = state.device.allocateDescriptorSets(alloc_info)[0];
+    const vk::ImageLayout sampled_layout = src_layout == vk::ImageLayout::eGeneral ? vk::ImageLayout::eGeneral : vk::ImageLayout::eShaderReadOnlyOptimal;
+    const vk::DescriptorImageInfo image_info{ blit_draw_samplers[linear ? 1 : 0], src_view, sampled_layout };
+    vk::WriteDescriptorSet write{ .dstSet = set, .dstBinding = 0, .dstArrayElement = 0, .descriptorType = vk::DescriptorType::eCombinedImageSampler };
+    write.setImageInfo(image_info);
+    state.device.updateDescriptorSets(write, {});
+
+    const vk::AccessFlags all_access = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;
+    {
+        const std::array<vk::ImageMemoryBarrier, 2> barriers{
+            vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eMemoryWrite, .dstAccessMask = vk::AccessFlagBits::eShaderRead,
+                .oldLayout = src_layout, .newLayout = sampled_layout, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = src, .subresourceRange = range_of(blit.srcSubresource) },
+            vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eMemoryWrite,
+                .dstAccessMask = vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite,
+                .oldLayout = dst_layout, .newLayout = vk::ImageLayout::eColorAttachmentOptimal, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = dst, .subresourceRange = range_of(blit.dstSubresource) }
+        };
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
+            vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eColorAttachmentOutput, {}, {}, {}, barriers);
+    }
+
+    const vk::RenderPassBeginInfo begin_info{
+        .renderPass = pipeline_it->second.render_pass,
+        .framebuffer = framebuffer,
+        .renderArea = vk::Rect2D{ vk::Offset2D{ rx0, ry0 }, vk::Extent2D{ rw, rh } }
+    };
+    cmd.beginRenderPass(begin_info, vk::SubpassContents::eInline);
+    cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline_it->second.pipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, blit_draw_pipeline_layout, 0, set, {});
+    const vk::Viewport viewport{ static_cast<float>(rx0), static_cast<float>(ry0), static_cast<float>(rw), static_cast<float>(rh), 0.0f, 1.0f };
+    cmd.setViewport(0, viewport);
+    cmd.setScissor(0, begin_info.renderArea);
+    BlitDrawPushConstants pc{};
+    pc.src_origin[0] = static_cast<float>(s0.x);
+    pc.src_origin[1] = static_cast<float>(s0.y);
+    pc.src_per_dst[0] = static_cast<float>(s1.x - s0.x) / static_cast<float>(d1.x - d0.x);
+    pc.src_per_dst[1] = static_cast<float>(s1.y - s0.y) / static_cast<float>(d1.y - d0.y);
+    pc.dst_origin[0] = static_cast<float>(d0.x);
+    pc.dst_origin[1] = static_cast<float>(d0.y);
+    pc.inv_src_size[0] = 1.0f / static_cast<float>(src_extent.width);
+    pc.inv_src_size[1] = 1.0f / static_cast<float>(src_extent.height);
+    pc.src_max[0] = static_cast<int32_t>(src_extent.width) - 1;
+    pc.src_max[1] = static_cast<int32_t>(src_extent.height) - 1;
+    pc.linear = linear ? 1 : 0;
+    cmd.pushConstants(blit_draw_pipeline_layout, vk::ShaderStageFlagBits::eFragment, 0, sizeof(pc), &pc);
+    cmd.draw(3, 1, 0, 0);
+    cmd.endRenderPass();
+
+    {
+        const std::array<vk::ImageMemoryBarrier, 2> barriers{
+            vk::ImageMemoryBarrier{ .srcAccessMask = {}, .dstAccessMask = all_access, .oldLayout = sampled_layout, .newLayout = src_layout,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = src,
+                .subresourceRange = range_of(blit.srcSubresource) },
+            vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite, .dstAccessMask = all_access,
+                .oldLayout = vk::ImageLayout::eColorAttachmentOptimal, .newLayout = dst_layout, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = dst, .subresourceRange = range_of(blit.dstSubresource) }
+        };
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            vk::PipelineStageFlagBits::eAllCommands, {}, {}, {}, barriers);
+    }
+
+    vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
+    destroy_queue.add(src_view);
+    destroy_queue.add(dst_view);
+    destroy_queue.add(framebuffer);
+    destroy_queue.add(pool);
+    return true;
+}
 
 static bool is_small_linear_writeback_surface(const ColorSurfaceCacheInfo &surface) {
     constexpr uint32_t small_surface_limit = 512;
@@ -377,7 +670,8 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
         temp->width = 1;
         temp->height = 1;
         temp->format = vk::Format::eR8G8B8A8Unorm;
-        temp->init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst);
+        // blit source: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+        temp->init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(temp->format));
     }
     if (!context.is_recording)
         context.start_recording();
@@ -411,7 +705,8 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
         };
         // a copy and a fill replicate texels; the exact 2:1 downscale is the average of the four texels under each output texel
         const vk::Filter filter = kind == ColorTransferKind::Downscale ? vk::Filter::eLinear : vk::Filter::eNearest;
-        transfer_cmd.blitImage(source_image->image, vk::ImageLayout::eTransferSrcOptimal, dst_info->texture.image, vk::ImageLayout::eTransferDstOptimal, blit, filter);
+        blit_or_copy(transfer_cmd, source_image->image, source_image->format, vk::Extent2D{ source_image->width, source_image->height }, vk::ImageLayout::eTransferSrcOptimal, dst_info->texture.image,
+            dst_info->texture.format, vk::ImageLayout::eTransferDstOptimal, blit, filter, "surface transfer");
 
         if (src_info != nullptr)
             src_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
@@ -877,6 +1172,26 @@ void VKSurfaceCache::cleanup() {
         reinterpret_desc_sets.clear();
     }
 
+    for (auto &[key, blit_pipeline] : blit_draw_pipelines) {
+        state.device.destroy(blit_pipeline.pipeline);
+        state.device.destroy(blit_pipeline.render_pass);
+    }
+    blit_draw_pipelines.clear();
+    if (blit_draw_desc_layout) {
+        state.device.destroy(blit_draw_pipeline_layout);
+        state.device.destroy(blit_draw_desc_layout);
+        state.device.destroy(blit_draw_vert);
+        for (vk::ShaderModule &module : blit_draw_frag)
+            state.device.destroy(module);
+        for (vk::Sampler &sampler : blit_draw_samplers)
+            state.device.destroy(sampler);
+        blit_draw_pipeline_layout = nullptr;
+        blit_draw_desc_layout = nullptr;
+        blit_draw_vert = nullptr;
+        blit_draw_frag = {};
+        blit_draw_samplers = {};
+    }
+
     color_address_lookup.clear();
     depth_address_lookup.clear();
     stencil_address_lookup.clear();
@@ -966,7 +1281,8 @@ bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemSt
             info.blit_image->format = info.texture.format;
             info.blit_image->width = info.original_width;
             info.blit_image->height = info.original_height;
-            info.blit_image->init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst);
+            // blit source here and blit destination of the surface sync downscale: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+            info.blit_image->init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(info.blit_image->format));
             info.blit_image->transition_to(pre_cmd, vkutil::ImageLayout::TransferDst);
         } else {
             info.blit_image->transition_to_discard(pre_cmd, vkutil::ImageLayout::TransferDst);
@@ -980,7 +1296,8 @@ bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemSt
             .dstSubresource = vkutil::color_subresource_layer,
             .dstOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, vk::Offset3D{ static_cast<int32_t>(info.width), static_cast<int32_t>(info.height), 1 } }
         };
-        pre_cmd.blitImage(info.blit_image->image, vk::ImageLayout::eTransferSrcOptimal, info.texture.image, vk::ImageLayout::eTransferDstOptimal, upload_blit, vk::Filter::eNearest);
+        blit_or_copy(pre_cmd, info.blit_image->image, info.blit_image->format, vk::Extent2D{ info.blit_image->width, info.blit_image->height }, vk::ImageLayout::eTransferSrcOptimal, info.texture.image,
+            info.texture.format, vk::ImageLayout::eTransferDstOptimal, upload_blit, vk::Filter::eNearest, "surface upload");
         info.texture.transition_to(pre_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
     }
     return true;
@@ -1406,6 +1723,19 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
     }
 
     const bool is_typeless_cast = bytes_per_pixel_requested != bytes_per_pixel_in_store;
+    if (is_typeless_cast) {
+        // A typeless cast moves bytes, so the store's host texels and the casted image's host texels must be the guest texels. A
+        // colour format the host renders through a wider one (S8S8S8S8 as R16G16B16A16_SFLOAT where R8G8B8A8_SNORM is no blendable
+        // attachment) is sampled through its plain translation, which has the guest's bytes; a format without one (or an emulated
+        // store) has no byte path: the copy would read and write past the staged rows (VUID-vkCmdCopyBufferToImage-pRegions-00171).
+        if (vk::blockSize(vk_format) != bytes_per_pixel_requested && vk::blockSize(color::translate_format(base_format)) == bytes_per_pixel_requested)
+            vk_format = color::translate_format(base_format);
+        if (vk::blockSize(vk_format) != bytes_per_pixel_requested || vk::blockSize(info.texture.format) != bytes_per_pixel_in_store) {
+            LOG_WARN_ONCE("Typeless cast of a {} surface (host {}) to {} (host {}): the host texels are not the guest bytes, not cast",
+                log_hex(static_cast<uint32_t>(info.format)), vk::to_string(info.texture.format), log_hex(static_cast<uint32_t>(base_format)), vk::to_string(vk_format));
+            return std::nullopt;
+        }
+    }
 
     // A same-size cast to a different format is a reinterpretation - the game wants the store's bytes.
     // Those bytes cannot survive a float image: any 32-bit word whose exponent field is 0xFF is a NaN and
@@ -1595,7 +1925,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 // the consumer still samples it through its real format view
                 casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eStorage, resulting_swizzle, vk::ImageCreateFlagBits::eMutableFormat);
             } else {
-                casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst, resulting_swizzle, casted_is_rgba8 ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags());
+                // a blit destination of the cast below: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+                casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(casted->texture.format), resulting_swizzle, casted_is_rgba8 ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags());
             }
 
             if (casted_is_rgba8) {
@@ -1701,7 +2032,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                         LOG_WARN_ONCE("Reinterpreting a surface as a different format while rescaling it "
                                       "({}x{} -> {}x{}); the bytes cannot be preserved through the resize",
                             src_w, src_h, dst_w, dst_h);
-                    cmd_buffer.blitImage(info.texture.image, vk::ImageLayout::eGeneral, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, blit, filter);
+                    blit_or_copy(cmd_buffer, info.texture.image, info.texture.format, vk::Extent2D{ info.texture.width, info.texture.height }, vk::ImageLayout::eGeneral, casted->texture.image,
+                        casted->texture.format, vk::ImageLayout::eTransferDstOptimal, blit, filter, "surface cast");
                 }
             } else {
                 LOG_INFO_ONCE("Game is doing typeless copies");
@@ -1785,9 +2117,38 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     const uint32_t src_pixel_stride = static_cast<uint32_t>((info.stride_bytes / bytes_per_pixel_in_store) * state.res_multiplier);
                     const uint32_t scaled_store_col = static_cast<uint32_t>((native_byte_offset / bytes_per_pixel_in_store) * state.res_multiplier);
                     const uint32_t src_byte_offset = scaled_store_col * bytes_per_pixel_in_store + sub_texel_byte;
-                    const uint32_t dst_pixel_stride = src_pixel_stride * ratio;
-
-                    const vk::DeviceSize buffer_size = static_cast<vk::DeviceSize>(src_pixel_stride) * bytes_per_pixel_in_store * align(height, 4) + src_byte_offset + bytes_per_pixel_in_store;
+                    // The staging buffer holds the store's rows as bytes (row pitch = the surface's stride, which is the texture's: the
+                    // surface was matched by stride_bytes); the casted image reads them back with its own texel size, so its row pitch in
+                    // casted texels is row_bytes / bytes_per_pixel_requested - for a narrowing AND a widening cast (the widening one used
+                    // 0, i.e. tightly packed rows, and read past the buffer end: VUID-vkCmdCopyBufferToImage-pRegions-00171, Uncharted).
+                    // Texture row r, byte b is then buffer byte pad + src_byte_offset + r * row_bytes + b = store row
+                    // start_sourced_line + r, byte native_byte_offset + b: the guest bytes at the texture address.
+                    const uint32_t row_bytes = src_pixel_stride * bytes_per_pixel_in_store;
+                    if (row_bytes % bytes_per_pixel_requested != 0 || row_bytes / bytes_per_pixel_requested < width)
+                        LOG_WARN_ONCE("Byte reinterpret of a surface: a row of {} bytes is not a whole number of {} byte texels "
+                                      "or shorter than the {} texel wide texture; the rows do not line up",
+                            row_bytes, bytes_per_pixel_requested, width);
+                    const uint32_t dst_pixel_stride = std::max(row_bytes / bytes_per_pixel_requested, width);
+                    // The buffer->image offset must be a multiple of the casted texel size (VUID-vkCmdCopyBufferToImage-dstImage-07975):
+                    // shift where the image->buffer copy lands instead (that offset only needs the store's texel size).
+                    const uint32_t misalign = src_byte_offset % bytes_per_pixel_requested;
+                    const uint32_t pad = misalign ? bytes_per_pixel_requested - misalign : 0;
+                    const bool offset_ok = pad % bytes_per_pixel_in_store == 0;
+                    if (!offset_ok)
+                        LOG_WARN_ONCE("Byte reinterpret of a surface at byte {} of a {} byte texel cannot be expressed as an aligned "
+                                      "{} byte texel copy: the cast is not filled",
+                            sub_texel_byte, bytes_per_pixel_in_store, bytes_per_pixel_requested);
+                    // the texture's last byte, relative to the first staged row; the store rows it covers (one more than height when the
+                    // texture starts inside a row and runs into the next one), clamped to the surface
+                    const vk::DeviceSize read_end = static_cast<vk::DeviceSize>(src_byte_offset)
+                        + static_cast<vk::DeviceSize>(height - 1) * dst_pixel_stride * bytes_per_pixel_requested
+                        + static_cast<vk::DeviceSize>(width) * bytes_per_pixel_requested;
+                    const uint32_t rows_in_surface = info.height > start_sourced_line ? info.height - start_sourced_line : 0;
+                    const uint32_t copy_rows = static_cast<uint32_t>(std::min<vk::DeviceSize>(rows_in_surface, (read_end + row_bytes - 1) / row_bytes));
+                    const vk::DeviceSize write_end = copy_rows
+                        ? static_cast<vk::DeviceSize>(copy_rows - 1) * row_bytes + static_cast<vk::DeviceSize>(info.width) * bytes_per_pixel_in_store
+                        : 0;
+                    const vk::DeviceSize buffer_size = pad + std::max(read_end, write_end);
 
                     if (!casted->transition_buffer.buffer || casted->transition_buffer.size < buffer_size) {
                         state.frame().destroy_queue.add_buffer(casted->transition_buffer);
@@ -1796,12 +2157,12 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     }
 
                     vk::BufferImageCopy copy_image_buffer{
-                        .bufferOffset = 0,
+                        .bufferOffset = pad,
                         .bufferRowLength = src_pixel_stride,
-                        .bufferImageHeight = height,
+                        .bufferImageHeight = 0,
                         .imageSubresource = vkutil::color_subresource_layer,
                         .imageOffset = { 0, static_cast<int32_t>(start_sourced_line), 0 },
-                        .imageExtent = { info.width, height, 1 }
+                        .imageExtent = { info.width, copy_rows, 1 }
                     };
                     const bool byte_use_raw = info.raw_image && !info.content_is_blended;
                     const vk::Image byte_src = byte_use_raw ? info.raw_image->image : info.texture.image;
@@ -1813,7 +2174,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                         casted->transition_buffer.use(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferWrite);
                         batch.flush(cmd_buffer);
                     }
-                    cmd_buffer.copyImageToBuffer(byte_src, vk::ImageLayout::eGeneral, casted->transition_buffer.buffer, copy_image_buffer);
+                    if (offset_ok && copy_rows)
+                        cmd_buffer.copyImageToBuffer(byte_src, vk::ImageLayout::eGeneral, casted->transition_buffer.buffer, copy_image_buffer);
                     {
                         vkutil::sync::Batch batch;
                         casted->transition_buffer.use(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
@@ -1821,11 +2183,12 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     }
 
                     copy_image_buffer
-                        .setBufferOffset(src_byte_offset)
+                        .setBufferOffset(src_byte_offset + pad)
                         .setBufferRowLength(dst_pixel_stride)
                         .setImageOffset({ 0, 0, 0 })
                         .setImageExtent({ width, height, 1 });
-                    cmd_buffer.copyBufferToImage(casted->transition_buffer.buffer, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, copy_image_buffer);
+                    if (offset_ok && copy_rows)
+                        cmd_buffer.copyBufferToImage(casted->transition_buffer.buffer, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, copy_image_buffer);
                 }
             }
             casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage);
@@ -2580,6 +2943,21 @@ void VKSurfaceCache::mark_guest_range_written(Address first, Address end) {
     }
 }
 
+// An immediate write-back must execute after every scene recorded before it: the sync tracker derived its barriers (and the
+// image layouts) in recording order. Scenes recorded but not submitted yet (stop_recording without submit) go into the same
+// submit, ahead of it, instead of overtaking them on the queue (layout mismatches / WAW against the pending copies).
+// Nothing of their own submit is lost: a stop_recording without submit only queues the ended command buffers. The scene fence
+// (FenceWaitRequest, frame rendered_fences), the timeline value and the texture retirement belong to the scene's final submit,
+// which comes later in submission order on the same queue and therefore still covers these command buffers.
+void VKSurfaceCache::submit_after_pending(VKContext &context, vk::CommandBuffer surface_cmd, vk::Fence fence) {
+    std::vector<vk::CommandBuffer> cmds = std::move(context.cmdbuffers_to_submit);
+    context.cmdbuffers_to_submit.clear();
+    cmds.push_back(surface_cmd);
+    vk::SubmitInfo submit_info{};
+    submit_info.setCommandBuffers(cmds);
+    state.general_queue.submit(submit_info, fence);
+}
+
 bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size) {
     if (!state.features.enable_memory_mapping || state.disable_surface_sync)
         return false;
@@ -2637,9 +3015,7 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
             surface_cmd.end();
         }
         // submit this command
-        vk::SubmitInfo submit_info{};
-        submit_info.setCommandBuffers(surface_cmd);
-        state.general_queue.submit(submit_info, fence);
+        submit_after_pending(context, surface_cmd, fence);
 
         // now we need to wait for the fence, then destroy it along with the command buffer
         // to prevent memory leaks
@@ -2702,9 +3078,7 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
         surface_cmd.end();
     }
     // submit this command
-    vk::SubmitInfo submit_info{};
-    submit_info.setCommandBuffers(surface_cmd);
-    state.general_queue.submit(submit_info, fence);
+    submit_after_pending(context, surface_cmd, fence);
 
     if (mem != nullptr) {
         // synchronous completion: the caller (a CPU operation like sceGxmTransfer) needs the
@@ -2968,7 +3342,8 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
             blit_image.width = last_written_surface->original_width;
             blit_image.height = last_written_surface->original_height;
 
-            blit_image.init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst);
+            // blit destination here and blit source of the guest content upload: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+            blit_image.init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(blit_image.format));
             blit_image.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
         } else {
             if (clamp_sync)
@@ -3007,7 +3382,8 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
             .dstOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ dst_x0, dst_y0, 0 }, vk::Offset3D{ dst_x1, dst_y1, 1 } },
         };
         const vk::Filter sync_filter = sync_from_raw ? vk::Filter::eNearest : vk::Filter::eLinear;
-        cmd_buffer.blitImage(image_to_copy, image_layout, blit_image.image, vk::ImageLayout::eTransferDstOptimal, blit, sync_filter);
+        const vkutil::Image &sync_src = sync_from_raw ? *last_written_surface->raw_image : last_written_surface->texture;
+        blit_or_copy(cmd_buffer, image_to_copy, sync_src.format, vk::Extent2D{ sync_src.width, sync_src.height }, image_layout, blit_image.image, blit_image.format, vk::ImageLayout::eTransferDstOptimal, blit, sync_filter, "surface sync downscale");
 
         blit_image.transition_to(cmd_buffer, vkutil::ImageLayout::TransferSrc);
         image_to_copy = blit_image.image;

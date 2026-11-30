@@ -24,10 +24,12 @@
 #include <util/containers.h>
 #include <vkutil/objects.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <functional>
 #include <optional>
+#include <unordered_map>
 
 struct SwsContext;
 
@@ -396,6 +398,30 @@ private:
     // lazily build the reinterpret compute pipeline (no-op once built)
     void ensure_reinterpret_pipeline();
 
+    // vkCmdBlitImage where the optimal-tiling format features allow it; otherwise vkCmdCopyImage (same format, unscaled) or
+    // blit_draw. src/dst are in src_layout/dst_layout before and after; the caller's barriers target the transfer stage.
+    void blit_or_copy(vk::CommandBuffer cmd, vk::Image src, vk::Format src_format, vk::Extent2D src_extent, vk::ImageLayout src_layout,
+        vk::Image dst, vk::Format dst_format, vk::ImageLayout dst_layout, const vk::ImageBlit &blit, vk::Filter filter, const char *site);
+    // the blit as a draw: samples the source at the blit's sample positions, writes the destination as a colour attachment
+    bool blit_draw(vk::CommandBuffer cmd, vk::Image src, vk::Format src_format, vk::Extent2D src_extent, vk::ImageLayout src_layout,
+        vk::Image dst, vk::Format dst_format, vk::ImageLayout dst_layout, const vk::ImageBlit &blit, vk::Filter filter, const char *site);
+    vk::FormatFeatureFlags optimal_format_features(vk::Format format);
+    // usages an image that is a blit source or destination needs for blit_draw (those its format supports)
+    vk::ImageUsageFlags blit_draw_usages(vk::Format format);
+    std::unordered_map<VkFormat, vk::FormatFeatureFlags> format_features_cache;
+    struct BlitDrawPipeline {
+        vk::RenderPass render_pass;
+        vk::Pipeline pipeline;
+    };
+    // key: destination format << 2 | shader variant (0 float, 1 uint, 2 sint)
+    std::unordered_map<uint64_t, BlitDrawPipeline> blit_draw_pipelines;
+    vk::ShaderModule blit_draw_vert = nullptr;
+    std::array<vk::ShaderModule, 3> blit_draw_frag{};
+    vk::DescriptorSetLayout blit_draw_desc_layout = nullptr;
+    vk::PipelineLayout blit_draw_pipeline_layout = nullptr;
+    // [0] nearest, [1] linear
+    std::array<vk::Sampler, 2> blit_draw_samplers{};
+
     // record and submit a one-off command buffer that copies the surface image into the
     // mapped memory buffer at its guest address (shared by check_for_surface and
     // sync_surface_for_gpu_read). If mem is non-null, the whole sync (fence wait, guest RAM
@@ -404,6 +430,7 @@ private:
     // can be a memory pool that also holds CPU-written data (e.g. transfer destinations),
     // which a full-range write-back would clobber with stale image content.
     void submit_immediate_surface_sync(ColorSurfaceCacheInfo &surface, MemState *mem, Address sync_addr = 0, uint32_t sync_size = 0);
+    void submit_after_pending(VKContext &context, vk::CommandBuffer surface_cmd, vk::Fence fence);
 
 public:
     // destroys every cached surface/framebuffer and clears the host-side tables

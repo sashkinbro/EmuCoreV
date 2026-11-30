@@ -267,6 +267,7 @@ struct ForcedPaths {
     bool roaa = false, input_attachment = false, copy_snapshot = false; // pick this fbfetch rung (only rungs of the chosen render path)
     bool vertex_clamp_depth = false; // act as a driver without depth clamp / clip distances
     bool fragment_discard_depth = false; // act as a driver with depth clamp but without clip distances
+    bool no_blit = false; // act as a driver without BLIT_SRC/BLIT_DST format features (surface cache blits are drawn or copied)
 };
 
 struct Strategy {
@@ -436,9 +437,10 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "copy-snapshot") f.copy_snapshot = true;
     else if (name == "vertex-clamp-depth") f.vertex_clamp_depth = true;
     else if (name == "fragment-discard-depth") f.fragment_discard_depth = true;
+    else if (name == "no-blit") f.no_blit = true;
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 10> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth" };
+inline constexpr std::array<std::string_view, 11> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit" };
 
 } // namespace renderer::vulkan
