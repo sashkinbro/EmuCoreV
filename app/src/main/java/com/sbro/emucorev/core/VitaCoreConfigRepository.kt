@@ -582,11 +582,13 @@ class VitaCoreConfigRepository(private val context: Context) {
          * Keys of options that were removed from the app and the core, dropped from a stored config.yml on load and never
          * written back: show-shader-cache-warn, show-welcome, warn-missing-firmware and boot-apps-full-screen belonged to
          * the desktop GUI, cpu-pool-size and log-uniforms had no reader, fullscreen_hd_res_pixel_perfect needed a
-         * fullscreen renderer state the Android core never sets.
+         * fullscreen renderer state the Android core never sets, the http-timeout/read-end attempts and sleeps tuned the
+         * polling HTTP client that the host HTTP client (SceHttp) replaced.
          */
         internal val RETIRED_KEYS: Set<String> = linkedSetOf(
             "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
-            "fullscreen_hd_res_pixel_perfect", "log-uniforms"
+            "fullscreen_hd_res_pixel_perfect", "log-uniforms", "http-timeout-attempts", "http-timeout-sleep-ms",
+            "http-read-end-attempts", "http-read-end-sleep-ms"
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */

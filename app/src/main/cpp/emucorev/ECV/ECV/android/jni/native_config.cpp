@@ -81,10 +81,6 @@ struct EmulatorConfigFields {
     jfieldID userLang = nullptr;
     jfieldID psnSignedIn = nullptr;
     jfieldID httpEnable = nullptr;
-    jfieldID httpTimeoutAttempts = nullptr;
-    jfieldID httpTimeoutSleepMs = nullptr;
-    jfieldID httpReadEndAttempts = nullptr;
-    jfieldID httpReadEndSleepMs = nullptr;
     jfieldID adhocAddr = nullptr;
     jfieldID logImports = nullptr;
     jfieldID logExports = nullptr;
@@ -155,10 +151,6 @@ EmulatorConfigFields resolve_config_fields(JNIEnv *env) {
     fields.userLang = env->GetFieldID(fields.cls, "userLang", "Ljava/lang/String;");
     fields.psnSignedIn = env->GetFieldID(fields.cls, "psnSignedIn", "Z");
     fields.httpEnable = env->GetFieldID(fields.cls, "httpEnable", "Z");
-    fields.httpTimeoutAttempts = env->GetFieldID(fields.cls, "httpTimeoutAttempts", "I");
-    fields.httpTimeoutSleepMs = env->GetFieldID(fields.cls, "httpTimeoutSleepMs", "I");
-    fields.httpReadEndAttempts = env->GetFieldID(fields.cls, "httpReadEndAttempts", "I");
-    fields.httpReadEndSleepMs = env->GetFieldID(fields.cls, "httpReadEndSleepMs", "I");
     fields.adhocAddr = env->GetFieldID(fields.cls, "adhocAddr", "I");
     fields.logImports = env->GetFieldID(fields.cls, "logImports", "Z");
     fields.logExports = env->GetFieldID(fields.cls, "logExports", "Z");
@@ -353,10 +345,6 @@ void fill_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     }
     env->SetBooleanField(obj, fields.psnSignedIn, current_config.psn_signed_in);
     env->SetBooleanField(obj, fields.httpEnable, config.http_enable);
-    env->SetIntField(obj, fields.httpTimeoutAttempts, static_cast<jint>(config.http_timeout_attempts));
-    env->SetIntField(obj, fields.httpTimeoutSleepMs, static_cast<jint>(config.http_timeout_sleep_ms));
-    env->SetIntField(obj, fields.httpReadEndAttempts, static_cast<jint>(config.http_read_end_attempts));
-    env->SetIntField(obj, fields.httpReadEndSleepMs, static_cast<jint>(config.http_read_end_sleep_ms));
     env->SetIntField(obj, fields.adhocAddr, static_cast<jint>(config.adhoc_addr));
     env->SetBooleanField(obj, fields.logImports, emuenv && emuenv->kernel.debugger.log_imports);
     env->SetBooleanField(obj, fields.logExports, emuenv && emuenv->kernel.debugger.log_exports);
@@ -489,10 +477,6 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     }
     current_config.psn_signed_in = env->GetBooleanField(obj, fields.psnSignedIn) != JNI_FALSE;
     config.http_enable = env->GetBooleanField(obj, fields.httpEnable) != JNI_FALSE;
-    config.http_timeout_attempts = static_cast<int>(env->GetIntField(obj, fields.httpTimeoutAttempts));
-    config.http_timeout_sleep_ms = static_cast<int>(env->GetIntField(obj, fields.httpTimeoutSleepMs));
-    config.http_read_end_attempts = static_cast<int>(env->GetIntField(obj, fields.httpReadEndAttempts));
-    config.http_read_end_sleep_ms = static_cast<int>(env->GetIntField(obj, fields.httpReadEndSleepMs));
     config.adhoc_addr = static_cast<int>(env->GetIntField(obj, fields.adhocAddr));
     current_config.log_active_shaders = env->GetBooleanField(obj, fields.logActiveShaders) != JNI_FALSE;
     current_config.color_surface_debug = env->GetBooleanField(obj, fields.colorSurfaceDebug) != JNI_FALSE;
