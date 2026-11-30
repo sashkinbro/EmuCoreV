@@ -216,6 +216,10 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         scope.launch(Dispatchers.IO) { GuestDownloads.dismiss(this@NativeShellHostActivity, key) }
     }
 
+    override fun onTransferRetry(key: String) {
+        scope.launch(Dispatchers.IO) { GuestDownloads.retryInstall(this@NativeShellHostActivity, key) }
+    }
+
     private fun shellTransfer(transfer: GuestTransfer) = ShellTransfer(
         key = transfer.key,
         titleId = transfer.titleId,
@@ -225,6 +229,9 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         bytesDone = transfer.bytesDone,
         bytesTotal = transfer.bytesTotal,
         installPercent = transfer.installPercent,
+        retryable = transfer.retryable,
+        iconPath = transfer.iconPath,
+        etaSeconds = transfer.etaSeconds,
     )
 
     private companion object {

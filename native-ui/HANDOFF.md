@@ -69,6 +69,11 @@ Everything below is pushed to `main`.
   period, bubble bar placement, confirmation layout, text colour) are listed in
   `shell/src/main/cpp/shell_transfers.h`; host test `tests/shell_transfers_test.cpp`. The preview
   runs a transfer fixture (`PreviewActivity`).
+- Follow-up: entries and bubbles in progress use the title's icon0 (`GuestTransfer.iconPath`) once known;
+  downloads show "done / total" (provisional format, no firmware string) and the firmware's
+  "%1 Minutes Left" / "%1 Seconds Left" (1f2827c8 / 95954687); no speed (no firmware string formats
+  one). A failed install with its package kept installs again when selected (firmware: install "by
+  selecting the notification") -> `GuestDownloads.retryInstall`.
 
 ## Open / provisional
 - Exact timings (notification fade 200 ms, app open 300 ms zoom, page slide 250 ms)

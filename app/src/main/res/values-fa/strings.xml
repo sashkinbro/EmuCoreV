@@ -1871,6 +1871,9 @@
     <string name="native_ui_notif_cancel_download">آیا می‌خواهید این دانلود را لغو کنید؟</string>
     <string name="native_ui_yes">بله</string>
     <string name="native_ui_no">خیر</string>
+    <string name="native_ui_notif_minutes_left">%1$d دقیقه باقی مانده</string>
+    <string name="native_ui_notif_seconds_left">%1$d ثانیه باقی مانده</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">پروژه‌های دیگر ما</string>
     <string name="projects_badge_on_play">در Google Play</string>
     <string name="projects_badge_coming_to_play">به‌زودی در Google Play</string>

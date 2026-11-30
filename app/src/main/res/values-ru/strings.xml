@@ -1880,6 +1880,9 @@
     <string name="native_ui_notif_cancel_download">Отменить эту операцию загрузки?</string>
     <string name="native_ui_yes">Да</string>
     <string name="native_ui_no">Нет</string>
+    <string name="native_ui_notif_minutes_left">Осталось минут: %1$d</string>
+    <string name="native_ui_notif_seconds_left">Осталось секунд: %1$d</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Другие наши проекты</string>
     <string name="projects_badge_on_play">В Google Play</string>
     <string name="projects_badge_coming_to_play">Скоро в Google Play</string>

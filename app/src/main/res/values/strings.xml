@@ -1873,6 +1873,9 @@
     <string name="native_ui_notif_cancel_download">Do you want to cancel this download?</string>
     <string name="native_ui_yes">Yes</string>
     <string name="native_ui_no">No</string>
+    <string name="native_ui_notif_minutes_left">%1$d Minutes Left</string>
+    <string name="native_ui_notif_seconds_left">%1$d Seconds Left</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Our other projects</string>
     <string name="projects_badge_on_play">On Google Play</string>
     <string name="projects_badge_coming_to_play">Coming to Google Play</string>

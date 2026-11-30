@@ -1858,6 +1858,11 @@ struct Window {
 
     std::uint32_t transfer_icon(const shell_transfers::Entry& t) const {
         using shell_transfers::Phase;
+        // The title's own icon0 as soon as the host has it (package or installed title).
+        if (t.icon_image_id) {
+            const std::lock_guard lock_guard(status_mutex);
+            if (host_images.contains(t.icon_image_id)) return t.icon_image_id;
+        }
         if (t.phase == Phase::installed) {
             // An installed title shows its own icon once Home has its bubble.
             const auto found = std::find(home_catalog_ids.begin(), home_catalog_ids.end(), t.title_id);
@@ -2015,17 +2020,26 @@ struct Window {
         notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size()));
     }
 
-    // Selecting an entry: downloads ask to cancel, an installed title opens its LiveArea, finished or
-    // failed entries leave the list. An install in progress has no action.
+    // Selecting an entry: downloads ask to cancel, a failed install with its package kept installs
+    // again (firmware: install "by selecting the notification"), an installed title opens its
+    // LiveArea, other finished or failed entries leave the list. An install in progress has no action.
     void activate_transfer(std::size_t index) {
+        using shell_transfers::Action;
         using shell_transfers::Phase;
         const auto t = transfers[index];
-        if (shell_transfers::can_cancel(t.phase)) {
+        const auto action = shell_transfers::select_action(t);
+        if (action == Action::confirm_cancel) {
             notif_confirm_key = t.key;
             emit_ui_sound(sound_decide);
             return;
         }
-        if (!shell_transfers::can_dismiss(t.phase)) return;
+        if (action == Action::retry) {
+            emit_ui_sound(sound_decide);
+            const std::string what = "retry";
+            emit_activity_strings(&transfer_action_callback, t.key, &what);
+            return;
+        }
+        if (action != Action::dismiss) return;
         emit_ui_sound(sound_decide);
         finish_transfer(t.key, "dismiss");
         if (t.phase != Phase::installed) return;
@@ -4060,8 +4074,9 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeLiveArea(JNI
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeTransfers(JNIEnv* env, jobject,
     jobjectArray keys, jobjectArray title_ids, jintArray phases, jlongArray bytes_done, jlongArray bytes_total,
-    jintArray install_percent, jintArray text_image_ids) {
-    if (!keys || !title_ids || !phases || !bytes_done || !bytes_total || !install_percent || !text_image_ids) {
+    jintArray install_percent, jintArray text_image_ids, jintArray icon_image_ids, jbooleanArray retryable) {
+    if (!keys || !title_ids || !phases || !bytes_done || !bytes_total || !install_percent || !text_image_ids
+        || !icon_image_ids || !retryable) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Missing transfer array");
         return;
     }
@@ -4069,17 +4084,21 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeTransfers(JNIEnv
     if (static_cast<std::size_t>(count) > shell_transfers::kMaxEntries || env->GetArrayLength(title_ids) != count
         || env->GetArrayLength(phases) != count || env->GetArrayLength(bytes_done) != count
         || env->GetArrayLength(bytes_total) != count || env->GetArrayLength(install_percent) != count
-        || env->GetArrayLength(text_image_ids) != count) {
+        || env->GetArrayLength(text_image_ids) != count || env->GetArrayLength(icon_image_ids) != count
+        || env->GetArrayLength(retryable) != count) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid transfer array lengths");
         return;
     }
     const auto n = static_cast<std::size_t>(count);
-    std::vector<jint> phase(n), percent(n), text(n);
+    std::vector<jint> phase(n), percent(n), text(n), icon(n);
+    std::vector<jboolean> retry(n);
     std::vector<jlong> done(n), total(n);
     if (count) {
         env->GetIntArrayRegion(phases, 0, count, phase.data());
         env->GetIntArrayRegion(install_percent, 0, count, percent.data());
         env->GetIntArrayRegion(text_image_ids, 0, count, text.data());
+        env->GetIntArrayRegion(icon_image_ids, 0, count, icon.data());
+        env->GetBooleanArrayRegion(retryable, 0, count, retry.data());
         env->GetLongArrayRegion(bytes_done, 0, count, done.data());
         env->GetLongArrayRegion(bytes_total, 0, count, total.data());
     }
@@ -4106,7 +4125,7 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeTransfers(JNIEnv
             if (key.empty()) throw std::invalid_argument("Empty transfer key");
             next.push_back({std::move(key), read_string(title_ids, i), *p,
                 shell_transfers::bar_fraction(*p, done[k], total[k], percent[k]),
-                static_cast<std::uint32_t>(text[k])});
+                static_cast<std::uint32_t>(text[k]), static_cast<std::uint32_t>(icon[k]), retry[k] == JNI_TRUE});
         }
         const std::lock_guard lock_guard(status_mutex);
         host_transfers = std::move(next);

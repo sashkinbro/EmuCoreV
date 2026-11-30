@@ -90,6 +90,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeTransfers(
         keys: Array<String>, titleIds: Array<String>, phases: IntArray,
         bytesDone: LongArray, bytesTotal: LongArray, installPercent: IntArray, textImageIds: IntArray,
+        iconImageIds: IntArray, retryable: BooleanArray,
     )
 
     /**
@@ -305,11 +306,17 @@ open class NativeShellActivity : NativeActivity() {
     private fun catalogSources(resources: File): List<BundledImages.HomeCatalogSource> {
         val installed = loadCatalog()
         val ids = installed.mapTo(HashSet()) { it.id }
-        val icon = File(resources, "images/indicator_plugin/bb2891ac.png")
-        val pending = if (!icon.isFile) emptyList() else transfers
+        val download = File(resources, "images/indicator_plugin/bb2891ac.png")
+        val pending = transfers
             .filter { it.active && it.titleId.isNotBlank() && it.titleId !in ids }
             .distinctBy { it.titleId }
-            .map { BundledImages.HomeCatalogSource(it.titleId, it.title.ifBlank { it.titleId }, it.contentId, icon, null) }
+            .mapNotNull { transfer ->
+                // The title's own icon0 once the host has it, the firmware download icon until then.
+                val icon = File(transfer.iconPath).takeIf { transfer.iconPath.isNotBlank() && it.isFile }
+                    ?: download.takeIf(File::isFile) ?: return@mapNotNull null
+                BundledImages.HomeCatalogSource(transfer.titleId, transfer.title.ifBlank { transfer.titleId },
+                    transfer.contentId, icon, null)
+            }
         return installed + pending + systemCatalog(resources)
     }
 
@@ -318,8 +325,9 @@ open class NativeShellActivity : NativeActivity() {
     // Worker-thread state of the published transfers.
     private var transferText: ShellTransferText? = null
     private val transferTextSignatures = HashMap<Int, String>()
+    private val transferIconPaths = HashMap<Int, String>()
     private var transferPromptsUploaded = false
-    private var publishedTransferBubbles: Set<String> = emptySet()
+    private var publishedTransferBubbles: Map<String, String> = emptyMap()
     private var publishedTransferPhases: Map<String, ShellTransfer.Phase> = emptyMap()
 
     /**
@@ -340,6 +348,9 @@ open class NativeShellActivity : NativeActivity() {
     /** A finished or failed entry was selected (an installed title also opens its LiveArea). Main thread. */
     protected open fun onTransferDismiss(key: String) = Unit
 
+    /** A failed install with its package kept was selected: install it again. Main thread. */
+    protected open fun onTransferRetry(key: String) = Unit
+
     @Suppress("unused")
     fun onNativeTransferAction(key: String, action: String) {
         mainHandler.post {
@@ -347,6 +358,7 @@ open class NativeShellActivity : NativeActivity() {
             when (action) {
                 "cancel" -> onTransferCancel(key)
                 "dismiss" -> onTransferDismiss(key)
+                "retry" -> onTransferRetry(key)
             }
         }
     }
@@ -381,12 +393,41 @@ open class NativeShellActivity : NativeActivity() {
             val transfer = list[index]
             val title = transfer.title.ifBlank { transfer.titleId }.ifBlank { transfer.contentId }
             val status = getString(transferStatus(transfer.phase))
-            val signature = title + '\u0000' + status
+            // Downloads: "done / total" (PROVISIONAL, no firmware size format) and the firmware's
+            // "%1 Minutes Left" / "%1 Seconds Left". No speed: the firmware shows none.
+            val downloading = transfer.phase == ShellTransfer.Phase.DOWNLOADING ||
+                transfer.phase == ShellTransfer.Phase.PAUSED
+            val size = if (!downloading) "" else {
+                val done = android.text.format.Formatter.formatShortFileSize(this, maxOf(transfer.bytesDone, 0L))
+                if (transfer.bytesTotal > 0) getString(R.string.native_ui_notif_size_progress, done,
+                    android.text.format.Formatter.formatShortFileSize(this, transfer.bytesTotal)) else done
+            }
+            val left = if (transfer.phase != ShellTransfer.Phase.DOWNLOADING) null
+                else ShellTransferText.timeLeft(transfer.etaSeconds)
+            val timeLeft = left?.let { (value, minutes) ->
+                getString(if (minutes) R.string.native_ui_notif_minutes_left else R.string.native_ui_notif_seconds_left,
+                    value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+            }.orEmpty()
+            val signature = listOf(title, status, size, timeLeft).joinToString("\u0000")
             val id = TRANSFER_TEXT_IMAGE_BASE + index
             if (transferTextSignatures[index] != signature) {
-                val bitmap = text.entry(title, status)
+                val bitmap = text.entry(title, status, size, timeLeft)
                 try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
                 transferTextSignatures[index] = signature
+            }
+            id
+        }
+        val iconIds = IntArray(list.size) { index ->
+            val path = list[index].iconPath
+            val id = TRANSFER_ICON_IMAGE_BASE + index
+            if (path.isBlank()) {
+                transferIconPaths.remove(index)
+                return@IntArray 0
+            }
+            if (transferIconPaths[index] != path) {
+                val bitmap = decodeFile(File(path)) ?: return@IntArray 0
+                try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
+                transferIconPaths[index] = path
             }
             id
         }
@@ -396,11 +437,13 @@ open class NativeShellActivity : NativeActivity() {
                 list.map { it.key }.toTypedArray(), list.map { it.titleId }.toTypedArray(),
                 list.map { it.phase.ordinal }.toIntArray(), list.map { it.bytesDone }.toLongArray(),
                 list.map { it.bytesTotal }.toLongArray(), list.map { it.installPercent }.toIntArray(), textIds,
+                iconIds, list.map { it.retryable }.toBooleanArray(),
             )
         }
         // Bubbles of titles in progress come and go with the catalog; an install not seen finished
         // before (also one that completed while the shell was in the background) rescans it.
-        val bubbles = list.filter { it.active && it.titleId.isNotBlank() }.mapTo(HashSet()) { it.titleId }
+        val bubbles = list.filter { it.active && it.titleId.isNotBlank() }
+            .distinctBy { it.titleId }.associate { it.titleId to it.iconPath }
         val installed = list.any { transfer ->
             transfer.phase == ShellTransfer.Phase.INSTALLED &&
                 publishedTransferPhases[transfer.key] != ShellTransfer.Phase.INSTALLED
@@ -963,6 +1006,7 @@ open class NativeShellActivity : NativeActivity() {
         private const val TRANSFER_YES_IMAGE = 45021
         private const val TRANSFER_NO_IMAGE = 45022
         private const val TRANSFER_TEXT_IMAGE_BASE = 45100
+        private const val TRANSFER_ICON_IMAGE_BASE = 45200
         /** shell_transfers::kMaxEntries. */
         private const val MAX_TRANSFERS = 64
         const val TROPHIES_TITLE_ID = "NPXS10008"

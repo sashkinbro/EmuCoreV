@@ -48,6 +48,12 @@ data class ShellTransfer(
     val bytesTotal: Long,
     /** 0..100 while [Phase.INSTALLING]. */
     val installPercent: Int,
+    /** A failed install whose package is kept: selecting it installs again. */
+    val retryable: Boolean = false,
+    /** Absolute path of the title's icon0 PNG, "" until known. */
+    val iconPath: String = "",
+    /** Estimated seconds until the download completes, -1 when unknown. */
+    val etaSeconds: Long = -1L,
 ) {
     /** Same order as native shell_transfers::Phase. */
     enum class Phase { QUEUED, DOWNLOADING, PAUSED, DOWNLOAD_FAILED, DOWNLOADED, INSTALLING, INSTALLED, INSTALL_FAILED }
@@ -77,16 +83,36 @@ internal class ShellTransferText(resources: File) {
         typeface = if (bold) this@ShellTransferText.bold else regular
     }
 
-    fun entry(title: String, status: String): Bitmap {
+    /**
+     * Title, the status line and an optional detail line (both in the two-line status text of
+     * template 863b712c, pitch 19): the size on the left, the time left on the right.
+     */
+    fun entry(title: String, status: String, size: String = "", timeLeft: String = ""): Bitmap {
         val bitmap = Bitmap.createBitmap(ENTRY_WIDTH, ENTRY_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val titlePaint = paint(24f, bold = false)
         val statusPaint = paint(16f, bold = false)
-        if (title.isBlank()) {
-            line(canvas, status, ENTRY_HEIGHT * .5f, titlePaint)
-        } else {
-            line(canvas, title, 20f, titlePaint)
-            line(canvas, status, 48f, statusPaint)
+        val detail = size.isNotBlank() || timeLeft.isNotBlank()
+        when {
+            title.isBlank() && !detail -> line(canvas, status, ENTRY_HEIGHT * .5f, titlePaint)
+            !detail -> {
+                line(canvas, title, 20f, titlePaint)
+                line(canvas, status, 48f, statusPaint)
+            }
+            else -> {
+                line(canvas, title.ifBlank { status }, 14f, titlePaint)
+                if (title.isNotBlank()) line(canvas, status, 37f, statusPaint)
+                val right = if (timeLeft.isBlank()) 0f else statusPaint.measureText(timeLeft)
+                if (right > 0f) {
+                    statusPaint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(timeLeft, ENTRY_WIDTH.toFloat(), 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f, statusPaint)
+                    statusPaint.textAlign = Paint.Align.LEFT
+                }
+                if (size.isNotBlank()) {
+                    val fitted = TextUtils.ellipsize(size, statusPaint, ENTRY_WIDTH - right - 12f, TextUtils.TruncateAt.END).toString()
+                    canvas.drawText(fitted, 0f, 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f, statusPaint)
+                }
+            }
         }
         return bitmap
     }
@@ -121,6 +147,16 @@ internal class ShellTransferText(resources: File) {
     }
 
     companion object {
+        /**
+         * Same rule as native shell_transfers::time_left (tested there): seconds below a minute,
+         * otherwise minutes rounded up; null when unknown.
+         */
+        fun timeLeft(etaSeconds: Long): Pair<Long, Boolean>? = when {
+            etaSeconds < 0 -> null
+            etaSeconds < 60 -> maxOf(etaSeconds, 1L) to false
+            else -> (etaSeconds + 59) / 60 to true
+        }
+
         /** shell_transfers.h kBarWidth x kTextHeight. */
         const val ENTRY_WIDTH = 314
         const val ENTRY_HEIGHT = 64

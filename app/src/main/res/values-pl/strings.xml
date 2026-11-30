@@ -1880,6 +1880,9 @@
     <string name="native_ui_notif_cancel_download">Czy chcesz anulować to pobieranie?</string>
     <string name="native_ui_yes">Tak</string>
     <string name="native_ui_no">Nie</string>
+    <string name="native_ui_notif_minutes_left">Pozostało %1$d min</string>
+    <string name="native_ui_notif_seconds_left">Pozostało %1$d s</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Nasze pozostałe projekty</string>
     <string name="projects_badge_on_play">W Google Play</string>
     <string name="projects_badge_coming_to_play">Wkrótce w Google Play</string>

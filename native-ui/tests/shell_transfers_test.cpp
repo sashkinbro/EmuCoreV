@@ -85,6 +85,26 @@ int main() {
             && confirm_button_at(1.f, 1.f) == -1, "Confirmation buttons");
         require(confirm_button(1).x + confirm_button(1).w <= kListWidth, "Buttons fit the list width");
 
+        Entry e{"k", "PCSE00001", Phase::downloading, .5f, 0};
+        require(select_action(e) == Action::confirm_cancel, "A download asks to cancel");
+        e.phase = Phase::installing;
+        require(select_action(e) == Action::none, "An install in progress has no action");
+        e.phase = Phase::install_failed;
+        require(select_action(e) == Action::dismiss, "A failed install without its package leaves the list");
+        e.retryable = true;
+        require(select_action(e) == Action::retry, "A failed install with its package installs again");
+        e.phase = Phase::download_failed;
+        require(select_action(e) == Action::dismiss, "Retry is only for installs");
+        e.phase = Phase::installed;
+        require(select_action(e) == Action::dismiss, "Installed leaves the list");
+
+        require(time_left(-1).value < 0, "Unknown time shows nothing");
+        require(time_left(0).value == 1 && !time_left(0).minutes, "Never 0 seconds while bytes remain");
+        require(time_left(59).value == 59 && !time_left(59).minutes, "Seconds below a minute");
+        require(time_left(60).value == 1 && time_left(60).minutes, "One minute");
+        require(time_left(61).value == 2 && time_left(61).minutes, "Minutes round up");
+        require(time_left(7200).value == 120, "Long downloads stay in minutes");
+
         std::vector<Entry> entries{{"1", "PCSE00001", Phase::downloading, .2f, 0}};
         std::unordered_set<std::string> seen;
         require(needs_attention(entries, seen), "New entry lights the orb");

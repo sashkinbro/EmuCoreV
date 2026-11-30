@@ -1875,6 +1875,9 @@
     <string name="native_ui_notif_cancel_download">Vuoi annullare questo download?</string>
     <string name="native_ui_yes">Sì</string>
     <string name="native_ui_no">No</string>
+    <string name="native_ui_notif_minutes_left">Tempo rimanente: %1$d minuti</string>
+    <string name="native_ui_notif_seconds_left">Tempo rimanente: %1$d secondi</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">I nostri altri progetti</string>
     <string name="projects_badge_on_play">Su Google Play</string>
     <string name="projects_badge_coming_to_play">Presto su Google Play</string>

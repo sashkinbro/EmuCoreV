@@ -1870,6 +1870,9 @@
     <string name="native_ui_notif_cancel_download">Bu indirmeyi iptal etmek istiyor musunuz?</string>
     <string name="native_ui_yes">Evet</string>
     <string name="native_ui_no">Hayır</string>
+    <string name="native_ui_notif_minutes_left">%1$d Dakika Kaldı</string>
+    <string name="native_ui_notif_seconds_left">%1$d Saniye Kaldı</string>
+    <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Diğer projelerimiz</string>
     <string name="projects_badge_on_play">Google Play’de</string>
     <string name="projects_badge_coming_to_play">Yakında Google Play’de</string>

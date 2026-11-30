@@ -35,8 +35,15 @@
 // - Orb: 6821404a idle, e062c41f the lit orb (same 120x110 frame), 94de0b89 its glow.
 // - Strings: 3daa9cbd "Waiting to download...", 02139f28 "Downloading...", b29438d3 "Paused",
 //   501258e7 "Waiting to install...", 2a862367 "Installing...", 36328571 "Installation complete.",
-//   77f396a2 "Could not install.", 8973c036 "Do you want to cancel this download?";
+//   77f396a2 "Could not install.", 8973c036 "Do you want to cancel this download?",
+//   1f2827c8 "%1 Minutes Left", 95954687 "%1 Seconds Left" (also in download_plugin);
 //   download_plugin d09e6f9d "Could not download." (its first line); location_plugin Yes / No.
+//
+// - A failed or pending install is installed by selecting its notification: topmenu_plugin /
+//   applauncher_plugin bb293247, c1223b2b, c29f0c5c ("You can install the application by selecting
+//   the notification for this application in the notification list.") - hence Action::retry.
+// - No firmware string formats a download speed or a byte count (none in any of the 18 RCOs'
+//   string tables): the entry shows no speed; the "done / total" size line is PROVISIONAL.
 //
 // Not in the RCO (placed by indicator_plugin / SceShell code that is not traced yet) and therefore
 // PROVISIONAL: the entry height and the icon/text/bar placement inside an entry, the number of
@@ -115,8 +122,29 @@ struct Entry {
     std::string title_id;
     Phase phase = Phase::queued;
     float fraction = 0.f;
-    std::uint32_t text_image_id = 0; // host raster: title and status line
+    std::uint32_t text_image_id = 0; // host raster: title and status lines
+    std::uint32_t icon_image_id = 0; // host raster of the title's icon0, 0 until known
+    bool retryable = false;          // failed install whose package is kept
 };
+
+// What selecting an entry does.
+enum class Action { none, confirm_cancel, dismiss, retry };
+inline Action select_action(const Entry& e) {
+    if (can_cancel(e.phase)) return Action::confirm_cancel;
+    if (e.phase == Phase::install_failed && e.retryable) return Action::retry;
+    if (can_dismiss(e.phase)) return Action::dismiss;
+    return Action::none;
+}
+
+// "%1 Minutes Left" from a minute on, "%1 Seconds Left" below (PROVISIONAL: the firmware switch
+// point and rounding are not traced; rounded up so the count never reads 0 while bytes remain).
+// Returns {value, minutes?}; value < 0 when there is nothing to show.
+struct TimeLeft { long long value = -1; bool minutes = false; };
+inline TimeLeft time_left(long long eta_seconds) {
+    if (eta_seconds < 0) return {};
+    if (eta_seconds < 60) return {std::max(eta_seconds, 1LL), false};
+    return {(eta_seconds + 59) / 60, true};
+}
 
 struct Rect {
     float x = 0.f, y = 0.f, w = 0.f, h = 0.f;
@@ -136,7 +164,7 @@ inline constexpr float kEntryHeight = 96.f;
 inline constexpr float kTextX = kListWidth - kBarWidth;
 inline constexpr float kIconX = (kTextX - kIconSize) * .5f;
 inline constexpr float kIconY = (kEntryHeight - kIconSize) * .5f;
-inline constexpr float kTextY = 6.f;
+inline constexpr float kTextY = 6.f;   // title centred 14 px into the raster, status lines (pitch 19) at 37 and 56
 inline constexpr float kTextHeight = 64.f;
 inline constexpr float kBarY = 74.f;
 inline constexpr std::size_t kVisibleEntries = 4;

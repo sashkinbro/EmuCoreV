@@ -38,10 +38,12 @@ class PreviewActivity : NativeShellActivity() {
         ShellTransfer("fixture-installing", "PCSE90004", "", "Fixture Installing", Phase.INSTALLING, FIXTURE_SIZE, FIXTURE_SIZE, 40),
         ShellTransfer("fixture-failed", "PCSE90005", "", "Fixture Failed", Phase.DOWNLOAD_FAILED, 0L, FIXTURE_SIZE, 0),
         ShellTransfer("fixture-install-failed", "PCSE90006", "", "Fixture Install Failed", Phase.INSTALL_FAILED, 0L, 0L, 0),
+        ShellTransfer("fixture-retry", "PCSE90007", "", "Fixture Retry Install", Phase.INSTALL_FAILED, 0L, 0L, 0,
+            retryable = true),
     )
     private val fixtureTick = object : Runnable {
         override fun run() {
-            fixtureTransfers = fixtureTransfers.map { if (it.key == "fixture-run") advance(it) else it }
+            fixtureTransfers = fixtureTransfers.map { if (it.key == "fixture-run" || it.key == "fixture-retry") advance(it) else it }
             setTransfers(fixtureTransfers)
             fixtureHandler.postDelayed(this, 500L)
         }
@@ -49,7 +51,8 @@ class PreviewActivity : NativeShellActivity() {
 
     private fun advance(t: ShellTransfer): ShellTransfer = when (t.phase) {
         Phase.DOWNLOADING -> if (t.bytesDone >= FIXTURE_SIZE) t.copy(phase = Phase.DOWNLOADED)
-            else t.copy(bytesDone = minOf(FIXTURE_SIZE, t.bytesDone + FIXTURE_SIZE / 40))
+            else t.copy(bytesDone = minOf(FIXTURE_SIZE, t.bytesDone + FIXTURE_SIZE / 40),
+                etaSeconds = (FIXTURE_SIZE - t.bytesDone) / (FIXTURE_SIZE / 40) / 2)
         Phase.DOWNLOADED -> t.copy(phase = Phase.INSTALLING, installPercent = 0)
         Phase.INSTALLING -> if (t.installPercent >= 100) t.copy(phase = Phase.INSTALLED) else t.copy(installPercent = t.installPercent + 5)
         else -> t
@@ -72,6 +75,13 @@ class PreviewActivity : NativeShellActivity() {
     }
 
     override fun onTransferDismiss(key: String) = onTransferCancel(key)
+
+    override fun onTransferRetry(key: String) {
+        fixtureTransfers = fixtureTransfers.map {
+            if (it.key == key) it.copy(phase = Phase.INSTALLING, installPercent = 0, retryable = false) else it
+        }
+        setTransfers(fixtureTransfers)
+    }
 
     private fun copyAssets(assets: AssetManager, path: String, target: File) {
         val children = assets.list(path).orEmpty()
