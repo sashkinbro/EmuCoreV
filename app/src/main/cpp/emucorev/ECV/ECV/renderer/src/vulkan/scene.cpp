@@ -770,8 +770,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         const uint16_t frag_texture_count = context.record.fragment_program.get(mem)->renderer_data->texture_count;
         context.state.surface_cache.perform_pending_casts(context, vert_texture_count, frag_texture_count);
     }
+    // scissor x viewport bounds what this draw can rasterize. It joins the written rect of the pass instance that records the draw
+    // (draw_faces): the instance can still begin or restart below (first draw, snapshot / fbfetch / interlock restarts), and a fresh
+    // instance starts with an empty rect, so adding it here lost the first draw of every instance (its content was later CLEARed by
+    // the area-aware load choice of the next instance)
+    vkutil::sync::IRect draw_area{};
     {
-        // scissor x viewport bounds what this draw can rasterize
         const int32_t sx0 = context.scissor.offset.x, sy0 = context.scissor.offset.y;
         const int32_t sx1 = sx0 + static_cast<int32_t>(context.scissor.extent.width), sy1 = sy0 + static_cast<int32_t>(context.scissor.extent.height);
         const int32_t vx0 = static_cast<int32_t>(std::floor(std::min(context.viewport.x, context.viewport.x + context.viewport.width)));
@@ -785,7 +789,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.draw_rect_y0 = std::min(context.draw_rect_y0, y0);
             context.draw_rect_x1 = std::max(context.draw_rect_x1, x1);
             context.draw_rect_y1 = std::max(context.draw_rect_y1, y1);
-            context.inst_rect.add({ x0, y0, x1, y1 });
+            draw_area = { x0, y0, x1, y1 };
         }
     }
     context.scene_has_drawn = true;
@@ -1252,6 +1256,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         }
     };
     const auto draw_faces = [&]() {
+        context.inst_rect.add(draw_area);
         apply_depth_bias(context, context.face_plan == dsmodel::FacePlan::Back);
         activate_visibility(context, context.face_plan == dsmodel::FacePlan::Back);
         context.instance_draws++;
