@@ -740,20 +740,33 @@ bool prepare_gpu_state_restore(EmuEnvState &env, std::string &error) {
 bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::string &error) {
     if (env.renderer->current_backend != renderer::Backend::Vulkan) { error = "save states require Vulkan"; return false; }
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
-    if (static_cast<uint32_t>(state.mapping_method) != snapshot.mapping_method
+    // a state of one mapped method restores under another one (gpu_caps.h mapping_snapshot_compatible): guest RAM is the truth, the
+    // double buffer's mirror pages are only applied to a double buffer
+    if (!renderer::vulkan::mapping_snapshot_compatible(static_cast<int>(snapshot.mapping_method), static_cast<int>(state.mapping_method))
         || state.res_multiplier != snapshot.resolution) {
         error = "GPU configuration differs from save state";
         return false;
     }
+    const bool live_mirrors = state.mapping_method == MappingMethod::DoubleBuffer;
+    const bool saved_mirrors = snapshot.mapping_method == static_cast<uint32_t>(MappingMethod::DoubleBuffer);
     std::map<Address, renderer::RenderTarget *> targets;
     for (const auto &entry : gxm::runtime_render_targets(env)) targets.insert(entry);
     const auto contexts = physical_gpu_contexts<renderer::vulkan::VKContext>(gxm::runtime_contexts(env));
     if (targets.size() != snapshot.targets.size() || contexts.size() != snapshot.clocks.size()
         || contexts.size() != snapshot.contexts.size()
-        || (state.mapping_method == MappingMethod::DoubleBuffer && state.mapped_memories.size() != snapshot.buffers.size())) {
+        || (live_mirrors && saved_mirrors && state.mapped_memories.size() != snapshot.buffers.size())) {
         error = "GPU runtime object tables differ from save state";
         return false;
     }
+    if (live_mirrors && !saved_mirrors) {
+        // recorded with a zero-copy method: every mirror starts as a copy of guest RAM
+        for (const auto &[address, mapping] : state.mapped_memories) {
+            const auto *buffer = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
+            if (!buffer || !buffer->mapped_data || buffer->size != uint64_t(mapping.size) + page_size) { error = "invalid restored GPU mapping"; return false; }
+        }
+    }
+    const std::vector<GpuBufferSnapshot> no_buffers;
+    const std::vector<GpuBufferSnapshot> &saved_buffers = live_mirrors ? snapshot.buffers : no_buffers;
     for (const auto &target : snapshot.targets) {
         if (!targets.contains(target.address)) { error = "missing saved GPU render target"; return false; }
         const auto &live = static_cast<const renderer::vulkan::VKRenderTarget &>(*targets.at(target.address));
@@ -764,7 +777,7 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
             error = "saved GPU target dimensions or format differ"; return false;
         }
     }
-    for (const auto &saved : snapshot.buffers) {
+    for (const auto &saved : saved_buffers) {
         const auto entry = state.mapped_memories.find(saved.address);
         if (entry == state.mapped_memories.end() || entry->second.size != saved.size) { error = "missing saved GPU mapping"; return false; }
         const auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);
@@ -786,7 +799,16 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
             || !vkutil::restore_image_snapshot(image_device(state), live.depthstencil, target.depth_stencil, error)) return false;
     }
     if (!renderer::vulkan::restore_surface_cache_snapshot(state.surface_cache, env.mem, image_device(state), snapshot.surfaces, error)) return false;
-    for (const auto &saved : snapshot.buffers) {
+    if (live_mirrors && !saved_mirrors) {
+        for (auto &[address, mapping] : state.mapped_memories) {
+            auto *buffer = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
+            auto *gpu = static_cast<uint8_t *>(buffer->mapped_data);
+            std::memcpy(gpu, Ptr<const void>(address).get(env.mem), mapping.size);
+            std::memset(gpu + mapping.size, 0, page_size);
+            state.allocator.flushAllocation(buffer->allocation, 0, buffer->size);
+        }
+    }
+    for (const auto &saved : saved_buffers) {
         const auto entry = state.mapped_memories.find(saved.address);
         if (entry == state.mapped_memories.end() || entry->second.size != saved.size) { error = "missing saved GPU mapping"; return false; }
         auto *buffer = std::get_if<vkutil::Buffer>(&entry->second.buffer_impl);

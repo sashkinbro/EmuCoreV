@@ -33,8 +33,9 @@ VKContext::VKContext(VKState &state, MemState &mem)
     , mem(mem)
     , vertex_stream_ring_buffer(vk::BufferUsageFlagBits::eVertexBuffer, MiB(/*128*/ 64))
     , index_stream_ring_buffer(vk::BufferUsageFlagBits::eIndexBuffer, MiB(64))
-    , vertex_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
-    , fragment_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
+    // with memory mapping the uniform rings hold the zero-copy record-time snapshots, read through their device address
+    , vertex_uniform_stream_ring_buffer(state.features.enable_memory_mapping ? vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress : vk::BufferUsageFlags(vk::BufferUsageFlagBits::eStorageBuffer), MiB(/*256*/ 64))
+    , fragment_uniform_stream_ring_buffer(state.features.enable_memory_mapping ? vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress : vk::BufferUsageFlags(vk::BufferUsageFlagBits::eStorageBuffer), MiB(/*256*/ 64))
     , vertex_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer, MiB(16))
     , fragment_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer, MiB(32)) {
     memset(&prev_vert_ublock, 0, sizeof(shader::RenderVertUniformBlock));
@@ -60,6 +61,14 @@ VKContext::VKContext(VKState &state, MemState &mem)
         vertex_stream_ring_buffer.create(); // debug A/B: per-draw vertex copies (dbg-vb-copy)
         index_stream_ring_buffer.create(); // debug A/B: per-draw index copies (dbg-ib-copy)
 #endif
+
+        if (state.mapping_method != MappingMethod::DoubleBuffer) {
+            // zero copy: per-draw uniform snapshots (scene.cpp snapshot_uniform_buffer)
+            vertex_uniform_stream_ring_buffer.create();
+            fragment_uniform_stream_ring_buffer.create();
+            vertex_uniform_snapshot_address = state.device.getBufferAddress(vk::BufferDeviceAddressInfo{ .buffer = vertex_uniform_stream_ring_buffer.handle() });
+            fragment_uniform_snapshot_address = state.device.getBufferAddress(vk::BufferDeviceAddressInfo{ .buffer = fragment_uniform_stream_ring_buffer.handle() });
+        }
 
         // also initialize the gpu wait thread
         gpu_request_wait_thread = std::thread(&VKContext::wait_thread_function, this, std::ref(mem));

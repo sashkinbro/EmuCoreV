@@ -62,7 +62,10 @@ TEST_F(StartupGpuConfig, SavedGpuModesOverrideOnlyEffectiveLaunchConfig) {
     for (uint32_t method = 0; method < 5; ++method) {
         const auto result = prepare_launch_gpu_config(*env, archive(method, 1));
         ASSERT_TRUE(result.ok()) << result.error;
-        EXPECT_EQ(env->cfg.current_config.memory_mapping_override, static_cast<int>(method));
+        // double buffer / page table / native buffer states load under whichever of them the renderer picks (-1);
+        // disabled and external host still ask for their method
+        const int expected_override = (method == 1 || method == 3 || method == 4) ? -1 : static_cast<int>(method);
+        EXPECT_EQ(env->cfg.current_config.memory_mapping_override, expected_override);
         EXPECT_EQ(env->cfg.current_config.resolution_multiplier, 1);
         EXPECT_EQ(env->backend_renderer, renderer::Backend::Vulkan);
         EXPECT_EQ(env->cfg.current_config.backend_renderer, "Vulkan");

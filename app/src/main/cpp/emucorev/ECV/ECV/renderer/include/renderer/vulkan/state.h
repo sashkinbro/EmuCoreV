@@ -78,6 +78,12 @@ struct VKState : public renderer::State {
     Strategy gpu_strategy;
     // the forced lower tiers the strategy was chosen with (debug flag files / ECV_FORCE_PATHS); kept for a re-choice after a start-up self-test
     ForcedPaths gpu_forced;
+    // zero-copy mapping start-up self-test (native_buffer.cpp, gpu_caps.h judge_zero_copy): verdict, where it came from
+    // (selftest / cache / forced / unsupported) and the measurement; `mapping_paths` are the mapping keys of the ECVLAB paths line
+    ZeroCopyVerdict zero_copy_verdict = ZeroCopyVerdict::NotRun;
+    std::string zero_copy_source = "unsupported";
+    ZeroCopyMeasurement zero_copy;
+    std::string mapping_paths;
     // RenderPath::DynamicRendering: scenes use vkCmdBeginRendering (+ local read), no VkRenderPass/VkFramebuffer objects
     bool use_dynamic_rendering = false;
     // StrategyL::extended_dynamic_state: the cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)

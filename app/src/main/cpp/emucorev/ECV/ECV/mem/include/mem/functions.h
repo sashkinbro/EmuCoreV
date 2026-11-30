@@ -71,6 +71,12 @@ bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint3
 bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint32_t size);
 bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcept;
 bool test_arm64_atomics_on(void *ptr);
+// Start-up probe of a host page (zero-copy mapping self-test): a read of a PROT_NONE page and a write to a read-only page fault at
+// the accessed address, the write does not land, and the page works again once unprotected. False when the probe could not run.
+bool probe_host_page_traps(uint8_t *page, size_t page_size, bool &read_trap, bool &write_trap);
+// The GPU wrote [addr, addr + size) of guest RAM directly (zero-copy mapping): the protected segments overlapping it get the write
+// fault a CPU write would have raised (texture/surface write traps), then open. Callers set the surface cache's internal-write flag.
+void notify_external_write(MemState &state, Address addr, uint32_t size);
 void set_fault_context_provider(std::string (*provider)());
 void memcpy_to_guest(MemState &mem, Address dst, const void *src, uint32_t size);
 void memcpy_from_guest(MemState &mem, void *dst, Address src, uint32_t size);

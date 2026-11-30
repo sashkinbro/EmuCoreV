@@ -790,8 +790,9 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
         last_written_surface = dst_info;
         ColorSurfaceCacheInfo *synced = perform_surface_sync();
         last_written_surface = prev_last_written;
-        // DoubleBuffer: the sync wrote the mirror buffer; the forward to guest memory is queued behind the submit that carries this blit
-        if (synced != nullptr && state.mapping_method == MappingMethod::DoubleBuffer && synced->need_buffer_sync) {
+        // queued behind the submit that carries this blit: DoubleBuffer forwards the mirror the sync wrote to guest memory, the zero-copy
+        // mapping (the sync wrote guest memory itself) tells the write traps
+        if (synced != nullptr && synced->need_buffer_sync) {
             if (const auto request = context.make_buffer_sync_request(*synced))
                 context.pending_buffer_syncs.push_back(*request);
         }
@@ -960,7 +961,7 @@ void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) 
     submit_immediate_surface_sync(info, &mem);
     sync_for_eviction = false;
 
-    if (state.mapping_method == MappingMethod::DoubleBuffer && info.need_buffer_sync) {
+    if (info.need_buffer_sync) {
         // the scene-end path forwards the mirror buffer to guest memory through a BufferSyncRequest;
         // a retired surface has no scene end, so do the same rows here, synchronously
         info.need_buffer_sync = false;
@@ -970,6 +971,9 @@ void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) 
         const uint64_t row_bytes = static_cast<uint64_t>(info.post_sync_width) * bpp;
         const uint64_t first = static_cast<uint64_t>(info.data.address()) + y0 * info.stride_bytes + x0 * bpp;
         const auto span = surface_sync_rows_span(info.stride_bytes, row_bytes, info.post_sync_height);
+        // zero copy: the immediate sync wrote guest memory itself (and told the write traps when it completed)
+        if (state.mapping_method != MappingMethod::DoubleBuffer)
+            return;
         if (bpp != 0 && span && *span != 0 && first + *span <= static_cast<uint64_t>(info.data.address()) + info.total_bytes) {
             const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
             surface_sync_internal_write = true;
@@ -3149,6 +3153,10 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
             returned_info = perform_surface_sync();
             context.render_cmd = prev_cmd;
 
+            // the write-back into mapped guest memory -> host reads after the fence (a fence wait alone does not make it visible)
+            vkutil::sync::Batch to_host;
+            to_host.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eHost, vkutil::sync::A::eHostRead);
+            to_host.flush(surface_cmd);
             surface_cmd.end();
         }
         // submit this command
@@ -3212,6 +3220,10 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
         context.render_cmd = prev_cmd;
         last_written_surface = (prev_last_written == &surface) ? nullptr : prev_last_written;
 
+        // the write-back into mapped guest memory -> host reads after the fence (a fence wait alone does not make it visible)
+        vkutil::sync::Batch to_host;
+        to_host.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eHost, vkutil::sync::A::eHostRead);
+        to_host.flush(surface_cmd);
         surface_cmd.end();
     }
     // submit this command
@@ -3235,6 +3247,10 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
 #if ECV_ORACLE
             ecv::oracle::fcap::note_memory_write(returned_info->data.address(), returned_info->total_bytes, true);
 #endif
+            // zero copy: the sync wrote guest memory itself; the write traps see the emulator write the double buffer's forward makes
+            // (render thread: the same thread that runs the guest page-table transitions, so no transition lock is needed)
+            if (state.mapping_method != MappingMethod::DoubleBuffer && returned_info->need_buffer_sync)
+                notify_external_write(*mem, returned_info->data.address(), returned_info->total_bytes);
             perform_post_surface_sync(*mem, make_post_surface_sync(*returned_info));
             surface_sync_internal_write = false;
         }
@@ -3585,7 +3601,8 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
             if (mapping == state.mapped_memories.end())
                 continue;
             const uint64_t first = base + piece.y * buffer_pitch + static_cast<uint64_t>(piece.x) * block_size;
-            copies.emplace_back(mapping->second.buffer, region(first - piece.mapping.start, piece.x, piece.y, piece.width, piece.height));
+            // buffer_offset: where the guest range starts inside its buffer (zero-copy mappings line guest and host pages up)
+            copies.emplace_back(mapping->second.buffer, region(first - piece.mapping.start + mapping->second.buffer_offset, piece.x, piece.y, piece.width, piece.height));
             covered += static_cast<uint64_t>(piece.width) * piece.height;
         }
         if (covered != static_cast<uint64_t>(rect_w) * rect_h)

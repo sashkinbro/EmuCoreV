@@ -139,17 +139,105 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     return f;
 }
 
-// Memory mapping method (renderer MappingMethod value) from the methods the driver supports (bit per method):
-// double buffer is the mapped path that works on every driver that can map at all; without it the
-// renderer copies guest buffers (disabled). A save state may request the method it was recorded with.
+// Memory mapping method values (renderer MappingMethod) and their stable names (capture manifest, ECVLAB `paths` line).
 inline constexpr int mapping_method_disabled = 0;
 inline constexpr int mapping_method_double_buffer = 1;
-inline int choose_mapping_method(int supported_mask, int requested = -1) {
-    if (requested >= 0 && requested < 31 && (supported_mask & (1 << requested)))
-        return requested;
-    if (supported_mask & (1 << mapping_method_double_buffer))
-        return mapping_method_double_buffer;
-    return mapping_method_disabled;
+inline constexpr int mapping_method_external_host = 2;
+inline constexpr int mapping_method_page_table = 3;
+inline constexpr int mapping_method_native_buffer = 4;
+inline const char *mapping_method_name(int method) {
+    switch (method) {
+    case mapping_method_disabled: return "disabled";
+    case mapping_method_double_buffer: return "double-buffer";
+    case mapping_method_external_host: return "external-host";
+    case mapping_method_page_table: return "page-table";
+    case mapping_method_native_buffer: return "native-buffer";
+    default: return "?";
+    }
+}
+
+// Zero-copy mapping start-up self-test (native_buffer.cpp): an AHardwareBuffer is imported exactly like a guest range, then
+//   coherency: CPU writes through the locked pointer -> a compute shader reads them through the buffer device address, and the
+//              shader's writes -> CPU reads through the same pointer (several rounds, caches primed so a non-coherent pair is seen),
+//   traps:     mprotect read and write traps fire on the mapping (texture/surface write traps depend on them),
+//   atomics:   ARM64 exclusives work on it (guest atomics run straight on guest RAM),
+//   CPU speed: read/write bandwidth of the mapping against ordinary process memory, measured back to back on one core. Guest code
+//              reads its RAM all the time: an uncached (write-combined) mapping would cost far more than the copies it saves.
+// The verdict is correctness first, then speed. Anything but Pass keeps the double buffer.
+enum class ZeroCopyVerdict : uint8_t { NotRun, Pass, FailImport, FailCoherency, FailTrap, FailAtomics, FailSlowCpu };
+inline const char *to_string(ZeroCopyVerdict v) {
+    switch (v) {
+    case ZeroCopyVerdict::Pass: return "pass";
+    case ZeroCopyVerdict::FailImport: return "fail-import";
+    case ZeroCopyVerdict::FailCoherency: return "fail-coherency";
+    case ZeroCopyVerdict::FailTrap: return "fail-trap";
+    case ZeroCopyVerdict::FailAtomics: return "fail-atomics";
+    case ZeroCopyVerdict::FailSlowCpu: return "fail-slow-cpu";
+    default: return "notrun";
+    }
+}
+inline ZeroCopyVerdict zero_copy_verdict_from_string(std::string_view s) {
+    for (int i = 0; i <= static_cast<int>(ZeroCopyVerdict::FailSlowCpu); i++)
+        if (s == to_string(static_cast<ZeroCopyVerdict>(i)))
+            return static_cast<ZeroCopyVerdict>(i);
+    return ZeroCopyVerdict::NotRun;
+}
+struct ZeroCopyMeasurement {
+    bool ran = false; // the test got as far as trying to import a buffer
+    bool imported = false;
+    uint32_t rounds = 0; // finished GPU rounds
+    uint32_t cpu_to_gpu_mismatches = 0; // words the shader read that differ from what the CPU wrote
+    uint32_t gpu_to_cpu_mismatches = 0; // words the CPU read that differ from what the shader wrote
+    bool read_trap = false; // a read of a PROT_NONE page of the mapping faulted at that address
+    bool write_trap = false; // a write to a read-only page faulted at that address and did not land
+    bool atomics = false;
+    double read_ratio = 0.0; // CPU bandwidth of the mapping / bandwidth of ordinary process memory (1 = same speed)
+    double write_ratio = 0.0;
+};
+// The zero-copy method is the default where its self-test passes once the GPU reads guest memory with the double buffer's ordering.
+// OPEN (2026-11-30, host replay A/B): the double buffer gives every draw the guest bytes of the moment it is recorded (its per-draw mirror
+// copy); zero copy gives the bytes of the moment the GPU executes the scene. Captures where the guest (or an HLE write) changes vertex /
+// index data between recording and execution of the same scene render differently: Killzone (PCSA00107 gameplay, also on main's page
+// table path) and God of War's title (PCSA00126) diverge from the device, 46 of 91 captures are identical, 26 closer to the device.
+// Until that ordering is reproduced, the self-test runs and reports (ECVLAB paths zero_copy=...) and the double buffer stays the
+// default; the lab force flag `zero-copy` selects the native buffer where the self-test passed.
+inline constexpr bool zero_copy_mapping_default = false;
+
+// Uncached or write-combined memory reads several times slower than cached memory; a cached mapping measures close to 1.
+// PROVISIONAL threshold (no device measurement yet): half the speed of ordinary process memory.
+inline constexpr double zero_copy_min_cpu_ratio = 0.5;
+inline ZeroCopyVerdict judge_zero_copy(const ZeroCopyMeasurement &m) {
+    if (!m.ran)
+        return ZeroCopyVerdict::NotRun;
+    if (!m.imported)
+        return ZeroCopyVerdict::FailImport;
+    if (m.rounds == 0)
+        return ZeroCopyVerdict::NotRun;
+    if (m.cpu_to_gpu_mismatches != 0 || m.gpu_to_cpu_mismatches != 0)
+        return ZeroCopyVerdict::FailCoherency;
+    if (!m.read_trap || !m.write_trap)
+        return ZeroCopyVerdict::FailTrap;
+    if (!m.atomics)
+        return ZeroCopyVerdict::FailAtomics;
+    if (!(m.read_ratio >= zero_copy_min_cpu_ratio) || !(m.write_ratio >= zero_copy_min_cpu_ratio))
+        return ZeroCopyVerdict::FailSlowCpu;
+    return ZeroCopyVerdict::Pass;
+}
+
+// Save states and the mapping method. Guest RAM is the truth of every mapped method at save time (the request queue is drained:
+// the double buffer's GPU -> guest forwards have run), so a state recorded with one of the mapped methods below restores under any
+// other one of them: the double buffer's mirror pages are only used when the live renderer is a double buffer too, and a double
+// buffer that gets a state without mirror pages fills its mirrors from guest RAM. Disabled (no mapping) and the host-pointer
+// import keep the method they were recorded with.
+inline bool mapping_method_portable(int method) {
+    return method == mapping_method_double_buffer || method == mapping_method_page_table || method == mapping_method_native_buffer;
+}
+inline bool mapping_snapshot_compatible(int saved, int live) {
+    return saved == live || (mapping_method_portable(saved) && mapping_method_portable(live));
+}
+// the mapping override a launch from a save state asks the renderer for (-1 = the renderer picks by caps and self-test)
+inline int mapping_override_for_saved(int saved) {
+    return mapping_method_portable(saved) ? -1 : saved;
 }
 
 struct GpuCaps {
@@ -268,7 +356,31 @@ struct ForcedPaths {
     bool vertex_clamp_depth = false; // act as a driver without depth clamp / clip distances
     bool fragment_discard_depth = false; // act as a driver with depth clamp but without clip distances
     bool no_blit = false; // act as a driver without BLIT_SRC/BLIT_DST format features (surface cache blits are drawn or copied)
+    bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
+    bool zero_copy = false; // use the zero-copy native buffer where its self-test passed although it is not the default yet (A/B, bisect)
+    bool no_mapping = false; // act as a driver without memory mapping (guest buffers copied per draw)
 };
+
+// Memory mapping method from the methods the driver supports (bit per method), the zero-copy self-test verdict and the forced tiers:
+//   native buffer (guest RAM IS the AHardwareBuffer the GPU reads: zero copy) when offered and its self-test passed,
+//   else double buffer (guest RAM mirrored into a host-coherent buffer: works on every driver that can map at all),
+//   else disabled (guest buffers copied per draw).
+// A requested method (save state / host replay) is honoured when offered; the native buffer only with a passed self-test, and no
+// zero-copy method while the double-buffer tier is forced.
+inline int choose_mapping_method(int supported_mask, int requested = -1, bool zero_copy_verified = false, const ForcedPaths &f = {}) {
+    const auto offered = [&](int m) { return m >= 0 && m < 31 && (supported_mask & (1 << m)) != 0; };
+    if (f.no_mapping)
+        return mapping_method_disabled;
+    const bool native_ok = zero_copy_verified && !f.double_buffer && offered(mapping_method_native_buffer);
+    const bool zero_copy_request = requested == mapping_method_native_buffer || requested == mapping_method_page_table;
+    if (offered(requested) && (requested != mapping_method_native_buffer || native_ok) && !(f.double_buffer && zero_copy_request))
+        return requested;
+    if (native_ok)
+        return mapping_method_native_buffer;
+    if (offered(mapping_method_double_buffer))
+        return mapping_method_double_buffer;
+    return mapping_method_disabled;
+}
 
 struct Strategy {
     BarrierStyle barriers = BarrierStyle::Legacy;
@@ -438,9 +550,12 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "vertex-clamp-depth") f.vertex_clamp_depth = true;
     else if (name == "fragment-discard-depth") f.fragment_discard_depth = true;
     else if (name == "no-blit") f.no_blit = true;
+    else if (name == "double-buffer") f.double_buffer = true;
+    else if (name == "no-mapping") f.no_mapping = true;
+    else if (name == "zero-copy") f.zero_copy = true;
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 11> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit" };
+inline constexpr std::array<std::string_view, 14> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy" };
 
 } // namespace renderer::vulkan

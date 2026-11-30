@@ -23,6 +23,7 @@ add_library(
 	src/vulkan/gpu_caps.cpp
 	src/vulkan/gxm_to_vulkan.cpp
 	src/vulkan/msaa.cpp
+	src/vulkan/native_buffer.cpp
 	src/vulkan/pipeline_cache.cpp
 	src/vulkan/renderer.cpp
 	src/vulkan/scene.cpp

@@ -2185,8 +2185,12 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     // resolution is common. Switch the running session to the save's resolution first (same path as
     // the menu); the session stays at that resolution after the load. Only if the switch is not
     // possible (unsupported here, renderer refused) is the save reported as a mismatch.
+    // A state recorded with one mapped method (double buffer, zero-copy native buffer / page table) loads under any other one of
+    // them (gpu_caps.h mapping_snapshot_compatible): guest RAM is the truth of all of them.
+    const bool mapping_compatible = renderer::vulkan::mapping_snapshot_compatible(static_cast<int>(gpu_snapshot.mapping_method),
+        static_cast<int>(emuenv.renderer->mapping_method));
     if (emuenv.renderer->current_backend == renderer::Backend::Vulkan
-        && static_cast<uint32_t>(emuenv.renderer->mapping_method) == gpu_snapshot.mapping_method
+        && mapping_compatible
         && emuenv.renderer->res_multiplier != gpu_snapshot.resolution) {
         std::string resolution_error;
         const auto switched = emucorev::live_resolution::apply(emuenv, gpu_snapshot.resolution, resolution_error);
@@ -2196,7 +2200,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
             LOG_WARN("[savestate] load: cannot switch to the save's resolution {}x: {}", gpu_snapshot.resolution, resolution_error);
     }
     if (emuenv.renderer->current_backend != renderer::Backend::Vulkan
-        || static_cast<uint32_t>(emuenv.renderer->mapping_method) != gpu_snapshot.mapping_method
+        || !mapping_compatible
         || emuenv.renderer->res_multiplier != gpu_snapshot.resolution) {
         result.status = Status::ConfigurationMismatch;
         result.error = "GPU configuration differs from save state";
@@ -2571,8 +2575,9 @@ Result prepare_launch_gpu_config(EmuEnvState &emuenv, const fs::path &path) {
     if (current.backend_renderer != "Vulkan")
         LOG_WARN("[savestate] launch with a save state forces Vulkan over the configured backend '{}' (B149)", current.backend_renderer);
     current.backend_renderer = "Vulkan";
-    // the renderer uses the recorded mapping method when the driver offers it (gpu_caps.h choose_mapping_method)
-    current.memory_mapping_override = static_cast<int>(snapshot.mapping_method);
+    // a state of a mapped method loads under the method the renderer picks (gpu_caps.h mapping_override_for_saved); disabled and the
+    // host-pointer import ask for the method they were recorded with (used when the driver offers it, choose_mapping_method)
+    current.memory_mapping_override = renderer::vulkan::mapping_override_for_saved(static_cast<int>(snapshot.mapping_method));
     current.resolution_multiplier = snapshot.resolution;
     emuenv.cfg.current_config = std::move(current);
     emuenv.backend_renderer = renderer::Backend::Vulkan;

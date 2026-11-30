@@ -79,6 +79,40 @@ static void copy_uniform_slack(VKContext &context, MemState &mem, const Address 
     std::memcpy(mirror + copy_range->offset, guest + copy_range->offset, static_cast<size_t>(copy_range->size));
 }
 
+// Zero-copy mapping: the draw's uniform data as it is when the draw is recorded, in a host ring the shader reads through its device
+// address. The GPU executes the scene later; meanwhile the guest legitimately reuses uniform memory: SceGxm's default-uniform ring
+// wraps without waiting for the GPU (the Vita's driver ring would stall), and games refill buffers they consider consumed. The double
+// buffer gets the same record-time snapshot from its per-draw mirror copy. Small buffers only, like the double buffer's per-draw copy
+// (PROVISIONAL bound = its 3-page threshold); larger ones (bone palettes, big constant tables) are read in place.
+// Returns 0 when the data is read in place.
+constexpr uint32_t uniform_snapshot_max_bytes = 3 * 4096;
+static uint64_t snapshot_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *program, const bool vertex_shader,
+    const int block_num, const Address address, const uint32_t declared) {
+    VKState &state = context.state;
+    const std::optional<GuestSpan> span = state.mapping_span_at(address);
+    if (!span || declared == 0 || declared > uniform_snapshot_max_bytes)
+        return 0;
+    uint32_t bytes = declared;
+    if (block_num >= 0 && block_num < 32 && (program->dynamic_uniform_buffers & (1u << block_num))) {
+        // a shader that indexes past the declared span reads the guest bytes after it (bounded, as the double buffer's slack copy)
+        const auto slack = uniform_slack_copy_range(address, declared, span->end - address, state.surface_cache.color_surface_limit(address), uniform_slack_window);
+        if (slack)
+            bytes = static_cast<uint32_t>(slack->offset + slack->size);
+    }
+    bytes = static_cast<uint32_t>(std::min<uint64_t>(bytes, span->end - address));
+    vkutil::HostRingBuffer &ring = vertex_shader ? context.vertex_uniform_stream_ring_buffer : context.fragment_uniform_stream_ring_buffer;
+    const uint64_t ring_address = vertex_shader ? context.vertex_uniform_snapshot_address : context.fragment_uniform_snapshot_address;
+    if (ring_address == 0)
+        return 0;
+    ring.allocate(bytes);
+    std::memcpy(ring.write_ptr(), Ptr<const uint8_t>(address).get(mem), bytes);
+    ring.flush_written(bytes);
+#if ECV_LAB_PROF
+    ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, bytes);
+#endif
+    return ring_address + ring.data_offset;
+}
+
 void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *program, const bool vertex_shader, const int block_num, const int size, Ptr<uint8_t> data) {
     auto offset = program->uniform_buffer_data_offsets.at(block_num);
     if (offset == static_cast<std::uint32_t>(-1)) {
@@ -111,7 +145,11 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
                 copy_uniform_slack(context, mem, data.address(), data_size_upload);
         }
 
-        uint64_t buffer_address = context.state.get_matching_device_address(data.address());
+        uint64_t buffer_address = 0;
+        if (!aliases_surface && context.state.mapping_method != MappingMethod::DoubleBuffer)
+            buffer_address = snapshot_uniform_buffer(context, mem, program, vertex_shader, block_num, data.address(), data_size_upload);
+        if (buffer_address == 0)
+            buffer_address = context.state.get_matching_device_address(data.address());
 #if ECV_ORACLE
         if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_SNAPSHOT) && data.address()) {
             // debug A/B: give the GPU a private per-draw snapshot of the uniform data (+16 KiB slack)
@@ -386,8 +424,22 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
 #endif
 }
 
-// vertex count is only used with double buffer mapping
-static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t instance_count, uint32_t max_index) {
+// highest index of an index buffer (the vertex extent of the draw)
+static uint32_t scan_max_index(const void *indices, SceGxmIndexFormat format, size_t count) {
+    if (indices == nullptr || count == 0)
+        return 0;
+    if (format == SCE_GXM_INDEX_FORMAT_U16) {
+        const uint16_t *data = static_cast<const uint16_t *>(indices);
+        return *std::max_element(data, data + count);
+    }
+    const uint32_t *data = static_cast<const uint32_t *>(indices);
+    return *std::max_element(data, data + count);
+}
+
+// max_index: known for the double buffer (its index buffer trap caches it); the other mapped methods scan the index buffer only when a
+// stream is copied (repacked, or outside mapped memory): the vertex extent is needed for that copy alone
+static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t instance_count, uint32_t max_index,
+    const void *indices, SceGxmIndexFormat index_format, size_t index_count) {
     GxmRecordState &state = context.record;
     const SceGxmVertexProgram &vertex_program = *state.vertex_program.get(mem);
     VertexProgram *vkvert = vertex_program.renderer_data.get();
@@ -411,7 +463,27 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     for (int i = 0; i < max_stream_idx; i++)
         realigned[i] = make_realigned_vertex_layout(vertex_program.streams[i].stride, fetch_attributes[i]);
 
-    if (context.state.mapping_method == MappingMethod::DoubleBuffer) {
+    // With memory mapping the HLE sends the streams without their length (the GPU reads them in place): the extent is derived here when it
+    // is needed, i.e. always for the double buffer (its mirror copy) and, with the zero-copy methods, when a stream is copied instead of
+    // read in place: it is repacked, or it does not start in mapped memory (uploaded below)
+    const bool double_buffer = context.state.mapping_method == MappingMethod::DoubleBuffer;
+    bool repack_in_mapping = false;
+    bool extent_needed = false;
+    if (context.state.features.enable_memory_mapping && !double_buffer) {
+        bool copy_all = false;
+#if ECV_ORACLE
+        copy_all = ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_VB_COPY);
+#endif
+        for (int i = 0; i < max_stream_idx; i++) {
+            if (!state.vertex_streams[i].data)
+                continue;
+            repack_in_mapping |= realigned[i].needed || copy_all;
+            extent_needed |= realigned[i].needed || copy_all || !context.state.mapping_span_at(state.vertex_streams[i].data.address());
+        }
+    }
+    if (double_buffer || extent_needed) {
+        if (!double_buffer)
+            max_index = scan_max_index(indices, index_format, index_count);
         for (int i = 0; i < max_stream_idx; i++)
             state.vertex_streams[i].size = 0;
 
@@ -425,7 +497,19 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
             const size_t data_length = attribute.offset + data_passed_length + attribute_size;
             state.vertex_streams[attribute.streamIndex].size = std::max<size_t>(state.vertex_streams[attribute.streamIndex].size, data_length);
         }
-
+    }
+    if (repack_in_mapping) {
+        // the repack reads the guest bytes through the host pointer of the stream's mapping: never past that mapping's end
+        for (int i = 0; i < max_stream_idx; i++) {
+            if (!state.vertex_streams[i].data || !realigned[i].needed)
+                continue;
+            const Address address = state.vertex_streams[i].data.address();
+            const auto mapping = context.state.mapped_memories.lower_bound(address);
+            if (mapping != context.state.mapped_memories.end() && address >= mapping->first && address < mapping->first + mapping->second.size)
+                state.vertex_streams[i].size = std::min<size_t>(state.vertex_streams[i].size, mapping->first + mapping->second.size - address);
+        }
+    }
+    if (double_buffer) {
         for (int i = 0; i < max_stream_idx; i++) {
             if (state.vertex_streams[i].data) {
                 // on the PS Vita, shader stores are used most of the time to write to a vertex buffer
@@ -1092,7 +1176,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 
     // bind the vertex streams
-    if (!bind_vertex_streams(context, mem, instance_count, max_index)) {
+    if (!bind_vertex_streams(context, mem, instance_count, max_index, indices_ptr, format, count)) {
 #if ECV_LAB_PROF
         prof_draw(prof::SK_RING_FULL);
 #endif

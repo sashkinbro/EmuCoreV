@@ -87,11 +87,15 @@ class LaunchAndTouchRegressionContractTest {
     @Test fun nativeBufferKeepsAtomicAndNoncoherentSafetyChecks() {
         val renderer = native("ECV/renderer/src/vulkan/renderer.cpp")
         val nativeBuffer = renderer.substringAfter("case MappingMethod::NativeBuffer:").substringBefore("case MappingMethod::PageTable:")
-        val allocation = nativeBuffer.substringAfter("AHardwareBuffer_Desc")
-        assertTrue(allocation.contains("test_arm64_atomics_on(mapped_location)"))
-        assertTrue(allocation.contains("add_external_mapping(mem"))
-        assertTrue(allocation.indexOf("test_arm64_atomics_on(mapped_location)") < allocation.indexOf("add_external_mapping(mem"))
-        assertTrue(nativeBuffer.contains("if (mapped_memory_type < 0)"))
+        // the guest range is imported with the atomics probe on, before it becomes guest memory
+        assertTrue(nativeBuffer.contains("mapped_memory_flags, true, imp, detail)"))
+        assertTrue(nativeBuffer.contains("add_external_mapping(mem"))
+        // a fresh buffer becomes guest memory only after its checked import (the cached-buffer path above it reuses a checked one)
+        assertTrue(nativeBuffer.substringAfter("native_buffer::import(").contains("add_external_mapping(mem, address.address(), size, mapped_location)"))
+        val importer = native("ECV/renderer/src/vulkan/native_buffer.cpp").substringAfter("ImportResult import(").substringBefore("namespace {")
+        assertTrue(importer.contains("check_atomics && !test_arm64_atomics_on(cpu)"))
+        assertTrue(importer.indexOf("test_arm64_atomics_on(cpu)") < importer.indexOf("allocateMemory"))
+        assertTrue(importer.contains("if (out.memory_type < 0)"))
         assertTrue(renderer.contains("test_arm64_atomics_on(buffer.mapped_data)"))
         assertTrue(renderer.contains("native_buffer_supported(support_memory_mapping, support_android_buffer_import, support_unix_fd_import)"))
     }

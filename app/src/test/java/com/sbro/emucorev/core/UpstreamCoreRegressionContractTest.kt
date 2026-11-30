@@ -58,9 +58,13 @@ class UpstreamCoreRegressionContractTest {
         val renderer = native("renderer/src/vulkan/renderer.cpp")
         // the memory mapping method is chosen from the driver capabilities, never from a setting or a vendor id
         assertFalse(native("config/include/config/config.h").contains("\"memory-mapping\""))
-        val selection = renderer.substringAfter("const int requested_mapping = cfg.current_config.memory_mapping_override;")
-            .substringBefore("features.enable_memory_mapping")
-        assertTrue(selection.contains("choose_mapping_method(supported_mapping_methods_mask, requested_mapping)"))
-        assertFalse(selection.contains("vendorID"))
+        val selection = renderer.substringAfter("static void select_mapping_method(VKState &s, const Config &cfg) {")
+            .substringBefore("// B168:")
+        assertTrue(selection.contains("const int requested = cfg.current_config.memory_mapping_override;"))
+        val choice = selection.substringAfter("const int chosen = ").substringBefore("publish_gpu_paths(s);")
+        assertTrue(selection.contains("s.zero_copy_verdict == ZeroCopyVerdict::Pass && (zero_copy_mapping_default || s.gpu_forced.zero_copy)"))
+        assertTrue(choice.contains("choose_mapping_method(s.supported_mapping_methods_mask, requested, zero_copy_selectable, s.gpu_forced)"))
+        assertFalse(choice.contains("vendorID"))
+        assertTrue(renderer.contains("select_mapping_method(*this, cfg);"))
     }
 }

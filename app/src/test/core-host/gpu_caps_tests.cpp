@@ -4,6 +4,8 @@
 
 #include <gtest/gtest.h>
 
+#include <limits>
+
 using namespace renderer::vulkan;
 
 namespace {
@@ -209,4 +211,94 @@ TEST(GpuMemoryMapping, DoubleBufferWhenMappableDisabledOtherwiseAndASaveStateMay
     EXPECT_EQ(choose_mapping_method(0b11011, 3), 3); // page table offered: the save state gets it
     EXPECT_EQ(choose_mapping_method(0b00011, 3), mapping_method_double_buffer); // not offered: the caps choice
     EXPECT_EQ(choose_mapping_method(0b11011, 0), mapping_method_disabled);
+}
+
+TEST(GpuMemoryMapping, NativeBufferIsTheDefaultOnlyAfterItsSelfTestPassed) {
+    const int android = 0b11011; // disabled, double buffer, page table, native buffer offered
+    EXPECT_EQ(choose_mapping_method(android, -1, true), mapping_method_native_buffer);
+    EXPECT_EQ(choose_mapping_method(android, -1, false), mapping_method_double_buffer); // not verified: the real fallback tier
+    EXPECT_EQ(choose_mapping_method(0b00011, -1, true), mapping_method_double_buffer); // verified but not offered (no AHB import)
+    EXPECT_EQ(choose_mapping_method(0b00001, -1, true), mapping_method_disabled); // nothing mappable: last tier
+    // a requested native buffer needs the passed self-test too; a requested double buffer is honoured
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_native_buffer, false), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_native_buffer, true), mapping_method_native_buffer);
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_double_buffer, true), mapping_method_double_buffer);
+}
+
+TEST(GpuMemoryMapping, ForcedTiersSelectTheFallbacks) {
+    const int android = 0b11011;
+    ForcedPaths db;
+    ASSERT_TRUE(apply_force_name(db, "double-buffer"));
+    EXPECT_EQ(choose_mapping_method(android, -1, true, db), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_native_buffer, true, db), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_page_table, true, db), mapping_method_double_buffer);
+    ForcedPaths none;
+    ASSERT_TRUE(apply_force_name(none, "no-mapping"));
+    EXPECT_EQ(choose_mapping_method(android, -1, true, none), mapping_method_disabled);
+    EXPECT_EQ(choose_mapping_method(android, mapping_method_double_buffer, true, none), mapping_method_disabled);
+    ForcedPaths zc;
+    ASSERT_TRUE(apply_force_name(zc, "zero-copy")); // lab: the native buffer where its self-test passed, before it is the default
+    EXPECT_TRUE(zc.zero_copy);
+}
+
+TEST(GpuMemoryMapping, ZeroCopyVerdictIsCorrectnessFirstThenCpuSpeed) {
+    ZeroCopyMeasurement m;
+    EXPECT_EQ(judge_zero_copy(m), ZeroCopyVerdict::NotRun);
+    m.ran = true;
+    EXPECT_EQ(judge_zero_copy(m), ZeroCopyVerdict::FailImport);
+    m.imported = true;
+    EXPECT_EQ(judge_zero_copy(m), ZeroCopyVerdict::NotRun); // no GPU round finished: nothing proven
+    m.rounds = 6;
+    m.read_trap = m.write_trap = m.atomics = true;
+    m.read_ratio = 0.95;
+    m.write_ratio = 1.1;
+    EXPECT_EQ(judge_zero_copy(m), ZeroCopyVerdict::Pass);
+
+    ZeroCopyMeasurement stale = m;
+    stale.gpu_to_cpu_mismatches = 1; // one stale word is a non-coherent mapping
+    EXPECT_EQ(judge_zero_copy(stale), ZeroCopyVerdict::FailCoherency);
+    stale = m;
+    stale.cpu_to_gpu_mismatches = 3;
+    stale.read_ratio = 0.01; // coherency is judged before speed
+    EXPECT_EQ(judge_zero_copy(stale), ZeroCopyVerdict::FailCoherency);
+
+    ZeroCopyMeasurement trap = m;
+    trap.write_trap = false;
+    EXPECT_EQ(judge_zero_copy(trap), ZeroCopyVerdict::FailTrap);
+    trap = m;
+    trap.atomics = false;
+    EXPECT_EQ(judge_zero_copy(trap), ZeroCopyVerdict::FailAtomics);
+
+    ZeroCopyMeasurement slow = m;
+    slow.read_ratio = 0.12; // uncached / write-combined: guest code would read its RAM at a fraction of the speed
+    EXPECT_EQ(judge_zero_copy(slow), ZeroCopyVerdict::FailSlowCpu);
+    slow = m;
+    slow.write_ratio = 0.3;
+    EXPECT_EQ(judge_zero_copy(slow), ZeroCopyVerdict::FailSlowCpu);
+    slow = m;
+    slow.read_ratio = std::numeric_limits<double>::quiet_NaN(); // a broken timer is no proof of speed
+    EXPECT_EQ(judge_zero_copy(slow), ZeroCopyVerdict::FailSlowCpu);
+
+    for (int v = 0; v <= static_cast<int>(ZeroCopyVerdict::FailSlowCpu); v++)
+        EXPECT_EQ(zero_copy_verdict_from_string(to_string(static_cast<ZeroCopyVerdict>(v))), static_cast<ZeroCopyVerdict>(v));
+    EXPECT_EQ(zero_copy_verdict_from_string("garbage"), ZeroCopyVerdict::NotRun);
+}
+
+TEST(GpuMemoryMapping, SaveStatesMoveBetweenTheMappedMethods) {
+    // a double-buffer save loads under the native buffer and back; disabled and external host stay what they were
+    EXPECT_TRUE(mapping_snapshot_compatible(mapping_method_double_buffer, mapping_method_native_buffer));
+    EXPECT_TRUE(mapping_snapshot_compatible(mapping_method_native_buffer, mapping_method_double_buffer));
+    EXPECT_TRUE(mapping_snapshot_compatible(mapping_method_page_table, mapping_method_native_buffer));
+    EXPECT_TRUE(mapping_snapshot_compatible(mapping_method_disabled, mapping_method_disabled));
+    EXPECT_FALSE(mapping_snapshot_compatible(mapping_method_disabled, mapping_method_native_buffer));
+    EXPECT_FALSE(mapping_snapshot_compatible(mapping_method_double_buffer, mapping_method_disabled));
+    EXPECT_FALSE(mapping_snapshot_compatible(mapping_method_external_host, mapping_method_double_buffer));
+    // a launch from such a save lets the renderer choose; the others still request their method
+    EXPECT_EQ(mapping_override_for_saved(mapping_method_double_buffer), -1);
+    EXPECT_EQ(mapping_override_for_saved(mapping_method_native_buffer), -1);
+    EXPECT_EQ(mapping_override_for_saved(mapping_method_page_table), -1);
+    EXPECT_EQ(mapping_override_for_saved(mapping_method_disabled), mapping_method_disabled);
+    EXPECT_EQ(mapping_override_for_saved(mapping_method_external_host), mapping_method_external_host);
+    EXPECT_STREQ(mapping_method_name(mapping_method_native_buffer), "native-buffer");
+    EXPECT_STREQ(mapping_method_name(mapping_method_double_buffer), "double-buffer");
 }

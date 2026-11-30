@@ -184,12 +184,32 @@ bool is_valid_addr_range(const MemState &state, Address start, Address end) {
     return state.allocator.free_slot_count(start_page, end_page) == 0;
 }
 
+// Host address of a guest byte and the length of the run from it that is contiguous on the host (with a page table, guest ranges
+// mapped for the GPU live in their own host buffer: their linear-arena pages are inaccessible).
+static inline uint8_t *debug_host_run(const MemState &state, Address addr, uint32_t size, uint32_t &run) {
+    if (!state.use_page_table) {
+        run = size;
+        return state.memory.get() + addr;
+    }
+    uint8_t *const base = state.page_table[addr / KiB(4)];
+    run = std::min<uint32_t>(size, static_cast<uint32_t>(KiB(4) - (addr & 0xFFFu)));
+    while (run < size && state.page_table[(addr + run) / KiB(4)] == base)
+        run = std::min<uint32_t>(size, run + static_cast<uint32_t>(KiB(4)));
+    return base + addr;
+}
+
 bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint32_t size) {
     if (!state.memory || !dst || !size || addr < state.host_page_size || addr + size < addr)
         return false;
 #ifdef _WIN32
     __try {
-        memcpy(dst, &state.memory[addr], size);
+        uint32_t done = 0;
+        while (done < size) {
+            uint32_t run = 0;
+            const uint8_t *src = debug_host_run(state, addr + done, size - done, run);
+            memcpy(static_cast<uint8_t *>(dst) + done, src, run);
+            done += run;
+        }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -202,16 +222,23 @@ bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint3
     const auto end_page = static_cast<uint32_t>((end + STANDARD_PAGE_SIZE - 1) / STANDARD_PAGE_SIZE);
     if (state.allocator.free_slot_count(first_page, end_page) != 0)
         return false;
+    uint32_t done = 0;
+    while (done < size) {
+        uint32_t run = 0;
+        uint8_t *src = debug_host_run(state, addr + done, size - done, run);
 #ifdef __linux__
-    // Read our own process through the kernel so an inaccessible or concurrently
-    // protected page fails without re-entering the emulator's signal handler.
-    iovec local{dst, size};
-    iovec remote{&state.memory[addr], size};
-    return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
+        // Read our own process through the kernel so an inaccessible or concurrently
+        // protected page fails without re-entering the emulator's signal handler.
+        iovec local{ static_cast<uint8_t *>(dst) + done, run };
+        iovec remote{ src, run };
+        if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != static_cast<ssize_t>(run))
+            return false;
 #else
-    memcpy(dst, &state.memory[addr], size);
-    return true;
+        memcpy(static_cast<uint8_t *>(dst) + done, src, run);
 #endif
+        done += run;
+    }
+    return true;
 #endif
 }
 
@@ -220,7 +247,13 @@ bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint
         return false;
 #ifdef _WIN32
     __try {
-        memcpy(&state.memory[addr], src, size);
+        uint32_t done = 0;
+        while (done < size) {
+            uint32_t run = 0;
+            uint8_t *to = debug_host_run(state, addr + done, size - done, run);
+            memcpy(to, static_cast<const uint8_t *>(src) + done, run);
+            done += run;
+        }
         return true;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         return false;
@@ -228,7 +261,13 @@ bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint
 #else
     if (!is_valid_addr_range(state, addr, addr + size))
         return false;
-    memcpy(&state.memory[addr], src, size);
+    uint32_t done = 0;
+    while (done < size) {
+        uint32_t run = 0;
+        uint8_t *to = debug_host_run(state, addr + done, size - done, run);
+        memcpy(to, static_cast<const uint8_t *>(src) + done, run);
+        done += run;
+    }
     return true;
 #endif
 }
@@ -503,6 +542,23 @@ bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcep
     state.protect_tree.erase(it);
 
     return true;
+}
+
+void notify_external_write(MemState &state, Address addr, uint32_t size) {
+    if (size == 0)
+        return;
+    const std::unique_lock<std::mutex> lock(state.protect_mutex);
+    const uint64_t end = static_cast<uint64_t>(addr) + size;
+    // the tree is ordered by descending address: start at the last segment beginning inside the range and walk down
+    auto it = state.protect_tree.lower_bound(static_cast<Address>(end - 1));
+    while (it != state.protect_tree.end() && static_cast<uint64_t>(it->first) + it->second.size > addr) {
+        // exactly what a CPU write fault on this segment does (handle_access_violation): every watcher is told, the segment opens
+        const Address first = std::max(addr, it->first);
+        for (auto &[block_addr, block] : it->second.blocks)
+            block.callback(first, true);
+        unprotect_inner(state, it->first, it->second.size);
+        it = state.protect_tree.erase(it);
+    }
 }
 
 Address host_to_guest(const MemState &state, const void *host) {
@@ -895,10 +951,19 @@ static void register_access_violation_handler(const AccessViolationHandler &hand
     }
 }
 
+// the zero-copy mapping self-test is Android only (AHardwareBuffer)
+bool probe_host_page_traps(uint8_t *page, size_t page_size, bool &read_trap, bool &write_trap) {
+    (void)page;
+    (void)page_size;
+    read_trap = write_trap = false;
+    return false;
+}
+
 #else
 
 static thread_local sigjmp_buf t_fault_probe_jmp;
 static thread_local volatile bool t_fault_probe_active = false;
+static thread_local void *volatile t_fault_probe_addr = nullptr;
 
 static uintptr_t extract_fault_pc(ucontext_t *context) {
 #if defined(__aarch64__)
@@ -935,8 +1000,10 @@ static uintptr_t extract_fault_lr(ucontext_t *context) {
 static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
     auto context = static_cast<ucontext_t *>(uct);
 
-    if (t_fault_probe_active)
+    if (t_fault_probe_active) {
+        t_fault_probe_addr = info->si_addr;
         siglongjmp(t_fault_probe_jmp, sig);
+    }
 
     static thread_local int handler_depth = 0;
     if (handler_depth >= 1) {
@@ -1001,7 +1068,8 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
         const bool is_writing = err & 0x2;
 #endif
 
-        if (!is_executing) {
+        // no handler yet: the signal handlers were installed by a start-up probe before the guest memory exists
+        if (!is_executing && access_violation_handler) {
             if (access_violation_handler(reinterpret_cast<uint8_t *>(info->si_addr), is_writing)) {
                 return;
             }
@@ -1071,8 +1139,7 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
     return;
 }
 
-static void register_access_violation_handler(const AccessViolationHandler &handler) {
-    access_violation_handler = handler;
+static void install_signal_handlers() {
     struct sigaction sa;
     sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
@@ -1097,8 +1164,69 @@ static void register_access_violation_handler(const AccessViolationHandler &hand
     }
 }
 
+static std::atomic<bool> g_signal_handlers_installed{ false };
+
+static void register_access_violation_handler(const AccessViolationHandler &handler) {
+    access_violation_handler = handler;
+    install_signal_handlers();
+    g_signal_handlers_installed.store(true);
+}
+
+// The fault probes below run before the guest memory exists (renderer start-up self-test): they need the signal handler, which
+// jumps back to the probe before it would look for an access violation handler.
+static void ensure_signal_handlers() {
+    if (!g_signal_handlers_installed.exchange(true))
+        install_signal_handlers();
+}
+
+bool probe_host_page_traps(uint8_t *page, size_t page_size, bool &read_trap, bool &write_trap) {
+    read_trap = write_trap = false;
+    if (page == nullptr || page_size < 2 || (reinterpret_cast<uintptr_t>(page) % static_cast<uintptr_t>(sysconf(_SC_PAGESIZE))) != 0)
+        return false;
+    ensure_signal_handlers();
+    volatile uint8_t *const bytes = page;
+    volatile uint8_t *const read_at = bytes + page_size / 2;
+    volatile uint8_t *const write_at = bytes + page_size / 2 + 1;
+    const uint8_t original = *write_at;
+
+    // read trap: a read of a PROT_NONE page faults at exactly that address (surface read traps, guarded pages)
+    if (mprotect(page, page_size, PROT_NONE) != 0)
+        return false;
+    t_fault_probe_addr = nullptr;
+    t_fault_probe_active = true;
+    int faulted = sigsetjmp(t_fault_probe_jmp, 1);
+    if (faulted == 0)
+        (void)*read_at;
+    t_fault_probe_active = false;
+    read_trap = faulted != 0 && t_fault_probe_addr == static_cast<void *>(const_cast<uint8_t *>(read_at));
+
+    // write trap: a write to a read-only page faults at that address and does not land (texture/surface/buffer write traps)
+    if (mprotect(page, page_size, PROT_READ) != 0) {
+        mprotect(page, page_size, PROT_READ | PROT_WRITE);
+        return false;
+    }
+    const bool readable = *read_at == *read_at; // read-only still reads without a fault
+    t_fault_probe_addr = nullptr;
+    t_fault_probe_active = true;
+    faulted = sigsetjmp(t_fault_probe_jmp, 1);
+    if (faulted == 0)
+        *write_at = static_cast<uint8_t>(original ^ 0x5A);
+    t_fault_probe_active = false;
+    const bool faulted_here = faulted != 0 && t_fault_probe_addr == static_cast<void *>(const_cast<uint8_t *>(write_at));
+    if (mprotect(page, page_size, PROT_READ | PROT_WRITE) != 0)
+        return false;
+    write_trap = readable && faulted_here && *write_at == original;
+    // unprotected again: the write lands
+    *write_at = static_cast<uint8_t>(original ^ 0x5A);
+    const bool writable = *write_at == static_cast<uint8_t>(original ^ 0x5A);
+    *write_at = original;
+    write_trap = write_trap && writable;
+    return true;
+}
+
 bool test_arm64_atomics_on(void *ptr) {
 #if defined(__ANDROID__) && defined(__aarch64__)
+    ensure_signal_handlers();
     volatile uint32_t *word = static_cast<volatile uint32_t *>(ptr);
     t_fault_probe_active = true;
     const int faulted = sigsetjmp(t_fault_probe_jmp, 1);

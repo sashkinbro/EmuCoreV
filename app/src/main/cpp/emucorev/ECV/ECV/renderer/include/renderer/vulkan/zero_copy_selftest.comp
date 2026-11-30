@@ -1,0 +1,36 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Zero-copy mapping self-test (native_buffer.cpp): reads the words the CPU wrote into the imported AHardwareBuffer through its buffer
+// device address (the way translated shaders read guest memory), copies them to the result buffer and writes them back XOR key.
+// Compiled with: glslc --target-env=vulkan1.0 -O zero_copy_selftest.comp (words in zero_copy_selftest_spv.h)
+#version 450
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+layout(local_size_x = 64) in;
+layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint w[]; };
+layout(push_constant) uniform PC { uvec2 mapped; uvec2 result; uint count; uint key; } pc;
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.count)
+        return;
+    Words m = Words(pc.mapped);
+    Words r = Words(pc.result);
+    uint v = m.w[i];
+    r.w[i] = v;
+    m.w[i] = v ^ pc.key;
+}

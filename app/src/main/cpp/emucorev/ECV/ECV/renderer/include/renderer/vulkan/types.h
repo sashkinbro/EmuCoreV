@@ -210,7 +210,9 @@ struct MappedMemory {
     std::variant<ExternalBuffer, vkutil::Buffer> buffer_impl;
     vk::Buffer buffer;
     uint32_t size;
-    uint64_t buffer_address;
+    uint64_t buffer_address; // device address of the guest range's first byte
+    // offset of the guest range's first byte inside `buffer` (the zero-copy mappings place it so that guest and host pages line up)
+    uint32_t buffer_offset = 0;
 };
 
 enum struct BufferType {
@@ -354,6 +356,9 @@ struct VKContext : public renderer::Context {
     vkutil::HostRingBuffer index_stream_ring_buffer;
     vkutil::HostRingBuffer vertex_uniform_stream_ring_buffer;
     vkutil::HostRingBuffer fragment_uniform_stream_ring_buffer;
+    // zero-copy mapping: device addresses of the two uniform rings above, which then hold the record-time uniform snapshots (scene.cpp)
+    uint64_t vertex_uniform_snapshot_address = 0;
+    uint64_t fragment_uniform_snapshot_address = 0;
     vkutil::HostRingBuffer vertex_info_uniform_buffer;
     vkutil::HostRingBuffer fragment_info_uniform_buffer;
 

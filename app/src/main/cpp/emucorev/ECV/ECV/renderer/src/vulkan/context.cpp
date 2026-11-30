@@ -186,6 +186,17 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                LOG_ERROR("Invalid row layout in Buffer Sync request at {}", log_hex(request.location));
                                return;
                            }
+                           if (state.mapping_method != MappingMethod::DoubleBuffer) {
+                               // zero copy: the GPU wrote guest RAM itself. What the double buffer's forward copy does to the write traps
+                               // (texture cache, surface cache) happens here without the copy: they see an emulator write of the range
+                               renderer::vulkan::surface_sync_internal_write = true;
+#if ECV_ORACLE
+                               ecv::oracle::fcap::note_memory_write(request.location, request.size, true);
+#endif
+                               notify_external_write(this->mem, request.location, request.size);
+                               renderer::vulkan::surface_sync_internal_write = false;
+                               return;
+                           }
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
                            ecv::oracle::fcap::note_memory_write(request.location, request.size, true);
@@ -1217,6 +1228,15 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     if (state.features.enable_memory_mapping && !state.disable_surface_sync && submit)
         surface_info = state.surface_cache.perform_surface_sync();
 
+    if (state.features.enable_memory_mapping && submit) {
+        // device writes into mapped guest memory (surface write-backs, shader stores, transfers) -> host reads after the fence:
+        // a fence wait alone does not make device writes visible to the host. With the zero-copy mapping the host read is the guest CPU
+        // itself; with the double buffer it is the mirror -> guest forward. A barrier covers everything submitted before it on the queue.
+        vkutil::sync::Batch batch;
+        batch.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eHost, vkutil::sync::A::eHostRead);
+        batch.flush(render_cmd);
+    }
+
     prerender_cmd.end();
     render_cmd.end();
 #if ECV_ORACLE
@@ -1311,8 +1331,10 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
             state.request_queue.push(VisibilityResolveRequest{ std::move(resolve) });
         pending_visibility.clear();
 
-        if (state.mapping_method == MappingMethod::DoubleBuffer) {
-            // we must sync the two buffers (the transfers recorded since the last submit first, then this scene's surface)
+        {
+            // the guest-memory side of the GPU write-backs, behind this submit's fence (the transfers recorded since the last submit
+            // first, then this scene's surface): the double buffer forwards its mirror to guest RAM, the zero-copy mapping only tells
+            // the write traps (the GPU wrote guest RAM itself)
             for (const BufferSyncRequest &request : pending_buffer_syncs)
                 state.request_queue.push(request);
             pending_buffer_syncs.clear();
