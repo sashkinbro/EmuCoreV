@@ -23,10 +23,12 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <vector>
 
 #include <gxm/functions.h>
+#include <mem/functions.h>
 #include <renderer/functions.h>
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/uniform_slack.h>
@@ -449,15 +451,35 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     if (mapped && ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_VB_COPY))
         mapped = false;
 #endif
+    // a stream is read from its mapping only when the mapping holds all of it; one outside mapped memory (or running past a
+    // mapping's end) is uploaded like an unmapped one, instead of binding no buffer (VUID-vkCmdBindVertexBuffers-pBuffers-04001)
+    // or reading past the mapping's buffer
+    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> from_mapping{};
+    for (int i = 0; i < max_stream_idx; i++) {
+        if (!mapped || realigned[i].needed || !state.vertex_streams[i].data)
+            continue;
+        const uint64_t start = state.vertex_streams[i].data.address();
+        const std::optional<GuestSpan> span = context.state.mapping_span_at(start);
+        from_mapping[i] = span && start + state.vertex_streams[i].size <= span->end;
+        if (!from_mapping[i] && (state.vertex_streams[i].size == 0 || start + state.vertex_streams[i].size > std::numeric_limits<Address>::max()
+                                    || !is_valid_addr_range(mem, static_cast<Address>(start), static_cast<Address>(start + state.vertex_streams[i].size)))) {
+            // no extent known (only the double-buffer mapping derives it) or not guest memory: nothing to upload and nothing mapped to read
+            LOG_WARN_ONCE("Skipping draw: vertex stream at {} ({} bytes) is neither in mapped nor in valid guest memory", log_hex(static_cast<uint32_t>(start)),
+                state.vertex_streams[i].size);
+            return false;
+        }
+        if (!from_mapping[i])
+            LOG_WARN_ONCE("Vertex stream at {} ({} bytes) is not inside one mapping: uploaded", log_hex(static_cast<uint32_t>(start)), state.vertex_streams[i].size);
+    }
     std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> restride_streams{};
     std::array<size_t, SCE_GXM_MAX_VERTEX_STREAMS> batch_stream_sizes{};
     size_t batch_stream_count = 0;
     for (int i = 0; i < max_stream_idx; i++) {
-        if (!state.vertex_streams[i].data || (mapped && !realigned[i].needed))
+        if (!state.vertex_streams[i].data || from_mapping[i])
             continue;
 
         const uint32_t stride = vertex_program.streams[i].stride;
-        restride_streams[i] = !realigned[i].needed && should_restride_vertex_stream(mapped, stride, stream_attribute_ranges[i]);
+        restride_streams[i] = !realigned[i].needed && should_restride_vertex_stream(mapped, stride, stream_attribute_ranges[i]); // the pipeline (pipeline_cache.cpp) chose its stride by the mode
         const size_t upload_size = realigned[i].needed
             ? realigned_vertex_stream_size(state.vertex_streams[i].size, stride, realigned[i])
             : restride_streams[i]
@@ -481,7 +503,7 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     for (int i = 0; i < max_stream_idx; i++) {
         if (state.vertex_streams[i].data) {
             const uint32_t stride = vertex_program.streams[i].stride;
-            if (mapped && !realigned[i].needed) {
+            if (from_mapping[i]) {
                 auto [buffer, offset] = context.state.get_matching_mapping(state.vertex_streams[i].data.cast<void>());
 
                 context.vertex_stream_offsets[i] = offset;
@@ -1008,7 +1030,29 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const size_t index_size = (format == SCE_GXM_INDEX_FORMAT_U16) ? 2 : 4;
 
     uint32_t max_index = 0;
-    if (use_memory_mapping) {
+    // the indices are read from their mapping only when it holds all of them; else they are uploaded (as without mapping)
+    const std::optional<GuestSpan> index_span = use_memory_mapping ? context.state.mapping_span_at(indices.address()) : std::nullopt;
+    const bool indices_mapped = index_span && static_cast<uint64_t>(indices.address()) + static_cast<uint64_t>(count) * index_size <= index_span->end;
+    if (use_memory_mapping && !indices_mapped) {
+        const uint64_t index_end = static_cast<uint64_t>(indices.address()) + static_cast<uint64_t>(count) * index_size;
+        if (index_end > std::numeric_limits<Address>::max() || !is_valid_addr_range(mem, indices.address(), static_cast<Address>(index_end))) {
+            LOG_WARN_ONCE("Skipping draw: index buffer at {} ({} indices) is neither in mapped nor in valid guest memory", log_hex(indices.address()), count);
+            context.draw_store_blocks.clear();
+            context.vertex_uniform_storage_allocated = false;
+            context.fragment_uniform_storage_allocated = false;
+            return;
+        }
+        LOG_WARN_ONCE("Index buffer at {} ({} indices) is not inside one mapping: uploaded", log_hex(indices.address()), count);
+        // the mapped path derives the vertex stream extents from the highest index
+        if (format == SCE_GXM_INDEX_FORMAT_U16) {
+            const uint16_t *data = indices.cast<uint16_t>().get(mem);
+            max_index = count ? *std::max_element(&data[0], &data[count]) : 0;
+        } else {
+            const uint32_t *data = indices.cast<uint32_t>().get(mem);
+            max_index = count ? *std::max_element(&data[0], &data[count]) : 0;
+        }
+    }
+    if (indices_mapped) {
         auto [buffer, offset] = context.state.get_matching_mapping(indices);
         if (context.state.mapping_method == MappingMethod::DoubleBuffer) {
             TrappedBuffer *trapped_buffer = context.state.buffer_trapping.access_buffer(indices.address(), count * index_size, mem);

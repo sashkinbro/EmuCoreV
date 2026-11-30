@@ -41,6 +41,7 @@ add_executable(core_host_tests
     save_data_write_tests.cpp
     fragment_output_tests.cpp
     surface_policy_tests.cpp
+    surface_writeback_split_tests.cpp
     texture_policy_tests.cpp
     texture_memory_tests.cpp
     camera_mic_tests.cpp

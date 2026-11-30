@@ -2646,6 +2646,44 @@ std::tuple<vk::Buffer, uint32_t> VKState::get_matching_mapping(const Ptr<void> a
     return std::make_tuple(mapped_memory->second.buffer, address.address() - mapped_memory->first);
 }
 
+std::optional<GuestSpan> VKState::mapping_span_at(const uint64_t address) const {
+    if (address > std::numeric_limits<Address>::max())
+        return std::nullopt;
+    // mapped_memories is ordered by descending address: lower_bound is the mapping with the highest start <= address
+    const auto it = mapped_memories.lower_bound(static_cast<Address>(address));
+    if (it == mapped_memories.end() || address >= static_cast<uint64_t>(it->first) + it->second.size)
+        return std::nullopt;
+    return GuestSpan{ it->first, static_cast<uint64_t>(it->first) + it->second.size };
+}
+
+std::optional<uint64_t> VKState::next_mapping_start(const uint64_t address) const {
+    if (address > std::numeric_limits<Address>::max())
+        return std::nullopt;
+    // the element before lower_bound (descending order) has the lowest start above the address
+    const auto it = mapped_memories.lower_bound(static_cast<Address>(address));
+    if (it == mapped_memories.begin())
+        return std::nullopt;
+    return static_cast<uint64_t>(std::prev(it)->first);
+}
+
+uint64_t VKState::copy_mirrors_to_guest(const MemState &mem, const Address first, const uint32_t row_stride, const uint32_t row_bytes, const uint32_t row_count) {
+    uint64_t copied = 0;
+    for (uint32_t row = 0; row < row_count; row++) {
+        const uint64_t row_start = static_cast<uint64_t>(first) + static_cast<uint64_t>(row) * row_stride;
+        for_each_mapped_part(
+            row_start, row_bytes, [this](uint64_t a) { return mapping_span_at(a); }, [this](uint64_t a) { return next_mapping_start(a); },
+            [&](const GuestSpan &span, uint64_t part, uint64_t bytes) {
+                const auto it = mapped_memories.find(static_cast<Address>(span.start));
+                if (it == mapped_memories.end() || !std::holds_alternative<vkutil::Buffer>(it->second.buffer_impl))
+                    return;
+                const uint8_t *src = static_cast<const uint8_t *>(std::get<vkutil::Buffer>(it->second.buffer_impl).mapped_data) + (part - span.start);
+                std::memcpy(Ptr<uint8_t>(static_cast<Address>(part)).get(mem), src, bytes);
+                copied += bytes;
+            });
+    }
+    return copied;
+}
+
 uint64_t VKState::get_matching_device_address(const Address address) {
     auto mapped_memory = mapped_memories.lower_bound(address);
     if (mapped_memory == mapped_memories.end()

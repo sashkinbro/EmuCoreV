@@ -178,47 +178,35 @@ void VKContext::wait_thread_body(const MemState &mem) {
                        [&](BufferSyncRequest &request) {
                            wait_for_fences();
                            const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
-                           auto mem_it = state.mapped_memories.lower_bound(request.location);
-                           if (mem_it == state.mapped_memories.end() || request.location < mem_it->first) {
-                               LOG_ERROR("Buffer Sync request at {} is not mapped", log_hex(request.location));
+                           // a row request copies row_count rows of row_bytes; a plain one is a single row of `size` bytes
+                           const bool rows = request.row_stride != 0;
+                           const auto row_span = rows ? surface_sync_rows_span(request.row_stride, request.row_bytes, request.row_count)
+                                                      : std::optional<size_t>{ request.size };
+                           if (!row_span || *row_span != request.size) {
+                               LOG_ERROR("Invalid row layout in Buffer Sync request at {}", log_hex(request.location));
                                return;
                            }
-                           const uint64_t mapping_offset = static_cast<uint64_t>(request.location - mem_it->first);
-                           const uint64_t mapping_size = mem_it->second.size;
-                           const auto row_span = request.row_stride != 0
-                               ? surface_sync_rows_span(request.row_stride, request.row_bytes, request.row_count)
-                               : std::optional<size_t>{};
-                           if (mapping_offset > mapping_size || request.size > mapping_size - mapping_offset ||
-                               (request.row_stride != 0 && (!row_span || *row_span != request.size))) {
-                               LOG_ERROR("Buffer Sync request for {} bytes at {} exceeds its mapping", request.size, log_hex(request.location));
-                               return;
-                           }
-                           uint8_t *src = reinterpret_cast<uint8_t *>(std::get<vkutil::Buffer>(mem_it->second.buffer_impl).mapped_data);
-                           src += mapping_offset;
-                           uint8_t *dst = reinterpret_cast<uint8_t *>(Ptr<void>(request.location).get(mem));
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
                            ecv::oracle::fcap::note_memory_write(request.location, request.size, true);
 #endif
-                           bool copied = true;
-                           if (request.row_stride != 0) {
-                               copied = copy_surface_sync_rows(dst, request.size, src,
-                                   static_cast<size_t>(mapping_size - mapping_offset), request.row_stride,
-                                   request.row_bytes, request.row_count);
-                           } else {
-                               memcpy(dst, src, request.size);
+                           // each part from the mirror of the mapping that holds it (a surface can span adjacent mappings)
+                           const uint64_t copied = rows
+                               ? state.copy_mirrors_to_guest(mem, request.location, request.row_stride, request.row_bytes, request.row_count)
+                               : state.copy_mirrors_to_guest(mem, request.location, request.size, request.size, 1);
 #if ECV_ORACLE
-                               if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_CHECK))
-                                   ecv::oracle::gpu::vis_synced(request.location, reinterpret_cast<const uint32_t *>(dst), request.size / 4);
+                           if (!rows && copied == request.size && ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_UB_CHECK))
+                               ecv::oracle::gpu::vis_synced(request.location, reinterpret_cast<const uint32_t *>(Ptr<void>(request.location).get(mem)), request.size / 4);
 #endif
-                           }
 #if ECV_ORACLE
                            // again once the bytes are there: a capture that read the range while this copy ran saw half of it
                            ecv::oracle::fcap::note_memory_write(request.location, request.size, true);
 #endif
                            renderer::vulkan::surface_sync_internal_write = false;
-                           if (!copied)
-                               LOG_ERROR("Invalid row layout in Buffer Sync request at {}", log_hex(request.location));
+                           const uint64_t expected = rows ? static_cast<uint64_t>(request.row_bytes) * request.row_count : request.size;
+                           if (copied != expected)
+                               LOG_WARN_ONCE("Buffer Sync request at {}: {} of its {} bytes are not in mapped memory", log_hex(request.location),
+                                   expected - copied, expected);
                        },
                        [&](VisibilityResolveRequest &request) {
                            wait_for_fences();

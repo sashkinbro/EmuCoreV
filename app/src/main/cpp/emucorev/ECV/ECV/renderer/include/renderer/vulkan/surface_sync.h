@@ -14,6 +14,7 @@
 #include <cstring>
 #include <limits>
 #include <optional>
+#include <vector>
 
 namespace renderer::vulkan {
 
@@ -88,6 +89,77 @@ inline bool copy_surface_sync_rows(
         std::memcpy(destination + row * row_stride, source + row * row_stride, row_bytes);
     }
     return true;
+}
+
+// The guest address range [start, end) of one memory mapping (sceGxmMapMemory).
+struct GuestSpan {
+    uint64_t start;
+    uint64_t end;
+};
+
+// Calls fn(mapping, part_start, part_bytes) for every part of [address, address + size) that lies inside a mapping, in address
+// order. mapping_at(a) returns the mapping containing a (std::optional<GuestSpan>), next_mapping_start(a) the start of the first
+// mapping above a (std::optional<uint64_t>). Bytes no mapping covers are skipped: they are not GPU-visible memory.
+template <typename MappingAt, typename NextMappingStart, typename Fn>
+void for_each_mapped_part(const uint64_t address, const uint64_t size, MappingAt &&mapping_at, NextMappingStart &&next_mapping_start, Fn &&fn) {
+    const uint64_t end = address + size;
+    uint64_t a = address;
+    while (a < end) {
+        if (const std::optional<GuestSpan> m = mapping_at(a)) {
+            const uint64_t part_end = std::min(end, m->end);
+            fn(*m, a, part_end - a);
+            a = part_end;
+            continue;
+        }
+        const std::optional<uint64_t> next = next_mapping_start(a);
+        if (!next || *next >= end)
+            return;
+        a = *next;
+    }
+}
+
+// One rectangle of a surface write-back that lies inside a single mapping.
+struct WritebackPiece {
+    GuestSpan mapping;
+    uint32_t x;
+    uint32_t y;
+    uint32_t width;
+    uint32_t height;
+};
+
+// Splits the write-back of the texel rect (x0, y0, width, height) of a linear surface at `base` (row pitch `pitch` bytes, `texel`
+// bytes per texel) into rectangles that each lie inside one mapping: a surface can span adjacent mappings, and one buffer copy
+// past its mapping's end writes outside the buffer. Whole rows inside a mapping are one piece; a row that crosses a mapping
+// boundary is split by columns. Texels no mapping covers (or that a mapping boundary cuts) are left out.
+template <typename MappingAt, typename NextMappingStart>
+std::vector<WritebackPiece> split_writeback_by_mapping(const uint64_t base, const uint64_t pitch, const uint32_t texel, const uint32_t x0,
+    const uint32_t y0, const uint32_t width, const uint32_t height, MappingAt &&mapping_at, NextMappingStart &&next_mapping_start) {
+    std::vector<WritebackPiece> pieces;
+    const uint64_t row_bytes = static_cast<uint64_t>(width) * texel;
+    if (texel == 0 || width == 0 || height == 0 || pitch < row_bytes)
+        return pieces;
+    const uint64_t y_end = static_cast<uint64_t>(y0) + height;
+    uint64_t y = y0;
+    while (y < y_end) {
+        const uint64_t row_start = base + y * pitch + static_cast<uint64_t>(x0) * texel;
+        const std::optional<GuestSpan> m = mapping_at(row_start);
+        if (m && row_start + row_bytes <= m->end) {
+            // rows y, y + 1, ... while the last byte of the row is inside the mapping
+            const uint64_t rows = std::min(y_end - y, (m->end - row_start - row_bytes) / pitch + 1);
+            pieces.push_back({ *m, x0, static_cast<uint32_t>(y), width, static_cast<uint32_t>(rows) });
+            y += rows;
+            continue;
+        }
+        for_each_mapped_part(row_start, row_bytes, mapping_at, next_mapping_start, [&](const GuestSpan &span, uint64_t part, uint64_t bytes) {
+            // whole texels of the part only
+            const uint64_t first_texel = (part - row_start + texel - 1) / texel;
+            const uint64_t end_texel = (part + bytes - row_start) / texel;
+            if (end_texel > first_texel)
+                pieces.push_back({ span, static_cast<uint32_t>(x0 + first_texel), static_cast<uint32_t>(y), static_cast<uint32_t>(end_texel - first_texel), 1 });
+        });
+        y++;
+    }
+    return pieces;
 }
 
 } // namespace renderer::vulkan

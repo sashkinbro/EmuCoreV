@@ -29,6 +29,7 @@
 #include <renderer/vulkan/sampler_support.h>
 #include <renderer/vulkan/screen_renderer.h>
 #include <renderer/vulkan/surface_cache.h>
+#include <renderer/vulkan/surface_sync.h>
 #include <renderer/vulkan/types.h>
 
 #include <atomic>
@@ -236,6 +237,12 @@ struct VKState : public renderer::State {
     std::tuple<vk::Buffer, uint32_t> get_matching_mapping(const Ptr<void> address);
     // return the GPU buffer device address matching this one
     uint64_t get_matching_device_address(const Address address);
+    // the mapping containing a guest address / the start of the first mapping above it (surface_sync.h for_each_mapped_part)
+    std::optional<GuestSpan> mapping_span_at(uint64_t address) const;
+    std::optional<uint64_t> next_mapping_start(uint64_t address) const;
+    // DoubleBuffer: copies rows of a surface write-back from the mappings' mirror buffers to guest memory, each part from the
+    // mapping that holds it (a surface can span adjacent mappings); unmapped bytes are skipped. Returns the bytes copied.
+    uint64_t copy_mirrors_to_guest(const MemState &mem, Address first, uint32_t row_stride, uint32_t row_bytes, uint32_t row_count);
     std::string_view get_gpu_name() override;
     uint32_t get_gpu_version() override;
 

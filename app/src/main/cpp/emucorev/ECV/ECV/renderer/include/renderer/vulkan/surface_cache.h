@@ -75,8 +75,11 @@ struct CastedTexture {
     vkutil::Image texture;
     // only used if an image to image copy is not possible (cropped/partial reads)
     vkutil::Buffer transition_buffer;
-    // storage view of the texture, used as the compute de-interleave output
+    // storage view of the texture, used as the compute de-interleave output when the texture's format (and every view of it)
+    // supports storage (reinterpret_direct); otherwise the de-interleave writes reinterpret_scratch (R32_UINT) and copies it over
     vk::ImageView reinterpret_view = nullptr;
+    vkutil::Image reinterpret_scratch;
+    bool reinterpret_direct = false;
     // view with the opposite gamma to the image's format (UNORM base <-> sRGB view)
     vk::ImageView alt_gamma_view = nullptr;
     uint64_t scene_timestamp = 0;
@@ -431,6 +434,7 @@ private:
     // which a full-range write-back would clobber with stale image content.
     void submit_immediate_surface_sync(ColorSurfaceCacheInfo &surface, MemState *mem, Address sync_addr = 0, uint32_t sync_size = 0);
     void submit_after_pending(VKContext &context, vk::CommandBuffer surface_cmd, vk::Fence fence);
+    void end_open_segment(VKContext &context);
 
 public:
     // destroys every cached surface/framebuffer and clears the host-side tables
