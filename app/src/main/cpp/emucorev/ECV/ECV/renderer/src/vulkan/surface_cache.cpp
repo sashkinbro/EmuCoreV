@@ -930,6 +930,10 @@ void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) 
                 ecv::oracle::fcap::note_memory_write(static_cast<uint32_t>(first), *span, true);
 #endif
                 copy_surface_sync_rows(dst, *span, src, *span, info.stride_bytes, row_bytes, info.post_sync_height);
+#if ECV_ORACLE
+                // again once the bytes are there: a capture that read the range while this copy ran saw half of it
+                ecv::oracle::fcap::note_memory_write(static_cast<uint32_t>(first), *span, true);
+#endif
                 surface_sync_internal_write = false;
             }
         }

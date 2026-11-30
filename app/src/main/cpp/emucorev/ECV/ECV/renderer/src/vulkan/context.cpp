@@ -209,6 +209,10 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                    ecv::oracle::gpu::vis_synced(request.location, reinterpret_cast<const uint32_t *>(dst), request.size / 4);
 #endif
                            }
+#if ECV_ORACLE
+                           // again once the bytes are there: a capture that read the range while this copy ran saw half of it
+                           ecv::oracle::fcap::note_memory_write(request.location, request.size, true);
+#endif
                            renderer::vulkan::surface_sync_internal_write = false;
                            if (!copied)
                                LOG_ERROR("Invalid row layout in Buffer Sync request at {}", log_hex(request.location));
