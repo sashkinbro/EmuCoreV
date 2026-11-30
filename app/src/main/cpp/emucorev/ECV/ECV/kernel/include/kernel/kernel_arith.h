@@ -1,5 +1,5 @@
-// Vita3K emulator project
-// Copyright (C) 2026 Vita3K team
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
 //
 // This program is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
