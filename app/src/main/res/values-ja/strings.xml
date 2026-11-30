@@ -1855,6 +1855,17 @@
     <string name="emulation_screenshot_saved">スクリーンショットを Pictures/EmuCoreV に保存しました</string>
     <string name="emulation_screenshot_failed">スクリーンショットを保存できませんでした</string>
     <string name="native_ui_new_folder">新規フォルダ</string>
+    <string name="native_ui_notif_waiting_download">ダウンロード待機中です...</string>
+    <string name="native_ui_notif_downloading">ダウンロード中です...</string>
+    <string name="native_ui_notif_paused">一時停止中</string>
+    <string name="native_ui_notif_download_failed">ダウンロードできませんでした。</string>
+    <string name="native_ui_notif_waiting_install">インストール待機中です...</string>
+    <string name="native_ui_notif_installing">インストール中です...</string>
+    <string name="native_ui_notif_installed">インストールしました。</string>
+    <string name="native_ui_notif_install_failed">インストールできませんでした。</string>
+    <string name="native_ui_notif_cancel_download">このダウンロードをキャンセルしますか？</string>
+    <string name="native_ui_yes">はい</string>
+    <string name="native_ui_no">いいえ</string>
     <string name="projects_title">その他のプロジェクト</string>
     <string name="projects_badge_on_play">Google Playで配信中</string>
     <string name="projects_badge_coming_to_play">Google Playで近日公開</string>

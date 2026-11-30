@@ -54,6 +54,22 @@ Everything below is pushed to `main`.
   use `VitaLoadingDialogRenderer` (pack) or a plain panel. Installs run in the :native_shell process.
 - Title launch from the shell: provisional 300 ms fade to black with the PAF busy indicator.
 
+## 2026-11-30 PKGj downloads / installs in the shell
+- Host polls `GuestDownloads.snapshot` every 500 ms while resumed (`NativeShellHostActivity`) and calls
+  `NativeShellActivity.setTransfers(List<ShellTransfer>)`; cancel / dismiss come back through
+  `onTransferCancel` / `onTransferDismiss` (GuestDownloads.cancel / dismiss).
+- Notification list (indicator_plugin template 7b4f51c1): entries on the e1e2f764 plates inside the
+  fec9dfd8 balloon, 64x64 icons bb2891ac / 7fe74d8e (installed: the title's icon), firmware status
+  strings, the indicator progressbar (style db7e2ecd, paf common 53e25bfa / 3315b17b / 301ef5d2 /
+  a9315c75); a download asks "Do you want to cancel this download?" (Yes / No), finished entries
+  leave on selection, an installed one opens its LiveArea. Lit orb e062c41f while an entry has news.
+- Home: titles in progress get a bubble (firmware download icon until installed) with the progress
+  bar; an install seen finishing rescans the catalog, so the real bubble appears without a restart.
+- Sources and every PROVISIONAL value (entry layout, bar default div ratio / draw order / signal
+  period, bubble bar placement, confirmation layout, text colour) are listed in
+  `shell/src/main/cpp/shell_transfers.h`; host test `tests/shell_transfers_test.cpp`. The preview
+  runs a transfer fixture (`PreviewActivity`).
+
 ## Open / provisional
 - Exact timings (notification fade 200 ms, app open 300 ms zoom, page slide 250 ms)
   are estimates; reference capture needs the emulated SceShell (Anbernic RG556

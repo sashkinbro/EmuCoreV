@@ -1860,6 +1860,17 @@
     <string name="emulation_screenshot_saved">اسکرین‌شات در Pictures/EmuCoreV ذخیره شد</string>
     <string name="emulation_screenshot_failed">ذخیره اسکرین‌شات ممکن نبود</string>
     <string name="native_ui_new_folder">پوشه جدید</string>
+    <string name="native_ui_notif_waiting_download">در انتظار دانلود...</string>
+    <string name="native_ui_notif_downloading">در حال دانلود...</string>
+    <string name="native_ui_notif_paused">متوقف شده</string>
+    <string name="native_ui_notif_download_failed">دانلود انجام نشد.</string>
+    <string name="native_ui_notif_waiting_install">در انتظار نصب...</string>
+    <string name="native_ui_notif_installing">در حال نصب...</string>
+    <string name="native_ui_notif_installed">نصب کامل شد.</string>
+    <string name="native_ui_notif_install_failed">نصب انجام نشد.</string>
+    <string name="native_ui_notif_cancel_download">آیا می‌خواهید این دانلود را لغو کنید؟</string>
+    <string name="native_ui_yes">بله</string>
+    <string name="native_ui_no">خیر</string>
     <string name="projects_title">پروژه‌های دیگر ما</string>
     <string name="projects_badge_on_play">در Google Play</string>
     <string name="projects_badge_coming_to_play">به‌زودی در Google Play</string>

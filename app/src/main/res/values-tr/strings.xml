@@ -1859,6 +1859,17 @@
     <string name="emulation_screenshot_saved">Ekran görüntüsü Pictures/EmuCoreV klasörüne kaydedildi</string>
     <string name="emulation_screenshot_failed">Ekran görüntüsü kaydedilemedi</string>
     <string name="native_ui_new_folder">Yeni Klasör</string>
+    <string name="native_ui_notif_waiting_download">İndirme bekleniyor...</string>
+    <string name="native_ui_notif_downloading">İndiriliyor...</string>
+    <string name="native_ui_notif_paused">Duraklatıldı</string>
+    <string name="native_ui_notif_download_failed">İndirilemedi.</string>
+    <string name="native_ui_notif_waiting_install">Kurulum bekleniyor...</string>
+    <string name="native_ui_notif_installing">Kuruluyor...</string>
+    <string name="native_ui_notif_installed">Kurulum tamamlandı.</string>
+    <string name="native_ui_notif_install_failed">Kurulamadı.</string>
+    <string name="native_ui_notif_cancel_download">Bu indirmeyi iptal etmek istiyor musunuz?</string>
+    <string name="native_ui_yes">Evet</string>
+    <string name="native_ui_no">Hayır</string>
     <string name="projects_title">Diğer projelerimiz</string>
     <string name="projects_badge_on_play">Google Play’de</string>
     <string name="projects_badge_coming_to_play">Yakında Google Play’de</string>

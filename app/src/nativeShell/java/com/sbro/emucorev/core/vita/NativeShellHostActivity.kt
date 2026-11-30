@@ -8,6 +8,8 @@ import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.SaveStateHeader
 import com.sbro.emucorev.core.SaveStateRepository
 import com.sbro.emucorev.core.VitaLaunchBridge
+import com.sbro.emucorev.core.downloads.GuestDownloads
+import com.sbro.emucorev.core.downloads.GuestTransfer
 import com.sbro.emucorev.nativeui.shell.ShellSaveGame
 import com.sbro.emucorev.nativeui.shell.ShellSaveSlot
 import com.sbro.emucorev.nativeui.shell.ShellSaveSource
@@ -19,13 +21,18 @@ import com.sbro.emucorev.nativeui.shell.ShellTrophyGame
 import com.sbro.emucorev.nativeui.shell.ShellTrophySource
 import com.sbro.emucorev.nativeui.BundledImages
 import com.sbro.emucorev.nativeui.shell.NativeShellActivity
+import com.sbro.emucorev.nativeui.shell.ShellTransfer
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Native PS Vita shell library mode. It runs in its own process: the game's
@@ -177,6 +184,52 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     }
 
     private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    // Guest (PKGj) downloads and promoter installs: the registry is shared across processes, so the
+    // shell polls it while it is shown (GuestDownloads.snapshot is one file read + one
+    // DownloadManager query) and shows the entries in the notification list and on Home.
+    private var transferPoll: Job? = null
+
+    override fun onResume() {
+        super.onResume()
+        transferPoll?.cancel()
+        transferPoll = scope.launch {
+            while (isActive) {
+                val snapshot = withContext(Dispatchers.IO) { GuestDownloads.snapshot(this@NativeShellHostActivity) }
+                setTransfers(snapshot.map(::shellTransfer))
+                delay(TRANSFER_POLL_MS)
+            }
+        }
+    }
+
+    override fun onPause() {
+        transferPoll?.cancel()
+        transferPoll = null
+        super.onPause()
+    }
+
+    override fun onTransferCancel(key: String) {
+        scope.launch(Dispatchers.IO) { GuestDownloads.cancel(this@NativeShellHostActivity, key) }
+    }
+
+    override fun onTransferDismiss(key: String) {
+        scope.launch(Dispatchers.IO) { GuestDownloads.dismiss(this@NativeShellHostActivity, key) }
+    }
+
+    private fun shellTransfer(transfer: GuestTransfer) = ShellTransfer(
+        key = transfer.key,
+        titleId = transfer.titleId,
+        contentId = transfer.contentId,
+        title = transfer.title,
+        phase = ShellTransfer.Phase.valueOf(transfer.phase.name),
+        bytesDone = transfer.bytesDone,
+        bytesTotal = transfer.bytesTotal,
+        installPercent = transfer.installPercent,
+    )
+
+    private companion object {
+        const val TRANSFER_POLL_MS = 500L
+    }
 
     override fun onDestroy() {
         // A dialog that outlives its Activity leaks its window.

@@ -153,8 +153,14 @@ class BundledImages(
             "56e72f16", "a5aafd9b", "32465c57", "00ea236e", "89dc8410",
             "2278fb2a", "ee958f99", "a13376bc",
             "bef34d7f", "6821404a", "94de0b89", "fbc7297e",
-            "e062c41f", "fede49bf", "d29cb815", "fec9dfd8").forEach { id ->
+            "e062c41f", "fede49bf", "d29cb815", "fec9dfd8",
+            // Notification list entries: download / application icons, entry button bg and glow.
+            "bb2891ac", "7fe74d8e", "e1e2f764", "a753c6d6").forEach { id ->
             loadPngResource(id.toLong(16).toInt(), "images/indicator_plugin/$id.png")
+        }
+        // indicator_plugin progressbar style db7e2ecd: base, fore, back and signal planes.
+        listOf("53e25bfa", "301ef5d2", "3315b17b", "a9315c75").forEach { id ->
+            loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")
         // Application corner button (paf-common corner_button style 35ca8ee7).

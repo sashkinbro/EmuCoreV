@@ -1853,6 +1853,17 @@
     <string name="emulation_screenshot_saved">截图已保存到 Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">无法保存截图</string>
     <string name="native_ui_new_folder">新建文件夹</string>
+    <string name="native_ui_notif_waiting_download">正在等待下载…</string>
+    <string name="native_ui_notif_downloading">正在下载…</string>
+    <string name="native_ui_notif_paused">下载暂停</string>
+    <string name="native_ui_notif_download_failed">无法下载。</string>
+    <string name="native_ui_notif_waiting_install">正在等待安装…</string>
+    <string name="native_ui_notif_installing">正在安装…</string>
+    <string name="native_ui_notif_installed">安装完毕。</string>
+    <string name="native_ui_notif_install_failed">无法安装。</string>
+    <string name="native_ui_notif_cancel_download">要取消下载吗？</string>
+    <string name="native_ui_yes">是</string>
+    <string name="native_ui_no">否</string>
     <string name="projects_title">我们的其他项目</string>
     <string name="projects_badge_on_play">已上架 Google Play</string>
     <string name="projects_badge_coming_to_play">即将登陆 Google Play</string>

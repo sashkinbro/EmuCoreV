@@ -1855,6 +1855,17 @@
     <string name="emulation_screenshot_saved">Tangkapan layar disimpan di Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Tidak dapat menyimpan tangkapan layar</string>
     <string name="native_ui_new_folder">Folder Baru</string>
+    <string name="native_ui_notif_waiting_download">Menunggu untuk mengunduh...</string>
+    <string name="native_ui_notif_downloading">Mengunduh...</string>
+    <string name="native_ui_notif_paused">Dijeda</string>
+    <string name="native_ui_notif_download_failed">Tidak dapat mengunduh.</string>
+    <string name="native_ui_notif_waiting_install">Menunggu untuk menginstal...</string>
+    <string name="native_ui_notif_installing">Menginstal...</string>
+    <string name="native_ui_notif_installed">Instalasi selesai.</string>
+    <string name="native_ui_notif_install_failed">Tidak dapat menginstal.</string>
+    <string name="native_ui_notif_cancel_download">Apakah Anda ingin membatalkan unduhan ini?</string>
+    <string name="native_ui_yes">Ya</string>
+    <string name="native_ui_no">Tidak</string>
     <string name="projects_title">Proyek kami lainnya</string>
     <string name="projects_badge_on_play">Di Google Play</string>
     <string name="projects_badge_coming_to_play">Segera hadir di Google Play</string>

@@ -1879,6 +1879,17 @@
     <string name="emulation_screenshot_saved">تم حفظ لقطة الشاشة في Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">تعذّر حفظ لقطة الشاشة</string>
     <string name="native_ui_new_folder">مجلد جديد</string>
+    <string name="native_ui_notif_waiting_download">في انتظار التنزيل...</string>
+    <string name="native_ui_notif_downloading">جارٍ التنزيل...</string>
+    <string name="native_ui_notif_paused">متوقف مؤقتًا</string>
+    <string name="native_ui_notif_download_failed">تعذّر التنزيل.</string>
+    <string name="native_ui_notif_waiting_install">في انتظار التثبيت...</string>
+    <string name="native_ui_notif_installing">جارٍ التثبيت...</string>
+    <string name="native_ui_notif_installed">اكتمل التثبيت.</string>
+    <string name="native_ui_notif_install_failed">تعذّر التثبيت.</string>
+    <string name="native_ui_notif_cancel_download">هل تريد إلغاء هذا التنزيل؟</string>
+    <string name="native_ui_yes">نعم</string>
+    <string name="native_ui_no">لا</string>
     <string name="projects_title">مشاريعنا الأخرى</string>
     <string name="projects_badge_on_play">على Google Play</string>
     <string name="projects_badge_coming_to_play">قريبًا على Google Play</string>

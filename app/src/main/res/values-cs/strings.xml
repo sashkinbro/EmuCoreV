@@ -1870,6 +1870,17 @@
     <string name="emulation_screenshot_saved">Snímek obrazovky byl uložen do Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Snímek obrazovky se nepodařilo uložit</string>
     <string name="native_ui_new_folder">Nová složka</string>
+    <string name="native_ui_notif_waiting_download">Čekání na stažení...</string>
+    <string name="native_ui_notif_downloading">Stahování...</string>
+    <string name="native_ui_notif_paused">Pozastaveno</string>
+    <string name="native_ui_notif_download_failed">Stažení se nezdařilo.</string>
+    <string name="native_ui_notif_waiting_install">Čekání na instalaci...</string>
+    <string name="native_ui_notif_installing">Instalace...</string>
+    <string name="native_ui_notif_installed">Instalace dokončena.</string>
+    <string name="native_ui_notif_install_failed">Instalace se nezdařila.</string>
+    <string name="native_ui_notif_cancel_download">Chcete zrušit toto stahování?</string>
+    <string name="native_ui_yes">Ano</string>
+    <string name="native_ui_no">Ne</string>
     <string name="projects_title">Naše další projekty</string>
     <string name="projects_badge_on_play">Na Google Play</string>
     <string name="projects_badge_coming_to_play">Brzy na Google Play</string>

@@ -1869,6 +1869,17 @@
     <string name="emulation_screenshot_saved">Скриншот сохранён в Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Не удалось сохранить скриншот</string>
     <string name="native_ui_new_folder">Новая папка</string>
+    <string name="native_ui_notif_waiting_download">Ожидание загрузки...</string>
+    <string name="native_ui_notif_downloading">Идет загрузка...</string>
+    <string name="native_ui_notif_paused">Приостановлено</string>
+    <string name="native_ui_notif_download_failed">Не удалось выполнить загрузку.</string>
+    <string name="native_ui_notif_waiting_install">Ожидание установки...</string>
+    <string name="native_ui_notif_installing">Идет установка...</string>
+    <string name="native_ui_notif_installed">Установка завершена.</string>
+    <string name="native_ui_notif_install_failed">Не удалось выполнить установку.</string>
+    <string name="native_ui_notif_cancel_download">Отменить эту операцию загрузки?</string>
+    <string name="native_ui_yes">Да</string>
+    <string name="native_ui_no">Нет</string>
     <string name="projects_title">Другие наши проекты</string>
     <string name="projects_badge_on_play">В Google Play</string>
     <string name="projects_badge_coming_to_play">Скоро в Google Play</string>

@@ -1864,6 +1864,17 @@
     <string name="emulation_screenshot_saved">Screenshot salvato in Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Impossibile salvare lo screenshot</string>
     <string name="native_ui_new_folder">Nuova cartella</string>
+    <string name="native_ui_notif_waiting_download">In attesa del download...</string>
+    <string name="native_ui_notif_downloading">Download in corso...</string>
+    <string name="native_ui_notif_paused">In pausa</string>
+    <string name="native_ui_notif_download_failed">Impossibile scaricare.</string>
+    <string name="native_ui_notif_waiting_install">In attesa dell\'installazione...</string>
+    <string name="native_ui_notif_installing">Installazione in corso...</string>
+    <string name="native_ui_notif_installed">Installazione completata.</string>
+    <string name="native_ui_notif_install_failed">Impossibile installare.</string>
+    <string name="native_ui_notif_cancel_download">Vuoi annullare questo download?</string>
+    <string name="native_ui_yes">Sì</string>
+    <string name="native_ui_no">No</string>
     <string name="projects_title">I nostri altri progetti</string>
     <string name="projects_badge_on_play">Su Google Play</string>
     <string name="projects_badge_coming_to_play">Presto su Google Play</string>

@@ -1854,6 +1854,17 @@
     <string name="emulation_screenshot_saved">스크린샷을 Pictures/EmuCoreV에 저장했습니다</string>
     <string name="emulation_screenshot_failed">스크린샷을 저장할 수 없습니다</string>
     <string name="native_ui_new_folder">새 폴더</string>
+    <string name="native_ui_notif_waiting_download">다운로드 대기중입니다...</string>
+    <string name="native_ui_notif_downloading">다운로드 중입니다...</string>
+    <string name="native_ui_notif_paused">일시 정지중</string>
+    <string name="native_ui_notif_download_failed">다운로드하지 못했습니다.</string>
+    <string name="native_ui_notif_waiting_install">설치 대기중입니다...</string>
+    <string name="native_ui_notif_installing">설치중입니다...</string>
+    <string name="native_ui_notif_installed">설치했습니다.</string>
+    <string name="native_ui_notif_install_failed">설치하지 못했습니다.</string>
+    <string name="native_ui_notif_cancel_download">이 다운로드를 취소하시겠습니까?</string>
+    <string name="native_ui_yes">예</string>
+    <string name="native_ui_no">아니요</string>
     <string name="projects_title">다른 프로젝트</string>
     <string name="projects_badge_on_play">Google Play에서 제공 중</string>
     <string name="projects_badge_coming_to_play">Google Play 출시 예정</string>

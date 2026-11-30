@@ -19,6 +19,7 @@
 #include <emucorev/paf/wave_renderer.h>
 #include "app_screen.h"
 #include "shell_session_state.h"
+#include "shell_transfers.h"
 #include <android/choreographer.h>
 #include <fstream>
 #include <android/input.h>
@@ -37,6 +38,7 @@
 #include <stdexcept>
 #include <vector>
 #include <unordered_map>
+#include <unordered_set>
 #include <atomic>
 #include <chrono>
 #include <sys/system_properties.h>
@@ -110,6 +112,20 @@ constexpr std::uint32_t edit_ungroup_label_id = 45002u;
 constexpr std::uint32_t busy_ball_image_id = 0x754463d1u;
 constexpr std::uint32_t notification_balloon_id = 0xfec9dfd8u; // indicator_plugin balloon with tail
 constexpr std::uint32_t notification_text_image_id = 45010u;
+// Guest transfers in the notification list and on Home bubbles (resource hashes and their sources:
+// shell_transfers.h). Host rasters: the cancel question, Yes, No, then one title/status text per entry.
+constexpr std::uint32_t notif_orb_lit_id = 0xe062c41fu;
+constexpr std::uint32_t notif_entry_bg_id = 0xe1e2f764u;
+constexpr std::uint32_t notif_entry_glow_id = 0xa753c6d6u;
+constexpr std::uint32_t notif_icon_download_id = 0xbb2891acu;
+constexpr std::uint32_t notif_icon_application_id = 0x7fe74d8eu;
+constexpr std::uint32_t progress_base_id = 0x53e25bfau;
+constexpr std::uint32_t progress_fore_id = 0x301ef5d2u;
+constexpr std::uint32_t progress_back_id = 0x3315b17bu;
+constexpr std::uint32_t progress_signal_id = 0xa9315c75u;
+constexpr std::uint32_t transfer_confirm_text_id = 45020u;
+constexpr std::uint32_t transfer_yes_text_id = 45021u;
+constexpr std::uint32_t transfer_no_text_id = 45022u;
 constexpr std::array<float, 3> busy_ball_tint{0.66f, 0.9f, 1.f};
 constexpr int sound_decide = 1;
 constexpr int sound_cancel = 2;
@@ -124,6 +140,9 @@ std::uint64_t livearea_catalog_revision = 0;
 std::string persisted_home_layout;
 std::uint64_t persisted_home_layout_revision = 0;
 std::atomic<bool> native_back_requested{false};
+// Guest transfers from the host (newest first), guarded by status_mutex.
+std::vector<shell_transfers::Entry> host_transfers;
+std::uint64_t host_transfers_revision = 0;
 // A title is being started from the shell (LiveArea Start, Quick Saves): 1 show the launch
 // transition, 2 the launch did not happen (hide it again). Consumed on the render thread.
 std::atomic<int> native_launch_request{0};
@@ -144,6 +163,7 @@ std::vector<PendingAppPage> pending_app_pages;
 bool pending_app_close = false;
 jmethodID ui_sound_callback = nullptr;
 jmethodID save_home_layout_callback = nullptr;
+jmethodID transfer_action_callback = nullptr;
 std::uint64_t image_revision = 0;
 std::atomic<int> preview_scene{0}; // 0 bubble, 1 busy indicator, 2 lock screen, 3 home, 4 wave
 std::string resource_root;
@@ -547,6 +567,20 @@ struct Window {
     // Notification indicator balloon (top-right orb).
     bool notif_open = false;
     float notif_blend = 0.f;
+    // Guest transfers in the notification list: render-thread copy of host_transfers (newest first).
+    std::vector<shell_transfers::Entry> transfers;
+    // Home bubbles of titles with an active transfer: title id -> bar fill (newest transfer wins).
+    std::unordered_map<std::string, float> transfer_bubble_fraction;
+    std::uint64_t applied_transfers_revision = 0;
+    std::unordered_set<std::string> transfers_seen;
+    float transfer_clock = 0.f;
+    float notif_scroll = 0.f;
+    bool notif_touch = false, notif_touch_moved = false;
+    float notif_touch_x = 0.f, notif_touch_y = 0.f, notif_touch_last_y = 0.f;
+    int notif_press_entry = -1, notif_press_button = -1;
+    std::string notif_confirm_key; // entry whose "Do you want to cancel this download?" is shown
+    // Cancelled/dismissed here: hidden until the host's list no longer has them.
+    std::unordered_set<std::string> finished_transfer_keys;
 
     GLuint focus_ring_tex = 0;
     std::uint64_t focus_ring_rev = 0;
@@ -1285,6 +1319,12 @@ struct Window {
                             {1.f, 1.f, 1.f, enter_a});
                     }
                 }
+                // A title being downloaded/installed carries the indicator progress bar over its bubble
+                // (PROVISIONAL placement, shell_transfers::bubble_bar_rect) until it is installed.
+                if (entry->kind == emucorev::paf::HomeEntryKind::app) {
+                    if (const auto it = transfer_bubble_fraction.find(entry->id); it != transfer_bubble_fraction.end())
+                        draw_transfer_bar(shell_transfers::bubble_bar_rect(bx, by), it->second, enter_a);
+                }
                 if (edit_visual.edit_blend > 0.05f) {
                     const float ba = edit_visual.edit_blend * home_alpha;
                     const float badge_cx = bx + 46.f, badge_cy = by - 36.f;
@@ -1753,12 +1793,154 @@ struct Window {
     // balloon body 85.5 px tall from y=57, text centred with 29 px padding,
     // tail tip at (orb right edge - 59.4, 60). Texture fec9dfd8 is 90x94:
     // body columns 7..49, tail in columns 30..90 / rows 0..58.
+    // Draws the balloon with its tail under the orb; returns its left edge. The body starts 7 px
+    // right of it and 4 px below the top (57 on the canvas), tex_h includes the 10 px shadow.
+    float draw_notification_balloon(float body_w, float tex_h, const std::array<float, 4>& tint) {
+        const float tex_w = body_w + 48.f;
+        const float tip_x = 960.f + cx0 - 59.4f * orb_scale;
+        const float right = tip_x + 6.f, left = right - tex_w, top = canvas_top() + 53.f;
+        constexpr float tw = 90.f, th = 94.f;
+        const std::array<float, 4> xs{0.f, 20.f, 30.f, 90.f};
+        const std::array<float, 4> ys{0.f, 58.f, 68.f, 94.f};
+        const std::array<float, 4> dx{left, left + 20.f, right - 60.f, right};
+        const std::array<float, 4> dy{top, top + 58.f, top + tex_h - 26.f, top + tex_h};
+        for (int r = 0; r < 3; ++r)
+            for (int c = 0; c < 3; ++c)
+                sprites->draw_patch(notification_balloon_id, dx[c], dy[r], dx[c + 1] - dx[c], dy[r + 1] - dy[r],
+                    xs[c] / tw, ys[r] / th, (xs[c + 1] - xs[c]) / tw, (ys[r + 1] - ys[r]) / th, tint);
+        return left;
+    }
+
+    // Where the transfer list (or the cancel question) sits: the 398 px list_view inside the balloon
+    // body, kListPadding (provisional) around it.
+    struct NotifListGeometry { float list_x = 0.f, list_y = 0.f, content_h = 0.f; };
+    NotifListGeometry notif_list_geometry() const {
+        using namespace shell_transfers;
+        const float content_h = notif_confirm_key.empty() ? viewport_height(transfers.size()) : confirm_height();
+        const float tex_w = kListWidth + 2.f * kListPadding + 48.f;
+        const float left = 960.f + cx0 - 59.4f * orb_scale + 6.f - tex_w;
+        return {left + 7.f + kListPadding, canvas_top() + 57.f + kListPadding, content_h};
+    }
+
+    // indicator_plugin progressbar 2fd67bcb (style db7e2ecd): back, green fore, base frame, then the
+    // additive signal glint sweeping over the filled part (signal_anim=1). The 3x1 textures carry
+    // no div_ratio in the RCO: half/half is PROVISIONAL, and so is the draw order.
+    void draw_transfer_bar(const shell_transfers::Rect& bar, float fraction, float alpha) {
+        using namespace shell_transfers;
+        auto slices = [&](std::uint32_t id, const Rect& r, std::array<float, 4> tint) {
+            if (r.w <= 0.f) return;
+            emucorev::paf::PlaneDivSpec spec{};
+            spec.size_x = r.w;
+            spec.size_y = r.h;
+            spec.tex_width = static_cast<std::int16_t>(kBarTexWidth);
+            spec.tex_height = static_cast<std::int16_t>(kBarTexHeight);
+            spec.div_mode = emucorev::paf::PlaneDivMode::Grid3x1;
+            spec.div_ratio_h = emucorev::paf::resolve_plane_div_ratio(emucorev::paf::PlaneDivRatioPreset::Half);
+            spec.margin_left = spec.margin_right = spec.margin_top = spec.margin_bottom = 1;
+            for (const auto& q : emucorev::paf::build_plane_div_screen_quads(spec, r.x + r.w * .5f, r.y + r.h * .5f))
+                sprites->draw_patch(id, q.x, q.y, q.width, q.height, q.u, q.v, q.uv_width, q.uv_height, tint);
+        };
+        slices(progress_back_id, bar, {1.f, 1.f, 1.f, alpha});
+        slices(progress_fore_id, bar_fill(bar, fraction), {0.6f, 1.f, 0.f, alpha});
+        slices(progress_base_id, bar, {1.f, 1.f, 1.f, alpha});
+        const float span = fraction < 0.f ? bar.w : bar_fill(bar, fraction).w;
+        if (span <= 0.f) return;
+        // Signal texture 64x14, clipped to the swept span.
+        const float sx = signal_x(bar, fraction, transfer_clock);
+        const float x0 = std::max(sx - 32.f, bar.x), x1 = std::min(sx + 32.f, bar.x + span);
+        if (x1 <= x0) return;
+        const float u0 = (x0 - (sx - 32.f)) / 64.f, u1 = (x1 - (sx - 32.f)) / 64.f;
+        sprites->set_additive_blend(true);
+        sprites->draw_patch(progress_signal_id, x0, bar.y + bar.h * .5f - 7.f, x1 - x0, 14.f,
+            u0, 0.f, u1 - u0, 1.f, {1.f, 1.f, 1.f, alpha});
+        sprites->set_additive_blend(false);
+    }
+
+    std::uint32_t transfer_icon(const shell_transfers::Entry& t) const {
+        using shell_transfers::Phase;
+        if (t.phase == Phase::installed) {
+            // An installed title shows its own icon once Home has its bubble.
+            const auto found = std::find(home_catalog_ids.begin(), home_catalog_ids.end(), t.title_id);
+            if (found != home_catalog_ids.end())
+                return home_catalog_items[static_cast<std::size_t>(found - home_catalog_ids.begin())].icon_image_id;
+        }
+        return (t.phase == Phase::installing || t.phase == Phase::installed || t.phase == Phase::install_failed)
+            ? notif_icon_application_id : notif_icon_download_id;
+    }
+
+    // Host raster centred in a box (canvas units: the rasters are made at 1x).
+    void draw_host_image_centered(std::uint32_t id, float x, float y, float w, float h, const std::array<float, 4>& tint) {
+        float iw = 0.f, ih = 0.f;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            const auto it = host_images.find(id);
+            if (it == host_images.end()) return;
+            iw = float(it->second.width);
+            ih = float(it->second.height);
+        }
+        sprites->draw(id, std::round(x + (w - iw) * .5f), std::round(y + (h - ih) * .5f), iw, ih, tint);
+    }
+
+    // List entry plate: button style a04d2130 (bg e1e2f764 3x3 div 0.48; glow a753c6d6 3x3 div 0.4,
+    // additive, while pressed). The 2 px gap between plates is PROVISIONAL.
+    void draw_notif_plate(const shell_transfers::Rect& r, bool pressed, float b) {
+        const float div_bg = std::bit_cast<float>(0x3ef5c28fu);   // 0.479999989
+        const float div_glow = std::bit_cast<float>(0x3ecccccdu); // 0.400000006
+        draw_nine_slice(notif_entry_bg_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 32, 32, 0, 0,
+            {div_bg, div_bg}, {div_bg, div_bg}, {1.f, 1.f, 1.f, b});
+        if (!pressed) return;
+        sprites->set_additive_blend(true);
+        draw_nine_slice(notif_entry_glow_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 64, 64, 0, 0,
+            {div_glow, div_glow}, {div_glow, div_glow}, {1.f, 1.f, 1.f, b});
+        sprites->set_additive_blend(false);
+    }
+
+    void draw_transfer_list(float b) {
+        using namespace shell_transfers;
+        const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
+        const auto g = notif_list_geometry();
+        draw_notification_balloon(kListWidth + 2.f * kListPadding, g.content_h + 2.f * kListPadding + 14.f, tint);
+        if (!notif_confirm_key.empty()) {
+            draw_host_image_centered(transfer_confirm_text_id, g.list_x, g.list_y, kListWidth, kConfirmMessageHeight, tint);
+            const std::array<std::uint32_t, 2> labels{transfer_yes_text_id, transfer_no_text_id};
+            for (int i = 0; i < 2; ++i) {
+                auto r = confirm_button(i);
+                r.x += g.list_x;
+                r.y += g.list_y;
+                draw_notif_plate(r, notif_press_button == i, b);
+                draw_host_image_centered(labels[static_cast<std::size_t>(i)], r.x, r.y, r.w, r.h, tint);
+            }
+            return;
+        }
+        // Clip the entries to the list viewport (the framebuffer is the canvas at 1x).
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(GLint(std::floor(g.list_x + cx0)), GLint(std::floor(ch - (g.list_y + g.content_h + cy0))),
+            GLsizei(std::ceil(kListWidth)), GLsizei(std::ceil(g.content_h)));
+        for (std::size_t i = 0; i < transfers.size(); ++i) {
+            const auto& t = transfers[i];
+            const float y = g.list_y + static_cast<float>(i) * kEntryHeight - notif_scroll;
+            if (y + kEntryHeight < g.list_y || y > g.list_y + g.content_h) continue;
+            draw_notif_plate({g.list_x + 2.f, y + 2.f, kListWidth - 4.f, kEntryHeight - 4.f},
+                notif_press_entry == static_cast<int>(i), b);
+            const auto icon = icon_rect(g.list_x, y);
+            sprites->draw(transfer_icon(t), icon.x, icon.y, icon.w, icon.h, tint);
+            const auto text = text_rect(g.list_x, y);
+            if (t.text_image_id) sprites->draw(t.text_image_id, text.x, text.y, text.w, text.h, tint);
+            if (shows_bar(t.phase)) draw_transfer_bar(bar_rect(g.list_x, y), t.fraction, b);
+        }
+        glDisable(GL_SCISSOR_TEST);
+    }
+
     void draw_notification_overlay() {
         if (notif_blend <= 0.003f) return;
         const float b = notif_blend;
         sprites_begin();
         // Home below the status bar dims while the balloon is shown.
         sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.32f * b});
+        if (!transfers.empty()) {
+            draw_transfer_list(b);
+            return;
+        }
         float text_w = 0.f, text_h = 0.f;
         {
             const std::lock_guard lock_guard(status_mutex);
@@ -1768,19 +1950,8 @@ struct Window {
             }
         }
         const float body_w = std::max(text_w - 8.f + 58.f, 120.f);
-        const float tex_w = body_w + 48.f, tex_h = 99.5f;
-        const float tip_x = 960.f + cx0 - 59.4f * orb_scale;
-        const float right = tip_x + 6.f, left = right - tex_w, top = canvas_top() + 53.f;
-        constexpr float tw = 90.f, th = 94.f;
-        const std::array<float, 4> xs{0.f, 20.f, 30.f, 90.f};
-        const std::array<float, 4> ys{0.f, 58.f, 68.f, 94.f};
-        const std::array<float, 4> dx{left, left + 20.f, right - 60.f, right};
-        const std::array<float, 4> dy{top, top + 58.f, top + tex_h - 26.f, top + tex_h};
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
-        for (int r = 0; r < 3; ++r)
-            for (int c = 0; c < 3; ++c)
-                sprites->draw_patch(notification_balloon_id, dx[c], dy[r], dx[c + 1] - dx[c], dy[r + 1] - dy[r],
-                    xs[c] / tw, ys[r] / th, (xs[c + 1] - xs[c]) / tw, (ys[r + 1] - ys[r]) / th, tint);
+        const float left = draw_notification_balloon(body_w, 99.5f, tint);
         if (text_w > 0.f) {
             const float body_left = left + 7.f;
             sprites->draw(notification_text_image_id, body_left + (body_w - (text_w - 8.f)) * .5f - 4.f,
@@ -1793,6 +1964,131 @@ struct Window {
         livearea_deck.open_or_focus(title_id, catalog_index, x, y);
     }
 
+    void sync_transfers() {
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            if (host_transfers_revision == applied_transfers_revision) return;
+            transfers = host_transfers;
+            applied_transfers_revision = host_transfers_revision;
+        }
+        std::erase_if(finished_transfer_keys, [&](const std::string& key) {
+            return std::none_of(transfers.begin(), transfers.end(), [&](const auto& t) { return t.key == key; }); });
+        std::erase_if(transfers, [&](const auto& t) { return finished_transfer_keys.contains(t.key); });
+        transfer_bubble_fraction.clear();
+        for (const auto& t : transfers)
+            if (!t.title_id.empty() && shell_transfers::is_active(t.phase))
+                transfer_bubble_fraction.try_emplace(t.title_id, t.fraction);
+        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size()));
+        if (!notif_confirm_key.empty() && std::none_of(transfers.begin(), transfers.end(), [&](const auto& t) {
+                return t.key == notif_confirm_key && shell_transfers::can_cancel(t.phase); }))
+            notif_confirm_key.clear();
+        if (notif_press_entry >= static_cast<int>(transfers.size())) notif_press_entry = -1;
+        // What changes while the list is open is seen.
+        if (notif_open) shell_transfers::mark_seen(transfers, transfers_seen);
+    }
+
+    void open_notifications() {
+        notif_open = true;
+        notif_confirm_key.clear();
+        notif_scroll = 0.f;
+        notif_touch = false;
+        notif_press_entry = notif_press_button = -1;
+        shell_transfers::mark_seen(transfers, transfers_seen);
+        emit_ui_sound(sound_decide);
+    }
+
+    void close_notifications() {
+        notif_open = false;
+        notif_confirm_key.clear();
+        notif_touch = false;
+        notif_press_entry = notif_press_button = -1;
+        emit_ui_sound(sound_cancel);
+    }
+
+    // The host acts on it (GuestDownloads); the entry leaves the list right away.
+    void finish_transfer(const std::string& key, const char* action) {
+        const std::string what = action;
+        emit_activity_strings(&transfer_action_callback, key, &what);
+        finished_transfer_keys.insert(key);
+        transfers.erase(std::remove_if(transfers.begin(), transfers.end(),
+            [&](const auto& t) { return t.key == key; }), transfers.end());
+        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size()));
+    }
+
+    // Selecting an entry: downloads ask to cancel, an installed title opens its LiveArea, finished or
+    // failed entries leave the list. An install in progress has no action.
+    void activate_transfer(std::size_t index) {
+        using shell_transfers::Phase;
+        const auto t = transfers[index];
+        if (shell_transfers::can_cancel(t.phase)) {
+            notif_confirm_key = t.key;
+            emit_ui_sound(sound_decide);
+            return;
+        }
+        if (!shell_transfers::can_dismiss(t.phase)) return;
+        emit_ui_sound(sound_decide);
+        finish_transfer(t.key, "dismiss");
+        if (t.phase != Phase::installed) return;
+        const auto found = std::find(home_catalog_ids.begin(), home_catalog_ids.end(), t.title_id);
+        if (found == home_catalog_ids.end()) return;
+        notif_open = false;
+        notif_confirm_key.clear();
+        open_livearea_tab(t.title_id, static_cast<int>(found - home_catalog_ids.begin()), 480.f, 272.f);
+    }
+
+    void handle_transfer_touch(int action, float px, float py) {
+        using namespace shell_transfers;
+        const auto g = notif_list_geometry();
+        const float lx = px - g.list_x, ly = py - g.list_y;
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            notif_touch = true;
+            notif_touch_moved = false;
+            notif_touch_x = px;
+            notif_touch_y = notif_touch_last_y = py;
+            notif_press_entry = notif_confirm_key.empty() ? entry_at(lx, ly, notif_scroll, transfers.size()) : -1;
+            notif_press_button = notif_confirm_key.empty() ? -1 : confirm_button_at(lx, ly);
+            return;
+        }
+        if (!notif_touch) return;
+        if (action == AMOTION_EVENT_ACTION_MOVE) {
+            // PROVISIONAL 12 px slop before the list scrolls under the finger.
+            if (!notif_touch_moved && std::hypot(px - notif_touch_x, py - notif_touch_y) > 12.f) {
+                notif_touch_moved = true;
+                notif_press_entry = notif_press_button = -1;
+            }
+            if (notif_touch_moved && notif_confirm_key.empty())
+                notif_scroll = std::clamp(notif_scroll - (py - notif_touch_last_y), 0.f, max_scroll(transfers.size()));
+            notif_touch_last_y = py;
+            return;
+        }
+        if (action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_CANCEL) return;
+        notif_touch = false;
+        const int entry = notif_press_entry, button = notif_press_button;
+        notif_press_entry = notif_press_button = -1;
+        if (action == AMOTION_EVENT_ACTION_CANCEL || notif_touch_moved) return;
+        const bool in_body = lx >= -kListPadding && lx < kListWidth + kListPadding
+            && ly >= -kListPadding && ly < g.content_h + kListPadding;
+        if (!notif_confirm_key.empty()) {
+            if (button >= 0 && confirm_button_at(lx, ly) == button) {
+                if (button == 0) {
+                    emit_ui_sound(sound_decide);
+                    finish_transfer(notif_confirm_key, "cancel");
+                } else {
+                    emit_ui_sound(sound_cancel);
+                }
+                notif_confirm_key.clear();
+            } else if (!in_body) {
+                close_notifications();
+            }
+            return;
+        }
+        if (entry >= 0 && entry == entry_at(lx, ly, notif_scroll, transfers.size())) {
+            activate_transfer(static_cast<std::size_t>(entry));
+            return;
+        }
+        if (!in_body) close_notifications();
+    }
+
     // Returns whether Back was consumed by an open shell surface.
     bool close_livearea() {
         if (launching()) return true;
@@ -1801,8 +2097,12 @@ struct Window {
             return true;
         }
         if (notif_open) {
-            notif_open = false;
-            emit_ui_sound(sound_cancel);
+            if (!notif_confirm_key.empty()) {
+                notif_confirm_key.clear();
+                emit_ui_sound(sound_cancel);
+            } else {
+                close_notifications();
+            }
             return true;
         }
         if (!livearea_deck.is_home_active()) {
@@ -1860,6 +2160,12 @@ struct Window {
         }
         if (entry->catalog_index < 0
             || static_cast<std::size_t>(entry->catalog_index) >= home_catalog_items.size()) return;
+        // PROVISIONAL: a title still being downloaded/installed opens the notification list (its
+        // progress) instead of a LiveArea; the firmware's downloading LiveArea is not reconstructed.
+        if (transfer_bubble_fraction.contains(entry->id)) {
+            open_notifications();
+            return;
+        }
         emit_ui_sound(sound_decide);
         open_livearea_tab(entry->id, entry->catalog_index, screen_x, screen_y);
     }
@@ -1882,6 +2188,9 @@ struct Window {
         // Provisional 200 ms linear fade: the emulated reference confirms the
         // end states (dimmed Home, opaque balloon) but not the exact curve.
         notif_blend = std::clamp(notif_blend + (notif_open ? elapsed : -elapsed) / 0.2f, 0.f, 1.f);
+        sync_transfers();
+        // A multiple of shell_transfers::kSignalPeriod: the signal sweep wraps seamlessly.
+        transfer_clock = std::fmod(transfer_clock + elapsed, 60.f);
         publish_session_if_changed();
 
         if (home_touch_down && !home_drag_moved && !edit_visual.edit_mode
@@ -1967,8 +2276,13 @@ struct Window {
             if (notif_open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE
                     || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
-                    notif_open = false;
-                    emit_ui_sound(sound_cancel);
+                    // A key never confirms a cancel: it leaves the question (then the balloon).
+                    if (!notif_confirm_key.empty()) {
+                        notif_confirm_key.clear();
+                        emit_ui_sound(sound_cancel);
+                    } else {
+                        close_notifications();
+                    }
                 }
                 return 1;
             }
@@ -2111,17 +2425,15 @@ struct Window {
             return 1;
         }
 
-        // Notification balloon: modal while open, any touch dismisses it.
+        // Notification balloon: modal while open. Without entries any touch dismisses it; the
+        // transfer list takes taps and drags and closes on a tap outside it.
         if (notif_open) {
-            if (action == AMOTION_EVENT_ACTION_DOWN) {
-                notif_open = false;
-                emit_ui_sound(sound_cancel);
-            }
+            if (!transfers.empty()) handle_transfer_touch(action, px, py);
+            else if (action == AMOTION_EVENT_ACTION_DOWN) close_notifications();
             return 1;
         }
         if (action == AMOTION_EVENT_ACTION_DOWN && notification_orb_hit(px, py)) {
-            notif_open = true;
-            emit_ui_sound(sound_decide);
+            open_notifications();
             return 1;
         }
 
@@ -2794,7 +3106,10 @@ struct Window {
             }
             // The orb is a corner element: it stays flush with the physical
             // corner (a rounded panel corner trims it like the Vita bezel).
-            sprites->draw(status_notif_orb_idle_id, cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale);
+            // Lit orb (e062c41f) while a transfer entry has news the list has not shown yet.
+            sprites->draw(shell_transfers::needs_attention(transfers, transfers_seen)
+                    ? notif_orb_lit_id : status_notif_orb_idle_id,
+                cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale);
             const float glow_alpha = 0.03f + 0.08f * (0.5f + 0.5f * std::sin(status_orb_phase));
             sprites->set_additive_blend(true);
             sprites->draw(status_notif_orb_glow_id, cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale,
@@ -3613,6 +3928,9 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIE
         const auto save_cb = activity_class
             ? env->GetMethodID(activity_class, "onNativeSaveHomeLayout", "(Ljava/lang/String;)V") : nullptr;
         if (env->ExceptionCheck()) env->ExceptionClear();
+        const auto transfer_cb = activity_class
+            ? env->GetMethodID(activity_class, "onNativeTransferAction", "(Ljava/lang/String;Ljava/lang/String;)V") : nullptr;
+        if (env->ExceptionCheck()) env->ExceptionClear();
         jobject activity_global = (callback || sound_cb || save_cb) ? env->NewGlobalRef(activity) : nullptr;
         if (activity_class) env->DeleteLocalRef(activity_class);
         if (activity_global && vm) {
@@ -3627,6 +3945,7 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIE
             app_back_callback = app_back_cb;
             ui_sound_callback = sound_cb;
             save_home_layout_callback = save_cb;
+            transfer_action_callback = transfer_cb;
         } else if (activity_global) env->DeleteGlobalRef(activity_global);
     } catch (const std::exception& error) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
@@ -3736,6 +4055,67 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeLiveArea(JNI
     }
 }
 
+// Guest transfers, newest first (NativeShellActivity.setTransfers). The text image of each entry
+// (title and status line, 314 x 64) is uploaded by the host before this call.
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeTransfers(JNIEnv* env, jobject,
+    jobjectArray keys, jobjectArray title_ids, jintArray phases, jlongArray bytes_done, jlongArray bytes_total,
+    jintArray install_percent, jintArray text_image_ids) {
+    if (!keys || !title_ids || !phases || !bytes_done || !bytes_total || !install_percent || !text_image_ids) {
+        env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Missing transfer array");
+        return;
+    }
+    const jsize count = env->GetArrayLength(keys);
+    if (static_cast<std::size_t>(count) > shell_transfers::kMaxEntries || env->GetArrayLength(title_ids) != count
+        || env->GetArrayLength(phases) != count || env->GetArrayLength(bytes_done) != count
+        || env->GetArrayLength(bytes_total) != count || env->GetArrayLength(install_percent) != count
+        || env->GetArrayLength(text_image_ids) != count) {
+        env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid transfer array lengths");
+        return;
+    }
+    const auto n = static_cast<std::size_t>(count);
+    std::vector<jint> phase(n), percent(n), text(n);
+    std::vector<jlong> done(n), total(n);
+    if (count) {
+        env->GetIntArrayRegion(phases, 0, count, phase.data());
+        env->GetIntArrayRegion(install_percent, 0, count, percent.data());
+        env->GetIntArrayRegion(text_image_ids, 0, count, text.data());
+        env->GetLongArrayRegion(bytes_done, 0, count, done.data());
+        env->GetLongArrayRegion(bytes_total, 0, count, total.data());
+    }
+    if (env->ExceptionCheck()) return;
+    auto read_string = [&](jobjectArray array, jsize index) {
+        auto value = static_cast<jstring>(env->GetObjectArrayElement(array, index));
+        if (!value) throw std::invalid_argument("Null transfer string");
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        if (!chars) { env->DeleteLocalRef(value); throw std::runtime_error("Cannot read transfer string"); }
+        std::string result(chars);
+        env->ReleaseStringUTFChars(value, chars);
+        env->DeleteLocalRef(value);
+        if (result.size() > 256) throw std::invalid_argument("Invalid transfer string");
+        return result;
+    };
+    try {
+        std::vector<shell_transfers::Entry> next;
+        next.reserve(n);
+        for (jsize i = 0; i < count; ++i) {
+            const auto k = static_cast<std::size_t>(i);
+            const auto p = shell_transfers::phase_from_int(phase[k]);
+            if (!p) throw std::invalid_argument("Invalid transfer phase");
+            auto key = read_string(keys, i);
+            if (key.empty()) throw std::invalid_argument("Empty transfer key");
+            next.push_back({std::move(key), read_string(title_ids, i), *p,
+                shell_transfers::bar_fraction(*p, done[k], total[k], percent[k]),
+                static_cast<std::uint32_t>(text[k])});
+        }
+        const std::lock_guard lock_guard(status_mutex);
+        host_transfers = std::move(next);
+        ++host_transfers_revision;
+    } catch (const std::exception& error) {
+        env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
+    }
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeLoadHomeLayout(JNIEnv* env, jobject, jstring layout) {
     if (!layout) return;
@@ -3763,5 +4143,6 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeReleaseHomeCallb
     app_back_callback = nullptr;
     ui_sound_callback = nullptr;
     save_home_layout_callback = nullptr;
+    transfer_action_callback = nullptr;
     preview_java_vm = nullptr;
 }
