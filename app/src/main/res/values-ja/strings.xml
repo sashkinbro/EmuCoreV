@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">カメラへのアクセスがないと、ゲームには暗いフレームが表示されます。</string>
     <string name="settings_camera_image_selected">画像を選択しました。タップして変更</string>
     <string name="settings_camera_image_failed">この画像は使用できません</string>
-    <string name="settings_show_welcome">ようこそ画面を表示</string>
-    <string name="settings_help_show_welcome">閉じるまで、起動時に導入のようこそ画面を表示します。</string>
-    <string name="settings_warn_missing_firmware">ファームウェアがない場合に警告</string>
-    <string name="settings_help_warn_missing_firmware">PS Vitaファームウェアがインストールされていない場合、ゲームの起動前に警告を表示します。</string>
     <string name="settings_screenshot_format">スクリーンショット形式</string>
     <string name="settings_help_screenshot_format">エミュレーターがゲーム内スクリーンショットを撮影するときに使用するファイル形式です。</string>
     <string name="settings_screenshot_format_none">無効</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">テクスチャキャッシュ</string>
     <string name="settings_core_async_pipeline">非同期パイプラインコンパイル</string>
     <string name="settings_core_shader_compilation_notice">シェーダーコンパイル通知を表示</string>
-    <string name="settings_core_shader_caching_warn">シェーダーキャッシュ警告を表示</string>
     <string name="settings_core_gamepad_overlay">ゲームパッドオーバーレイを表示</string>
     <string name="settings_core_touchpad_cursor">タッチパッドカーソルを表示</string>
     <string name="settings_core_overlay_scale_label">オーバーレイのスケール</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">テクスチャをキャッシュに保持して繰り返しの処理を減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_async_pipeline">グラフィックパイプラインをバックグラウンドでコンパイルし、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_shader_compilation_notice">新しいシェーダーのコンパイル中に表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
-    <string name="settings_help_shader_caching_warn">ゲーム起動時の最初のシェーダーキャッシュ段階で、画面の隅にメッセージを表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_help_gamepad_overlay">物理コントローラーを使用していないときに、画面上のコントロールを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_touchpad_cursor">前面または背面のタッチ入力を使用するゲームで、タッチカーソルを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_overlay_scale">画面上のコントロールのサイズを変更します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">自動</string>
     <string name="settings_modules_mode_auto_manual">自動 + 手動</string>
     <string name="settings_modules_mode_manual">手動</string>
-    <string name="settings_cpu_pool_size">CPUプールサイズ</string>
-    <string name="settings_help_cpu_pool_size">エミュレーターが使用するワーカースレッド数を設定します。\n\nゲームが遅い、スタッターする、またはデバイスに高速な経路を試すだけのCPU/GPUの余裕がある場合に使用します。クラッシュ、音の割れ、過熱、バッテリー消費、タイミングの崩れが見られる場合は、オフに戻すか値を下げてください。</string>
-    <string name="settings_cpu_pool_size_value">%1$dワーカー</string>
     <string name="settings_shader_cache">シェーダーキャッシュ</string>
     <string name="settings_help_shader_cache">コンパイル済みシェーダーを実行間で保持し、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
-    <string name="settings_pixel_perfect_fullscreen">ピクセルパーフェクト全画面</string>
-    <string name="settings_help_pixel_perfect_fullscreen">可能な場合、全画面スケーリングをよりクリーンに保ちます。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_import_textures">テクスチャをインポート</string>
     <string name="settings_help_import_textures">ストレージから置き換え用テクスチャを読み込みます。\n\nテクスチャパック、MOD、置き換え用のゲームテクスチャのキャプチャに使用します。通常のプレイではオフにしてください。余分なストレージを使用したり、読み込みが遅くなったり、多数のファイルが作成されたりする可能性があります。</string>
     <string name="settings_export_textures">テクスチャをエクスポート</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">タッチスイッチを表示</string>
     <string name="settings_help_show_touch_switch">ゲームプレイ中にタッチモードスイッチを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
-    <string name="settings_boot_apps_fullscreen">アプリを全画面で起動</string>
-    <string name="settings_help_boot_apps_fullscreen">ゲームを全画面で起動します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_http_features">HTTP機能</string>
     <string name="settings_help_http_features">必要に応じてゲームがHTTP機能を使用できるようにします。\n\n特定のゲームで互換性の問題、システム動作の欠落、通常と異なる読み込みの問題が発生する場合に使用します。ゲームがすでに正常に起動してプレイできる場合は、変更すると新たな不具合が生じる可能性があるため、デフォルト値のままにしてください。</string>
     <string name="settings_psn_signed_in">PSNサインイン済み</string>

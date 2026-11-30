@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">Bez dostępu do aparatu gry widzą ciemny obraz.</string>
     <string name="settings_camera_image_selected">Wybrano obraz. Dotknij, aby zmienić</string>
     <string name="settings_camera_image_failed">Nie można użyć tego obrazu</string>
-    <string name="settings_show_welcome">Pokaż ekran powitalny</string>
-    <string name="settings_help_show_welcome">Pokazuj ekran powitalny przy uruchomieniu, dopóki go nie zamkniesz.</string>
-    <string name="settings_warn_missing_firmware">Ostrzegaj o braku firmware</string>
-    <string name="settings_help_warn_missing_firmware">Wyświetlaj ostrzeżenie przed uruchomieniem gier, gdy firmware PS Vita nie jest zainstalowany.</string>
     <string name="settings_screenshot_format">Format zrzutów ekranu</string>
     <string name="settings_help_screenshot_format">Format pliku używany, gdy emulator wykonuje zrzut ekranu w grze.</string>
     <string name="settings_screenshot_format_none">Wyłączone</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">Pamięć podręczna tekstur</string>
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>
     <string name="settings_core_shader_compilation_notice">Pokaż powiadomienie o kompilacji shaderów</string>
-    <string name="settings_core_shader_caching_warn">Pokaż ostrzeżenie o buforowaniu shaderów</string>
     <string name="settings_core_gamepad_overlay">Pokaż nakładkę gamepada</string>
     <string name="settings_core_touchpad_cursor">Pokaż kursor touchpada</string>
     <string name="settings_core_overlay_scale_label">Skala nakładki</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">Przechowuje tekstury w pamięci podręcznej, aby ograniczyć powtarzalną pracę.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_async_pipeline">Kompiluje potoki graficzne w tle, aby zmniejszyć przycinanie.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_shader_compilation_notice">Pokazuje, kiedy kompilowane są nowe shadery.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
-    <string name="settings_help_shader_caching_warn">Pokazuje komunikat w narożniku podczas początkowej fazy buforowania shaderów przy starcie gry.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_gamepad_overlay">Pokazuje sterowanie na ekranie, gdy nie używasz fizycznego kontrolera.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_touchpad_cursor">Pokazuje kursor dotyku dla gier korzystających z przedniego lub tylnego panelu dotykowego.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_overlay_scale">Zmienia rozmiar sterowania na ekranie.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">Automatyczny</string>
     <string name="settings_modules_mode_auto_manual">Auto + ręczny</string>
     <string name="settings_modules_mode_manual">Ręczny</string>
-    <string name="settings_cpu_pool_size">Rozmiar puli CPU</string>
-    <string name="settings_help_cpu_pool_size">Ustawia liczbę wątków roboczych używanych przez emulator.\n\nUżyj tej opcji, gdy gra działa wolno, zacina się lub Twoje urządzenie ma wystarczający zapas CPU/GPU, aby spróbować szybszej ścieżki. Wyłącz ją lub obniż, jeśli pojawiają się awarie, trzaski w dźwięku, przegrzewanie, szybkie zużycie baterii lub zaburzenia synchronizacji.</string>
-    <string name="settings_cpu_pool_size_value">%1$d wątków</string>
     <string name="settings_shader_cache">Pamięć podręczna shaderów</string>
     <string name="settings_help_shader_cache">Zachowuje skompilowane shadery między uruchomieniami, aby ograniczyć zacinanie.\n\nUżyj tej opcji, aby ograniczyć zacinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po zapisaniu w pamięci podręcznej.</string>
-    <string name="settings_pixel_perfect_fullscreen">Pełny ekran piksel w piksel</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Utrzymuje jak najczystsze skalowanie pełnego ekranu.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Ogranicz ją lub przywróć domyślne ustawienie, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_import_textures">Importuj tekstury</string>
     <string name="settings_help_import_textures">Wczytuje tekstury zastępcze z pamięci.\n\nUżyj tej opcji do paczek tekstur, modowania lub przechwytywania tekstur gry do prac zastępczych. Pozostaw ją wyłączoną podczas normalnej rozgrywki, ponieważ może zużywać dodatkową pamięć, spowalniać ładowanie lub tworzyć wiele plików.</string>
     <string name="settings_export_textures">Eksportuj tekstury</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Pokaż przełącznik dotykowy</string>
     <string name="settings_help_show_touch_switch">Pokazuje przełącznik trybu dotykowego podczas rozgrywki.\n\nUżyj tej opcji, aby sterowanie dotykowe lub na kontrolerze było bliższe temu, do którego przywykłeś. Unikaj zmiany, gdy sterowanie już działa poprawnie, ponieważ skrajne wartości mogą utrudnić celowanie, korzystanie z menu lub funkcji dotykowych.</string>
-    <string name="settings_boot_apps_fullscreen">Uruchamiaj aplikacje na pełnym ekranie</string>
-    <string name="settings_help_boot_apps_fullscreen">Uruchamia gry na pełnym ekranie.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub prezentację systemu w grze do swoich preferencji. Pozostaw domyślne ustawienie, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_http_features">Funkcje HTTP</string>
     <string name="settings_help_http_features">Pozwala grom korzystać z funkcji HTTP, gdy są potrzebne.\n\nUżyj tej opcji, gdy konkretna gra ma problemy ze zgodnością, brakuje zachowania systemu lub występują nietypowe problemy z ładowaniem. Pozostaw wartość domyślną, jeśli gry już się uruchamiają i działają poprawnie, ponieważ zmiana może wprowadzić nowe błędy.</string>
     <string name="settings_psn_signed_in">Zalogowano do PSN</string>

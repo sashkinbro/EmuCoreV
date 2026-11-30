@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">Bez přístupu k fotoaparátu hry vidí tmavý snímek.</string>
     <string name="settings_camera_image_selected">Obrázek vybrán. Klepnutím změníte</string>
     <string name="settings_camera_image_failed">Tento obrázek nelze použít</string>
-    <string name="settings_show_welcome">Zobrazit uvítací obrazovku</string>
-    <string name="settings_help_show_welcome">Zobrazovat při spuštění úvodní uvítací obrazovku, dokud ji nezavřete.</string>
-    <string name="settings_warn_missing_firmware">Upozornit na chybějící firmware</string>
-    <string name="settings_help_warn_missing_firmware">Zobrazit upozornění před spuštěním her, pokud není nainstalován firmware PS Vita.</string>
     <string name="settings_screenshot_format">Formát snímku obrazovky</string>
     <string name="settings_help_screenshot_format">Formát souboru použitý při zachycení snímku obrazovky ve hře.</string>
     <string name="settings_screenshot_format_none">Zakázáno</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">Mezipaměť textur</string>
     <string name="settings_core_async_pipeline">Asynchronní kompilace pipeline</string>
     <string name="settings_core_shader_compilation_notice">Zobrazit oznámení o kompilaci shaderů</string>
-    <string name="settings_core_shader_caching_warn">Zobrazit upozornění na ukládání shaderů do mezipaměti</string>
     <string name="settings_core_gamepad_overlay">Zobrazit overlay gamepadu</string>
     <string name="settings_core_touchpad_cursor">Zobrazit kurzor touchpadu</string>
     <string name="settings_core_overlay_scale_label">Měřítko overlaye</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">Uchovává textury v mezipaměti, aby se snížila opakovaná práce.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_async_pipeline">Kompiluje grafické pipeline na pozadí, aby se snížilo škubání.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_shader_compilation_notice">Zobrazuje, když se kompilují nové shadery.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
-    <string name="settings_help_shader_caching_warn">Zobrazuje v rohu zprávu během počátečního ukládání shaderů do mezipaměti při spuštění hry.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_help_gamepad_overlay">Zobrazuje ovládání na obrazovce, když nepoužíváte fyzický ovladač.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
     <string name="settings_help_touchpad_cursor">Zobrazuje dotykový kurzor pro hry, které používají přední nebo zadní dotykový vstup.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
     <string name="settings_help_overlay_scale">Mění velikost ovládání na obrazovce.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">Automaticky</string>
     <string name="settings_modules_mode_auto_manual">Auto + ručně</string>
     <string name="settings_modules_mode_manual">Ručně</string>
-    <string name="settings_cpu_pool_size">Velikost CPU poolu</string>
-    <string name="settings_help_cpu_pool_size">Nastaví, kolik pracovních vláken emulátor používá.\n\nPoužijte jej, když je hra pomalá, škubá, nebo má zařízení dostatek výkonu CPU/GPU na vyzkoušení rychlejší cesty. Vypněte jej nebo snižte, pokud se objevují pády, praskání zvuku, přehřívání, vybíjení baterie nebo rozbité časování.</string>
-    <string name="settings_cpu_pool_size_value">%1$d pracovních vláken</string>
     <string name="settings_shader_cache">Cache shaderů</string>
     <string name="settings_help_shader_cache">Uchovává zkompilované shadery mezi spuštěními, aby se snížilo škubání.\n\nPoužijte jej ke snížení škubání shaderů nebo textur po prvním spuštění. Vypněte jej jen tehdy, když hra zobrazuje poškozené textury, černé obrazovky nebo opakované pády po ukládání do cache.</string>
-    <string name="settings_pixel_perfect_fullscreen">Pixel perfect celá obrazovka</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Pokud možno udržuje čistší škálování na celou obrazovku.\n\nPoužijte jej ke zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které už běží dobře. Snižte jej nebo obnovte výchozí hodnotu, pokud klesnou FPS, telefon se zahřívá nebo se grafika stane nestabilní.</string>
     <string name="settings_import_textures">Importovat textury</string>
     <string name="settings_help_import_textures">Načítá náhradní textury z úložiště.\n\nPoužijte jej pro balíčky textur, modování nebo zachycování textur hry pro nahrazení. Pro běžné hraní jej nechte vypnuté, protože může zabírat další úložiště, zpomalovat načítání nebo vytvářet mnoho souborů.</string>
     <string name="settings_export_textures">Exportovat textury</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Zobrazit přepínač dotyku</string>
     <string name="settings_help_show_touch_switch">Zobrazuje přepínač dotykového režimu během hraní.\n\nPoužijte jej, aby dotykové ovládání nebo ovladač odpovídaly tomu, jak jste zvyklí hrát. Neměňte jej, když už ovládání působí správně, protože extrémní hodnoty mohou ztížit míření, ovládání nabídek nebo dotykové funkce.</string>
-    <string name="settings_boot_apps_fullscreen">Spouštět aplikace na celou obrazovku</string>
-    <string name="settings_help_boot_apps_fullscreen">Spouští hry na celou obrazovku.\n\nPoužijte jej, když chcete, aby rozhraní emulátoru nebo zobrazení systému ve hře odpovídalo vašim představám. Pokud nepotřebujete další informace nebo vizuální změnu, ponechte výchozí nastavení.</string>
     <string name="settings_http_features">Funkce HTTP</string>
     <string name="settings_help_http_features">Umožňuje hrám používat funkce HTTP, když je potřebují.\n\nPoužijte je, když má konkrétní hra problémy s kompatibilitou, chybí systémové chování nebo se vyskytují neobvyklé potíže s načítáním. Ponechte výchozí hodnotu, pokud se hry již správně spouštějí a hrají, protože změna může přinést nové chyby.</string>
     <string name="settings_psn_signed_in">PSN přihlášeno</string>

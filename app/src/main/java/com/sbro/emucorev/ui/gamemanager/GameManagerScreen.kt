@@ -539,7 +539,7 @@ private fun GraphicsProfileSection(
             val limit = FrameLimit.supportedValues.getOrElse(selectedIndex) { FrameLimit.UNLIMITED }
             onUpdate { cfg -> cfg.copy(frameLimit = limit) }
         }
-        ToggleRow(stringResource(R.string.settings_core_texture_cache), config.textureCache, stringResource(R.string.settings_help_texture_cache), { onUpdate { it.copy(textureCache = defaults.textureCache) } }) { onUpdate { cfg -> cfg.copy(textureCache = it) } }
+        ToggleRow(stringResource(R.string.settings_core_texture_cache), config.textureCache, stringResource(R.string.settings_help_texture_cache), { onUpdate { it.copy(textureCache = defaults.textureCache) } }, enabled = config.backendRenderer == "OpenGL") { onUpdate { cfg -> cfg.copy(textureCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
         ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }
@@ -622,20 +622,9 @@ private fun PerformanceProfileSection(
         ChoiceRow(stringResource(R.string.settings_modules_mode), stringResource(R.string.settings_help_modules_mode), config.modulesMode.toString(), listOf("0", "1", "2"), { onUpdate { it.copy(modulesMode = defaults.modulesMode) } }) {
             onUpdate { cfg -> cfg.copy(modulesMode = it.toIntOrNull() ?: defaults.modulesMode) }
         }
-        SliderRow(
-            title = stringResource(R.string.settings_cpu_pool_size),
-            description = stringResource(R.string.settings_help_cpu_pool_size),
-            valueText = stringResource(R.string.settings_cpu_pool_size_value, config.cpuPoolSize),
-            value = config.cpuPoolSize.toFloat(),
-            valueRange = 1f..32f,
-            steps = 30,
-            onReset = { onUpdate { it.copy(cpuPoolSize = defaults.cpuPoolSize) } },
-            onChange = { value -> onUpdate { it.copy(cpuPoolSize = value.toInt().coerceIn(1, 32)) } }
-        )
         ToggleRow(stringResource(R.string.settings_core_pstv_mode), config.pstvMode, stringResource(R.string.settings_help_pstv_mode), { onUpdate { it.copy(pstvMode = defaults.pstvMode) } }) { onUpdate { cfg -> cfg.copy(pstvMode = it) } }
         ToggleRow(stringResource(R.string.game_manager_psn_signed_in), config.psnSignedIn, stringResource(R.string.settings_help_psn_signed_in), { onUpdate { it.copy(psnSignedIn = defaults.psnSignedIn) } }) { onUpdate { cfg -> cfg.copy(psnSignedIn = it) } }
         ToggleRow(stringResource(R.string.settings_show_info_bar), config.showInfoBar, stringResource(R.string.settings_help_show_info_bar), { onUpdate { it.copy(showInfoBar = defaults.showInfoBar) } }) { onUpdate { cfg -> cfg.copy(showInfoBar = it) } }
-        ToggleRow(stringResource(R.string.settings_core_shader_caching_warn), config.showShaderCacheWarn, stringResource(R.string.settings_help_shader_caching_warn), { onUpdate { it.copy(showShaderCacheWarn = defaults.showShaderCacheWarn) } }) { onUpdate { cfg -> cfg.copy(showShaderCacheWarn = it) } }
     }
 }
 

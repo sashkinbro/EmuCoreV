@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">Tanpa akses kamera, game melihat bingkai gelap.</string>
     <string name="settings_camera_image_selected">Gambar dipilih. Ketuk untuk mengubah</string>
     <string name="settings_camera_image_failed">Gambar ini tidak dapat digunakan</string>
-    <string name="settings_show_welcome">Tampilkan layar sambutan</string>
-    <string name="settings_help_show_welcome">Tampilkan layar sambutan perkenalan saat peluncuran hingga Anda menutupnya.</string>
-    <string name="settings_warn_missing_firmware">Peringatkan saat firmware tidak ada</string>
-    <string name="settings_help_warn_missing_firmware">Tampilkan peringatan sebelum menjalankan game saat firmware PS Vita belum terpasang.</string>
     <string name="settings_screenshot_format">Format tangkapan layar</string>
     <string name="settings_help_screenshot_format">Format file yang digunakan saat emulator mengambil tangkapan layar dalam game.</string>
     <string name="settings_screenshot_format_none">Dinonaktifkan</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">Cache tekstur</string>
     <string name="settings_core_async_pipeline">Kompilasi pipeline asinkron</string>
     <string name="settings_core_shader_compilation_notice">Tampilkan pemberitahuan kompilasi shader</string>
-    <string name="settings_core_shader_caching_warn">Tampilkan peringatan cache shader</string>
     <string name="settings_core_gamepad_overlay">Tampilkan overlay gamepad</string>
     <string name="settings_core_touchpad_cursor">Tampilkan kursor touchpad</string>
     <string name="settings_core_overlay_scale_label">Skala overlay</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">Menyimpan tekstur di cache untuk mengurangi pekerjaan berulang.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_async_pipeline">Mengompilasi pipeline grafis di latar belakang untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_shader_compilation_notice">Menampilkan saat shader baru sedang dikompilasi.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
-    <string name="settings_help_shader_caching_warn">Menampilkan pesan di sudut selama fase caching shader awal saat game dimulai.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_help_gamepad_overlay">Menampilkan kontrol di layar saat Anda tidak menggunakan pengontrol fisik.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_touchpad_cursor">Menampilkan kursor sentuh untuk game yang menggunakan input sentuh depan atau belakang.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_overlay_scale">Mengubah ukuran kontrol di layar.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">Otomatis</string>
     <string name="settings_modules_mode_auto_manual">Otomatis + manual</string>
     <string name="settings_modules_mode_manual">Manual</string>
-    <string name="settings_cpu_pool_size">Ukuran pool CPU</string>
-    <string name="settings_help_cpu_pool_size">Mengatur berapa banyak thread pekerja yang digunakan emulator.\n\nGunakan ini saat game lambat, tersendat, atau perangkat Anda memiliki sisa CPU/GPU yang cukup untuk mencoba jalur yang lebih cepat. Matikan kembali atau turunkan jika Anda melihat crash, suara pecah, panas berlebih, baterai boros, atau timing rusak.</string>
-    <string name="settings_cpu_pool_size_value">%1$d pekerja</string>
     <string name="settings_shader_cache">Cache shader</string>
     <string name="settings_help_shader_cache">Menyimpan shader yang telah dikompilasi antar sesi untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya jika game menampilkan tekstur rusak, layar hitam, atau crash yang berulang setelah caching.</string>
-    <string name="settings_pixel_perfect_fullscreen">Layar penuh pixel perfect</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Menjaga penskalaan layar penuh tetap rapi jika memungkinkan.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan dengan baik. Turunkan atau kembalikan ke default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_import_textures">Impor tekstur</string>
     <string name="settings_help_import_textures">Memuat tekstur pengganti dari penyimpanan.\n\nGunakan ini untuk paket tekstur, modding, atau menangkap tekstur game untuk keperluan penggantian. Biarkan nonaktif untuk bermain normal karena dapat menggunakan penyimpanan ekstra, memperlambat pemuatan, atau membuat banyak file.</string>
     <string name="settings_export_textures">Ekspor tekstur</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Tampilkan sakelar sentuh</string>
     <string name="settings_help_show_touch_switch">Menampilkan sakelar mode sentuh selama bermain.\n\nGunakan ini agar input sentuh atau pengontrol terasa lebih sesuai dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa tepat, karena nilai yang ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
-    <string name="settings_boot_apps_fullscreen">Boot aplikasi layar penuh</string>
-    <string name="settings_help_boot_apps_fullscreen">Memulai game dalam mode layar penuh.\n\nGunakan ini jika Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_http_features">Fitur HTTP</string>
     <string name="settings_help_http_features">Mengizinkan game menggunakan fitur HTTP saat diperlukan.\n\nGunakan ini saat game tertentu mengalami masalah kompatibilitas, perilaku sistem yang hilang, atau masalah pemuatan yang tidak biasa. Biarkan nilai default jika game sudah dapat boot dan berjalan dengan benar, karena mengubahnya dapat menimbulkan gangguan baru.</string>
     <string name="settings_psn_signed_in">PSN masuk</string>

@@ -167,7 +167,6 @@
     <string name="settings_core_texture_cache">Doku önbelleği</string>
     <string name="settings_core_async_pipeline">Eşzamansız pipeline derlemesi</string>
     <string name="settings_core_shader_compilation_notice">Gölgelendirici (Shader) derleme bildirimini göster</string>
-    <string name="settings_core_shader_caching_warn">Gölgelendirici önbelleğe alma uyarısını göster</string>
     <string name="settings_core_gamepad_overlay">Oyun kolu (Gamepad) arayüzünü göster</string>
     <string name="settings_core_touchpad_cursor">Dokunmatik yüzey imlecini göster</string>
     <string name="settings_core_overlay_scale_label">Arayüz ölçeği</string>
@@ -203,7 +202,6 @@
     <string name="settings_help_texture_cache">Tekrarlanan işlemleri azaltmak için dokuları önbellekte tutar.\n\nİlk çalıştırmadan sonra shader veya texture takılmalarını azaltmak için kullanın. Bozuk dokular, siyah ekran veya cache sonrası tekrarlanabilir çökmeler olursa kapatın.</string>
     <string name="settings_help_async_pipeline">Takılmaları azaltmak için grafik hatlarını arka planda derler.\n\nİlk çalıştırmadan sonra shader veya texture takılmalarını azaltmak için kullanın. Bozuk dokular, siyah ekran veya cache sonrası tekrarlanabilir çökmeler olursa kapatın.</string>
     <string name="settings_help_shader_compilation_notice">Yeni gölgelendiriciler derlenirken gösterir.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
-    <string name="settings_help_shader_caching_warn">Oyun başlangıcında ilk gölgelendirici önbelleğe alma aşamasında köşede bir mesaj gösterir.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
     <string name="settings_help_gamepad_overlay">Fiziksel bir oyun kolu kullanmadığınızda ekran üstü kontrolleri gösterir.\n\nDokunmatik veya kontrolcü girişini oynama tarzınıza yaklaştırmak için kullanın. Kontroller zaten doğru hissediliyorsa değiştirmeyin; aşırı değerler nişan almayı, menüleri veya dokunmatik özellikleri zorlaştırabilir.</string>
     <string name="settings_help_touchpad_cursor">Ön veya arka dokunmatik giriş kullanan oyunlar için dokunmatik imleci gösterir.\n\nDokunmatik veya kontrolcü girişini oynama tarzınıza yaklaştırmak için kullanın. Kontroller zaten doğru hissediliyorsa değiştirmeyin; aşırı değerler nişan almayı, menüleri veya dokunmatik özellikleri zorlaştırabilir.</string>
     <string name="settings_help_overlay_scale">Ekran üstü kontrollerin boyutunu değiştirir.\n\nDokunmatik veya kontrolcü girişini oynama tarzınıza yaklaştırmak için kullanın. Kontroller zaten doğru hissediliyorsa değiştirmeyin; aşırı değerler nişan almayı, menüleri veya dokunmatik özellikleri zorlaştırabilir.</string>
@@ -257,13 +255,8 @@
     <string name="settings_modules_mode_automatic">Otomatik</string>
     <string name="settings_modules_mode_auto_manual">Otomatik + manuel</string>
     <string name="settings_modules_mode_manual">Manuel</string>
-    <string name="settings_cpu_pool_size">CPU havuz boyutu</string>
-    <string name="settings_help_cpu_pool_size">Emülatörün kaç işlem parçacığı kullanacağını ayarlar.\n\nOyun yavaşsa, takılıyorsa veya cihazda CPU/GPU payı varsa kullanın. Çökme, ses çıtırtısı, ısınma, pil tüketimi veya bozuk zamanlama görürseniz kapatın ya da azaltın.</string>
-    <string name="settings_cpu_pool_size_value">%1$d çalışan</string>
     <string name="settings_shader_cache">Gölgelendirici önbelleği</string>
     <string name="settings_help_shader_cache">Takılmaları azaltmak için derlenmiş gölgelendiricileri çalıştırmalar arasında tutar.\n\nİlk çalıştırmadan sonra shader veya texture takılmalarını azaltmak için kullanın. Bozuk dokular, siyah ekran veya cache sonrası tekrarlanabilir çökmeler olursa kapatın.</string>
-    <string name="settings_pixel_perfect_fullscreen">Mükemmel pikselli tam ekran</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Mümkün olduğunda tam ekran ölçeklemesini daha temiz tutar.\n\nZaten iyi çalışan oyunlarda görüntü netliği, ölçekleme veya görsel kararlılığı artırmak için kullanın. FPS düşerse, telefon ısınırsa veya grafikler kararsızlaşırsa azaltın ya da varsayılana dönün.</string>
     <string name="settings_import_textures">Dokuları içe aktar</string>
     <string name="settings_help_import_textures">Depolama alanından yedek dokuları yükler.\n\nTexture paketleri, modlama veya değiştirme için texture yakalama amacıyla kullanın. Normal oyun için kapalı tutun; depolama kullanabilir, yüklemeyi yavaşlatabilir veya çok dosya oluşturabilir.</string>
     <string name="settings_export_textures">Dokuları dışa aktar</string>
@@ -275,8 +268,6 @@
     <string name="settings_bgm_volume_value">%%%1$d</string>
     <string name="settings_show_touch_switch">Dokunmatik anahtarını göster</string>
     <string name="settings_help_show_touch_switch">Oyun sırasında dokunmatik mod anahtarını gösterir.\n\nDokunmatik veya kontrolcü girişini oynama tarzınıza yaklaştırmak için kullanın. Kontroller zaten doğru hissediliyorsa değiştirmeyin; aşırı değerler nişan almayı, menüleri veya dokunmatik özellikleri zorlaştırabilir.</string>
-    <string name="settings_boot_apps_fullscreen">Uygulamaları tam ekranda başlat</string>
-    <string name="settings_help_boot_apps_fullscreen">Oyunları tam ekranda başlatır.\n\nEmülatör arayüzünü veya oyun içi sistem görünümünü tercihinize uydurmak istediğinizde kullanın. Ek bilgiye veya görsel değişikliğe ihtiyacınız yoksa varsayılanda bırakın.</string>
     <string name="settings_http_features">HTTP özellikleri</string>
     <string name="settings_help_http_features">Oyunların gerektiğinde HTTP özelliklerini kullanmasına izin verir.\n\nBelirli bir oyunda uyumluluk sorunları, eksik sistem davranışı veya garip yükleme problemleri varsa kullanın. Oyunlar zaten doğru açılıp çalışıyorsa varsayılanda bırakın, çünkü değiştirmek yeni hatalar oluşturabilir.</string>
     <string name="settings_psn_signed_in">PSN\'de oturum açıldı</string>
@@ -623,10 +614,6 @@
     <string name="settings_camera_permission_denied_hint">Kamera erişimi olmadan oyunlar karanlık bir kare görür.</string>
     <string name="settings_camera_image_selected">Görüntü seçildi. Değiştirmek için dokunun</string>
     <string name="settings_camera_image_failed">Bu görüntü kullanılamadı</string>
-    <string name="settings_show_welcome">Karşılama ekranını göster</string>
-    <string name="settings_help_show_welcome">Siz kapatana kadar başlangıçtaki karşılama ekranını gösterir.</string>
-    <string name="settings_warn_missing_firmware">Ürün yazılımı eksik olduğunda uyar</string>
-    <string name="settings_help_warn_missing_firmware">PS Vita ürün yazılımı yüklü olmadığında oyunları başlatmadan önce bir uyarı görüntüler.</string>
     <string name="settings_screenshot_format">Ekran görüntüsü formatı</string>
     <string name="settings_help_screenshot_format">Emülatör oyun içi ekran görüntüsü aldığında kullanılan dosya formatı.</string>
     <string name="settings_screenshot_format_none">Devre Dışı</string>

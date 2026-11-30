@@ -102,7 +102,6 @@ class VitaCoreConfigRepositoryTest {
         val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
         assertEquals("Vulkan", config.backendRenderer)
         assertTrue(config.asyncPipelineCompilation)
-        assertEquals(10, config.cpuPoolSize)
         assertTrue(config.exportAsPng)
         assertEquals(2f, config.resolutionMultiplier)
         assertTrue(config.gamepadSwapSticks)
@@ -124,6 +123,48 @@ class VitaCoreConfigRepositoryTest {
         configFile.writeText("config-schema-version: 9\nfps-hack: true\ndisable-programmable-blending: true\nresolution-multiplier: 2\n")
         prefs.edit().putString("config-schema-version", "9").commit()
         VitaCoreConfigRepository(context).ensureDefaultsPersisted()
+        assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
+    }
+
+    @Test
+    fun retiredOptionsAreDroppedOnLoadAndNeverWrittenBack() {
+        // options a current-schema build still wrote before they were removed from the settings
+        configFile.writeText(
+            """
+            config-schema-version: 9
+            show-shader-cache-warn: false
+            show-welcome: false
+            warn-missing-firmware: false
+            boot-apps-full-screen: true
+            cpu-pool-size: 4
+            fullscreen_hd_res_pixel_perfect: true
+            bgm-volume: 30
+            resolution-multiplier: 2
+            """.trimIndent()
+        )
+        prefs.edit().putString("config-schema-version", "9").putString("bgm-volume", "30").commit()
+
+        val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
+        assertEquals(2f, config.resolutionMultiplier)
+        assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
+        assertEquals(setOf("config-schema-version"), prefs.all.keys)
+
+        // a native rewrite that brings one back is dropped again by the next load and save
+        configFile.appendText("cpu-pool-size: 4\nshow-welcome: false\n")
+        val repository = VitaCoreConfigRepository(context)
+        repository.save(repository.load())
+        assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
+    }
+
+    @Test
+    fun oldBackupWithRetiredOptionsRestoresCleanly() {
+        val backup = SettingsBackupRepository(context, AppPreferences(context), VitaCoreConfigRepository(context), CustomizationPreferences(context))
+        val old = JSONObject().put("format", 1).put("configSchemaVersion", VitaCoreConfigRepository.CONFIG_SCHEMA_VERSION)
+            .put("core", JSONObject().put("cpuPoolSize", 4).put("showShaderCacheWarn", false).put("showWelcome", false)
+                .put("warnMissingFirmware", false).put("bootAppsFullScreen", true).put("fullscreenHdResPixelPerfect", true)
+                .put("bgmVolume", 30).put("resolutionMultiplier", 2.0))
+        val restored = backup.restoreJson(old, applyApp = false, applyCore = true, applyCustomization = false)
+        assertEquals(2f, restored.resolutionMultiplier)
         assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
     }
 

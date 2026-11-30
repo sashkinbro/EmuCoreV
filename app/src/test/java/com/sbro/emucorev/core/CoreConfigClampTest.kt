@@ -6,10 +6,9 @@ import org.junit.Test
 class CoreConfigClampTest {
     @Test fun outOfRangeValuesAreClampedToTheSliderRanges() {
         val clamped = VitaCoreConfig(
-            audioVolume = 500, bgmVolume = -3, overlayScale = 9f, overlayOpacity = 0, resolutionMultiplier = 64f
+            audioVolume = 500, overlayScale = 9f, overlayOpacity = 0, resolutionMultiplier = 64f
         ).clampedToUiRanges()
         assertEquals(100, clamped.audioVolume)
-        assertEquals(0, clamped.bgmVolume)
         assertEquals(2f, clamped.overlayScale, 0f)
         assertEquals(10, clamped.overlayOpacity)
         assertEquals(8f, clamped.resolutionMultiplier, 0f)
@@ -25,7 +24,7 @@ class CoreConfigClampTest {
     }
 
     @Test fun inRangeValuesAreUntouched() {
-        val config = VitaCoreConfig(audioVolume = 40, bgmVolume = 70, overlayScale = 1.3f, overlayOpacity = 55, resolutionMultiplier = 2.5f)
+        val config = VitaCoreConfig(audioVolume = 40, overlayScale = 1.3f, overlayOpacity = 55, resolutionMultiplier = 2.5f)
         assertEquals(config, config.clampedToUiRanges())
     }
 }

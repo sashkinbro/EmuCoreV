@@ -236,9 +236,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         root.childElement("core")?.let { core ->
             config = config.copy(modulesMode = core.intAttr("modules-mode", config.modulesMode))
         }
-        root.childElement("cpu")?.let { cpu ->
-            config = config.copy(cpuPoolSize = cpu.intAttr("cpu-pool-size", config.cpuPoolSize))
-        }
         root.childElement("gpu")?.let { gpu ->
             rawDriverName = gpu.stringAttrOrNull("custom-driver-name")
             config = config.copy(
@@ -257,7 +254,6 @@ class VitaGameSettingsRepository(private val context: Context) {
                 shaderCache = gpu.boolAttr("shader-cache", config.shaderCache),
                 textureCache = gpu.boolAttr("texture-cache", config.textureCache),
                 showCompileShaders = gpu.boolAttr("show-compile-shaders", config.showCompileShaders),
-                showShaderCacheWarn = gpu.boolAttr("show-shader-cache-warn", config.showShaderCacheWarn)
             )
         }
         root.childElement("audio")?.let { audio ->
@@ -278,7 +274,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             config = config.copy(
                 fileLoadingDelay = emulator.intAttr("file-loading-delay", config.fileLoadingDelay),
                 stretchDisplayArea = emulator.boolAttr("stretch-the-display-area", config.stretchDisplayArea),
-                fullscreenHdResPixelPerfect = emulator.boolAttr("fullscreen-hd-res-pixel-perfect", config.fullscreenHdResPixelPerfect)
             )
         }
         root.childElement("debug")?.let { debug ->
@@ -333,7 +328,6 @@ class VitaGameSettingsRepository(private val context: Context) {
                 gamepadInvertRightY = own.boolAttr("gamepad-invert-right-y", config.gamepadInvertRightY),
                 showTouchpadCursor = own.boolAttr("show-touchpad-cursor", config.showTouchpadCursor),
                 showInfoBar = own.boolAttr("show-info-bar", config.showInfoBar),
-                bgmVolume = own.intAttr("bgm-volume", config.bgmVolume),
                 micEnabled = own.boolAttr("mic-enabled", config.micEnabled),
                 micGainPercent = own.intAttr("mic-gain", config.micGainPercent),
                 micInputDevice = own.stringAttr("mic-input-device", config.micInputDevice)
@@ -368,7 +362,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         })
         root.appendChild(doc.createElement("cpu").apply {
             setAttribute("cpu-opt", true.toString())
-            setAttribute("cpu-pool-size", config.cpuPoolSize.toString())
         })
         root.appendChild(doc.createElement("gpu").apply {
             setAttribute("backend-renderer", config.backendRenderer)
@@ -387,7 +380,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("shader-cache", config.shaderCache.toString())
             setAttribute("texture-cache", config.textureCache.toString())
             setAttribute("show-compile-shaders", config.showCompileShaders.toString())
-            setAttribute("show-shader-cache-warn", config.showShaderCacheWarn.toString())
         })
         root.appendChild(doc.createElement("audio").apply {
             setAttribute("audio-backend", config.audioBackend)
@@ -405,7 +397,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         root.appendChild(doc.createElement("emulator").apply {
             setAttribute("file-loading-delay", config.fileLoadingDelay.toString())
             setAttribute("stretch-the-display-area", config.stretchDisplayArea.toString())
-            setAttribute("fullscreen-hd-res-pixel-perfect", config.fullscreenHdResPixelPerfect.toString())
         })
         root.appendChild(doc.createElement("debug").apply {
             setAttribute("log-active-shaders", config.logActiveShaders.toString())
@@ -449,7 +440,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gamepad-invert-right-y", config.gamepadInvertRightY.toString())
             setAttribute("show-touchpad-cursor", config.showTouchpadCursor.toString())
             setAttribute("show-info-bar", config.showInfoBar.toString())
-            setAttribute("bgm-volume", config.bgmVolume.toString())
             setAttribute("mic-enabled", config.micEnabled.toString())
             setAttribute("mic-gain", config.micGainPercent.toString())
             setAttribute("mic-input-device", config.micInputDevice)

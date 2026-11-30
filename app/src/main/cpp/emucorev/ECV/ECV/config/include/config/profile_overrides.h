@@ -37,7 +37,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("anisotropicFiltering", "gpu", "anisotropic-filtering", outs.anisotropic_filtering...);
     fn("asyncPipelineCompilation", "gpu", "async-pipeline-compilation", outs.async_pipeline_compilation...);
     fn("showCompileShaders", "gpu", "show-compile-shaders", outs.show_compile_shaders...);
-    fn("showShaderCacheWarn", "gpu", "show-shader-cache-warn", outs.show_shader_cache_warn...);
     fn("importTextures", "gpu", "import-textures", outs.import_textures...);
     fn("exportTextures", "gpu", "export-textures", outs.export_textures...);
     fn("exportAsPng", "gpu", "export-as-png", outs.export_as_png...);
@@ -51,7 +50,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("sysLang", "system", "sys-lang", outs.sys_lang...);
     fn("fileLoadingDelay", "emulator", "file-loading-delay", outs.file_loading_delay...);
     fn("stretchDisplayArea", "emulator", "stretch-the-display-area", outs.stretch_the_display_area...);
-    fn("fullscreenHdResPixelPerfect", "emulator", "fullscreen-hd-res-pixel-perfect", outs.fullscreen_hd_res_pixel_perfect...);
     fn("logActiveShaders", "debug", "log-active-shaders", outs.log_active_shaders...);
     fn("logUniforms", "debug", "log-uniforms", outs.log_uniforms...);
     fn("colorSurfaceDebug", "debug", "color-surface-debug", outs.color_surface_debug...);

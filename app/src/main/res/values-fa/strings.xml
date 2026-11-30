@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">بدون دسترسی به دوربین، بازی‌ها یک فریم تاریک می‌بینند.</string>
     <string name="settings_camera_image_selected">تصویر انتخاب شد. برای تغییر ضربه بزنید</string>
     <string name="settings_camera_image_failed">استفاده از این تصویر ممکن نیست</string>
-    <string name="settings_show_welcome">نمایش صفحه خوش‌آمدگویی</string>
-    <string name="settings_help_show_welcome">صفحه خوش‌آمدگویی معرفی را هنگام اجرا نشان بده تا زمانی که آن را ببندید.</string>
-    <string name="settings_warn_missing_firmware">هشدار در صورت نبود فریمور</string>
-    <string name="settings_help_warn_missing_firmware">اگر فریمور PS Vita نصب نباشد، پیش از اجرای بازی‌ها هشدار نمایش بده.</string>
     <string name="settings_screenshot_format">قالب تصویر</string>
     <string name="settings_help_screenshot_format">قالب فایلی که هنگام گرفتن تصویر درون‌بازی توسط شبیه‌ساز استفاده می‌شود.</string>
     <string name="settings_screenshot_format_none">غیرفعال</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">مخزن بافت</string>
     <string name="settings_core_async_pipeline">کامپایل ناهمزمان خط لوله</string>
     <string name="settings_core_shader_compilation_notice">نمایش اعلان کامپایل شیدر</string>
-    <string name="settings_core_shader_caching_warn">نمایش هشدار ذخیره‌سازی شیدر</string>
     <string name="settings_core_gamepad_overlay">نمایش اورلی دسته‌بازی</string>
     <string name="settings_core_touchpad_cursor">نمایش نشانگر تاچ‌پد</string>
     <string name="settings_core_overlay_scale_label">مقیاس اورلی</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">بافت‌ها را در حافظه نهان نگه می‌دارد تا کارهای تکراری کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_help_async_pipeline">خط لوله‌های گرافیکی را در پس‌زمینه کامپایل می‌کند تا لرزش کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_help_shader_compilation_notice">زمانی که شیدرهای جدید در حال کامپایل هستند را نشان می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
-    <string name="settings_help_shader_caching_warn">در فاز اولیه ذخیره‌سازی شیدر هنگام شروع بازی، پیامی گوشه صفحه نشان می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_help_gamepad_overlay">وقتی از دسته فیزیکی استفاده نمی‌کنید، کنترل‌های روی صفحه را نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_help_touchpad_cursor">نشانگر لمسی را برای بازی‌هایی که از ورودی لمسی جلو یا عقب استفاده می‌کنند نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_help_overlay_scale">اندازه کنترل‌های روی صفحه را تغییر می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">خودکار</string>
     <string name="settings_modules_mode_auto_manual">خودکار + دستی</string>
     <string name="settings_modules_mode_manual">دستی</string>
-    <string name="settings_cpu_pool_size">اندازه استخر CPU</string>
-    <string name="settings_help_cpu_pool_size">تعیین می‌کند شبیه‌ساز از چند رشته کارگر استفاده کند.\n\nاز این گزینه زمانی استفاده کنید که بازی کند است، لرزش دارد یا دستگاه شما فضای کافی CPU/GPU برای امتحان مسیر سریع‌تر دارد. اگر خرابی، خش صدا، گرمای بیش‌ازحد، مصرف باتری یا زمان‌بندی خراب دیدید، آن را دوباره خاموش کنید یا کاهش دهید.</string>
-    <string name="settings_cpu_pool_size_value">%1$d کارگر</string>
     <string name="settings_shader_cache">مخزن شیدر</string>
     <string name="settings_help_shader_cache">شیدرهای کامپایل‌شده را بین اجراها نگه می‌دارد تا لرزش کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
-    <string name="settings_pixel_perfect_fullscreen">تمام‌صفحه پیکسل‌کامل</string>
-    <string name="settings_help_pixel_perfect_fullscreen">در صورت امکان، مقیاس تمام‌صفحه را تمیزتر نگه می‌دارد.\n\nاز این گزینه برای بهبود وضوح تصویر، مقیاس یا پایداری بصری در بازی‌هایی که از قبل خوب اجرا می‌شوند استفاده کنید. اگر FPS افت کرد، گوشی داغ شد یا گرافیک ناپایدار شد، آن را کاهش دهید یا پیش‌فرض را بازیابی کنید.</string>
     <string name="settings_import_textures">درون‌بری بافت‌ها</string>
     <string name="settings_help_import_textures">بافت‌های جایگزین را از حافظه بارگذاری می‌کند.\n\nاز این گزینه برای بسته‌های بافت، مودینگ یا ضبط بافت‌های بازی برای کارهای جایگزینی استفاده کنید. برای بازی عادی آن را خاموش نگه دارید، زیرا می‌تواند حافظه بیشتری مصرف کند، بارگذاری را کند کند یا فایل‌های زیادی ایجاد کند.</string>
     <string name="settings_export_textures">برون‌بری بافت‌ها</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">نمایش کلید لمسی</string>
     <string name="settings_help_show_touch_switch">کلید حالت لمسی را در حین بازی نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
-    <string name="settings_boot_apps_fullscreen">اجرای تمام‌صفحه برنامه‌ها</string>
-    <string name="settings_help_boot_apps_fullscreen">بازی‌ها را در حالت تمام‌صفحه شروع می‌کند.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_http_features">قابلیت‌های وب</string>
     <string name="settings_help_http_features">به بازی‌ها اجازه می‌دهد در صورت نیاز از قابلیت‌های وب استفاده کنند.\n\nاگر بازی خاصی مشکل سازگاری، رفتار سیستمی ناموجود یا مشکلات بارگذاری غیرمعمول دارد، از این گزینه استفاده کنید. اگر بازی‌ها از قبل به‌درستی اجرا و بازی می‌شوند، مقدار پیش‌فرض را نگه دارید، زیرا تغییر آن می‌تواند مشکلات جدیدی ایجاد کند.</string>
     <string name="settings_psn_signed_in">ورود به PSN</string>

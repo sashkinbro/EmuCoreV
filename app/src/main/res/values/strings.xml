@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">Without camera access games see a dark frame.</string>
     <string name="settings_camera_image_selected">Image selected. Tap to change</string>
     <string name="settings_camera_image_failed">Could not use this image</string>
-    <string name="settings_show_welcome">Show welcome screen</string>
-    <string name="settings_help_show_welcome">Show the introductory welcome screen on launch until you dismiss it.</string>
-    <string name="settings_warn_missing_firmware">Warn when firmware is missing</string>
-    <string name="settings_help_warn_missing_firmware">Display a warning before launching games when the PS Vita firmware is not installed.</string>
     <string name="settings_screenshot_format">Screenshot format</string>
     <string name="settings_help_screenshot_format">File format used when the emulator captures an in-game screenshot.</string>
     <string name="settings_screenshot_format_none">Disabled</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">Texture cache</string>
     <string name="settings_core_async_pipeline">Async pipeline compilation</string>
     <string name="settings_core_shader_compilation_notice">Show shader compilation notice</string>
-    <string name="settings_core_shader_caching_warn">Show shader caching warning</string>
     <string name="settings_core_gamepad_overlay">Show gamepad overlay</string>
     <string name="settings_core_touchpad_cursor">Show touchpad cursor</string>
     <string name="settings_core_overlay_scale_label">Overlay scale</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">Keeps textures in cache to reduce repeated work.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
     <string name="settings_help_async_pipeline">Compiles graphics pipelines in the background to reduce stutter.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
     <string name="settings_help_shader_compilation_notice">Shows when new shaders are compiling.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
-    <string name="settings_help_shader_caching_warn">Shows a message in the corner during the initial shader caching phase at game startup.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_help_gamepad_overlay">Shows on-screen controls when you are not using a physical controller.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
     <string name="settings_help_touchpad_cursor">Shows the touch cursor for games that use front or rear touch input.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
     <string name="settings_help_overlay_scale">Changes the size of the on-screen controls.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">Automatic</string>
     <string name="settings_modules_mode_auto_manual">Auto + manual</string>
     <string name="settings_modules_mode_manual">Manual</string>
-    <string name="settings_cpu_pool_size">CPU pool size</string>
-    <string name="settings_help_cpu_pool_size">Sets how many worker threads the emulator uses.\n\nUse this when a game is slow, stutters, or your device has enough CPU/GPU headroom to try a faster path. Turn it back off or lower it if you see crashes, audio crackle, overheating, battery drain, or broken timing.</string>
-    <string name="settings_cpu_pool_size_value">%1$d workers</string>
     <string name="settings_shader_cache">Shader cache</string>
     <string name="settings_help_shader_cache">Keeps compiled shaders between runs to reduce stutter.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
-    <string name="settings_pixel_perfect_fullscreen">Pixel perfect fullscreen</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Keeps fullscreen scaling cleaner when possible.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_import_textures">Import textures</string>
     <string name="settings_help_import_textures">Loads replacement textures from storage.\n\nUse this for texture packs, modding, or capturing game textures for replacement work. Keep it off for normal play because it can use extra storage, slow loading, or create many files.</string>
     <string name="settings_export_textures">Export textures</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Show touch switch</string>
     <string name="settings_help_show_touch_switch">Shows the touch mode switch during gameplay.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
-    <string name="settings_boot_apps_fullscreen">Boot apps fullscreen</string>
-    <string name="settings_help_boot_apps_fullscreen">Starts games in fullscreen.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_http_features">HTTP features</string>
     <string name="settings_help_http_features">Allows games to use HTTP features when needed.\n\nUse this when a specific game has compatibility problems, missing system behavior, or unusual loading issues. Leave the default value if games already boot and play correctly, because changing it can introduce new glitches.</string>
     <string name="settings_psn_signed_in">PSN signed in</string>

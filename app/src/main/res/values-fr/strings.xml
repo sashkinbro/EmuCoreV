@@ -165,7 +165,6 @@
     <string name="settings_core_texture_cache">Cache de textures</string>
     <string name="settings_core_async_pipeline">Compilation asynchrone des pipelines</string>
     <string name="settings_core_shader_compilation_notice">Afficher l\'avis de compilation des shaders</string>
-    <string name="settings_core_shader_caching_warn">Afficher l\'avertissement de mise en cache des shaders</string>
     <string name="settings_core_gamepad_overlay">Afficher la superposition de la manette</string>
     <string name="settings_core_touchpad_cursor">Afficher le curseur du pavé tactile</string>
     <string name="settings_core_overlay_scale_label">Échelle de la superposition</string>
@@ -201,7 +200,6 @@
     <string name="settings_help_texture_cache">Conserve les textures en cache pour réduire le travail répété.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_async_pipeline">Compile les pipelines graphiques en arrière-plan pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_shader_compilation_notice">S\'affiche lorsque de nouveaux shaders sont en cours de compilation.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
-    <string name="settings_help_shader_caching_warn">Affiche un message dans un coin pendant la phase initiale de mise en cache des shaders au démarrage du jeu.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_help_gamepad_overlay">Affiche les contrôles à l\'écran lorsque vous n\'utilisez pas de manette physique.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_touchpad_cursor">Affiche le curseur tactile pour les jeux qui utilisent l\'entrée tactile avant ou arrière.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_overlay_scale">Modifie la taille des contrôles à l\'écran.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
@@ -248,13 +246,8 @@
     <string name="settings_modules_mode_automatic">Automatique</string>
     <string name="settings_modules_mode_auto_manual">Auto + manuel</string>
     <string name="settings_modules_mode_manual">Manuel</string>
-    <string name="settings_cpu_pool_size">Taille du pool CPU</string>
-    <string name="settings_help_cpu_pool_size">Définit le nombre de threads de travail utilisés par l\'émulateur.\n\nUtilisez ce réglage lorsqu’un jeu est lent, saccade ou que l’appareil a de la marge CPU/GPU. Désactivez-le ou réduisez-le en cas de plantages, craquements audio, chauffe, forte consommation ou mauvais timing.</string>
-    <string name="settings_cpu_pool_size_value">%1$d threads</string>
     <string name="settings_shader_cache">Cache des shaders</string>
     <string name="settings_help_shader_cache">Conserve les shaders compilés entre les sessions pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
-    <string name="settings_pixel_perfect_fullscreen">Plein écran pixel perfect</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Garde la mise à l\'échelle en plein écran plus propre quand c\'est possible.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_import_textures">Importer des textures</string>
     <string name="settings_help_import_textures">Charge des textures de remplacement depuis le stockage.\n\nUtilisez ce réglage pour les packs de textures, le modding ou l’extraction de textures. Pour jouer normalement, laissez-le désactivé, car il peut utiliser du stockage, ralentir les chargements ou créer beaucoup de fichiers.</string>
     <string name="settings_export_textures">Exporter des textures</string>
@@ -266,8 +259,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Afficher l\'interrupteur tactile</string>
     <string name="settings_help_show_touch_switch">Affiche l\'interrupteur du mode tactile pendant le jeu.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
-    <string name="settings_boot_apps_fullscreen">Démarrer les applications en plein écran</string>
-    <string name="settings_help_boot_apps_fullscreen">Lance les jeux en plein écran.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_http_features">Fonctionnalités HTTP</string>
     <string name="settings_help_http_features">Permet aux jeux d\'utiliser les fonctionnalités HTTP quand ils en ont besoin.\n\nUtilisez ce réglage lorsqu’un jeu précis a des problèmes de compatibilité, un comportement système manquant ou des chargements anormaux. Gardez la valeur par défaut si les jeux démarrent et fonctionnent déjà correctement, car un changement peut créer de nouveaux défauts.</string>
     <string name="settings_psn_signed_in">Connecté au PSN</string>
@@ -623,10 +614,6 @@
     <string name="settings_camera_permission_denied_hint">Sans accès à la caméra, les jeux voient une image sombre.</string>
     <string name="settings_camera_image_selected">Image sélectionnée. Touchez pour changer</string>
     <string name="settings_camera_image_failed">Impossible d’utiliser cette image</string>
-    <string name="settings_show_welcome">Afficher l\'écran d\'accueil</string>
-    <string name="settings_help_show_welcome">Affiche l\'écran d\'accueil d\'introduction au lancement jusqu\'à ce que vous le fermiez.</string>
-    <string name="settings_warn_missing_firmware">Avertir lorsque le firmware est manquant</string>
-    <string name="settings_help_warn_missing_firmware">Affiche un avertissement avant de lancer des jeux lorsque le firmware PS Vita n\'est pas installé.</string>
     <string name="settings_screenshot_format">Format de capture d\'écran</string>
     <string name="settings_help_screenshot_format">Format de fichier utilisé lorsque l\'émulateur effectue une capture d\'écran en jeu.</string>
     <string name="settings_screenshot_format_none">Désactivé</string>

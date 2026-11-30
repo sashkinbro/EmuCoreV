@@ -27,7 +27,6 @@ data class VitaCoreConfig(
     val importTextures: Boolean = false,
     val exportTextures: Boolean = false,
     val exportAsPng: Boolean = true,
-    val fullscreenHdResPixelPerfect: Boolean = false,
     val enableGamepadOverlay: Boolean = true,
     val overlayShowTouchSwitch: Boolean = false,
     val overlayScale: Float = 0.9f,
@@ -56,10 +55,8 @@ data class VitaCoreConfig(
     val stretchDisplayArea: Boolean = false,
     val frameLimit: Int = FrameLimit.UNLIMITED,
     val vSync: Boolean = true,
-    val bootAppsFullScreen: Boolean = false,
     val audioBackend: String = "SDL",
     val audioVolume: Int = 100,
-    val bgmVolume: Int = 100,
     // Microphone (sceAudioIn). Default on; the per-game profile overrides these like any other setting.
     val micEnabled: Boolean = true,
     val micGainPercent: Int = MIC_GAIN_DEFAULT,
@@ -69,7 +66,6 @@ data class VitaCoreConfig(
     val showTouchpadCursor: Boolean = true,
     val sysButton: Int = 1,
     val sysLang: Int = 1,
-    val cpuPoolSize: Int = 10,
     val modulesMode: Int = 0,
     val archiveLog: Boolean = false,
     // spdlog level; the same build-dependent default as the core's CONFIG_DEFAULT_LOG_LEVEL (config.h)
@@ -82,7 +78,6 @@ data class VitaCoreConfig(
     val httpEnable: Boolean = true,
     val enableCheats: Boolean = true,
     val colorSurfaceDebug: Boolean = false,
-    val showShaderCacheWarn: Boolean = true,
     // Camera — type 2 uses the real camera; opaque white is the upstream fallback.
     val frontCameraType: Int = 2,
     val frontCameraId: String = "",
@@ -94,8 +89,6 @@ data class VitaCoreConfig(
     val backCameraColor: Long = 0xFFFFFFFFL,
     // Misc upstream-aligned settings.
     val screenshotFormat: Int = SCREENSHOT_FORMAT_JPEG,
-    val showWelcome: Boolean = true,
-    val warnMissingFirmware: Boolean = true
 ) {
     companion object {
         const val CAMERA_SOURCE_SOLID: Int = 0
@@ -217,6 +210,7 @@ class VitaCoreConfigRepository(private val context: Context) {
 
     private fun sanitize(values: Map<String, String>): Map<String, String> = values.filter { (key, value) ->
         when {
+            key in RETIRED_KEYS -> false
             key in managedKeys -> true
             key in NativeCoreConfigDefaults.sequenceKeys -> value.isNotEmpty() && value != "[]"
             key in NativeCoreConfigDefaults.forBuild -> !NativeCoreConfigDefaults.sameValue(value, NativeCoreConfigDefaults.forBuild.getValue(key))
@@ -290,7 +284,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             importTextures = values["import-textures"]?.toBooleanStrictOrNull() ?: defaults.importTextures,
             exportTextures = values["export-textures"]?.toBooleanStrictOrNull() ?: defaults.exportTextures,
             exportAsPng = values["export-as-png"]?.toBooleanStrictOrNull() ?: defaults.exportAsPng,
-            fullscreenHdResPixelPerfect = values["fullscreen_hd_res_pixel_perfect"]?.toBooleanStrictOrNull() ?: defaults.fullscreenHdResPixelPerfect,
             enableGamepadOverlay = values["enable-gamepad-overlay"]?.toBooleanStrictOrNull() ?: defaults.enableGamepadOverlay,
             overlayShowTouchSwitch = values["overlay-show-touch-switch"]?.toBooleanStrictOrNull() ?: defaults.overlayShowTouchSwitch,
             overlayScale = values["overlay-scale"]?.toFloatOrNull() ?: defaults.overlayScale,
@@ -319,10 +312,8 @@ class VitaCoreConfigRepository(private val context: Context) {
             stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
             frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
             vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
-            bootAppsFullScreen = values["boot-apps-full-screen"]?.toBooleanStrictOrNull() ?: defaults.bootAppsFullScreen,
             audioBackend = values["audio-backend"] ?: defaults.audioBackend,
             audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
-            bgmVolume = values["bgm-volume"]?.toIntOrNull() ?: defaults.bgmVolume,
             micEnabled = values["mic-enabled"]?.toBooleanStrictOrNull() ?: defaults.micEnabled,
             micGainPercent = values["mic-gain"]?.toIntOrNull() ?: defaults.micGainPercent,
             micInputDevice = values["mic-input-device"].sanitizeNullableString().orEmpty(),
@@ -330,7 +321,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             showTouchpadCursor = values["show-touchpad-cursor"]?.toBooleanStrictOrNull() ?: defaults.showTouchpadCursor,
             sysButton = values["sys-button"]?.toIntOrNull() ?: defaults.sysButton,
             sysLang = values["sys-lang"]?.toIntOrNull() ?: defaults.sysLang,
-            cpuPoolSize = values["cpu-pool-size"]?.toIntOrNull() ?: defaults.cpuPoolSize,
             modulesMode = values["modules-mode"]?.toIntOrNull() ?: defaults.modulesMode,
             archiveLog = values["archive-log"]?.toBooleanStrictOrNull() ?: defaults.archiveLog,
             logLevel = normalizeLogLevel(values["log-level"]?.toIntOrNull() ?: defaults.logLevel),
@@ -342,7 +332,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             httpEnable = values["http-enable"]?.toBooleanStrictOrNull() ?: defaults.httpEnable,
             enableCheats = values["enable-cheats"]?.toBooleanStrictOrNull() ?: defaults.enableCheats,
             colorSurfaceDebug = values["color-surface-debug"]?.toBooleanStrictOrNull() ?: defaults.colorSurfaceDebug,
-            showShaderCacheWarn = values["show-shader-cache-warn"]?.toBooleanStrictOrNull() ?: defaults.showShaderCacheWarn,
             frontCameraType = values["front-camera-type"]?.toIntOrNull() ?: defaults.frontCameraType,
             frontCameraId = values["front-camera-id"].sanitizeNullableString().orEmpty(),
             frontCameraImage = values["front-camera-image"].sanitizeNullableString().orEmpty(),
@@ -352,8 +341,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             backCameraImage = values["back-camera-image"].sanitizeNullableString().orEmpty(),
             backCameraColor = values["back-camera-color"]?.toLongOrNull() ?: defaults.backCameraColor,
             screenshotFormat = values["screenshot-format"]?.toIntOrNull() ?: defaults.screenshotFormat,
-            showWelcome = values["show-welcome"]?.toBooleanStrictOrNull() ?: defaults.showWelcome,
-            warnMissingFirmware = values["warn-missing-firmware"]?.toBooleanStrictOrNull() ?: defaults.warnMissingFirmware
         )
     }
 
@@ -378,7 +365,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["import-textures"] = config.importTextures.toString()
         values["export-textures"] = config.exportTextures.toString()
         values["export-as-png"] = config.exportAsPng.toString()
-        values["fullscreen_hd_res_pixel_perfect"] = config.fullscreenHdResPixelPerfect.toString()
         values["enable-gamepad-overlay"] = config.enableGamepadOverlay.toString()
         values["overlay-show-touch-switch"] = config.overlayShowTouchSwitch.toString()
         values["overlay-scale"] = formatFloat(config.overlayScale)
@@ -407,10 +393,8 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["stretch_the_display_area"] = config.stretchDisplayArea.toString()
         values["frame-limit"] = FrameLimit.normalize(config.frameLimit).toString()
         values["v-sync"] = config.vSync.toString()
-        values["boot-apps-full-screen"] = config.bootAppsFullScreen.toString()
         values["audio-backend"] = config.audioBackend
         values["audio-volume"] = config.audioVolume.toString()
-        values["bgm-volume"] = config.bgmVolume.toString()
         values["mic-enabled"] = config.micEnabled.toString()
         values["mic-gain"] = config.micGainPercent.toString()
         values["mic-input-device"] = config.micInputDevice
@@ -418,7 +402,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["show-touchpad-cursor"] = config.showTouchpadCursor.toString()
         values["sys-button"] = config.sysButton.toString()
         values["sys-lang"] = config.sysLang.toString()
-        values["cpu-pool-size"] = config.cpuPoolSize.toString()
         values["modules-mode"] = config.modulesMode.toString()
         values["archive-log"] = config.archiveLog.toString()
         values["log-level"] = normalizeLogLevel(config.logLevel).toString()
@@ -430,7 +413,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["http-enable"] = config.httpEnable.toString()
         values["enable-cheats"] = config.enableCheats.toString()
         values["color-surface-debug"] = config.colorSurfaceDebug.toString()
-        values["show-shader-cache-warn"] = config.showShaderCacheWarn.toString()
         values["front-camera-type"] = config.frontCameraType.toString()
         values["front-camera-id"] = config.frontCameraId
         values["front-camera-image"] = config.frontCameraImage
@@ -440,8 +422,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["back-camera-image"] = config.backCameraImage
         values["back-camera-color"] = config.backCameraColor.toString()
         values["screenshot-format"] = config.screenshotFormat.toString()
-        values["show-welcome"] = config.showWelcome.toString()
-        values["warn-missing-firmware"] = config.warnMissingFirmware.toString()
         return values
     }
 
@@ -588,19 +568,30 @@ class VitaCoreConfigRepository(private val context: Context) {
             "show-live-area-screen", "use-angle", "backend-renderer", "custom-driver-name", "resolution-multiplier",
             "screen-filter", "anisotropic-filtering", "texture-cache", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
-            "fullscreen_hd_res_pixel_perfect", "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
+            "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
             "overlay-opacity", "disable-motion", "touch-haptics", "touch-haptics-preset", "touch-haptics-strength",
             "gyro-mode", "gyro-sensitivity", "gyro-smoothing", "gyro-invert-x", "gyro-invert-y",
             "controller-analog-multiplier", "gamepad-deadzone", "gamepad-trigger-threshold", "gamepad-button-profile",
             "gamepad-vibration", "gamepad-vibration-strength", "device-vibration-fallback", "gamepad-swap-sticks",
             "gamepad-invert-left-x", "gamepad-invert-left-y", "gamepad-invert-right-x", "gamepad-invert-right-y",
-            "stretch_the_display_area", "frame-limit", "v-sync", "boot-apps-full-screen", "audio-backend", "audio-volume",
-            "bgm-volume", "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable", "show-touchpad-cursor",
-            "sys-button", "sys-lang", "cpu-pool-size", "modules-mode", "archive-log", "log-level", "discord-rich-presence",
+            "stretch_the_display_area", "frame-limit", "v-sync", "audio-backend", "audio-volume",
+            "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable", "show-touchpad-cursor",
+            "sys-button", "sys-lang", "modules-mode", "archive-log", "log-level", "discord-rich-presence",
             "check-for-updates", "file-loading-delay", "shader-cache", "psn-signed-in", "http-enable", "enable-cheats",
-            "color-surface-debug", "show-shader-cache-warn", "front-camera-type", "front-camera-id", "front-camera-image",
+            "color-surface-debug", "front-camera-type", "front-camera-id", "front-camera-image",
             "front-camera-color", "back-camera-type", "back-camera-id", "back-camera-image", "back-camera-color",
-            "screenshot-format", "show-welcome", "warn-missing-firmware"
+            "screenshot-format"
+        )
+
+        /**
+         * Core keys the app no longer offers, dropped from a stored config.yml on load and never written back: nothing
+         * reads them on Android (show-shader-cache-warn, show-welcome, warn-missing-firmware and boot-apps-full-screen
+         * belong to the desktop GUI, cpu-pool-size has no reader) or the renderer cannot honour them
+         * (fullscreen_hd_res_pixel_perfect needs a fullscreen renderer state the Android core never sets).
+         */
+        internal val RETIRED_KEYS: Set<String> = linkedSetOf(
+            "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
+            "fullscreen_hd_res_pixel_perfect"
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
@@ -616,7 +607,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             "backend-renderer" to "backendRenderer", "use-angle" to "useAngle", "texture-cache" to "textureCache",
             "async-pipeline-compilation" to "asyncPipelineCompilation", "shader-cache" to "shaderCache",
             // accuracy
-            "cpu-pool-size" to "cpuPoolSize", "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",
+            "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",
             "ngs-enable" to "ngsEnable",
             // debug
             "validation-layer" to "validationLayer", "log-active-shaders" to "logActiveShaders", "log-uniforms" to "logUniforms",
@@ -655,7 +646,6 @@ private fun Float.clampedOr(min: Float, max: Float, fallback: Float): Float =
 
 internal fun VitaCoreConfig.clampedToUiRanges(): VitaCoreConfig = copy(
     audioVolume = audioVolume.coerceIn(AUDIO_VOLUME_MIN, AUDIO_VOLUME_MAX),
-    bgmVolume = bgmVolume.coerceIn(AUDIO_VOLUME_MIN, AUDIO_VOLUME_MAX),
     micGainPercent = micGainPercent.coerceIn(MIC_GAIN_MIN, MIC_GAIN_MAX),
     overlayScale = overlayScale.clampedOr(OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, 0.9f),
     overlayOpacity = overlayOpacity.coerceIn(OVERLAY_OPACITY_MIN, OVERLAY_OPACITY_MAX),

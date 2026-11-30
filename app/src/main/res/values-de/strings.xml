@@ -165,7 +165,6 @@
     <string name="settings_core_texture_cache">Textur-Cache</string>
     <string name="settings_core_async_pipeline">Asynchrone Pipeline-Kompilierung</string>
     <string name="settings_core_shader_compilation_notice">Shader-Kompilierungshinweis anzeigen</string>
-    <string name="settings_core_shader_caching_warn">Shader-Caching-Warnung anzeigen</string>
     <string name="settings_core_gamepad_overlay">Gamepad-Overlay anzeigen</string>
     <string name="settings_core_touchpad_cursor">Touchpad-Cursor anzeigen</string>
     <string name="settings_core_overlay_scale_label">Overlay-Skalierung</string>
@@ -201,7 +200,6 @@
     <string name="settings_help_texture_cache">Behält Texturen im Cache, um wiederholte Arbeit zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_async_pipeline">Kompiliert Grafik-Pipelines im Hintergrund, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_shader_compilation_notice">Wird angezeigt, wenn neue Shader kompiliert werden.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
-    <string name="settings_help_shader_caching_warn">Zeigt während der anfänglichen Shader-Caching-Phase beim Spielstart eine Meldung in der Ecke an.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_help_gamepad_overlay">Zeigt Bildschirmsteuerungen an, wenn du keinen physischen Controller verwendest.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_touchpad_cursor">Zeigt den Touch-Cursor für Spiele an, die Touch-Eingaben vorne oder hinten verwenden.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_overlay_scale">Ändert die Größe der Bildschirmsteuerungen.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
@@ -248,13 +246,8 @@
     <string name="settings_modules_mode_automatic">Automatisch</string>
     <string name="settings_modules_mode_auto_manual">Auto + manuell</string>
     <string name="settings_modules_mode_manual">Manuell</string>
-    <string name="settings_cpu_pool_size">CPU-Pool-Größe</string>
-    <string name="settings_help_cpu_pool_size">Legt fest, wie viele Worker-Threads der Emulator verwendet.\n\nNutze dies, wenn ein Spiel langsam ist, ruckelt oder dein Gerät genug CPU/GPU-Reserve hat. Stelle es zurück, wenn Abstürze, Audioknistern, Hitze, hoher Akkuverbrauch oder falsches Timing auftreten.</string>
-    <string name="settings_cpu_pool_size_value">%1$d Worker</string>
     <string name="settings_shader_cache">Shader-Cache</string>
     <string name="settings_help_shader_cache">Behält kompilierte Shader zwischen den Durchläufen bei, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
-    <string name="settings_pixel_perfect_fullscreen">Pixelgenauer Vollbildmodus</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Hält die Vollbildskalierung sauberer, wenn möglich.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
     <string name="settings_import_textures">Texturen importieren</string>
     <string name="settings_help_import_textures">Lädt Ersatztexturen aus dem Speicher.\n\nNutze dies für Texturpakete, Modding oder zum Exportieren von Texturen. Für normales Spielen besser auslassen, da es Speicher belegt, Ladezeiten erhöht oder viele Dateien erzeugt.</string>
     <string name="settings_export_textures">Texturen exportieren</string>
@@ -266,8 +259,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Touch-Schalter anzeigen</string>
     <string name="settings_help_show_touch_switch">Zeigt den Touch-Modus-Schalter während des Spiels an.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
-    <string name="settings_boot_apps_fullscreen">Apps im Vollbildmodus starten</string>
-    <string name="settings_help_boot_apps_fullscreen">Startet Spiele im Vollbildmodus.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_http_features">HTTP-Funktionen</string>
     <string name="settings_help_http_features">Erlaubt Spielen, HTTP-Funktionen zu nutzen, wenn nötig.\n\nNutze dies, wenn ein bestimmtes Spiel Kompatibilitätsprobleme, fehlendes Systemverhalten oder ungewöhnliche Ladeprobleme hat. Lass den Standard aktiv, wenn Spiele bereits korrekt starten und laufen, da Änderungen neue Fehler erzeugen können.</string>
     <string name="settings_psn_signed_in">Im PSN angemeldet</string>
@@ -623,10 +614,6 @@
     <string name="settings_camera_permission_denied_hint">Ohne Kamerazugriff sehen Spiele ein dunkles Bild.</string>
     <string name="settings_camera_image_selected">Bild ausgewählt. Zum Ändern tippen</string>
     <string name="settings_camera_image_failed">Dieses Bild kann nicht verwendet werden</string>
-    <string name="settings_show_welcome">Willkommensbildschirm anzeigen</string>
-    <string name="settings_help_show_welcome">Zeigt den einleitenden Willkommensbildschirm beim Start an, bis Sie ihn schließen.</string>
-    <string name="settings_warn_missing_firmware">Warnen, wenn Firmware fehlt</string>
-    <string name="settings_help_warn_missing_firmware">Zeigt eine Warnung vor dem Starten von Spielen an, wenn die PS Vita-Firmware nicht installiert ist.</string>
     <string name="settings_screenshot_format">Screenshot-Format</string>
     <string name="settings_help_screenshot_format">Dateiformat, das verwendet wird, wenn der Emulator einen In-Game-Screenshot aufnimmt.</string>
     <string name="settings_screenshot_format_none">Deaktiviert</string>

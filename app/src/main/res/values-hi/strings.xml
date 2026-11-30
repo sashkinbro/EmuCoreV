@@ -165,7 +165,6 @@
     <string name="settings_core_texture_cache">टेक्सचर कैश</string>
     <string name="settings_core_async_pipeline">एसिंक पाइपलाइन संकलन</string>
     <string name="settings_core_shader_compilation_notice">शेडर संकलन सूचना दिखाएं</string>
-    <string name="settings_core_shader_caching_warn">शेडर कैशिंग चेतावनी दिखाएं</string>
     <string name="settings_core_gamepad_overlay">गेमपैड ओवरले दिखाएं</string>
     <string name="settings_core_touchpad_cursor">टचपैड कर्सर दिखाएं</string>
     <string name="settings_core_overlay_scale_label">ओवरले स्केल</string>
@@ -201,7 +200,6 @@
     <string name="settings_help_texture_cache">बार-बार होने वाले काम को कम करने के लिए टेक्सचर को कैश में रखता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_async_pipeline">स्टटरिंग को कम करने के लिए पृष्ठभूमि में ग्राफ़िक्स पाइपलाइन संकलित करता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_shader_compilation_notice">दिखाता है कि नए शेडर कब संकलित हो रहे हैं।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
-    <string name="settings_help_shader_caching_warn">गेम स्टार्टअप पर प्रारंभिक शेडर कैशिंग चरण के दौरान कोने में एक संदेश दिखाता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_help_gamepad_overlay">जब आप भौतिक कंट्रोलर का उपयोग नहीं कर रहे हों तो ऑन-स्क्रीन कंट्रोल दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_touchpad_cursor">उन गेम्स के लिए टच कर्सर दिखाता है जो फ्रंट या रियर टच इनपुट का उपयोग करते हैं।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_overlay_scale">ऑन-स्क्रीन कंट्रोल का आकार बदलता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
@@ -248,13 +246,8 @@
     <string name="settings_modules_mode_automatic">स्वचालित</string>
     <string name="settings_modules_mode_auto_manual">स्वचालित + मैन्युअल</string>
     <string name="settings_modules_mode_manual">मैन्युअल</string>
-    <string name="settings_cpu_pool_size">CPU पूल का आकार</string>
-    <string name="settings_help_cpu_pool_size">सेट करता है कि एमुलेटर कितने वर्कर थ्रेड का उपयोग करता है।\n\nजब गेम slow हो, stutter करे, या device में CPU/GPU headroom हो तब इस्तेमाल करें। Crashes, audio crackle, overheating, battery drain या broken timing दिखे तो इसे वापस बंद या कम करें।</string>
-    <string name="settings_cpu_pool_size_value">%1$d वर्कर</string>
     <string name="settings_shader_cache">शेडर कैश</string>
     <string name="settings_help_shader_cache">स्टटरिंग कम करने के लिए रन के बीच संकलित शेडर रखता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
-    <string name="settings_pixel_perfect_fullscreen">पिक्सेल परफेक्ट फुलस्क्रीन</string>
-    <string name="settings_help_pixel_perfect_fullscreen">जब संभव हो तो फुलस्क्रीन स्केलिंग को साफ रखता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_import_textures">टेक्सचर आयात करें</string>
     <string name="settings_help_import_textures">स्टोरेज से रिप्लेसमेंट टेक्सचर लोड करता है।\n\nTexture packs, modding या replacement work के लिए textures capture करने में इस्तेमाल करें। Normal play के लिए बंद रखें, क्योंकि storage, loading time और कई files बढ़ सकती हैं।</string>
     <string name="settings_export_textures">टेक्सचर निर्यात करें</string>
@@ -266,8 +259,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">टच स्विच दिखाएं</string>
     <string name="settings_help_show_touch_switch">गेमप्ले के दौरान टच मोड स्विच दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
-    <string name="settings_boot_apps_fullscreen">ऐप्स फुलस्क्रीन में बूट करें</string>
-    <string name="settings_help_boot_apps_fullscreen">गेम्स को फुलस्क्रीन में शुरू करता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_http_features">HTTP सुविधाएँ</string>
     <string name="settings_help_http_features">आवश्यकता होने पर गेम्स को HTTP सुविधाओं का उपयोग करने की अनुमति देता है।\n\nजब किसी खास गेम में compatibility समस्या, missing system behavior या अजीब loading issue हो तब इसे इस्तेमाल करें। अगर गेम पहले से ठीक boot और play हो रहे हैं तो default रखें, क्योंकि बदलाव नए glitches ला सकता है।</string>
     <string name="settings_psn_signed_in">PSN साइन इन किया गया</string>
@@ -623,10 +614,6 @@
     <string name="settings_camera_permission_denied_hint">कैमरा एक्सेस के बिना गेम को गहरा फ़्रेम दिखता है।</string>
     <string name="settings_camera_image_selected">इमेज चुनी गई। बदलने के लिए टैप करें</string>
     <string name="settings_camera_image_failed">इस इमेज का उपयोग नहीं किया जा सका</string>
-    <string name="settings_show_welcome">स्वागत स्क्रीन दिखाएं</string>
-    <string name="settings_help_show_welcome">लॉन्च पर परिचयात्मक स्वागत स्क्रीन दिखाएं जब तक आप इसे हटा नहीं देते।</string>
-    <string name="settings_warn_missing_firmware">फर्मवेयर गायब होने पर चेतावनी दें</string>
-    <string name="settings_help_warn_missing_firmware">PS Vita फर्मवेयर स्थापित नहीं होने पर गेम लॉन्च करने से पहले चेतावनी प्रदर्शित करें।</string>
     <string name="settings_screenshot_format">स्क्रीनशॉट प्रारूप</string>
     <string name="settings_help_screenshot_format">एमुलेटर द्वारा इन-गेम स्क्रीनशॉट कैप्चर करते समय उपयोग किया जाने वाला फ़ाइल स्वरूप।</string>
     <string name="settings_screenshot_format_none">अक्षम</string>

@@ -332,10 +332,6 @@
     <string name="settings_camera_permission_denied_hint">카메라 접근이 없으면 게임에는 어두운 화면이 표시됩니다.</string>
     <string name="settings_camera_image_selected">이미지를 선택했습니다. 탭하여 변경</string>
     <string name="settings_camera_image_failed">이 이미지를 사용할 수 없습니다</string>
-    <string name="settings_show_welcome">환영 화면 표시</string>
-    <string name="settings_help_show_welcome">닫을 때까지 실행 시 소개 환영 화면을 표시합니다.</string>
-    <string name="settings_warn_missing_firmware">펌웨어가 없으면 경고</string>
-    <string name="settings_help_warn_missing_firmware">PS Vita 펌웨어가 설치되지 않은 경우 게임 실행 전에 경고를 표시합니다.</string>
     <string name="settings_screenshot_format">스크린샷 형식</string>
     <string name="settings_help_screenshot_format">에뮬레이터가 게임 내 스크린샷을 캡처할 때 사용하는 파일 형식입니다.</string>
     <string name="settings_screenshot_format_none">사용 안 함</string>
@@ -371,7 +367,6 @@
     <string name="settings_core_texture_cache">텍스처 캐시</string>
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>
     <string name="settings_core_shader_compilation_notice">셰이더 컴파일 알림 표시</string>
-    <string name="settings_core_shader_caching_warn">셰이더 캐싱 경고 표시</string>
     <string name="settings_core_gamepad_overlay">게임패드 오버레이 표시</string>
     <string name="settings_core_touchpad_cursor">터치패드 커서 표시</string>
     <string name="settings_core_overlay_scale_label">오버레이 크기</string>
@@ -465,7 +460,6 @@
     <string name="settings_help_texture_cache">반복 작업을 줄이기 위해 텍스처를 캐시에 유지합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_async_pipeline">끊김을 줄이기 위해 그래픽 파이프라인을 백그라운드에서 컴파일합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_shader_compilation_notice">새 셰이더가 컴파일될 때 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
-    <string name="settings_help_shader_caching_warn">게임 시작 시 초기 셰이더 캐싱 단계에서 화면 모서리에 메시지를 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_gamepad_overlay">물리 컨트롤러를 사용하지 않을 때 화면 컨트롤을 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_touchpad_cursor">전면 또는 후면 터치 입력을 사용하는 게임을 위해 터치 커서를 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_overlay_scale">화면 컨트롤의 크기를 변경합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
@@ -537,13 +531,8 @@
     <string name="settings_modules_mode_automatic">자동</string>
     <string name="settings_modules_mode_auto_manual">자동 + 수동</string>
     <string name="settings_modules_mode_manual">수동</string>
-    <string name="settings_cpu_pool_size">CPU 풀 크기</string>
-    <string name="settings_help_cpu_pool_size">에뮬레이터가 사용하는 워커 스레드 수를 설정합니다.\n\n게임이 느리거나 끊기거나, 기기에 더 빠른 경로를 시도할 만큼 CPU/GPU 여유가 있을 때 사용하세요. 충돌, 오디오 잡음, 과열, 배터리 소모 또는 타이밍 오류가 나타나면 끄거나 낮추세요.</string>
-    <string name="settings_cpu_pool_size_value">워커 %1$d개</string>
     <string name="settings_shader_cache">셰이더 캐시</string>
     <string name="settings_help_shader_cache">컴파일된 셰이더를 실행 간에 유지하여 끊김을 줄입니다.\n\n첫 실행 후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 캐싱 후 게임에 텍스처 손상, 검은 화면 또는 반복되는 충돌이 나타날 때만 비활성화하세요.</string>
-    <string name="settings_pixel_perfect_fullscreen">픽셀 퍼펙트 전체 화면</string>
-    <string name="settings_help_pixel_perfect_fullscreen">가능한 경우 전체 화면 배율을 더 깔끔하게 유지합니다.\n\n이미 잘 실행되는 게임의 화질이나 배율, 화면 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 줄이거나 기본값으로 복원하세요.</string>
     <string name="settings_import_textures">텍스처 가져오기</string>
     <string name="settings_help_import_textures">저장 공간에서 대체 텍스처를 불러옵니다.\n\n텍스처 팩, 모딩 또는 대체 작업을 위한 게임 텍스처 캡처에 사용하세요. 추가 저장 공간을 사용하거나 로딩이 느려지고 파일이 많이 생길 수 있으므로 일반 플레이에서는 꺼 두세요.</string>
     <string name="settings_export_textures">텍스처 내보내기</string>
@@ -555,8 +544,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">터치 전환 스위치 표시</string>
     <string name="settings_help_show_touch_switch">게임 플레이 중 터치 모드 전환 스위치를 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
-    <string name="settings_boot_apps_fullscreen">앱 전체 화면 부팅</string>
-    <string name="settings_help_boot_apps_fullscreen">게임을 전체 화면으로 시작합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_http_features">HTTP 기능</string>
     <string name="settings_help_http_features">필요할 때 게임이 HTTP 기능을 사용하도록 허용합니다.\n\n특정 게임에 호환성 문제, 누락된 시스템 동작 또는 비정상적인 로딩 문제가 있을 때 사용하세요. 게임이 이미 정상적으로 부팅되고 플레이된다면 기본값을 그대로 두세요. 값을 변경하면 새로운 오류가 생길 수 있습니다.</string>
     <string name="settings_psn_signed_in">PSN 로그인됨</string>

@@ -251,10 +251,6 @@
     <string name="settings_camera_permission_denied_hint">بدون الوصول إلى الكاميرا ترى الألعاب إطارًا معتمًا.</string>
     <string name="settings_camera_image_selected">تم اختيار الصورة. اضغط للتغيير</string>
     <string name="settings_camera_image_failed">تعذر استخدام هذه الصورة</string>
-    <string name="settings_show_welcome">إظهار شاشة الترحيب</string>
-    <string name="settings_help_show_welcome">إظهار شاشة الترحيب التمهيدية عند التشغيل حتى تقوم برفضها.</string>
-    <string name="settings_warn_missing_firmware">التحذير عند فقدان البرامج الثابتة</string>
-    <string name="settings_help_warn_missing_firmware">عرض تحذير قبل تشغيل الألعاب عندما لا تكون برامج PS Vita الثابتة مثبتة.</string>
     <string name="settings_screenshot_format">صيغة لقطة الشاشة</string>
     <string name="settings_help_screenshot_format">صيغة الملف المستخدمة عندما يلتقط المحاكي لقطة شاشة داخل اللعبة.</string>
     <string name="settings_screenshot_format_none">معطل</string>
@@ -288,7 +284,6 @@
     <string name="settings_core_texture_cache">ذاكرة التخزين المؤقت للأنسجة</string>
     <string name="settings_core_async_pipeline">تجميع المسار غير المتزامن (Async)</string>
     <string name="settings_core_shader_compilation_notice">إظهار إشعار تجميع التظليل (Shader)</string>
-    <string name="settings_core_shader_caching_warn">إظهار تحذير التخزين المؤقت للتظليل</string>
     <string name="settings_core_gamepad_overlay">إظهار تراكب لوحة اللعب</string>
     <string name="settings_core_touchpad_cursor">إظهار مؤشر لوحة اللمس</string>
     <string name="settings_core_overlay_scale_label">حجم التراكب</string>
@@ -360,7 +355,6 @@
     <string name="settings_help_texture_cache">يحافظ على الأنسجة في ذاكرة التخزين المؤقت لتقليل العمل المتكرر.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_async_pipeline">يقوم بتجميع مسارات الرسومات في الخلفية لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_shader_compilation_notice">يظهر عند تجميع مظللات (Shaders) جديدة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
-    <string name="settings_help_shader_caching_warn">يُظهر رسالة في الزاوية أثناء مرحلة التخزين المؤقت للتظليل الأولية عند بدء تشغيل اللعبة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_help_gamepad_overlay">يُظهر أزرار التحكم على الشاشة عندما لا تستخدم وحدة تحكم فعلية.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_touchpad_cursor">يُظهر مؤشر اللمس للألعاب التي تستخدم إدخال اللمس الأمامي أو الخلفي.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_overlay_scale">يغير حجم أزرار التحكم على الشاشة.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
@@ -421,13 +415,8 @@
     <string name="settings_modules_mode_automatic">تلقائي</string>
     <string name="settings_modules_mode_auto_manual">تلقائي + يدوي</string>
     <string name="settings_modules_mode_manual">يدوي</string>
-    <string name="settings_cpu_pool_size">حجم تجمع وحدة المعالجة المركزية (CPU pool)</string>
-    <string name="settings_help_cpu_pool_size">يحدد عدد سلاسل العمل التي يستخدمها المحاكي.\n\nاستخدم هذا عندما تكون اللعبة بطيئة، أو متقطعة، أو عندما يحتوي جهازك على مساحة كافية في CPU/GPU لتجربة مسار أسرع. أوقفه أو خفضه إذا رأيت أعطالاً، طقطقة في الصوت، ارتفاع حرارة، استنزاف بطارية، أو توقيت مكسور.</string>
-    <string name="settings_cpu_pool_size_value">%1$d عمال</string>
     <string name="settings_shader_cache">ذاكرة التظليل المؤقتة</string>
     <string name="settings_help_shader_cache">يحتفظ بالمظلات المجمعة بين عمليات التشغيل لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
-    <string name="settings_pixel_perfect_fullscreen">ملء الشاشة مثالي البكسل (Pixel perfect)</string>
-    <string name="settings_help_pixel_perfect_fullscreen">يحافظ على توسيع الشاشة بالكامل أكثر وضوحاً عندما يكون ذلك ممكناً.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
     <string name="settings_import_textures">استيراد الأنسجة (Textures)</string>
     <string name="settings_help_import_textures">يقوم بتحميل أنسجة بديلة من مساحة التخزين.\n\nاستخدم هذا لحزم الأنسجة، التعديل (Modding)، أو التقاط أنسجة اللعبة للعمل البديل. احتفظ به مغلقاً للعب العادي لأنه يمكن أن يستخدم مساحة تخزين إضافية، ويبطئ التحميل، أو ينشئ العديد من الملفات.</string>
     <string name="settings_export_textures">تصدير الأنسجة</string>
@@ -439,8 +428,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">إظهار مفتاح اللمس</string>
     <string name="settings_help_show_touch_switch">يُظهر مفتاح وضع اللمس أثناء اللعب.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
-    <string name="settings_boot_apps_fullscreen">تشغيل التطبيقات في وضع ملء الشاشة</string>
-    <string name="settings_help_boot_apps_fullscreen">يبدأ تشغيل الألعاب في وضع ملء الشاشة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_http_features">ميزات HTTP</string>
     <string name="settings_help_http_features">يسمح للألعاب باستخدام ميزات HTTP عند الحاجة.\n\nاستخدم هذا عندما تواجه لعبة معينة مشاكل في التوافق، أو سلوك نظام مفقود، أو مشاكل تحميل غير عادية. اترك القيمة الافتراضية إذا كانت الألعاب تعمل بشكل صحيح بالفعل، لأن تغييرها قد يقدم أخطاء جديدة.</string>
     <string name="settings_psn_signed_in">مسجل الدخول إلى PSN</string>

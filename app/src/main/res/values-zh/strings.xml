@@ -165,7 +165,6 @@
     <string name="settings_core_texture_cache">紋理快取</string>
     <string name="settings_core_async_pipeline">非同步管線編譯</string>
     <string name="settings_core_shader_compilation_notice">顯示著色器編譯通知</string>
-    <string name="settings_core_shader_caching_warn">顯示著色器快取警告</string>
     <string name="settings_core_gamepad_overlay">顯示遊戲手把覆疊層</string>
     <string name="settings_core_touchpad_cursor">顯示觸控板游標</string>
     <string name="settings_core_overlay_scale_label">覆疊層縮放比例</string>
@@ -201,7 +200,6 @@
     <string name="settings_help_texture_cache">將紋理保留在快取中以減少重複作業。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_async_pipeline">在背景編譯圖形管線以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_shader_compilation_notice">在編譯新著色器時顯示通知。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
-    <string name="settings_help_shader_caching_warn">在遊戲啟動的初始著色器快取階段，於角落顯示訊息。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_help_gamepad_overlay">在未使用實體控制器時顯示螢幕控制項。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_touchpad_cursor">針對使用前置或後置觸控輸入的遊戲顯示觸控游標。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_overlay_scale">變更螢幕控制項的大小。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
@@ -248,13 +246,8 @@
     <string name="settings_modules_mode_automatic">自動</string>
     <string name="settings_modules_mode_auto_manual">自動 + 手動</string>
     <string name="settings_modules_mode_manual">手動</string>
-    <string name="settings_cpu_pool_size">CPU 池大小</string>
-    <string name="settings_help_cpu_pool_size">設定模擬器使用的執行緒數量。\n\n当游戏变慢、卡顿，或设备还有足够 CPU/GPU 余量时使用。若出现崩溃、音频爆音、发热、耗电增加或时序异常，请关闭或降低。</string>
-    <string name="settings_cpu_pool_size_value">%1$d 個執行緒</string>
     <string name="settings_shader_cache">著色器快取</string>
     <string name="settings_help_shader_cache">跨執行緒保留已編譯的著色器以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
-    <string name="settings_pixel_perfect_fullscreen">像素完美全螢幕</string>
-    <string name="settings_help_pixel_perfect_fullscreen">盡可能保持更清晰的全螢幕縮放。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_import_textures">匯入紋理</string>
     <string name="settings_help_import_textures">從儲存空間載入替換的紋理。\n\n用于纹理包、Mod 制作或导出纹理。普通游玩时建议关闭，因为它会占用存储、拖慢加载或生成大量文件。</string>
     <string name="settings_export_textures">匯出紋理</string>
@@ -266,8 +259,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">顯示觸控開關</string>
     <string name="settings_help_show_touch_switch">在遊玩期間顯示觸控模式開關。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
-    <string name="settings_boot_apps_fullscreen">以全螢幕啟動應用程式</string>
-    <string name="settings_help_boot_apps_fullscreen">以全螢幕啟動遊戲。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_http_features">HTTP 功能</string>
     <string name="settings_help_http_features">允許遊戲在需要時使用 HTTP 功能。\n\n当某个游戏存在兼容性问题、缺少系统行为或加载异常时使用。若游戏已经能正常启动和游玩，请保持默认值，因为修改可能带来新的问题。</string>
     <string name="settings_psn_signed_in">已登入 PSN</string>
@@ -622,10 +613,6 @@
     <string name="settings_camera_permission_denied_hint">没有相机访问权限时，游戏会看到暗色画面。</string>
     <string name="settings_camera_image_selected">已选择图片。点按可更换</string>
     <string name="settings_camera_image_failed">无法使用此图片</string>
-    <string name="settings_show_welcome">显示欢迎屏幕</string>
-    <string name="settings_help_show_welcome">在启动时显示介绍性的欢迎屏幕，直到您将其关闭。</string>
-    <string name="settings_warn_missing_firmware">缺少固件时警告</string>
-    <string name="settings_help_warn_missing_firmware">当未安装 PS Vita 固件时，在启动游戏前显示警告。</string>
     <string name="settings_screenshot_format">截图格式</string>
     <string name="settings_help_screenshot_format">模拟器在游戏中进行截图时使用的文件格式。</string>
     <string name="settings_screenshot_format_none">已禁用</string>

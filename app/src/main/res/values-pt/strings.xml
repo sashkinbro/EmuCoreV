@@ -165,7 +165,6 @@
     <string name="settings_core_texture_cache">Cache de texturas</string>
     <string name="settings_core_async_pipeline">Compilação assíncrona de pipeline</string>
     <string name="settings_core_shader_compilation_notice">Mostrar aviso de compilação de shader</string>
-    <string name="settings_core_shader_caching_warn">Mostrar aviso de cache de shader</string>
     <string name="settings_core_gamepad_overlay">Mostrar sobreposição de gamepad</string>
     <string name="settings_core_touchpad_cursor">Mostrar cursor do touchpad</string>
     <string name="settings_core_overlay_scale_label">Escala da sobreposição</string>
@@ -201,7 +200,6 @@
     <string name="settings_help_texture_cache">Mantém as texturas em cache para reduzir o trabalho repetitivo.\n\nUse isto para reduzir travadas de shaders ou texturas depois da primeira execução. Desative apenas se o jogo mostrar texturas corrompidas, tela preta ou crashes repetíveis após o cache.</string>
     <string name="settings_help_async_pipeline">Compila os pipelines gráficos em segundo plano para reduzir travamentos.\n\nUse isto para reduzir travadas de shaders ou texturas depois da primeira execução. Desative apenas se o jogo mostrar texturas corrompidas, tela preta ou crashes repetíveis após o cache.</string>
     <string name="settings_help_shader_compilation_notice">Mostra um aviso quando novos shaders estão sendo compilados.\n\nUse isto quando quiser ajustar a interface do emulador ou a apresentação do sistema no jogo. Deixe o padrão se não precisar de informações extras ou mudança visual.</string>
-    <string name="settings_help_shader_caching_warn">Mostra uma mensagem no canto da tela durante a fase inicial de cache de shader ao iniciar o jogo.\n\nUse isto quando quiser ajustar a interface do emulador ou a apresentação do sistema no jogo. Deixe o padrão se não precisar de informações extras ou mudança visual.</string>
     <string name="settings_help_gamepad_overlay">Mostra controles na tela quando você não está usando um controle físico.\n\nUse isto para deixar o toque ou o controle mais próximo do seu jeito de jogar. Evite alterar se os controles já parecem corretos, pois valores extremos podem dificultar mira, menus ou recursos de toque.</string>
     <string name="settings_help_touchpad_cursor">Mostra o cursor de toque para jogos que usam entrada de toque frontal ou traseira.\n\nUse isto para deixar o toque ou o controle mais próximo do seu jeito de jogar. Evite alterar se os controles já parecem corretos, pois valores extremos podem dificultar mira, menus ou recursos de toque.</string>
     <string name="settings_help_overlay_scale">Altera o tamanho dos controles na tela.\n\nUse isto para deixar o toque ou o controle mais próximo do seu jeito de jogar. Evite alterar se os controles já parecem corretos, pois valores extremos podem dificultar mira, menus ou recursos de toque.</string>
@@ -248,13 +246,8 @@
     <string name="settings_modules_mode_automatic">Automático</string>
     <string name="settings_modules_mode_auto_manual">Automático + manual</string>
     <string name="settings_modules_mode_manual">Manual</string>
-    <string name="settings_cpu_pool_size">Tamanho do pool da CPU</string>
-    <string name="settings_help_cpu_pool_size">Define quantos threads de trabalho o emulador usará.\n\nUse isto quando um jogo estiver lento, travando ou quando o dispositivo tiver folga de CPU/GPU. Desative ou reduza se houver crashes, estalos no áudio, aquecimento, alto consumo de bateria ou timing quebrado.</string>
-    <string name="settings_cpu_pool_size_value">%1$d threads</string>
     <string name="settings_shader_cache">Cache de shader</string>
     <string name="settings_help_shader_cache">Mantém os shaders compilados entre as execuções para reduzir travamentos.\n\nUse isto para reduzir travadas de shaders ou texturas depois da primeira execução. Desative apenas se o jogo mostrar texturas corrompidas, tela preta ou crashes repetíveis após o cache.</string>
-    <string name="settings_pixel_perfect_fullscreen">Tela cheia pixel perfect</string>
-    <string name="settings_help_pixel_perfect_fullscreen">Mantém o redimensionamento da tela cheia mais limpo, quando possível.\n\nUse isto para melhorar nitidez, escala ou estabilidade visual em jogos que já rodam bem. Reduza ou volte ao padrão se os FPS caírem, o telefone aquecer ou os gráficos ficarem instáveis.</string>
     <string name="settings_import_textures">Importar texturas</string>
     <string name="settings_help_import_textures">Carrega texturas de substituição do armazenamento.\n\nUse isto para pacotes de textura, modding ou captura de texturas para substituição. Para jogar normalmente, mantenha desativado, pois pode usar armazenamento, retardar carregamentos ou criar muitos arquivos.</string>
     <string name="settings_export_textures">Exportar texturas</string>
@@ -266,8 +259,6 @@
     <string name="settings_bgm_volume_value">%1$d%%</string>
     <string name="settings_show_touch_switch">Mostrar alternador de toque</string>
     <string name="settings_help_show_touch_switch">Mostra o botão de alternar o modo de toque durante o jogo.\n\nUse isto para deixar o toque ou o controle mais próximo do seu jeito de jogar. Evite alterar se os controles já parecem corretos, pois valores extremos podem dificultar mira, menus ou recursos de toque.</string>
-    <string name="settings_boot_apps_fullscreen">Iniciar jogos em tela cheia</string>
-    <string name="settings_help_boot_apps_fullscreen">Inicia os jogos em modo de tela cheia.\n\nUse isto quando quiser ajustar a interface do emulador ou a apresentação do sistema no jogo. Deixe o padrão se não precisar de informações extras ou mudança visual.</string>
     <string name="settings_http_features">Recursos HTTP</string>
     <string name="settings_help_http_features">Permite que os jogos usem os recursos HTTP quando necessário.\n\nUse isto quando um jogo específico tiver problemas de compatibilidade, comportamento do sistema ausente ou carregamentos estranhos. Deixe o padrão se os jogos já iniciam e funcionam bem, pois alterar pode criar novos problemas.</string>
     <string name="settings_psn_signed_in">PSN conectada</string>
@@ -623,10 +614,6 @@
     <string name="settings_camera_permission_denied_hint">Sem acesso à câmera, os jogos veem um quadro escuro.</string>
     <string name="settings_camera_image_selected">Imagem selecionada. Toque para alterar</string>
     <string name="settings_camera_image_failed">Não foi possível usar esta imagem</string>
-    <string name="settings_show_welcome">Mostrar tela de boas-vindas</string>
-    <string name="settings_help_show_welcome">Mostra a tela de boas-vindas introdutória na inicialização até que você a feche.</string>
-    <string name="settings_warn_missing_firmware">Avisar quando o firmware estiver ausente</string>
-    <string name="settings_help_warn_missing_firmware">Exibe um aviso antes de iniciar jogos quando o firmware do PS Vita não está instalado.</string>
     <string name="settings_screenshot_format">Formato de captura de tela</string>
     <string name="settings_help_screenshot_format">Formato de arquivo usado quando o emulador faz uma captura de tela no jogo.</string>
     <string name="settings_screenshot_format_none">Desativado</string>

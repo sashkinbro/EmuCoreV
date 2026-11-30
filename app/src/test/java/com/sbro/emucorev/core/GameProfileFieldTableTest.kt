@@ -87,7 +87,7 @@ class GameProfileFieldTableTest {
     fun everyAttributeTheAppWritesForTheCoreIsInTheTable() {
         // Attributes in native sections the core deliberately does not take from a profile:
         // the driver (always applied, resolved per launch) and app-only values.
-        val appOnly = setOf("custom-driver-name", "cpu-pool-size", "use-angle", "frame-limit")
+        val appOnly = setOf("custom-driver-name", "use-angle", "frame-limit")
         val repository = VitaGameSettingsRepository(context)
         repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(showInfoBar = true), setOf("showInfoBar"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
@@ -101,6 +101,35 @@ class GameProfileFieldTableTest {
                     (section to name) in known || name in appOnly)
             }
         }
+    }
+
+    @Test
+    fun retiredOptionsInAnOldProfileAreIgnoredAndDroppedOnTheNextSave() {
+        val repository = VitaGameSettingsRepository(context)
+        val file = repository.customConfigFile(titleId)
+        file.parentFile!!.mkdirs()
+        // written by a build that still offered the CPU pool size, the shader cache warning, pixel-perfect
+        // fullscreen and the BGM volume, all of them listed as user overrides
+        file.writeText("""<?xml version="1.0" encoding="utf-8"?>
+            <config>
+              <cpu cpu-opt="true" cpu-pool-size="4"/>
+              <gpu backend-renderer="Vulkan" show-shader-cache-warn="false" anisotropic-filtering="8"/>
+              <emulator fullscreen-hd-res-pixel-perfect="true"/>
+              <emucorev gpu-driver-mode="global" bgm-volume="20"
+                user-overrides="cpuPoolSize,showShaderCacheWarn,fullscreenHdResPixelPerfect,bgmVolume,anisotropicFiltering"/>
+            </config>""".trimIndent())
+
+        val profile = repository.loadProfile(titleId)
+        assertEquals(setOf("anisotropicFiltering"), profile.overrides)
+        assertEquals(8, profile.config.anisotropicFiltering)
+
+        repository.saveOverrides(titleId, profile.config, setOf("anisotropicFiltering"))
+        val text = file.readText()
+        listOf("cpu-pool-size", "show-shader-cache-warn", "fullscreen-hd-res-pixel-perfect", "bgm-volume",
+            "cpuPoolSize", "showShaderCacheWarn", "fullscreenHdResPixelPerfect", "bgmVolume").forEach { retired ->
+            assertTrue("$retired survived a save", retired !in text)
+        }
+        assertEquals(setOf("anisotropicFiltering"), repository.loadProfile(titleId).overrides)
     }
 
     @Test
