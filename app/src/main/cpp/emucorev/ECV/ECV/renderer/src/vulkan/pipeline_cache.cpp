@@ -16,6 +16,9 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <renderer/vulkan/pipeline_cache.h>
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 #include <cstring>
 #include <renderer/vulkan/buffer_store_model.h>
@@ -1470,11 +1473,21 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         fragment_program_gxm.compile_threads_on.fetch_add(1, std::memory_order_relaxed);
 
         pipeline_compile_queue.enqueue(pipeline_compile_queue_token, request);
+#if ECV_LAB_PROF
+        ecv::oracle::prof::pipe(ecv::oracle::prof::PK_COMPILE_ASYNC, 0, vertex_program_gxm.key_hash, fragment_program.blending_hash);
+#endif
 
         return nullptr;
     } else {
         // can't wait, compile it right now
+#if ECV_LAB_PROF
+        const uint64_t prof_t0 = ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
+#endif
         vk::Pipeline result = compile_pipeline(type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples);
+#if ECV_LAB_PROF
+        if (prof_t0)
+            ecv::oracle::prof::pipe(ecv::oracle::prof::PK_COMPILE_SYNC, ecv::oracle::prof::now_ns() - prof_t0, vertex_program_gxm.key_hash, fragment_program.blending_hash);
+#endif
 
         const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         next_pipeline_cache_save = time_s + pipeline_cache_save_delay;

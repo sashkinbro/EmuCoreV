@@ -26,6 +26,9 @@
 #if ECV_ORACLE
 #include <ecv_hle_trace.h>
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 #include <emuenv/state.h>
 #include <io/device.h>
 #include <io/state.h>
@@ -161,6 +164,9 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 #if ECV_ORACLE
     const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, nid, thread_id);
 #endif
+#if ECV_LAB_PROF
+    const uint64_t prof_t0 = ecv::oracle::prof::hle_enter(); // 0 unless the lab recorder runs with hle=1
+#endif
     // HLE - call our C++ function
 #ifndef NDEBUG
     if (emuenv.kernel.debugger.watch_import_calls && spdlog::default_logger_raw()->should_log(spdlog::level::trace)) {
@@ -203,6 +209,10 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 #if ECV_ORACLE
     if (hle_traced)
         ecv::oracle::hle::leave(cpu, nid, thread_id);
+#endif
+#if ECV_LAB_PROF
+    if (prof_t0)
+        ecv::oracle::prof::hle_leave(nid, prof_t0);
 #endif
 }
 

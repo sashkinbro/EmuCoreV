@@ -40,6 +40,9 @@
 #if ECV_ORACLE
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -580,6 +583,9 @@ void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) 
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("cast_copy");
 #endif
+#if ECV_LAB_PROF
+    ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_CAST_COPY);
+#endif
     if (context.in_renderpass)
         context.stop_render_pass();
 
@@ -675,6 +681,10 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
     }
     if (!context.is_recording)
         context.start_recording();
+#if ECV_LAB_PROF
+    if (context.in_renderpass)
+        ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_TRANSFER);
+#endif
     if (context.in_renderpass)
         context.stop_render_pass();
     {
@@ -950,8 +960,15 @@ bool VKSurfaceCache::write_back_before_destroy(ColorSurfaceCacheInfo &info, MemS
             static_cast<uint32_t>(info.format), info.stride_bytes, static_cast<uint32_t>(info.tiling), info.dirty && *info.dirty,
             decision == surface_policy::Writeback::Do, static_cast<uint64_t>(decision));
 #endif
-    if (decision == surface_policy::Writeback::Do)
+    if (decision == surface_policy::Writeback::Do) {
+#if ECV_LAB_PROF
+        ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_WRITEBACK, info.data.address(), info.total_bytes, info.original_width, info.original_height,
+            info.last_frame_rendered, info.last_scene_rendered);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_syncs);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_sync_bytes, info.total_bytes);
+#endif
         write_back_now(info, mem);
+    }
 
     const bool guest_authoritative = decision == surface_policy::Writeback::Do
         || decision == surface_policy::Writeback::SkipAlreadySynced
@@ -1034,6 +1051,11 @@ ColorSurfaceCacheInfo &VKSurfaceCache::claim_color_slot(MemState &mem, uint64_t 
         if (ecv::oracle::gpu::enabled())
             ecv::oracle::gpu::rt_surface("EVICT", chosen.data.address(), chosen.total_bytes, chosen.original_width, chosen.original_height,
                 static_cast<uint32_t>(chosen.format), chosen.stride_bytes, static_cast<uint32_t>(chosen.tiling), chosen.dirty && *chosen.dirty, choice.forced, chosen.last_frame_rendered);
+#endif
+#if ECV_LAB_PROF
+        ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_EVICT, chosen.data.address(), chosen.total_bytes, chosen.original_width, chosen.original_height,
+            chosen.last_frame_rendered, chosen.last_scene_rendered);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_evict);
 #endif
         evict_color_surface(chosen, mem);
     }
@@ -1426,6 +1448,11 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                 static_cast<uint32_t>(info.format), info.stride_bytes, static_cast<uint32_t>(info.tiling), *info.dirty, false, info.last_frame_rendered);
 #endif
         if (invalidated) {
+#if ECV_LAB_PROF
+            ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_INVALIDATE, ite->first, info.total_bytes, info.original_width, info.original_height,
+                info.last_frame_rendered, info.last_scene_rendered);
+            ecv::oracle::prof::count(ecv::oracle::prof::C_surface_evict);
+#endif
             evict_color_surface(info, mem);
             color_surface_queue.set_as_lru(&info);
         } else {
@@ -1445,6 +1472,13 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
 #endif
             refresh_guest_trap(mem, info);
             if (info.data && *info.dirty) {
+#if ECV_LAB_PROF
+                if (ecv::oracle::prof::on()) {
+                    ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_GUEST_REUPLOAD, ite->first, info.total_bytes, info.original_width, info.original_height,
+                        info.last_frame_rendered, info.last_scene_rendered);
+                    ecv::oracle::prof::count(ecv::oracle::prof::C_surface_guest_reuploads);
+                }
+#endif
                 try_upload_guest_content(info, mem);
                 arm_guest_trap(mem, info);
             }
@@ -1580,6 +1614,11 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
         ecv::oracle::gpu::rt_surface("NEW", address, total_surface_size, original_width, original_height, static_cast<uint32_t>(base_format),
             bytes_per_stride, static_cast<uint32_t>(tiling), false, info_added.data && ((original_width >= 1024 && original_height >= 1024) || restore_preserved), 0);
 #endif
+#if ECV_LAB_PROF
+    ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_NEW, address, total_surface_size, original_width, original_height,
+        info_added.data && ((original_width >= 1024 && original_height >= 1024) || restore_preserved) ? 1 : 0, 0);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_surface_new);
+#endif
 
     if (state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16) {
         info_added.raw_image = std::make_unique<vkutil::Image>(width, height, vk::Format::eR16G16B16A16Uint);
@@ -1688,6 +1727,11 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
     // consumed by a read) hands the address to the texture cache at once; the old 2-frame grace sampled
     // the stale image and then flipped to the new data.
     refresh_guest_trap(reinterpret_cast<VKContext *>(state.context)->mem, *ite->second);
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on())
+        ecv::oracle::prof::note_surface_candidate(ite->first, ite->second->last_frame_rendered, ite->second->last_scene_rendered, address - ite->first,
+            surface_policy::texture_source(*ite->second->dirty) == surface_policy::TextureSource::TextureCache);
+#endif
     if (surface_policy::texture_source(*ite->second->dirty) == surface_policy::TextureSource::TextureCache) {
         return std::nullopt;
     }
@@ -1823,6 +1867,9 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     if (ecv::oracle::gpu::enabled())
                         ecv::oracle::gpu::cast("REUSE_SCENE", info.data.address(), start_x, start_sourced_line, width, height, is_same_image, casted->scene_timestamp);
 #endif
+#if ECV_LAB_PROF
+                    ecv::oracle::prof::note_cast();
+#endif
                     // already copied (or copy pending) for this scene, don't do it again
                     const bool base_is_srgb = casted->texture.format == vk::Format::eR8G8B8A8Srgb;
                     const bool use_alt_view = casted->alt_gamma_view && (is_srgb != base_is_srgb);
@@ -1948,6 +1995,10 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 #if ECV_ORACLE
         if (ecv::oracle::gpu::enabled())
             ecv::oracle::gpu::cast(casted_is_new ? "NEW" : "PENDING", info.data.address(), start_x, start_sourced_line, width, height, is_same_image, scene_timestamp);
+#endif
+#if ECV_LAB_PROF
+        ecv::oracle::prof::note_cast();
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_casts);
 #endif
         casted->scene_timestamp = scene_timestamp;
 
@@ -2322,6 +2373,10 @@ bool VKSurfaceCache::try_transfer_depth_gpu(Address src_address, Address dst_add
         return false;
     if (!recording_context->is_recording)
         recording_context->start_recording();
+#if ECV_LAB_PROF
+    if (recording_context->in_renderpass)
+        ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_TRANSFER);
+#endif
     if (recording_context->in_renderpass)
         recording_context->stop_render_pass();
     record_copy(recording_context->render_cmd);
@@ -3457,6 +3512,13 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
 
     ColorSurfaceCacheInfo *return_value = last_written_surface;
     last_written_surface = nullptr;
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on()) {
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_syncs);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_surface_sync_bytes, return_value->total_bytes);
+        ecv::oracle::prof::surf_read(ecv::oracle::prof::RK_GUEST_SYNC, return_value->data.address());
+    }
+#endif
 
     return return_value;
 }

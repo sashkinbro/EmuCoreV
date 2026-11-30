@@ -39,6 +39,9 @@
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 namespace renderer::vulkan {
 
@@ -162,6 +165,9 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
 
             context.vertex_uniform_stream_ring_buffer.copy(context.prerender_cmd, data_size_upload, data.get(mem), offset_start_upload);
             buffer_store::note_block(context.draw_store_blocks, { data.address(), data_size_upload, offset_start_upload, 0, buffer_store::Vertex, block_num });
+#if ECV_LAB_PROF
+            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, data_size_upload);
+#endif
         } else {
             if (!context.fragment_uniform_storage_allocated) {
                 // Allocate a region for it. Don't worry though, when the shader program is changed
@@ -171,6 +177,9 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
 
             context.fragment_uniform_stream_ring_buffer.copy(context.prerender_cmd, data_size_upload, data.get(mem), offset_start_upload);
             buffer_store::note_block(context.draw_store_blocks, { data.address(), data_size_upload, offset_start_upload, 0, buffer_store::Fragment, block_num });
+#if ECV_LAB_PROF
+            ecv::oracle::prof::count(ecv::oracle::prof::C_uniform_upload_bytes, data_size_upload);
+#endif
         }
     }
 }
@@ -188,6 +197,9 @@ void mid_scene_flush(VKContext &context, const SceGxmNotification notification) 
 
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("mid_scene_flush");
+#endif
+#if ECV_LAB_PROF
+    ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_MID_SCENE_FLUSH);
 #endif
     if (restart_render_pass && context.in_renderpass)
         context.stop_render_pass();
@@ -260,6 +272,9 @@ static vk::DescriptorSet retrieve_descriptor(VKContext &context, bool is_vertex,
 }
 
 static void draw_bind_descriptors(VKContext &context, MemState &mem) {
+#if ECV_LAB_PROF
+    const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_descriptor_ns);
+#endif
     VKState &state = context.state;
 
     std::array<vk::DescriptorSet, 4> descriptors;
@@ -320,6 +335,10 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
             write_descrs[i].setImageInfo((vertex_textures_used[i] && context.vertex_textures[i].sampler) ? context.vertex_textures[i] : default_image_info);
         }
         state.device.updateDescriptorSets(vertex_textures_count, write_descrs.data(), 0, nullptr);
+#if ECV_LAB_PROF
+        if (ecv::oracle::prof::on())
+            ecv::oracle::prof::descriptor_set_written(true, vertex_textures_count ? XXH3_64bits(context.vertex_textures, sizeof(context.vertex_textures[0]) * vertex_textures_count) : 0);
+#endif
     }
 
     // fragment
@@ -334,6 +353,10 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
             write_descrs[i].setImageInfo((fragment_textures_used[i] && context.fragment_textures[i].sampler) ? context.fragment_textures[i] : default_image_info);
         }
         state.device.updateDescriptorSets(fragment_texture_count, write_descrs.data(), 0, nullptr);
+#if ECV_LAB_PROF
+        if (ecv::oracle::prof::on())
+            ecv::oracle::prof::descriptor_set_written(false, fragment_texture_count ? XXH3_64bits(context.fragment_textures, sizeof(context.fragment_textures[0]) * fragment_texture_count) : 0);
+#endif
     }
 
     const uint32_t dynamic_offset_count = state.features.enable_memory_mapping ? 2U : 4U;
@@ -350,6 +373,15 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
 
     context.render_cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline_layout, 0,
         descriptors.size(), descriptors.data(), dynamic_offset_count, dynamic_offsets);
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on()) {
+        uint64_t prof_sets[4];
+        for (size_t i = 0; i < 4; i++)
+            prof_sets[i] = reinterpret_cast<uint64_t>(static_cast<VkDescriptorSet>(descriptors[i]));
+        ecv::oracle::prof::bind_descriptors(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(context.render_cmd)),
+            reinterpret_cast<uint64_t>(static_cast<VkPipelineLayout>(pipeline_layout)), prof_sets, dynamic_offsets, dynamic_offset_count);
+    }
+#endif
 }
 
 // vertex count is only used with double buffer mapping
@@ -471,6 +503,9 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
                     context.vertex_stream_offsets[i] = entry.ring_offset;
                 } else {
                     ring.allocate(packed_size);
+#if ECV_LAB_PROF
+                    ecv::oracle::prof::count(ecv::oracle::prof::C_vertex_upload_bytes, packed_size);
+#endif
                     realign_vertex_stream_into(std::span<const uint8_t>(source, source_size), stride, fetch_attributes[i], realigned[i], ring.write_ptr());
                     ring.flush_written(packed_size);
                     entry = { true, guest_address, source_size, layout_id, hash, ring.wrap_count(), ring.data_offset };
@@ -488,6 +523,9 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
                     stream_size = static_cast<uint32_t>(repacked.size());
                 }
                 context.vertex_stream_ring_buffer.allocate(context.prerender_cmd, stream_size, stream);
+#if ECV_LAB_PROF
+                ecv::oracle::prof::count(ecv::oracle::prof::C_vertex_upload_bytes, stream_size);
+#endif
                 context.vertex_stream_offsets[i] = context.vertex_stream_ring_buffer.data_offset;
                 context.vertex_stream_buffers[i] = context.vertex_stream_ring_buffer.handle();
             }
@@ -561,18 +599,43 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_DRAW, "draw start");
 #endif
+#if ECV_LAB_PROF
+    namespace prof = ecv::oracle::prof;
+    const prof::Timer prof_timer(prof::C_draw_ns);
+    // the draw's identity for the recorder (programs, primitive, counts, target, guest addresses)
+    const auto prof_draw = [&](uint16_t skip) {
+        if (!prof::on())
+            return;
+        const SceGxmFragmentProgram *fp = context.record.fragment_program.get(mem);
+        const SceGxmVertexProgram *vp = context.record.vertex_program.get(mem);
+        uint64_t vs_hash = 0, fs_hash = 0;
+        if (vp && vp->renderer_data)
+            std::memcpy(&vs_hash, vp->renderer_data->hash.data(), sizeof(vs_hash));
+        if (fp && fp->renderer_data)
+            std::memcpy(&fs_hash, fp->renderer_data->hash.data(), sizeof(fs_hash));
+        prof::draw(skip, static_cast<uint32_t>(type), static_cast<uint32_t>(count), instance_count, context.record.color_surface.data.address(), vs_hash, fs_hash,
+            indices.address(), context.record.vertex_streams[0].data.address());
+    };
+#endif
     // A save-state load can leave the record pointing at a program whose guest
     // memory was freed: skip such draws instead of dereferencing garbage.
     const SceGxmFragmentProgram *frag_program = context.record.fragment_program.get(mem);
     const SceGxmVertexProgram *vert_program = context.record.vertex_program.get(mem);
     if (!frag_program || !frag_program->renderer_data || !vert_program || !vert_program->renderer_data) {
         LOG_CRITICAL_ONCE("Dropped draw with invalid shader programs");
+#if ECV_LAB_PROF
+        prof_draw(prof::SK_INVALID_PROGRAM);
+#endif
         return;
     }
 
     // the mask bit is not emulated here, so a mask-update program would just paint writing_mask over the whole target (gl/draw.cpp skips these too)
-    if (!context.state.features.use_mask_bit && frag_program->is_maskupdate)
+    if (!context.state.features.use_mask_bit && frag_program->is_maskupdate) {
+#if ECV_LAB_PROF
+        prof_draw(prof::SK_MASK_UPDATE);
+#endif
         return;
+    }
 
     // DOA5 black clothes fix:
     {
@@ -627,6 +690,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     if (context.in_renderpass && msaa::debug_force_restart(context)) {
         const auto scene_dyn_pass = context.dyn_pass;
         context.dyn_pass.depth_load = context.dyn_pass.stencil_load = true;
+#if ECV_LAB_PROF
+        prof::pass_reason(prof::PR_MSAA_RESTART);
+#endif
         context.stop_render_pass();
         context.start_render_pass();
         context.dyn_pass = scene_dyn_pass;
@@ -660,6 +726,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     if (context.shell_fetch_snapshot && !context.ms_scene.active && fragment_program_gxp.is_frag_color_used()) {
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("shell_fetch_snapshot");
+#endif
+#if ECV_LAB_PROF
+        prof::pass_reason(prof::PR_SHELL_SNAPSHOT);
 #endif
         // PAF's glow must sample completed pixels, not a simultaneous write to
         // the same attachment on a non-coherent mobile framebuffer-fetch path.
@@ -707,6 +776,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         // pass for the instances that follow (a macroblock change still starts from the scene-begin clear).
         const auto scene_dyn_pass = context.dyn_pass;
         context.dyn_pass.depth_load = context.dyn_pass.stencil_load = true;
+#if ECV_LAB_PROF
+        prof::pass_reason(prof::PR_FBFETCH_SPLIT);
+#endif
         context.stop_render_pass();
         context.start_render_pass();
         context.dyn_pass = scene_dyn_pass;
@@ -716,6 +788,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     if (context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used()
         && ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_RESTART) && context.in_renderpass) {
         // debug A/B: every framebuffer-fetch draw starts a fresh render pass instance (attachment LOADed)
+#if ECV_LAB_PROF
+        prof::pass_reason(prof::PR_DEBUG_RESTART);
+#endif
         context.stop_render_pass();
         context.start_render_pass();
     }
@@ -728,6 +803,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         // restart the render pass to act as a barrier, in the other pass variant (the restarted instance loads the depth stencil)
         const auto scene_dyn_pass = context.dyn_pass;
         context.dyn_pass.depth_load = context.dyn_pass.stencil_load = true;
+#if ECV_LAB_PROF
+        prof::pass_reason(prof::PR_INTERLOCK);
+#endif
         context.stop_render_pass();
         context.interlock_pass_active = fragment_program_gxp.is_frag_color_used();
         context.start_render_pass(false);
@@ -759,10 +837,24 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (plan == dsmodel::FacePlan::Split)
             LOG_INFO_ONCE("Two-sided draw with different front/back depth state: drawn once per facing");
 
+#if ECV_LAB_PROF
+        const uint64_t prof_lookup_t0 = prof::on() ? prof::now_ns() : 0;
+#endif
         vk::Pipeline new_pipeline = context.state.pipeline_cache.retrieve_pipeline(context, type, !can_be_whole_quad, mem, passes.variant[0]);
+#if ECV_LAB_PROF
+        if (prof_lookup_t0) {
+            prof::g_ctr[prof::C_pipeline_lookup_ns].fetch_add(prof::now_ns() - prof_lookup_t0, std::memory_order_relaxed);
+            prof::count(prof::C_pipeline_lookups);
+            if (new_pipeline && new_pipeline == context.current_pipeline)
+                prof::count(prof::C_pipeline_lookup_same);
+        }
+#endif
         vk::Pipeline new_split = nullptr;
         if (passes.count == 2 && new_pipeline != nullptr) {
             new_split = context.state.pipeline_cache.retrieve_pipeline(context, type, !can_be_whole_quad, mem, passes.variant[1]);
+#if ECV_LAB_PROF
+            prof::count(prof::C_pipeline_lookups);
+#endif
             // both facings must be ready, a half drawn object would be worse than waiting like any other pending pipeline
             if (new_split == nullptr)
                 new_pipeline = nullptr;
@@ -775,8 +867,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (new_pipeline != context.current_pipeline) {
             context.current_pipeline = new_pipeline;
 
-            if (new_pipeline != nullptr)
+            if (new_pipeline != nullptr) {
                 context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
+#if ECV_LAB_PROF
+                prof::count(prof::C_pipeline_binds);
+#endif
+            }
         }
         // Still compiling: look it up again on the next draw. Clearing the flag here kept the
         // pipeline null (draws skipped) until some unrelated state change, even long after the
@@ -791,11 +887,25 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (ecv::oracle::gpu::enabled())
             ecv::oracle::gpu::pipe_skip(vert_program->renderer_data->hash.data(), frag_program->renderer_data->hash.data());
 #endif
+#if ECV_LAB_PROF
+        prof_draw(prof::SK_PIPELINE_PENDING);
+#endif
         return;
     }
-#if ECV_ORACLE
-    if (ecv::oracle::gpu::dbg_skip_draw(vert_program->renderer_data->hash.data(), frag_program->renderer_data->hash.data()))
+#if ECV_LAB_PROF
+    // host replay validation only (ECV_PROF_PLANT): drop exactly this draw, the detectors must find it
+    if (prof::plant_skip_draw()) {
+        prof_draw(prof::SK_DEBUG);
         return;
+    }
+#endif
+#if ECV_ORACLE
+    if (ecv::oracle::gpu::dbg_skip_draw(vert_program->renderer_data->hash.data(), frag_program->renderer_data->hash.data())) {
+#if ECV_LAB_PROF
+        prof_draw(prof::SK_DEBUG);
+#endif
+        return;
+    }
     if (ecv::oracle::gpu::draws_enabled()) {
         for (int i = 0; i < SCE_GXM_MAX_VERTEX_STREAMS; i++)
             if (context.record.vertex_streams[i].data)
@@ -930,12 +1040,18 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.render_cmd.bindIndexBuffer(buffer, offset, index_type);
     } else {
         const size_t index_buffer_size = index_size * count;
+#if ECV_LAB_PROF
+        prof::count(prof::C_index_upload_bytes, index_buffer_size);
+#endif
         context.index_stream_ring_buffer.allocate(context.prerender_cmd, index_buffer_size, indices_ptr);
         context.render_cmd.bindIndexBuffer(context.index_stream_ring_buffer.handle(), context.index_stream_ring_buffer.data_offset, index_type);
     }
 
     // bind the vertex streams
     if (!bind_vertex_streams(context, mem, instance_count, max_index)) {
+#if ECV_LAB_PROF
+        prof_draw(prof::SK_RING_FULL);
+#endif
         context.draw_store_blocks.clear();
         context.vertex_uniform_storage_allocated = false;
         context.fragment_uniform_storage_allocated = false;
@@ -947,6 +1063,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             return;
         const vk::CullModeFlags mode = PipelineCache::draw_cull_mode(context.record.cull_mode, variant);
         if (!context.applied_cull_valid || context.applied_cull != mode) {
+#if ECV_LAB_PROF
+            prof::count(prof::C_dynamic_state_sets);
+#endif
             context.render_cmd.setCullModeEXT(mode);
             context.applied_cull = mode;
             context.applied_cull_valid = true;
@@ -976,6 +1095,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                 fbfetch_self_dependency(context);
             prims_issued = true;
             context.render_cmd.drawIndexed(total, instance_count, 0, 0, 0);
+#if ECV_LAB_PROF
+            prof::count(prof::C_subdraws);
+#endif
             return;
         }
         LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
@@ -985,6 +1107,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                     fbfetch_self_dependency(context);
                 prims_issued = true;
                 context.render_cmd.drawIndexed(total, 1, 0, 0, inst);
+#if ECV_LAB_PROF
+                prof::count(prof::C_subdraws);
+#endif
                 continue;
             }
             for (uint32_t i = 0; i + min_size <= total; i += step) {
@@ -992,6 +1117,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                     fbfetch_self_dependency(context);
                 prims_issued = true;
                 context.render_cmd.drawIndexed(std::min(size, total - i), 1, i, 0, inst);
+#if ECV_LAB_PROF
+                prof::count(prof::C_subdraws);
+#endif
             }
         }
     };
@@ -1011,6 +1139,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.instance_draws++;
             issue_draw();
             context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
+#if ECV_LAB_PROF
+            prof::count(prof::C_pipeline_binds, 2);
+#endif
         }
     };
 
@@ -1045,6 +1176,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
     if (clip_inside)
         context.render_cmd.setScissor(0, context.scissor);
+#if ECV_LAB_PROF
+    prof_draw(prof::SK_NONE); // issued (recorded after the issue: the pass it went into is known)
+#endif
 
     context.collect_buffer_stores(mem);
     context.vertex_uniform_storage_allocated = false;

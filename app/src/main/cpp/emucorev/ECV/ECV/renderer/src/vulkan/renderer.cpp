@@ -62,6 +62,9 @@
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 #ifdef __APPLE__
 #include <MoltenVK/mvk_vulkan.h>
@@ -723,6 +726,20 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             .shaderClipDistance = physical_device_features.shaderClipDistance,
             .shaderInt16 = physical_device_features.shaderInt16,
         };
+#if ECV_LAB_PROF
+        // lab recorder: per pass instance fragment-shader invocations (overdraw). Only when asked for at boot (<files dir>/lab-prof-stats
+        // or ECV_PROF_STATS=1 in the host replay), so a normal debug session runs with exactly the product feature set.
+        bool prof_stats_enabled = false;
+        {
+            fs::path prof_root = vita_fs_path;
+            if (!prof_root.has_filename())
+                prof_root = prof_root.parent_path();
+            if (physical_device_features.pipelineStatisticsQuery && ecv::oracle::prof::want_pipeline_stats(prof_root.parent_path().string().c_str())) {
+                enabled_features.pipelineStatisticsQuery = VK_TRUE;
+                prof_stats_enabled = true;
+            }
+        }
+#endif
 
         // look for optional extensions
         std::vector<const char *> device_extensions = required_device_extensions_for(physical_device_properties);
@@ -1118,6 +1135,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         }
         VULKAN_HPP_DEFAULT_DISPATCHER.init(device);
         sampler_support = make_sampler_support(physical_device_properties, enabled_features, sampler_device_support);
+#if ECV_LAB_PROF
+        ecv::oracle::prof::gpu_device(reinterpret_cast<uint64_t>(static_cast<VkDevice>(device)),
+            general_family_index < physical_device_queue_families.size() ? physical_device_queue_families[general_family_index].timestampValidBits : 0,
+            physical_device_properties.limits.timestampPeriod, prof_stats_enabled, physical_device_properties.deviceName.data());
+#endif
         if (support_timeline) {
             const vk::SemaphoreTypeCreateInfo type_info{ .semaphoreType = vk::SemaphoreType::eTimeline, .initialValue = 0 };
             const vk::SemaphoreCreateInfo sem_info{ .pNext = &type_info };
@@ -1680,6 +1702,10 @@ void VKState::cleanup() {
         log_device_fault();
         throw;
     }
+#if ECV_LAB_PROF
+    // the recorder's query pools go with the device (the device is idle here)
+    ecv::oracle::prof::gpu_device_lost_or_destroyed();
+#endif
 
     request_queue.abort();
 

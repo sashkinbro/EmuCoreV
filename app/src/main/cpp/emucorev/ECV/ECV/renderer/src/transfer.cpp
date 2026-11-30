@@ -19,6 +19,9 @@
 #include <cstring>
 #include <limits>
 #include <vector>
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 #include <gxm/functions.h>
 #include <gxm/types.h>
@@ -272,6 +275,9 @@ COMMAND(handle_transfer_copy) {
     if (use_gpu_depth_transfer && renderer.current_backend == Backend::Vulkan) {
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
         if (vk_state.surface_cache.try_transfer_depth_gpu(images[0].address.address(), images[1].address.address(), images[0].width, images[0].height)) {
+#if ECV_LAB_PROF
+            ecv::oracle::prof::xfer(ecv::oracle::prof::XK_COPY, images[0].address.address(), images[1].address.address(), images[0].width, images[0].height, true);
+#endif
             delete[] images;
             return;
         }
@@ -279,9 +285,15 @@ COMMAND(handle_transfer_copy) {
 
     if (colorKeyMode == SCE_GXM_TRANSFER_COLORKEY_NONE && renderer.current_backend == Backend::Vulkan
         && dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Copy, images[0], images[1], src_type, dst_type, 0)) {
+#if ECV_LAB_PROF
+        ecv::oracle::prof::xfer(ecv::oracle::prof::XK_COPY, images[0].address.address(), images[1].address.address(), images[0].width, images[0].height, true);
+#endif
         delete[] images;
         return;
     }
+#if ECV_LAB_PROF
+    ecv::oracle::prof::xfer(ecv::oracle::prof::XK_COPY, images[0].address.address(), images[1].address.address(), images[0].width, images[0].height, false);
+#endif
 
     if (src_fmt != dst_fmt && !transfer::convertible(src_fmt, dst_fmt)) {
         LOG_ERROR_ONCE("Unhandled format conversion from 0x{:0X} to 0x{:0X}", fmt::underlying(src_fmt), fmt::underlying(dst_fmt));
@@ -417,11 +429,17 @@ COMMAND(handle_transfer_downscale) {
     if (renderer.current_backend == Backend::Vulkan
         && dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Downscale, *src, *dst,
             SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR, 0)) {
+#if ECV_LAB_PROF
+        ecv::oracle::prof::xfer(ecv::oracle::prof::XK_DOWNSCALE, src->address.address(), dst->address.address(), src->width, src->height, true);
+#endif
         delete src;
         delete dst;
         return;
     }
 
+#if ECV_LAB_PROF
+    ecv::oracle::prof::xfer(ecv::oracle::prof::XK_DOWNSCALE, src->address.address(), dst->address.address(), src->width, src->height, false);
+#endif
     if (src->format != dst->format && !transfer::convertible(src->format, dst->format)) {
         LOG_ERROR_ONCE("Unhandled format conversion from 0x{:0X} to 0x{:0X}", fmt::underlying(src->format), fmt::underlying(dst->format));
         delete src;
@@ -466,9 +484,15 @@ COMMAND(handle_transfer_fill) {
     if (renderer.current_backend == Backend::Vulkan
         && dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Fill, *dest, *dest,
             SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR, fill_color)) {
+#if ECV_LAB_PROF
+        ecv::oracle::prof::xfer(ecv::oracle::prof::XK_FILL, 0, dest->address.address(), dest->width, dest->height, true);
+#endif
         delete dest;
         return;
     }
+#if ECV_LAB_PROF
+    ecv::oracle::prof::xfer(ecv::oracle::prof::XK_FILL, 0, dest->address.address(), dest->width, dest->height, false);
+#endif
     const auto bpp = gxm::get_bits_per_pixel(dest->format);
 
     const uint32_t bytes_per_pixel = transfer_fill_pixel_bytes(bpp);

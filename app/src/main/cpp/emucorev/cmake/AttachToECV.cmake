@@ -40,6 +40,8 @@ if(ECV_ORACLE AND EXISTS "${ECV_ORACLE_HOOKS_DIR}/ecv_oracle.h")
     foreach(oracle_target ECV kernel renderer mem audio ctrl touch app modules)
         target_include_directories(${oracle_target} PRIVATE "${ECV_ORACLE_HOOKS_DIR}")
         target_compile_definitions(${oracle_target} PRIVATE ECV_ORACLE=1)
+        # lab recorder (tools/oracles/core-hooks/ecv_prof.h): flicker provenance + wasted-work profiling, same debug-only condition
+        target_compile_definitions(${oracle_target} PRIVATE ECV_LAB_PROF=1)
     endforeach()
 endif()
 

@@ -38,6 +38,9 @@
 #if ECV_ORACLE
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h> // lab recorder (debug builds and the host replay only)
+#endif
 
 #include <algorithm>
 #include <limits>
@@ -721,6 +724,12 @@ void VKContext::start_render_pass(bool create_descriptor_set) {
     pass_area = curr_renderpass_info.renderArea;
     pass_ds_clear = ds_clear;
     begin_deferred_pass();
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on())
+        ecv::oracle::prof::pass_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(primary_cmd)),
+            reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(pass_secondary)), scene_pass_starts == 0, record.color_surface.data.address(),
+            record.depth_stencil_surface.depth_data.address());
+#endif
     if (++scene_pass_starts == 2) {
         vkutil::sync::stats().scenes_restarted++;
         if (scene_depth_unbacked)
@@ -853,6 +862,9 @@ void VKContext::emit_pass(bool scene_end) {
     if (instance_draws == 0 && instance_queries == 0 && !inst_depth_overwritten && !inst_stencil_overwritten && inst_pass.depth_load && inst_pass.stencil_load
         && current_color_loaded && !interlock_pass_active && !ms_scene.active) {
         sync::stats().passes_elided++;
+#if ECV_LAB_PROF
+        ecv::oracle::prof::pass_elided();
+#endif
         return;
     }
     const sync::IRect area_rect{ pass_area.offset.x, pass_area.offset.y, pass_area.offset.x + static_cast<int32_t>(pass_area.extent.width),
@@ -963,6 +975,16 @@ void VKContext::emit_pass(bool scene_end) {
             vkutil::aspect_clamped_range(current_ds_image ? current_ds_image->format : vk::Format::eUndefined, vkutil::ds_subresource_range));
         pass_batch.flush(render_cmd);
 
+#if ECV_LAB_PROF
+        if (ecv::oracle::prof::on()) {
+            const bool has_ds = current_ds_image && current_ds_image->image;
+            const bool ds_clears = !interlock_pass_active && !(depth_load && stencil_load);
+            const uint32_t ops = (current_color_loaded ? 0u : 2u) | (1u << 2) | ((ds_clears ? 1u : 0u) << 3) | ((store ? 1u : 0u) << 5) | ((has_ds ? 1u : 0u) << 6)
+                | ((ms_scene.active ? 1u : 0u) << 7) | ((interlock_pass_active ? 1u : 0u) << 8) | ((scene_end ? 1u : 0u) << 9);
+            ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, pass_area.offset.x, pass_area.offset.y,
+                pass_area.extent.width, pass_area.extent.height, 0, 0);
+        }
+#endif
         if (ms_scene.active) {
             msaa::record_render_pass(*this, MsaaInstance{ !scene_end, inst_pass.guest_store, ds_clear, pass_area });
         } else {
@@ -979,6 +1001,9 @@ void VKContext::emit_pass(bool scene_end) {
             render_cmd.executeCommands(pass_secondary);
             render_cmd.endRenderPass();
         }
+#if ECV_LAB_PROF
+        ecv::oracle::prof::pass_emit_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), instance_draws, 0);
+#endif
 
         // sync tracker: what the pass wrote and what its outgoing dependency made visible
         if (current_color_base_image && current_color_base_image->image)
@@ -1076,6 +1101,17 @@ void VKContext::emit_pass(bool scene_end) {
         .pDepthAttachment = ds_has_depth ? &depth : nullptr,
         .pStencilAttachment = ds_has_stencil ? &stencil : nullptr,
     };
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on()) {
+        const auto op_bits = [](vk::AttachmentLoadOp op) { return op == vk::AttachmentLoadOp::eLoad ? 0u : op == vk::AttachmentLoadOp::eClear ? 1u : 2u; };
+        const bool has_ds = ds_has_depth || ds_has_stencil;
+        const uint32_t ops = op_bits(colors[0].loadOp) | ((colors[0].storeOp == vk::AttachmentStoreOp::eStore ? 1u : 0u) << 2)
+            | (op_bits(ds_has_depth ? depth.loadOp : stencil.loadOp) << 3) | ((store ? 1u : 0u) << 5) | ((has_ds ? 1u : 0u) << 6)
+            | ((ms_scene.active ? 1u : 0u) << 7) | ((interlock_pass_active ? 1u : 0u) << 8) | ((scene_end ? 1u : 0u) << 9);
+        ecv::oracle::prof::pass_emit_begin(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), ops, pass_area.offset.x, pass_area.offset.y,
+            pass_area.extent.width, pass_area.extent.height, 0, 0);
+    }
+#endif
     if (ms_scene.active) {
         msaa::record_rendering(*this, MsaaInstance{ !scene_end, inst_pass.guest_store, ds_clear, pass_area });
     } else {
@@ -1083,6 +1119,9 @@ void VKContext::emit_pass(bool scene_end) {
         render_cmd.executeCommands(pass_secondary);
         render_cmd.endRenderingKHR();
     }
+#if ECV_LAB_PROF
+    ecv::oracle::prof::pass_emit_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), instance_draws, 0);
+#endif
 
     const sync::Stage sampled = sync::S::eVertexShader | sync::S::eFragmentShader | sync::S::eTransfer;
     const sync::Access readable = sync::A::eShaderRead | sync::A::eTransferRead | sync::A::eInputAttachmentRead;
@@ -1113,6 +1152,9 @@ void VKContext::stop_render_pass(bool scene_end) {
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
         ecv::oracle::gpu::rp_end();
+#endif
+#if ECV_LAB_PROF
+    ecv::oracle::prof::pass_secondary_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(pass_secondary)));
 #endif
     pass_secondary.end();
     render_cmd = primary_cmd;
@@ -1229,6 +1271,10 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
 #endif
 
     try {
+#if ECV_LAB_PROF
+        const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_submit_ns);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_submits);
+#endif
         state.general_queue.submit(submit_info, fence);
     } catch (const vk::DeviceLostError &) {
         state.log_device_fault();
@@ -1242,7 +1288,14 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
 
     if (!state.features.enable_memory_mapping && (!pending_visibility.empty() || !pending_buffer_stores.empty())) {
         // no wait thread without memory mapping: wait for this scene and write the entries and the stored bytes right here
+#if ECV_LAB_PROF
+        const uint64_t prof_wait_t0 = ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
+#endif
         const vk::Result wait_result = state.device.waitForFences(fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
+#if ECV_LAB_PROF
+        if (prof_wait_t0)
+            ecv::oracle::prof::g_ctr[ecv::oracle::prof::C_fence_wait_ns].fetch_add(ecv::oracle::prof::now_ns() - prof_wait_t0, std::memory_order_relaxed);
+#endif
         if (wait_result == vk::Result::eSuccess) {
             for (auto &resolve : pending_visibility)
                 resolve_visibility(mem, *resolve);
@@ -1410,6 +1463,9 @@ void VKContext::check_for_macroblock_change(bool is_draw) {
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("macroblock_change");
 #endif
+#if ECV_LAB_PROF
+            ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_MACROBLOCK);
+#endif
             SceGxmNotification empty_notification{};
             stop_recording(empty_notification, empty_notification, false);
             start_recording();
@@ -1456,6 +1512,9 @@ void new_frame(VKContext &context) {
 
     // wait on all fences still present to make sure
     if (!frame.rendered_fences.empty()) {
+#if ECV_LAB_PROF
+        const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_fence_wait_ns);
+#endif
         // wait for the fences, then reset them
 
         if (context.state.features.enable_memory_mapping) {

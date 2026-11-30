@@ -42,9 +42,22 @@
 #include <ecv_gpu_trace.h>
 #endif
 #endif
+#if ECV_LAB_PROF
+#include <ecv_prof.h>
+#endif
 
 namespace renderer {
 namespace texture {
+
+#if ECV_LAB_PROF
+// identity of the content an entry holds (the chunk hashes the cache already keeps), for the lab recorder
+static uint64_t prof_content_id(const TextureCacheInfo &info) {
+    uint64_t h = info.palette_hash * 0x9E3779B97F4A7C15ull;
+    for (const uint64_t c : info.chunk_hashes)
+        h = (h ^ c) * 0x100000001B3ull;
+    return h | 1;
+}
+#endif
 
 static uint64_t hash_data(const void *data, size_t size) {
     return XXH3_64bits(data, size);
@@ -956,6 +969,9 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         index = info->index;
         if (info->texture_size > 0) {
             // Cache is full.
+#if ECV_LAB_PROF
+            ecv::oracle::prof::note_evicted(info->texture.data_addr << 2, prof_content_id(*info));
+#endif
             LOG_WARN_ONCE("Texture cache is full. Starting to replace textures");
             texture_lookup.erase(std::bit_cast<TextureGxmDataRepr>(info->texture));
         }
@@ -975,6 +991,9 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
 
         info->validated_scene = current_scene;
         if (gxm_texture.data_addr != 0) {
+#if ECV_LAB_PROF
+            const ecv::oracle::prof::Timer prof_hash_timer(ecv::oracle::prof::C_tex_hash_ns);
+#endif
             track_entry(*info, gxm_texture, mem, supports_partial_upload() && !(import_textures || export_textures));
             hashed = true;
         }
@@ -984,11 +1003,27 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         info = gxm_it->second;
         configure = false;
         if (gxm_texture.data_addr != 0) {
+#if ECV_LAB_PROF
+            const ecv::oracle::prof::Timer prof_hash_timer(ecv::oracle::prof::C_tex_hash_ns);
+#endif
             upload_kind = revalidate_entry(*info, gxm_texture, mem, partial_runs, hashed);
             upload = upload_kind != texture_policy::UploadKind::None;
         }
     }
     current_info = info;
+#if ECV_LAB_PROF
+    const bool prof_new_entry = cached_gxm_texture_index == -1;
+    if (ecv::oracle::prof::on() && hashed) {
+        ecv::oracle::prof::count(ecv::oracle::prof::C_tex_hashes);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_tex_hash_bytes, info->texture_size);
+        if (!prof_new_entry && !upload) {
+            // a trap fired or the memory was released, the bytes did not change: the hash was the whole cost
+            ecv::oracle::prof::count(ecv::oracle::prof::C_tex_hash_unchanged);
+            ecv::oracle::prof::upload(ecv::oracle::prof::UK_HASH_NOCHANGE, gxm_texture.data_addr << 2, info->texture_size, prof_content_id(*info), 0, info->index);
+        }
+    }
+    const uint64_t prof_upload_t0 = upload && ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
+#endif
 
     if (gxm_texture.data_addr == 0) {
         upload = false;
@@ -1052,6 +1087,37 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         if (importing_texture)
             import_done();
     }
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::on()) {
+        namespace prof = ecv::oracle::prof;
+        const uint64_t content = gxm_texture.data_addr != 0 ? prof_content_id(*info) : 0;
+        uint32_t flags = 0, bytes = 0;
+        if (upload) {
+            const uint64_t ns = prof_upload_t0 ? prof::now_ns() - prof_upload_t0 : 0;
+            const bool partial = upload_kind == texture_policy::UploadKind::Partial && !configure;
+            if (partial) {
+                uint32_t rows = 0;
+                for (const texture_policy::RowRun &run : partial_runs)
+                    rows += run.row_end - run.row_begin;
+                bytes = info->total_rows ? static_cast<uint32_t>(static_cast<uint64_t>(info->texture_size) * rows / info->total_rows) : info->texture_size;
+            } else {
+                bytes = info->texture_size;
+            }
+            flags |= partial ? prof::TF_UPLOAD_PARTIAL : prof::TF_UPLOAD_FULL;
+            prof::count(partial ? prof::C_tex_uploads_partial : prof::C_tex_uploads_full);
+            prof::count(prof::C_tex_upload_bytes, bytes);
+            prof::count(prof::C_tex_upload_ns, ns);
+            if (prof_new_entry && prof::recently_evicted(gxm_texture.data_addr << 2, content))
+                prof::count(prof::C_tex_reupload_same);
+            prof::upload(partial ? prof::UK_PARTIAL : prof::UK_FULL, gxm_texture.data_addr << 2, bytes, content, ns, info->index);
+        }
+        if (hashed)
+            flags |= prof::TF_HASHED;
+        if (prof_new_entry)
+            flags |= prof::TF_NEW_ENTRY;
+        prof::note_tex_cache(info->index, flags, content, upload ? bytes : info->texture_size);
+    }
+#endif
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled()) {
         const Address oracle_addr = gxm_texture.data_addr << 2;

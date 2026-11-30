@@ -40,6 +40,10 @@
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
 #include <ecv_lab.h> // oracle: lab launch perf hooks (debug builds only)
 #endif
+#if ECV_LAB_PROF
+#include <cstring>
+#include <ecv_prof.h> // lab recorder: per-frame work counters / provenance (debug builds and the host replay only)
+#endif
 
 #include <exception>
 #include <memory>
@@ -154,7 +158,41 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
 #if ECV_ORACLE
             ecv::oracle::fcap::before_command(state, mem, command_list, *cmd);
 #endif
+#if ECV_LAB_PROF
+            namespace prof = ecv::oracle::prof;
+            const uint64_t prof_t0 = prof::on() ? prof::now_ns() : 0;
+            prof::Counter prof_group = prof::C_cmd_ns_other;
+            if (prof_t0) {
+                switch (cmd->opcode) {
+                case CommandOpcode::Draw: prof_group = prof::C_cmd_ns_draw; break;
+                case CommandOpcode::SetState: {
+                    uint16_t state_id = 0;
+                    std::memcpy(&state_id, cmd->data, sizeof(state_id));
+                    prof_group = state_id == static_cast<uint16_t>(GXMState::Texture) ? prof::C_cmd_ns_texture : prof::C_cmd_ns_state;
+                    break;
+                }
+                case CommandOpcode::CreateContext:
+                case CommandOpcode::CreateRenderTarget:
+                case CommandOpcode::SetContext: prof_group = prof::C_cmd_ns_context; break;
+                case CommandOpcode::TransferCopy:
+                case CommandOpcode::TransferDownscale:
+                case CommandOpcode::TransferFill: prof_group = prof::C_cmd_ns_transfer; break;
+                case CommandOpcode::SyncSurfaceData:
+                case CommandOpcode::MidSceneFlush:
+                case CommandOpcode::SignalSyncObject:
+                case CommandOpcode::WaitSyncObject:
+                case CommandOpcode::SignalNotification: prof_group = prof::C_cmd_ns_sync; break;
+                default: break;
+                }
+            }
+#endif
             handler_fn(state, mem, config, helper, features, command_list.context);
+#if ECV_LAB_PROF
+            if (prof_t0) {
+                prof::g_ctr[prof_group].fetch_add(prof::now_ns() - prof_t0, std::memory_order_relaxed);
+                prof::count(prof::C_commands);
+            }
+#endif
 #if ECV_ORACLE
             ecv::oracle::fcap::after_command(state, mem, command_list, *cmd);
 #endif
@@ -190,8 +228,15 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
             return;
 
         // Try to wait for a batch (about 2 or 3ms, game should be fast for this)
+#if ECV_LAB_PROF
+        const uint64_t prof_wait_t0 = !state.active_batch && ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
+#endif
         auto cmd_list = state.active_batch ? std::make_unique<CommandList>(*state.active_batch)
                                            : state.command_buffer_queue.top(3);
+#if ECV_LAB_PROF
+        if (prof_wait_t0)
+            ecv::oracle::prof::g_ctr[ecv::oracle::prof::C_batch_wait_ns].fetch_add(ecv::oracle::prof::now_ns() - prof_wait_t0, std::memory_order_relaxed);
+#endif
 
         if (!cmd_list || !is_cmd_ready(mem, *cmd_list)) {
             // beginning of the game or homebrew not using gxm
@@ -329,6 +374,9 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 #if ECV_ORACLE
         ecv::oracle::fcap::poll();
 #endif
+#if ECV_LAB_PROF
+        ecv::oracle::prof::poll();
+#endif
 
         process_batches(state, state.features, mem, config, 500);
 
@@ -360,8 +408,19 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
         }
         const bool should_present = frame_limit <= 0 || now >= next_presentation;
         if (should_present) {
+#if ECV_LAB_PROF
+            {
+                const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_render_frame_ns);
+                state.render_frame(display, gxm, mem);
+            }
+            {
+                const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_present_ns);
+                state.swap_window();
+            }
+#else
             state.render_frame(display, gxm, mem);
             state.swap_window();
+#endif
 #ifndef NDEBUG
             {
                 const auto presented = std::chrono::steady_clock::now();
@@ -392,6 +451,16 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);
+#endif
+#if ECV_LAB_PROF
+        if (ecv::oracle::prof::armed_or_recording()) {
+            uint32_t prof_displayed = 0;
+            {
+                std::lock_guard<std::mutex> guard(display.display_info_mutex);
+                prof_displayed = display.next_rendered_frame.base.address();
+            }
+            ecv::oracle::prof::frame_end(prof_displayed, should_present);
+        }
 #endif
 
 #ifdef TRACY_ENABLE
