@@ -2033,4 +2033,6 @@
     <string name="guest_transfer_dismiss">حذف از فهرست</string>
     <string name="guest_transfer_untitled">دانلود PS Vita</string>
     <string name="guest_transfer_retry_install">تلاش دوباره برای نصب</string>
+    <string name="guest_transfer_speed">%1$s/ث</string>
+    <string name="guest_transfer_time_left">%1$s باقی مانده</string>
 </resources>

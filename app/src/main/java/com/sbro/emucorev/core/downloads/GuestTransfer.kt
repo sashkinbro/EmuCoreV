@@ -39,4 +39,10 @@ data class GuestTransfer(
     val updatedAtMs: Long,
     /** A failed install whose package is still kept: [GuestDownloads.retryInstall] tries again. */
     val retryable: Boolean = false,
+    /** Absolute path of the title's icon (PNG; sce_sys/icon0.png of the package, then of the installed title), "" until known. */
+    val iconPath: String = "",
+    /** Smoothed download speed while downloading, -1 when unknown. */
+    val bytesPerSecond: Long = -1L,
+    /** Estimated seconds until the download completes, -1 when unknown. */
+    val etaSeconds: Long = -1L,
 )

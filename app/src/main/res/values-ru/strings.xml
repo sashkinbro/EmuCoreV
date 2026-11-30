@@ -2042,4 +2042,6 @@
     <string name="guest_transfer_dismiss">Убрать из списка</string>
     <string name="guest_transfer_untitled">Загрузка PS Vita</string>
     <string name="guest_transfer_retry_install">Повторить установку</string>
+    <string name="guest_transfer_speed">%1$s/с</string>
+    <string name="guest_transfer_time_left">осталось %1$s</string>
 </resources>

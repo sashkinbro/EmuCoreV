@@ -17,6 +17,7 @@
 
 package com.sbro.emucorev.ui.library
 
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +48,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import java.io.File
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -149,11 +154,19 @@ private fun GuestTransferCard(
     val detail: String? = when {
         phase == GuestTransferPhase.INSTALLING ->
             stringResource(R.string.install_dialog_percent, transfer.installPercent.coerceIn(0, 100))
-        transfer.bytesTotal > 0 && phase != GuestTransferPhase.INSTALLED -> stringResource(
-            R.string.guest_transfer_bytes,
-            Formatter.formatFileSize(context, transfer.bytesDone.coerceAtLeast(0L)),
-            Formatter.formatFileSize(context, transfer.bytesTotal)
-        )
+        transfer.bytesTotal > 0 && phase != GuestTransferPhase.INSTALLED -> listOfNotNull(
+            stringResource(
+                R.string.guest_transfer_bytes,
+                Formatter.formatFileSize(context, transfer.bytesDone.coerceAtLeast(0L)),
+                Formatter.formatFileSize(context, transfer.bytesTotal)
+            ),
+            if (phase == GuestTransferPhase.DOWNLOADING && transfer.bytesPerSecond > 0)
+                stringResource(R.string.guest_transfer_speed, Formatter.formatFileSize(context, transfer.bytesPerSecond))
+            else null,
+            if (phase == GuestTransferPhase.DOWNLOADING && transfer.etaSeconds >= 0)
+                stringResource(R.string.guest_transfer_time_left, DateUtils.formatElapsedTime(transfer.etaSeconds))
+            else null,
+        ).joinToString(" · ")
         transfer.bytesDone > 0 && active -> Formatter.formatFileSize(context, transfer.bytesDone)
         else -> null
     }
@@ -168,12 +181,24 @@ private fun GuestTransferCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
+            if (transfer.iconPath.isNotBlank()) {
+                // the title's own icon; the phase shows in the text and the progress bar
+                AsyncImage(
+                    model = File(transfer.iconPath),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = name,

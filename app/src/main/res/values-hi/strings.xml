@@ -2032,4 +2032,6 @@
     <string name="guest_transfer_dismiss">सूची से हटाएं</string>
     <string name="guest_transfer_untitled">PS Vita डाउनलोड</string>
     <string name="guest_transfer_retry_install">इंस्टॉलेशन फिर से आज़माएँ</string>
+    <string name="guest_transfer_speed">%1$s/से.</string>
+    <string name="guest_transfer_time_left">%1$s शेष</string>
 </resources>

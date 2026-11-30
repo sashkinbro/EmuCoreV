@@ -40,10 +40,56 @@ object GuestDownloads {
         GuestPackageInstaller.reconcileThrottled(context)
         val entries = store(context).read()
         if (entries.isEmpty()) emptyList()
-        else GuestTransferLogic.toTransfers(entries, backend(context).query(liveIds(entries)))
+        else {
+            val now = System.currentTimeMillis()
+            val transfers = GuestTransferLogic.toTransfers(entries, backend(context).query(liveIds(entries)))
+            rateMeter.retain(transfers.map { it.key }.toSet())
+            readIcons(context, entries, transfers, now)
+            transfers.map { transfer ->
+                val downloading = transfer.phase == GuestTransferPhase.DOWNLOADING
+                val (speed, eta) = if (downloading) rateMeter.update(transfer.key, transfer.bytesDone, transfer.bytesTotal, now) else (-1L to -1L)
+                transfer.copy(
+                    iconPath = transfer.iconPath.ifBlank { installedIcon(context, transfer.titleId) },
+                    bytesPerSecond = speed,
+                    etaSeconds = eta,
+                )
+            }
+        }
     } catch (error: Throwable) {
         Log.w(TAG, "snapshot failed", error)
         emptyList()
+    }
+
+    private val rateMeter = TransferRateMeter()
+    private val iconAttemptMs = HashMap<String, Long>()
+    private const val ICON_RETRY_MS = 3_000L
+    private const val ICON_MIN_BYTES = 64L * 1024
+
+    /** Reads the icon of downloads that have none yet from the bytes already on disk (any process). */
+    private fun readIcons(context: Context, entries: List<GuestTransferRecord>, transfers: List<GuestTransfer>, now: Long) {
+        val bytes = transfers.associate { it.key to it.bytesDone }
+        entries.filter { it.iconPath.isBlank() && it.filePath.isNotBlank() }.forEach { entry ->
+            val available = bytes[entry.key] ?: return@forEach
+            if (available < ICON_MIN_BYTES) return@forEach
+            synchronized(iconAttemptMs) {
+                if (now - (iconAttemptMs[entry.key] ?: 0L) < ICON_RETRY_MS) return@forEach
+                iconAttemptMs[entry.key] = now
+            }
+            val pkg = File(entry.filePath)
+            if (!pkg.isFile) return@forEach
+            val icon = File(File(downloadsDir(context), "icons"), "${entry.key}.png")
+            if (icon.isFile || PackageIconExtractor.extract(pkg, available, icon)) {
+                store(context).update { list ->
+                    list.map { if (it.key == entry.key) it.copy(iconPath = icon.absolutePath) else it } to Unit
+                }
+            }
+        }
+    }
+
+    private fun installedIcon(context: Context, titleId: String): String {
+        if (titleId.isBlank()) return ""
+        val icon = File(com.sbro.emucorev.core.EmulatorStorage.vitaRoot(context), "ux0/app/$titleId/sce_sys/icon0.png")
+        return if (icon.isFile) icon.absolutePath else ""
     }
 
     /** User cancel: DownloadManager.remove (deletes the partial file) and the entry goes. */
@@ -54,6 +100,7 @@ object GuestDownloads {
                 entries.filterNot { it.key == key } to entry
             }
             if (removed != null && removed.dmId >= 0) backend(context).remove(removed.dmId)
+            if (removed != null && removed.iconPath.isNotBlank()) File(removed.iconPath).delete()
             // a cancelled system task leaves the guest's queue as well
             if (removed != null && removed.bgdlDir.isNotBlank()) File(removed.bgdlDir).deleteRecursively()
         } catch (error: Throwable) {
@@ -78,6 +125,7 @@ object GuestDownloads {
             // A failed row keeps its partial file in DownloadManager until removed.
             if (removed != null && removed.isLiveDownload) backend.remove(removed.dmId)
             if (removed != null && removed.bgdlDir.isNotBlank()) File(removed.bgdlDir).deleteRecursively()
+            if (removed != null && removed.iconPath.isNotBlank()) File(removed.iconPath).delete()
             // a failed install keeps its package for a retry until the entry is dismissed
             if (removed != null && removed.isSystemTask && removed.phaseValue == GuestTransferPhase.INSTALL_FAILED) backend.remove(removed.dmId)
         } catch (error: Throwable) {

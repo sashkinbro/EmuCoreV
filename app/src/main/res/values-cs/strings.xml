@@ -2043,4 +2043,6 @@
     <string name="guest_transfer_dismiss">Odebrat ze seznamu</string>
     <string name="guest_transfer_untitled">Stahování PS Vita</string>
     <string name="guest_transfer_retry_install">Zkusit instalaci znovu</string>
+    <string name="guest_transfer_speed">%1$s/s</string>
+    <string name="guest_transfer_time_left">zbývá %1$s</string>
 </resources>

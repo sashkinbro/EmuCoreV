@@ -2028,4 +2028,6 @@
     <string name="guest_transfer_dismiss">Hapus dari daftar</string>
     <string name="guest_transfer_untitled">Unduhan PS Vita</string>
     <string name="guest_transfer_retry_install">Coba instal lagi</string>
+    <string name="guest_transfer_speed">%1$s/dtk</string>
+    <string name="guest_transfer_time_left">sisa %1$s</string>
 </resources>

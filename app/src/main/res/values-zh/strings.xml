@@ -2026,4 +2026,6 @@
     <string name="guest_transfer_dismiss">从列表中移除</string>
     <string name="guest_transfer_untitled">PS Vita 下载</string>
     <string name="guest_transfer_retry_install">重试安装</string>
+    <string name="guest_transfer_speed">%1$s/秒</string>
+    <string name="guest_transfer_time_left">剩余 %1$s</string>
 </resources>

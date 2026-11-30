@@ -2028,4 +2028,6 @@
     <string name="guest_transfer_dismiss">リストから削除</string>
     <string name="guest_transfer_untitled">PS Vita ダウンロード</string>
     <string name="guest_transfer_retry_install">インストールを再試行</string>
+    <string name="guest_transfer_speed">%1$s/秒</string>
+    <string name="guest_transfer_time_left">残り %1$s</string>
 </resources>

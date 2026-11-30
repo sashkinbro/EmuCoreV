@@ -52,6 +52,8 @@ internal data class GuestTransferRecord(
     val licensePath: String = "",
     /** SceDownload package type (0x16 game, 0x17 add-on, 0x0C theme, 0x06 PSM, 0x00 PSP). */
     val bgdlType: Int = -1,
+    /** The title's icon (PNG) once read from the package, "" before. */
+    val iconPath: String = "",
 ) {
     /** Queued with the system background downloader: the system installs it when the download completes. */
     val isSystemTask: Boolean
@@ -284,6 +286,7 @@ internal object GuestTransferLogic {
                 installPercent = entry.installPercent,
                 updatedAtMs = entry.updatedAtMs,
                 retryable = entry.isSystemTask && phase == GuestTransferPhase.INSTALL_FAILED,
+                iconPath = entry.iconPath,
             )
         }
 
@@ -321,6 +324,46 @@ internal object GuestTransferLogic {
         val removable = entries.filter { it.phaseValue !in active }.sortedBy { it.updatedAtMs }
             .take(entries.size - MAX_ENTRIES).map { it.key }.toSet()
         return entries.filterNot { it.key in removable }
+    }
+}
+
+/**
+ * Download speed and time left from successive byte counts of one transfer: an exponential moving average
+ * of the rate between samples at least [MIN_SAMPLE_MS] apart, so the numbers stay readable while the
+ * DownloadManager counter advances in bursts.
+ */
+internal class TransferRateMeter {
+    private data class Sample(val bytes: Long, val atMs: Long, val rate: Double)
+
+    private val samples = HashMap<String, Sample>()
+
+    /** (bytes per second, seconds left), -1 where unknown. */
+    @Synchronized
+    fun update(key: String, bytes: Long, total: Long, nowMs: Long): Pair<Long, Long> {
+        val previous = samples[key]
+        val sample = when {
+            previous == null || bytes < previous.bytes -> Sample(bytes, nowMs, -1.0)
+            nowMs - previous.atMs < MIN_SAMPLE_MS -> previous
+            else -> {
+                val instant = (bytes - previous.bytes) * 1000.0 / (nowMs - previous.atMs)
+                val rate = if (previous.rate < 0) instant else previous.rate + ALPHA * (instant - previous.rate)
+                Sample(bytes, nowMs, rate)
+            }
+        }
+        samples[key] = sample
+        if (sample.rate <= 0.0) return -1L to -1L
+        val eta = if (total > 0 && total >= bytes) Math.ceil((total - bytes) / sample.rate).toLong() else -1L
+        return sample.rate.toLong() to eta
+    }
+
+    @Synchronized
+    fun retain(keys: Set<String>) {
+        samples.keys.retainAll(keys)
+    }
+
+    companion object {
+        const val MIN_SAMPLE_MS = 500L
+        const val ALPHA = 0.3
     }
 }
 

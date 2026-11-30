@@ -2027,4 +2027,6 @@
     <string name="guest_transfer_dismiss">목록에서 삭제</string>
     <string name="guest_transfer_untitled">PS Vita 다운로드</string>
     <string name="guest_transfer_retry_install">설치 다시 시도</string>
+    <string name="guest_transfer_speed">%1$s/초</string>
+    <string name="guest_transfer_time_left">%1$s 남음</string>
 </resources>

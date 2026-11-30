@@ -2035,4 +2035,6 @@
     <string name="guest_transfer_dismiss">Remove from list</string>
     <string name="guest_transfer_untitled">PS Vita download</string>
     <string name="guest_transfer_retry_install">Retry installation</string>
+    <string name="guest_transfer_speed">%1$s/s</string>
+    <string name="guest_transfer_time_left">%1$s left</string>
 </resources>

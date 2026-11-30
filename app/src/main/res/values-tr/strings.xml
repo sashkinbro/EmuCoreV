@@ -2032,4 +2032,6 @@
     <string name="guest_transfer_dismiss">Listeden kaldır</string>
     <string name="guest_transfer_untitled">PS Vita indirmesi</string>
     <string name="guest_transfer_retry_install">Yüklemeyi yeniden dene</string>
+    <string name="guest_transfer_speed">%1$s/sn</string>
+    <string name="guest_transfer_time_left">%1$s kaldı</string>
 </resources>

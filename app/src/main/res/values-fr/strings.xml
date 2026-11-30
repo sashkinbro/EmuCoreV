@@ -2037,4 +2037,6 @@
     <string name="guest_transfer_dismiss">Retirer de la liste</string>
     <string name="guest_transfer_untitled">Téléchargement PS Vita</string>
     <string name="guest_transfer_retry_install">Réessayer l’installation</string>
+    <string name="guest_transfer_speed">%1$s/s</string>
+    <string name="guest_transfer_time_left">%1$s restant</string>
 </resources>
