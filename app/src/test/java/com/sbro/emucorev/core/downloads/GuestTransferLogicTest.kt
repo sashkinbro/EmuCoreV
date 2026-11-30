@@ -291,4 +291,95 @@ class GuestTransferLogicTest {
         assertFalse(GuestTransferLogic.isInstallableType(0x06))
         assertFalse(GuestTransferLogic.isInstallableType(0x00))
     }
+
+    @Test
+    fun rateMeterSmoothsSpeedAndEstimatesTimeLeft() {
+        val meter = TransferRateMeter()
+        assertEquals(-1L to -1L, meter.update("a", 0, 10_000_000, 0))
+        // samples closer than MIN_SAMPLE_MS keep the previous estimate
+        assertEquals(-1L to -1L, meter.update("a", 100_000, 10_000_000, 100))
+        val (first, eta) = meter.update("a", 1_000_000, 10_000_000, 1_000)
+        assertEquals(1_000_000L, first)
+        assertEquals(9L, eta)
+        // a burst moves the average only by ALPHA
+        val (second, _) = meter.update("a", 4_000_000, 10_000_000, 2_000)
+        assertEquals((1_000_000 + 0.3 * (3_000_000 - 1_000_000)).toLong(), second)
+        // a restarted download (fewer bytes) starts over
+        assertEquals(-1L to -1L, meter.update("a", 0, 10_000_000, 3_000))
+        meter.retain(emptySet())
+        assertEquals(-1L to -1L, meter.update("a", 5, 10, 4_000))
+    }
+
+    @Test
+    fun packageIconIsReadFromAPartialPackage() {
+        val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10) + ByteArray(40) { it.toByte() }
+        val pkg = SyntheticPkg.build(listOf("sce_sys/param.sfo" to ByteArray(32), "sce_sys/icon0.png" to png, "eboot.bin" to ByteArray(4096)))
+        val dir = Files.createTempDirectory("pkgicon").toFile()
+        try {
+            val file = File(dir, "a.pkg").apply { writeBytes(pkg.bytes) }
+            val out = File(dir, "icon.png")
+            // the header and table alone are not enough
+            assertFalse(PackageIconExtractor.extract(file, pkg.iconEnd - 1, out))
+            assertTrue(PackageIconExtractor.extract(file, pkg.iconEnd, out))
+            assertTrue(out.readBytes().contentEquals(png))
+            // not a package
+            val other = File(dir, "b.pkg").apply { writeBytes(ByteArray(4096)) }
+            assertFalse(PackageIconExtractor.extract(other, 4096, File(dir, "b.png")))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+}
+
+/** A minimal Vita PKG (key type 2) with the layout the native installer and the icon reader expect. */
+private object SyntheticPkg {
+    class Built(val bytes: ByteArray, val iconEnd: Long)
+
+    private val key = "e31a70c9ce1dd72bf3c0622963f2eccb".chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+    fun build(items: List<Pair<String, ByteArray>>): Built {
+        val iv = ByteArray(16) { (it * 7 + 3).toByte() }
+        val dataOffset = 0x400L
+        val tableSize = items.size * 32
+        // data area: table, names, contents (16-byte aligned)
+        val data = java.io.ByteArrayOutputStream()
+        val table = java.nio.ByteBuffer.allocate(tableSize)
+        var cursor = align(tableSize.toLong())
+        val names = ArrayList<Pair<Long, ByteArray>>()
+        val contents = ArrayList<Pair<Long, ByteArray>>()
+        for ((name, content) in items) {
+            val nameBytes = name.toByteArray()
+            names += cursor to nameBytes
+            val nameOffset = cursor
+            cursor = align(cursor + nameBytes.size)
+            contents += cursor to content
+            table.putInt(nameOffset.toInt()).putInt(nameBytes.size).putLong(cursor).putLong(content.size.toLong()).putInt(3).putInt(0)
+            cursor = align(cursor + content.size)
+        }
+        val plain = ByteArray(cursor.toInt())
+        System.arraycopy(table.array(), 0, plain, 0, tableSize)
+        names.forEach { (at, b) -> System.arraycopy(b, 0, plain, at.toInt(), b.size) }
+        contents.forEach { (at, b) -> System.arraycopy(b, 0, plain, at.toInt(), b.size) }
+        data.write(plain)
+        val mainKey = javax.crypto.Cipher.getInstance("AES/ECB/NoPadding").run {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES")); doFinal(iv)
+        }
+        val encrypted = javax.crypto.Cipher.getInstance("AES/CTR/NoPadding").run {
+            init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(mainKey, "AES"), javax.crypto.spec.IvParameterSpec(iv)); doFinal(plain)
+        }
+        val header = java.nio.ByteBuffer.allocate(dataOffset.toInt())
+        header.putInt(0, 0x7F504B47)
+        header.putInt(0x08, 0x100) // info offset
+        header.putInt(0x0C, 1) // info count
+        header.putInt(0x14, items.size)
+        header.putLong(0x20, dataOffset)
+        header.putLong(0x28, plain.size.toLong())
+        for (i in 0 until 16) header.put(0x70 + i, iv[i])
+        header.putInt(0xE4, 2) // key type
+        header.putInt(0x100, 13).putInt(0x104, 4).putInt(0x108, 0) // item table at data + 0
+        val icon = contents[items.indexOfFirst { it.first == "sce_sys/icon0.png" }]
+        return Built(header.array() + encrypted, dataOffset + icon.first + icon.second.size)
+    }
+
+    private fun align(value: Long) = (value + 15) / 16 * 16
 }
