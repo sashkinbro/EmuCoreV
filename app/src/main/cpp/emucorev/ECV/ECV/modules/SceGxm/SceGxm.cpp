@@ -1439,6 +1439,10 @@ static int destroy_gxm_context(EmuEnvState &emuenv, SceGxmContext *context, cons
         return static_cast<int>(SCE_GXM_ERROR_INVALID_VALUE);
     }
 
+    {
+        const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+        emuenv.gxm.context_hw_state.erase(Ptr<SceGxmContext>(context, emuenv.mem).address());
+    }
     context->~SceGxmContext();
     return 0;
 }
@@ -2398,14 +2402,26 @@ static int init_texture_base(const char *export_name, SceGxmTexture *texture, Pt
     return 0;
 }
 
-EXPORT(int, _sceGxmBeginScene) {
-    TRACY_FUNC(_sceGxmBeginScene);
-    return UNIMPLEMENTED();
+DECL_EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceGxmRenderTarget *renderTarget, const SceGxmValidRegion *validRegion, SceGxmSyncObject *vertexSyncObject, Ptr<SceGxmSyncObject> fragmentSyncObject, const SceGxmColorSurface *colorSurface, const SceGxmDepthStencilSurface *depthStencil);
+
+// The older entry point (libgxm 3.74 0x81004abc): the arguments of sceGxmBeginScene except the fourth, a structure whose
+// valid region (xMax, yMax) is at offset 8 (null: no valid region). The rest is the same scene begin.
+EXPORT(int, _sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceGxmRenderTarget *renderTarget, const uint8_t *regionInfo,
+    SceGxmSyncObject *vertexSyncObject, Ptr<SceGxmSyncObject> fragmentSyncObject, const SceGxmColorSurface *colorSurface, const SceGxmDepthStencilSurface *depthStencil) {
+    TRACY_FUNC(_sceGxmBeginScene, context, flags, renderTarget, regionInfo, vertexSyncObject, fragmentSyncObject, colorSurface, depthStencil);
+    const SceGxmValidRegion *validRegion = regionInfo ? reinterpret_cast<const SceGxmValidRegion *>(regionInfo + 8) : nullptr;
+    return CALL_EXPORT(sceGxmBeginScene, context, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, depthStencil);
 }
 
-EXPORT(int, sceGxmAddRazorGpuCaptureBuffer) {
-    TRACY_FUNC(sceGxmAddRazorGpuCaptureBuffer);
-    return UNIMPLEMENTED();
+// libgxm 3.74: argument checks, then the Razor GPU capture hook only when the Razor HUD is attached (never on a retail
+// console): success.
+EXPORT(int, sceGxmAddRazorGpuCaptureBuffer, Ptr<void> base, uint32_t size) {
+    TRACY_FUNC(sceGxmAddRazorGpuCaptureBuffer, base, size);
+    if (!base)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    if (size == 0)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+    return 0;
 }
 
 static void update_viewport(renderer::State &state, SceGxmContext *context) {
@@ -4272,8 +4288,13 @@ EXPORT(Ptr<const SceGxmProgram>, sceGxmFragmentProgramGetProgram, const SceGxmFr
 
 EXPORT(bool, sceGxmFragmentProgramIsEnabled, const SceGxmFragmentProgram *fragmentProgram) {
     TRACY_FUNC(sceGxmFragmentProgramIsEnabled, fragmentProgram);
-    assert(fragmentProgram);
-    return UNIMPLEMENTED();
+    // libgxm 3.74 returns !(bit 21 of the program's control word). sceGxmShaderPatcherCreateFragmentProgram sets that bit only
+    // when the program cannot change the target (derived from the blend info's colour mask / blend factors and the program
+    // flags 0x4018); without blend info it is never set. That derivation is not recovered completely: provisional, every
+    // program is reported enabled (what the renderer does: it runs every fragment program).
+    if (!fragmentProgram)
+        return false;
+    return true;
 }
 
 EXPORT(int, sceGxmGetContextType, const SceGxmContext *context, SceGxmContextType *type) {
@@ -4348,10 +4369,16 @@ EXPORT(Ptr<uint32_t>, sceGxmGetNotificationRegion) {
 
 EXPORT(int, sceGxmGetParameterBufferThreshold, uint32_t *parameterBufferSize) {
     TRACY_FUNC(sceGxmGetParameterBufferThreshold, parameterBufferSize);
+    // libgxm 3.74: uninitialised first, then the pointer; the threshold is the parameter buffer size given to
+    // sceGxmInitialize minus 0x40000 and minus 0x15000 (initialise flag bit 0 set) or 0x40000
+    if (!emuenv.gxm.display_host_thread.joinable())
+        return RET_ERROR(SCE_GXM_ERROR_UNINITIALIZED);
     if (!parameterBufferSize) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
-    return UNIMPLEMENTED();
+    const uint32_t reserved = (emuenv.gxm.params.flags & 1) ? 0x15000u : 0x40000u;
+    *parameterBufferSize = emuenv.gxm.params.parameterBufferSize - 0x40000u - reserved;
+    return 0;
 }
 
 EXPORT(uint32_t, sceGxmGetPrecomputedDrawSize, const SceGxmVertexProgram *vertexProgram) {
@@ -4455,7 +4482,7 @@ EXPORT(int, sceGxmInitialize, const SceGxmInitializeParams *params) {
 
 EXPORT(int, sceGxmIsDebugVersion) {
     TRACY_FUNC(sceGxmIsDebugVersion);
-    return UNIMPLEMENTED();
+    return 0; // libgxm 3.74 (release): mov r0, #0
 }
 
 EXPORT(int, sceGxmMapFragmentUsseMemory, Ptr<void> base, uint32_t size, uint32_t *offset) {
@@ -4598,14 +4625,20 @@ EXPORT(int, sceGxmPadHeartbeat, const SceGxmColorSurface *displaySurface, SceGxm
     return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmPadTriggerGpuPaTrace) {
     TRACY_FUNC(sceGxmPadTriggerGpuPaTrace);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
-EXPORT(int, sceGxmPopUserMarker) {
-    TRACY_FUNC(sceGxmPopUserMarker);
-    return UNIMPLEMENTED();
+// libgxm 3.74: argument and scene checks; the marker is recorded only while the Razor HUD is attached (never on retail)
+EXPORT(int, sceGxmPopUserMarker, SceGxmContext *context) {
+    TRACY_FUNC(sceGxmPopUserMarker, context);
+    if (!context)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    if (!context->state.active)
+        return RET_ERROR(context->state.type == SCE_GXM_CONTEXT_TYPE_DEFERRED ? SCE_GXM_ERROR_NOT_WITHIN_COMMAND_LIST : SCE_GXM_ERROR_NOT_WITHIN_SCENE);
+    return 0;
 }
 
 EXPORT(int, sceGxmPrecomputedDrawInit, SceGxmPrecomputedDraw *state, Ptr<const SceGxmVertexProgram> program, Ptr<void> extra_data) {
@@ -4736,9 +4769,10 @@ EXPORT(int, sceGxmPrecomputedFragmentStateInit, SceGxmPrecomputedFragmentState *
     return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmPrecomputedFragmentStateSetAllAuxiliarySurfaces) {
     TRACY_FUNC(sceGxmPrecomputedFragmentStateSetAllAuxiliarySurfaces);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceGxmPrecomputedFragmentStateSetAllTextures, SceGxmPrecomputedFragmentState *state, Ptr<const SceGxmTexture> textures) {
@@ -5187,14 +5221,22 @@ EXPORT(bool, sceGxmProgramParameterIsSamplerCube, const SceGxmProgramParameter *
     return parameter->is_sampler_cube();
 }
 
-EXPORT(int, sceGxmPushUserMarker) {
-    TRACY_FUNC(sceGxmPushUserMarker);
-    return UNIMPLEMENTED();
+// libgxm 3.74: argument and scene checks; the marker is recorded only while the Razor HUD is attached (never on retail)
+EXPORT(int, sceGxmPushUserMarker, SceGxmContext *context, Ptr<const char> tag) {
+    TRACY_FUNC(sceGxmPushUserMarker, context, tag);
+    if (!context || !tag)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    if (!context->state.active)
+        return RET_ERROR(context->state.type == SCE_GXM_CONTEXT_TYPE_DEFERRED ? SCE_GXM_ERROR_NOT_WITHIN_COMMAND_LIST : SCE_GXM_ERROR_NOT_WITHIN_SCENE);
+    return 0;
 }
 
-EXPORT(int, sceGxmRemoveRazorGpuCaptureBuffer) {
-    TRACY_FUNC(sceGxmRemoveRazorGpuCaptureBuffer);
-    return UNIMPLEMENTED();
+// libgxm 3.74: as sceGxmAddRazorGpuCaptureBuffer (no Razor HUD attached on a retail console)
+EXPORT(int, sceGxmRemoveRazorGpuCaptureBuffer, Ptr<void> base) {
+    TRACY_FUNC(sceGxmRemoveRazorGpuCaptureBuffer, base);
+    if (!base)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    return 0;
 }
 
 EXPORT(int, sceGxmRenderTargetGetDriverMemBlock, const SceGxmRenderTarget *renderTarget, SceUID *driverMemBlock) {
@@ -5248,9 +5290,10 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
     return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmRenderTargetGetHostMem) {
     TRACY_FUNC(sceGxmRenderTargetGetHostMem);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr<void> *uniformBuffer) {
@@ -5293,9 +5336,10 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
     return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmSetAuxiliarySurface) {
     TRACY_FUNC(sceGxmSetAuxiliarySurface);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(void, sceGxmSetBackDepthBias, SceGxmContext *context, int32_t factor, int32_t units) {
@@ -5339,9 +5383,14 @@ EXPORT(void, sceGxmSetBackFragmentProgramEnable, SceGxmContext *context, SceGxmF
     renderer::set_side_fragment_program_enable(*emuenv.renderer, context->renderer.get(), false, enable);
 }
 
+// libgxm 3.74: bit 0x80000 of the back-side state word, no validation. Kept per context; the Vulkan line rasteriser has no
+// last-pixel control, so lines are drawn the same either way
 EXPORT(void, sceGxmSetBackLineFillLastPixelEnable, SceGxmContext *context, SceGxmLineFillLastPixelMode enable) {
     TRACY_FUNC(sceGxmSetBackLineFillLastPixelEnable, context, enable);
-    UNIMPLEMENTED();
+    if (!context)
+        return;
+    const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].back_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
 }
 
 EXPORT(void, sceGxmSetBackPointLineWidth, SceGxmContext *context, uint32_t width) {
@@ -5611,9 +5660,14 @@ EXPORT(void, sceGxmSetFrontFragmentProgramEnable, SceGxmContext *context, SceGxm
     renderer::set_side_fragment_program_enable(*emuenv.renderer, context->renderer.get(), true, enable);
 }
 
+// libgxm 3.74: bit 0x80000 of the front-side state word, no validation. Kept per context; the Vulkan line rasteriser has no
+// last-pixel control, so lines are drawn the same either way
 EXPORT(void, sceGxmSetFrontLineFillLastPixelEnable, SceGxmContext *context, SceGxmLineFillLastPixelMode enable) {
     TRACY_FUNC(sceGxmSetFrontLineFillLastPixelEnable, context, enable);
-    UNIMPLEMENTED();
+    if (!context)
+        return;
+    const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].front_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
 }
 
 EXPORT(void, sceGxmSetFrontPointLineWidth, SceGxmContext *context, uint32_t width) {
@@ -5884,14 +5938,20 @@ EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParam
     return 0;
 }
 
-EXPORT(int, sceGxmSetUserMarker) {
-    TRACY_FUNC(sceGxmSetUserMarker);
-    return UNIMPLEMENTED();
+// libgxm 3.74: argument and scene checks; the marker is recorded only while the Razor HUD is attached (never on retail)
+EXPORT(int, sceGxmSetUserMarker, SceGxmContext *context, Ptr<const char> tag) {
+    TRACY_FUNC(sceGxmSetUserMarker, context, tag);
+    if (!context || !tag)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    if (!context->state.active)
+        return RET_ERROR(context->state.type == SCE_GXM_CONTEXT_TYPE_DEFERRED ? SCE_GXM_ERROR_NOT_WITHIN_COMMAND_LIST : SCE_GXM_ERROR_NOT_WITHIN_SCENE);
+    return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmSetValidationEnable) {
     TRACY_FUNC(sceGxmSetValidationEnable);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceGxmSetVertexDefaultUniformBuffer, SceGxmContext *context, Ptr<const void> bufferData) {
@@ -6019,24 +6079,41 @@ EXPORT(int, sceGxmSetVisibilityBuffer, SceGxmContext *immediateContext, Ptr<void
     return 0;
 }
 
-EXPORT(void, sceGxmSetWBufferEnable) {
-    TRACY_FUNC(sceGxmSetWBufferEnable);
-    UNIMPLEMENTED();
+// libgxm 3.74: bit 0x4000 (W buffer enabled) of the context state word, no validation. Kept per context; the renderer does not
+// implement W buffering yet
+EXPORT(void, sceGxmSetWBufferEnable, SceGxmContext *context, uint32_t enable) {
+    TRACY_FUNC(sceGxmSetWBufferEnable, context, enable);
+    if (!context)
+        return;
+    const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_buffer_mode = enable & 0x4000u;
 }
 
-EXPORT(void, sceGxmSetWClampEnable) {
-    TRACY_FUNC(sceGxmSetWClampEnable);
-    UNIMPLEMENTED();
+// libgxm 3.74: bit 0x8000 (W clamp enabled) of the context state word, no validation. Kept per context; the renderer does not
+// implement the W clamp yet
+EXPORT(void, sceGxmSetWClampEnable, SceGxmContext *context, uint32_t enable) {
+    TRACY_FUNC(sceGxmSetWClampEnable, context, enable);
+    if (!context)
+        return;
+    const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_clamp_mode = enable & 0x8000u;
 }
 
+// libgxm 3.74: the value is stored as is, no validation. Kept per context; the renderer does not implement the W clamp yet
 EXPORT(void, sceGxmSetWClampValue, SceGxmContext *context, float clampValue) {
     TRACY_FUNC(sceGxmSetWClampValue, context, clampValue);
-    UNIMPLEMENTED();
+    if (!context)
+        return;
+    const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_clamp_value = clampValue;
 }
 
-EXPORT(int, sceGxmSetWarningEnabled) {
-    TRACY_FUNC(sceGxmSetWarningEnabled);
-    return UNIMPLEMENTED();
+// libgxm 3.74 (release): no warnings to switch; only reports whether libgxm is initialised
+EXPORT(int, sceGxmSetWarningEnabled, uint32_t warning, uint32_t enable) {
+    TRACY_FUNC(sceGxmSetWarningEnabled, warning, enable);
+    if (!emuenv.gxm.display_host_thread.joinable())
+        return SCE_GXM_ERROR_UNINITIALIZED;
+    return 0;
 }
 
 // Selects the matrix (BT.601/BT.709, standard/full range) that the CSC0/CSC1 slot of a YUV texture format uses.
@@ -6355,9 +6432,11 @@ EXPORT(int, sceGxmShaderPatcherForceUnregisterProgram, SceGxmShaderPatcher *shad
     return 0;
 }
 
+// libgxm 3.74: 0 for a null patcher, else its running count of buffer memory bytes in use. This patcher keeps its programs
+// in host memory and takes nothing from the game's patcher buffer: 0
 EXPORT(uint32_t, sceGxmShaderPatcherGetBufferMemAllocated, const SceGxmShaderPatcher *shaderPatcher) {
     TRACY_FUNC(sceGxmShaderPatcherGetBufferMemAllocated, shaderPatcher);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceGxmShaderPatcherGetFragmentProgramRefCount, const SceGxmShaderPatcher *shaderPatcher, const SceGxmFragmentProgram *fragmentProgram, uint32_t *refCount) {
@@ -6377,9 +6456,11 @@ EXPORT(uint32_t, sceGxmShaderPatcherGetFragmentUsseMemAllocated, const SceGxmSha
     return 0;
 }
 
+// libgxm 3.74: 0 for a null patcher, else its running count of bytes taken through the game's host allocator. This
+// patcher never calls that allocator: 0
 EXPORT(uint32_t, sceGxmShaderPatcherGetHostMemAllocated, const SceGxmShaderPatcher *shaderPatcher) {
     TRACY_FUNC(sceGxmShaderPatcherGetHostMemAllocated, shaderPatcher);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(Ptr<const SceGxmProgram>, sceGxmShaderPatcherGetProgramFromId, SceGxmShaderPatcherId programId) {
@@ -6488,9 +6569,10 @@ EXPORT(int, sceGxmShaderPatcherReleaseVertexProgram, SceGxmShaderPatcher *shader
     return 0;
 }
 
+// Not exported by the release libgxm (3.74): only the debug library has it, a retail title cannot link it. No-op success.
 EXPORT(int, sceGxmShaderPatcherSetAuxiliarySurface) {
     TRACY_FUNC(sceGxmShaderPatcherSetAuxiliarySurface);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceGxmShaderPatcherSetUserData, SceGxmShaderPatcher *shaderPatcher, Ptr<void> userData) {
@@ -7149,7 +7231,10 @@ EXPORT(int, sceGxmTextureValidate, const SceGxmTexture *texture) {
     if (!texture) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
-    return UNIMPLEMENTED();
+    // libgxm 3.74 checks the control words against its per-format property table (type vs format, filter/mip modes,
+    // dimensions, data alignment) and returns INVALID_VALUE, UNSUPPORTED, INVALID_ALIGNMENT or 0x805B0019 / 0x805B001A.
+    // That table is not recovered: provisional, every texture the Init/Set functions built is reported valid.
+    return 0;
 }
 
 EXPORT(int, sceGxmTransferCopy, uint32_t width, uint32_t height, uint32_t colorKeyValue, uint32_t colorKeyMask, SceGxmTransferColorKeyMode colorKeyMode,
@@ -7412,7 +7497,9 @@ EXPORT(Ptr<const SceGxmProgram>, sceGxmVertexProgramGetProgram, const SceGxmVert
     return vertexProgram->program;
 }
 
+// libgxm 3.74: waits (100 ms timeout) for the GPU driver's event and treats a timeout as success. The renderer has no such
+// driver event: success at once
 EXPORT(int, sceGxmWaitEvent) {
     TRACY_FUNC(sceGxmWaitEvent);
-    return UNIMPLEMENTED();
+    return 0;
 }

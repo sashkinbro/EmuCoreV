@@ -91,8 +91,20 @@ struct VertexProgramInfo {
     uint64_t key_hash = 0;
 };
 
+// Per-context rasteriser state the firmware keeps in its context words but no renderer path consumes yet (W buffer, W clamp,
+// line last pixel). Host only: not part of the save-state layout of GxmContextState.
+struct GxmContextHwState {
+    uint32_t w_buffer_mode = 0;
+    uint32_t w_clamp_mode = 0;
+    float w_clamp_value = 0.0f;
+    uint32_t front_line_fill_last_pixel = 0;
+    uint32_t back_line_fill_last_pixel = 0;
+};
+
 struct GxmState {
     SceGxmInitializeParams params;
+    std::unordered_map<Address, GxmContextHwState> context_hw_state;
+    std::mutex context_hw_state_mutex;
 
     renderer::SnapshotGate display_snapshot_gate;
     Queue<DisplayCallback> display_queue;
