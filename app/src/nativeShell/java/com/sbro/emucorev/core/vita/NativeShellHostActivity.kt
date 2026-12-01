@@ -302,21 +302,19 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         }
     }
 
-    private var exitDialog: NativeLibraryExitDialog? = null
+    // The confirmation is the shell's own dialog (NativeShellActivity), not an Android one.
+    override val exitConfirmation: Int get() = R.string.native_library_exit_title
 
     override fun onExitRequested() {
-        // Back pressed again (or Settings > exit) while the confirmation is up must not stack a second dialog.
-        if (exitDialog?.isShowing == true || isFinishing || isDestroyed) return
-        exitDialog = NativeLibraryExitDialog(this) {
-            NativeLibraryMode.setSelected(this, false)
-            startActivity(Intent(this, MainActivity::class.java).apply {
-                action = Intent.ACTION_MAIN
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-                putExtra(NativeLibraryMode.EXIT_NATIVE_LIBRARY, true)
-            })
-            finish()
-        }.also { it.show() }
+        if (isFinishing || isDestroyed) return
+        NativeLibraryMode.setSelected(this, false)
+        startActivity(Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_MAIN
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            putExtra(NativeLibraryMode.EXIT_NATIVE_LIBRARY, true)
+        })
+        finish()
     }
 
     private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
@@ -386,8 +384,6 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
 
     override fun onDestroy() {
         // A dialog that outlives its Activity leaks its window.
-        exitDialog?.dismiss()
-        exitDialog = null
         zrifDialog?.dismiss()
         zrifDialog = null
         scope.cancel()

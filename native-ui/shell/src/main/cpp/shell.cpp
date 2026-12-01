@@ -112,7 +112,8 @@ constexpr std::uint32_t livearea_start_control_id = 0x1e6a33deu;
 constexpr std::uint32_t edit_new_page_icon_id = 0x23ab06c5u;
 constexpr std::uint32_t edit_wallpaper_icon_id = 0x02024c2cu;
 constexpr std::uint32_t edit_dots_badge_id = 0xfede49bfu;
-constexpr std::uint32_t edit_back_icon_id = 0x2cac72e8u;
+constexpr std::uint32_t edit_back_icon_id = 0x352ffde1u;   // paf-common corner back arrow
+constexpr std::uint32_t edit_back_bg_id = 0xfb2979d5u;     // paf-common corner button quarter plane
 constexpr std::uint32_t folder_panel_bg_id = 0xd8cdfae1u;
 constexpr std::uint32_t folder_icon_id = 0xe35fe13au;
 constexpr std::uint32_t folder_title_pill_id = 0xf1455f7eu;
@@ -858,7 +859,12 @@ struct Window {
     // wide (40 px cells), scrolled inside the list. PROVISIONAL: the page's open/close motion
     // (not traced; a 250 ms linear fade here); the plane is stretched over the canvas width.
     bool home_info_page() const noexcept { return home_dialog.action == "information"; }
-    static constexpr float kInfoPlaneTop = 32.f, kInfoPlaneHeight = 480.f, kInfoIconCentreY = 272.f - 188.f;
+    // The page covers the whole display: FUN_810d8fc8 resizes the template's plane (960x480 in the RCO)
+    // to its parent's size, so nothing of Home (bubbles, icons) shows through; only the background
+    // behind it (the wave / wallpaper) is dimmed by the plane's black 0.8. PROVISIONAL: the Home
+    // layers go away when the page opens, not in the page's own open motion.
+    bool info_page_covers_home() const { return home_info_page() && home_dialog_visual().has_value(); }
+    static constexpr float kInfoIconCentreY = 272.f - 188.f;
     static constexpr float kInfoListX = 60.f, kInfoListY = 272.f + 70.f - 173.f, kInfoListW = 840.f, kInfoListH = 346.f;
     static constexpr float kInfoBackX = 39.f - 23.f, kInfoBackY = 32.f + 39.f - 23.f, kInfoBackSize = 46.f;
     static constexpr float kInfoFadeSeconds = 0.25f;
@@ -1813,12 +1819,15 @@ struct Window {
 
         if (edit_visual.edit_blend > 0.01f) {
             const float eb = edit_visual.edit_blend * home_alpha;
-            const float el = edge_left() + home_offset_x, er = edge_right() + home_offset_x;
+            const float er = edge_right() + home_offset_x;
             const float eb_y = edge_bottom();
-            sprites->draw(status_app_chip_mask_id, el - 16.f, eb_y - 68.f, 84.f, 84.f,
-                {0.08f, 0.14f, 0.24f, 0.68f * eb});
-            sprites->draw(edit_back_icon_id, el + 6.f, eb_y - 56.f, 48.f, 48.f,
-                {1.f, 1.f, 1.f, eb});
+            // Back (Done): the same paf-common corner button as the other pages (app_screen.h): a 90x90
+            // quarter plane flush with the bottom-left corner (tint 0.16, 0.15, 0.22, 0.8) and the
+            // 64x64 arrow offset (-13, -11) from its centre.
+            const float bx = -cx0, by = 544.f + cy0 - 90.f;
+            sprites->draw(edit_back_bg_id, bx + home_offset_x, by, 90.f, 90.f, {0.16f, 0.15f, 0.22f, 0.8f * eb});
+            sprites->draw(edit_back_icon_id, bx + home_offset_x + 45.f - 13.f - 32.f, by + 45.f + 11.f - 32.f,
+                64.f, 64.f, {1.f, 1.f, 1.f, eb});
             sprites->draw(edit_wallpaper_icon_id, er - 152.f, eb_y - 60.f, 64.f, 48.f,
                 {1.f, 1.f, 1.f, eb});
             sprites->draw(edit_new_page_icon_id, er - 80.f, eb_y - 64.f, 70.f, 56.f,
@@ -2500,7 +2509,7 @@ struct Window {
 
     // Information page: plane, icon, rows in the list rectangle, back button (see home_info_page).
     void draw_home_info_page(float a) {
-        sprites->draw(0, -cx0, kInfoPlaneTop, cw, kInfoPlaneHeight, {0.f, 0.f, 0.f, 0.8f * a});
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.8f * a});
         draw_host_image_centered(home_dialog_icon_id, 480.f - 100.f, kInfoIconCentreY - 100.f, 200.f, 200.f,
             {1.f, 1.f, 1.f, a});
         if (home_dialog.content_h > 0.f) {
@@ -2669,7 +2678,10 @@ struct Window {
 
     // ---- Quick menu (impose_plugin), opened by holding the PS button ----
     // Base template eadff4f2: a full-screen plane (style a067be45, colour 0.16), the lower half
-    // gradient 8c2e658d (style 578e3212, 960x288 from the centre down), a 960x512 scroll view at
+    // gradient 8c2e658d (style 578e3212, 960x288 from the centre down; impose_plugin.rco: style
+    // colour (1, 1, 1, 1), planeobj with texture0 only, plain alpha blending; style a067be45 colour
+    // (0.16, 0.16, 0.16, 1), no texture; at open shell.elf FUN_8114c460 sets the band's colour to
+    // (0.5, 0.5, 0.5, 1) and its rotation to (pi, 0, 0), see draw_quick_menu), a 960x512 scroll view at
     // PAF y -16 holding a vertical box (top margin 18, bottom 30) and the close plane_button
     // (style b032e738: 11c027f5 + additive f5b88e4a) 46x46 at PAF (-449, 209). Rows are 728x70
     // groups centred in the box, each section followed by the 835x20 separator 0a829e02 (style
@@ -2707,7 +2719,11 @@ struct Window {
         int press = -1, slide = -1;
         bool close_press = false;
     } qm;
-    static constexpr float kQmTop = 32.f + 18.f, kQmViewTop = 32.f, kQmContent = 18.f + 830.f + 30.f;
+    // The scroll view (impose template eadff4f2) is adjust-fit to its 960x544 parent in height (paf
+    // Widget::UpdateAdjustChildSize: mode 2 takes the parent's size) at pos y -16: PAF y 256..-288, so
+    // the clip starts 16 px below the screen top; the box inside has a top margin of 18.
+    static constexpr float kQmTop = 16.f + 18.f, kQmViewTop = 16.f, kQmViewHeight = 544.f,
+        kQmContent = 18.f + 830.f + 30.f;
     std::vector<QmItem> qm_items() const {
         std::vector<QmItem> items;
         const float gl = 480.f - 364.f, gr = 480.f + 364.f;  // 728 wide groups
@@ -2763,7 +2779,7 @@ struct Window {
         checkbox(QmAction::party, y);
         return items;
     }
-    float qm_max_scroll() const { return std::max(0.f, kQmContent - 512.f); }
+    float qm_max_scroll() const { return std::max(0.f, kQmContent - kQmViewHeight); }
     float qm_value(QmAction a) const { return a == QmAction::brightness ? qm.brightness : qm.music; }
     bool qm_checked(QmAction a) const { return a == QmAction::mic ? qm.mic_off : qm.party; }
 
@@ -2858,10 +2874,14 @@ struct Window {
         if (!qm_visual(b, dy) || b <= 0.003f) return;
         sprites_begin();
         sprites->draw(0, -cx0, -cy0 + dy, cw, ch, {0.16f, 0.16f, 0.16f, b});
-        sprites->draw(0x8c2e658du, -cx0, 272.f + dy, cw, 288.f + cy0, {1.f, 1.f, 1.f, b});
+        // shell.elf FUN_8114c460 (after TemplateOpen eadff4f2) finds the band (id 0xc5b83462) and calls
+        // SetColor (0.5, 0.5, 0.5, 1) and SetRot (pi, 0, 0): the band is grey and turned upside down,
+        // so the texture's alpha 238 row is at the bottom of the screen and fades up to the centre.
+        sprites->draw_patch(0x8c2e658du, -cx0, 272.f + dy, cw, 288.f + cy0, 0.f, 1.f, 1.f, -1.f,
+            {0.5f, 0.5f, 0.5f, b});
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0, GLint(std::floor(ch - (544.f + cy0 + dy))), GLsizei(cw),
-            GLsizei(std::ceil(512.f)));
+        glScissor(0, GLint(std::floor(ch - (kQmViewTop + kQmViewHeight + cy0 + dy))), GLsizei(cw),
+            GLsizei(std::ceil(kQmViewHeight)));
         const auto items = qm_items();
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& it = items[i];
@@ -3717,7 +3737,7 @@ struct Window {
                     callout_open = false;
                 }
                 // Bottom-left Done/Back button or bottom-right Wallpaper / '+' New Page.
-                if (px < edge_left() + 72.f && py > edge_bottom() - 70.f) {
+                if (px < -cx0 + 90.f && py > 544.f + cy0 - 90.f) {
                     edit_visual.set_edit_mode(false);
                     desktop.prune_trailing_empty_pages();
                     home_scroll.set_page_count(desktop.page_count());
@@ -4607,7 +4627,7 @@ struct Window {
                 // (and the wave behind it) is only drawn while the application opens/closes (B159).
                 if (!app_screen.covers_display()) {
                     draw_wave();
-                    draw_livearea_and_home_composition();
+                    if (!info_page_covers_home()) draw_livearea_and_home_composition();
                 }
                 app_screen.draw(*sprites, app_canvas());
                 draw_app_popup();
@@ -4621,7 +4641,7 @@ struct Window {
         } else if (preview_scene.load() == 3) {
             if (!app_screen.covers_display()) {
                 draw_wave();
-                draw_livearea_and_home_composition();
+                if (!info_page_covers_home()) draw_livearea_and_home_composition();
             }
             app_screen.draw(*sprites, app_canvas());
             draw_app_popup();

@@ -186,6 +186,25 @@ open class NativeShellActivity : NativeActivity() {
     /** Back reached the idle shell (nothing left to close). Default: leave. */
     protected open fun onExitRequested() = finish()
 
+    /**
+     * String resource of a confirmation shown (as the shell's own dialog, Cancel / OK buttons) before
+     * [onExitRequested] runs; null leaves without asking.
+     */
+    protected open val exitConfirmation: Int? get() = null
+
+    /** Leaving the shell, asking first when the host wants a confirmation. Any thread. */
+    private fun requestExit() {
+        val message = exitConfirmation
+        if (message == null) {
+            mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
+            return
+        }
+        runApp {
+            showHomeDialog(EXIT_ACTION, "", { it.message(getString(message)) },
+                listOf(getString(R.string.native_ui_cancel), getString(R.string.native_ui_ok)))
+        }
+    }
+
     @Suppress("unused")
     fun onNativeExitRequested(reason: String) {
         // The edit-mode wallpaper tool of a Home page ("wallpaper:<page>"): choose that page's background.
@@ -200,7 +219,7 @@ open class NativeShellActivity : NativeActivity() {
             }
             return
         }
-        mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
+        requestExit()
     }
 
     /** Real trophy data for the Trophy Collection application (read only). */
@@ -298,7 +317,7 @@ open class NativeShellActivity : NativeActivity() {
                 }
                 "qm_mic" -> setQuickMenuMicDisabled(value == "1")
                 // Power Off: leave the native library.
-                "qm_power_off" -> onExitRequested()
+                "qm_power_off" -> requestExit()
             }
         }
     }
@@ -450,6 +469,10 @@ open class NativeShellActivity : NativeActivity() {
     @Suppress("unused")
     fun onNativeHomeAction(action: String, titleId: String) {
         if (closed.get()) return
+        if (action == "${EXIT_ACTION}_confirm") {
+            mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
+            return
+        }
         if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
         if (action.startsWith(PAGE_BACKGROUND_ACTION)) {
             val page = titleId.toIntOrNull() ?: return
@@ -903,7 +926,7 @@ open class NativeShellActivity : NativeActivity() {
         override val settings get() = shellSettings
         override fun applyDisplayArea(mode: Int) = nativeSetDisplayArea(mode)
         override fun applyClock() { mainHandler.post { deviceStatus.stop(); startStatusIfResumed() } }
-        override fun exitMode() { mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() } }
+        override fun exitMode() { requestExit() }
         override val customThemes get() = shellThemes.installed()
         override val activeCustomTheme get() = shellThemes.activeTheme
         override fun selectWaveTheme(name: String) {
@@ -1486,6 +1509,8 @@ open class NativeShellActivity : NativeActivity() {
         private const val REQUEST_HOME_PHOTO = 7102
         /** Home dialog of the edit-mode wallpaper tool (shell.cpp: buttons report "<action>_<index>"). */
         private const val PAGE_BACKGROUND_ACTION = "page_background"
+        /** Leave-the-shell confirmation (shell.cpp: two buttons, OK reports "<action>_confirm"). */
+        private const val EXIT_ACTION = "exit_library"
         /** home_edit.h kHomeMaxPages. */
         private const val MAX_HOME_PAGES = 10
         private const val MAX_ERRORS = 10
