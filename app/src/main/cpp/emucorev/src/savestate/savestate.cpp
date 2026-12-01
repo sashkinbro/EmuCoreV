@@ -892,7 +892,10 @@ bool write_gxm(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         for (const auto &[producer, pending] : gxm.pending_display_submissions)
             snapshot.display_submissions.emplace_back(producer, *pending);
     }
-    snapshot.regions = gxm.memory_mapped_regions;
+    {
+        const std::shared_lock lock(gxm.memory_mapped_regions_mutex);
+        snapshot.regions = gxm.memory_mapped_regions;
+    }
 
     BufferWriter buffer;
     if (!encode_gxm_state(snapshot, buffer, error))

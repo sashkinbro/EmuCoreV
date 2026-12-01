@@ -1836,13 +1836,17 @@ std::vector<RenderTargetSnapshot> capture_render_targets(EmuEnvState &emuenv) {
 }
 
 void destroy_runtime_objects(EmuEnvState &emuenv) {
+    std::map<Address, MemoryMapInfo> regions;
+    {
+        const std::unique_lock regions_lock(emuenv.gxm.memory_mapped_regions_mutex);
+        regions.swap(emuenv.gxm.memory_mapped_regions);
+    }
     if (emuenv.renderer->features.enable_memory_mapping) {
-        for (const auto &[address, region] : emuenv.gxm.memory_mapped_regions) {
+        for (const auto &[address, region] : regions) {
             if (region.size > 0)
                 emuenv.renderer->unmap_memory(emuenv.mem, Ptr<void>(address));
         }
     }
-    emuenv.gxm.memory_mapped_regions.clear();
 
     // Destructive load teardown has already discarded queued renderer work
     // under its gate. Active frontend chains still need their host owners and
@@ -1917,7 +1921,10 @@ bool restart_display_queue(EmuEnvState &emuenv, bool hold) {
 
 void restore_memory_regions(EmuEnvState &emuenv, const std::map<Address, MemoryMapInfo> &regions) {
     for (const auto &[address, region] : regions) {
-        emuenv.gxm.memory_mapped_regions.emplace(address, region);
+        {
+            const std::unique_lock regions_lock(emuenv.gxm.memory_mapped_regions_mutex);
+            emuenv.gxm.memory_mapped_regions.emplace(address, region);
+        }
         if (emuenv.renderer->features.enable_memory_mapping && region.size > 0)
             emuenv.renderer->map_memory(emuenv.mem, Ptr<void>(address), region.size);
     }
@@ -3469,6 +3476,7 @@ static void gxmSetUniformBuffers(renderer::State &state, GxmState &gxm, SceGxmCo
         uint32_t bytes_to_copy = sizes.at(i) * 4;
         if (sizes.at(i) == SCE_GXM_MAX_UB_IN_FLOAT_UNIT) {
             // The region containing the address is the last one starting at or before it
+            const std::shared_lock regions_lock(gxm.memory_mapped_regions_mutex);
             auto ite = gxm.memory_mapped_regions.upper_bound(buffers[i].address());
             if (ite != gxm.memory_mapped_regions.begin()) {
                 --ite;
@@ -3613,6 +3621,7 @@ static void capture_native_ui_mesh(EmuEnvState &emuenv, const SceGxmContext &con
                     continue;
                 uint32_t bytes = sizes.at(i) * 4;
                 if (sizes.at(i) == SCE_GXM_MAX_UB_IN_FLOAT_UNIT) {
+                    const std::shared_lock regions_lock(emuenv.gxm.memory_mapped_regions_mutex);
                     auto region = emuenv.gxm.memory_mapped_regions.upper_bound(buffers[i].address());
                     if (region != emuenv.gxm.memory_mapped_regions.begin()) {
                         --region;
@@ -4479,6 +4488,7 @@ EXPORT(int, sceGxmMapMemory, Ptr<void> base, uint32_t size, uint32_t attribs) {
     // Check if it has already been mapped
     // Some games intentionally overlapping mapped region. Nothing we can do. Allow it, bear your own consequences.
     GxmState &gxm = emuenv.gxm;
+    std::unique_lock regions_lock(gxm.memory_mapped_regions_mutex);
     auto ite = gxm.memory_mapped_regions.lower_bound(aligned_base);
     if ((ite == gxm.memory_mapped_regions.end()) || (ite->first != aligned_base)) {
         if ((ite != gxm.memory_mapped_regions.end()) && ((aligned_base + size) > ite->first)) {
@@ -4490,6 +4500,8 @@ EXPORT(int, sceGxmMapMemory, Ptr<void> base, uint32_t size, uint32_t attribs) {
             }
         }
         gxm.memory_mapped_regions.emplace(aligned_base, MemoryMapInfo{ aligned_base, size, attribs });
+        // never held across the blocking renderer call (it stops the world)
+        regions_lock.unlock();
 
         // little big planet maps regions of size 0
         // thread_id lets the renderer's stop-the-world handler exclude this blocked caller from its wait.
@@ -7351,25 +7363,33 @@ EXPORT(int, sceGxmUnmapMemory, Ptr<void> base) {
     // Make sure the base address are 4KiB-aligned
     Address aligned_base = align_down(base.address(), KiB(4));
 
-    auto ite = emuenv.gxm.memory_mapped_regions.find(aligned_base);
-    if (ite == emuenv.gxm.memory_mapped_regions.end()) {
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+    uint32_t region_size;
+    {
+        const std::shared_lock regions_lock(emuenv.gxm.memory_mapped_regions_mutex);
+        auto ite = emuenv.gxm.memory_mapped_regions.find(aligned_base);
+        if (ite == emuenv.gxm.memory_mapped_regions.end()) {
+            return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
+        }
+        region_size = ite->second.size;
     }
 
     // this memory range may contain trapped region, so untrap everything to make sure
     // we don't run into issues later
     // TODO: call a mem function to invalidate the range instead
     uint8_t *addr_start = base.cast<uint8_t>().get(emuenv.mem);
-    for (volatile uint8_t *addr = addr_start; addr < addr_start + ite->second.size; addr += emuenv.mem.host_page_size) {
+    for (volatile uint8_t *addr = addr_start; addr < addr_start + region_size; addr += emuenv.mem.host_page_size) {
         // this should cause a read and a write
         *addr = *addr;
     }
 
     // The renderer-side handler stops the world for the transition (see creation.cpp).
-    if (emuenv.renderer->features.enable_memory_mapping && ite->second.size > 0)
+    if (emuenv.renderer->features.enable_memory_mapping && region_size > 0)
         renderer::send_single_command(*emuenv.renderer, nullptr, renderer::CommandOpcode::MemoryUnmap, true, aligned_base, static_cast<uint32_t>(thread_id));
 
-    emuenv.gxm.memory_mapped_regions.erase(ite);
+    {
+        const std::unique_lock regions_lock(emuenv.gxm.memory_mapped_regions_mutex);
+        emuenv.gxm.memory_mapped_regions.erase(aligned_base);
+    }
     return 0;
 }
 

@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -114,6 +115,8 @@ struct GxmState {
     std::unordered_set<SceGxmSyncObject *> sync_objects;
 
     std::map<Address, MemoryMapInfo> memory_mapped_regions;
+    // sceGxmMapMemory / UnmapMemory (any guest thread) against the readers on the drawing threads
+    mutable std::shared_mutex memory_mapped_regions_mutex;
     std::mutex callback_lock;
     // Guards the deferred contexts map and every deferred context's command-list ranges: deferred
     // contexts record (and recycle) command lists on game worker threads while another thread runs
@@ -148,7 +151,10 @@ struct GxmState {
             sync_objects.clear();
         }
 
-        memory_mapped_regions.clear();
+        {
+            const std::unique_lock lock(memory_mapped_regions_mutex);
+            memory_mapped_regions.clear();
+        }
         display_queue.reset();
         // A restore that never restarted the queue must not replay into the next process (B151).
         restored_display_queue.clear();
