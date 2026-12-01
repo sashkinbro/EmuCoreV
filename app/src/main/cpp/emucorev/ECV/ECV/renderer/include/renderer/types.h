@@ -74,6 +74,9 @@ enum class GXMState : std::uint16_t {
     VisibilityBuffer,
     VisibilityIndex,
     VisibilityIndexBack,
+    // sceGxmSetWClampEnable / SetWClampValue / SetWBufferEnable / Set{Front,Back}LineFillLastPixelEnable: uint8 w_clamp,
+    // uint8 w_buffer, uint8 front_line_fill_last_pixel, uint8 back_line_fill_last_pixel, float w_clamp_value
+    MteControl,
     TotalState
 };
 
@@ -128,8 +131,9 @@ struct GxmRecordState {
     bool is_gamma_corrected = false;
     // Vulkan: the draw is tested against the scene's mask (a mask update program changed it, or the background mask is clear)
     bool mask_test = false;
-    // MTE control of the context (sceGxmSetWClampEnable / sceGxmSetWBufferEnable) and the line fill last pixel modes
-    bool w_clamp = false;
+    // MTE control of the context (sceGxmSetWClampEnable / sceGxmSetWBufferEnable) and the line fill last pixel modes. The W clamp
+    // is on after sceGxmCreateContext (libgxm 3.74 0x8100ecf4: control word 0x8000), so the record keeps its inverse.
+    bool w_clamp_off = false;
     bool w_buffer = false;
     bool front_line_fill_last_pixel = false;
     bool back_line_fill_last_pixel = false;
@@ -168,6 +172,8 @@ struct GxmRecordState {
 struct Context {
     RenderTarget *current_render_target{};
     GxmRecordState record;
+    // W clamp value of the context (sceGxmSetWClampValue); libgxm 3.74 initialises it to 0x3727C5AC (1e-5, 0x8100ecf4)
+    float w_clamp_value = 1e-5f;
 
     CommandList command_list;
     CommandAllocFunc alloc_func;

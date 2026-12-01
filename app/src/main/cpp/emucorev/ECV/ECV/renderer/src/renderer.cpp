@@ -206,6 +206,11 @@ void set_side_fragment_program_enable(State &state, Context *ctx, const bool is_
     renderer::add_state_set_command(ctx, renderer::GXMState::FragmentProgramEnable, is_front, mode);
 }
 
+void set_mte_control(State &state, Context *ctx, bool w_clamp, bool w_buffer, bool front_line_fill_last_pixel, bool back_line_fill_last_pixel, float w_clamp_value) {
+    renderer::add_state_set_command(ctx, renderer::GXMState::MteControl, uint8_t(w_clamp), uint8_t(w_buffer), uint8_t(front_line_fill_last_pixel),
+        uint8_t(back_line_fill_last_pixel), w_clamp_value);
+}
+
 void set_context(State &state, Context *ctx, RenderTarget *target, SceGxmColorSurface *color_surface, SceGxmDepthStencilSurface *depth_stencil_surface) {
     renderer::add_command(ctx, renderer::CommandOpcode::SetContext, nullptr, target, color_surface, depth_stencil_surface);
 }

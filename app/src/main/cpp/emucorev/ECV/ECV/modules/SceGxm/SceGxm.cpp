@@ -1714,6 +1714,12 @@ bool capture_contexts(EmuEnvState &emuenv, std::vector<ContextSnapshot> &output,
         snapshot.address = address;
         snapshot.deferred = deferred;
         snapshot.renderer_record = context->renderer->record;
+        {
+            const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+            const auto hw = emuenv.gxm.context_hw_state.find(address);
+            if (hw != emuenv.gxm.context_hw_state.end())
+                snapshot.hw = hw->second;
+        }
         static_assert(sizeof(snapshot.yuv_profile) == sizeof(context->renderer->yuv_profile));
         std::memcpy(snapshot.yuv_profile, context->renderer->yuv_profile, sizeof(snapshot.yuv_profile));
         if (context->renderer->current_render_target) {
@@ -2000,6 +2006,11 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             return false;
         }
         context->renderer->record = snapshot.renderer_record;
+        context->renderer->w_clamp_value = snapshot.hw.w_clamp_value;
+        {
+            const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+            emuenv.gxm.context_hw_state[snapshot.address] = snapshot.hw;
+        }
         std::memcpy(context->renderer->yuv_profile, snapshot.yuv_profile, sizeof(snapshot.yuv_profile));
         renderer::RenderTarget *target = nullptr;
         if (snapshot.render_target_address) {
@@ -2461,6 +2472,24 @@ EXPORT(void, sceGxmSetDefaultRegionClipAndViewport, SceGxmContext *context, uint
     }
 }
 
+// The MTE control of a context (W clamp, W buffer, line fill last pixel; libgxm 3.74 context state words 0x210 / 0x214 and the
+// side state words) reaches the renderer as one state
+static void send_mte_control(EmuEnvState &emuenv, SceGxmContext *context, const GxmContextHwState &hw) {
+    renderer::set_mte_control(*emuenv.renderer, context->renderer.get(), hw.w_clamp_mode != 0, hw.w_buffer_mode != 0,
+        hw.front_line_fill_last_pixel != 0, hw.back_line_fill_last_pixel != 0, hw.w_clamp_value);
+}
+
+static void resend_mte_control(EmuEnvState &emuenv, SceGxmContext *context) {
+    GxmContextHwState hw;
+    {
+        const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
+        const auto it = emuenv.gxm.context_hw_state.find(Ptr<SceGxmContext>(context, emuenv.mem).address());
+        if (it != emuenv.gxm.context_hw_state.end())
+            hw = it->second;
+    }
+    send_mte_control(emuenv, context, hw);
+}
+
 static void gxmContextStateRestore(renderer::State &state, SceGxmContext *context, const bool sync_viewport_and_clip) {
     if (sync_viewport_and_clip) {
         renderer::set_region_clip(state, context->renderer.get(), context->state.region_clip_mode,
@@ -2575,6 +2604,7 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     // Begin the command list by white washing previous command list, and restoring deferred state
     renderer::reset_command_list(deferredContext->renderer->command_list);
     gxmContextStateRestore(*emuenv.renderer, deferredContext, false);
+    resend_mte_control(emuenv, deferredContext);
 
     deferredContext->state.active = true;
 
@@ -4249,6 +4279,7 @@ EXPORT(int, sceGxmExecuteCommandList, SceGxmContext *context, SceGxmCommandList 
 
     // Restore back our GXM state
     gxmContextStateRestore(*emuenv.renderer, context, true);
+    resend_mte_control(emuenv, context);
 
     return 0;
 }
@@ -5451,14 +5482,16 @@ EXPORT(void, sceGxmSetBackFragmentProgramEnable, SceGxmContext *context, SceGxmF
     renderer::set_side_fragment_program_enable(*emuenv.renderer, context->renderer.get(), false, enable);
 }
 
-// libgxm 3.74: bit 0x80000 of the back-side state word, no validation. Kept per context; the Vulkan line rasteriser has no
-// last-pixel control, so lines are drawn the same either way
+// libgxm 3.74: bit 0x80000 of the back-side state word, no validation. Kept per context and in the renderer record; the Vulkan
+// line rasteriser has no last-pixel control, so lines are drawn the same either way
 EXPORT(void, sceGxmSetBackLineFillLastPixelEnable, SceGxmContext *context, SceGxmLineFillLastPixelMode enable) {
     TRACY_FUNC(sceGxmSetBackLineFillLastPixelEnable, context, enable);
     if (!context)
         return;
     const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
-    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].back_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
+    GxmContextHwState &hw = emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()];
+    hw.back_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
+    send_mte_control(emuenv, context, hw);
 }
 
 EXPORT(void, sceGxmSetBackPointLineWidth, SceGxmContext *context, uint32_t width) {
@@ -5735,7 +5768,9 @@ EXPORT(void, sceGxmSetFrontLineFillLastPixelEnable, SceGxmContext *context, SceG
     if (!context)
         return;
     const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
-    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].front_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
+    GxmContextHwState &hw = emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()];
+    hw.front_line_fill_last_pixel = enable & SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED;
+    send_mte_control(emuenv, context, hw);
 }
 
 EXPORT(void, sceGxmSetFrontPointLineWidth, SceGxmContext *context, uint32_t width) {
@@ -6147,33 +6182,39 @@ EXPORT(int, sceGxmSetVisibilityBuffer, SceGxmContext *immediateContext, Ptr<void
     return 0;
 }
 
-// libgxm 3.74: bit 0x4000 (W buffer enabled) of the context state word, no validation. Kept per context; the renderer does not
-// implement W buffering yet
+// libgxm 3.74: bit 0x4000 (W buffer enabled) of the context state word, no validation. Kept per context and in the renderer
+// record; what the depth unit stores with W buffering is not recovered, the renderer keeps depth from Z
 EXPORT(void, sceGxmSetWBufferEnable, SceGxmContext *context, uint32_t enable) {
     TRACY_FUNC(sceGxmSetWBufferEnable, context, enable);
     if (!context)
         return;
     const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
-    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_buffer_mode = enable & 0x4000u;
+    GxmContextHwState &hw = emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()];
+    hw.w_buffer_mode = enable & 0x4000u;
+    send_mte_control(emuenv, context, hw);
 }
 
-// libgxm 3.74: bit 0x8000 (W clamp enabled) of the context state word, no validation. Kept per context; the renderer does not
-// implement the W clamp yet
+// libgxm 3.74: bit 0x8000 (W clamp enabled) of the context state word (on after sceGxmCreateContext), no validation. The
+// renderer clips the vertices with W below the clamp value (the eye plane guard of the depth range rule)
 EXPORT(void, sceGxmSetWClampEnable, SceGxmContext *context, uint32_t enable) {
     TRACY_FUNC(sceGxmSetWClampEnable, context, enable);
     if (!context)
         return;
     const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
-    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_clamp_mode = enable & 0x8000u;
+    GxmContextHwState &hw = emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()];
+    hw.w_clamp_mode = enable & 0x8000u;
+    send_mte_control(emuenv, context, hw);
 }
 
-// libgxm 3.74: the value is stored as is, no validation. Kept per context; the renderer does not implement the W clamp yet
+// libgxm 3.74: the value is stored as is (default 1e-5), no validation
 EXPORT(void, sceGxmSetWClampValue, SceGxmContext *context, float clampValue) {
     TRACY_FUNC(sceGxmSetWClampValue, context, clampValue);
     if (!context)
         return;
     const std::lock_guard hw_lock(emuenv.gxm.context_hw_state_mutex);
-    emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()].w_clamp_value = clampValue;
+    GxmContextHwState &hw = emuenv.gxm.context_hw_state[Ptr<SceGxmContext>(context, emuenv.mem).address()];
+    hw.w_clamp_value = clampValue;
+    send_mte_control(emuenv, context, hw);
 }
 
 // libgxm 3.74 (release): no warnings to switch; only reports whether libgxm is initialised

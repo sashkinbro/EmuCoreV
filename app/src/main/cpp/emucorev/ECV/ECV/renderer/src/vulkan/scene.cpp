@@ -1089,6 +1089,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     vert_ublock.z_scale = context.record.z_scale;
     vert_ublock.point_size = raster::point_size(context.record.line_width, context.state.res_multiplier, context.state.gpu_caps.large_points,
         context.state.gpu_caps.max_point_size);
+    vert_ublock.w_clamp = context.record.w_clamp_off ? 0.0f : context.w_clamp_value;
     vert_ublock.screen_width = context.render_target->width / context.state.res_multiplier;
     vert_ublock.screen_height = context.render_target->height / context.state.res_multiplier;
 

@@ -93,10 +93,11 @@ struct VertexProgramInfo {
 
 // Per-context rasteriser state the firmware keeps in its context words but no renderer path consumes yet (W buffer, W clamp,
 // line last pixel). Host only: not part of the save-state layout of GxmContextState.
+// libgxm 3.74 context initialisation (0x8100ecf4): W clamp enabled (control word 0x8000), W clamp value 0x3727C5AC (1e-5)
 struct GxmContextHwState {
     uint32_t w_buffer_mode = 0;
-    uint32_t w_clamp_mode = 0;
-    float w_clamp_value = 0.0f;
+    uint32_t w_clamp_mode = 0x8000u;
+    float w_clamp_value = 1e-5f;
     uint32_t front_line_fill_last_pixel = 0;
     uint32_t back_line_fill_last_pixel = 0;
 };

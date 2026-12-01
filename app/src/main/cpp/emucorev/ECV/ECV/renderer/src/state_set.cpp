@@ -500,6 +500,17 @@ COMMAND_SET_STATE(texture) {
     }
 }
 
+COMMAND_SET_STATE(mte_control) {
+    TRACY_FUNC_COMMANDS_SET_STATE(mte_control);
+    const bool w_clamp = helper.pop<uint8_t>() != 0;
+    render_context->record.w_buffer = helper.pop<uint8_t>() != 0;
+    render_context->record.front_line_fill_last_pixel = helper.pop<uint8_t>() != 0;
+    render_context->record.back_line_fill_last_pixel = helper.pop<uint8_t>() != 0;
+    render_context->w_clamp_value = helper.pop<float>();
+    // the W clamp is a clip plane of the vertex stage (a uniform of every draw), it does not change the pipeline
+    render_context->record.w_clamp_off = !w_clamp;
+}
+
 COMMAND_SET_STATE(two_sided) {
     TRACY_FUNC_COMMANDS_SET_STATE(two_sided);
     const SceGxmTwoSidedMode two_sided = helper.pop<SceGxmTwoSidedMode>();
@@ -622,6 +633,7 @@ COMMAND(handle_set_state) {
         { GXMState::VertexStream, cmd_set_state_vertex_stream },
         { GXMState::UniformBuffer, cmd_set_state_uniform_buffer },
         { GXMState::FragmentProgramEnable, cmd_set_state_fragment_program_enable },
+        { GXMState::MteControl, cmd_set_state_mte_control },
         { GXMState::VisibilityBuffer, cmd_set_state_visibility_buffer },
         { GXMState::VisibilityIndex, cmd_set_state_visibility_index },
         { GXMState::VisibilityIndexBack, cmd_set_state_visibility_index_back }

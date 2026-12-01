@@ -1283,7 +1283,7 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
     if (program_type == SceGxmProgramType::Vertex) {
         // Create the default reg uniform buffer
-        std::vector<spv::Id> uniform_composition = { v4, f32, f32, f32, f32, f32, f32 };
+        std::vector<spv::Id> uniform_composition = { v4, f32, f32, f32, f32, f32, f32, f32 };
         if (uniform_buffer_count > 0)
             uniform_composition.push_back(buffer_addresses_type);
 
@@ -1304,6 +1304,7 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         ADD_VERT_UNIFORM_MEMBER(z_offset);
         ADD_VERT_UNIFORM_MEMBER(z_scale);
         ADD_VERT_UNIFORM_MEMBER(point_size);
+        ADD_VERT_UNIFORM_MEMBER(w_clamp);
 
 #undef ADD_VERT_UNIFORM_MEMBER
 #define ADD_EXT_UNIFORM_MEMBER(name)                                                                                                                                                \
@@ -2125,7 +2126,8 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                 cond_builder.makeEndIf();
 
                 // depth clamp disables z-clipping, so clip what the Vita clips ourselves:
-                // [0] w <= 0 is behind the eye; [1] z/w < -1 kills the near-infinity wedge that
+                // [0] w <= 0 is behind the eye, and with the W clamp of the context (on by default, 1e-5) w below the clamp
+                // value; [1] z/w < -1 kills the near-infinity wedge that
                 // survives an exact w=0 clip (clamped-z geometry like KZ sits at z/w ~ -0.001);
                 // [2] z/w > 1 is beyond the far plane (Stealth Inc hides its room covers there)
                 if (emit_eye_clip) {
@@ -2137,7 +2139,9 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                     const spv::Id clip_dist1_ref = utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(1) });
                     const spv::Id bool_type = b.makeBoolType();
                     const spv::Id on_eye_plane = b.createBinOp(spv::OpLogicalAnd, bool_type, b.createBinOp(spv::OpFOrdEqual, bool_type, clip_w, zero), b.createUnaryOp(spv::OpLogicalNot, bool_type, pred));
-                    b.createStore(b.createTriOp(spv::OpSelect, f32, on_eye_plane, b.makeFloatConstant(-std::numeric_limits<float>::min()), clip_w), clip_dist0_ref);
+                    const spv::Id w_clamp_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_w_clamp) });
+                    const spv::Id clip_w_clamped = b.createBinOp(spv::OpFSub, f32, clip_w, b.createLoad(w_clamp_ptr, spv::NoPrecision));
+                    b.createStore(b.createTriOp(spv::OpSelect, f32, on_eye_plane, b.makeFloatConstant(-std::numeric_limits<float>::min()), clip_w_clamped), clip_dist0_ref);
                     b.createStore(b.createBinOp(spv::OpFAdd, f32, clip_z, clip_w), clip_dist1_ref);
                     const spv::Id clip_dist2_ref = utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(2) });
                     b.createStore(b.createBinOp(spv::OpFSub, f32, clip_w, clip_z), clip_dist2_ref);

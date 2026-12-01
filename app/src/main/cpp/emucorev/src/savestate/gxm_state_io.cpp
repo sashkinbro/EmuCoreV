@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <limits>
 #include <set>
 #include <unordered_map>
@@ -15,6 +16,9 @@
 namespace emucorev::savestate {
 namespace {
 constexpr uint32_t gxm_program_source_magic = 0x53505847; // "GXPS"
+// per context W clamp / W buffer / line fill last pixel state, after the program sources (absent in older engine 20 saves)
+constexpr uint32_t gxm_context_mte_magic = 0x574D5847; // "GXMW"
+constexpr uint32_t gxm_context_mte_version = 1;
 constexpr uint32_t gxm_program_source_version = 1;
 constexpr uint32_t max_gxm_program_source_size = 16u * 1024u * 1024u;
 constexpr uint64_t max_gxm_program_source_total = 32ull * 1024u * 1024u;
@@ -34,7 +38,7 @@ T checked_struct(BufferReader &reader, std::initializer_list<size_t> bools, bool
 }
 renderer::GxmRecordState read_record(BufferReader &reader, bool &bad) {
     using T = renderer::GxmRecordState;
-    return checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, mask_test), offsetof(T, w_clamp),
+    return checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, mask_test), offsetof(T, w_clamp_off),
         offsetof(T, w_buffer), offsetof(T, front_line_fill_last_pixel), offsetof(T, back_line_fill_last_pixel), offsetof(T, viewport_flat)}, bad);
 }
 GxmContextState read_context(BufferReader &reader, bool &bad) {
@@ -375,6 +379,32 @@ bool parse_gxm_state(const std::vector<uint8_t> &data, GxmSnapshot &output, std:
             fragment_programs[i].program_source = sources[fragment_source_indices[i]];
         for (size_t i = 0; i < vertex_programs.size(); ++i)
             vertex_programs[i].program_source = sources[vertex_source_indices[i]];
+    }
+
+    if (reader.remaining()) {
+        const uint32_t magic = reader.u32();
+        const uint32_t version = reader.u32();
+        const uint32_t count = reader.u32();
+        if (!reader.ok() || magic != gxm_context_mte_magic || version != gxm_context_mte_version || count != contexts.size()) {
+            error = "invalid GXM context MTE extension";
+            return false;
+        }
+        for (gxm::ContextSnapshot &context : contexts) {
+            GxmContextHwState hw;
+            hw.w_buffer_mode = reader.u32();
+            hw.w_clamp_mode = reader.u32();
+            const uint32_t value_bits = reader.u32();
+            std::memcpy(&hw.w_clamp_value, &value_bits, sizeof(value_bits));
+            hw.front_line_fill_last_pixel = reader.u32();
+            hw.back_line_fill_last_pixel = reader.u32();
+            if (!reader.ok() || (hw.w_buffer_mode & ~0x4000u) || (hw.w_clamp_mode & ~0x8000u)
+                || (hw.front_line_fill_last_pixel & ~uint32_t(SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED))
+                || (hw.back_line_fill_last_pixel & ~uint32_t(SCE_GXM_LINE_FILL_LAST_PIXEL_ENABLED))) {
+                error = "invalid GXM context MTE state";
+                return false;
+            }
+            context.hw = hw;
+        }
     }
 
     if (malformed_bool || !reader.ok() || reader.remaining() != 0) {
@@ -1047,7 +1077,22 @@ bool encode_gxm_state(const GxmSnapshot &snapshot, BufferWriter &buffer, std::st
         buffer.u32(region.perm);
     }
 
-    return append_gxm_program_source_extension(buffer, snapshot.fragment_programs, snapshot.vertex_programs, error);
+    if (!append_gxm_program_source_extension(buffer, snapshot.fragment_programs, snapshot.vertex_programs, error))
+        return false;
+
+    buffer.u32(gxm_context_mte_magic);
+    buffer.u32(gxm_context_mte_version);
+    buffer.u32(static_cast<uint32_t>(snapshot.contexts.size()));
+    for (const gxm::ContextSnapshot &context : snapshot.contexts) {
+        uint32_t value_bits;
+        std::memcpy(&value_bits, &context.hw.w_clamp_value, sizeof(value_bits));
+        buffer.u32(context.hw.w_buffer_mode);
+        buffer.u32(context.hw.w_clamp_mode);
+        buffer.u32(value_bits);
+        buffer.u32(context.hw.front_line_fill_last_pixel);
+        buffer.u32(context.hw.back_line_fill_last_pixel);
+    }
+    return true;
 }
 
 } // namespace emucorev::savestate

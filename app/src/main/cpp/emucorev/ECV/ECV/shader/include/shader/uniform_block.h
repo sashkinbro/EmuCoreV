@@ -18,6 +18,8 @@ struct RenderVertUniformBlock {
     float z_scale;
     // size of the points of a program that writes no PSIZE (the point width register)
     float point_size;
+    // W clamp of the context (sceGxmSetWClampEnable / SetWClampValue): vertices with W below it are clipped; 0 when disabled
+    float w_clamp;
 };
 
 // used internally to identify the field by the shader recompiler
@@ -29,7 +31,8 @@ enum VertUniformFieldId : uint32_t {
     VERT_UNIFORM_screen_height,
     VERT_UNIFORM_z_offset,
     VERT_UNIFORM_z_scale,
-    VERT_UNIFORM_point_size
+    VERT_UNIFORM_point_size,
+    VERT_UNIFORM_w_clamp
 };
 
 struct RenderFragUniformBlock {

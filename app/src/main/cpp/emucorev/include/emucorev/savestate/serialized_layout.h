@@ -76,7 +76,8 @@ ECV_SERIALIZED_LAYOUT(SceTouchData, 144);
 ECV_SERIALIZED_LAYOUT(np::CommunicationID, 12);
 
 // ---- field-by-field snapshot structs (encoder and parser must both follow a change) ----
-static_assert(sizeof(gxm::ContextSnapshot) == 1672, "gxm::ContextSnapshot changed: update encode/parse_gxm_state and bump kEngineVersion");
+// 1696: + hw (GXM context MTE extension, optional trailing block of engine 20)
+static_assert(sizeof(gxm::ContextSnapshot) == 1696, "gxm::ContextSnapshot changed: update encode/parse_gxm_state and bump kEngineVersion");
 static_assert(sizeof(gxm::DeferredListSnapshot) == 56, "gxm::DeferredListSnapshot changed: update encode/parse_gxm_state and bump kEngineVersion");
 static_assert(sizeof(gxm::SyncObjectSnapshot) == 20, "gxm::SyncObjectSnapshot changed: update encode/parse_gxm_state and bump kEngineVersion");
 static_assert(sizeof(gxm::RenderTargetSnapshot) == 36, "gxm::RenderTargetSnapshot changed: update encode/parse_gxm_state and bump kEngineVersion");

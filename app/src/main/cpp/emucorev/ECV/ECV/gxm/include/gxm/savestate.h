@@ -51,6 +51,9 @@ struct ContextSnapshot {
     // renderer::Context::yuv_profile: sceGxmSetYuvProfile per [program type][CSC slot] (engine 20)
     uint8_t yuv_profile[2][2] = { { 0, 2 }, { 0, 2 } };
     std::vector<DeferredListSnapshot> deferred_lists;
+    // W clamp / W buffer / line fill last pixel of the context (GXM context MTE extension of the save state; older saves: the
+    // sceGxmCreateContext defaults)
+    GxmContextHwState hw{};
 };
 
 struct SyncObjectSnapshot {

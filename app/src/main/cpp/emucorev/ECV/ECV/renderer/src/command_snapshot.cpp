@@ -151,6 +151,7 @@ bool schema(const CommandSnapshot &s, size_t &size, std::string &error) {
         case GXMState::VisibilityBuffer: size = h + 8; break;
         case GXMState::VisibilityIndex:
         case GXMState::VisibilityIndexBack: size = h + 6; valid = boolean(h + 4) && boolean(h + 5); break;
+        case GXMState::MteControl: size = h + 8; valid = boolean(h) && boolean(h + 1) && boolean(h + 2) && boolean(h + 3); break;
         default: valid = false; size = 0; break;
         }
         break;
