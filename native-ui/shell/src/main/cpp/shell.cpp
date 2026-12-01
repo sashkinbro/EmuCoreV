@@ -119,6 +119,7 @@ constexpr std::uint32_t folder_icon_id = 0xe35fe13au;
 constexpr std::uint32_t folder_title_pill_id = 0xf1455f7eu;
 constexpr std::uint32_t home_chip_image_base = 40000u;
 constexpr std::uint32_t folder_label_image_id = 45000u;
+constexpr std::uint32_t folder_pill_title_image_id = 45012u;
 constexpr std::uint32_t edit_create_folder_label_id = 45001u;
 // Host rasters of the other option labels (localized firmware strings, see catalog_flag_*).
 constexpr std::uint32_t edit_delete_label_id = 45004u;
@@ -1889,10 +1890,24 @@ struct Window {
         if (t > 0.25f) {
             const float inner_a = std::clamp((t - 0.25f) / 0.75f, 0.f, 1.f);
             const float top_y = cy - ph * 0.5f + 16.f;
-            sprites->draw(folder_title_pill_id, cx - 110.f, top_y, 220.f, 40.f,
-                {1.f, 1.f, 1.f, inner_a});
-            sprites->draw(folder_label_image_id, cx - 84.f, top_y - 34.f, 168.f, 60.f,
-                {1.f, 1.f, 1.f, inner_a});
+            // Title button (applauncher template 30b02ef8, style f5920bcf): the pill f1455f7e as the
+            // button background around the label (font 28.4, colour 0.9) with margins 40 left/right and
+            // 10 top/bottom, centred, its top at the panel's title line.
+            float lw = 0.f, lh = 0.f;
+            {
+                const std::lock_guard lock_guard(status_mutex);
+                if (const auto it = host_images.find(folder_pill_title_image_id); it != host_images.end()) {
+                    lw = float(it->second.width);
+                    lh = float(it->second.height);
+                }
+            }
+            if (lw > 0.f && lh > 0.f) {
+                const float bw = lw + 80.f, bh = lh + 20.f;
+                sprites->draw(folder_title_pill_id, std::round(cx - bw * .5f), top_y, bw, bh,
+                    {1.f, 1.f, 1.f, inner_a});
+                sprites->draw(folder_pill_title_image_id, std::round(cx - lw * .5f), std::round(top_y + 10.f), lw, lh,
+                    {0.9f, 0.9f, 0.9f, inner_a});
+            }
         }
 
         if (t > 0.18f && !folder->members.empty()) {

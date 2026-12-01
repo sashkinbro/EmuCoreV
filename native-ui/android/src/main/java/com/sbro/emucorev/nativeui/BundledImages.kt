@@ -666,6 +666,24 @@ class BundledImages(
      * 0x3156), alpha = C.a, times the text colour. PROVISIONAL: the offset uniform is taken as one
      * texel down-positive (its value is set by code not traced).
      */
+    /**
+     * Title of the open folder's pill (applauncher template 30b02ef8, button style f5920bcf: label
+     * font 28.4, colour 0.9 grey applied by the shell): the text alone, sized to its line box.
+     */
+    private fun rasterFolderPillTitle(label: String): Bitmap {
+        val text = ShellTextDirection.bidi(label)
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 28.4f * 19f / 18f
+            typeface = homeTitleTypeface
+        }
+        val width = ceil(paint.measureText(text)).toInt().coerceIn(1, 760)
+        val height = ceil(paint.descent() - paint.ascent()).toInt()
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
+        return bitmap
+    }
+
     fun rasterOptionLabel(label: String): Bitmap {
         val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -727,6 +745,8 @@ class BundledImages(
         homeOptionLabels[FOLDER_LABEL_IMAGE]?.let { text ->
             val folderTitle = rasterHomeTitle(text)
             try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
+            val pillTitle = rasterFolderPillTitle(text)
+            try { send(FOLDER_PILL_TITLE_IMAGE, pillTitle) } finally { pillTitle.recycle() }
         }
 
         // Title options (shell.cpp edit_*_label_id): localized firmware strings in the popup list
@@ -1146,6 +1166,7 @@ class BundledImages(
         const val LIVEAREA_START_CONTROL_IMAGE = 0x1e6a33de
         const val HOME_CHIP_IMAGE_BASE = 40000
         const val FOLDER_LABEL_IMAGE = 45000
+        const val FOLDER_PILL_TITLE_IMAGE = 45012
         const val EDIT_CREATE_FOLDER_LABEL = 45001
         const val EDIT_DELETE_LABEL = 45004
         const val EDIT_UPDATE_HISTORY_LABEL = 45005
