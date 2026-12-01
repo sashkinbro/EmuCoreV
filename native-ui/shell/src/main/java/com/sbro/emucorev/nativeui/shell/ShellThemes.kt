@@ -31,6 +31,13 @@ class ShellThemes(private val context: Context) {
         /** HomeProperty m_bgmFilePath (usually ATRAC9 .at9). */
         val bgm: File?,
         val provider: String?,
+        /** Installed copy (Information: updated, size). */
+        val dir: File,
+        /** InfomationProperty m_contentVer. */
+        val version: String?,
+        /** m_homePreviewFilePath / m_startPreviewFilePath (the theme preview page). */
+        val homePreview: File?,
+        val startPreview: File?,
     )
 
     private val root = File(context.noBackupFilesDir, "native-themes").apply { mkdirs() }
@@ -41,7 +48,11 @@ class ShellThemes(private val context: Context) {
         get() = prefs.getString("custom_theme", null)
         set(value) = prefs.edit().putString("custom_theme", value).apply()
 
+    /** The former single Home photo, kept for the one-time move to every page's own background. */
     val homePhoto: File get() = File(root, "home-photo.img")
+
+    /** A Home page background file (stored per page in the Home layout). */
+    fun pageBackground(name: String): File = File(root, name)
     val startPhoto: File get() = File(root, "start-photo.img")
 
     fun installed(): List<Theme> = root.listFiles().orEmpty()
@@ -121,6 +132,9 @@ class ShellThemes(private val context: Context) {
         var waveType: Int? = null
         var bgm: File? = null
         var provider: String? = null
+        var version: String? = null
+        var homePreview: File? = null
+        var startPreview: File? = null
         val stack = ArrayList<String>()
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         File(dir, "theme.xml").inputStream().use { input ->
@@ -144,12 +158,16 @@ class ShellThemes(private val context: Context) {
                             tag == "m_waveType" && waveType == null -> waveType = value.toIntOrNull()
                             tag == "m_bgmFilePath" -> bgm = file()
                             tag == "m_provider" -> provider = value
+                            tag == "m_contentVer" -> version = value
+                            tag == "m_homePreviewFilePath" -> homePreview = file()
+                            tag == "m_startPreviewFilePath" -> startPreview = file()
                         }
                     }
                 }
             }
         }
-        return Theme(dir.name, title, homeBackgrounds.take(10), startScreen, dateColor, barColor, waveType, bgm, provider)
+        return Theme(dir.name, title, homeBackgrounds.take(10), startScreen, dateColor, barColor, waveType, bgm, provider,
+            dir, version, homePreview, startPreview)
     }
 
     /** Vita theme colours are written as AARRGGBB hex. */

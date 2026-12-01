@@ -67,6 +67,9 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeHomeDialogClose()
     private external fun nativeHomeTitleDeleted(titleId: String)
     private external fun nativeQuickMenuValues(brightness: Float, music: Float, micDisabled: Boolean)
+    private external fun nativeEnterHomeEditMode()
+    private external fun nativeSetNotificationAlerts(on: Boolean)
+    private external fun nativeLastInputUptime(): Long
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
         gateId: Int, gateRect: FloatArray, gateStartLabelImageId: Int, gateControlImageId: Int,
@@ -184,7 +187,12 @@ open class NativeShellActivity : NativeActivity() {
 
     @Suppress("unused")
     fun onNativeExitRequested(reason: String) {
-        if (reason == "wallpaper") { settingsActions.pickHomePhoto(); return }
+        // The edit-mode wallpaper tool of a Home page ("wallpaper:<page>"): choose that page's background.
+        if (reason.startsWith("wallpaper")) {
+            backgroundPage = reason.substringAfter(':', "0").toIntOrNull()?.coerceIn(0, MAX_HOME_PAGES - 1) ?: 0
+            pick(REQUEST_HOME_PHOTO, "image/*")
+            return
+        }
         mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
     }
 
@@ -214,13 +222,24 @@ open class NativeShellActivity : NativeActivity() {
     private fun applyTheme() {
         val loader = if (::images.isInitialized) images else return
         val theme = shellThemes.active()
-        val home = if (shellThemes.homePhoto.isFile) listOf(shellThemes.homePhoto)
-            else theme?.homeBackgrounds.orEmpty()
-        val ids = home.mapIndexedNotNull { i, file ->
+        migrateHomePhoto()
+        // Each page: its own background (chosen in edit mode), else the theme's page image (a theme with
+        // fewer images repeats its last), else 0 = the wave.
+        val backgrounds = pageBackgrounds
+        val themeIds = theme?.homeBackgrounds.orEmpty().mapIndexed { i, file ->
             ShellThemes.decode(file)?.let { bitmap ->
                 try { loader.uploadBitmap(THEME_IMAGE_BASE + i, bitmap) } finally { bitmap.recycle() }
                 THEME_IMAGE_BASE + i
-            }
+            } ?: 0
+        }
+        val ids = if (backgrounds.isEmpty()) themeIds else List(MAX_HOME_PAGES) { page ->
+            backgrounds[page]?.let { name ->
+                ShellThemes.decode(shellThemes.pageBackground(name))?.let { bitmap ->
+                    val id = THEME_IMAGE_BASE + MAX_HOME_PAGES + page
+                    try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
+                    id
+                }
+            } ?: themeIds.getOrElse(page) { themeIds.lastOrNull() ?: 0 }
         }
         // The wave follows the theme's m_waveType (libpaf table), otherwise the Default theme's.
         val wave = if (theme != null) theme.waveType?.let(ShellThemes::waveEffect)
@@ -636,7 +655,7 @@ open class NativeShellActivity : NativeActivity() {
         runApp {
             when (requestCode) {
                 REQUEST_THEME -> shellThemes.import(uri).also { shellThemes.activeTheme = it.id }
-                REQUEST_HOME_PHOTO -> shellThemes.savePhoto(uri, shellThemes.homePhoto)
+                REQUEST_HOME_PHOTO -> setPageBackground(backgroundPage, uri)
                 REQUEST_START_PHOTO -> shellThemes.savePhoto(uri, shellThemes.startPhoto)
             }
             applyTheme()
@@ -650,36 +669,249 @@ open class NativeShellActivity : NativeActivity() {
 
     protected val shellSettings by lazy { ShellSettings(this) }
 
+    // ---- System settings shared with the games (language, date and time format).
+
+    /** The stored system settings. The host keeps them with the emulator's; this default is the shell's own. */
+    protected open fun loadSystemSettings(): ShellSystemSettings {
+        val prefs = getSharedPreferences("native_shell_system", MODE_PRIVATE)
+        val device = deviceSystemSettings()
+        return ShellSystemSettings(prefs.getInt("language", device.language),
+            prefs.getInt("date_format", device.dateFormat), prefs.getInt("time_format", device.timeFormat))
+    }
+
+    protected open fun saveSystemSettings(settings: ShellSystemSettings) {
+        getSharedPreferences("native_shell_system", MODE_PRIVATE).edit().putInt("language", settings.language)
+            .putInt("date_format", settings.dateFormat).putInt("time_format", settings.timeFormat).apply()
+    }
+
+    /** What the system settings start from: the Android language (English when the Vita lacks it) and formats. */
+    protected fun deviceSystemSettings(): ShellSystemSettings {
+        val order = DateFormat.getDateFormatOrder(this)
+        return ShellSystemSettings(com.sbro.emucorev.nativeui.VitaLanguage.forLocale(java.util.Locale.getDefault()),
+            when (order.firstOrNull()) { 'y' -> 0; 'd' -> 1; else -> 2 }, if (DateFormat.is24HourFormat(this)) 1 else 0)
+    }
+
+    @Volatile private var systemSettingsCache: ShellSystemSettings? = null
+    private val systemSettings: ShellSystemSettings
+        get() = systemSettingsCache ?: loadSystemSettings().also { systemSettingsCache = it }
+
+    /** Version of the installed system software (Settings > System > System Information), null if unknown. */
+    protected open val systemSoftwareVersion: String? get() = null
+
+    /** Intellectual Property Notices: (title, text) of the notices this application carries. */
+    protected open fun notices(): List<Pair<String, String>> = emptyList()
+
+    /** True when [systemUpdate] can install a system software update file. */
+    protected open val systemUpdateAvailable: Boolean get() = false
+
+    /** Settings > System Update: install an update file (the host's firmware installer). */
+    protected open fun systemUpdate(host: ShellAppHost) = Unit
+
+    // ---- Error History: launch errors, newest first (console_info id_error_history keeps ten).
+    private val errorPrefs by lazy { getSharedPreferences("native_shell_errors", MODE_PRIVATE) }
+
+    /** Records a launch error for Settings > System > Error History. Any thread. */
+    protected fun recordError(titleId: String, title: String, message: String) = synchronized(errorPrefs) {
+        val list = runCatching { org.json.JSONArray(errorPrefs.getString("errors", "[]")) }.getOrDefault(org.json.JSONArray())
+        val next = org.json.JSONArray().put(org.json.JSONObject().put("time", System.currentTimeMillis())
+            .put("titleId", titleId).put("title", title).put("message", message))
+        for (i in 0 until minOf(list.length(), MAX_ERRORS - 1)) next.put(list.get(i))
+        errorPrefs.edit().putString("errors", next.toString()).apply()
+    }
+
+    private fun errorHistory(): List<ShellError> = synchronized(errorPrefs) {
+        val list = runCatching { org.json.JSONArray(errorPrefs.getString("errors", "[]")) }.getOrNull()
+            ?: return emptyList()
+        (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) }.map {
+            ShellError(it.optLong("time"), it.optString("titleId"), it.optString("title"), it.optString("message"))
+        }
+    }
+
+    // ---- Brightness / screensaver (Sound & Display).
+
+    private fun applyWindowBrightness() {
+        mainHandler.post {
+            if (closed.get() || isFinishing) return@post
+            val level = shellSettings.brightness
+            window.attributes = window.attributes.apply {
+                screenBrightness = when {
+                    screensaverActive -> SCREENSAVER_BRIGHTNESS
+                    level >= 0f -> level.coerceIn(0.01f, 1f)
+                    else -> WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                }
+            }
+        }
+    }
+
+    private var screensaverActive = false
+    private var resumedAt = 0L
+
+    /**
+     * Start Screensaver (dimming_interval): after that long without input the screen dims until the
+     * next input. The dimmed level is PROVISIONAL (the firmware's dimming is not recovered).
+     */
+    private val screensaverTick = object : Runnable {
+        override fun run() {
+            if (!resumed || closed.get()) return
+            val interval = shellSettings.screensaver * 1000L
+            val last = synchronized(nativeBridgeLock) { if (closed.get()) 0L else nativeLastInputUptime() }
+            val idle = android.os.SystemClock.uptimeMillis() - maxOf(last, resumedAt)
+            val dim = interval > 0 && idle >= interval
+            if (dim != screensaverActive) { screensaverActive = dim; applyWindowBrightness() }
+            mainHandler.postDelayed(this, if (dim) SCREENSAVER_WAKE_POLL_MS else SCREENSAVER_POLL_MS)
+        }
+    }
+
+    private fun applyNotificationAlerts() {
+        synchronized(nativeBridgeLock) {
+            if (!closed.get()) nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
+        }
+    }
+
+    // ---- Home page backgrounds: "B <page> <file>" lines of the Home layout file (native ignores them).
+    private val layoutFile get() = File(noBackupFilesDir, "home-layout.txt")
+    private val layoutLock = Any()
+    @Volatile private var pageBackgrounds: Map<Int, String> = emptyMap()
+    @Volatile private var backgroundPage = 0
+
+    private fun readPageBackgrounds(text: String): Map<Int, String> = text.lineSequence()
+        .map { it.trim().split(' ') }
+        .filter { it.size == 3 && it[0] == "B" }
+        .mapNotNull { parts -> parts[1].toIntOrNull()?.takeIf { it in 0 until MAX_HOME_PAGES }?.let { it to parts[2] } }
+        .filter { (_, name) -> name.isNotBlank() && '/' !in name && '\\' !in name }
+        .toMap()
+
+    /** Writes the layout (native "P" lines) with the page backgrounds. */
+    private fun writeLayout(layout: String) {
+        synchronized(layoutLock) {
+            try {
+                val body = layout.lineSequence().filter { it.isNotBlank() && !it.startsWith("B ") }.joinToString("\n")
+                val backgrounds = pageBackgrounds.toSortedMap().entries.joinToString("") { (page, name) -> "\nB $page $name" }
+                val tmp = File(noBackupFilesDir, "home-layout.txt.tmp")
+                tmp.writeText(body + backgrounds + "\n")
+                if (!tmp.renameTo(layoutFile)) { layoutFile.delete(); tmp.renameTo(layoutFile) }
+            } catch (error: Exception) {
+                Log.w(TAG, "Could not persist home layout", error)
+            }
+        }
+    }
+
+    private fun storedLayout(): String = runCatching { layoutFile.takeIf(File::isFile)?.readText() }.getOrNull().orEmpty()
+
+    /** The former single Home photo becomes the background of every page, once. Worker thread. */
+    private fun migrateHomePhoto() {
+        val prefs = getSharedPreferences("native_shell_settings", MODE_PRIVATE)
+        if (prefs.getBoolean("home_photo_migrated", false)) return
+        if (shellThemes.homePhoto.isFile && pageBackgrounds.isEmpty()) {
+            val layout = storedLayout()
+            val pages = layout.lineSequence().map { it.trim().split(' ') }
+                .filter { it.size > 2 && it[0] == "P" }.mapNotNull { it[1].toIntOrNull() }.maxOrNull() ?: 0
+            pageBackgrounds = (0..pages.coerceIn(0, MAX_HOME_PAGES - 1)).associateWith { shellThemes.homePhoto.name }
+            writeLayout(layout)
+        }
+        prefs.edit().putBoolean("home_photo_migrated", true).apply()
+    }
+
+    /** A picked image becomes the background of [page]. Worker thread. */
+    private fun setPageBackground(page: Int, uri: android.net.Uri) {
+        val name = "home-page-$page-${System.currentTimeMillis()}.img"
+        shellThemes.savePhoto(uri, shellThemes.pageBackground(name))
+        val previous = pageBackgrounds[page]
+        pageBackgrounds = pageBackgrounds + (page to name)
+        writeLayout(storedLayout())
+        // A file no page uses any more goes (the migrated photo is shared by several pages).
+        if (previous != null && previous !in pageBackgrounds.values) shellThemes.pageBackground(previous).delete()
+    }
+
+    /** Applying a theme gives every page the theme's background again. Worker thread. */
+    private fun clearPageBackgrounds() {
+        val names = pageBackgrounds.values.toSet()
+        if (names.isEmpty()) return
+        pageBackgrounds = emptyMap()
+        writeLayout(storedLayout())
+        names.forEach { shellThemes.pageBackground(it).delete() }
+    }
+
     private val settingsActions = object : SettingsActions {
         override val settings get() = shellSettings
-        override val waveThemes: List<String> get() = nativeWaveThemes().toList()
-        override val applicationVersion get() = this@NativeShellActivity.applicationVersion
-        override fun applyWaveTheme(name: String) = nativeSetWaveTheme(name)
         override fun applyDisplayArea(mode: Int) = nativeSetDisplayArea(mode)
         override fun applyClock() { mainHandler.post { deviceStatus.stop(); startStatusIfResumed() } }
         override fun exitMode() { mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() } }
-        override val customThemes get() = shellThemes.installed().map { it.id to it.title }
+        override val customThemes get() = shellThemes.installed()
         override val activeCustomTheme get() = shellThemes.activeTheme
         override fun selectWaveTheme(name: String) {
             shellSettings.waveTheme = name
             shellThemes.activeTheme = null
+            clearPageBackgrounds()
             nativeSetWaveTheme(name)
             applyTheme()
         }
         override fun selectCustomTheme(id: String) {
             shellThemes.activeTheme = id
+            clearPageBackgrounds()
             applyTheme()
         }
         override fun installTheme() = pick(REQUEST_THEME, "application/zip")
-        override val hasHomePhoto get() = shellThemes.homePhoto.isFile
-        override val hasStartPhoto get() = shellThemes.startPhoto.isFile
-        override fun pickHomePhoto() = pick(REQUEST_HOME_PHOTO, "image/*")
-        override fun pickStartPhoto() = pick(REQUEST_START_PHOTO, "image/*")
-        override fun clearHomePhoto() { shellThemes.homePhoto.delete(); applyTheme() }
         override fun deleteTheme(id: String) { stopMusic(); shellThemes.delete(id); applyTheme() }
-        override fun applyMusic() = applyTheme()
-        override fun themeProvider(id: String?) = shellThemes.installed().firstOrNull { it.id == id }?.provider
+        override val hasStartPhoto get() = shellThemes.startPhoto.isFile
+        override fun pickStartPhoto() = pick(REQUEST_START_PHOTO, "image/*")
         override fun clearStartPhoto() { shellThemes.startPhoto.delete(); applyTheme() }
+        override fun enterHomeEditMode() {
+            activeApp = null
+            synchronized(nativeBridgeLock) { if (!closed.get()) nativeEnterHomeEditMode() }
+        }
+        override fun applyMusic() = applyTheme()
+        override var system: ShellSystemSettings
+            get() = systemSettings
+            set(value) { systemSettingsCache = value; saveSystemSettings(value) }
+        override fun applyLanguage() = applySystemLanguage()
+        override fun applyBrightness() {
+            applyWindowBrightness()
+            mainHandler.post { if (resumed) publishQuickMenuValues() }
+        }
+        override val deviceBrightness: Float get() = runCatching {
+            android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrDefault(0.5f)
+        override fun applyNotifications() = applyNotificationAlerts()
+        override val systemSoftwareVersion get() = this@NativeShellActivity.systemSoftwareVersion
+        override val memoryCard: Pair<Long, Long>? get() = firmwareRoot()?.let { root ->
+            runCatching { android.os.StatFs(root.path).let { it.availableBytes to it.totalBytes } }.getOrNull()
+        }
+        override val errorHistory get() = this@NativeShellActivity.errorHistory()
+        override val notices get() = this@NativeShellActivity.notices()
+        override val systemUpdateAvailable get() = this@NativeShellActivity.systemUpdateAvailable
+        override fun systemUpdate() = this@NativeShellActivity.systemUpdate(appHost)
+        override fun restoreSettings() {
+            shellSettings.restore()
+            shellThemes.activeTheme = null
+            shellThemes.startPhoto.delete()
+            clearPageBackgrounds()
+            val restored = deviceSystemSettings()
+            val languageChanged = restored.language != systemSettings.language
+            system = restored
+            nativeSetDisplayArea(shellSettings.displayArea)
+            nativeSetWaveTheme(shellSettings.waveTheme)
+            applyTheme()
+            applyBrightness()
+            applyNotificationAlerts()
+            applyClock()
+            if (languageChanged) applySystemLanguage()
+        }
+    }
+
+    /**
+     * The system language changed: bubble titles (param.sfo TITLE_xx) and LiveArea items follow it
+     * without a restart; open LiveAreas are decoded again. Worker thread.
+     */
+    private fun applySystemLanguage() {
+        com.sbro.emucorev.nativeui.VitaLanguage.system = systemSettings.language
+        val open = requestedLiveAreas.toList()
+        requestedLiveAreas.clear()
+        refreshHomeCatalog()
+        runApp {
+            val loader = if (::images.isInitialized) images else return@runApp
+            open.forEach { title -> if (deliverLiveArea(loader, title)) requestedLiveAreas.add(title) }
+        }
     }
 
     private val apps by lazy { shellApps().associateBy { it.titleId } }
@@ -794,6 +1026,10 @@ open class NativeShellActivity : NativeActivity() {
         }
         nativeSetWaveTheme(intent.getStringExtra("wave_theme") ?: shellSettings.waveTheme)
         nativeSetDisplayArea(shellSettings.displayArea)
+        // One system language for titles, LiveAreas and the games: set before any title is loaded.
+        com.sbro.emucorev.nativeui.VitaLanguage.system = systemSettings.language
+        pageBackgrounds = readPageBackgrounds(storedLayout())
+        nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
         nativeSetDefaultFolderTitle(getString(R.string.native_ui_new_folder))
         nativeResourceRoot(startupRoot.absolutePath)
         nativePreviewScene(if (requestedScene == 4) 4 else 1)
@@ -980,10 +1216,8 @@ open class NativeShellActivity : NativeActivity() {
         synchronized(nativeBridgeLock) {
             if (closed.get()) throw CancellationException("Preview Activity was destroyed")
             nativeHomeCatalog(ids, titles, contentIds, iconIds, labelIds, flags)
-            val layoutFile = File(noBackupFilesDir, "home-layout.txt")
-            if (layoutFile.isFile) {
-                nativeLoadHomeLayout(layoutFile.readText())
-            }
+            val layout = storedLayout()
+            if (layout.isNotEmpty()) nativeLoadHomeLayout(layout)
         }
         catalogEntries = entries
         loader.loadNotificationText(getString(R.string.native_ui_no_notifications))
@@ -1055,16 +1289,7 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     @Suppress("unused")
-    fun onNativeSaveHomeLayout(layout: String) {
-        try {
-            val dest = File(noBackupFilesDir, "home-layout.txt")
-            val tmp = File(noBackupFilesDir, "home-layout.txt.tmp")
-            tmp.writeText(layout)
-            tmp.renameTo(dest)
-        } catch (error: Exception) {
-            Log.w(TAG, "Could not persist home layout", error)
-        }
-    }
+    fun onNativeSaveHomeLayout(layout: String) = writeLayout(layout)
 
     private fun publishSafeArea(insets: WindowInsets) {
         val area = FloatArray(8)
@@ -1099,6 +1324,11 @@ open class NativeShellActivity : NativeActivity() {
         soundBank?.onResume()
         startStatusIfResumed()
         publishQuickMenuValues()
+        resumedAt = android.os.SystemClock.uptimeMillis()
+        screensaverActive = false
+        applyWindowBrightness()
+        mainHandler.removeCallbacks(screensaverTick)
+        mainHandler.postDelayed(screensaverTick, SCREENSAVER_POLL_MS)
         // Back from the game (or the launch never left the shell): no launch transition remains.
         showLaunchTransition(false)
         if (returnToApp && ready) {
@@ -1110,11 +1340,8 @@ open class NativeShellActivity : NativeActivity() {
     private fun startStatusIfResumed() {
         if (!resumed || !ready || (requestedScene != 0 && requestedScene != 2 && requestedScene != 3)) return
         deviceStatus.start { raw ->
-            val status = when (shellSettings.clock) {
-                1 -> raw.copy(use24HourClock = false)
-                2 -> raw.copy(use24HourClock = true)
-                else -> raw
-            }
+            // Date & Time > Time Format (shared with the games).
+            val status = raw.copy(use24HourClock = systemSettings.timeFormat == 1)
             lastStatus = status
             images.updateClock(status)
             if (requestedScene == 2) {
@@ -1129,6 +1356,7 @@ open class NativeShellActivity : NativeActivity() {
     override fun onPause() {
         music?.runCatching { if (isPlaying) pause() }
         resumed = false
+        mainHandler.removeCallbacks(screensaverTick)
         soundBank?.onPause()
         deviceStatus.stop()
         persistSession()
@@ -1174,6 +1402,13 @@ open class NativeShellActivity : NativeActivity() {
         private const val THEME_IMAGE_BASE = 70000
         private const val REQUEST_THEME = 7101
         private const val REQUEST_HOME_PHOTO = 7102
+        /** home_edit.h kHomeMaxPages. */
+        private const val MAX_HOME_PAGES = 10
+        private const val MAX_ERRORS = 10
+        private const val SCREENSAVER_POLL_MS = 5000L
+        private const val SCREENSAVER_WAKE_POLL_MS = 250L
+        /** PROVISIONAL dimmed level of the screensaver. */
+        private const val SCREENSAVER_BRIGHTNESS = 0.05f
         private const val REQUEST_START_PHOTO = 7103
         private const val REQUEST_DOCUMENT = 7104
         private const val APP_IMAGE_BANK = 3000

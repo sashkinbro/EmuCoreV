@@ -145,3 +145,39 @@ Everything below is pushed to `main`.
   Brightness in the firmware, so it is not shown. Layout/textures from impose templates
   eadff4f2, fae265f7, abc42164, 950bfa5a, 8b23313d, 1b8f1fe1, d2f5bb83; strings from
   impose_plugin in every firmware language (native_ui_qm_*).
+
+## 2026-12-01 Settings tree, system language, per-page Home backgrounds
+- Source of the tree: vs0:app/NPXS10015/eboot.bin (decrypt with `ecv_install --self2elf`) carries the
+  system_settings XML of every page as plain text (52 documents; system_settings_core.suprx only
+  interprets them). Root, retail order: Flight Mode, System Update, Network, PSN, Devices,
+  Notifications, Sound & Display, Theme & Background, Location Data, Security, Date & Time,
+  Language, Accessibility, System, Format, Power Save Settings (sandbox / framework test / IDU /
+  debug items are development only). Strings: the *_plugin RCO string tables (id = SHA-1 of the
+  msg_ name), firmware translations in every firmware language (native_ui_set_*, native_ui_lang_*).
+- Implemented: System Update (Update by Connecting to a PC = the app's firmware installer, shown in
+  the Package Installer pages), Notifications (Enable Notification Alerts + Download Status > Show
+  on Screen gate the lit orb; Play Sound stored, no notification sound mapped yet), Sound & Display
+  (Brightness = window brightness, the quick menu's value; Display Area; Start Screensaver = dim
+  after the interval without input, dim level PROVISIONAL; System Music; System Sounds as an
+  EmuCoreV item last), Theme & Background (Theme -> preview page template 0cf82630 with "Select",
+  Information, Delete; Start Screen; Home Screen Backgrounds = firmware text + Enter Edit Mode),
+  Date & Time (Date/Time Format = core sys-date-format / sys-time-format; clock and zone read-only
+  from Android), Language > System Language (20 firmware languages), System (System Information:
+  installed firmware version, memory card free/capacity; Error History = launch errors;
+  Intellectual Property Notices = the APK's licence texts), Format > Restore Settings.
+  Greyed (firmware items with nothing to act on): Flight Mode, Network, PSN, Devices, Location
+  Data, Security, Power Save, notification categories except downloads, Light Up PS Button, AVLS,
+  Mute Automatically, Set Manually, Auto-Start Settings, all Accessibility items (no per-button
+  remap in the core; Larger/Bold text not done), Clear Learning Dictionary, Format Memory Card,
+  Restore This System. PROVISIONAL: firmware popup lists are check-box pages, theme options are
+  rows, greyed opacity 40 %, brightness bar with 10 steps.
+- One system language: `VitaCoreConfigRepository.systemSettings()` (sys-lang, sys-date-format,
+  sys-time-format in config.yml) is the one source; taken once from the Android language /
+  formats (non-Vita languages -> English). The shell sets `VitaLanguage.system` from it; a change
+  reloads bubble titles and open LiveAreas without a restart (after the firmware's "close all
+  applications" confirmation).
+- Home backgrounds per page: the edit-mode wallpaper tool reports its page ("wallpaper:<n>"); the
+  image is stored as a `B <page> <file>` line of home-layout.txt (native ignores it). A page without
+  one shows the theme's page image or the wave (native draws the wave under image pages and
+  cross-fades). The former global home-photo.img became every page's background once. Applying a
+  theme clears the page backgrounds (firmware behaviour as remembered, not traced).

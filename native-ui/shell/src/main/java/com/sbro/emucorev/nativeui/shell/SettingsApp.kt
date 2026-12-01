@@ -6,7 +6,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
-import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import java.io.File
+import java.text.DateFormat
+import java.util.Date
+import java.util.TimeZone
 
 /** Options of the native shell mode only (never the application's own settings). */
 class ShellSettings(context: Context) {
@@ -22,236 +27,487 @@ class ShellSettings(context: Context) {
     var systemMusic: Boolean
         get() = prefs.getBoolean("system_music", true)
         set(value) = prefs.edit().putBoolean("system_music", value).apply()
-    /** 0 automatic (device), 1 12-hour, 2 24-hour. */
-    var clock: Int
-        get() = prefs.getInt("clock", 0)
-        set(value) = prefs.edit().putInt("clock", value).apply()
     /** 0 full screen (adaptive), 1 original 960x544 aspect. */
     var displayArea: Int
         get() = prefs.getInt("display_area", 0)
         set(value) = prefs.edit().putInt("display_area", value).apply()
+    // The quick menu's brightness and this page's are one value (the quick menu's preferences).
+    private val quickMenu = context.getSharedPreferences("native_shell_quick_menu", Context.MODE_PRIVATE)
+    /** Sound & Display > Brightness: window brightness 0..1, negative = the device setting. */
+    var brightness: Float
+        get() = quickMenu.getFloat("brightness", -1f)
+        set(value) = quickMenu.edit().putFloat("brightness", value).apply()
+    /** Sound & Display > Start Screensaver (/CONFIG/DISPLAY/dimming_interval): seconds, 0 = off. */
+    var screensaver: Int
+        get() = prefs.getInt("screensaver", 0)
+        set(value) = prefs.edit().putInt("screensaver", value).apply()
+    /** Notifications > Enable Notification Alerts. */
+    var notificationAlerts: Boolean
+        get() = prefs.getBoolean("notification_alerts", true)
+        set(value) = prefs.edit().putBoolean("notification_alerts", value).apply()
+    /** Notifications > Download Status > Show on Screen. */
+    var downloadShow: Boolean
+        get() = prefs.getBoolean("download_show", true)
+        set(value) = prefs.edit().putBoolean("download_show", value).apply()
+    /** Notifications > Download Status > Play Sound. */
+    var downloadSound: Boolean
+        get() = prefs.getBoolean("download_sound", true)
+        set(value) = prefs.edit().putBoolean("download_sound", value).apply()
+
+    /** Settings > Format > Restore Settings: every option back to its default. */
+    fun restore() {
+        prefs.edit().clear().apply()
+        quickMenu.edit().clear().apply()
+    }
 
     companion object { const val DEFAULT_THEME = "effects_default_0512_01" }
 }
 
+/**
+ * The firmware system settings games read as well (SceSystemParam): language (SceSystemParamLang,
+ * 0 Japanese ... 19 Turkish), date format (0 YYYY/MM/DD, 1 DD/MM/YYYY, 2 MM/DD/YYYY) and time
+ * format (0 12-hour, 1 24-hour).
+ */
+data class ShellSystemSettings(val language: Int, val dateFormat: Int, val timeFormat: Int)
+
+/** A launch error kept for Settings > System > Error History. */
+data class ShellError(val epochMillis: Long, val titleId: String, val title: String, val message: String)
+
 /** What Settings needs from the shell besides drawing pages. */
 interface SettingsActions {
     val settings: ShellSettings
-    val waveThemes: List<String>
-    val applicationVersion: String
-    fun applyWaveTheme(name: String)
     fun applyDisplayArea(mode: Int)
-    fun applyClock()
     fun exitMode()
-    /** Installed custom themes (id to title) and the active one. */
-    val customThemes: List<Pair<String, String>>
+    /** Installed custom themes and the active one. */
+    val customThemes: List<ShellThemes.Theme>
     val activeCustomTheme: String?
     fun selectWaveTheme(name: String)
     fun selectCustomTheme(id: String)
     fun installTheme()
-    val hasHomePhoto: Boolean
-    val hasStartPhoto: Boolean
-    fun pickHomePhoto()
-    fun pickStartPhoto()
-    fun clearHomePhoto()
-    fun clearStartPhoto()
     fun deleteTheme(id: String)
+    val hasStartPhoto: Boolean
+    fun pickStartPhoto()
+    fun clearStartPhoto()
+    /** Home Screen Backgrounds > Enter Edit Mode: Home in edit mode, where each page chooses its background. */
+    fun enterHomeEditMode()
     fun applyMusic()
-    fun themeProvider(id: String?): String?
+    /** Language, date and time format, shared with the games. */
+    var system: ShellSystemSettings
+    /** The system language changed: titles and LiveAreas follow it. */
+    fun applyLanguage()
+    fun applyClock()
+    fun applyBrightness()
+    /** The brightness shown while [ShellSettings.brightness] follows the device (0..1). */
+    val deviceBrightness: Float
+    fun applyNotifications()
+    /** Version of the installed system software (firmware PUP), null when unknown. */
+    val systemSoftwareVersion: String?
+    /** Free and total bytes of the emulated memory card, null when unknown. */
+    val memoryCard: Pair<Long, Long>?
+    val errorHistory: List<ShellError>
+    /** Intellectual Property Notices: (title, text) of every notice this application carries. */
+    val notices: List<Pair<String, String>>
+    /** True when a system software update file can be installed (the host's firmware installer). */
+    val systemUpdateAvailable: Boolean
+    fun systemUpdate()
+    /** Format > Restore Settings. */
+    fun restoreSettings()
 }
 
 /**
- * Settings (NPXS10015) for this mode, laid out from system_settings_main
- * templates: 960x64 header from y 32 (32 px bold title, 960x2 separator
- * 69cb3790), 960x448 list from y 96, 840x80 buttons (bg 29b91f26, glow
- * d0a272a1), 60x60 icon, 28 px bold label, 20 px bold value, 46x46 arrow
- * 1845d10d or check box 23f741a2.
+ * Settings (NPXS10015) for this mode. The tree, its order and its items are the firmware's
+ * (vs0:app/NPXS10015/eboot.bin carries the system_settings XML of every page: root
+ * system_settings.xml; theme_settings, sound_settings, datetime_settings, language_settings,
+ * notification_settings(_status), accessibility, console_info, reset, update_settings),
+ * strings from the *_plugin RCOs. Items the firmware hides on a handheld Vita (PS TV,
+ * mobile network, development) are left out; items that exist on a Vita but have nothing to act
+ * on here are shown greyed out. Pages are laid out from system_settings_main templates: 960x64
+ * header from y 32 (32 px bold title, 960x2 separator 69cb3790), 960x448 list from y 96, 840x80
+ * buttons (bg 29b91f26, glow d0a272a1), 60x60 icon, 28 px bold label, 20 px bold value, 46x46
+ * arrow 1845d10d or check box 23f741a2. A firmware "list" (a popup list on the Vita) is a page of
+ * check boxes here, and options of the theme preview are rows (PROVISIONAL).
  */
 class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
-    private var easterTaps = 0
-    private var detailTheme: String? = null
-    private var confirmDelete = false
-    @Volatile private var currentKey = -1
+    private data class Ref(val key: Int, val arg: String = "")
+
+    private class Item(
+        val label: String,
+        val icon: Int = 0,
+        val value: String? = null,
+        val check: Boolean? = null,
+        val arrow: Boolean = false,
+        val enabled: Boolean = true,
+        /** Multi-line text without a button plate. */
+        val text: Boolean = false,
+        /** Preview images drawn side by side (theme preview). */
+        val images: List<File?>? = null,
+        val action: (() -> Unit)? = null,
+    ) {
+        val selectable get() = enabled && action != null && !text && images == null
+    }
+
+    private val stack = ArrayList<Ref>()
+    @Volatile private var shown: List<Item> = emptyList()
     @Volatile private var currentHost: ShellAppHost? = null
 
     /** Rebuilds the visible page after an asynchronous change (theme install, photo pick). */
     fun refresh() {
         val host = currentHost ?: return
-        if (currentKey >= 0) host.show(page(host, currentKey), ShellTransition.REPLACE)
+        if (stack.isNotEmpty()) show(host, ShellTransition.REPLACE)
     }
 
-    private data class Item(val label: String, val icon: Int = 0, val value: String? = null,
-        val check: Boolean? = null, val arrow: Boolean = false, val selectable: Boolean = true)
-
     override fun open(host: ShellAppHost) {
-        easterTaps = 0
-        host.show(page(host, ROOT), ShellTransition.OPEN)
+        stack.clear()
+        stack += Ref(ROOT)
+        show(host, ShellTransition.OPEN)
     }
 
     override fun onRow(host: ShellAppHost, key: Int, row: Int) {
-        val s = actions.settings
-        when (key) {
-            ROOT -> when (row) {
-                0 -> push(host, THEME_BACKGROUND)
-                1 -> push(host, SOUND_DISPLAY)
-                2 -> push(host, DATE_TIME)
-                3 -> push(host, SYSTEM)
-                4 -> actions.exitMode()
-            }
-            THEME_BACKGROUND -> when (row) {
-                0 -> push(host, THEME)
-                1 -> push(host, HOME_BACKGROUNDS)
-                2 -> push(host, START_SCREEN)
-            }
-            THEME -> {
-                // Default, the standard wave colour themes, installed themes, install.
-                val custom = actions.customThemes
-                val first = 1 + STANDARD_THEMES.size
-                when {
-                    row == 0 -> actions.selectWaveTheme(ShellSettings.DEFAULT_THEME)
-                    row < first -> actions.selectWaveTheme(STANDARD_THEMES[row - 1].first)
-                    row - first < custom.size -> {
-                        val id = custom[row - first].first
-                        if (id == actions.activeCustomTheme) {
-                            // Tapping the theme in use opens its page (information, delete).
-                            detailTheme = id
-                            confirmDelete = false
-                            push(host, THEME_DETAIL)
-                            return
-                        }
-                        actions.selectCustomTheme(id)
-                    }
-                    else -> { actions.installTheme(); return }
-                }
-                host.show(page(host, THEME), ShellTransition.REPLACE)
-            }
-            HOME_BACKGROUNDS -> if (row == 0) { actions.clearHomePhoto(); host.show(page(host, key), ShellTransition.REPLACE) }
-                else actions.pickHomePhoto()
-            START_SCREEN -> if (row == 0) { actions.clearStartPhoto(); host.show(page(host, key), ShellTransition.REPLACE) }
-                else actions.pickStartPhoto()
-            THEME_DETAIL -> if (row == 1) {
-                val id = detailTheme ?: return
-                if (!confirmDelete) {
-                    confirmDelete = true
-                    host.show(page(host, THEME_DETAIL), ShellTransition.REPLACE)
-                } else {
-                    actions.deleteTheme(id)
-                    detailTheme = null
-                    host.show(page(host, THEME), ShellTransition.POP)
-                }
-            }
-            SOUND_DISPLAY -> {
-                when (row) {
-                    0 -> { s.systemMusic = !s.systemMusic; actions.applyMusic() }
-                    1 -> s.systemSounds = !s.systemSounds
-                    2 -> { push(host, DISPLAY_AREA); return }
-                }
-                host.show(page(host, SOUND_DISPLAY), ShellTransition.REPLACE)
-            }
-            DISPLAY_AREA -> if (row in 0..1) {
-                s.displayArea = row
-                actions.applyDisplayArea(row)
-                host.show(page(host, DISPLAY_AREA), ShellTransition.REPLACE)
-            }
-            DATE_TIME -> if (row in 0..2) {
-                s.clock = row
-                actions.applyClock()
-                host.show(page(host, DATE_TIME), ShellTransition.REPLACE)
-            }
-            SYSTEM -> if (row == 0) push(host, SYSTEM_INFO)
-            SYSTEM_INFO -> if (row == 0 && ++easterTaps == 7) host.show(page(host, SYSTEM_INFO), ShellTransition.REPLACE)
-        }
+        if (stack.lastOrNull()?.key != key) return
+        shown.getOrNull(row)?.takeIf { it.selectable }?.action?.invoke()
     }
 
     override fun onBack(host: ShellAppHost, key: Int) {
-        when (key) {
-            ROOT -> host.close()
-            SYSTEM_INFO -> host.show(page(host, SYSTEM), ShellTransition.POP)
-            THEME_DETAIL -> host.show(page(host, THEME), ShellTransition.POP)
-            DISPLAY_AREA -> host.show(page(host, SOUND_DISPLAY), ShellTransition.POP)
-            THEME, HOME_BACKGROUNDS, START_SCREEN -> host.show(page(host, THEME_BACKGROUND), ShellTransition.POP)
-            else -> host.show(page(host, ROOT), ShellTransition.POP)
-        }
+        if (stack.size <= 1) { stack.clear(); host.close(); return }
+        stack.removeAt(stack.lastIndex)
+        show(host, ShellTransition.POP)
     }
 
-    private fun push(host: ShellAppHost, key: Int) = host.show(page(host, key), ShellTransition.PUSH)
+    private fun push(host: ShellAppHost, ref: Ref) {
+        stack += ref
+        show(host, ShellTransition.PUSH)
+    }
 
-    private fun page(host: ShellAppHost, key: Int): ShellPage {
-        currentKey = key
+    /** Back to the parent page (a choice was made in a list). */
+    private fun pop(host: ShellAppHost) = onBack(host, stack.last().key)
+
+    private fun replace(host: ShellAppHost) = show(host, ShellTransition.REPLACE)
+
+    private fun show(host: ShellAppHost, transition: ShellTransition) {
         currentHost = host
-        val s = actions.settings
-        val (title, items) = when (key) {
-            ROOT -> host.string(R.string.native_ui_settings) to listOf(
-                Item(host.string(R.string.native_ui_set_theme_background), ICON_THEME, arrow = true),
-                Item(host.string(R.string.native_ui_set_sound_display), ICON_SOUND, arrow = true),
-                Item(host.string(R.string.native_ui_set_date_time), ICON_CLOCK, arrow = true),
-                Item(host.string(R.string.native_ui_set_system), ICON_SYSTEM, arrow = true),
-                Item(host.string(R.string.native_ui_set_exit_mode), ICON_EXIT),
-            )
-            THEME_BACKGROUND -> host.string(R.string.native_ui_set_theme_background) to listOf(
-                Item(host.string(R.string.native_ui_set_theme), arrow = true),
-                Item(host.string(R.string.native_ui_set_home_backgrounds), arrow = true),
-                Item(host.string(R.string.native_ui_set_start_screen), arrow = true),
-            )
-            THEME -> host.string(R.string.native_ui_set_theme) to buildList {
-                val custom = actions.activeCustomTheme
-                add(Item(host.string(R.string.native_ui_set_default),
-                    check = custom == null && s.waveTheme == ShellSettings.DEFAULT_THEME))
-                STANDARD_THEMES.forEach { (effect, name) ->
-                    add(Item(host.string(name), check = custom == null && s.waveTheme == effect))
-                }
-                actions.customThemes.forEach { (id, title) -> add(Item(title, check = id == custom)) }
-                add(Item(host.string(R.string.native_ui_set_install_theme), arrow = true))
-            }
-            HOME_BACKGROUNDS -> host.string(R.string.native_ui_set_home_backgrounds) to listOf(
-                Item(host.string(R.string.native_ui_set_default), check = !actions.hasHomePhoto),
-                Item(host.string(R.string.native_ui_set_choose_image), check = actions.hasHomePhoto),
-            )
-            START_SCREEN -> host.string(R.string.native_ui_set_start_screen) to listOf(
-                Item(host.string(R.string.native_ui_set_default), check = !actions.hasStartPhoto),
-                Item(host.string(R.string.native_ui_set_choose_image), check = actions.hasStartPhoto),
-            )
-            THEME_DETAIL -> {
-                val id = detailTheme
-                val title = actions.customThemes.firstOrNull { it.first == id }?.second.orEmpty()
-                title to buildList {
-                    add(Item(if (confirmDelete) host.string(R.string.native_ui_set_delete_theme_confirm)
-                        else actions.themeProvider(id).orEmpty().ifBlank { title }, selectable = false))
-                    add(Item(host.string(R.string.native_ui_set_delete)))
-                }
-            }
-            SOUND_DISPLAY -> host.string(R.string.native_ui_set_sound_display) to listOf(
-                Item(host.string(R.string.native_ui_set_system_music), check = s.systemMusic),
-                Item(host.string(R.string.native_ui_set_system_sounds), check = s.systemSounds),
-                Item(host.string(R.string.native_ui_set_display_area), arrow = true,
-                    value = host.string(if (s.displayArea == 0) R.string.native_ui_set_full else R.string.native_ui_set_original)),
-            )
-            DISPLAY_AREA -> host.string(R.string.native_ui_set_display_area) to listOf(
-                Item(host.string(R.string.native_ui_set_full), check = s.displayArea == 0),
-                Item(host.string(R.string.native_ui_set_original), check = s.displayArea == 1),
-            )
-            DATE_TIME -> host.string(R.string.native_ui_set_time_format) to listOf(
-                Item(host.string(R.string.native_ui_set_automatic), check = s.clock == 0),
-                Item(host.string(R.string.native_ui_set_clock12), check = s.clock == 1),
-                Item(host.string(R.string.native_ui_set_clock24), check = s.clock == 2),
-            )
-            SYSTEM -> host.string(R.string.native_ui_set_system) to listOf(
-                Item(host.string(R.string.native_ui_set_system_information), ICON_INFO, arrow = true),
-            )
-            else -> host.string(R.string.native_ui_set_system_information) to buildList {
-                add(Item(host.string(R.string.native_ui_set_system_software),
-                    value = host.string(R.string.native_ui_set_edition)))
-                add(Item(host.string(R.string.native_ui_set_application), value = actions.applicationVersion,
-                    selectable = false))
-                add(Item(host.string(R.string.native_ui_set_device), value = Build.MODEL, selectable = false))
-                if (easterTaps >= 7) add(Item(host.string(R.string.native_ui_set_easter_egg), selectable = false))
-            }
-        }
+        host.show(page(host, stack.last()), transition)
+    }
+
+    private fun page(host: ShellAppHost, ref: Ref): ShellPage {
+        val (title, items) = build(host, ref)
+        shown = items
         val text = PafText(host.resources)
         val rows = items.map { row(host, text, it) }
-        return ShellPage(TITLE_ID, key, BACKGROUND, header(host, text, title),
+        return ShellPage(TITLE_ID, ref.key, BACKGROUND, header(host, text, title),
             floatArrayOf(0f, 32f, 960f, 64f), floatArrayOf(0f, 96f, 960f, 448f), rows)
     }
+
+    private fun build(host: ShellAppHost, ref: Ref): Pair<String, List<Item>> {
+        val s = actions.settings
+        fun str(id: Int) = host.string(id)
+        fun link(label: Int, icon: Int = 0, value: String? = null, key: Int) =
+            Item(str(label), icon, value, arrow = true, action = { push(host, Ref(key)) })
+        fun greyed(label: Int, icon: Int = 0) = Item(str(label), icon, enabled = false)
+        fun toggle(label: Int, checked: Boolean, set: (Boolean) -> Unit) =
+            Item(str(label), check = checked, action = { set(!checked); replace(host) })
+        /** A firmware list: its choices as check boxes, a choice goes back to the parent page. */
+        fun choice(label: String, checked: Boolean, set: () -> Unit) =
+            Item(label, check = checked, action = { set(); pop(host) })
+        return when (ref.key) {
+            // system_settings.xml: the retail order; sandbox, framework test, IDU and debug items are development only.
+            ROOT -> str(R.string.native_ui_settings) to listOf(
+                greyed(R.string.native_ui_set_flight_mode, ICON_FLIGHT_MODE),
+                Item(str(R.string.native_ui_set_system_update), ICON_SYSTEM_UPDATE, arrow = true,
+                    enabled = actions.systemUpdateAvailable, action = { push(host, Ref(SYSTEM_UPDATE)) }),
+                greyed(R.string.native_ui_set_network, ICON_NETWORK),
+                greyed(R.string.native_ui_set_psn, ICON_PSN),
+                greyed(R.string.native_ui_set_devices, ICON_DEVICES),
+                link(R.string.native_ui_set_notifications, ICON_NOTIFICATIONS, key = NOTIFICATIONS),
+                link(R.string.native_ui_set_sound_display, ICON_SOUND, key = SOUND_DISPLAY),
+                link(R.string.native_ui_set_theme_background, ICON_THEME, key = THEME_BACKGROUND),
+                greyed(R.string.native_ui_set_location_data, ICON_LOCATION),
+                greyed(R.string.native_ui_set_security, ICON_SECURITY),
+                link(R.string.native_ui_set_date_time, ICON_CLOCK, key = DATE_TIME),
+                link(R.string.native_ui_set_language, ICON_LANGUAGE, key = LANGUAGE),
+                link(R.string.native_ui_set_accessibility, ICON_ACCESSIBILITY, key = ACCESSIBILITY),
+                link(R.string.native_ui_set_system, ICON_SYSTEM, key = SYSTEM),
+                link(R.string.native_ui_set_format, ICON_FORMAT, key = FORMAT),
+                greyed(R.string.native_ui_set_power_save, ICON_POWER_SAVE),
+                // EmuCoreV addition, last as the firmware appends its extra (development) items.
+                Item(str(R.string.native_ui_set_exit_mode), ICON_EXIT, action = { actions.exitMode() }),
+            )
+            // update_settings: Wi-Fi, PS3 and PC; the update file comes from the host's firmware installer.
+            SYSTEM_UPDATE -> str(R.string.native_ui_set_system_update) to listOf(
+                greyed(R.string.native_ui_set_update_wifi),
+                Item(str(R.string.native_ui_set_update_pc), arrow = true, action = { actions.systemUpdate() }),
+                greyed(R.string.native_ui_set_update_ps3),
+            )
+            // notification_settings: the main switch, then the function entries (eboot table LAUPDATE,
+            // LOGSTATUS0, FRIEND_ST, FRIEND_REQ); only downloads exist here.
+            NOTIFICATIONS -> str(R.string.native_ui_set_notifications) to listOf(
+                toggle(R.string.native_ui_set_enable_alerts, s.notificationAlerts) {
+                    s.notificationAlerts = it; actions.applyNotifications()
+                },
+                greyed(R.string.native_ui_set_livearea_status),
+                link(R.string.native_ui_set_download_status, key = DOWNLOAD_STATUS),
+                greyed(R.string.native_ui_set_friends_online),
+                greyed(R.string.native_ui_set_friend_requests),
+            )
+            // notification_settings_status.
+            DOWNLOAD_STATUS -> str(R.string.native_ui_set_download_status) to listOf(
+                toggle(R.string.native_ui_set_show_on_screen, s.downloadShow) {
+                    s.downloadShow = it; actions.applyNotifications()
+                },
+                greyed(R.string.native_ui_set_light_ps_button),
+                toggle(R.string.native_ui_set_play_sound, s.downloadSound) { s.downloadSound = it },
+            )
+            // sound_settings: Resolution and RGB Range are PS TV only; Display Area Settings (also PS TV)
+            // is this mode's display area. System Sounds is an EmuCoreV addition, last.
+            SOUND_DISPLAY -> str(R.string.native_ui_set_sound_display) to listOf(
+                link(R.string.native_ui_set_brightness, key = BRIGHTNESS),
+                link(R.string.native_ui_set_display_area, key = DISPLAY_AREA,
+                    value = str(if (s.displayArea == 0) R.string.native_ui_set_full else R.string.native_ui_set_original)),
+                link(R.string.native_ui_set_screensaver, key = SCREENSAVER, value = screensaverLabel(host, s.screensaver)),
+                toggle(R.string.native_ui_set_system_music, s.systemMusic) { s.systemMusic = it; actions.applyMusic() },
+                greyed(R.string.native_ui_set_avls),
+                greyed(R.string.native_ui_set_mute_automatically),
+                toggle(R.string.native_ui_set_system_sounds, s.systemSounds) { s.systemSounds = it },
+            )
+            // display_brightness is a slider (user_custom); here a level bar with steps (PROVISIONAL).
+            BRIGHTNESS -> {
+                val level = (if (s.brightness < 0f) actions.deviceBrightness else s.brightness).coerceIn(0f, 1f)
+                fun step(delta: Int) {
+                    val steps = Math.round(level * BRIGHTNESS_STEPS) + delta
+                    s.brightness = steps.coerceIn(1, BRIGHTNESS_STEPS) / BRIGHTNESS_STEPS.toFloat()
+                    actions.applyBrightness()
+                    replace(host)
+                }
+                str(R.string.native_ui_set_brightness) to listOf(
+                    Item(BRIGHTNESS_BAR + level, text = true),
+                    Item("+", action = { step(1) }),
+                    Item("−", action = { step(-1) }),
+                )
+            }
+            DISPLAY_AREA -> str(R.string.native_ui_set_display_area) to listOf(
+                choice(str(R.string.native_ui_set_full), s.displayArea == 0) { s.displayArea = 0; actions.applyDisplayArea(0) },
+                choice(str(R.string.native_ui_set_original), s.displayArea == 1) { s.displayArea = 1; actions.applyDisplayArea(1) },
+            )
+            // screensaver list values 300, 900, 1800, 0.
+            SCREENSAVER -> str(R.string.native_ui_set_screensaver) to SCREENSAVER_VALUES.map { seconds ->
+                choice(screensaverLabel(host, seconds), s.screensaver == seconds) {
+                    s.screensaver = seconds; actions.applyBrightness()
+                }
+            }
+            // theme_settings: Theme, Start Screen, Home Screen Backgrounds.
+            THEME_BACKGROUND -> str(R.string.native_ui_set_theme_background) to listOf(
+                link(R.string.native_ui_set_theme, key = THEME),
+                link(R.string.native_ui_set_start_screen, key = START_SCREEN),
+                link(R.string.native_ui_set_home_backgrounds, key = HOME_BACKGROUNDS),
+            )
+            THEME -> str(R.string.native_ui_set_theme) to buildList {
+                val custom = actions.activeCustomTheme
+                fun wave(name: String) = { actions.selectWaveTheme(name); replace(host) }
+                add(Item(str(R.string.native_ui_set_default),
+                    check = custom == null && s.waveTheme == ShellSettings.DEFAULT_THEME,
+                    action = wave(ShellSettings.DEFAULT_THEME)))
+                STANDARD_THEMES.forEach { (effect, name) ->
+                    add(Item(str(name), check = custom == null && s.waveTheme == effect, action = wave(effect)))
+                }
+                actions.customThemes.forEach { theme ->
+                    add(Item(theme.title, check = theme.id == custom, action = { push(host, Ref(THEME_DETAIL, theme.id)) }))
+                }
+                add(Item(str(R.string.native_ui_set_install_theme), arrow = true, action = { actions.installTheme() }))
+            }
+            // setting_list_custom_theme_detail, template 0cf82630: the Home and Start screen previews
+            // (360 wide each) and the paf "Select" button; Information and Delete are the firmware's
+            // options (rows here, PROVISIONAL).
+            THEME_DETAIL -> {
+                val theme = actions.customThemes.firstOrNull { it.id == ref.arg } ?: return emptyPage(host)
+                theme.title to listOf(
+                    Item("", images = listOf(theme.homePreview ?: theme.homeBackgrounds.firstOrNull(),
+                        theme.startPreview ?: theme.startScreen)),
+                    Item(str(R.string.native_ui_set_select), action = { actions.selectCustomTheme(theme.id); pop(host) }),
+                    Item(str(R.string.native_ui_information), arrow = true, action = { push(host, Ref(THEME_INFO, theme.id)) }),
+                    Item(str(R.string.native_ui_set_delete), action = { push(host, Ref(THEME_DELETE, theme.id)) }),
+                )
+            }
+            // setting_list_custom_theme_information: Name, Provider, Updated, Size, Version.
+            THEME_INFO -> {
+                val theme = actions.customThemes.firstOrNull { it.id == ref.arg } ?: return emptyPage(host)
+                val none = str(R.string.native_ui_set_value_none)
+                str(R.string.native_ui_information) to listOf(
+                    Item(str(R.string.native_ui_info_name), value = theme.title, enabled = false),
+                    Item(str(R.string.native_ui_set_provider), value = theme.provider ?: none, enabled = false),
+                    Item(str(R.string.native_ui_info_updated), value = DateFormat.getDateInstance(DateFormat.MEDIUM)
+                        .format(Date(theme.dir.lastModified())), enabled = false),
+                    Item(str(R.string.native_ui_info_size), value = host.formatSize(theme.dir.walkTopDown()
+                        .filter(File::isFile).sumOf(File::length)), enabled = false),
+                    Item(str(R.string.native_ui_info_version), value = theme.version ?: none, enabled = false),
+                )
+            }
+            THEME_DELETE -> {
+                val theme = actions.customThemes.firstOrNull { it.id == ref.arg } ?: return emptyPage(host)
+                theme.title to listOf(
+                    Item(str(R.string.native_ui_set_delete_theme_confirm), text = true),
+                    Item(str(R.string.native_ui_ok), action = {
+                        actions.deleteTheme(theme.id)
+                        // Back to the theme list (the preview of a deleted theme is gone).
+                        while (stack.size > 1 && stack.last().key != THEME) stack.removeAt(stack.lastIndex)
+                        show(host, ShellTransition.POP)
+                    }),
+                    Item(str(R.string.native_ui_cancel), action = { pop(host) }),
+                )
+            }
+            START_SCREEN -> str(R.string.native_ui_set_start_screen) to listOf(
+                Item(str(R.string.native_ui_set_default), check = !actions.hasStartPhoto,
+                    action = { actions.clearStartPhoto(); replace(host) }),
+                Item(str(R.string.native_ui_set_choose_image), check = actions.hasStartPhoto,
+                    action = { actions.pickStartPhoto() }),
+            )
+            // Template d7e925ae: the text and the "Enter Edit Mode" button; each Home page chooses its
+            // background in edit mode.
+            HOME_BACKGROUNDS -> str(R.string.native_ui_set_home_backgrounds) to listOf(
+                Item(str(R.string.native_ui_set_home_backgrounds_info), text = true),
+                Item(str(R.string.native_ui_set_enter_edit_mode), action = { actions.enterHomeEditMode() }),
+            )
+            // datetime_settings: the clock and time zone are Android's (set automatically).
+            DATE_TIME -> {
+                val system = actions.system
+                str(R.string.native_ui_set_date_time) to listOf(
+                    link(R.string.native_ui_set_date_time_settings, key = DATE_TIME_SETTINGS),
+                    Item(str(R.string.native_ui_set_time_zone),
+                        value = TimeZone.getDefault().getDisplayName(false, TimeZone.LONG), enabled = false),
+                    Item(str(R.string.native_ui_set_daylight_saving), check = true, enabled = false),
+                    link(R.string.native_ui_set_date_format, key = DATE_FORMAT,
+                        value = str(DATE_FORMATS.getOrElse(system.dateFormat) { DATE_FORMATS[2] })),
+                    link(R.string.native_ui_set_time_format, key = TIME_FORMAT,
+                        value = str(if (system.timeFormat == 1) R.string.native_ui_set_clock24 else R.string.native_ui_set_clock12)),
+                )
+            }
+            DATE_TIME_SETTINGS -> str(R.string.native_ui_set_date_time_settings) to listOf(
+                Item(str(R.string.native_ui_set_set_automatically), check = true, enabled = false),
+                greyed(R.string.native_ui_set_set_manually),
+            )
+            DATE_FORMAT -> str(R.string.native_ui_set_date_format) to DATE_FORMATS.mapIndexed { format, label ->
+                choice(str(label), actions.system.dateFormat == format) {
+                    actions.system = actions.system.copy(dateFormat = format); actions.applyClock()
+                }
+            }
+            TIME_FORMAT -> str(R.string.native_ui_set_time_format) to listOf(0, 1).map { format ->
+                choice(str(if (format == 1) R.string.native_ui_set_clock24 else R.string.native_ui_set_clock12),
+                    actions.system.timeFormat == format) {
+                    actions.system = actions.system.copy(timeFormat = format); actions.applyClock()
+                }
+            }
+            // language_settings: System Language; Input Languages (keyboards) have no keyboard here.
+            LANGUAGE -> str(R.string.native_ui_set_language) to listOf(
+                link(R.string.native_ui_set_system_language, key = SYSTEM_LANGUAGE,
+                    value = SYSTEM_LANGUAGES.firstOrNull { it.first == actions.system.language }?.let { str(it.second) }),
+            )
+            // system_lang list items in their firmware order.
+            SYSTEM_LANGUAGE -> str(R.string.native_ui_set_system_language) to SYSTEM_LANGUAGES.map { (language, name) ->
+                Item(str(name), check = actions.system.language == language, action = {
+                    if (actions.system.language == language) pop(host)
+                    else push(host, Ref(LANGUAGE_CONFIRM, language.toString()))
+                })
+            }
+            // "The system will close all applications in use to reflect the changes..." (Yes / No).
+            LANGUAGE_CONFIRM -> str(R.string.native_ui_set_system_language) to listOf(
+                Item(str(R.string.native_ui_set_close_apps_confirm), text = true),
+                Item(str(R.string.native_ui_yes), action = {
+                    ref.arg.toIntOrNull()?.let { actions.system = actions.system.copy(language = it) }
+                    actions.applyLanguage()
+                    stack.removeAt(stack.lastIndex)
+                    pop(host)
+                }),
+                Item(str(R.string.native_ui_no), action = { pop(host) }),
+            )
+            // accessibility: nothing here changes the shell's rendering or the controller mapping yet.
+            ACCESSIBILITY -> str(R.string.native_ui_set_accessibility) to listOf(
+                greyed(R.string.native_ui_set_zoom),
+                greyed(R.string.native_ui_set_invert_colors),
+                greyed(R.string.native_ui_set_larger_text),
+                greyed(R.string.native_ui_set_bold_text),
+                greyed(R.string.native_ui_set_high_contrast),
+                greyed(R.string.native_ui_set_closed_captions),
+                greyed(R.string.native_ui_set_button_assignments),
+                greyed(R.string.native_ui_set_quick_menu),
+            )
+            // console_info: the handheld rows (PS TV, mobile network and PS Mobile rows left out).
+            SYSTEM -> str(R.string.native_ui_set_system) to listOf(
+                link(R.string.native_ui_set_system_information, key = SYSTEM_INFO),
+                greyed(R.string.native_ui_set_auto_start),
+                link(R.string.native_ui_set_error_history, key = ERROR_HISTORY),
+                link(R.string.native_ui_set_ip_notices, key = IP_NOTICES),
+            )
+            SYSTEM_INFO -> {
+                val none = str(R.string.native_ui_set_value_none)
+                str(R.string.native_ui_set_system_information) to listOf(
+                    Item(str(R.string.native_ui_set_system_software), value = actions.systemSoftwareVersion ?: none, enabled = false),
+                    Item(str(R.string.native_ui_set_mac_address), value = none, enabled = false),
+                    Item(str(R.string.native_ui_set_memory_card), value = actions.memoryCard?.let { (free, total) ->
+                        str(R.string.native_ui_set_free_space) + " " + host.formatSize(free) + " / " +
+                            str(R.string.native_ui_set_capacity) + " " + host.formatSize(total)
+                    } ?: none, enabled = false),
+                )
+            }
+            // id_error_history: up to ten entries, newest first.
+            ERROR_HISTORY -> str(R.string.native_ui_set_error_history) to actions.errorHistory.take(10)
+                .mapIndexed { index, error ->
+                    Item(error.title.ifBlank { error.titleId }, value = dateTime(error.epochMillis), arrow = true,
+                        action = { push(host, Ref(ERROR_DETAIL, index.toString())) })
+                }.ifEmpty { listOf(Item(str(R.string.native_ui_set_no_history), text = true)) }
+            // id_error_details.
+            ERROR_DETAIL -> {
+                val error = actions.errorHistory.getOrNull(ref.arg.toIntOrNull() ?: -1) ?: return emptyPage(host)
+                val none = str(R.string.native_ui_set_value_none)
+                none to listOf(
+                    Item(str(R.string.native_ui_set_date), value = dateTime(error.epochMillis), enabled = false),
+                    Item(str(R.string.native_ui_set_error_code), value = none, enabled = false),
+                    Item(str(R.string.native_ui_set_application), value = error.title.ifBlank { error.titleId }, enabled = false),
+                    Item(str(R.string.native_ui_set_nat_type), value = none, enabled = false),
+                    Item(str(R.string.native_ui_set_system_software), value = actions.systemSoftwareVersion ?: none, enabled = false),
+                    Item(str(R.string.native_ui_set_message), enabled = false),
+                    Item(error.message, text = true),
+                )
+            }
+            // id_legal_information shows the notices full screen; here one page per notice.
+            IP_NOTICES -> str(R.string.native_ui_set_ip_notices) to actions.notices.mapIndexed { index, (title, _) ->
+                Item(title, arrow = true, action = { push(host, Ref(IP_NOTICE, index.toString())) })
+            }
+            IP_NOTICE -> {
+                val notice = actions.notices.getOrNull(ref.arg.toIntOrNull() ?: -1) ?: return emptyPage(host)
+                notice.first to notice.second.split("\n\n").filter { it.isNotBlank() }.map { Item(it.trim(), text = true) }
+            }
+            // reset: memory card format and system restore have no counterpart here.
+            FORMAT -> str(R.string.native_ui_set_format) to listOf(
+                greyed(R.string.native_ui_set_clear_learning_dictionary),
+                greyed(R.string.native_ui_set_format_memory_card),
+                link(R.string.native_ui_set_restore_settings, key = RESTORE_SETTINGS),
+                greyed(R.string.native_ui_set_restore_system),
+            )
+            // init_setting (navi ok_cancel): the description, then the confirmation.
+            RESTORE_SETTINGS -> str(R.string.native_ui_set_restore_settings) to listOf(
+                Item(str(R.string.native_ui_set_restore_settings_info), text = true),
+                Item(str(R.string.native_ui_set_restore), action = { push(host, Ref(RESTORE_CONFIRM)) }),
+            )
+            RESTORE_CONFIRM -> str(R.string.native_ui_set_restore_settings) to listOf(
+                Item(str(R.string.native_ui_set_restore_settings_confirm), text = true),
+                Item(str(R.string.native_ui_yes), action = {
+                    actions.restoreSettings()
+                    stack.clear()
+                    stack += Ref(ROOT)
+                    show(host, ShellTransition.POP)
+                }),
+                Item(str(R.string.native_ui_no), action = { pop(host) }),
+            )
+            else -> emptyPage(host)
+        }
+    }
+
+    private fun emptyPage(host: ShellAppHost) = host.string(R.string.native_ui_settings) to emptyList<Item>()
+
+    private fun screensaverLabel(host: ShellAppHost, seconds: Int) =
+        if (seconds <= 0) host.string(R.string.native_ui_set_off)
+        else host.string(R.string.native_ui_set_after_minutes).format(seconds / 60)
+
+    private fun dateTime(epochMillis: Long) =
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(epochMillis))
 
     private fun header(host: ShellAppHost, text: PafText, title: String): Bitmap {
         val bitmap = Bitmap.createBitmap(960, 64, Bitmap.Config.ARGB_8888)
@@ -262,52 +518,130 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
     }
 
     private fun row(host: ShellAppHost, text: PafText, item: Item): ShellRow {
+        item.images?.let { return previewRow(it) }
+        if (item.label.startsWith(BRIGHTNESS_BAR)) return brightnessRow(item.label.removePrefix(BRIGHTNESS_BAR).toFloat())
+        if (item.text) return textRow(text, item.label)
         val bitmap = Bitmap.createBitmap(840, 80, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
+        // A greyed-out item (system_settings_core "gray_out"): PROVISIONAL 40 % opacity.
+        val alpha = if (item.enabled) 255 else GREYED_ALPHA
         var labelX = 24f
         if (item.icon != 0) {
-            c.drawTexture(host.texture(item.icon), RectF(20f, 10f, 80f, 70f))
+            c.drawTexture(host.texture(item.icon), RectF(20f, 10f, 80f, 70f), alpha)
             labelX = 96f
         }
         val trailing = if (item.arrow || item.check != null) 70f else 24f
-        val valuePaint = text.paint(20f, bold = true)
+        val valuePaint = text.paint(20f, bold = true).apply { this.alpha = alpha }
         val valueWidth = item.value?.let { minOf(300f, valuePaint.measureText(it) + 8f) } ?: 0f
-        val label = text.paint(28f, bold = true)
-        if (!item.selectable && item.value == null) {
-            // Free text row (easter egg): wrap over the full width.
-            text.line(c, item.label, labelX, 40f, 840f - labelX - 24f, text.paint(20f, bold = true))
-        } else {
-            text.line(c, item.label, labelX, 40f, 840f - labelX - trailing - valueWidth - 16f, label)
-        }
+        val label = text.paint(28f, bold = true).apply { this.alpha = alpha }
+        text.line(c, item.label, labelX, 40f, 840f - labelX - trailing - valueWidth - 16f, label)
         item.value?.let {
             text.line(c, it, 840f - trailing, 40f, valueWidth, valuePaint, Paint.Align.RIGHT)
         }
-        if (item.arrow) c.drawTexture(host.texture(ARROW), RectF(774f, 17f, 820f, 63f))
+        if (item.arrow) c.drawTexture(host.texture(ARROW), RectF(774f, 17f, 820f, 63f), alpha)
         item.check?.let { checked ->
             // Check box texture holds two 64x64 frames (unchecked, checked).
             host.texture(CHECK_BOX)?.let { box ->
                 val frame = if (checked) 1 else 0
                 c.drawBitmap(box, Rect(0, frame * 64, 64, frame * 64 + 64), RectF(774f, 17f, 820f, 63f),
-                    Paint(Paint.FILTER_BITMAP_FLAG))
+                    Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha })
             }
         }
-        return ShellRow(bitmap, if (item.selectable) ROW_PLATE else 0, if (item.selectable) ROW_GLOW else 0,
-            60f, 840f, 80f, item.selectable)
+        return ShellRow(bitmap, ROW_PLATE, if (item.selectable) ROW_GLOW else 0, 60f, 840f, 80f, item.selectable)
+    }
+
+    /** Free text over the full width, wrapped (page descriptions, confirmations). */
+    private fun textRow(text: PafText, value: String): ShellRow {
+        val paint = text.paint(24f, bold = true)
+        val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, 792)
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).build()
+        val height = maxOf(80, layout.height + 24)
+        val bitmap = Bitmap.createBitmap(840, height, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bitmap)
+        c.translate(24f, (height - layout.height) * .5f)
+        layout.draw(c)
+        return ShellRow(bitmap, 0, 0, 60f, 840f, height.toFloat(), false)
+    }
+
+    /** Theme preview: Home and Start screen images, 360x204 each (template 0cf82630; spacing PROVISIONAL). */
+    private fun previewRow(images: List<File?>): ShellRow {
+        val bitmap = Bitmap.createBitmap(840, 224, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bitmap)
+        images.take(2).forEachIndexed { index, file ->
+            val left = 50f + index * 380f
+            ShellThemes.decode(file ?: return@forEachIndexed, 720)?.let { image ->
+                try { c.drawTexture(image, RectF(left, 10f, left + 360f, 214f)) } finally { image.recycle() }
+            }
+        }
+        return ShellRow(bitmap, 0, 0, 60f, 840f, 224f, false)
+    }
+
+    /** Brightness level bar (PROVISIONAL drawing: the firmware slider is a user_custom widget). */
+    private fun brightnessRow(level: Float): ShellRow {
+        val bitmap = Bitmap.createBitmap(840, 80, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bitmap)
+        val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
+        c.drawRoundRect(RectF(60f, 34f, 780f, 46f), 6f, 6f, track)
+        c.drawRoundRect(RectF(60f, 34f, 60f + 720f * level, 46f), 6f, 6f, fill)
+        return ShellRow(bitmap, 0, 0, 60f, 840f, 80f, false)
     }
 
     companion object {
         const val TITLE_ID = "NPXS10015"
         private const val ROOT = 0
-        private const val THEME = 1
-        private const val SOUND_DISPLAY = 2
-        private const val DATE_TIME = 3
-        private const val SYSTEM = 4
-        private const val SYSTEM_INFO = 5
-        private const val THEME_BACKGROUND = 6
-        private const val HOME_BACKGROUNDS = 7
-        private const val START_SCREEN = 8
-        private const val THEME_DETAIL = 9
-        private const val DISPLAY_AREA = 10
+        private const val SYSTEM_UPDATE = 1
+        private const val NOTIFICATIONS = 2
+        private const val DOWNLOAD_STATUS = 3
+        private const val SOUND_DISPLAY = 4
+        private const val BRIGHTNESS = 5
+        private const val DISPLAY_AREA = 6
+        private const val SCREENSAVER = 7
+        private const val THEME_BACKGROUND = 8
+        private const val THEME = 9
+        private const val THEME_DETAIL = 10
+        private const val THEME_INFO = 11
+        private const val THEME_DELETE = 12
+        private const val START_SCREEN = 13
+        private const val HOME_BACKGROUNDS = 14
+        private const val DATE_TIME = 15
+        private const val DATE_TIME_SETTINGS = 16
+        private const val DATE_FORMAT = 17
+        private const val TIME_FORMAT = 18
+        private const val LANGUAGE = 19
+        private const val SYSTEM_LANGUAGE = 20
+        private const val LANGUAGE_CONFIRM = 21
+        private const val ACCESSIBILITY = 22
+        private const val SYSTEM = 23
+        private const val SYSTEM_INFO = 24
+        private const val ERROR_HISTORY = 25
+        private const val ERROR_DETAIL = 26
+        private const val IP_NOTICES = 27
+        private const val IP_NOTICE = 28
+        private const val FORMAT = 29
+        private const val RESTORE_SETTINGS = 30
+        private const val RESTORE_CONFIRM = 31
+
+        /** Brightness levels of the bar (PROVISIONAL: the firmware slider's range is not recovered). */
+        private const val BRIGHTNESS_STEPS = 10
+        private const val BRIGHTNESS_BAR = "\u0000brightness:"
+        private const val GREYED_ALPHA = 102
+        /** sound_settings screensaver list values (seconds), in the firmware order. */
+        val SCREENSAVER_VALUES = listOf(300, 900, 1800, 0)
+        /** datetime_settings list_date_format values 0..2. */
+        private val DATE_FORMATS = listOf(R.string.native_ui_set_date_ymd, R.string.native_ui_set_date_dmy,
+            R.string.native_ui_set_date_mdy)
+
+        /** language_settings system_lang items in their firmware order (SceSystemParamLang, name). */
+        val SYSTEM_LANGUAGES = listOf(
+            14 to R.string.native_ui_lang_da, 4 to R.string.native_ui_lang_de, 18 to R.string.native_ui_lang_en_gb,
+            1 to R.string.native_ui_lang_en_us, 3 to R.string.native_ui_lang_es, 2 to R.string.native_ui_lang_fr,
+            5 to R.string.native_ui_lang_it, 6 to R.string.native_ui_lang_nl, 15 to R.string.native_ui_lang_no,
+            16 to R.string.native_ui_lang_pl, 17 to R.string.native_ui_lang_pt_br, 7 to R.string.native_ui_lang_pt_pt,
+            8 to R.string.native_ui_lang_ru, 12 to R.string.native_ui_lang_fi, 13 to R.string.native_ui_lang_sv,
+            19 to R.string.native_ui_lang_tr, 0 to R.string.native_ui_lang_ja, 9 to R.string.native_ui_lang_ko,
+            11 to R.string.native_ui_lang_zh_s, 10 to R.string.native_ui_lang_zh_t,
+        )
 
         /** Standard wave colour themes: libpaf effect and localized colour name. */
         val STANDARD_THEMES = listOf(
@@ -335,12 +669,29 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         const val SEPARATOR = 0x69cb3790
         const val ARROW = 0x1845d10d
         const val CHECK_BOX = 0x23f741a2
-        const val ICON_THEME = 0xedeedd53.toInt()
+        // system_settings_plugin textures: the root icons (resource id = SHA-1 of tex_<name>).
+        const val ICON_FLIGHT_MODE = 0xd9984a1c.toInt()
+        const val ICON_SYSTEM_UPDATE = 0x203f77b8
+        const val ICON_NETWORK = 0x755f4760
+        const val ICON_PSN = 0x99bf0163.toInt()
+        const val ICON_DEVICES = 0xdbfa479c.toInt()
+        const val ICON_NOTIFICATIONS = 0x1b9bdf87
         const val ICON_SOUND = 0xfd6e99ec.toInt()
+        const val ICON_THEME = 0xaaa8294e.toInt()
+        const val ICON_LOCATION = 0x3aa88f0e
+        const val ICON_SECURITY = 0x6d4822bc
         const val ICON_CLOCK = 0xcb2a108c.toInt()
-        const val ICON_SYSTEM = 0x1b9bdf87
-        const val ICON_INFO = 0x1b9bdf87
+        const val ICON_LANGUAGE = 0x8e2027fc.toInt()
+        const val ICON_ACCESSIBILITY = 0xc98d8eea.toInt()
+        const val ICON_SYSTEM = 0x7d17ab35
+        const val ICON_FORMAT = 0xedeedd53.toInt()
+        const val ICON_POWER_SAVE = 0x6e1f4007
+        /** The one system_settings_plugin texture no root item uses (its tex_ name is not recovered). */
         const val ICON_EXIT = 0xf7cd75a9.toInt()
+
+        private val ICONS = listOf(ICON_FLIGHT_MODE, ICON_SYSTEM_UPDATE, ICON_NETWORK, ICON_PSN, ICON_DEVICES,
+            ICON_NOTIFICATIONS, ICON_SOUND, ICON_THEME, ICON_LOCATION, ICON_SECURITY, ICON_CLOCK, ICON_LANGUAGE,
+            ICON_ACCESSIBILITY, ICON_SYSTEM, ICON_FORMAT, ICON_POWER_SAVE, ICON_EXIT)
 
         val TEXTURES = mapOf(
             BACKGROUND to "images/system_settings_main/a67cb5df.png",
@@ -349,11 +700,6 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
             SEPARATOR to "images/system_settings_main/69cb3790.png",
             ARROW to "images/paf-common-resource/1845d10d.png",
             CHECK_BOX to "images/paf-common-resource/23f741a2.png",
-            ICON_THEME to "images/system_settings_plugin/edeedd53.png",
-            ICON_SOUND to "images/system_settings_plugin/fd6e99ec.png",
-            ICON_CLOCK to "images/system_settings_plugin/cb2a108c.png",
-            ICON_SYSTEM to "images/system_settings_plugin/1b9bdf87.png",
-            ICON_EXIT to "images/system_settings_plugin/f7cd75a9.png",
-        )
+        ) + ICONS.associateWith { "images/system_settings_plugin/%08x.png".format(it) }
     }
 }

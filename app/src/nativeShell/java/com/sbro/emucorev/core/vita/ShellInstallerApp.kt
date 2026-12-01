@@ -118,6 +118,19 @@ internal class ShellInstallerApp(
 
     private fun pick(start: (Uri) -> Unit) = actions.pick { uri -> if (uri != null) start(uri) }
 
+    /**
+     * Settings > System Update: the picked system software update file (PSP2UPDAT.PUP) is installed by the
+     * application's firmware installer, its progress and result shown here.
+     */
+    fun installFirmware(host: ShellAppHost) = pick { uri ->
+        this.host = host
+        visible = true
+        refusal = null
+        watch()
+        engine.installFirmware(uri.toString())
+        render(host, engine.uiState.value, engine.archivePackageSelection.value, ShellTransition.OPEN)
+    }
+
     private fun requirePkg(host: ShellAppHost, uri: Uri, start: () -> Unit) {
         val name = runCatching { DocumentPathResolver.getDisplayName(application, uri.toString()) }.getOrDefault("")
         if (name.substringAfterLast('.', "").equals("pkg", ignoreCase = true)) start()

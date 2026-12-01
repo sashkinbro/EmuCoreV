@@ -24,6 +24,10 @@ import com.sbro.emucorev.nativeui.shell.NativeShellActivity
 import com.sbro.emucorev.nativeui.shell.ShellTitleInformation
 import com.sbro.emucorev.nativeui.shell.ShellTransfer
 import com.sbro.emucorev.nativeui.shell.ShellUpdateHistoryEntry
+import com.sbro.emucorev.nativeui.shell.ShellAppHost
+import com.sbro.emucorev.nativeui.shell.ShellSystemSettings
+import com.sbro.emucorev.core.FirmwareInstallState
+import com.sbro.emucorev.core.VitaCoreConfigRepository
 import com.sbro.emucorev.nativeui.VitaLanguage
 import com.sbro.emucorev.core.VitaSfoParser
 import com.sbro.emucorev.data.readInstalledGameMetadata
@@ -78,6 +82,35 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
             repository.save(repository.load().copy(micEnabled = !disabled))
         }
     }
+
+    // Settings > Language / Date & Time: the emulator's sys-lang, sys-date-format, sys-time-format (config.yml),
+    // the one value games and the shell use.
+    override fun loadSystemSettings(): ShellSystemSettings =
+        VitaCoreConfigRepository(this).systemSettings().let { ShellSystemSettings(it.language, it.dateFormat, it.timeFormat) }
+
+    override fun saveSystemSettings(settings: ShellSystemSettings) = VitaCoreConfigRepository(this).saveSystemSettings(
+        VitaCoreConfigRepository.SystemSettings(settings.language, settings.dateFormat, settings.timeFormat))
+
+    // Settings > System > System Information: version.txt of the installed system software.
+    override val systemSoftwareVersion: String?
+        get() = FirmwareInstallState.readMarker(EmulatorStorage.vitaRoot(this))?.version?.takeIf { it.isNotBlank() }
+
+    // Settings > System > Intellectual Property Notices: the licence texts this APK carries.
+    override fun notices(): List<Pair<String, String>> = NOTICE_DIRS.flatMap { dir ->
+        fun walk(path: String): List<String> {
+            val children = runCatching { assets.list(path) }.getOrNull().orEmpty()
+            return if (children.isEmpty()) listOf(path) else children.sorted().flatMap { walk("$path/$it") }
+        }
+        walk(dir).filter { it != dir }
+    }.mapNotNull { path ->
+        runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull()
+            ?.let { path.substringAfter('/').substringBeforeLast('.') to it }
+    }
+
+    // Settings > System Update: the application's firmware installer (Package Installer pages show its progress).
+    private var installerApp: ShellInstallerApp? = null
+    override val systemUpdateAvailable: Boolean get() = installerApp != null
+    override fun systemUpdate(host: ShellAppHost) { installerApp?.installFirmware(host) }
 
     override fun loadCatalog(): List<BundledImages.HomeCatalogSource> =
         InstalledGameRepository().loadInstalledGames(this).mapNotNull { game ->
@@ -207,7 +240,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
 
         override fun resume(titleId: String, slot: Int) {
             val path = SaveStateRepository(this@NativeShellHostActivity).stateFile(titleId, slot).absolutePath
-            launch { VitaLaunchBridge.launchInstalledTitleWithSaveState(this@NativeShellHostActivity, titleId, path) }
+            launch(titleId) { VitaLaunchBridge.launchInstalledTitleWithSaveState(this@NativeShellHostActivity, titleId, path) }
         }
     }
 
@@ -216,7 +249,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         override fun pick(onPicked: (android.net.Uri?) -> Unit) = pickDocument(arrayOf("*/*"), onPicked)
         override fun askZrif(current: String, onResult: (String?) -> Unit) = runOnUiThread { showZrifDialog(current, onResult) }
         override fun installed() = refreshHomeCatalog()
-    })
+    }).also { installerApp = it }
 
     private var zrifDialog: android.app.AlertDialog? = null
 
@@ -240,10 +273,10 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         // The gate (Start) target carries the title id; other live items are
         // web/store links the shell does not open.
         if (target != titleId) return
-        launch { VitaLaunchBridge.launchInstalledTitle(this@NativeShellHostActivity, titleId) }
+        launch(titleId) { VitaLaunchBridge.launchInstalledTitle(this@NativeShellHostActivity, titleId) }
     }
 
-    private fun launch(start: suspend () -> VitaLaunchBridge.LaunchResult) {
+    private fun launch(titleId: String, start: suspend () -> VitaLaunchBridge.LaunchResult) {
         if (!launching.compareAndSet(false, true)) return
         showLaunchTransition(true)
         scope.launch {
@@ -254,11 +287,11 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
                     // Busy: an earlier launch has not reported ready (or timed out) yet; do not start another.
                     VitaLaunchBridge.LaunchResult.Success, VitaLaunchBridge.LaunchResult.Busy -> Unit
                     VitaLaunchBridge.LaunchResult.MissingFirmware ->
-                        toast(R.string.game_launch_requires_firmware)
+                        launchError(titleId, R.string.game_launch_requires_firmware)
                     VitaLaunchBridge.LaunchResult.MissingFirmwareUpdate ->
-                        toast(R.string.game_launch_requires_firmware_update)
-                    VitaLaunchBridge.LaunchResult.StorageUnavailable -> toast(R.string.storage_unavailable_message)
-                    VitaLaunchBridge.LaunchResult.Failure -> toast(R.string.game_launch_failed)
+                        launchError(titleId, R.string.game_launch_requires_firmware_update)
+                    VitaLaunchBridge.LaunchResult.StorageUnavailable -> launchError(titleId, R.string.storage_unavailable_message)
+                    VitaLaunchBridge.LaunchResult.Failure -> launchError(titleId, R.string.game_launch_failed)
                 }
             } catch (error: Throwable) {
                 showLaunchTransition(false)
@@ -287,6 +320,13 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     }
 
     private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    /** A launch failed: shown now and kept in Settings > System > Error History. */
+    private fun launchError(titleId: String, message: Int) {
+        toast(message)
+        val title = installedDirectory(titleId)?.let(::localizedTitle) ?: titleId
+        recordError(titleId, title, getString(message))
+    }
 
     // Guest (PKGj) downloads and promoter installs: the registry is shared across processes, so the
     // shell polls it while it is shown (GuestDownloads.snapshot is one file read + one
@@ -340,6 +380,8 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
 
     private companion object {
         const val TRANSFER_POLL_MS = 500L
+        /** Asset folders of the licence texts (Intellectual Property Notices). */
+        val NOTICE_DIRS = listOf("licenses", "font_licenses", "native_licenses")
     }
 
     override fun onDestroy() {
