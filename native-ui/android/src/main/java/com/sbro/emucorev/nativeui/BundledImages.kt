@@ -187,7 +187,8 @@ class BundledImages(
             loadTexture(id.toLong(16).toInt(), "images/impose_plugin/$id.png")
         }
         // Application corner button (paf-common corner_button style 35ca8ee7).
-        listOf("fb2979d5", "352ffde1", "c903feec").forEach { id ->
+        // Options corner button (style d7220c5c) icon 4fdb2f08.
+        listOf("fb2979d5", "352ffde1", "c903feec", "4fdb2f08").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         listOf(
@@ -661,7 +662,7 @@ class BundledImages(
      * the 19/18 firmware font scale of the shell). Emboss is drawn as the PAF text effect is not
      * reconstructed yet: a 1 px darker copy below the glyphs (PROVISIONAL).
      */
-    private fun rasterOptionLabel(label: String): Bitmap {
+    fun rasterOptionLabel(label: String): Bitmap {
         val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE

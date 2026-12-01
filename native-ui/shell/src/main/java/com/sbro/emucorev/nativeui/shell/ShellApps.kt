@@ -23,6 +23,8 @@ class ShellRow(
     val width: Float,
     val height: Float,
     val selectable: Boolean = true,
+    /** A PAF slidebar row with this value (0..1); negative = none. */
+    val slider: Float = -1f,
 )
 
 class ShellPage(
@@ -34,7 +36,16 @@ class ShellPage(
     val listRect: FloatArray,
     val rows: List<ShellRow>,
     val focus: Int = -1,
+    /** The page has the options corner button (triangle): [ShellApp.onRow] gets [OPTIONS_ROW]. */
+    val options: Boolean = false,
 )
+
+/** [ShellApp.onRow] codes besides row indices (app_screen.h kOptionsRow / kSliderRowBase, shell.cpp kAppPopupRowBase). */
+const val OPTIONS_ROW = -2
+/** A slider row moved: SLIDER_ROW_BASE - value in thousandths. */
+const val SLIDER_ROW_BASE = -1000
+/** A popup list item was chosen: POPUP_ROW_BASE - item index. */
+const val POPUP_ROW_BASE = -3000
 
 enum class ShellTransition(val code: Int) { NONE(0), PUSH(1), POP(2), REPLACE(3), OPEN(4), RESTORE(5) }
 
@@ -48,6 +59,11 @@ interface ShellAppHost {
     fun formatSize(bytes: Long): String
     fun texture(id: Int): Bitmap?
     fun playSound(id: Int)
+    /**
+     * Opens the PAF popup list (paf common popup list type 3) over the page, pointing at [row] or at the
+     * options button ([OPTIONS_ROW]); a choice comes back as [ShellApp.onRow] with [POPUP_ROW_BASE] - index.
+     */
+    fun popup(labels: List<String>, row: Int, minWidth: Float = 0f, focus: Int = -1)
 }
 
 /** A full-screen application started from its LiveArea gate (Start). */

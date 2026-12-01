@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace shell_app {
@@ -29,7 +30,14 @@ struct Row {
     float height = 80.f;
     float image_width = 0.f, image_height = 0.f;
     bool selectable = true;
+    // A PAF slidebar row (value 0..1), negative = none. Its value changes are reported as
+    // on_row(kSliderRowBase - permille).
+    float slider = -1.f;
 };
+
+// on_row codes besides row indices: the options corner button (or triangle) and slider values.
+constexpr int kOptionsRow = -2;
+constexpr int kSliderRowBase = -1000;
 
 struct Page {
     std::string app;
@@ -39,6 +47,8 @@ struct Page {
     std::array<float, 4> header_rect{};  // x, y, w, h
     std::array<float, 4> list_rect{0.f, 96.f, 960.f, 384.f};
     std::vector<Row> rows;
+    // The page has an options corner button (paf common style d7220c5c, bottom right, triangle).
+    bool options = false;
     int focus = -1;
     float scroll = 0.f;
     float velocity = 0.f;
@@ -68,10 +78,34 @@ public:
     std::uint32_t back_icon = 0;       // corner_button corner_obj (352ffde1)
     std::uint32_t back_bg = 0;         // corner_button bg_obj (fb2979d5)
     std::uint32_t back_highlight = 0;  // corner_button highlight_obj (c903feec)
+    std::uint32_t options_icon = 0;    // options corner_button corner_obj (4fdb2f08)
+    // Slidebar (style 30396cea as in the quick menu): base 53e25bfa tinted (0.8, 0.8, 0.8, 0.3),
+    // knob 375407d1 64x64, 380x14 bar.
+    std::uint32_t slider_base = 0, slider_knob = 0;
 
     bool active() const noexcept { return !pages_.empty() || closing_ > 0.f; }
     bool visible() const noexcept { return active(); }
     const std::string& app() const noexcept { static const std::string none; return pages_.empty() ? none : pages_.back().app; }
+    int page_key() const noexcept { return pages_.empty() ? 0 : pages_.back().key; }
+
+    // Where a popup list of the top page points (content coordinates): the value end of a row
+    // (PROVISIONAL) or the options corner button (kOptionsRow). False when there is no such anchor.
+    bool anchor(int row, float& x, float& y) const noexcept {
+        if (pages_.empty()) return false;
+        const auto& p = pages_.back();
+        if (row == kOptionsRow) {
+            if (!p.options) return false;
+            x = options_x_ + 45.f;
+            y = back_y_ + 45.f;
+            return true;
+        }
+        if (row < 0 || row >= int(p.rows.size())) return false;
+        const auto& r = p.rows[std::size_t(row)];
+        x = p.list_rect[0] + r.x + r.width - 46.f;
+        y = std::clamp(p.list_rect[1] - p.scroll + p.row_top(row) + r.height * .5f, p.list_rect[1],
+            p.list_rect[1] + p.list_rect[3]);
+        return true;
+    }
 
     // True while the application covers the whole display (opened, not closing): the shell
     // below it (wave, Home, LiveArea) is not drawn, as on the Vita where the application owns
@@ -203,13 +237,20 @@ public:
         auto& p = pages_.back();
         p.velocity = 0.f;
         back_pressed_ = in_back(x, y);
-        press_row_ = back_pressed_ ? -1 : row_at(x, y);
+        options_pressed_ = !back_pressed_ && p.options && in_options(x, y);
+        press_row_ = back_pressed_ || options_pressed_ ? -1 : row_at(x, y);
         press_time_ = 0.f;
+        slide_row_ = -1;
+        if (press_row_ >= 0 && p.rows[std::size_t(press_row_)].slider >= 0.f) {
+            slide_row_ = std::exchange(press_row_, -1);
+            slide_to(p, x);
+        }
         return true;
     }
     bool touch_move(float x, float y, float dt) {
         if (pages_.empty()) return true;
         auto& p = pages_.back();
+        if (slide_row_ >= 0) { slide_to(p, x); last_y_ = y; return true; }
         if (!moved_ && std::hypot(x - down_x_, y - down_y_) > 14.f) {
             moved_ = true;
             dragging_ = true;
@@ -230,10 +271,16 @@ public:
     bool touch_up(float x, float y, bool canceled) {
         if (pages_.empty()) return true;
         auto& p = pages_.back();
-        if (!canceled && !moved_) {
+        if (slide_row_ >= 0) {
+            if (!canceled) slide_to(p, x);
+            slide_row_ = -1;
+        } else if (!canceled && !moved_) {
             if (back_pressed_ && in_back(x, y)) {
                 if (on_sound) on_sound(2);
                 if (on_back) on_back(p.app, p.key);
+            } else if (options_pressed_ && in_options(x, y)) {
+                if (on_sound) on_sound(1);
+                if (on_row) on_row(p.app, p.key, kOptionsRow);
             } else if (press_row_ >= 0 && row_at(x, y) == press_row_) {
                 // Touch hides the key focus cursor; it only lights while pressed.
                 p.focus = -1;
@@ -245,7 +292,24 @@ public:
         }
         dragging_ = false;
         press_row_ = -1;
-        back_pressed_ = false;
+        back_pressed_ = options_pressed_ = false;
+        return true;
+    }
+
+    // Left / right on a focused slider row moves it a tenth (PROVISIONAL step); triangle opens the
+    // options of a page that has them. False when the key is not used.
+    bool extra_key(bool left, bool right, bool options) {
+        if (pages_.empty() || slide_ < 1.f) return false;
+        auto& p = pages_.back();
+        if (options) {
+            if (!p.options) return false;
+            if (on_sound) on_sound(1);
+            if (on_row) on_row(p.app, p.key, kOptionsRow);
+            return true;
+        }
+        if (p.focus < 0 || p.focus >= int(p.rows.size()) || p.rows[std::size_t(p.focus)].slider < 0.f) return false;
+        auto& r = p.rows[std::size_t(p.focus)];
+        set_slider(p, r, std::clamp(r.slider + (right ? .1f : left ? -.1f : 0.f), 0.f, 1.f));
         return true;
     }
 
@@ -289,6 +353,23 @@ private:
 
     bool in_back(float x, float y) const noexcept {
         return x < back_x_ + 90.f && y > back_y_;
+    }
+    bool in_options(float x, float y) const noexcept {
+        return x > options_x_ && y > back_y_;
+    }
+    static constexpr float kSliderWidth = 380.f, kSliderHeight = 14.f;
+    float slider_left(const Page& p, const Row& r) const noexcept {
+        return p.list_rect[0] + r.x + (r.width - kSliderWidth) * .5f;
+    }
+    void set_slider(Page& p, Row& r, float value) {
+        if (std::abs(value - r.slider) < 0.001f) return;
+        r.slider = value;
+        if (on_row) on_row(p.app, p.key, kSliderRowBase - int(std::lround(value * 1000.f)));
+    }
+    void slide_to(Page& p, float x) {
+        if (slide_row_ < 0 || slide_row_ >= int(p.rows.size())) return;
+        auto& r = p.rows[std::size_t(slide_row_)];
+        set_slider(p, r, std::clamp((x - slider_left(p, r)) / kSliderWidth, 0.f, 1.f));
     }
 
     int row_at(float x, float y) const noexcept {
@@ -351,6 +432,13 @@ private:
             if (r.image)
                 sprites.draw(r.image, x, y, (r.image_width > 0.f ? r.image_width : r.width) * scale,
                     (r.image_height > 0.f ? r.image_height : r.height) * scale, ltint);
+            if (r.slider >= 0.f) {
+                const float bx = sx(slider_left(p, r)), by = sy(y0 + (r.height - kSliderHeight) * .5f);
+                if (slider_base) sprites.draw(slider_base, bx, by, kSliderWidth * scale, kSliderHeight * scale,
+                    {0.8f, 0.8f, 0.8f, 0.3f * la});
+                if (slider_knob) sprites.draw(slider_knob, bx + (kSliderWidth * r.slider - 32.f) * scale,
+                    by + (kSliderHeight * .5f - 32.f) * scale, 64.f * scale, 64.f * scale, ltint);
+            }
         }
         glDisable(GL_SCISSOR_TEST);
         // Scroll indicator while the list moves.
@@ -371,6 +459,18 @@ private:
             sprites.draw(back_highlight, back_x_, back_y_, 90.f, 90.f, {1.f, 1.f, 1.f, alpha});
         if (back_icon) sprites.draw(back_icon, back_x_ + 45.f - 13.f - 32.f, back_y_ + 45.f + 11.f - 32.f,
             64.f, 64.f, {1.f, 1.f, 1.f, alpha});
+        // Options corner button (paf common style d7220c5c, layout_type 3): the same quarter plane
+        // mirrored into the bottom-right corner, the 64x64 options icon 4fdb2f08 offset (13, -11).
+        options_x_ = 960.f + c.cx0 - 90.f;
+        if (p.options) {
+            if (back_bg) sprites.draw_patch(back_bg, options_x_, back_y_, 90.f, 90.f, 1.f, 0.f, -1.f, 1.f,
+                {0.16f, 0.15f, 0.22f, 0.8f * alpha});
+            if (options_pressed_ && back_highlight && &p == &pages_.back())
+                sprites.draw_patch(back_highlight, options_x_, back_y_, 90.f, 90.f, 1.f, 0.f, -1.f, 1.f,
+                    {1.f, 1.f, 1.f, alpha});
+            if (options_icon) sprites.draw(options_icon, options_x_ + 45.f + 13.f - 32.f,
+                back_y_ + 45.f + 11.f - 32.f, 64.f, 64.f, {1.f, 1.f, 1.f, alpha});
+        }
     }
 
     std::vector<Page> pages_;
@@ -382,7 +482,9 @@ private:
     int press_row_ = -1;
     int release_row_ = -1;
     float release_glow_ = 0.f;
-    mutable float back_x_ = 0.f, back_y_ = 480.f;
+    mutable float back_x_ = 0.f, back_y_ = 480.f, options_x_ = 870.f;
+    bool options_pressed_ = false;
+    int slide_row_ = -1;
 };
 
 }  // namespace shell_app

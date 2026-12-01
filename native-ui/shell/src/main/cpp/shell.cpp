@@ -233,6 +233,10 @@ std::atomic<bool> notification_alerts{true};
 // Settings > Theme & Background > Home Screen Backgrounds > Enter Edit Mode, consumed on the
 // render thread (guarded by status_mutex).
 bool pending_enter_home_edit = false;
+// A popup list over the open application (Settings lists and options), guarded by status_mutex:
+// host label rasters, the row it belongs to (or shell_app::kOptionsRow), the caller's min width.
+struct PendingAppPopup { std::vector<std::uint32_t> labels; int row = -1; float min_width = 0.f; int focus = -1; };
+std::vector<PendingAppPopup> pending_app_popups;
 // Uptime (ms) of the last input event; Settings > Sound & Display > Screensaver measures idle time from it.
 std::atomic<std::int64_t> last_input_uptime_ms{0};
 std::uint32_t theme_bar_color = 0;
@@ -608,6 +612,8 @@ struct Window {
     // (types 2..4), the list 200..760 px wide (caller min/max size) with 20 px side margins
     // (caller 0xa0/0xa4), plates from FUN_8134513e table 8151ee6c (single / top / middle / bottom).
     static constexpr float kOptionItemHeight = 60.f;
+    // on_row code of an application popup choice: kAppPopupRowBase - index.
+    static constexpr int kAppPopupRowBase = -3000;
     static constexpr float kOptionMinWidth = 200.f, kOptionMaxWidth = 760.f, kOptionMargin = 20.f;
     // The popup's balloon plane takes the pointer texture of the side the bubble is on
     // (FUN_813451da): with the bubble less than 100 px above/below the screen centre the
@@ -625,8 +631,9 @@ struct Window {
         {0.785398185f, 2, 2, -22.f, 21.f, 0x97764502u, false},
         {2.35619450f, 0, 2, -12.f, -21.f, 0xa4e24c7bu, true},
         {3.14159274f, 1, 2, 22.f, 21.f, 0x97764502u, true}};
-    PopupRow popup_row() const {
-        const float ax = callout_x - 480.f, ay = 272.f - callout_y;
+    PopupRow popup_row() const { return popup_row_at(callout_x, callout_y); }
+    PopupRow popup_row_at(float anchor_x, float anchor_y) const {
+        const float ax = anchor_x - 480.f, ay = 272.f - anchor_y;
         if (ay < 100.f && ay > -100.f) return kPopupSide[ax < 0.f ? 0 : 1];
         const float angle = std::atan2(ay, ax);
         for (const auto& row : kPopupAngle)
@@ -653,9 +660,19 @@ struct Window {
         top = std::clamp(top, std::min(240.f, -240.f + h), 240.f);
         return {480.f + left + w * .5f + offset_x, 272.f - top, h, w};
     }
+    // A w x h popup list placed against the anchor point (content coordinates) as FUN_813451da does.
+    CalloutBox popup_box_at(float anchor_x, float anchor_y, float w, float h) const {
+        const auto row = popup_row_at(anchor_x, anchor_y);
+        const float px = anchor_x - 480.f + row.off_x, py = 272.f - anchor_y + row.off_y;  // PAF, +Y up
+        float left = row.align_x == 1 ? px : row.align_x == 2 ? px - w : px - w * .5f;
+        float top = row.align_y == 1 ? py + h : row.align_y == 2 ? py : py + h * .5f;
+        left = std::clamp(left, -480.f, std::max(-480.f, 480.f - w));
+        top = std::clamp(top, std::min(240.f, -240.f + h), 240.f);
+        return {480.f + left + w * .5f, 272.f - top, h, w};
+    }
     // The balloon plane under the items, with its pointer (paf common texture divisions).
-    void draw_popup_balloon(const CalloutBox& box, float alpha) {
-        const auto row = popup_row();
+    void draw_popup_balloon(const CalloutBox& box, float alpha) { draw_popup_balloon(box, alpha, popup_row()); }
+    void draw_popup_balloon(const CalloutBox& box, float alpha, const PopupRow& row) {
         emucorev::paf::PlaneDivSpec spec{};
         spec.size_x = box.w;
         spec.size_y = box.h;
@@ -702,6 +719,105 @@ struct Window {
         if (std::abs(px - box.cx) > box.w * .5f || py < box.top) return -1;
         const int index = static_cast<int>((py - box.top) / kOptionItemHeight);
         return index < static_cast<int>(options.size()) ? index : -1;
+    }
+
+    // The same PAF popup list (type 3) over an open application: a Settings list's choices
+    // (system_settings_core page_popup_list_view) or a page's options (options corner button /
+    // triangle). Anchored at the row's value end or at the options button (PROVISIONAL anchors).
+    struct AppPopup {
+        bool open = false;
+        std::vector<std::uint32_t> labels;
+        float anchor_x = 0.f, anchor_y = 0.f, width = 0.f;
+        int press = -1, focus = -1;
+    } app_popup;
+    void open_app_popup(PendingAppPopup popup) {
+        if (!app_screen.active() || popup.labels.empty()) return;
+        float label = 0.f;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            for (const auto id : popup.labels)
+                if (const auto it = host_images.find(id); it != host_images.end())
+                    label = std::max(label, float(it->second.width));
+        }
+        float ax = 0.f, ay = 0.f;
+        if (!app_screen.anchor(popup.row, ax, ay)) return;
+        app_popup.labels = std::move(popup.labels);
+        app_popup.anchor_x = ax;
+        app_popup.anchor_y = ay;
+        app_popup.width = std::clamp(std::max(label + 2.f * kOptionMargin, popup.min_width), kOptionMinWidth, kOptionMaxWidth);
+        app_popup.press = -1;
+        app_popup.focus = popup.focus;
+        app_popup.open = true;
+    }
+    CalloutBox app_popup_box() const {
+        return popup_box_at(app_popup.anchor_x, app_popup.anchor_y, app_popup.width,
+            kOptionItemHeight * static_cast<float>(app_popup.labels.size()));
+    }
+    int app_popup_item_at(float px, float py) const {
+        const auto box = app_popup_box();
+        if (std::abs(px - box.cx) > box.w * .5f || py < box.top || py >= box.top + box.h) return -1;
+        return std::min(static_cast<int>((py - box.top) / kOptionItemHeight), static_cast<int>(app_popup.labels.size()) - 1);
+    }
+    void draw_app_popup() {
+        if (!app_popup.open || !app_screen.active()) return;
+        sprites_begin();
+        const auto box = app_popup_box();
+        draw_popup_balloon(box, 1.f, popup_row_at(app_popup.anchor_x, app_popup.anchor_y));
+        const std::size_t n = app_popup.labels.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const std::size_t kind = n == 1 ? 0 : i == 0 ? 1 : i + 1 == n ? 3 : 2;
+            const float row_y = box.top + kOptionItemHeight * static_cast<float>(i);
+            draw_plane_div(option_plate_ids[kind], box.cx, row_y + kOptionItemHeight * .5f, box.w, kOptionItemHeight,
+                86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7, {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, 1.f});
+            if (app_popup.press == static_cast<int>(i) || app_popup.focus == static_cast<int>(i)) {
+                sprites->set_additive_blend(true);
+                draw_plane_div(option_glow_ids[kind], box.cx, row_y + kOptionItemHeight * .5f, box.w, kOptionItemHeight,
+                    86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7, {kDiv049, kDiv049}, {0.f, 0.f},
+                    {1.f, 1.f, 1.f, app_popup.press == static_cast<int>(i) ? 1.f : .75f});
+                sprites->set_additive_blend(false);
+            }
+            float lw = 0.f, lh = 0.f;
+            {
+                const std::lock_guard lock_guard(status_mutex);
+                if (const auto it = host_images.find(app_popup.labels[i]); it != host_images.end()) {
+                    lw = float(it->second.width);
+                    lh = float(it->second.height);
+                }
+            }
+            sprites->draw(app_popup.labels[i], std::round(box.cx - box.w * .5f + kOptionMargin),
+                std::round(row_y + (kOptionItemHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, 1.f});
+        }
+    }
+    void choose_app_popup(int index) {
+        app_popup.open = false;
+        emit_ui_sound(index >= 0 ? sound_decide : sound_cancel);
+        if (index >= 0) emit_app_event(&app_row_callback, app_screen.app(), app_screen.page_key(), kAppPopupRowBase - index, true);
+    }
+    // Input while the popup is open: it takes every event (a tap outside closes it).
+    int32_t handle_app_popup_input(AInputEvent* event) {
+        const int n = static_cast<int>(app_popup.labels.size());
+        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+            if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN) return 1;
+            const int key = AKeyEvent_getKeyCode(event);
+            if (key == AKEYCODE_DPAD_UP && n) { app_popup.focus = app_popup.focus <= 0 ? n - 1 : app_popup.focus - 1; emit_ui_sound(sound_focus); }
+            else if (key == AKEYCODE_DPAD_DOWN && n) { app_popup.focus = (app_popup.focus + 1) % n; emit_ui_sound(sound_focus); }
+            else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) {
+                if (app_popup.focus >= 0 && app_popup.focus < n) choose_app_popup(app_popup.focus);
+            } else if (key == AKEYCODE_BUTTON_B || key == AKEYCODE_BACK || key == AKEYCODE_ESCAPE
+                || key == AKEYCODE_BUTTON_Y) choose_app_popup(-1);
+            return 1;
+        }
+        if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
+        const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            app_popup.press = app_popup_item_at(px, py);
+            if (app_popup.press < 0) choose_app_popup(-1);
+        } else if (action == AMOTION_EVENT_ACTION_UP) {
+            const int pressed = std::exchange(app_popup.press, -1);
+            if (pressed >= 0 && app_popup_item_at(px, py) == pressed) choose_app_popup(pressed);
+        } else if (action == AMOTION_EVENT_ACTION_CANCEL) app_popup.press = -1;
+        return 1;
     }
 
     // Home dialog: delete confirmation, Information and Update History. The host rasterizes the
@@ -772,14 +888,19 @@ struct Window {
         app_screen.back_icon = 0x352ffde1u;
         app_screen.back_bg = 0xfb2979d5u;
         app_screen.back_highlight = 0xc903feecu;
+        app_screen.options_icon = 0x4fdb2f08u;
+        app_screen.slider_base = progress_base_id;
+        app_screen.slider_knob = 0x375407d1u;
     }
     void apply_pending_app_pages() {
         std::vector<PendingAppPage> pages;
         bool close = false;
         bool enter_edit = false;
+        std::vector<PendingAppPopup> popups;
         {
             const std::lock_guard lock_guard(status_mutex);
             pages.swap(pending_app_pages);
+            popups.swap(pending_app_popups);
             close = pending_app_close;
             pending_app_close = false;
             enter_edit = pending_enter_home_edit;
@@ -787,7 +908,9 @@ struct Window {
         }
         for (auto& p : pages)
             app_screen.show(std::move(p.page), static_cast<shell_app::Transition>(p.transition));
-        if (close) app_screen.close();
+        if (close) { app_screen.close(); app_popup.open = false; }
+        if (!pages.empty()) app_popup.open = false;
+        for (auto& popup : popups) open_app_popup(std::move(popup));
         if (enter_edit) {
             // The application leaves, Home comes forward (open LiveAreas stay) in edit mode.
             app_screen.close();
@@ -3122,9 +3245,12 @@ struct Window {
     }
 
     int32_t handle_app_input(AInputEvent* event) {
+        if (app_popup.open) return handle_app_popup_input(event);
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
             if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN) return 1;
             int key = AKeyEvent_getKeyCode(event);
+            if (app_screen.extra_key(key == AKEYCODE_DPAD_LEFT, key == AKEYCODE_DPAD_RIGHT, key == AKEYCODE_BUTTON_Y))
+                return 1;
             if (key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) key = AKEYCODE_BUTTON_A;
             if (key == AKEYCODE_ESCAPE || key == AKEYCODE_BACK) key = AKEYCODE_BUTTON_B;
             app_screen.key(AKEYCODE_DPAD_UP, AKEYCODE_DPAD_DOWN, AKEYCODE_BUTTON_A, AKEYCODE_BUTTON_B, key);
@@ -4323,6 +4449,7 @@ struct Window {
                     draw_livearea_and_home_composition();
                 }
                 app_screen.draw(*sprites, app_canvas());
+                draw_app_popup();
                 draw_home_dialog();
                 draw_notification_overlay();
                 draw_quick_menu();
@@ -4336,6 +4463,7 @@ struct Window {
                 draw_livearea_and_home_composition();
             }
             app_screen.draw(*sprites, app_canvas());
+            draw_app_popup();
             draw_home_dialog();
             draw_notification_overlay();
             draw_quick_menu();
@@ -4650,12 +4778,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* env, jobject,
     jstring app, jint key, jint transition, jint background, jint header, jfloatArray header_rect,
     jfloatArray list_rect, jintArray row_images, jintArray row_plates, jintArray row_glows,
-    jfloatArray row_geometry, jbooleanArray row_selectable, jint focus) {
+    jfloatArray row_geometry, jbooleanArray row_selectable, jint focus, jboolean options) {
     if (!app || !header_rect || !list_rect || !row_images || !row_plates || !row_glows || !row_geometry
         || !row_selectable || env->GetArrayLength(header_rect) != 4 || env->GetArrayLength(list_rect) != 4) return;
     const jsize n = env->GetArrayLength(row_images);
     if (n > 4096 || env->GetArrayLength(row_plates) != n || env->GetArrayLength(row_glows) != n
-        || env->GetArrayLength(row_selectable) != n || env->GetArrayLength(row_geometry) != n * 5) return;
+        || env->GetArrayLength(row_selectable) != n || env->GetArrayLength(row_geometry) != n * 6) return;
     shell_app::Page page;
     const char* app_text = env->GetStringUTFChars(app, nullptr);
     if (!app_text) return;
@@ -4668,18 +4796,18 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* 
     env->GetFloatArrayRegion(list_rect, 0, 4, page.list_rect.data());
     const auto count = static_cast<std::size_t>(n);
     std::vector<jint> images(count), plates(count), glows(count);
-    std::vector<jfloat> geometry(count * 5);
+    std::vector<jfloat> geometry(count * 6);
     std::vector<jboolean> selectable(count);
     if (n) {
         env->GetIntArrayRegion(row_images, 0, n, images.data());
         env->GetIntArrayRegion(row_plates, 0, n, plates.data());
         env->GetIntArrayRegion(row_glows, 0, n, glows.data());
-        env->GetFloatArrayRegion(row_geometry, 0, n * 5, geometry.data());
+        env->GetFloatArrayRegion(row_geometry, 0, n * 6, geometry.data());
         env->GetBooleanArrayRegion(row_selectable, 0, n, selectable.data());
     }
     page.rows.reserve(std::size_t(n));
     for (jsize i = 0; i < n; ++i) {
-        const auto g = geometry.data() + std::size_t(i) * 5;
+        const auto g = geometry.data() + std::size_t(i) * 6;
         shell_app::Row row;
         row.image = std::uint32_t(images[std::size_t(i)]);
         row.plate = std::uint32_t(plates[std::size_t(i)]);
@@ -4687,9 +4815,11 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* 
         row.x = g[0]; row.width = g[1]; row.height = std::max(1.f, g[2]);
         row.image_width = g[3]; row.image_height = g[4];
         row.selectable = selectable[std::size_t(i)] == JNI_TRUE;
+        row.slider = g[5];
         page.rows.push_back(row);
     }
     page.focus = (focus >= 0 && focus < n) ? focus : -1;
+    page.options = options == JNI_TRUE;
     const std::lock_guard lock(status_mutex);
     pending_app_pages.push_back({std::move(page), transition});
     if (native_preview_looper) ALooper_wake(native_preview_looper);
@@ -4736,6 +4866,23 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppClose(JNIEnv*, jobject) {
     const std::lock_guard lock(status_mutex);
     pending_app_close = true;
+    if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPopup(JNIEnv* env, jobject,
+    jintArray labels, jint row, jfloat min_width, jint focus) {
+    if (!labels) return;
+    const jsize n = std::min<jsize>(env->GetArrayLength(labels), 64);
+    std::vector<jint> values(static_cast<std::size_t>(n));
+    if (n) env->GetIntArrayRegion(labels, 0, n, values.data());
+    PendingAppPopup popup;
+    for (const auto v : values) popup.labels.push_back(std::uint32_t(v));
+    popup.row = row;
+    popup.min_width = min_width;
+    popup.focus = focus;
+    const std::lock_guard lock(status_mutex);
+    pending_app_popups.push_back(std::move(popup));
     if (native_preview_looper) ALooper_wake(native_preview_looper);
 }
 

@@ -84,8 +84,9 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeAppPage(
         app: String, key: Int, transition: Int, background: Int, header: Int, headerRect: FloatArray,
         listRect: FloatArray, rowImages: IntArray, rowPlates: IntArray, rowGlows: IntArray,
-        rowGeometry: FloatArray, rowSelectable: BooleanArray, focus: Int,
+        rowGeometry: FloatArray, rowSelectable: BooleanArray, focus: Int, options: Boolean,
     )
+    private external fun nativeAppPopup(labels: IntArray, row: Int, minWidth: Float, focus: Int)
     private external fun nativeAppClose()
     private external fun nativeWaveThemes(): Array<String>
     private external fun nativeSetDisplayArea(mode: Int)
@@ -939,6 +940,15 @@ open class NativeShellActivity : NativeActivity() {
             activeApp = page.app
             publishAppPage(page, transition)
         }
+        override fun popup(labels: List<String>, row: Int, minWidth: Float, focus: Int) {
+            val loader = if (::images.isInitialized) images else return
+            val ids = labels.take(APP_POPUP_MAX).mapIndexed { index, label ->
+                val bitmap = loader.rasterOptionLabel(label)
+                try { loader.uploadBitmap(APP_POPUP_IMAGE_BASE + index, bitmap) } finally { bitmap.recycle() }
+                APP_POPUP_IMAGE_BASE + index
+            }
+            synchronized(nativeBridgeLock) { if (!closed.get()) nativeAppPopup(ids.toIntArray(), row, minWidth, focus) }
+        }
     }
 
     private fun appTexturePath(id: Int): String? =
@@ -957,12 +967,13 @@ open class NativeShellActivity : NativeActivity() {
         val headerId = page.header?.let { loader.uploadBitmap(base, it); base } ?: 0
         val n = page.rows.size.coerceAtMost(APP_IMAGE_BANK - 1)
         val imageIds = IntArray(n)
-        val geometry = FloatArray(n * 5)
+        val geometry = FloatArray(n * 6)
         page.rows.take(n).forEachIndexed { i, row ->
             row.bitmap?.let { loader.uploadBitmap(base + 1 + i, it); imageIds[i] = base + 1 + i }
-            geometry[i * 5] = row.x; geometry[i * 5 + 1] = row.width; geometry[i * 5 + 2] = row.height
-            geometry[i * 5 + 3] = row.bitmap?.width?.toFloat() ?: 0f
-            geometry[i * 5 + 4] = row.bitmap?.height?.toFloat() ?: 0f
+            geometry[i * 6] = row.x; geometry[i * 6 + 1] = row.width; geometry[i * 6 + 2] = row.height
+            geometry[i * 6 + 3] = row.bitmap?.width?.toFloat() ?: 0f
+            geometry[i * 6 + 4] = row.bitmap?.height?.toFloat() ?: 0f
+            geometry[i * 6 + 5] = row.slider
         }
         page.header?.recycle()
         page.rows.forEach { it.bitmap?.recycle() }
@@ -970,7 +981,7 @@ open class NativeShellActivity : NativeActivity() {
             if (closed.get()) return
             nativeAppPage(page.app, page.key, transition.code, page.background, headerId, page.headerRect,
                 page.listRect, imageIds, IntArray(n) { page.rows[it].plate }, IntArray(n) { page.rows[it].glow },
-                geometry, BooleanArray(n) { page.rows[it].selectable }, page.focus)
+                geometry, BooleanArray(n) { page.rows[it].selectable }, page.focus, page.options)
         }
     }
 
@@ -1412,6 +1423,9 @@ open class NativeShellActivity : NativeActivity() {
         private const val REQUEST_START_PHOTO = 7103
         private const val REQUEST_DOCUMENT = 7104
         private const val APP_IMAGE_BANK = 3000
+        /** Popup list item labels of an application (shell.cpp app popup). */
+        private const val APP_POPUP_IMAGE_BASE = 47000
+        private const val APP_POPUP_MAX = 64
         /** [titleMenuFlags] bits (shell.cpp catalog_flag_deletable / catalog_flag_update_history). */
         const val TITLE_DELETABLE = 1
         const val TITLE_UPDATE_HISTORY = 2
