@@ -129,6 +129,8 @@ constexpr std::uint32_t edit_information_label_id = 45006u;
 // both 64x64, margins 12, div ratio 0.49 (paf common resource).
 constexpr std::uint32_t home_dialog_content_id = 45030u;
 constexpr std::uint32_t home_dialog_button_ids[2]{45031u, 45032u};
+// The title icon of the Information page (host raster of its icon0).
+constexpr std::uint32_t home_dialog_icon_id = 45033u;
 constexpr std::uint32_t dialog_frame_id = 0x60501e4bu;
 constexpr std::uint32_t dialog_fill_id = 0x65fe4933u;
 constexpr std::array<float, 4> dialog_fill_color{0.149000004f, 0.157000005f, 0.180000007f, 1.f};
@@ -848,7 +850,22 @@ struct Window {
     static constexpr float kDialogMargin = 24.f, kDialogButtonTop = 6.f, kDialogButtonGap = 40.f;
     static constexpr float kDialogButtonWidth = 310.f, kDialogButtonHeight = 46.f, kDialogWidth = 736.f;
     struct DialogBox { float x = 0.f, y = 0.f, w = 0.f, h = 0.f, content_y = 0.f, content_h = 0.f; };
+    // The Information page (applauncher template 6677a4d5, shell.elf FUN_810d8fc8) is not a dialog:
+    // a 960x480 plane (style 65fdb884, black 0.8, centred: y 32..512) holding the title icon (plane
+    // 96x96 at PAF y +188, sized to its texture), the list_view aa21c75b (840x346 at PAF y -70, so
+    // 60..900 x 169..515) and the back button of paf common template 5fca1779 (style b032e738,
+    // 46x46, anchor left/top, pos (39, -39): centre (39, 71)). The rows are the host raster 840
+    // wide (40 px cells), scrolled inside the list. PROVISIONAL: the page's open/close motion
+    // (not traced; a 250 ms linear fade here); the plane is stretched over the canvas width.
+    bool home_info_page() const noexcept { return home_dialog.action == "information"; }
+    static constexpr float kInfoPlaneTop = 32.f, kInfoPlaneHeight = 480.f, kInfoIconCentreY = 272.f - 188.f;
+    static constexpr float kInfoListX = 60.f, kInfoListY = 272.f + 70.f - 173.f, kInfoListW = 840.f, kInfoListH = 346.f;
+    static constexpr float kInfoBackX = 39.f - 23.f, kInfoBackY = 32.f + 39.f - 23.f, kInfoBackSize = 46.f;
+    static constexpr float kInfoFadeSeconds = 0.25f;
+    shell_transfers::Rect home_info_back() const noexcept { return {kInfoBackX, kInfoBackY, kInfoBackSize, kInfoBackSize}; }
     DialogBox home_dialog_box() const {
+        if (home_info_page())
+            return {kInfoListX, kInfoListY, kInfoListW, kInfoListH, kInfoListY, kInfoListH};
         // No buttons: the waiting dialog's busy indicator (applauncher template d804efa3: box
         // margins 12, busyindicator 32x32).
         const float buttons_h = home_dialog.buttons > 0 ? kDialogButtonTop + kDialogButtonHeight : 12.f + 32.f + 12.f;
@@ -867,6 +884,9 @@ struct Window {
         const float total = kDialogButtonWidth * n + kDialogButtonGap * (n - 1.f);
         return {480.f - total * .5f + static_cast<float>(index) * (kDialogButtonWidth + kDialogButtonGap),
             box.content_y + box.content_h + kDialogButtonTop, kDialogButtonWidth, kDialogButtonHeight};
+    }
+    static bool box_contains(const DialogBox& box, float px, float py) {
+        return px >= box.x && px < box.x + box.w && py >= box.y && py < box.y + box.h;
     }
     int home_dialog_button_at(float px, float py) const {
         for (int i = 0; i < home_dialog.buttons; ++i)
@@ -2393,6 +2413,12 @@ struct Window {
         using emucorev::paf::evaluate_curve;
         const float t = home_dialog.anim_t;
         DialogVisual v;
+        if (home_info_page()) {
+            const float k = std::clamp(t / kInfoFadeSeconds, 0.f, 1.f);
+            if (!home_dialog.open && t >= kInfoFadeSeconds) return std::nullopt;
+            v.alpha = v.content = home_dialog.open ? k : 1.f - k;
+            return v;
+        }
         if (home_dialog.open) {
             v.dim = paf_curve_1e(std::min(t / 0.35f, 1.f));
             const float x = 1.f - std::min(t / 0.45f, 1.f);  // curve 0x20 (libpaf Timer::DoFunc)
@@ -2419,6 +2445,10 @@ struct Window {
         const float b = visual->alpha, s = visual->scale;
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
         sprites_begin();
+        if (home_info_page()) {
+            draw_home_info_page(b * visual->content);
+            return;
+        }
         sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.3f * visual->dim});
         // The dialog's depth: the canvas shrinks by s about the screen centre (480, 272).
         sprites->begin(cw / s, ch / s);
@@ -2466,6 +2496,37 @@ struct Window {
             }
             draw_host_image_centered(home_dialog_button_ids[i], r.x, r.y, r.w, r.h, {1.f, 1.f, 1.f, button_b});
         }
+    }
+
+    // Information page: plane, icon, rows in the list rectangle, back button (see home_info_page).
+    void draw_home_info_page(float a) {
+        sprites->draw(0, -cx0, kInfoPlaneTop, cw, kInfoPlaneHeight, {0.f, 0.f, 0.f, 0.8f * a});
+        draw_host_image_centered(home_dialog_icon_id, 480.f - 100.f, kInfoIconCentreY - 100.f, 200.f, 200.f,
+            {1.f, 1.f, 1.f, a});
+        if (home_dialog.content_h > 0.f) {
+            const float sx = cx0 + kInfoListX, sy = cy0 + kInfoListY + kInfoListH;
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(GLint(std::floor(sx)), GLint(std::floor(ch - sy)), GLsizei(std::ceil(kInfoListW)),
+                GLsizei(std::ceil(kInfoListH)));
+            sprites->draw(home_dialog_content_id, std::round(480.f - home_dialog.content_w * .5f),
+                std::round(kInfoListY - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h,
+                {1.f, 1.f, 1.f, a});
+            glDisable(GL_SCISSOR_TEST);
+        }
+        const auto back = home_info_back();
+        sprites->draw(0x11c027f5u, back.x, back.y, back.w, back.h, {1.f, 1.f, 1.f, a});
+        if (home_dialog.press == 0 || (home_dialog.key_focus && home_dialog.focus == 0)) {
+            sprites->set_additive_blend(true);
+            sprites->draw(0xf5b88e4au, back.x, back.y, back.w, back.h, {1.f, 1.f, 1.f, a});
+            sprites->set_additive_blend(false);
+        }
+    }
+
+    void close_home_info_page() {
+        if (!home_dialog.open) return;
+        home_dialog.open = false;
+        home_dialog.anim_t = 0.f;
+        emit_ui_sound(sound_cancel);
     }
 
     void apply_home_dialog_requests() {
@@ -2542,6 +2603,26 @@ struct Window {
 
     int32_t handle_home_dialog_touch(int action, float px, float py) {
         const auto box = home_dialog_box();
+        if (home_info_page()) {
+            // The page has the back button and the scrolling list, no dialog buttons.
+            if (action == AMOTION_EVENT_ACTION_DOWN) {
+                home_dialog.press = home_info_back().contains(px, py) ? 0 : -1;
+                home_dialog.dragging = home_dialog.press < 0 && box_contains(box, px, py);
+                home_dialog.drag_y = py;
+                home_dialog.key_focus = false;
+            } else if (action == AMOTION_EVENT_ACTION_MOVE) {
+                if (home_dialog.dragging) {
+                    home_dialog.scroll = std::clamp(home_dialog.scroll - (py - home_dialog.drag_y), 0.f, home_dialog_max_scroll());
+                    home_dialog.drag_y = py;
+                }
+            } else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+                const int pressed = std::exchange(home_dialog.press, -1);
+                home_dialog.dragging = false;
+                if (action == AMOTION_EVENT_ACTION_UP && pressed == 0 && home_info_back().contains(px, py))
+                    close_home_info_page();
+            }
+            return 1;
+        }
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             home_dialog.press = home_dialog.busy ? -1 : home_dialog_button_at(px, py);
             home_dialog.dragging = home_dialog.press < 0 && py >= box.content_y && py < box.content_y + box.content_h;
@@ -3367,6 +3448,14 @@ struct Window {
                 return 1;
             }
             if (home_dialog.open) {
+                if (home_info_page()) {
+                    // Circle / back leaves the page (the back button's direct key), up / down scroll.
+                    if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) close_home_info_page();
+                    else if (key == AKEYCODE_DPAD_UP || key == AKEYCODE_DPAD_DOWN)
+                        home_dialog.scroll = std::clamp(home_dialog.scroll + (key == AKEYCODE_DPAD_UP ? -40.f : 40.f),
+                            0.f, home_dialog_max_scroll());
+                    return 1;
+                }
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
                     activate_home_dialog_button(0);
                 } else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {

@@ -499,9 +499,18 @@ open class NativeShellActivity : NativeActivity() {
                 } finally { icon?.recycle() }
             }
             "information" -> {
-                val rows = titleInformation(titleId)?.rows
-                    ?: listOf(getString(R.string.native_ui_info_name) to name)
-                showHomeDialog(action, titleId, { it.information(rows) }, listOf(getString(R.string.native_ui_ok)))
+                // The Information page (applauncher template 6677a4d5): the title icon, the rows and a
+                // back button, no dialog buttons. Other than the user's games (their row kinds 0..5,
+                // shell.elf FUN_810e005c table 815443f0) the firmware lists Name, Parental Controls,
+                // Updated, Size and Version (table 81544434, kinds 0, 2..5); the built-in
+                // applications give the data they have.
+                val info = titleInformation(titleId)
+                val rows = info?.rows ?: systemApplicationRows(name)
+                val iconFile = info?.icon ?: File(resourceRoot ?: return, "system-apps/$titleId/icon0.png")
+                val icon = iconFile.takeIf(File::isFile)?.let { BitmapFactory.decodeFile(it.path) }
+                try {
+                    showHomeDialog(action, titleId, { it.information(rows) }, emptyList(), icon)
+                } finally { icon?.recycle() }
             }
             "update_history" -> {
                 val entries = titleUpdateHistory(titleId)
@@ -512,6 +521,25 @@ open class NativeShellActivity : NativeActivity() {
             }
             "deleted" -> refreshHomeCatalog()
         }
+    }
+
+    /**
+     * Information rows of a built-in application (kinds 0, 2..5 of the firmware table): the name,
+     * Parental Controls and Updated / Size without data show the firmware's dash (FUN_810e0406);
+     * Updated and Version are this application's own (PROVISIONAL: the firmware reads them from
+     * app.db and the title's param.sfo).
+     */
+    private fun systemApplicationRows(name: String): List<Pair<String, String>> {
+        val pkg = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        val updated = pkg?.lastUpdateTime?.takeIf { it > 0L }
+            ?.let { android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(it)) } ?: "-"
+        return listOf(
+            getString(R.string.native_ui_info_name) to name,
+            getString(R.string.native_ui_info_parental) to "-",
+            getString(R.string.native_ui_info_updated) to updated,
+            getString(R.string.native_ui_info_size) to "-",
+            getString(R.string.native_ui_info_version) to (pkg?.versionName ?: "-"),
+        )
     }
 
     /** Quick menu labels (shell.cpp qm_image_*): impose_plugin strings in its text styles. */
@@ -534,13 +562,18 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     /** Uploads the dialog content and button labels, then shows the dialog. Any worker thread. */
-    private fun showHomeDialog(action: String, titleId: String, content: (ShellDialogText) -> Bitmap, buttons: List<String>) {
+    private fun showHomeDialog(action: String, titleId: String, content: (ShellDialogText) -> Bitmap, buttons: List<String>,
+        icon: Bitmap? = null) {
         val resources = resourceRoot ?: return
         val loader = if (::images.isInitialized) images else return
         val text = ShellDialogText(resources)
         val body = content(text)
         try {
             loader.uploadBitmap(HOME_DIALOG_CONTENT_IMAGE, body)
+            if (action == "information") {
+                val raster = text.informationIcon(icon)
+                try { loader.uploadBitmap(HOME_DIALOG_ICON_IMAGE, raster) } finally { raster.recycle() }
+            }
             buttons.forEachIndexed { index, label ->
                 val bitmap = text.buttonLabel(label)
                 try { loader.uploadBitmap(HOME_DIALOG_BUTTON_IMAGE + index, bitmap) } finally { bitmap.recycle() }
@@ -1472,6 +1505,7 @@ open class NativeShellActivity : NativeActivity() {
         // Home dialog rasters (shell.cpp home_dialog_content_id / home_dialog_button_ids).
         private const val HOME_DIALOG_CONTENT_IMAGE = 45030
         private const val HOME_DIALOG_BUTTON_IMAGE = 45031
+        private const val HOME_DIALOG_ICON_IMAGE = 45033
         // Transfer rasters (shell.cpp transfer_confirm_text_id / transfer_yes_text_id / transfer_no_text_id).
         private const val TRANSFER_QUESTION_IMAGE = 45020
         private const val TRANSFER_YES_IMAGE = 45021

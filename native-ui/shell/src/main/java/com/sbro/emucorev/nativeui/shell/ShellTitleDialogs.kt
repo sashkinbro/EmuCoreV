@@ -44,8 +44,7 @@ class ShellUpdateHistoryEntry(val version: String, val text: String)
  * text_align 0), then paf common template 808d0901 (736 wide; inner box top/bottom margin 26: the
  * message in style 67f05a01 = 26 px, line pitch 40, word wrap, 660 wide, text_align 0). Buttons:
  * style 41b7f005 label (28 px, bold, shadow, centred, 27 px side margins in a 310 px button).
- * PROVISIONAL: the Information and Update History layouts (their firmware list views are not
- * traced yet).
+ * PROVISIONAL: the Update History layout (its firmware list view is not traced yet).
  */
 internal class ShellDialogText(resources: File) {
     private val text = PafText(resources)
@@ -138,10 +137,14 @@ internal class ShellDialogText(resources: File) {
     fun message(message: String): Bitmap = compose(listOf(textPart(layout(message, paint(26f), WIDTH, 40f))))
 
     /**
-     * Information rows: applauncher list_item template 0c3f5ebd in the 760 wide dialog e3650494.
-     * Label text style 6520f7e3 (28 px, white, text_align 2 = right, word wrap) 370 wide, right
-     * aligned 20 px left of the centre; value style cc1fa90c (28 px, white, left) 390 wide from the
-     * centre; both adjust their height, the row takes the taller one.
+     * Information rows: the list_view aa21c75b of the Information page (applauncher template
+     * 6677a4d5, 840x346; shell.elf FUN_810d8fc8 / FUN_810da82c) filled with list_item template
+     * 0c3f5ebd: label text style 6520f7e3 (28 px, white, text_align 2 = right, word wrap) 370 wide,
+     * its right edge 20 px left of the row centre; value style cc1fa90c (28 px, white, left) 390
+     * wide from the row centre. Cells are 40 px high (ListView::SetCellSizeDefault, FUN_810da82c:
+     * 380 x 40); both texts sit vertically centred in their row, a row whose wrapped text is taller
+     * grows (PROVISIONAL: the growth rule and the line pitch, natural font metrics here).
+     * The bitmap is the list's 840 px width; shell.cpp places it in the list rectangle.
      */
     fun information(rows: List<Pair<String, String>>): Bitmap {
         val paint = paint(28f)
@@ -149,18 +152,23 @@ internal class ShellDialogText(resources: File) {
         return compose(rows.map { (name, content) ->
             val labelLayout = layout(name, paint, INFO_LABEL_WIDTH, 0f, Layout.Alignment.ALIGN_OPPOSITE)
             val valueLayout = layout(content, paint, INFO_VALUE_WIDTH, 0f, Layout.Alignment.ALIGN_NORMAL)
-            maxOf(labelLayout.height, valueLayout.height) to { canvas: Canvas, y: Float ->
+            val height = maxOf(INFO_CELL_HEIGHT, labelLayout.height, valueLayout.height)
+            height to { canvas: Canvas, y: Float ->
                 canvas.save()
-                canvas.translate(centre - INFO_LABEL_GAP - INFO_LABEL_WIDTH, y)
+                canvas.translate(centre - INFO_LABEL_GAP - INFO_LABEL_WIDTH, y + (height - labelLayout.height) * .5f)
                 labelLayout.draw(canvas)
                 canvas.restore()
                 canvas.save()
-                canvas.translate(centre, y)
+                canvas.translate(centre, y + (height - valueLayout.height) * .5f)
                 valueLayout.draw(canvas)
                 canvas.restore()
             }
         }, gap = 0, width = INFO_WIDTH)
     }
+
+    /** The title icon of the Information page, as is (the page sizes the plane to the texture). */
+    fun informationIcon(icon: Bitmap?): Bitmap =
+        icon?.copy(Bitmap.Config.ARGB_8888, false) ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
 
     /**
      * Update History: applauncher template 8ff899e7 (736 wide box; rich_text 700x290 on the style
@@ -207,7 +215,8 @@ internal class ShellDialogText(resources: File) {
         const val ICON_SIZE = 96
         const val GAP = 16
         const val MAX_HEIGHT = 4096
-        const val INFO_WIDTH = 760
+        const val INFO_WIDTH = 840
+        const val INFO_CELL_HEIGHT = 40
         const val INFO_LABEL_WIDTH = 370
         const val INFO_LABEL_GAP = 20
         const val INFO_VALUE_WIDTH = 390
