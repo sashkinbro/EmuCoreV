@@ -1,4 +1,5 @@
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 
 #include <miniz.h>
 #include <util/android_driver.h>

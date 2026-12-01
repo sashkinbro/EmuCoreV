@@ -4,7 +4,8 @@
 // pauses the session, drains the renderer queue and then runs the core
 // save-state engine.
 
-#include <android_state.h>
+#include <session/session.h>
+#include "jni_util.h"
 #include <app/session_controller.h>
 
 #include <emucorev/savestate/savestate.h>
@@ -107,7 +108,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeSaveState(JNIEnv *env, jobject
         return result_to_json(env, result);
     }
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv) {
         emucorev::savestate::Result result;
         result.status = emucorev::savestate::Status::NotRunning;
@@ -115,7 +116,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeSaveState(JNIEnv *env, jobject
         return result_to_json(env, result);
     }
 
-    emucorev::savestate::ScopedSaveStateDrain drain(get_app_session_controller());
+    emucorev::savestate::ScopedSaveStateDrain drain(ecv::session().controller());
     if (!drain) {
         emucorev::savestate::Result result;
         result.status = emucorev::savestate::Status::NotRunning;
@@ -127,7 +128,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeSaveState(JNIEnv *env, jobject
         != ngs::UpdateAdmission::DrainStatus::drained) {
         emucorev::savestate::Result result;
         result.status = emucorev::savestate::Status::InternalError;
-        const auto *controller = get_app_session_controller();
+        const auto *controller = ecv::session().controller();
         const auto pause_reasons = controller ? controller->pause_reasons() : 0;
         auto &admission = ngs::system_update_admission();
         const auto active_updates = admission.active_update_count();
@@ -140,7 +141,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeSaveState(JNIEnv *env, jobject
         LOG_ERROR("Save state failed: {}", result.error);
         return result_to_json(env, result);
     }
-    ScopedSaveStatePause pause(get_app_session_controller());
+    ScopedSaveStatePause pause(ecv::session().controller());
     drain.finish();
     if (!pause) {
         emucorev::savestate::Result result;
@@ -167,7 +168,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeLoadState(JNIEnv *env, jobject
         return result_to_json(env, result);
     }
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv) {
         emucorev::savestate::Result result;
         result.status = emucorev::savestate::Status::NotRunning;
@@ -175,14 +176,14 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeLoadState(JNIEnv *env, jobject
         return result_to_json(env, result);
     }
 
-    ScopedSaveStatePause pause(get_app_session_controller());
+    ScopedSaveStatePause pause(ecv::session().controller());
     if (!pause) {
         emucorev::savestate::Result result;
         result.status = emucorev::savestate::Status::NotRunning;
         result.error = "no active session";
         return result_to_json(env, result);
     }
-    register_state_frame_readiness(*emuenv->renderer);
+    ecv::session().register_state_frame_readiness(*emuenv->renderer);
     const auto result = emucorev::savestate::load_state(*emuenv, fs::path(path_str), allow_cross_session == JNI_TRUE);
     if (result.status == emucorev::savestate::Status::Ok)
         LOG_INFO("Load state completed for {}", result.meta.title_id);
@@ -190,7 +191,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeLoadState(JNIEnv *env, jobject
         LOG_ERROR("Load state failed ({}; session usable={}): {}",
             emucorev::savestate::status_name(result.status), result.session_usable, result.error);
     if (!result.session_usable) {
-        if (auto *controller = get_app_session_controller())
+        if (auto *controller = ecv::session().controller())
             controller->stop(app::AppSessionStopReason::LaunchFailure);
     }
     return result_to_json(env, result);
@@ -201,7 +202,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeInspectSaveState(JNIEnv *env, 
     const std::lock_guard<std::mutex> operation(emucorev::savestate::save_state_operation_mutex());
     const std::string path_str = to_string_or_empty(env, path);
     auto result = emucorev::savestate::inspect_state(fs::path(path_str));
-    if (auto *emuenv = get_emuenv())
+    if (auto *emuenv = ecv::session().emuenv())
         result.session_match = emucorev::savestate::is_current_session(*emuenv, result.meta);
     return result_to_json(env, result);
 }
@@ -217,7 +218,7 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeDeleteSaveState(JNIEnv *env, j
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_sbro_emucorev_core_SaveStateBridge_nativeGetRunningTitleId(JNIEnv *env, jobject) {
     const std::lock_guard<std::mutex> operation(emucorev::savestate::save_state_operation_mutex());
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
     return env->NewStringUTF(emuenv->io.title_id.c_str());
@@ -230,11 +231,11 @@ Java_com_sbro_emucorev_core_SaveStateBridge_nativeCaptureThumbnail(JNIEnv *env, 
     if (path_str.empty())
         return JNI_FALSE;
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !emuenv->renderer)
         return JNI_FALSE;
 
-    ScopedSaveStatePause pause(get_app_session_controller());
+    ScopedSaveStatePause pause(ecv::session().controller());
     if (!pause)
         return JNI_FALSE;
     // dump_frame uses the render worker's surface cache and Vulkan command pool.

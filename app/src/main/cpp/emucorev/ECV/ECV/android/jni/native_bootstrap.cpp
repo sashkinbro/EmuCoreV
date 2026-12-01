@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 #include "archive.h"
 
 #include <app/functions.h>
@@ -52,100 +53,6 @@ std::string format_app_version() {
     return version;
 }
 
-bool initialize_session(
-    const fs::path &storage_path,
-    const fs::path &vita_path,
-    Root &root_paths,
-    std::unique_ptr<EmuEnvState> &emuenv) {
-    try {
-        root_paths.set_static_assets_path({});
-        root_paths.set_vita_fs_path(vita_path);
-        root_paths.set_log_path(storage_path);
-        root_paths.set_config_path(storage_path);
-        root_paths.set_shared_path(storage_path);
-        root_paths.set_cache_path(storage_path / "cache" / "");
-        root_paths.set_patch_path(storage_path / "patch" / "");
-        root_paths.set_cheat_path(storage_path / "cheats" / "");
-
-        if (!fs::exists(root_paths.get_vita_fs_path()))
-            fs::create_directories(root_paths.get_vita_fs_path());
-
-        fs::create_directories(root_paths.get_config_path());
-        fs::create_directories(root_paths.get_cache_path());
-        fs::create_directories(root_paths.get_log_path() / "shaderlog");
-        fs::create_directories(root_paths.get_log_path() / "texturelog");
-        fs::create_directories(root_paths.get_patch_path());
-        fs::create_directories(root_paths.get_cheat_path());
-        fs::create_directories(root_paths.get_shared_path() / "textures");
-
-        if (logging::init(root_paths, true) != Success)
-            return false;
-
-#ifdef NDEBUG
-        logging::set_level(spdlog::level::off);
-#endif
-
-        LOG_INFO("{}", window_title);
-
-        emuenv = std::make_unique<EmuEnvState>();
-
-        Config cfg{};
-        char arg0[] = "ECV";
-        char *argv[] = { arg0, nullptr };
-        if (config::init_config(cfg, 1, argv, root_paths, false) != Success) {
-            LOG_ERROR("Failed to initialise config.");
-            emuenv.reset();
-            return false;
-        }
-
-        fs::create_directories(cfg.get_vita_fs_path());
-
-#ifdef NDEBUG
-        const char *build_kind = "release/optimized (NDEBUG)";
-#else
-        const char *build_kind = "debug/unoptimized";
-#endif
-        LOG_INFO("BUILD IDENTITY: {} | compiled {} {} (this TU)", build_kind, __DATE__, __TIME__);
-
-#ifndef NDEBUG
-        if (!cfg.tu_debug.empty()) {
-            setenv("TU_DEBUG", cfg.tu_debug.c_str(), 1);
-            LOG_INFO("TU_DEBUG set to '{}' for the Turnip driver", cfg.tu_debug);
-        }
-#endif
-
-        if (!app::init(*emuenv, cfg, root_paths)) {
-            LOG_ERROR("Failed to initialise emulated environment.");
-            emuenv.reset();
-            return false;
-        }
-
-        emuenv->vulkan_device_info = std::make_unique<renderer::VulkanDeviceInfo>(renderer::enumerate_vulkan_devices());
-
-        if (emuenv->cfg.controller_binds.empty() || emuenv->cfg.controller_binds.size() != 15
-            || emuenv->cfg.controller_axis_binds.empty() || emuenv->cfg.controller_axis_binds.size() != 6) {
-            app::reset_controller_binding(*emuenv);
-        }
-
-        init_libraries(*emuenv);
-
-        if (!app::init_apps_list(*emuenv))
-            LOG_ERROR("Failed to initialise apps list.");
-
-        app::load_users(*emuenv);
-        if (!app::ensure_current_user(*emuenv)) {
-            LOG_ERROR("Failed to initialize active user.");
-            return false;
-        }
-        compat::load_from_disk(emuenv->compat, std::filesystem::path(emuenv->cache_path.string()));
-        return true;
-    } catch (const std::exception &error) {
-        LOG_ERROR("Failed to initialize Android storage path '{}': {}", storage_path, error.what());
-        emuenv.reset();
-        return false;
-    }
-}
-
 bool prepare_frontend_runtime() {
     SDL_SetMainReady();
 
@@ -176,26 +83,9 @@ extern "C" {
 
 JNIEXPORT jboolean JNICALL
 ECV_initWithPaths(JNIEnv *env, jstring storage_path_str, jstring vita_path_str) {
-    auto &session = android_session_state();
-
-    if (session.emuenv) {
-        LOG_INFO("EmuCoreV Android already initialised, skipping.");
-        return JNI_TRUE;
-    }
-
     const fs::path storage_path = fs::path(jstring_to_string(env, storage_path_str)) / "";
     const fs::path vita_path = fs::path(jstring_to_string(env, vita_path_str)) / "";
-    Root root_paths;
-    std::unique_ptr<EmuEnvState> emuenv;
-    if (!initialize_session(storage_path, vita_path, root_paths, emuenv))
-        return JNI_FALSE;
-
-    session.root_paths = std::move(root_paths);
-    session.emuenv = std::move(emuenv);
-    session.app_session_controller = std::make_unique<app::AppSessionController>(*session.emuenv);
-
-    LOG_INFO("EmuCoreV Android initialised.");
-    return JNI_TRUE;
+    return ecv::session().init(storage_path, vita_path) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -236,7 +126,7 @@ ECV_NativeBridge_NativeLib_init(JNIEnv *env, jclass, jstring storage_path_str) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_isInitialized(JNIEnv *, jclass) {
-    return get_emuenv() ? JNI_TRUE : JNI_FALSE;
+    return ecv::session().emuenv() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
@@ -246,7 +136,7 @@ ECV_NativeBridge_NativeLib_isOfficialBuild(JNIEnv *, jclass) {
 
 JNIEXPORT void JNICALL
 ECV_NativeBridge_NativeLib_refreshAppsList(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return;
 
@@ -255,7 +145,7 @@ ECV_NativeBridge_NativeLib_refreshAppsList(JNIEnv *, jclass) {
 
 JNIEXPORT jint JNICALL
 ECV_NativeBridge_NativeLib_getFirmwareInstallStateMask(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return 0;
 
@@ -270,7 +160,7 @@ ECV_NativeBridge_NativeLib_getAppVersion(JNIEnv *env, jclass) {
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_getCompatibilityDatabaseVersion(JNIEnv *env, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
 
@@ -279,7 +169,7 @@ ECV_NativeBridge_NativeLib_getCompatibilityDatabaseVersion(JNIEnv *env, jclass) 
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_installCompatibilityDatabase(JNIEnv *env, jclass, jbyteArray zip_bytes, jstring version_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !zip_bytes || !version_str)
         return JNI_FALSE;
 

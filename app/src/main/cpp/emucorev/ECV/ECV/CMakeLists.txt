@@ -157,7 +157,7 @@ add_subdirectory(vkutil)
 
 if(ANDROID)
 	add_library(ECV SHARED
-		android/jni/android_state.cpp
+		android/jni/jni_util.cpp
 		android/jni/filesystem_android.cpp
 		android/jni/main_android.cpp
 		android/jni/native_bootstrap.cpp
@@ -171,6 +171,12 @@ if(ANDROID)
 		android/jni/input_overlay.cpp
 		android/jni/ime.cpp
 		interface.cpp
+		session/app_actions.cpp
+		session/ime_control.cpp
+		session/launch.cpp
+		session/session.cpp
+		session/touch_commands.cpp
+		session/virtual_pad.cpp
 		performance.cpp
 	)
 	target_include_directories(ECV PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})

@@ -6,7 +6,7 @@ import shutil
 import subprocess
 
 root = Path(__file__).resolve().parents[4]
-source = (root / 'app/src/main/cpp/emucorev/ECV/ECV/android/jni/main_android.cpp').read_text(encoding='utf-8')
+source = (root / 'app/src/main/cpp/emucorev/ECV/ECV/session/launch.cpp').read_text(encoding='utf-8')
 marker = 'const auto cleanup_launch = [&](const app::AppSessionStopReason reason) {'
 assert source.count(marker) == 1, 'cleanup extraction marker must remain unique'
 begin = source.index(marker)
@@ -19,7 +19,7 @@ while depth:
     end += 1
 assert source[end] == ';'
 cleanup = source[begin:end + 1]
-assert all(name in cleanup for name in ('session_controller->stop(reason)', 'reset_android_session_audio(*emuenv)', 'SDL_Quit()')), 'production cleanup changed: review seam'
+assert all(name in cleanup for name in ('session_controller->stop(reason)', 'reset_session_audio(*emuenv)', 'SDL_Quit()')), 'production cleanup changed: review seam'
 out = root / 'app/build/state-cleanup-serialization-probe'
 out.mkdir(parents=True, exist_ok=True)
 cpp = r'''
@@ -44,7 +44,7 @@ struct Session {
 };
 thread_local Session* current = nullptr;
 void detach_overlay_virtual_controller() { current->steps.push_back(1); }
-void reset_android_session_audio(Env&) { current->steps.push_back(3); }
+void reset_session_audio(Env&) { current->steps.push_back(3); }
 namespace ime { void set_sdl_window(void*) { current->steps.push_back(4); } }
 void SDL_DestroyWindow(void*) { current->steps.push_back(5); }
 void SDL_Quit() { current->steps.push_back(6); }

@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include <session/ime_control.h>
 
 #include <dialog/state.h>
 #include <ime/keyboard.h>
@@ -154,7 +155,7 @@ void set_keyboard_active(bool active) {
         clear_callback_exception(env);
     }
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (emuenv)
         push_ime_state(env, activity, clazz, *emuenv);
     else
@@ -171,7 +172,7 @@ void notify_ime_state_changed() {
         return;
 
     jclass clazz = env->GetObjectClass(activity);
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (clazz) {
         if (emuenv)
             push_ime_state(env, activity, clazz, *emuenv);

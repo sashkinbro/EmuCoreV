@@ -6,7 +6,7 @@
 
 #include <jni.h>
 
-#include <android_state.h>
+#include <session/session.h>
 #include <renderer/state.h>
 #include <util/log.h>
 
@@ -68,7 +68,7 @@ Java_com_sbro_emucorev_core_NativeLib_applyReleaseLogging(JNIEnv *, jobject /*th
 
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_NativeLib_setControlsEditorActive(JNIEnv *, jobject /*thiz*/, jboolean active) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !emuenv->renderer)
         return;
     emuenv->renderer->show_pause_overlay.store(active == JNI_FALSE, std::memory_order_relaxed);

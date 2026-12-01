@@ -7,7 +7,7 @@ import subprocess
 
 root = Path(__file__).resolve().parents[4]
 native = root / 'app/src/main/cpp'
-android = (native / 'emucorev/ECV/ECV/android/jni/main_android.cpp').read_text(encoding='utf-8')
+android = (native / 'emucorev/ECV/ECV/session/launch.cpp').read_text(encoding='utf-8')
 touch = (native / 'emucorev/ECV/ECV/touch/src/touch.cpp').read_text(encoding='utf-8')
 
 def block(source, marker):

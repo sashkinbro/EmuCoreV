@@ -6,7 +6,9 @@
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
+#include <session/ime_control.h>
 
 #include <app/functions.h>
 #include <ime/keyboard.h>
@@ -14,7 +16,6 @@
 #include <motion/functions.h>
 #include <camera/include/camera/state.h>
 
-#include <SDL3/SDL_events.h>
 #include <jni.h>
 
 #include <algorithm>
@@ -64,7 +65,7 @@ Java_com_sbro_emucorev_core_input_RearTouchNative_setCamerasSuspended(JNIEnv *, 
     // Remember the state even before the emulator environment exists (cameras opened later pick it up),
     // then flip each camera's flag; the host camera is re-opened lazily on the guest thread.
     ecv_camera_set_host_suspended(suspended == JNI_TRUE);
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv) return;
     for (auto &camera : emuenv->camera.cameras)
         camera.set_suspended(suspended == JNI_TRUE);
@@ -72,7 +73,7 @@ Java_com_sbro_emucorev_core_input_RearTouchNative_setCamerasSuspended(JNIEnv *, 
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_setInputIntercepted(JNIEnv *, jclass, jboolean intercepted) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     if (!controller || !controller->is_running())
         return JNI_FALSE;
 
@@ -81,7 +82,7 @@ ECV_NativeBridge_NativeLib_setInputIntercepted(JNIEnv *, jclass, jboolean interc
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_setPauseReasonEnabled(JNIEnv *, jclass, jint reason_mask, jboolean enabled) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     const auto reason = to_pause_reason(reason_mask);
     if (!controller || reason == app::AppSessionPauseReason::None || !controller->is_running())
         return JNI_FALSE;
@@ -91,13 +92,13 @@ ECV_NativeBridge_NativeLib_setPauseReasonEnabled(JNIEnv *, jclass, jint reason_m
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_isAppRunning(JNIEnv *, jclass) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     return controller && controller->has_active_session() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT void JNICALL
 ECV_NativeBridge_Emulator_setNativeDisplayRotation(JNIEnv *, jobject, jint rotation) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return;
 
@@ -106,20 +107,18 @@ ECV_NativeBridge_Emulator_setNativeDisplayRotation(JNIEnv *, jobject, jint rotat
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_requestAppQuit(JNIEnv *, jclass) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     if (!controller || !controller->has_active_session())
         return JNI_FALSE;
 
-    SDL_Event quit_event{};
-    quit_event.type = SDL_EVENT_QUIT;
-    return SDL_PushEvent(&quit_event) ? JNI_TRUE : JNI_FALSE;
+    return ecv::session().request_stop() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_requestAppRelaunch(JNIEnv *env, jclass, jstring title_id_str,
     jstring self_path_str, jobjectArray args_array, jboolean load_exec_reason) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->has_active_session())
         return JNI_FALSE;
 
@@ -135,14 +134,12 @@ ECV_NativeBridge_NativeLib_requestAppRelaunch(JNIEnv *env, jclass, jstring title
 
     app::request_in_process_launch(*emuenv, std::move(launch_request));
 
-    SDL_Event quit_event{};
-    quit_event.type = SDL_EVENT_QUIT;
-    return SDL_PushEvent(&quit_event) ? JNI_TRUE : JNI_FALSE;
+    return ecv::session().request_stop() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_isAppPaused(JNIEnv *, jclass) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     if (!controller || !controller->is_running())
         return JNI_FALSE;
 
@@ -151,8 +148,8 @@ ECV_NativeBridge_NativeLib_isAppPaused(JNIEnv *, jclass) {
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_getRunningAppTitle(JNIEnv *env, jclass) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return env->NewStringUTF("");
 
@@ -161,8 +158,8 @@ ECV_NativeBridge_NativeLib_getRunningAppTitle(JNIEnv *env, jclass) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_isImeActive(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return JNI_FALSE;
 
@@ -171,8 +168,8 @@ ECV_NativeBridge_NativeLib_isImeActive(JNIEnv *, jclass) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_submitIme(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return JNI_FALSE;
 
@@ -184,8 +181,8 @@ ECV_NativeBridge_NativeLib_submitIme(JNIEnv *, jclass) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_dismissIme(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return JNI_FALSE;
 

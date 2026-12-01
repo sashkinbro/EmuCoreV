@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 #include "archive.h"
 
 #include <app/functions.h>
@@ -29,7 +30,7 @@ extern "C" {
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_installFirmware(JNIEnv *env, jclass, jstring path_str, jobject callback) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
 
@@ -53,7 +54,7 @@ ECV_NativeBridge_NativeLib_installFirmware(JNIEnv *env, jclass, jstring path_str
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_installPkg(JNIEnv *env, jclass, jstring path_str, jstring zrif_str, jobject callback) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -81,7 +82,7 @@ ECV_NativeBridge_NativeLib_installArchive(JNIEnv *env, jclass, jstring path_str,
     const std::string path = jstring_to_string(env, path_str);
     LOG_INFO("installArchive: '{}' force_reinstall={}", path, static_cast<bool>(force_reinstall));
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv) {
         LOG_ERROR("installArchive: no emulator session initialised - cannot install");
         return JNI_FALSE;
@@ -114,7 +115,7 @@ ECV_NativeBridge_NativeLib_installArchive(JNIEnv *env, jclass, jstring path_str,
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_copyLicense(JNIEnv *env, jclass, jstring path_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -124,7 +125,7 @@ ECV_NativeBridge_NativeLib_copyLicense(JNIEnv *env, jclass, jstring path_str) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_createLicense(JNIEnv *env, jclass, jstring zrif_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -134,7 +135,7 @@ ECV_NativeBridge_NativeLib_createLicense(JNIEnv *env, jclass, jstring zrif_str) 
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_findPkgZrif(JNIEnv *env, jclass, jstring pkg_path_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
 

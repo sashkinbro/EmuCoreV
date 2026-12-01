@@ -4,8 +4,8 @@ from pathlib import Path
 import os, shutil, subprocess
 root=Path(__file__).resolve().parents[4]
 out=root/'app/build/startup-gpu-config-probe';out.mkdir(parents=True,exist_ok=True)
-source=(root/'app/src/main/cpp/emucorev/ECV/ECV/Android/jni/main_android.cpp').read_text()
-begin=source.index('        sync_current_game_id(launch_request.app_path);')
+source=(root/'app/src/main/cpp/emucorev/ECV/ECV/session/launch.cpp').read_text()
+begin=source.index('        host.on_game_started(launch_request.app_path);')
 end=source.index('        SDL_WindowFlags window_flags = 0;',begin)
 body=source[begin:end]
 cpp=r'''
@@ -19,8 +19,7 @@ struct Env {std::string mapping="disabled";float resolution=2;};
 struct Request {std::string app_path="PCSE00333";};
 struct Result {bool success=true;std::string error="invalid";bool ok()const{return success;}};
 std::mutex operation;int prepared=0,cleanup=0,errors=0;bool invalid=false;
-void sync_current_game_id(const std::string&){}
-void report_save_state_load_error(const std::string&){++errors;}
+struct Host{void on_game_started(const std::string&){}void on_save_state_load_error(const std::string&){++errors;}} host;
 namespace emucorev::savestate {
 Result prepare_launch_gpu_config(Env& env,const std::string&){
  ++prepared;if(invalid)return {false,"invalid"};

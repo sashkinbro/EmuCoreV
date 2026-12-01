@@ -1,6 +1,6 @@
 // Native firmware library runtime, isolated from normal game sessions.
 #include <jni.h>
-#include <android_state.h>
+#include <session/session.h>
 #include <app/session_controller.h>
 #include <app/functions.h>
 #include <config/state.h>
@@ -130,7 +130,7 @@ int activate_native_library_app(int app_id) {
 }
 void request_native_library_catalog_import() { shell_catalog_requested.store(true); }
 bool configure_native_library(const std::string &path, const std::string &probe) {
-    const auto *session = get_app_session_controller();
+    const auto *session = ecv::session().controller();
     if (!session || session->has_active_session()) return false;
 #ifdef NDEBUG
     if (!probe.empty()) return false;
@@ -148,7 +148,7 @@ bool configure_native_library(const std::string &path, const std::string &probe)
 }
 
 void poll_native_library_catalog(EmuEnvState &emuenv, ThreadState &thread) {
-    const auto *session = get_app_session_controller();
+    const auto *session = ecv::session().controller();
     if (!session || !session->is_running()) return;
     if (emuenv.io.app_path != "__VITA_NATIVE_LIBRARY__")
         return;
