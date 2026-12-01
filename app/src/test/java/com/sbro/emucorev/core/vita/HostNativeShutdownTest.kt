@@ -1,4 +1,4 @@
-package org.libsdl.app
+package com.sbro.emucorev.core.vita
 
 import android.app.Application
 import android.os.Handler
@@ -22,8 +22,8 @@ import kotlin.system.measureTimeMillis
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class SDLNativeShutdownTest {
-    class ShutdownActivity : SDLActivity() {
+class HostNativeShutdownTest {
+    class ShutdownActivity : HostActivity() {
         val requests = AtomicInteger()
         val quits = AtomicInteger()
         var timeout = 2_000L
@@ -40,14 +40,12 @@ class SDLNativeShutdownTest {
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(ShutdownActivity::class.java).get()
-        SDLActivity.mSingleton = activity
-        SDLActivity.mHIDDeviceManager = null
-        SDLActivity.mBrokenLibraries = false
-        SDLActivity.mHasNativeShutdown = false
-        SDLActivity::class.java.getDeclaredField("nativeShutdownInFlight").apply { isAccessible = true }
+        HostActivity.mSingleton = activity
+        HostActivity.mHasNativeShutdown = false
+        HostActivity::class.java.getDeclaredField("nativeShutdownInFlight").apply { isAccessible = true }
             .setBoolean(null, false)
         guest = thread(name = "controlled-SDLThread") { release.await() }
-        SDLActivity.mSDLThread = guest
+        HostActivity.mMainThread = guest
     }
 
     @After fun tearDown() {
@@ -55,10 +53,10 @@ class SDLNativeShutdownTest {
         guest.join(2_000)
         await { activity.requests.get() > 0 }
         repeat(5) { shadowOf(Looper.getMainLooper()).idle(); Thread.sleep(10) }
-        SDLActivity.mSingleton = null
-        SDLActivity.mSDLThread = null
-        SDLActivity.mHasNativeShutdown = false
-        SDLActivity::class.java.getDeclaredField("nativeShutdownInFlight").apply { isAccessible = true }
+        HostActivity.mSingleton = null
+        HostActivity.mMainThread = null
+        HostActivity.mHasNativeShutdown = false
+        HostActivity::class.java.getDeclaredField("nativeShutdownInFlight").apply { isAccessible = true }
             .setBoolean(null, false)
     }
 
@@ -94,8 +92,8 @@ class SDLNativeShutdownTest {
         assertEquals(1, activity.requests.get())
         assertEquals(0, activity.quits.get())
         val rejected = Robolectric.buildActivity(ShutdownActivity::class.java).create().get()
-        assertTrue("A timed-out live session must still block SDL reinitialization", rejected.isFinishing)
-        assertSame(activity, SDLActivity.mSingleton)
+        assertTrue("A timed-out live session must still block a new session", rejected.isFinishing)
+        assertSame(activity, HostActivity.mSingleton)
     }
 
     @Test fun nativeCallerIsMarshalledToMainBeforeClaimingShutdown() {
@@ -103,21 +101,21 @@ class SDLNativeShutdownTest {
         val caller = thread { activity.shutdown { completed = true } }
         caller.join(500)
         assertFalse(caller.isAlive)
-        assertFalse(SDLActivity.mHasNativeShutdown)
+        assertFalse(HostActivity.mHasNativeShutdown)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(SDLActivity.mHasNativeShutdown)
+        assertTrue(HostActivity.mHasNativeShutdown)
         release.countDown()
         await { completed }
         assertEquals(1, activity.quits.get())
     }
 
-    @Test fun anotherActivityCannotInitializeSdlDuringShutdown() {
+    @Test fun anotherActivityCannotInitializeDuringShutdown() {
         var completed = false
         activity.shutdown { completed = true }
         val rejected = Robolectric.buildActivity(ShutdownActivity::class.java).create().get()
         assertTrue(rejected.isFinishing)
-        assertSame(activity, SDLActivity.mSingleton)
-        assertSame(guest, SDLActivity.mSDLThread)
+        assertSame(activity, HostActivity.mSingleton)
+        assertSame(guest, HostActivity.mMainThread)
         release.countDown()
         await { completed }
         assertEquals(1, activity.quits.get())

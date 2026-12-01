@@ -1,6 +1,6 @@
 @file:Suppress("DEPRECATION", "PLATFORM_CLASS_MAPPED_TO_KOTLIN")
 
-package org.libsdl.app
+package com.sbro.emucorev.core.vita
 
 import android.app.Application
 import android.os.Looper
@@ -18,12 +18,12 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 import kotlin.system.measureNanoTime
 
-/** Exercises the actual SDL Handler/Looper path, without loading the native core or a device. */
+/** Exercises the actual host Handler/Looper path, without loading the native core or a device. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class SDLWindowStyleDispatchTest {
-    class CommandActivity : SDLActivity() {
+class HostWindowStyleDispatchTest {
+    class CommandActivity : HostActivity() {
         fun fullscreen(): Boolean = sendCommand(COMMAND_CHANGE_WINDOW_STYLE, 1)
         fun changeTitle(value: String): Boolean = sendCommand(COMMAND_CHANGE_TITLE, value)
     }
@@ -31,26 +31,24 @@ class SDLWindowStyleDispatchTest {
     private lateinit var activity: CommandActivity
 
     @Before fun setUp() {
-        // Attach an Android Activity, but do not call SDL onCreate (which loads JNI).
+        // Attach an Android Activity, but do not call onCreate (which loads the native core).
         activity = Robolectric.buildActivity(CommandActivity::class.java).get()
-        SDL.setContext(activity)
-        SDLActivity.mSingleton = activity
-        SDLActivity.mSurface = null // No first frame/resize callback yet, as during onCreate.
-        SDLActivity.mFullscreenModeActive = false
+        HostActivity.mSingleton = activity
+        HostActivity.mSurface = null // No first frame/resize callback yet, as during onCreate.
+        HostActivity.mFullscreenModeActive = false
     }
 
     @After fun tearDown() {
         shadowOf(Looper.getMainLooper()).idle()
-        SDLActivity.mSingleton = null
-        SDLActivity.mSurface = null
-        SDLActivity.mFullscreenModeActive = false
-        SDL.setContext(null)
+        HostActivity.mSingleton = null
+        HostActivity.mSurface = null
+        HostActivity.mFullscreenModeActive = false
     }
 
     @Test fun startupFullscreenRequestsNeverWaitForTheirOwnUiQueue() {
         assertSame(Looper.myLooper(), activity.commandHandler.looper)
         val elapsedMs = measureNanoTime {
-            // SDL.onCreate + Emulator.onCreate/hideSystemBars + Emulator.onResume.
+            // Emulator.onCreate/hideSystemBars + Emulator.onResume.
             repeat(3) { assertTrue(activity.fullscreen()) }
         } / 1_000_000
         println("Three queued startup fullscreen requests: $elapsedMs ms (host test, not device launch time)")
@@ -58,15 +56,15 @@ class SDLWindowStyleDispatchTest {
         // Old code spends 3 x 500 ms in Object.wait here. Allow scheduling noise,
         // but not even two of those waits. This is not a device launch benchmark.
         assertTrue("UI blocked for $elapsedMs ms dispatching three commands", elapsedMs < 750)
-        assertFalse("Commands must retain their queued ordering", SDLActivity.mFullscreenModeActive)
+        assertFalse("Commands must retain their queued ordering", HostActivity.mFullscreenModeActive)
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue("Fullscreen must still be applied", SDLActivity.mFullscreenModeActive)
+        assertTrue("Fullscreen must still be applied", HostActivity.mFullscreenModeActive)
     }
 
-    @Test fun uiThreadRenamedBySdlStillDoesNotWait() {
+    @Test fun uiThreadRenamedStillDoesNotWait() {
         val originalName = Thread.currentThread().name
         try {
-            Thread.currentThread().name = "SDLActivity"
+            Thread.currentThread().name = "HostActivity"
             val elapsedMs = measureNanoTime { repeat(3) { activity.fullscreen() } } / 1_000_000
             assertTrue("Use Looper identity, not the thread name ($elapsedMs ms)", elapsedMs < 750)
         } finally {
@@ -92,8 +90,8 @@ class SDLWindowStyleDispatchTest {
             assertEquals("The native thread must retain the resize wait", Thread.State.TIMED_WAITING, worker.state)
             assertNull(result.get())
             shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(SDLActivity.mFullscreenModeActive)
-            // Same monitor/notification used by SDLSurface.surfaceChanged.
+            assertTrue(HostActivity.mFullscreenModeActive)
+            // Same monitor/notification used by EmuSurface.surfaceChanged.
             synchronized(activity) { (activity as java.lang.Object).notifyAll() }
             worker.join(250)
             assertFalse("Resize notification must release the native caller", worker.isAlive)
@@ -119,7 +117,7 @@ class SDLWindowStyleDispatchTest {
             worker.join(3_000)
             assertFalse("A missing resize must not hang native startup", worker.isAlive)
             assertNull(error.get())
-            assertTrue("Preserve SDL's 500 ms bounded worker wait", (elapsedMs.get() ?: 0) >= 400)
+            assertTrue("Preserve the 500 ms bounded worker wait", (elapsedMs.get() ?: 0) >= 400)
         } finally {
             worker.interrupt()
             worker.join(2_000)
@@ -132,6 +130,6 @@ class SDLWindowStyleDispatchTest {
         assertTrue(activity.changeTitle("last"))
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("last", activity.title.toString())
-        assertTrue(SDLActivity.mFullscreenModeActive)
+        assertTrue(HostActivity.mFullscreenModeActive)
     }
 }

@@ -18,6 +18,7 @@
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.HostToast { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.VitaInstallBridge { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.Emulator { *; }
+-keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.HostBridge { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.EmuSurface { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.provider.VitaDocumentsProvider { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.overlay.** { *; }

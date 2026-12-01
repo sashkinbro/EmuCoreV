@@ -3,7 +3,7 @@ package com.sbro.emucorev.core
 import android.content.Context
 import android.util.Log
 import com.sbro.emucorev.BuildConfig
-import org.libsdl.app.SDL
+import com.sbro.emucorev.core.vita.HostActivity
 
 object NativeLibraryLoader {
     private const val TAG = "NativeLibraryLoader"
@@ -18,36 +18,40 @@ object NativeLibraryLoader {
         return loaded && runCatching { NativeLib.isInitialized() }.getOrDefault(false)
     }
 
+    /**
+     * Loads libECV.so. ReLinker (when the app ships it) unpacks the library again if the system failed to install it
+     * completely; otherwise the plain loader runs.
+     */
+    fun loadCoreLibrary(context: Context) {
+        try {
+            val classLoader = context.classLoader
+            val relinkClass = classLoader.loadClass("com.getkeepsafe.relinker.ReLinker")
+            val relinkListenerClass = classLoader.loadClass("com.getkeepsafe.relinker.ReLinker\$LoadListener")
+            val contextClass = classLoader.loadClass("android.content.Context")
+            val stringClass = classLoader.loadClass("java.lang.String")
+
+            val relinkInstance = relinkClass.getDeclaredMethod("force").invoke(null)
+            relinkInstance.javaClass.getDeclaredMethod(
+                "loadLibrary", contextClass, stringClass, stringClass, relinkListenerClass
+            ).invoke(relinkInstance, context, "ECV", null, null)
+        } catch (_: Throwable) {
+            System.loadLibrary("ECV")
+        }
+    }
+
     fun ensureLoaded(context: Context) {
         val appContext = context.applicationContext
         if (!loaded) {
             synchronized(this) {
                 if (!loaded) {
-                    // SDL may already have a live surface. Keep its Activity
-                    // available while native initialization posts UI messages.
+                    loadCoreLibrary(appContext)
                     // Never replace a live Activity context with the application context: native
                     // callbacks (save-state progress / frame readiness) resolve their Activity
                     // through it, and an app-startup pre-warm racing Emulator.onCreate used to
                     // leave them calling methods on the Application (B007).
-                    val current = runCatching { SDL.getContext() }.getOrNull()
-                    if (context is org.libsdl.app.SDLActivity) SDL.setContext(context)
-                    else if (current !is org.libsdl.app.SDLActivity) SDL.setContext(appContext)
-                    SDL.loadLibrary("ECV", appContext)
-                    when {
-                        context is org.libsdl.app.SDLActivity -> NativeLib.setContext(context)
-                        current !is org.libsdl.app.SDLActivity -> NativeLib.setContext(appContext)
-                    }
+                    if (context is HostActivity) NativeLib.setContext(context)
+                    else if (HostActivity.mSingleton == null) NativeLib.setContext(appContext)
                     loaded = true
-                    // Seed SDL's cached JNI globals (activity class, getContext,
-                    // AssetManager) before any native call. Native init scans the
-                    // app list and reads files via SDL IO; a missing file falls
-                    // back to the asset path, which aborts in JniAbort when
-                    // SDLActivity.onCreate (the normal setupJNI site) hasn't run
-                    // yet (app pre-warm, library/install flows from MainActivity).
-                    // With an app context the fallback fails gracefully instead.
-                    // SDLActivity re-runs setupJNI on creation as usual.
-                    runCatching { SDL.setupJNI() }
-                        .onFailure { Log.w(TAG, "SDL.setupJNI() pre-warm failed", it) }
                 }
             }
         }

@@ -76,11 +76,10 @@ class LaunchAndTouchRegressionContractTest {
     }
 
     @Test fun virtualTriggerReleaseMatchesTheBundledSdlAxisRange() {
+        // The overlay releases a trigger by sending the joystick range minimum; the core turns it into 0 (a trigger is 0..32767).
         val overlay = native("ECV/session/virtual_pad.cpp")
-        assertTrue(overlay.contains("value ? SDL_MAX_SINT16 : SDL_MIN_SINT16"))
-        val sdl = native("external/sdl/src/joystick/virtual/SDL_virtualjoystick.c")
-        assertTrue(sdl.contains("hwdata->axes[axis_triggerleft] = SDL_JOYSTICK_AXIS_MIN"))
-        assertTrue(sdl.contains("hwdata->axes[axis_triggerright] = SDL_JOYSTICK_AXIS_MIN"))
+        assertTrue(overlay.contains("value ? 32767 : 0"))
+        assertTrue(overlay.contains("(static_cast<int32_t>(value) + 32768) / 2"))
     }
 
     @Test fun nativeBufferKeepsAtomicAndNoncoherentSafetyChecks() {

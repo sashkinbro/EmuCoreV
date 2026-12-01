@@ -84,9 +84,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import com.sbro.emucorev.core.input.InputDeviceClassifier
-import org.libsdl.app.SDLActivity
-import org.libsdl.app.SDLControllerManager
-import org.libsdl.app.SDLSurface
 import com.sbro.emucorev.core.vita.overlay.InputOverlay
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.sbro.emucorev.R
@@ -111,7 +108,7 @@ import com.sbro.emucorev.ui.emulation.EmulationOverlayHost
 import com.sbro.emucorev.ui.theme.EmuCoreVTheme
 import java.io.File
 
-open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
+open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     private var isNativeShellSession = false
     private var isNativeTrophySession = false
     private val isFirmwareSession get() = isNativeShellSession || isNativeTrophySession
@@ -371,17 +368,12 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    override fun getLibraries(): Array<String> = arrayOf("ECV")
-
     private fun isFrontCameraProbe(): Boolean = BuildConfig.DEBUG &&
         intent.getBooleanExtra("ECV_FRONT_CAMERA_PROBE", false)
 
-    override fun getMainFunction(): String =
-        if (isFrontCameraProbe()) "ECV_FrontCameraProbe" else super.getMainFunction()
-
     override fun shouldForceFullscreen(): Boolean = true
 
-    override fun createSDLSurface(context: Context): SDLSurface {
+    override fun createSurface(context: Context): EmuSurface {
         if (!::inputOverlay.isInitialized) {
             inputOverlay = InputOverlay(this)
         }
@@ -394,7 +386,6 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             com.sbro.emucorev.core.NativeLibraryLoader.ensureLoaded(this)
             // Loader pre-initialization uses the application context. Native
             // firmware callbacks must resolve this process's actual Activity.
-            org.libsdl.app.SDL.setContext(this)
             com.sbro.emucorev.core.NativeLib.setContext(this)
             if (isNativeShellSession) {
                 val fingerprint = NativeLibraryCatalog.fingerprint(this)
@@ -407,7 +398,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             return
         }
         if (isFrontCameraProbe()) {
-            super.main()
+            HostBridge.runFrontCameraProbe()
             return
         }
         runBlocking { TrophySyncSessionGate.shared.gameStarting() }
@@ -416,8 +407,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             // Every launch, whichever process requested it, is prepared here: failed preparation
             // must abort the native entry point rather than boot with stale state.
             if (!prepareLaunch()) return
-            // Native callbacks find this Activity through SDL's context (see NativeLibraryLoader).
-            org.libsdl.app.SDL.setContext(this)
+            // Native callbacks find this Activity through the registered context (see NativeLibraryLoader).
             com.sbro.emucorev.core.NativeLib.setContext(this)
             startHostNetworkMonitor()
             super.main()
@@ -1024,7 +1014,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         useBuiltInKeyboard = false
         val generation = ++keyboardRequestGeneration
         val decor = window.decorView
-        // Focus and attachment can arrive after SDL's first showSoftInput call.
+        // Focus and attachment can arrive after the first showSoftInput call.
         listOf(0L, 200L, 650L).forEach { delay ->
             decor.postDelayed({
                 if (generation != keyboardRequestGeneration || !nativeKeyboardRequested ||
@@ -1034,7 +1024,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
                     editor.layoutParams.width <= 0 || editor.layoutParams.height <= 0) {
                     val inputType = InputType.TYPE_CLASS_TEXT or
                         if (nativeImeState?.multiline == true) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
-                    SDLActivity.showTextInput(inputType, 0, 0, 1, 1)
+                    HostActivity.showTextInput(inputType, 0, 0, 1, 1)
                 } else {
                     editor.setInputType(InputType.TYPE_CLASS_TEXT or
                         if (nativeImeState?.multiline == true) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
@@ -1369,7 +1359,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     fun updateGamepadRuntimeInputSettings(config: VitaCoreConfig) {
-        SDLControllerManager.updateRuntimeInputSettings(config)
+        HostGamepads.updateRuntimeInputSettings(config)
         applyMicrophoneSettings(config)
     }
 
@@ -1514,7 +1504,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         if (!isNativeImeActive()) return false
 
         if (completeNativeIme(cancel = true)) {
-            SDLActivity.onNativeKeyboardFocusLost()
+            HostActivity.hideTextInput()
         } else if (!useBuiltInKeyboard) {
             requestSystemKeyboard()
         }
@@ -1782,11 +1772,8 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     private fun refreshPhysicalGamepadState() {
-        // Do NOT call SDLControllerManager.pollInputDevices() or pollHapticDevices() here.
-        // SDL already calls both from its own native thread via JNI (SDL_PollEvent loop).
-        // Calling them from the UI thread concurrently causes a race condition on the
-        // unsynchronized mJoysticks ArrayList inside SDLJoystickHandler, leading to
-        // input glitches and high latency on low-end devices under CPU load.
+        // The pads known to the core follow the Android input devices (HostGamepads keeps its own list under a lock).
+        HostGamepads.poll()
         hasPhysicalGamepad = detectPhysicalGamepadConnected()
     }
 
@@ -1839,7 +1826,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
                     }
                 }, shutdown = {
                     performNativeShutdown {
-                        if (SDLActivity.mSDLThread?.isAlive == true) {
+                        if (HostActivity.mMainThread?.isAlive == true) {
                             Log.w(TAG, "Proceeding with process rebirth while SDLThread is still alive; shader cache may not be fully flushed")
                         }
                         if (returnToLibrary && returnsToNativeLibrary && !isNativeShellSession) {

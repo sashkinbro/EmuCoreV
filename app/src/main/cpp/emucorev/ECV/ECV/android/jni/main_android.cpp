@@ -27,6 +27,9 @@
 #include <string>
 #include <vector>
 
+// The debug front camera probe (camera module); absent when it is not built.
+extern "C" __attribute__((weak)) int ECV_FrontCameraProbe(int, char **);
+
 namespace {
 
 jmethodID get_optional_activity_method(JNIEnv *env, jclass clazz, const char *name, const char *signature) {
@@ -146,6 +149,11 @@ Java_com_sbro_emucorev_core_vita_HostBridge_runMain(JNIEnv *env, jclass, jobject
     install_host_outputs();
     AndroidSessionHost host;
     return ecv::session().run(launch, host);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_runFrontCameraProbe(JNIEnv *, jclass) {
+    return ECV_FrontCameraProbe ? ECV_FrontCameraProbe(0, nullptr) : -1;
 }
 
 // How many sessions this process started: the shell lets one process host a single session.

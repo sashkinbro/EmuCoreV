@@ -7,7 +7,6 @@
 // Mirrors upstream `vita3k/android/jni/filesystem_android.cpp` so the upstream
 // file can be excluded from the build without changing the vita3k tree.
 
-#include <SDL3/SDL_system.h>
 #include <util/android_jni.h>
 #include <util/host_clock.h>
 

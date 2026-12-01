@@ -64,6 +64,7 @@ void reset_session_audio(EmuEnvState &emuenv) {
         return;
 
     LOG_DEBUG("Resetting audio backend '{}' after the session shutdown", emuenv.audio.audio_backend);
+    const std::lock_guard lock(emuenv.audio.mutex);
     emuenv.audio.adapter.reset();
     emuenv.audio.audio_backend.clear();
 }

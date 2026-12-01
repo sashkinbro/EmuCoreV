@@ -18,6 +18,7 @@
 #include "session.h"
 
 #include <app/functions.h>
+#include <audio/state.h>
 #include <compat/functions.h>
 #include <compat/state.h>
 #include <config/functions.h>
@@ -148,6 +149,15 @@ bool Session::request_stop() {
     quit.type = hostio::EventType::Quit;
     hostio::post(std::move(quit));
     return true;
+}
+
+void Session::set_background(bool background) {
+    if (!emuenv_)
+        return;
+    // The adapter is dropped under this mutex when a launch ends.
+    const std::lock_guard lock(emuenv_->audio.mutex);
+    if (emuenv_->audio.adapter)
+        emuenv_->audio.switch_state(background);
 }
 
 void Session::register_state_frame_readiness(renderer::State &state) {

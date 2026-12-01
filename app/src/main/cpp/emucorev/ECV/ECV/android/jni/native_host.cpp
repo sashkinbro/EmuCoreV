@@ -21,6 +21,7 @@
 #include "jni_util.h"
 
 #include <hostio/hostio.h>
+#include <session/session.h>
 #include <util/android_jni.h>
 
 #include <jni.h>
@@ -83,6 +84,11 @@ Java_com_sbro_emucorev_core_vita_HostBridge_surfaceChanged(JNIEnv *, jclass, jin
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_HostBridge_surfaceDestroyed(JNIEnv *, jclass) {
     hostio::window_destroyed();
+}
+
+JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_setBackground(JNIEnv *, jclass, jboolean background) {
+    ecv::session().set_background(background == JNI_TRUE);
 }
 
 JNIEXPORT void JNICALL

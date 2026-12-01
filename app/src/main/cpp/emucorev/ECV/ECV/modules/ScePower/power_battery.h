@@ -37,7 +37,7 @@ constexpr int CASE_TEMP_CENTI_C = 3000; // provisional: 30.00 C
 constexpr int HEALTH_PERCENT = 100;
 constexpr int CYCLE_COUNT = 0;
 
-// SDL reports -1 when the charge is unknown (desktop without battery): treat it as full.
+// The host reports -1 when the charge is unknown (desktop without battery): treat it as full.
 constexpr int normalize_percent(int percent) { return percent < 0 ? 100 : (percent > 100 ? 100 : percent); }
 
 constexpr int remain_capacity_mah(int percent) { return FULL_CAPACITY_MAH * normalize_percent(percent) / 100; }
@@ -47,7 +47,7 @@ constexpr int voltage_mv(int percent) { return VOLT_EMPTY_MV + (VOLT_FULL_MV - V
 // Charging status: 1 while charging, 0 otherwise (provisional encoding).
 constexpr int charging_status(bool charging) { return charging ? 1 : 0; }
 
-// Remaining time in minutes from SDL's seconds (-1 = unknown -> INT_MAX like the existing query).
+// Remaining time in minutes from the host seconds (-1 = unknown -> INT_MAX like the existing query).
 constexpr int life_time_minutes(int seconds) { return seconds < 0 ? 0x7FFFFFFF : seconds / 60; }
 
 // Set of registered power callback ids (registration only; callbacks are never fired).

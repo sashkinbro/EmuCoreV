@@ -71,6 +71,9 @@ public:
     // Asks the running launch to end; false when no launch is active.
     bool request_stop();
 
+    // The app is in the background: the audio output stops, and plays again when it returns.
+    void set_background(bool background);
+
     // Wires the renderer's restore-presentation callback to the active launch's host.
     void register_state_frame_readiness(renderer::State &state);
 
