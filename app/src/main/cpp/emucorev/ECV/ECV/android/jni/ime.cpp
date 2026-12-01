@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <session/session.h>
+#include <util/android_jni.h>
 #include <session/ime_control.h>
 
 #include <dialog/state.h>
@@ -136,8 +137,8 @@ void set_keyboard_active(bool active) {
             SDL_StopTextInput(s_window);
     }
 
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
+    jobject activity = reinterpret_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)
         return;
 
@@ -166,8 +167,8 @@ void set_keyboard_active(bool active) {
 }
 
 void notify_ime_state_changed() {
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
+    jobject activity = reinterpret_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)
         return;
 

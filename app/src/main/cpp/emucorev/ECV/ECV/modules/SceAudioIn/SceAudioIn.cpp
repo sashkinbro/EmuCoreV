@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <module/module.h>
+#include <util/android_jni.h>
 
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_hints.h>
@@ -96,8 +97,8 @@ enum SceAudioInErrorCode : uint32_t {
 // Calls a no-argument Emulator activity method (UI-thread work is posted by the Kotlin side, so this
 // never blocks). Returns false when the method is missing or threw; `result` gets a boolean result.
 static bool call_activity_method(const char *name, bool *result) {
-    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    auto *env = static_cast<JNIEnv *>(ecv::android_jni::env());
+    auto activity = static_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)
         return false;
     bool ok = false;

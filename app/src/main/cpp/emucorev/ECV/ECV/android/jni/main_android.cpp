@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "jni_util.h"
+#include <util/android_jni.h>
 
 #include <session/session.h>
 #include <util/log.h>
@@ -47,8 +48,8 @@ void clear_activity_callback_exception(JNIEnv *env) {
 // NoSuchMethodError pending on this thread. Returns false when the activity or the method is unreachable.
 template <typename Call>
 bool call_activity(const char *name, const char *signature, Call &&call) {
-    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    auto *env = static_cast<JNIEnv *>(ecv::android_jni::env());
+    auto activity = static_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)
         return false;
     const auto clazz = env->GetObjectClass(activity);

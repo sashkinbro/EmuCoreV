@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <app/functions.h>
+#include <util/android_jni.h>
 
 #include <exception>
 
@@ -93,8 +94,8 @@ namespace app {
 
 #ifdef __ANDROID__
 static void notify_android_trophy_unlocked() {
-    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    auto *env = static_cast<JNIEnv *>(ecv::android_jni::env());
+    auto activity = static_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)
         return;
 

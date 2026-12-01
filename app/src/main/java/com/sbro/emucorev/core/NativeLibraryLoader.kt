@@ -33,6 +33,10 @@ object NativeLibraryLoader {
                     if (context is org.libsdl.app.SDLActivity) SDL.setContext(context)
                     else if (current !is org.libsdl.app.SDLActivity) SDL.setContext(appContext)
                     SDL.loadLibrary("ECV", appContext)
+                    when {
+                        context is org.libsdl.app.SDLActivity -> NativeLib.setContext(context)
+                        current !is org.libsdl.app.SDLActivity -> NativeLib.setContext(appContext)
+                    }
                     loaded = true
                     // Seed SDL's cached JNI globals (activity class, getContext,
                     // AssetManager) before any native call. Native init scans the

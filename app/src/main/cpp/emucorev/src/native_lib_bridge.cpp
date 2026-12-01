@@ -8,6 +8,7 @@
 
 #include <session/session.h>
 #include <renderer/state.h>
+#include <util/android_jni.h>
 #include <util/log.h>
 
 extern "C" {
@@ -72,6 +73,12 @@ Java_com_sbro_emucorev_core_NativeLib_setControlsEditorActive(JNIEnv *, jobject 
     if (!emuenv || !emuenv->renderer)
         return;
     emuenv->renderer->show_pause_overlay.store(active == JNI_FALSE, std::memory_order_relaxed);
+}
+
+// The context native callbacks resolve (see ecv::android_jni).
+JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_NativeLib_setContext(JNIEnv *env, jobject /*thiz*/, jobject context) {
+    ecv::android_jni::set_context(env, context);
 }
 
 } // extern "C"

@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <SDL3/SDL_system.h>
+#include <util/android_jni.h>
 #include <SDL3/SDL_timer.h>
 
 #include <atomic>
@@ -59,8 +60,8 @@ ECV_NativeBridge_Emulator_filedialogReturn(JNIEnv *env, jobject thiz, jstring re
 static void call_dialog_java_function(const char *name, bool need_write) {
     (void)need_write;
 
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
+    jobject activity = reinterpret_cast<jobject>(ecv::android_jni::context());
     jclass clazz(env->GetObjectClass(activity));
     jmethodID method_id = env->GetMethodID(clazz, name, "()V");
 
