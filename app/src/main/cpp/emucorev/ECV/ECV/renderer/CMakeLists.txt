@@ -27,7 +27,7 @@ add_library(
 	src/texture/cache.cpp
 	src/texture/format.cpp
 	src/texture/palette.cpp
-	src/texture/pvrt-dec.cpp
+	src/texture/bc_decode.cpp
 	src/texture/replacement.cpp
 	src/texture/yuv.cpp
 

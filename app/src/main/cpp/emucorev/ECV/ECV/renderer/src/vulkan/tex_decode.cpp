@@ -76,7 +76,8 @@ struct GatherPush {
 static_assert(sizeof(GatherPush) == sizeof(PvrtcPush));
 
 constexpr uint32_t group_size = 64;
-constexpr uint32_t max_sets_per_frame = 1024;
+constexpr uint32_t max_sets_per_pool = 1024;
+constexpr size_t max_pools_per_slot = 64;
 constexpr uint32_t push_range_bytes = sizeof(PvrtcPush);
 
 } // namespace
@@ -85,10 +86,10 @@ void TexDecoder::cleanup() {
     const vk::Device device = state.device;
     if (!device)
         return;
-    for (vk::DescriptorPool &pool : pools) {
-        if (pool)
+    for (std::vector<vk::DescriptorPool> &slot_pools : pools) {
+        for (const vk::DescriptorPool pool : slot_pools)
             device.destroyDescriptorPool(pool);
-        pool = nullptr;
+        slot_pools.clear();
     }
     pool_frame = { ~0ULL, ~0ULL, ~0ULL };
     for (vk::Pipeline *pipeline : { &pvrtc_pipeline, &bc_pipeline, &gather_pipeline }) {
@@ -174,22 +175,39 @@ vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer) {
         return {};
 
     try {
-        if (!pools[slot]) {
-            const vk::DescriptorPoolSize size{ vk::DescriptorType::eStorageBuffer, max_sets_per_frame };
-            vk::DescriptorPoolCreateInfo pool_info{ .maxSets = max_sets_per_frame };
+        const auto add_pool = [&]() {
+            const vk::DescriptorPoolSize size{ vk::DescriptorType::eStorageBuffer, max_sets_per_pool };
+            vk::DescriptorPoolCreateInfo pool_info{ .maxSets = max_sets_per_pool };
             pool_info.setPoolSizes(size);
-            pools[slot] = device.createDescriptorPool(pool_info);
+            pools[slot].push_back(device.createDescriptorPool(pool_info));
+        };
+        if (pools[slot].empty()) {
+            add_pool();
             pool_frame[slot] = ~0ULL;
         }
         if (pool_frame[slot] != context->frame_timestamp) {
             // the slot was last used by a frame that has finished (the renderer waited for its fence)
-            device.resetDescriptorPool(pools[slot]);
+            for (const vk::DescriptorPool pool : pools[slot])
+                device.resetDescriptorPool(pool);
             pool_frame[slot] = context->frame_timestamp;
         }
 
-        vk::DescriptorSetAllocateInfo allocate_info{ .descriptorPool = pools[slot] };
-        allocate_info.setSetLayouts(set_layout);
-        const vk::DescriptorSet set = device.allocateDescriptorSets(allocate_info).front();
+        vk::DescriptorSet set;
+        for (size_t i = 0; !set; i++) {
+            if (i == pools[slot].size()) {
+                // every pool of the slot is full this frame
+                if (pools[slot].size() >= max_pools_per_slot) {
+                    LOG_WARN_ONCE("Texture decode descriptor pools are exhausted");
+                    return {};
+                }
+                add_pool();
+            }
+            vk::DescriptorSetAllocateInfo allocate_info{ .descriptorPool = pools[slot][i] };
+            allocate_info.setSetLayouts(set_layout);
+            vk::DescriptorSet candidate;
+            if (device.allocateDescriptorSets(&allocate_info, &candidate) == vk::Result::eSuccess)
+                set = candidate;
+        }
 
         const vk::DescriptorBufferInfo buffer_info{ .buffer = buffer, .offset = 0, .range = VK_WHOLE_SIZE };
         const vk::WriteDescriptorSet write{

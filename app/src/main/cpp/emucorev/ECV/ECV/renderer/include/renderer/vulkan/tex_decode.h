@@ -26,6 +26,7 @@
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 enum SceGxmTextureBaseFormat : uint32_t;
 
@@ -77,8 +78,8 @@ private:
     vk::ShaderModule gather_module;
     vk::Pipeline gather_pipeline;
 
-    // one descriptor pool per frame slot, reset when the slot is reused
-    std::array<vk::DescriptorPool, 3> pools;
+    // descriptor pools per frame slot (another one is added when a heavy frame fills them), reset when the slot is reused
+    std::array<std::vector<vk::DescriptorPool>, 3> pools;
     std::array<uint64_t, 3> pool_frame = { ~0ULL, ~0ULL, ~0ULL };
 
     bool ensure_pipelines();
