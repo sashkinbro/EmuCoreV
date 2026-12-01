@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <sstream>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -344,13 +345,21 @@ bool HomeDesktopState::create_folder_at(int page_index, int slot,
     return true;
 }
 
-bool HomeDesktopState::remove_from_folder(int folder_page, int folder_slot, int member_index) {
+bool HomeDesktopState::remove_from_folder(int folder_page, int folder_slot, int member_index,
+    int target_page, int target_slot) {
     auto* f = entry_at(folder_page, folder_slot);
     if (!f || f->kind != HomeEntryKind::folder) return false;
     if (member_index < 0 || static_cast<std::size_t>(member_index) >= f->members.size()) return false;
 
     const int cat_idx = f->members[static_cast<std::size_t>(member_index)];
-    const auto [free_p, free_s] = allocate_free_slot(folder_page);
+    int free_p = -1, free_s = -1;
+    if (target_page >= 0 && target_page < static_cast<int>(pages_.size()) && target_slot >= 0
+        && target_slot < kHomeSlotsPerPage && !entry_at(target_page, target_slot)) {
+        free_p = target_page;
+        free_s = target_slot;
+    } else {
+        std::tie(free_p, free_s) = allocate_free_slot(folder_page);
+    }
     if (free_p < 0) return false;
 
     f = entry_at(folder_page, folder_slot);

@@ -60,7 +60,9 @@ public:
         bool allow_create_folder, std::string_view default_folder_title = "Folders");
 
     bool create_folder_at(int page, int slot, std::string_view default_folder_title = "Folders");
-    bool remove_from_folder(int folder_page, int folder_slot, int member_index);
+    // The application lands on (target_page, target_slot) when that slot is empty, else on the first free slot.
+    bool remove_from_folder(int folder_page, int folder_slot, int member_index,
+        int target_page = -1, int target_slot = -1);
     bool ungroup_folder(int folder_page, int folder_slot);
 
     [[nodiscard]] std::pair<int, int> find_first_occupied(int preferred_page = 0) const noexcept;

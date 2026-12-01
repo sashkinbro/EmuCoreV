@@ -581,6 +581,15 @@ struct Window {
     int callout_page = -1, callout_slot = -1;
     float callout_x = 0.f, callout_y = 0.f;
     int folder_focus_idx = 0, folder_touch_idx = -1;
+    // An application dragged out of the open folder (edit mode): follows the finger; released outside
+    // the panel it lands on the Home slot under the finger and the folder closes.
+    bool folder_drag_active = false;
+    float folder_drag_x = 0.f, folder_drag_y = 0.f;
+    // A folder just created by a drop pops in: scale 0 -> 1 over 300 ms (shell.elf FUN_810d2c58,
+    // Timer::InitTimer(300.0, ...) after SetScale 0). PROVISIONAL: the curve (quadratic out here)
+    // and the 200 ms start value passed beside it are not decoded.
+    std::unordered_map<std::string, float> folder_pop;
+    static constexpr float kFolderPopSeconds = 0.3f;
     bool peeker_peel_drag = false;
 
     // Options of the bubble under the callout, in the firmware order (see catalog_flag_*). Folders
@@ -1688,6 +1697,12 @@ struct Window {
             s_out *= 1.f + (0.1f - 1.f) * e;
             a_out *= 1.f - e;
         };
+        auto pop_scale = [&](const std::string& id) {
+            const auto it = folder_pop.find(id);
+            if (it == folder_pop.end()) return 1.f;
+            return emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out,
+                std::min(1.f, it->second / kFolderPopSeconds));
+        };
 
         // 2. Render opaque 3D app bubbles (excluding actively dragged or transitioning bubble).
         auto mat_copy = material;
@@ -1753,7 +1768,7 @@ struct Window {
                 const float by = pos.y;
                 if (entry->kind == emucorev::paf::HomeEntryKind::folder) {
                     draw_folder_bubble_badge(*entry, bx, by,
-                        bubble_slots[entry->id].float_state.press_scale * enter_s, enter_a);
+                        bubble_slots[entry->id].float_state.press_scale * enter_s * pop_scale(entry->id), enter_a);
                 }
                 const std::uint32_t label_id = (entry->kind == emucorev::paf::HomeEntryKind::folder)
                     ? folder_label_image_id
@@ -1937,8 +1952,10 @@ struct Window {
                 const float my = edit_visual.folder_origin_y
                     + ((sp.y + 18.f) - edit_visual.folder_origin_y) * t;
                 const float press = (m == folder_touch_idx) ? 0.93f : 1.0f;
+                const bool lifted = folder_drag_active && m == folder_touch_idx;
                 const auto params = home_bubble_transform(home_motion_phase,
-                    static_cast<float>(m) * 0.73f, mx, my, (0.4f + 0.52f * t) * press);
+                    static_cast<float>(m) * 0.73f, lifted ? folder_drag_x : mx, lifted ? folder_drag_y : my,
+                    lifted ? 1.12f : (0.4f + 0.52f * t) * press);
                 renderer->draw(params, mat_copy, env_tex);
             }
             if (t > 0.55f && folder_focus_idx >= 0 && folder_focus_idx < n) {
@@ -2602,6 +2619,10 @@ struct Window {
         apply_home_dialog_requests();
         dialog_busy.tick(elapsed);
         home_dialog.anim_t = std::min(home_dialog.anim_t + elapsed, 1e3f);
+        for (auto it = folder_pop.begin(); it != folder_pop.end();) {
+            it->second += elapsed;
+            it = it->second >= kFolderPopSeconds ? folder_pop.erase(it) : std::next(it);
+        }
         for (auto& [id, t] : removing_bubbles) {
             if (t >= kBubbleRemoveSeconds) continue;
             t += elapsed;
@@ -3654,9 +3675,20 @@ struct Window {
         if (edit_visual.folder_open) {
             const auto* folder = desktop.entry_at(
                 edit_visual.open_folder_page, edit_visual.open_folder_slot);
+            if (action == AMOTION_EVENT_ACTION_MOVE) {
+                if (edit_visual.edit_mode && folder_touch_idx >= 0
+                    && (folder_drag_active || std::hypot(px - home_touch_start.x, py - home_touch_start.y) > 14.f)) {
+                    if (!folder_drag_active) emit_ui_sound(sound_focus);
+                    folder_drag_active = true;
+                    folder_drag_x = px;
+                    folder_drag_y = py;
+                }
+                return 1;
+            }
             if (action == AMOTION_EVENT_ACTION_DOWN) {
                 home_touch_start = {px, py};
                 folder_touch_idx = -1;
+                folder_drag_active = false;
                 if (folder) {
                     const int n = std::min(static_cast<int>(folder->members.size()),
                         emucorev::paf::kHomeSlotsPerPage);
@@ -3671,8 +3703,20 @@ struct Window {
                 }
                 return 1;
             }
+            if (action == AMOTION_EVENT_ACTION_CANCEL) {
+                folder_drag_active = false;
+                folder_touch_idx = -1;
+                return 1;
+            }
             if (action == AMOTION_EVENT_ACTION_UP) {
                 const bool outside = px < 62.f || px > 898.f || py < 56.f || py > 512.f;
+                const bool was_dragging = std::exchange(folder_drag_active, false);
+                if (was_dragging && !outside) {
+                    // Released inside the panel: the application goes back to its place.
+                    folder_touch_idx = -1;
+                    emit_ui_sound(sound_cancel);
+                    return 1;
+                }
                 if (edit_visual.edit_mode && outside && folder && folder_touch_idx >= 0
                     && folder_touch_idx < static_cast<int>(folder->members.size())) {
                     // Dragged off the folder in edit mode: the application goes back onto a Home
@@ -3680,9 +3724,11 @@ struct Window {
                     const int member = std::exchange(folder_touch_idx, -1);
                     const int cat_idx = folder->members[static_cast<std::size_t>(member)];
                     const int folder_page = edit_visual.open_folder_page, folder_slot = edit_visual.open_folder_slot;
-                    if (desktop.remove_from_folder(folder_page, folder_slot, member)) {
+                    // The slot under the finger when the finger is over an empty Home slot.
+                    const auto [tp, ts] = hit_test_home_slot(px, py, 76.f);
+                    if (desktop.remove_from_folder(folder_page, folder_slot, member, tp, ts)) {
                         name_extracted_app(cat_idx);
-                        if (!desktop.entry_at(folder_page, folder_slot)) edit_visual.close_folder();
+                        edit_visual.close_folder();
                         home_scroll.set_page_count(desktop.page_count());
                         sync_visual_slots_with_desktop();
                         persist_home_layout();
@@ -3914,8 +3960,16 @@ struct Window {
                     } else if (dp >= 0 && (dp != edit_drag_src_page || ds != edit_drag_src_slot)) {
                         const auto* src_e = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
                         const bool allow_folder = src_e && src_e->kind == emucorev::paf::HomeEntryKind::app;
+                        const auto* dst_before = desktop.entry_at(dp, ds);
+                        const bool creates_folder = allow_folder && dst_before
+                            && dst_before->kind == emucorev::paf::HomeEntryKind::app;
                         if (desktop.drop_onto_slot(edit_drag_src_page, edit_drag_src_slot,
                                 dp, ds, allow_folder, current_default_folder_title())) {
+                            if (creates_folder) {
+                                const auto* created = desktop.entry_at(dp, ds);
+                                if (created && created->kind == emucorev::paf::HomeEntryKind::folder)
+                                    folder_pop[created->id] = 0.f;
+                            }
                             sync_visual_slots_with_desktop();
                             home_scroll.set_page_count(desktop.page_count());
                             persist_home_layout();
