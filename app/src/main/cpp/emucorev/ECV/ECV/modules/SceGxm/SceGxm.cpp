@@ -3866,8 +3866,12 @@ EXPORT(int, sceGxmDraw, SceGxmContext *context, SceGxmPrimitiveType primType, Sc
 
 EXPORT(int, sceGxmDrawInstanced, SceGxmContext *context, SceGxmPrimitiveType primType, SceGxmIndexFormat indexType, Ptr<const void> indexData, uint32_t indexCount, uint32_t indexWrap) {
     TRACY_FUNC(sceGxmDrawInstanced, context, primType, indexType, indexData, indexCount, indexWrap);
+    // libgxm 3.74 (0x81004964) does not validate the wrap: it writes indexWrap & 0x3FFFFF into the draw command and returns
+    // the usual pointer / scene / program errors only. A zero wrap field never wraps (provisional: the hardware meaning
+    // of 0 is not proven): the draw is one instance of indexCount indices.
+    indexWrap &= 0x3FFFFF;
     if (indexWrap == 0)
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE); // provisional code: a zero wrap has no instance size
+        indexWrap = std::max<uint32_t>(indexCount, 1);
 
     // index i of the draw is index (i % indexWrap) of instance (i / indexWrap): whole instances, then the first
     // (indexCount % indexWrap) indices of one more
