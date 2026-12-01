@@ -834,7 +834,11 @@ struct Window {
     // Deleted titles whose bubble is leaving (seconds since the deletion); they stay hidden until
     // the catalog no longer lists them.
     std::unordered_map<std::string, float> removing_bubbles;
-    static constexpr float kBubbleRemoveSeconds = 0.3f;  // PROVISIONAL: the firmware curve is not recovered
+    // shell.elf FUN_810bc560 (animated release of an applauncher icon item, via FUN_810cfe1c): scale
+    // to 0.1 (810bc734) with a 250 ms curve 0x15 (quadratic out) timer, then the widget's hide
+    // (vtable +0x94) over that timer's duration. PROVISIONAL: that the delete path releases the
+    // icon animated, and the alpha following the same curve, are inferred, not traced.
+    static constexpr float kBubbleRemoveSeconds = 0.25f;
 
     // Layout of the shell's common GUI dialog content (applauncher template fea43112: vertical box,
     // top/bottom margin 24, the host-rastered icon / title / message, then paf common template
@@ -1639,14 +1643,14 @@ struct Window {
                 a_out *= e;
             }
         };
-        // A deleted title's bubble shrinks and fades out (quadratic-in, PROVISIONAL curve).
+        // A deleted title's bubble shrinks to 0.1 and fades out (kBubbleRemoveSeconds).
         auto removal_params = [&](const std::string& id, float& s_out, float& a_out) {
             const auto it = removing_bubbles.find(id);
             if (it == removing_bubbles.end()) return;
-            const float t = std::clamp(it->second / kBubbleRemoveSeconds, 0.f, 1.f);
-            const float k = 1.f - t * t;
-            s_out *= k;
-            a_out *= k;
+            const float e = emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out,
+                it->second / kBubbleRemoveSeconds);
+            s_out *= 1.f + (0.1f - 1.f) * e;
+            a_out *= 1.f - e;
         };
 
         // 2. Render opaque 3D app bubbles (excluding actively dragged or transitioning bubble).

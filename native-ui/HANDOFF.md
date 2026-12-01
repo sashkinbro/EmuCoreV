@@ -104,7 +104,8 @@ Everything below is pushed to `main`.
   in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
   `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all
   users, quick saves, per-game config, cache/shaders/<id>, shader logs; trophies stay). The bubble
-  shrinks out (provisional 300 ms), then the catalog reloads; the app library reloads when the user
+  shrinks to 0.1 and fades in 250 ms quad-out (applauncher icon release FUN_810bc560; that delete
+  takes the animated release is inferred), then the catalog reloads; the app library reloads when the user
   returns from the native library.
 - Information / Update History dialogs: rows and layout provisional (`ShellTitleDialogs.kt`).
 - LiveArea item choice per frame as livespace_db.suprx (decrypted with ecv_install --self2elf,
