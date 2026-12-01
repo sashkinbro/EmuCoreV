@@ -18,8 +18,8 @@
 #include <audio/state.h>
 
 #include <audio/impl/cubeb_audio.h>
-#include <audio/impl/sdl_audio.h>
-#include "SDL_audio_state.h"
+#include <audio/capture.h>
+#include <audio/impl/aaudio_audio.h>
 
 #include <util/log.h>
 
@@ -32,7 +32,7 @@ bool validate_audio_port_snapshot(uint32_t codec, int len_bytes, const std::vect
     if (snapshot.empty())
         return false;
     if (codec == 1)
-        return SDL_ValidateAudioStreamState(snapshot.data(), snapshot.size());
+        return validate_aaudio_snapshot(snapshot);
     if (codec == 2)
         return validate_cubeb_audio_snapshot(len_bytes, snapshot);
     return false;
@@ -79,18 +79,17 @@ bool audio_in_has_open_ports(AudioInPort &in) {
 }
 
 void audio_in_close_all(AudioInPort &in) {
-    void *feeds[ecv_audio_in::kPortSlots] = {};
+    MonoFeed *feeds[ecv_audio_in::kPortSlots] = {};
     {
         const std::lock_guard<std::mutex> lock(in.capture_mutex);
         for (int i = 0; i < ecv_audio_in::kPortSlots; ++i) {
-            feeds[i] = in.slot[i].feed;
+            feeds[i] = static_cast<MonoFeed *>(in.slot[i].feed);
             in.slot[i] = AudioInSlot{};
             in.ports.open[i] = false;
         }
     }
-    for (void *feed : feeds)
-        if (feed)
-            SDL_DestroyAudioStream(static_cast<SDL_AudioStream *>(feed));
+    for (MonoFeed *feed : feeds)
+        delete feed;
     audio_in_release_capture(in);
 }
 
@@ -102,7 +101,7 @@ void audio_in_release_capture(AudioInPort &in) {
         in.id = nullptr;
     }
     if (stream) {
-        SDL_DestroyAudioStream(static_cast<SDL_AudioStream *>(stream));
+        audio_capture::destroy(static_cast<audio_capture::Stream *>(stream));
         LOG_INFO("AudioIn: capture released");
     }
 }
@@ -136,8 +135,9 @@ void AudioState::set_backend(const std::string &adapter_name) {
     // first delete all ports then delete the backend
     out_ports.clear();
     adapter.reset();
-    if (adapter_name == "SDL") {
-        adapter = std::make_unique<SDLAudioAdapter>(*this);
+    // "SDL" is the name the setting had while the output ran through SDL.
+    if (adapter_name == "AAudio" || adapter_name == "SDL") {
+        adapter = std::make_unique<AAudioAdapter>(*this);
     } else if (adapter_name == "Cubeb") {
         adapter = std::make_unique<CubebAudioAdapter>(*this);
     } else {

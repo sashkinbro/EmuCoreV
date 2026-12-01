@@ -184,7 +184,7 @@ internal object AnalyticsDimensions {
     }
 
     fun audioBackend(value: String): String = when (value.lowercase()) {
-        "sdl" -> "sdl"
+        "sdl", "aaudio" -> "aaudio"
         "cubeb" -> "cubeb"
         else -> "unknown"
     }

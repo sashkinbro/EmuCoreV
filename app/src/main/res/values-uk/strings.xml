@@ -172,7 +172,7 @@
     <string name="settings_core_analog_multiplier_label">Множник аналогових стіків</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
     <string name="settings_core_audio_backend_label">Аудіо бекенд</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Гучність звуку</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

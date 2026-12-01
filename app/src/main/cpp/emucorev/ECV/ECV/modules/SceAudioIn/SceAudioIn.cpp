@@ -18,15 +18,13 @@
 #include <module/module.h>
 #include <util/android_jni.h>
 
-#include <SDL3/SDL_audio.h>
-#include <SDL3/SDL_hints.h>
+#include <audio/capture.h>
 #include <audio/state.h>
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
 #include <util/tracy.h>
 
 #ifdef __ANDROID__
-#include <SDL3/SDL_system.h>
 #include <jni.h>
 #endif
 
@@ -154,11 +152,8 @@ static void open_capture_stream(AudioInPort &in) {
         LOG_WARN("AudioIn: RECORD_AUDIO not granted yet, feeding silence until it is");
         return;
     }
-    if (device_id > 0) {
+    if (device_id > 0)
         call_activity_method("prepareMicrophoneRouting", nullptr); // Bluetooth headset mics need their SCO route
-        SDL_SetHint("ECV_AAUDIO_INPUT_DEVICE_ID", std::to_string(device_id).c_str());
-    } else
-        SDL_ResetHint("ECV_AAUDIO_INPUT_DEVICE_ID");
 #endif
     // Capture at the highest rate an open port needs; the ports convert down from it.
     int capture_freq = ecv_audio_in::kCaptureFreq;
@@ -169,34 +164,20 @@ static void open_capture_stream(AudioInPort &in) {
             freqs[i] = in.slot[i].freq;
         capture_freq = ecv_audio_in::required_capture_freq(in.ports.open, freqs);
     }
-    SDL_AudioSpec desired = {
-        .format = SDL_AUDIO_S16LE,
-        .channels = 1,
-        .freq = capture_freq
-    };
-    auto *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &desired, nullptr, nullptr);
-#ifdef __ANDROID__
-    if (!stream && device_id > 0) {
-        // The chosen device vanished (unplugged USB / Bluetooth): fall back to the system default.
-        LOG_WARN("AudioIn: input device {} unavailable ({}), using the default", device_id, SDL_GetError());
-        SDL_ResetHint("ECV_AAUDIO_INPUT_DEVICE_ID");
-        stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &desired, nullptr, nullptr);
-    }
-#endif
+    // A chosen device that vanished (unplugged USB / Bluetooth) falls back to the system default inside open().
+    auto *stream = audio_capture::open(capture_freq, device_id);
     if (!stream) {
-        LOG_WARN("AudioIn: capture device unavailable ({}), feeding silence", SDL_GetError());
+        LOG_WARN("AudioIn: capture device unavailable, feeding silence");
         return;
     }
-    SDL_ResumeAudioStreamDevice(stream);
     const std::lock_guard<std::mutex> lock(in.capture_mutex);
     in.id = stream;
     in.capture_freq = capture_freq;
     in.stalled_grains = 0;
     // The ports' feeds convert from the rate the capture really runs at.
-    const SDL_AudioSpec src = { SDL_AUDIO_S16LE, 1, capture_freq };
     for (auto &slot : in.slot)
         if (slot.feed)
-            SDL_SetAudioStreamFormat(static_cast<SDL_AudioStream *>(slot.feed), &src, nullptr);
+            static_cast<MonoFeed *>(slot.feed)->set_source_rate(capture_freq);
 }
 
 static int64_t steady_now_us() {
@@ -295,35 +276,30 @@ EXPORT(int, sceAudioInInput, int port, void *destPtr) {
     bool stalled = false;
     if (want) {
         const std::lock_guard<std::mutex> lock(in.capture_mutex);
-        if (auto *stream = static_cast<SDL_AudioStream *>(in.id)) {
+        if (auto *stream = static_cast<audio_capture::Stream *>(in.id)) {
             // Fan-out: whatever the device delivered goes to every open port (each converts to its rate), so
             // two ports reading in turn both hear the microphone.
             int16_t chunk[2048];
             bool pumped = false;
             for (;;) {
-                const int got = SDL_GetAudioStreamData(stream, chunk, sizeof(chunk));
-                if (got < 0) {
-                    LOG_ERROR("AudioIn: Error while reading audio stream: {}", SDL_GetError());
-                    break;
-                }
+                const size_t got = audio_capture::read(stream, chunk, sizeof(chunk) / sizeof(chunk[0]));
                 if (got == 0)
                     break;
                 pumped = true;
                 for (int i = 0; i < ecv_audio_in::kPortSlots; ++i) {
-                    auto *feed = static_cast<SDL_AudioStream *>(in.slot[i].feed);
+                    auto *feed = static_cast<MonoFeed *>(in.slot[i].feed);
                     if (!feed || !in.ports.open[i])
                         continue;
-                    if (SDL_GetAudioStreamAvailable(feed) > (1 << 17)) // port nobody reads: bound its backlog
-                        SDL_ClearAudioStream(feed);
-                    SDL_PutAudioStreamData(feed, chunk, got);
+                    if (feed->available_bytes() > (1 << 17)) // port nobody reads: bound its backlog
+                        feed->clear();
+                    feed->put(chunk, got);
                 }
             }
-            if (auto *feed = static_cast<SDL_AudioStream *>(in.slot[port].feed)) {
+            if (auto *feed = static_cast<MonoFeed *>(in.slot[port].feed)) {
                 // Keep latency bounded if the device ran ahead of the guest.
-                if (SDL_GetAudioStreamAvailable(feed) > len * 4)
-                    SDL_ClearAudioStream(feed);
-                const int got = SDL_GetAudioStreamData(feed, destPtr, len);
-                filled = got > 0 ? got : 0;
+                if (feed->available_bytes() > static_cast<size_t>(len) * 4)
+                    feed->clear();
+                filled = static_cast<int>(feed->get(destPtr, static_cast<size_t>(len)));
             }
             // A stream that delivers nothing for a long time is dead (e.g. the OS silenced a background
             // app's capture): drop it and open a new one. Every open port counts its grains.
@@ -378,11 +354,7 @@ EXPORT(int, sceAudioInOpenPort, SceAudioInPortType portType, int grain, int freq
 
     auto &in = emuenv.audio.in_port;
     // Feed converting the shared capture to this port's rate (null = this port hears silence).
-    const SDL_AudioSpec src = { SDL_AUDIO_S16LE, 1, ecv_audio_in::kCaptureFreq };
-    const SDL_AudioSpec dst = { SDL_AUDIO_S16LE, 1, freq };
-    auto *feed = SDL_CreateAudioStream(&src, &dst);
-    if (!feed)
-        LOG_WARN("AudioIn: cannot create the port feed ({}), the port delivers silence", SDL_GetError());
+    auto *feed = new MonoFeed(ecv_audio_in::kCaptureFreq, freq);
 
     int id;
     bool first;
@@ -402,8 +374,7 @@ EXPORT(int, sceAudioInOpenPort, SceAudioInPortType portType, int grain, int freq
     // Diagnostic for B146 (device logs are warning level and above): which guest thread opens which port.
     LOG_WARN("sceAudioInOpenPort: thread {} -> port {} ({} open)", thread_id, id, in.ports.count());
     if (id < 0) {
-        if (feed)
-            SDL_DestroyAudioStream(feed);
+        delete feed;
         if (id == ecv_audio_in::SlotTable::kErrFull)
             return RET_ERROR(SCE_AUDIO_IN_ERROR_PORT_FULL);
         return RET_ERROR(SCE_AUDIO_IN_ERROR_INVALID_PORT_TYPE);
@@ -446,8 +417,7 @@ EXPORT(int, sceAudioInReleasePort, int port) {
         in.slot[port] = AudioInSlot{};
         last = !in.ports.any();
     }
-    if (feed)
-        SDL_DestroyAudioStream(static_cast<SDL_AudioStream *>(feed));
+    delete static_cast<MonoFeed *>(feed);
     if (last) {
         // The shared capture and the routing stay up while any other port is open.
         audio_in_release_capture(in);

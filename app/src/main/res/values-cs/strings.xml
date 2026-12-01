@@ -394,7 +394,7 @@
     <string name="settings_gamepad_invert_left_y">Invertovat osu Y levé páčky</string>
     <string name="settings_gamepad_invert_right_y">Invertovat osu Y pravé páčky</string>
     <string name="settings_core_audio_backend_label">Zvukový backend</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Hlasitost zvuku</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

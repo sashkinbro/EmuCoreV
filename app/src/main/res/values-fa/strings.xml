@@ -394,7 +394,7 @@
     <string name="settings_gamepad_invert_left_y">معکوس کردن محور Y آنالوگ چپ</string>
     <string name="settings_gamepad_invert_right_y">معکوس کردن محور Y آنالوگ راست</string>
     <string name="settings_core_audio_backend_label">بک‌اند صدا</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">بلندی صدا</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

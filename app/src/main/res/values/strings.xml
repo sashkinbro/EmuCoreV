@@ -394,7 +394,7 @@
     <string name="settings_gamepad_invert_left_y">Invert left stick Y</string>
     <string name="settings_gamepad_invert_right_y">Invert right stick Y</string>
     <string name="settings_core_audio_backend_label">Audio backend</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Audio volume</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

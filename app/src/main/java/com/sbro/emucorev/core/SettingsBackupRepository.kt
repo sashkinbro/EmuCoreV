@@ -366,7 +366,7 @@ class SettingsBackupRepository(
         stretchDisplayArea = optBoolean("stretchDisplayArea", defaults.stretchDisplayArea),
         frameLimit = FrameLimit.normalize(optInt("frameLimit", defaults.frameLimit)),
         vSync = optBoolean("vSync", defaults.vSync),
-        audioBackend = optString("audioBackend", defaults.audioBackend),
+        audioBackend = optString("audioBackend", defaults.audioBackend).let { if (it == "SDL") "AAudio" else it },
         audioVolume = optInt("audioVolume", defaults.audioVolume),
         micEnabled = optBoolean("micEnabled", defaults.micEnabled),
         micGainPercent = optInt("micGainPercent", defaults.micGainPercent),

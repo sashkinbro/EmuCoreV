@@ -394,7 +394,7 @@
     <string name="settings_gamepad_invert_left_y">Balikkan stik kiri Y</string>
     <string name="settings_gamepad_invert_right_y">Balikkan stik kanan Y</string>
     <string name="settings_core_audio_backend_label">Backend audio</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Volume audio</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
