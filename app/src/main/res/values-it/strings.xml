@@ -1861,6 +1861,7 @@
     <string name="emulation_screenshot_failed">Impossibile salvare lo screenshot</string>
     <string name="native_ui_new_folder">Cartelle</string>
     <string name="native_ui_shell_failed">Impossibile avviare la libreria nativa.</string>
+    <string name="native_ui_please_wait">Attendi...</string>
     <string name="native_ui_qm_power">Accensione</string>
     <string name="native_ui_qm_standby">Entra in modalità di attesa</string>
     <string name="native_ui_qm_power_off">Spegni</string>

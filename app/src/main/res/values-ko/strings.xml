@@ -1851,6 +1851,7 @@
     <string name="emulation_screenshot_failed">스크린샷을 저장할 수 없습니다</string>
     <string name="native_ui_new_folder">폴더</string>
     <string name="native_ui_shell_failed">네이티브 라이브러리를 시작할 수 없습니다.</string>
+    <string name="native_ui_please_wait">잠시 기다려 주십시오...</string>
     <string name="native_ui_qm_power">전원</string>
     <string name="native_ui_qm_standby">대기하기</string>
     <string name="native_ui_qm_power_off">전원 끄기</string>

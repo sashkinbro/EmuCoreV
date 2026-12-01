@@ -1852,6 +1852,7 @@
     <string name="emulation_screenshot_failed">スクリーンショットを保存できませんでした</string>
     <string name="native_ui_new_folder">フォルダー</string>
     <string name="native_ui_shell_failed">ネイティブライブラリを起動できませんでした。</string>
+    <string name="native_ui_please_wait">しばらくお待ちください...</string>
     <string name="native_ui_qm_power">電源</string>
     <string name="native_ui_qm_standby">スタンバイ</string>
     <string name="native_ui_qm_power_off">電源を切る</string>

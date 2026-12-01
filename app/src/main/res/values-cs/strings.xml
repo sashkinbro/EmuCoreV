@@ -1867,6 +1867,7 @@
     <string name="emulation_screenshot_failed">Snímek obrazovky se nepodařilo uložit</string>
     <string name="native_ui_new_folder">Složky</string>
     <string name="native_ui_shell_failed">Nativní knihovnu se nepodařilo spustit.</string>
+    <string name="native_ui_please_wait">Čekejte prosím...</string>
     <string name="native_ui_qm_power">Napájení</string>
     <string name="native_ui_qm_standby">Pohotovostní režim</string>
     <string name="native_ui_qm_power_off">Vypnout</string>

@@ -1861,6 +1861,7 @@
     <string name="emulation_screenshot_failed">Impossible d\'enregistrer la capture d\'écran</string>
     <string name="native_ui_new_folder">Dossiers</string>
     <string name="native_ui_shell_failed">Impossible de démarrer la bibliothèque native.</string>
+    <string name="native_ui_please_wait">Merci de patienter...</string>
     <string name="native_ui_qm_power">Alimentation</string>
     <string name="native_ui_qm_standby">Veille</string>
     <string name="native_ui_qm_power_off">Éteindre</string>

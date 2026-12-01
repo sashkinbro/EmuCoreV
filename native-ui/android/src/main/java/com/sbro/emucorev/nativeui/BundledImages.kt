@@ -173,7 +173,9 @@ class BundledImages(
             // Popup balloon planes with their pointer (shell.elf tables 8151eda4 / 8151ecfc).
             "97764502", "8d37c3f6", "a4e24c7b", "581892ba", "4eb6e6dc",
             // Quick menu (impose_plugin styles): button bg, close button + glow, check box + glow.
-            "3d132ed4", "11c027f5", "f5b88e4a", "23f741a2", "ad721c77").forEach { id ->
+            "3d132ed4", "11c027f5", "f5b88e4a", "23f741a2", "ad721c77",
+            // Busy indicator ball of the waiting dialog (applauncher busyindicator texture).
+            "ba195a37").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")

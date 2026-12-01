@@ -1856,6 +1856,7 @@
     <string name="emulation_screenshot_failed">Ekran görüntüsü kaydedilemedi</string>
     <string name="native_ui_new_folder">Klasörler</string>
     <string name="native_ui_shell_failed">Yerel kitaplık başlatılamadı.</string>
+    <string name="native_ui_please_wait">Lütfen bekleyin...</string>
     <string name="native_ui_qm_power">Güç</string>
     <string name="native_ui_qm_standby">Beklemeye Al</string>
     <string name="native_ui_qm_power_off">Kapat</string>

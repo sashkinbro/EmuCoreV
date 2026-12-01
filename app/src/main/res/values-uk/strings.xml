@@ -1866,6 +1866,7 @@
     <string name="emulation_screenshot_failed">Не вдалося зберегти знімок екрана</string>
     <string name="native_ui_new_folder">Папки</string>
     <string name="native_ui_shell_failed">Не вдалося запустити нативну бібліотеку.</string>
+    <string name="native_ui_please_wait">Зачекайте...</string>
     <string name="native_ui_qm_power">Живлення</string>
     <string name="native_ui_qm_standby">Режим очікування</string>
     <string name="native_ui_qm_power_off">Вимкнути</string>

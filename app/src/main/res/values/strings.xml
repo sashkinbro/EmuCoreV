@@ -1859,6 +1859,7 @@
     <string name="emulation_screenshot_failed">Could not save the screenshot</string>
     <string name="native_ui_new_folder">Folders</string>
     <string name="native_ui_shell_failed">The native library could not be started.</string>
+    <string name="native_ui_please_wait">Please wait...</string>
     <string name="native_ui_qm_power">Power</string>
     <string name="native_ui_qm_standby">Standby</string>
     <string name="native_ui_qm_power_off">Power Off</string>

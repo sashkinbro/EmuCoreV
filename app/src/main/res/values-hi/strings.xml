@@ -1856,6 +1856,7 @@
     <string name="emulation_screenshot_failed">स्क्रीनशॉट सहेजा नहीं जा सका</string>
     <string name="native_ui_new_folder">फ़ोल्डर</string>
     <string name="native_ui_shell_failed">नेटिव लाइब्रेरी शुरू नहीं हो सकी।</string>
+    <string name="native_ui_please_wait">कृपया प्रतीक्षा करें...</string>
     <string name="native_ui_qm_power">पावर</string>
     <string name="native_ui_qm_standby">स्टैंडबाय</string>
     <string name="native_ui_qm_power_off">पावर बंद करें</string>

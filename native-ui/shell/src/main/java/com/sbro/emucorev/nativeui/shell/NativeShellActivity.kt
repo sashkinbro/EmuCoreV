@@ -426,8 +426,14 @@ open class NativeShellActivity : NativeActivity() {
         if (closed.get()) return
         if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
         if (action == "delete_confirm") {
-            // Deleting a large title takes a while: not on the worker LiveAreas are decoded on.
+            // Deleting a large title takes a while: not on the worker LiveAreas are decoded on. As
+            // the firmware (FUN_810d58b4), a "Please wait..." dialog (paf common 632b6733) with
+            // the busy indicator stays up meanwhile.
             Thread({
+                runCatching {
+                    showHomeDialog("delete_wait", titleId, { it.message(getString(R.string.native_ui_please_wait)) },
+                        emptyList())
+                }
                 val deleted = runCatching { deleteTitle(titleId) }
                     .onFailure { Log.w(TAG, "Cannot delete $titleId", it) }.getOrDefault(false)
                 runCatching {

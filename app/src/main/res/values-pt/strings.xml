@@ -1861,6 +1861,7 @@
     <string name="emulation_screenshot_failed">Não foi possível salvar a captura de tela</string>
     <string name="native_ui_new_folder">Pastas</string>
     <string name="native_ui_shell_failed">Não foi possível iniciar a biblioteca nativa.</string>
+    <string name="native_ui_please_wait">Aguarde...</string>
     <string name="native_ui_qm_power">Energia</string>
     <string name="native_ui_qm_standby">Colocar em espera</string>
     <string name="native_ui_qm_power_off">Desligar</string>

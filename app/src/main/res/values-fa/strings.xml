@@ -1857,6 +1857,7 @@
     <string name="emulation_screenshot_failed">ذخیره اسکرین‌شات ممکن نبود</string>
     <string name="native_ui_new_folder">پوشه‌ها</string>
     <string name="native_ui_shell_failed">اجرای کتابخانه بومی ممکن نشد.</string>
+    <string name="native_ui_please_wait">لطفاً صبر کنید...</string>
     <string name="native_ui_qm_power">برق</string>
     <string name="native_ui_qm_standby">حالت آماده‌به‌کار</string>
     <string name="native_ui_qm_power_off">خاموش کردن</string>

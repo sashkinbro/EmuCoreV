@@ -1856,6 +1856,7 @@
     <string name="emulation_screenshot_failed">Screenshot konnte nicht gespeichert werden</string>
     <string name="native_ui_new_folder">Ordner</string>
     <string name="native_ui_shell_failed">Die native Bibliothek konnte nicht gestartet werden.</string>
+    <string name="native_ui_please_wait">Warte bitte ...</string>
     <string name="native_ui_qm_power">Power</string>
     <string name="native_ui_qm_standby">Bereitschaft</string>
     <string name="native_ui_qm_power_off">Ausschalten</string>

@@ -140,6 +140,7 @@ constexpr std::uint32_t option_glow_ids[4]{0x8cfd89bfu, 0x5bc99fc5u, 0xc54cddaau
 // margins 7, div ratio 0.49.
 constexpr std::uint32_t dialog_button_bg_id = 0x74319925u;
 constexpr std::uint32_t dialog_button_glow_id = 0x9b7bed4bu;
+constexpr std::uint32_t dialog_busy_ball_id = 0xba195a37u;  // applauncher busyindicator texture
 const float kDiv049 = std::bit_cast<float>(0x3efae148u);  // 0.49000001
 // Quick menu label rasters (impose_plugin strings, rasterized by the host).
 constexpr std::uint32_t qm_image_power = 46000u, qm_image_standby = 46001u, qm_image_power_off = 46002u;
@@ -704,6 +705,7 @@ struct Window {
         float content_w = 0.f, content_h = 0.f, scroll = 0.f, blend = 0.f, drag_y = 0.f;
         int buttons = 0, press = -1, focus = 0;
     } home_dialog;
+    emucorev::paf::BusyIndicator dialog_busy{32.f, 8.f};
     // Deleted titles whose bubble is leaving (seconds since the deletion); they stay hidden until
     // the catalog no longer lists them.
     std::unordered_map<std::string, float> removing_bubbles;
@@ -719,7 +721,9 @@ struct Window {
     static constexpr float kDialogButtonWidth = 310.f, kDialogButtonHeight = 46.f, kDialogWidth = 736.f;
     struct DialogBox { float x = 0.f, y = 0.f, w = 0.f, h = 0.f, content_y = 0.f, content_h = 0.f; };
     DialogBox home_dialog_box() const {
-        const float buttons_h = home_dialog.buttons > 0 ? kDialogButtonTop + kDialogButtonHeight : 0.f;
+        // No buttons: the waiting dialog's busy indicator (applauncher template d804efa3: box
+        // margins 12, busyindicator 32x32).
+        const float buttons_h = home_dialog.buttons > 0 ? kDialogButtonTop + kDialogButtonHeight : 12.f + 32.f + 12.f;
         const float max_content = 544.f - 32.f - 2.f * kDialogMargin - buttons_h;
         const float content_h = std::min(home_dialog.content_h, max_content);
         const float w = std::max(kDialogWidth, home_dialog.content_w);
@@ -2250,6 +2254,16 @@ struct Window {
                 std::round(box.content_y - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h, tint);
             glDisable(GL_SCISSOR_TEST);
         }
+        if (home_dialog.buttons == 0) {
+            // Busy indicator style 7f5d82fb (ball 8) with texture ba195a37, under the message.
+            const auto& dots = dialog_busy.snapshot();
+            const float cy = box.content_y + box.content_h + 12.f + 16.f;
+            if (dots.state != emucorev::paf::BusyState::idle)
+                for (const auto& dot : dots.dots)
+                    if (dot.size > 0 && dot.alpha)
+                        sprites->draw(dialog_busy_ball_id, 480.f + dot.x - dot.size * .5f, cy - dot.y - dot.size * .5f,
+                            dot.size, dot.size, {1.f, 1.f, 1.f, float(dot.alpha) * (1.f / 255.f) * b});
+        }
         const float button_b = home_dialog.busy ? b * .5f : b;
         for (int i = 0; i < home_dialog.buttons; ++i) {
             const auto r = home_dialog_button(i);
@@ -2291,6 +2305,7 @@ struct Window {
             home_dialog.content_w = request->content_w;
             home_dialog.content_h = request->content_h;
             home_dialog.buttons = std::clamp(request->buttons, 0, 2);
+            if (home_dialog.buttons == 0) dialog_busy.start(); else dialog_busy.stop();
             home_dialog.press = -1;
             home_dialog.scroll = 0.f;
             // Keys start on the first button: Cancel of a confirmation, the only one otherwise.
@@ -2301,6 +2316,7 @@ struct Window {
 
     void step_home_dialog(float elapsed) {
         apply_home_dialog_requests();
+        dialog_busy.tick(elapsed);
         home_dialog.blend = std::clamp(home_dialog.blend + (home_dialog.open ? elapsed : -elapsed) / 0.15f, 0.f, 1.f);
         for (auto& [id, t] : removing_bubbles) {
             if (t >= kBubbleRemoveSeconds) continue;
@@ -4512,11 +4528,12 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetDefaultFolder
 }
 
 // Shows a Home dialog. The host uploaded its content (home_dialog_content_id) and button labels
-// (home_dialog_button_ids) first; buttons: 1 or 2, the first one positive.
+// (home_dialog_button_ids) first; buttons: 0 (a waiting dialog with the busy indicator), 1, or 2
+// (Cancel, OK).
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialog(JNIEnv* env, jobject,
     jstring action, jstring title_id, jint content_w, jint content_h, jint buttons) {
-    if (!action || !title_id || content_w < 0 || content_h < 0 || buttons < 1 || buttons > 2) return;
+    if (!action || !title_id || content_w < 0 || content_h < 0 || buttons < 0 || buttons > 2) return;
     auto read = [&](jstring value) {
         const char* chars = env->GetStringUTFChars(value, nullptr);
         std::string result = chars ? chars : "";

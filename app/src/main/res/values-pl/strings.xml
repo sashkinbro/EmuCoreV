@@ -1866,6 +1866,7 @@
     <string name="emulation_screenshot_failed">Nie udało się zapisać zrzutu ekranu</string>
     <string name="native_ui_new_folder">Katalogi</string>
     <string name="native_ui_shell_failed">Nie udało się uruchomić biblioteki natywnej.</string>
+    <string name="native_ui_please_wait">Czekaj...</string>
     <string name="native_ui_qm_power">Zasilanie</string>
     <string name="native_ui_qm_standby">Tryb czuwania</string>
     <string name="native_ui_qm_power_off">Wyłącz</string>

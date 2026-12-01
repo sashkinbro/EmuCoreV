@@ -1852,6 +1852,7 @@
     <string name="emulation_screenshot_failed">Tidak dapat menyimpan tangkapan layar</string>
     <string name="native_ui_new_folder">Folder</string>
     <string name="native_ui_shell_failed">Pustaka native tidak dapat dimulai.</string>
+    <string name="native_ui_please_wait">Harap tunggu...</string>
     <string name="native_ui_qm_power">Daya</string>
     <string name="native_ui_qm_standby">Siaga</string>
     <string name="native_ui_qm_power_off">Matikan</string>

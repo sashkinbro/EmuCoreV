@@ -1876,6 +1876,7 @@
     <string name="emulation_screenshot_failed">تعذّر حفظ لقطة الشاشة</string>
     <string name="native_ui_new_folder">مجلدات</string>
     <string name="native_ui_shell_failed">تعذّر تشغيل المكتبة الأصلية.</string>
+    <string name="native_ui_please_wait">يُرجى الانتظار...</string>
     <string name="native_ui_qm_power">الطاقة</string>
     <string name="native_ui_qm_standby">وضع الاستعداد</string>
     <string name="native_ui_qm_power_off">إيقاف التشغيل</string>

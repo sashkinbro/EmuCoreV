@@ -1866,6 +1866,7 @@
     <string name="emulation_screenshot_failed">Не удалось сохранить скриншот</string>
     <string name="native_ui_new_folder">Папки</string>
     <string name="native_ui_shell_failed">Не удалось запустить нативную библиотеку.</string>
+    <string name="native_ui_please_wait">Подождите...</string>
     <string name="native_ui_qm_power">Питание</string>
     <string name="native_ui_qm_standby">Ожидание</string>
     <string name="native_ui_qm_power_off">Выключить</string>

@@ -1850,6 +1850,7 @@
     <string name="emulation_screenshot_failed">无法保存截图</string>
     <string name="native_ui_new_folder">文件夹</string>
     <string name="native_ui_shell_failed">无法启动原生游戏库。</string>
+    <string name="native_ui_please_wait">请稍等…</string>
     <string name="native_ui_qm_power">电源</string>
     <string name="native_ui_qm_standby">待命</string>
     <string name="native_ui_qm_power_off">关闭电源</string>
