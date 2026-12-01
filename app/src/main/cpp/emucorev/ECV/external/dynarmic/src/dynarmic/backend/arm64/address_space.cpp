@@ -345,9 +345,10 @@ FakeCall AddressSpace::FastmemCallback(u64 host_pc) {
     }
 
 fail:
-    fmt::print("dynarmic: Segfault happened within JITted code at host_pc = {:016x}\n", host_pc);
-    fmt::print("Segfault wasn't at a fastmem patch location!\n");
-    ASSERT_FALSE("segfault");
+    // The fault is inside the code cache but not at a fastmem access: an inline page table access (no fastmem pointer), an
+    // instruction fetch or an access the embedder traps on purpose (write-protected guest pages). It is not ours to resolve:
+    // call_pc == 0 tells the signal handler to pass the signal on to the handler that was installed before it.
+    return FakeCall{.call_pc = 0};
 }
 
 }  // namespace Dynarmic::Backend::Arm64

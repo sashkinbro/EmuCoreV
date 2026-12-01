@@ -239,9 +239,12 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
         if (iter != sig_handler->code_block_infos.end()) {
             FakeCall fc = iter->cb(CTX_PC);
 
-            CTX_PC = fc.call_pc;
+            // call_pc == 0: not a fastmem access, hand the signal to the previously installed handler below
+            if (fc.call_pc != 0) {
+                CTX_PC = fc.call_pc;
 
-            return;
+                return;
+            }
         }
     }
 
