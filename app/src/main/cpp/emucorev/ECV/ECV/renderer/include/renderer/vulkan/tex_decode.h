@@ -48,6 +48,22 @@ public:
     bool decode_pvrtc(VKTextureCache &cache, SceGxmTextureBaseFormat format, const uint8_t *src, uint32_t stored_bytes,
         uint32_t width, uint32_t memory_height, uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face);
 
+    // Block compressed (BC1..BC7) level: with swizzled set the Z-order blocks are gathered into linear order, with decode set (BC1..BC5
+    // on a device that cannot sample BCn) they are decoded into RGBA8 / R8 / RG8. src holds grid_x x grid_y blocks of the level's memory
+    // layout. Returns false (nothing recorded) when it cannot be done.
+    bool decode_bc(VKTextureCache &cache, SceGxmTextureBaseFormat format, const uint8_t *src, uint32_t stored_bytes, uint32_t width,
+        uint32_t memory_height, uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, bool swizzled, bool decode);
+
+    // Linearizes a swizzled / tiled level (any texel size) or applies a per texel conversion of a linear one: op 0 copy, 1 P8 -> RGBA8,
+    // 2 P4 -> RGBA8 (palette = the guest palette, 256 / 16 entries), 3 RGB8 -> RGBA8 with an opaque alpha, 4 A1R5G5B5 rotation (see
+    // tex_decode_gather.comp). layout: 0 linear, 1 swizzled, 2 tiled. texel_bytes: guest bytes per texel (ops 0 and 3), the output texel is
+    // 4 bytes for ops 1-3, 2 for op 4. The copy uses the same row pitch (`width`).
+    bool decode_gather(VKTextureCache &cache, const uint8_t *src, uint32_t stored_bytes, const uint32_t *palette, uint32_t palette_bytes, uint32_t width,
+        uint32_t memory_height, uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, uint32_t layout, uint32_t op, uint32_t texel_bytes);
+
+    // builds the pipelines now (at texture cache init) instead of on the first texture, a compile can take a while on a mobile driver
+    bool prepare() { return ensure_pipelines(); }
+
 private:
     VKState &state;
 
@@ -56,6 +72,10 @@ private:
     vk::DescriptorSetLayout set_layout;
     vk::PipelineLayout pipeline_layout;
     vk::Pipeline pvrtc_pipeline;
+    vk::ShaderModule bc_module;
+    vk::Pipeline bc_pipeline;
+    vk::ShaderModule gather_module;
+    vk::Pipeline gather_pipeline;
 
     // one descriptor pool per frame slot, reset when the slot is reused
     std::array<vk::DescriptorPool, 3> pools;
@@ -63,6 +83,12 @@ private:
 
     bool ensure_pipelines();
     vk::DescriptorSet allocate_set(vk::Buffer buffer);
+    // staging space for `raw_bytes` of guest data followed by `out_bytes` of output; fills the offsets and copies the guest data
+    bool stage(VKTextureCache &cache, const uint8_t *src, uint32_t stored_bytes, uint64_t out_bytes, uint64_t &raw_offset, uint64_t &out_offset, vk::DescriptorSet &set,
+        const void *extra = nullptr, uint32_t extra_bytes = 0, uint64_t *extra_offset = nullptr);
+    // dispatch + barrier + the copy into the image
+    void dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline, const void *push, uint32_t push_bytes, vk::DescriptorSet set, uint32_t invocations,
+        uint64_t out_offset, uint64_t out_bytes, uint32_t row_length, uint32_t buffer_height, uint32_t image_width, uint32_t image_height, uint32_t mip_index, int face);
 };
 
 } // namespace renderer::vulkan

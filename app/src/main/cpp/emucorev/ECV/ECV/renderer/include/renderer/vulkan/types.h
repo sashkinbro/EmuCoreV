@@ -153,6 +153,10 @@ struct VKTextureCache : public TextureCache {
     bool upload_yuv_gpu(const SceGxmTexture &texture, SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t width, uint32_t height, uint32_t stride_pixels, uint32_t layout_width, uint32_t layout_height) override;
     bool upload_pvrtc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
         uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) override;
+    bool upload_bc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
+        uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, bool swizzled, bool decode) override;
+    bool upload_gather_gpu(const uint8_t *src, uint32_t stored_bytes, const uint32_t *palette, uint32_t palette_bytes, uint32_t width, uint32_t memory_height,
+        uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, uint32_t layout, uint32_t op, uint32_t texel_bytes) override;
     void configure_sampler(size_t index, const SceGxmTexture &texture, bool no_linear) override;
 
     bool format_supports_linear_filter(vk::Format format);

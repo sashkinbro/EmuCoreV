@@ -209,9 +209,9 @@ target_link_options(buildout_host_tests PRIVATE -static -Wl,/force:unresolved)
 # CPU vs GPU parity of the texture decode compute shaders (PVRTC, ...) on a software Vulkan driver (skips without one, ECV_LVP_DIR).
 # Build and run with run-core-host-tests.ps1 -Target tex_decode_host_tests.
 add_executable(tex_decode_host_tests EXCLUDE_FROM_ALL
-    tex_decode_parity_tests.cpp "${CORE_ROOT}/renderer/src/texture/pvrt-dec.cpp")
+    tex_decode_parity_tests.cpp tex_decode_reference/pvrt-dec.cpp "${CORE_ROOT}/renderer/src/texture/bc_decode.cpp")
 target_include_directories(tex_decode_host_tests PRIVATE "${VK_HEADERS}" "${CORE_ROOT}/renderer/include"
-    "${CORE_ROOT}/renderer/src/vulkan/tex_decode_shaders")
+    "${CORE_ROOT}/renderer/src/vulkan/tex_decode_shaders" tex_decode_reference)
 set_target_properties(tex_decode_host_tests PROPERTIES CXX_STANDARD 23)
 target_link_libraries(tex_decode_host_tests PRIVATE gtest_host)
 target_link_options(tex_decode_host_tests PRIVATE -static)

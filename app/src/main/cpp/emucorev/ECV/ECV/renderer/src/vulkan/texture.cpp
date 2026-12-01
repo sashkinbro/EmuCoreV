@@ -657,6 +657,7 @@ bool VKTextureCache::init(const fs::path &texture_folder, const std::string_view
     support_astc = static_cast<bool>(astc_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
 
     yuv_converter.init();
+    tex_decoder.prepare();
 
     return true;
 }
@@ -811,6 +812,14 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
     if (gxm::is_pvrt_format(base_format))
         // the GPU decode keeps the compressed bytes (at most 1/8 of the RGBA8 pixels) in the staging buffer too
         memory_needed += memory_needed / 4;
+    else if (gxm::is_bcn_format(base_format))
+        // the compressed bytes are staged next to the output (a copy of the blocks, or the decoded pixels)
+        memory_needed *= 2;
+    else if ((gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR && gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR_STRIDED)
+        || gxm::is_paletted_format(base_format) || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8
+        || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5)
+        // the guest bytes are staged next to the converted texels (swizzled / tiled layouts, palette, RGB8, A1R5G5B5)
+        memory_needed *= 2;
     if (is_cube)
         memory_needed *= 6;
     current_texture->memory_needed = align(memory_needed, 16);
@@ -868,27 +877,6 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
 }
 
 // add an alpha channel to u8u8u8 textures
-static void *add_alpha_channel(const void *pixels, const uint32_t width, const uint32_t height, std::vector<uint8_t> &data) {
-    data.resize(width * height * 4);
-
-    const uint8_t *src = static_cast<const uint8_t *>(pixels);
-    uint8_t *dst = data.data();
-    for (uint32_t y = 0; y < height; y++) {
-        for (uint32_t x = 0; x < width; x++) {
-            dst[0] = src[0];
-            dst[1] = src[1];
-            dst[2] = src[2];
-            // set 1.0 as the alpha channel
-            dst[3] = 255;
-
-            src += 3;
-            dst += 4;
-        }
-    }
-
-    return data.data();
-}
-
 void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, uint32_t width, uint32_t height,
     uint32_t mip_index, const void *pixels, int face, uint32_t pixels_per_stride) {
     if (!is_texture_transfer_ready)
@@ -904,11 +892,6 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
         pixels_per_stride = width;
 
     const void *text_data = pixels;
-    std::vector<uint8_t> temp_data;
-    if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8) {
-        text_data = add_alpha_channel(pixels, pixels_per_stride, height, temp_data);
-        base_format = (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8) ? SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8 : SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8S8;
-    }
 
     vk::DeviceSize upload_size;
     uint32_t buffer_height = height;
@@ -958,6 +941,16 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
 bool VKTextureCache::upload_pvrtc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
     uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) {
     return tex_decoder.decode_pvrtc(*this, base_format, src, stored_bytes, width, memory_height, image_width, upload_height, mip_index, face);
+}
+
+bool VKTextureCache::upload_bc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
+    uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, bool swizzled, bool decode) {
+    return tex_decoder.decode_bc(*this, base_format, src, stored_bytes, width, memory_height, image_width, upload_height, mip_index, face, swizzled, decode);
+}
+
+bool VKTextureCache::upload_gather_gpu(const uint8_t *src, uint32_t stored_bytes, const uint32_t *palette, uint32_t palette_bytes, uint32_t width, uint32_t memory_height,
+    uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, uint32_t layout, uint32_t op, uint32_t texel_bytes) {
+    return tex_decoder.decode_gather(*this, src, stored_bytes, palette, palette_bytes, width, memory_height, image_width, upload_height, mip_index, face, layout, op, texel_bytes);
 }
 
 void VKTextureCache::upload_done() {

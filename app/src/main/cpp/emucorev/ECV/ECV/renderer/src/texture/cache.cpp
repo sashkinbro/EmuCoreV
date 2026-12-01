@@ -470,6 +470,10 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
                 break;
         }
 
+        // the guest data of this level and its layout, for the GPU conversions
+        const void *raw_pixels = pixels;
+        const uint32_t gpu_layout = is_swizzled ? 1u : (texture_type == SCE_GXM_TEXTURE_TILED ? 2u : 0u);
+
         // A queued bind can be processed after the game released the staging memory, and reading it crashes on decommitted.
         {
             const uint32_t src_read_size = (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8;
@@ -483,20 +487,16 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
         // perform all needed conversions (formats not supported by modern GPUs)
         switch (base_format) {
         case SCE_GXM_TEXTURE_BASE_FORMAT_P4:
-        case SCE_GXM_TEXTURE_BASE_FORMAT_P8:
-            texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
-            if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_P8) {
-                palette_texture_to_rgba_8(reinterpret_cast<uint32_t *>(texture_data_decompressed.data()),
-                    static_cast<const uint8_t *>(pixels), pixels_per_stride, memory_height, get_texture_palette(gxm_texture, mem));
-            } else {
-                palette_texture_to_rgba_4(reinterpret_cast<uint32_t *>(texture_data_decompressed.data()),
-                    static_cast<const uint8_t *>(pixels), pixels_per_stride, memory_height, get_texture_palette(gxm_texture, mem));
-            }
-            pixels = texture_data_decompressed.data();
-            bytes_per_pixel = 4;
-            bpp = 32;
-            upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8;
+        case SCE_GXM_TEXTURE_BASE_FORMAT_P8: {
+            // palette expansion (and the layout change) on the GPU
+            const bool is_p8 = base_format == SCE_GXM_TEXTURE_BASE_FORMAT_P8;
+            const uint32_t *palette = get_texture_palette(gxm_texture, mem);
+            if (!palette || !upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, palette, is_p8 ? 1024 : 64, pixels_per_stride,
+                    memory_height, width, upload_height, mip_index, upload_type, gpu_layout, is_p8 ? 1u : 2u, 1))
+                LOG_ERROR_ONCE("GPU palette texture decode failed, the texture is not uploaded");
+            gpu_decoded = true;
             break;
+        }
         case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP:
         case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT4BPP:
         case SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP:
@@ -508,9 +508,8 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             if (!is_swizzled)
                 LOG_ERROR_ONCE("Unhandled non-swizzled PVRT format, please report it to the developers");
 
-            if (is_vulkan && !export_textures) {
-                // decoded by a compute shader into the staging buffer (the CPU decoder below stays the OpenGL reference and the
-                // texture export, which needs the decoded pixels on the CPU)
+            {
+                // decoded by a compute shader into the staging buffer
                 const uint32_t words_x = (pixels_per_stride + ((base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP) ? 7 : 3))
                     / ((base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP) ? 8 : 4);
                 const uint32_t stored_bytes = words_x * ((memory_height + 3) / 4) * 8;
@@ -519,15 +518,6 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
                 gpu_decoded = true;
                 break;
             }
-
-            texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
-            // this actually also unswizzles the texture
-            decompress_compressed_texture(base_format, texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
-            bytes_per_pixel = 4;
-            bpp = 32;
-            upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8;
-            pixels = texture_data_decompressed.data();
-            break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_U8U3U3U2:
             // Convert U8U3U3U2 to U8U8U8U8
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
@@ -607,14 +597,42 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             break;
         }
 
-        if (texture_type != SCE_GXM_TEXTURE_LINEAR && texture_type != SCE_GXM_TEXTURE_LINEAR_STRIDED && !gxm::is_pvrt_format(base_format)) {
+        if (gxm::is_bcn_format(base_format) && (is_swizzled || !support_dxt)) {
+            // the Z-order blocks are gathered (and, without BCn sampling, decoded) by a compute shader into the staging buffer
+            const uint32_t stored_bytes = (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8;
+            if (!upload_bc_gpu(base_format, static_cast<const uint8_t *>(pixels), stored_bytes, pixels_per_stride, memory_height, width, upload_height,
+                    mip_index, upload_type, is_swizzled, !support_dxt))
+                LOG_ERROR_ONCE("GPU BCn decode failed, the texture is not uploaded");
+            gpu_decoded = true;
+        }
+
+        if (!gpu_decoded && !gxm::is_yuv_format(base_format) && !gxm::is_pvrt_format(base_format)) {
+            // the texels the CPU conversions above left alone: layouts and per texel conversions run on the GPU
+            uint32_t op = ~0u;
+            uint32_t texel_bytes = 0;
+            if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8) {
+                op = 3;
+                texel_bytes = 3;
+            } else if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5 && is_u5u5u5u1(fmt)) {
+                op = 4;
+                texel_bytes = 2;
+            } else if (gpu_layout != 0 && pixels == raw_pixels && gxm::bits_per_pixel(base_format) % 8 == 0) {
+                op = 0;
+                texel_bytes = gxm::bits_per_pixel(base_format) / 8;
+            }
+            if (op != ~0u && pixels == raw_pixels) {
+                if (!upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, nullptr, 0,
+                        pixels_per_stride, memory_height, width, upload_height, mip_index, upload_type, gpu_layout, op, texel_bytes))
+                    LOG_ERROR_ONCE("GPU texture layout conversion failed, the texture is not uploaded");
+                gpu_decoded = true;
+            }
+        }
+
+        if (!gpu_decoded && texture_type != SCE_GXM_TEXTURE_LINEAR && texture_type != SCE_GXM_TEXTURE_LINEAR_STRIDED && !gxm::is_pvrt_format(base_format)) {
             // Convert data to linear layout
             texture_pixels_lineared.resize(pixels_per_stride * memory_height * bytes_per_pixel);
 
-            if (is_swizzled && gxm::is_bcn_format(base_format))
-                // just unswizzle the blocks
-                resolve_z_order_compressed_texture(base_format, texture_pixels_lineared.data(), pixels, pixels_per_stride, memory_height);
-            else if (is_swizzled)
+            if (is_swizzled)
                 swizzled_texture_to_linear_texture(texture_pixels_lineared.data(), static_cast<const uint8_t *>(pixels), pixels_per_stride, memory_height,
                     static_cast<std::uint8_t>(bpp));
             else
@@ -633,25 +651,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8;
         }
 
-        if (!support_dxt && gxm::is_bcn_format(base_format)) {
-            // decompress the texture
-            const int num_comp = gxm::get_num_components(base_format);
-            texture_data_decompressed.resize(pixels_per_stride * memory_height * num_comp);
-            decompress_compressed_texture(base_format, texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
-            pixels = texture_data_decompressed.data();
-            bpp = num_comp * 8;
-            upload_format = get_matching_decompressed_format(base_format);
-        }
-
         const void *upload_pixels = pixels;
-        if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5 && is_u5u5u5u1(fmt)) {
-            // Vulkan uploads A1R5G5B5 (1-bit field in bit 15, always supported).
-            // Only the upload is converted, exports keep the guest layout.
-            texture_data_decompressed.resize(pixels_per_stride * memory_height * 2);
-            convert_u5u5u5u1_to_u1u5u5u5(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
-            upload_pixels = texture_data_decompressed.data();
-        }
-
         if (!gpu_decoded) {
             upload_texture_impl(upload_format, width, upload_height, mip_index, upload_pixels, upload_type, pixels_per_stride);
             if (export_textures)

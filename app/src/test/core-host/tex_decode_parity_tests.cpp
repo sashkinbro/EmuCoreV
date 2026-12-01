@@ -26,9 +26,11 @@
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
 
-#include <renderer/pvrt-dec.h>
+#include "pvrt-dec.h"
+#include <renderer/bc_decode.h>
 
 #include <algorithm>
+#include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -356,5 +358,272 @@ std::vector<PvrtcCase> pvrtc_cases() {
 }
 
 INSTANTIATE_TEST_SUITE_P(Sizes, PvrtcParity, testing::ValuesIn(pvrtc_cases()));
+
+
+// ---- BC1..BC5 ------------------------------------------------------------------------------------------------------
+
+// reference Z-order resolve (the CPU code the renderer used before the GPU gather: resolve_z_order_compressed_image)
+uint32_t compact_one_by_one(uint32_t x) {
+    x &= 0x55555555;
+    x = (x ^ (x >> 1)) & 0x33333333;
+    x = (x ^ (x >> 2)) & 0x0f0f0f0f;
+    x = (x ^ (x >> 4)) & 0x00ff00ff;
+    x = (x ^ (x >> 8)) & 0x0000ffff;
+    return x;
+}
+
+void zorder_reference(uint32_t width, uint32_t height, const uint8_t *src, uint8_t *dest, const uint32_t block_size) {
+    uint32_t block_count_x = (width + 3) / 4;
+    uint32_t block_count_y = (height + 3) / 4;
+    uint32_t min = std::min(block_count_x, block_count_y);
+    uint32_t k = std::bit_width(min) - 1;
+    uint32_t block_count = block_count_x * block_count_y;
+    for (uint32_t i = 0; i < block_count; i++) {
+        uint32_t x = compact_one_by_one(i >> 1) & (min - 1);
+        uint32_t y = compact_one_by_one(i) & (min - 1);
+        uint32_t upper_bits = (i >> (2 * k)) << k;
+        if (block_count_x >= block_count_y)
+            x |= upper_bits;
+        else
+            y |= upper_bits;
+        std::memcpy(dest + (y * block_count_x + x) * block_size, src + i * block_size, block_size);
+    }
+}
+
+struct BcPush {
+    uint32_t src_word, dst_word, blocks_x, blocks_y, grid_y, fmt, swizzled, block_words, groups_x;
+};
+
+struct BcCase {
+    uint32_t fmt; // 0 = gather only (BC1 sized blocks), 1..7 decode, 8 = gather of 16 byte blocks
+    bool swizzled;
+    uint32_t w, h;
+};
+
+class BcParity : public testing::TestWithParam<BcCase> {};
+
+TEST_P(BcParity, MatchesCpu) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    const BcCase c = GetParam();
+    const uint32_t fmt_id = c.fmt == 8 ? 0 : c.fmt; // 0 gathers
+    const bool small_block = c.fmt == 0 || c.fmt == 1 || c.fmt == 4 || c.fmt == 5;
+    const uint32_t block_bytes = small_block ? 8 : 16;
+    const uint32_t bx = c.w / 4, by = c.h / 4;
+    // only the first half of the block rows when there are several (partial upload)
+    const uint32_t rows = by > 1 ? by / 2 : by;
+    std::mt19937 rng(77u + c.fmt * 13u + c.w * 7u + c.h);
+    std::vector<uint8_t> blocks(static_cast<size_t>(bx) * by * block_bytes);
+    for (uint8_t &b : blocks)
+        b = static_cast<uint8_t>(rng());
+
+    // CPU: Z-order resolve then (decode)
+    std::vector<uint8_t> linear(blocks.size());
+    if (c.swizzled)
+        zorder_reference(c.w, c.h, blocks.data(), linear.data(), block_bytes);
+    else
+        linear = blocks;
+    const uint32_t element = (c.fmt >= 1 && c.fmt <= 3) ? 4 : (c.fmt >= 4 && c.fmt <= 5) ? 1 : 2;
+    std::vector<uint8_t> expect;
+    if (fmt_id == 0) {
+        expect.assign(linear.begin(), linear.begin() + static_cast<size_t>(bx) * rows * block_bytes);
+    } else {
+        std::vector<uint8_t> full(static_cast<size_t>(c.w) * c.h * element + 16);
+        renderer::texture::decompress_bc_image(c.w, c.h, linear.data(), reinterpret_cast<uint32_t *>(full.data()), static_cast<uint8_t>(fmt_id));
+        expect.assign(full.begin(), full.begin() + static_cast<size_t>(c.w) * rows * 4 * element);
+    }
+
+    const uint32_t src_words = static_cast<uint32_t>(blocks.size() / 4);
+    const uint32_t out_words = static_cast<uint32_t>((expect.size() + 3) / 4);
+    std::vector<uint32_t> words(src_words + out_words + 16, 0xDEADBEEFu);
+    std::memcpy(words.data(), blocks.data(), blocks.size());
+    const uint32_t invocations = bx * rows;
+    const uint32_t groups = (invocations + 63) / 64;
+    const BcPush push{ 0, src_words, bx, rows, by, fmt_id, c.swizzled ? 1u : 0u, block_bytes / 4, groups * 64 };
+    ASSERT_TRUE(g.run(tex_decode_bc_spv, sizeof(tex_decode_bc_spv), &push, sizeof(push), words, groups, 1));
+    const uint8_t *got = reinterpret_cast<const uint8_t *>(words.data() + src_words);
+    size_t diff = 0, first = 0;
+    for (size_t i = 0; i < expect.size(); i++) {
+        if (got[i] != expect[i]) {
+            if (!diff)
+                first = i;
+            diff++;
+        }
+    }
+    EXPECT_EQ(diff, 0u) << "fmt " << c.fmt << (c.swizzled ? " swizzled " : " linear ") << c.w << "x" << c.h << " first " << first;
+    // the guard words after the output stay untouched
+    for (uint32_t i = 0; i < 16 - (out_words * 4 - expect.size()) / 4 && i < 16; i++)
+        EXPECT_EQ(words[src_words + out_words + i], 0xDEADBEEFu);
+}
+
+std::vector<BcCase> bc_cases() {
+    std::vector<BcCase> v;
+    const std::pair<uint32_t, uint32_t> sizes[] = { { 4, 4 }, { 8, 4 }, { 4, 16 }, { 16, 16 }, { 64, 32 }, { 32, 128 }, { 128, 128 } };
+    for (uint32_t fmt = 0; fmt <= 8; fmt++)
+        for (const bool sw : { false, true })
+            for (const auto &s : sizes)
+                v.push_back({ fmt, sw, s.first, s.second });
+    return v;
+}
+
+INSTANTIATE_TEST_SUITE_P(Formats, BcParity, testing::ValuesIn(bc_cases()));
+
+// ---- swizzle / tiled / palette / RGB8 / A1R5G5B5 ---------------------------------------------------------------------
+
+// CPU references: the converters of renderer/src/texture/format.cpp and palette.cpp that the GPU gather replaced
+void swizzled_reference(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
+    const uint8_t bytes_per_pixel = (bits_per_pixel + 7) >> 3;
+    const uint32_t min = std::min<uint32_t>(width, height);
+    const uint32_t k = std::bit_width(min) - 1;
+    for (uint32_t i = 0; i < width * static_cast<uint32_t>(height); i++) {
+        uint32_t x = compact_one_by_one(i >> 1) & (min - 1);
+        uint32_t y = compact_one_by_one(i) & (min - 1);
+        const uint32_t upper_bits = (i >> (2 * k)) << k;
+        if (width >= height)
+            x |= upper_bits;
+        else
+            y |= upper_bits;
+        std::memcpy(dest + (y * width + x) * bytes_per_pixel, src + i * bytes_per_pixel, bytes_per_pixel);
+    }
+}
+
+void tiled_reference(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
+    const uint32_t bpp = bits_per_pixel >> 3;
+    const uint32_t width_in_tiles = (width + 31) >> 5;
+    for (uint16_t y = 0; y < height; y++) {
+        for (uint16_t x = 0; x < width; x++) {
+            const uint32_t texel_offset_in_tile = (x & 0b11111) | ((y & 0b11111) << 5);
+            const uint32_t tile_address = (x >> 5) + width_in_tiles * (y >> 5);
+            const uint32_t offset = ((tile_address << 10) | (texel_offset_in_tile)) * bpp;
+            std::memcpy(dest + ((y * width) + x) * bpp, src + offset, bpp);
+        }
+    }
+}
+
+struct GatherPush {
+    uint32_t src_word, dst_word, pal_word, width, height, out_rows, esz, layout_id, op, groups_x;
+};
+
+struct GatherCase {
+    uint32_t op;     // 0 copy, 1 P8, 2 P4, 3 RGB8, 4 A1R5G5B5
+    uint32_t esz;    // guest texel bytes (op 0)
+    uint32_t layout; // 0 linear, 1 swizzled, 2 tiled
+    uint32_t w, h;
+};
+
+class GatherParity : public testing::TestWithParam<GatherCase> {};
+
+TEST_P(GatherParity, MatchesCpu) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    const GatherCase c = GetParam();
+    const uint32_t texel = c.op == 0 ? c.esz : (c.op == 1 ? 1 : (c.op == 3 ? 3 : (c.op == 4 ? 2 : 0)));
+    const uint32_t raw_bytes = c.op == 2 ? c.w * c.h / 2 : c.w * c.h * texel;
+    std::mt19937 rng(991u + c.op * 17u + c.esz * 5u + c.layout * 3u + c.w + c.h);
+    std::vector<uint8_t> raw(raw_bytes);
+    for (uint8_t &b : raw)
+        b = static_cast<uint8_t>(rng());
+    std::vector<uint32_t> palette(256);
+    for (uint32_t &p : palette)
+        p = rng();
+
+    auto relayout = [&](const std::vector<uint8_t> &in, uint32_t bits) {
+        std::vector<uint8_t> out(in.size());
+        if (c.layout == 1)
+            swizzled_reference(out.data(), in.data(), c.w, c.h, static_cast<uint8_t>(bits));
+        else if (c.layout == 2)
+            tiled_reference(out.data(), in.data(), c.w, c.h, static_cast<uint8_t>(bits));
+        else
+            out = in;
+        return out;
+    };
+
+    std::vector<uint8_t> expect;
+    if (c.op == 0) {
+        expect = relayout(raw, c.esz * 8);
+    } else if (c.op == 1 || c.op == 2) {
+        // palette_texture_to_rgba_8 / _4 on the raw (row major) data, then the layout change of the 32 bit texels
+        std::vector<uint8_t> expanded(static_cast<size_t>(c.w) * c.h * 4);
+        uint32_t *dst = reinterpret_cast<uint32_t *>(expanded.data());
+        for (uint32_t y = 0; y < c.h; y++) {
+            for (uint32_t x = 0; x < c.w; x++) {
+                if (c.op == 1) {
+                    dst[y * c.w + x] = palette[raw[y * c.w + x]];
+                } else if ((x & 1) == 0) {
+                    const uint8_t lohi = raw[y * (c.w / 2) + x / 2];
+                    dst[y * c.w + x] = palette[lohi & 0xf];
+                    dst[y * c.w + x + 1] = palette[lohi >> 4];
+                }
+            }
+        }
+        expect = relayout(expanded, 32);
+    } else if (c.op == 3) {
+        const std::vector<uint8_t> lin = relayout(raw, 24);
+        expect.resize(static_cast<size_t>(c.w) * c.h * 4);
+        for (size_t i = 0; i < static_cast<size_t>(c.w) * c.h; i++) {
+            expect[i * 4] = lin[i * 3];
+            expect[i * 4 + 1] = lin[i * 3 + 1];
+            expect[i * 4 + 2] = lin[i * 3 + 2];
+            expect[i * 4 + 3] = 255;
+        }
+    } else {
+        const std::vector<uint8_t> lin = relayout(raw, 16);
+        expect.resize(lin.size());
+        for (size_t i = 0; i < lin.size() / 2; i++) {
+            const uint16_t v = static_cast<uint16_t>(lin[i * 2] | (lin[i * 2 + 1] << 8));
+            const uint16_t r = static_cast<uint16_t>((v >> 1) | (v << 15));
+            expect[i * 2] = static_cast<uint8_t>(r);
+            expect[i * 2 + 1] = static_cast<uint8_t>(r >> 8);
+        }
+    }
+    // only the first rows are uploaded
+    const uint32_t out_rows = c.h > 8 ? c.h - 3 : c.h;
+    const uint32_t out_texel = static_cast<uint32_t>(expect.size() / (c.w * c.h));
+    expect.resize(static_cast<size_t>(c.w) * out_rows * out_texel);
+
+    const uint32_t raw_words = (raw_bytes + 3) / 4;
+    const uint32_t pal_words = 256;
+    const uint32_t out_words = static_cast<uint32_t>((expect.size() + 3) / 4);
+    std::vector<uint32_t> words(raw_words + pal_words + out_words + 8, 0xDEADBEEFu);
+    std::memset(words.data(), 0, raw_words * 4);
+    std::memcpy(words.data(), raw.data(), raw.size());
+    std::memcpy(words.data() + raw_words, palette.data(), 1024);
+    const uint32_t groups = (out_words + 63) / 64;
+    const GatherPush push{ 0, raw_words + pal_words, raw_words, c.w, c.h, out_rows, c.esz ? c.esz : texel, c.layout, c.op, groups * 64 };
+    ASSERT_TRUE(g.run(tex_decode_gather_spv, sizeof(tex_decode_gather_spv), &push, sizeof(push), words, groups, 1));
+    const uint8_t *got = reinterpret_cast<const uint8_t *>(words.data() + raw_words + pal_words);
+    size_t diff = 0, first = 0;
+    for (size_t i = 0; i < expect.size(); i++) {
+        if (got[i] != expect[i]) {
+            if (!diff)
+                first = i;
+            diff++;
+        }
+    }
+    EXPECT_EQ(diff, 0u) << "op " << c.op << " esz " << c.esz << " layout " << c.layout << " " << c.w << "x" << c.h << " first " << first;
+    EXPECT_EQ(words[raw_words + pal_words + out_words], 0xDEADBEEFu);
+}
+
+std::vector<GatherCase> gather_cases() {
+    std::vector<GatherCase> v;
+    const std::pair<uint32_t, uint32_t> pow2[] = { { 8, 8 }, { 16, 8 }, { 8, 32 }, { 64, 64 }, { 32, 128 }, { 128, 32 }, { 256, 256 } };
+    const std::pair<uint32_t, uint32_t> tiled[] = { { 32, 32 }, { 64, 32 }, { 32, 96 }, { 96, 64 }, { 128, 128 } };
+    for (uint32_t layout = 0; layout <= 2; layout++) {
+        const auto *list = layout == 2 ? tiled : pow2;
+        const size_t count = layout == 2 ? std::size(tiled) : std::size(pow2);
+        for (size_t i = 0; i < count; i++) {
+            const uint32_t w = list[i].first, h = list[i].second;
+            for (const uint32_t esz : { 1u, 2u, 4u, 8u, 16u })
+                v.push_back({ 0, esz, layout, w, h });
+            for (const uint32_t op : { 1u, 2u, 3u, 4u })
+                v.push_back({ op, 0, layout, w, h });
+        }
+    }
+    return v;
+}
+
+INSTANTIATE_TEST_SUITE_P(Layouts, GatherParity, testing::ValuesIn(gather_cases()));
 
 } // namespace

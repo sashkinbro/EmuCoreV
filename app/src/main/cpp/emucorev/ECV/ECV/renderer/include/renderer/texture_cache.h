@@ -193,6 +193,16 @@ public:
     virtual bool upload_pvrtc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
         uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) { return false; }
 
+    // BC1..BC7 textures: gather the Z-order blocks of one level (swizzled) and/or decode them into RGBA8 / R8 / RG8 (decode, devices that cannot
+    // sample BCn) on the GPU and record the copy into the image. Returns false when it could not be done.
+    virtual bool upload_bc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
+        uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, bool swizzled, bool decode) { return false; }
+
+    // Swizzled / tiled levels and per texel conversions (palette, RGB8, A1R5G5B5) on the GPU, see TexDecoder::decode_gather. Returns false when it
+    // could not be done.
+    virtual bool upload_gather_gpu(const uint8_t *src, uint32_t stored_bytes, const uint32_t *palette, uint32_t palette_bytes, uint32_t width, uint32_t memory_height,
+        uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face, uint32_t layout, uint32_t op, uint32_t texel_bytes) { return false; }
+
     virtual void configure_sampler(size_t index, const SceGxmTexture &texture, bool no_linear) {}
 
     // rows: upload only these memory rows of the first mip (partial_upload / upload_row_offset tell the backend)
