@@ -47,14 +47,13 @@ static int reserve_port(CtrlState &state) {
 SceCtrlExternalInputMode get_type_of_controller(CtrlState &state, int port) {
     for (const auto &[guid, controller] : state.controllers) {
         if (controller.port == port) {
-            const auto type = SDL_GetGamepadType(controller.controller.get());
-            return (type == SDL_GAMEPAD_TYPE_PS4) || (type == SDL_GAMEPAD_TYPE_PS5) ? SCE_CTRL_TYPE_DS4 : SCE_CTRL_TYPE_DS3;
+            return controller.controller->dualshock ? SCE_CTRL_TYPE_DS4 : SCE_CTRL_TYPE_DS3;
         }
     }
     return SCE_CTRL_TYPE_DS3;
 }
 
-void latch_gamepad_button(CtrlState &state, SDL_JoystickID gamepad, uint8_t button) {
+void latch_gamepad_button(CtrlState &state, hostio::PadId gamepad, uint8_t button) {
     if (button >= 64)
         return;
     const std::lock_guard<std::mutex> guard(state.mutex);
@@ -65,14 +64,9 @@ void latch_gamepad_button(CtrlState &state, SDL_JoystickID gamepad, uint8_t butt
 
 void refresh_controllers(CtrlState &state, EmuEnvState &emuenv) {
     // Remove disconnected controllers
-    bool found_gyro = false;
-    bool found_accel = false;
     const std::lock_guard lock(state.mutex);
     for (ControllerList::iterator controller = state.controllers.begin(); controller != state.controllers.end();) {
-        if (SDL_GamepadConnected(controller->second.controller.get())) {
-            found_accel |= controller->second.has_accel;
-            found_gyro |= controller->second.has_gyro;
-
+        if (controller->second.controller->connected()) {
             ++controller;
         } else {
             state.free_ports[controller->second.port] = true;
@@ -82,66 +76,31 @@ void refresh_controllers(CtrlState &state, EmuEnvState &emuenv) {
     }
 
     // Add new controllers
-    int num_gamepads = 0;
-    const auto gamepads = SDL_GetGamepads(&num_gamepads);
-    for (int gamepad_index = 0; gamepad_index < num_gamepads; ++gamepad_index) {
-        const auto gamepad_id = gamepads[gamepad_index];
+    for (const GamepadPtr &gamepad : hostio::pads()) {
         if (state.controllers_num >= SCE_CTRL_MAX_WIRELESS_NUM) {
             break;
         }
 
-#ifdef __ANDROID__
-        // for whatever reasons, fingerprint sensors are detected as controllers, filter them out
-        const char *controller_name = SDL_GetGamepadNameForID(gamepad_id);
-        if (controller_name != nullptr && (std::string_view(controller_name).starts_with("uinput-") || std::string_view(controller_name).starts_with("gf_")))
-            continue;
-#endif
-
-        // Keyed by instance id: two identical pads share the same GUID.
-        if (!state.controllers.contains(gamepad_id)) {
-            const GamepadPtr controller(SDL_OpenGamepad(gamepad_id), SDL_CloseGamepad);
-            if (controller == nullptr) {
-                continue;
-            }
-            auto controller_name = SDL_GetGamepadName(controller.get());
-            if (controller_name == nullptr) {
-                continue;
-            }
-            // Reserve the port only once opening succeeded, so no failure path leaks it.
+        // Keyed by the device id: two identical pads share everything else.
+        if (!state.controllers.contains(gamepad->id) && gamepad->connected()) {
+            // Reserve the port only once the pad is usable, so no failure path leaks it.
             Controller new_controller;
             new_controller.port = reserve_port(state);
             if (new_controller.port == -1) { // Port not available
                 break;
             }
-            new_controller.controller = controller;
-            SDL_SetGamepadPlayerIndex(controller.get(), new_controller.port);
-            new_controller.name = controller_name;
+            new_controller.controller = gamepad;
+            new_controller.name = gamepad->name.c_str();
+            // The shell reports no pad sensors or lights: the built-in device sensors serve motion.
+            new_controller.has_gyro = false;
+            new_controller.has_accel = false;
+            new_controller.has_led = false;
 
-            new_controller.has_gyro = SDL_GamepadHasSensor(controller.get(), SDL_SENSOR_GYRO);
-            if (new_controller.has_gyro)
-                SDL_SetGamepadSensorEnabled(controller.get(), SDL_SENSOR_GYRO, true);
-            new_controller.has_accel = SDL_GamepadHasSensor(controller.get(), SDL_SENSOR_ACCEL);
-            if (new_controller.has_accel)
-                SDL_SetGamepadSensorEnabled(controller.get(), SDL_SENSOR_ACCEL, true);
-
-            new_controller.has_led = SDL_GetBooleanProperty(SDL_GetGamepadProperties(controller.get()), SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
-            if (new_controller.has_led) {
-                auto &color = emuenv.cfg.controller_led_color;
-                if (!color.empty()) {
-                    color.resize(3);
-                    SDL_SetGamepadLED(controller.get(), color[0], color[1], color[2]);
-                }
-            }
-
-            found_gyro |= new_controller.has_gyro;
-            found_accel |= new_controller.has_accel;
-
-            state.controllers.emplace(gamepad_id, new_controller);
+            state.controllers.emplace(gamepad->id, new_controller);
             state.controllers_num++;
         }
     }
-    SDL_free(gamepads);
-    state.has_motion_support = found_gyro && found_accel;
+    state.has_motion_support = false;
 }
 
 static void apply_keyboard(uint32_t *buttons, float axes[4], bool ext, EmuEnvState &emuenv) {
@@ -157,39 +116,39 @@ static void apply_keyboard(uint32_t *buttons, float axes[4], bool ext, EmuEnvSta
 
 static std::array<ControllerBinding, 13> get_controller_bindings(EmuEnvState &emuenv) {
     return { {
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_BACK], SCE_CTRL_SELECT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_START], SCE_CTRL_START },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_UP], SCE_CTRL_UP },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_RIGHT], SCE_CTRL_RIGHT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_DOWN], SCE_CTRL_DOWN },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_LEFT], SCE_CTRL_LEFT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_LEFT_SHOULDER], SCE_CTRL_L },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_RIGHT_SHOULDER], SCE_CTRL_R },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_NORTH], SCE_CTRL_TRIANGLE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_EAST], SCE_CTRL_CIRCLE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_SOUTH], SCE_CTRL_CROSS },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_WEST], SCE_CTRL_SQUARE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_GUIDE], SCE_CTRL_PSBUTTON },
     } };
 }
 
 std::array<ControllerBinding, 15> get_controller_bindings_ext(EmuEnvState &emuenv) {
     return { {
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_BACK]), SCE_CTRL_SELECT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_STICK]), SCE_CTRL_L3 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_STICK]), SCE_CTRL_R3 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_START]), SCE_CTRL_START },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_UP]), SCE_CTRL_UP },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]), SCE_CTRL_RIGHT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_DOWN]), SCE_CTRL_DOWN },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_DPAD_LEFT]), SCE_CTRL_LEFT },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_LEFT_SHOULDER]), SCE_CTRL_L1 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER]), SCE_CTRL_R1 },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_NORTH]), SCE_CTRL_TRIANGLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_EAST]), SCE_CTRL_CIRCLE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_SOUTH]), SCE_CTRL_CROSS },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_WEST]), SCE_CTRL_SQUARE },
-        { static_cast<SDL_GamepadButton>(emuenv.cfg.controller_binds[SDL_GAMEPAD_BUTTON_GUIDE]), SCE_CTRL_PSBUTTON },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_BACK], SCE_CTRL_SELECT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_LEFT_STICK], SCE_CTRL_L3 },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_RIGHT_STICK], SCE_CTRL_R3 },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_START], SCE_CTRL_START },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_UP], SCE_CTRL_UP },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_RIGHT], SCE_CTRL_RIGHT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_DOWN], SCE_CTRL_DOWN },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_DPAD_LEFT], SCE_CTRL_LEFT },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_LEFT_SHOULDER], SCE_CTRL_L1 },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_RIGHT_SHOULDER], SCE_CTRL_R1 },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_NORTH], SCE_CTRL_TRIANGLE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_EAST], SCE_CTRL_CIRCLE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_SOUTH], SCE_CTRL_CROSS },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_WEST], SCE_CTRL_SQUARE },
+        { emuenv.cfg.controller_binds[hostio::BUTTON_GUIDE], SCE_CTRL_PSBUTTON },
     } };
 }
 
@@ -212,13 +171,13 @@ static uint8_t float_to_byte(float f) {
     return static_cast<uint8_t>(mapped * 255);
 }
 
-static bool gamepad_button_down(SDL_Gamepad *controller, SDL_GamepadButton button, uint64_t latched) {
-    return SDL_GetGamepadButton(controller, button)
+static bool gamepad_button_down(const hostio::Gamepad &controller, int button, uint64_t latched) {
+    return controller.button(button)
         || (button >= 0 && button < 64 && (latched & (uint64_t{ 1 } << button)) != 0);
 }
 
 static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[4], Controller &pad, bool ext) {
-    SDL_Gamepad *controller = pad.controller.get();
+    const hostio::Gamepad &controller = *pad.controller;
     const uint64_t latched = pad.latched_buttons;
     pad.latched_buttons = 0;
     const auto &axis_binds = emuenv.cfg.controller_axis_binds;
@@ -230,10 +189,10 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
             }
         }
 
-        if (SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[4])) > 0x3FFF) {
+        if (controller.axis(axis_binds[4]) > 0x3FFF) {
             *buttons |= SCE_CTRL_L2;
         }
-        if (SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[5])) > 0x3FFF) {
+        if (controller.axis(axis_binds[5]) > 0x3FFF) {
             *buttons |= SCE_CTRL_R2;
         }
     } else {
@@ -245,10 +204,10 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
     }
 
     auto &analog_multiplier = emuenv.cfg.controller_analog_multiplier;
-    axes[0] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[0])), analog_multiplier);
-    axes[1] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[1])), analog_multiplier);
-    axes[2] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[2])), analog_multiplier);
-    axes[3] += axis_to_axis(SDL_GetGamepadAxis(controller, static_cast<SDL_GamepadAxis>(axis_binds[3])), analog_multiplier);
+    axes[0] += axis_to_axis(controller.axis(axis_binds[0]), analog_multiplier);
+    axes[1] += axis_to_axis(controller.axis(axis_binds[1]), analog_multiplier);
+    axes[2] += axis_to_axis(controller.axis(axis_binds[2]), analog_multiplier);
+    axes[3] += axis_to_axis(controller.axis(axis_binds[3]), analog_multiplier);
 }
 
 static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool negative, bool from_ext_function, SceUInt32 &buttons, SceUInt8 &lx, SceUInt8 &ly, SceUInt8 &rx, SceUInt8 &ry) {
@@ -293,7 +252,7 @@ static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool n
         emucorev::input_state::apply_pad_state(port - 1, buttons, axes.data());
         for (auto &[_, controller] : state.controllers) {
             if (controller.port + 1 == port) {
-                // sceCtrl ports are 1-based and SDL_GameController index is 0-based. Need to convert.
+                // sceCtrl ports are 1-based and the controller index is 0-based. Need to convert.
                 apply_controller(emuenv, &buttons, axes.data(), controller, is_v2);
             }
         }

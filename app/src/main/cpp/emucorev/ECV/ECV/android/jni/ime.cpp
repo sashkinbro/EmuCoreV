@@ -22,13 +22,9 @@
 #include <dialog/state.h>
 #include <ime/keyboard.h>
 #include <ime/state.h>
-#include <SDL3/SDL_keyboard.h>
-#include <SDL3/SDL_system.h>
 #include <jni.h>
 
 namespace ime {
-
-static SDL_Window *s_window = nullptr;
 
 namespace {
 
@@ -125,18 +121,7 @@ void push_ime_state(JNIEnv *env, jobject activity, jclass clazz, EmuEnvState &em
 
 } // namespace
 
-void set_sdl_window(SDL_Window *window) {
-    s_window = window;
-}
-
 void set_keyboard_active(bool active) {
-    if (s_window) {
-        if (active)
-            SDL_StartTextInput(s_window);
-        else
-            SDL_StopTextInput(s_window);
-    }
-
     JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
     jobject activity = reinterpret_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity)

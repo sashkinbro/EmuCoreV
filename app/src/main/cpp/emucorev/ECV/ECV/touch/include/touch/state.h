@@ -1,6 +1,6 @@
 #pragma once
 
-#include <SDL3/SDL_events.h>
+#include <hostio/hostio.h>
 
 #include <touch/rear_contacts.h>
 #include <touch/region.h>
@@ -25,10 +25,10 @@ struct TouchState {
     SceTouchData touch_buffers[MAX_TOUCH_BUFFER_SAVED][2] = {};
     int touch_buffer_idx = 0;
     bool is_touchpad = false;
-    SDL_TouchFingerEvent finger_buffer[8] = {};
-    SDL_GamepadTouchpadEvent touchpad_buffer[8] = {};
-    SDL_TouchID finger_devices[8] = {};
-    SDL_JoystickID touchpad_devices[8] = {};
+    hostio::TouchFingerEvent finger_buffer[8] = {};
+    hostio::GamepadTouchpadEvent touchpad_buffer[8] = {};
+    hostio::TouchID finger_devices[8] = {};
+    hostio::PadId touchpad_devices[8] = {};
     touch_rear::Contacts rear;
     uint8_t finger_count = 0;
     uint8_t touchpad_finger_count = 0;
@@ -58,10 +58,10 @@ struct TouchState {
         std::fill_n(touch_buffers[0], MAX_TOUCH_BUFFER_SAVED * 2, SceTouchData{});
         touch_buffer_idx = 0;
         is_touchpad = false;
-        std::fill_n(finger_buffer, 8, SDL_TouchFingerEvent{});
-        std::fill_n(touchpad_buffer, 8, SDL_GamepadTouchpadEvent{});
-        std::fill_n(finger_devices, 8, SDL_TouchID{});
-        std::fill_n(touchpad_devices, 8, SDL_JoystickID{});
+        std::fill_n(finger_buffer, 8, hostio::TouchFingerEvent{});
+        std::fill_n(touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
+        std::fill_n(finger_devices, 8, hostio::TouchID{});
+        std::fill_n(touchpad_devices, 8, hostio::PadId{});
         rear.clear();
         finger_count = 0;
         touchpad_finger_count = 0;

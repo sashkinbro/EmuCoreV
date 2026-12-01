@@ -1,7 +1,6 @@
 #include <emucorev/savestate/motion_state_io.h>
 #include <motion/event_handler.h>
 #include <motion/motion.h>
-#include <SDL3/SDL_timer.h>
 
 DECL_EXPORT(int, sceMotionStartSampling);
 DECL_EXPORT(int, sceMotionStopSampling);
@@ -117,19 +116,19 @@ TEST(MotionSnapshot, RestoredSensorClockRejectsOldEventsAndExcludesLoadDowntime)
     ASSERT_TRUE(env.motion.apply_snapshot(saved, error));
     // Establish a nonzero host event epoch without requiring physical sensors.
     env.motion.minimum_event_timestamp = 1000;
-    SDL_SensorEvent event{};
-    event.type = SDL_EVENT_SENSOR_UPDATE;
+    hostio::SensorEvent event{};
+    event.type = hostio::SENSOR_ACCEL;
     event.timestamp = 999;
     event.sensor_timestamp = 9000000000;
-    event.data[0] = SDL_STANDARD_GRAVITY;
-    handle_motion_event(env, SDL_SENSOR_ACCEL, event);
+    event.data[0] = hostio::standard_gravity;
+    handle_motion_event(env, event);
     EXPECT_EQ(env.motion.motion_data.GetAcceleration().x, 0);
     event.timestamp = 1001;
-    handle_motion_event(env, SDL_SENSOR_ACCEL, event);
+    handle_motion_event(env, event);
     EXPECT_EQ(env.motion.last_updated_accel_timestamp, 110u);
     EXPECT_EQ(env.motion.motion_data.GetAcceleration().x, -1);
     event.sensor_timestamp += 16667000;
-    handle_motion_event(env, SDL_SENSOR_ACCEL, event);
+    handle_motion_event(env, event);
     EXPECT_EQ(env.motion.last_updated_accel_timestamp, 16777u);
     EXPECT_EQ(env.motion.accel_clock.map(9000001, 16777), 16777u);
 }

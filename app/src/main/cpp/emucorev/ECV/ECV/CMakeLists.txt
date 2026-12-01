@@ -127,6 +127,7 @@ add_subdirectory(dialog)
 add_subdirectory(display)
 add_subdirectory(features)
 add_subdirectory(gxm)
+add_subdirectory(hostio)
 add_subdirectory(ime)
 add_subdirectory(net)
 add_subdirectory(ngs)
@@ -159,6 +160,7 @@ if(ANDROID)
 		android/jni/jni_util.cpp
 		android/jni/filesystem_android.cpp
 		android/jni/main_android.cpp
+		android/jni/native_host.cpp
 		android/jni/native_bootstrap.cpp
 		android/jni/native_config.cpp
 		android/jni/native_drivers.cpp
@@ -211,7 +213,7 @@ if(ANDROID)
 	endif()
 endif()
 
-target_link_libraries(ECV PRIVATE app audio cheat codec compat config cppcommon ctrl dialog display ime lang gdbstub gxm io miniz modules motion packages patch renderer shader touch util psvpfsparser)
+target_link_libraries(ECV PRIVATE app hostio audio cheat codec compat config cppcommon ctrl dialog display ime lang gdbstub gxm io miniz modules motion packages patch renderer shader touch util psvpfsparser)
 set_target_properties(ECV PROPERTIES OUTPUT_NAME ECV)
 
 add_custom_command(

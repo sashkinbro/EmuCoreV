@@ -15,9 +15,9 @@ void peripheral_touch_fixture(EmuEnvState &env) {
     set_touch_sampling_state(env.touch, SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
     set_touch_sampling_state(env.touch, SCE_TOUCH_PORT_BACK, SCE_TOUCH_SAMPLING_STATE_START);
 }
-SDL_TouchFingerEvent peripheral_finger(SDL_FingerID id, float x, float y, SDL_TouchID device = 10) {
-    SDL_TouchFingerEvent event{};
-    event.type = SDL_EVENT_FINGER_DOWN;
+hostio::TouchFingerEvent peripheral_finger(hostio::FingerID id, float x, float y, hostio::TouchID device = 10) {
+    hostio::TouchFingerEvent event{};
+    event.type = hostio::FINGER_DOWN;
     event.touchID = device;
     event.fingerID = id;
     event.x = x;
@@ -60,8 +60,8 @@ TEST(GuestRearTouch, physical_touchpad_does_not_displace_screen_contacts) {
     peripheral_touch_fixture(env);
     auto finger = peripheral_finger(1, .25f, .5f);
     handle_touch_event(env.touch, finger);
-    SDL_GamepadTouchpadEvent pad{};
-    pad.type = SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN;
+    hostio::GamepadTouchpadEvent pad{};
+    pad.type = hostio::TOUCHPAD_DOWN;
     pad.which = 100;
     pad.x = .75f; pad.y = .5f;
     handle_touchpad_event(env.touch, pad);
@@ -119,14 +119,14 @@ TEST(GuestRearTouch, out_of_panel_points_do_not_create_or_move_contacts) {
 
 TEST(GuestRearTouch, same_finger_number_on_two_controllers_releases_only_its_source) {
     TouchState state;
-    SDL_GamepadTouchpadEvent a{};
-    a.type = SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN;
+    hostio::GamepadTouchpadEvent a{};
+    a.type = hostio::TOUCHPAD_DOWN;
     a.which = 100;
     auto b = a; b.which = 200; b.x = .75f;
     handle_touchpad_event(state, a);
     handle_touchpad_event(state, b);
     ASSERT_EQ(state.touchpad_finger_count, 2);
-    a.type = SDL_EVENT_GAMEPAD_TOUCHPAD_UP;
+    a.type = hostio::TOUCHPAD_UP;
     handle_touchpad_event(state, a);
     ASSERT_EQ(state.touchpad_finger_count, 1);
     EXPECT_EQ(state.touchpad_buffer[0].x, .75f);
@@ -138,8 +138,8 @@ TEST(GuestRearTouch, unplugging_one_controller_preserves_other_live_contacts_and
     auto finger = peripheral_finger(1,.25f,.5f);
     handle_touch_event(env.touch,finger);
     set_rear_touch_contact(env.touch,0,true,.5f,.5f);
-    SDL_GamepadTouchpadEvent a{};
-    a.type=SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN; a.which=100; a.x=.5f; a.y=.5f;
+    hostio::GamepadTouchpadEvent a{};
+    a.type=hostio::TOUCHPAD_DOWN; a.which=100; a.x=.5f; a.y=.5f;
     auto b=a; b.which=200; b.x=.75f;
     handle_touchpad_event(env.touch,a); handle_touchpad_event(env.touch,b);
     touch_vsync_update(env);

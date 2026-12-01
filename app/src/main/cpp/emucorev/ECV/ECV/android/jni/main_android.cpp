@@ -21,10 +21,11 @@
 #include <session/session.h>
 #include <util/log.h>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
+#include <hostio/hostio.h>
 
+#include <atomic>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -112,26 +113,55 @@ public:
     }
 };
 
+std::atomic<int> run_count{ 0 };
+
 } // namespace
 
 extern "C" {
 
-// SDL3 entry point — called by SDLActivity's native thread when the Emulator activity starts.
-// argv is populated from Emulator.getArguments(), e.g. {"-r", "PCSE00000"}.
-SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
-    ecv::LaunchArgs args;
-    for (int i = 0; i < argc; i++) {
-        if (std::string(argv[i]) == "-r" && i + 1 < argc) {
-            args.title_id = argv[i + 1];
+// Runs one session on the calling thread (the shell's emulation thread). args are the launch arguments of the shell,
+// e.g. {"-r", "PCSE00000"}; returns when the session ended.
+JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_runMain(JNIEnv *env, jclass, jobjectArray args) {
+    ecv::LaunchArgs launch;
+    const jsize count = args ? env->GetArrayLength(args) : 0;
+    std::vector<std::string> argv;
+    for (jsize i = 0; i < count; ++i) {
+        auto *value = static_cast<jstring>(env->GetObjectArrayElement(args, i));
+        argv.push_back(value ? jstring_to_string(env, value) : std::string());
+        if (value)
+            env->DeleteLocalRef(value);
+    }
+    for (size_t i = 0; i < argv.size(); i++) {
+        if (argv[i] == "-r" && i + 1 < argv.size()) {
+            launch.title_id = argv[i + 1];
             i++;
-        } else if (std::string(argv[i]) == "-loadstate" && i + 1 < argc) {
-            args.load_state_path = argv[i + 1];
+        } else if (argv[i] == "-loadstate" && i + 1 < argv.size()) {
+            launch.load_state_path = argv[i + 1];
             i++;
         }
     }
 
+    ++run_count;
+    install_host_outputs();
     AndroidSessionHost host;
-    return ecv::session().run(args, host);
+    return ecv::session().run(launch, host);
+}
+
+// How many sessions this process started: the shell lets one process host a single session.
+JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_sessionRunCount(JNIEnv *, jclass) {
+    return run_count.load();
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_requestQuit(JNIEnv *, jclass) {
+    ecv::session().request_stop();
+    // A quit request also reaches a launch loop that has not started yet.
+    hostio::Event quit;
+    quit.type = hostio::EventType::Quit;
+    hostio::post(std::move(quit));
+    return JNI_TRUE;
 }
 
 } // extern "C"

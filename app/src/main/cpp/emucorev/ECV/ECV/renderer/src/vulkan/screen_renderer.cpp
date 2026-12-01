@@ -52,25 +52,8 @@
 #endif
 
 #ifdef __ANDROID__
-#include <SDL3/SDL_vulkan.h>
-#include <jni.h>
-
-// Number of live EmuSurface surfaces. A process hosts one Emulator activity at a
-// time, but when a game is closed and the next one opened the old activity's
-// surfaceDestroyed can arrive after the new one's surfaceCreated; a single bool
-// then said "no surface" for the whole next session and it never presented (B151).
-static std::atomic<int> live_surfaces{ 0 };
-
-extern "C" JNIEXPORT void JNICALL
-ECV_NativeBridge_EmuSurface_setSurfaceStatus(JNIEnv *, jobject, jboolean surface_present) {
-    if (surface_present) {
-        live_surfaces.fetch_add(1, std::memory_order_acq_rel);
-        return;
-    }
-    int current = live_surfaces.load(std::memory_order_acquire);
-    while (current > 0 && !live_surfaces.compare_exchange_weak(current, current - 1, std::memory_order_acq_rel)) {
-    }
-}
+#include <hostio/hostio.h>
+#include <vulkan/vulkan_android.h>
 #endif
 
 namespace renderer::vulkan {
@@ -86,7 +69,7 @@ bool window_has_drawable_size(const VKState &state) {
 
 #ifdef __ANDROID__
 bool has_android_surface() {
-    return live_surfaces.load(std::memory_order_acquire) > 0;
+    return hostio::window_present();
 }
 #endif
 
@@ -96,11 +79,7 @@ ScreenRenderer::ScreenRenderer(VKState &state)
 
 bool ScreenRenderer::create() {
     if (this->surface) {
-#ifdef __ANDROID__
-        SDL_Vulkan_DestroySurface(state.instance, this->surface, nullptr);
-#else
         state.instance.destroySurfaceKHR(this->surface);
-#endif
         this->surface = nullptr;
     }
 
@@ -133,13 +112,17 @@ bool ScreenRenderer::create() {
     } else if (const auto *handle = std::get_if<renderer::AndroidDisplayHandle>(&display_handle)) {
 #ifdef __ANDROID__
         if (!handle->window) {
-            LOG_WARN("Android SDL window is not ready yet; deferring Vulkan surface recreation");
+            LOG_WARN("The Android window is not ready yet; deferring Vulkan surface recreation");
             return false;
         }
 
+        VkAndroidSurfaceCreateInfoKHR create_info{ VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+        create_info.window = static_cast<ANativeWindow *>(handle->window.get());
+        const auto create_surface = reinterpret_cast<PFN_vkCreateAndroidSurfaceKHR>(
+            state.instance.getProcAddr("vkCreateAndroidSurfaceKHR"));
         VkSurfaceKHR surface_handle = VK_NULL_HANDLE;
-        if (!SDL_Vulkan_CreateSurface(handle->window, state.instance, nullptr, &surface_handle)) {
-            LOG_WARN("SDL_Vulkan_CreateSurface failed: {}", SDL_GetError());
+        if (!create_surface || create_surface(static_cast<VkInstance>(state.instance), &create_info, nullptr, &surface_handle) != VK_SUCCESS) {
+            LOG_WARN("vkCreateAndroidSurfaceKHR failed");
             return false;
         }
 
@@ -498,11 +481,7 @@ void ScreenRenderer::cleanup() {
 
     command_buffers.clear();
 
-#ifdef __ANDROID__
-    SDL_Vulkan_DestroySurface(state.instance, surface, nullptr);
-#else
     state.instance.destroy(surface);
-#endif
     surface = nullptr;
 }
 

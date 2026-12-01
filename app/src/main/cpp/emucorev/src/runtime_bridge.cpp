@@ -22,8 +22,7 @@
 
 #include <android/log.h>
 #include <jni.h>
-#include <SDL3/SDL_events.h>
-#include <SDL3/SDL_keycode.h>
+#include <hostio/hostio.h>
 
 #include <string>
 
@@ -229,9 +228,9 @@ Java_com_sbro_emucorev_core_vita_Emulator_setAppSessionMenuPaused(
         return JNI_FALSE;
     }
     if (emuenv->io.app_path == "__VITA_NATIVE_LIBRARY__") {
-        SDL_Event wake{};
-        wake.type = SDL_EVENT_USER;
-        SDL_PushEvent(&wake);
+        hostio::Event wake;
+        wake.type = hostio::EventType::Wake;
+        hostio::post(std::move(wake));
     }
     return JNI_TRUE;
 }
@@ -270,12 +269,12 @@ Java_com_sbro_emucorev_core_vita_Emulator_submitNativeIme(JNIEnv *, jobject) {
     auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running() || !is_any_ime_active(*emuenv))
         return JNI_FALSE;
-    // Queue completion behind Android's pending SDL text events. Completing directly
+    // Queue completion behind the pending text events. Completing directly
     // on the UI thread can return the old string before the final character arrives.
-    SDL_Event event{};
-    event.type = SDL_EVENT_USER;
-    event.user.code = kAndroidImeCompletionEvent;
-    return SDL_PushEvent(&event) ? JNI_TRUE : JNI_FALSE;
+    hostio::Event event;
+    event.type = hostio::EventType::ImeCompletion;
+    hostio::post(std::move(event));
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

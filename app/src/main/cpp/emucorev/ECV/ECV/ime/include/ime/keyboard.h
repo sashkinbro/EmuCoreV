@@ -19,12 +19,7 @@
 
 #ifdef __ANDROID__
 
-struct SDL_Window;
-
 namespace ime {
-
-// Called once after the SDL window is created to allow text-input APIs to reference it.
-void set_sdl_window(SDL_Window *window);
 
 // Show or hide the soft keyboard and toggle the on-screen controller overlay accordingly.
 void set_keyboard_active(bool active);

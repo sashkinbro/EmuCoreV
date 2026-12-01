@@ -94,7 +94,6 @@ set(EMUCOREV_BRIDGE_SOURCES
     "${EMUCOREV_BRIDGE_DIR}/src/input_overlay_bridge.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/input_state.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/keyboard_mouse_bridge.cpp"
-    "${EMUCOREV_BRIDGE_DIR}/src/emu_surface_bridge.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/native_lib_bridge.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/savestate_bridge.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/savestate/archive.cpp"

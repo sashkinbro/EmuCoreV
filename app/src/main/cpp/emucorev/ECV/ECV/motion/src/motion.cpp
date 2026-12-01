@@ -23,10 +23,10 @@
 
 #include <util/log.h>
 
-#include <SDL3/SDL_gamepad.h>
+#include <util/host_clock.h>
+
 #include <numbers>
 #include <limits>
-#include <SDL3/SDL_timer.h>
 
 void set_display_rotation(MotionState &state, int rotation) {
     const std::lock_guard lock(state.mutex);
@@ -34,35 +34,7 @@ void set_display_rotation(MotionState &state, int rotation) {
 }
 
 static void detect_device_motion_support(MotionState &state) {
-    state.device_accel_id = 0;
-    state.device_gyro_id = 0;
-
-    int num_sensors;
-    auto sensors_id = SDL_GetSensors(&num_sensors);
-    if (!sensors_id || (num_sensors <= 0)) {
-        state.has_device_motion_support = false;
-        return;
-    }
-
-    for (int idx = 0; idx < num_sensors; idx++) {
-        switch (SDL_GetSensorTypeForID(sensors_id[idx])) {
-        case SDL_SENSOR_ACCEL:
-            state.device_accel_id = sensors_id[idx];
-            break;
-        case SDL_SENSOR_GYRO:
-            state.device_gyro_id = sensors_id[idx];
-            break;
-        default:
-            break;
-        }
-
-        if ((state.device_accel_id != 0) && (state.device_gyro_id != 0))
-            break;
-    }
-
-    SDL_free(sensors_id);
-
-    state.has_device_motion_support = ((state.device_accel_id != 0) && (state.device_gyro_id != 0));
+    state.has_device_motion_support = hostio::device_sensors_present();
 }
 
 static std::string device_rotation_to_string(DeviceRotation rotation) {
@@ -84,23 +56,18 @@ void MotionState::init() {
     const std::lock_guard lock(mutex);
     reset_runtime_locked();
     has_device_motion_support = false;
-    device_accel_id = 0;
-    device_gyro_id = 0;
 }
 
 void MotionState::clear_device_motion_support() {
     const std::lock_guard lock(mutex);
     stop_sensor_sampling_locked();
     has_device_motion_support = false;
-    device_accel_id = 0;
-    device_gyro_id = 0;
 }
 
 void MotionState::refresh_device_motion_support() {
     const std::lock_guard lock(mutex);
     stop_sensor_sampling_locked();
     has_device_motion_support = false;
-    device_accel_id = device_gyro_id = 0;
     detect_device_motion_support(*this);
 
     if (has_device_motion_support)
@@ -114,8 +81,10 @@ void MotionState::stop_sensor_sampling() {
 
 void MotionState::stop_sensor_sampling_locked() {
     is_sampling = false;
-    device_accel.reset();
-    device_gyro.reset();
+    if (device_sensors_running) {
+        hostio::sensors_stop();
+        device_sensors_running = false;
+    }
 }
 
 void MotionState::start_sensor_sampling() {
@@ -128,28 +97,8 @@ void MotionState::start_sensor_sampling_locked() {
     if (!has_device_motion_support)
         return;
 
-    const auto open_sensor = [](SDL_SensorPtr &sensor, uint32_t sensor_id, const char *name) {
-        if (sensor_id == 0) {
-            LOG_ERROR("No {} sensor ID available to open.", name);
-            return false;
-        }
-
-        SDL_Sensor *raw_sensor = SDL_OpenSensor(sensor_id);
-        if (!raw_sensor) {
-            LOG_ERROR("Failed to open {} sensor with ID {}: {}", name, sensor_id, SDL_GetError());
-            return false;
-        }
-
-        sensor.reset(raw_sensor);
-        return true;
-    };
-
-    if (!open_sensor(device_accel, device_accel_id, "accelerometer") || !open_sensor(device_gyro, device_gyro_id, "gyroscope")) {
-        device_accel.reset();
-        device_gyro.reset();
-        has_device_motion_support = false;
-        // Guest sampling stays enabled with neutral readings if hardware is unavailable.
-    }
+    hostio::sensors_start();
+    device_sensors_running = true;
 }
 
 void MotionState::reset_runtime() {
@@ -205,7 +154,7 @@ bool MotionState::apply_snapshot(const Snapshot &s, std::string &error) {
     const std::lock_guard lock(mutex);
     if (!s.is_sampling)
         stop_sensor_sampling_locked();
-    else if (!is_sampling || (has_device_motion_support && (!device_accel || !device_gyro)))
+    else if (!is_sampling || (has_device_motion_support && !device_sensors_running))
         start_sensor_sampling_locked();
     is_sampling = s.is_sampling;
     motion_data.apply_snapshot(s.data);
@@ -216,7 +165,7 @@ bool MotionState::apply_snapshot(const Snapshot &s, std::string &error) {
     last_updated_accel_timestamp = s.last_updated_accel_timestamp;
     gyro_clock = { false, 0, 0 };
     accel_clock = { false, 0, 0 };
-    minimum_event_timestamp = SDL_GetTicksNS();
+    minimum_event_timestamp = host_clock::ticks_ns();
     return true;
 }
 
@@ -294,8 +243,7 @@ constexpr uint64_t to_microseconds(uint64_t ns) {
     return ns / 1000;
 }
 
-template <typename SensorEvent>
-static void handle_motion_event(EmuEnvState &emuenv, int32_t sensor_type, const SensorEvent &sensor) {
+void handle_motion_event(EmuEnvState &emuenv, const hostio::SensorEvent &sensor) {
     const std::lock_guard lock(emuenv.motion.mutex);
     if (sensor.timestamp < emuenv.motion.minimum_event_timestamp)
         return;
@@ -305,53 +253,35 @@ static void handle_motion_event(EmuEnvState &emuenv, int32_t sensor_type, const 
     if (!emuenv.ctrl.has_motion_support && !emuenv.motion.has_device_motion_support)
         return;
 
-    const auto get_processed_sensor_data = [&]() {
-        Util::Vec3f data = { sensor.data[0], sensor.data[1], sensor.data[2] };
-        const auto from_gamepad = sensor.type == SDL_EVENT_GAMEPAD_SENSOR_UPDATE;
-        if (!from_gamepad) {
-            switch (emuenv.motion.device_native_rotation) {
-            case ROTATION_90: // portrait -> landscape left
-                std::tie(data.x, data.y, data.z) = std::make_tuple(-data.y, data.x, data.z);
-                break;
-            case ROTATION_180: // upside-down
-                data.x *= -1.f;
-                data.y *= -1.f;
-                break;
-            case ROTATION_270: // portrait -> landscape right
-                std::tie(data.x, data.y, data.z) = std::make_tuple(data.y, -data.x, data.z);
-                break;
-            default: // ROTATION_0 or unknown: no transform
-                break;
-            }
-        } else
-            std::tie(data.x, data.y, data.z) = std::make_tuple(data.x, -data.z, data.y);
-
-        return data;
-    };
+    Util::Vec3f sensor_data = { sensor.data[0], sensor.data[1], sensor.data[2] };
+    switch (emuenv.motion.device_native_rotation) {
+    case ROTATION_90: // portrait -> landscape left
+        std::tie(sensor_data.x, sensor_data.y, sensor_data.z) = std::make_tuple(-sensor_data.y, sensor_data.x, sensor_data.z);
+        break;
+    case ROTATION_180: // upside-down
+        sensor_data.x *= -1.f;
+        sensor_data.y *= -1.f;
+        break;
+    case ROTATION_270: // portrait -> landscape right
+        std::tie(sensor_data.x, sensor_data.y, sensor_data.z) = std::make_tuple(sensor_data.y, -sensor_data.x, sensor_data.z);
+        break;
+    default: // ROTATION_0 or unknown: no transform
+        break;
+    }
 
     const uint64_t sensor_timestamp = (sensor.sensor_timestamp > 0)
         ? to_microseconds(sensor.sensor_timestamp) // convert ns -> us
         : std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 
-    auto sensor_data = get_processed_sensor_data();
-
-    if (sensor_type == SDL_SENSOR_ACCEL) {
-        sensor_data /= -SDL_STANDARD_GRAVITY;
+    if (sensor.type == hostio::SENSOR_ACCEL) {
+        sensor_data /= -hostio::standard_gravity;
         emuenv.motion.motion_data.SetAcceleration(sensor_data);
         emuenv.motion.last_updated_accel_timestamp = emuenv.motion.accel_clock.map(sensor_timestamp, emuenv.motion.last_updated_accel_timestamp);
-    } else if (sensor_type == SDL_SENSOR_GYRO) {
+    } else if (sensor.type == hostio::SENSOR_GYRO) {
         sensor_data /= 2.f * std::numbers::pi_v<float>;
         emuenv.motion.motion_data.SetGyroscope(sensor_data);
         emuenv.motion.last_updated_gyro_timestamp = emuenv.motion.gyro_clock.map(sensor_timestamp, emuenv.motion.last_updated_gyro_timestamp);
     }
-}
-
-void handle_motion_event(EmuEnvState &emuenv, int32_t sensor_type, const SDL_SensorEvent &sensor) {
-    handle_motion_event<SDL_SensorEvent>(emuenv, sensor_type, sensor);
-}
-
-void handle_motion_event(EmuEnvState &emuenv, int32_t sensor_type, const SDL_GamepadSensorEvent &sensor) {
-    handle_motion_event<SDL_GamepadSensorEvent>(emuenv, sensor_type, sensor);
 }
 
 void refresh_motion(MotionState &state, CtrlState &ctrl_state) {

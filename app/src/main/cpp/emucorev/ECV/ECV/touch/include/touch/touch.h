@@ -22,8 +22,10 @@
 #define SCE_TOUCH_MAX_REPORT 8
 #define MAX_TOUCH_BUFFER_SAVED 64
 
-struct SDL_GamepadTouchpadEvent;
-struct SDL_TouchFingerEvent;
+namespace hostio {
+struct GamepadTouchpadEvent;
+struct TouchFingerEvent;
+}
 
 enum SceTouchSamplingState {
     SCE_TOUCH_SAMPLING_STATE_STOP,

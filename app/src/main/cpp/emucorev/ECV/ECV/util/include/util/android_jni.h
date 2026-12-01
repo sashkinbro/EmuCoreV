@@ -18,6 +18,7 @@
 
 #ifdef __ANDROID__
 
+#include <android/asset_manager.h>
 #include <jni.h>
 
 // JNI access for native threads: the JavaVM and the Android context the shell registered.
@@ -30,8 +31,15 @@ void set_context(JNIEnv *env, jobject context);
 // Null until a context was registered.
 JNIEnv *env();
 
+// The asset manager of the registered context (valid while a context is registered); null when none.
+AAssetManager *asset_manager();
+
 // A new local reference to the registered context (release with DeleteLocalRef); null when none.
 jobject context();
+
+// A shell class by its dotted name (global reference, cached). The shell's classes are not visible to FindClass on a
+// native thread: they are resolved through the context's class loader. Null when the class cannot be loaded.
+jclass app_class(JNIEnv *env, const char *dotted_name);
 
 // Shows a long Android toast (posted to the UI thread by the shell).
 void show_toast(const char *message);

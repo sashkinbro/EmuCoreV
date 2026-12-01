@@ -18,7 +18,13 @@
 #include <util/fs.h>
 #include <util/string_utils.h>
 
-#include <SDL3/SDL_iostream.h>
+#ifdef __ANDROID__
+#include <util/android_jni.h>
+
+#include <android/asset_manager.h>
+#endif
+
+#include <fstream>
 
 namespace fs_utils {
 
@@ -60,30 +66,43 @@ void dump_data(const fs::path &path, const void *data, const std::streamsize siz
 template <typename T>
 static bool read_data(const fs::path &path, std::vector<T> &data) {
     data.clear();
-    SDL_IOStream *file = SDL_IOFromFile(fs_utils::path_to_utf8(path).c_str(), "rb");
-    if (!file) {
-        return false;
+    static_assert(sizeof(T) == 1);
+    {
+        fs::ifstream file(path, std::ios::binary | std::ios::ate);
+        if (file) {
+            const std::streamoff size = file.tellg();
+            if (size <= 0)
+                return false;
+            data.resize(static_cast<size_t>(size));
+            file.seekg(0);
+            if (!file.read(reinterpret_cast<char *>(data.data()), size)) {
+                data.clear();
+                return false;
+            }
+            return true;
+        }
     }
-
-    // Get the size of the file
-    const Sint64 size = SDL_GetIOSize(file);
-    if (size <= 0) {
-        SDL_CloseIO(file);
-        return false;
+#ifdef __ANDROID__
+    // Files bundled in the APK (shaders-builtin, icons) are addressed by their relative path.
+    if (AAssetManager *assets = ecv::android_jni::asset_manager()) {
+        std::string name = fs_utils::path_to_utf8(path);
+        if (name.starts_with("./"))
+            name.erase(0, 2);
+        if (AAsset *asset = AAssetManager_open(assets, name.c_str(), AASSET_MODE_BUFFER)) {
+            const off_t size = AAsset_getLength(asset);
+            bool ok = size > 0;
+            if (ok) {
+                data.resize(static_cast<size_t>(size));
+                ok = AAsset_read(asset, data.data(), static_cast<size_t>(size)) == size;
+            }
+            AAsset_close(asset);
+            if (!ok)
+                data.clear();
+            return ok;
+        }
     }
-
-    // Resize the vector to fit the file content
-    data.resize(size);
-
-    // Read the content of the file
-    if (SDL_ReadIO(file, data.data(), size) != size) {
-        SDL_CloseIO(file);
-        data.clear();
-        return false;
-    }
-
-    SDL_CloseIO(file);
-    return true;
+#endif
+    return false;
 }
 
 bool read_data(const fs::path &path, std::vector<uint8_t> &data) { return read_data<uint8_t>(path, data); }

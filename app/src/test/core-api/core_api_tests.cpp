@@ -221,8 +221,8 @@ TEST(GuestTouch, intercepted_input_returns_one_empty_sample_and_zero_count_is_sa
 
 TEST(GuestTouch, canceled_pointer_releases_only_its_contact_and_ignores_duplicate_cancel) {
     EmuEnvState env;
-    SDL_TouchFingerEvent finger{};
-    finger.type = SDL_EVENT_FINGER_DOWN;
+    hostio::TouchFingerEvent finger{};
+    finger.type = hostio::FINGER_DOWN;
     finger.fingerID = 11;
     handle_touch_event(env.touch, finger);
     finger.fingerID = 22;
@@ -230,7 +230,7 @@ TEST(GuestTouch, canceled_pointer_releases_only_its_contact_and_ignores_duplicat
     ASSERT_EQ(env.touch.finger_count, 2);
     const auto remaining_touch_id = env.touch.finger_buffer[1].touchID;
 
-    finger.type = SDL_EVENT_FINGER_CANCELED;
+    finger.type = hostio::FINGER_CANCELED;
     finger.fingerID = 11;
     handle_touch_event(env.touch, finger);
     ASSERT_EQ(env.touch.finger_count, 1);

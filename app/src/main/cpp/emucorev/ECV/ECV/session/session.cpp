@@ -24,10 +24,10 @@
 #include <config/settings.h>
 #include <config/version.h>
 #include <modules/module_parent.h>
+#include <hostio/hostio.h>
 #include <renderer/functions.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_events.h>
 
 #include <cstdlib>
 #include <filesystem>
@@ -144,9 +144,10 @@ bool Session::request_stop() {
     if (!controller_ || !controller_->has_active_session())
         return false;
 
-    SDL_Event quit_event{};
-    quit_event.type = SDL_EVENT_QUIT;
-    return SDL_PushEvent(&quit_event);
+    hostio::Event quit;
+    quit.type = hostio::EventType::Quit;
+    hostio::post(std::move(quit));
+    return true;
 }
 
 void Session::register_state_frame_readiness(renderer::State &state) {

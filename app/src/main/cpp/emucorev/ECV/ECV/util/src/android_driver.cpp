@@ -7,7 +7,6 @@
 #include <util/fs.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_system.h>
 #include <android/api-level.h>
 #include <dlfcn.h>
 #include <jni.h>
