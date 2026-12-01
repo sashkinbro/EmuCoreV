@@ -164,17 +164,21 @@ internal class ShellDialogText(resources: File) {
 
     /**
      * Update History: applauncher template 8ff899e7 (736 wide box; rich_text 700x290 on the style
-     * 82fc18b0 background, colour 0.2 grey). The version heading and body text sizes inside the
-     * rich text are PROVISIONAL (the changeinfo markup rendering is not traced).
+     * 82fc18b0 background, colour 0.2 grey). shell.elf FUN_810ca930 feeds the rich text
+     * "<h1>" + version + "</h1>" + the <changes> text per entry, "<br>" between entries. libpaf
+     * RichText (ctor 8110c28a): font sizes {30, 16, 20, 24, 28, 32, 36, 40} (8129e5a0) x scale 1,
+     * default size index 3 = 24 px, white, layout width = widget width (no inner margin); <hN>
+     * (FUN_811111b2) = size index 7 - N (h1 = 36 px, not bold) on its own line. PROVISIONAL: the
+     * line pitch (the font's own metrics here) and the <changes> markup flattened to plain text.
      */
     fun history(entries: List<ShellUpdateHistoryEntry>, versionLabel: (String) -> String, empty: String): Bitmap {
         if (entries.isEmpty()) return message(empty)
-        val header = paint(26f, bold = true)
-        val body = paint(22f)
+        val header = paint(36f)
+        val body = paint(24f)
         val parts = entries.flatMap { entry ->
             listOf(
-                layout(versionLabel(entry.version), header, HISTORY_WIDTH - 2 * HISTORY_PAD, 36f, Layout.Alignment.ALIGN_NORMAL),
-                layout(entry.text, body, HISTORY_WIDTH - 2 * HISTORY_PAD, 32f, Layout.Alignment.ALIGN_NORMAL),
+                layout(versionLabel(entry.version), header, HISTORY_WIDTH - 2 * HISTORY_PAD, 0f, Layout.Alignment.ALIGN_NORMAL),
+                layout(entry.text, body, HISTORY_WIDTH - 2 * HISTORY_PAD, 0f, Layout.Alignment.ALIGN_NORMAL),
             )
         }
         val contentHeight = parts.sumOf { it.height } + 2 * HISTORY_PAD
@@ -209,7 +213,7 @@ internal class ShellDialogText(resources: File) {
         const val INFO_VALUE_WIDTH = 390
         const val HISTORY_WIDTH = 700
         const val HISTORY_HEIGHT = 290
-        const val HISTORY_PAD = 12  // PROVISIONAL: rich_text inner padding
+        const val HISTORY_PAD = 0  // RichText lays out over its full width (field 0x548 = 0)
         val HISTORY_BG = Color.rgb(51, 51, 51)  // style 82fc18b0 colour (0.2, 0.2, 0.2, 1)
     }
 }

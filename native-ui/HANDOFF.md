@@ -107,7 +107,10 @@ Everything below is pushed to `main`.
   shrinks to 0.1 and fades in 250 ms quad-out (applauncher icon release FUN_810bc560; that delete
   takes the animated release is inferred), then the catalog reloads; the app library reloads when the user
   returns from the native library.
-- Information / Update History dialogs: rows and layout provisional (`ShellTitleDialogs.kt`).
+- Information / Update History dialogs: Information rows provisional (`ShellTitleDialogs.kt`).
+  Update History text follows shell FUN_810ca930 ("<h1>" version "</h1>" text, "<br>" between)
+  and libpaf RichText (sizes 8129e5a0: default 24 px, h1 36 px, no inner margin); line pitch and
+  the flattened <changes> markup stay provisional.
 - LiveArea item choice per frame as livespace_db.suprx (decrypted with ecv_install --self2elf,
   relocated, FUN_81019ae2 / FUN_8101c116 / FUN_810197ec) and shell.elf FUN_811a364c:
   `LiveAreaItemSelection` (one item per frame; non-default items passing <lang>/<exclude-lang>,
