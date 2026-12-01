@@ -156,7 +156,66 @@ class VitaCoreConfigRepository(private val context: Context) {
         if (!configFile.exists() || fileValues != wanted || mirrorDiffers(wanted)) {
             write(wanted)
         }
-        config
+        if (adoptDeviceSystemSettings()) decode(currentUserValues(readKeyValues())).let(::normalizeForBuild) else config
+    }
+
+    /**
+     * The firmware system settings games read (SceSystemParam language, date format, time format), kept in
+     * config.yml (sys-lang, sys-date-format, sys-time-format): one value shared by the app, the native shell's
+     * Settings (Language, Date & Time) and the core.
+     */
+    data class SystemSettings(val language: Int, val dateFormat: Int, val timeFormat: Int)
+
+    fun systemSettings(): SystemSettings = synchronized(CONFIG_IO_LOCK) {
+        adoptDeviceSystemSettings()
+        systemSettingsOf(readKeyValues())
+    }
+
+    fun saveSystemSettings(settings: SystemSettings) = synchronized(CONFIG_IO_LOCK) {
+        val fileValues = readKeyValues()
+        val userValues = currentUserValues(fileValues)
+        val config = normalizeForBuild(decode(userValues)).copy(sysLang = settings.language)
+        // The formats are core keys the app has no field for: they travel with the passthrough values.
+        val passthrough = passthroughOf(userValues).toMutableMap()
+        mapOf(DATE_FORMAT_KEY to settings.dateFormat, TIME_FORMAT_KEY to settings.timeFormat).forEach { (key, value) ->
+            if (value.toString() == NativeCoreConfigDefaults.defaults[key]) passthrough.remove(key)
+            else passthrough[key] = value.toString()
+        }
+        write(storedValuesFor(config, passthrough))
+    }
+
+    private fun systemSettingsOf(values: Map<String, String>): SystemSettings {
+        fun value(key: String) = values[key]?.toIntOrNull() ?: NativeCoreConfigDefaults.defaults.getValue(key).toInt()
+        return SystemSettings(value("sys-lang"), value(DATE_FORMAT_KEY), value(TIME_FORMAT_KEY))
+    }
+
+    /**
+     * Once per installation the language, date and time format start from the Android settings, as the
+     * Vita asks for them at its first start (an Android language the Vita lacks gives English); a value
+     * already stored stays. True when it changed config.yml.
+     */
+    private fun adoptDeviceSystemSettings(): Boolean {
+        // Its own preferences file: the config mirror is rewritten with every save.
+        val marker = context.getSharedPreferences(DEVICE_SYSTEM_SETTINGS_PREFERENCES, Context.MODE_PRIVATE)
+        if (marker.getBoolean(DEVICE_SYSTEM_SETTINGS_KEY, false)) return false
+        val fileValues = readKeyValues()
+        val stored = systemSettingsOf(fileValues)
+        val order = android.text.format.DateFormat.getDateFormatOrder(context)
+        val device = SystemSettings(
+            language = com.sbro.emucorev.nativeui.VitaLanguage.forLocale(java.util.Locale.getDefault()),
+            // SceSystemParamDateFormat: 0 YYYY/MM/DD, 1 DD/MM/YYYY, 2 MM/DD/YYYY.
+            dateFormat = when (order.firstOrNull()) { 'y' -> 0; 'd' -> 1; else -> 2 },
+            timeFormat = if (android.text.format.DateFormat.is24HourFormat(context)) 1 else 0,
+        )
+        val adopted = SystemSettings(
+            if ("sys-lang" in fileValues) stored.language else device.language,
+            if (DATE_FORMAT_KEY in fileValues) stored.dateFormat else device.dateFormat,
+            if (TIME_FORMAT_KEY in fileValues) stored.timeFormat else device.timeFormat,
+        )
+        val changed = adopted != stored
+        if (changed) saveSystemSettings(adopted)
+        marker.edit().putBoolean(DEVICE_SYSTEM_SETTINGS_KEY, true).apply()
+        return changed
     }
 
     fun save(inputConfig: VitaCoreConfig) = synchronized(CONFIG_IO_LOCK) {
@@ -556,6 +615,11 @@ class VitaCoreConfigRepository(private val context: Context) {
          */
         const val CONFIG_SCHEMA_VERSION = 9
         private const val SCHEMA_VERSION_KEY = "config-schema-version"
+        private const val DATE_FORMAT_KEY = "sys-date-format"
+        private const val TIME_FORMAT_KEY = "sys-time-format"
+        /** Set once the system settings were taken from the Android settings. */
+        private const val DEVICE_SYSTEM_SETTINGS_PREFERENCES = "emucorev_system_settings"
+        private const val DEVICE_SYSTEM_SETTINGS_KEY = "from-device"
 
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(

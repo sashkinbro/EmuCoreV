@@ -61,8 +61,14 @@ object VitaLanguage {
     /** The system language for a UI language: itself when the Vita has it, else English. */
     fun forLocale(locale: Locale): Int = of(locale).takeIf { it >= 0 } ?: ENGLISH
 
-    /** The system language for the current UI language. */
-    fun current(): Int = forLocale(Locale.getDefault())
+    /**
+     * Settings > Language > System Language: the host's one stored value (also the language games
+     * get), set before the shell loads titles; null until then.
+     */
+    @Volatile var system: Int? = null
+
+    /** The system language: [system] when the host set it, else the one for the current UI language. */
+    fun current(): Int = system?.takeIf { it in LIVEAREA_CODES.indices } ?: forLocale(Locale.getDefault())
 
     fun liveAreaCode(language: Int): String = LIVEAREA_CODES.getOrElse(language) { "en" }
 
