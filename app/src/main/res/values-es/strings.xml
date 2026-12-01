@@ -1856,6 +1856,7 @@
     <string name="native_ui_set_system_music">Música del sistema</string>
     <string name="native_ui_set_delete">Eliminar</string>
     <string name="native_ui_set_delete_theme_confirm">Este tema se eliminará.</string>
+    <string name="native_ui_page_background_prompt">Elige el fondo de pantalla para la página.</string>
     <string name="native_ui_set_flight_mode">Modo avión</string>
     <string name="native_ui_set_system_update">Actualización del sistema</string>
     <string name="native_ui_set_network">Red</string>

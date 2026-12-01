@@ -1847,6 +1847,7 @@
     <string name="native_ui_set_system_music">システムのミュージック</string>
     <string name="native_ui_set_delete">削除</string>
     <string name="native_ui_set_delete_theme_confirm">このテーマを削除します。</string>
+    <string name="native_ui_page_background_prompt">ページの背景を選んでください。</string>
     <string name="native_ui_set_flight_mode">機内モード</string>
     <string name="native_ui_set_system_update">システムアップデート</string>
     <string name="native_ui_set_network">ネットワーク</string>

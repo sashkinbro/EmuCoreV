@@ -99,8 +99,8 @@ class PafText(resources: File) {
     fun paint(size: Float, bold: Boolean = false, color: Int = Color.WHITE, shadow: Boolean = false) =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            textSize = size * SIZE_SCALE
-            typeface = if (bold) this@PafText.bold else regular
+            textSize = size * SIZE_SCALE * (if (ShellTextOptions.larger) ShellTextOptions.LARGER_SCALE else 1f)
+            typeface = if (bold || ShellTextOptions.bold) this@PafText.bold else regular
             if (shadow) setShadowLayer(1.6f, 0f, 1.2f, 0xC0000000.toInt())
         }
 
@@ -124,6 +124,17 @@ class PafText(resources: File) {
     }
 
     companion object { const val SIZE_SCALE = 19f / 18f }
+}
+
+/**
+ * Settings > Accessibility > Larger Text / Bold Text (/CONFIG/ACCESSIBILITY/large_text, bold_text)
+ * for the text the shell applications draw. The larger scale is PROVISIONAL (the PAF factor is not
+ * recovered).
+ */
+object ShellTextOptions {
+    @Volatile var larger = false
+    @Volatile var bold = false
+    const val LARGER_SCALE = 1.15f
 }
 
 /** Draws a texture stretched into [dst], as a PAF planeobj without div. */

@@ -937,6 +937,13 @@ class BundledImages(
         shellTypeface(resources, "ltn0", bold = false)
     }
 
+    /**
+     * Settings > Date & Time > Date Format (SceSystemParamDateFormat: 0 YYYY/MM/DD, 1 DD/MM/YYYY,
+     * 2 MM/DD/YYYY): the lock date puts the day first for DD/MM/YYYY (PROVISIONAL: the firmware's
+     * per-format lock date pattern is not traced).
+     */
+    @Volatile var lockDateFormat = 2
+
     fun updateLockClock(status: DeviceStatusSource.Snapshot) {
         val instant = Instant.ofEpochSecond(status.epochMinute * 60)
         val zone = ZoneId.of(status.timeZoneId)
@@ -949,8 +956,9 @@ class BundledImages(
         } else ""
         // The source lock date (English firmware) is a full month, day, and parenthesized weekday;
         // other languages take the order and punctuation of their own locale for the same fields.
-        val datePattern = if (locale.language == "en") "MMMM d (EEEE)"
-            else android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMdEEEE")
+        val dayFirst = lockDateFormat == 1
+        val datePattern = if (locale.language == "en") (if (dayFirst) "d MMMM (EEEE)" else "MMMM d (EEEE)")
+            else android.text.format.DateFormat.getBestDateTimePattern(locale, if (dayFirst) "dMMMMEEEE" else "MMMMdEEEE")
         val dateText = DateTimeFormatter.ofPattern(datePattern, locale)
             .withZone(zone).format(instant)
 

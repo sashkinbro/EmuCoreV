@@ -1871,6 +1871,7 @@
     <string name="native_ui_set_system_music">موسيقى النظام</string>
     <string name="native_ui_set_delete">حذف</string>
     <string name="native_ui_set_delete_theme_confirm">سيتم حذف هذه السمة.</string>
+    <string name="native_ui_page_background_prompt">اختر خلفية الصفحة.</string>
     <string name="native_ui_set_flight_mode">وضع الطيران</string>
     <string name="native_ui_set_system_update">تحديث النظام</string>
     <string name="native_ui_set_network">الشبكة</string>

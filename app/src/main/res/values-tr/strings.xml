@@ -1851,6 +1851,7 @@
     <string name="native_ui_set_system_music">Sistem Müziği</string>
     <string name="native_ui_set_delete">Sil</string>
     <string name="native_ui_set_delete_theme_confirm">Bu tema silinecek.</string>
+    <string name="native_ui_page_background_prompt">Sayfa için arka plan seçin.</string>
     <string name="native_ui_set_flight_mode">Uçuş Modu</string>
     <string name="native_ui_set_system_update">Sistem Güncelleme</string>
     <string name="native_ui_set_network">Ağ</string>

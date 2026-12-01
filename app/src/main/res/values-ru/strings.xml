@@ -1861,6 +1861,7 @@
     <string name="native_ui_set_system_music">Фоновая музыка системы</string>
     <string name="native_ui_set_delete">Удалить</string>
     <string name="native_ui_set_delete_theme_confirm">Эта тема будет удалена.</string>
+    <string name="native_ui_page_background_prompt">Выберите фон для страницы.</string>
     <string name="native_ui_set_flight_mode">Режим авиаперелета</string>
     <string name="native_ui_set_system_update">Обновление системы</string>
     <string name="native_ui_set_network">Сеть</string>

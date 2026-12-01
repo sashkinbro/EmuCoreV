@@ -2470,6 +2470,14 @@ struct Window {
     // (action "<dialog action>_confirm") and waits for it; any other button closes the dialog.
     void activate_home_dialog_button(int index) {
         if (!home_dialog.open || home_dialog.busy || index < 0 || index >= home_dialog.buttons) return;
+        if (home_dialog.action == "page_background") {
+            // The edit-mode wallpaper tool's choice (Default / Select): each button reports itself.
+            home_dialog.open = false;
+            emit_ui_sound(sound_decide);
+            emit_activity_strings(&home_action_callback, home_dialog.action + "_" + std::to_string(index),
+                &home_dialog.title_id);
+            return;
+        }
         if (home_dialog.buttons == 2 && index == 1) {
             home_dialog.busy = true;
             emit_ui_sound(sound_decide);

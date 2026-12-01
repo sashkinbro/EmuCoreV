@@ -42,6 +42,13 @@ class ShellSettings(context: Context) {
     var screensaver: Int
         get() = prefs.getInt("screensaver", 0)
         set(value) = prefs.edit().putInt("screensaver", value).apply()
+    /** Accessibility > Larger Text / Bold Text. */
+    var largerText: Boolean
+        get() = prefs.getBoolean("larger_text", false)
+        set(value) = prefs.edit().putBoolean("larger_text", value).apply()
+    var boldText: Boolean
+        get() = prefs.getBoolean("bold_text", false)
+        set(value) = prefs.edit().putBoolean("bold_text", value).apply()
     /** Notifications > Enable Notification Alerts. */
     var notificationAlerts: Boolean
         get() = prefs.getBoolean("notification_alerts", true)
@@ -101,6 +108,8 @@ interface SettingsActions {
     /** The brightness shown while [ShellSettings.brightness] follows the device (0..1). */
     val deviceBrightness: Float
     fun applyNotifications()
+    /** Larger Text / Bold Text changed: the shell's text is drawn again. */
+    fun applyText()
     /** Version of the installed system software (firmware PUP), null when unknown. */
     val systemSoftwareVersion: String?
     /** Free and total bytes of the emulated memory card, null when unknown. */
@@ -427,12 +436,14 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
                 }),
                 Item(str(R.string.native_ui_no), action = { pop(host) }),
             )
-            // accessibility: nothing here changes the shell's rendering or the controller mapping yet.
+            // accessibility: Larger Text and Bold Text change the shell's text; zoom, colours, captions,
+            // the controller mapping (no per-button remap in the core) and the quick menu entry have
+            // nothing to act on.
             ACCESSIBILITY -> str(R.string.native_ui_set_accessibility) to listOf(
                 greyed(R.string.native_ui_set_zoom),
                 greyed(R.string.native_ui_set_invert_colors),
-                greyed(R.string.native_ui_set_larger_text),
-                greyed(R.string.native_ui_set_bold_text),
+                toggle(R.string.native_ui_set_larger_text, s.largerText) { s.largerText = it; actions.applyText() },
+                toggle(R.string.native_ui_set_bold_text, s.boldText) { s.boldText = it; actions.applyText() },
                 greyed(R.string.native_ui_set_high_contrast),
                 greyed(R.string.native_ui_set_closed_captions),
                 greyed(R.string.native_ui_set_button_assignments),

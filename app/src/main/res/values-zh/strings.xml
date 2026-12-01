@@ -1845,6 +1845,7 @@
     <string name="native_ui_set_system_music">系统音乐</string>
     <string name="native_ui_set_delete">删除</string>
     <string name="native_ui_set_delete_theme_confirm">删除此主题。</string>
+    <string name="native_ui_page_background_prompt">请选择页面的背景。</string>
     <string name="native_ui_set_flight_mode">飞行模式</string>
     <string name="native_ui_set_system_update">系统升级</string>
     <string name="native_ui_set_network">网络</string>

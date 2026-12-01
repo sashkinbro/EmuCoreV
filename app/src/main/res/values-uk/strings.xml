@@ -1861,6 +1861,7 @@
     <string name="native_ui_set_system_music">Системна музика</string>
     <string name="native_ui_set_delete">Видалити</string>
     <string name="native_ui_set_delete_theme_confirm">Цю тему буде видалено.</string>
+    <string name="native_ui_page_background_prompt">Виберіть фон для сторінки.</string>
     <string name="native_ui_set_flight_mode">Режим польоту</string>
     <string name="native_ui_set_system_update">Оновлення системи</string>
     <string name="native_ui_set_network">Мережа</string>

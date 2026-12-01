@@ -1847,6 +1847,7 @@
     <string name="native_ui_set_system_music">Musik Sistem</string>
     <string name="native_ui_set_delete">Hapus</string>
     <string name="native_ui_set_delete_theme_confirm">Tema ini akan dihapus.</string>
+    <string name="native_ui_page_background_prompt">Pilih latar belakang untuk halaman.</string>
     <string name="native_ui_set_flight_mode">Mode Pesawat</string>
     <string name="native_ui_set_system_update">Pembaruan Sistem</string>
     <string name="native_ui_set_network">Jaringan</string>

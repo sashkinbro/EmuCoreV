@@ -1846,6 +1846,7 @@
     <string name="native_ui_set_system_music">시스템 음악</string>
     <string name="native_ui_set_delete">삭제</string>
     <string name="native_ui_set_delete_theme_confirm">이 테마를 삭제합니다.</string>
+    <string name="native_ui_page_background_prompt">페이지의 배경을 선택해 주십시오.</string>
     <string name="native_ui_set_flight_mode">기내 모드</string>
     <string name="native_ui_set_system_update">시스템 업데이트</string>
     <string name="native_ui_set_network">네트워크</string>

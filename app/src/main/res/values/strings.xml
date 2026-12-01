@@ -1854,6 +1854,7 @@
     <string name="native_ui_set_system_music">System Music</string>
     <string name="native_ui_set_delete">Delete</string>
     <string name="native_ui_set_delete_theme_confirm">This theme will be deleted.</string>
+    <string name="native_ui_page_background_prompt">Choose the background for the page.</string>
     <string name="native_ui_set_flight_mode">Flight Mode</string>
     <string name="native_ui_set_system_update">System Update</string>
     <string name="native_ui_set_network">Network</string>

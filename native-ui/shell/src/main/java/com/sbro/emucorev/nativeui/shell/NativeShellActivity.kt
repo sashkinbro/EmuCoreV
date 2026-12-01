@@ -190,8 +190,14 @@ open class NativeShellActivity : NativeActivity() {
     fun onNativeExitRequested(reason: String) {
         // The edit-mode wallpaper tool of a Home page ("wallpaper:<page>"): choose that page's background.
         if (reason.startsWith("wallpaper")) {
-            backgroundPage = reason.substringAfter(':', "0").toIntOrNull()?.coerceIn(0, MAX_HOME_PAGES - 1) ?: 0
-            pick(REQUEST_HOME_PHOTO, "image/*")
+            val page = reason.substringAfter(':', "0").toIntOrNull()?.coerceIn(0, MAX_HOME_PAGES - 1) ?: 0
+            // applauncher e1a6c0f1 "Choose the background for the page.": Default (the theme's) or an
+            // image (Select: the system image picker stands in for the Photos choice).
+            runApp {
+                showHomeDialog(PAGE_BACKGROUND_ACTION, page.toString(),
+                    { it.message(getString(R.string.native_ui_page_background_prompt)) },
+                    listOf(getString(R.string.native_ui_set_default), getString(R.string.native_ui_set_select)))
+            }
             return
         }
         mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
@@ -445,6 +451,14 @@ open class NativeShellActivity : NativeActivity() {
     fun onNativeHomeAction(action: String, titleId: String) {
         if (closed.get()) return
         if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
+        if (action.startsWith(PAGE_BACKGROUND_ACTION)) {
+            val page = titleId.toIntOrNull() ?: return
+            if (action.endsWith("_1")) {
+                backgroundPage = page
+                pick(REQUEST_HOME_PHOTO, "image/*")
+            } else if (action.endsWith("_0")) runApp { clearPageBackground(page); applyTheme() }
+            return
+        }
         if (action == "delete_confirm") {
             // Deleting a large title takes a while: not on the worker LiveAreas are decoded on. As
             // the firmware (FUN_810d58b4), a "Please wait..." dialog (paf common 632b6733) with
@@ -824,7 +838,26 @@ open class NativeShellActivity : NativeActivity() {
         if (previous != null && previous !in pageBackgrounds.values) shellThemes.pageBackground(previous).delete()
     }
 
-    /** Applying a theme gives every page the theme's background again. Worker thread. */
+    /** One page back to the theme's background. Worker thread. */
+    private fun clearPageBackground(page: Int) {
+        val name = pageBackgrounds[page] ?: return
+        pageBackgrounds = pageBackgrounds - page
+        writeLayout(storedLayout())
+        if (name !in pageBackgrounds.values) shellThemes.pageBackground(name).delete()
+    }
+
+    /** Larger Text / Bold Text for the text the shell draws; titles and labels are drawn again. */
+    private fun applyTextOptions() {
+        ShellTextOptions.larger = shellSettings.largerText
+        ShellTextOptions.bold = shellSettings.boldText
+        if (activeApp == SettingsApp.TITLE_ID) settingsApp.refresh()
+    }
+
+    /**
+     * Applying a theme gives every page the theme's background again: shell.elf theme_apply
+     * (FUN_810a8590) -> FUN_810af256 builds the per-page background list of the theme
+     * (DAT_8154426c) -> FUN_810b1302 sets it on every page (FUN_810d274c). Worker thread.
+     */
     private fun clearPageBackgrounds() {
         val names = pageBackgrounds.values.toSet()
         if (names.isEmpty()) return
@@ -874,6 +907,7 @@ open class NativeShellActivity : NativeActivity() {
             android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
         }.getOrDefault(0.5f)
         override fun applyNotifications() = applyNotificationAlerts()
+        override fun applyText() = applyTextOptions()
         override val systemSoftwareVersion get() = this@NativeShellActivity.systemSoftwareVersion
         override val memoryCard: Pair<Long, Long>? get() = firmwareRoot()?.let { root ->
             runCatching { android.os.StatFs(root.path).let { it.availableBytes to it.totalBytes } }.getOrNull()
@@ -895,6 +929,7 @@ open class NativeShellActivity : NativeActivity() {
             applyTheme()
             applyBrightness()
             applyNotificationAlerts()
+            applyTextOptions()
             applyClock()
             if (languageChanged) applySystemLanguage()
         }
@@ -1041,6 +1076,8 @@ open class NativeShellActivity : NativeActivity() {
         com.sbro.emucorev.nativeui.VitaLanguage.system = systemSettings.language
         pageBackgrounds = readPageBackgrounds(storedLayout())
         nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
+        ShellTextOptions.larger = shellSettings.largerText
+        ShellTextOptions.bold = shellSettings.boldText
         nativeSetDefaultFolderTitle(getString(R.string.native_ui_new_folder))
         nativeResourceRoot(startupRoot.absolutePath)
         nativePreviewScene(if (requestedScene == 4) 4 else 1)
@@ -1353,6 +1390,7 @@ open class NativeShellActivity : NativeActivity() {
         deviceStatus.start { raw ->
             // Date & Time > Time Format (shared with the games).
             val status = raw.copy(use24HourClock = systemSettings.timeFormat == 1)
+            images.lockDateFormat = systemSettings.dateFormat
             lastStatus = status
             images.updateClock(status)
             if (requestedScene == 2) {
@@ -1413,6 +1451,8 @@ open class NativeShellActivity : NativeActivity() {
         private const val THEME_IMAGE_BASE = 70000
         private const val REQUEST_THEME = 7101
         private const val REQUEST_HOME_PHOTO = 7102
+        /** Home dialog of the edit-mode wallpaper tool (shell.cpp: buttons report "<action>_<index>"). */
+        private const val PAGE_BACKGROUND_ACTION = "page_background"
         /** home_edit.h kHomeMaxPages. */
         private const val MAX_HOME_PAGES = 10
         private const val MAX_ERRORS = 10

@@ -1861,6 +1861,7 @@
     <string name="native_ui_set_system_music">Muzyka w systemie</string>
     <string name="native_ui_set_delete">Usuń</string>
     <string name="native_ui_set_delete_theme_confirm">Ten motyw zostanie usunięty.</string>
+    <string name="native_ui_page_background_prompt">Wybierz tło dla strony.</string>
     <string name="native_ui_set_flight_mode">Tryb samolotowy</string>
     <string name="native_ui_set_system_update">Aktualizacja systemu</string>
     <string name="native_ui_set_network">Sieć</string>

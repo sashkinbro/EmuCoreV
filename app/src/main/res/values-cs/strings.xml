@@ -1862,6 +1862,7 @@
     <string name="native_ui_set_system_music">Systémová hudba</string>
     <string name="native_ui_set_delete">Odstranit</string>
     <string name="native_ui_set_delete_theme_confirm">Tento motiv bude odstraněn.</string>
+    <string name="native_ui_page_background_prompt">Vyberte pozadí stránky.</string>
     <string name="native_ui_set_flight_mode">Režim letadlo</string>
     <string name="native_ui_set_system_update">Aktualizace systému</string>
     <string name="native_ui_set_network">Síť</string>
