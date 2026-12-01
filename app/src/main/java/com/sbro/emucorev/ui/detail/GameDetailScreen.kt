@@ -172,7 +172,7 @@ fun GameDetailScreen(
     val manageSaveDataLabel = stringResource(R.string.save_manager_open_for_game)
     val manageSaveStatesLabel = stringResource(R.string.nav_save_states)
     val deleteGameConfirmTitle = stringResource(R.string.detail_delete_game_confirm_title)
-    val deleteGameConfirmBody = stringResource(R.string.detail_delete_game_confirm_body)
+    val deleteGameConfirmBody = stringResource(R.string.native_ui_delete_app_confirm)
     val deleteGameFailedMessage = stringResource(R.string.detail_delete_game_failed)
     val horizontalInset = ScreenHorizontalPadding
     val useTwoPaneHeader = configuration.useMultiColumnLayout()

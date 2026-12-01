@@ -186,7 +186,7 @@ fun LibraryScreen(
     val shortcutUnsupportedMessage = stringResource(R.string.library_shortcut_unsupported)
     val shortcutFailedMessage = stringResource(R.string.library_shortcut_failed)
     val deleteGameConfirmTitle = stringResource(R.string.detail_delete_game_confirm_title)
-    val deleteGameConfirmBody = stringResource(R.string.detail_delete_game_confirm_body)
+    val deleteGameConfirmBody = stringResource(R.string.native_ui_delete_app_confirm)
     val deleteGameFailedMessage = stringResource(R.string.detail_delete_game_failed)
     var measuredContentWidthPx by remember { mutableIntStateOf(0) }
     val containerWidthDp = with(density) { (measuredContentWidthPx.takeIf { it > 0 } ?: windowInfo.containerSize.width).toDp() }

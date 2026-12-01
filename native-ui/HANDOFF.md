@@ -75,6 +75,23 @@ Everything below is pushed to `main`.
   one). A failed install with its package kept installs again when selected (firmware: install "by
   selecting the notification") -> `GuestDownloads.retryInstall`.
 
+## 2026-12-01 Home title options, Delete, LiveArea language
+- Edit-mode '...' options follow shell.elf FUN_810d4948 (applauncher "DispInfomationDialogJob",
+  shown by FUN_810d52dc): Create Folder (on a Home page), Delete (app.db deletable bit: titles the
+  user installed in ux0:app, never system apps), Update History (patch changeinfo.xml), Information
+  (always). Intellectual Property Notices (app.db attribute faea72ad) has no source here. Folders keep
+  the shell's own Ungroup (firmware has no options for folders). Callout list layout is provisional.
+- Delete: the firmware text for ux0:app titles (applauncher bd0dd6f9, FUN_810d644e), OK / Cancel
+  in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
+  `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all
+  users, quick saves, per-game config, cache/shaders/<id>, shader logs; trophies stay). The bubble
+  shrinks out (provisional 300 ms), then the catalog reloads; the app library reloads when the user
+  returns from the native library.
+- Information / Update History dialogs: rows and layout provisional (`ShellTitleDialogs.kt`).
+- LiveArea: every live item is filtered by itself (<lang> / <exclude-lang>, no fallback to another
+  language's item); several <str> of one <text> are one line of runs. Language = `VitaLanguage`
+  (UI language when the Vita has it, else English); bubble titles use param.sfo TITLE_xx of it.
+
 ## Open / provisional
 - Exact timings (notification fade 200 ms, app open 300 ms zoom, page slide 250 ms)
   are estimates; reference capture needs the emulated SceShell (Anbernic RG556

@@ -21,7 +21,12 @@ import com.sbro.emucorev.nativeui.shell.ShellTrophyGame
 import com.sbro.emucorev.nativeui.shell.ShellTrophySource
 import com.sbro.emucorev.nativeui.BundledImages
 import com.sbro.emucorev.nativeui.shell.NativeShellActivity
+import com.sbro.emucorev.nativeui.shell.ShellTitleInformation
 import com.sbro.emucorev.nativeui.shell.ShellTransfer
+import com.sbro.emucorev.nativeui.shell.ShellUpdateHistoryEntry
+import com.sbro.emucorev.nativeui.VitaLanguage
+import com.sbro.emucorev.core.VitaSfoParser
+import com.sbro.emucorev.data.readInstalledGameMetadata
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -50,12 +55,81 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
             val icon = game.iconPath?.let(::File)?.takeIf(File::isFile) ?: return@mapNotNull null
             BundledImages.HomeCatalogSource(
                 id = game.titleId,
-                title = game.title,
+                title = localizedTitle(File(game.installPath)) ?: game.title,
                 contentId = game.contentId.orEmpty(),
                 icon = icon,
                 liveAreaRoot = File(game.installPath, "sce_sys/livearea/contents").takeIf(File::isDirectory),
             )
         }
+
+    /** param.sfo TITLE_xx of the system language (as the firmware picks), else null (TITLE). */
+    private fun localizedTitle(appDirectory: File): String? =
+        VitaSfoParser.fields(File(appDirectory, "sce_sys/param.sfo"))[VitaLanguage.sfoKey("TITLE", VitaLanguage.current())]
+
+    private fun installedDirectory(titleId: String): File? =
+        titleId.takeIf { it.isNotBlank() && it.none { c -> c == '/' || c == '\\' || c == '.' } }
+            ?.let { File(EmulatorStorage.ux0AppRoot(this), it) }?.takeIf(File::isDirectory)
+
+    private fun changeInfo(titleId: String): File =
+        File(EmulatorStorage.vitaRoot(this), "ux0/patch/$titleId/sce_sys/changeinfo/changeinfo.xml")
+
+    // Home options: only titles the user installed (ux0:app) can be deleted, as system applications
+    // on the Vita; Update History needs the patch's changeinfo.xml (shell.elf FUN_810d4948).
+    override fun titleMenuFlags(titleId: String): Int {
+        val app = installedDirectory(titleId) ?: return 0
+        var flags = TITLE_DELETABLE
+        if (app.isDirectory && changeInfo(titleId).isFile) flags = flags or TITLE_UPDATE_HISTORY
+        return flags
+    }
+
+    // Rows in the order of the firmware's Information row kinds (shell.elf FUN_810e0406: name, trophy
+    // earning, parental controls, updated, size, version). Which rows a title shows and their
+    // values here are PROVISIONAL: the firmware reads them from app.db.
+    override fun titleInformation(titleId: String): ShellTitleInformation? {
+        val app = installedDirectory(titleId) ?: return null
+        val sfo = VitaSfoParser.fields(File(app, "sce_sys/param.sfo"))
+        val title = localizedTitle(app) ?: sfo["TITLE"] ?: titleId
+        val vita = EmulatorStorage.vitaRoot(this)
+        val patch = File(vita, "ux0/patch/$titleId")
+        val rows = buildList {
+            add(getString(R.string.native_ui_info_name) to title)
+            if (File(app, "sce_sys/trophy").isDirectory)
+                add(getString(R.string.native_ui_info_trophy) to getString(R.string.native_ui_info_eligible))
+            val level = sfo["PARENTAL_LEVEL"]?.toIntOrNull() ?: 0
+            add(getString(R.string.native_ui_info_parental) to
+                if (level > 0) getString(R.string.native_ui_info_level, level.toString()) else "-")
+            val patchSfo = File(patch, "sce_sys/param.sfo")
+            add(getString(R.string.native_ui_info_updated) to
+                if (patchSfo.isFile) android.text.format.DateFormat.getDateFormat(this@NativeShellHostActivity)
+                    .format(java.util.Date(patchSfo.lastModified())) else "-")
+            val bytes = listOf(app, patch, File(vita, "ux0/addcont/$titleId"))
+                .sumOf { dir -> dir.walkTopDown().filter(File::isFile).sumOf(File::length) }
+            add(getString(R.string.native_ui_info_size) to
+                android.text.format.Formatter.formatShortFileSize(this@NativeShellHostActivity, bytes))
+            readInstalledGameMetadata(app).version?.let { add(getString(R.string.native_ui_info_version) to it) }
+        }
+        return ShellTitleInformation(title, File(app, "sce_sys/icon0.png").takeIf(File::isFile), rows)
+    }
+
+    // sce_sys/changeinfo/changeinfo.xml: <changes app_ver="01.01">text (HTML)</changes>, newest first.
+    override fun titleUpdateHistory(titleId: String): List<ShellUpdateHistoryEntry> {
+        val file = changeInfo(titleId).takeIf(File::isFile) ?: return emptyList()
+        val document = runCatching {
+            javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        }.getOrNull() ?: return emptyList()
+        val changes = document.getElementsByTagName("changes")
+        return (0 until changes.length).map { changes.item(it) as org.w3c.dom.Element }
+            .map { element ->
+                val text = android.text.Html.fromHtml(element.textContent.trim(), android.text.Html.FROM_HTML_MODE_LEGACY)
+                    .toString().trim()
+                ShellUpdateHistoryEntry(element.getAttribute("app_ver").trim(), text)
+            }
+            .sortedByDescending { it.version }
+    }
+
+    // The one deletion path of the app (also the library's), see InstalledGameRepository.deleteByTitleId.
+    override fun deleteTitle(titleId: String): Boolean =
+        installedDirectory(titleId) != null && InstalledGameRepository().deleteByTitleId(this, titleId)
 
     // Same data the app's achievements screen shows; the shell only reads it.
     override fun trophySource() = ShellTrophySource {

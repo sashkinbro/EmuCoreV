@@ -61,8 +61,11 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeResourceRoot(path: String)
     private external fun nativeHomeCatalog(
         ids: Array<String>, titles: Array<String>, contentIds: Array<String>,
-        iconImageIds: IntArray, labelImageIds: IntArray,
+        iconImageIds: IntArray, labelImageIds: IntArray, flags: IntArray,
     )
+    private external fun nativeHomeDialog(action: String, titleId: String, contentWidth: Int, contentHeight: Int, buttons: Int)
+    private external fun nativeHomeDialogClose()
+    private external fun nativeHomeTitleDeleted(titleId: String)
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
         gateId: Int, gateRect: FloatArray, gateStartLabelImageId: Int, gateControlImageId: Int,
@@ -144,6 +147,22 @@ open class NativeShellActivity : NativeActivity() {
 
     /** A LiveArea gate/Start or one of its live items was activated. */
     protected open fun onLiveAreaTarget(titleId: String, target: String) = Unit
+
+    /**
+     * Home options of a title (shell.cpp catalog_flag_*): [TITLE_DELETABLE] for a title the user
+     * installed (the firmware's app.db "deletable" bit), [TITLE_UPDATE_HISTORY] when its patch has
+     * sce_sys/changeinfo/changeinfo.xml. Worker thread; cheap, asked for every catalog entry.
+     */
+    protected open fun titleMenuFlags(titleId: String): Int = 0
+
+    /** Rows of the title's Information dialog. Worker thread. Null: its name only. */
+    protected open fun titleInformation(titleId: String): ShellTitleInformation? = null
+
+    /** The title's update history (changeinfo.xml), newest first. Worker thread. */
+    protected open fun titleUpdateHistory(titleId: String): List<ShellUpdateHistoryEntry> = emptyList()
+
+    /** Deletes the title and all its data; false when it could not be deleted. Worker thread. */
+    protected open fun deleteTitle(titleId: String): Boolean = false
 
     /**
      * Built-in system applications, after the games as on a fresh Vita Home.
@@ -350,6 +369,81 @@ open class NativeShellActivity : NativeActivity() {
 
     /** A failed install with its package kept was selected: install it again. Main thread. */
     protected open fun onTransferRetry(key: String) = Unit
+
+    /**
+     * A Home option or dialog button (shell.cpp home_action_callback): "delete", "information",
+     * "update_history" open their dialog, "delete_confirm" deletes the title, "deleted" (its
+     * bubble has left) reloads the catalog. Render thread: the work goes to a worker.
+     */
+    @Suppress("unused")
+    fun onNativeHomeAction(action: String, titleId: String) {
+        if (closed.get()) return
+        if (action == "delete_confirm") {
+            // Deleting a large title takes a while: not on the worker LiveAreas are decoded on.
+            Thread({
+                val deleted = runCatching { deleteTitle(titleId) }
+                    .onFailure { Log.w(TAG, "Cannot delete $titleId", it) }.getOrDefault(false)
+                runCatching {
+                    if (deleted) synchronized(nativeBridgeLock) { if (!closed.get()) nativeHomeTitleDeleted(titleId) }
+                    else showHomeDialog("delete_failed", titleId, { it.message(getString(R.string.native_ui_delete_failed)) },
+                        listOf(getString(R.string.native_ui_ok)))
+                }.onFailure { Log.w(TAG, "Cannot report the deletion of $titleId", it) }
+            }, "native-shell-delete").apply { isDaemon = true }.start()
+            return
+        }
+        runApp {
+            runCatching { homeAction(action, titleId) }.onFailure {
+                Log.w(TAG, "Home action $action failed", it)
+                synchronized(nativeBridgeLock) { if (!closed.get()) nativeHomeDialogClose() }
+            }
+        }
+    }
+
+    private fun homeAction(action: String, titleId: String) {
+        val name = catalogEntries.firstOrNull { it.id == titleId }?.title ?: titleId
+        when (action) {
+            "delete" -> {
+                val info = titleInformation(titleId)
+                val icon = info?.icon?.takeIf(File::isFile)?.let { BitmapFactory.decodeFile(it.path) }
+                try {
+                    showHomeDialog(action, titleId,
+                        { it.confirmation(icon, info?.title ?: name, getString(R.string.native_ui_delete_app_confirm)) },
+                        listOf(getString(R.string.native_ui_ok), getString(R.string.native_ui_cancel)))
+                } finally { icon?.recycle() }
+            }
+            "information" -> {
+                val rows = titleInformation(titleId)?.rows
+                    ?: listOf(getString(R.string.native_ui_info_name) to name)
+                showHomeDialog(action, titleId, { it.information(rows) }, listOf(getString(R.string.native_ui_ok)))
+            }
+            "update_history" -> {
+                val entries = titleUpdateHistory(titleId)
+                showHomeDialog(action, titleId, { text ->
+                    text.history(entries, { getString(R.string.native_ui_version_n, it) },
+                        getString(R.string.native_ui_no_history))
+                }, listOf(getString(R.string.native_ui_ok)))
+            }
+            "deleted" -> refreshHomeCatalog()
+        }
+    }
+
+    /** Uploads the dialog content and button labels, then shows the dialog. Any worker thread. */
+    private fun showHomeDialog(action: String, titleId: String, content: (ShellDialogText) -> Bitmap, buttons: List<String>) {
+        val resources = resourceRoot ?: return
+        val loader = if (::images.isInitialized) images else return
+        val body = content(ShellDialogText(resources))
+        val labels = ShellTransferText(resources)
+        try {
+            loader.uploadBitmap(HOME_DIALOG_CONTENT_IMAGE, body)
+            buttons.forEachIndexed { index, label ->
+                val bitmap = labels.label(label)
+                try { loader.uploadBitmap(HOME_DIALOG_BUTTON_IMAGE + index, bitmap) } finally { bitmap.recycle() }
+            }
+            synchronized(nativeBridgeLock) {
+                if (!closed.get()) nativeHomeDialog(action, titleId, body.width, body.height, buttons.size)
+            }
+        } finally { body.recycle() }
+    }
 
     @Suppress("unused")
     fun onNativeTransferAction(key: String, action: String) {
@@ -692,6 +786,12 @@ open class NativeShellActivity : NativeActivity() {
             resourceRoot = resources
             val localLoader = BundledImages(resources, ::uploadImage)
             localLoader.liveAreaFallbackTexts = mapOf("User's Guide" to getString(R.string.native_ui_users_guide))
+            localLoader.homeOptionLabels = mapOf(
+                BundledImages.EDIT_CREATE_FOLDER_LABEL to getString(R.string.native_ui_create_folder),
+                BundledImages.EDIT_DELETE_LABEL to getString(R.string.native_ui_set_delete),
+                BundledImages.EDIT_UPDATE_HISTORY_LABEL to getString(R.string.native_ui_update_history),
+                BundledImages.EDIT_INFORMATION_LABEL to getString(R.string.native_ui_information),
+            )
             loader = localLoader
             when (requestedScene) {
                 2 -> localLoader.loadLockImages(catalogSources(resources)) {
@@ -802,9 +902,10 @@ open class NativeShellActivity : NativeActivity() {
         val contentIds = entries.map { it.contentId }.toTypedArray()
         val iconIds = entries.map { it.iconImageId }.toIntArray()
         val labelIds = entries.map { it.labelImageId }.toIntArray()
+        val flags = entries.map { titleMenuFlags(it.id) }.toIntArray()
         synchronized(nativeBridgeLock) {
             if (closed.get()) throw CancellationException("Preview Activity was destroyed")
-            nativeHomeCatalog(ids, titles, contentIds, iconIds, labelIds)
+            nativeHomeCatalog(ids, titles, contentIds, iconIds, labelIds, flags)
             val layoutFile = File(noBackupFilesDir, "home-layout.txt")
             if (layoutFile.isFile) {
                 nativeLoadHomeLayout(layoutFile.readText())
@@ -1001,6 +1102,12 @@ open class NativeShellActivity : NativeActivity() {
         private const val REQUEST_START_PHOTO = 7103
         private const val REQUEST_DOCUMENT = 7104
         private const val APP_IMAGE_BANK = 3000
+        /** [titleMenuFlags] bits (shell.cpp catalog_flag_deletable / catalog_flag_update_history). */
+        const val TITLE_DELETABLE = 1
+        const val TITLE_UPDATE_HISTORY = 2
+        // Home dialog rasters (shell.cpp home_dialog_content_id / home_dialog_button_ids).
+        private const val HOME_DIALOG_CONTENT_IMAGE = 45030
+        private const val HOME_DIALOG_BUTTON_IMAGE = 45031
         // Transfer rasters (shell.cpp transfer_confirm_text_id / transfer_yes_text_id / transfer_no_text_id).
         private const val TRANSFER_QUESTION_IMAGE = 45020
         private const val TRANSFER_YES_IMAGE = 45021

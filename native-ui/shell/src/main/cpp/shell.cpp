@@ -39,6 +39,7 @@
 #include <vector>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <atomic>
 #include <chrono>
 #include <sys/system_properties.h>
@@ -54,7 +55,17 @@ struct HostImage {
 struct HomeCatalogItem {
     std::string id, title, content_id;
     std::uint32_t icon_image_id = 0, label_image_id = 0;
+    std::uint32_t flags = 0;  // catalog_flag_*
 };
+// Which options the firmware offers for a title (shell.elf FUN_810d4948 builds the list of the
+// applauncher "DispInfomationDialogJob", FUN_810d52dc shows it; labels from its 5-entry table):
+// 0 Create Folder (d8d28dad) while the bubble is on a Home page, 1 Delete (f1811d32) when the
+// app.db attribute cf78b9ed has bit 0, 2 Update History (3db0979d) when
+// ux0:patch/<id>/sce_sys/changeinfo/changeinfo.xml exists, 3 Intellectual Property Notices
+// (ed93a379, app.db attribute faea72ad; no source for it here, never offered) and 4 Information
+// (87a898a2), always. The host decides the two flags; folders get no such list (no app.db entry).
+constexpr std::uint32_t catalog_flag_deletable = 1u;
+constexpr std::uint32_t catalog_flag_update_history = 2u;
 using ScreenRect = std::array<float, 4>;
 struct LiveAreaLayer { std::uint32_t image_id = 0; ScreenRect rect{}; std::uint32_t color = 0xffffffffu; };
 struct LiveAreaTarget { std::string id; ScreenRect rect{}; };
@@ -109,6 +120,19 @@ constexpr std::uint32_t home_chip_image_base = 40000u;
 constexpr std::uint32_t folder_label_image_id = 45000u;
 constexpr std::uint32_t edit_create_folder_label_id = 45001u;
 constexpr std::uint32_t edit_ungroup_label_id = 45002u;
+// Host rasters of the other option labels (localized firmware strings, see catalog_flag_*).
+constexpr std::uint32_t edit_delete_label_id = 45004u;
+constexpr std::uint32_t edit_update_history_label_id = 45005u;
+constexpr std::uint32_t edit_information_label_id = 45006u;
+// Home dialog (delete confirmation, Information, Update History): host rasters of its content and
+// of up to two button labels. Frame and fill are the applauncher dialog planes (style 5515d341):
+// base_frame 60501e4b (3x3_border) and base_fill 65fe4933 (3x3_opaque, style bdb0eaff colour),
+// both 64x64, margins 12, div ratio 0.49 (paf common resource).
+constexpr std::uint32_t home_dialog_content_id = 45030u;
+constexpr std::uint32_t home_dialog_button_ids[2]{45031u, 45032u};
+constexpr std::uint32_t dialog_frame_id = 0x60501e4bu;
+constexpr std::uint32_t dialog_fill_id = 0x65fe4933u;
+constexpr std::array<float, 4> dialog_fill_color{0.149000004f, 0.157000005f, 0.180000007f, 1.f};
 constexpr std::uint32_t busy_ball_image_id = 0x754463d1u;
 constexpr std::uint32_t notification_balloon_id = 0xfec9dfd8u; // indicator_plugin balloon with tail
 constexpr std::uint32_t notification_text_image_id = 45010u;
@@ -164,6 +188,17 @@ bool pending_app_close = false;
 jmethodID ui_sound_callback = nullptr;
 jmethodID save_home_layout_callback = nullptr;
 jmethodID transfer_action_callback = nullptr;
+// onNativeHomeAction(action, title id): a Home option or a dialog button the host must act on.
+jmethodID home_action_callback = nullptr;
+// Home dialog requests from the host (guarded by status_mutex), consumed on the render thread.
+struct PendingHomeDialog {
+    std::string action, title_id;
+    float content_w = 0.f, content_h = 0.f;
+    int buttons = 0;
+};
+std::optional<PendingHomeDialog> pending_home_dialog;
+bool pending_home_dialog_close = false;
+std::vector<std::string> pending_deleted_titles;
 std::uint64_t image_revision = 0;
 std::atomic<int> preview_scene{0}; // 0 bubble, 1 busy indicator, 2 lock screen, 3 home, 4 wave
 std::string resource_root;
@@ -505,6 +540,102 @@ struct Window {
     float callout_x = 0.f, callout_y = 0.f;
     int folder_focus_idx = 0, folder_touch_idx = -1;
     bool peeker_peel_drag = false;
+
+    // Options of the bubble under the callout, in the firmware order (see catalog_flag_*). Folders
+    // keep the shell's own Ungroup (not a firmware option: they have no app.db entry, so the
+    // firmware list job fails for them).
+    enum class HomeOption { create_folder, delete_app, update_history, information, ungroup };
+    std::vector<HomeOption> callout_options() const {
+        std::vector<HomeOption> options;
+        const auto* entry = desktop.entry_at(callout_page, callout_slot);
+        if (!entry) return options;
+        if (entry->kind == emucorev::paf::HomeEntryKind::folder) {
+            options.push_back(HomeOption::ungroup);
+            return options;
+        }
+        // The callout opens on Home pages only, never inside a folder: Create Folder is offered.
+        options.push_back(HomeOption::create_folder);
+        const std::uint32_t flags = entry->catalog_index >= 0
+            && static_cast<std::size_t>(entry->catalog_index) < home_catalog_items.size()
+            ? home_catalog_items[static_cast<std::size_t>(entry->catalog_index)].flags : 0u;
+        if (flags & catalog_flag_deletable) options.push_back(HomeOption::delete_app);
+        if (flags & catalog_flag_update_history) options.push_back(HomeOption::update_history);
+        options.push_back(HomeOption::information);
+        return options;
+    }
+    static std::uint32_t option_label_id(HomeOption option) noexcept {
+        switch (option) {
+        case HomeOption::create_folder: return edit_create_folder_label_id;
+        case HomeOption::delete_app: return edit_delete_label_id;
+        case HomeOption::update_history: return edit_update_history_label_id;
+        case HomeOption::information: return edit_information_label_id;
+        case HomeOption::ungroup: return edit_ungroup_label_id;
+        }
+        return 0;
+    }
+    // The callout keeps its single-option geometry (d29cb815 drawn 208x92, a 42 px label row 20 px
+    // below its top) and grows by one 42 px row per further option. PROVISIONAL: the firmware list
+    // widget (FUN_81348db4) and its layout are not recovered.
+    struct CalloutBox { float cx = 0.f, top = 0.f, h = 0.f; };
+    CalloutBox callout_box(std::size_t count, float offset_x) const {
+        const float h = 92.f + 42.f * static_cast<float>(count > 0 ? count - 1 : 0);
+        const float top = std::clamp(callout_y - 22.f - h, 10.f, std::max(10.f, 534.f - h));
+        return {std::clamp(callout_x + offset_x + 42.f, 118.f, 840.f), top, h};
+    }
+    int callout_option_at(float px, float py, std::size_t count) const {
+        const auto box = callout_box(count, 0.f);
+        if (std::abs(px - box.cx) > 104.f) return -1;
+        for (std::size_t i = 0; i < count; ++i) {
+            const float row_top = box.top + 20.f + 42.f * static_cast<float>(i);
+            if (py >= row_top && py < row_top + 42.f) return static_cast<int>(i);
+        }
+        return -1;
+    }
+
+    // Home dialog: delete confirmation, Information and Update History. The host rasterizes the
+    // content and the button labels; buttons[0] is the positive one.
+    struct HomeDialog {
+        bool open = false, busy = false, key_focus = false, dragging = false;
+        std::string action, title_id;
+        float content_w = 0.f, content_h = 0.f, scroll = 0.f, blend = 0.f, drag_y = 0.f;
+        int buttons = 0, press = -1, focus = 0;
+    } home_dialog;
+    // Deleted titles whose bubble is leaving (seconds since the deletion); they stay hidden until
+    // the catalog no longer lists them.
+    std::unordered_map<std::string, float> removing_bubbles;
+    static constexpr float kBubbleRemoveSeconds = 0.3f;  // PROVISIONAL: the firmware curve is not recovered
+
+    // PROVISIONAL layout: the content between the 24 px box margins of template fea43112, 30 px at
+    // the sides, the buttons as the notification confirmation (shell_transfers kConfirmButton*);
+    // at least the layout_dialog min_size 620x240; taller content scrolls.
+    struct DialogBox { float x = 0.f, y = 0.f, w = 0.f, h = 0.f, content_y = 0.f, content_h = 0.f; };
+    DialogBox home_dialog_box() const {
+        using namespace shell_transfers;
+        const float buttons_h = home_dialog.buttons > 0 ? kConfirmButtonHeight + 24.f : 0.f;
+        const float max_content = 544.f - 32.f - 48.f - buttons_h;
+        const float content_h = std::min(home_dialog.content_h, max_content);
+        const float w = std::max(620.f, home_dialog.content_w + 60.f);
+        const float h = std::max(240.f, 48.f + content_h + buttons_h);
+        const float x = 480.f - w * .5f, y = 272.f - h * .5f;
+        const float content_y = y + 24.f + std::max(0.f, (h - 48.f - buttons_h - content_h) * .5f);
+        return {x, y, w, h, content_y, content_h};
+    }
+    shell_transfers::Rect home_dialog_button(int index) const {
+        using namespace shell_transfers;
+        const auto box = home_dialog_box();
+        const float n = static_cast<float>(home_dialog.buttons);
+        const float total = kConfirmButtonWidth * n + kConfirmGap * (n - 1.f);
+        return {480.f - total * .5f + static_cast<float>(index) * (kConfirmButtonWidth + kConfirmGap),
+            box.y + box.h - 24.f - kConfirmButtonHeight, kConfirmButtonWidth, kConfirmButtonHeight};
+    }
+    int home_dialog_button_at(float px, float py) const {
+        for (int i = 0; i < home_dialog.buttons; ++i)
+            if (home_dialog_button(i).contains(px, py)) return i;
+        return -1;
+    }
+    float home_dialog_max_scroll() const {
+        return std::max(0.f, home_dialog.content_h - home_dialog_box().content_h);
+    }
 
     shell_app::AppScreen app_screen;
     shell_app::Canvas app_canvas() const noexcept {
@@ -1047,6 +1178,9 @@ struct Window {
             catalog_bubble_renderers.clear();
             catalog_bubble_renderers.resize(home_catalog_items.size());
             desktop.sync_with_catalog(home_catalog_ids);
+            std::erase_if(removing_bubbles, [&](const auto& removing) {
+                return std::find(home_catalog_ids.begin(), home_catalog_ids.end(), removing.first)
+                    == home_catalog_ids.end(); });
             applied_home_catalog_revision = cat_rev;
             // Open LiveAreas follow their title when the catalog changed (a restored or carried-over
             // session may predate installs/uninstalls); vanished titles close.
@@ -1235,6 +1369,15 @@ struct Window {
                 a_out *= e;
             }
         };
+        // A deleted title's bubble shrinks and fades out (quadratic-in, PROVISIONAL curve).
+        auto removal_params = [&](const std::string& id, float& s_out, float& a_out) {
+            const auto it = removing_bubbles.find(id);
+            if (it == removing_bubbles.end()) return;
+            const float t = std::clamp(it->second / kBubbleRemoveSeconds, 0.f, 1.f);
+            const float k = 1.f - t * t;
+            s_out *= k;
+            a_out *= k;
+        };
 
         // 2. Render opaque 3D app bubbles (excluding actively dragged or transitioning bubble).
         auto mat_copy = material;
@@ -1249,6 +1392,7 @@ struct Window {
                 const auto pos = entry_screen_position(p, s, entry->id, home_offset_x);
                 float enter_dx = 0.f, enter_s = 1.f, enter_a = 1.f;
                 enter_params(s, enter_dx, enter_s, enter_a);
+                removal_params(entry->id, enter_s, enter_a);
                 if (enter_a <= 0.01f) continue;
                 const auto& slot_vis = bubble_slots[entry->id];
                 const float roll = edit_visual.edit_wiggle_roll_rad(p, s);
@@ -1293,6 +1437,7 @@ struct Window {
                 const auto pos = entry_screen_position(p, s, entry->id, home_offset_x);
                 float enter_dx = 0.f, enter_s = 1.f, enter_a = 1.f;
                 enter_params(s, enter_dx, enter_s, enter_a);
+                removal_params(entry->id, enter_s, enter_a);
                 if (enter_a <= 0.01f) continue;
                 const float bx = pos.x + enter_dx;
                 const float by = pos.y;
@@ -1326,7 +1471,9 @@ struct Window {
                         draw_transfer_bar(shell_transfers::bubble_bar_rect(bx, by), it->second, enter_a);
                 }
                 if (edit_visual.edit_blend > 0.05f) {
-                    const float ba = edit_visual.edit_blend * home_alpha;
+                    float removal_s = 1.f, removal_a = 1.f;
+                    removal_params(entry->id, removal_s, removal_a);
+                    const float ba = edit_visual.edit_blend * home_alpha * removal_a;
                     const float badge_cx = bx + 46.f, badge_cy = by - 36.f;
                     sprites->draw(status_app_chip_mask_id, badge_cx - 17.f, badge_cy - 17.f,
                         34.f, 34.f, {0.95f, 0.96f, 0.98f, 0.94f * ba});
@@ -1384,16 +1531,22 @@ struct Window {
                 {1.f, 1.f, 1.f, eb});
 
             if (callout_open) {
-                const auto* target = desktop.entry_at(callout_page, callout_slot);
-                if (target) {
-                    const float cx = std::clamp(callout_x + home_offset_x + 42.f, 118.f, 840.f);
-                    const float cy = std::clamp(callout_y - 68.f, 56.f, 430.f);
-                    sprites->draw(edit_callout_bg_id, cx - 104.f, cy - 46.f, 208.f, 92.f,
-                        {1.f, 1.f, 1.f, eb});
-                    const std::uint32_t lbl = (target->kind == emucorev::paf::HomeEntryKind::folder)
-                        ? edit_ungroup_label_id : edit_create_folder_label_id;
-                    sprites->draw(lbl, cx - 104.f, cy - 26.f, 208.f, 42.f,
-                        {0.10f, 0.14f, 0.20f, eb});
+                const auto options = callout_options();
+                if (!options.empty()) {
+                    const auto box = callout_box(options.size(), home_offset_x);
+                    if (options.size() == 1) {
+                        sprites->draw(edit_callout_bg_id, box.cx - 104.f, box.top, 208.f, box.h,
+                            {1.f, 1.f, 1.f, eb});
+                    } else {
+                        // Taller list: the 208x100 plane stretched through its middle (PROVISIONAL).
+                        draw_nine_slice(edit_callout_bg_id, box.cx, box.top + box.h * .5f, 208.f, box.h,
+                            208, 100, 0, 0, {0.45f, 0.45f}, {0.45f, 0.45f}, {1.f, 1.f, 1.f, eb});
+                    }
+                    for (std::size_t i = 0; i < options.size(); ++i) {
+                        sprites->draw(option_label_id(options[i]), box.cx - 104.f,
+                            box.top + 20.f + 42.f * static_cast<float>(i), 208.f, 42.f,
+                            {0.10f, 0.14f, 0.20f, eb});
+                    }
                 }
             }
         }
@@ -1936,6 +2089,141 @@ struct Window {
         glDisable(GL_SCISSOR_TEST);
     }
 
+    // Home dialog over the dimmed Home (dim 0.5 and the 150 ms fade are PROVISIONAL).
+    void draw_home_dialog() {
+        if (home_dialog.blend <= 0.003f) return;
+        const float b = home_dialog.blend;
+        const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
+        sprites_begin();
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.5f * b});
+        const auto box = home_dialog_box();
+        const float div = std::bit_cast<float>(0x3efae148u);  // 0.49000001
+        draw_nine_slice(dialog_fill_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
+            {div, div}, {div, div}, {dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], b});
+        draw_nine_slice(dialog_frame_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
+            {div, div}, {div, div}, tint);
+        if (home_dialog.content_h > 0.f) {
+            glEnable(GL_SCISSOR_TEST);
+            glScissor(GLint(std::floor(box.x + cx0)), GLint(std::floor(ch - (box.content_y + box.content_h + cy0))),
+                GLsizei(std::ceil(box.w)), GLsizei(std::ceil(box.content_h)));
+            sprites->draw(home_dialog_content_id, std::round(480.f - home_dialog.content_w * .5f),
+                std::round(box.content_y - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h, tint);
+            glDisable(GL_SCISSOR_TEST);
+        }
+        const float button_b = home_dialog.busy ? b * .5f : b;
+        for (int i = 0; i < home_dialog.buttons; ++i) {
+            const auto r = home_dialog_button(i);
+            draw_notif_plate(r, home_dialog.press == i || (home_dialog.key_focus && home_dialog.focus == i), button_b);
+            draw_host_image_centered(home_dialog_button_ids[i], r.x, r.y, r.w, r.h, {1.f, 1.f, 1.f, button_b});
+        }
+    }
+
+    void apply_home_dialog_requests() {
+        std::optional<PendingHomeDialog> request;
+        bool close = false;
+        std::vector<std::string> deleted;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            request.swap(pending_home_dialog);
+            close = std::exchange(pending_home_dialog_close, false);
+            deleted.swap(pending_deleted_titles);
+        }
+        if (close || !deleted.empty()) {
+            home_dialog.open = false;
+            home_dialog.busy = false;
+        }
+        for (const auto& id : deleted) removing_bubbles.try_emplace(id, 0.f);
+        if (request) {
+            home_dialog.open = true;
+            home_dialog.busy = false;
+            home_dialog.dragging = false;
+            home_dialog.action = request->action;
+            home_dialog.title_id = request->title_id;
+            home_dialog.content_w = request->content_w;
+            home_dialog.content_h = request->content_h;
+            home_dialog.buttons = std::clamp(request->buttons, 0, 2);
+            home_dialog.press = -1;
+            home_dialog.scroll = 0.f;
+            // Keys start on the last button: Cancel of a confirmation, the only one otherwise.
+            home_dialog.focus = std::max(0, home_dialog.buttons - 1);
+            home_dialog.key_focus = false;
+        }
+    }
+
+    void step_home_dialog(float elapsed) {
+        apply_home_dialog_requests();
+        home_dialog.blend = std::clamp(home_dialog.blend + (home_dialog.open ? elapsed : -elapsed) / 0.15f, 0.f, 1.f);
+        for (auto& [id, t] : removing_bubbles) {
+            if (t >= kBubbleRemoveSeconds) continue;
+            t += elapsed;
+            // Gone: the host reloads the catalog without it.
+            if (t >= kBubbleRemoveSeconds) emit_activity_strings(&home_action_callback, "deleted", &id);
+        }
+    }
+
+    // Button i of the open dialog: buttons[0] of a two-button dialog asks the host to go ahead
+    // (action "<dialog action>_confirm") and waits for it; any other button closes the dialog.
+    void activate_home_dialog_button(int index) {
+        if (!home_dialog.open || home_dialog.busy || index < 0 || index >= home_dialog.buttons) return;
+        if (home_dialog.buttons == 2 && index == 0) {
+            home_dialog.busy = true;
+            emit_ui_sound(sound_decide);
+            const std::string action = home_dialog.action + "_confirm";
+            emit_activity_strings(&home_action_callback, action, &home_dialog.title_id);
+            return;
+        }
+        home_dialog.open = false;
+        emit_ui_sound(home_dialog.buttons == 2 ? sound_cancel : sound_decide);
+    }
+
+    int32_t handle_home_dialog_touch(int action, float px, float py) {
+        const auto box = home_dialog_box();
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            home_dialog.press = home_dialog.busy ? -1 : home_dialog_button_at(px, py);
+            home_dialog.dragging = home_dialog.press < 0 && py >= box.content_y && py < box.content_y + box.content_h;
+            home_dialog.drag_y = py;
+            home_dialog.key_focus = false;
+        } else if (action == AMOTION_EVENT_ACTION_MOVE) {
+            if (home_dialog.dragging) {
+                home_dialog.scroll = std::clamp(home_dialog.scroll - (py - home_dialog.drag_y), 0.f, home_dialog_max_scroll());
+                home_dialog.drag_y = py;
+            }
+        } else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            const int pressed = std::exchange(home_dialog.press, -1);
+            home_dialog.dragging = false;
+            if (action == AMOTION_EVENT_ACTION_UP && pressed >= 0 && home_dialog_button_at(px, py) == pressed)
+                activate_home_dialog_button(pressed);
+        }
+        return 1;
+    }
+
+    void handle_home_option(HomeOption option) {
+        const auto* entry = desktop.entry_at(callout_page, callout_slot);
+        callout_open = false;
+        if (!entry) return;
+        switch (option) {
+        case HomeOption::create_folder:
+        case HomeOption::ungroup:
+            if (option == HomeOption::ungroup) desktop.ungroup_folder(callout_page, callout_slot);
+            else desktop.create_folder_at(callout_page, callout_slot, current_default_folder_title());
+            home_scroll.set_page_count(desktop.page_count());
+            sync_visual_slots_with_desktop();
+            persist_home_layout();
+            emit_ui_sound(sound_decide);
+            return;
+        case HomeOption::delete_app:
+        case HomeOption::update_history:
+        case HomeOption::information: {
+            // The host builds the dialog (nativeHomeDialog) for this title.
+            emit_ui_sound(sound_decide);
+            const std::string action = option == HomeOption::delete_app ? "delete"
+                : option == HomeOption::update_history ? "update_history" : "information";
+            emit_activity_strings(&home_action_callback, action, &entry->id);
+            return;
+        }
+        }
+    }
+
     void draw_notification_overlay() {
         if (notif_blend <= 0.003f) return;
         const float b = notif_blend;
@@ -2110,6 +2398,16 @@ struct Window {
             app_screen.key(0, 0, 0, AKEYCODE_BACK, AKEYCODE_BACK);
             return true;
         }
+        if (home_dialog.open) {
+            // Back is the negative button (Cancel of a confirmation, the only button otherwise).
+            activate_home_dialog_button(home_dialog.buttons - 1);
+            return true;
+        }
+        if (callout_open) {
+            callout_open = false;
+            emit_ui_sound(sound_cancel);
+            return true;
+        }
         if (notif_open) {
             if (!notif_confirm_key.empty()) {
                 notif_confirm_key.clear();
@@ -2196,6 +2494,7 @@ struct Window {
 
         livearea_deck.step(elapsed);
         edit_visual.step(elapsed);
+        step_home_dialog(elapsed);
         apply_pending_app_pages();
         app_screen.step(elapsed);
         step_launch(elapsed);
@@ -2287,6 +2586,24 @@ struct Window {
             if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN || AKeyEvent_getRepeatCount(event) != 0)
                 return 0;
             const int key = AKeyEvent_getKeyCode(event);
+            if (home_dialog.open) {
+                if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
+                    activate_home_dialog_button(home_dialog.buttons - 1);
+                } else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
+                    if (home_dialog.key_focus) activate_home_dialog_button(home_dialog.focus);
+                    else home_dialog.key_focus = true;
+                } else if ((key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_DPAD_RIGHT) && home_dialog.buttons > 1) {
+                    home_dialog.key_focus = true;
+                    const int next = std::clamp(home_dialog.focus + (key == AKEYCODE_DPAD_LEFT ? -1 : 1),
+                        0, home_dialog.buttons - 1);
+                    if (next != home_dialog.focus) emit_ui_sound(sound_focus);
+                    home_dialog.focus = next;
+                } else if (key == AKEYCODE_DPAD_UP || key == AKEYCODE_DPAD_DOWN) {
+                    home_dialog.scroll = std::clamp(home_dialog.scroll + (key == AKEYCODE_DPAD_UP ? -40.f : 40.f),
+                        0.f, home_dialog_max_scroll());
+                }
+                return 1;
+            }
             if (notif_open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE
                     || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
@@ -2394,6 +2711,9 @@ struct Window {
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t event_ns = AMotionEvent_getEventTime(event);
 
+        // Home dialog: modal while shown.
+        if (home_dialog.open) return handle_home_dialog_touch(action, px, py);
+
         // Folder overlay modal input
         if (edit_visual.folder_open) {
             const auto* folder = desktop.entry_at(
@@ -2478,22 +2798,15 @@ struct Window {
             // Edit mode pointer down: callout, '...', corners, or bubble pick-up.
             if (livearea_deck.is_home_active() && edit_visual.edit_mode) {
                 if (callout_open) {
-                    const auto* c_target = desktop.entry_at(callout_page, callout_slot);
-                    const float cx = std::clamp(callout_x + 42.f, 118.f, 840.f);
-                    const float cy = std::clamp(callout_y - 68.f, 56.f, 430.f);
-                    if (c_target && std::abs(px - cx) <= 104.f && std::abs(py - cy) <= 46.f) {
-                        if (c_target->kind == emucorev::paf::HomeEntryKind::folder) {
-                            desktop.ungroup_folder(callout_page, callout_slot);
-                        } else {
-                            desktop.create_folder_at(callout_page, callout_slot, current_default_folder_title());
-                        }
-                        callout_open = false;
-                        home_scroll.set_page_count(desktop.page_count());
-                        sync_visual_slots_with_desktop();
-                        persist_home_layout();
-                        emit_ui_sound(sound_decide);
+                    const auto options = callout_options();
+                    const int hit = callout_option_at(px, py, options.size());
+                    if (hit >= 0) {
+                        handle_home_option(options[static_cast<std::size_t>(hit)]);
                         return 1;
                     }
+                    const auto box = callout_box(options.size(), 0.f);
+                    if (std::abs(px - box.cx) <= 104.f && py >= box.top && py < box.top + box.h)
+                        return 1;  // on the callout, between its rows
                     callout_open = false;
                 }
                 // Bottom-left Done/Back button or bottom-right Wallpaper / '+' New Page.
@@ -2532,7 +2845,7 @@ struct Window {
                 for (int p = p_min; p <= p_max; ++p) {
                     for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
                         const auto* entry = desktop.entry_at(p, s);
-                        if (!entry) continue;
+                        if (!entry || removing_bubbles.contains(entry->id)) continue;
                         const auto pos = entry_screen_position(p, s, entry->id);
                         if (std::hypot(px - (pos.x + 46.f), py - (pos.y - 36.f)) <= 24.f) {
                             callout_open = true;
@@ -3359,6 +3672,7 @@ struct Window {
                     draw_livearea_and_home_composition();
                 }
                 app_screen.draw(*sprites, app_canvas());
+                draw_home_dialog();
                 draw_notification_overlay();
             }
             draw_lock();
@@ -3370,6 +3684,7 @@ struct Window {
                 draw_livearea_and_home_composition();
             }
             app_screen.draw(*sprites, app_canvas());
+            draw_home_dialog();
             draw_notification_overlay();
             draw_status(charging_texture);
             draw_launch_overlay();
@@ -3601,6 +3916,43 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetDefaultFolder
         if (*text != '\0') default_folder_title = text;
     }
     env->ReleaseStringUTFChars(title, text);
+}
+
+// Shows a Home dialog. The host uploaded its content (home_dialog_content_id) and button labels
+// (home_dialog_button_ids) first; buttons: 1 or 2, the first one positive.
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialog(JNIEnv* env, jobject,
+    jstring action, jstring title_id, jint content_w, jint content_h, jint buttons) {
+    if (!action || !title_id || content_w < 0 || content_h < 0 || buttons < 1 || buttons > 2) return;
+    auto read = [&](jstring value) {
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        std::string result = chars ? chars : "";
+        if (chars) env->ReleaseStringUTFChars(value, chars);
+        return result;
+    };
+    PendingHomeDialog request{read(action), read(title_id), static_cast<float>(content_w),
+        static_cast<float>(content_h), buttons};
+    const std::lock_guard lock(status_mutex);
+    pending_home_dialog = std::move(request);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialogClose(JNIEnv*, jobject) {
+    const std::lock_guard lock(status_mutex);
+    pending_home_dialog.reset();
+    pending_home_dialog_close = true;
+}
+
+// The host deleted the title: its dialog closes and its bubble leaves Home.
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeTitleDeleted(JNIEnv* env, jobject, jstring title_id) {
+    if (!title_id) return;
+    const char* chars = env->GetStringUTFChars(title_id, nullptr);
+    if (!chars) return;
+    std::string id(chars);
+    env->ReleaseStringUTFChars(title_id, chars);
+    const std::lock_guard lock(status_mutex);
+    pending_deleted_titles.push_back(std::move(id));
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -3875,22 +4227,24 @@ void android_main(android_app* app) {
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIEnv* env, jobject activity,
     jobjectArray ids, jobjectArray titles, jobjectArray content_ids,
-    jintArray icon_image_ids, jintArray label_image_ids) {
-    if (!ids || !titles || !content_ids || !icon_image_ids || !label_image_ids) {
+    jintArray icon_image_ids, jintArray label_image_ids, jintArray flag_values) {
+    if (!ids || !titles || !content_ids || !icon_image_ids || !label_image_ids || !flag_values) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Missing Home catalog array");
         return;
     }
     const jsize count = env->GetArrayLength(ids);
     if (count > 512 || env->GetArrayLength(titles) != count
         || env->GetArrayLength(content_ids) != count || env->GetArrayLength(icon_image_ids) != count
-        || env->GetArrayLength(label_image_ids) != count) {
+        || env->GetArrayLength(label_image_ids) != count || env->GetArrayLength(flag_values) != count) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), "Invalid Home catalog lengths");
         return;
     }
-    std::vector<jint> icons(static_cast<std::size_t>(count)), labels(static_cast<std::size_t>(count));
+    std::vector<jint> icons(static_cast<std::size_t>(count)), labels(static_cast<std::size_t>(count)),
+        flags(static_cast<std::size_t>(count));
     if (count) {
         env->GetIntArrayRegion(icon_image_ids, 0, count, icons.data());
         env->GetIntArrayRegion(label_image_ids, 0, count, labels.data());
+        env->GetIntArrayRegion(flag_values, 0, count, flags.data());
     }
     if (env->ExceptionCheck()) return;
     auto read_string = [&](jobjectArray array, jsize index, bool required) {
@@ -3911,7 +4265,8 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIE
         for (jsize i = 0; i < count; ++i) {
             next.push_back({read_string(ids, i, true), read_string(titles, i, true), read_string(content_ids, i, false),
                 static_cast<std::uint32_t>(icons[static_cast<std::size_t>(i)]),
-                static_cast<std::uint32_t>(labels[static_cast<std::size_t>(i)])});
+                static_cast<std::uint32_t>(labels[static_cast<std::size_t>(i)]),
+                static_cast<std::uint32_t>(flags[static_cast<std::size_t>(i)])});
         }
         {
             const std::lock_guard lock_guard(status_mutex);
@@ -3945,6 +4300,9 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIE
         const auto transfer_cb = activity_class
             ? env->GetMethodID(activity_class, "onNativeTransferAction", "(Ljava/lang/String;Ljava/lang/String;)V") : nullptr;
         if (env->ExceptionCheck()) env->ExceptionClear();
+        const auto home_action_cb = activity_class
+            ? env->GetMethodID(activity_class, "onNativeHomeAction", "(Ljava/lang/String;Ljava/lang/String;)V") : nullptr;
+        if (env->ExceptionCheck()) env->ExceptionClear();
         jobject activity_global = (callback || sound_cb || save_cb) ? env->NewGlobalRef(activity) : nullptr;
         if (activity_class) env->DeleteLocalRef(activity_class);
         if (activity_global && vm) {
@@ -3960,6 +4318,7 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeCatalog(JNIE
             ui_sound_callback = sound_cb;
             save_home_layout_callback = save_cb;
             transfer_action_callback = transfer_cb;
+            home_action_callback = home_action_cb;
         } else if (activity_global) env->DeleteGlobalRef(activity_global);
     } catch (const std::exception& error) {
         env->ThrowNew(env->FindClass("java/lang/IllegalArgumentException"), error.what());
@@ -4163,5 +4522,6 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeReleaseHomeCallb
     ui_sound_callback = nullptr;
     save_home_layout_callback = nullptr;
     transfer_action_callback = nullptr;
+    home_action_callback = nullptr;
     preview_java_vm = nullptr;
 }

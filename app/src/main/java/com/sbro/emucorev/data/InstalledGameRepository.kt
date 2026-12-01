@@ -2,6 +2,9 @@ package com.sbro.emucorev.data
 
 import android.content.Context
 import com.sbro.emucorev.core.EmulatorStorage
+import com.sbro.emucorev.core.SaveStateRepository
+import com.sbro.emucorev.core.TitleIds
+import com.sbro.emucorev.core.VitaGameSettingsRepository
 import com.sbro.emucorev.core.VitaSfoParser
 import java.io.File
 
@@ -53,18 +56,32 @@ class InstalledGameRepository {
         return loadInstalledGames(context).firstOrNull { it.titleId.equals(titleId, ignoreCase = true) }
     }
 
+    /**
+     * The one deletion path of an installed title, for the app library and the native shell alike.
+     * As the firmware's Home "Delete" (applauncher string bd0dd6f9, shown for ux0:app titles: "This
+     * application and all related data, including saved data, will be deleted."), it removes the
+     * application, its patch, add-on data, license, appmeta and the saved data of every user. Trophy
+     * data stays, as on the Vita. The emulator's own data of the title goes with it: quick saves,
+     * the per-game configuration and the title's shader/pipeline caches and shader logs.
+     */
     fun deleteByTitleId(context: Context, titleId: String): Boolean {
         val safeTitleId = titleId.trim().takeIf(::isSafePathSegment) ?: return false
         val deleted = mutableListOf<File>()
         val failed = mutableListOf<File>()
 
         findInstalledGameFolders(context, safeTitleId).forEach { appFolder ->
+            val vitaRoot = appFolder.parentFile?.parentFile?.parentFile ?: return@forEach
+            // Read before the application (and its param.sfo) is gone.
+            val saveDataId = readInstalledGameMetadata(appFolder).saveDataId
             deleteInstalledGameFiles(
-                vitaRoot = appFolder.parentFile?.parentFile?.parentFile ?: return@forEach,
+                vitaRoot = vitaRoot,
                 titleSegment = appFolder.name,
                 deleted = deleted,
                 failed = failed
             )
+            listOfNotNull(saveDataId, appFolder.name, safeTitleId).distinct()
+                .filter(::isSafePathSegment)
+                .forEach { segment -> deleteSaveData(vitaRoot, segment, deleted, failed) }
         }
 
         EmulatorStorage.knownStorageRoots(context).forEach { storageRoot ->
@@ -75,7 +92,11 @@ class InstalledGameRepository {
                 deleted = deleted,
                 failed = failed
             )
+            deleteSaveData(vitaRoot, safeTitleId, deleted, failed)
         }
+
+        // Only for a title that was there: a stray id never wipes emulator data on its own.
+        if (deleted.isNotEmpty()) deleteEmulatorTitleData(context, safeTitleId, deleted, failed)
 
         return deleted.isNotEmpty() && failed.isEmpty() && findInstalledGameFolders(context, safeTitleId).isEmpty()
     }
@@ -109,6 +130,38 @@ class InstalledGameRepository {
         ).forEach { relativePath ->
             deleteRecursively(File(vitaRoot, relativePath), deleted, failed)
         }
+    }
+
+    /** ux0:user/<every user>/savedata/<savedata directory>. */
+    private fun deleteSaveData(
+        vitaRoot: File,
+        saveDataSegment: String,
+        deleted: MutableList<File>,
+        failed: MutableList<File>
+    ) {
+        if (!isSafePathSegment(saveDataSegment)) return
+        File(vitaRoot, "ux0/user").listFiles().orEmpty()
+            .filter(File::isDirectory)
+            .forEach { user -> deleteRecursively(File(user, "savedata/$saveDataSegment"), deleted, failed) }
+    }
+
+    /** Quick saves, per-game configuration, shader/pipeline caches and shader logs of the title. */
+    private fun deleteEmulatorTitleData(
+        context: Context,
+        titleId: String,
+        deleted: MutableList<File>,
+        failed: MutableList<File>
+    ) {
+        val runtimeRoot = EmulatorStorage.runtimeRoot(context)
+        val cacheRoot = EmulatorStorage.cacheRoot(context)
+        buildList {
+            add(SaveStateRepository(context).slotsDirectory(titleId))
+            if (TitleIds.isValid(titleId)) add(VitaGameSettingsRepository(context).customConfigFile(titleId))
+            // The core keys them by title id: cache/shaders/<id> holds the shader and pipeline caches.
+            add(File(cacheRoot, "shaders/$titleId"))
+            add(File(cacheRoot, "shaderlog/$titleId"))
+            add(File(runtimeRoot, "shaderlog/$titleId"))
+        }.forEach { deleteRecursively(it, deleted, failed) }
     }
 
     private fun deleteRecursively(

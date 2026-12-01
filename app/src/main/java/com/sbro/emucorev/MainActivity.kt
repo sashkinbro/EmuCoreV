@@ -107,6 +107,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(com.sbro.emucorev.core.vita.NativeLibraryMode.EXIT_NATIVE_LIBRARY, false) == true) {
             com.sbro.emucorev.core.vita.NativeLibraryMode.setSelected(this, false)
             intent.removeExtra(com.sbro.emucorev.core.vita.NativeLibraryMode.EXIT_NATIVE_LIBRARY)
+            // The native shell runs in its own process: titles it installed or deleted are
+            // unknown to this process's library until it reloads.
+            com.sbro.emucorev.core.InstallStateBus.notifyCompleted()
         }
     }
 

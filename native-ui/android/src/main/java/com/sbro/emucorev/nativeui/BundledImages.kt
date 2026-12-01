@@ -105,11 +105,13 @@ class BundledImages(
 
     /**
      * Translations for firmware LiveArea texts (system applications) used when
-     * a template has no live item for the system language and falls back to
-     * English, keyed by the English text.
+     * the UI language is none of the Vita's (its LiveArea items are then the
+     * English ones, [VitaLanguage]), keyed by the English text.
      */
     var liveAreaFallbackTexts: Map<String, String> = emptyMap()
-    private var liveItemsFellBack = false
+
+    /** Labels of the Home options (image id -> localized firmware string), set by the shell. */
+    var homeOptionLabels: Map<Int, String> = emptyMap()
     private var lockTextColor: Int? = null
     private var lockDefaultColors: IntArray? = null
 
@@ -160,6 +162,10 @@ class BundledImages(
         }
         // indicator_plugin progressbar style db7e2ecd: base, fore, back and signal planes.
         listOf("53e25bfa", "301ef5d2", "3315b17b", "a9315c75").forEach { id ->
+            loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
+        }
+        // applauncher dialog style 5515d341: base_frame and base_fill planes (Home dialogs).
+        listOf("60501e4b", "65fe4933").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")
@@ -411,16 +417,14 @@ class BundledImages(
             ?.children("image").orEmpty().map { element ->
                 LiveAreaBackground(
                     file = element.directText(),
-                    language = element.children("lang").firstOrNull()?.textContent?.trim().orEmpty(),
+                    languages = element.children("lang").map { it.textContent.trim().lowercase(Locale.ROOT) },
                     isDefault = element.getAttribute("default") == "on",
                 )
             }.filter { it.file.isNotBlank() }
-        val language = when (Locale.getDefault().language.lowercase(Locale.ROOT)) {
-            "zh" -> "ch"
-            else -> Locale.getDefault().language.lowercase(Locale.ROOT)
-        }
-        val selectedBackground = backgroundOptions.firstOrNull { it.language == language }
+        val language = VitaLanguage.liveAreaCode(VitaLanguage.current())
+        val selectedBackground = backgroundOptions.firstOrNull { language in it.languages }
             ?: backgroundOptions.firstOrNull { it.isDefault }
+            ?: backgroundOptions.firstOrNull { it.languages.isEmpty() }
             ?: backgroundOptions.firstOrNull()
         val backgroundPair = selectedBackground?.let { uploadAsset(it.file) }
         val backgroundId = backgroundPair?.first ?: 0
@@ -481,16 +485,27 @@ class BundledImages(
                     val align = textElement.getAttribute("align").ifBlank { "center" }
                     val valign = textElement.getAttribute("valign").ifBlank { "center" }
                     val yOffset = textElement.getAttribute("y").toFloatOrNull() ?: 0f
-                    for (str in textElement.children("str")) {
+                    val translate = !VitaLanguage.isVitaLanguage(Locale.getDefault())
+                    val runs = textElement.children("str").mapNotNull { str ->
                         val content = str.textContent.orEmpty().let { text ->
-                            if (liveItemsFellBack) liveAreaFallbackTexts[text.trim()] ?: text else text
+                            if (translate) liveAreaFallbackTexts[text.trim()] ?: text else text
                         }
-                        if (content.isBlank()) continue
-                        val size = str.getAttribute("size").toFloatOrNull() ?: 19.2f
-                        val color = str.getAttribute("color").let {
-                            if (it.isBlank()) Color.WHITE else Color.parseColor(it)
-                        }
-                        val textBitmap = rasterLiveAreaText(content, size)
+                        if (content.isBlank()) return@mapNotNull null
+                        LiveAreaTextRun(
+                            text = content,
+                            size = str.getAttribute("size").toFloatOrNull() ?: 19.2f,
+                            color = str.getAttribute("color").let {
+                                if (it.isBlank()) Color.WHITE else Color.parseColor(it)
+                            },
+                        )
+                    }
+                    // The <str> runs of one <text> follow each other on one line; they are not
+                    // alternatives to draw on top of each other.
+                    if (runs.isNotEmpty()) {
+                        val textBitmap = if (runs.size == 1) rasterLiveAreaText(runs[0].text, runs[0].size)
+                            else rasterLiveAreaRuns(runs)
+                        // One run is tinted by native; several carry their own colours.
+                        val color = if (runs.size == 1) runs[0].color else Color.WHITE
                         try {
                             val image = itemImageRect
                             val rect = if (textElement.getAttribute("origin") == "image" && image != null) {
@@ -558,30 +573,46 @@ class BundledImages(
     }
 
     /**
-     * Live items may be duplicated per <lang>: keep the one for the system
-     * language (LiveArea codes; zh = simplified, ch = traditional, pt-br),
-     * else English, else the first; items without <lang> always stay.
+     * Every live item is shown by itself for the system language: one with <lang> children only
+     * when the language is among them, one with <exclude-lang> children unless it is among them,
+     * any other always. There is no fallback to another language's item: a template that wants a
+     * default carries an item without <lang> (or with <exclude-lang>). Language codes are the
+     * LiveArea ones of [VitaLanguage]; a UI language the Vita does not have counts as English.
      */
     private fun localizedLiveItems(items: List<Element>): List<Element> {
-        val tagged = items.filter { it.children("lang").isNotEmpty() }
-        liveItemsFellBack = false
-        if (tagged.isEmpty()) return items
-        val locale = Locale.getDefault()
-        val code = when (val language = locale.language.lowercase(Locale.ROOT)) {
-            "zh" -> if (locale.country in setOf("TW", "HK", "MO") || locale.script == "Hant") "ch" else "zh"
-            "pt" -> if (locale.country == "BR") "pt-br" else "pt"
-            "nb", "nn" -> "no"
-            "in" -> "id"
-            else -> language
+        val code = VitaLanguage.liveAreaCode(VitaLanguage.current())
+        fun codes(item: Element, tag: String) =
+            item.children(tag).map { it.textContent.trim().lowercase(Locale.ROOT) }
+        return items.filter { item ->
+            val only = codes(item, "lang")
+            val excluded = codes(item, "exclude-lang")
+            (only.isEmpty() || code in only) && code !in excluded
         }
-        fun lang(item: Element) = item.children("lang").first().textContent.trim().lowercase(Locale.ROOT)
-        val exact = tagged.firstOrNull { lang(it) == code }
-            ?: tagged.firstOrNull { lang(it) == code.substringBefore('-') }
-        liveItemsFellBack = exact == null
-        val chosen = exact
-            ?: tagged.firstOrNull { lang(it) == "en" }
-            ?: tagged.first()
-        return items.filter { it.children("lang").isEmpty() } + chosen
+    }
+
+    private class LiveAreaTextRun(val text: String, val size: Float, val color: Int)
+
+    /** Several <str> runs of one <text>, side by side on a shared baseline, in their own colours. */
+    private fun rasterLiveAreaRuns(runs: List<LiveAreaTextRun>): Bitmap {
+        val typeface = shellTypeface(resources, "ltn0", bold = false)
+        val paints = runs.map { run ->
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = run.color
+                textSize = run.size
+                this.typeface = typeface
+            }
+        }
+        val ascent = paints.maxOf { -it.ascent() }
+        val descent = paints.maxOf { it.descent() }
+        val width = ceil(runs.indices.sumOf { paints[it].measureText(runs[it].text).toDouble() }).toInt().coerceAtLeast(1)
+        val bitmap = Bitmap.createBitmap(width, ceil(ascent + descent).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        var x = 0f
+        runs.forEachIndexed { index, run ->
+            canvas.drawText(run.text, x, ascent, paints[index])
+            x += paints[index].measureText(run.text)
+        }
+        return bitmap
     }
 
     private fun rasterLiveAreaText(text: String, size: Float): Bitmap {
@@ -616,7 +647,7 @@ class BundledImages(
         return bitmap
     }
 
-    private data class LiveAreaBackground(val file: String, val language: String, val isDefault: Boolean)
+    private data class LiveAreaBackground(val file: String, val languages: List<String>, val isDefault: Boolean)
 
     private fun rasterCircularChip(icon: Bitmap, mask: Bitmap?): Bitmap {
         val size = 48
@@ -670,9 +701,16 @@ class BundledImages(
         val folderTitle = rasterHomeTitle(if (isUk) "Папка" else "Folder")
         try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
 
-        val createFolder = rasterSingleLineLabel(
-            if (isUk) "Створити папку" else "Create Folder", 18f, 188, 42)
+        val createFolder = rasterSingleLineLabel(homeOptionLabels[EDIT_CREATE_FOLDER_LABEL]
+            ?: if (isUk) "Створити папку" else "Create Folder", 18f, 188, 42)
         try { send(EDIT_CREATE_FOLDER_LABEL, createFolder) } finally { createFolder.recycle() }
+
+        // The other title options (shell.cpp edit_*_label_id): localized firmware strings.
+        for (id in listOf(EDIT_DELETE_LABEL, EDIT_UPDATE_HISTORY_LABEL, EDIT_INFORMATION_LABEL)) {
+            val text = homeOptionLabels[id] ?: continue
+            val label = rasterSingleLineLabel(text, 18f, 188, 42)
+            try { send(id, label) } finally { label.recycle() }
+        }
 
         val ungroup = rasterSingleLineLabel(
             if (isUk) "Розгрупувати" else "Ungroup", 18f, 188, 42)
@@ -1081,6 +1119,9 @@ class BundledImages(
         const val EDIT_CREATE_FOLDER_LABEL = 45001
         const val EDIT_UNGROUP_LABEL = 45002
         const val EDIT_DONE_LABEL = 45003
+        const val EDIT_DELETE_LABEL = 45004
+        const val EDIT_UPDATE_HISTORY_LABEL = 45005
+        const val EDIT_INFORMATION_LABEL = 45006
         const val NOTIFICATION_TEXT_IMAGE = 45010
         private const val LIVEAREA_IMAGE_BASE = 3000
         private const val LIVEAREA_IMAGE_SLOTS_PER_GAME = 64
