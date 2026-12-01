@@ -7276,14 +7276,116 @@ EXPORT(int, _sceGxmTextureSetWidth, SceGxmTexture *texture, uint32_t width) {
     return CALL_EXPORT(sceGxmTextureSetWidth, texture, width);
 }
 
+// libgxm 3.74 texture format property table (0x8102200C, 20-byte entries indexed by format bit 31 * 32 + bits 24..28):
+// flags (+8), minimum hardware revision (+0xA, against bit 4 of the initialize flags), data alignment (+0xC) and the
+// swizzles that exist (non-zero first word of the 8-byte entries at +0x10, one bit per swizzle 0..7).
+// flags: 0x01 gamma allowed, 0x02 block compressed, 0x04 YUV422, 0x08 YUV420 planar, 0x10 palette, 0x20 24-bit, 0x40 signed/other.
+struct GxmTextureFormatProperties {
+    uint8_t flags;
+    uint8_t min_revision;
+    uint8_t alignment;
+    uint8_t swizzles;
+};
+static constexpr GxmTextureFormatProperties gxm_texture_format_properties[64] = {
+    { 0x41, 0,  4, 0xFF }, { 0x40, 0,  4, 0xFF }, { 0x01, 0,  4, 0xFF }, { 0x01, 0,  4, 0x01 }, // 0x00
+    { 0x01, 0,  4, 0xFF }, { 0x01, 0,  4, 0x03 }, { 0x00, 0,  4, 0x03 }, { 0x01, 0,  4, 0x3F }, // 0x04
+    { 0x00, 0,  4, 0x3F }, { 0x40, 0,  4, 0xFF }, { 0x40, 0,  4, 0xFF }, { 0x40, 0,  4, 0xFF }, // 0x08
+    { 0x01, 0,  4, 0xFF }, { 0x00, 0,  4, 0xFF }, { 0x00, 0,  4, 0xFF }, { 0x00, 0,  4, 0x3F }, // 0x0C
+    { 0x00, 0,  4, 0x3F }, { 0x00, 0,  4, 0x3F }, { 0x40, 0,  4, 0xFF }, { 0x40, 0,  4, 0xFF }, // 0x10
+    { 0x00, 0,  4, 0x03 }, { 0x40, 0,  4, 0x03 }, { 0x00, 2,  0, 0x00 }, { 0x00, 0,  4, 0xFF }, // 0x14
+    { 0x00, 0,  4, 0xFF }, { 0x00, 0,  4, 0x03 }, { 0x00, 0,  4, 0x03 }, { 0x00, 0,  8, 0xFF }, // 0x18
+    { 0x00, 0,  8, 0xFF }, { 0x00, 0,  8, 0xFF }, { 0x00, 0,  8, 0x3F }, { 0x00, 0,  8, 0x3F }, // 0x1C
+    { 0x03, 0,  8, 0x11 }, { 0x03, 0,  8, 0x11 }, { 0x03, 0,  8, 0x11 }, { 0x03, 0,  8, 0x11 }, // 0x80
+    { 0x03, 1,  8, 0x11 }, { 0x03, 0,  8, 0x11 }, { 0x03, 0, 16, 0x11 }, { 0x03, 0, 16, 0x11 }, // 0x84
+    { 0x43, 0,  8, 0xFF }, { 0x42, 0,  8, 0xFF }, { 0x03, 0, 16, 0x3F }, { 0x02, 0, 16, 0x3F }, // 0x88
+    { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, // 0x8C
+    { 0x08, 0,  4, 0x0F }, { 0x08, 0,  4, 0x0F }, { 0x04, 0,  4, 0xFF }, { 0x00, 2,  0, 0x00 }, // 0x90
+    { 0x11, 0,  4, 0xFF }, { 0x11, 0,  4, 0xFF }, { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, // 0x94
+    { 0x21, 0,  4, 0x03 }, { 0x20, 0,  4, 0x03 }, { 0x00, 0,  4, 0xFF }, { 0x00, 2,  0, 0x00 }, // 0x98
+    { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, { 0x00, 2,  0, 0x00 }, // 0x9C
+};
+
+// libgxm 3.74 (0x8100D630) derives compatibility flags from the main module's SDK version at sceGxmInitialize; bits 0x200
+// (YUV420 also in non-linear layouts) and 0x800 (palette word ignored for non-palette formats) are set below SDK 2.00.
+static uint32_t gxm_sdk_compat_flags(EmuEnvState &emuenv) {
+    const SceProcessParam *process_param = emuenv.kernel.process_param.get(emuenv.mem);
+    const uint32_t sdk = (process_param && process_param->magic == '2PSP' && process_param->version != 0) ? process_param->fw_version : 0;
+    return sdk < 0x2000000 ? 0xA00 : 0;
+}
+
 EXPORT(int, sceGxmTextureValidate, const SceGxmTexture *texture) {
     TRACY_FUNC(sceGxmTextureValidate, texture);
+    // libgxm 3.74 (0x8101B020), check order and error codes as in the firmware.
     if (!texture) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
-    // libgxm 3.74 checks the control words against its per-format property table (type vs format, filter/mip modes,
-    // dimensions, data alignment) and returns INVALID_VALUE, UNSUPPORTED, INVALID_ALIGNMENT or 0x805B0019 / 0x805B001A.
-    // That table is not recovered: provisional, every texture the Init/Set functions built is reported valid.
+    uint32_t w[4];
+    memcpy(w, texture, sizeof(w));
+    const uint32_t format_index = ((w[0] >> 31) << 5) | ((w[1] >> 24) & 0x1F);
+    const uint32_t swizzle = (w[3] >> 28) & 7;
+    const GxmTextureFormatProperties &props = gxm_texture_format_properties[format_index];
+    const uint32_t type = w[1] >> 29;
+    const uint32_t uaddr = (w[0] >> 6) & 7, vaddr = (w[0] >> 3) & 7;
+    const uint32_t gamma = (w[0] >> 27) & 3;
+    const uint32_t mip_count = (w[0] >> 17) & 0xF;
+    const bool compressed = props.flags & 0x02, palette = props.flags & 0x10;
+    const bool yuv420 = props.flags & 0x08, yuv422 = props.flags & 0x04;
+    const bool u_border = uaddr >= SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER, v_border = vaddr >= SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER;
+    const uint32_t palette_word = w[3] << 6;
+    const uint32_t data = w[2] & ~3u;
+    const uint32_t compat = gxm_sdk_compat_flags(emuenv);
+    // texture types: 0 swizzled, 2 cube, 3 linear, 4 tiled, 5 swizzled arbitrary, 6 linear strided, 7 cube arbitrary
+    const bool linear_or_tiled = type == 3 || type == 4;
+
+    if (type == 1)
+        return SCE_GXM_ERROR_INVALID_VALUE;
+    if (props.min_revision > ((emuenv.gxm.params.flags >> 4) & 1) || !(props.swizzles & (1u << swizzle)))
+        return SCE_GXM_ERROR_INVALID_VALUE;
+    const bool pow2 = type == 0 || type == 2;
+    if (pow2 && (((w[1] >> 16) & 0xF) > 12 || (w[1] & 0xF) > 12))
+        return SCE_GXM_ERROR_INVALID_VALUE;
+    if (type != 6 && mip_count != 15 && mip_count > 12)
+        return SCE_GXM_ERROR_INVALID_VALUE;
+    if (compressed && (type == 6 || linear_or_tiled))
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (yuv420 && ((compat & 0x200) ? !linear_or_tiled : type != 3))
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (yuv422 && !(type == 6 || linear_or_tiled))
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (u_border != v_border)
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (u_border && ((type != 0 && type != 5) || palette || compressed || (props.flags & 0x0C)))
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (gamma == 2)
+        return SCE_GXM_ERROR_INVALID_VALUE;
+    if (!(props.flags & 0x01) && gamma != 0)
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if ((props.flags & 0x20) && type == 6)
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    if (type == 2 || type == 6 || type == 7) {
+        if (uaddr != SCE_GXM_TEXTURE_ADDR_CLAMP || vaddr != SCE_GXM_TEXTURE_ADDR_CLAMP)
+            return SCE_GXM_ERROR_UNSUPPORTED;
+    } else if ((uaddr == SCE_GXM_TEXTURE_ADDR_MIRROR || vaddr == SCE_GXM_TEXTURE_ADDR_MIRROR) && type != 0) {
+        return SCE_GXM_ERROR_UNSUPPORTED;
+    }
+    if (!data)
+        return SCE_GXM_ERROR_INVALID_TEXTURE_DATA_POINTER;
+    if (data & (props.alignment - 1u))
+        return SCE_GXM_ERROR_INVALID_ALIGNMENT;
+    if (palette ? !palette_word : (!(compat & 0x800) && palette_word))
+        return SCE_GXM_ERROR_INVALID_PALETTE_POINTER;
+
+    uint32_t reserved0 = type == 6 ? 0x6001E001u : 0x6001E807u;
+    if (type == 4) {
+        // tiled: every mip level at least 32x32
+        const uint32_t shift = mip_count == 15 ? 0 : mip_count;
+        if (((((w[1] >> 12) & 0xFFF) + 1) >> shift) <= 31 || (((w[1] & 0xFFF) + 1) >> shift) <= 31)
+            return SCE_GXM_ERROR_UNSUPPORTED;
+        reserved0 = 0x6001E807u;
+    }
+    const uint32_t reserved1 = pow2 ? 0x00F0FFF0u : 0;
+    if ((w[0] & reserved0) || (w[1] & reserved1))
+        return SCE_GXM_ERROR_INVALID_VALUE;
     return 0;
 }
 
