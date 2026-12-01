@@ -131,3 +131,17 @@ Everything below is pushed to `main`.
 - Firmware references: `artifacts/vs0-apps`, `artifacts/rco-dump` (RCO JSON/strings),
   emulated SceShell screenshots in `tools/shell-research/*.png`.
 - Bash tool mangles backslashes in heredocs: write Python edit scripts to files.
+
+## 2026-12-01 Quick menu (impose_plugin)
+- Opened by holding the PS button: KEYCODE_BUTTON_MODE on gamepads (short press = Home: the
+  LiveArea deck slides to Home), holding the information bar on touch screens (its Home chip is the
+  touch way to Home). Hold time 0.55 s and the 150 ms fade are provisional.
+- Sections as shell.elf FUN_8114c460 adds them on a handheld (ScePafMisc 7ED8F03C / AF4FC3F4 /
+  B7CFFF5C flags decompiled in paf.elf): Power (Standby -> shell lock screen, Power Off -> leave
+  the native library), Brightness (window brightness), Network (Flight Mode / Wi-Fi / Mobile
+  Network / Bluetooth shown unavailable), Music (slider = shell BGM volume; "There are no songs."
+  and disabled transport as with no Music app songs), Disable Microphone and Prioritize Chat Audio
+  for [Party] check boxes (state only). Master Volume (84e0f33a) is the PS TV alternative to
+  Brightness in the firmware, so it is not shown. Layout/textures from impose templates
+  eadff4f2, fae265f7, abc42164, 950bfa5a, 8b23313d, 1b8f1fe1, d2f5bb83; strings from
+  impose_plugin in every firmware language (native_ui_qm_*).

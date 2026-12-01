@@ -140,6 +140,11 @@ constexpr std::uint32_t option_glow_ids[4]{0x8cfd89bfu, 0x5bc99fc5u, 0xc54cddaau
 constexpr std::uint32_t dialog_button_bg_id = 0x74319925u;
 constexpr std::uint32_t dialog_button_glow_id = 0x9b7bed4bu;
 const float kDiv049 = std::bit_cast<float>(0x3efae148u);  // 0.49000001
+// Quick menu label rasters (impose_plugin strings, rasterized by the host).
+constexpr std::uint32_t qm_image_power = 46000u, qm_image_standby = 46001u, qm_image_power_off = 46002u;
+constexpr std::uint32_t qm_image_brightness = 46003u, qm_image_network = 46004u, qm_image_flight = 46005u;
+constexpr std::uint32_t qm_image_music = 46009u, qm_image_no_songs = 46010u, qm_image_disable_mic = 46011u;
+constexpr std::uint32_t qm_image_party_audio = 46012u;
 constexpr std::uint32_t busy_ball_image_id = 0x754463d1u;
 constexpr std::uint32_t notification_balloon_id = 0xfec9dfd8u; // indicator_plugin balloon with tail
 constexpr std::uint32_t notification_text_image_id = 45010u;
@@ -205,6 +210,8 @@ struct PendingHomeDialog {
 };
 std::optional<PendingHomeDialog> pending_home_dialog;
 bool pending_home_dialog_close = false;
+// Window brightness and shell music volume (0..1) the quick menu starts from (host, status_mutex).
+float host_quick_menu_brightness = 0.5f, host_quick_menu_music = 0.5f;
 std::vector<std::string> pending_deleted_titles;
 std::uint64_t image_revision = 0;
 std::atomic<int> preview_scene{0}; // 0 bubble, 1 busy indicator, 2 lock screen, 3 home, 4 wave
@@ -2362,6 +2369,331 @@ struct Window {
         }
     }
 
+    // ---- Quick menu (impose_plugin), opened by holding the PS button ----
+    // Base template eadff4f2: a full-screen plane (style a067be45, colour 0.16), the lower half
+    // gradient 8c2e658d (style 578e3212, 960x288 from the centre down), a 960x512 scroll view at
+    // PAF y -16 holding a vertical box (top margin 18, bottom 30) and the close plane_button
+    // (style b032e738: 11c027f5 + additive f5b88e4a) 46x46 at PAF (-449, 209). Rows are 728x70
+    // groups centred in the box, each section followed by the 835x20 separator 0a829e02 (style
+    // 26c7781e). Sections as shell.elf FUN_8114c460 adds them on a handheld system: Power
+    // (fae265f7), Brightness (abc42164; Master Volume 84e0f33a is the PS TV alternative,
+    // ScePafMisc 7ED8F03C), Network (950bfa5a), Music (8b23313d), Disable Microphone (1b8f1fe1),
+    // Prioritize Chat Audio for [Party] (d2f5bb83). Row parts: icon (80x80 at the group's left
+    // edge), label (style 2c64a9f4: 24 px bold) 44 px right of it, Standby / Power Off buttons
+    // (styles aa8fd8a1 green / 8e1395ea red on 3d132ed4, highlight 74319925, glow 9b7bed4b,
+    // 300x54, right edge 12 px past the group), slidebars (style 30396cea: base 53e25bfa tinted
+    // 0.8/0.3, knob 375407d1 64x64, 380x14 centred 180 px right of the group centre, end icons
+    // 50x50), check boxes (style 9f20f898: 23f741a2 two frames, 46x46, right edge 7 px past),
+    // Network composite buttons (style 65e10055: 74319925 190x80, 6 apart, 68 px below the group
+    // centre). PROVISIONAL: the open/close fade (150 ms), the PS hold time, the composite button
+    // inner layout and showing the network switches as unavailable.
+    enum class QmKind { label, icon, button_green, button_red, slider, checkbox, composite, separator };
+    enum class QmAction { none, standby, power_off, brightness, music, mic, party };
+    struct QmItem {
+        QmKind kind; QmAction action; std::uint32_t tex; std::uint32_t image; float x, y, w, h;  // y: content
+        std::uint32_t tex2 = 0, tex3 = 0;
+    };
+    struct QuickMenu {
+        bool open = false, dragging = false;
+        float blend = 0.f, scroll = 0.f, drag_y = 0.f, down_y = 0.f, velocity = 0.f;
+        float brightness = 0.5f, music = 0.5f;
+        bool mic_off = false, party = false;
+        int press = -1, slide = -1;
+        bool close_press = false;
+    } qm;
+    static constexpr float kQmTop = 32.f + 18.f, kQmViewTop = 32.f, kQmContent = 18.f + 830.f + 30.f;
+    std::vector<QmItem> qm_items() const {
+        std::vector<QmItem> items;
+        const float gl = 480.f - 364.f, gr = 480.f + 364.f;  // 728 wide groups
+        auto row_label = [&](std::uint32_t image, std::uint32_t icon, float y) {
+            items.push_back({QmKind::icon, QmAction::none, icon, 0, gl - 40.f, y + 35.f - 40.f, 80.f, 80.f});
+            items.push_back({QmKind::label, QmAction::none, 0, image, gl + 44.f, y + 35.f, 0.f, 0.f});
+        };
+        auto separator = [&](float y) {
+            items.push_back({QmKind::separator, QmAction::none, 0x0a829e02u, 0, 480.f - 417.5f, y, 835.f, 20.f});
+        };
+        auto slider = [&](QmAction action, float y, std::uint32_t min_icon, std::uint32_t max_icon, float min_m, float max_m) {
+            QmItem s{QmKind::slider, action, 0, 0, 660.f - 190.f, y + 35.f - 7.f, 380.f, 14.f};
+            s.tex2 = min_icon; s.tex3 = max_icon;
+            items.push_back(s);
+            items.push_back({QmKind::icon, QmAction::none, min_icon, 0, 470.f - min_m - 50.f, y + 10.f, 50.f, 50.f});
+            items.push_back({QmKind::icon, QmAction::none, max_icon, 0, 850.f + max_m, y + 10.f, 50.f, 50.f});
+        };
+        auto checkbox = [&](QmAction action, float y) {
+            items.push_back({QmKind::checkbox, action, 0x23f741a2u, 0, gr + 7.f - 46.f, y + 12.f, 46.f, 46.f});
+        };
+        float y = 0.f;
+        // Power: Standby, then Power Off on its own row.
+        row_label(qm_image_power, 0x407d36feu, y);
+        items.push_back({QmKind::button_green, QmAction::standby, 0, qm_image_standby, gr + 12.f - 300.f, y + 8.f, 300.f, 54.f});
+        items.push_back({QmKind::button_red, QmAction::power_off, 0, qm_image_power_off, gr + 12.f - 300.f, y + 78.f, 300.f, 54.f});
+        y += 140.f; separator(y); y += 20.f;
+        row_label(qm_image_brightness, 0x48bebf9fu, y);
+        slider(QmAction::brightness, y, 0x9684c4d6u, 0x54db00a6u, 20.f, 18.f);
+        y += 70.f; separator(y); y += 20.f;
+        // Network: a 240 tall group, title 85 above its centre, the switches 68 below.
+        items.push_back({QmKind::icon, QmAction::none, 0x68744fc2u, 0, gl - 40.f, y + 120.f - 85.f - 40.f, 80.f, 80.f});
+        items.push_back({QmKind::label, QmAction::none, 0, qm_image_network, gl + 44.f, y + 120.f - 85.f, 0.f, 0.f});
+        const std::uint32_t net_icons[4]{0x84aeb193u, 0x5dd183bfu, 0x5c34680bu, 0x7937bed4u};
+        for (int i = 0; i < 4; ++i)
+            items.push_back({QmKind::composite, QmAction::none, net_icons[i], qm_image_flight + static_cast<std::uint32_t>(i),
+                90.f + static_cast<float>(i) * 196.f, y + 120.f + 68.f - 40.f, 190.f, 80.f});
+        y += 240.f; separator(y); y += 20.f;
+        row_label(qm_image_music, 0x3464cf21u, y);
+        slider(QmAction::music, y, 0x1c76b622u, 0xffdd8dc3u, 16.f, 22.f);
+        items.push_back({QmKind::label, QmAction::none, 0, qm_image_no_songs, gl + 44.f, y + 70.f + 35.f, 0.f, 0.f});
+        // Previous / play / next: disabled plane_buttons (enable 0) at the group centre + 43/180/317.
+        const std::uint32_t transport[3]{0xcc20a8b7u, 0x5407d026u, 0xc6573aa8u};
+        for (int i = 0; i < 3; ++i)
+            items.push_back({QmKind::icon, QmAction::none, transport[i], 0,
+                480.f + (i == 0 ? 43.f : i == 1 ? 180.f : 317.f) - 32.f, y + 70.f + 35.f - 8.f - 32.f, 64.f, 64.f});
+        y += 140.f; separator(y); y += 20.f;
+        row_label(qm_image_disable_mic, 0x9aa5cd22u, y);
+        checkbox(QmAction::mic, y);
+        y += 70.f; separator(y); y += 20.f;
+        row_label(qm_image_party_audio, 0x03e9e310u, y);
+        checkbox(QmAction::party, y);
+        return items;
+    }
+    float qm_max_scroll() const { return std::max(0.f, kQmContent - 512.f); }
+    float qm_value(QmAction a) const { return a == QmAction::brightness ? qm.brightness : qm.music; }
+    bool qm_checked(QmAction a) const { return a == QmAction::mic ? qm.mic_off : qm.party; }
+
+    void open_quick_menu() {
+        if (qm.open) return;
+        qm.open = true;
+        qm.scroll = 0.f;
+        qm.press = qm.slide = -1;
+        callout_open = false;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            qm.brightness = host_quick_menu_brightness;
+            qm.music = host_quick_menu_music;
+        }
+        emit_ui_sound(sound_decide);
+    }
+    void close_quick_menu() {
+        if (!qm.open) return;
+        qm.open = false;
+        qm.press = qm.slide = -1;
+        emit_ui_sound(sound_cancel);
+    }
+
+    void step_quick_menu(float elapsed) {
+        qm.blend = std::clamp(qm.blend + (qm.open ? elapsed : -elapsed) / 0.15f, 0.f, 1.f);
+        if (!qm.dragging && qm.velocity != 0.f) {
+            qm.scroll = std::clamp(qm.scroll + qm.velocity * elapsed, 0.f, qm_max_scroll());
+            qm.velocity *= std::pow(0.02f, elapsed);
+            if (std::abs(qm.velocity) < 5.f) qm.velocity = 0.f;
+        }
+        if (ps_hold_active) {
+            ps_hold_elapsed += elapsed;
+            if (ps_hold_elapsed >= kPsHoldSeconds) {
+                ps_hold_active = false;
+                ps_hold_fired = true;
+                topbar_drag = false;
+                open_quick_menu();
+            }
+        }
+    }
+
+    void draw_quick_menu() {
+        if (qm.blend <= 0.003f) return;
+        const float b = qm.blend;
+        sprites_begin();
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.16f, 0.16f, 0.16f, b});
+        sprites->draw(0x8c2e658du, -cx0, 272.f, cw, 288.f + cy0, {1.f, 1.f, 1.f, b});
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, GLint(std::floor(ch - (544.f + cy0))), GLsizei(cw),
+            GLsizei(std::ceil(512.f)));
+        const auto items = qm_items();
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const auto& it = items[i];
+            const float y = kQmTop + it.y - qm.scroll;
+            if (y > 560.f || y + std::max(it.h, 40.f) < 0.f) continue;
+            const bool pressed = qm.press == static_cast<int>(i);
+            switch (it.kind) {
+            case QmKind::separator:
+                draw_plane_div(it.tex, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 2, 4,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 0, 0, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, b});
+                break;
+            case QmKind::icon:
+                sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                break;
+            case QmKind::label:
+                draw_host_label_left(it.image, it.x, y, b);
+                break;
+            case QmKind::button_green:
+            case QmKind::button_red: {
+                const std::array<float, 4> colour = it.kind == QmKind::button_green
+                    ? std::array<float, 4>{0.f, 0.6f, 0.1f, b} : std::array<float, 4>{0.78f, 0.f, 0.12f, b};
+                draw_plane_div(0x3d132ed4u, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, colour);
+                if (pressed) {
+                    sprites->set_additive_blend(true);
+                    draw_plane_div(dialog_button_glow_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                        emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, b});
+                    sprites->set_additive_blend(false);
+                }
+                draw_host_image_centered(it.image, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                break;
+            }
+            case QmKind::slider: {
+                draw_plane_div(progress_base_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h,
+                    static_cast<std::uint16_t>(shell_transfers::kBarTexWidth), static_cast<std::uint16_t>(shell_transfers::kBarTexHeight),
+                    emucorev::paf::PlaneDivMode::Grid3x1, 1, 1, {.5f, .5f}, {0.f, 0.f}, {0.8f, 0.8f, 0.8f, 0.3f * b});
+                const float knob_x = it.x + it.w * qm_value(it.action);
+                sprites->draw(0x375407d1u, knob_x - 32.f, y + it.h * .5f - 32.f, 64.f, 64.f, {1.f, 1.f, 1.f, b});
+                break;
+            }
+            case QmKind::checkbox: {
+                const float v = qm_checked(it.action) ? .5f : 0.f;
+                sprites->draw_patch(it.tex, it.x, y, it.w, it.h, 0.f, v, 1.f, .5f, {1.f, 1.f, 1.f, b});
+                if (pressed) {
+                    sprites->set_additive_blend(true);
+                    sprites->draw(0xad721c77u, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                    sprites->set_additive_blend(false);
+                }
+                break;
+            }
+            case QmKind::composite: {
+                // Unavailable on this system: drawn at half opacity, no action.
+                const float a = b * .5f;
+                draw_plane_div(dialog_button_bg_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, a});
+                sprites->draw(it.tex, it.x, y, 80.f, 80.f, {1.f, 1.f, 1.f, a});
+                draw_host_label_left(it.image, it.x + 80.f, y + it.h * .5f, a);
+                break;
+            }
+            }
+        }
+        glDisable(GL_SCISSOR_TEST);
+        // Close button (fixed, outside the scroll view).
+        const float bx = 480.f - 449.f - 23.f, by = 272.f - 209.f - 23.f;
+        sprites->draw(0x11c027f5u, bx, by, 46.f, 46.f, {1.f, 1.f, 1.f, b});
+        if (qm.close_press) {
+            sprites->set_additive_blend(true);
+            sprites->draw(0xf5b88e4au, bx, by, 46.f, 46.f, {1.f, 1.f, 1.f, b});
+            sprites->set_additive_blend(false);
+        }
+    }
+
+    // A host label raster with its left edge at x, vertically centred on cy (start side mirrored
+    // by the host for right-to-left text).
+    void draw_host_label_left(std::uint32_t id, float x, float cy, float alpha) {
+        float w = 0.f, h = 0.f;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            const auto it = host_images.find(id);
+            if (it == host_images.end()) return;
+            w = float(it->second.width);
+            h = float(it->second.height);
+        }
+        sprites->draw(id, std::round(x), std::round(cy - h * .5f), w, h, {1.f, 1.f, 1.f, alpha});
+    }
+
+    void qm_apply(const QmItem& it, float px) {
+        if (it.kind == QmKind::slider) {
+            const float v = std::clamp((px - it.x) / it.w, 0.f, 1.f);
+            (it.action == QmAction::brightness ? qm.brightness : qm.music) = v;
+            const std::string value = std::to_string(v);
+            emit_activity_strings(&home_action_callback,
+                it.action == QmAction::brightness ? "qm_brightness" : "qm_music", &value);
+        }
+    }
+
+    int32_t handle_quick_menu_touch(int action, float px, float py) {
+        const auto items = qm_items();
+        const float bx = 480.f - 449.f, by = 272.f - 209.f;
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            qm.press = qm.slide = -1;
+            qm.close_press = std::hypot(px - bx, py - by) <= 30.f;
+            qm.down_y = qm.drag_y = py;
+            qm.dragging = false;
+            qm.velocity = 0.f;
+            if (qm.close_press || py < kQmViewTop) return 1;
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                const auto& it = items[i];
+                const float y = kQmTop + it.y - qm.scroll;
+                const bool hit = it.kind == QmKind::slider
+                    ? (px >= it.x - 32.f && px <= it.x + it.w + 32.f && std::abs(py - (y + it.h * .5f)) <= 32.f)
+                    : (px >= it.x && px < it.x + it.w && py >= y && py < y + it.h);
+                if (!hit) continue;
+                if (it.kind == QmKind::slider) { qm.slide = static_cast<int>(i); qm_apply(it, px); return 1; }
+                if (it.kind == QmKind::button_green || it.kind == QmKind::button_red || it.kind == QmKind::checkbox) {
+                    qm.press = static_cast<int>(i);
+                    return 1;
+                }
+            }
+            return 1;
+        }
+        if (action == AMOTION_EVENT_ACTION_MOVE) {
+            if (qm.slide >= 0) { qm_apply(items[static_cast<std::size_t>(qm.slide)], px); return 1; }
+            if (!qm.dragging && std::abs(py - qm.down_y) > 12.f) { qm.dragging = true; qm.press = -1; }
+            if (qm.dragging) {
+                qm.velocity = (qm.drag_y - py) * 60.f;
+                qm.scroll = std::clamp(qm.scroll + (qm.drag_y - py), 0.f, qm_max_scroll());
+                qm.drag_y = py;
+            }
+            return 1;
+        }
+        if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            const bool up = action == AMOTION_EVENT_ACTION_UP;
+            if (qm.close_press) {
+                qm.close_press = false;
+                if (up && std::hypot(px - bx, py - by) <= 30.f) close_quick_menu();
+                return 1;
+            }
+            const int pressed = std::exchange(qm.press, -1);
+            qm.slide = -1;
+            qm.dragging = false;
+            if (!up || pressed < 0) return 1;
+            const auto& it = items[static_cast<std::size_t>(pressed)];
+            const float y = kQmTop + it.y - qm.scroll;
+            if (!(px >= it.x && px < it.x + it.w && py >= y && py < y + it.h)) return 1;
+            emit_ui_sound(sound_decide);
+            switch (it.action) {
+            case QmAction::standby:
+                qm.open = false;
+                relock_shell();
+                break;
+            case QmAction::power_off: {
+                qm.open = false;
+                const std::string none;
+                emit_activity_strings(&home_action_callback, "qm_power_off", &none);
+                break;
+            }
+            case QmAction::mic: qm.mic_off = !qm.mic_off; break;
+            case QmAction::party: qm.party = !qm.party; break;
+            default: break;
+            }
+        }
+        return 1;
+    }
+
+    // Standby: the shell goes back to its lock screen (the folded page at rest).
+    void relock_shell() {
+        lock_anim_state = LockAnimState::idle;
+        home_visible = false;
+        lock_page_alpha = 1.f;
+        lock_exit_z = 0.f;
+        update_lock_fold(lock_fold_point(lock_layout.rest));
+    }
+
+    // PS button: a short press goes Home (the LiveArea deck slides to Home), holding it opens the
+    // quick menu. Gamepads: KEYCODE_BUTTON_MODE (the Home/Guide/Mode key); touch screens: holding
+    // the information bar, whose Home chip is the touch way to Home.
+    static constexpr float kPsHoldSeconds = 0.55f;  // PROVISIONAL: the firmware hold time is not traced
+    bool ps_hold_active = false, ps_hold_fired = false;
+    float ps_hold_elapsed = 0.f;
+    void ps_down() { ps_hold_active = true; ps_hold_fired = false; ps_hold_elapsed = 0.f; }
+    // Returns whether the release was a short press (the caller does the Home action).
+    bool ps_up() {
+        const bool short_press = ps_hold_active && !ps_hold_fired;
+        ps_hold_active = false;
+        return short_press;
+    }
+
     void draw_notification_overlay() {
         if (notif_blend <= 0.003f) return;
         const float b = notif_blend;
@@ -2536,6 +2868,10 @@ struct Window {
             app_screen.key(0, 0, 0, AKEYCODE_BACK, AKEYCODE_BACK);
             return true;
         }
+        if (qm.open) {
+            close_quick_menu();
+            return true;
+        }
         if (home_dialog.open) {
             // Back is the negative button (Cancel of a confirmation, the only button otherwise).
             activate_home_dialog_button(0);
@@ -2633,6 +2969,7 @@ struct Window {
         livearea_deck.step(elapsed);
         edit_visual.step(elapsed);
         step_home_dialog(elapsed);
+        step_quick_menu(elapsed);
         apply_pending_app_pages();
         app_screen.step(elapsed);
         step_launch(elapsed);
@@ -2721,9 +3058,23 @@ struct Window {
         if (app_screen.active()) return handle_app_input(event);
 
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
+            const int key = AKeyEvent_getKeyCode(event);
+            // PS button (gamepad Home/Guide/Mode key): short press Home, hold for the quick menu.
+            if (key == AKEYCODE_BUTTON_MODE) {
+                if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN) {
+                    if (AKeyEvent_getRepeatCount(event) == 0) ps_down();
+                } else if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP && ps_up()) {
+                    if (qm.open) close_quick_menu();
+                    else if (!livearea_deck.is_home_active() && livearea_deck.slide_to_home()) emit_ui_sound(sound_page_scroll);
+                }
+                return 1;
+            }
             if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN || AKeyEvent_getRepeatCount(event) != 0)
                 return 0;
-            const int key = AKeyEvent_getKeyCode(event);
+            if (qm.open) {
+                if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) close_quick_menu();
+                return 1;
+            }
             if (home_dialog.open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
                     activate_home_dialog_button(0);
@@ -2849,6 +3200,16 @@ struct Window {
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t event_ns = AMotionEvent_getEventTime(event);
 
+        // Quick menu: modal while shown.
+        if (qm.open) return handle_quick_menu_touch(action, px, py);
+        // Holding the information bar opens the quick menu (the touch PS button, see ps_down).
+        if (action == AMOTION_EVENT_ACTION_DOWN && py - canvas_top() < 36.f && !edit_visual.edit_mode) ps_down();
+        else if (action == AMOTION_EVENT_ACTION_MOVE && ps_hold_active
+            && std::hypot(px - home_touch_start.x, py - home_touch_start.y) > 28.f) ps_hold_active = false;
+        else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            ps_up();
+            if (ps_hold_fired) { ps_hold_fired = false; topbar_drag = false; return 1; }
+        }
         // Home dialog: modal while shown.
         if (home_dialog.open) return handle_home_dialog_touch(action, px, py);
         // A pressed option item: chosen when the touch ends on it.
@@ -3851,6 +4212,7 @@ struct Window {
                 app_screen.draw(*sprites, app_canvas());
                 draw_home_dialog();
                 draw_notification_overlay();
+                draw_quick_menu();
             }
             draw_lock();
             draw_status(charging_texture);
@@ -3863,6 +4225,7 @@ struct Window {
             app_screen.draw(*sprites, app_canvas());
             draw_home_dialog();
             draw_notification_overlay();
+            draw_quick_menu();
             draw_status(charging_texture);
             draw_launch_overlay();
         } else if (preview_scene.load() == 4) {
@@ -4118,6 +4481,15 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialogClose(
     const std::lock_guard lock(status_mutex);
     pending_home_dialog.reset();
     pending_home_dialog_close = true;
+}
+
+// Window brightness and shell music volume (0..1) shown by the quick menu sliders.
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeQuickMenuValues(JNIEnv*, jobject,
+    jfloat brightness, jfloat music) {
+    const std::lock_guard lock(status_mutex);
+    host_quick_menu_brightness = std::clamp(static_cast<float>(brightness), 0.f, 1.f);
+    host_quick_menu_music = std::clamp(static_cast<float>(music), 0.f, 1.f);
 }
 
 // The host deleted the title: its dialog closes and its bubble leaves Home.

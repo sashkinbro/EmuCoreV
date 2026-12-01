@@ -66,6 +66,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeHomeDialog(action: String, titleId: String, contentWidth: Int, contentHeight: Int, buttons: Int)
     private external fun nativeHomeDialogClose()
     private external fun nativeHomeTitleDeleted(titleId: String)
+    private external fun nativeQuickMenuValues(brightness: Float, music: Float)
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
         gateId: Int, gateRect: FloatArray, gateStartLabelImageId: Int, gateControlImageId: Int,
@@ -234,6 +235,40 @@ open class NativeShellActivity : NativeActivity() {
         }
     }
 
+    // ---- Quick menu (shell.cpp quick menu): window brightness and the shell music volume.
+    private val quickMenuPrefs by lazy { getSharedPreferences("native_shell_quick_menu", MODE_PRIVATE) }
+    @Volatile private var musicVolume = 1f
+
+    /** Brightness: the window's own (system brightness until the quick menu set one). */
+    private fun publishQuickMenuValues() {
+        musicVolume = quickMenuPrefs.getFloat("music_volume", 1f)
+        val stored = quickMenuPrefs.getFloat("brightness", -1f)
+        if (stored >= 0f) window.attributes = window.attributes.apply { screenBrightness = stored.coerceIn(0.01f, 1f) }
+        val brightness = if (stored >= 0f) stored else runCatching {
+            android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
+        }.getOrDefault(0.5f)
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeQuickMenuValues(brightness, musicVolume) }
+    }
+
+    private fun quickMenuAction(action: String, value: String) {
+        mainHandler.post {
+            if (closed.get() || isFinishing) return@post
+            when (action) {
+                "qm_brightness" -> value.toFloatOrNull()?.let { v ->
+                    window.attributes = window.attributes.apply { screenBrightness = v.coerceIn(0.01f, 1f) }
+                    quickMenuPrefs.edit().putFloat("brightness", v).apply()
+                }
+                "qm_music" -> value.toFloatOrNull()?.let { v ->
+                    musicVolume = v.coerceIn(0f, 1f)
+                    music?.runCatching { setVolume(musicVolume, musicVolume) }
+                    quickMenuPrefs.edit().putFloat("music_volume", musicVolume).apply()
+                }
+                // Power Off: leave the native library.
+                "qm_power_off" -> onExitRequested()
+            }
+        }
+    }
+
     // ---- Theme BGM (HomeProperty m_bgmFilePath), looping while the shell is shown.
     private var music: android.media.MediaPlayer? = null
     @Volatile private var musicSource: File? = null
@@ -258,7 +293,10 @@ open class NativeShellActivity : NativeActivity() {
                     setDataSource(playable.path)
                     isLooping = true
                     // Decoding/opening a long track must not block the main thread.
-                    setOnPreparedListener { player -> if (music === player && resumed) player.start() }
+                    setOnPreparedListener { player ->
+                        player.setVolume(musicVolume, musicVolume)
+                        if (music === player && resumed) player.start()
+                    }
                     setOnErrorListener { player, _, _ -> if (music === player) stopMusic(); true }
                     prepareAsync()
                 }
@@ -378,6 +416,7 @@ open class NativeShellActivity : NativeActivity() {
     @Suppress("unused")
     fun onNativeHomeAction(action: String, titleId: String) {
         if (closed.get()) return
+        if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
         if (action == "delete_confirm") {
             // Deleting a large title takes a while: not on the worker LiveAreas are decoded on.
             Thread({
@@ -425,6 +464,24 @@ open class NativeShellActivity : NativeActivity() {
             }
             "deleted" -> refreshHomeCatalog()
         }
+    }
+
+    /** Quick menu labels (shell.cpp qm_image_*): impose_plugin strings in its text styles. */
+    private fun uploadQuickMenuLabels(loader: BundledImages, resources: File) {
+        val text = ShellDialogText(resources)
+        val rows = listOf(
+            46000 to R.string.native_ui_qm_power, 46003 to R.string.native_ui_qm_brightness,
+            46004 to R.string.native_ui_qm_network, 46009 to R.string.native_ui_qm_music,
+            46011 to R.string.native_ui_qm_disable_mic, 46012 to R.string.native_ui_qm_party_audio,
+        )
+        val buttons = listOf(46001 to R.string.native_ui_qm_standby, 46002 to R.string.native_ui_qm_power_off)
+        val switches = listOf(46005 to R.string.native_ui_qm_flight_mode, 46006 to R.string.native_ui_qm_wifi,
+            46007 to R.string.native_ui_qm_mobile_network, 46008 to R.string.native_ui_qm_bluetooth)
+        fun upload(id: Int, bitmap: Bitmap) = try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
+        rows.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 24f, 560)) }
+        upload(46010, text.quickMenuLabel(getString(R.string.native_ui_qm_no_songs), 24f, 290, alpha = 0.85f))
+        buttons.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 23f, 260)) }
+        switches.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 16f, 106)) }
     }
 
     /** Uploads the dialog content and button labels, then shows the dialog. Any worker thread. */
@@ -794,6 +851,7 @@ open class NativeShellActivity : NativeActivity() {
                 BundledImages.EDIT_INFORMATION_LABEL to getString(R.string.native_ui_information),
             )
             loader = localLoader
+            uploadQuickMenuLabels(localLoader, resources)
             when (requestedScene) {
                 2 -> localLoader.loadLockImages(catalogSources(resources)) {
                     publishHomeCatalog(it, localLoader)
@@ -1025,6 +1083,7 @@ open class NativeShellActivity : NativeActivity() {
         music?.runCatching { start() }
         soundBank?.onResume()
         startStatusIfResumed()
+        publishQuickMenuValues()
         // Back from the game (or the launch never left the shell): no launch transition remains.
         showLaunchTransition(false)
         if (returnToApp && ready) {

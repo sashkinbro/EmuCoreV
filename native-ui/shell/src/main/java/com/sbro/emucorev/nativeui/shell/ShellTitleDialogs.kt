@@ -105,6 +105,23 @@ internal class ShellDialogText(resources: File) {
         return compose(parts, gap = 0)
     }
 
+    /**
+     * A quick menu label (impose_plugin text styles: 24 px bold for rows, 23 px bold condensed
+     * for buttons, 16 px bold for the network switches), white, one line up to [maxWidth] (wider
+     * text is condensed horizontally, as condense_x does).
+     */
+    fun quickMenuLabel(label: String, size: Float, maxWidth: Int, alpha: Float = 1f): Bitmap {
+        val paint = text.paint(size, bold = true, color = Color.argb((alpha * 255).toInt(), 255, 255, 255))
+        val value = com.sbro.emucorev.nativeui.ShellTextDirection.bidi(label)
+        val natural = paint.measureText(value)
+        if (natural > maxWidth) paint.textScaleX = maxWidth / natural
+        val width = kotlin.math.ceil(minOf(natural, maxWidth.toFloat())).toInt().coerceAtLeast(1)
+        val height = paint.fontMetrics.let { kotlin.math.ceil(it.descent - it.ascent).toInt() + 2 }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(value, 0f, -paint.ascent(), paint)
+        return bitmap
+    }
+
     /** A common dialog button label (style 41b7f005). */
     fun buttonLabel(label: String): Bitmap {
         val paint = text.paint(28f, bold = true, shadow = true)

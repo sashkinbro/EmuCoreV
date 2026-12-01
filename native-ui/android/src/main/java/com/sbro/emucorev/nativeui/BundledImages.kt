@@ -171,10 +171,19 @@ class BundledImages(
             "8c2646d7", "8cfd89bf", "7717044e", "5bc99fc5", "6d3f263e", "c54cddaa", "a80b82f6", "daed2de8",
             "74319925", "9b7bed4b",
             // Popup balloon planes with their pointer (shell.elf tables 8151eda4 / 8151ecfc).
-            "97764502", "8d37c3f6", "a4e24c7b", "581892ba", "4eb6e6dc").forEach { id ->
+            "97764502", "8d37c3f6", "a4e24c7b", "581892ba", "4eb6e6dc",
+            // Quick menu (impose_plugin styles): button bg, close button + glow, check box + glow.
+            "3d132ed4", "11c027f5", "f5b88e4a", "23f741a2", "ad721c77").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")
+        // Quick menu images (impose_plugin): row icons, slider knob and end icons, separator,
+        // gradient, network switch icons, music transport.
+        listOf("8c2e658d", "0a829e02", "375407d1", "407d36fe", "48bebf9f", "9684c4d6", "54db00a6",
+            "68744fc2", "84aeb193", "5dd183bf", "5c34680b", "7937bed4", "3464cf21", "1c76b622", "ffdd8dc3",
+            "cc20a8b7", "5407d026", "c6573aa8", "9aa5cd22", "03e9e310").forEach { id ->
+            loadTexture(id.toLong(16).toInt(), "images/impose_plugin/$id.png")
+        }
         // Application corner button (paf-common corner_button style 35ca8ee7).
         listOf("fb2979d5", "352ffde1", "c903feec").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
