@@ -63,6 +63,7 @@ COMMAND(handle_memory_unmap_flush);
 COMMAND(handle_set_context);
 COMMAND(handle_sync_surface_data);
 COMMAND(handle_mid_scene_flush);
+COMMAND(handle_ring_segment_end);
 
 COMMAND(handle_draw);
 

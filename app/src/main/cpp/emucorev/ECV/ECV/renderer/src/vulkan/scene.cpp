@@ -186,7 +186,7 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
     }
 }
 
-void mid_scene_flush(VKContext &context, const SceGxmNotification notification) {
+void mid_scene_flush(VKContext &context, const SceGxmNotification notification, bool force_submit) {
     // two cases :
     // notification.addr is 0: this means that the mid scene flush must be used as a barrier in the renderpass
     // notification.addr is not 0: this means the app is waiting for this part to be finished to re-use the resources
@@ -217,7 +217,7 @@ void mid_scene_flush(VKContext &context, const SceGxmNotification notification) 
 
     if (restart_render_pass) {
         SceGxmNotification empty_notification = { Ptr<uint32_t>(0), 0 };
-        const bool submit = notification.address.address() != 0;
+        const bool submit = force_submit || notification.address.address() != 0;
         context.stop_recording(notification, empty_notification, submit);
         context.start_recording();
         context.scene_timestamp++;

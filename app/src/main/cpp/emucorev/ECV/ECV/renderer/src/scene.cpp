@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <gxm/functions.h>
+#include <gxm/ring_reuse.h>
 #include <gxm/types.h>
 #include <renderer/commands.h>
 #include <renderer/command_snapshot.h>
@@ -216,6 +217,31 @@ COMMAND(handle_mid_scene_flush) {
     if (renderer.current_backend == Backend::Vulkan) {
         vulkan::mid_scene_flush(*reinterpret_cast<vulkan::VKContext *>(render_context), notification);
     }
+}
+
+COMMAND(handle_ring_segment_end) {
+    TRACY_FUNC_COMMANDS(handle_ring_segment_end);
+    const uint64_t segment = helper.pop<uint64_t>();
+    const bool flush = helper.pop<uint8_t>() != 0;
+    if (!render_context)
+        return;
+
+    // With memory mapping the GPU reads the uniforms (guest RAM, or the double buffer's one mirror per guest address) when it
+    // executes: the segment is released behind its fence, in submission order (the wait thread's queue). Without mapping each draw's
+    // uniforms were copied when it was recorded, which every command before this one was: released now.
+    const bool gpu_reads_guest = renderer.current_backend == Backend::Vulkan && renderer.features.enable_memory_mapping;
+    if (flush && gpu_reads_guest) {
+        auto *context = reinterpret_cast<vulkan::VKContext *>(render_context);
+        // the scene's own ring bytes are about to be reused: its recorded part must reach the GPU now, not at the scene's end
+        if (context->is_recording)
+            vulkan::mid_scene_flush(*context, SceGxmNotification{ Ptr<uint32_t>(0), 0 }, true);
+    }
+    // 0: a segment of a loaded save state's pending commands (the ring tracker starts empty after a load, see command_snapshot.cpp)
+    if (segment == 0)
+        return;
+    renderer.enqueue_finish_drain([&renderer, released = render_context->ring_segments_released, segment] {
+        gxm::release_ring_segment(*released, segment, renderer.notification_mutex, renderer.notification_ready);
+    });
 }
 
 COMMAND(handle_draw) {

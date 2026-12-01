@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <gxm/ring_reuse.h>
 #include <gxm/types.h>
 #include <mem/ptr.h>
 #include <renderer/gxm_types.h>
@@ -119,6 +120,8 @@ struct GxmState {
     // sceGxmExecuteCommandList, which looks lists up across all deferred contexts and copies them.
     std::recursive_mutex command_lists_mutex;
     std::unordered_map<SceGxmContext *, Address> immediate_contexts;
+    // per immediate context (guest address): which scene each part of its default uniform rings was given to (gxm/ring_reuse.h)
+    std::unordered_map<Address, gxm::ContextRingReuse> ring_reuse;
     Address last_immediate_context = 0;
     std::unordered_map<SceGxmContext *, Address> deferred_contexts;
     std::unordered_map<SceGxmRenderTarget *, Address> render_targets;

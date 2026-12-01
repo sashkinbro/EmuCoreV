@@ -37,6 +37,9 @@
 #include <sys/uio.h>
 #include <unistd.h>
 #endif
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#endif
 #if defined(__x86_64__) && !defined(__APPLE__)
 #include <xxh_x86dispatch.h>
 #else
@@ -48,6 +51,7 @@
 #include <display/state.h>
 #include <gxm/functions.h>
 #include <gxm/display_queue.h>
+#include <gxm/ring_reuse.h>
 #include <gxm/savestate.h>
 #include <gxm/state.h>
 #include <gxm/types.h>
@@ -1412,6 +1416,7 @@ static int destroy_gxm_context(EmuEnvState &emuenv, SceGxmContext *context, cons
         if (emuenv.gxm.last_immediate_context == immediate_context->second) {
             emuenv.gxm.last_immediate_context = 0;
         }
+        emuenv.gxm.ring_reuse.erase(immediate_context->second);
         emuenv.gxm.immediate_contexts.erase(immediate_context);
     } else if (context->state.type == SCE_GXM_CONTEXT_TYPE_DEFERRED) {
         const auto deferred_context = emuenv.gxm.deferred_contexts.find(context);
@@ -1845,6 +1850,8 @@ void destroy_runtime_objects(EmuEnvState &emuenv) {
     for (const auto &[context, address] : emuenv.gxm.immediate_contexts) context->state.active = false;
     for (const auto &[context, address] : emuenv.gxm.deferred_contexts) context->state.active = false;
     destroy_all_contexts(emuenv, false);
+    // the default uniform ring trackers are transient: a loaded state starts with none in flight (gxm/ring_reuse.h)
+    emuenv.gxm.ring_reuse.clear();
     destroy_all_render_targets(emuenv, false);
     release_tracked_program_sources(emuenv);
 
@@ -2011,6 +2018,7 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             emuenv.gxm.deferred_contexts.emplace(context, snapshot.address);
         else {
             emuenv.gxm.immediate_contexts.emplace(context, snapshot.address);
+            emuenv.gxm.ring_reuse.insert_or_assign(snapshot.address, gxm::ContextRingReuse{});
             if (emuenv.gxm.last_immediate_context == 0)
                 emuenv.gxm.last_immediate_context = snapshot.address;
         }
@@ -2548,6 +2556,77 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     return 0;
 }
 
+// Default uniform ring reuse of an immediate context (gxm/ring_reuse.h): nullptr for a deferred or unknown context.
+static gxm::ContextRingReuse *ring_reuse_of(EmuEnvState &emuenv, SceGxmContext *context) {
+    if (!context || context->state.type != SCE_GXM_CONTEXT_TYPE_IMMEDIATE || !context->renderer)
+        return nullptr;
+    const auto it = emuenv.gxm.ring_reuse.find(Ptr<SceGxmContext>(context, emuenv.mem).address());
+    return it == emuenv.gxm.ring_reuse.end() ? nullptr : &it->second;
+}
+
+#if ECV_ORACLE
+// Lab evidence (debug only): reservations that would have overwritten default uniform bytes of a scene the GPU had not consumed yet.
+namespace {
+std::atomic<uint64_t> ring_lab_overruns{ 0 }, ring_lab_waits{ 0 }, ring_lab_self{ 0 }, ring_lab_wait_ns{ 0 };
+std::atomic<int64_t> ring_lab_last_ms{ 0 };
+} // namespace
+
+static void ring_lab_report() {
+    if (ring_lab_overruns.load(std::memory_order_relaxed) == 0)
+        return;
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    int64_t last_ms = ring_lab_last_ms.load(std::memory_order_relaxed);
+    if (now_ms - last_ms < 1000 || !ring_lab_last_ms.compare_exchange_strong(last_ms, now_ms))
+        return;
+    const uint64_t overruns = ring_lab_overruns.exchange(0);
+    const uint64_t waits = ring_lab_waits.exchange(0);
+    const uint64_t self = ring_lab_self.exchange(0);
+    const double wait_ms = static_cast<double>(ring_lab_wait_ns.exchange(0)) / 1e6;
+    LOG_WARN("gxm_ring overruns={} waits={} self={} wait_ms={:.1f}", overruns, waits, self, wait_ms); // WARN: the lab log level hides INFO
+#ifdef __ANDROID__
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "gxm_ring overruns=%llu waits=%llu self=%llu wait_ms=%.1f",
+        static_cast<unsigned long long>(overruns), static_cast<unsigned long long>(waits), static_cast<unsigned long long>(self), wait_ms);
+#endif
+}
+#endif
+
+// sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer of an immediate context: before the guest writes [offset, offset + size) of the
+// ring, no scene the GPU has not consumed yet may still be reading those bytes. Like the Vita's driver, the reservation waits.
+// A scene that runs into its own bytes ends a segment: what it issued so far is submitted (flushed to the GPU) and waited for.
+static void wait_for_ring_bytes(EmuEnvState &emuenv, SceGxmContext *context, bool vertex, size_t offset, size_t size) {
+    gxm::ContextRingReuse *ring_reuse = ring_reuse_of(emuenv, context);
+    if (!ring_reuse || !context->state.active || offset + size > std::numeric_limits<uint32_t>::max())
+        return;
+    renderer::Context *renderer_context = context->renderer.get();
+    const std::shared_ptr<std::atomic<uint64_t>> released = renderer_context->ring_segments_released;
+    const gxm::RingReservation reservation = ring_reuse->reserve(vertex ? ring_reuse->vertex : ring_reuse->fragment,
+        static_cast<uint32_t>(offset), static_cast<uint32_t>(offset + size), released->load(std::memory_order_acquire));
+    if (!reservation.wait_for)
+        return;
+
+    if (reservation.ended_segment) {
+        renderer::add_command(renderer_context, renderer::CommandOpcode::RingSegmentEnd, nullptr, reservation.ended_segment, uint8_t(1));
+        renderer::submit_command_list(*emuenv.renderer, renderer_context, renderer_context->command_list);
+        renderer::reset_command_list(renderer_context->command_list);
+    }
+#if ECV_ORACLE
+    ring_lab_overruns.fetch_add(1, std::memory_order_relaxed);
+    if (reservation.ended_segment)
+        ring_lab_self.fetch_add(1, std::memory_order_relaxed);
+    if (released->load(std::memory_order_acquire) < reservation.wait_for)
+        ring_lab_waits.fetch_add(1, std::memory_order_relaxed);
+    const auto wait_start = std::chrono::steady_clock::now();
+#endif
+    guest_sched_release_for_block();
+    gxm::wait_ring_segment(*released, reservation.wait_for, emuenv.renderer->notification_mutex, emuenv.renderer->notification_ready,
+        [&emuenv] { return emuenv.display.abort.load() || emuenv.renderer->render_abort.load(); });
+#if ECV_ORACLE
+    ring_lab_wait_ns.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - wait_start).count()),
+        std::memory_order_relaxed);
+    ring_lab_report();
+#endif
+}
+
 EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceGxmRenderTarget *renderTarget, const SceGxmValidRegion *validRegion, SceGxmSyncObject *vertexSyncObject, Ptr<SceGxmSyncObject> fragmentSyncObject, const SceGxmColorSurface *colorSurface, const SceGxmDepthStencilSurface *depthStencil) {
     TRACY_FUNC(sceGxmBeginScene, context, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, depthStencil);
     if (!context) {
@@ -2584,6 +2663,8 @@ EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceG
     // It's legal to set at client.
     context->state.active = true;
     context->last_precomputed = false;
+    if (auto *ring_reuse = ring_reuse_of(emuenv, context))
+        ring_reuse->begin_scene(context->renderer->ring_segments_released->load(std::memory_order_acquire));
 
     // set all textures as dirty, in case their content is modified (even though I really don't think it would)
     // or some texture is the current framebuffer
@@ -2910,6 +2991,7 @@ EXPORT(int, sceGxmCreateContext, const SceGxmContextParams *params, Ptr<SceGxmCo
     };
 
     emuenv.gxm.immediate_contexts.emplace(ctx, context->address());
+    emuenv.gxm.ring_reuse.insert_or_assign(context->address(), gxm::ContextRingReuse{});
     if (emuenv.gxm.last_immediate_context == 0)
         emuenv.gxm.last_immediate_context = context->address();
     return 0;
@@ -3536,6 +3618,16 @@ static void capture_native_ui_mesh(EmuEnvState &emuenv, const SceGxmContext &con
 }
 #endif
 
+// Bytes a sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer takes from the ring: the default uniform buffer of the context's current
+// program. The draw that consumes the reservation advances the ring by the same program's size, also when the draw itself uses a
+// precomputed state with another program (a different size would make the next reservation overlap this one).
+template <typename Program>
+static size_t default_uniform_reserve_bytes(EmuEnvState &emuenv, Ptr<const Program> program) {
+    const Program *gxm_program = program.get(emuenv.mem);
+    const SceGxmProgram *gxp = gxm_program ? renderer::get_program(*gxm_program, emuenv.mem) : nullptr;
+    return gxp ? static_cast<size_t>(gxp->default_uniform_buffer_count) * 4 : 0;
+}
+
 static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, const SceUID thread_id, SceGxmContext *context, SceGxmPrimitiveType primType, SceGxmIndexFormat indexType, Ptr<const void> indexData, uint32_t indexCount, uint32_t instanceCount) {
     if (!context || !indexData)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
@@ -3670,13 +3762,15 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
 
     // increase the ringbuffer position if a default vertex or fragment buffer was reserved, we know the new position will fit in the ringbuffer
     if (context->was_vert_default_uniform_reserved) {
-        const size_t size = (size_t)vertex_program_gxp.default_uniform_buffer_count * 4;
+        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
+        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
         context->state.vertex_ring_buffer_used += size;
         context->was_vert_default_uniform_reserved = false;
     }
 
     if (context->was_frag_default_uniform_reserved) {
-        const size_t size = (size_t)fragment_program_gxp.default_uniform_buffer_count * 4;
+        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
+        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
         context->state.fragment_ring_buffer_used += size;
         context->was_frag_default_uniform_reserved = false;
     }
@@ -3811,13 +3905,15 @@ EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw
     // increase the ringbuffer position if a default vertex or fragment buffer was reserved, we know the new position will fit in the ringbuffer
     // also even in a precomputed draw, this is needed as some parts of the pipeline can be not precomputed
     if (context->was_vert_default_uniform_reserved) {
-        const size_t size = (size_t)vertex_program_gxp.default_uniform_buffer_count * 4;
+        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
+        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
         context->state.vertex_ring_buffer_used += size;
         context->was_vert_default_uniform_reserved = false;
     }
 
     if (context->was_frag_default_uniform_reserved) {
-        const size_t size = (size_t)fragment_program_gxp.default_uniform_buffer_count * 4;
+        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
+        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
         context->state.fragment_ring_buffer_used += size;
         context->was_frag_default_uniform_reserved = false;
     }
@@ -3886,6 +3982,12 @@ EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNo
     // Add command to end the scene
     guest_sched_release_for_block();
     renderer::sync_surface_data(*emuenv.renderer, context->renderer.get(), vertexNotification ? *vertexNotification : empty_notification, fragmentNotification ? *fragmentNotification : empty_notification);
+    // the scene's default uniform ring bytes may be reused once the renderer releases it (gxm/ring_reuse.h)
+    if (const auto *ring_reuse = ring_reuse_of(emuenv, context); ring_reuse && ring_reuse->segment)
+        renderer::add_command(context->renderer.get(), renderer::CommandOpcode::RingSegmentEnd, nullptr, ring_reuse->segment, uint8_t(0));
+#if ECV_ORACLE
+    ring_lab_report();
+#endif
 
     if (context->state.fragment_sync_object) {
         SceGxmSyncObject *sync = context->state.fragment_sync_object.get(mem);
@@ -5017,10 +5119,7 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
     if (!context || !uniformBuffer)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
-    const auto fragment_program = context->state.fragment_program.get(emuenv.mem);
-    const auto program = renderer::get_program(*fragment_program, emuenv.mem);
-
-    const size_t size = (size_t)program->default_uniform_buffer_count * 4;
+    const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
     // data for the ring buffer must be 4 bytes aligned
     context->state.fragment_ring_buffer_used = align(context->state.fragment_ring_buffer_used, 4);
     const size_t next_used = context->state.fragment_ring_buffer_used + size;
@@ -5045,6 +5144,8 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
         context->state.fragment_ring_buffer_used = 0;
     }
 
+    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
+        wait_for_ring_bytes(emuenv, context, false, context->state.fragment_ring_buffer_used, size);
     *uniformBuffer = context->state.fragment_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.fragment_ring_buffer_used);
     context->was_frag_default_uniform_reserved = true;
     context->state.fragment_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
@@ -5062,10 +5163,7 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
     if (!context || !uniformBuffer)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
-    const auto vertex_program = context->state.vertex_program.get(emuenv.mem);
-    const auto program = renderer::get_program(*vertex_program, emuenv.mem);
-
-    const size_t size = (size_t)program->default_uniform_buffer_count * 4;
+    const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
     // data for the ring buffer must be 4 bytes aligned
     context->state.vertex_ring_buffer_used = align(context->state.vertex_ring_buffer_used, 4);
     const size_t next_used = context->state.vertex_ring_buffer_used + size;
@@ -5090,6 +5188,8 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
         context->state.vertex_ring_buffer_used = 0;
     }
 
+    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
+        wait_for_ring_bytes(emuenv, context, true, context->state.vertex_ring_buffer_used, size);
     *uniformBuffer = context->state.vertex_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.vertex_ring_buffer_used);
     context->was_vert_default_uniform_reserved = true;
     context->state.vertex_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;

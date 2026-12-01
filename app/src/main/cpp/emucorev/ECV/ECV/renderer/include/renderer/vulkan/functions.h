@@ -35,7 +35,8 @@ bool create(std::unique_ptr<FragmentProgram> &fp, VKState &state, const SceGxmPr
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config);
 
-void mid_scene_flush(VKContext &context, const SceGxmNotification notification);
+// force_submit: submit the recorded part even without a notification (a default uniform ring segment ends, gxm/ring_reuse.h)
+void mid_scene_flush(VKContext &context, const SceGxmNotification notification, bool force_submit = false);
 void new_frame(VKContext &context);
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp);
 

@@ -25,6 +25,7 @@
 #include <util/hash.h>
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <map>
 #include <memory>
@@ -177,6 +178,11 @@ struct Context {
     // sceGxmSetYuvProfile state [program type: 0 = vertex, 1 = fragment][CSC slot]. Resolved when a YUV texture is
     // bound (set_texture), the profile travels in the command data so replay and save states stay consistent.
     uint8_t yuv_profile[2][2] = { { 0, 2 }, { 0, 2 } }; // yuv::default_profile
+
+    // Highest default-uniform-ring segment (gxm/ring_reuse.h) of this immediate context whose bytes the GPU no longer reads: set when
+    // the segment is recorded without memory mapping (uniforms copied per draw), after the GPU completed it with memory mapping (the
+    // GPU reads guest memory or its per-address double-buffer mirror when it executes). Shared so a pending completion outlives the context.
+    std::shared_ptr<std::atomic<uint64_t>> ring_segments_released = std::make_shared<std::atomic<uint64_t>>(0);
 
     virtual ~Context() = default;
 };

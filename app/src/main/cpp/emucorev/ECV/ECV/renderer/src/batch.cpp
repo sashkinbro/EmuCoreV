@@ -103,6 +103,7 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
         { CommandOpcode::SetContext, cmd_handle_set_context },
         { CommandOpcode::SyncSurfaceData, cmd_handle_sync_surface_data },
         { CommandOpcode::MidSceneFlush, cmd_handle_mid_scene_flush },
+        { CommandOpcode::RingSegmentEnd, cmd_handle_ring_segment_end },
         { CommandOpcode::CreateContext, cmd_handle_create_context },
         { CommandOpcode::CreateRenderTarget, cmd_handle_create_render_target },
         { CommandOpcode::MemoryMap, cmd_handle_memory_map },

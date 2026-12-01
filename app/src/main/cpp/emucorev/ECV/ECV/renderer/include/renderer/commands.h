@@ -86,7 +86,13 @@ enum class CommandOpcode : std::uint8_t {
     DestroyRenderTarget,
     DestroyContext,
 
-    MemoryUnmapFlush
+    MemoryUnmapFlush,
+
+    /**
+     * End of a default uniform ring segment of an immediate context (gxm/ring_reuse.h): uint64 segment, uint8 flush.
+     * flush: the scene is still open, submit what it recorded so far (its own ring bytes are about to be reused).
+     */
+    RingSegmentEnd
 };
 
 enum CommandErrorCode {
