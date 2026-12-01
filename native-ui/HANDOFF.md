@@ -181,3 +181,15 @@ Everything below is pushed to `main`.
   one shows the theme's page image or the wave (native draws the wave under image pages and
   cross-fades). The former global home-photo.img became every page's background once. Applying a
   theme clears the page backgrounds (firmware behaviour as remembered, not traced).
+- Follow-up (same day): firmware lists open the PAF popup list (the Home options popup reused over
+  applications, anchored at the row's value end - anchor PROVISIONAL), theme Information / Delete
+  are the options corner button's (paf common d7220c5c) popup, disabled items use the libpaf
+  0x810e203a look (0.3 alpha, text 2/3 of it at 0xe6/0x100), Brightness is a PAF slidebar (quick
+  menu style 30396cea). Theme apply resetting page backgrounds is traced (theme_apply
+  FUN_810a8590 -> FUN_810af256 -> FUN_810b1302 -> FUN_810d274c per page). The wallpaper tool asks
+  "Choose the background for the page." (applauncher e1a6c0f1) with Default / Select. Larger /
+  Bold Text act on the shell applications' text (scale PROVISIONAL). The lock date follows Date
+  Format (day first for DD/MM/YYYY, PROVISIONAL). Not found in shell.elf: the notification sound
+  (notify_sound registry id 0x3b and the "sys-notify" notificationPush path FUN_811497da have no
+  sound id) and the screensaver dim level (dimming_interval id 0x1ae is only registered in
+  FUN_810f4b78): Play Sound stays stored only, the dim level stays PROVISIONAL.
