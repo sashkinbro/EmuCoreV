@@ -408,7 +408,7 @@ open class NativeShellActivity : NativeActivity() {
                 try {
                     showHomeDialog(action, titleId,
                         { it.confirmation(icon, info?.title ?: name, getString(R.string.native_ui_delete_app_confirm)) },
-                        listOf(getString(R.string.native_ui_ok), getString(R.string.native_ui_cancel)))
+                        listOf(getString(R.string.native_ui_cancel), getString(R.string.native_ui_ok)))
                 } finally { icon?.recycle() }
             }
             "information" -> {

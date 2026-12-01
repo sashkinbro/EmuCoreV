@@ -169,7 +169,9 @@ class BundledImages(
         // bottom plate, each with its glow); common dialog button style 41b7f005 (bg, glow).
         listOf("60501e4b", "65fe4933",
             "8c2646d7", "8cfd89bf", "7717044e", "5bc99fc5", "6d3f263e", "c54cddaa", "a80b82f6", "daed2de8",
-            "74319925", "9b7bed4b").forEach { id ->
+            "74319925", "9b7bed4b",
+            // Popup balloon planes with their pointer (shell.elf tables 8151eda4 / 8151ecfc).
+            "97764502", "8d37c3f6", "a4e24c7b", "581892ba", "4eb6e6dc").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")

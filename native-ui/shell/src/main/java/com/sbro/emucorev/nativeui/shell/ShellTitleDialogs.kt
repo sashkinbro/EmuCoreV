@@ -63,9 +63,9 @@ internal class ShellDialogText(resources: File) {
             .build()
     }
 
-    private fun compose(parts: List<Pair<Int, (Canvas, Float) -> Unit>>, gap: Int = GAP): Bitmap {
+    private fun compose(parts: List<Pair<Int, (Canvas, Float) -> Unit>>, gap: Int = GAP, width: Int = WIDTH): Bitmap {
         val height = (parts.sumOf { it.first } + gap * (parts.size - 1)).coerceIn(1, MAX_HEIGHT)
-        val bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         var y = 0f
         for ((h, draw) in parts) {
@@ -120,32 +120,61 @@ internal class ShellDialogText(resources: File) {
     /** A message alone (e.g. the deletion failed). */
     fun message(message: String): Bitmap = compose(listOf(textPart(layout(message, paint(26f), WIDTH, 40f))))
 
+    /**
+     * Information rows: applauncher list_item template 0c3f5ebd in the 760 wide dialog e3650494.
+     * Label text style 6520f7e3 (28 px, white, text_align 2 = right, word wrap) 370 wide, right
+     * aligned 20 px left of the centre; value style cc1fa90c (28 px, white, left) 390 wide from the
+     * centre; both adjust their height, the row takes the taller one.
+     */
     fun information(rows: List<Pair<String, String>>): Bitmap {
-        val label = paint(24f, color = LABEL_COLOR)
-        val value = paint(24f)
+        val paint = paint(28f)
+        val centre = INFO_WIDTH / 2f
         return compose(rows.map { (name, content) ->
-            val valueLayout = layout(content, value, WIDTH - LABEL_WIDTH, 34f, Layout.Alignment.ALIGN_OPPOSITE)
-            val height = maxOf(ROW_HEIGHT, valueLayout.height)
-            height to { canvas: Canvas, y: Float ->
-                text.line(canvas, name, 0f, y + ROW_HEIGHT * .5f, LABEL_WIDTH - 16f, label)
+            val labelLayout = layout(name, paint, INFO_LABEL_WIDTH, 0f, Layout.Alignment.ALIGN_OPPOSITE)
+            val valueLayout = layout(content, paint, INFO_VALUE_WIDTH, 0f, Layout.Alignment.ALIGN_NORMAL)
+            maxOf(labelLayout.height, valueLayout.height) to { canvas: Canvas, y: Float ->
                 canvas.save()
-                canvas.translate(LABEL_WIDTH.toFloat(), y + ((ROW_HEIGHT - valueLayout.height) * .5f).coerceAtLeast(0f))
+                canvas.translate(centre - INFO_LABEL_GAP - INFO_LABEL_WIDTH, y)
+                labelLayout.draw(canvas)
+                canvas.restore()
+                canvas.save()
+                canvas.translate(centre, y)
                 valueLayout.draw(canvas)
                 canvas.restore()
             }
-        })
+        }, gap = 0, width = INFO_WIDTH)
     }
 
+    /**
+     * Update History: applauncher template 8ff899e7 (736 wide box; rich_text 700x290 on the style
+     * 82fc18b0 background, colour 0.2 grey). The version heading and body text sizes inside the
+     * rich text are PROVISIONAL (the changeinfo markup rendering is not traced).
+     */
     fun history(entries: List<ShellUpdateHistoryEntry>, versionLabel: (String) -> String, empty: String): Bitmap {
         if (entries.isEmpty()) return message(empty)
         val header = paint(26f, bold = true)
         val body = paint(22f)
-        return compose(entries.flatMap { entry ->
+        val parts = entries.flatMap { entry ->
             listOf(
-                textPart(layout(versionLabel(entry.version), header, WIDTH, 36f, Layout.Alignment.ALIGN_NORMAL), 0f),
-                textPart(layout(entry.text, body, WIDTH, 32f, Layout.Alignment.ALIGN_NORMAL), 0f),
+                layout(versionLabel(entry.version), header, HISTORY_WIDTH - 2 * HISTORY_PAD, 36f, Layout.Alignment.ALIGN_NORMAL),
+                layout(entry.text, body, HISTORY_WIDTH - 2 * HISTORY_PAD, 32f, Layout.Alignment.ALIGN_NORMAL),
             )
-        })
+        }
+        val contentHeight = parts.sumOf { it.height } + 2 * HISTORY_PAD
+        val height = contentHeight.coerceIn(HISTORY_HEIGHT, MAX_HEIGHT)
+        val bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val left = (WIDTH - HISTORY_WIDTH) / 2f
+        canvas.drawRect(left, 0f, left + HISTORY_WIDTH, height.toFloat(), Paint().apply { color = HISTORY_BG })
+        var y = HISTORY_PAD.toFloat()
+        for (part in parts) {
+            canvas.save()
+            canvas.translate(left + HISTORY_PAD, y)
+            part.draw(canvas)
+            canvas.restore()
+            y += part.height
+        }
+        return bitmap
     }
 
     private companion object {
@@ -156,9 +185,14 @@ internal class ShellDialogText(resources: File) {
         const val BUTTON_MARGIN = 27
         const val ICON_SIZE = 96
         const val GAP = 16
-        const val ROW_HEIGHT = 48
-        const val LABEL_WIDTH = 300
         const val MAX_HEIGHT = 4096
-        const val LABEL_COLOR = 0xFFB4B4B4.toInt()
+        const val INFO_WIDTH = 760
+        const val INFO_LABEL_WIDTH = 370
+        const val INFO_LABEL_GAP = 20
+        const val INFO_VALUE_WIDTH = 390
+        const val HISTORY_WIDTH = 700
+        const val HISTORY_HEIGHT = 290
+        const val HISTORY_PAD = 12  // PROVISIONAL: rich_text inner padding
+        val HISTORY_BG = Color.rgb(51, 51, 51)  // style 82fc18b0 colour (0.2, 0.2, 0.2, 1)
     }
 }

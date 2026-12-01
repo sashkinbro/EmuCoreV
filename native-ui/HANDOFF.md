@@ -84,12 +84,18 @@ Everything below is pushed to `main`.
   empty folder disappears). New folders are named "Folders" (applauncher ec7f98d1, FUN_810d2c58).
   Option list = PAF popup list type 3 (FUN_810d52dc -> FUN_81346758 "page_popup_list_view" ->
   FUN_813451da, template 81ec253a): 60 px items, width 200..760 with 20 px side margins, plates
-  FUN_8134513e table 8151ee6c (single/top/middle/bottom + glow), label style a41017d6. Still open:
-  the popup position and pointer (FUN_813451da anchors it to the bubble, pointer table 8151eda4).
-- Delete dialog = common_gui_dialog.suprx type 0x28 with applauncher content fea43112 + paf common
-  808d0901 (message) + 85e95feb (two 310x46 buttons, 40 apart, style 41b7f005). Still open: the
-  button label strings (set inside common_gui_dialog), its frame, the bubble removal animation and
-  the Information / Update History layouts.
+  FUN_8134513e table 8151ee6c (single/top/middle/bottom + glow), label style a41017d6. Balloon with
+  pointer: tables 8151eda4 (|y| < 100: left/right) / 8151ecfc (by atan2 angle), each row = align,
+  edge offset, pointer texture (8d37c3f6 / 4eb6e6dc / 97764502 / a4e24c7b / 581892ba), flip.
+- Delete dialog: common_gui_dialog.suprx (decrypted; imports mapped via shell NIDs) with applauncher
+  content fea43112 + paf common 808d0901 (message) + 85e95feb (310x46 buttons, 40 apart, style
+  41b7f005). Buttons = cgd button set 8100d484: Cancel (paf common adcd9adf) left, OK (805beca6)
+  right; paf common strings (artifacts/paf-common-resource.rco locales) give OK/Cancel/Delete in
+  all firmware languages. Information = applauncher dialog e3650494 (760, min 440) with rows
+  0c3f5ebd (label 28 px right-aligned 370 wide, value 28 px left 390 wide); Update History =
+  template 8ff899e7 (rich_text 700x290 on 0.2 grey). Still open: the frame planes of the cgd page
+  (applauncher dialog planes used), PAF emboss, the bubble removal animation, the rich text
+  styling inside Update History.
 - Delete: the firmware text for ux0:app titles (applauncher bd0dd6f9, FUN_810d644e), OK / Cancel
   in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
   `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all

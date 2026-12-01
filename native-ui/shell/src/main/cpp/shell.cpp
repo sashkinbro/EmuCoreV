@@ -589,11 +589,32 @@ struct Window {
     // FUN_813451da: template 81ec253a, list_item 4750f628, button style a41017d6): 60 px per item
     // (types 2..4), the list 200..760 px wide (caller min/max size) with 20 px side margins
     // (caller 0xa0/0xa4), plates from FUN_8134513e table 8151ee6c (single / top / middle / bottom).
-    // PROVISIONAL: where the popup sits next to the bubble (FUN_813451da anchors it to the bubble
-    // widget with a pointer from table 8151eda4; that placement is not reconstructed yet) and the
-    // pointer itself (not drawn).
     static constexpr float kOptionItemHeight = 60.f;
     static constexpr float kOptionMinWidth = 200.f, kOptionMaxWidth = 760.f, kOptionMargin = 20.f;
+    // The popup's balloon plane takes the pointer texture of the side the bubble is on
+    // (FUN_813451da): with the bubble less than 100 px above/below the screen centre the
+    // horizontal rows of table 8151eda4 (by the side of the centre), otherwise the first row of
+    // table 8151ecfc whose angle bound exceeds atan2(y, x) of the bubble. Each row: PAF align
+    // (0 centre, 1 min, 2 max) of the popup against the bubble, offset of that edge, pointer
+    // texture, horizontal flip. The popup stays inside the caller's bounds (+-480, +-240).
+    struct PopupRow { float angle_max; int align_x, align_y; float off_x, off_y; std::uint32_t tex; bool flip; };
+    static constexpr PopupRow kPopupSide[2]{
+        {0.f, 1, 0, 23.f, 0.f, 0x8d37c3f6u, true}, {0.f, 2, 0, -23.f, 0.f, 0x8d37c3f6u, false}};
+    static constexpr PopupRow kPopupAngle[6]{
+        {-2.35619450f, 1, 1, 22.f, -21.f, 0x4eb6e6dcu, true},
+        {-0.785398185f, 0, 1, 12.f, 21.f, 0x581892bau, false},
+        {0.f, 2, 1, -22.f, -21.f, 0x4eb6e6dcu, false},
+        {0.785398185f, 2, 2, -22.f, 21.f, 0x97764502u, false},
+        {2.35619450f, 0, 2, -12.f, -21.f, 0xa4e24c7bu, true},
+        {3.14159274f, 1, 2, 22.f, 21.f, 0x97764502u, true}};
+    PopupRow popup_row() const {
+        const float ax = callout_x - 480.f, ay = 272.f - callout_y;
+        if (ay < 100.f && ay > -100.f) return kPopupSide[ax < 0.f ? 0 : 1];
+        const float angle = std::atan2(ay, ax);
+        for (const auto& row : kPopupAngle)
+            if (angle < row.angle_max) return row;
+        return kPopupAngle[5];
+    }
     struct CalloutBox { float cx = 0.f, top = 0.f, h = 0.f, w = 0.f; };
     float option_list_width(const std::vector<HomeOption>& options) const {
         float label = 0.f;
@@ -606,9 +627,57 @@ struct Window {
     CalloutBox callout_box(const std::vector<HomeOption>& options, float offset_x) const {
         const float w = option_list_width(options);
         const float h = kOptionItemHeight * static_cast<float>(options.size());
-        const float top = std::clamp(callout_y - 60.f - h, 10.f, std::max(10.f, 534.f - h));
-        const float cx = std::clamp(callout_x + offset_x, 10.f + w * .5f, 950.f - w * .5f);
-        return {cx, top, h, w};
+        const auto row = popup_row();
+        const float px = callout_x - 480.f + row.off_x, py = 272.f - callout_y + row.off_y;  // PAF, +Y up
+        float left = row.align_x == 1 ? px : row.align_x == 2 ? px - w : px - w * .5f;
+        float top = row.align_y == 1 ? py + h : row.align_y == 2 ? py : py + h * .5f;
+        left = std::clamp(left, -480.f, std::max(-480.f, 480.f - w));
+        top = std::clamp(top, std::min(240.f, -240.f + h), 240.f);
+        return {480.f + left + w * .5f + offset_x, 272.f - top, h, w};
+    }
+    // The balloon plane under the items, with its pointer (paf common texture divisions).
+    void draw_popup_balloon(const CalloutBox& box, float alpha) {
+        const auto row = popup_row();
+        emucorev::paf::PlaneDivSpec spec{};
+        spec.size_x = box.w;
+        spec.size_y = box.h;
+        switch (row.tex) {
+        case 0x8d37c3f6u:  // 128x90, 3x5, margin_h 10/32, margin_v 3/13, div_h .4/.57, div_v .23/.34, stretch .015
+            spec.tex_width = 128; spec.tex_height = 90; spec.div_mode = emucorev::paf::PlaneDivMode::Grid3x5;
+            spec.div_ratio_h = {0.4f, 0.57f}; spec.div_ratio_v = {0.23f, 0.34f}; spec.div_ratio_stretch = {0.015f, 0.f};
+            spec.margin_left = 10; spec.margin_right = 32; spec.margin_top = 3; spec.margin_bottom = 13;
+            break;
+        case 0x4eb6e6dcu:  // 128x90, 3x3, margin_h 10/32, margin_v 3/13, div_h .4/.57, div_v .27/.71
+            spec.tex_width = 128; spec.tex_height = 90; spec.div_mode = emucorev::paf::PlaneDivMode::Grid3x3;
+            spec.div_ratio_h = {0.4f, 0.57f}; spec.div_ratio_v = {0.27f, 0.71f};
+            spec.margin_left = 10; spec.margin_right = 32; spec.margin_top = 3; spec.margin_bottom = 13;
+            break;
+        case 0x97764502u:  // 128x90, 3x3, margin_h 10/32, margin_v 3/13, div_h .4/.57, div_v .67/.32
+            spec.tex_width = 128; spec.tex_height = 90; spec.div_mode = emucorev::paf::PlaneDivMode::Grid3x3;
+            spec.div_ratio_h = {0.4f, 0.57f}; spec.div_ratio_v = {0.67f, 0.32f};
+            spec.margin_left = 10; spec.margin_right = 32; spec.margin_top = 3; spec.margin_bottom = 13;
+            break;
+        case 0xa4e24c7bu:  // 96x96, 5x3, margin_h 7/7, margin_v 24/12, div_h .28, div_v .54/.42, stretch .03
+            spec.tex_width = 96; spec.tex_height = 96; spec.div_mode = emucorev::paf::PlaneDivMode::Grid5x3;
+            spec.div_ratio_h = {0.28f, 0.28f}; spec.div_ratio_v = {0.54f, 0.42f}; spec.div_ratio_stretch = {0.03f, 0.f};
+            spec.margin_left = 7; spec.margin_right = 7; spec.margin_top = 24; spec.margin_bottom = 12;
+            break;
+        default:  // 0x581892ba: 96x96, 5x3, margin_h 7/7, margin_v 2/34, div_h .28, div_v .32/.66, stretch .03
+            spec.tex_width = 96; spec.tex_height = 96; spec.div_mode = emucorev::paf::PlaneDivMode::Grid5x3;
+            spec.div_ratio_h = {0.28f, 0.28f}; spec.div_ratio_v = {0.32f, 0.66f}; spec.div_ratio_stretch = {0.03f, 0.f};
+            spec.margin_left = 7; spec.margin_right = 7; spec.margin_top = 2; spec.margin_bottom = 34;
+            break;
+        }
+        const float cx = box.cx, cy = box.top + box.h * .5f;
+        for (const auto& q : emucorev::paf::build_plane_div_screen_quads(spec, cx, cy)) {
+            if (!row.flip) {
+                sprites->draw_patch(row.tex, q.x, q.y, q.width, q.height, q.u, q.v, q.uv_width, q.uv_height,
+                    {1.f, 1.f, 1.f, alpha});
+            } else {  // mirrored about the plane's centre (scale x -1)
+                sprites->draw_patch(row.tex, 2.f * cx - q.x - q.width, q.y, q.width, q.height,
+                    q.u + q.uv_width, q.v, -q.uv_width, q.uv_height, {1.f, 1.f, 1.f, alpha});
+            }
+        }
     }
     int callout_option_at(float px, float py, const std::vector<HomeOption>& options) const {
         const auto box = callout_box(options, 0.f);
@@ -618,7 +687,8 @@ struct Window {
     }
 
     // Home dialog: delete confirmation, Information and Update History. The host rasterizes the
-    // content and the button labels; buttons[0] is the positive one.
+    // content and the button labels. Two buttons are common_gui_dialog button set 8100d484:
+    // Cancel (slot 0xc, left, paf common adcd9adf) then OK (slot 0xd, right, 805beca6).
     struct HomeDialog {
         bool open = false, busy = false, key_focus = false, dragging = false;
         std::string action, title_id;
@@ -644,9 +714,11 @@ struct Window {
         const float max_content = 544.f - 32.f - 2.f * kDialogMargin - buttons_h;
         const float content_h = std::min(home_dialog.content_h, max_content);
         const float w = std::max(kDialogWidth, home_dialog.content_w);
-        const float h = 2.f * kDialogMargin + content_h + buttons_h;
+        // Information / Update History sit in applauncher dialog template e3650494 (min 760x440).
+        const bool info = home_dialog.action == "information" || home_dialog.action == "update_history";
+        const float h = std::max(info ? 440.f : 0.f, 2.f * kDialogMargin + content_h + buttons_h);
         const float x = 480.f - w * .5f, y = 272.f - h * .5f;
-        return {x, y, w, h, y + kDialogMargin, content_h};
+        return {x, y, w, h, y + kDialogMargin + std::max(0.f, (h - 2.f * kDialogMargin - content_h - buttons_h) * .5f), content_h};
     }
     shell_transfers::Rect home_dialog_button(int index) const {
         const auto box = home_dialog_box();
@@ -1579,6 +1651,7 @@ struct Window {
                 const auto options = callout_options();
                 if (!options.empty()) {
                     const auto box = callout_box(options, home_offset_x);
+                    draw_popup_balloon(box, eb);
                     const std::size_t n = options.size();
                     for (std::size_t i = 0; i < n; ++i) {
                         // FUN_8134513e plates: single item, else top / middle / bottom.
@@ -2211,8 +2284,8 @@ struct Window {
             home_dialog.buttons = std::clamp(request->buttons, 0, 2);
             home_dialog.press = -1;
             home_dialog.scroll = 0.f;
-            // Keys start on the last button: Cancel of a confirmation, the only one otherwise.
-            home_dialog.focus = std::max(0, home_dialog.buttons - 1);
+            // Keys start on the first button: Cancel of a confirmation, the only one otherwise.
+            home_dialog.focus = 0;
             home_dialog.key_focus = false;
         }
     }
@@ -2228,11 +2301,11 @@ struct Window {
         }
     }
 
-    // Button i of the open dialog: buttons[0] of a two-button dialog asks the host to go ahead
+    // Button i of the open dialog: buttons[1] (OK) of a two-button dialog asks the host to go ahead
     // (action "<dialog action>_confirm") and waits for it; any other button closes the dialog.
     void activate_home_dialog_button(int index) {
         if (!home_dialog.open || home_dialog.busy || index < 0 || index >= home_dialog.buttons) return;
-        if (home_dialog.buttons == 2 && index == 0) {
+        if (home_dialog.buttons == 2 && index == 1) {
             home_dialog.busy = true;
             emit_ui_sound(sound_decide);
             const std::string action = home_dialog.action + "_confirm";
@@ -2465,7 +2538,7 @@ struct Window {
         }
         if (home_dialog.open) {
             // Back is the negative button (Cancel of a confirmation, the only button otherwise).
-            activate_home_dialog_button(home_dialog.buttons - 1);
+            activate_home_dialog_button(0);
             return true;
         }
         if (callout_open) {
@@ -2653,7 +2726,7 @@ struct Window {
             const int key = AKeyEvent_getKeyCode(event);
             if (home_dialog.open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
-                    activate_home_dialog_button(home_dialog.buttons - 1);
+                    activate_home_dialog_button(0);
                 } else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
                     if (home_dialog.key_focus) activate_home_dialog_button(home_dialog.focus);
                     else home_dialog.key_focus = true;
