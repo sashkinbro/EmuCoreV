@@ -43,6 +43,7 @@
 #else
 #include <csignal>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <setjmp.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -198,6 +199,28 @@ static inline uint8_t *debug_host_run(const MemState &state, Address addr, uint3
     return base + addr;
 }
 
+#ifdef __linux__
+// Copies host bytes with the kernel's copy_from_user through a non-blocking pipe (see debug_safe_copy_guest).
+static bool debug_pipe_copy(uint8_t *dst, const uint8_t *src, uint32_t run) {
+    thread_local int fds[2] = { -1, -1 };
+    if (fds[0] < 0 && pipe2(fds, O_NONBLOCK | O_CLOEXEC) != 0) {
+        fds[0] = fds[1] = -1;
+        return false;
+    }
+    constexpr uint32_t chunk = 4096;
+    uint32_t off = 0;
+    while (off < run) {
+        const uint32_t n = std::min<uint32_t>(chunk, run - off);
+        if (write(fds[1], src + off, n) != static_cast<ssize_t>(n))
+            return false;
+        if (read(fds[0], dst + off, n) != static_cast<ssize_t>(n))
+            return false;
+        off += n;
+    }
+    return true;
+}
+#endif
+
 bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint32_t size) {
     if (!state.memory || !dst || !size || addr < state.host_page_size || addr + size < addr)
         return false;
@@ -231,8 +254,13 @@ bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint3
         // protected page fails without re-entering the emulator's signal handler.
         iovec local{ static_cast<uint8_t *>(dst) + done, run };
         iovec remote{ src, run };
-        if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != static_cast<ssize_t>(run))
-            return false;
+        if (process_vm_readv(getpid(), &local, 1, &remote, 1, 0) != static_cast<ssize_t>(run)) {
+            // process_vm_readv pins the pages (get_user_pages), which a dma-buf / AHardwareBuffer mapping (native-buffer
+            // zero copy) refuses even though the process reads it fine. A pipe write copies through the ordinary user
+            // fault path: an inaccessible page still ends in EFAULT, never in a signal.
+            if (!debug_pipe_copy(static_cast<uint8_t *>(dst) + done, src, run))
+                return false;
+        }
 #else
         memcpy(static_cast<uint8_t *>(dst) + done, src, run);
 #endif
