@@ -68,6 +68,7 @@ enum class Transition { none = 0, push = 1, pop = 2, replace = 3, open = 4, rest
 struct Canvas {
     float cw = 960.f, ch = 544.f, cx0 = 0.f, cy0 = 0.f;
     float edge_left = 0.f, edge_bottom = 544.f;
+    float ss = 1.f;  // framebuffer pixels per canvas unit (scissor rectangles)
 };
 
 class AppScreen {
@@ -411,8 +412,8 @@ private:
         const auto& l = p.list_rect;
         const float clip_top = sy(l[1]), clip_bottom = sy(l[1] + l[3]);
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0, GLint(std::floor(c.ch - (clip_bottom + c.cy0))), GLsizei(c.cw),
-            GLsizei(std::ceil(clip_bottom - clip_top)));
+        glScissor(0, GLint(std::floor(c.ch - (clip_bottom + c.cy0)) * c.ss), GLsizei(c.cw * c.ss),
+            GLsizei(std::ceil(clip_bottom - clip_top) * c.ss));
         float top = l[1] - p.scroll;
         for (int i = 0; i < int(p.rows.size()); ++i) {
             const auto& r = p.rows[std::size_t(i)];

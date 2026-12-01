@@ -507,6 +507,14 @@ struct Window {
     // so the part left visible stays comfortably tappable (1 = original size).
     float orb_scale = 1.f;
     int target_w = 0, target_h = 0;
+    // The canvas (960x544 units or wider) is drawn into a target of ss x its size and presented with a
+    // linear blit: at the device's 2x or more a 1x target shows the stair steps of every geometry edge
+    // (bubbles, quads) magnified; supersampling keeps the edges smooth. Scissor rectangles are in
+    // target pixels (scissor_rect).
+    int ss = 1;
+    void scissor_rect(GLint x, GLint y, GLsizei w, GLsizei h) {
+        glScissor(x * ss, y * ss, w * ss, h * ss);
+    }
     EGLint surface_w = 0, surface_h = 0;
     // Content-space coordinates of the visible canvas edges (safe area applied).
     float edge_left() const noexcept { return -cx0 + safe_l; }
@@ -906,7 +914,7 @@ struct Window {
 
     shell_app::AppScreen app_screen;
     shell_app::Canvas app_canvas() const noexcept {
-        return {cw, ch, cx0, cy0, edge_left(), edge_bottom()};
+        return {cw, ch, cx0, cy0, edge_left(), edge_bottom(), float(ss)};
     }
     void wire_app_screen() {
         app_screen.on_row = [](const std::string& app, int key, int row) {
@@ -1294,7 +1302,8 @@ struct Window {
         cw = w; ch = h;
         cx0 = (w - 960.f) * .5f;
         cy0 = (h - 544.f) * .5f;
-        const int tw = int(w), th = int(h);
+        ss = surf_scale >= 1.6f ? 2 : 1;
+        const int tw = int(w) * ss, th = int(h) * ss;
         // Lock PageTurn transforms bake the canvas projection; rebuild them.
         if (resized && lock && lock_mesh.vertex_count) update_lock_fold(lock_point);
         if (tw == target_w && th == target_h && target) return;
@@ -2404,7 +2413,7 @@ struct Window {
         }
         // Clip the entries to the list viewport (the framebuffer is the canvas at 1x).
         glEnable(GL_SCISSOR_TEST);
-        glScissor(GLint(std::floor(g.list_x + cx0)), GLint(std::floor(ch - (g.list_y + g.content_h + cy0))),
+        scissor_rect(GLint(std::floor(g.list_x + cx0)), GLint(std::floor(ch - (g.list_y + g.content_h + cy0))),
             GLsizei(std::ceil(kListWidth)), GLsizei(std::ceil(g.content_h)));
         for (std::size_t i = 0; i < transfers.size(); ++i) {
             const auto& t = transfers[i];
@@ -2488,7 +2497,7 @@ struct Window {
             const float sx = cx0 + 480.f + (box.x - 480.f) * s;
             const float sy = cy0 + 272.f + (box.content_y + box.content_h - 272.f) * s;
             glEnable(GL_SCISSOR_TEST);
-            glScissor(GLint(std::floor(sx)), GLint(std::floor(ch - sy)),
+            scissor_rect(GLint(std::floor(sx)), GLint(std::floor(ch - sy)),
                 GLsizei(std::ceil(box.w * s)), GLsizei(std::ceil(box.content_h * s)));
             sprites->draw(home_dialog_content_id, std::round(480.f - home_dialog.content_w * .5f),
                 std::round(box.content_y - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h,
@@ -2530,7 +2539,7 @@ struct Window {
         if (home_dialog.content_h > 0.f) {
             const float sx = cx0 + kInfoListX, sy = cy0 + kInfoListY + kInfoListH;
             glEnable(GL_SCISSOR_TEST);
-            glScissor(GLint(std::floor(sx)), GLint(std::floor(ch - sy)), GLsizei(std::ceil(kInfoListW)),
+            scissor_rect(GLint(std::floor(sx)), GLint(std::floor(ch - sy)), GLsizei(std::ceil(kInfoListW)),
                 GLsizei(std::ceil(kInfoListH)));
             sprites->draw(home_dialog_content_id, std::round(480.f - home_dialog.content_w * .5f),
                 std::round(kInfoListY - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h,
@@ -2897,7 +2906,7 @@ struct Window {
         glEnable(GL_SCISSOR_TEST);
         // scrolled rows run up to the top edge of the screen (user check on the device: no cut line below the top)
         const GLint qm_clip_bottom = GLint(std::floor(ch - (kQmViewTop + kQmViewHeight + cy0 + dy)));
-        glScissor(0, qm_clip_bottom, GLsizei(cw), std::max<GLsizei>(0, GLsizei(ch) - qm_clip_bottom));
+        scissor_rect(0, qm_clip_bottom, GLsizei(cw), std::max<GLsizei>(0, GLsizei(ch) - qm_clip_bottom));
         const auto items = qm_items();
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& it = items[i];
