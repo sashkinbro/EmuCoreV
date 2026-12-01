@@ -164,8 +164,12 @@ class BundledImages(
         listOf("53e25bfa", "301ef5d2", "3315b17b", "a9315c75").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
-        // applauncher dialog style 5515d341: base_frame and base_fill planes (Home dialogs).
-        listOf("60501e4b", "65fe4933").forEach { id ->
+        // applauncher dialog style 5515d341: base_frame and base_fill planes (Home dialogs); the
+        // popup list items of type 3 (shell.elf FUN_8134513e table 8151ee6c: single / top / middle /
+        // bottom plate, each with its glow); common dialog button style 41b7f005 (bg, glow).
+        listOf("60501e4b", "65fe4933",
+            "8c2646d7", "8cfd89bf", "7717044e", "5bc99fc5", "6d3f263e", "c54cddaa", "a80b82f6", "daed2de8",
+            "74319925", "9b7bed4b").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")
@@ -635,6 +639,27 @@ class BundledImages(
         return out
     }
 
+    /**
+     * Popup list item label (paf common style a41017d6, textobj: font_size 28, bold, emboss, white;
+     * the 19/18 firmware font scale of the shell). Emboss is drawn as the PAF text effect is not
+     * reconstructed yet: a 1 px darker copy below the glyphs (PROVISIONAL).
+     */
+    private fun rasterOptionLabel(text: String): Bitmap {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 28f * 19f / 18f
+            typeface = shellTypeface(resources, "ltn4", bold = true)
+        }
+        val width = ceil(paint.measureText(text)).toInt().coerceIn(1, 760)
+        val height = ceil(paint.descent() - paint.ascent()).toInt() + 2
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val shadow = TextPaint(paint).apply { color = 0x80000000.toInt() }
+        canvas.drawText(text, 0f, -paint.ascent() + 1f, shadow)
+        canvas.drawText(text, 0f, -paint.ascent(), paint)
+        return bitmap
+    }
+
     private fun rasterSingleLineLabel(text: String, textSizePx: Float, widthPx: Int, heightPx: Int): Bitmap {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -674,14 +699,12 @@ class BundledImages(
         val folderTitle = rasterHomeTitle(if (isUk) "Папка" else "Folder")
         try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
 
-        val createFolder = rasterSingleLineLabel(homeOptionLabels[EDIT_CREATE_FOLDER_LABEL]
-            ?: if (isUk) "Створити папку" else "Create Folder", 18f, 188, 42)
-        try { send(EDIT_CREATE_FOLDER_LABEL, createFolder) } finally { createFolder.recycle() }
-
-        // The other title options (shell.cpp edit_*_label_id): localized firmware strings.
-        for (id in listOf(EDIT_DELETE_LABEL, EDIT_UPDATE_HISTORY_LABEL, EDIT_INFORMATION_LABEL)) {
-            val text = homeOptionLabels[id] ?: continue
-            val label = rasterSingleLineLabel(text, 18f, 188, 42)
+        // Title options (shell.cpp edit_*_label_id): localized firmware strings in the popup list
+        // item label style a41017d6 (paf common: 28 px, bold, emboss, white).
+        for (id in listOf(EDIT_CREATE_FOLDER_LABEL, EDIT_DELETE_LABEL, EDIT_UPDATE_HISTORY_LABEL, EDIT_INFORMATION_LABEL)) {
+            val text = homeOptionLabels[id]
+                ?: if (id == EDIT_CREATE_FOLDER_LABEL) (if (isUk) "Створити папку" else "Create Folder") else continue
+            val label = rasterOptionLabel(text)
             try { send(id, label) } finally { label.recycle() }
         }
 

@@ -431,12 +431,12 @@ open class NativeShellActivity : NativeActivity() {
     private fun showHomeDialog(action: String, titleId: String, content: (ShellDialogText) -> Bitmap, buttons: List<String>) {
         val resources = resourceRoot ?: return
         val loader = if (::images.isInitialized) images else return
-        val body = content(ShellDialogText(resources))
-        val labels = ShellTransferText(resources)
+        val text = ShellDialogText(resources)
+        val body = content(text)
         try {
             loader.uploadBitmap(HOME_DIALOG_CONTENT_IMAGE, body)
             buttons.forEachIndexed { index, label ->
-                val bitmap = labels.label(label)
+                val bitmap = text.buttonLabel(label)
                 try { loader.uploadBitmap(HOME_DIALOG_BUTTON_IMAGE + index, bitmap) } finally { bitmap.recycle() }
             }
             synchronized(nativeBridgeLock) {

@@ -82,10 +82,14 @@ Everything below is pushed to `main`.
   (always). Intellectual Property Notices (app.db attribute faea72ad) has no source here. Folders
   have no options; in edit mode a tapped folder opens and its applications are dragged out of it (an
   empty folder disappears). New folders are named "Folders" (applauncher ec7f98d1, FUN_810d2c58).
-  The firmware option list is paf common template 81ec253a (type 3 in FUN_813451da: list_view
-  760x420, list_item 4750f628, button style a41017d6 = 28 px bold emboss label, transparent bg); our
-  callout-stack layout is still provisional, as are the dialog buttons, the bubble removal curve and
-  the Information / Update History layouts (not traced yet).
+  Option list = PAF popup list type 3 (FUN_810d52dc -> FUN_81346758 "page_popup_list_view" ->
+  FUN_813451da, template 81ec253a): 60 px items, width 200..760 with 20 px side margins, plates
+  FUN_8134513e table 8151ee6c (single/top/middle/bottom + glow), label style a41017d6. Still open:
+  the popup position and pointer (FUN_813451da anchors it to the bubble, pointer table 8151eda4).
+- Delete dialog = common_gui_dialog.suprx type 0x28 with applauncher content fea43112 + paf common
+  808d0901 (message) + 85e95feb (two 310x46 buttons, 40 apart, style 41b7f005). Still open: the
+  button label strings (set inside common_gui_dialog), its frame, the bubble removal animation and
+  the Information / Update History layouts.
 - Delete: the firmware text for ux0:app titles (applauncher bd0dd6f9, FUN_810d644e), OK / Cancel
   in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
   `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all

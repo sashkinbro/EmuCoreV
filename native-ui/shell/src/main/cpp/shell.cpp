@@ -111,7 +111,6 @@ constexpr std::uint32_t livearea_start_control_id = 0x1e6a33deu;
 constexpr std::uint32_t edit_new_page_icon_id = 0x23ab06c5u;
 constexpr std::uint32_t edit_wallpaper_icon_id = 0x02024c2cu;
 constexpr std::uint32_t edit_dots_badge_id = 0xfede49bfu;
-constexpr std::uint32_t edit_callout_bg_id = 0xd29cb815u;
 constexpr std::uint32_t edit_back_icon_id = 0x2cac72e8u;
 constexpr std::uint32_t folder_panel_bg_id = 0xd8cdfae1u;
 constexpr std::uint32_t folder_icon_id = 0xe35fe13au;
@@ -132,6 +131,15 @@ constexpr std::uint32_t home_dialog_button_ids[2]{45031u, 45032u};
 constexpr std::uint32_t dialog_frame_id = 0x60501e4bu;
 constexpr std::uint32_t dialog_fill_id = 0x65fe4933u;
 constexpr std::array<float, 4> dialog_fill_color{0.149000004f, 0.157000005f, 0.180000007f, 1.f};
+// Popup list type 3 item plates and their glows (shell.elf FUN_8134513e, table 8151ee6c): single,
+// top, middle, bottom; paf common 86x74 textures, div 3x1, margins 7, div ratio 0.49.
+constexpr std::uint32_t option_plate_ids[4]{0x8c2646d7u, 0x7717044eu, 0x6d3f263eu, 0xa80b82f6u};
+constexpr std::uint32_t option_glow_ids[4]{0x8cfd89bfu, 0x5bc99fc5u, 0xc54cddaau, 0xdaed2de8u};
+// Common dialog button style 41b7f005: bg 74319925, glow 9b7bed4b (blend 2), 100x60, div 3x3,
+// margins 7, div ratio 0.49.
+constexpr std::uint32_t dialog_button_bg_id = 0x74319925u;
+constexpr std::uint32_t dialog_button_glow_id = 0x9b7bed4bu;
+const float kDiv049 = std::bit_cast<float>(0x3efae148u);  // 0.49000001
 constexpr std::uint32_t busy_ball_image_id = 0x754463d1u;
 constexpr std::uint32_t notification_balloon_id = 0xfec9dfd8u; // indicator_plugin balloon with tail
 constexpr std::uint32_t notification_text_image_id = 45010u;
@@ -535,6 +543,7 @@ struct Window {
     float edit_drag_x = 0.f, edit_drag_y = 0.f;
     float edit_edge_scroll_cooldown = 0.f;
     bool callout_open = false;
+    int callout_press = -1;
     int callout_page = -1, callout_slot = -1;
     float callout_x = 0.f, callout_y = 0.f;
     int folder_focus_idx = 0, folder_touch_idx = -1;
@@ -576,23 +585,36 @@ struct Window {
                     && e->catalog_index == catalog_index && e->id.empty())
                     e->id = home_catalog_ids[static_cast<std::size_t>(catalog_index)];
     }
-    // The callout keeps its single-option geometry (d29cb815 drawn 208x92, a 42 px label row 20 px
-    // below its top) and grows by one 42 px row per further option. PROVISIONAL: the firmware list
-    // widget (FUN_81348db4) and its layout are not recovered.
-    struct CalloutBox { float cx = 0.f, top = 0.f, h = 0.f; };
-    CalloutBox callout_box(std::size_t count, float offset_x) const {
-        const float h = 92.f + 42.f * static_cast<float>(count > 0 ? count - 1 : 0);
-        const float top = std::clamp(callout_y - 22.f - h, 10.f, std::max(10.f, 534.f - h));
-        return {std::clamp(callout_x + offset_x + 42.f, 118.f, 840.f), top, h};
+    // The options are a PAF popup list of type 3 (shell.elf FUN_810d52dc -> FUN_81346758 ->
+    // FUN_813451da: template 81ec253a, list_item 4750f628, button style a41017d6): 60 px per item
+    // (types 2..4), the list 200..760 px wide (caller min/max size) with 20 px side margins
+    // (caller 0xa0/0xa4), plates from FUN_8134513e table 8151ee6c (single / top / middle / bottom).
+    // PROVISIONAL: where the popup sits next to the bubble (FUN_813451da anchors it to the bubble
+    // widget with a pointer from table 8151eda4; that placement is not reconstructed yet) and the
+    // pointer itself (not drawn).
+    static constexpr float kOptionItemHeight = 60.f;
+    static constexpr float kOptionMinWidth = 200.f, kOptionMaxWidth = 760.f, kOptionMargin = 20.f;
+    struct CalloutBox { float cx = 0.f, top = 0.f, h = 0.f, w = 0.f; };
+    float option_list_width(const std::vector<HomeOption>& options) const {
+        float label = 0.f;
+        const std::lock_guard lock_guard(status_mutex);
+        for (const auto option : options)
+            if (const auto it = host_images.find(option_label_id(option)); it != host_images.end())
+                label = std::max(label, float(it->second.width));
+        return std::clamp(label + 2.f * kOptionMargin, kOptionMinWidth, kOptionMaxWidth);
     }
-    int callout_option_at(float px, float py, std::size_t count) const {
-        const auto box = callout_box(count, 0.f);
-        if (std::abs(px - box.cx) > 104.f) return -1;
-        for (std::size_t i = 0; i < count; ++i) {
-            const float row_top = box.top + 20.f + 42.f * static_cast<float>(i);
-            if (py >= row_top && py < row_top + 42.f) return static_cast<int>(i);
-        }
-        return -1;
+    CalloutBox callout_box(const std::vector<HomeOption>& options, float offset_x) const {
+        const float w = option_list_width(options);
+        const float h = kOptionItemHeight * static_cast<float>(options.size());
+        const float top = std::clamp(callout_y - 60.f - h, 10.f, std::max(10.f, 534.f - h));
+        const float cx = std::clamp(callout_x + offset_x, 10.f + w * .5f, 950.f - w * .5f);
+        return {cx, top, h, w};
+    }
+    int callout_option_at(float px, float py, const std::vector<HomeOption>& options) const {
+        const auto box = callout_box(options, 0.f);
+        if (std::abs(px - box.cx) > box.w * .5f || py < box.top) return -1;
+        const int index = static_cast<int>((py - box.top) / kOptionItemHeight);
+        return index < static_cast<int>(options.size()) ? index : -1;
     }
 
     // Home dialog: delete confirmation, Information and Update History. The host rasterizes the
@@ -608,28 +630,30 @@ struct Window {
     std::unordered_map<std::string, float> removing_bubbles;
     static constexpr float kBubbleRemoveSeconds = 0.3f;  // PROVISIONAL: the firmware curve is not recovered
 
-    // PROVISIONAL layout: the content between the 24 px box margins of template fea43112, 30 px at
-    // the sides, the buttons as the notification confirmation (shell_transfers kConfirmButton*);
-    // at least the layout_dialog min_size 620x240; taller content scrolls.
+    // Layout of the shell's common GUI dialog content (applauncher template fea43112: vertical box,
+    // top/bottom margin 24, the host-rastered icon / title / message, then paf common template
+    // 85e95feb: buttons in a row, top margin 6, 40 apart, 310 wide, button style 41b7f005 =
+    // min height 46). The message part (template 808d0901) is 736 wide; taller content scrolls.
+    // PROVISIONAL: the dialog frame planes (applauncher dialog style 5515d341: the frame of
+    // common_gui_dialog.suprx itself is not traced) and the screen margin of 16.
+    static constexpr float kDialogMargin = 24.f, kDialogButtonTop = 6.f, kDialogButtonGap = 40.f;
+    static constexpr float kDialogButtonWidth = 310.f, kDialogButtonHeight = 46.f, kDialogWidth = 736.f;
     struct DialogBox { float x = 0.f, y = 0.f, w = 0.f, h = 0.f, content_y = 0.f, content_h = 0.f; };
     DialogBox home_dialog_box() const {
-        using namespace shell_transfers;
-        const float buttons_h = home_dialog.buttons > 0 ? kConfirmButtonHeight + 24.f : 0.f;
-        const float max_content = 544.f - 32.f - 48.f - buttons_h;
+        const float buttons_h = home_dialog.buttons > 0 ? kDialogButtonTop + kDialogButtonHeight : 0.f;
+        const float max_content = 544.f - 32.f - 2.f * kDialogMargin - buttons_h;
         const float content_h = std::min(home_dialog.content_h, max_content);
-        const float w = std::max(620.f, home_dialog.content_w + 60.f);
-        const float h = std::max(240.f, 48.f + content_h + buttons_h);
+        const float w = std::max(kDialogWidth, home_dialog.content_w);
+        const float h = 2.f * kDialogMargin + content_h + buttons_h;
         const float x = 480.f - w * .5f, y = 272.f - h * .5f;
-        const float content_y = y + 24.f + std::max(0.f, (h - 48.f - buttons_h - content_h) * .5f);
-        return {x, y, w, h, content_y, content_h};
+        return {x, y, w, h, y + kDialogMargin, content_h};
     }
     shell_transfers::Rect home_dialog_button(int index) const {
-        using namespace shell_transfers;
         const auto box = home_dialog_box();
         const float n = static_cast<float>(home_dialog.buttons);
-        const float total = kConfirmButtonWidth * n + kConfirmGap * (n - 1.f);
-        return {480.f - total * .5f + static_cast<float>(index) * (kConfirmButtonWidth + kConfirmGap),
-            box.y + box.h - 24.f - kConfirmButtonHeight, kConfirmButtonWidth, kConfirmButtonHeight};
+        const float total = kDialogButtonWidth * n + kDialogButtonGap * (n - 1.f);
+        return {480.f - total * .5f + static_cast<float>(index) * (kDialogButtonWidth + kDialogButtonGap),
+            box.content_y + box.content_h + kDialogButtonTop, kDialogButtonWidth, kDialogButtonHeight};
     }
     int home_dialog_button_at(float px, float py) const {
         for (int i = 0; i < home_dialog.buttons; ++i)
@@ -1305,6 +1329,24 @@ struct Window {
         }
     }
 
+    // A PAF planeobj with its texture division (plane_div), centred at (cx, cy).
+    void draw_plane_div(std::uint32_t tex_id, float cx, float cy, float w, float h,
+        std::uint16_t tex_w, std::uint16_t tex_h, emucorev::paf::PlaneDivMode mode, std::uint16_t mh,
+        std::uint16_t mv, std::array<float, 2> div_h, std::array<float, 2> div_v, std::array<float, 4> tint) {
+        emucorev::paf::PlaneDivSpec spec{};
+        spec.size_x = w;
+        spec.size_y = h;
+        spec.tex_width = static_cast<std::int16_t>(tex_w);
+        spec.tex_height = static_cast<std::int16_t>(tex_h);
+        spec.div_mode = mode;
+        spec.div_ratio_h = div_h;
+        spec.div_ratio_v = div_v;
+        spec.margin_left = spec.margin_right = mh;
+        spec.margin_top = spec.margin_bottom = mv;
+        for (const auto& q : emucorev::paf::build_plane_div_screen_quads(spec, cx, cy))
+            sprites->draw_patch(tex_id, q.x, q.y, q.width, q.height, q.u, q.v, q.uv_width, q.uv_height, tint);
+    }
+
     void draw_folder_bubble_badge(const emucorev::paf::HomeSlotEntry& entry,
         float bx, float by, float scale, float alpha) {
         const float d = emucorev::paf::kHomeBubbleSize * scale;
@@ -1536,19 +1578,32 @@ struct Window {
             if (callout_open) {
                 const auto options = callout_options();
                 if (!options.empty()) {
-                    const auto box = callout_box(options.size(), home_offset_x);
-                    if (options.size() == 1) {
-                        sprites->draw(edit_callout_bg_id, box.cx - 104.f, box.top, 208.f, box.h,
-                            {1.f, 1.f, 1.f, eb});
-                    } else {
-                        // Taller list: the 208x100 plane stretched through its middle (PROVISIONAL).
-                        draw_nine_slice(edit_callout_bg_id, box.cx, box.top + box.h * .5f, 208.f, box.h,
-                            208, 100, 0, 0, {0.45f, 0.45f}, {0.45f, 0.45f}, {1.f, 1.f, 1.f, eb});
-                    }
-                    for (std::size_t i = 0; i < options.size(); ++i) {
-                        sprites->draw(option_label_id(options[i]), box.cx - 104.f,
-                            box.top + 20.f + 42.f * static_cast<float>(i), 208.f, 42.f,
-                            {0.10f, 0.14f, 0.20f, eb});
+                    const auto box = callout_box(options, home_offset_x);
+                    const std::size_t n = options.size();
+                    for (std::size_t i = 0; i < n; ++i) {
+                        // FUN_8134513e plates: single item, else top / middle / bottom.
+                        const std::size_t kind = n == 1 ? 0 : i == 0 ? 1 : i + 1 == n ? 3 : 2;
+                        const float row_y = box.top + kOptionItemHeight * static_cast<float>(i);
+                        draw_plane_div(option_plate_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
+                            box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
+                            {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
+                        if (callout_press == static_cast<int>(i)) {
+                            sprites->set_additive_blend(true);
+                            draw_plane_div(option_glow_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
+                                box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
+                                {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
+                            sprites->set_additive_blend(false);
+                        }
+                        float lw = 0.f, lh = 0.f;
+                        {
+                            const std::lock_guard lock_guard(status_mutex);
+                            if (const auto it = host_images.find(option_label_id(options[i])); it != host_images.end()) {
+                                lw = float(it->second.width);
+                                lh = float(it->second.height);
+                            }
+                        }
+                        sprites->draw(option_label_id(options[i]), std::round(box.cx - box.w * .5f + kOptionMargin),
+                            std::round(row_y + (kOptionItemHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, eb});
                     }
                 }
             }
@@ -2116,7 +2171,16 @@ struct Window {
         const float button_b = home_dialog.busy ? b * .5f : b;
         for (int i = 0; i < home_dialog.buttons; ++i) {
             const auto r = home_dialog_button(i);
-            draw_notif_plate(r, home_dialog.press == i || (home_dialog.key_focus && home_dialog.focus == i), button_b);
+            draw_plane_div(dialog_button_bg_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 100, 60,
+                emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049},
+                {1.f, 1.f, 1.f, button_b});
+            if (home_dialog.press == i || (home_dialog.key_focus && home_dialog.focus == i)) {
+                sprites->set_additive_blend(true);
+                draw_plane_div(dialog_button_glow_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 100, 60,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049},
+                    {1.f, 1.f, 1.f, button_b});
+                sprites->set_additive_blend(false);
+            }
             draw_host_image_centered(home_dialog_button_ids[i], r.x, r.y, r.w, r.h, {1.f, 1.f, 1.f, button_b});
         }
     }
@@ -2714,6 +2778,17 @@ struct Window {
 
         // Home dialog: modal while shown.
         if (home_dialog.open) return handle_home_dialog_touch(action, px, py);
+        // A pressed option item: chosen when the touch ends on it.
+        if (callout_open && callout_press >= 0 && action != AMOTION_EVENT_ACTION_DOWN) {
+            if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+                const auto options = callout_options();
+                const int pressed = std::exchange(callout_press, -1);
+                if (action == AMOTION_EVENT_ACTION_UP && callout_option_at(px, py, options) == pressed
+                    && pressed < static_cast<int>(options.size()))
+                    handle_home_option(options[static_cast<std::size_t>(pressed)]);
+            }
+            return 1;
+        }
 
         // Folder overlay modal input
         if (edit_visual.folder_open) {
@@ -2818,14 +2893,12 @@ struct Window {
             if (livearea_deck.is_home_active() && edit_visual.edit_mode) {
                 if (callout_open) {
                     const auto options = callout_options();
-                    const int hit = callout_option_at(px, py, options.size());
+                    // An item is pressed (its glow shows) and chosen when released on it.
+                    const int hit = callout_option_at(px, py, options);
                     if (hit >= 0) {
-                        handle_home_option(options[static_cast<std::size_t>(hit)]);
+                        callout_press = hit;
                         return 1;
                     }
-                    const auto box = callout_box(options.size(), 0.f);
-                    if (std::abs(px - box.cx) <= 104.f && py >= box.top && py < box.top + box.h)
-                        return 1;  // on the callout, between its rows
                     callout_open = false;
                 }
                 // Bottom-left Done/Back button or bottom-right Wallpaper / '+' New Page.

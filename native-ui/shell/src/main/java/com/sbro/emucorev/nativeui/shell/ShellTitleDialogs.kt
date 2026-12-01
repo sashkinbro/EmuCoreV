@@ -38,13 +38,14 @@ class ShellTitleInformation(
 class ShellUpdateHistoryEntry(val version: String, val text: String)
 
 /**
- * Contents of the Home dialogs, rasterized at 1x for native (shell.cpp draws them inside the
- * applauncher dialog planes). Recovered: the delete confirmation is template fea43112 (vertical
- * box: a 96x96 icon plane, the title in text style a9858a79 = 28 px, white, centred, word wrap,
- * 660 px wide, line pitch 40); messages use the system message dialog text (26 px, pitch 40,
- * msg_dialog_plugin). PROVISIONAL: the 16 px gaps between the parts, the Information row layout
- * (label left in grey, value right) and the Update History layout; the firmware list views of
- * those two dialogs are not recovered.
+ * Contents of the Home dialogs, rasterized at 1x for native (shell.cpp adds the 24 px box margins
+ * and the buttons). The delete confirmation is applauncher template fea43112 (vertical box: the
+ * 96x96 icon plane, the title in text style a9858a79 = 28 px, line pitch 40, word wrap, 660 wide,
+ * text_align 0), then paf common template 808d0901 (736 wide; inner box top/bottom margin 26: the
+ * message in style 67f05a01 = 26 px, line pitch 40, word wrap, 660 wide, text_align 0). Buttons:
+ * style 41b7f005 label (28 px, bold, shadow, centred, 27 px side margins in a 310 px button).
+ * PROVISIONAL: the Information and Update History layouts (their firmware list views are not
+ * traced yet).
  */
 internal class ShellDialogText(resources: File) {
     private val text = PafText(resources)
@@ -62,14 +63,14 @@ internal class ShellDialogText(resources: File) {
             .build()
     }
 
-    private fun compose(parts: List<Pair<Int, (Canvas, Float) -> Unit>>): Bitmap {
-        val height = (parts.sumOf { it.first } + GAP * (parts.size - 1)).coerceIn(1, MAX_HEIGHT)
+    private fun compose(parts: List<Pair<Int, (Canvas, Float) -> Unit>>, gap: Int = GAP): Bitmap {
+        val height = (parts.sumOf { it.first } + gap * (parts.size - 1)).coerceIn(1, MAX_HEIGHT)
         val bitmap = Bitmap.createBitmap(WIDTH, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         var y = 0f
         for ((h, draw) in parts) {
             draw(canvas, y)
-            y += h + GAP
+            y += h + gap
         }
         return bitmap
     }
@@ -92,9 +93,28 @@ internal class ShellDialogText(resources: File) {
                     Paint(Paint.FILTER_BITMAP_FLAG))
             }
         }
-        parts += textPart(layout(title, paint(28f), TITLE_WIDTH, 40f))
-        parts += textPart(layout(message, paint(26f), WIDTH, 40f))
-        return compose(parts)
+        val left = Layout.Alignment.ALIGN_NORMAL
+        parts += textPart(layout(title, paint(28f), TEXT_WIDTH, 40f, left))
+        val body = layout(message, paint(26f), TEXT_WIDTH, 40f, left)
+        parts += (MESSAGE_MARGIN + body.height + MESSAGE_MARGIN) to { canvas: Canvas, y: Float ->
+            canvas.save()
+            canvas.translate((WIDTH - TEXT_WIDTH) * .5f, y + MESSAGE_MARGIN)
+            body.draw(canvas)
+            canvas.restore()
+        }
+        return compose(parts, gap = 0)
+    }
+
+    /** A common dialog button label (style 41b7f005). */
+    fun buttonLabel(label: String): Bitmap {
+        val paint = text.paint(28f, bold = true, shadow = true)
+        val width = BUTTON_WIDTH - 2 * BUTTON_MARGIN
+        val fitted = android.text.TextUtils.ellipsize(label, paint, width.toFloat(), android.text.TextUtils.TruncateAt.END).toString()
+        val height = paint.fontMetrics.let { kotlin.math.ceil(it.descent - it.ascent).toInt() + 4 }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        paint.textAlign = Paint.Align.CENTER
+        Canvas(bitmap).drawText(fitted, width * .5f, height * .5f - (paint.descent() + paint.ascent()) * .5f, paint)
+        return bitmap
     }
 
     /** A message alone (e.g. the deletion failed). */
@@ -129,8 +149,11 @@ internal class ShellDialogText(resources: File) {
     }
 
     private companion object {
-        const val WIDTH = 700
-        const val TITLE_WIDTH = 660
+        const val WIDTH = 736
+        const val TEXT_WIDTH = 660
+        const val MESSAGE_MARGIN = 26
+        const val BUTTON_WIDTH = 310
+        const val BUTTON_MARGIN = 27
         const val ICON_SIZE = 96
         const val GAP = 16
         const val ROW_HEIGHT = 48
