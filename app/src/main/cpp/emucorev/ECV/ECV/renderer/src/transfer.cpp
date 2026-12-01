@@ -359,6 +359,18 @@ COMMAND(handle_transfer_copy) {
             fmt::underlying(src_fmt), images[0].width, images[0].height);
     }
 
+    if (renderer.current_backend == Backend::Vulkan) {
+        // the destination may still receive a queued scene write-back: the transfer lands after it
+        const uint64_t dst_first = images[1].address.address();
+        const uint64_t dst_rows = static_cast<uint64_t>(images[1].y) + images[1].height;
+        // linear: whole rows up to the last one; tiled / swizzled: rows of 32x32 tiles (an upper bound is enough here)
+        const uint64_t dst_bytes = dst_type == SCE_GXM_TRANSFER_LINEAR
+            ? static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * dst_rows
+            : static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * (dst_rows + 31)
+                + static_cast<uint64_t>(images[1].x + images[1].width + 31) * 32 * transfer::pixel_bytes(dst_fmt);
+        dynamic_cast<vulkan::VKState &>(renderer).surface_cache.wait_pending_writes(static_cast<Address>(dst_first),
+            static_cast<Address>(std::min<uint64_t>(dst_first + dst_bytes, UINT32_MAX)));
+    }
     copy_operation();
 }
 
@@ -468,6 +480,13 @@ COMMAND(handle_transfer_downscale) {
         // the surface cache runs it once the GPU surface has been written back to guest memory
         return;
 
+    if (renderer.current_backend == Backend::Vulkan) {
+        // the destination may still receive a queued scene write-back: the transfer lands after it
+        const uint64_t dst_first = dst->address.address();
+        const uint64_t dst_bytes = transfer_region_bytes(*dst, transfer::pixel_bytes(dst->format));
+        dynamic_cast<vulkan::VKState &>(renderer).surface_cache.wait_pending_writes(static_cast<Address>(dst_first),
+            static_cast<Address>(std::min<uint64_t>(dst_first + dst_bytes, UINT32_MAX)));
+    }
     downscale_operation();
 }
 
@@ -508,6 +527,9 @@ COMMAND(handle_transfer_fill) {
             LOG_ERROR("Transfer fill: destination {} ({}x{} at {},{} stride {}) is outside guest memory",
                 log_hex(dest->address.address()), dest->width, dest->height, dest->x, dest->y, dest->stride);
         } else {
+            // the destination may still receive a queued scene write-back: the fill lands after it
+            if (renderer.current_backend == Backend::Vulkan)
+                dynamic_cast<vulkan::VKState &>(renderer).surface_cache.wait_pending_writes(static_cast<Address>(first_byte), static_cast<Address>(end_byte));
             // build the row once, then fill row by row
             std::vector<uint8_t> row(static_cast<size_t>(dest->width) * bytes_per_pixel);
             fill_transfer_row(row.data(), dest->width, pixel, bytes_per_pixel);

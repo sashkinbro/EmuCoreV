@@ -46,6 +46,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <future>
 #include <shared_mutex>
 #include <string_view>
 #include <variant>
@@ -3189,6 +3190,40 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
         cpu_surfaces_changed.push_back(target_address);
 
     return true;
+}
+
+void VKSurfaceCache::wait_pending_writes(Address first, Address end) {
+    if (!state.features.enable_memory_mapping || state.disable_surface_sync || first >= end)
+        return;
+    const VKContext &context = *static_cast<VKContext *>(state.context);
+    bool pending = false;
+    for (const Address changed : cpu_surfaces_changed) {
+        if (changed >= first && changed < end) {
+            pending = true;
+            break;
+        }
+    }
+    if (!pending) {
+        for (const auto &[address, info] : color_address_lookup) {
+            if (address >= end)
+                break;
+            if (info != nullptr && static_cast<uint64_t>(address) + info->total_bytes > first
+                && info->last_frame_rendered + MAX_FRAMES_RENDERING > context.frame_timestamp) {
+                pending = true;
+                break;
+            }
+        }
+    }
+    if (!pending)
+        return;
+    // behind every submitted scene's fence and the write-backs queued with it (abort-aware, like renderer::finish)
+    auto promise = std::make_shared<std::promise<void>>();
+    std::future<void> future = promise->get_future();
+    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([promise]() { promise->set_value(); }), /* wait_for_gpu = */ true });
+    while (future.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+        if (state.render_abort.load(std::memory_order_relaxed) || state.request_queue.is_aborted())
+            return;
+    }
 }
 
 void VKSurfaceCache::submit_recorded_transfers(VKContext &context) {

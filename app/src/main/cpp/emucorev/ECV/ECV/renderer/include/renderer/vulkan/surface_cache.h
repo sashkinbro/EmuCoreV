@@ -513,6 +513,10 @@ public:
     // so that subsequent calls to check_for_surface with the target destination also get delayed
     bool check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size = 0);
     std::map<Address, ColorSurfaceCacheInfo *>::iterator find_color_surface_containing(Address address, uint32_t size);
+    // A CPU transfer writing guest bytes [first, end) must land after the GPU write-backs still queued for them (a scene that
+    // rendered a surface there, an earlier deferred transfer to it): the Vita order is the scene, then the transfer. Blocks the
+    // render thread until the wait thread has run everything queued so far when such a write-back may be pending.
+    void wait_pending_writes(Address first, Address end);
     // The renderer wrote guest RAM in [first, end) without going through the GPU (e.g. a transfer
     // fill): flag every cached color surface overlapping it dirty so its next use re-uploads the
     // guest content. Works even where memory protection cannot trap the write.
