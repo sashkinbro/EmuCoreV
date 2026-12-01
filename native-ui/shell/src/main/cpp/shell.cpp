@@ -224,9 +224,17 @@ std::string resource_root;
 std::array<float, 8> safe_area_px{};
 // Settings > Sound & Display > Display Area: 0 full screen, 1 original 960x544.
 std::atomic<int> display_area_mode{0};
-// Theme: Home page backgrounds (host image ids, page order) replacing the
-// wave, and the information bar colour (ARGB, 0 = default).
+// Theme: Home page backgrounds (host image ids, page order; 0 = the wave on that page,
+// a page past the end repeats the last), and the information bar colour (ARGB, 0 = default).
 std::vector<std::uint32_t> home_wallpaper_ids;
+// Settings > Notifications: Enable Notification Alerts with Download Status > Show on Screen.
+// Off: the notification orb is never lit.
+std::atomic<bool> notification_alerts{true};
+// Settings > Theme & Background > Home Screen Backgrounds > Enter Edit Mode, consumed on the
+// render thread (guarded by status_mutex).
+bool pending_enter_home_edit = false;
+// Uptime (ms) of the last input event; Settings > Sound & Display > Screensaver measures idle time from it.
+std::atomic<std::int64_t> last_input_uptime_ms{0};
 std::uint32_t theme_bar_color = 0;
 std::string requested_wave_theme = "effects_default_0512_01";
 // Localized default name of a new Home folder, set by the host (native_ui_new_folder); guarded by
@@ -768,15 +776,24 @@ struct Window {
     void apply_pending_app_pages() {
         std::vector<PendingAppPage> pages;
         bool close = false;
+        bool enter_edit = false;
         {
             const std::lock_guard lock_guard(status_mutex);
             pages.swap(pending_app_pages);
             close = pending_app_close;
             pending_app_close = false;
+            enter_edit = pending_enter_home_edit;
+            pending_enter_home_edit = false;
         }
         for (auto& p : pages)
             app_screen.show(std::move(p.page), static_cast<shell_app::Transition>(p.transition));
         if (close) app_screen.close();
+        if (enter_edit) {
+            // The application leaves, Home comes forward (open LiveAreas stay) in edit mode.
+            app_screen.close();
+            livearea_deck.slide_to_home();
+            edit_visual.set_edit_mode(true);
+        }
     }
 
     // Title launch transition: the shell fades out to black and the PAF busy indicator runs
@@ -3423,9 +3440,10 @@ struct Window {
                     return 1;
                 }
                 if (px >= edge_right() - 156.f && px <= edge_right() - 84.f && py > edge_bottom() - 68.f) {
-                    // As on the Vita: the wallpaper tool picks a background image.
+                    // As on the Vita: the wallpaper tool chooses the background of this page.
                     emit_ui_sound(sound_decide);
-                    emit_activity_strings(&exit_request_callback, "wallpaper", nullptr);
+                    emit_activity_strings(&exit_request_callback,
+                        "wallpaper:" + std::to_string(home_scroll.current_page()), nullptr);
                     return 1;
                 }
                 if (px > edge_right() - 84.f && py > edge_bottom() - 68.f) {
@@ -3818,9 +3836,11 @@ struct Window {
 
     void tick_wave(float elapsed) {
         {
-            // A photo/theme background replaces the wave: do not build or simulate what is never drawn.
+            // Photo/theme backgrounds on every page replace the wave: do not build or simulate what is never drawn.
             const std::lock_guard lock_guard(status_mutex);
-            if (!home_wallpaper_ids.empty()) return;
+            if (!home_wallpaper_ids.empty()
+                && std::find(home_wallpaper_ids.begin(), home_wallpaper_ids.end(), 0u) == home_wallpaper_ids.end())
+                return;
         }
         ensure_wave();
         wave->step(elapsed);
@@ -3860,8 +3880,24 @@ struct Window {
                 const float w = iw * scale, h = ih * scale;
                 sprites->draw(id, 480.f - w * .5f, 272.f - h * .5f, w, h, {1.f, 1.f, 1.f, alpha});
             };
-            draw_cover(image_for(p0), 1.f);
-            if (t > 0.001f && image_for(p0 + 1) != image_for(p0)) draw_cover(image_for(p0 + 1), t);
+            const std::uint32_t a = image_for(p0);
+            const std::uint32_t b = t > 0.001f ? image_for(p0 + 1) : a;
+            if (a && b) {
+                draw_cover(a, 1.f);
+                if (b != a) draw_cover(b, t);
+                return;
+            }
+            // A page without its own image shows the wave: drawn first, the image page fades over it.
+            ensure_wave();
+            wave->draw(target, std::uint32_t(target_w), std::uint32_t(target_h));
+            glBindFramebuffer(GL_FRAMEBUFFER, target);
+            glViewport(0, 0, target_w, target_h);
+            glDepthMask(GL_TRUE);
+            glClear(GL_DEPTH_BUFFER_BIT);
+            glDepthMask(GL_FALSE);
+            sprites_begin();
+            if (a) draw_cover(a, 1.f - t);
+            if (b) draw_cover(b, t);
             return;
         }
         ensure_wave();
@@ -4049,7 +4085,7 @@ struct Window {
             // The orb is a corner element: it stays flush with the physical
             // corner (a rounded panel corner trims it like the Vita bezel).
             // Lit orb (e062c41f) while a transfer entry has news the list has not shown yet.
-            sprites->draw(shell_transfers::needs_attention(transfers, transfers_seen)
+            sprites->draw(notification_alerts.load() && shell_transfers::needs_attention(transfers, transfers_seen)
                     ? notif_orb_lit_id : status_notif_orb_idle_id,
                 cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale);
             const float glow_alpha = 0.03f + 0.08f * (0.5f + 0.5f * std::sin(status_orb_phase));
@@ -4682,7 +4718,9 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetHomeTheme(JNI
         const jsize n = std::min<jsize>(env->GetArrayLength(wallpapers), 10);
         std::vector<jint> values(static_cast<std::size_t>(n));
         if (n) env->GetIntArrayRegion(wallpapers, 0, n, values.data());
-        for (const auto v : values) if (v) ids.push_back(std::uint32_t(v));
+        for (const auto v : values) ids.push_back(std::uint32_t(v));
+        // No page with an image: the wave everywhere.
+        if (std::find_if(ids.begin(), ids.end(), [](std::uint32_t id) { return id != 0; }) == ids.end()) ids.clear();
     }
     const std::lock_guard lock(status_mutex);
     home_wallpaper_ids = std::move(ids);
@@ -4699,6 +4737,23 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppClose(JNIEnv*
     const std::lock_guard lock(status_mutex);
     pending_app_close = true;
     if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeEnterHomeEditMode(JNIEnv*, jobject) {
+    const std::lock_guard lock(status_mutex);
+    pending_enter_home_edit = true;
+    if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetNotificationAlerts(JNIEnv*, jobject, jboolean on) {
+    notification_alerts.store(on);
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeLastInputUptime(JNIEnv*, jobject) {
+    return jlong(last_input_uptime_ms.load());
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -4806,6 +4861,8 @@ void android_main(android_app* app) {
         static_cast<Preview*>(state->userData)->command(state, command);
     };
     app->onInputEvent = [](android_app* state, AInputEvent* event) -> int32_t {
+        last_input_uptime_ms.store(std::int64_t(AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
+            ? AMotionEvent_getEventTime(event) : AKeyEvent_getEventTime(event)) / 1000000);
         auto& preview = *static_cast<Preview*>(state->userData);
         if (!preview.active()) return 0;
         const int scene = preview_scene.load();
