@@ -72,7 +72,7 @@
 #endif
 
 #ifdef __ANDROID__
-#include <SDL3/SDL_system.h>
+#include <android/api-level.h>
 #include <dlfcn.h>
 #include <sys/mman.h>
 #include <util/float_to_half.h>
@@ -847,8 +847,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 #endif
 
 #ifdef __ANDROID__
-        support_android_buffer_import &= SDL_GetAndroidSDKVersion() >= 26;
-        support_unix_fd_import &= SDL_GetAndroidSDKVersion() >= 26;
+        support_android_buffer_import &= android_get_device_api_level() >= 26;
+        support_unix_fd_import &= android_get_device_api_level() >= 26;
 #endif
 
         bool has_cached_host_memory = false;
@@ -2739,8 +2739,8 @@ static int get_supported_mapping_methods_mask(const vk::PhysicalDevice &gpu, con
         support_memory_mapping &= support_standard_layout;
 
 #ifdef __ANDROID__
-        support_android_buffer_import &= SDL_GetAndroidSDKVersion() >= 26;
-        support_unix_fd_import &= SDL_GetAndroidSDKVersion() >= 26;
+        support_android_buffer_import &= android_get_device_api_level() >= 26;
+        support_unix_fd_import &= android_get_device_api_level() >= 26;
 #endif
 
         if (support_memory_mapping) {

@@ -33,6 +33,9 @@ JNIEnv *env();
 // A new local reference to the registered context (release with DeleteLocalRef); null when none.
 jobject context();
 
+// Shows a long Android toast (posted to the UI thread by the shell).
+void show_toast(const char *message);
+
 } // namespace ecv::android_jni
 
 #endif
