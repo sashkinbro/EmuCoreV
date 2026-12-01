@@ -239,8 +239,8 @@ COMMAND(handle_ring_segment_end) {
     // 0: a segment of a loaded save state's pending commands (the ring tracker starts empty after a load, see command_snapshot.cpp)
     if (segment == 0)
         return;
-    renderer.enqueue_finish_drain([&renderer, released = render_context->ring_segments_released, segment] {
-        gxm::release_ring_segment(*released, segment, renderer.notification_mutex, renderer.notification_ready);
+    renderer.enqueue_finish_drain([ring = render_context->ring_release, segment] {
+        gxm::release_ring_segment(*ring, segment);
     });
 }
 

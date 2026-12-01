@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <gxm/ring_reuse.h>
 #include <gxm/types.h>
 #include <renderer/commands.h>
 #include <renderer/gxm_types.h>
@@ -182,7 +183,7 @@ struct Context {
     // Highest default-uniform-ring segment (gxm/ring_reuse.h) of this immediate context whose bytes the GPU no longer reads: set when
     // the segment is recorded without memory mapping (uniforms copied per draw), after the GPU completed it with memory mapping (the
     // GPU reads guest memory or its per-address double-buffer mirror when it executes). Shared so a pending completion outlives the context.
-    std::shared_ptr<std::atomic<uint64_t>> ring_segments_released = std::make_shared<std::atomic<uint64_t>>(0);
+    std::shared_ptr<gxm::RingRelease> ring_release = std::make_shared<gxm::RingRelease>();
 
     virtual ~Context() = default;
 };

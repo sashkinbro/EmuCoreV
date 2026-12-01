@@ -21,7 +21,7 @@
 // only reuse bytes once every scene that was given them has been executed; until then the reservation waits, as the Vita's driver
 // does with its rings. This tracker remembers which scene each part of the ring was given to (in issue order, so the oldest parts
 // come first) and answers which scene a new allocation has to wait for. Pure logic: the HLE supplies the scene numbers and the
-// renderer publishes the highest scene whose ring data is no longer needed (renderer::Context::ring_segments_released).
+// renderer publishes the highest scene whose ring data is no longer needed (RingRelease, renderer::Context::ring_release).
 //
 // "Scene" here is a ring segment: a whole scene, or the part of a scene issued before the scene's own reservations ran into its
 // own bytes (an overflow of the ring inside one scene). Such a scene cannot wait for itself: the HLE ends the segment, submits
@@ -35,9 +35,9 @@
 
 #include <algorithm>
 #include <atomic>
-#include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 
 namespace gxm {
@@ -133,23 +133,42 @@ struct ContextRingReuse {
     }
 };
 
-// Renderer side: every segment up to `id` is no longer read. Waiters sleep on `cv` under `mutex`.
-inline void release_ring_segment(std::atomic<uint64_t> &released, uint64_t id, std::mutex &mutex, std::condition_variable &cv) {
+// What the renderer publishes for one immediate context: the highest released segment, and how to wake the guest thread waiting
+// for a release (a GXM context is used by one thread at a time, so there is at most one). Shared by the HLE and the renderer
+// context, so a release still pending on the GPU wait thread outlives a destroyed context.
+struct RingRelease {
+    std::atomic<uint64_t> released{ 0 };
+    std::mutex mutex;
+    std::function<void()> wake_waiter;
+};
+
+// Renderer side: every segment up to `id` is no longer read; wakes the waiting guest thread.
+inline void release_ring_segment(RingRelease &ring, uint64_t id) {
+    std::function<void()> wake;
     {
-        const std::lock_guard<std::mutex> lock(mutex);
-        uint64_t current = released.load(std::memory_order_relaxed);
-        while (current < id && !released.compare_exchange_weak(current, id, std::memory_order_release, std::memory_order_relaxed)) {
+        const std::lock_guard<std::mutex> lock(ring.mutex);
+        uint64_t current = ring.released.load(std::memory_order_relaxed);
+        while (current < id && !ring.released.compare_exchange_weak(current, id, std::memory_order_release, std::memory_order_relaxed)) {
         }
+        wake = ring.wake_waiter;
     }
-    cv.notify_all();
+    if (wake)
+        wake();
 }
 
-// Guest side: block until segment `id` is released or `aborted()` (session shutdown, render abort). True when released.
-template <class Aborted>
-bool wait_ring_segment(const std::atomic<uint64_t> &released, uint64_t id, std::mutex &mutex, std::condition_variable &cv, Aborted aborted) {
-    std::unique_lock<std::mutex> lock(mutex);
-    cv.wait(lock, [&] { return released.load(std::memory_order_acquire) >= id || aborted(); });
-    return released.load(std::memory_order_acquire) >= id;
+// Guest side: true when `id` is already released; otherwise installs `wake` (called by the next release) and returns false.
+// The waiter then blocks in its kernel wait (a wake that lands before it blocks is kept by the kernel) and checks again.
+inline bool ring_segment_released_or_arm(RingRelease &ring, uint64_t id, std::function<void()> wake) {
+    const std::lock_guard<std::mutex> lock(ring.mutex);
+    if (ring.released.load(std::memory_order_acquire) >= id)
+        return true;
+    ring.wake_waiter = std::move(wake);
+    return false;
+}
+
+inline void ring_segment_disarm(RingRelease &ring) {
+    const std::lock_guard<std::mutex> lock(ring.mutex);
+    ring.wake_waiter = nullptr;
 }
 
 } // namespace gxm

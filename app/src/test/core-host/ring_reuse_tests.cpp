@@ -23,6 +23,8 @@
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <thread>
 
 using gxm::ContextRingReuse;
@@ -103,38 +105,45 @@ TEST(RingReuse, NewSegmentsStayAboveWhatTheRendererReleased) {
     EXPECT_EQ(c.reserve(c.vertex, 0, 64, 500).wait_for, 501u);
 }
 
-TEST(RingReuse, WaitReturnsOnceTheRendererReleasesTheSegment) {
-    std::atomic<uint64_t> released{ 0 };
+TEST(RingReuse, ReleaseWakesTheArmedWaiterAndNeverGoesBackwards) {
+    gxm::RingRelease ring;
+    int wakes = 0;
+    EXPECT_FALSE(gxm::ring_segment_released_or_arm(ring, 2, [&] { ++wakes; }));
+    gxm::release_ring_segment(ring, 1);
+    EXPECT_EQ(wakes, 1); // woken, checks again: 1 < 2, stays armed
+    EXPECT_FALSE(gxm::ring_segment_released_or_arm(ring, 2, [&] { ++wakes; }));
+    gxm::release_ring_segment(ring, 2);
+    EXPECT_EQ(wakes, 2);
+    EXPECT_TRUE(gxm::ring_segment_released_or_arm(ring, 2, [&] { ++wakes; }));
+    gxm::ring_segment_disarm(ring);
+    gxm::release_ring_segment(ring, 1);
+    EXPECT_EQ(ring.released.load(), 2u);
+    EXPECT_EQ(wakes, 2); // disarmed: nobody to wake
+}
+
+TEST(RingReuse, ReleaseFromAnotherThreadEndsTheWait) {
+    gxm::RingRelease ring;
     std::mutex mutex;
     std::condition_variable cv;
-    std::atomic<bool> abort{ false };
+    bool woken = false;
+    const auto wake = [&] {
+        const std::lock_guard<std::mutex> lock(mutex);
+        woken = true;
+        cv.notify_all();
+    };
     std::thread renderer([&] {
         for (uint64_t id = 1; id <= 3; ++id) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            gxm::release_ring_segment(released, id, mutex, cv);
+            gxm::release_ring_segment(ring, id);
         }
     });
-    EXPECT_TRUE(gxm::wait_ring_segment(released, 3, mutex, cv, [&] { return abort.load(); }));
-    EXPECT_GE(released.load(), 3u);
+    // the guest loop of SceGxm wait_ring_release, with a condition variable for the kernel wait
+    while (!gxm::ring_segment_released_or_arm(ring, 3, wake)) {
+        std::unique_lock<std::mutex> lock(mutex);
+        cv.wait(lock, [&] { return woken; });
+        woken = false;
+    }
+    gxm::ring_segment_disarm(ring);
+    EXPECT_GE(ring.released.load(), 3u);
     renderer.join();
-    // releases never go backwards
-    gxm::release_ring_segment(released, 1, mutex, cv);
-    EXPECT_EQ(released.load(), 3u);
-}
-
-TEST(RingReuse, WaitEndsOnAbortWithoutARelease) {
-    std::atomic<uint64_t> released{ 0 };
-    std::mutex mutex;
-    std::condition_variable cv;
-    std::atomic<bool> abort{ false };
-    std::thread shutdown([&] {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-        {
-            const std::lock_guard<std::mutex> lock(mutex);
-            abort = true;
-        }
-        cv.notify_all();
-    });
-    EXPECT_FALSE(gxm::wait_ring_segment(released, 1, mutex, cv, [&] { return abort.load(); }));
-    shutdown.join();
 }

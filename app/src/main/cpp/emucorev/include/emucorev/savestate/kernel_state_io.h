@@ -78,7 +78,8 @@ inline bool capture_thread_snapshots(KernelState &kernel, SceUID excluded_thread
         snapshot.registered = registered;
         for (const auto &wait : snapshot.waits) {
             if ((wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::audio_output
-                    || wait.operation == WaitOperation::gxm_display_queue || wait.operation == WaitOperation::renderer_finish)
+                    || wait.operation == WaitOperation::gxm_display_queue || wait.operation == WaitOperation::renderer_finish
+                    || wait.operation == WaitOperation::gxm_ring_reuse)
                 && !kernel.wait_resume_handlers.contains(wait.operation)) {
                 error = "module wait has no durable continuation handler (operation "
                     + std::to_string(static_cast<unsigned>(wait.operation)) + ", thread "
@@ -278,7 +279,7 @@ inline bool parse_thread_snapshots(const std::vector<uint8_t> &data,
             return false;
         }
         for (const auto &wait : snapshot.waits) {
-            if (wait.operation == WaitOperation::none || wait.operation > WaitOperation::renderer_finish || wait.phase > WaitPhase::complete || wait.remaining_us > std::numeric_limits<SceUInt32>::max()) {
+            if (wait.operation == WaitOperation::none || wait.operation > WaitOperation::gxm_ring_reuse || wait.phase > WaitPhase::complete || wait.remaining_us > std::numeric_limits<SceUInt32>::max()) {
                 error = "invalid wait continuation";
                 return false;
             }
@@ -650,6 +651,15 @@ inline bool validate_kernel_continuations(
                     || wait.phase != WaitPhase::queued)
                     return fail("invalid renderer Finish continuation");
                 break;
+            case WaitOperation::gxm_ring_reuse:
+                // args: immediate context address, released segment awaited (lo, hi), 1
+                object_wait = false;
+                target_type = SCE_KERNEL_WAITTYPE_EVENT;
+                if (!a[0] || (!a[1] && !a[2]) || a[3] != 1 || a[4] || a[5] || a[6] || a[7]
+                    || !wait.infinite || wait.timeout_address || wait.callbacks || wait.queued || wait.has_result || wait.sequence
+                    || wait.phase != WaitPhase::queued)
+                    return fail("invalid GXM uniform ring continuation");
+                break;
             case WaitOperation::callback_dispatch:
                 object_wait = false;
                 if (!restartable_callback_import(a[0]) || !wait.infinite || wait.timeout_address)
@@ -725,9 +735,9 @@ inline bool validate_kernel_continuations(
             default:
                 return fail("unknown wait operation");
             }
-            if ((wait.target.type & 0x7fffffffU) != target_type || wait.target.id != (wait.operation == WaitOperation::delay || wait.operation == WaitOperation::signal || wait.operation == WaitOperation::creation_import || wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::callback_dispatch || wait.operation == WaitOperation::renderer_finish ? 0 : uid))
+            if ((wait.target.type & 0x7fffffffU) != target_type || wait.target.id != (wait.operation == WaitOperation::delay || wait.operation == WaitOperation::signal || wait.operation == WaitOperation::creation_import || wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::callback_dispatch || wait.operation == WaitOperation::renderer_finish || wait.operation == WaitOperation::gxm_ring_reuse ? 0 : uid))
                 return fail("wait target does not match continuation");
-            if (wait.operation != WaitOperation::delay && wait.operation != WaitOperation::signal && wait.operation != WaitOperation::creation_import && wait.operation != WaitOperation::audio_output && wait.operation != WaitOperation::gxm_display_queue && wait.operation != WaitOperation::callback_dispatch && wait.operation != WaitOperation::renderer_finish) {
+            if (wait.operation != WaitOperation::delay && wait.operation != WaitOperation::signal && wait.operation != WaitOperation::creation_import && wait.operation != WaitOperation::audio_output && wait.operation != WaitOperation::gxm_display_queue && wait.operation != WaitOperation::callback_dispatch && wait.operation != WaitOperation::renderer_finish && wait.operation != WaitOperation::gxm_ring_reuse) {
                 if (wait.queued == wait.has_result || wait.sequence == 0 || wait.sequence == std::numeric_limits<uint64_t>::max() || !queue_sequences.insert(wait.sequence).second)
                     return fail("invalid saved queue result or ordering");
             } else if (wait.queued || wait.has_result)

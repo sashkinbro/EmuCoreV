@@ -2590,19 +2590,68 @@ static void ring_lab_report() {
 }
 #endif
 
+// The guest side of a ring wait: a kernel wait (the thread is WAITING, so a save-state capture stops it at once while the renderer
+// keeps working) behind a durable continuation. A load resumes it by returning: the ring trackers start empty after a load
+// and the capture drained the renderer and the GPU, so nothing the guest writes is still read.
+static SceInt32 wait_ring_release(EmuEnvState &emuenv, ThreadState &thread, Address context_address,
+    const std::shared_ptr<gxm::RingRelease> &ring, uint64_t segment) {
+    WaitContinuationScope scope(thread, WaitOperation::gxm_ring_reuse,
+        { context_address, static_cast<uint32_t>(segment), static_cast<uint32_t>(segment >> 32), 1, 0, 0, 0, 0 },
+        nullptr, false, Deadline::max());
+    {
+        const std::lock_guard lock(scope.record->mutex);
+        scope.record->state.target = { SCE_KERNEL_WAITTYPE_EVENT, 0 };
+    }
+    if (scope.resuming || !ring)
+        return SCE_KERNEL_OK;
+    const std::weak_ptr<ThreadState> weak = emuenv.kernel.get_thread(thread.id);
+    const auto wake = [weak] {
+        if (const auto waiter = weak.lock())
+            waiter->wake();
+    };
+    struct Disarm {
+        gxm::RingRelease &ring;
+        ~Disarm() { gxm::ring_segment_disarm(ring); }
+    } disarm{ *ring };
+    while (!gxm::ring_segment_released_or_arm(*ring, segment, wake)) {
+        if (emuenv.display.abort.load() || emuenv.renderer->render_abort.load())
+            break;
+        // the release wakes the thread; the bounded wait only notices a render abort, which wakes no guest thread
+        const auto waited = thread.wait({ SCE_KERNEL_WAITTYPE_EVENT, 0 }, std::chrono::steady_clock::now() + std::chrono::milliseconds(100), false);
+        if (!waited)
+            return guest_result(waited);
+    }
+    return SCE_KERNEL_OK;
+}
+
+namespace gxm {
+void register_ring_reuse_wait_handlers(EmuEnvState &env) {
+    env.kernel.wait_resume_handlers[WaitOperation::gxm_ring_reuse] = {
+        [](ThreadState &, const std::shared_ptr<WaitContinuation> &record) {
+            const auto &a = record->state.args;
+            return a[0] != 0 && (a[1] || a[2]) && a[3] == 1;
+        },
+        [&env](ThreadState &thread, const std::shared_ptr<WaitContinuation> &record) {
+            const auto &a = record->state.args;
+            return wait_ring_release(env, thread, a[0], nullptr, uint64_t(a[1]) | (uint64_t(a[2]) << 32));
+        }
+    };
+}
+} // namespace gxm
+
 // sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer of an immediate context: before the guest writes [offset, offset + size) of the
 // ring, no scene the GPU has not consumed yet may still be reading those bytes. Like the Vita's driver, the reservation waits.
 // A scene that runs into its own bytes ends a segment: what it issued so far is submitted (flushed to the GPU) and waited for.
-static void wait_for_ring_bytes(EmuEnvState &emuenv, SceGxmContext *context, bool vertex, size_t offset, size_t size) {
+static SceInt32 wait_for_ring_bytes(EmuEnvState &emuenv, SceUID thread_id, SceGxmContext *context, bool vertex, size_t offset, size_t size) {
     gxm::ContextRingReuse *ring_reuse = ring_reuse_of(emuenv, context);
     if (!ring_reuse || !context->state.active || offset + size > std::numeric_limits<uint32_t>::max())
-        return;
+        return 0;
     renderer::Context *renderer_context = context->renderer.get();
-    const std::shared_ptr<std::atomic<uint64_t>> released = renderer_context->ring_segments_released;
+    const std::shared_ptr<gxm::RingRelease> ring = renderer_context->ring_release;
     const gxm::RingReservation reservation = ring_reuse->reserve(vertex ? ring_reuse->vertex : ring_reuse->fragment,
-        static_cast<uint32_t>(offset), static_cast<uint32_t>(offset + size), released->load(std::memory_order_acquire));
+        static_cast<uint32_t>(offset), static_cast<uint32_t>(offset + size), ring->released.load(std::memory_order_acquire));
     if (!reservation.wait_for)
-        return;
+        return 0;
 
     if (reservation.ended_segment) {
         renderer::add_command(renderer_context, renderer::CommandOpcode::RingSegmentEnd, nullptr, reservation.ended_segment, uint8_t(1));
@@ -2613,18 +2662,20 @@ static void wait_for_ring_bytes(EmuEnvState &emuenv, SceGxmContext *context, boo
     ring_lab_overruns.fetch_add(1, std::memory_order_relaxed);
     if (reservation.ended_segment)
         ring_lab_self.fetch_add(1, std::memory_order_relaxed);
-    if (released->load(std::memory_order_acquire) < reservation.wait_for)
+    if (ring->released.load(std::memory_order_acquire) < reservation.wait_for)
         ring_lab_waits.fetch_add(1, std::memory_order_relaxed);
     const auto wait_start = std::chrono::steady_clock::now();
 #endif
-    guest_sched_release_for_block();
-    gxm::wait_ring_segment(*released, reservation.wait_for, emuenv.renderer->notification_mutex, emuenv.renderer->notification_ready,
-        [&emuenv] { return emuenv.display.abort.load() || emuenv.renderer->render_abort.load(); });
+    const auto thread = emuenv.kernel.get_thread(thread_id);
+    const SceInt32 result = thread
+        ? wait_ring_release(emuenv, *thread, Ptr<SceGxmContext>(context, emuenv.mem).address(), ring, reservation.wait_for)
+        : SCE_KERNEL_OK;
 #if ECV_ORACLE
     ring_lab_wait_ns.fetch_add(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - wait_start).count()),
         std::memory_order_relaxed);
     ring_lab_report();
 #endif
+    return result;
 }
 
 EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceGxmRenderTarget *renderTarget, const SceGxmValidRegion *validRegion, SceGxmSyncObject *vertexSyncObject, Ptr<SceGxmSyncObject> fragmentSyncObject, const SceGxmColorSurface *colorSurface, const SceGxmDepthStencilSurface *depthStencil) {
@@ -2664,7 +2715,7 @@ EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceG
     context->state.active = true;
     context->last_precomputed = false;
     if (auto *ring_reuse = ring_reuse_of(emuenv, context))
-        ring_reuse->begin_scene(context->renderer->ring_segments_released->load(std::memory_order_acquire));
+        ring_reuse->begin_scene(context->renderer->ring_release->released.load(std::memory_order_acquire));
 
     // set all textures as dirty, in case their content is modified (even though I really don't think it would)
     // or some texture is the current framebuffer
@@ -4350,6 +4401,7 @@ EXPORT(int, sceGxmInitialize, const SceGxmInitializeParams *params) {
 
     // Reset the queue in case sceGxmTerminate was called earlier
     gxm::register_display_queue_wait_handlers(emuenv);
+    gxm::register_ring_reuse_wait_handlers(emuenv);
     renderer::register_finish_wait_handlers(emuenv.kernel, *emuenv.renderer);
     emuenv.gxm.display_phase = DisplayWorkerPhase::Idle;
     emuenv.gxm.display_previous_entry_point = 0;
@@ -5144,12 +5196,13 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
         context->state.fragment_ring_buffer_used = 0;
     }
 
-    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
-        wait_for_ring_bytes(emuenv, context, false, context->state.fragment_ring_buffer_used, size);
     *uniformBuffer = context->state.fragment_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.fragment_ring_buffer_used);
     context->was_frag_default_uniform_reserved = true;
     context->state.fragment_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
 
+    // last: every effect of the reservation is in place, a save state taken during the wait resumes by returning
+    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
+        return wait_for_ring_bytes(emuenv, thread_id, context, false, context->state.fragment_ring_buffer_used, size);
     return 0;
 }
 
@@ -5188,12 +5241,13 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
         context->state.vertex_ring_buffer_used = 0;
     }
 
-    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
-        wait_for_ring_bytes(emuenv, context, true, context->state.vertex_ring_buffer_used, size);
     *uniformBuffer = context->state.vertex_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.vertex_ring_buffer_used);
     context->was_vert_default_uniform_reserved = true;
     context->state.vertex_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
 
+    // last: every effect of the reservation is in place, a save state taken during the wait resumes by returning
+    if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
+        return wait_for_ring_bytes(emuenv, thread_id, context, true, context->state.vertex_ring_buffer_used, size);
     return 0;
 }
 

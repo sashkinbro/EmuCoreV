@@ -31,7 +31,9 @@ enum class WaitOperation : uint8_t {
     audio_output,
     callback_dispatch,
     gxm_display_queue,
-    renderer_finish
+    renderer_finish,
+    // sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer waiting for the GPU to release ring bytes (gxm/ring_reuse.h)
+    gxm_ring_reuse
 };
 enum class WaitPhase : uint8_t { queued,
     reacquire_mutex,

@@ -206,7 +206,8 @@ bool ThreadState::restore_wait_queues() {
         case WaitOperation::display_vblank:
         case WaitOperation::gxm_display_queue:
         case WaitOperation::audio_output:
-        case WaitOperation::renderer_finish: {
+        case WaitOperation::renderer_finish:
+        case WaitOperation::gxm_ring_reuse: {
             const auto it = kernel.wait_resume_handlers.find(state.operation);
             if (it == kernel.wait_resume_handlers.end() || !it->second.restore_queue || !it->second.restore_queue(*this, record))
                 return false;
@@ -301,7 +302,8 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
     case WaitOperation::display_vblank:
     case WaitOperation::gxm_display_queue:
     case WaitOperation::audio_output:
-    case WaitOperation::renderer_finish: {
+    case WaitOperation::renderer_finish:
+    case WaitOperation::gxm_ring_reuse: {
         const auto it = kernel.wait_resume_handlers.find(state.operation);
         result = it != kernel.wait_resume_handlers.end() && it->second.resume
             ? it->second.resume(*this, record)
