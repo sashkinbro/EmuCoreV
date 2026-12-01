@@ -26,16 +26,16 @@ internal class RetroArchShaderPanelState(initialSelection: RetroArchShaderSelect
     val parameterValues = mutableStateMapOf<String, Float>()
     val parameterWriteMutex = Mutex()
     val scope get() = viewModelScope
-    private var loadedRevision: Pair<Boolean, Long>? = null
-    private var requestedRevision: Pair<Boolean, Long>? = null
+    private var loadedRevision: Long? = null
+    private var requestedRevision: Long? = null
     private var refreshJob: Job? = null
 
     fun observeSelection(changes: Flow<RetroArchShaderSelection>) {
         viewModelScope.launch { changes.collectLatest { selection = it } }
     }
 
-    fun loadIfNeeded(vulkan: Boolean, packRevision: Long, load: suspend () -> Unit) {
-        val revision = vulkan to packRevision
+    fun loadIfNeeded(packRevision: Long, load: suspend () -> Unit) {
+        val revision = packRevision
         if (loadedRevision == revision || (requestedRevision == revision && refreshJob?.isActive == true)) return
         refreshJob?.cancel()
         requestedRevision = revision

@@ -198,7 +198,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                     StatsMetric.MEMORY -> number(sample.memoryMiB, " MiB")
                     StatsMetric.TEMPERATURE -> number(sample.batteryCelsius, " °C")
                     StatsMetric.THERMAL -> thermal ?: unavailable
-                    StatsMetric.RESOLUTION -> sample.native.width?.let { w -> sample.native.height?.let { h -> "${sample.native.backend?.let { "$it · " }.orEmpty()}$w × $h" } } ?: unavailable
+                    StatsMetric.RESOLUTION -> sample.native.width?.let { w -> sample.native.height?.let { h -> "$w × $h" } } ?: unavailable
                 }
                 Text(text = buildAnnotatedString {
                     if (metric != StatsMetric.VERSION) {

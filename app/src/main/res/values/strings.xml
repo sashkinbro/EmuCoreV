@@ -341,7 +341,6 @@
     <string name="settings_tab_about">About</string>
     <string name="settings_tab_updates">Updates</string>
     <string name="settings_core_graphics_title">Graphics</string>
-    <string name="settings_core_renderer_title">Renderer</string>
     <string name="settings_core_input_title">On-screen controls</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Enable PSTV mode</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">%1$.2fx render scale</string>
     <string name="settings_core_overlay_opacity_label">Overlay opacity</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Renderer</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">Graphics Fix (ANGLE)</string>
-    <string name="settings_help_use_angle">Fixes graphical issues for games using the OpenGL renderer. Turn this on if you experience flickering graphics, black screens, or crashes during gameplay. Recommended for most modern Android devices.</string>
     <string name="settings_core_screen_filter_label">Screen filter</string>
     <string name="settings_filter_bilinear">Bilinear</string>
     <string name="settings_filter_nearest">Nearest</string>
     <string name="settings_core_anisotropic_label">Anisotropic filtering</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Texture cache</string>
     <string name="settings_core_async_pipeline">Async pipeline compilation</string>
     <string name="settings_core_shader_compilation_notice">Show shader compilation notice</string>
     <string name="settings_core_gamepad_overlay">Show gamepad overlay</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">Limits presented frames without changing the emulated Vita timing. Use 30 or 45 FPS to reduce power use and heat.</string>
     <string name="settings_help_vsync">Reduces screen tearing, but may lower performance in some games.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_help_resolution">Higher values make the image sharper, but use more GPU power.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
-    <string name="settings_help_renderer">Vulkan is usually the best choice. OpenGL can help on devices with weak Vulkan support.\n\nVulkan is usually the best choice for speed and modern Android drivers. Try OpenGL only when Vulkan fails to boot, shows broken graphics, or your device has poor Vulkan support.</string>
     <string name="settings_help_screen_filter">Bilinear smooths the image. Nearest keeps sharper edges.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_help_anisotropic">Improves texture clarity at angles, but can cost performance.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
-    <string name="settings_help_texture_cache">Keeps textures in cache to reduce repeated work.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
     <string name="settings_help_async_pipeline">Compiles graphics pipelines in the background to reduce stutter.\n\nUse this to reduce shader or texture stutter after the first run. Disable it only when a game shows corrupted textures, black screens, or repeatable crashes after caching.</string>
     <string name="settings_help_shader_compilation_notice">Shows when new shaders are compiling.\n\nUse this when you want the emulator interface or in-game system presentation to match your preference. Leave it default if you do not need the extra information or visual change.</string>
     <string name="settings_help_gamepad_overlay">Shows on-screen controls when you are not using a physical controller.\n\nUse this to make touch or controller input feel closer to the way you play. Avoid changing it when controls already feel correct, since extreme values can make aiming, menus, or touch features harder to use.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">Custom driver selected: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Selected for Vulkan. The running driver has not been confirmed.</string>
     <string name="settings_gpu_driver_status_renderer">Custom driver is selected, but renderer is %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Custom GPU drivers only work with Vulkan. Switch the renderer to Vulkan to use this driver.</string>
     <string name="settings_gpu_driver_status_broken">Driver archive is incomplete: %1$s not found</string>
     <string name="settings_gpu_driver_status_broken_desc">The driver metadata exists, but the Vulkan library is missing. Reinstall the driver.</string>
     <string name="settings_log_active_shaders">Log active shaders</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx render scale</string>
     <string name="settings_resolution_multiplier">Resolution multiplier</string>
     <string name="settings_stretch_display_area">Stretch display area</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">PSTV mode</string>
     <string name="settings_tab_customization">Customization</string>
     <string name="customization_preview_title">Preview</string>
@@ -1456,7 +1445,6 @@
     <string name="savestate_unsupported_version">Created by an older version — cannot be loaded</string>
     <string name="native_ui_saves_unsupported">Created by an older version — cannot be loaded</string>
     <string name="emulation_savestate_other_version_boot_toast">The quick save was made by a different app version and can\'t be loaded. Starting the game normally; the file was kept.</string>
-    <string name="emulation_savestate_vulkan_only">Save states need the Vulkan renderer</string>
     <string name="emulation_savestate_refused_no_game">No game is running, so the state cannot be saved</string>
     <string name="emulation_savestate_refused_exiting">The game is closing, try again later</string>
     <string name="emulation_savestate_refused_loading">The game is still loading, try again in a moment</string>
@@ -1652,7 +1640,6 @@
     <string name="rear_touch_zone_top">Top half</string>
     <string name="rear_touch_zone_bottom">Bottom half</string>
     <string name="rear_touch_zone_center">Center</string>
-    <string name="emulation_menu_resolution_vulkan_only">Vulkan only</string>
     <string name="emulation_menu_resolution_applying">Applying resolution…</string>
     <string name="settings_gpu_driver_status_missing_selection">Selected driver is unavailable: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Selected driver is incompatible with this GPU.</string>

@@ -141,7 +141,6 @@
     <string name="settings_tab_storage">Speicher</string>
     <string name="settings_tab_about">Über</string>
     <string name="settings_core_graphics_title">Grafik</string>
-    <string name="settings_core_renderer_title">Renderer</string>
     <string name="settings_core_input_title">Bildschirmsteuerung</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">PSTV-Modus aktivieren</string>
@@ -153,15 +152,11 @@
     <string name="settings_core_resolution_value">%1$.2fx Render-Skalierung</string>
     <string name="settings_core_overlay_opacity_label">Overlay-Deckkraft</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Renderer</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">Bildschirmfilter</string>
     <string name="settings_filter_bilinear">Bilinear</string>
     <string name="settings_filter_nearest">Nächster (Nearest)</string>
     <string name="settings_core_anisotropic_label">Anisotrope Filterung</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Textur-Cache</string>
     <string name="settings_core_async_pipeline">Asynchrone Pipeline-Kompilierung</string>
     <string name="settings_core_shader_compilation_notice">Shader-Kompilierungshinweis anzeigen</string>
     <string name="settings_core_gamepad_overlay">Gamepad-Overlay anzeigen</string>
@@ -193,10 +188,8 @@
     <string name="settings_help_frame_limit">Begrenzt die dargestellten Bilder, ohne das Timing der emulierten Vita zu ändern. Verwende 30 oder 45 FPS, um Energieverbrauch und Wärmeentwicklung zu reduzieren.</string>
     <string name="settings_help_vsync">Reduziert Screen Tearing, kann aber in einigen Spielen die Leistung verringern.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
     <string name="settings_help_resolution">Höhere Werte machen das Bild schärfer, verbrauchen aber mehr GPU-Leistung.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
-    <string name="settings_help_renderer">Vulkan ist in der Regel die beste Wahl. OpenGL kann auf Geräten mit schwacher Vulkan-Unterstützung helfen.\n\nVulkan ist meist die beste Wahl für Geschwindigkeit und moderne Android-Treiber. Probiere OpenGL nur, wenn Vulkan nicht startet, Grafikfehler zeigt oder dein Gerät Vulkan schlecht unterstützt.</string>
     <string name="settings_help_screen_filter">Bilinear glättet das Bild. Nearest (Nächster) behält schärfere Kanten bei.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
     <string name="settings_help_anisotropic">Verbessert die Texturklarheit in Winkeln, kann aber Leistung kosten.\n\nNutze dies für bessere Schärfe, Skalierung oder visuelle Stabilität in Spielen, die bereits gut laufen. Reduziere es oder nutze den Standard, wenn FPS fallen, das Gerät heiß wird oder die Grafik instabil wird.</string>
-    <string name="settings_help_texture_cache">Behält Texturen im Cache, um wiederholte Arbeit zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_async_pipeline">Kompiliert Grafik-Pipelines im Hintergrund, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_shader_compilation_notice">Wird angezeigt, wenn neue Shader kompiliert werden.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_help_gamepad_overlay">Zeigt Bildschirmsteuerungen an, wenn du keinen physischen Controller verwendest.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
@@ -283,7 +276,6 @@
     <string name="settings_gpu_driver_status_active">Benutzerdefinierter Treiber ausgewählt: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Für Vulkan ausgewählt. Der aktuell verwendete Treiber wurde nicht bestätigt.</string>
     <string name="settings_gpu_driver_status_renderer">Benutzerdefinierter Treiber ausgewählt, aber Renderer ist %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Benutzerdefinierte GPU-Treiber funktionieren nur mit Vulkan. Wechsle den Renderer auf Vulkan, um diesen Treiber zu nutzen.</string>
     <string name="settings_gpu_driver_status_broken">Treiber-Archiv ist unvollständig: %1$s nicht gefunden</string>
     <string name="settings_gpu_driver_status_broken_desc">Die Treiber-Metadaten existieren, aber die Vulkan-Bibliothek fehlt. Installiere den Treiber neu.</string>
     <string name="settings_log_active_shaders">Aktive Shader protokollieren</string>
@@ -441,7 +433,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx Render-Skalierung</string>
     <string name="settings_resolution_multiplier">Auflösungsmultiplikator</string>
     <string name="settings_stretch_display_area">Anzeigebereich strecken</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">PSTV-Modus</string>
     <string name="settings_app_language_spanish">Spanisch</string>
     <string name="settings_app_language_french">Französisch</string>
@@ -874,8 +865,6 @@
     <string name="profile_forgot_password">Passwort vergessen?</string>
     <string name="profile_password_reset_email_required">Geben Sie zuerst Ihre E-Mail-Adresse ein.</string>
     <string name="profile_password_reset_sent">E-Mail zum Zurücksetzen des Passworts wurde gesendet. Überprüfen Sie Ihren Posteingang.</string>
-    <string name="settings_use_angle">Grafik-Fix (ANGLE)</string>
-    <string name="settings_help_use_angle">Behebt Grafikprobleme für Spiele, die den OpenGL-Renderer verwenden. Aktivieren Sie diese Option, wenn Sie flackernde Grafiken, schwarze Bildschirme oder Abstürze während des Spielens feststellen. Empfohlen für die meisten modernen Android-Geräte.</string>
     <string name="settings_tab_customization">Anpassung</string>
     <string name="customization_preview_title">Vorschau</string>
     <string name="customization_preview_subtitle">Deine Bibliothek, passend für dich</string>
@@ -1455,7 +1444,6 @@
     <string name="savestate_unsupported_version">Von einer älteren Version erstellt — kann nicht geladen werden</string>
     <string name="native_ui_saves_unsupported">Von einer älteren Version erstellt — kann nicht geladen werden</string>
     <string name="emulation_savestate_other_version_boot_toast">Der Schnellspeicherstand stammt aus einer anderen App-Version und kann nicht geladen werden. Das Spiel startet normal; die Datei bleibt erhalten.</string>
-    <string name="emulation_savestate_vulkan_only">Speicherstände benötigen den Vulkan-Renderer</string>
     <string name="emulation_savestate_refused_no_game">Es läuft kein Spiel, der Zustand kann nicht gespeichert werden</string>
     <string name="emulation_savestate_refused_exiting">Das Spiel wird beendet, versuche es später erneut</string>
     <string name="emulation_savestate_refused_loading">Das Spiel lädt noch, versuche es gleich noch einmal</string>
@@ -1651,7 +1639,6 @@
     <string name="rear_touch_zone_top">Obere Hälfte</string>
     <string name="rear_touch_zone_bottom">Untere Hälfte</string>
     <string name="rear_touch_zone_center">Mitte</string>
-    <string name="emulation_menu_resolution_vulkan_only">Nur mit Vulkan</string>
     <string name="emulation_menu_resolution_applying">Auflösung wird angewendet…</string>
     <string name="settings_gpu_driver_status_missing_selection">Ausgewählter Treiber nicht verfügbar: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Der ausgewählte Treiber ist mit dieser GPU nicht kompatibel.</string>

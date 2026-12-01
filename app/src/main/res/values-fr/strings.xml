@@ -141,7 +141,6 @@
     <string name="settings_tab_storage">Stockage</string>
     <string name="settings_tab_about">À propos</string>
     <string name="settings_core_graphics_title">Graphismes</string>
-    <string name="settings_core_renderer_title">Moteur de rendu</string>
     <string name="settings_core_input_title">Contrôles à l\'écran</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Activer le mode PSTV</string>
@@ -153,15 +152,11 @@
     <string name="settings_core_resolution_value">Échelle de rendu %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Opacité de la superposition</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Moteur de rendu</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">Filtre d\'écran</string>
     <string name="settings_filter_bilinear">Bilinéaire</string>
     <string name="settings_filter_nearest">Le plus proche</string>
     <string name="settings_core_anisotropic_label">Filtrage anisotrope</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Cache de textures</string>
     <string name="settings_core_async_pipeline">Compilation asynchrone des pipelines</string>
     <string name="settings_core_shader_compilation_notice">Afficher l\'avis de compilation des shaders</string>
     <string name="settings_core_gamepad_overlay">Afficher la superposition de la manette</string>
@@ -193,10 +188,8 @@
     <string name="settings_help_frame_limit">Limite le nombre d\'images affichées sans modifier le timing de la Vita émulée. Utilisez 30 ou 45 FPS pour réduire la consommation d\'énergie et la chaleur.</string>
     <string name="settings_help_vsync">Réduit les déchirures d\'écran, mais peut diminuer les performances dans certains jeux.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_help_resolution">Des valeurs plus élevées rendent l\'image plus nette, mais utilisent plus de puissance GPU.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
-    <string name="settings_help_renderer">Vulkan est généralement le meilleur choix. OpenGL peut aider sur les appareils avec un faible support Vulkan.\n\nVulkan est généralement le meilleur choix pour la vitesse et les pilotes Android modernes. Essayez OpenGL seulement si Vulkan ne démarre pas, affiche des graphismes cassés ou si votre appareil gère mal Vulkan.</string>
     <string name="settings_help_screen_filter">Le filtre bilinéaire adoucit l\'image. Le filtre le plus proche garde des bords plus nets.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_help_anisotropic">Améliore la clarté des textures sous certains angles, mais peut coûter en performances.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
-    <string name="settings_help_texture_cache">Conserve les textures en cache pour réduire le travail répété.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_async_pipeline">Compile les pipelines graphiques en arrière-plan pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_shader_compilation_notice">S\'affiche lorsque de nouveaux shaders sont en cours de compilation.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_help_gamepad_overlay">Affiche les contrôles à l\'écran lorsque vous n\'utilisez pas de manette physique.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
@@ -283,7 +276,6 @@
     <string name="settings_gpu_driver_status_active">Pilote personnalisé sélectionné : %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Sélectionné pour Vulkan. Le pilote en cours ne peut pas être confirmé.</string>
     <string name="settings_gpu_driver_status_renderer">Le pilote personnalisé est sélectionné, mais le moteur de rendu est %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Les pilotes GPU personnalisés ne fonctionnent qu\'avec Vulkan. Changez le moteur de rendu pour Vulkan afin d\'utiliser ce pilote.</string>
     <string name="settings_gpu_driver_status_broken">L\'archive du pilote est incomplète : %1$s introuvable</string>
     <string name="settings_gpu_driver_status_broken_desc">Les métadonnées du pilote existent, mais la bibliothèque Vulkan est manquante. Réinstallez le pilote.</string>
     <string name="settings_log_active_shaders">Journaliser les shaders actifs</string>
@@ -441,7 +433,6 @@
     <string name="emulation_menu_resolution_value">Échelle de rendu %1$.1fx</string>
     <string name="settings_resolution_multiplier">Multiplicateur de résolution</string>
     <string name="settings_stretch_display_area">Étirer la zone d\'affichage</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">Mode PSTV</string>
     <string name="settings_app_language_spanish">Espagnol</string>
     <string name="settings_app_language_french">Français</string>
@@ -874,8 +865,6 @@
     <string name="profile_forgot_password">Mot de passe oublié ?</string>
     <string name="profile_password_reset_email_required">Entrez d\'abord votre adresse e-mail.</string>
     <string name="profile_password_reset_sent">E-mail de réinitialisation du mot de passe envoyé. Vérifiez votre boîte de réception.</string>
-    <string name="settings_use_angle">Correction graphique (ANGLE)</string>
-    <string name="settings_help_use_angle">Corrige les problèmes graphiques pour les jeux utilisant le moteur de rendu OpenGL. Activez cette option si vous rencontrez des graphismes scintillants, des écrans noirs ou des plantages pendant le jeu. Recommandé pour la plupart des appareils Android modernes.</string>
     <string name="settings_tab_customization">Personnalisation</string>
     <string name="customization_preview_title">Aperçu</string>
     <string name="customization_preview_subtitle">Votre bibliothèque, adaptée à vos goûts</string>
@@ -1456,7 +1445,6 @@
     <string name="savestate_unsupported_version">Créée par une ancienne version — chargement impossible</string>
     <string name="native_ui_saves_unsupported">Créée par une ancienne version — chargement impossible</string>
     <string name="emulation_savestate_other_version_boot_toast">La sauvegarde rapide a été créée par une autre version de l’application et ne peut pas être chargée. Le jeu démarre normalement ; le fichier a été conservé.</string>
-    <string name="emulation_savestate_vulkan_only">Les sauvegardes d’état nécessitent le moteur de rendu Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Aucun jeu n\'est en cours, l\'état ne peut pas être enregistré</string>
     <string name="emulation_savestate_refused_exiting">Le jeu est en train de se fermer, réessayez plus tard</string>
     <string name="emulation_savestate_refused_loading">Le jeu est encore en cours de chargement, réessayez dans un instant</string>
@@ -1652,7 +1640,6 @@
     <string name="rear_touch_zone_top">Moitié haute</string>
     <string name="rear_touch_zone_bottom">Moitié basse</string>
     <string name="rear_touch_zone_center">Centre</string>
-    <string name="emulation_menu_resolution_vulkan_only">Vulkan uniquement</string>
     <string name="emulation_menu_resolution_applying">Application de la résolution…</string>
     <string name="settings_gpu_driver_status_missing_selection">Pilote sélectionné indisponible : %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Le pilote sélectionné est incompatible avec ce GPU.</string>

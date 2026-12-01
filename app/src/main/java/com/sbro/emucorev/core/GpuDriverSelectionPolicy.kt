@@ -39,10 +39,10 @@ enum class GpuDriverSelectionDecision {
     UNVERIFIED_HARDWARE, NATIVE_UNSUPPORTED
 }
 
-enum class GpuDriverBackend { VULKAN, OPENGL, UNKNOWN }
+enum class GpuDriverBackend { VULKAN, UNKNOWN }
 enum class GpuDriverLoadedKind { UNKNOWN, SYSTEM, CUSTOM }
 enum class GpuDriverRuntimeState {
-    NO_SESSION, UNVERIFIED, INACTIVE_BACKEND, LOADED, FALLBACK, RESTART_REQUIRED
+    NO_SESSION, UNVERIFIED, LOADED, FALLBACK, RESTART_REQUIRED
 }
 
 /**
@@ -179,7 +179,6 @@ internal object GpuDriverSelectionPolicy {
 
     private fun runtimeState(requested: String, runtime: GpuDriverRuntimeEvidence?): GpuDriverRuntimeState {
         if (runtime == null) return GpuDriverRuntimeState.NO_SESSION
-        if (runtime.backend == GpuDriverBackend.OPENGL) return GpuDriverRuntimeState.INACTIVE_BACKEND
         if (runtime.backend != GpuDriverBackend.VULKAN) return GpuDriverRuntimeState.UNVERIFIED
         val launch = runtime.requestedAtLaunch?.let(::canonicalName)
         if (launch != null && launch != requested) return GpuDriverRuntimeState.RESTART_REQUIRED

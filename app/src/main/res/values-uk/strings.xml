@@ -141,7 +141,6 @@
     <string name="settings_tab_storage">Сховище</string>
     <string name="settings_tab_about">Про додаток</string>
     <string name="settings_core_graphics_title">Графіка</string>
-    <string name="settings_core_renderer_title">Рендер</string>
     <string name="settings_core_input_title">Екранне керування</string>
     <string name="settings_core_audio_title">Аудіо</string>
     <string name="settings_core_pstv_mode">Увімкнути режим PSTV</string>
@@ -153,15 +152,11 @@
     <string name="settings_core_resolution_value">Масштаб рендеру %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Прозорість оверлея</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Рендер</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">Екранний фільтр</string>
     <string name="settings_filter_bilinear">Білінійний</string>
     <string name="settings_filter_nearest">Найближчий</string>
     <string name="settings_core_anisotropic_label">Анізотропна фільтрація</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Кеш текстур</string>
     <string name="settings_core_async_pipeline">Асинхронна компіляція конвеєра</string>
     <string name="settings_core_shader_compilation_notice">Показувати сповіщення про компіляцію шейдерів</string>
     <string name="settings_core_gamepad_overlay">Показувати оверлей геймпада</string>
@@ -193,10 +188,8 @@
     <string name="settings_help_frame_limit">Обмежує кількість показаних кадрів, не змінюючи таймінги емульованої Vita. 30 або 45 FPS можуть зменшити нагрівання та споживання енергії.</string>
     <string name="settings_help_vsync">Зменшує розриви екрана (tearing), але може знизити продуктивність у деяких іграх.\n\nВикористовуйте це для покращення чіткості, масштабування або візуальної стабільності в іграх, які вже працюють нормально. Зменшуйте значення або повертайте стандарт, якщо падає FPS, телефон гріється або графіка стає нестабільною.</string>
     <string name="settings_help_resolution">Більші значення роблять зображення чіткішим, але вимагають більше потужності GPU.\n\nВикористовуйте це для покращення чіткості, масштабування або візуальної стабільності в іграх, які вже працюють нормально. Зменшуйте значення або повертайте стандарт, якщо падає FPS, телефон гріється або графіка стає нестабільною.</string>
-    <string name="settings_help_renderer">Vulkan зазвичай є найкращим вибором. OpenGL може допомогти на пристроях зі слабкою підтримкою Vulkan.\n\nVulkan зазвичай найкращий вибір для швидкості та сучасних Android-драйверів. Пробуйте OpenGL лише тоді, коли Vulkan не запускає гру, показує биту графіку або пристрій має слабку підтримку Vulkan.</string>
     <string name="settings_help_screen_filter">Білінійний фільтр згладжує зображення. Найближчий (Nearest) зберігає більш чіткі краї.\n\nВикористовуйте це для покращення чіткості, масштабування або візуальної стабільності в іграх, які вже працюють нормально. Зменшуйте значення або повертайте стандарт, якщо падає FPS, телефон гріється або графіка стає нестабільною.</string>
     <string name="settings_help_anisotropic">Покращує чіткість текстур під кутом, але може вплинути на продуктивність.\n\nВикористовуйте це для покращення чіткості, масштабування або візуальної стабільності в іграх, які вже працюють нормально. Зменшуйте значення або повертайте стандарт, якщо падає FPS, телефон гріється або графіка стає нестабільною.</string>
-    <string name="settings_help_texture_cache">Зберігає текстури в кеші для зменшення повторюваних обчислень.\n\nВикористовуйте це, щоб зменшити статер шейдерів або текстур після першого запуску. Вимикайте лише якщо гра показує зіпсовані текстури, чорний екран або повторювані вильоти після кешування.</string>
     <string name="settings_help_async_pipeline">Компілює графічні конвеєри у фоновому режимі для зменшення статерів (підвисань).\n\nВикористовуйте це, щоб зменшити статер шейдерів або текстур після першого запуску. Вимикайте лише якщо гра показує зіпсовані текстури, чорний екран або повторювані вильоти після кешування.</string>
     <string name="settings_help_shader_compilation_notice">Показує, коли компілюються нові шейдери.\n\nВикористовуйте це, коли хочете налаштувати інтерфейс емулятора або системне відображення в грі під себе. Залишайте стандарт, якщо додаткова інформація або візуальна зміна не потрібні.</string>
     <string name="settings_help_gamepad_overlay">Показує екранні елементи керування, коли ви не використовуєте фізичний контролер.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
@@ -283,7 +276,6 @@
     <string name="settings_gpu_driver_status_active">Вибрано власний драйвер: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Вибрано для Vulkan. Драйвер, що працює зараз, не підтверджено.</string>
     <string name="settings_gpu_driver_status_renderer">Власний драйвер вибрано, але рендер — %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Власні драйвери GPU працюють лише з Vulkan. Перемкніть рендер на Vulkan, щоб використовувати цей драйвер.</string>
     <string name="settings_gpu_driver_status_broken">Архів драйвера неповний: %1$s не знайдено</string>
     <string name="settings_gpu_driver_status_broken_desc">Метадані драйвера існують, але бібліотека Vulkan відсутня. Перевстановіть драйвер.</string>
     <string name="settings_log_active_shaders">Логувати активні шейдери</string>
@@ -427,7 +419,6 @@
     <string name="emulation_menu_resolution_value">Масштаб рендеру %1$.1fx</string>
     <string name="settings_resolution_multiplier">Множник роздільної здатності</string>
     <string name="settings_stretch_display_area">Розтягувати область екрана</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">Режим PSTV</string>
     <string name="settings_app_language_spanish">Іспанська</string>
     <string name="settings_app_language_french">Французька</string>
@@ -860,8 +851,6 @@
     <string name="profile_forgot_password">Забули пароль?</string>
     <string name="profile_password_reset_email_required">Спочатку введіть свою адресу електронної пошти.</string>
     <string name="profile_password_reset_sent">Лист для скидання пароля надіслано. Перевірте свою поштову скриньку.</string>
-    <string name="settings_use_angle">Виправлення графіки (ANGLE)</string>
-    <string name="settings_help_use_angle">Виправляє графічні проблеми для ігор, що використовують рендерер OpenGL. Увімкніть цю опцію, якщо під час гри виникає мерехтіння графіки, чорний екран або збої. Рекомендовано для більшості сучасних пристроїв Android.</string>
     <string name="settings_tab_customization">Кастомізація</string>
     <string name="customization_preview_title">Попередній перегляд</string>
     <string name="customization_preview_subtitle">Ваша бібліотека, налаштована для вас</string>
@@ -1457,7 +1446,6 @@
     <string name="savestate_unsupported_version">Створено старою версією — завантажити неможливо</string>
     <string name="native_ui_saves_unsupported">Створено старою версією — завантажити неможливо</string>
     <string name="emulation_savestate_other_version_boot_toast">Швидке збереження створено іншою версією застосунку, тому його не можна завантажити. Гра запускається звичайно; файл збережено.</string>
-    <string name="emulation_savestate_vulkan_only">Збереження стану працюють лише з рендерером Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Гру не запущено, стан зберегти неможливо</string>
     <string name="emulation_savestate_refused_exiting">Гра закривається, повторіть пізніше</string>
     <string name="emulation_savestate_refused_loading">Гра ще завантажується, повторіть за мить</string>
@@ -1653,7 +1641,6 @@
     <string name="rear_touch_zone_top">Верхня половина</string>
     <string name="rear_touch_zone_bottom">Нижня половина</string>
     <string name="rear_touch_zone_center">Центр</string>
-    <string name="emulation_menu_resolution_vulkan_only">Лише Vulkan</string>
     <string name="emulation_menu_resolution_applying">Застосування роздільної здатності…</string>
     <string name="settings_gpu_driver_status_missing_selection">Вибраний драйвер недоступний: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Вибраний драйвер несумісний із цим GPU.</string>

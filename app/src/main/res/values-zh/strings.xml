@@ -141,7 +141,6 @@
     <string name="settings_tab_storage">儲存空間</string>
     <string name="settings_tab_about">關於</string>
     <string name="settings_core_graphics_title">圖形</string>
-    <string name="settings_core_renderer_title">渲染器</string>
     <string name="settings_core_input_title">螢幕控制項</string>
     <string name="settings_core_audio_title">音訊</string>
     <string name="settings_core_pstv_mode">啟用 PSTV 模式</string>
@@ -153,15 +152,11 @@
     <string name="settings_core_resolution_value">%1$.2fx 渲染比例</string>
     <string name="settings_core_overlay_opacity_label">覆疊層不透明度</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">渲染器</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">螢幕濾鏡</string>
     <string name="settings_filter_bilinear">雙線性 (Bilinear)</string>
     <string name="settings_filter_nearest">最近鄰 (Nearest)</string>
     <string name="settings_core_anisotropic_label">非等向性濾鏡</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">紋理快取</string>
     <string name="settings_core_async_pipeline">非同步管線編譯</string>
     <string name="settings_core_shader_compilation_notice">顯示著色器編譯通知</string>
     <string name="settings_core_gamepad_overlay">顯示遊戲手把覆疊層</string>
@@ -193,10 +188,8 @@
     <string name="settings_help_frame_limit">在不改變模擬 Vita 時序的情況下限制顯示幀數。使用 30 或 45 FPS 可降低耗電量與發熱。</string>
     <string name="settings_help_vsync">減少螢幕畫面撕裂，但在某些遊戲中可能會降低效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_help_resolution">數值越高影像越清晰，但會耗用更多 GPU 效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
-    <string name="settings_help_renderer">通常 Vulkan 是最佳選擇。在對 Vulkan 支援較差的裝置上，OpenGL 會有幫助。\n\nVulkan 通常是速度和现代 Android 驱动的最佳选择。只有在 Vulkan 无法启动、图形错误或设备 Vulkan 支持较差时再尝试 OpenGL。</string>
     <string name="settings_help_screen_filter">雙線性 (Bilinear) 可平滑影像。最近鄰 (Nearest) 可保持邊緣銳利。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_help_anisotropic">改善傾斜角度下的紋理清晰度，但會消耗效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
-    <string name="settings_help_texture_cache">將紋理保留在快取中以減少重複作業。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_async_pipeline">在背景編譯圖形管線以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_shader_compilation_notice">在編譯新著色器時顯示通知。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_help_gamepad_overlay">在未使用實體控制器時顯示螢幕控制項。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
@@ -283,7 +276,6 @@
     <string name="settings_gpu_driver_status_active">已选择自定义驱动：%1$s</string>
     <string name="settings_gpu_driver_status_active_desc">已为 Vulkan 选择。尚未确认当前运行的驱动。</string>
     <string name="settings_gpu_driver_status_renderer">已選擇自訂驅動程式，但渲染器為 %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">自訂 GPU 驅動程式僅適用於 Vulkan。請將渲染器切換至 Vulkan 以使用此驅動程式。</string>
     <string name="settings_gpu_driver_status_broken">驅動程式壓縮檔不完整：找不到 %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">存在驅動程式中繼資料，但缺少 Vulkan 函式庫。請重新安裝驅動程式。</string>
     <string name="settings_log_active_shaders">記錄使用中的著色器</string>
@@ -441,7 +433,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx 渲染比例</string>
     <string name="settings_resolution_multiplier">解析度倍率</string>
     <string name="settings_stretch_display_area">延展顯示區域</string>
-    <string name="settings_vsync">垂直同步</string>
     <string name="settings_pstv_mode">PSTV 模式</string><string name="settings_app_language_spanish">西班牙语</string>
     <string name="settings_app_language_french">法语</string>
     <string name="settings_app_language_german">德语</string>
@@ -873,8 +864,6 @@
     <string name="profile_forgot_password">忘记密码？</string>
     <string name="profile_password_reset_email_required">请先输入您的电子邮件地址。</string>
     <string name="profile_password_reset_sent">密码重置电子邮件已发送。请检查您的收件箱。</string>
-    <string name="settings_use_angle">图形修复 (ANGLE)</string>
-    <string name="settings_help_use_angle">修复使用 OpenGL 渲染器的游戏的图形问题。如果您在游戏过程中遇到图形闪烁、黑屏或崩溃，请开启此选项。推荐大多数现代 Android 设备使用。</string>
     <string name="settings_tab_customization">个性化</string>
     <string name="customization_preview_title">预览</string>
     <string name="customization_preview_subtitle">为你定制的游戏库</string>
@@ -1453,7 +1442,6 @@
     <string name="savestate_unsupported_version">由旧版本创建 — 无法载入</string>
     <string name="native_ui_saves_unsupported">由旧版本创建 — 无法载入</string>
     <string name="emulation_savestate_other_version_boot_toast">快速存档由其他版本的应用创建，无法载入。游戏将正常启动；文件已保留。</string>
-    <string name="emulation_savestate_vulkan_only">存档状态需要 Vulkan 渲染器</string>
     <string name="emulation_savestate_refused_no_game">当前没有运行的游戏，无法保存状态</string>
     <string name="emulation_savestate_refused_exiting">游戏正在关闭，请稍后再试</string>
     <string name="emulation_savestate_refused_loading">游戏仍在加载，请稍后再试</string>
@@ -1649,7 +1637,6 @@
     <string name="rear_touch_zone_top">上半部分</string>
     <string name="rear_touch_zone_bottom">下半部分</string>
     <string name="rear_touch_zone_center">中央</string>
-    <string name="emulation_menu_resolution_vulkan_only">仅限 Vulkan</string>
     <string name="emulation_menu_resolution_applying">正在应用分辨率…</string>
     <string name="settings_gpu_driver_status_missing_selection">所选驱动不可用：%1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">所选驱动与此 GPU 不兼容。</string>

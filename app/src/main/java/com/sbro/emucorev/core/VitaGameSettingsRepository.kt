@@ -166,7 +166,7 @@ class VitaGameSettingsRepository(private val context: Context) {
     fun syncEffectiveDriverForLaunch(titleId: String): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
         val profile = loadProfile(titleId)
         val effectiveName = resolveGpuDriverForLaunch(profile.config.customDriverName,
-            profile.config.backendRenderer, DeviceGpuInfoProvider.get(context),
+            DeviceGpuInfoProvider.get(context),
             if (profile.config.customDriverName.isBlank()) emptyList() else GpuDriverManager(context).listInstalledDrivers())
         val effective = profile.config.copy(customDriverName = effectiveName)
         if (!isUsableTitleId(titleId)) return@synchronized effective
@@ -239,8 +239,6 @@ class VitaGameSettingsRepository(private val context: Context) {
         root.childElement("gpu")?.let { gpu ->
             rawDriverName = gpu.stringAttrOrNull("custom-driver-name")
             config = config.copy(
-                backendRenderer = gpu.stringAttr("backend-renderer", config.backendRenderer),
-                useAngle = gpu.boolAttr("use-angle", config.useAngle),
                 customDriverName = gpu.stringAttr("custom-driver-name", config.customDriverName),
                 resolutionMultiplier = gpu.floatAttr("resolution-multiplier", config.resolutionMultiplier),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
@@ -252,7 +250,6 @@ class VitaGameSettingsRepository(private val context: Context) {
                 exportAsPng = gpu.boolAttr("export-as-png", config.exportAsPng),
                 frameLimit = FrameLimit.normalize(gpu.intAttr("frame-limit", config.frameLimit)),
                 shaderCache = gpu.boolAttr("shader-cache", config.shaderCache),
-                textureCache = gpu.boolAttr("texture-cache", config.textureCache),
                 showCompileShaders = gpu.boolAttr("show-compile-shaders", config.showCompileShaders),
             )
         }
@@ -363,8 +360,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("cpu-opt", true.toString())
         })
         root.appendChild(doc.createElement("gpu").apply {
-            setAttribute("backend-renderer", config.backendRenderer)
-            setAttribute("use-angle", config.useAngle.toString())
             setAttribute("gpu-idx", "0")
             setAttribute("custom-driver-name", config.customDriverName)
             setAttribute("resolution-multiplier", config.resolutionMultiplier.toString())
@@ -377,7 +372,6 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("export-as-png", config.exportAsPng.toString())
             setAttribute("frame-limit", FrameLimit.normalize(config.frameLimit).toString())
             setAttribute("shader-cache", config.shaderCache.toString())
-            setAttribute("texture-cache", config.textureCache.toString())
             setAttribute("show-compile-shaders", config.showCompileShaders.toString())
         })
         root.appendChild(doc.createElement("audio").apply {
@@ -542,7 +536,7 @@ class VitaGameSettingsRepository(private val context: Context) {
 
 /** Requested settings stay unchanged; this value is only for the native next-launch projection. */
 internal fun resolveGpuDriverForLaunch(
-    requestedName: String, backendRenderer: String, device: DeviceGpuSnapshot, installed: List<InstalledGpuDriver>
-): String = if (backendRenderer != "Vulkan") "" else GpuDriverCompatibility.resolveSelection(
+    requestedName: String, device: DeviceGpuSnapshot, installed: List<InstalledGpuDriver>
+): String = GpuDriverCompatibility.resolveSelection(
     requestedName, null, device, installed
 ).nextLaunchName

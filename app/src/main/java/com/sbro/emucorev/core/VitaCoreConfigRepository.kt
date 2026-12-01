@@ -14,13 +14,10 @@ data class VitaCoreConfig(
     val pstvMode: Boolean = false,
     val showInfoBar: Boolean = false,
     val showLiveAreaScreen: Boolean = false,
-    val useAngle: Boolean = false,
-    val backendRenderer: String = "Vulkan",
     val customDriverName: String = "",
     val resolutionMultiplier: Float = 1.0f,
     val screenFilter: String = "Bilinear",
     val anisotropicFiltering: Int = 1,
-    val textureCache: Boolean = true,
     val asyncPipelineCompilation: Boolean = true,
     val showCompileShaders: Boolean = false,
     val importTextures: Boolean = false,
@@ -329,13 +326,10 @@ class VitaCoreConfigRepository(private val context: Context) {
             pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
             showInfoBar = values["show-info-bar"]?.toBooleanStrictOrNull() ?: defaults.showInfoBar,
             showLiveAreaScreen = false,
-            useAngle = values["use-angle"]?.toBooleanStrictOrNull() ?: defaults.useAngle,
-            backendRenderer = values["backend-renderer"] ?: defaults.backendRenderer,
             customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
             resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
             screenFilter = values["screen-filter"] ?: defaults.screenFilter,
             anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
-            textureCache = values["texture-cache"]?.toBooleanStrictOrNull() ?: defaults.textureCache,
             asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
             showCompileShaders = values["show-compile-shaders"]?.toBooleanStrictOrNull() ?: defaults.showCompileShaders,
             importTextures = values["import-textures"]?.toBooleanStrictOrNull() ?: defaults.importTextures,
@@ -409,13 +403,10 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["pstv-mode"] = config.pstvMode.toString()
         values["show-info-bar"] = config.showInfoBar.toString()
         values["show-live-area-screen"] = false.toString()
-        values["use-angle"] = config.useAngle.toString()
-        values["backend-renderer"] = config.backendRenderer
         values["custom-driver-name"] = config.customDriverName.sanitizeNullableString().orEmpty()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
         values["screen-filter"] = config.screenFilter
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
-        values["texture-cache"] = config.textureCache.toString()
         values["async-pipeline-compilation"] = config.asyncPipelineCompilation.toString()
         values["show-compile-shaders"] = config.showCompileShaders.toString()
         values["import-textures"] = config.importTextures.toString()
@@ -624,8 +615,8 @@ class VitaCoreConfigRepository(private val context: Context) {
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
             "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode", "show-info-bar",
-            "show-live-area-screen", "use-angle", "backend-renderer", "custom-driver-name", "resolution-multiplier",
-            "screen-filter", "anisotropic-filtering", "texture-cache", "async-pipeline-compilation",
+            "show-live-area-screen", "custom-driver-name", "resolution-multiplier",
+            "screen-filter", "anisotropic-filtering", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
             "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
             "overlay-opacity", "disable-motion", "touch-haptics", "touch-haptics-preset", "touch-haptics-strength",
@@ -647,12 +638,13 @@ class VitaCoreConfigRepository(private val context: Context) {
          * written back: show-shader-cache-warn, show-welcome, warn-missing-firmware and boot-apps-full-screen belonged to
          * the desktop GUI, cpu-pool-size and log-uniforms had no reader, fullscreen_hd_res_pixel_perfect needed a
          * fullscreen renderer state the Android core never sets, the http-timeout/read-end attempts and sleeps tuned the
-         * polling HTTP client that the host HTTP client (SceHttp) replaced.
+         * polling HTTP client that the host HTTP client (SceHttp) replaced, backend-renderer, use-angle and texture-cache
+         * belonged to the removed OpenGL renderer (Vulkan is the only renderer, an old OpenGL choice is dropped).
          */
         internal val RETIRED_KEYS: Set<String> = linkedSetOf(
             "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
             "fullscreen_hd_res_pixel_perfect", "log-uniforms", "http-timeout-attempts", "http-timeout-sleep-ms",
-            "http-read-end-attempts", "http-read-end-sleep-ms"
+            "http-read-end-attempts", "http-read-end-sleep-ms", "backend-renderer", "use-angle", "texture-cache"
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
@@ -665,7 +657,6 @@ class VitaCoreConfigRepository(private val context: Context) {
          */
         private val RESET_KEY_FIELDS: Map<String, String> = linkedMapOf(
             // renderer
-            "backend-renderer" to "backendRenderer", "use-angle" to "useAngle", "texture-cache" to "textureCache",
             "async-pipeline-compilation" to "asyncPipelineCompilation", "shader-cache" to "shaderCache",
             // accuracy
             "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",

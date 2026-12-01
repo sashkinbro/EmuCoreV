@@ -341,7 +341,6 @@
     <string name="settings_tab_about">정보</string>
     <string name="settings_tab_updates">업데이트</string>
     <string name="settings_core_graphics_title">그래픽</string>
-    <string name="settings_core_renderer_title">렌더러</string>
     <string name="settings_core_input_title">화면 컨트롤</string>
     <string name="settings_core_audio_title">오디오</string>
     <string name="settings_core_pstv_mode">PSTV 모드 사용</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">%1$.2fx 렌더 스케일</string>
     <string name="settings_core_overlay_opacity_label">오버레이 불투명도</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">렌더러</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">그래픽 수정 (ANGLE)</string>
-    <string name="settings_help_use_angle">OpenGL 렌더러를 사용하는 게임의 그래픽 문제를 해결합니다. 플레이 중 그래픽 깜빡임, 검은 화면, 충돌이 발생하면 이 옵션을 켜세요. 대부분의 최신 Android 기기에 권장됩니다.</string>
     <string name="settings_core_screen_filter_label">화면 필터</string>
     <string name="settings_filter_bilinear">이중선형</string>
     <string name="settings_filter_nearest">최근접</string>
     <string name="settings_core_anisotropic_label">비등방성 필터링</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">텍스처 캐시</string>
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>
     <string name="settings_core_shader_compilation_notice">셰이더 컴파일 알림 표시</string>
     <string name="settings_core_gamepad_overlay">게임패드 오버레이 표시</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">에뮬레이트된 Vita 타이밍을 변경하지 않고 표시되는 프레임을 제한합니다. 전력 사용과 발열을 줄이려면 30 또는 45 FPS를 사용하세요.</string>
     <string name="settings_help_vsync">화면 찢김을 줄이지만 일부 게임에서는 성능이 떨어질 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_resolution">값이 높을수록 이미지가 더 선명해지지만 GPU 전력을 더 많이 사용합니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
-    <string name="settings_help_renderer">보통 Vulkan이 가장 좋은 선택입니다. Vulkan 지원이 약한 기기에서는 OpenGL이 도움이 될 수 있습니다.\n\n속도와 최신 Android 드라이버를 위해 보통 Vulkan이 가장 좋은 선택입니다. Vulkan이 부팅되지 않거나 그래픽이 깨지거나 기기의 Vulkan 지원이 부족할 때만 OpenGL을 사용해 보세요.</string>
     <string name="settings_help_screen_filter">이중선형은 이미지를 부드럽게 만들고, 최근접은 가장자리를 더 선명하게 유지합니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_anisotropic">비스듬한 각도에서 텍스처 선명도를 개선하지만 성능이 저하될 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
-    <string name="settings_help_texture_cache">반복 작업을 줄이기 위해 텍스처를 캐시에 유지합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_async_pipeline">끊김을 줄이기 위해 그래픽 파이프라인을 백그라운드에서 컴파일합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_shader_compilation_notice">새 셰이더가 컴파일될 때 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_gamepad_overlay">물리 컨트롤러를 사용하지 않을 때 화면 컨트롤을 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">사용자 지정 드라이버 선택됨: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Vulkan용으로 선택되었습니다. 현재 사용 중인 드라이버는 확인되지 않았습니다.</string>
     <string name="settings_gpu_driver_status_renderer">사용자 지정 드라이버가 선택되었지만 렌더러는 %1$s입니다</string>
-    <string name="settings_gpu_driver_status_renderer_desc">사용자 지정 GPU 드라이버는 Vulkan에서만 작동합니다. 이 드라이버를 사용하려면 렌더러를 Vulkan으로 전환하세요.</string>
     <string name="settings_gpu_driver_status_broken">드라이버 아카이브가 불완전합니다: %1$s을(를) 찾을 수 없음</string>
     <string name="settings_gpu_driver_status_broken_desc">드라이버 메타데이터는 있지만 Vulkan 라이브러리가 없습니다. 드라이버를 다시 설치하세요.</string>
     <string name="settings_log_active_shaders">활성 셰이더 기록</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx 렌더 배율</string>
     <string name="settings_resolution_multiplier">해상도 배율</string>
     <string name="settings_stretch_display_area">화면 영역 늘리기</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">PSTV 모드</string>
     <string name="settings_tab_customization">사용자 지정</string>
     <string name="customization_preview_title">미리 보기</string>
@@ -1455,7 +1444,6 @@
     <string name="savestate_unsupported_version">이전 버전에서 만들어짐 — 불러올 수 없음</string>
     <string name="native_ui_saves_unsupported">이전 버전에서 만들어짐 — 불러올 수 없음</string>
     <string name="emulation_savestate_other_version_boot_toast">빠른 저장은 다른 버전의 앱에서 만들어져 불러올 수 없습니다. 게임을 정상적으로 시작합니다. 파일은 보존되었습니다.</string>
-    <string name="emulation_savestate_vulkan_only">세이브 스테이트에는 Vulkan 렌더러가 필요합니다</string>
     <string name="emulation_savestate_refused_no_game">실행 중인 게임이 없어 상태를 저장할 수 없습니다</string>
     <string name="emulation_savestate_refused_exiting">게임이 종료되는 중입니다. 나중에 다시 시도하세요</string>
     <string name="emulation_savestate_refused_loading">게임을 아직 불러오는 중입니다. 잠시 후 다시 시도하세요</string>
@@ -1650,7 +1638,6 @@
     <string name="rear_touch_zone_top">위쪽 절반</string>
     <string name="rear_touch_zone_bottom">아래쪽 절반</string>
     <string name="rear_touch_zone_center">가운데</string>
-    <string name="emulation_menu_resolution_vulkan_only">Vulkan 전용</string>
     <string name="emulation_menu_resolution_applying">해상도 적용 중…</string>
     <string name="settings_gpu_driver_status_missing_selection">선택한 드라이버를 사용할 수 없습니다: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">선택한 드라이버는 이 GPU와 호환되지 않습니다.</string>

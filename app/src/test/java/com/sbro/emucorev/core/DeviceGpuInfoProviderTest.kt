@@ -140,7 +140,7 @@ class DeviceGpuInfoProviderTest {
             assertEquals(0, queried)
             val sx2 = InstalledGpuDriver("sx2", "libvulkan_malisx2.so", "/unused", false, GpuDriverVendor.MALI,
                 GpuDriverFamily.MALI_SX2, listOf("G715"), GpuDriverFileState.VALID)
-            assertEquals("sx2", resolveGpuDriverForLaunch("sx2", "Vulkan", device, listOf(sx2)))
+            assertEquals("sx2", resolveGpuDriverForLaunch("sx2", device, listOf(sx2)))
         } finally { scope.cancel() }
     }
 

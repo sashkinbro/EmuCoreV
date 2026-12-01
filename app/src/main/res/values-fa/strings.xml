@@ -341,7 +341,6 @@
     <string name="settings_tab_about">درباره</string>
     <string name="settings_tab_updates">به‌روزرسانی‌ها</string>
     <string name="settings_core_graphics_title">گرافیک</string>
-    <string name="settings_core_renderer_title">رندرکننده</string>
     <string name="settings_core_input_title">کنترل‌های روی صفحه</string>
     <string name="settings_core_audio_title">صدا</string>
     <string name="settings_core_pstv_mode">فعال کردن حالت PSTV</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">مقیاس رندر %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">شفافیت اورلی</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">رندرکننده</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">رفع مشکل گرافیک (ANGLE)</string>
-    <string name="settings_help_use_angle">مشکلات گرافیکی بازی‌هایی که از رندرکننده OpenGL استفاده می‌کنند را برطرف می‌کند. اگر در حین بازی با تصویر لرزان، صفحه سیاه یا خرابی مواجه شدید، این گزینه را روشن کنید. برای بیشتر دستگاه‌های اندرویدی مدرن توصیه می‌شود.</string>
     <string name="settings_core_screen_filter_label">فیلتر صفحه</string>
     <string name="settings_filter_bilinear">دوخطی</string>
     <string name="settings_filter_nearest">نزدیک‌ترین</string>
     <string name="settings_core_anisotropic_label">فیلتر ناهمسانگرد</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">مخزن بافت</string>
     <string name="settings_core_async_pipeline">کامپایل ناهمزمان خط لوله</string>
     <string name="settings_core_shader_compilation_notice">نمایش اعلان کامپایل شیدر</string>
     <string name="settings_core_gamepad_overlay">نمایش اورلی دسته‌بازی</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">فریم‌های ارائه‌شده را بدون تغییر زمان‌بندی Vita شبیه‌سازی‌شده محدود می‌کند. برای کاهش مصرف انرژی و گرما از ۳۰ یا ۴۵ FPS استفاده کنید.</string>
     <string name="settings_help_vsync">پارگی تصویر را کاهش می‌دهد، اما ممکن است عملکرد را در برخی بازی‌ها پایین بیاورد.\n\nاز این گزینه برای بهبود وضوح تصویر، مقیاس یا پایداری بصری در بازی‌هایی که از قبل خوب اجرا می‌شوند استفاده کنید. اگر FPS افت کرد، گوشی داغ شد یا گرافیک ناپایدار شد، آن را کاهش دهید یا پیش‌فرض را بازیابی کنید.</string>
     <string name="settings_help_resolution">مقادیر بالاتر تصویر را واضح‌تر می‌کنند، اما توان GPU بیشتری مصرف می‌کنند.\n\nاز این گزینه برای بهبود وضوح تصویر، مقیاس یا پایداری بصری در بازی‌هایی که از قبل خوب اجرا می‌شوند استفاده کنید. اگر FPS افت کرد، گوشی داغ شد یا گرافیک ناپایدار شد، آن را کاهش دهید یا پیش‌فرض را بازیابی کنید.</string>
-    <string name="settings_help_renderer">Vulkan معمولاً بهترین انتخاب است. OpenGL می‌تواند روی دستگاه‌هایی با پشتیبانی ضعیف از Vulkan کمک کند.\n\nVulkan معمولاً برای سرعت و درایورهای مدرن اندروید بهترین انتخاب است. تنها زمانی OpenGL را امتحان کنید که Vulkan اجرا نمی‌شود، گرافیک خراب نشان می‌دهد یا دستگاه شما پشتیبانی ضعیفی از Vulkan دارد.</string>
     <string name="settings_help_screen_filter">دوخطی تصویر را صاف می‌کند. نزدیک‌ترین لبه‌های تیزتری را حفظ می‌کند.\n\nاز این گزینه برای بهبود وضوح تصویر، مقیاس یا پایداری بصری در بازی‌هایی که از قبل خوب اجرا می‌شوند استفاده کنید. اگر FPS افت کرد، گوشی داغ شد یا گرافیک ناپایدار شد، آن را کاهش دهید یا پیش‌فرض را بازیابی کنید.</string>
     <string name="settings_help_anisotropic">وضوح بافت را در زوایا بهبود می‌دهد، اما ممکن است عملکرد را کاهش دهد.\n\nاز این گزینه برای بهبود وضوح تصویر، مقیاس یا پایداری بصری در بازی‌هایی که از قبل خوب اجرا می‌شوند استفاده کنید. اگر FPS افت کرد، گوشی داغ شد یا گرافیک ناپایدار شد، آن را کاهش دهید یا پیش‌فرض را بازیابی کنید.</string>
-    <string name="settings_help_texture_cache">بافت‌ها را در حافظه نهان نگه می‌دارد تا کارهای تکراری کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_help_async_pipeline">خط لوله‌های گرافیکی را در پس‌زمینه کامپایل می‌کند تا لرزش کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_help_shader_compilation_notice">زمانی که شیدرهای جدید در حال کامپایل هستند را نشان می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_help_gamepad_overlay">وقتی از دسته فیزیکی استفاده نمی‌کنید، کنترل‌های روی صفحه را نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">درایور سفارشی انتخاب شد: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">برای Vulkan انتخاب شده است. درایور در حال اجرا تأیید نشده است.</string>
     <string name="settings_gpu_driver_status_renderer">درایور سفارشی انتخاب شده است، اما رندرکننده %1$s است</string>
-    <string name="settings_gpu_driver_status_renderer_desc">درایورهای GPU سفارشی فقط با Vulkan کار می‌کنند. برای استفاده از این درایور، رندرکننده را به Vulkan تغییر دهید.</string>
     <string name="settings_gpu_driver_status_broken">آرشیو درایور ناقص است: %1$s پیدا نشد</string>
     <string name="settings_gpu_driver_status_broken_desc">فراداده درایور وجود دارد، اما کتابخانه Vulkan در دسترس نیست. درایور را دوباره نصب کنید.</string>
     <string name="settings_log_active_shaders">ثبت شیدرهای فعال</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">مقیاس رندر %1$.1fx</string>
     <string name="settings_resolution_multiplier">ضریب تفکیک‌پذیری</string>
     <string name="settings_stretch_display_area">گسترش ناحیه نمایش</string>
-    <string name="settings_vsync">همگام‌سازی عمودی</string>
     <string name="settings_pstv_mode">حالت PlayStation TV</string>
     <string name="settings_tab_customization">شخصی‌سازی</string>
     <string name="customization_preview_title">پیش‌نمایش</string>
@@ -1456,7 +1445,6 @@
     <string name="savestate_unsupported_version">با نسخه قدیمی‌تر ساخته شده — قابل بارگیری نیست</string>
     <string name="native_ui_saves_unsupported">با نسخه قدیمی‌تر ساخته شده — قابل بارگیری نیست</string>
     <string name="emulation_savestate_other_version_boot_toast">ذخیره سریع با نسخه دیگری از برنامه ساخته شده و بارگیری نمی‌شود. بازی به‌صورت عادی اجرا می‌شود؛ فایل حفظ شد.</string>
-    <string name="emulation_savestate_vulkan_only">ذخیره وضعیت به رندرر Vulkan نیاز دارد</string>
     <string name="emulation_savestate_refused_no_game">بازی‌ای در حال اجرا نیست، بنابراین وضعیت ذخیره نمی‌شود</string>
     <string name="emulation_savestate_refused_exiting">بازی در حال بسته شدن است، بعداً دوباره امتحان کنید</string>
     <string name="emulation_savestate_refused_loading">بازی هنوز در حال بارگذاری است، کمی بعد دوباره امتحان کنید</string>
@@ -1652,7 +1640,6 @@
     <string name="rear_touch_zone_top">نیمه بالا</string>
     <string name="rear_touch_zone_bottom">نیمه پایین</string>
     <string name="rear_touch_zone_center">مرکز</string>
-    <string name="emulation_menu_resolution_vulkan_only">فقط Vulkan</string>
     <string name="emulation_menu_resolution_applying">در حال اعمال وضوح…</string>
     <string name="settings_gpu_driver_status_missing_selection">درایور انتخاب‌شده در دسترس نیست: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">درایور انتخاب‌شده با این GPU سازگار نیست.</string>

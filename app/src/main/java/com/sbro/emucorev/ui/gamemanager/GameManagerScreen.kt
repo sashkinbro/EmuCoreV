@@ -486,15 +486,10 @@ private fun GraphicsProfileSection(
     onDriverOverrideSelected: (String?) -> Unit
 ) {
     SectionCard(title = stringResource(R.string.settings_tab_graphics)) {
-        ChoiceRow(stringResource(R.string.settings_core_renderer_label), stringResource(R.string.settings_help_renderer), config.backendRenderer, listOf("Vulkan", "OpenGL"), { onUpdate { it.copy(backendRenderer = defaults.backendRenderer) } }) {
-            onUpdate { cfg -> cfg.copy(backendRenderer = it) }
-        }
-        ToggleRow(stringResource(R.string.settings_use_angle), config.useAngle, stringResource(R.string.settings_help_use_angle), { onUpdate { it.copy(useAngle = defaults.useAngle) } }, enabled = config.backendRenderer == "OpenGL") { onUpdate { cfg -> cfg.copy(useAngle = it) } }
         GpuDriverChoiceRow(
             device = device,
             globalDriverName = defaults.customDriverName,
             customDriverOverride = customDriverOverride,
-            backendRenderer = config.backendRenderer,
             installedGpuDrivers = installedGpuDrivers,
             onOpenGpuDriverManager = onOpenGpuDriverManager,
             onReset = { onDriverOverrideSelected(null) }
@@ -539,7 +534,6 @@ private fun GraphicsProfileSection(
             val limit = FrameLimit.supportedValues.getOrElse(selectedIndex) { FrameLimit.UNLIMITED }
             onUpdate { cfg -> cfg.copy(frameLimit = limit) }
         }
-        ToggleRow(stringResource(R.string.settings_core_texture_cache), config.textureCache, stringResource(R.string.settings_help_texture_cache), { onUpdate { it.copy(textureCache = defaults.textureCache) } }, enabled = config.backendRenderer == "OpenGL") { onUpdate { cfg -> cfg.copy(textureCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
         ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }
@@ -547,7 +541,6 @@ private fun GraphicsProfileSection(
     RetroArchShaderFeaturePanel(
         context = RetroArchShaderUiContext.PER_GAME,
         titleId = titleId,
-        vulkanRenderer = config.backendRenderer.equals("Vulkan", ignoreCase = true)
     )
 }
 
@@ -556,13 +549,12 @@ private fun GpuDriverChoiceRow(
     device: DeviceGpuSnapshot,
     globalDriverName: String,
     customDriverOverride: String?,
-    backendRenderer: String,
     installedGpuDrivers: List<InstalledGpuDriver>,
     onOpenGpuDriverManager: () -> Unit,
     onReset: () -> Unit
 ) {
     val selection = GpuDriverCompatibility.resolveSelection(globalDriverName, customDriverOverride, device, installedGpuDrivers)
-    val (selectionTitle, selectionDetail) = gpuDriverSelectionSummary(selection, backendRenderer, true)
+    val (selectionTitle, selectionDetail) = gpuDriverSelectionSummary(selection, true)
     val status = if (selectionDetail.isEmpty()) selectionTitle else selectionTitle + "\n" + selectionDetail
 
     SettingContainer(

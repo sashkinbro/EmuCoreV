@@ -341,7 +341,6 @@
     <string name="settings_tab_about">情報</string>
     <string name="settings_tab_updates">アップデート</string>
     <string name="settings_core_graphics_title">グラフィック</string>
-    <string name="settings_core_renderer_title">レンダラー</string>
     <string name="settings_core_input_title">画面上のコントロール</string>
     <string name="settings_core_audio_title">オーディオ</string>
     <string name="settings_core_pstv_mode">PSTVモードを有効にする</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">%1$.2fx レンダースケール</string>
     <string name="settings_core_overlay_opacity_label">オーバーレイの不透明度</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">レンダラー</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">グラフィック修正 (ANGLE)</string>
-    <string name="settings_help_use_angle">OpenGLレンダラーを使用するゲームのグラフィック問題を修正します。プレイ中に画面のちらつき、ブラックスクリーン、クラッシュが発生する場合はオンにしてください。ほとんどの最新Androidデバイスに推奨されます。</string>
     <string name="settings_core_screen_filter_label">スクリーンフィルター</string>
     <string name="settings_filter_bilinear">バイリニア</string>
     <string name="settings_filter_nearest">ニアレスト</string>
     <string name="settings_core_anisotropic_label">異方性フィルタリング</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">テクスチャキャッシュ</string>
     <string name="settings_core_async_pipeline">非同期パイプラインコンパイル</string>
     <string name="settings_core_shader_compilation_notice">シェーダーコンパイル通知を表示</string>
     <string name="settings_core_gamepad_overlay">ゲームパッドオーバーレイを表示</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">エミュレートされたVitaのタイミングを変更せずに、表示されるフレームを制限します。消費電力と発熱を抑えるには30または45 FPSを使用してください。</string>
     <string name="settings_help_vsync">画面のティアリングを軽減しますが、一部のゲームではパフォーマンスが低下する場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_help_resolution">値を高くすると画像がよりシャープになりますが、GPUパワーをより多く使用します。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
-    <string name="settings_help_renderer">通常はVulkanが最適な選択です。OpenGLはVulkanのサポートが弱いデバイスで役立つ場合があります。\n\n速度と最新のAndroidドライバーには、通常Vulkanが最適です。Vulkanで起動できない、グラフィックが壊れる、デバイスのVulkanサポートが不十分な場合にのみ、OpenGLを試してください。</string>
     <string name="settings_help_screen_filter">バイリニアは画像を滑らかにします。ニアレストはエッジをよりシャープに保ちます。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_help_anisotropic">斜めから見たテクスチャの鮮明さを改善しますが、パフォーマンスが低下する場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
-    <string name="settings_help_texture_cache">テクスチャをキャッシュに保持して繰り返しの処理を減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_async_pipeline">グラフィックパイプラインをバックグラウンドでコンパイルし、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_shader_compilation_notice">新しいシェーダーのコンパイル中に表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_help_gamepad_overlay">物理コントローラーを使用していないときに、画面上のコントロールを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">カスタムドライバーを選択中: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Vulkan用に選択されています。現在使用中のドライバーは確認されていません。</string>
     <string name="settings_gpu_driver_status_renderer">カスタムドライバーが選択されていますが、レンダラーは%1$sです</string>
-    <string name="settings_gpu_driver_status_renderer_desc">カスタムGPUドライバーはVulkanでのみ動作します。このドライバーを使用するには、レンダラーをVulkanに切り替えてください。</string>
     <string name="settings_gpu_driver_status_broken">ドライバーアーカイブが不完全です: %1$sが見つかりません</string>
     <string name="settings_gpu_driver_status_broken_desc">ドライバーのメタデータは存在しますが、Vulkanライブラリがありません。ドライバーを再インストールしてください。</string>
     <string name="settings_log_active_shaders">アクティブシェーダーをログに記録</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx レンダースケール</string>
     <string name="settings_resolution_multiplier">解像度倍率</string>
     <string name="settings_stretch_display_area">表示領域を伸長</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">PSTVモード</string>
     <string name="settings_tab_customization">カスタマイズ</string>
     <string name="customization_preview_title">プレビュー</string>
@@ -1455,7 +1444,6 @@
     <string name="savestate_unsupported_version">古いバージョンで作成されました — 読み込めません</string>
     <string name="native_ui_saves_unsupported">古いバージョンで作成されました — 読み込めません</string>
     <string name="emulation_savestate_other_version_boot_toast">クイックセーブは別のバージョンのアプリで作成されたため読み込めません。ゲームを通常どおり起動します。ファイルは保持されています。</string>
-    <string name="emulation_savestate_vulkan_only">ステートセーブには Vulkan レンダラーが必要です</string>
     <string name="emulation_savestate_refused_no_game">ゲームが実行されていないため、状態を保存できません</string>
     <string name="emulation_savestate_refused_exiting">ゲームを終了中です。しばらくしてからお試しください</string>
     <string name="emulation_savestate_refused_loading">ゲームを読み込み中です。少し待ってからお試しください</string>
@@ -1651,7 +1639,6 @@
     <string name="rear_touch_zone_top">上半分</string>
     <string name="rear_touch_zone_bottom">下半分</string>
     <string name="rear_touch_zone_center">中央</string>
-    <string name="emulation_menu_resolution_vulkan_only">Vulkan のみ</string>
     <string name="emulation_menu_resolution_applying">解像度を適用中…</string>
     <string name="settings_gpu_driver_status_missing_selection">選択したドライバーを利用できません: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">選択したドライバーはこのGPUに対応していません。</string>

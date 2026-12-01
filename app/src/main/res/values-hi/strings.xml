@@ -141,7 +141,6 @@
     <string name="settings_tab_storage">स्टोरेज</string>
     <string name="settings_tab_about">के बारे में</string>
     <string name="settings_core_graphics_title">ग्राफ़िक्स</string>
-    <string name="settings_core_renderer_title">रेंडरर</string>
     <string name="settings_core_input_title">ऑन-स्क्रीन कंट्रोल</string>
     <string name="settings_core_audio_title">ऑडियो</string>
     <string name="settings_core_pstv_mode">PSTV मोड सक्षम करें</string>
@@ -153,15 +152,11 @@
     <string name="settings_core_resolution_value">%1$.2fx रेंडर स्केल</string>
     <string name="settings_core_overlay_opacity_label">ओवरले अपारदर्शिता</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">रेंडरर</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">स्क्रीन फ़िल्टर</string>
     <string name="settings_filter_bilinear">बायलिनियर</string>
     <string name="settings_filter_nearest">निकटतम</string>
     <string name="settings_core_anisotropic_label">अनिसोट्रोपिक फ़िल्टरिंग</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">टेक्सचर कैश</string>
     <string name="settings_core_async_pipeline">एसिंक पाइपलाइन संकलन</string>
     <string name="settings_core_shader_compilation_notice">शेडर संकलन सूचना दिखाएं</string>
     <string name="settings_core_gamepad_overlay">गेमपैड ओवरले दिखाएं</string>
@@ -193,10 +188,8 @@
     <string name="settings_help_frame_limit">एमुलेटेड Vita की टाइमिंग बदले बिना दिखाए जाने वाले फ़्रेम सीमित करता है। बिजली की खपत और गर्मी कम करने के लिए 30 या 45 FPS इस्तेमाल करें।</string>
     <string name="settings_help_vsync">स्क्रीन टियरिंग को कम करता है, लेकिन कुछ गेम्स में प्रदर्शन कम कर सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_help_resolution">उच्च मान छवि को तेज बनाते हैं, लेकिन अधिक GPU पावर का उपयोग करते हैं।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
-    <string name="settings_help_renderer">Vulkan आमतौर पर सबसे अच्छा विकल्प है। OpenGL कमजोर Vulkan समर्थन वाले उपकरणों पर मदद कर सकता है।\n\nSpeed और modern Android drivers के लिए Vulkan आमतौर पर सबसे अच्छा है। OpenGL तभी आजमाएँ जब Vulkan boot न करे, graphics टूटे दिखाए, या device में Vulkan support कमजोर हो।</string>
     <string name="settings_help_screen_filter">बायलिनियर छवि को चिकना करता है। निकटतम तेज किनारों को रखता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_help_anisotropic">कोनों पर टेक्सचर स्पष्टता में सुधार करता है, लेकिन प्रदर्शन कम कर सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
-    <string name="settings_help_texture_cache">बार-बार होने वाले काम को कम करने के लिए टेक्सचर को कैश में रखता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_async_pipeline">स्टटरिंग को कम करने के लिए पृष्ठभूमि में ग्राफ़िक्स पाइपलाइन संकलित करता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_shader_compilation_notice">दिखाता है कि नए शेडर कब संकलित हो रहे हैं।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_help_gamepad_overlay">जब आप भौतिक कंट्रोलर का उपयोग नहीं कर रहे हों तो ऑन-स्क्रीन कंट्रोल दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
@@ -283,7 +276,6 @@
     <string name="settings_gpu_driver_status_active">कस्टम ड्राइवर चुना गया: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Vulkan के लिए चुना गया है। चल रहे ड्राइवर की पुष्टि नहीं हुई है।</string>
     <string name="settings_gpu_driver_status_renderer">कस्टम ड्राइवर चुना गया है, लेकिन रेंडरर %1$s है</string>
-    <string name="settings_gpu_driver_status_renderer_desc">कस्टम GPU ड्राइवर केवल Vulkan के साथ काम करते हैं। इस ड्राइवर का उपयोग करने के लिए रेंडरर को Vulkan पर स्विच करें।</string>
     <string name="settings_gpu_driver_status_broken">ड्राइवर आर्काइव अपूर्ण है: %1$s नहीं मिला</string>
     <string name="settings_gpu_driver_status_broken_desc">ड्राइवर मेटाडेटा मौजूद है, लेकिन Vulkan लाइब्रेरी गायब है। ड्राइवर को फिर से इंस्टॉल करें।</string>
     <string name="settings_log_active_shaders">सक्रिय शेडर्स लॉग करें</string>
@@ -441,7 +433,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx रेंडर स्केल</string>
     <string name="settings_resolution_multiplier">रिज़ॉल्यूशन मल्टीप्लायर</string>
     <string name="settings_stretch_display_area">डिस्प्ले क्षेत्र को स्ट्रेच करें</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">PSTV मोड</string>
     <string name="settings_app_language_spanish">स्पेनिश</string>
     <string name="settings_app_language_french">फ्रेंच</string>
@@ -874,8 +865,6 @@
     <string name="profile_forgot_password">क्या आप पासवर्ड भूल गए?</string>
     <string name="profile_password_reset_email_required">पहले अपना ईमेल पता दर्ज करें।</string>
     <string name="profile_password_reset_sent">पासवर्ड रीसेट ईमेल भेज दिया गया है। अपना इनबॉक्स जांचें।</string>
-    <string name="settings_use_angle">ग्राफ़िक्स फ़िक्स (ANGLE)</string>
-    <string name="settings_help_use_angle">OpenGL रेंडरर का उपयोग करने वाले गेम के लिए ग्राफिकल समस्याओं को ठीक करता है। यदि आप गेमप्ले के दौरान टिमटिमाते ग्राफिक्स, काली स्क्रीन, या क्रैश का अनुभव करते हैं, तो इसे चालू करें। अधिकांश आधुनिक Android उपकरणों के लिए अनुशंसित।</string>
     <string name="settings_tab_customization">मनपसंद बनाना</string>
     <string name="customization_preview_title">पूर्वावलोकन</string>
     <string name="customization_preview_subtitle">आपके अनुसार बनाई गई आपकी लाइब्रेरी</string>
@@ -1455,7 +1444,6 @@
     <string name="savestate_unsupported_version">पुराने संस्करण से बनाया गया — लोड नहीं हो सकता</string>
     <string name="native_ui_saves_unsupported">पुराने संस्करण से बनाया गया — लोड नहीं हो सकता</string>
     <string name="emulation_savestate_other_version_boot_toast">क्विक सेव ऐप के किसी अन्य संस्करण से बनाई गई थी और लोड नहीं हो सकती। गेम सामान्य रूप से शुरू हो रहा है; फ़ाइल रखी गई है।</string>
-    <string name="emulation_savestate_vulkan_only">सेव स्टेट के लिए Vulkan रेंडरर आवश्यक है</string>
     <string name="emulation_savestate_refused_no_game">कोई गेम नहीं चल रहा है, इसलिए स्टेट सेव नहीं हो सकता</string>
     <string name="emulation_savestate_refused_exiting">गेम बंद हो रहा है, बाद में पुनः प्रयास करें</string>
     <string name="emulation_savestate_refused_loading">गेम अभी लोड हो रहा है, कुछ देर बाद पुनः प्रयास करें</string>
@@ -1651,7 +1639,6 @@
     <string name="rear_touch_zone_top">ऊपरी आधा</string>
     <string name="rear_touch_zone_bottom">निचला आधा</string>
     <string name="rear_touch_zone_center">केंद्र</string>
-    <string name="emulation_menu_resolution_vulkan_only">केवल Vulkan</string>
     <string name="emulation_menu_resolution_applying">रिज़ॉल्यूशन लागू हो रहा है…</string>
     <string name="settings_gpu_driver_status_missing_selection">चुना गया ड्राइवर उपलब्ध नहीं है: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">चुना गया ड्राइवर इस GPU के अनुकूल नहीं है।</string>

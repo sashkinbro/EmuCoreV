@@ -341,7 +341,6 @@
     <string name="settings_tab_about">O aplikaci</string>
     <string name="settings_tab_updates">Aktualizace</string>
     <string name="settings_core_graphics_title">Grafika</string>
-    <string name="settings_core_renderer_title">Renderer</string>
     <string name="settings_core_input_title">Ovládání na obrazovce</string>
     <string name="settings_core_audio_title">Zvuk</string>
     <string name="settings_core_pstv_mode">Povolit režim PSTV</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">%1$.2fx měřítko vykreslování</string>
     <string name="settings_core_overlay_opacity_label">Průhlednost overlaye</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Renderer</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">Oprava grafiky (ANGLE)</string>
-    <string name="settings_help_use_angle">Opravuje grafické problémy u her používajících renderer OpenGL. Zapněte, pokud se setkáte s blikající grafikou, černou obrazovkou nebo pády během hraní. Doporučeno pro většinu moderních zařízení s Androidem.</string>
     <string name="settings_core_screen_filter_label">Filtr obrazovky</string>
     <string name="settings_filter_bilinear">Bilineární</string>
     <string name="settings_filter_nearest">Nejbližší</string>
     <string name="settings_core_anisotropic_label">Anizotropní filtrování</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Mezipaměť textur</string>
     <string name="settings_core_async_pipeline">Asynchronní kompilace pipeline</string>
     <string name="settings_core_shader_compilation_notice">Zobrazit oznámení o kompilaci shaderů</string>
     <string name="settings_core_gamepad_overlay">Zobrazit overlay gamepadu</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">Omezuje zobrazované snímky bez změny časování emulované konzole Vita. Použijte 30 nebo 45 FPS pro snížení spotřeby energie a tepla.</string>
     <string name="settings_help_vsync">Snižuje trhání obrazu, ale v některých hrách může snížit výkon.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
     <string name="settings_help_resolution">Vyšší hodnoty dělají obraz ostřejší, ale spotřebovávají více výkonu GPU.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
-    <string name="settings_help_renderer">Vulkan je obvykle nejlepší volbou. OpenGL může pomoci na zařízeních se slabou podporou Vulkanu.\n\nVulkan je obvykle nejlepší volbou pro rychlost a moderní ovladače Androidu. Zkuste OpenGL pouze tehdy, když se Vulkan nepodaří spustit, zobrazuje rozbitou grafiku nebo má vaše zařízení špatnou podporu Vulkanu.</string>
     <string name="settings_help_screen_filter">Bilineární vyhlazuje obraz. Nejbližší zachovává ostřejší hrany.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
     <string name="settings_help_anisotropic">Zlepšuje čistotu textur pod úhlem, ale může snižovat výkon.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
-    <string name="settings_help_texture_cache">Uchovává textury v mezipaměti, aby se snížila opakovaná práce.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_async_pipeline">Kompiluje grafické pipeline na pozadí, aby se snížilo škubání.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_shader_compilation_notice">Zobrazuje, když se kompilují nové shadery.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_help_gamepad_overlay">Zobrazuje ovládání na obrazovce, když nepoužíváte fyzický ovladač.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">Vybrán vlastní ovladač: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Vybráno pro Vulkan. Aktuálně používaný ovladač nebyl potvrzen.</string>
     <string name="settings_gpu_driver_status_renderer">Je vybrán vlastní ovladač, ale renderer je %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Vlastní ovladače GPU fungují pouze s Vulkanem. Chcete-li tento ovladač použít, přepněte renderer na Vulkan.</string>
     <string name="settings_gpu_driver_status_broken">Archiv ovladače je neúplný: %1$s nebyl nalezen</string>
     <string name="settings_gpu_driver_status_broken_desc">Metadata ovladače existují, ale chybí knihovna Vulkan. Přeinstalujte ovladač.</string>
     <string name="settings_log_active_shaders">Logovat aktivní shadery</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx měřítko vykreslování</string>
     <string name="settings_resolution_multiplier">Násobitel rozlišení</string>
     <string name="settings_stretch_display_area">Roztáhnout oblast zobrazení</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">Režim PSTV</string>
     <string name="settings_tab_customization">Přizpůsobení</string>
     <string name="customization_preview_title">Náhled</string>
@@ -1458,7 +1447,6 @@
     <string name="savestate_unsupported_version">Vytvořeno starší verzí — nelze načíst</string>
     <string name="native_ui_saves_unsupported">Vytvořeno starší verzí — nelze načíst</string>
     <string name="emulation_savestate_other_version_boot_toast">Rychlé uložení vytvořila jiná verze aplikace a nelze jej načíst. Hra se spouští normálně; soubor byl zachován.</string>
-    <string name="emulation_savestate_vulkan_only">Uložené stavy vyžadují renderer Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Neběží žádná hra, stav nelze uložit</string>
     <string name="emulation_savestate_refused_exiting">Hra se zavírá, zkuste to později</string>
     <string name="emulation_savestate_refused_loading">Hra se ještě načítá, zkuste to za chvíli</string>
@@ -1654,7 +1642,6 @@
     <string name="rear_touch_zone_top">Horní polovina</string>
     <string name="rear_touch_zone_bottom">Dolní polovina</string>
     <string name="rear_touch_zone_center">Střed</string>
-    <string name="emulation_menu_resolution_vulkan_only">Pouze Vulkan</string>
     <string name="emulation_menu_resolution_applying">Použití rozlišení…</string>
     <string name="settings_gpu_driver_status_missing_selection">Vybraný ovladač není dostupný: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Vybraný ovladač není kompatibilní s tímto GPU.</string>

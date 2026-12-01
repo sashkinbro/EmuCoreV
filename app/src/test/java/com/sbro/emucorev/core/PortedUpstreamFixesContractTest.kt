@@ -90,8 +90,7 @@ class PortedUpstreamFixesContractTest {
         assertTrue(features.contains("bool support_gxm_clip_planes = false"))
 
         val shader = native("shader/src/spirv_recompiler.cpp")
-        assertTrue(shader.contains("if (translation_state.is_vulkan && features.support_gxm_clip_planes)"))
-        assertTrue(shader.contains("features.support_gxm_clip_planes = true"))
+        assertTrue(shader.contains("if (features.support_gxm_clip_planes)"))
 
         val renderer = native("renderer/src/vulkan/renderer.cpp")
         assertTrue(renderer.contains("features.support_gxm_clip_planes = static_cast<bool>(physical_device_features.shaderClipDistance)"))

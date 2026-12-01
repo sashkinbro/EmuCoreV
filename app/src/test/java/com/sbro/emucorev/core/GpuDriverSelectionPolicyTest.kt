@@ -333,18 +333,6 @@ class GpuDriverSelectionPolicyTest {
         assertEquals(GpuDriverRuntimeState.UNVERIFIED, resolve(runtime = runtime.copy(requestedAtLaunch = null)).runtimeState)
     }
 
-    @Test fun openGlKeepsVulkanRequestSavedButNeverCallsItActiveOrFallback() {
-        val runtime = GpuDriverRuntimeEvidence(GpuDriverBackend.OPENGL, GpuDriverLoadedKind.SYSTEM,
-            requestedAtLaunch = panvk.name)
-        val result = resolve(runtime = runtime)
-        assertEquals(GpuDriverRuntimeState.INACTIVE_BACKEND, result.runtimeState)
-        assertEquals(panvk.name, result.requestedName)
-        assertEquals(panvk.name, result.nextLaunchName)
-        assertNull(result.activeCustomName)
-        assertNull(resolve(runtime = runtime.copy(loadedKind = GpuDriverLoadedKind.CUSTOM,
-            loadedCustomName = panvk.name)).activeCustomName)
-    }
-
     @Test fun unknownBackendCannotProveCustomDriverActive() {
         val runtime = GpuDriverRuntimeEvidence(GpuDriverBackend.UNKNOWN, GpuDriverLoadedKind.CUSTOM, panvk.name)
         val result = resolve(runtime = runtime)

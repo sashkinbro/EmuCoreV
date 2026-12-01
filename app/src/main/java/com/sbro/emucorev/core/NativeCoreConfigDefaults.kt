@@ -21,14 +21,12 @@ internal object NativeCoreConfigDefaults {
         "apps-list-grid" to "false",
         "stretch_the_display_area" to "false",
         "archive-log" to "false",
-        "backend-renderer" to "Vulkan",
         "custom-driver-name" to "",
         "gpu-idx" to "0",
         "resolution-multiplier" to "1",
         "screen-filter" to "Bilinear",
         "v-sync" to "true",
         "anisotropic-filtering" to "1",
-        "texture-cache" to "true",
         "async-pipeline-compilation" to "true",
         "show-compile-shaders" to "false",
         "import-textures" to "false",
@@ -139,7 +137,6 @@ internal object NativeCoreConfigDefaults {
         "back-camera-id" to "",
         "back-camera-image" to "",
         "back-camera-color" to "4294967295",
-        "use-angle" to "false",
         "tracy-primitive-impl" to "false"
     )
 

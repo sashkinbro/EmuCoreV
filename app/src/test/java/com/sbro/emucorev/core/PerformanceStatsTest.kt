@@ -29,11 +29,11 @@ class PerformanceStatsTest {
 
     @Test fun nativeSnapshotDoesNotInventMissingOrMalformedMeasurements() {
         assertEquals(NativePerformanceStats(), parseNativePerformanceStats("{}"))
-        val data = parseNativePerformanceStats("""{"fps":60,"frameMs":17,"gpu":"Adreno 740","backend":"Vulkan","core":"Vita3K 0.2.0","paused":false}""")
+        val data = parseNativePerformanceStats("""{"fps":60,"frameMs":17,"gpu":"Adreno 740","core":"Vita3K 0.2.0","paused":false}""")
         assertEquals(60, data.fps)
         assertEquals(17, data.frameMs)
         assertEquals("Adreno 740", data.gpu)
-        val invalid = parseNativePerformanceStats("""{"fps":-1,"frameMs":0,"gpu":"","backend":""}""")
+        val invalid = parseNativePerformanceStats("""{"fps":-1,"frameMs":0,"gpu":""}""")
         assertNull(invalid.fps)
         assertNull(invalid.frameMs)
         assertNull(invalid.gpu)

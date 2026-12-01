@@ -63,7 +63,7 @@ class GameProfileFieldTableTest {
     @Test
     fun sharedNamesAreVitaCoreConfigFieldsAndNativeOnlyNamesAreNot() {
         val fields = VitaCoreConfig::class.java.declaredFields.map { it.name }.toSet()
-        assertTrue(shared.size >= 25)
+        assertTrue(shared.size >= 23)
         shared.forEach { assertTrue("${it.name} is not a VitaCoreConfig field", it.name in fields) }
         native.forEach { assertTrue("${it.name} must stay native-only", it.name !in fields) }
     }
@@ -71,7 +71,7 @@ class GameProfileFieldTableTest {
     @Test
     fun theAppWritesEverySharedFieldWhereTheCoreReadsIt() {
         val repository = VitaGameSettingsRepository(context)
-        val config = repository.loadProfile(titleId).config.copy(audioVolume = 37, textureCache = false, anisotropicFiltering = 8)
+        val config = repository.loadProfile(titleId).config.copy(audioVolume = 37, asyncPipelineCompilation = false, anisotropicFiltering = 8)
         repository.saveOverrides(titleId, config, setOf("audioVolume"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
             .parse(repository.customConfigFile(titleId)).documentElement
@@ -87,7 +87,7 @@ class GameProfileFieldTableTest {
     fun everyAttributeTheAppWritesForTheCoreIsInTheTable() {
         // Attributes in native sections the core deliberately does not take from a profile:
         // the driver (always applied, resolved per launch) and app-only values.
-        val appOnly = setOf("custom-driver-name", "use-angle", "frame-limit")
+        val appOnly = setOf("custom-driver-name", "frame-limit")
         val repository = VitaGameSettingsRepository(context)
         repository.saveOverrides(titleId, repository.loadProfile(titleId).config.copy(showInfoBar = true), setOf("showInfoBar"))
         val root = DocumentBuilderFactory.newInstance().newDocumentBuilder()
@@ -125,7 +125,7 @@ class GameProfileFieldTableTest {
 
         repository.saveOverrides(titleId, profile.config, setOf("anisotropicFiltering"))
         val text = file.readText()
-        listOf("cpu-pool-size", "show-shader-cache-warn", "fullscreen-hd-res-pixel-perfect", "bgm-volume",
+        listOf("cpu-pool-size", "show-shader-cache-warn", "fullscreen-hd-res-pixel-perfect", "bgm-volume", "backend-renderer",
             "cpuPoolSize", "showShaderCacheWarn", "fullscreenHdResPixelPerfect", "bgmVolume").forEach { retired ->
             assertTrue("$retired survived a save", retired !in text)
         }

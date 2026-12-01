@@ -17,7 +17,7 @@ class AnalyticsDimensionsTest {
     @Test
     fun rendererAndAudioMapToBoundedTokens() {
         assertEquals("vulkan", AnalyticsDimensions.renderer("Vulkan"))
-        assertEquals("opengl", AnalyticsDimensions.renderer("OpenGL"))
+        assertEquals("unknown", AnalyticsDimensions.renderer("OpenGL"))
         assertEquals("unknown", AnalyticsDimensions.renderer(""))
         assertEquals("sdl", AnalyticsDimensions.audioBackend("SDL"))
         assertEquals("cubeb", AnalyticsDimensions.audioBackend("Cubeb"))

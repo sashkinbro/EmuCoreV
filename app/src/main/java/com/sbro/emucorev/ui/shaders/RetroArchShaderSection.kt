@@ -470,7 +470,6 @@ private fun ShaderParameterControl(
 fun RetroArchShaderFeaturePanel(
     context: RetroArchShaderUiContext,
     titleId: String? = null,
-    vulkanRenderer: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val androidContext = LocalContext.current
@@ -517,7 +516,7 @@ fun RetroArchShaderFeaturePanel(
 
     suspend fun refresh() {
         officialPackInstalled = repository.hasInstalledOfficialPack()
-        supported = vulkanRenderer && runCatching { repository.isSupported() }.getOrElse {
+        supported = runCatching { repository.isSupported() }.getOrElse {
             if (it is CancellationException) throw it
             false
         }
@@ -530,8 +529,8 @@ fun RetroArchShaderFeaturePanel(
         loading = false
     }
 
-    LaunchedEffect(panel, vulkanRenderer, packTask.completion) {
-        panel.loadIfNeeded(vulkanRenderer, packTask.completion) { refresh() }
+    LaunchedEffect(panel, packTask.completion) {
+        panel.loadIfNeeded(packTask.completion) { refresh() }
     }
 
     LaunchedEffect(panel, selection, presets) {

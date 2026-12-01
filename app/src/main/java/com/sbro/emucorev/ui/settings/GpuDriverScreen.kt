@@ -286,7 +286,6 @@ fun GpuDriverScreen(
                 selectedDriver = selectedDriver,
                 selection = selection,
                 loading = !uiState.gpuDriverPackagesLoaded || (isGameScoped && gameConfig == null),
-                backendRenderer = activeConfig.backendRenderer,
                 isGameScoped = isGameScoped,
                 gameDriverOverride = gameDriverOverride,
                 onUseGlobal = { applyGameDriverOverride(null) },
@@ -421,7 +420,7 @@ fun GpuDriverScreen(
                     GpuDriverCompatibilityState.UNVERIFIED -> GpuDriverMatch.UNKNOWN
                 },
                 canApply = installedSelection?.requestable ?: (catalogCompatibility.state == GpuDriverCompatibilityState.COMPATIBLE),
-                availability = installedSelection?.let { gpuDriverSelectionSummary(it, "Vulkan", false).second.takeIf(String::isNotEmpty) }
+                availability = installedSelection?.let { gpuDriverSelectionSummary(it, false).second.takeIf(String::isNotEmpty) }
                     ?: if (catalogCompatibility.state == GpuDriverCompatibilityState.COMPATIBLE) null
                     else stringResource(if (catalogCompatibility.state == GpuDriverCompatibilityState.INCOMPATIBLE)
                         R.string.settings_gpu_driver_status_incompatible_selection else R.string.settings_gpu_driver_status_unverified_selection),
@@ -605,7 +604,6 @@ private fun ActiveDriverCard(
     selectedDriver: InstalledGpuDriver?,
     selection: GpuDriverSelectionResult,
     loading: Boolean,
-    backendRenderer: String,
     isGameScoped: Boolean,
     gameDriverOverride: String?,
     onUseGlobal: () -> Unit,
@@ -631,7 +629,7 @@ private fun ActiveDriverCard(
             if (loading) {
                 Text(stringResource(R.string.common_loading), style = MaterialTheme.typography.bodyMedium)
             } else {
-                DriverStatusText(selection, backendRenderer, isGameScoped)
+                DriverStatusText(selection, isGameScoped)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isGameScoped) {
@@ -693,7 +691,6 @@ internal data class GpuDriverSelectionText(
 
 internal fun gpuDriverSelectionText(
     selection: GpuDriverSelectionResult,
-    backendRenderer: String,
     isGameScoped: Boolean
 ): GpuDriverSelectionText {
     val missing = selection.decision == GpuDriverSelectionDecision.MISSING_PACKAGE ||
@@ -717,7 +714,6 @@ internal fun gpuDriverSelectionText(
         GpuDriverSelectionDecision.NATIVE_UNSUPPORTED -> R.string.settings_gpu_driver_status_native_unsupported
         GpuDriverSelectionDecision.SYSTEM -> R.string.settings_gpu_driver_status_system_desc
         else -> when {
-            backendRenderer != "Vulkan" -> R.string.settings_gpu_driver_status_renderer_desc
             selection.decision == GpuDriverSelectionDecision.UNVERIFIED_NATIVE -> R.string.settings_gpu_driver_status_native_unverified
             else -> R.string.settings_gpu_driver_status_active_desc
         }
@@ -728,10 +724,9 @@ internal fun gpuDriverSelectionText(
 @Composable
 internal fun gpuDriverSelectionSummary(
     selection: GpuDriverSelectionResult,
-    backendRenderer: String,
     isGameScoped: Boolean
 ): Pair<String, String> {
-    val text = gpuDriverSelectionText(selection, backendRenderer, isGameScoped)
+    val text = gpuDriverSelectionText(selection, isGameScoped)
     val title = text.titleArgument?.let { stringResource(text.titleRes, it) } ?: stringResource(text.titleRes)
     return title to (text.detailRes?.let { stringResource(it) } ?: "")
 }
@@ -739,10 +734,9 @@ internal fun gpuDriverSelectionSummary(
 @Composable
 private fun DriverStatusText(
     selection: GpuDriverSelectionResult,
-    backendRenderer: String,
     isGameScoped: Boolean
 ) {
-    val (title, detail) = gpuDriverSelectionSummary(selection, backendRenderer, isGameScoped)
+    val (title, detail) = gpuDriverSelectionSummary(selection, isGameScoped)
     Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
     if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
@@ -786,7 +780,7 @@ private fun InstalledDriverRow(
                 if (!selection.requestable || selection.compatibility?.state == GpuDriverCompatibilityState.UNVERIFIED ||
                     selection.decision == GpuDriverSelectionDecision.UNVERIFIED_NATIVE) {
                     Text(
-                        text = gpuDriverSelectionSummary(selection, "Vulkan", false).second,
+                        text = gpuDriverSelectionSummary(selection, false).second,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (selection.compatibility?.state == GpuDriverCompatibilityState.INCOMPATIBLE)
                             MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant

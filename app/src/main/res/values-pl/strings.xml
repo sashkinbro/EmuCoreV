@@ -341,7 +341,6 @@
     <string name="settings_tab_about">O aplikacji</string>
     <string name="settings_tab_updates">Aktualizacje</string>
     <string name="settings_core_graphics_title">Grafika</string>
-    <string name="settings_core_renderer_title">Renderer</string>
     <string name="settings_core_input_title">Sterowanie na ekranie</string>
     <string name="settings_core_audio_title">Dźwięk</string>
     <string name="settings_core_pstv_mode">Włącz tryb PSTV</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">Skala renderowania %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Krycie nakładki</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Renderer</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">Poprawka grafiki (ANGLE)</string>
-    <string name="settings_help_use_angle">Naprawia problemy graficzne w grach korzystających z renderera OpenGL. Włącz tę opcję, jeśli podczas rozgrywki występuje migotanie grafiki, czarne ekrany lub awarie. Zalecane dla większości nowoczesnych urządzeń z Androidem.</string>
     <string name="settings_core_screen_filter_label">Filtr ekranu</string>
     <string name="settings_filter_bilinear">Dwuliniowy</string>
     <string name="settings_filter_nearest">Najbliższy</string>
     <string name="settings_core_anisotropic_label">Filtrowanie anizotropowe</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Pamięć podręczna tekstur</string>
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>
     <string name="settings_core_shader_compilation_notice">Pokaż powiadomienie o kompilacji shaderów</string>
     <string name="settings_core_gamepad_overlay">Pokaż nakładkę gamepada</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">Ogranicza wyświetlane klatki bez zmiany emulowanego taktowania Vita. Użyj 30 lub 45 FPS, aby zmniejszyć zużycie energii i nagrzewanie.</string>
     <string name="settings_help_vsync">Zmniejsza rozrywanie ekranu, ale w niektórych grach może obniżyć wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_resolution">Wyższe wartości wyostrzają obraz, ale zużywają więcej mocy GPU.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
-    <string name="settings_help_renderer">Vulkan jest zwykle najlepszym wyborem. OpenGL może pomóc na urządzeniach ze słabym wsparciem dla Vulkan.\n\nVulkan jest zwykle najlepszym wyborem pod względem szybkości i nowoczesnych sterowników Androida. Wypróbuj OpenGL tylko wtedy, gdy Vulkan nie uruchamia się, wyświetla uszkodzoną grafikę lub Twoje urządzenie ma słabe wsparcie dla Vulkan.</string>
     <string name="settings_help_screen_filter">Dwuliniowy wygładza obraz. Najbliższy zachowuje ostrzejsze krawędzie.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_anisotropic">Poprawia ostrość tekstur pod kątem, ale może kosztować wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
-    <string name="settings_help_texture_cache">Przechowuje tekstury w pamięci podręcznej, aby ograniczyć powtarzalną pracę.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_async_pipeline">Kompiluje potoki graficzne w tle, aby zmniejszyć przycinanie.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_shader_compilation_notice">Pokazuje, kiedy kompilowane są nowe shadery.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_gamepad_overlay">Pokazuje sterowanie na ekranie, gdy nie używasz fizycznego kontrolera.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">Wybrano niestandardowy sterownik: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Wybrano dla Vulkan. Nie potwierdzono aktualnie używanego sterownika.</string>
     <string name="settings_gpu_driver_status_renderer">Wybrano niestandardowy sterownik, ale renderer to %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Niestandardowe sterowniki GPU działają tylko z Vulkan. Przełącz renderer na Vulkan, aby użyć tego sterownika.</string>
     <string name="settings_gpu_driver_status_broken">Archiwum sterownika jest niekompletne: nie znaleziono %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">Metadane sterownika istnieją, ale brakuje biblioteki Vulkan. Zainstaluj sterownik ponownie.</string>
     <string name="settings_log_active_shaders">Zapisuj aktywne shadery w logu</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">Skala renderowania %1$.1fx</string>
     <string name="settings_resolution_multiplier">Mnożnik rozdzielczości</string>
     <string name="settings_stretch_display_area">Rozciągnij obszar wyświetlania</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">Tryb PSTV</string>
     <string name="settings_tab_customization">Personalizacja</string>
     <string name="customization_preview_title">Podgląd</string>
@@ -1458,7 +1447,6 @@
     <string name="savestate_unsupported_version">Utworzono w starszej wersji — nie można wczytać</string>
     <string name="native_ui_saves_unsupported">Utworzono w starszej wersji — nie można wczytać</string>
     <string name="emulation_savestate_other_version_boot_toast">Szybki zapis utworzyła inna wersja aplikacji i nie można go wczytać. Gra uruchamia się normalnie; plik został zachowany.</string>
-    <string name="emulation_savestate_vulkan_only">Zapisy stanu wymagają renderera Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Żadna gra nie jest uruchomiona, nie można zapisać stanu</string>
     <string name="emulation_savestate_refused_exiting">Gra się zamyka, spróbuj ponownie później</string>
     <string name="emulation_savestate_refused_loading">Gra jeszcze się wczytuje, spróbuj za chwilę</string>
@@ -1653,7 +1641,6 @@
     <string name="rear_touch_zone_top">Górna połowa</string>
     <string name="rear_touch_zone_bottom">Dolna połowa</string>
     <string name="rear_touch_zone_center">Środek</string>
-    <string name="emulation_menu_resolution_vulkan_only">Tylko Vulkan</string>
     <string name="emulation_menu_resolution_applying">Stosowanie rozdzielczości…</string>
     <string name="settings_gpu_driver_status_missing_selection">Wybrany sterownik jest niedostępny: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Wybrany sterownik jest niezgodny z tym GPU.</string>

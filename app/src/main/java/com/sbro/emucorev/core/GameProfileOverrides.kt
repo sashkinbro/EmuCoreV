@@ -16,11 +16,10 @@ internal object ConfigOverrides {
     private val excluded = setOf("customDriverName")
 
     /**
-     * What a legacy profile (written before `user-overrides` existed) still pins: the renderer, as in the native
-     * core's legacy_pinned, plus the app's own input-mapping fields. Everything else follows the global settings.
+     * What a legacy profile (written before `user-overrides` existed) still pins: the app's own input-mapping fields
+     * (the native core's legacy_pinned holds no renderer any more). Everything else follows the global settings.
      */
     val LEGACY_PINNED: Set<String> = setOf(
-        "backendRenderer",
         "enableGamepadOverlay", "overlayShowTouchSwitch", "overlayScale", "overlayOpacity", "disableMotion",
         "touchHaptics", "touchHapticsPreset", "touchHapticsStrength",
         "gyroMode", "gyroSensitivity", "gyroSmoothing", "gyroInvertX", "gyroInvertY",

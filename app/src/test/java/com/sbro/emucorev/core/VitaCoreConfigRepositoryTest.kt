@@ -64,11 +64,11 @@ class VitaCoreConfigRepositoryTest {
     @Test
     fun deletingConfigYmlReallyResetsCoreKeys() {
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig(resolutionMultiplier = 3f, backendRenderer = "OpenGL", gyroMode = VitaCoreConfig.GYRO_MODE_AIM))
+        repository.save(VitaCoreConfig(resolutionMultiplier = 3f, asyncPipelineCompilation = false, gyroMode = VitaCoreConfig.GYRO_MODE_AIM))
         configFile.delete()
         val config = repository.ensureDefaultsPersisted()
         assertEquals(1f, config.resolutionMultiplier)
-        assertEquals("Vulkan", config.backendRenderer)
+        assertTrue(config.asyncPipelineCompilation)
         assertEquals(VitaCoreConfig.GYRO_MODE_AIM, config.gyroMode)
     }
 
@@ -100,7 +100,6 @@ class VitaCoreConfigRepositoryTest {
             .putString("gamepad-swap-sticks", "true").putString("audio-volume", "40").commit()
 
         val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
-        assertEquals("Vulkan", config.backendRenderer)
         assertTrue(config.asyncPipelineCompilation)
         assertTrue(config.exportAsPng)
         assertEquals(2f, config.resolutionMultiplier)
@@ -113,9 +112,29 @@ class VitaCoreConfigRepositoryTest {
         assertEquals(setOf("gamepad-swap-sticks", "config-schema-version"), prefs.all.keys)
         assertEquals("9", prefs.getString("config-schema-version", null))
 
-        // the migration runs once: a later explicit renderer choice survives
-        VitaCoreConfigRepository(context).save(config.copy(backendRenderer = "OpenGL"))
-        assertEquals("OpenGL", VitaCoreConfigRepository(context).ensureDefaultsPersisted().backendRenderer)
+        // the migration runs once: a later explicit choice survives
+        VitaCoreConfigRepository(context).save(config.copy(asyncPipelineCompilation = false))
+        assertFalse(VitaCoreConfigRepository(context).ensureDefaultsPersisted().asyncPipelineCompilation)
+    }
+
+    @Test
+    fun oldOpenGlRendererKeysAreDroppedOnLoadAndNeverWrittenBack() {
+        // the OpenGL renderer is gone: Vulkan is the only renderer, an old OpenGL choice is silently ignored
+        configFile.writeText(
+            "config-schema-version: 9\nbackend-renderer: OpenGL\nuse-angle: true\ntexture-cache: false\nresolution-multiplier: 2\n"
+        )
+        prefs.edit().putString("config-schema-version", "9").putString("backend-renderer", "OpenGL").commit()
+        assertTrue(VitaCoreConfigRepository.RETIRED_KEYS.containsAll(listOf("backend-renderer", "use-angle", "texture-cache")))
+
+        val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
+        assertEquals(2f, config.resolutionMultiplier)
+        assertEquals(setOf("resolution-multiplier", "config-schema-version"), fileKeys())
+        assertFalse(configFile.readText().contains("OpenGL"))
+        assertFalse(prefs.all.containsKey("backend-renderer"))
+
+        // saving again does not bring them back
+        VitaCoreConfigRepository(context).save(config.copy(touchHaptics = false))
+        assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
     }
 
     @Test
@@ -171,11 +190,11 @@ class VitaCoreConfigRepositoryTest {
     @Test
     fun coreUpdateKeepsDisplayAndInputChoicesButResetsRendererKeys() {
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig(backendRenderer = "OpenGL", resolutionMultiplier = 2f, touchHaptics = false))
+        repository.save(VitaCoreConfig(asyncPipelineCompilation = false, resolutionMultiplier = 2f, touchHaptics = false))
         var cleared = false
         val config = repository.resetAfterCoreUpdate { cleared = configFile.delete() }
         assertTrue(cleared)
-        assertEquals("Vulkan", config.backendRenderer)
+        assertTrue(config.asyncPipelineCompilation)
         assertEquals(2f, config.resolutionMultiplier)
         assertFalse(config.touchHaptics)
         assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
@@ -189,7 +208,6 @@ class VitaCoreConfigRepositoryTest {
             .put("backendRenderer", "OpenGL").put("asyncPipelineCompilation", false).put("resolutionMultiplier", 2.0)
             .put("touchHaptics", false).put("screenFilter", "Bilinear").put("fpsHack", true).put("memoryMapping", "page-table"))
         val restored = backup.restoreJson(old, applyApp = false, applyCore = true, applyCustomization = false)
-        assertEquals("Vulkan", restored.backendRenderer)
         assertTrue(restored.asyncPipelineCompilation)
         assertEquals(2f, restored.resolutionMultiplier)
         assertFalse(restored.touchHaptics)
@@ -199,9 +217,9 @@ class VitaCoreConfigRepositoryTest {
         assertEquals(VitaCoreConfigRepository.CONFIG_SCHEMA_VERSION, exported.getInt("configSchemaVersion"))
         assertEquals(setOf("resolutionMultiplier", "touchHaptics"), exported.getJSONObject("core").keys().asSequence().toSet())
 
-        // a current-schema backup keeps an explicit renderer choice
-        exported.getJSONObject("core").put("backendRenderer", "OpenGL")
-        assertEquals("OpenGL", backup.restoreJson(exported, applyApp = false, applyCore = true, applyCustomization = false).backendRenderer)
+        // a current-schema backup keeps an explicit choice; the retired renderer keys are ignored
+        exported.getJSONObject("core").put("asyncPipelineCompilation", false).put("backendRenderer", "OpenGL").put("useAngle", true)
+        assertFalse(backup.restoreJson(exported, applyApp = false, applyCore = true, applyCustomization = false).asyncPipelineCompilation)
     }
 
     @Test
@@ -222,7 +240,6 @@ class VitaCoreConfigRepositoryTest {
             assertFalse(text, text.contains("memory-mapping"))
             val profile = games.loadProfile(titleId)
             assertEquals(setOf("resolutionMultiplier"), profile.overrides)
-            assertEquals("Vulkan", profile.config.backendRenderer)
             assertEquals(2f, profile.config.resolutionMultiplier)
         } finally {
             file.delete()

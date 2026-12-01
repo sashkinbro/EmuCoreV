@@ -271,18 +271,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
     )
 
     SectionCard(title = stringResource(R.string.settings_tab_graphics), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Chips(title = stringResource(R.string.settings_core_renderer_label), description = stringResource(R.string.settings_help_renderer), onResetDefault = { viewModel.updateCoreSettings { it.copy(backendRenderer = defaults.backendRenderer) } }) {
-            TextChip(
-                stringResource(R.string.settings_renderer_vulkan),
-                uiState.coreConfig.backendRenderer,
-                viewModel
-            ) { config, value -> config.copy(backendRenderer = value) }
-            TextChip(
-                stringResource(R.string.settings_renderer_opengl),
-                uiState.coreConfig.backendRenderer,
-                viewModel
-            ) { config, value -> config.copy(backendRenderer = value) }
-        }
         Chips(
             title = stringResource(R.string.settings_gpu_driver),
             description = stringResource(R.string.settings_help_gpu_driver),
@@ -305,7 +293,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         }
         GpuDriverStatus(
             selection = selection,
-            backendRenderer = uiState.coreConfig.backendRenderer,
             loading = !uiState.gpuDriverPackagesLoaded,
             modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
         )
@@ -316,7 +303,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         ) {
             Text(stringResource(R.string.settings_gpu_driver_manage))
         }
-        Toggle(stringResource(R.string.settings_use_angle), stringResource(R.string.settings_help_use_angle), uiState.coreConfig.useAngle, { enabled -> viewModel.updateCoreSettings { it.copy(useAngle = enabled) } }, { viewModel.updateCoreSettings { it.copy(useAngle = defaults.useAngle) } }, enabled = uiState.coreConfig.backendRenderer == "OpenGL")
         SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), stringResource(R.string.settings_core_resolution_value, uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
             SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = (value * 2).roundToInt() / 2f) } }, valueRange = 0.5f..8f, steps = 14)
         }
@@ -335,7 +321,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         SliderRow(stringResource(R.string.settings_core_anisotropic_label), stringResource(R.string.settings_help_anisotropic), stringResource(R.string.settings_core_anisotropic_value, uiState.coreConfig.anisotropicFiltering), { viewModel.updateCoreSettings { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } }) {
             SyncedSlider(value = uiState.coreConfig.anisotropicFiltering.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { config -> config.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16).minByOrNull { kotlin.math.abs(it - value.roundToInt()) } ?: 1) } }, valueRange = 1f..16f, steps = 3)
         }
-        Toggle(stringResource(R.string.settings_core_texture_cache), stringResource(R.string.settings_help_texture_cache), uiState.coreConfig.textureCache, { enabled -> viewModel.updateCoreSettings { it.copy(textureCache = enabled) } }, { viewModel.updateCoreSettings { it.copy(textureCache = defaults.textureCache) } }, enabled = uiState.coreConfig.backendRenderer == "OpenGL")
         Toggle(stringResource(R.string.settings_core_async_pipeline), stringResource(R.string.settings_help_async_pipeline), uiState.coreConfig.asyncPipelineCompilation, { enabled -> viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = enabled) } }, { viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } })
         Toggle(stringResource(R.string.settings_shader_cache), stringResource(R.string.settings_help_shader_cache), uiState.coreConfig.shaderCache, { enabled -> viewModel.updateCoreSettings { it.copy(shaderCache = enabled) } }, { viewModel.updateCoreSettings { it.copy(shaderCache = defaults.shaderCache) } })
         Toggle(stringResource(R.string.settings_core_shader_compilation_notice), stringResource(R.string.settings_help_shader_compilation_notice), uiState.coreConfig.showCompileShaders, { enabled -> viewModel.updateCoreSettings { it.copy(showCompileShaders = enabled) } }, { viewModel.updateCoreSettings { it.copy(showCompileShaders = defaults.showCompileShaders) } })
@@ -346,7 +331,6 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         Toggle(stringResource(R.string.settings_export_as_png), stringResource(R.string.settings_help_export_as_png), uiState.coreConfig.exportAsPng, { enabled -> viewModel.updateCoreSettings { it.copy(exportAsPng = enabled) } }, { viewModel.updateCoreSettings { it.copy(exportAsPng = defaults.exportAsPng) } })
         RetroArchShaderFeaturePanel(
             context = RetroArchShaderUiContext.GLOBAL,
-            vulkanRenderer = uiState.coreConfig.backendRenderer.equals("Vulkan", ignoreCase = true),
             modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
         )
     }
@@ -355,11 +339,10 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
 @Composable
 private fun GpuDriverStatus(
     selection: GpuDriverSelectionResult,
-    backendRenderer: String,
     loading: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val (title, detail) = gpuDriverSelectionSummary(selection, backendRenderer, false)
+    val (title, detail) = gpuDriverSelectionSummary(selection, false)
     val text = if (loading) stringResource(R.string.common_loading) else title
     val supporting = if (loading) "" else detail
 

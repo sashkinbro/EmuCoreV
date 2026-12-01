@@ -28,7 +28,7 @@ class LaunchAndTouchRegressionContractTest {
         val bridge = kotlin("core/VitaLaunchBridge.kt")
         val callerSide = bridge.substringAfter("private suspend fun launchInstalledTitle").substringBefore("fun installFirmware")
         for (preparation in listOf("ensureCoreUpdated", "migrateLegacySaveData", "syncEffectiveDriverForLaunch",
-            "applyAngleEnvironment", "AngleEnvironment", "NativeLibraryLoader", "SaveStateAutomationPreferences", "validQuickStatePath")) {
+            "NativeLibraryLoader", "SaveStateAutomationPreferences", "validQuickStatePath")) {
             assertFalse("$preparation must not run in the caller process", callerSide.contains(preparation))
         }
         val emulator = kotlin("core/vita/Emulator.kt")
@@ -38,8 +38,7 @@ class LaunchAndTouchRegressionContractTest {
         assertTrue(prepare.contains("sweepOrphans()"))
         assertTrue(prepare.contains("gate.release()"))
         val preparation = kotlin("core/GameLaunchPreparation.kt")
-        for (step in listOf("ensureCoreUpdated()", "migrateLegacySaveData(context)", "syncEffectiveDriverForLaunch(titleId)",
-            "AngleEnvironment.apply(context, useAngle)")) {
+        for (step in listOf("ensureCoreUpdated()", "migrateLegacySaveData(context)", "syncEffectiveDriverForLaunch(titleId)")) {
             assertTrue(step, preparation.contains(step))
         }
         // Auto-load is decided from the Emulator process's own preferences.

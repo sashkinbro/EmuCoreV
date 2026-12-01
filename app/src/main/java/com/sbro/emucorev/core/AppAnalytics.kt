@@ -179,7 +179,6 @@ internal object AnalyticsDimensions {
 
     fun renderer(value: String): String = when (value.lowercase()) {
         "vulkan" -> "vulkan"
-        "opengl" -> "opengl"
         else -> "unknown"
     }
 

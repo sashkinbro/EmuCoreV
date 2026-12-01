@@ -260,7 +260,6 @@
     <string name="settings_tab_about">حول</string>
     <string name="settings_tab_updates">التحديثات</string>
     <string name="settings_core_graphics_title">الرسومات</string>
-    <string name="settings_core_renderer_title">المُصيّر (Renderer)</string>
     <string name="settings_core_input_title">أزرار التحكم على الشاشة</string>
     <string name="settings_core_audio_title">الصوت</string>
     <string name="settings_core_pstv_mode">تمكين وضع PSTV</string>
@@ -272,15 +271,11 @@
     <string name="settings_core_resolution_value">مقياس التصيير %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">شفافية التراكب</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">المُصيّر</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
     <string name="settings_core_screen_filter_label">فلتر الشاشة</string>
     <string name="settings_filter_bilinear">ثنائي الخطية</string>
     <string name="settings_filter_nearest">أقرب جار</string>
     <string name="settings_core_anisotropic_label">التصفية المتباينة الخواص (Anisotropic)</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">ذاكرة التخزين المؤقت للأنسجة</string>
     <string name="settings_core_async_pipeline">تجميع المسار غير المتزامن (Async)</string>
     <string name="settings_core_shader_compilation_notice">إظهار إشعار تجميع التظليل (Shader)</string>
     <string name="settings_core_gamepad_overlay">إظهار تراكب لوحة اللعب</string>
@@ -348,10 +343,8 @@
     <string name="settings_help_frame_limit">يحد من عدد الإطارات المعروضة دون تغيير توقيت Vita المحاكى. استخدم 30 أو 45 FPS لتقليل استهلاك الطاقة والحرارة.</string>
     <string name="settings_help_vsync">يقلل من تمزق الشاشة، ولكنه قد يقلل من الأداء في بعض الألعاب.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
     <string name="settings_help_resolution">القيم الأعلى تجعل الصورة أكثر حدة، ولكنها تستخدم طاقة وحدة معالجة الرسومات (GPU) أكثر.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
-    <string name="settings_help_renderer">عادةً ما يكون Vulkan هو الخيار الأفضل. يمكن أن يساعد OpenGL على الأجهزة ذات الدعم الضعيف لـ Vulkan.\n\nيعتبر Vulkan الخيار الأفضل عادةً للسرعة وتعريفات Android الحديثة. جرب OpenGL فقط عندما يفشل Vulkan في الإقلاع، أو يُظهر رسومات مكسورة، أو إذا كان جهازك يتمتع بدعم ضعيف لـ Vulkan.</string>
     <string name="settings_help_screen_filter">يقوم Bilinear بتنعيم الصورة. يحافظ Nearest على الحواف الأكثر حدة.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
     <string name="settings_help_anisotropic">يحسن وضوح الأنسجة في الزوايا، ولكن قد يكلف الأداء.\n\nاستخدم هذا لتحسين وضوح الصورة أو التوسع أو الاستقرار البصري في الألعاب التي تعمل بشكل جيد بالفعل. قم بتقليله أو استعادة الافتراضي إذا انخفض معدل الإطارات، أو ارتفعت حرارة الهاتف، أو أصبحت الرسومات غير مستقرة.</string>
-    <string name="settings_help_texture_cache">يحافظ على الأنسجة في ذاكرة التخزين المؤقت لتقليل العمل المتكرر.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_async_pipeline">يقوم بتجميع مسارات الرسومات في الخلفية لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_shader_compilation_notice">يظهر عند تجميع مظللات (Shaders) جديدة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_help_gamepad_overlay">يُظهر أزرار التحكم على الشاشة عندما لا تستخدم وحدة تحكم فعلية.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
@@ -474,7 +467,6 @@
     <string name="settings_gpu_driver_status_active">تم تحديد برنامج تشغيل مخصص: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">تم تحديده لـ Vulkan. لم يتم تأكيد برنامج التشغيل المستخدم حاليًا.</string>
     <string name="settings_gpu_driver_status_renderer">تم تحديد تعريف مخصص، لكن المُصيّر هو %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">تعمل تعريفات GPU المخصصة فقط مع Vulkan. قم بتبديل المُصيّر إلى Vulkan لاستخدام هذا التعريف.</string>
     <string name="settings_gpu_driver_status_broken">أرشيف التعريف غير مكتمل: لم يتم العثور على %1$s</string>
     <string name="settings_gpu_driver_status_broken_desc">البيانات الوصفية للتعريف موجودة، لكن مكتبة Vulkan مفقودة. أعد تثبيت التعريف.</string>
     <string name="settings_log_active_shaders">تسجيل المظللات (Shaders) النشطة</string>
@@ -695,7 +687,6 @@
     <string name="emulation_menu_resolution_value">مقياس التصيير %1$.1fx</string>
     <string name="settings_resolution_multiplier">مضاعف الدقة</string>
     <string name="settings_stretch_display_area">تمديد منطقة العرض</string>
-    <string name="settings_vsync">المزامنة الرأسية (V-Sync)</string>
     <string name="settings_pstv_mode">وضع PSTV</string>
     <string name="settings_app_language_arabic">العربية</string>
     <string name="settings_app_language_czech">التشيكية</string>
@@ -874,8 +865,6 @@
     <string name="profile_forgot_password">هل نسيت كلمة المرور؟</string>
     <string name="profile_password_reset_email_required">أدخل عنوان بريدك الإلكتروني أولاً.</string>
     <string name="profile_password_reset_sent">تم إرسال بريد إلكتروني لإعادة تعيين كلمة المرور. تحقق من صندوق الوارد الخاص بك.</string>
-    <string name="settings_use_angle">إصلاح الرسومات (ANGLE)</string>
-    <string name="settings_help_use_angle">يعمل على إصلاح المشكلات الرسومية للألعاب التي تستخدم عارض OpenGL. قم بتشغيل هذا الخيار إذا واجهت رسومات وامضة، أو شاشات سوداء، أو أعطال أثناء اللعب. يوصى به لمعظم أجهزة Android الحديثة.</string>
     <string name="settings_tab_customization">التخصيص</string>
     <string name="customization_preview_title">معاينة</string>
     <string name="customization_preview_subtitle">مكتبتك مضبوطة حسب تفضيلاتك</string>
@@ -1459,7 +1448,6 @@
     <string name="savestate_unsupported_version">تم إنشاؤه بإصدار أقدم — لا يمكن تحميله</string>
     <string name="native_ui_saves_unsupported">تم إنشاؤه بإصدار أقدم — لا يمكن تحميله</string>
     <string name="emulation_savestate_other_version_boot_toast">تم إنشاء الحفظ السريع بإصدار مختلف من التطبيق ولا يمكن تحميله. يتم تشغيل اللعبة بشكل عادي؛ تم الاحتفاظ بالملف.</string>
-    <string name="emulation_savestate_vulkan_only">حالات الحفظ تتطلب عارض Vulkan</string>
     <string name="emulation_savestate_refused_no_game">لا توجد لعبة قيد التشغيل، لذا لا يمكن حفظ الحالة</string>
     <string name="emulation_savestate_refused_exiting">اللعبة قيد الإغلاق، حاول لاحقًا</string>
     <string name="emulation_savestate_refused_loading">اللعبة لا تزال قيد التحميل، حاول بعد قليل</string>
@@ -1655,7 +1643,6 @@
     <string name="rear_touch_zone_top">النصف العلوي</string>
     <string name="rear_touch_zone_bottom">النصف السفلي</string>
     <string name="rear_touch_zone_center">الوسط</string>
-    <string name="emulation_menu_resolution_vulkan_only">Vulkan فقط</string>
     <string name="emulation_menu_resolution_applying">جارٍ تطبيق الدقة…</string>
     <string name="settings_gpu_driver_status_missing_selection">برنامج التشغيل المحدد غير متاح: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">برنامج التشغيل المحدد غير متوافق مع وحدة GPU هذه.</string>

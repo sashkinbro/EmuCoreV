@@ -19,7 +19,6 @@ data class NativePerformanceStats(
     val fps: Int? = null,
     val frameMs: Int? = null,
     val gpu: String? = null,
-    val backend: String? = null,
     val core: String? = null,
     val width: Int? = null,
     val height: Int? = null,
@@ -41,7 +40,7 @@ internal fun parseNativePerformanceStats(text: String): NativePerformanceStats =
     fun positive(key: String) = (json.opt(key) as? Number)?.toLong()
         ?.takeIf { it in 1..Int.MAX_VALUE }?.toInt()
     fun name(key: String) = (json.opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
-    NativePerformanceStats(positive("fps"), positive("frameMs"), PerformanceHardwareLabels.gpu(name("gpu"), null)?.text, name("backend"), name("core"),
+    NativePerformanceStats(positive("fps"), positive("frameMs"), PerformanceHardwareLabels.gpu(name("gpu"), null)?.text, name("core"),
         positive("width"), positive("height"), json.optBoolean("paused", false))
 }.getOrDefault(NativePerformanceStats())
 

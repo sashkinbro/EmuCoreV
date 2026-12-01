@@ -1,7 +1,6 @@
 package com.sbro.emucorev.core
 
 import android.content.Context
-import android.system.Os
 import android.util.Log
 
 /**
@@ -13,7 +12,7 @@ internal object GameLaunchPreparation {
     private const val TAG = "GameLaunchPreparation"
 
     sealed interface Outcome {
-        data class Ready(val useAngle: Boolean) : Outcome
+        data object Ready : Outcome
         data object MissingFirmware : Outcome
         data object MissingFirmwareUpdate : Outcome
         data object Failed : Outcome
@@ -31,10 +30,8 @@ internal object GameLaunchPreparation {
                 .onFailure { error -> Log.w(TAG, "Save data migration failed", error) }
             val settings = VitaGameSettingsRepository(context)
             ensureMeasuredGpuForCustomDriver(context, settings, titleId)
-            val config = settings.syncEffectiveDriverForLaunch(titleId)
-            val useAngle = config.useAngle && config.backendRenderer == "OpenGL"
-            AngleEnvironment.apply(context, useAngle)
-            Outcome.Ready(useAngle)
+            settings.syncEffectiveDriverForLaunch(titleId)
+            Outcome.Ready
         } catch (error: Exception) {
             Log.e(TAG, "Launch preparation failed for $titleId", error)
             Outcome.Failed
@@ -60,37 +57,4 @@ internal object GameLaunchPreparation {
     }
 
     private const val GPU_PROBE_BUDGET_MS = 2_000L
-}
-
-internal object AngleEnvironment {
-    private const val TAG = "AngleEnvironment"
-
-    /** Must run in the process that hosts SDL: the variables are read by its native video init. */
-    fun apply(context: Context, useAngle: Boolean) {
-        try {
-            if (useAngle) {
-                val libDir = context.applicationInfo.nativeLibraryDir
-                val eglPath = "$libDir/libEGL_angle.so"
-                val glPath = "$libDir/libGLESv2_angle.so"
-                Log.i(TAG, "Enabling ANGLE. EGL: $eglPath, GL: $glPath")
-
-                try {
-                    System.load(glPath)
-                    System.load(eglPath)
-                    Log.i(TAG, "Successfully pre-loaded ANGLE libraries into memory.")
-                } catch (e: Throwable) {
-                    Log.e(TAG, "Failed to pre-load ANGLE libraries: ${e.message}", e)
-                }
-
-                Os.setenv("SDL_VIDEO_EGL_DRIVER", eglPath, true)
-                Os.setenv("SDL_VIDEO_GL_DRIVER", glPath, true)
-            } else {
-                Log.i(TAG, "Disabling ANGLE.")
-                Os.unsetenv("SDL_VIDEO_EGL_DRIVER")
-                Os.unsetenv("SDL_VIDEO_GL_DRIVER")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to update ANGLE environment variables", e)
-        }
-    }
 }

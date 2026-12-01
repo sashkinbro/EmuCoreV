@@ -244,13 +244,10 @@ class SettingsBackupRepository(
         .put("pstvMode", pstvMode)
         .put("showInfoBar", showInfoBar)
         .put("showLiveAreaScreen", showLiveAreaScreen)
-        .put("useAngle", useAngle)
-        .put("backendRenderer", backendRenderer)
         .put("customDriverName", customDriverName)
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
         .put("screenFilter", screenFilter)
         .put("anisotropicFiltering", anisotropicFiltering)
-        .put("textureCache", textureCache)
         .put("asyncPipelineCompilation", asyncPipelineCompilation)
         .put("showCompileShaders", showCompileShaders)
         .put("importTextures", importTextures)
@@ -321,13 +318,10 @@ class SettingsBackupRepository(
         pstvMode = optBoolean("pstvMode", defaults.pstvMode),
         showInfoBar = optBoolean("showInfoBar", defaults.showInfoBar),
         showLiveAreaScreen = optBoolean("showLiveAreaScreen", defaults.showLiveAreaScreen),
-        useAngle = optBoolean("useAngle", defaults.useAngle),
-        backendRenderer = optString("backendRenderer", defaults.backendRenderer),
         customDriverName = optString("customDriverName", defaults.customDriverName),
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
         screenFilter = optString("screenFilter", defaults.screenFilter),
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
-        textureCache = optBoolean("textureCache", defaults.textureCache),
         asyncPipelineCompilation = optBoolean("asyncPipelineCompilation", defaults.asyncPipelineCompilation),
         showCompileShaders = optBoolean("showCompileShaders", defaults.showCompileShaders),
         importTextures = optBoolean("importTextures", defaults.importTextures),

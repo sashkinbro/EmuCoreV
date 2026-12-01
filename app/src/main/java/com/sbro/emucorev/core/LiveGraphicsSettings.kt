@@ -21,11 +21,6 @@ object LiveGraphicsSettings {
         SCREEN_FILTER,
         STRETCH_DISPLAY,
 
-        /**
-         * Both presenters honour it (the Vulkan swapchain is rebuilt with the new present mode at the next present);
-         * the in-game menu still offers it only for OpenGL.
-         */
-        V_SYNC,
         FRAME_LIMIT,
         SHADER_NOTICE
     }
@@ -35,7 +30,6 @@ object LiveGraphicsSettings {
      * stays explicit and tested; none of them is ever offered in the in-game menu.
      */
     enum class SetupOnlyOption {
-        BACKEND_RENDERER,
         GRAPHICS_DEVICE,
         CUSTOM_DRIVER,
         CPU_OPT,
@@ -47,25 +41,19 @@ object LiveGraphicsSettings {
     }
 
     data class Capabilities(
-        val vulkan: Boolean,
         /** Largest resolution multiplier the running session accepts; 0 when it cannot switch at all. */
         val resolutionLimit: Float
     )
 
-    fun capabilities(config: VitaCoreConfig, nativeResolutionLimit: Float): Capabilities {
-        val vulkan = config.backendRenderer.equals("Vulkan", ignoreCase = true)
-        return Capabilities(
-            vulkan = vulkan,
-            // The native side reports 0 for anything but a running Vulkan session.
-            resolutionLimit = if (vulkan && nativeResolutionLimit >= MIN_RESOLUTION) nativeResolutionLimit else 0f
-        )
-    }
+    fun capabilities(nativeResolutionLimit: Float): Capabilities = Capabilities(
+        // The native side reports 0 until a Vulkan session is running.
+        resolutionLimit = if (nativeResolutionLimit >= MIN_RESOLUTION) nativeResolutionLimit else 0f
+    )
 
     fun liveOptions(capabilities: Capabilities): Set<Option> = buildSet {
         if (capabilities.resolutionLimit >= MIN_RESOLUTION) add(Option.RESOLUTION)
         add(Option.SCREEN_FILTER)
         add(Option.STRETCH_DISPLAY)
-        if (!capabilities.vulkan) add(Option.V_SYNC)
         add(Option.FRAME_LIMIT)
         add(Option.SHADER_NOTICE)
     }

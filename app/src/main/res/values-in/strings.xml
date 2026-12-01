@@ -341,7 +341,6 @@
     <string name="settings_tab_about">Tentang</string>
     <string name="settings_tab_updates">Pembaruan</string>
     <string name="settings_core_graphics_title">Grafis</string>
-    <string name="settings_core_renderer_title">Renderer</string>
     <string name="settings_core_input_title">Kontrol di layar</string>
     <string name="settings_core_audio_title">Audio</string>
     <string name="settings_core_pstv_mode">Aktifkan mode PSTV</string>
@@ -353,17 +352,11 @@
     <string name="settings_core_resolution_value">Skala render %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Opasitas overlay</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
-    <string name="settings_core_renderer_label">Renderer</string>
-    <string name="settings_renderer_vulkan">Vulkan</string>
-    <string name="settings_renderer_opengl">OpenGL</string>
-    <string name="settings_use_angle">Perbaikan Grafis (ANGLE)</string>
-    <string name="settings_help_use_angle">Memperbaiki masalah grafis untuk game yang menggunakan renderer OpenGL. Aktifkan ini jika Anda mengalami grafis berkedip, layar hitam, atau crash saat bermain. Direkomendasikan untuk sebagian besar perangkat Android modern.</string>
     <string name="settings_core_screen_filter_label">Filter layar</string>
     <string name="settings_filter_bilinear">Bilinear</string>
     <string name="settings_filter_nearest">Tetangga terdekat</string>
     <string name="settings_core_anisotropic_label">Pemfilteran anisotropik</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
-    <string name="settings_core_texture_cache">Cache tekstur</string>
     <string name="settings_core_async_pipeline">Kompilasi pipeline asinkron</string>
     <string name="settings_core_shader_compilation_notice">Tampilkan pemberitahuan kompilasi shader</string>
     <string name="settings_core_gamepad_overlay">Tampilkan overlay gamepad</string>
@@ -453,10 +446,8 @@
     <string name="settings_help_frame_limit">Membatasi frame yang ditampilkan tanpa mengubah pengaturan waktu Vita yang diemulasikan. Gunakan 30 atau 45 FPS untuk mengurangi penggunaan daya dan panas.</string>
     <string name="settings_help_vsync">Mengurangi tearing layar, tetapi dapat menurunkan performa di beberapa game.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_help_resolution">Nilai yang lebih tinggi membuat gambar lebih tajam, tetapi menggunakan lebih banyak daya GPU.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
-    <string name="settings_help_renderer">Vulkan biasanya pilihan terbaik. OpenGL dapat membantu pada perangkat dengan dukungan Vulkan yang lemah.\n\nVulkan biasanya pilihan terbaik untuk kecepatan dan driver Android modern. Coba OpenGL hanya saat Vulkan gagal melakukan boot, menampilkan grafis rusak, atau perangkat Anda memiliki dukungan Vulkan yang buruk.</string>
     <string name="settings_help_screen_filter">Bilinear menghaluskan gambar. Nearest mempertahankan tepi yang lebih tajam.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_help_anisotropic">Meningkatkan kejernihan tekstur pada sudut miring, tetapi dapat mengurangi performa.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
-    <string name="settings_help_texture_cache">Menyimpan tekstur di cache untuk mengurangi pekerjaan berulang.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_async_pipeline">Mengompilasi pipeline grafis di latar belakang untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_shader_compilation_notice">Menampilkan saat shader baru sedang dikompilasi.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_help_gamepad_overlay">Menampilkan kontrol di layar saat Anda tidak menggunakan pengontrol fisik.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
@@ -597,7 +588,6 @@
     <string name="settings_gpu_driver_status_active">Driver kustom dipilih: %1$s</string>
     <string name="settings_gpu_driver_status_active_desc">Dipilih untuk Vulkan. Driver yang sedang digunakan belum dikonfirmasi.</string>
     <string name="settings_gpu_driver_status_renderer">Driver kustom dipilih, tetapi renderer adalah %1$s</string>
-    <string name="settings_gpu_driver_status_renderer_desc">Driver GPU kustom hanya berfungsi dengan Vulkan. Ganti renderer ke Vulkan untuk menggunakan driver ini.</string>
     <string name="settings_gpu_driver_status_broken">Arsip driver tidak lengkap: %1$s tidak ditemukan</string>
     <string name="settings_gpu_driver_status_broken_desc">Metadata driver ada, tetapi pustaka Vulkan tidak ditemukan. Pasang ulang driver.</string>
     <string name="settings_log_active_shaders">Catat shader aktif</string>
@@ -860,7 +850,6 @@
     <string name="emulation_menu_resolution_value">%1$.1fx skala render</string>
     <string name="settings_resolution_multiplier">Pengganda resolusi</string>
     <string name="settings_stretch_display_area">Regangkan area tampilan</string>
-    <string name="settings_vsync">V-Sync</string>
     <string name="settings_pstv_mode">Mode PSTV</string>
     <string name="settings_tab_customization">Kustomisasi</string>
     <string name="customization_preview_title">Pratinjau</string>
@@ -1455,7 +1444,6 @@
     <string name="savestate_unsupported_version">Dibuat oleh versi lama — tidak dapat dimuat</string>
     <string name="native_ui_saves_unsupported">Dibuat oleh versi lama — tidak dapat dimuat</string>
     <string name="emulation_savestate_other_version_boot_toast">Simpanan cepat dibuat oleh versi aplikasi lain dan tidak dapat dimuat. Game dimulai secara normal; file tetap disimpan.</string>
-    <string name="emulation_savestate_vulkan_only">Status simpan memerlukan renderer Vulkan</string>
     <string name="emulation_savestate_refused_no_game">Tidak ada game yang berjalan, status tidak dapat disimpan</string>
     <string name="emulation_savestate_refused_exiting">Game sedang ditutup, coba lagi nanti</string>
     <string name="emulation_savestate_refused_loading">Game masih dimuat, coba lagi sebentar lagi</string>
@@ -1651,7 +1639,6 @@
     <string name="rear_touch_zone_top">Separuh atas</string>
     <string name="rear_touch_zone_bottom">Separuh bawah</string>
     <string name="rear_touch_zone_center">Tengah</string>
-    <string name="emulation_menu_resolution_vulkan_only">Hanya Vulkan</string>
     <string name="emulation_menu_resolution_applying">Menerapkan resolusi…</string>
     <string name="settings_gpu_driver_status_missing_selection">Driver terpilih tidak tersedia: %1$s</string>
     <string name="settings_gpu_driver_status_incompatible_selection">Driver terpilih tidak kompatibel dengan GPU ini.</string>

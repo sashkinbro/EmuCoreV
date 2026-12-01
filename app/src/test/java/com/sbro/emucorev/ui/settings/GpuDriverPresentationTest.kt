@@ -15,7 +15,7 @@ class GpuDriverPresentationTest {
 
     @Test fun removedGlobalSelectionRemainsNamedInsteadOfSystem() {
         val result = selection(packages = emptyList())
-        val text = gpuDriverSelectionText(result, "Vulkan", false)
+        val text = gpuDriverSelectionText(result, false)
         assertEquals(R.string.settings_gpu_driver_status_missing_selection, text.titleRes)
         assertEquals(pkg.name, text.titleArgument)
         assertNull(text.detailRes)
@@ -24,14 +24,14 @@ class GpuDriverPresentationTest {
     }
 
     @Test fun inheritedMissingSelectionReportsUnavailableRatherThanHealthyGlobal() {
-        val text = gpuDriverSelectionText(selection(packages = emptyList()), "Vulkan", true)
+        val text = gpuDriverSelectionText(selection(packages = emptyList()), true)
         assertEquals(R.string.settings_gpu_driver_status_missing_selection, text.titleRes)
         assertEquals(pkg.name, text.titleArgument)
     }
 
     @Test fun gameInheritAndExplicitSystemRetainDifferentLabels() {
-        val inherited = gpuDriverSelectionText(selection(global = ""), "Vulkan", true)
-        val explicit = gpuDriverSelectionText(selection(game = ""), "Vulkan", true)
+        val inherited = gpuDriverSelectionText(selection(global = ""), true)
+        val explicit = gpuDriverSelectionText(selection(game = ""), true)
         assertEquals(R.string.settings_gpu_driver_status_global_system, inherited.titleRes)
         assertEquals(R.string.settings_gpu_driver_status_game_system, explicit.titleRes)
         assertNull(inherited.titleArgument)
@@ -40,7 +40,7 @@ class GpuDriverPresentationTest {
 
     @Test fun eligibleNativeUnknownIsSelectedAndUnverifiedNeverLoaded() {
         val result = selection()
-        val text = gpuDriverSelectionText(result, "Vulkan", false)
+        val text = gpuDriverSelectionText(result, false)
         assertTrue(result.requestable)
         assertEquals(R.string.settings_gpu_driver_status_active, text.titleRes)
         assertEquals(R.string.settings_gpu_driver_status_native_unverified, text.detailRes)
@@ -50,27 +50,19 @@ class GpuDriverPresentationTest {
 
     @Test fun inheritedIncompatibilityIsVisibleAlongsideInheritanceLabel() {
         val result = selection(packages = listOf(pkg.copy(vendor = GpuVendor.ADRENO, family = GpuDriverFamily.TURNIP)))
-        val text = gpuDriverSelectionText(result, "Vulkan", true)
+        val text = gpuDriverSelectionText(result, true)
         assertEquals(R.string.settings_gpu_driver_status_global, text.titleRes)
         assertEquals(R.string.settings_gpu_driver_status_incompatible_selection, text.detailRes)
         assertFalse(result.requestable)
     }
 
     @Test fun invalidFilesAndUnknownMetadataRemainDistinct() {
-        val invalid = gpuDriverSelectionText(selection(packages = listOf(pkg.copy(fileState = GpuDriverFileState.INVALID))), "Vulkan", false)
-        val unknown = gpuDriverSelectionText(selection(packages = listOf(pkg.copy(family = GpuDriverFamily.OTHER))), "Vulkan", false)
+        val invalid = gpuDriverSelectionText(selection(packages = listOf(pkg.copy(fileState = GpuDriverFileState.INVALID))), false)
+        val unknown = gpuDriverSelectionText(selection(packages = listOf(pkg.copy(family = GpuDriverFamily.OTHER))), false)
         assertEquals(R.string.settings_gpu_driver_status_invalid_selection, invalid.detailRes)
         assertEquals(R.string.settings_gpu_driver_status_unverified_selection, unknown.detailRes)
     }
 
-    @Test fun openGlKeepsRequestedCustomButShowsVulkanOnlyContext() {
-        val result = selection()
-        val text = gpuDriverSelectionText(result, "OpenGL", true)
-        assertEquals(R.string.settings_gpu_driver_status_global, text.titleRes)
-        assertEquals(pkg.name, text.titleArgument)
-        assertEquals(R.string.settings_gpu_driver_status_renderer_desc, text.detailRes)
-        assertEquals(GpuDriverRuntimeState.NO_SESSION, result.runtimeState)
-    }
     @Test fun requestableManualTurnipStillShowsUnverifiedHardwareRatherThanLoaded() {
         // The adapter permits a manual attempt when version requirements are unavailable.
         val result = selection(global = "Manual Turnip").copy(
@@ -80,7 +72,7 @@ class GpuDriverPresentationTest {
             requestable = true,
             nextLaunchName = "Manual Turnip"
         )
-        val text = gpuDriverSelectionText(result, "Vulkan", false)
+        val text = gpuDriverSelectionText(result, false)
         assertTrue(result.requestable)
         assertEquals(R.string.settings_gpu_driver_status_active, text.titleRes)
         assertEquals("Manual Turnip", text.titleArgument)

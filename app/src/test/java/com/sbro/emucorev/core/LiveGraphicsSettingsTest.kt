@@ -16,35 +16,20 @@ class LiveGraphicsSettingsTest {
     private val app = sequenceOf(Path.of(System.getProperty("user.dir")), Path.of(System.getProperty("user.dir"), "app"))
         .first { Files.isDirectory(it.resolve("src/main")) }
 
-    private fun liveOptions(config: VitaCoreConfig, nativeLimit: Float) =
-        LiveGraphicsSettings.liveOptions(LiveGraphicsSettings.capabilities(config, nativeLimit))
+    private fun liveOptions(nativeLimit: Float) =
+        LiveGraphicsSettings.liveOptions(LiveGraphicsSettings.capabilities(nativeLimit))
 
     @Test
-    fun vulkanSessionOffersResolutionAndHidesVsync() {
-        val options = liveOptions(VitaCoreConfig(backendRenderer = "Vulkan"), 4f)
+    fun vulkanSessionOffersResolution() {
+        val options = liveOptions(4f)
         assertTrue(Option.RESOLUTION in options)
         assertTrue(Option.SCREEN_FILTER in options)
         assertTrue(Option.FRAME_LIMIT in options)
-        // the Vulkan swapchain picks its own present mode, so V-Sync would be a dead switch
-        assertFalse(Option.V_SYNC in options)
-    }
-
-    @Test
-    fun openGlSessionHasNoLiveResolutionButKeepsVsync() {
-        // the native side reports 0 for anything that is not a running Vulkan session
-        val options = liveOptions(VitaCoreConfig(backendRenderer = "OpenGL"), 0f)
-        assertFalse(Option.RESOLUTION in options)
-        assertTrue(Option.V_SYNC in options)
-    }
-
-    @Test
-    fun openGlNeverOffersResolutionEvenIfTheCoreReportedALimit() {
-        assertFalse(Option.RESOLUTION in liveOptions(VitaCoreConfig(backendRenderer = "OpenGL"), 8f))
     }
 
     @Test
     fun resolutionIsHiddenWhenTheCoreCannotSwitch() {
-        assertFalse(Option.RESOLUTION in liveOptions(VitaCoreConfig(backendRenderer = "Vulkan"), 0f))
+        assertFalse(Option.RESOLUTION in liveOptions(0f))
     }
 
     @Test

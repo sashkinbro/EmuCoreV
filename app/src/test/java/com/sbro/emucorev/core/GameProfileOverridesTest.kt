@@ -98,16 +98,16 @@ class GameProfileOverridesTest {
     fun fullConfigSavesPinOnlyWhatChanged() {
         val repository = VitaGameSettingsRepository(context)
         val base = repository.loadProfile(titleId).config
-        repository.saveProfile(titleId, base.copy(textureCache = !base.textureCache), null)
-        assertEquals(setOf("textureCache"), repository.loadProfile(titleId).overrides)
+        repository.saveProfile(titleId, base.copy(asyncPipelineCompilation = !base.asyncPipelineCompilation), null)
+        assertEquals(setOf("asyncPipelineCompilation"), repository.loadProfile(titleId).overrides)
         global { it.copy(audioVolume = 44) }
         val after = repository.loadProfile(titleId).config
         assertEquals(44, after.audioVolume)
-        assertEquals(!base.textureCache, after.textureCache)
+        assertEquals(!base.asyncPipelineCompilation, after.asyncPipelineCompilation)
     }
 
     @Test
-    fun legacyProfilesFollowGlobalExceptRendererAndInputAndMigrateOnTheNextChange() {
+    fun legacyProfilesFollowGlobalExceptInputAndMigrateOnTheNextChange() {
         val repository = VitaGameSettingsRepository(context)
         configDirectory.mkdirs()
         // written before user-overrides existed: every value stored, nothing marked
@@ -121,10 +121,8 @@ class GameProfileOverridesTest {
 
         val profile = repository.loadProfile(titleId)
         assertEquals(ConfigOverrides.LEGACY_PINNED, profile.overrides)
-        assertEquals("OpenGL", profile.config.backendRenderer)
         assertTrue(profile.config.gamepadSwapSticks)
         assertEquals(70, profile.config.audioVolume)
-        assertTrue(profile.config.textureCache)
         assertTrue(profile.config.asyncPipelineCompilation)
 
         repository.saveOverrides(titleId, profile.config.copy(showInfoBar = true), setOf("showInfoBar"))
@@ -133,7 +131,6 @@ class GameProfileOverridesTest {
 
         repository.reset(titleId)
         assertFalse(repository.hasCustomConfig(titleId))
-        assertEquals("Vulkan", repository.loadProfile(titleId).config.backendRenderer)
     }
 
     @Test
