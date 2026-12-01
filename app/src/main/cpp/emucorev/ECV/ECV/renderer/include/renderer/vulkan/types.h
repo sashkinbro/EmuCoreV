@@ -67,6 +67,8 @@ struct TextureCacheEntry {
     bool is_cube;
     uint16_t mip_count;
     uint32_t memory_needed;
+    // staging bytes of one upload of the whole texture: memory_needed plus the guest bytes the GPU decode stages next to the pixels
+    uint32_t staging_needed = 0;
     // bytes of the image allocation (VMA), counted against the texture budget (texture_memory.h); 0 = no image
     uint64_t resident_bytes = 0;
     // GPU side of a YUV texture (null for every other texture)

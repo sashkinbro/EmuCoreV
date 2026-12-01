@@ -512,7 +512,7 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
     bool use_previous_buffer = staging_buffer->buffer.buffer && staging_buffer->buffer.mapped_data
         && (current_scene_timestamp == staging_buffer->scene_timestamp)
         && staging_buffer->used_so_far <= staging_buffer->buffer.size
-        && (staging_buffer->buffer.size - staging_buffer->used_so_far) >= current_texture->memory_needed;
+        && (staging_buffer->buffer.size - staging_buffer->used_so_far) >= current_texture->staging_needed;
 
     if (!use_previous_buffer) {
         staging_idx = (staging_idx + 1) % NB_TEXTURE_STAGING_BUFFERS;
@@ -589,12 +589,12 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
         staging_buffer->used_so_far = 0;
 
         if (texmem::staging_needs_realloc(staging_buffer->buffer.buffer && staging_buffer->buffer.mapped_data,
-                static_cast<uint32_t>(staging_buffer->buffer.size), current_texture->memory_needed)) {
+                static_cast<uint32_t>(staging_buffer->buffer.size), current_texture->staging_needed)) {
             // too small, or an oversized buffer an ordinary upload fits a chunk again (persistent staging stays bounded)
             // destroy the previous one if there is, no need to defer destroy it as we know it is no longer being used
             staging_buffer->buffer.destroy();
 
-            staging_buffer->buffer.size = texmem::staging_size_for(current_texture->memory_needed);
+            staging_buffer->buffer.size = texmem::staging_size_for(current_texture->staging_needed);
             // the storage buffer usage lets the texture decode compute shaders read the guest bytes and write the pixels next to them
             staging_buffer->buffer.init_buffer(vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eStorageBuffer, vkutil::vma_mapped_alloc);
         }
@@ -809,20 +809,23 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         // using mips, the overall memory needed will be 4/3 of the base memory
         // round up to 3/2
         memory_needed += memory_needed / 2;
+    // the GPU decodes stage the guest bytes next to the converted pixels: the staging buffer needs more than the image
+    uint32_t staging_needed = memory_needed;
     if (gxm::is_pvrt_format(base_format))
-        // the GPU decode keeps the compressed bytes (at most 1/8 of the RGBA8 pixels) in the staging buffer too
-        memory_needed += memory_needed / 4;
-    else if (gxm::is_bcn_format(base_format))
-        // the compressed bytes are staged next to the output (a copy of the blocks, or the decoded pixels)
-        memory_needed *= 2;
-    else if ((gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR && gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR_STRIDED)
+        // the compressed bytes are at most 1/8 of the RGBA8 pixels
+        staging_needed += memory_needed / 4;
+    else if (gxm::is_bcn_format(base_format)
+        || (gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR && gxm_texture.texture_type() != SCE_GXM_TEXTURE_LINEAR_STRIDED)
         || gxm::is_paletted_format(base_format) || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8
         || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5)
-        // the guest bytes are staged next to the converted texels (swizzled / tiled layouts, palette, RGB8, A1R5G5B5)
-        memory_needed *= 2;
-    if (is_cube)
+        // a copy / conversion of the guest bytes (BCn blocks, swizzled / tiled layouts, palette, RGB8, A1R5G5B5)
+        staging_needed += memory_needed;
+    if (is_cube) {
         memory_needed *= 6;
+        staging_needed *= 6;
+    }
     current_texture->memory_needed = align(memory_needed, 16);
+    current_texture->staging_needed = align(staging_needed, 16);
     vkutil::Image &image = current_texture->texture;
 
     // the slot's previous image (cache full, reconfigure) is retired: destroyed once the GPU completed every submit that reads it
@@ -1114,6 +1117,7 @@ void VKTextureCache::import_configure_impl(SceGxmTextureBaseFormat base_format, 
     current_texture->is_cube = is_cube;
     if (is_cube)
         current_texture->memory_needed *= 6;
+    current_texture->staging_needed = current_texture->memory_needed;
 
     vkutil::Image &image = current_texture->texture;
     // the previous image is retired (destroyed once the GPU is done with it)
