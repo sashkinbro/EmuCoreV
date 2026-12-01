@@ -1535,9 +1535,10 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                 ecv::oracle::gpu::rt_surface("REUSE", ite->first, info.total_bytes, info.original_width, info.original_height,
                     static_cast<uint32_t>(info.format), info.stride_bytes, static_cast<uint32_t>(info.tiling), oracle_was_dirty, oracle_was_dirty, oracle_prev_lfr);
 #endif
-            // if this surface has not been rendered to for the last 60 frames, consider it is not safe not to render all shaders to it
-            constexpr uint64_t big_delay_between_frames = 60;
-            state.pipeline_cache.can_use_deferred_compilation = context->frame_timestamp - info.last_frame_rendered < big_delay_between_frames;
+            // a draw skipped while its pipeline compiles is only acceptable on a surface that is redrawn every displayed frame: rendered
+            // within the last MAX_FRAMES_RENDERING + 1 frames (a swap chain of up to three buffers renders each one every third frame)
+            constexpr uint64_t redraw_window_frames = MAX_FRAMES_RENDERING + 1;
+            state.pipeline_cache.can_use_deferred_compilation = context->frame_timestamp - info.last_frame_rendered <= redraw_window_frames;
             info.last_frame_rendered = context->frame_timestamp;
             info.last_scene_rendered = context->scene_timestamp;
 

@@ -1418,10 +1418,12 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     context.shader_hints.color_format = record.color_surface.colorFormat;
     context.shader_hints.attributes = &vertex_program_gxm.attributes;
 
-    // note: the flag can_use_deferred_compilation is not considered here because it causes way too many false positives
+    // A draw skipped while its pipeline compiles is lost for good unless its target is drawn again: only a colour surface that is
+    // redrawn continually (can_use_deferred_compilation, surface_cache.cpp) may skip it. A new or rarely rendered target (a one-shot
+    // render to texture: shadow / cube / UI atlas) compiles synchronously.
     const bool sync_window = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
         < sync_compile_until_ns.load(std::memory_order_acquire);
-    const bool compile_pipeline_async = !already_in_cache && consider_for_async && use_async_compilation && !sync_window;
+    const bool compile_pipeline_async = !already_in_cache && consider_for_async && use_async_compilation && !sync_window && can_use_deferred_compilation;
 
     // First use of this key in the session: the background prewarm may have created it already, or be creating it right now
     // (never twice). Its entry is used only when its state is byte-identical to this draw's, so it is the pipeline this draw
