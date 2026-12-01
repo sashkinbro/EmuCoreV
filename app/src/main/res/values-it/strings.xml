@@ -1862,7 +1862,7 @@
     <string name="storage_unavailable_message">L\'archiviazione selezionata non è disponibile. Inserisci la scheda SD o scegli un\'altra archiviazione nelle Impostazioni.</string>
     <string name="emulation_screenshot_saved">Screenshot salvato in Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Impossibile salvare lo screenshot</string>
-    <string name="native_ui_new_folder">Nuova cartella</string>
+    <string name="native_ui_new_folder">Cartelle</string>
     <string name="native_ui_create_folder">Crea cartella</string>
     <string name="native_ui_update_history">Cronologia degli aggiornamenti</string>
     <string name="native_ui_information">Informazioni</string>

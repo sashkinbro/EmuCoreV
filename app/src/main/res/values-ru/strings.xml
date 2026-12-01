@@ -1867,7 +1867,7 @@
     <string name="storage_unavailable_message">Выбранное хранилище недоступно. Вставьте SD-карту или выберите другое хранилище в настройках.</string>
     <string name="emulation_screenshot_saved">Скриншот сохранён в Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Не удалось сохранить скриншот</string>
-    <string name="native_ui_new_folder">Новая папка</string>
+    <string name="native_ui_new_folder">Папки</string>
     <string name="native_ui_create_folder">Создать папку</string>
     <string name="native_ui_update_history">Хронология обновлений</string>
     <string name="native_ui_information">Информация</string>

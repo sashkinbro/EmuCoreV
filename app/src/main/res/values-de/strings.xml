@@ -1857,7 +1857,7 @@
     <string name="storage_unavailable_message">Der ausgewählte Speicher ist nicht verfügbar. Setze die SD-Karte ein oder wähle in den Einstellungen einen anderen Speicher.</string>
     <string name="emulation_screenshot_saved">Screenshot in Pictures/EmuCoreV gespeichert</string>
     <string name="emulation_screenshot_failed">Screenshot konnte nicht gespeichert werden</string>
-    <string name="native_ui_new_folder">Neuer Ordner</string>
+    <string name="native_ui_new_folder">Ordner</string>
     <string name="native_ui_create_folder">Ordner erstellen</string>
     <string name="native_ui_update_history">Aktualisierungsverlauf</string>
     <string name="native_ui_information">Informationen</string>

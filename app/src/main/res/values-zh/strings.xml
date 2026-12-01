@@ -1851,7 +1851,7 @@
     <string name="storage_unavailable_message">所选存储空间不可用。请插入 SD 卡，或在设置中选择其他存储空间。</string>
     <string name="emulation_screenshot_saved">截图已保存到 Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">无法保存截图</string>
-    <string name="native_ui_new_folder">新建文件夹</string>
+    <string name="native_ui_new_folder">文件夹</string>
     <string name="native_ui_create_folder">创建文件夹</string>
     <string name="native_ui_update_history">更新历史记录</string>
     <string name="native_ui_information">信息</string>

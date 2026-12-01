@@ -79,8 +79,13 @@ Everything below is pushed to `main`.
 - Edit-mode '...' options follow shell.elf FUN_810d4948 (applauncher "DispInfomationDialogJob",
   shown by FUN_810d52dc): Create Folder (on a Home page), Delete (app.db deletable bit: titles the
   user installed in ux0:app, never system apps), Update History (patch changeinfo.xml), Information
-  (always). Intellectual Property Notices (app.db attribute faea72ad) has no source here. Folders keep
-  the shell's own Ungroup (firmware has no options for folders). Callout list layout is provisional.
+  (always). Intellectual Property Notices (app.db attribute faea72ad) has no source here. Folders
+  have no options; in edit mode a tapped folder opens and its applications are dragged out of it (an
+  empty folder disappears). New folders are named "Folders" (applauncher ec7f98d1, FUN_810d2c58).
+  The firmware option list is paf common template 81ec253a (type 3 in FUN_813451da: list_view
+  760x420, list_item 4750f628, button style a41017d6 = 28 px bold emboss label, transparent bg); our
+  callout-stack layout is still provisional, as are the dialog buttons, the bubble removal curve and
+  the Information / Update History layouts (not traced yet).
 - Delete: the firmware text for ux0:app titles (applauncher bd0dd6f9, FUN_810d644e), OK / Cancel
   in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
   `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all
@@ -88,9 +93,13 @@ Everything below is pushed to `main`.
   shrinks out (provisional 300 ms), then the catalog reloads; the app library reloads when the user
   returns from the native library.
 - Information / Update History dialogs: rows and layout provisional (`ShellTitleDialogs.kt`).
-- LiveArea: every live item is filtered by itself (<lang> / <exclude-lang>, no fallback to another
-  language's item); several <str> of one <text> are one line of runs. Language = `VitaLanguage`
-  (UI language when the Vita has it, else English); bubble titles use param.sfo TITLE_xx of it.
+- LiveArea item choice per frame as livespace_db.suprx (decrypted with ecv_install --self2elf,
+  relocated, FUN_81019ae2 / FUN_8101c116 / FUN_810197ec) and shell.elf FUN_811a364c:
+  `LiveAreaItemSelection` (one item per frame; non-default items passing <lang>/<exclude-lang>,
+  else the default="on" ones; >5 drops the frame; multi o/r; exact codes from the firmware table).
+  Background and gate images: first non-default passing image, else the default one. Several <str>
+  of one <text> are one line of runs. Language = `VitaLanguage` (UI language when the Vita has it,
+  else English); bubble titles use param.sfo TITLE_xx of it. autoflip cycling is not done yet.
 
 ## Open / provisional
 - Exact timings (notification fade 200 ms, app open 300 ms zoom, page slide 250 ms)

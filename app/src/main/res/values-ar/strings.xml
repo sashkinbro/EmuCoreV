@@ -1877,7 +1877,7 @@
     <string name="storage_unavailable_message">وحدة التخزين المحددة غير متاحة. أدخل بطاقة SD أو اختر وحدة تخزين أخرى من الإعدادات.</string>
     <string name="emulation_screenshot_saved">تم حفظ لقطة الشاشة في Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">تعذّر حفظ لقطة الشاشة</string>
-    <string name="native_ui_new_folder">مجلد جديد</string>
+    <string name="native_ui_new_folder">مجلدات</string>
     <string name="native_ui_create_folder">إنشاء مجلد</string>
     <string name="native_ui_update_history">سجل التحديثات</string>
     <string name="native_ui_information">المعلومات</string>

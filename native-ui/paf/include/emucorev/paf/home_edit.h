@@ -57,9 +57,9 @@ public:
     // - App dst + App src + allow_create_folder -> create new folder containing [dst, src]
     // - Otherwise swap
     bool drop_onto_slot(int src_page, int src_slot, int dst_page, int dst_slot,
-        bool allow_create_folder, std::string_view default_folder_title = "New Folder");
+        bool allow_create_folder, std::string_view default_folder_title = "Folders");
 
-    bool create_folder_at(int page, int slot, std::string_view default_folder_title = "New Folder");
+    bool create_folder_at(int page, int slot, std::string_view default_folder_title = "Folders");
     bool remove_from_folder(int folder_page, int folder_slot, int member_index);
     bool ungroup_folder(int folder_page, int folder_slot);
 

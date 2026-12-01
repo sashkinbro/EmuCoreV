@@ -1862,7 +1862,7 @@
     <string name="storage_unavailable_message">O armazenamento selecionado não está disponível. Insira o cartão SD ou escolha outro armazenamento nas Configurações.</string>
     <string name="emulation_screenshot_saved">Captura de tela salva em Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Não foi possível salvar a captura de tela</string>
-    <string name="native_ui_new_folder">Nova pasta</string>
+    <string name="native_ui_new_folder">Pastas</string>
     <string name="native_ui_create_folder">Criar pasta</string>
     <string name="native_ui_update_history">Histórico de atualizações</string>
     <string name="native_ui_information">Informações</string>

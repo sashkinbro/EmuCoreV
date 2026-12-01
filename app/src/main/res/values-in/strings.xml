@@ -1853,7 +1853,7 @@
     <string name="storage_unavailable_message">Penyimpanan yang dipilih tidak tersedia. Pasang kartu SD atau pilih penyimpanan lain di Pengaturan.</string>
     <string name="emulation_screenshot_saved">Tangkapan layar disimpan di Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Tidak dapat menyimpan tangkapan layar</string>
-    <string name="native_ui_new_folder">Folder Baru</string>
+    <string name="native_ui_new_folder">Folder</string>
     <string name="native_ui_create_folder">Buat Folder</string>
     <string name="native_ui_update_history">Riwayat Pembaruan</string>
     <string name="native_ui_information">Informasi</string>

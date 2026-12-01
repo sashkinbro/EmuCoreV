@@ -119,7 +119,6 @@ constexpr std::uint32_t folder_title_pill_id = 0xf1455f7eu;
 constexpr std::uint32_t home_chip_image_base = 40000u;
 constexpr std::uint32_t folder_label_image_id = 45000u;
 constexpr std::uint32_t edit_create_folder_label_id = 45001u;
-constexpr std::uint32_t edit_ungroup_label_id = 45002u;
 // Host rasters of the other option labels (localized firmware strings, see catalog_flag_*).
 constexpr std::uint32_t edit_delete_label_id = 45004u;
 constexpr std::uint32_t edit_update_history_label_id = 45005u;
@@ -214,7 +213,7 @@ std::uint32_t theme_bar_color = 0;
 std::string requested_wave_theme = "effects_default_0512_01";
 // Localized default name of a new Home folder, set by the host (native_ui_new_folder); guarded by
 // status_mutex. The English fallback only applies until the host has provided the string.
-std::string default_folder_title = "New Folder";
+std::string default_folder_title = "Folders";  // applauncher ec7f98d1 (shell.elf FUN_810d2c58 names a new folder with it)
 std::string current_default_folder_title() {
     const std::lock_guard lock(status_mutex);
     return default_folder_title;
@@ -542,17 +541,13 @@ struct Window {
     bool peeker_peel_drag = false;
 
     // Options of the bubble under the callout, in the firmware order (see catalog_flag_*). Folders
-    // keep the shell's own Ungroup (not a firmware option: they have no app.db entry, so the
-    // firmware list job fails for them).
-    enum class HomeOption { create_folder, delete_app, update_history, information, ungroup };
+    // have none: they have no app.db entry, so the firmware list job fails for them; a folder is
+    // emptied by dragging its applications out of it (edit mode) and then disappears.
+    enum class HomeOption { create_folder, delete_app, update_history, information };
     std::vector<HomeOption> callout_options() const {
         std::vector<HomeOption> options;
         const auto* entry = desktop.entry_at(callout_page, callout_slot);
-        if (!entry) return options;
-        if (entry->kind == emucorev::paf::HomeEntryKind::folder) {
-            options.push_back(HomeOption::ungroup);
-            return options;
-        }
+        if (!entry || entry->kind == emucorev::paf::HomeEntryKind::folder) return options;
         // The callout opens on Home pages only, never inside a folder: Create Folder is offered.
         options.push_back(HomeOption::create_folder);
         const std::uint32_t flags = entry->catalog_index >= 0
@@ -569,9 +564,17 @@ struct Window {
         case HomeOption::delete_app: return edit_delete_label_id;
         case HomeOption::update_history: return edit_update_history_label_id;
         case HomeOption::information: return edit_information_label_id;
-        case HomeOption::ungroup: return edit_ungroup_label_id;
         }
         return 0;
+    }
+    // remove_from_folder() puts the application back without its title id: name it after the catalog.
+    void name_extracted_app(int catalog_index) {
+        if (catalog_index < 0 || static_cast<std::size_t>(catalog_index) >= home_catalog_ids.size()) return;
+        for (int p = 0; p < desktop.page_count(); ++p)
+            for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s)
+                if (auto* e = desktop.entry_at(p, s); e && e->kind == emucorev::paf::HomeEntryKind::app
+                    && e->catalog_index == catalog_index && e->id.empty())
+                    e->id = home_catalog_ids[static_cast<std::size_t>(catalog_index)];
     }
     // The callout keeps its single-option geometry (d29cb815 drawn 208x92, a 42 px label row 20 px
     // below its top) and grows by one 42 px row per further option. PROVISIONAL: the firmware list
@@ -2203,9 +2206,7 @@ struct Window {
         if (!entry) return;
         switch (option) {
         case HomeOption::create_folder:
-        case HomeOption::ungroup:
-            if (option == HomeOption::ungroup) desktop.ungroup_folder(callout_page, callout_slot);
-            else desktop.create_folder_at(callout_page, callout_slot, current_default_folder_title());
+            desktop.create_folder_at(callout_page, callout_slot, current_default_folder_title());
             home_scroll.set_page_count(desktop.page_count());
             sync_visual_slots_with_desktop();
             persist_home_layout();
@@ -2736,6 +2737,24 @@ struct Window {
                 return 1;
             }
             if (action == AMOTION_EVENT_ACTION_UP) {
+                const bool outside = px < 62.f || px > 898.f || py < 56.f || py > 512.f;
+                if (edit_visual.edit_mode && outside && folder && folder_touch_idx >= 0
+                    && folder_touch_idx < static_cast<int>(folder->members.size())) {
+                    // Dragged off the folder in edit mode: the application goes back onto a Home
+                    // page; a folder left empty is removed (HomeDesktopState::remove_from_folder).
+                    const int member = std::exchange(folder_touch_idx, -1);
+                    const int cat_idx = folder->members[static_cast<std::size_t>(member)];
+                    const int folder_page = edit_visual.open_folder_page, folder_slot = edit_visual.open_folder_slot;
+                    if (desktop.remove_from_folder(folder_page, folder_slot, member)) {
+                        name_extracted_app(cat_idx);
+                        if (!desktop.entry_at(folder_page, folder_slot)) edit_visual.close_folder();
+                        home_scroll.set_page_count(desktop.page_count());
+                        sync_visual_slots_with_desktop();
+                        persist_home_layout();
+                        emit_ui_sound(sound_decide);
+                    }
+                    return 1;
+                }
                 if (folder && folder_touch_idx >= 0
                     && folder_touch_idx < static_cast<int>(folder->members.size())
                     && std::hypot(px - home_touch_start.x, py - home_touch_start.y) < 30.f) {
@@ -2847,7 +2866,8 @@ struct Window {
                         const auto* entry = desktop.entry_at(p, s);
                         if (!entry || removing_bubbles.contains(entry->id)) continue;
                         const auto pos = entry_screen_position(p, s, entry->id);
-                        if (std::hypot(px - (pos.x + 46.f), py - (pos.y - 36.f)) <= 24.f) {
+                        if (entry->kind == emucorev::paf::HomeEntryKind::app
+                            && std::hypot(px - (pos.x + 46.f), py - (pos.y - 36.f)) <= 24.f) {
                             callout_open = true;
                             callout_page = p;
                             callout_slot = s;
@@ -2946,7 +2966,18 @@ struct Window {
                 edit_drag_active = false;
                 if (action == AMOTION_EVENT_ACTION_UP) {
                     const auto [dp, ds] = hit_test_home_slot(px, py, 76.f);
-                    if (dp >= 0 && (dp != edit_drag_src_page || ds != edit_drag_src_slot)) {
+                    const auto* tapped = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
+                    if (tapped && tapped->kind == emucorev::paf::HomeEntryKind::folder
+                        && dp == edit_drag_src_page && ds == edit_drag_src_slot
+                        && std::hypot(px - home_touch_start.x, py - home_touch_start.y) < 30.f) {
+                        // A folder tapped in edit mode opens; its applications are taken out by
+                        // dragging them off the folder (an emptied folder disappears).
+                        const auto pos = entry_screen_position(dp, ds, tapped->id);
+                        folder_focus_idx = 0;
+                        folder_touch_idx = -1;
+                        edit_visual.open_folder(dp, ds, pos.x, pos.y);
+                        emit_ui_sound(sound_decide);
+                    } else if (dp >= 0 && (dp != edit_drag_src_page || ds != edit_drag_src_slot)) {
                         const auto* src_e = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
                         const bool allow_folder = src_e && src_e->kind == emucorev::paf::HomeEntryKind::app;
                         if (desktop.drop_onto_slot(edit_drag_src_page, edit_drag_src_slot,

@@ -1857,7 +1857,7 @@
     <string name="storage_unavailable_message">चुना गया स्टोरेज उपलब्ध नहीं है। SD कार्ड डालें या सेटिंग में कोई दूसरा स्टोरेज चुनें।</string>
     <string name="emulation_screenshot_saved">स्क्रीनशॉट Pictures/EmuCoreV में सहेजा गया</string>
     <string name="emulation_screenshot_failed">स्क्रीनशॉट सहेजा नहीं जा सका</string>
-    <string name="native_ui_new_folder">नया फ़ोल्डर</string>
+    <string name="native_ui_new_folder">फ़ोल्डर</string>
     <string name="native_ui_create_folder">फ़ोल्डर बनाएँ</string>
     <string name="native_ui_update_history">अपडेट इतिहास</string>
     <string name="native_ui_information">जानकारी</string>

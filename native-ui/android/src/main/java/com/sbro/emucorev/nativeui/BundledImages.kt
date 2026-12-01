@@ -413,25 +413,17 @@ class BundledImages(
         }
 
         val backgroundRect = styleSpec.backgroundRect
-        val backgroundOptions = root.children("livearea-background").firstOrNull()
-            ?.children("image").orEmpty().map { element ->
-                LiveAreaBackground(
-                    file = element.directText(),
-                    languages = element.children("lang").map { it.textContent.trim().lowercase(Locale.ROOT) },
-                    isDefault = element.getAttribute("default") == "on",
-                )
-            }.filter { it.file.isNotBlank() }
-        val language = VitaLanguage.liveAreaCode(VitaLanguage.current())
-        val selectedBackground = backgroundOptions.firstOrNull { language in it.languages }
-            ?: backgroundOptions.firstOrNull { it.isDefault }
-            ?: backgroundOptions.firstOrNull { it.languages.isEmpty() }
-            ?: backgroundOptions.firstOrNull()
-        val backgroundPair = selectedBackground?.let { uploadAsset(it.file) }
+        val language = VitaLanguage.current()
+        val selectedBackground = LiveAreaItemSelection.chosenImage(
+            root.children("livearea-background").firstOrNull()?.children("image").orEmpty(), language)
+            ?.directText().orEmpty()
+        val backgroundPair = selectedBackground.takeIf { it.isNotBlank() }?.let { uploadAsset(it) }
         val backgroundId = backgroundPair?.first ?: 0
         backgroundPair?.second?.recycle()
 
-        val startupImage = root.children("gate").firstOrNull()
-            ?.children("startup-image")?.firstOrNull()?.directText().orEmpty()
+        val startupImage = LiveAreaItemSelection.chosenImage(
+            root.children("gate").firstOrNull()?.children("startup-image").orEmpty(), language)
+            ?.directText().orEmpty()
         val gatePair = startupImage.takeIf { it.isNotBlank() }
             ?.let { uploadAsset(it) }
         val gateId = gatePair?.first ?: 0
@@ -464,7 +456,8 @@ class BundledImages(
         for (frame in root.children("frame")) {
             val frameId = frame.getAttribute("id")
             val frameRect = styleSpec.frameRects[frameId] ?: continue
-            for (liveItem in localizedLiveItems(frame.children("liveitem"))) {
+            // One liveitem per frame, chosen as the firmware does (LiveAreaItemSelection).
+            for (liveItem in listOfNotNull(LiveAreaItemSelection.shownItem(frame, VitaLanguage.current()))) {
                 var itemImageRect: FloatArray? = null
                 val imageElement = liveItem.children("image").firstOrNull()
                 if (imageElement != null) {
@@ -572,24 +565,6 @@ class BundledImages(
         return snapshot
     }
 
-    /**
-     * Every live item is shown by itself for the system language: one with <lang> children only
-     * when the language is among them, one with <exclude-lang> children unless it is among them,
-     * any other always. There is no fallback to another language's item: a template that wants a
-     * default carries an item without <lang> (or with <exclude-lang>). Language codes are the
-     * LiveArea ones of [VitaLanguage]; a UI language the Vita does not have counts as English.
-     */
-    private fun localizedLiveItems(items: List<Element>): List<Element> {
-        val code = VitaLanguage.liveAreaCode(VitaLanguage.current())
-        fun codes(item: Element, tag: String) =
-            item.children(tag).map { it.textContent.trim().lowercase(Locale.ROOT) }
-        return items.filter { item ->
-            val only = codes(item, "lang")
-            val excluded = codes(item, "exclude-lang")
-            (only.isEmpty() || code in only) && code !in excluded
-        }
-    }
-
     private class LiveAreaTextRun(val text: String, val size: Float, val color: Int)
 
     /** Several <str> runs of one <text>, side by side on a shared baseline, in their own colours. */
@@ -646,8 +621,6 @@ class BundledImages(
         Canvas(bitmap).drawText(text, x, baseline, paint)
         return bitmap
     }
-
-    private data class LiveAreaBackground(val file: String, val languages: List<String>, val isDefault: Boolean)
 
     private fun rasterCircularChip(icon: Bitmap, mask: Bitmap?): Bitmap {
         val size = 48
@@ -711,10 +684,6 @@ class BundledImages(
             val label = rasterSingleLineLabel(text, 18f, 188, 42)
             try { send(id, label) } finally { label.recycle() }
         }
-
-        val ungroup = rasterSingleLineLabel(
-            if (isUk) "Розгрупувати" else "Ungroup", 18f, 188, 42)
-        try { send(EDIT_UNGROUP_LABEL, ungroup) } finally { ungroup.recycle() }
 
         val done = rasterSingleLineLabel(
             if (isUk) "Готово" else "Done", 18f, 128, 36)
@@ -1117,7 +1086,6 @@ class BundledImages(
         const val HOME_CHIP_IMAGE_BASE = 40000
         const val FOLDER_LABEL_IMAGE = 45000
         const val EDIT_CREATE_FOLDER_LABEL = 45001
-        const val EDIT_UNGROUP_LABEL = 45002
         const val EDIT_DONE_LABEL = 45003
         const val EDIT_DELETE_LABEL = 45004
         const val EDIT_UPDATE_HISTORY_LABEL = 45005

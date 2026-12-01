@@ -1867,7 +1867,7 @@
     <string name="storage_unavailable_message">Wybrana pamięć jest niedostępna. Włóż kartę SD lub wybierz inną pamięć w Ustawieniach.</string>
     <string name="emulation_screenshot_saved">Zrzut ekranu zapisano w Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Nie udało się zapisać zrzutu ekranu</string>
-    <string name="native_ui_new_folder">Nowy folder</string>
+    <string name="native_ui_new_folder">Katalogi</string>
     <string name="native_ui_create_folder">Utwórz katalog</string>
     <string name="native_ui_update_history">Historia aktualizacji</string>
     <string name="native_ui_information">Informacje</string>

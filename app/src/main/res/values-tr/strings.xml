@@ -1857,7 +1857,7 @@
     <string name="storage_unavailable_message">Seçilen depolama alanı kullanılamıyor. SD kartı takın veya Ayarlar\'dan başka bir depolama alanı seçin.</string>
     <string name="emulation_screenshot_saved">Ekran görüntüsü Pictures/EmuCoreV klasörüne kaydedildi</string>
     <string name="emulation_screenshot_failed">Ekran görüntüsü kaydedilemedi</string>
-    <string name="native_ui_new_folder">Yeni Klasör</string>
+    <string name="native_ui_new_folder">Klasörler</string>
     <string name="native_ui_create_folder">Klasör Oluştur</string>
     <string name="native_ui_update_history">Güncelleme Geçmişi</string>
     <string name="native_ui_information">Bilgi</string>

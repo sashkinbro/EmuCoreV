@@ -1860,7 +1860,7 @@
     <string name="storage_unavailable_message">The selected storage is not available. Insert the SD card or choose another storage in Settings.</string>
     <string name="emulation_screenshot_saved">Screenshot saved to Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Could not save the screenshot</string>
-    <string name="native_ui_new_folder">New Folder</string>
+    <string name="native_ui_new_folder">Folders</string>
     <string name="native_ui_create_folder">Create Folder</string>
     <string name="native_ui_update_history">Update History</string>
     <string name="native_ui_information">Information</string>

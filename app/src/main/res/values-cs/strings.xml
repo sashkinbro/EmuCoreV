@@ -1868,7 +1868,7 @@
     <string name="storage_unavailable_message">Vybrané úložiště není dostupné. Vložte kartu SD nebo vyberte jiné úložiště v Nastavení.</string>
     <string name="emulation_screenshot_saved">Snímek obrazovky byl uložen do Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Snímek obrazovky se nepodařilo uložit</string>
-    <string name="native_ui_new_folder">Nová složka</string>
+    <string name="native_ui_new_folder">Složky</string>
     <string name="native_ui_create_folder">Vytvořit složku</string>
     <string name="native_ui_update_history">Historie aktualizací</string>
     <string name="native_ui_information">Informace</string>

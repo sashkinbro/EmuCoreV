@@ -1858,7 +1858,7 @@
     <string name="storage_unavailable_message">حافظه انتخاب‌شده در دسترس نیست. کارت SD را وارد کنید یا در تنظیمات حافظه دیگری انتخاب کنید.</string>
     <string name="emulation_screenshot_saved">اسکرین‌شات در Pictures/EmuCoreV ذخیره شد</string>
     <string name="emulation_screenshot_failed">ذخیره اسکرین‌شات ممکن نبود</string>
-    <string name="native_ui_new_folder">پوشه جدید</string>
+    <string name="native_ui_new_folder">پوشه‌ها</string>
     <string name="native_ui_create_folder">ایجاد پوشه</string>
     <string name="native_ui_update_history">تاریخچه به‌روزرسانی</string>
     <string name="native_ui_information">اطلاعات</string>

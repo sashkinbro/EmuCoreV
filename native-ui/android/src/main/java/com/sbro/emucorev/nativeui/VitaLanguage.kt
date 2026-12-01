@@ -58,8 +58,11 @@ object VitaLanguage {
 
     fun isVitaLanguage(locale: Locale): Boolean = of(locale) >= 0
 
+    /** The system language for a UI language: itself when the Vita has it, else English. */
+    fun forLocale(locale: Locale): Int = of(locale).takeIf { it >= 0 } ?: ENGLISH
+
     /** The system language for the current UI language. */
-    fun current(): Int = of(Locale.getDefault()).takeIf { it >= 0 } ?: ENGLISH
+    fun current(): Int = forLocale(Locale.getDefault())
 
     fun liveAreaCode(language: Int): String = LIVEAREA_CODES.getOrElse(language) { "en" }
 

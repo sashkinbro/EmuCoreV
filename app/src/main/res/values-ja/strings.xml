@@ -1853,7 +1853,7 @@
     <string name="storage_unavailable_message">選択したストレージを利用できません。SDカードを挿入するか、設定で別のストレージを選択してください。</string>
     <string name="emulation_screenshot_saved">スクリーンショットを Pictures/EmuCoreV に保存しました</string>
     <string name="emulation_screenshot_failed">スクリーンショットを保存できませんでした</string>
-    <string name="native_ui_new_folder">新規フォルダ</string>
+    <string name="native_ui_new_folder">フォルダー</string>
     <string name="native_ui_create_folder">フォルダーを作成する</string>
     <string name="native_ui_update_history">アップデート履歴</string>
     <string name="native_ui_information">情報</string>

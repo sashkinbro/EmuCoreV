@@ -1867,7 +1867,7 @@
     <string name="storage_unavailable_message">Вибране сховище недоступне. Вставте SD-карту або виберіть інше сховище в налаштуваннях.</string>
     <string name="emulation_screenshot_saved">Знімок екрана збережено в Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Не вдалося зберегти знімок екрана</string>
-    <string name="native_ui_new_folder">Нова тека</string>
+    <string name="native_ui_new_folder">Папки</string>
     <string name="native_ui_create_folder">Створити папку</string>
     <string name="native_ui_update_history">Історія оновлень</string>
     <string name="native_ui_information">Інформація</string>
