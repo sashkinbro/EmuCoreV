@@ -22,6 +22,7 @@ add_library(
 	src/vulkan/sampler_support.cpp
 	src/vulkan/texture.cpp
 	src/vulkan/yuv_convert.cpp
+	src/vulkan/tex_decode.cpp
 
 	src/texture/cache.cpp
 	src/texture/format.cpp

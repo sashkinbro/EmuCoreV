@@ -68,7 +68,8 @@ static bool is_depth_stencil_compatible_format(SceGxmTextureBaseFormat format, b
 
 VKTextureCache::VKTextureCache(VKState &state)
     : state(state)
-    , yuv_converter(state) {}
+    , yuv_converter(state)
+    , tex_decoder(state) {}
 
 uint64_t VKTextureCache::release_all_cached_textures() {
     uint64_t freed = 0;
@@ -332,6 +333,7 @@ void VKTextureCache::cleanup() {
         }
     }
     yuv_converter.cleanup();
+    tex_decoder.cleanup();
 
     for (auto &sampler : samplers)
         state.device.destroy(sampler);
@@ -593,7 +595,8 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
             staging_buffer->buffer.destroy();
 
             staging_buffer->buffer.size = texmem::staging_size_for(current_texture->memory_needed);
-            staging_buffer->buffer.init_buffer(vk::BufferUsageFlagBits::eTransferSrc, vkutil::vma_mapped_alloc);
+            // the storage buffer usage lets the texture decode compute shaders read the guest bytes and write the pixels next to them
+            staging_buffer->buffer.init_buffer(vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eStorageBuffer, vkutil::vma_mapped_alloc);
         }
     }
 
@@ -805,6 +808,9 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         // using mips, the overall memory needed will be 4/3 of the base memory
         // round up to 3/2
         memory_needed += memory_needed / 2;
+    if (gxm::is_pvrt_format(base_format))
+        // the GPU decode keeps the compressed bytes (at most 1/8 of the RGBA8 pixels) in the staging buffer too
+        memory_needed += memory_needed / 4;
     if (is_cube)
         memory_needed *= 6;
     current_texture->memory_needed = align(memory_needed, 16);
@@ -947,6 +953,11 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
     };
     cmd_buffer.copyBufferToImage(staging_buffer.buffer.buffer, image.image, vk::ImageLayout::eTransferDstOptimal, region);
     staging_buffer.used_so_far += upload_size;
+}
+
+bool VKTextureCache::upload_pvrtc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
+    uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) {
+    return tex_decoder.decode_pvrtc(*this, base_format, src, stored_bytes, width, memory_height, image_width, upload_height, mip_index, face);
 }
 
 void VKTextureCache::upload_done() {

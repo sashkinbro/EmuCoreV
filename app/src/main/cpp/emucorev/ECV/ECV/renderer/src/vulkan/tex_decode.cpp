@@ -1,0 +1,259 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#include <renderer/vulkan/tex_decode.h>
+
+#include <renderer/vulkan/state.h>
+#include <renderer/vulkan/types.h>
+
+#include <gxm/functions.h>
+#include <util/align.h>
+#include <util/log.h>
+
+#include <algorithm>
+#include <cstring>
+#include <stdexcept>
+
+namespace renderer::vulkan {
+
+#include "tex_decode_shaders/tex_decode_shaders.inc"
+
+namespace {
+
+struct PvrtcPush {
+    uint32_t src_word;
+    uint32_t dst_word;
+    uint32_t stored;
+    uint32_t bpp;
+    uint32_t ii;
+    uint32_t true_w;
+    uint32_t true_h;
+    uint32_t out_w;
+    uint32_t out_h;
+    uint32_t groups_x;
+};
+static_assert(sizeof(PvrtcPush) == 40);
+
+constexpr uint32_t group_size = 64;
+constexpr uint32_t max_sets_per_frame = 1024;
+
+} // namespace
+
+void TexDecoder::cleanup() {
+    const vk::Device device = state.device;
+    if (!device)
+        return;
+    for (vk::DescriptorPool &pool : pools) {
+        if (pool)
+            device.destroyDescriptorPool(pool);
+        pool = nullptr;
+    }
+    pool_frame = { ~0ULL, ~0ULL, ~0ULL };
+    if (pvrtc_pipeline)
+        device.destroyPipeline(pvrtc_pipeline);
+    if (pipeline_layout)
+        device.destroyPipelineLayout(pipeline_layout);
+    if (set_layout)
+        device.destroyDescriptorSetLayout(set_layout);
+    if (pvrtc_module)
+        device.destroyShaderModule(pvrtc_module);
+    pvrtc_pipeline = nullptr;
+    pipeline_layout = nullptr;
+    set_layout = nullptr;
+    pvrtc_module = nullptr;
+}
+
+bool TexDecoder::ensure_pipelines() {
+    if (pvrtc_pipeline)
+        return true;
+    if (failed)
+        return false;
+
+    const vk::Device device = state.device;
+    try {
+        pvrtc_module = vkutil::load_shader(device, tex_decode_pvrtc_spv, sizeof(tex_decode_pvrtc_spv));
+
+        const vk::DescriptorSetLayoutBinding binding{
+            .binding = 0,
+            .descriptorType = vk::DescriptorType::eStorageBuffer,
+            .descriptorCount = 1,
+            .stageFlags = vk::ShaderStageFlagBits::eCompute
+        };
+        vk::DescriptorSetLayoutCreateInfo set_info{};
+        set_info.setBindings(binding);
+        set_layout = device.createDescriptorSetLayout(set_info);
+
+        const vk::PushConstantRange push{
+            .stageFlags = vk::ShaderStageFlagBits::eCompute,
+            .offset = 0,
+            .size = sizeof(PvrtcPush)
+        };
+        vk::PipelineLayoutCreateInfo layout_info{};
+        layout_info.setSetLayouts(set_layout);
+        layout_info.setPushConstantRanges(push);
+        pipeline_layout = device.createPipelineLayout(layout_info);
+
+        const vk::ComputePipelineCreateInfo pipeline_info{
+            .stage = {
+                .stage = vk::ShaderStageFlagBits::eCompute,
+                .module = pvrtc_module,
+                .pName = "main" },
+            .layout = pipeline_layout
+        };
+        const auto result = device.createComputePipeline(nullptr, pipeline_info);
+        if (result.result != vk::Result::eSuccess)
+            throw std::runtime_error("compute pipeline");
+        pvrtc_pipeline = result.value;
+    } catch (const std::exception &e) {
+        LOG_ERROR("Texture decode compute pipeline creation failed ({}), GPU texture decoding is disabled", e.what());
+        failed = true;
+        cleanup();
+        return false;
+    }
+    return true;
+}
+
+vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer) {
+    const vk::Device device = state.device;
+    const size_t slot = static_cast<size_t>(state.current_frame_idx) % pools.size();
+    const VKContext *context = reinterpret_cast<const VKContext *>(state.context);
+    if (!context)
+        return {};
+
+    try {
+        if (!pools[slot]) {
+            const vk::DescriptorPoolSize size{ vk::DescriptorType::eStorageBuffer, max_sets_per_frame };
+            vk::DescriptorPoolCreateInfo pool_info{ .maxSets = max_sets_per_frame };
+            pool_info.setPoolSizes(size);
+            pools[slot] = device.createDescriptorPool(pool_info);
+            pool_frame[slot] = ~0ULL;
+        }
+        if (pool_frame[slot] != context->frame_timestamp) {
+            // the slot was last used by a frame that has finished (the renderer waited for its fence)
+            device.resetDescriptorPool(pools[slot]);
+            pool_frame[slot] = context->frame_timestamp;
+        }
+
+        vk::DescriptorSetAllocateInfo allocate_info{ .descriptorPool = pools[slot] };
+        allocate_info.setSetLayouts(set_layout);
+        const vk::DescriptorSet set = device.allocateDescriptorSets(allocate_info).front();
+
+        const vk::DescriptorBufferInfo buffer_info{ .buffer = buffer, .offset = 0, .range = VK_WHOLE_SIZE };
+        const vk::WriteDescriptorSet write{
+            .dstSet = set,
+            .dstBinding = 0,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageBuffer,
+            .pBufferInfo = &buffer_info
+        };
+        device.updateDescriptorSets(write, {});
+        return set;
+    } catch (const std::exception &e) {
+        LOG_WARN_ONCE("Texture decode descriptor set allocation failed ({})", e.what());
+        return {};
+    }
+}
+
+bool TexDecoder::decode_pvrtc(VKTextureCache &cache, SceGxmTextureBaseFormat format, const uint8_t *src, uint32_t stored_bytes,
+    uint32_t width, uint32_t memory_height, uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) {
+    const bool is_2bpp = format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP;
+    const bool is_ii = format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP || format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII4BPP;
+    if (!ensure_pipelines() || width == 0 || memory_height == 0 || upload_height == 0)
+        return false;
+
+    // the decoder works on at least 16 (2bpp) / 8 (4bpp) x 8 pixels, the missing words read as zero (as the CPU decoder pads)
+    const uint32_t true_w = std::max(width, is_2bpp ? 16u : 8u);
+    const uint32_t true_h = std::max(memory_height, 8u);
+    const uint32_t word_w = is_2bpp ? 8 : 4;
+    const uint32_t calls = (true_w / word_w) * (true_h / 4);
+
+    if (!cache.is_texture_transfer_ready)
+        cache.prepare_staging_buffer();
+    if (!cache.is_texture_transfer_ready)
+        return false;
+    TextureStagingBuffer &staging = cache.staging_buffers[cache.staging_idx];
+
+    const uint64_t raw_bytes = align(static_cast<uint64_t>(stored_bytes), 16);
+    const uint64_t out_bytes = static_cast<uint64_t>(width) * upload_height * 4;
+    const uint64_t raw_offset = align(static_cast<uint64_t>(staging.used_so_far), 16);
+    const uint64_t out_offset = raw_offset + raw_bytes;
+    if (out_offset + out_bytes > staging.buffer.size) {
+        LOG_ERROR_ONCE("Staging buffer too small for the PVRTC decode of a {}x{} texture", width, upload_height);
+        return false;
+    }
+
+    const vk::DescriptorSet set = allocate_set(staging.buffer.buffer);
+    if (!set)
+        return false;
+
+    uint8_t *mapped = static_cast<uint8_t *>(staging.buffer.mapped_data);
+    std::memcpy(mapped + raw_offset, src, stored_bytes);
+    // the decoder reads whole 32 bit words: clear the tail of the last one
+    if (raw_bytes > stored_bytes)
+        std::memset(mapped + raw_offset + stored_bytes, 0, raw_bytes - stored_bytes);
+
+    const vk::CommandBuffer cmd = cache.cmd_buffer;
+    const uint32_t groups = (calls + group_size - 1) / group_size;
+    const uint32_t groups_x = std::min(groups, 65535u);
+    const uint32_t groups_y = (groups + groups_x - 1) / groups_x;
+
+    const PvrtcPush push{
+        .src_word = static_cast<uint32_t>(raw_offset / 4),
+        .dst_word = static_cast<uint32_t>(out_offset / 4),
+        .stored = stored_bytes / 4,
+        .bpp = is_2bpp ? 2u : 4u,
+        .ii = is_ii ? 1u : 0u,
+        .true_w = true_w,
+        .true_h = true_h,
+        .out_w = width,
+        .out_h = upload_height,
+        .groups_x = groups_x * group_size
+    };
+    cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pvrtc_pipeline);
+    cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout, 0, set, {});
+    cmd.pushConstants(pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, sizeof(push), &push);
+    cmd.dispatch(groups_x, groups_y, 1);
+
+    const vk::BufferMemoryBarrier barrier{
+        .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
+        .dstAccessMask = vk::AccessFlagBits::eTransferRead,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .buffer = staging.buffer.buffer,
+        .offset = out_offset,
+        .size = out_bytes
+    };
+    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader, vk::PipelineStageFlagBits::eTransfer, {}, {}, barrier, {});
+
+    const vk::BufferImageCopy region{
+        .bufferOffset = out_offset,
+        .bufferRowLength = width,
+        .bufferImageHeight = upload_height,
+        .imageSubresource = {
+            .aspectMask = vk::ImageAspectFlagBits::eColor,
+            .mipLevel = mip_index,
+            .baseArrayLayer = static_cast<uint32_t>(face > 0 ? face - 1 : 0),
+            .layerCount = 1 },
+        .imageOffset = { 0, static_cast<int32_t>(cache.upload_row_offset), 0 },
+        .imageExtent = { image_width, upload_height, 1 }
+    };
+    cmd.copyBufferToImage(staging.buffer.buffer, cache.current_texture->texture.image, vk::ImageLayout::eTransferDstOptimal, region);
+    staging.used_so_far = static_cast<uint32_t>(align(out_offset + out_bytes, 16));
+    return true;
+}
+
+} // namespace renderer::vulkan

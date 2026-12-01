@@ -29,6 +29,7 @@
 #include <shader/uniform_block.h>
 #include <renderer/vulkan/frame_command_buffer_cursor.h>
 #include <renderer/vulkan/texture_memory.h>
+#include <renderer/vulkan/tex_decode.h>
 #include <renderer/vulkan/yuv_convert.h>
 #include <renderer/vulkan/vertex_stream.h>
 #include <atomic>
@@ -135,6 +136,8 @@ struct VKTextureCache : public TextureCache {
 
     // YUV textures are converted on the GPU when the device allows it (see yuv_convert.h)
     YuvConverter yuv_converter;
+    // PVRTC (and other guest texture formats) are decoded by compute shaders into the staging buffer (see tex_decode.h)
+    TexDecoder tex_decoder;
 
     VKTextureCache(VKState &state);
     // get an available staging buffer, wait for one if all are busy
@@ -148,6 +151,8 @@ struct VKTextureCache : public TextureCache {
     bool supports_partial_upload() const override { return true; }
     bool gpu_may_write_guest_range(uint32_t begin, uint32_t end) const override;
     bool upload_yuv_gpu(const SceGxmTexture &texture, SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t width, uint32_t height, uint32_t stride_pixels, uint32_t layout_width, uint32_t layout_height) override;
+    bool upload_pvrtc_gpu(SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t stored_bytes, uint32_t width, uint32_t memory_height,
+        uint32_t image_width, uint32_t upload_height, uint32_t mip_index, int face) override;
     void configure_sampler(size_t index, const SceGxmTexture &texture, bool no_linear) override;
 
     bool format_supports_linear_filter(vk::Format format);

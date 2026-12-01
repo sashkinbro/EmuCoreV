@@ -436,6 +436,8 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
 
         SceGxmTextureBaseFormat upload_format = base_format;
         uint32_t memory_height = height;
+        // the level was decoded and copied into the image by the backend (upload_pvrtc_gpu)
+        bool gpu_decoded = false;
 
         // Get pixels per stride
         pixels_per_stride = width;
@@ -505,6 +507,18 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             }
             if (!is_swizzled)
                 LOG_ERROR_ONCE("Unhandled non-swizzled PVRT format, please report it to the developers");
+
+            if (is_vulkan && !export_textures) {
+                // decoded by a compute shader into the staging buffer (the CPU decoder below stays the OpenGL reference and the
+                // texture export, which needs the decoded pixels on the CPU)
+                const uint32_t words_x = (pixels_per_stride + ((base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP) ? 7 : 3))
+                    / ((base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP) ? 8 : 4);
+                const uint32_t stored_bytes = words_x * ((memory_height + 3) / 4) * 8;
+                if (!upload_pvrtc_gpu(base_format, static_cast<const uint8_t *>(pixels), stored_bytes, pixels_per_stride, memory_height, width, upload_height, mip_index, upload_type))
+                    LOG_ERROR_ONCE("GPU PVRTC decode failed, the texture is not uploaded");
+                gpu_decoded = true;
+                break;
+            }
 
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
             // this actually also unswizzles the texture
@@ -638,9 +652,11 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             upload_pixels = texture_data_decompressed.data();
         }
 
-        upload_texture_impl(upload_format, width, upload_height, mip_index, upload_pixels, upload_type, pixels_per_stride);
-        if (export_textures)
-            export_texture_impl(upload_format, width, height, mip_index, pixels, upload_type, pixels_per_stride);
+        if (!gpu_decoded) {
+            upload_texture_impl(upload_format, width, upload_height, mip_index, upload_pixels, upload_type, pixels_per_stride);
+            if (export_textures)
+                export_texture_impl(upload_format, width, height, mip_index, pixels, upload_type, pixels_per_stride);
+        }
 
         const uint32_t nb_pixels = align(layout_width, align_width) * align(layout_height, align_height);
         const uint32_t mip_size = (nb_pixels >> block_shift) * block_size;
