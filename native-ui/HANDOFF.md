@@ -93,9 +93,13 @@ Everything below is pushed to `main`.
   right; paf common strings (artifacts/paf-common-resource.rco locales) give OK/Cancel/Delete in
   all firmware languages. Information = applauncher dialog e3650494 (760, min 440) with rows
   0c3f5ebd (label 28 px right-aligned 370 wide, value 28 px left 390 wide); Update History =
-  template 8ff899e7 (rich_text 700x290 on 0.2 grey). Still open: the frame planes of the cgd page
-  (applauncher dialog planes used), PAF emboss, the bubble removal animation, the rich text
-  styling inside Update History.
+  template 8ff899e7 (rich_text 700x290 on 0.2 grey). Frame: the cgd default page template
+  3a918c2c (paf common) and the applauncher ones share dialog style 5515d341 (no own planes) with
+  frame 60501e4b then fill 65fe4933 (style bdb0eaff) in that draw order. Open/close (cgd 81005c86 /
+  81005676 + libpaf effects 6CF3A3C8 / B48C9BDC, durations C85E4F3A / DE5322EB): dim (0,0,0,0.3)
+  effect 5 (350 ms curve 0x1e in, 250 ms linear out after 150 ms), dialog effect 1 (z -0.16 d ->
+  0 in 450 ms back-out + alpha 225 ms; out z -> -0.18 d in 250 ms quad-in, alpha 175 ms), content
+  box 918215f3 alpha (360 ms quartic in; out 175 ms sqrt after 75 ms).
 - Delete: the firmware text for ux0:app titles (applauncher bd0dd6f9, FUN_810d644e), OK / Cancel
   in the applauncher dialog planes (60501e4b / 65fe4933); one path for both UIs:
   `InstalledGameRepository.deleteByTitleId` (app, patch, addcont, license, appmeta, savedata of all

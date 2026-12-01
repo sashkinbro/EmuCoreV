@@ -826,7 +826,8 @@ struct Window {
     struct HomeDialog {
         bool open = false, busy = false, key_focus = false, dragging = false;
         std::string action, title_id;
-        float content_w = 0.f, content_h = 0.f, scroll = 0.f, blend = 0.f, drag_y = 0.f;
+        float content_w = 0.f, content_h = 0.f, scroll = 0.f, drag_y = 0.f;
+        float anim_t = 1e3f;  // seconds since the dialog last opened (open) or started closing
         int buttons = 0, press = -1, focus = 0;
     } home_dialog;
     emucorev::paf::BusyIndicator dialog_busy{32.f, 8.f};
@@ -839,8 +840,7 @@ struct Window {
     // top/bottom margin 24, the host-rastered icon / title / message, then paf common template
     // 85e95feb: buttons in a row, top margin 6, 40 apart, 310 wide, button style 41b7f005 =
     // min height 46). The message part (template 808d0901) is 736 wide; taller content scrolls.
-    // PROVISIONAL: the dialog frame planes (applauncher dialog style 5515d341: the frame of
-    // common_gui_dialog.suprx itself is not traced) and the screen margin of 16.
+    // PROVISIONAL: the screen margin of 16 that caps the content height.
     static constexpr float kDialogMargin = 24.f, kDialogButtonTop = 6.f, kDialogButtonGap = 40.f;
     static constexpr float kDialogButtonWidth = 310.f, kDialogButtonHeight = 46.f, kDialogWidth = 736.f;
     struct DialogBox { float x = 0.f, y = 0.f, w = 0.f, h = 0.f, content_y = 0.f, content_h = 0.f; };
@@ -2373,25 +2373,68 @@ struct Window {
         glDisable(GL_SCISSOR_TEST);
     }
 
-    // Home dialog over the dimmed Home (dim 0.5 and the 150 ms fade are PROVISIONAL).
+    // common_gui_dialog open/close (common_gui_dialog.suprx 81005c86 / 81005676, libpaf effects
+    // 6CF3A3C8 / B48C9BDC). Open: the full-screen dim plane (SetColor 0,0,0,0.3) runs effect 5,
+    // meta alpha 0 -> 1 in 350 ms curve 0x1e; the dialog runs effect 1, z from -0.16 x the camera
+    // distance to 0 in 450 ms curve 0x20 (back-out) with meta alpha 0 -> 1 in 225 ms linear; the
+    // content box 918215f3 fades 0 -> 1 in 360 ms curve 9 (quartic in). Close: the dialog z goes
+    // to -0.18 x the distance in 250 ms curve 7 (quadratic in), meta alpha -> 0 in 175 ms curve 7;
+    // the content -> 0 in 175 ms curve 1 (sqrt) after 75 ms; the dim -> 0 in 250 ms linear after
+    // 150 ms. A depth z under the PAF camera (eye at distance d, Camera::Setup) scales the dialog
+    // about the screen centre by d / (d - z).
+    struct DialogVisual { float dim = 0.f, alpha = 0.f, content = 0.f, scale = 1.f; };
+    static constexpr float kDialogCloseSeconds = 0.4f;
+    std::optional<DialogVisual> home_dialog_visual() const {
+        using emucorev::paf::AnimationCurve;
+        using emucorev::paf::evaluate_curve;
+        const float t = home_dialog.anim_t;
+        DialogVisual v;
+        if (home_dialog.open) {
+            v.dim = paf_curve_1e(std::min(t / 0.35f, 1.f));
+            const float x = 1.f - std::min(t / 0.45f, 1.f);  // curve 0x20 (libpaf Timer::DoFunc)
+            v.scale = 1.f / (1.f + 0.16f * (x * x * (x * 2.70158f - 1.70158f)));
+            v.alpha = evaluate_curve(AnimationCurve::linear, t / 0.225f);
+            const float c = std::clamp(t / 0.36f, 0.f, 1.f);
+            v.content = c * c * c * c;
+            return v;
+        }
+        if (t >= kDialogCloseSeconds) return std::nullopt;
+        v.scale = 1.f / (1.f + 0.18f * evaluate_curve(AnimationCurve::quadratic_in, t / 0.25f));
+        v.alpha = 1.f - evaluate_curve(AnimationCurve::quadratic_in, t / 0.175f);
+        v.content = 1.f - evaluate_curve(AnimationCurve::slower, (t - 0.075f) / 0.175f);
+        v.dim = 1.f - evaluate_curve(AnimationCurve::linear, (t - 0.15f) / 0.25f);
+        return v;
+    }
+
+    // Home dialog over the dimmed Home: applauncher dialog style 5515d341 (no base planes of its
+    // own) with its children in RCO order, frame plane 60501e4b (no style) then fill plane
+    // 65fe4933 (style bdb0eaff, colour 0.149, 0.157, 0.18).
     void draw_home_dialog() {
-        if (home_dialog.blend <= 0.003f) return;
-        const float b = home_dialog.blend;
+        const auto visual = home_dialog_visual();
+        if (!visual) return;
+        const float b = visual->alpha, s = visual->scale;
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
         sprites_begin();
-        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.5f * b});
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.3f * visual->dim});
+        // The dialog's depth: the canvas shrinks by s about the screen centre (480, 272).
+        sprites->begin(cw / s, ch / s);
+        sprites->set_origin(cx0 / s + 480.f * (1.f / s - 1.f), cy0 / s + 272.f * (1.f / s - 1.f));
         const auto box = home_dialog_box();
         const float div = std::bit_cast<float>(0x3efae148u);  // 0.49000001
-        draw_nine_slice(dialog_fill_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
-            {div, div}, {div, div}, {dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], b});
         draw_nine_slice(dialog_frame_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
             {div, div}, {div, div}, tint);
+        draw_nine_slice(dialog_fill_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
+            {div, div}, {div, div}, {dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], b});
         if (home_dialog.content_h > 0.f) {
+            // Scissor in framebuffer pixels (the canvas at 1x), scaled like the dialog.
+            const float sx = cx0 + 480.f + (box.x - 480.f) * s;
+            const float sy = cy0 + 272.f + (box.content_y + box.content_h - 272.f) * s;
             glEnable(GL_SCISSOR_TEST);
-            glScissor(GLint(std::floor(box.x + cx0)), GLint(std::floor(ch - (box.content_y + box.content_h + cy0))),
-                GLsizei(std::ceil(box.w)), GLsizei(std::ceil(box.content_h)));
+            glScissor(GLint(std::floor(sx)), GLint(std::floor(ch - sy)),
+                GLsizei(std::ceil(box.w * s)), GLsizei(std::ceil(box.content_h * s)));
             sprites->draw(home_dialog_content_id, std::round(480.f - home_dialog.content_w * .5f),
-                std::round(box.content_y - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h, tint);
+                std::round(box.content_y - home_dialog.scroll), home_dialog.content_w, home_dialog.content_h,
+                {1.f, 1.f, 1.f, b * visual->content});
             glDisable(GL_SCISSOR_TEST);
         }
         if (home_dialog.buttons == 0) {
@@ -2431,12 +2474,15 @@ struct Window {
             close = std::exchange(pending_home_dialog_close, false);
             deleted.swap(pending_deleted_titles);
         }
-        if (close || !deleted.empty()) {
+        if ((close || !deleted.empty()) && home_dialog.open) {
             home_dialog.open = false;
-            home_dialog.busy = false;
+            home_dialog.anim_t = 0.f;
         }
+        if (close || !deleted.empty()) home_dialog.busy = false;
         for (const auto& id : deleted) removing_bubbles.try_emplace(id, 0.f);
         if (request) {
+            // A dialog replacing an open one swaps its content in place.
+            if (!home_dialog.open) home_dialog.anim_t = 0.f;
             home_dialog.open = true;
             home_dialog.busy = false;
             home_dialog.dragging = false;
@@ -2457,7 +2503,7 @@ struct Window {
     void step_home_dialog(float elapsed) {
         apply_home_dialog_requests();
         dialog_busy.tick(elapsed);
-        home_dialog.blend = std::clamp(home_dialog.blend + (home_dialog.open ? elapsed : -elapsed) / 0.15f, 0.f, 1.f);
+        home_dialog.anim_t = std::min(home_dialog.anim_t + elapsed, 1e3f);
         for (auto& [id, t] : removing_bubbles) {
             if (t >= kBubbleRemoveSeconds) continue;
             t += elapsed;
@@ -2486,6 +2532,7 @@ struct Window {
             return;
         }
         home_dialog.open = false;
+        home_dialog.anim_t = 0.f;
         emit_ui_sound(home_dialog.buttons == 2 ? sound_cancel : sound_decide);
     }
 
@@ -2635,13 +2682,8 @@ struct Window {
     float qm_value(QmAction a) const { return a == QmAction::brightness ? qm.brightness : qm.music; }
     bool qm_checked(QmAction a) const { return a == QmAction::mic ? qm.mic_off : qm.party; }
 
-    // paf curve 0x1d (libpaf FUN_8104aa94): 1 - lut(1 - t), lut = 33 samples linearly interpolated.
-    static float paf_curve_1d(float t) {
-        static constexpr std::uint32_t lut[33]{0x0u, 0x3b0f648cu, 0x3b9a2403u, 0x3bf8c650u, 0x3c329e4du,
-            0x3c709d8cu, 0x3c9bb491u, 0x3cc41355u, 0x3cf212d7u, 0x3d1338f8u, 0x3d31055cu, 0x3d52e947u,
-            0x3d797460u, 0x3d92a1f9u, 0x3dab88cau, 0x3dc7d673u, 0x3de80171u, 0x3e064884u, 0x3e1b0faeu,
-            0x3e32ad3fu, 0x3e4d859du, 0x3e6c0a07u, 0x3e875dffu, 0x3e9b176au, 0x3eb18527u, 0x3ecb06c4u,
-            0x3ee808eau, 0x3f0483dcu, 0x3f1747fau, 0x3f2ca149u, 0x3f44eb25u, 0x3f608de3u, 0x3f800000u};
+    // libpaf LUT curves: 1 - lut(1 - t), lut = 33 samples linearly interpolated.
+    static float paf_lut_curve(const std::uint32_t (&lut)[33], float t) {
         if (!(t > 0.f)) return 0.f;
         const float x = 1.f - t;
         if (!(x > 0.f)) return 1.f;
@@ -2650,6 +2692,24 @@ struct Window {
         const float f = s - static_cast<float>(i);
         const float v = std::bit_cast<float>(lut[i + 1]) * f + std::bit_cast<float>(lut[i]) * (1.f - f);
         return 1.f - v;
+    }
+    // paf curve 0x1e (libpaf FUN_8104a9f0, table 81298c18).
+    static float paf_curve_1e(float t) {
+        static constexpr std::uint32_t lut[33]{0x0u, 0x3b5d6170u, 0x3becfa6au, 0x3c3e596du, 0x3c87e38fu,
+            0x3cb5daadu, 0x3ce99e95u, 0x3d11e215u, 0x3d32799au, 0x3d56f438u, 0x3d7fbacbu, 0x3d96a0dcu,
+            0x3db00581u, 0x3dcc53b1u, 0x3debdc27u, 0x3e077c46u, 0x3e1b0707u, 0x3e30c5a8u, 0x3e48f6cfu,
+            0x3e63df6eu, 0x3e80e68eu, 0x3e918aecu, 0x3ea40ce9u, 0x3eb8a1e0u, 0x3ecf8594u, 0x3ee8fa37u,
+            0x3f02a4fdu, 0x3f1263a6u, 0x3f23e6f7u, 0x3f376241u, 0x3f4d0e99u, 0x3f652b91u, 0x3f800000u};
+        return paf_lut_curve(lut, t);
+    }
+    // paf curve 0x1d (libpaf FUN_8104aa94, table 81298c9c).
+    static float paf_curve_1d(float t) {
+        static constexpr std::uint32_t lut[33]{0x0u, 0x3b0f648cu, 0x3b9a2403u, 0x3bf8c650u, 0x3c329e4du,
+            0x3c709d8cu, 0x3c9bb491u, 0x3cc41355u, 0x3cf212d7u, 0x3d1338f8u, 0x3d31055cu, 0x3d52e947u,
+            0x3d797460u, 0x3d92a1f9u, 0x3dab88cau, 0x3dc7d673u, 0x3de80171u, 0x3e064884u, 0x3e1b0faeu,
+            0x3e32ad3fu, 0x3e4d859du, 0x3e6c0a07u, 0x3e875dffu, 0x3e9b176au, 0x3eb18527u, 0x3ecb06c4u,
+            0x3ee808eau, 0x3f0483dcu, 0x3f1747fau, 0x3f2ca149u, 0x3f44eb25u, 0x3f608de3u, 0x3f800000u};
+        return paf_lut_curve(lut, t);
     }
     // Alpha and downward offset of the whole quick menu now; false when it is not shown.
     bool qm_visual(float& alpha, float& dy) const {
