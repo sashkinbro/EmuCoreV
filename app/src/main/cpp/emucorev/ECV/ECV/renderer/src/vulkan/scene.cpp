@@ -393,6 +393,11 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
 
 // highest index of an index buffer (the vertex extent of the draw)
 static uint32_t scan_max_index(const void *indices, SceGxmIndexFormat format, size_t count) {
+#if ECV_LAB_PROF
+    const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_max_index_ns);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_scans);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_bytes, count * (format == SCE_GXM_INDEX_FORMAT_U16 ? 2 : 4));
+#endif
     if (indices == nullptr || count == 0)
         return 0;
     if (format == SCE_GXM_INDEX_FORMAT_U16) {
@@ -1125,6 +1130,11 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             return;
         }
         LOG_WARN_ONCE("Index buffer at {} ({} indices) is not inside one mapping: uploaded", log_hex(indices.address()), count);
+#if ECV_LAB_PROF
+        const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_max_index_ns);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_scans);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_bytes, count * index_size);
+#endif
         // the mapped path derives the vertex stream extents from the highest index
         if (format == SCE_GXM_INDEX_FORMAT_U16) {
             const uint16_t *data = indices.cast<uint16_t>().get(mem);
@@ -1139,6 +1149,11 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (context.state.mapping_method == MappingMethod::DoubleBuffer) {
             TrappedBuffer *trapped_buffer = context.state.buffer_trapping.access_buffer(indices.address(), count * index_size, mem);
             if (trapped_buffer->extra == ~0) {
+#if ECV_LAB_PROF
+                const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_max_index_ns);
+                ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_scans);
+                ecv::oracle::prof::count(ecv::oracle::prof::C_max_index_bytes, count * index_size);
+#endif
                 // store the max element in extra
                 if (format == SCE_GXM_INDEX_FORMAT_U16) {
                     uint16_t *data = indices.cast<uint16_t>().get(mem);

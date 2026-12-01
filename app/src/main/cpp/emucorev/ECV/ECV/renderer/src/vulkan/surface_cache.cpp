@@ -3777,6 +3777,12 @@ static void swizzle_text_T(T *pixels, uint32_t nb_pixel, const PostSurfaceSync &
 void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSurfaceSync &job) {
     if (!job.address || job.stride_bytes == 0)
         return;
+#if ECV_LAB_PROF
+    // CPU time of the write-back conversions (repack / component swizzle / swscale) on the thread that runs them
+    const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_surface_wb_ns);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_surface_wb_calls);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_surface_wb_bytes, job.total_bytes);
+#endif
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
         ecv::oracle::gpu::surf_writeback(job.address, job.total_bytes, static_cast<uint32_t>(job.format),
