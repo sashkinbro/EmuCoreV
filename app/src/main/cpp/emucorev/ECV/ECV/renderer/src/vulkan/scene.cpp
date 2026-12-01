@@ -1169,7 +1169,14 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     // input-attachment rung (features.serialize_fbfetch_primitives, renderer.cpp select_fbfetch_split), the draw is issued one primitive at a
     // time (per instance) with the in-pass self-dependency between them, the barrier that orders consecutive draws. Strips go as two-triangle
     // sub-strips from an even index (winding kept; the pair shares an edge), fans whole (every sub-range would change the centre vertex).
-    const bool serialize_prims = context.state.features.serialize_fbfetch_primitives && context.state.features.direct_fragcolor
+#if ECV_LAB_PROF
+    // lab (host replay): issue every fetching draw one primitive at a time in REVERSE order. The picture changes exactly where a fetching
+    // draw's result depends on the order of its own overlapping primitives, i.e. where a fetch rung without an in-draw order guarantee races.
+    const bool prof_reverse_fetch = prof::fetch_order_reverse();
+#else
+    constexpr bool prof_reverse_fetch = false;
+#endif
+    const bool serialize_prims = (context.state.features.serialize_fbfetch_primitives || prof_reverse_fetch) && context.state.features.direct_fragcolor
         && fragment_program_gxp.is_frag_color_used() && context.in_renderpass
         && !(context.shell_fetch_snapshot && !context.ms_scene.active); // a snapshot input holds the pre-draw pixels whatever the order
     bool prims_issued = false; // a serialised draw orders every sub-draw after the first one (also across facings, brush and clip repeats)
@@ -1195,7 +1202,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             return;
         }
         LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
-        for (uint32_t inst = 0; inst < instance_count; inst++) {
+        for (uint32_t n = 0; n < instance_count; n++) {
+            const uint32_t inst = prof_reverse_fetch ? instance_count - 1 - n : n;
             if (step == 0) {
                 if (prims_issued)
                     fbfetch_self_dependency(context);
@@ -1206,7 +1214,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
                 continue;
             }
-            for (uint32_t i = 0; i + min_size <= total; i += step) {
+            const uint32_t last = total >= min_size ? (total - min_size) / step * step : 0;
+            for (uint32_t k = 0; k * step + min_size <= total; k++) {
+                const uint32_t i = prof_reverse_fetch ? last - k * step : k * step;
                 if (prims_issued)
                     fbfetch_self_dependency(context);
                 prims_issued = true;

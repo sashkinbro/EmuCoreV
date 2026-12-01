@@ -851,6 +851,22 @@ void VKContext::begin_deferred_pass() {
     msaa::begin_instance(*this);
 }
 
+#if ECV_LAB_PROF
+// Lab tiler emulation (host replay: ECV_PROF_POISON_DONTCARE=1): a tiled GPU really drops an attachment whose store op is DONT_CARE (and
+// loads garbage for a DONT_CARE load); lavapipe keeps the bytes, so a wrong "dead" verdict of the content tracker is invisible on the host.
+// Here a dropped depth/stencil store overwrites the image with a poison value right after the instance, so every later read of it shows.
+static void poison_dropped_ds(VKContext &context, vkutil::Image *img, vk::Format format) {
+    if (!img || !img->image)
+        return;
+    namespace sync = vkutil::sync;
+    const vk::ImageSubresourceRange range = vkutil::aspect_clamped_range(format, vkutil::ds_subresource_range);
+    sync::Batch b;
+    b.use_image(img->sync, img->image, range, sync::S::eTransfer, sync::A::eTransferWrite, vk::ImageLayout::eTransferDstOptimal, true);
+    b.flush(context.render_cmd);
+    context.render_cmd.clearDepthStencilImage(img->image, vk::ImageLayout::eTransferDstOptimal, vk::ClearDepthStencilValue{ 0.0f, 0x5A }, range);
+}
+#endif
+
 void VKContext::emit_pass(bool scene_end) {
     namespace sync = vkutil::sync;
     // B140: the surface the instance's seed samples is copied just before the instance (outside a render pass)
@@ -1011,6 +1027,10 @@ void VKContext::emit_pass(bool scene_end) {
             note_pass_end(current_color_raw_image->sync, PassAttachment::ColorRaw);
         if (current_ds_image && current_ds_image->image)
             note_pass_end(current_ds_image->sync, PassAttachment::DepthStencil);
+#if ECV_LAB_PROF
+        if (!store && ecv::oracle::prof::poison_dont_care())
+            poison_dropped_ds(*this, current_ds_image, current_ds_image ? current_ds_image->format : vk::Format::eUndefined);
+#endif
         return;
     }
 
@@ -1083,6 +1103,13 @@ void VKContext::emit_pass(bool scene_end) {
             return vk::AttachmentLoadOp::eDontCare;
         return wants_load ? vk::AttachmentLoadOp::eLoad : vk::AttachmentLoadOp::eClear;
     };
+#if ECV_LAB_PROF
+    // tiler emulation (see poison_dropped_ds): a DONT_CARE colour load reads garbage on a tiler; make it a magenta clear
+    if (ecv::oracle::prof::poison_dont_care() && colors[0].loadOp == vk::AttachmentLoadOp::eDontCare) {
+        colors[0].loadOp = vk::AttachmentLoadOp::eClear;
+        colors[0].clearValue.color = vk::ClearColorValue(std::array<float, 4>{ 1.0f, 0.0f, 1.0f, 1.0f });
+    }
+#endif
     vk::RenderingAttachmentInfo depth{
         .imageView = current_ds_view,
         .imageLayout = vk::ImageLayout::eDepthStencilAttachmentOptimal,
@@ -1097,6 +1124,12 @@ void VKContext::emit_pass(bool scene_end) {
         .storeOp = store_op,
     };
     stencil.clearValue.depthStencil = ds_clear;
+#if ECV_LAB_PROF
+    if (ecv::oracle::prof::poison_dont_care() && ds_discard) {
+        depth.loadOp = stencil.loadOp = vk::AttachmentLoadOp::eClear;
+        depth.clearValue.depthStencil = stencil.clearValue.depthStencil = vk::ClearDepthStencilValue{ 0.0f, 0x5A };
+    }
+#endif
 
     vk::RenderingInfo rendering{
         .flags = vk::RenderingFlagBits::eContentsSecondaryCommandBuffers,
@@ -1141,6 +1174,10 @@ void VKContext::emit_pass(bool scene_end) {
         finish(current_color_raw_image, vk::ImageLayout::eGeneral, vkutil::color_subresource_range);
     finish(current_ds_image, vk::ImageLayout::eDepthStencilReadOnlyOptimal, vkutil::aspect_clamped_range(ds_format, vkutil::ds_subresource_range));
     after.flush(render_cmd);
+#if ECV_LAB_PROF
+    if (!store && ecv::oracle::prof::poison_dont_care())
+        poison_dropped_ds(*this, current_ds_image, ds_format);
+#endif
 }
 
 void VKContext::stop_render_pass(bool scene_end) {

@@ -357,6 +357,7 @@ struct ForcedPaths {
     bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
     bool zero_copy = false; // use the zero-copy native buffer where its self-test passed (A/B with zero_copy_mapping_default off)
     bool no_mapping = false; // act as a driver without memory mapping (guest buffers copied per draw)
+    bool sync_compile = false; // lab tier bisect: async pipeline compilation off (no draw is skipped while its pipeline compiles; renderer.cpp)
 };
 
 // Memory mapping method from the methods the driver supports (bit per method), the zero-copy self-test verdict and the forced tiers:
@@ -551,9 +552,10 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "double-buffer") f.double_buffer = true;
     else if (name == "no-mapping") f.no_mapping = true;
     else if (name == "zero-copy") f.zero_copy = true;
+    else if (name == "sync-compile") f.sync_compile = true;
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 14> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy" };
+inline constexpr std::array<std::string_view, 15> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile" };
 
 } // namespace renderer::vulkan
