@@ -659,8 +659,12 @@ class BundledImages(
 
     /**
      * Popup list item label (paf common style a41017d6, textobj: font_size 28, bold, emboss, white;
-     * the 19/18 firmware font scale of the shell). Emboss is drawn as the PAF text effect is not
-     * reconstructed yet: a 1 px darker copy below the glyphs (PROVISIONAL).
+     * the 19/18 firmware font scale of the shell). Emboss = libpaf draw mode 3 (graph text draw
+     * FUN_81092a8e, TextStyle attribute 0xd) through paf/cg/drawobj/basic_emboss.fp: with C the
+     * glyph sample and P the premultiplied samples one offset (uniform sa2) away,
+     * rgb = C.rgb + (P(-1,-1) + P(0,-1) + P(1,-1) - P(-1,1) - P(0,1) - P(1,1)) * 1/6 (literal
+     * 0x3156), alpha = C.a, times the text colour. PROVISIONAL: the offset uniform is taken as one
+     * texel down-positive (its value is set by code not traced).
      */
     fun rasterOptionLabel(label: String): Bitmap {
         val text = ShellTextDirection.bidi(label)
@@ -672,11 +676,28 @@ class BundledImages(
         val width = ceil(paint.measureText(text)).toInt().coerceIn(1, 760)
         val height = ceil(paint.descent() - paint.ascent()).toInt() + 2
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val shadow = TextPaint(paint).apply { color = 0x80000000.toInt() }
-        canvas.drawText(text, 0f, -paint.ascent() + 1f, shadow)
-        canvas.drawText(text, 0f, -paint.ascent(), paint)
+        Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
+        emboss(bitmap)
         return bitmap
+    }
+
+    // basic_emboss.fp on a white glyph image (premultiplied white = alpha), in place.
+    private fun emboss(bitmap: Bitmap) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val src = IntArray(w * h)
+        bitmap.getPixels(src, 0, w, 0, 0, w, h)
+        fun a(x: Int, y: Int): Int = if (x < 0 || y < 0 || x >= w || y >= h) 0 else src[y * w + x] ushr 24
+        val out = IntArray(w * h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val alpha = a(x, y)
+            if (alpha == 0) continue
+            val edge = (a(x - 1, y - 1) + a(x, y - 1) + a(x + 1, y - 1) -
+                a(x - 1, y + 1) - a(x, y + 1) - a(x + 1, y + 1)) / 6f
+            val c = (255f + edge).coerceIn(0f, 255f).toInt()
+            out[y * w + x] = (alpha shl 24) or (c shl 16) or (c shl 8) or c
+        }
+        bitmap.setPixels(out, 0, w, 0, 0, w, h)
     }
 
     /**

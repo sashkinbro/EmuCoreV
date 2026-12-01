@@ -107,6 +107,11 @@ Everything below is pushed to `main`.
   shrinks to 0.1 and fades in 250 ms quad-out (applauncher icon release FUN_810bc560; that delete
   takes the animated release is inferred), then the catalog reloads; the app library reloads when the user
   returns from the native library.
+- Text emboss (textobj `emboss`, e.g. popup labels a41017d6): libpaf TextStyle attribute 0xd ->
+  draw mode 3 -> GXP paf/cg/drawobj/basic_emboss.fp (paf.elf file 0x2fc304, disassembled with
+  tools/oracles/shader-corpus corpus_translate --dsm-dir): rgb = C + (top row - bottom row of
+  premultiplied neighbours) / 6, alpha = C.a (`BundledImages.emboss`); the offset uniform is
+  provisional. basic_shadow.fp (0x2fc05c) is the `shadow` mode 2.
 - Information / Update History dialogs: Information rows provisional (`ShellTitleDialogs.kt`).
   Update History text follows shell FUN_810ca930 ("<h1>" version "</h1>" text, "<br>" between)
   and libpaf RichText (sizes 8129e5a0: default 24 px, h1 36 px, no inner margin); line pitch and
