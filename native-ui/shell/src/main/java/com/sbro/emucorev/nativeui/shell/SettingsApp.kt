@@ -295,11 +295,6 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
             60f, 840f, 80f, item.selectable)
     }
 
-    private fun themeLabel(name: String) = name.removePrefix("effects_")
-        .split('_').filter { part -> part.none(Char::isDigit) || part.length <= 2 }
-        .joinToString(" ") { part -> part.replaceFirstChar(Char::uppercaseChar) }
-        .ifBlank { name }
-
     companion object {
         const val TITLE_ID = "NPXS10015"
         private const val ROOT = 0

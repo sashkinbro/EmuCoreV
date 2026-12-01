@@ -1785,7 +1785,6 @@
         <item quantity="other">Arşivde, bu yükleyicinin okuyamadığı bir ZIP sıkıştırma yöntemi kullanan %1$d dosya var.</item>
     </plurals>
     <string name="native_ui_start">Başlat</string>
-    <string name="native_ui_continue">Devam</string>
     <string name="native_ui_no_notifications">Bildirim yok.</string>
     <string name="native_ui_users_guide">Kullanım Kılavuzu</string>
     <string name="native_ui_trophies">Kupalar</string>
@@ -1796,13 +1795,11 @@
     <string name="native_ui_saves_slot">Yuva %1$d</string>
     <string name="native_ui_saves_count">Kayıtlar: %1$d</string>
     <string name="native_ui_saves_none">Kayıt yok.</string>
-    <string name="native_ui_saves_empty">Boş</string>
     <string name="native_ui_trophy_earned">Kazanıldığı Tarih</string>
     <string name="native_ui_trophy_not_earned">Kazanılmadı</string>
     <string name="native_ui_trophy_grade">Derece</string>
     <string name="native_ui_trophy_progress">İlerleme</string>
     <string name="native_ui_trophy_details">Ayrıntılı Bilgi</string>
-    <string name="native_ui_trophy_updated">Güncelleme Tarihi</string>
     <string name="native_ui_trophy_system">PS Vita Sistemi</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">Gizli Kupa</string>
@@ -1858,6 +1855,7 @@
     <string name="emulation_screenshot_saved">Ekran görüntüsü Pictures/EmuCoreV klasörüne kaydedildi</string>
     <string name="emulation_screenshot_failed">Ekran görüntüsü kaydedilemedi</string>
     <string name="native_ui_new_folder">Klasörler</string>
+    <string name="native_ui_shell_failed">Yerel kitaplık başlatılamadı.</string>
     <string name="native_ui_create_folder">Klasör Oluştur</string>
     <string name="native_ui_update_history">Güncelleme Geçmişi</string>
     <string name="native_ui_information">Bilgi</string>

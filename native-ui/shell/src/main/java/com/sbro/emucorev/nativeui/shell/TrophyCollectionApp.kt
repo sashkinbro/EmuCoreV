@@ -146,12 +146,12 @@ class TrophyCollectionApp(private val source: ShellTrophySource) : ShellApp(TITL
         val small = text.paint(16f, bold = true, shadow = true)
         text.line(c, host.string(R.string.native_ui_trophy_progress), 241f, 76f, 233f, small, Paint.Align.RIGHT)
         progress(host, c, RectF(246f, 70f, 310f, 82f), if (total == 0) 0f else earned / total.toFloat())
-        text.line(c, "${if (total == 0) 0 else earned * 100 / total}%", 315f, 76f, 60f, small)
+        text.line(c, percent(if (total == 0) 0 else earned * 100 / total), 315f, 76f, 60f, small)
         // Grade legend panel (page c3b32488): 182x66 at centre (759, 57).
         c.drawTexture(host.texture(LEGEND), RectF(668f, 24f, 850f, 90f))
         val count = text.paint(20f, bold = true, shadow = true)
         LEGEND_COLUMNS.forEachIndexed { grade, x ->
-            text.line(c, perGrade[grade].toString(), x, 80f, 50f, count, Paint.Align.CENTER)
+            text.line(c, number(perGrade[grade]), x, 80f, 50f, count, Paint.Align.CENTER)
         }
         return bitmap
     }
@@ -173,12 +173,12 @@ class TrophyCollectionApp(private val source: ShellTrophySource) : ShellApp(TITL
         }
         text.line(c, game.title, 260f, 34f, 370f, text.paint(24f, bold = true))
         progress(host, c, RectF(260f, 56f, 460f, 68f), game.progress / 100f)
-        text.line(c, "${game.progress}%", 470f, 62f, 60f, text.paint(20f, bold = true))
+        text.line(c, percent(game.progress), 470f, 62f, 60f, text.paint(20f, bold = true))
         if (game.earned(0) > 0) c.drawTexture(host.texture(SMALL_CUPS[0]), RectF(521f, 49f, 547f, 75f))
         c.drawTexture(host.texture(COUNT_BOX), RectF(649f, 9f, 871f, 81f))
         val count = text.paint(24f, bold = true)
         LEGEND_COLUMNS.forEachIndexed { grade, x ->
-            text.line(c, game.earned(grade).toString(), x, 55f, 50f, count, Paint.Align.CENTER)
+            text.line(c, number(game.earned(grade)), x, 55f, 50f, count, Paint.Align.CENTER)
         }
         return ShellRow(bitmap, ROW_PLATE, ROW_GLOW, 0f, 960f, 90f)
     }
@@ -301,3 +301,8 @@ class TrophyCollectionApp(private val source: ShellTrophySource) : ShellApp(TITL
         )
     }
 }
+
+/** Locale digits and percent sign (Arabic, Persian and Hindi digits; "%" placement per locale). */
+private fun percent(value: Int): String = java.text.NumberFormat.getPercentInstance().format(value / 100.0)
+
+private fun number(value: Int): String = java.text.NumberFormat.getIntegerInstance().format(value.toLong())

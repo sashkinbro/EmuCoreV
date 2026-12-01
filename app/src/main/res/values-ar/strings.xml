@@ -1805,7 +1805,6 @@
         <item quantity="other">يحتوي الأرشيف على %1$d ملف بطريقة ضغط ZIP لا يستطيع هذا المثبّت قراءتها.</item>
     </plurals>
     <string name="native_ui_start">ابدأ</string>
-    <string name="native_ui_continue">متابعة</string>
     <string name="native_ui_no_notifications">لا توجد إشعارات.</string>
     <string name="native_ui_users_guide">دليل المستخدم</string>
     <string name="native_ui_trophies">الجوائز</string>
@@ -1816,13 +1815,11 @@
     <string name="native_ui_saves_slot">الخانة %1$d</string>
     <string name="native_ui_saves_count">المحفوظات: %1$d</string>
     <string name="native_ui_saves_none">لا توجد محفوظات.</string>
-    <string name="native_ui_saves_empty">فارغ</string>
     <string name="native_ui_trophy_earned">تم الحصول عليها</string>
     <string name="native_ui_trophy_not_earned">لم يتم الحصول عليها</string>
     <string name="native_ui_trophy_grade">الدرجة</string>
     <string name="native_ui_trophy_progress">التقدم</string>
     <string name="native_ui_trophy_details">التفاصيل</string>
-    <string name="native_ui_trophy_updated">آخر تحديث</string>
     <string name="native_ui_trophy_system">نظام PS Vita</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">جائزة مخفية</string>
@@ -1878,6 +1875,7 @@
     <string name="emulation_screenshot_saved">تم حفظ لقطة الشاشة في Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">تعذّر حفظ لقطة الشاشة</string>
     <string name="native_ui_new_folder">مجلدات</string>
+    <string name="native_ui_shell_failed">تعذّر تشغيل المكتبة الأصلية.</string>
     <string name="native_ui_create_folder">إنشاء مجلد</string>
     <string name="native_ui_update_history">سجل التحديثات</string>
     <string name="native_ui_information">المعلومات</string>

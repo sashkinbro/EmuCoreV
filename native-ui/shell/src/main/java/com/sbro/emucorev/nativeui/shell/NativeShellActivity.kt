@@ -787,6 +787,7 @@ open class NativeShellActivity : NativeActivity() {
             val localLoader = BundledImages(resources, ::uploadImage)
             localLoader.liveAreaFallbackTexts = mapOf("User's Guide" to getString(R.string.native_ui_users_guide))
             localLoader.homeOptionLabels = mapOf(
+                BundledImages.FOLDER_LABEL_IMAGE to getString(R.string.native_ui_new_folder),
                 BundledImages.EDIT_CREATE_FOLDER_LABEL to getString(R.string.native_ui_create_folder),
                 BundledImages.EDIT_DELETE_LABEL to getString(R.string.native_ui_set_delete),
                 BundledImages.EDIT_UPDATE_HISTORY_LABEL to getString(R.string.native_ui_update_history),
@@ -961,7 +962,7 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     protected open fun onShellFailed(error: Throwable) {
-        Toast.makeText(this, "Native shell failed; see logs", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, R.string.native_ui_shell_failed, Toast.LENGTH_LONG).show()
     }
 
     @Suppress("unused")

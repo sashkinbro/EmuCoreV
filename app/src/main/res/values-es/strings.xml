@@ -1790,7 +1790,6 @@
         <item quantity="other">El archivo contiene %1$d archivos con un método de compresión ZIP que este instalador no puede leer.</item>
     </plurals>
     <string name="native_ui_start">Iniciar</string>
-    <string name="native_ui_continue">Continuar</string>
     <string name="native_ui_no_notifications">No hay notificaciones.</string>
     <string name="native_ui_users_guide">Guía del usuario</string>
     <string name="native_ui_trophies">Trofeos</string>
@@ -1801,13 +1800,11 @@
     <string name="native_ui_saves_slot">Ranura %1$d</string>
     <string name="native_ui_saves_count">Guardados: %1$d</string>
     <string name="native_ui_saves_none">No hay guardados.</string>
-    <string name="native_ui_saves_empty">Vacío</string>
     <string name="native_ui_trophy_earned">Ganado</string>
     <string name="native_ui_trophy_not_earned">No ganado</string>
     <string name="native_ui_trophy_grade">Grado</string>
     <string name="native_ui_trophy_progress">Progreso</string>
     <string name="native_ui_trophy_details">Detalles</string>
-    <string name="native_ui_trophy_updated">Actualizado</string>
     <string name="native_ui_trophy_system">Sistema PS Vita</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">Trofeo oculto</string>
@@ -1863,6 +1860,7 @@
     <string name="emulation_screenshot_saved">Captura de pantalla guardada en Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">No se pudo guardar la captura de pantalla</string>
     <string name="native_ui_new_folder">Carpetas</string>
+    <string name="native_ui_shell_failed">No se pudo iniciar la biblioteca nativa.</string>
     <string name="native_ui_create_folder">Crear carpeta</string>
     <string name="native_ui_update_history">Historial de actualizaciones</string>
     <string name="native_ui_information">Información</string>

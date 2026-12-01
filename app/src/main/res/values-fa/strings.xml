@@ -1786,7 +1786,6 @@
         <item quantity="other">این بایگانی شامل %1$d فایل با روش فشرده‌سازی ZIP است که این نصب‌کننده نمی‌تواند آن‌ها را بخواند.</item>
     </plurals>
     <string name="native_ui_start">شروع</string>
-    <string name="native_ui_continue">ادامه</string>
     <string name="native_ui_no_notifications">هیچ اعلانی وجود ندارد.</string>
     <string name="native_ui_users_guide">راهنمای کاربر</string>
     <string name="native_ui_trophies">جوایز</string>
@@ -1797,13 +1796,11 @@
     <string name="native_ui_saves_slot">جایگاه %1$d</string>
     <string name="native_ui_saves_count">ذخیره‌ها: %1$d</string>
     <string name="native_ui_saves_none">هیچ ذخیره‌ای وجود ندارد.</string>
-    <string name="native_ui_saves_empty">خالی</string>
     <string name="native_ui_trophy_earned">کسب شده</string>
     <string name="native_ui_trophy_not_earned">کسب نشده</string>
     <string name="native_ui_trophy_grade">درجه</string>
     <string name="native_ui_trophy_progress">پیشرفت</string>
     <string name="native_ui_trophy_details">جزئیات</string>
-    <string name="native_ui_trophy_updated">به‌روزرسانی</string>
     <string name="native_ui_trophy_system">سیستم PS Vita</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">جایزه پنهان</string>
@@ -1859,6 +1856,7 @@
     <string name="emulation_screenshot_saved">اسکرین‌شات در Pictures/EmuCoreV ذخیره شد</string>
     <string name="emulation_screenshot_failed">ذخیره اسکرین‌شات ممکن نبود</string>
     <string name="native_ui_new_folder">پوشه‌ها</string>
+    <string name="native_ui_shell_failed">اجرای کتابخانه بومی ممکن نشد.</string>
     <string name="native_ui_create_folder">ایجاد پوشه</string>
     <string name="native_ui_update_history">تاریخچه به‌روزرسانی</string>
     <string name="native_ui_information">اطلاعات</string>

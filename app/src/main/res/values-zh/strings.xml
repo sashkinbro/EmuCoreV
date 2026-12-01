@@ -1779,7 +1779,6 @@
         <item quantity="other">壓縮檔中有 %1$d 個檔案使用此安裝程式無法讀取的 ZIP 壓縮方式。</item>
     </plurals>
     <string name="native_ui_start">开始</string>
-    <string name="native_ui_continue">继续</string>
     <string name="native_ui_no_notifications">没有最新资讯。</string>
     <string name="native_ui_users_guide">用户指南</string>
     <string name="native_ui_trophies">奖杯</string>
@@ -1790,13 +1789,11 @@
     <string name="native_ui_saves_slot">存档位 %1$d</string>
     <string name="native_ui_saves_count">存档数：%1$d</string>
     <string name="native_ui_saves_none">没有存档。</string>
-    <string name="native_ui_saves_empty">空</string>
     <string name="native_ui_trophy_earned">获得日期</string>
     <string name="native_ui_trophy_not_earned">未获得</string>
     <string name="native_ui_trophy_grade">Grade（等级）</string>
     <string name="native_ui_trophy_progress">达成率</string>
     <string name="native_ui_trophy_details">详细信息</string>
-    <string name="native_ui_trophy_updated">升级日期</string>
     <string name="native_ui_trophy_system">PS Vita主机</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">隐藏奖杯</string>
@@ -1852,6 +1849,7 @@
     <string name="emulation_screenshot_saved">截图已保存到 Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">无法保存截图</string>
     <string name="native_ui_new_folder">文件夹</string>
+    <string name="native_ui_shell_failed">无法启动原生游戏库。</string>
     <string name="native_ui_create_folder">创建文件夹</string>
     <string name="native_ui_update_history">更新历史记录</string>
     <string name="native_ui_information">信息</string>

@@ -1780,7 +1780,6 @@
         <item quantity="other">이 아카이브에는 이 설치 프로그램에서 읽을 수 없는 ZIP 압축 방식의 파일이 %1$d개 있습니다.</item>
     </plurals>
     <string name="native_ui_start">시작</string>
-    <string name="native_ui_continue">계속</string>
     <string name="native_ui_no_notifications">알림이 없습니다.</string>
     <string name="native_ui_users_guide">사용자 가이드</string>
     <string name="native_ui_trophies">트로피</string>
@@ -1791,13 +1790,11 @@
     <string name="native_ui_saves_slot">슬롯 %1$d</string>
     <string name="native_ui_saves_count">저장: %1$d</string>
     <string name="native_ui_saves_none">저장된 데이터가 없습니다.</string>
-    <string name="native_ui_saves_empty">비어 있음</string>
     <string name="native_ui_trophy_earned">획득일</string>
     <string name="native_ui_trophy_not_earned">미획득</string>
     <string name="native_ui_trophy_grade">그레이드</string>
     <string name="native_ui_trophy_progress">달성률</string>
     <string name="native_ui_trophy_details">상세</string>
-    <string name="native_ui_trophy_updated">갱신일</string>
     <string name="native_ui_trophy_system">PS Vita 본체</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">숨겨진 트로피</string>
@@ -1853,6 +1850,7 @@
     <string name="emulation_screenshot_saved">스크린샷을 Pictures/EmuCoreV에 저장했습니다</string>
     <string name="emulation_screenshot_failed">스크린샷을 저장할 수 없습니다</string>
     <string name="native_ui_new_folder">폴더</string>
+    <string name="native_ui_shell_failed">네이티브 라이브러리를 시작할 수 없습니다.</string>
     <string name="native_ui_create_folder">폴더 작성하기</string>
     <string name="native_ui_update_history">업데이트 이력</string>
     <string name="native_ui_information">정보</string>

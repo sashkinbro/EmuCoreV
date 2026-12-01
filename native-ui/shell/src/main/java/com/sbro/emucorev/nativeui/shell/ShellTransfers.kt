@@ -25,6 +25,7 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import com.sbro.emucorev.nativeui.ShellTextDirection
 import com.sbro.emucorev.nativeui.shellTypeface
 import java.io.File
 
@@ -104,15 +105,17 @@ internal class ShellTransferText(resources: File) {
             else -> {
                 line(canvas, title.ifBlank { status }, 14f, titlePaint)
                 if (title.isNotBlank()) line(canvas, status, 37f, statusPaint)
-                val right = if (timeLeft.isBlank()) 0f else statusPaint.measureText(timeLeft)
-                if (right > 0f) {
-                    statusPaint.textAlign = Paint.Align.RIGHT
-                    canvas.drawText(timeLeft, ENTRY_WIDTH.toFloat(), 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f, statusPaint)
-                    statusPaint.textAlign = Paint.Align.LEFT
-                }
+                // Time left at the end side, the size at the start side (mirrored right-to-left).
+                val timeText = ShellTextDirection.bidi(timeLeft)
+                val right = if (timeLeft.isBlank()) 0f else statusPaint.measureText(timeText)
+                val baseline = 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f
+                val rtl = ShellTextDirection.isRtl()
+                if (right > 0f) canvas.drawText(timeText, if (rtl) 0f else ENTRY_WIDTH - right, baseline, statusPaint)
                 if (size.isNotBlank()) {
-                    val fitted = TextUtils.ellipsize(size, statusPaint, ENTRY_WIDTH - right - 12f, TextUtils.TruncateAt.END).toString()
-                    canvas.drawText(fitted, 0f, 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f, statusPaint)
+                    val fitted = ShellTextDirection.bidi(
+                        TextUtils.ellipsize(size, statusPaint, ENTRY_WIDTH - right - 12f, TextUtils.TruncateAt.END).toString())
+                    canvas.drawText(fitted, ShellTextDirection.startX(0f, ENTRY_WIDTH.toFloat(), statusPaint.measureText(fitted)),
+                        baseline, statusPaint)
                 }
             }
         }
@@ -135,7 +138,7 @@ internal class ShellTransferText(resources: File) {
 
     fun label(text: String): Bitmap {
         val textPaint = paint(22f, bold = true)
-        val fitted = TextUtils.ellipsize(text, textPaint, BUTTON_WIDTH - 16f, TextUtils.TruncateAt.END).toString()
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, textPaint, BUTTON_WIDTH - 16f, TextUtils.TruncateAt.END).toString())
         val bitmap = Bitmap.createBitmap(BUTTON_WIDTH - 16, LABEL_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         textPaint.textAlign = Paint.Align.CENTER
@@ -144,8 +147,9 @@ internal class ShellTransferText(resources: File) {
     }
 
     private fun line(canvas: Canvas, text: String, centerY: Float, paint: TextPaint) {
-        val fitted = TextUtils.ellipsize(text, paint, ENTRY_WIDTH.toFloat(), TextUtils.TruncateAt.END).toString()
-        canvas.drawText(fitted, 0f, centerY - (paint.descent() + paint.ascent()) * .5f, paint)
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, paint, ENTRY_WIDTH.toFloat(), TextUtils.TruncateAt.END).toString())
+        canvas.drawText(fitted, ShellTextDirection.startX(0f, ENTRY_WIDTH.toFloat(), paint.measureText(fitted)),
+            centerY - (paint.descent() + paint.ascent()) * .5f, paint)
     }
 
     companion object {

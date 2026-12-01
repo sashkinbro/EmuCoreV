@@ -484,7 +484,10 @@ class BundledImages(
                     val align = textElement.getAttribute("align").ifBlank { "center" }
                     val valign = textElement.getAttribute("valign").ifBlank { "center" }
                     val yOffset = textElement.getAttribute("y").toFloatOrNull() ?: 0f
-                    val translate = !VitaLanguage.isVitaLanguage(Locale.getDefault())
+                    // System applications' firmware texts (their templates have one item per Vita
+                    // language) in the UI language when the Vita has no such language.
+                    val translate = !VitaLanguage.isVitaLanguage(Locale.getDefault()) &&
+                        liveAreaRoot.startsWith(File(resources, "system-apps").canonicalFile)
                     val runs = textElement.children("str").mapNotNull { str ->
                         val content = str.textContent.orEmpty().let { text ->
                             if (translate) liveAreaFallbackTexts[text.trim()] ?: text else text
@@ -609,7 +612,8 @@ class BundledImages(
         return bitmap
     }
 
-    private fun rasterGateStartLabel(text: String): Bitmap {
+    private fun rasterGateStartLabel(label: String): Bitmap {
+        val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 24f
@@ -646,7 +650,8 @@ class BundledImages(
      * the 19/18 firmware font scale of the shell). Emboss is drawn as the PAF text effect is not
      * reconstructed yet: a 1 px darker copy below the glyphs (PROVISIONAL).
      */
-    private fun rasterOptionLabel(text: String): Bitmap {
+    private fun rasterOptionLabel(label: String): Bitmap {
+        val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = 28f * 19f / 18f
@@ -662,26 +667,13 @@ class BundledImages(
         return bitmap
     }
 
-    private fun rasterSingleLineLabel(text: String, textSizePx: Float, widthPx: Int, heightPx: Int): Bitmap {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = textSizePx
-            typeface = shellTypeface(resources, "ltn4", bold = true)
-            setShadowLayer(2.0f, 0f, 1.2f, 0xCC000000.toInt())
-        }
-        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-        val baseline = (heightPx.toFloat() - (paint.descent() + paint.ascent())) * 0.5f
-        val x = ((widthPx.toFloat() - paint.measureText(text)) * 0.5f).coerceAtLeast(2f)
-        Canvas(bitmap).drawText(text, x, baseline, paint)
-        return bitmap
-    }
-
     /**
      * Notification balloon message (indicator_plugin string 187da0f4), matched
      * against the emulated SceShell frame: ltn0 29 px, grey 0x50 on the 0xE3
      * balloon, baseline 32 px into a 44 px tall image.
      */
-    fun loadNotificationText(text: String) {
+    fun loadNotificationText(message: String) {
+        val text = ShellTextDirection.bidi(message)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF505050.toInt()
             textSize = 29f
@@ -697,22 +689,20 @@ class BundledImages(
     }
 
     private fun loadHomeEditLabels() {
-        val isUk = Locale.getDefault().language.lowercase(Locale.ROOT) == "uk"
-        val folderTitle = rasterHomeTitle(if (isUk) "Папка" else "Folder")
-        try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
+        // A folder's title under its bubble: folders carry the firmware default name (applauncher
+        // ec7f98d1, native_ui_new_folder) and are not renamed here.
+        homeOptionLabels[FOLDER_LABEL_IMAGE]?.let { text ->
+            val folderTitle = rasterHomeTitle(text)
+            try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
+        }
 
         // Title options (shell.cpp edit_*_label_id): localized firmware strings in the popup list
         // item label style a41017d6 (paf common: 28 px, bold, emboss, white).
         for (id in listOf(EDIT_CREATE_FOLDER_LABEL, EDIT_DELETE_LABEL, EDIT_UPDATE_HISTORY_LABEL, EDIT_INFORMATION_LABEL)) {
-            val text = homeOptionLabels[id]
-                ?: if (id == EDIT_CREATE_FOLDER_LABEL) (if (isUk) "Створити папку" else "Create Folder") else continue
+            val text = homeOptionLabels[id] ?: continue
             val label = rasterOptionLabel(text)
             try { send(id, label) } finally { label.recycle() }
         }
-
-        val done = rasterSingleLineLabel(
-            if (isUk) "Готово" else "Done", 18f, 128, 36)
-        try { send(EDIT_DONE_LABEL, done) } finally { done.recycle() }
     }
 
     private class LiveAreaStyleSpec(
@@ -908,14 +898,17 @@ class BundledImages(
             val end = if (line == 1) title.length else wrapped.getLineEnd(line)
             lines += title.substring(wrapped.getLineStart(line), end).trim()
         }
+        // Cut by whole grapheme clusters (never half a surrogate pair, combining mark or emoji).
+        fun ellipsized(line: String): String {
+            val breaks = java.text.BreakIterator.getCharacterInstance(Locale.getDefault()).apply { setText(line) }
+            var end = breaks.last()
+            while (end > 0 && paint.measureText(line.substring(0, end).trimEnd() + ELLIPSIS) > width) end = breaks.previous()
+            return line.substring(0, end.coerceAtLeast(0)).trimEnd() + ELLIPSIS
+        }
         if (lines.size == 2 && (wrapped.lineCount > 2 || paint.measureText(lines[1]) > width)) {
-            var cut = lines[1]
-            while (cut.isNotEmpty() && paint.measureText(cut.trimEnd() + ELLIPSIS) > width) cut = cut.dropLast(1)
-            lines[1] = cut.trimEnd() + ELLIPSIS
+            lines[1] = ellipsized(lines[1])
         } else if (lines.size == 1 && paint.measureText(lines[0]) > width) {
-            var cut = lines[0]
-            while (cut.isNotEmpty() && paint.measureText(cut.trimEnd() + ELLIPSIS) > width) cut = cut.dropLast(1)
-            lines[0] = cut.trimEnd() + ELLIPSIS
+            lines[0] = ellipsized(lines[0])
         }
         val bitmap = Bitmap.createBitmap(
             HOME_LABEL_BITMAP_WIDTH, HOME_LABEL_HEIGHT, Bitmap.Config.ARGB_8888,
@@ -942,9 +935,11 @@ class BundledImages(
         val amPmText = if (!status.use24HourClock) {
             DateTimeFormatter.ofPattern("a", locale).withZone(zone).format(instant)
         } else ""
-        // The source lock date is a full month, day, and parenthesized weekday.
-        // Keep the device locale for the translated names while preserving that layout.
-        val dateText = DateTimeFormatter.ofPattern("MMMM d (EEEE)", locale)
+        // The source lock date (English firmware) is a full month, day, and parenthesized weekday;
+        // other languages take the order and punctuation of their own locale for the same fields.
+        val datePattern = if (locale.language == "en") "MMMM d (EEEE)"
+            else android.text.format.DateFormat.getBestDateTimePattern(locale, "MMMMdEEEE")
+        val dateText = DateTimeFormatter.ofPattern(datePattern, locale)
             .withZone(zone).format(instant)
 
         val combinedKey = "$hourText|$minuteText|$amPmText|$dateText"
@@ -1111,7 +1106,6 @@ class BundledImages(
         const val HOME_CHIP_IMAGE_BASE = 40000
         const val FOLDER_LABEL_IMAGE = 45000
         const val EDIT_CREATE_FOLDER_LABEL = 45001
-        const val EDIT_DONE_LABEL = 45003
         const val EDIT_DELETE_LABEL = 45004
         const val EDIT_UPDATE_HISTORY_LABEL = 45005
         const val EDIT_INFORMATION_LABEL = 45006

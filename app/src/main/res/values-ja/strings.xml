@@ -1781,7 +1781,6 @@
         <item quantity="other">アーカイブには、このインストーラーで読み込めないZIP圧縮方式のファイルが%1$d件含まれています。</item>
     </plurals>
     <string name="native_ui_start">はじめる</string>
-    <string name="native_ui_continue">つづける</string>
     <string name="native_ui_no_notifications">お知らせはありません。</string>
     <string name="native_ui_users_guide">ユーザーズガイド</string>
     <string name="native_ui_trophies">トロフィー</string>
@@ -1792,13 +1791,11 @@
     <string name="native_ui_saves_slot">スロット %1$d</string>
     <string name="native_ui_saves_count">セーブ数: %1$d</string>
     <string name="native_ui_saves_none">セーブはありません。</string>
-    <string name="native_ui_saves_empty">空き</string>
     <string name="native_ui_trophy_earned">獲得日</string>
     <string name="native_ui_trophy_not_earned">未獲得</string>
     <string name="native_ui_trophy_grade">グレード</string>
     <string name="native_ui_trophy_progress">達成率</string>
     <string name="native_ui_trophy_details">詳細</string>
-    <string name="native_ui_trophy_updated">更新日</string>
     <string name="native_ui_trophy_system">PS Vita本体</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">隠しトロフィー</string>
@@ -1854,6 +1851,7 @@
     <string name="emulation_screenshot_saved">スクリーンショットを Pictures/EmuCoreV に保存しました</string>
     <string name="emulation_screenshot_failed">スクリーンショットを保存できませんでした</string>
     <string name="native_ui_new_folder">フォルダー</string>
+    <string name="native_ui_shell_failed">ネイティブライブラリを起動できませんでした。</string>
     <string name="native_ui_create_folder">フォルダーを作成する</string>
     <string name="native_ui_update_history">アップデート履歴</string>
     <string name="native_ui_information">情報</string>

@@ -1795,7 +1795,6 @@
         <item quantity="other">Архів містить %1$d файлу з методом стиснення ZIP, який цей інсталятор не може прочитати.</item>
     </plurals>
     <string name="native_ui_start">Запустити</string>
-    <string name="native_ui_continue">Продовжити</string>
     <string name="native_ui_no_notifications">Сповіщення відсутні.</string>
     <string name="native_ui_users_guide">Посібник користувача</string>
     <string name="native_ui_trophies">Трофеї</string>
@@ -1806,13 +1805,11 @@
     <string name="native_ui_saves_slot">Слот %1$d</string>
     <string name="native_ui_saves_count">Збережень: %1$d</string>
     <string name="native_ui_saves_none">Збереження відсутні.</string>
-    <string name="native_ui_saves_empty">Порожньо</string>
     <string name="native_ui_trophy_earned">Отримано</string>
     <string name="native_ui_trophy_not_earned">Не отримано</string>
     <string name="native_ui_trophy_grade">Категорія</string>
     <string name="native_ui_trophy_progress">Виконано</string>
     <string name="native_ui_trophy_details">Подробиці</string>
-    <string name="native_ui_trophy_updated">Оновлено</string>
     <string name="native_ui_trophy_system">Система PS Vita</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">Прихований трофей</string>
@@ -1868,6 +1865,7 @@
     <string name="emulation_screenshot_saved">Знімок екрана збережено в Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Не вдалося зберегти знімок екрана</string>
     <string name="native_ui_new_folder">Папки</string>
+    <string name="native_ui_shell_failed">Не вдалося запустити нативну бібліотеку.</string>
     <string name="native_ui_create_folder">Створити папку</string>
     <string name="native_ui_update_history">Історія оновлень</string>
     <string name="native_ui_information">Інформація</string>

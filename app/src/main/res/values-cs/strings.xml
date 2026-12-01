@@ -1796,7 +1796,6 @@
         <item quantity="other">Archiv obsahuje %1$d souborů s metodou komprese ZIP, kterou tento instalátor neumí přečíst.</item>
     </plurals>
     <string name="native_ui_start">Spustit</string>
-    <string name="native_ui_continue">Pokračovat</string>
     <string name="native_ui_no_notifications">Nejsou k dispozici žádná oznámení.</string>
     <string name="native_ui_users_guide">Uživatelská příručka</string>
     <string name="native_ui_trophies">Trofeje</string>
@@ -1807,13 +1806,11 @@
     <string name="native_ui_saves_slot">Pozice %1$d</string>
     <string name="native_ui_saves_count">Uložení: %1$d</string>
     <string name="native_ui_saves_none">Nejsou žádná uložení.</string>
-    <string name="native_ui_saves_empty">Prázdné</string>
     <string name="native_ui_trophy_earned">Získáno</string>
     <string name="native_ui_trophy_not_earned">Nezískáno</string>
     <string name="native_ui_trophy_grade">Stupeň</string>
     <string name="native_ui_trophy_progress">Postup</string>
     <string name="native_ui_trophy_details">Podrobnosti</string>
-    <string name="native_ui_trophy_updated">Aktualizováno</string>
     <string name="native_ui_trophy_system">Systém PS Vita</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">Skrytá trofej</string>
@@ -1869,6 +1866,7 @@
     <string name="emulation_screenshot_saved">Snímek obrazovky byl uložen do Pictures/EmuCoreV</string>
     <string name="emulation_screenshot_failed">Snímek obrazovky se nepodařilo uložit</string>
     <string name="native_ui_new_folder">Složky</string>
+    <string name="native_ui_shell_failed">Nativní knihovnu se nepodařilo spustit.</string>
     <string name="native_ui_create_folder">Vytvořit složku</string>
     <string name="native_ui_update_history">Historie aktualizací</string>
     <string name="native_ui_information">Informace</string>

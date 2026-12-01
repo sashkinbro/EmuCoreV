@@ -1785,7 +1785,6 @@
         <item quantity="other">आर्काइव में %1$d फ़ाइलें हैं, जिनका ZIP कम्प्रेशन तरीका इस इंस्टॉलर द्वारा पढ़ा नहीं जा सकता।</item>
     </plurals>
     <string name="native_ui_start">शुरू करें</string>
-    <string name="native_ui_continue">जारी रखें</string>
     <string name="native_ui_no_notifications">कोई सूचना नहीं है।</string>
     <string name="native_ui_users_guide">उपयोगकर्ता मार्गदर्शिका</string>
     <string name="native_ui_trophies">ट्रॉफ़ियाँ</string>
@@ -1796,13 +1795,11 @@
     <string name="native_ui_saves_slot">स्लॉट %1$d</string>
     <string name="native_ui_saves_count">सेव: %1$d</string>
     <string name="native_ui_saves_none">कोई सेव नहीं है।</string>
-    <string name="native_ui_saves_empty">खाली</string>
     <string name="native_ui_trophy_earned">प्राप्त</string>
     <string name="native_ui_trophy_not_earned">प्राप्त नहीं</string>
     <string name="native_ui_trophy_grade">ग्रेड</string>
     <string name="native_ui_trophy_progress">प्रगति</string>
     <string name="native_ui_trophy_details">विवरण</string>
-    <string name="native_ui_trophy_updated">अपडेट किया गया</string>
     <string name="native_ui_trophy_system">PS Vita सिस्टम</string>
     <string name="native_ui_trophy_psn">PlayStation™Network</string>
     <string name="native_ui_trophy_hidden">छिपी ट्रॉफ़ी</string>
@@ -1858,6 +1855,7 @@
     <string name="emulation_screenshot_saved">स्क्रीनशॉट Pictures/EmuCoreV में सहेजा गया</string>
     <string name="emulation_screenshot_failed">स्क्रीनशॉट सहेजा नहीं जा सका</string>
     <string name="native_ui_new_folder">फ़ोल्डर</string>
+    <string name="native_ui_shell_failed">नेटिव लाइब्रेरी शुरू नहीं हो सकी।</string>
     <string name="native_ui_create_folder">फ़ोल्डर बनाएँ</string>
     <string name="native_ui_update_history">अपडेट इतिहास</string>
     <string name="native_ui_information">जानकारी</string>

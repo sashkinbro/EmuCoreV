@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
+import com.sbro.emucorev.nativeui.ShellTextDirection
 import com.sbro.emucorev.nativeui.shellTypeface
 import java.io.File
 
@@ -87,15 +88,20 @@ class PafText(resources: File) {
             if (shadow) setShadowLayer(1.6f, 0f, 1.2f, 0xC0000000.toInt())
         }
 
-    /** Draws single-line text left-aligned, vertically centred on [centerY], ellipsized. */
+    /**
+     * Draws single-line text vertically centred on [centerY], ellipsized, in the box [x, x + width]
+     * (LEFT), [x - width, x] (RIGHT) or centred on x. In a right-to-left UI language the start and
+     * end sides of the box swap and the text is bidi-isolated.
+     */
     fun line(canvas: Canvas, text: String, x: Float, centerY: Float, width: Float, paint: TextPaint,
         align: Paint.Align = Paint.Align.LEFT) {
-        val fitted = TextUtils.ellipsize(text, paint, width, TextUtils.TruncateAt.END).toString()
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, paint, width, TextUtils.TruncateAt.END).toString())
         val w = paint.measureText(fitted)
+        val rtl = ShellTextDirection.isRtl()
         val left = when (align) {
             Paint.Align.CENTER -> x - w * .5f
-            Paint.Align.RIGHT -> x - w
-            else -> x
+            Paint.Align.RIGHT -> if (rtl) x - width else x - w
+            else -> if (rtl) x + width - w else x
         }
         val baseline = centerY - (paint.descent() + paint.ascent()) * .5f
         canvas.drawText(fitted, left, baseline, paint)

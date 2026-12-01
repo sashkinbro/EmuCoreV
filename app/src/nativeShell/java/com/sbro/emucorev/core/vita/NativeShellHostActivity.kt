@@ -48,6 +48,25 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val launching = AtomicBoolean(false)
 
+    // API 29-32: the app language (AppCompatDelegate) reaches only AppCompat activities and this
+    // process is the separate :native_shell one, so the shell applies the stored choice itself.
+    override fun attachBaseContext(base: android.content.Context) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            super.attachBaseContext(base)
+            return
+        }
+        val language = runCatching { com.sbro.emucorev.data.AppPreferences(base).appLanguage }.getOrNull()
+        val tag = language?.takeIf { it != com.sbro.emucorev.data.AppLanguage.SYSTEM }?.languageTag
+        if (tag.isNullOrEmpty()) {
+            super.attachBaseContext(base)
+            return
+        }
+        val locale = java.util.Locale.forLanguageTag(tag)
+        java.util.Locale.setDefault(locale)
+        val configuration = android.content.res.Configuration(base.resources.configuration).apply { setLocale(locale) }
+        super.attachBaseContext(base.createConfigurationContext(configuration))
+    }
+
     override fun firmwareRoot(): File = EmulatorStorage.vitaRoot(this)
 
     override fun loadCatalog(): List<BundledImages.HomeCatalogSource> =
