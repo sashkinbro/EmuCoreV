@@ -2345,26 +2345,28 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                     z_offset = b.createLoad(z_offset, spv::NoPrecision);
                     z_scale = b.createLoad(z_scale, spv::NoPrecision);
 
-                    // screen_z = z_offset + z_scale * (z / w)
-                    z = b.createBinOp(spv::OpFDiv, f32, z, w);
-                    z = b.createBinOp(spv::OpFMul, f32, z, z_scale);
-                    z = b.createBinOp(spv::OpFAdd, f32, z, z_offset);
+                    // clip z = (z_offset + z_scale * (z / w)) * w, written without the division: z_scale * z + z_offset * w.
+                    // The divided form gives inf * 0 = NaN for a vertex on the eye plane (w = 0, e.g. a sky dome vertex
+                    // at some camera angles); the NaN reached the clip distances below and the rasteriser, where the
+                    // result is undefined: one GPU dropped the triangle, Adreno drew a black wedge to infinity (NFS MW sky).
+                    z = b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, z, z_scale), b.createBinOp(spv::OpFMul, f32, z_offset, w));
 
                     // The Vita never clips at the near plane in depth (renderer gpu_caps.h DepthRangePath). With depth clamp
                     // (clip distances or the fragment discard) the pipeline clamps per fragment; otherwise (no depth clamp, or
-                    // OpenGL) depth is clamped here per vertex so the rasteriser's near plane never cuts. The far plane is
-                    // clipped by the rasteriser in that tier.
-                    if (!emit_eye_clip && !(translation_state.is_vulkan && features.fragment_depth_clip))
-                        z = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { z, b.makeFloatConstant(0.0f) });
-
-                    if (!translation_state.is_vulkan) {
-                        // convert [0,1] depth range (gxp, vulkan) to [-1,1] depth range (opengl)
-                        z = b.createBinOp(spv::OpFMul, f32, z, b.makeFloatConstant(2.0f));
-                        z = b.createBinOp(spv::OpFAdd, f32, z, b.makeFloatConstant(-1.0f));
+                    // OpenGL) depth is clamped here per vertex so the rasteriser's near plane never cuts: screen z >= 0, i.e.
+                    // clip z on the side of 0 that w is on (w = 0 keeps z, the rasteriser clips that vertex anyway).
+                    if (!emit_eye_clip && !(translation_state.is_vulkan && features.fragment_depth_clip)) {
+                        const spv::Id w_positive = b.createBinOp(spv::OpFOrdGreaterThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
+                        const spv::Id w_negative = b.createBinOp(spv::OpFOrdLessThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
+                        const spv::Id z_up = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { z, b.makeFloatConstant(0.0f) });
+                        const spv::Id z_down = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMin, { z, b.makeFloatConstant(0.0f) });
+                        z = b.createTriOp(spv::OpSelect, f32, w_positive, z_up, b.createTriOp(spv::OpSelect, f32, w_negative, z_down, z));
                     }
 
-                    // multiply by w because it will be re-divided by w during screen normalization
-                    z = b.createBinOp(spv::OpFMul, f32, z, w);
+                    if (!translation_state.is_vulkan) {
+                        // convert [0,1] depth range (gxp, vulkan) to [-1,1] depth range (opengl): 2 * z - w in clip space
+                        z = b.createBinOp(spv::OpFSub, f32, b.createBinOp(spv::OpFMul, f32, z, b.makeFloatConstant(2.0f)), w);
+                    }
 
                     b.createStore(z, z_ref);
                 }
