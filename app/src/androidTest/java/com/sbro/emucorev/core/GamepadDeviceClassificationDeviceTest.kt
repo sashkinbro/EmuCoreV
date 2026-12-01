@@ -4,7 +4,7 @@ import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
 import com.sbro.emucorev.core.input.InputDeviceClassifier
-import org.libsdl.app.SDLControllerManager
+import com.sbro.emucorev.core.vita.HostGamepads
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -70,7 +70,7 @@ class GamepadDeviceClassificationDeviceTest {
         assertFalse(device.isVirtual)
         assertTrue(device.supportsSource(InputDevice.SOURCE_GAMEPAD))
         assertTrue(name, InputDeviceClassifier.isPhysicalGameController(device.id))
-        assertTrue("SDL must also accept the controller", SDLControllerManager.isDeviceSDLJoystick(device.id))
+        assertTrue("SDL must also accept the controller", HostGamepads.isGamepadSource(device.id))
     }
 
     private fun device(name: String): InputDevice = InputDevice.getDeviceIds().asSequence()
