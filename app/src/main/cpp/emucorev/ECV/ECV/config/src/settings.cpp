@@ -38,7 +38,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.cpu_opt = cfg.cpu_opt;
     current.modules_mode = cfg.modules_mode;
     current.lle_modules = cfg.lle_modules;
-    current.backend_renderer = cfg.backend_renderer;
     current.gpu_idx = cfg.gpu_idx;
 #ifdef __ANDROID__
     current.custom_driver_name = cfg.custom_driver_name;
@@ -53,7 +52,6 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.export_textures = cfg.export_textures;
     current.export_as_png = cfg.export_as_png;
     current.shader_cache = cfg.shader_cache;
-    current.texture_cache = cfg.texture_cache;
     current.audio_backend = cfg.audio_backend;
     current.audio_volume = cfg.audio_volume;
     current.ngs_enable = cfg.ngs_enable;
@@ -77,7 +75,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.cpu_opt = current.cpu_opt;
     cfg.modules_mode = current.modules_mode;
     cfg.lle_modules = current.lle_modules;
-    cfg.backend_renderer = current.backend_renderer;
     cfg.gpu_idx = current.gpu_idx;
 #ifdef __ANDROID__
     cfg.custom_driver_name = current.custom_driver_name;
@@ -92,7 +89,6 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.export_textures = current.export_textures;
     cfg.export_as_png = current.export_as_png;
     cfg.shader_cache = current.shader_cache;
-    cfg.texture_cache = current.texture_cache;
     cfg.audio_backend = current.audio_backend;
     cfg.audio_volume = current.audio_volume;
     cfg.ngs_enable = current.ngs_enable;
@@ -125,7 +121,6 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
     };
 
     append_if_changed(before.cpu_opt != after.cpu_opt, RestartRequiredSetting::CpuOpt);
-    append_if_changed(before.backend_renderer != after.backend_renderer, RestartRequiredSetting::BackendRenderer);
     append_if_changed(before.gpu_idx != after.gpu_idx, RestartRequiredSetting::GraphicsDevice);
 #ifdef __ANDROID__
     append_if_changed(before.custom_driver_name != after.custom_driver_name, RestartRequiredSetting::CustomDriver);

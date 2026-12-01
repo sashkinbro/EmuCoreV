@@ -739,7 +739,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
             LOG_INFO("Generating vulkan spv shader {}", hash_text);
             const std::string shader_version = fmt::format("vk{}", shader::CURRENT_VERSION);
 
-            shader::usse::SpirvCode source = load_spirv_shader(*program, state.features, true, hints, maskupdate, state.shaders_path, state.shaders_log_path, shader_version, false, renderer::shader_cache_key(state));
+            shader::usse::SpirvCode source = load_spirv_shader(*program, state.features, hints, maskupdate, state.shaders_path, state.shaders_log_path, shader_version, false, renderer::shader_cache_key(state));
 
             if (source.empty()) {
                 LOG_ERROR("Vulkan shader {} generated no SPIR-V", hash_text);

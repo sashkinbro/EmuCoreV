@@ -30,7 +30,6 @@ inline constexpr const char *OWN_SECTION = "emucorev";
 template <typename Fn, typename... Outs>
 void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("modulesMode", "core", "modules-mode", outs.modules_mode...);
-    fn("backendRenderer", "gpu", "backend-renderer", outs.backend_renderer...);
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);
@@ -41,7 +40,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("exportTextures", "gpu", "export-textures", outs.export_textures...);
     fn("exportAsPng", "gpu", "export-as-png", outs.export_as_png...);
     fn("shaderCache", "gpu", "shader-cache", outs.shader_cache...);
-    fn("textureCache", "gpu", "texture-cache", outs.texture_cache...);
     fn("audioBackend", "audio", "audio-backend", outs.audio_backend...);
     fn("audioVolume", "audio", "audio-volume", outs.audio_volume...);
     fn("ngsEnable", "audio", "enable-ngs", outs.ngs_enable...);
@@ -70,7 +68,7 @@ inline constexpr const char *LLE_MODULES = "lleModules"; // core/lle-modules/mod
 inline constexpr const char *IME_LANGS = "imeLangs"; // system/ime-langs/lang
 
 // What a profile without the user-overrides attribute still pins (besides the driver).
-inline constexpr std::string_view legacy_pinned[] = { "backendRenderer", "gpuIdx" };
+inline constexpr std::string_view legacy_pinned[] = { "gpuIdx" };
 
 inline std::set<std::string> decode(std::string_view raw) {
     std::set<std::string> names;

@@ -206,16 +206,6 @@ static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
     return states;
 }
 
-static void set_backend_renderer(EmuEnvState &emuenv, const std::string &backend_renderer) {
-#ifndef __APPLE__
-    emuenv.backend_renderer = (string_utils::toupper(backend_renderer) == "OPENGL")
-        ? renderer::Backend::OpenGL
-        : renderer::Backend::Vulkan;
-#else
-    emuenv.backend_renderer = renderer::Backend::Vulkan;
-#endif
-}
-
 static bool applies_to_active_profile(const EmuEnvState &emuenv, const std::string &scope_app_path) {
     if (!scope_app_path.empty())
         return scope_app_path == emuenv.io.app_path;
@@ -242,9 +232,6 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
         case config::RestartRequiredSetting::CpuOpt:
             runtime_current.cpu_opt = previous_current.cpu_opt;
             break;
-        case config::RestartRequiredSetting::BackendRenderer:
-            runtime_current.backend_renderer = previous_current.backend_renderer;
-            break;
         case config::RestartRequiredSetting::GraphicsDevice:
             runtime_current.gpu_idx = previous_current.gpu_idx;
             break;
@@ -270,7 +257,6 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
 
 void set_current_config(EmuEnvState &emuenv, const std::string &app_path) {
     config::set_current_config(emuenv.cfg, emuenv.config_path, app_path);
-    set_backend_renderer(emuenv, emuenv.cfg.current_config.backend_renderer);
     emuenv.audio.set_global_volume(emuenv.cfg.current_config.audio_volume / 100.f);
     lang::set_locale(emuenv.cfg.current_config.sys_lang);
 }

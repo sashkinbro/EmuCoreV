@@ -35,12 +35,12 @@ shader_compile_notice::shader_compile_notice() {
     m_label.set_font(default_font_name, k_font_size);
 }
 
-void shader_compile_notice::update_count(uint32_t total_compiled, bool is_vulkan) {
+void shader_compile_notice::update_count(uint32_t total_compiled) {
     m_compiled_count = total_compiled;
     m_last_update_time = std::chrono::steady_clock::now();
     visible = true;
 
-    const char *kind = is_vulkan ? "pipeline" : "shader";
+    const char *kind = "pipeline";
     const char *plural = (total_compiled == 1) ? "" : "s";
     std::string text = fmt::format("{} {}{} compiled", total_compiled, kind, plural);
     m_label.set_text(text);

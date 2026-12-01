@@ -621,7 +621,6 @@ bool VKTextureCache::init(const fs::path &texture_folder, const std::string_view
     const size_t max_sampler_used = std::min(state.physical_device_properties.limits.maxSamplerAllocationCount / 2, 512U);
 
     TextureCache::init(texture_folder, game_id, max_sampler_used);
-    backend = Backend::Vulkan;
 
     samplers.resize(max_sampler_used);
 

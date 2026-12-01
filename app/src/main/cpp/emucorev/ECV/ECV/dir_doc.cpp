@@ -92,18 +92,6 @@
  */
 
 /**
- * @dir vita3k/glutil
- *
- * @brief OpenGL shading language implementation
- */
-
-/**
- * @dir vita3k/glutil
- *
- * @brief OpenGL shading language implementation
- */
-
-/**
  * @dir vita3k/gui
  *
  * @brief UI elements management code

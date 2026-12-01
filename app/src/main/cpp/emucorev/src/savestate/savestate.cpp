@@ -72,6 +72,9 @@ namespace emucorev::savestate {
 
 namespace {
 
+// The renderer backend id older saves store in the meta block (the former renderer::Backend::Vulkan); only Vulkan saves exist.
+constexpr uint32_t kVulkanCoreFlag = 1;
+
 constexpr uint32_t kMemoryFormatVersion = 1;
 constexpr const char *kEngineRevision = "emucorev-savestate-17";
 constexpr size_t kMemoryChunkSize = 1u << 20;
@@ -331,7 +334,7 @@ bool write_meta(EmuEnvState &emuenv, BufferWriter &writer, const std::string &ap
     writer.u64(static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
                                          std::chrono::system_clock::now().time_since_epoch())
                                          .count()));
-    writer.u32(static_cast<uint32_t>(emuenv.backend_renderer));
+    writer.u32(kVulkanCoreFlag);
     writer.u32(emuenv.kernel.cpu_opt ? 1u : 0u);
     write_string_field(writer, emuenv.io.title_id);
     write_string_field(writer, app_version);
@@ -2224,8 +2227,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     // them (gpu_caps.h mapping_snapshot_compatible): guest RAM is the truth of all of them.
     const bool mapping_compatible = renderer::vulkan::mapping_snapshot_compatible(static_cast<int>(gpu_snapshot.mapping_method),
         static_cast<int>(emuenv.renderer->mapping_method));
-    if (emuenv.renderer->current_backend == renderer::Backend::Vulkan
-        && mapping_compatible
+    if (mapping_compatible
         && emuenv.renderer->res_multiplier != gpu_snapshot.resolution) {
         std::string resolution_error;
         const auto switched = emucorev::live_resolution::apply(emuenv, gpu_snapshot.resolution, resolution_error);
@@ -2234,8 +2236,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         else if (switched != emucorev::live_resolution::Result::Unchanged)
             LOG_WARN("[savestate] load: cannot switch to the save's resolution {}x: {}", gpu_snapshot.resolution, resolution_error);
     }
-    if (emuenv.renderer->current_backend != renderer::Backend::Vulkan
-        || !mapping_compatible
+    if (!mapping_compatible
         || emuenv.renderer->res_multiplier != gpu_snapshot.resolution) {
         result.status = Status::ConfigurationMismatch;
         result.error = "GPU configuration differs from save state";
@@ -2598,7 +2599,7 @@ Result prepare_launch_gpu_config(EmuEnvState &emuenv, const fs::path &path) {
         return fail(Status::UnsupportedVersion, unsupported_engine_version_reason(result.meta.engine_version));
     if (emuenv.io.title_id.empty() || result.meta.title_id != emuenv.io.title_id)
         return fail(Status::TitleMismatch, "save state belongs to another title");
-    if (result.meta.core_flags != static_cast<uint32_t>(renderer::Backend::Vulkan))
+    if (result.meta.core_flags != kVulkanCoreFlag)
         return fail(Status::UnsupportedVersion, "save states require Vulkan");
 
     // No configuration is changed until the container checksums and complete
@@ -2613,15 +2614,11 @@ Result prepare_launch_gpu_config(EmuEnvState &emuenv, const fs::path &path) {
         return fail(Status::InvalidFile, "invalid saved GPU configuration");
 
     auto current = emuenv.cfg.current_config;
-    if (current.backend_renderer != "Vulkan")
-        LOG_WARN("[savestate] launch with a save state forces Vulkan over the configured backend '{}' (B149)", current.backend_renderer);
-    current.backend_renderer = "Vulkan";
     // a state of a mapped method loads under the method the renderer picks (gpu_caps.h mapping_override_for_saved); disabled and the
     // host-pointer import ask for the method they were recorded with (used when the driver offers it, choose_mapping_method)
     current.memory_mapping_override = renderer::vulkan::mapping_override_for_saved(static_cast<int>(snapshot.mapping_method));
     current.resolution_multiplier = snapshot.resolution;
     emuenv.cfg.current_config = std::move(current);
-    emuenv.backend_renderer = renderer::Backend::Vulkan;
     return result;
 }
 

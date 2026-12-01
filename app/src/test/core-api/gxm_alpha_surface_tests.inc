@@ -86,12 +86,12 @@ TEST(GxmAlphaSurface, RealFragmentCompilerRemapsReadAndWriteOnlyForAlphaSurface)
     };
     shader::Hints hints{};
     hints.color_format = SCE_GXM_COLOR_FORMAT_U8_A;
-    const auto alpha = shader::convert_gxp(program, "alpha-regression", features, shader::Target::SpirVVulkan, hints);
+    const auto alpha = shader::convert_gxp(program, "alpha-regression", features, hints);
     ASSERT_FALSE(alpha.spirv.empty());
     EXPECT_TRUE(has_shuffle(alpha.spirv, { 1, 2, 1, 0 }));
     EXPECT_TRUE(has_shuffle(alpha.spirv, { 3, 1, 2, 3 }));
     hints.color_format = SCE_GXM_COLOR_FORMAT_U8_R;
-    const auto red = shader::convert_gxp(program, "red-control", features, shader::Target::SpirVVulkan, hints);
+    const auto red = shader::convert_gxp(program, "red-control", features, hints);
     ASSERT_FALSE(red.spirv.empty());
     EXPECT_FALSE(has_shuffle(red.spirv, { 1, 2, 1, 0 }));
     EXPECT_FALSE(has_shuffle(red.spirv, { 3, 1, 2, 3 }));
@@ -102,7 +102,7 @@ TEST(GxmAlphaSurface, RealFragmentCompilerRemapsReadAndWriteOnlyForAlphaSurface)
         const auto cache = directory / (alpha_first ? "alpha-first" : "red-first");
         const auto load = [&](bool is_alpha) {
             hints.color_format = is_alpha ? SCE_GXM_COLOR_FORMAT_U8_A : SCE_GXM_COLOR_FORMAT_U8_R;
-            return renderer::load_spirv_shader(program, features, true, hints, false, cache, directory / "logs", "variant-test", true);
+            return renderer::load_spirv_shader(program, features, hints, false, cache, directory / "logs", "variant-test", true);
         };
         const auto first = load(alpha_first);
         const auto second = load(!alpha_first);

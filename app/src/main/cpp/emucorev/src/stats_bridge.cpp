@@ -36,7 +36,6 @@ Java_com_sbro_emucorev_core_PerformanceStatsBridge_nativeSnapshot(JNIEnv *env, j
     const auto packed = telemetry.frame_metrics.load(std::memory_order_acquire);
     std::ostringstream out;
     out << "{\"gpu\":" << quote(state.get_gpu_name())
-        << ",\"backend\":" << quote(state.current_backend == renderer::Backend::Vulkan ? "Vulkan" : "OpenGL")
         << ",\"core\":" << quote(core_version)
         << ",\"paused\":" << (controller->is_paused() ? "true" : "false");
     if (updated > 0 && renderer::PerformanceStatsTelemetry::now_ms() - updated < 3000 && !controller->is_paused())

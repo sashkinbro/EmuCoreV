@@ -1351,7 +1351,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     // remember which part of the colour surface this scene's draws could have touched (for write-back bounds)
     state.surface_cache.note_scene_draw_rect(draw_rect_x0, draw_rect_y0, draw_rect_x1, draw_rect_y1);
     ColorSurfaceCacheInfo *surface_info = nullptr;
-    if (state.features.enable_memory_mapping && !state.disable_surface_sync && submit)
+    if (state.features.enable_memory_mapping && submit)
         surface_info = state.surface_cache.perform_surface_sync();
 
     if (state.features.enable_memory_mapping && submit) {

@@ -24,8 +24,6 @@
 #include <renderer/types.h>
 
 #include <display/state.h>
-#include <renderer/gl/functions.h>
-#include <renderer/gl/state.h>
 #include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/types.h>
@@ -87,7 +85,7 @@ void State::service_render_thread_task() {
 }
 
 void State::enqueue_finish_drain(std::function<void()> completion) {
-    if (current_backend == Backend::Vulkan && features.enable_memory_mapping) {
+    if (features.enable_memory_mapping) {
         auto &vk = static_cast<vulkan::VKState &>(*this);
         vk.request_queue.push(vulkan::CallbackRequest{
             new vulkan::CallbackRequestFunction(std::move(completion)), true });
@@ -109,7 +107,6 @@ COMMAND(handle_signal_sync_object) {
     const uint32_t timestamp = helper.pop<uint32_t>();
 
     if (features.enable_memory_mapping) {
-        assert(renderer.current_backend == renderer::Backend::Vulkan);
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
         // a transfer's sync object is signalled once the transfer is done: submit what the GPU path recorded for it
         vulkan::submit_recorded_transfers(vk_state);
@@ -175,7 +172,7 @@ COMMAND(handle_notification) {
     TRACY_FUNC_COMMANDS(handle_notification);
     SceGxmNotification notif = helper.pop<SceGxmNotification>();
 
-    if (renderer.current_backend == Backend::Vulkan && features.enable_memory_mapping) {
+    if (features.enable_memory_mapping) {
         // A transfer notification means the transfer is DONE (its result is in guest memory). The transfer may still be queued
         // on the wait thread (CPU copy behind a surface write-back) or recorded on the GPU: write the value behind it.
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
@@ -195,15 +192,7 @@ COMMAND(handle_set_screen_filter) {
     TRACY_FUNC_COMMANDS(handle_set_screen_filter);
     std::unique_ptr<std::string> filter(helper.pop<std::string *>());
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        dynamic_cast<gl::GLState &>(renderer).set_screen_filter(*filter);
-        break;
-
-    case Backend::Vulkan:
-        dynamic_cast<vulkan::VKState &>(renderer).screen_renderer.set_filter(*filter);
-        break;
-    }
+    dynamic_cast<vulkan::VKState &>(renderer).screen_renderer.set_filter(*filter);
 }
 
 COMMAND(new_frame) {
@@ -222,11 +211,9 @@ COMMAND(new_frame) {
         renderer.should_display = true;
     }
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        renderer::Context *active_context = helper.pop<renderer::Context *>();
-        if (active_context) {
-            vulkan::new_frame(*reinterpret_cast<vulkan::VKContext *>(active_context));
-        }
+    renderer::Context *active_context = helper.pop<renderer::Context *>();
+    if (active_context) {
+        vulkan::new_frame(*reinterpret_cast<vulkan::VKContext *>(active_context));
     }
 }
 
@@ -243,7 +230,7 @@ void finish(State &state, Context *context) {
 
     // Wait for the VK wait thread to finish processing all pending requests.
     // Push a callback request on the queue and wait for it to be treated
-    if (state.current_backend == Backend::Vulkan && state.features.enable_memory_mapping) {
+    if (state.features.enable_memory_mapping) {
         LOG_DEBUG("[renderer] finish: draining vk wait queue");
         auto &vk_state = static_cast<vulkan::VKState &>(state);
         auto promise = std::make_shared<std::promise<void>>();

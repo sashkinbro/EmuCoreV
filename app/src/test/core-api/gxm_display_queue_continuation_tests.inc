@@ -10,7 +10,6 @@ DECL_EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *frame, S
 TEST(DirectDisplayFrame, VulkanPresentationQueuesFrameRetirementButQueueCallbackDoesNotDuplicateIt) {
     EmuEnvState env;
     env.renderer = std::make_unique<SnapshotBatchTestRenderer>();
-    env.renderer->current_backend = renderer::Backend::Vulkan;
     env.gxm.display_queue_thread = 49;
     SceDisplayFrameBuf frame{};
     frame.size = sizeof(frame);
@@ -32,10 +31,6 @@ TEST(DirectDisplayFrame, VulkanPresentationQueuesFrameRetirementButQueueCallback
     }
     EXPECT_EQ(export__sceDisplaySetFrameBuf(env, 49, "test", &frame, SCE_DISPLAY_SETBUF_NEXTFRAME, nullptr), 0);
     EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);
-    env.renderer->current_backend = renderer::Backend::OpenGL;
-    EXPECT_EQ(export__sceDisplaySetFrameBuf(env, 50, "test", &frame, SCE_DISPLAY_SETBUF_NEXTFRAME, nullptr), 0);
-    EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);
-    env.renderer->current_backend = renderer::Backend::Vulkan;
     frame.pitch = 0;
     EXPECT_NE(export__sceDisplaySetFrameBuf(env, 50, "test", &frame, SCE_DISPLAY_SETBUF_NEXTFRAME, nullptr), 0);
     EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);

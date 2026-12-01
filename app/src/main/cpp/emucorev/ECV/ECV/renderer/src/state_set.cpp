@@ -26,9 +26,6 @@
 #include <renderer/types.h>
 
 
-#include <renderer/gl/functions.h>
-#include <renderer/gl/state.h>
-#include <renderer/gl/types.h>
 
 #include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/state.h>
@@ -65,19 +62,7 @@ COMMAND_SET_STATE(region_clip) {
     render_context->record.region_clip_max.x = static_cast<SceInt>(align(xMax, SCE_GXM_TILE_SIZEX)) - 1;
     render_context->record.region_clip_max.y = static_cast<SceInt>(align(yMax, SCE_GXM_TILE_SIZEY)) - 1;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_clipping(static_cast<gl::GLState &>(renderer), *static_cast<gl::GLContext *>(render_context));
-        break;
-
-    case Backend::Vulkan:
-        vulkan::sync_clipping(*static_cast<vulkan::VKContext *>(render_context));
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::sync_clipping(*static_cast<vulkan::VKContext *>(render_context));
 }
 
 // A guest program struct can go stale after a save-state load: the memory may
@@ -118,18 +103,6 @@ COMMAND_SET_STATE(program) {
         render_context->record.fragment_program_hash = gxm_program->renderer_data->hash;
         render_context->record.is_maskupdate = gxm_program->is_maskupdate;
 
-        switch (renderer.current_backend) {
-        case Backend::OpenGL:
-            gl::sync_blending(render_context->record, mem);
-            break;
-
-        case Backend::Vulkan:
-            break;
-
-        default:
-            REPORT_MISSING(renderer.current_backend);
-            break;
-        }
     } else {
         const SceGxmVertexProgram *gxm_program = program.cast<SceGxmVertexProgram>().get(mem);
         if (is_sane_vertex_program(mem, gxm_program))
@@ -141,9 +114,7 @@ COMMAND_SET_STATE(program) {
         render_context->record.vertex_program = program.cast<SceGxmVertexProgram>();
     }
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(uniform_buffer) {
@@ -166,19 +137,7 @@ COMMAND_SET_STATE(uniform_buffer) {
     if (!program || !data)
         return;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::set_uniform_buffer(*reinterpret_cast<gl::GLContext *>(render_context), program, is_vertex, block_num, size, data.get(mem));
-        break;
-
-    case Backend::Vulkan:
-        vulkan::set_uniform_buffer(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, program, is_vertex, block_num, size, data);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        return;
-    }
+    vulkan::set_uniform_buffer(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, program, is_vertex, block_num, size, data);
 
     const auto offset = program->uniform_buffer_data_offsets.at(block_num);
     if (offset != static_cast<uint32_t>(-1) && config.log_active_shaders && spdlog::should_log(spdlog::level::debug)) {
@@ -223,19 +182,7 @@ COMMAND_SET_STATE(viewport) {
         render_context->record.z_offset = zOffset;
         render_context->record.z_scale = zScale;
 
-        switch (renderer.current_backend) {
-        case Backend::OpenGL:
-            gl::sync_viewport_real(static_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context), xOffset, yOffset, zOffset, xScale, yScale, zScale);
-            break;
-
-        case Backend::Vulkan:
-            vulkan::sync_viewport_real(*reinterpret_cast<vulkan::VKContext *>(render_context), xOffset, yOffset, zOffset, xScale, yScale, zScale);
-            break;
-
-        default:
-            REPORT_MISSING(renderer.current_backend);
-            break;
-        }
+        vulkan::sync_viewport_real(*reinterpret_cast<vulkan::VKContext *>(render_context), xOffset, yOffset, zOffset, xScale, yScale, zScale);
     } else {
         render_context->record.viewport_flip[0] = 1.0f;
         render_context->record.viewport_flip[1] = -1.0f;
@@ -244,38 +191,12 @@ COMMAND_SET_STATE(viewport) {
         render_context->record.z_offset = 0.0f;
         render_context->record.z_scale = 1.0f;
 
-        switch (renderer.current_backend) {
-        case Backend::OpenGL:
-            gl::sync_viewport_flat(static_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context));
-            break;
-
-        case Backend::Vulkan:
-            vulkan::sync_viewport_flat(*reinterpret_cast<vulkan::VKContext *>(render_context));
-            break;
-
-        default:
-            REPORT_MISSING(renderer.current_backend);
-            break;
-        }
+        vulkan::sync_viewport_flat(*reinterpret_cast<vulkan::VKContext *>(render_context));
     }
 
     if (previous_flip_y != render_context->record.viewport_flip[1]) {
-        switch (renderer.current_backend) {
-        case Backend::OpenGL:
-            // We need to sync again state that uses the flip
-            gl::sync_cull(render_context->record);
-            gl::sync_clipping(static_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context));
-            break;
-
-        case Backend::Vulkan:
-            // We need to sync again state that uses the flip
-            vulkan::sync_clipping(*reinterpret_cast<vulkan::VKContext *>(render_context));
-            break;
-
-        default:
-            REPORT_MISSING(renderer.current_backend);
-            break;
-        }
+        // We need to sync again state that uses the flip
+        vulkan::sync_clipping(*reinterpret_cast<vulkan::VKContext *>(render_context));
     }
 }
 
@@ -292,27 +213,13 @@ COMMAND_SET_STATE(depth_bias) {
         render_context->record.depth_bias_slope = factor;
     }
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        if (is_front)
-            gl::sync_depth_bias(factor, unit, is_front);
-        break;
-
-    case Backend::Vulkan: {
-        vulkan::VKContext &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
-        vk_context.depth_bias.set(is_front, factor, unit);
-        // the bias of the face a draw uses is set at the draw (split draws change it per face)
-        vulkan::sync_depth_bias(vk_context);
-        // with two-sided on, differing face biases change how draws are split
-        if (render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
-            vulkan::refresh_pipeline(vk_context);
-        break;
-    }
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::VKContext &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+    vk_context.depth_bias.set(is_front, factor, unit);
+    // the bias of the face a draw uses is set at the draw (split draws change it per face)
+    vulkan::sync_depth_bias(vk_context);
+    // with two-sided on, differing face biases change how draws are split
+    if (render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+        vulkan::refresh_pipeline(vk_context);
 }
 
 COMMAND_SET_STATE(depth_func) {
@@ -326,19 +233,7 @@ COMMAND_SET_STATE(depth_func) {
         render_context->record.back_depth_func = depth_func;
     }
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_depth_func(depth_func, is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(depth_write_enable) {
@@ -351,19 +246,7 @@ COMMAND_SET_STATE(depth_write_enable) {
     else
         render_context->record.back_depth_write_mode = mode;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_depth_write_enable(mode, is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(polygon_mode) {
@@ -375,19 +258,7 @@ COMMAND_SET_STATE(polygon_mode) {
     else
         render_context->record.back_polygon_mode = mode;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_polygon_mode(mode, is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(point_line_width) {
@@ -397,19 +268,7 @@ COMMAND_SET_STATE(point_line_width) {
     if (is_front)
         render_context->record.line_width = width;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_point_line_width(static_cast<gl::GLState &>(renderer), width, is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::sync_point_line_width(*reinterpret_cast<vulkan::VKContext *>(render_context), is_front);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::sync_point_line_width(*reinterpret_cast<vulkan::VKContext *>(render_context), is_front);
 }
 
 COMMAND_SET_STATE(stencil_func) {
@@ -437,20 +296,8 @@ COMMAND_SET_STATE(stencil_func) {
         return;
     }
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_stencil_func(stencil_state_op, stencil_state_vals, mem, !is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(dynamic_cast<vulkan::VKContext &>(*render_context));
-        vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(dynamic_cast<vulkan::VKContext &>(*render_context));
+    vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
 }
 
 COMMAND_SET_STATE(stencil_ref) {
@@ -463,19 +310,7 @@ COMMAND_SET_STATE(stencil_ref) {
 
     stencil_state_vals.ref = sref;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_stencil_func(stencil_state_op, stencil_state_vals, mem, !is_front);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
 }
 
 COMMAND_SET_STATE(texture) {
@@ -483,21 +318,8 @@ COMMAND_SET_STATE(texture) {
     const std::uint32_t texture_index = helper.pop<std::uint32_t>();
     SceGxmTexture texture = helper.pop<SceGxmTexture>();
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_texture(dynamic_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context), mem, texture_index, texture,
-            config);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::sync_texture(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, texture_index, texture,
-            config);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::sync_texture(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, texture_index, texture,
+        config);
 }
 
 COMMAND_SET_STATE(mte_control) {
@@ -516,41 +338,17 @@ COMMAND_SET_STATE(two_sided) {
     const SceGxmTwoSidedMode two_sided = helper.pop<SceGxmTwoSidedMode>();
     render_context->record.two_sided = two_sided;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        // TODO: something should be done here
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-        vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), false);
-        // this second call is useless if two_sided is disabled
-        vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), true);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), false);
+    // this second call is useless if two_sided is disabled
+    vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), true);
 }
 
 COMMAND_SET_STATE(cull_mode) {
     TRACY_FUNC_COMMANDS_SET_STATE(cull_mode);
     render_context->record.cull_mode = helper.pop<SceGxmCullMode>();
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::sync_cull(render_context->record);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(vertex_stream) {
@@ -574,9 +372,7 @@ COMMAND_SET_STATE(fragment_program_enable) {
     else
         render_context->record.back_side_fragment_program_mode = mode;
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
-    }
+    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(visibility_buffer) {
@@ -584,9 +380,7 @@ COMMAND_SET_STATE(visibility_buffer) {
     const Ptr<uint32_t> buffer = helper.pop<Ptr<uint32_t>>();
     const uint32_t stride = helper.pop<uint32_t>();
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::sync_visibility_buffer(*reinterpret_cast<vulkan::VKContext *>(render_context), buffer, stride);
-    }
+    vulkan::sync_visibility_buffer(*reinterpret_cast<vulkan::VKContext *>(render_context), buffer, stride);
 }
 
 COMMAND_SET_STATE(visibility_index) {
@@ -595,9 +389,7 @@ COMMAND_SET_STATE(visibility_index) {
     const bool enable = helper.pop<bool>();
     const bool is_increment = helper.pop<bool>();
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::sync_visibility_index(*reinterpret_cast<vulkan::VKContext *>(render_context), enable, index, is_increment);
-    }
+    vulkan::sync_visibility_index(*reinterpret_cast<vulkan::VKContext *>(render_context), enable, index, is_increment);
 }
 
 COMMAND_SET_STATE(visibility_index_back) {
@@ -606,9 +398,7 @@ COMMAND_SET_STATE(visibility_index_back) {
     const bool enable = helper.pop<bool>();
     const bool is_increment = helper.pop<bool>();
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::sync_visibility_index_back(*reinterpret_cast<vulkan::VKContext *>(render_context), enable, index, is_increment);
-    }
+    vulkan::sync_visibility_index_back(*reinterpret_cast<vulkan::VKContext *>(render_context), enable, index, is_increment);
 }
 
 COMMAND(handle_set_state) {

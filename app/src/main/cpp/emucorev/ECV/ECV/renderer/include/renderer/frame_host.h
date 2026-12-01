@@ -64,28 +64,6 @@ public:
     virtual int drawable_height() const = 0;
     virtual std::vector<std::string> font_dirs() const = 0;
 
-    virtual void *get_proc_address(const char *name) const {
-        return nullptr;
-    }
-
-    virtual unsigned int default_fbo() const {
-        return 0;
-    }
-
-    virtual bool make_current() {
-        return false;
-    }
-
-    virtual void done_current() {
-    }
-
-    virtual void swap_buffers() {
-    }
-
-    virtual bool set_vsync(bool enabled) {
-        return false;
-    }
-
     virtual void prepare_for_render_thread() {
     }
 

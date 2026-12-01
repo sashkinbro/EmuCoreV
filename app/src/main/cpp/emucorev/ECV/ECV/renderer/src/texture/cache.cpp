@@ -340,8 +340,6 @@ bool TextureCache::init(const fs::path &texture_folder, std::string_view game_id
 void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &mem, const texture_policy::RowRun *rows) {
     R_PROFILE(__func__);
 
-    bool is_vulkan = (backend == renderer::Backend::Vulkan);
-
     const SceGxmTextureFormat fmt = gxm::get_format(gxm_texture);
     const SceGxmTextureBaseFormat base_format = gxm::get_base_format(fmt);
 
@@ -526,7 +524,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_SE5M9M9M9:
             // this format is supported on all GPUs with vulkan
-            if (is_vulkan && support_e5rgb9) {
+            if (support_e5rgb9) {
                 LOG_INFO_ONCE("Your device support SCE_GXM_TEXTURE_BASE_FORMAT_SE5M9M9M9");
                 break;
             }
@@ -535,8 +533,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             pixels = texture_data_decompressed.data();
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_U2F10F10F10:
-            // don't change what openGL is doing (which is completely wrong)
-            if (!is_vulkan || support_a2rgb10) {
+            if (support_a2rgb10) {
                 LOG_INFO_ONCE("Your device support SCE_GXM_TEXTURE_BASE_FORMAT_U2F10F10F10");
                 break;
             }
@@ -547,19 +544,13 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_X8U24:
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
-            if (is_vulkan && support_x8d24) {
+            if (support_x8d24) {
                 LOG_INFO_ONCE("Your device support SCE_GXM_TEXTURE_BASE_FORMAT_X8U24");
                 break;
-            } else if (is_vulkan) {
-                // d24_u8 or x8_d24 is not supported on all GPUs (thanks AMD)
-                convert_x8u24_to_f32(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height, fmt);
-                upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_F32;
-            } else {
-                // X8 = [24-31], D24 = [0-23], technically this is GL_UNSIGNED_INT_24_8_REV which does not exist
-                // TODO: Requires shader to convert the normalized value read by GL to unsigned int. Just multiply by 2^24-1 when reading and you're done.
-                // TODO: this is wrong, the depth is in the upper or lower 24 bits according to the swizzle
-                convert_x8u24_to_u24x8(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
             }
+            // d24_u8 or x8_d24 is not supported on all GPUs (thanks AMD)
+            convert_x8u24_to_f32(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height, fmt);
+            upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_F32;
             pixels = texture_data_decompressed.data();
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_F32M:
@@ -639,15 +630,11 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
         }
 
         const void *upload_pixels = pixels;
-        if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5 && is_u5u5u5u1(fmt) == is_vulkan) {
-            // Vulkan uploads A1R5G5B5 (1-bit field in bit 15, always supported), OpenGL uses
-            // GL_UNSIGNED_SHORT_5_5_5_1 (1-bit field in bit 0, also available in GLES).
+        if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5 && is_u5u5u5u1(fmt)) {
+            // Vulkan uploads A1R5G5B5 (1-bit field in bit 15, always supported).
             // Only the upload is converted, exports keep the guest layout.
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 2);
-            if (is_vulkan)
-                convert_u5u5u5u1_to_u1u5u5u5(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
-            else
-                convert_u1u5u5u5_to_u5u5u5u1(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
+            convert_u5u5u5u1_to_u1u5u5u5(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height);
             upload_pixels = texture_data_decompressed.data();
         }
 

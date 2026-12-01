@@ -26,8 +26,6 @@
 #include <renderer/types.h>
 
 
-#include <renderer/gl/functions.h>
-#include <renderer/gl/types.h>
 
 #include <renderer/vulkan/functions.h>
 
@@ -35,14 +33,7 @@
 #include <util/log.h>
 #include <util/tracy.h>
 
-#ifdef NDEBUG
-#define DEBUG_FRAMEBUFFER 0
-#else
-#define DEBUG_FRAMEBUFFER 1
-#endif
-
 // Screenshots and save-state thumbnails need the writer in release as well.
-// The framebuffer diagnostic itself remains guarded by DEBUG_FRAMEBUFFER.
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
 
@@ -71,28 +62,11 @@ COMMAND(handle_set_context) {
 
     destroy_command_payload(*helper.cmd);
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        try {
-            gl::set_context(dynamic_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context), mem, reinterpret_cast<const gl::GLRenderTarget *>(rt), features);
-        } catch (const std::exception &e) {
-            LOG_ERROR("set_context (OpenGL) failed: {}", e.what());
-            LOG_CRITICAL("[renderer-debug] set_context (OpenGL) failed: {}", e.what());
-        }
-        break;
-
-    case Backend::Vulkan:
-        try {
-            vulkan::set_context(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, reinterpret_cast<vulkan::VKRenderTarget *>(rt), features);
-        } catch (const std::exception &e) {
-            LOG_ERROR("set_context (Vulkan) failed: {}", e.what());
-            LOG_CRITICAL("[renderer-debug] set_context (Vulkan) failed: {}", e.what());
-        }
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
+    try {
+        vulkan::set_context(*reinterpret_cast<vulkan::VKContext *>(render_context), mem, reinterpret_cast<vulkan::VKRenderTarget *>(rt), features);
+    } catch (const std::exception &e) {
+        LOG_ERROR("set_context (Vulkan) failed: {}", e.what());
+        LOG_CRITICAL("[renderer-debug] set_context (Vulkan) failed: {}", e.what());
     }
 }
 
@@ -122,15 +96,9 @@ COMMAND(handle_sync_surface_data) {
         renderer.notification_ready.notify_all();
     };
 
-    if (renderer.disable_surface_sync)
-        // do it as soon as possible
-        signal_notifications();
-
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::VKContext *context = reinterpret_cast<vulkan::VKContext *>(render_context);
-        if (context->is_recording)
-            context->stop_recording(vertex_notification, fragment_notification, true, true);
-    }
+    vulkan::VKContext *context = reinterpret_cast<vulkan::VKContext *>(render_context);
+    if (context->is_recording)
+        context->stop_recording(vertex_notification, fragment_notification, true, true);
 
     SceGxmColorSurface *surface = &render_context->record.color_surface;
     if (helper.cmd->status) {
@@ -142,65 +110,9 @@ COMMAND(handle_sync_surface_data) {
         }
     }
 
-    // additional check to make sure we never try to perform surface sync on OpenGL with a non-integer resolution multiplier
-    if (renderer.current_backend == Backend::OpenGL && static_cast<int>(renderer.res_multiplier * 4.0f) % 4 != 0)
-        renderer.disable_surface_sync = true;
-
-    if (renderer.disable_surface_sync || renderer.current_backend == Backend::Vulkan) {
-        if (helper.cmd->status) {
-            complete_command(renderer, helper, 0);
-        }
-        signal_notifications();
-        return;
-    }
-
-#ifndef __ANDROID__
-
-    const size_t width = surface->width;
-    const size_t height = surface->height;
-    const size_t stride_in_pixels = surface->strideInPixels;
-    const Address data = surface->data.address();
-    uint32_t *const pixels = Ptr<uint32_t>(data).get(mem);
-
-    // We protect the data to track syncing. If this is called then the data is definitely protected somehow.
-    // We just unprotect and reprotect again :D
-    const std::size_t total_size = height * gxm::get_stride_in_bytes(surface->colorFormat, stride_in_pixels);
-
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        if (helper.cmd->status) {
-            gl::lookup_and_get_surface_data(static_cast<gl::GLState &>(renderer), mem, *surface);
-        } else {
-            gl::get_surface_data(static_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context), pixels, *surface);
-        }
-        break;
-
-    case Backend::Vulkan:
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
-
-#if DEBUG_FRAMEBUFFER
-    if (data != 0 && config.color_surface_debug) {
-        const std::string filename = fmt::format("color_surface_0x{:X}.png", data);
-
-        // Assuming output is RGBA
-        const int result = stbi_write_png(filename.c_str(), width, height, 4, pixels, stride_in_pixels * 4);
-
-        if (!result) {
-            LOG_TRACE("Fail to save color surface 0x{:X}", data);
-        }
-    }
-#endif
-#endif
-
     if (helper.cmd->status) {
         complete_command(renderer, helper, 0);
     }
-
     signal_notifications();
 }
 
@@ -214,9 +126,7 @@ COMMAND(handle_mid_scene_flush) {
     }
 
     const SceGxmNotification notification = helper.pop<SceGxmNotification>();
-    if (renderer.current_backend == Backend::Vulkan) {
-        vulkan::mid_scene_flush(*reinterpret_cast<vulkan::VKContext *>(render_context), notification);
-    }
+    vulkan::mid_scene_flush(*reinterpret_cast<vulkan::VKContext *>(render_context), notification);
 }
 
 COMMAND(handle_scene_depth_stencil_load) {
@@ -225,7 +135,7 @@ COMMAND(handle_scene_depth_stencil_load) {
     const uint32_t store_depth = helper.pop<uint32_t>();
     const bool has_load = helper.pop<uint8_t>() != 0;
     const bool force_load = helper.pop<uint8_t>() != 0;
-    if (!render_context || renderer.current_backend != Backend::Vulkan)
+    if (!render_context)
         return;
     // without a loading load surface SceGxm cleared the force_load bit of the scene's surface: nothing to copy
     if (has_load && force_load)
@@ -242,7 +152,7 @@ COMMAND(handle_ring_segment_end) {
     // With memory mapping the GPU reads the uniforms (guest RAM, or the double buffer's one mirror per guest address) when it
     // executes: the segment is released behind its fence, in submission order (the wait thread's queue). Without mapping each draw's
     // uniforms were copied when it was recorded, which every command before this one was: released now.
-    const bool gpu_reads_guest = renderer.current_backend == Backend::Vulkan && renderer.features.enable_memory_mapping;
+    const bool gpu_reads_guest = renderer.features.enable_memory_mapping;
     if (flush && gpu_reads_guest) {
         auto *context = reinterpret_cast<vulkan::VKContext *>(render_context);
         // the scene's own ring bytes are about to be reused: its recorded part must reach the GPU now, not at the scene's end
@@ -271,20 +181,7 @@ COMMAND(handle_draw) {
     const std::uint32_t count = helper.pop<const std::uint32_t>();
     const std::uint32_t instance_count = helper.pop<const std::uint32_t>();
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        gl::draw(dynamic_cast<gl::GLState &>(renderer), *reinterpret_cast<gl::GLContext *>(render_context),
-            features, type, format, indices.cast<void>().get(mem), count, instance_count, mem, config);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::draw(*reinterpret_cast<vulkan::VKContext *>(render_context), type, format, indices.cast<void>(),
-            count, instance_count, mem, config);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::draw(*reinterpret_cast<vulkan::VKContext *>(render_context), type, format, indices.cast<void>(),
+        count, instance_count, mem, config);
 }
 } // namespace renderer

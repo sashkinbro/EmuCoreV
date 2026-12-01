@@ -28,7 +28,6 @@ namespace config {
 
 enum class RestartRequiredSetting : uint8_t {
     CpuOpt = 0,
-    BackendRenderer = 1,
     GraphicsDevice = 2,
     CustomDriver = 3,
     ResolutionMultiplier = 5,

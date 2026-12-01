@@ -28,7 +28,7 @@ namespace overlay {
 struct shader_compile_notice : public overlay {
     shader_compile_notice();
 
-    void update_count(uint32_t total_compiled, bool is_vulkan);
+    void update_count(uint32_t total_compiled);
     bool should_hide() const;
 
     compiled_resource get_compiled() override;

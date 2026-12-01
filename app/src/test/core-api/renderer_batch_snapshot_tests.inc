@@ -20,7 +20,7 @@ struct SnapshotBatchTestRenderer final : renderer::State {
     std::condition_variable drain_changed;
     bool hold_drain = false;
     std::vector<std::function<void()>> drains;
-    SnapshotBatchTestRenderer() { context = nullptr; current_backend = renderer::Backend::OpenGL; should_display = false; res_multiplier = 1; }
+    SnapshotBatchTestRenderer() { context = nullptr; should_display = false; res_multiplier = 1; }
     bool init() override { return true; }
     void late_init(const Config &, std::string_view, MemState &) override {}
     renderer::TextureCache *get_texture_cache() override { return nullptr; }

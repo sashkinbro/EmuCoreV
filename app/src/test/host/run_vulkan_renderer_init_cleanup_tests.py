@@ -43,7 +43,6 @@ int log_count = 0;
 #define LOG_ERROR(...) (++log_count)
 
 namespace renderer {
-enum class Backend { OpenGL, Vulkan, Unsupported };
 struct FrameHost {};
 struct Root {};
 struct Config { struct { int gpu_idx = 7; } current_config; };
@@ -51,30 +50,21 @@ struct Queue { int maxPendingCount_ = 0; };
 struct State {
     virtual ~State() = default;
     FrameHost* frame = nullptr;
-    Backend current_backend = Backend::Unsupported;
     Queue command_buffer_queue;
     void init_paths(const Root&) { if (throw_paths) throw std::runtime_error("paths failed"); }
     static bool throw_paths;
 };
 bool State::throw_paths = false;
-namespace gl {
-struct GLState : State {};
+namespace vulkan {
 enum class Outcome { Succeed, ReturnFalse, Throw };
+struct VKState : State { explicit VKState(int value) : gpu(value) {} int gpu; };
 Outcome outcome = Outcome::Succeed;
 bool create(std::unique_ptr<State>&, const Config&) {
-    if (outcome == Outcome::Throw) throw std::runtime_error("GL init failed");
+    if (outcome == Outcome::Throw) throw std::runtime_error("Vulkan init failed");
     return outcome == Outcome::Succeed;
 }
 }
-namespace vulkan {
-struct VKState : State { explicit VKState(int value) : gpu(value) {} int gpu; };
-gl::Outcome outcome = gl::Outcome::Succeed;
-bool create(std::unique_ptr<State>&, const Config&) {
-    if (outcome == gl::Outcome::Throw) throw std::runtime_error("Vulkan init failed");
-    return outcome == gl::Outcome::Succeed;
-}
-}
-bool init(FrameHost &frame, std::unique_ptr<State> &state, Backend backend, const Config &config, const Root &root_paths) {
+bool init(FrameHost &frame, std::unique_ptr<State> &state, const Config &config, const Root &root_paths) {
 ''' + init_body + r'''
 }
 }
@@ -153,16 +143,9 @@ int main() {
     renderer::Root root;
     std::unique_ptr<renderer::State> state;
     renderer::State::throw_paths = false;
-    renderer::gl::outcome = renderer::gl::Outcome::Throw;
-    const int logs_before_gl_throw = log_count;
-    const bool gl_result = renderer::init(frame, state, renderer::Backend::OpenGL, config, root);
-    check(!gl_result && state != nullptr, "GL exception returns false and preserves partial state for caller cleanup");
-    check(log_count == logs_before_gl_throw + 1, "GL exception is logged at the renderer init boundary");
-
-    state.reset();
-    renderer::vulkan::outcome = renderer::gl::Outcome::Throw;
+    renderer::vulkan::outcome = renderer::vulkan::Outcome::Throw;
     const int logs_before_vk_throw = log_count;
-    const bool vk_result = renderer::init(frame, state, renderer::Backend::Vulkan, config, root);
+    const bool vk_result = renderer::init(frame, state, config, root);
     check(!vk_result && state != nullptr, "Vulkan exception returns false and preserves partial state for caller cleanup");
     check(log_count == logs_before_vk_throw + 1, "Vulkan exception is logged at the renderer init boundary");
     check(static_cast<renderer::vulkan::VKState*>(state.get())->gpu == config.current_config.gpu_idx,
@@ -170,21 +153,21 @@ int main() {
 
     state.reset();
     renderer::State::throw_paths = true;
-    renderer::gl::outcome = renderer::gl::Outcome::Succeed;
-    const bool path_result = renderer::init(frame, state, renderer::Backend::OpenGL, config, root);
+    renderer::vulkan::outcome = renderer::vulkan::Outcome::Succeed;
+    const bool path_result = renderer::init(frame, state, config, root);
     check(!path_result && state != nullptr, "path initialization exception is also contained without discarding state");
     renderer::State::throw_paths = false;
 
     state.reset();
-    renderer::gl::outcome = renderer::gl::Outcome::ReturnFalse;
-    check(!renderer::init(frame, state, renderer::Backend::OpenGL, config, root) && state != nullptr,
+    renderer::vulkan::outcome = renderer::vulkan::Outcome::ReturnFalse;
+    check(!renderer::init(frame, state, config, root) && state != nullptr,
         "ordinary backend failure keeps the allocated renderer for caller cleanup");
     state.reset();
 
-    renderer::gl::outcome = renderer::gl::Outcome::Succeed;
-    check(renderer::init(frame, state, renderer::Backend::OpenGL, config, root), "successful init still completes");
-    check(state->current_backend == renderer::Backend::OpenGL && state->command_buffer_queue.maxPendingCount_ == 30,
-        "successful init still finalizes backend and queue configuration");
+    renderer::vulkan::outcome = renderer::vulkan::Outcome::Succeed;
+    check(renderer::init(frame, state, config, root), "successful init still completes");
+    check(state->command_buffer_queue.maxPendingCount_ == 30,
+        "successful init still finalizes the queue configuration");
     state.reset();
 
     VulkanState vk_state;

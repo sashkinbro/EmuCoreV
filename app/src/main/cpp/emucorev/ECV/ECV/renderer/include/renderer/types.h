@@ -49,11 +49,6 @@ struct UniformSetRequest {
     const void *data;
 };
 
-enum class Backend : uint32_t {
-    OpenGL,
-    Vulkan
-};
-
 enum class GXMState : std::uint16_t {
     RegionClip,
     Program,

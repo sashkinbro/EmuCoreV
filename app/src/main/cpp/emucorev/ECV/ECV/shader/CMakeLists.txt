@@ -22,7 +22,7 @@ add_library(
 
 target_include_directories(shader PUBLIC include)
 target_link_libraries(shader PUBLIC features gxm util)
-target_link_libraries(shader PRIVATE SPIRV spirv-cross-glsl)
+target_link_libraries(shader PRIVATE SPIRV)
 
 # Marshmallow Tracy linking
 if(TRACY_ENABLE_ON_CORE_COMPONENTS)

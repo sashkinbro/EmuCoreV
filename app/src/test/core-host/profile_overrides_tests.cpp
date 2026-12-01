@@ -20,7 +20,6 @@ struct Current {
     int audio_volume = 100;
     bool ngs_enable = true;
     bool pstv_mode = false;
-    std::string backend_renderer = "Vulkan";
     int gpu_idx = 0;
     float resolution_multiplier = 1.0f;
     std::string screen_filter = "Bilinear";
@@ -32,7 +31,6 @@ struct Current {
     bool export_textures = false;
     bool export_as_png = true;
     bool shader_cache = true;
-    bool texture_cache = true;
     bool stretch_the_display_area = false;
     int file_loading_delay = 0;
     bool psn_signed_in = false;
@@ -69,9 +67,7 @@ TEST(ProfileOverrides, OnlyListedFieldsLeaveTheGlobalSettings) {
     EXPECT_EQ(out.audio_volume, 10);
     EXPECT_EQ(out.anisotropic_filtering, 16);
     const Current global;
-    EXPECT_EQ(out.texture_cache, global.texture_cache);
     EXPECT_EQ(out.async_pipeline_compilation, global.async_pipeline_compilation);
-    EXPECT_EQ(out.backend_renderer, global.backend_renderer);
     EXPECT_EQ(out.gpu_idx, global.gpu_idx);
     EXPECT_EQ(out.modules_mode, global.modules_mode);
     EXPECT_TRUE(out.lle_modules.empty());
@@ -85,14 +81,13 @@ TEST(ProfileOverrides, EmptyListPinsNothing) {
     EXPECT_EQ(config::profile_overrides::changed(Current{}, out).size(), 0u);
 }
 
-TEST(ProfileOverrides, LegacyProfilePinsOnlyRendererAndGpuIndex) {
+TEST(ProfileOverrides, LegacyProfilePinsOnlyTheGpuIndex) {
     pugi::xml_document doc;
     Current out;
     config::profile_overrides::apply(out, load(doc, R"(<emucorev gpu-driver-mode="global"/>)"));
-    EXPECT_EQ(out.backend_renderer, "OpenGL");
     EXPECT_EQ(out.gpu_idx, 1);
     const auto changed = config::profile_overrides::changed(Current{}, out);
-    EXPECT_EQ(changed, (std::set<std::string>{ "backendRenderer", "gpuIdx" }));
+    EXPECT_EQ(changed, (std::set<std::string>{ "gpuIdx" }));
 
     pugi::xml_document bare;
     Current no_own_section;
@@ -105,7 +100,6 @@ TEST(ProfileOverrides, WriteThenApplyRoundTripsEveryField) {
     written.audio_volume = 42;
     written.resolution_multiplier = 1.5f;
     written.screen_filter = "Nearest";
-    written.texture_cache = false;
     written.gpu_idx = 2;
     written.lle_modules = { "libnet", "libnetctl" };
     written.ime_langs = { 1, 2 };

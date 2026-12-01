@@ -34,9 +34,9 @@
 #include <util/log.h>
 #include <util/overloaded.h>
 
+#include <SPIRV/GLSL.std.450.h>
 #include <SPIRV/SpvBuilder.h>
 #include <SPIRV/disassemble.h>
-#include <spirv_glsl.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -360,7 +360,7 @@ static spv::Id create_param_sampler(spv::Builder &b, const std::string &name, co
 // shader/vertex_pull.h), nullptr when the attribute comes from the vertex input
 static const SceGxmVertexAttribute *find_pulled_attribute(const TranslationState &translation_state, const FeatureState &features, uint32_t reg_index, const SceGxmVertexStream *&stream) {
     const Hints *hints = translation_state.hints;
-    if (translation_state.is_fragment || translation_state.is_maskupdate || !translation_state.is_vulkan || !features.enable_memory_mapping
+    if (translation_state.is_fragment || translation_state.is_maskupdate || !features.enable_memory_mapping
         || !hints->attributes || !hints->vertex_streams)
         return nullptr;
 
@@ -376,7 +376,7 @@ static const SceGxmVertexAttribute *find_pulled_attribute(const TranslationState
 // number of stream_info[] slots of the vertex render info block (highest stream with a pulled attribute + 1)
 static uint32_t pulled_stream_slot_count(const TranslationState &translation_state, const FeatureState &features) {
     const Hints *hints = translation_state.hints;
-    if (translation_state.is_fragment || translation_state.is_maskupdate || !translation_state.is_vulkan || !features.enable_memory_mapping
+    if (translation_state.is_fragment || translation_state.is_maskupdate || !features.enable_memory_mapping
         || !hints->attributes || !hints->vertex_streams)
         return 0;
 
@@ -697,7 +697,7 @@ static spv::Id srgb_decode_rgb(spv::Builder &b, utils::SpirvUtilFunctions &utils
 static spv::Id create_fragment_iterator(spv::Builder &b, TranslationState &translation_state,
     spv::Decoration precision, spv::Id type, const char *name, uint32_t location) {
     const uint32_t output_mask = translation_state.hints->vertex_output_mask;
-    if (translation_state.is_vulkan && location < 32 && !(output_mask & (1u << location))) {
+    if (location < 32 && !(output_mask & (1u << location))) {
         // The existing runtime iterator guard supplies (0,0,0,1) when GXM has
         // no corresponding output. A Vulkan input declaration is still invalid
         // in that case: strict drivers reject the entire graphics pipeline.
@@ -1033,8 +1033,7 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 tex_query_info.sampler = create_param_sampler(b, (program.is_vertex() ? "vertTex_" : "fragTex_") + tex_name, dim_type);
 
                 b.addDecoration(tex_query_info.sampler, spv::DecorationBinding, sampler_resource_index);
-                if (translation_state.is_vulkan)
-                    b.addDecoration(tex_query_info.sampler, spv::DecorationDescriptorSet, program.is_vertex() ? 2 : 3);
+                b.addDecoration(tex_query_info.sampler, spv::DecorationDescriptorSet, program.is_vertex() ? 2 : 3);
                 samplers[sampler_resource_index] = { tex_query_info.sampler, sampler_resource_index, tex_query_info.component_type, tex_query_info.component_count, (dim_type == spv::DimCube) };
             } else {
                 tex_query_info.sampler = samplers[sampler_resource_index].id;
@@ -1087,12 +1086,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
         const spv::Id mask = create_builtin_sampler(b, features, translation_state, "f_mask");
         translation_state.mask_id = mask;
 
-        if (translation_state.is_vulkan) {
-            b.addDecoration(mask, spv::DecorationBinding, 1);
-            b.addDecoration(mask, spv::DecorationDescriptorSet, 1);
-        } else {
-            b.addDecoration(mask, spv::DecorationBinding, MASK_TEXTURE_SLOT_IMAGE);
-        }
+        b.addDecoration(mask, spv::DecorationBinding, 1);
+        b.addDecoration(mask, spv::DecorationDescriptorSet, 1);
     }
 
     if (program.is_frag_color_used()) {
@@ -1136,12 +1131,12 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             }
         };
 
-        if (features.direct_fragcolor && (translation_state.is_vulkan || translation_state.is_target_glsl)) {
+        if (features.direct_fragcolor) {
             // The GPU supports gl_LastFragData.
             // On Vulkan this is a subpass input, it is similar to gl_LastFragData (and should have the same speed on integrated GPUs)
             // This is not supported on OpenGL with SpirV
             // B140: a multisampled colour attachment is read per sample (SampleId turns the shader into a per-sample one)
-            const bool ms_input = translation_state.is_vulkan && translation_state.hints->ms_color_input;
+            const bool ms_input = translation_state.hints->ms_color_input;
             spv::Id sample_id = spv::NoResult;
             if (ms_input) {
                 b.addCapability(spv::CapabilitySampleRateShading);
@@ -1155,10 +1150,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             const spv::Id image_type = b.makeImageType(f32, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
             const spv::Id last_frag_data = b.createVariable(precision, spv::StorageClassUniformConstant, image_type, "last_frag_data");
             b.addDecoration(last_frag_data, spv::DecorationInputAttachmentIndex, 0);
-            if (translation_state.is_vulkan) {
-                b.addDecoration(last_frag_data, spv::DecorationBinding, 0);
-                b.addDecoration(last_frag_data, spv::DecorationDescriptorSet, 1);
-            }
+            b.addDecoration(last_frag_data, spv::DecorationBinding, 0);
+            b.addDecoration(last_frag_data, spv::DecorationDescriptorSet, 1);
 
             // we must read from the image at coordinates (0,0) (offset from the current pixel) to get the last pixel value
             spv::Id coord_0 = b.makeIntConstant(0);
@@ -1171,7 +1164,7 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                     { false, spv::ImageOperandsSampleMask }, { true, sample_id } };
                 return b.createOp(spv::OpImageRead, result_type, operands);
             };
-            if (translation_state.is_vulkan && translation_state.hints->raw_color_attachment_input) {
+            if (translation_state.hints->raw_color_attachment_input) {
                 const spv::Id raw_component_type = b.makeUintType(32);
                 const spv::Id raw_image_type = b.makeImageType(raw_component_type, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
                 const spv::Id last_frag_data_raw = b.createVariable(spv::NoPrecision, spv::StorageClassUniformConstant, raw_image_type, "last_frag_data_rawUI");
@@ -1207,12 +1200,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             b.setPrecision(color_attachment, precision);
             spv::Id color_attachment_raw = spv::NoResult;
 
-            if (translation_state.is_vulkan) {
-                b.addDecoration(color_attachment, spv::DecorationBinding, 0);
-                b.addDecoration(color_attachment, spv::DecorationDescriptorSet, 1);
-            } else {
-                b.addDecoration(color_attachment, spv::DecorationBinding, COLOR_ATTACHMENT_TEXTURE_SLOT_IMAGE);
-            }
+            b.addDecoration(color_attachment, spv::DecorationBinding, 0);
+            b.addDecoration(color_attachment, spv::DecorationDescriptorSet, 1);
             translation_state.color_attachment_id = color_attachment;
 
             spv::Id i32 = b.makeIntegerType(32, true);
@@ -1224,12 +1213,8 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
 
                 color_attachment_raw = create_builtin_sampler_for_raw(b, features, translation_state, "f_colorAttachment_rawUI");
                 b.addDecoration(color_attachment_raw, spv::DecorationCoherent);
-                if (translation_state.is_vulkan) {
-                    b.addDecoration(color_attachment_raw, spv::DecorationBinding, 2);
-                    b.addDecoration(color_attachment_raw, spv::DecorationDescriptorSet, 1);
-                } else {
-                    b.addDecoration(color_attachment_raw, spv::DecorationBinding, COLOR_ATTACHMENT_RAW_TEXTURE_SLOT_IMAGE);
-                }
+                b.addDecoration(color_attachment_raw, spv::DecorationBinding, 2);
+                b.addDecoration(color_attachment_raw, spv::DecorationDescriptorSet, 1);
                 translation_state.color_attachment_raw_id = color_attachment_raw;
 
                 spv::Id load_normal_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_use_raw_image) });
@@ -1238,27 +1223,23 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
 
                 source = b.createOp(spv::OpImageRead, v4, { b.createLoad(color_attachment, spv::NoPrecision), current_coord });
 
-                if (translation_state.is_vulkan) {
-                    // storage-image reads bypass the automatic sRGB decoding: linearize
-                    // manually when the surface is gamma-corrected, like the write side does
-                    // (otherwise every programmable-blending cycle gamma-pumps towards white)
-                    const spv::Id old_source = source;
-                    spv::Builder::If srgb_cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
+                // storage-image reads bypass the automatic sRGB decoding: linearize
+                // manually when the surface is gamma-corrected, like the write side does
+                // (otherwise every programmable-blending cycle gamma-pumps towards white)
+                const spv::Id old_source = source;
+                spv::Builder::If srgb_cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
 
-                    const spv::Id f32 = b.makeFloatType(32);
-                    const spv::Id v3 = b.makeVectorType(f32, 3);
-                    spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, source }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 } });
-                    rgb = srgb_decode_rgb(b, utils, rgb);
-                    source = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
-                    store_source_result();
+                const spv::Id f32 = b.makeFloatType(32);
+                const spv::Id v3 = b.makeVectorType(f32, 3);
+                spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, source }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 } });
+                rgb = srgb_decode_rgb(b, utils, rgb);
+                source = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
+                store_source_result();
 
-                    srgb_cond_builder.makeBeginElse();
-                    source = old_source;
-                    store_source_result();
-                    srgb_cond_builder.makeEndIf();
-                } else {
-                    store_source_result();
-                }
+                srgb_cond_builder.makeBeginElse();
+                source = old_source;
+                store_source_result();
+                srgb_cond_builder.makeEndIf();
 
                 cond_builder.makeBeginElse();
                 color_attachment = color_attachment_raw;
@@ -1273,27 +1254,25 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 source = b.createOp(spv::OpImageRead, v4, { b.createLoad(color_attachment, spv::NoPrecision), current_coord });
                 b.setPrecision(source, precision);
 
-                if (translation_state.is_vulkan) {
-                    const spv::Id old_source = source;
-                    // if (is_srgb)
-                    spv::Builder::If cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
+                const spv::Id old_source = source;
+                // if (is_srgb)
+                spv::Builder::If cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
 
-                    // perform the exact sRGB decoding (storage-image reads bypass the automatic one)
-                    const spv::Id v3 = b.makeVectorType(f32, 3);
-                    spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, source }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 } });
-                    rgb = srgb_decode_rgb(b, utils, rgb);
-                    b.setPrecision(rgb, precision);
-                    source = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
+                // perform the exact sRGB decoding (storage-image reads bypass the automatic one)
+                const spv::Id v3 = b.makeVectorType(f32, 3);
+                spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, source }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 } });
+                rgb = srgb_decode_rgb(b, utils, rgb);
+                b.setPrecision(rgb, precision);
+                source = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, source }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
 
-                    store_source_result();
+                store_source_result();
 
-                    // else (no shader gamma correction, nothing to do)
-                    cond_builder.makeBeginElse();
-                    source = old_source;
-                    store_source_result();
-                    cond_builder.makeEndIf();
-                    source = 0;
-                }
+                // else (no shader gamma correction, nothing to do)
+                cond_builder.makeBeginElse();
+                source = old_source;
+                store_source_result();
+                cond_builder.makeEndIf();
+                source = 0;
             }
         } else {
             // Try to initialize outs[0] to some nice value. In case the GPU has garbage data for our shader
@@ -1442,19 +1421,15 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
             is_vert ? "vertexDataType" : "fragmentDataType");
 
         b.addDecoration(buffer_container_type, spv::DecorationBlock);
-        if (translation_state.is_target_glsl) {
-            b.addDecoration(buffer_container_type, spv::DecorationGLSLShared);
-        }
 
         spv_params.buffer_container = b.createVariable(spv::NoPrecision, spv::StorageClassStorageBuffer, buffer_container_type,
             is_vert ? "vertexData" : "fragmentData");
 
         b.addDecoration(spv_params.buffer_container, spv::DecorationRestrict);
         // NonWritable is added after the program is translated, and only when it contains no store into the container (set where the shader body is generated)
-        const int ssbo_binding = (is_vert ? 0 : 1) + (translation_state.is_vulkan ? 2 : 0);
+        const int ssbo_binding = (is_vert ? 0 : 1) + 2;
         b.addDecoration(spv_params.buffer_container, spv::DecorationBinding, ssbo_binding);
-        if (translation_state.is_vulkan)
-            b.addDecoration(spv_params.buffer_container, spv::DecorationDescriptorSet, 0);
+        b.addDecoration(spv_params.buffer_container, spv::DecorationDescriptorSet, 0);
 
         for (auto &[index, buffer] : spv_params.buffers) {
             const std::string member_name = fmt::format("buffer{}", index);
@@ -1496,8 +1471,6 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
         render_buf_type = b.makeStructType(uniform_composition, "GxmRenderVertBufferBlock");
         b.addDecoration(render_buf_type, spv::DecorationBlock);
-        if (translation_state.is_target_glsl)
-            b.addDecoration(render_buf_type, spv::DecorationGLSLShared);
 
 #define ADD_VERT_UNIFORM_MEMBER(name)                                                                                                             \
     curr_field_id++;                                                                                                                              \
@@ -1533,9 +1506,8 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
         translation_state.render_info_id = b.createVariable(spv::NoPrecision, spv::StorageClassUniform, render_buf_type, "renderVertInfo");
 
-        b.addDecoration(translation_state.render_info_id, spv::DecorationBinding, translation_state.is_vulkan ? 0 : 2);
-        if (translation_state.is_vulkan)
-            b.addDecoration(translation_state.render_info_id, spv::DecorationDescriptorSet, 0);
+        b.addDecoration(translation_state.render_info_id, spv::DecorationBinding, 0);
+        b.addDecoration(translation_state.render_info_id, spv::DecorationDescriptorSet, 0);
     }
 
     if (program_type == SceGxmProgramType::Fragment) {
@@ -1546,8 +1518,6 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         render_buf_type = b.makeStructType(uniform_composition, "GxmRenderFragBufferBlock");
 
         b.addDecoration(render_buf_type, spv::DecorationBlock);
-        if (translation_state.is_target_glsl)
-            b.addDecoration(render_buf_type, spv::DecorationGLSLShared);
 
 #define ADD_FRAG_UNIFORM_MEMBER(name)                                                                                                             \
     curr_field_id++;                                                                                                                              \
@@ -1586,11 +1556,10 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
         translation_state.render_info_id = b.createVariable(spv::NoPrecision, spv::StorageClassUniform, render_buf_type, "renderFragInfo");
 
-        b.addDecoration(translation_state.render_info_id, spv::DecorationBinding, translation_state.is_vulkan ? 1 : 3);
-        if (translation_state.is_vulkan)
-            b.addDecoration(translation_state.render_info_id, spv::DecorationDescriptorSet, 0);
+        b.addDecoration(translation_state.render_info_id, spv::DecorationBinding, 1);
+        b.addDecoration(translation_state.render_info_id, spv::DecorationDescriptorSet, 0);
 
-        if (program.is_frag_color_used() && features.should_use_shader_interlock() && translation_state.is_vulkan) {
+        if (program.is_frag_color_used() && features.should_use_shader_interlock()) {
             // specialization constant for shader interlock:
             // layout (constant_id = GAMMA_CORRECTION_SPECIALIZATION_ID) const bool is_srgb = false;
             spv_params.is_srgb_constant = b.makeBoolConstant(false, true);
@@ -1738,21 +1707,15 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
         switch (semantic) {
         case SCE_GXM_PARAMETER_SEMANTIC_INDEX:
-            if (translation_state.is_vulkan)
-                b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInVertexIndex);
-            else
-                b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInVertexId);
+            b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInVertexIndex);
             // only one variable of an interface may have a built-in: the pulled attributes read this one
             if (translation_state.vertex_index_id == spv::NoResult && b.isScalarType(b.getContainedTypeId(b.getTypeId(var))))
                 translation_state.vertex_index_id = var;
             break;
 
         case SCE_GXM_PARAMETER_SEMANTIC_INSTANCE:
-            if (translation_state.is_vulkan)
-                // InstanceIndex = InstanceId - BaseInstance, but BaseInstance is always 0 for gxm
-                b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInInstanceIndex);
-            else
-                b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInInstanceId);
+            // InstanceIndex = InstanceId - BaseInstance, but BaseInstance is always 0 for gxm
+            b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInInstanceIndex);
             if (translation_state.instance_index_id == spv::NoResult && b.isScalarType(b.getContainedTypeId(b.getTypeId(var))))
                 translation_state.instance_index_id = var;
             break;
@@ -1779,13 +1742,8 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
             sampler.is_cube
         };
 
-        if (translation_state.is_vulkan) {
-            b.addDecoration(sampler_spv_var, spv::DecorationBinding, sampler.index);
-            b.addDecoration(sampler_spv_var, spv::DecorationDescriptorSet, program.is_vertex() ? 2 : 3);
-        } else {
-            // Prefer smaller slot index for fragments since they are gonna be used frequently.
-            b.addDecoration(sampler_spv_var, spv::DecorationBinding, sampler.index + (program.is_vertex() ? SCE_GXM_MAX_TEXTURE_UNITS : 0));
-        }
+        b.addDecoration(sampler_spv_var, spv::DecorationBinding, sampler.index);
+        b.addDecoration(sampler_spv_var, spv::DecorationDescriptorSet, program.is_vertex() ? 2 : 3);
     }
 
     // Parameter descriptions are only needed for explicitly enabled diagnostics.
@@ -2042,28 +2000,24 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         spv::Id translated_id = b.createUnaryOp(spv::OpConvertFToS, b.makeVectorType(signed_i32, 4), coord_id);
         translated_id = b.createOp(spv::OpVectorShuffle, b.makeVectorType(signed_i32, 2), { { true, translated_id }, { true, translated_id }, { false, 0 }, { false, 1 } });
 
-        if (translate_state.is_vulkan) {
-            spv::Id old_color = color;
-            // if (is_srgb)
-            spv::Builder::If cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
+        spv::Id old_color = color;
+        // if (is_srgb)
+        spv::Builder::If cond_builder(parameters.is_srgb_constant, spv::SelectionControlMaskNone, b);
 
-            // perform the exact sRGB encoding (the storage-image write bypasses the automatic one)
-            const spv::Id f32 = b.makeFloatType(32);
-            const spv::Id v4 = b.makeVectorType(f32, 4);
-            const spv::Id v3 = b.makeVectorType(f32, 3);
-            spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, color }, { true, color }, { false, 0 }, { false, 1 }, { false, 2 } });
-            rgb = srgb_encode_rgb(b, utils, rgb);
-            color = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, color }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
+        // perform the exact sRGB encoding (the storage-image write bypasses the automatic one)
+        const spv::Id f32 = b.makeFloatType(32);
+        const spv::Id v4 = b.makeVectorType(f32, 4);
+        const spv::Id v3 = b.makeVectorType(f32, 3);
+        spv::Id rgb = b.createOp(spv::OpVectorShuffle, v3, { { true, color }, { true, color }, { false, 0 }, { false, 1 }, { false, 2 } });
+        rgb = srgb_encode_rgb(b, utils, rgb);
+        color = b.createOp(spv::OpVectorShuffle, v4, { { true, rgb }, { true, color }, { false, 0 }, { false, 1 }, { false, 2 }, { false, 6 } });
 
-            b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.color_attachment_id, spv::NoPrecision), translated_id, color });
+        b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.color_attachment_id, spv::NoPrecision), translated_id, color });
 
-            // else (no shader gamma correction, nothing to do)
-            cond_builder.makeBeginElse();
-            b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.color_attachment_id, spv::NoPrecision), translated_id, old_color });
-            cond_builder.makeEndIf();
-        } else {
-            b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.color_attachment_id, spv::NoPrecision), translated_id, color });
-        }
+        // else (no shader gamma correction, nothing to do)
+        cond_builder.makeBeginElse();
+        b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.color_attachment_id, spv::NoPrecision), translated_id, old_color });
+        cond_builder.makeEndIf();
 
         if (features.preserve_f16_nan_as_u16) {
             spv::Id use_raw_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translate_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_use_raw_image) });
@@ -2110,11 +2064,10 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         // whose mask is clear. Vulkan: only pipelines of a scene whose mask is in use test it (specialization constant
         // MASK_TEST_SPECIALIZATION_ID), every other pipeline compiles the test away.
         std::optional<spv::Builder::If> mask_test_builder;
-        if (translate_state.is_vulkan) {
-            const spv::Id mask_test = b.makeBoolConstant(false, true);
-            b.addDecoration(mask_test, spv::DecorationSpecId, static_cast<int>(MASK_TEST_SPECIALIZATION_ID));
-            mask_test_builder.emplace(mask_test, spv::SelectionControlMaskNone, b);
-        }
+        const spv::Id mask_test = b.makeBoolConstant(false, true);
+        b.addDecoration(mask_test, spv::DecorationSpecId, static_cast<int>(MASK_TEST_SPECIALIZATION_ID));
+        mask_test_builder.emplace(mask_test, spv::SelectionControlMaskNone, b);
+
         spv::Id current_coord = translate_state.frag_coord_id;
         spv::Id i32 = b.makeIntegerType(32, true);
         spv::Id v2i32 = b.makeVectorType(i32, 2);
@@ -2210,10 +2163,10 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
     // gl_ClipDistance carries the three depth range guards first (renderer gpu_caps.h DepthRangePath::ClampClipDistance),
     // then whatever clip planes the program declares
     // the guards are derived from the position output, so without one there is nothing to guard
-    const bool emit_eye_clip = translation_state.is_vulkan && features.support_clip_distance && (vertex_outputs & SCE_GXM_VERTEX_PROGRAM_OUTPUT_POSITION);
+    const bool emit_eye_clip = features.support_clip_distance && (vertex_outputs & SCE_GXM_VERTEX_PROGRAM_OUTPUT_POSITION);
     const uint32_t eye_clip_count = emit_eye_clip ? 3 : 0;
     uint32_t gxm_clip_count = 0;
-    if (translation_state.is_vulkan && features.support_gxm_clip_planes) {
+    if (features.support_gxm_clip_planes) {
         for (uint32_t i = 0; i < 8; i++) {
             if (vertex_outputs & (SCE_GXM_VERTEX_PROGRAM_OUTPUT_CLIP0 << i))
                 gxm_clip_count++;
@@ -2285,13 +2238,8 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                 spv::Id screen_offset;
                 // the y axis is inverted in opengl compared to vulkan/gxp
                 // do not touch the z and w components
-                if (translation_state.is_vulkan) {
-                    screen_scale = b.makeCompositeConstant(v4, { two, two, one, one });
-                    screen_offset = b.makeCompositeConstant(v4, { neg_one, neg_one, zero, zero });
-                } else {
-                    screen_scale = b.makeCompositeConstant(v4, { two, neg_two, two, two });
-                    screen_offset = b.makeCompositeConstant(v4, { neg_one, one, zero, zero });
-                }
+                screen_scale = b.makeCompositeConstant(v4, { two, two, one, one });
+                screen_offset = b.makeCompositeConstant(v4, { neg_one, neg_one, zero, zero });
 
                 const spv::Id viewport_flag = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_viewport_flag) });
                 const spv::Id pred = b.createOp(spv::OpFOrdLessThan, b.makeBoolType(), { b.createLoad(viewport_flag, spv::NoPrecision), half });
@@ -2308,29 +2256,14 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                 spv::Id o_val2 = b.createBinOp(spv::OpFMul, v4, o_val, scale);
                 o_val2 = b.createBinOp(spv::OpFAdd, v4, o_val2, screen_offset);
 
-                // on vulkan this is done using the viewport directly
-                if (!translation_state.is_vulkan && translation_state.render_info_id != spv::NoResult) {
-                    spv::Id flip_vec_id = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_viewport_flip) });
-                    flip_vec_id = b.createLoad(flip_vec_id, spv::NoPrecision);
-                    o_val2 = b.createBinOp(spv::OpFMul, v4, o_val2, flip_vec_id);
-                }
-
+                // the viewport flip is done using the viewport directly
                 b.createStore(o_val2, out_var);
 
                 spv::Id z_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(2) });
                 spv::Id w_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(3) });
 
-                if (!translation_state.is_vulkan)
-                    b.createStore(b.createLoad(w_ref, spv::NoPrecision), z_ref);
-
                 cond_builder.makeBeginElse();
 
-                // Apply the viewport flip if opengl
-                if (!translation_state.is_vulkan && translation_state.render_info_id != spv::NoResult) {
-                    spv::Id flip_vec_id = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_viewport_flip) });
-                    flip_vec_id = b.createLoad(flip_vec_id, spv::NoPrecision);
-                    o_val = b.createBinOp(spv::OpFMul, out_type, o_val, flip_vec_id);
-                }
                 b.createStore(o_val, out_var);
 
                 // scale the depth and w coordinate
@@ -2352,20 +2285,15 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                     z = b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, z, z_scale), b.createBinOp(spv::OpFMul, f32, z_offset, w));
 
                     // The Vita never clips at the near plane in depth (renderer gpu_caps.h DepthRangePath). With depth clamp
-                    // (clip distances or the fragment discard) the pipeline clamps per fragment; otherwise (no depth clamp, or
-                    // OpenGL) depth is clamped here per vertex so the rasteriser's near plane never cuts: screen z >= 0, i.e.
-                    // clip z on the side of 0 that w is on (w = 0 keeps z, the rasteriser clips that vertex anyway).
-                    if (!emit_eye_clip && !(translation_state.is_vulkan && features.fragment_depth_clip)) {
+                    // (clip distances or the fragment discard) the pipeline clamps per fragment; otherwise (no depth clamp)
+                    // depth is clamped here per vertex so the rasteriser's near plane never cuts: screen z >= 0, i.e. clip z
+                    // on the side of 0 that w is on (w = 0 keeps z, the rasteriser clips that vertex anyway).
+                    if (!emit_eye_clip && !features.fragment_depth_clip) {
                         const spv::Id w_positive = b.createBinOp(spv::OpFOrdGreaterThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
                         const spv::Id w_negative = b.createBinOp(spv::OpFOrdLessThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
                         const spv::Id z_up = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { z, b.makeFloatConstant(0.0f) });
                         const spv::Id z_down = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMin, { z, b.makeFloatConstant(0.0f) });
                         z = b.createTriOp(spv::OpSelect, f32, w_positive, z_up, b.createTriOp(spv::OpSelect, f32, w_negative, z_down, z));
-                    }
-
-                    if (!translation_state.is_vulkan) {
-                        // convert [0,1] depth range (gxp, vulkan) to [-1,1] depth range (opengl): 2 * z - w in clip space
-                        z = b.createBinOp(spv::OpFSub, f32, b.createBinOp(spv::OpFMul, f32, z, b.makeFloatConstant(2.0f)), w);
                     }
 
                     b.createStore(z, z_ref);
@@ -2412,7 +2340,7 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
     }
 
     // A program without PSIZE gets the size of the point width register (a Vulkan point of unwritten size is undefined)
-    if (translation_state.is_vulkan && !(vertex_outputs & SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE)) {
+    if (!(vertex_outputs & SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE)) {
         const spv::Id point_size_var = b.createVariable(spv::NoPrecision, spv::StorageClassOutput, b.makeFloatType(32), "gl_PointSize");
         b.addDecoration(point_size_var, spv::DecorationBuiltIn, spv::BuiltInPointSize);
         translation_state.interfaces.push_back(point_size_var);
@@ -2516,7 +2444,7 @@ static void generate_update_mask_body(spv::Builder &b, TranslationState &transla
     const spv::Id v4 = b.makeVectorType(b.makeFloatType(32), 4);
     const spv::Id mask_v = b.createCompositeConstruct(v4, { writing_mask, writing_mask, writing_mask, writing_mask });
 
-    if (translate_state.is_vulkan && translate_state.mask_id != spv::NoResult) {
+    if (translate_state.mask_id != spv::NoResult) {
         // Vulkan: the mask is a storage image of the scene (one texel per sample of the framebuffer), the colour target is not written
         const spv::Id i32 = b.makeIntegerType(32, true);
         spv::Id coord = b.createUnaryOp(spv::OpConvertFToS, b.makeVectorType(i32, 4), b.createLoad(translate_state.frag_coord_id, spv::NoPrecision));
@@ -2537,8 +2465,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
 
     SceGxmProgramType program_type = program.get_type();
 
-    // SPV 1.3 is only supported by Vulkan 1.1
-    const unsigned int spv_version = translation_state.is_vulkan ? spv::Spv_1_0 : spv::Spv_1_3;
+    const unsigned int spv_version = spv::Spv_1_0;
 
     spv::SpvBuildLogger spv_logger;
     spv::Builder b(spv_version, 0x1337 << 12, &spv_logger);
@@ -2607,7 +2534,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
 
     std::vector<spv::Id> empty_args;
 
-    if (translation_state.is_vulkan && !features.enable_memory_mapping)
+    if (!features.enable_memory_mapping)
         // core in spv 1.3
         b.addExtension("SPV_KHR_storage_buffer_storage_class");
 
@@ -2615,10 +2542,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
     // have to worry too much. Texture barrier will not be accurate and may be broken though.
     if (program_type == SceGxmProgramType::Fragment) {
         // in Vulkan, the coordinate (-1,-1) is in the top-left quadrant whereas it is in the bottom left quadrant in opengl
-        if (translation_state.is_vulkan)
-            b.addExecutionMode(spv_func_main, spv::ExecutionModeOriginUpperLeft);
-        else
-            b.addExecutionMode(spv_func_main, spv::ExecutionModeOriginLowerLeft);
+        b.addExecutionMode(spv_func_main, spv::ExecutionModeOriginUpperLeft);
 
         if (program.is_frag_color_used() && features.should_use_shader_interlock()) {
             b.addExecutionMode(spv_func_main, spv::ExecutionModeSampleInterlockOrderedEXT);
@@ -2635,9 +2559,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
 
     if (!translation_state.is_maskupdate) {
         if (program.is_fragment()) {
-            if (!translation_state.is_vulkan)
-                begin_hook_func = make_frag_initialize_function(b, translation_state);
-            else if (features.fragment_depth_clip && translation_state.frag_coord_id != spv::NoResult)
+            if (features.fragment_depth_clip && translation_state.frag_coord_id != spv::NoResult)
                 begin_hook_func = make_frag_depth_clip_function(b, translation_state);
 
             end_hook_func = make_frag_finalize_function(b, parameters, program, utils, features, translation_state);
@@ -2736,44 +2658,6 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
     return spirv;
 }
 
-static std::string convert_spirv_to_glsl(const std::string &shader_name, SpirvCode &spirv_binary, const FeatureState &features, TranslationState &translation_state) {
-    spirv_cross::CompilerGLSL glsl(std::move(spirv_binary));
-
-    spirv_cross::CompilerGLSL::Options options;
-
-#ifdef __ANDROID__
-    options.fragment.default_float_precision = options.Highp;
-    options.version = 320;
-    options.es = true;
-#else
-    options.version = 430;
-    options.es = false;
-    options.enable_420pack_extension = true;
-#endif
-
-    // TODO: this might be needed in the future
-    // options.vertex.flip_vert_y = true;
-
-    glsl.set_common_options(options);
-    glsl.add_header_line("// Shader Name: " + shader_name);
-
-    if (features.direct_fragcolor && translation_state.last_frag_data_id != spv::NoResult) {
-        // The first 0 is the input attachment index, which we specified as 0 for last_frag_data
-        // the second 0 is the color location, we want what is gl_LastFragData[0]
-        glsl.remap_ext_framebuffer_fetch(0, 0, true);
-    }
-
-    if (translation_state.frag_coord_id != spv::NoResult) {
-        glsl.set_remapped_variable_state(translation_state.frag_coord_id, true);
-    }
-    if (features.support_shader_interlock) {
-        glsl.require_extension("GL_ARB_fragment_shader_interlock");
-    }
-    // Compile to GLSL, ready to give to GL driver.
-    std::string source = glsl.compile();
-    return source;
-}
-
 // ***********************
 // * Functions (utility) *
 // ***********************
@@ -2834,13 +2718,11 @@ static void warn_untranslated_usse_once(const std::string &shader_hash, const us
     LOG_WARN("Shader {} lost USSE instructions: {} unmatched, {} unsupported; first words:{}", shader_hash, stats.unmatched_count, stats.unsupported_count, words);
 }
 
-GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &shader_hash, const FeatureState &features, const Target target, const Hints &hints, bool maskupdate,
+GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &shader_hash, const FeatureState &features, const Hints &hints, bool maskupdate,
     bool force_shader_debug, const std::function<bool(const std::string &ext, const std::string &dump)> &dumper, bool dump_disassembly) {
     TranslationState translation_state;
     translation_state.is_fragment = program.is_fragment();
     translation_state.is_maskupdate = maskupdate;
-    translation_state.is_target_glsl = (target == Target::GLSLOpenGL);
-    translation_state.is_vulkan = (target == Target::SpirVVulkan);
     translation_state.hints = &hints;
 
     if (!features.support_unknown_format) {
@@ -2854,68 +2736,7 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     if (shader.usse_stats.total() != 0)
         warn_untranslated_usse_once(shader_hash, shader.usse_stats);
 
-    if (translation_state.is_target_glsl) {
-        // also generate the glsl file
-        // this destroys shader.spirv
-        shader.glsl = convert_spirv_to_glsl(shader_hash, shader.spirv, features, translation_state);
-
-#ifndef NDEBUG
-        if (LOG_SHADER_CODE || force_shader_debug) {
-            LOG_INFO("Generated GLSL:\n{}", shader.glsl);
-        }
-#endif
-
-        if (dumper) {
-            if (program.is_fragment()) {
-                dumper("frag", shader.glsl);
-            } else {
-                dumper("vert", shader.glsl);
-            }
-        }
-    }
-
     return shader;
-}
-
-void convert_gxp_to_glsl_from_filepath(const std::string &shader_filepath_utf8) {
-    std::vector<char> gxp_program(0);
-    fs::path shader_filepath_str = fs_utils::utf8_to_path(shader_filepath_utf8);
-    if (!fs_utils::read_data(shader_filepath_str, gxp_program))
-        return;
-
-    // match what a real Vulkan device gives us, otherwise the offline dump never exercises the clip paths
-    FeatureState features{
-        .support_shader_interlock = true,
-        .direct_fragcolor = false
-    };
-    features.support_clip_distance = true;
-    features.support_gxm_clip_planes = true;
-
-    // use some default hints because we don't have them available
-    Hints hints{
-        .attributes = nullptr,
-        .color_format = SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR,
-    };
-    std::fill_n(hints.vertex_textures, SCE_GXM_MAX_TEXTURE_UNITS, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
-    std::fill_n(hints.fragment_textures, SCE_GXM_MAX_TEXTURE_UNITS, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
-
-    convert_gxp(*reinterpret_cast<SceGxmProgram *>(gxp_program.data()), shader_filepath_str.filename().string(), features, shader::Target::GLSLOpenGL, hints, false, true);
-
-    FeatureState vk_features = features;
-    vk_features.enable_memory_mapping = true;
-    const GeneratedShader vk_shader = convert_gxp(*reinterpret_cast<SceGxmProgram *>(gxp_program.data()), shader_filepath_str.filename().string(), vk_features, shader::Target::SpirVVulkan, hints, false, false);
-    if (!vk_shader.spirv.empty()) {
-        fs::path spv_path = shader_filepath_str;
-        spv_path.replace_extension(".vk.spv");
-        fs::ofstream spv_file(spv_path, std::ios::binary);
-        if (spv_file) {
-            spv_file.write(reinterpret_cast<const char *>(vk_shader.spirv.data()), static_cast<std::streamsize>(vk_shader.spirv.size() * sizeof(uint32_t)));
-            spv_file.close();
-            LOG_INFO("Wrote Vulkan SPIR-V to {} ({} words) - check it with: spirv-val --target-env vulkan1.1 <file>", spv_path.string(), vk_shader.spirv.size());
-        } else {
-            LOG_ERROR("Could not write {}", spv_path.string());
-        }
-    }
 }
 
 } // namespace shader

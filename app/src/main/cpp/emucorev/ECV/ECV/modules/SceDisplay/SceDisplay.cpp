@@ -164,8 +164,7 @@ EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *pFrameBuf, Sc
     // Games can present directly without using the GXM display queue. Those
     // presentations still delimit Vulkan frames and release per-frame resources.
     // Queue callbacks already have a NewFrame command from AddEntry.
-    if (emuenv.renderer->current_backend == renderer::Backend::Vulkan
-        && thread_id != emuenv.gxm.display_queue_thread) {
+    if (thread_id != emuenv.gxm.display_queue_thread) {
         gxm::commit_direct_display_frame(emuenv);
     }
 

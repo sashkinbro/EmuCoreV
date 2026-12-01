@@ -34,11 +34,11 @@ TEST(GxmRawF16, RealFragmentCompilerAndDiskCacheKeepRawFetchSeparateFromFloatFet
     shader::Hints hints{};
     hints.color_format = SCE_GXM_COLOR_FORMAT_F16F16F16F16_ABGR;
     raw_f16_regression::set_raw_hint(hints, true);
-    const auto raw = shader::convert_gxp(program, "raw-f16-regression", features, shader::Target::SpirVVulkan, hints);
+    const auto raw = shader::convert_gxp(program, "raw-f16-regression", features, hints);
     ASSERT_FALSE(raw.spirv.empty());
     EXPECT_TRUE(raw_f16_regression::has_raw_subpass(raw.spirv));
     raw_f16_regression::set_raw_hint(hints, false);
-    const auto normal = shader::convert_gxp(program, "float-f16-control", features, shader::Target::SpirVVulkan, hints);
+    const auto normal = shader::convert_gxp(program, "float-f16-control", features, hints);
     ASSERT_FALSE(normal.spirv.empty());
     EXPECT_FALSE(raw_f16_regression::has_raw_subpass(normal.spirv));
     EXPECT_NE(raw.spirv, normal.spirv);
@@ -48,7 +48,7 @@ TEST(GxmRawF16, RealFragmentCompilerAndDiskCacheKeepRawFetchSeparateFromFloatFet
         const auto cache = directory / (raw_first ? "raw-first" : "float-first");
         const auto load = [&](bool is_raw) {
             raw_f16_regression::set_raw_hint(hints, is_raw);
-            return renderer::load_spirv_shader(program, features, true, hints, false, cache, directory / "logs", "raw-f16-variant-test", true);
+            return renderer::load_spirv_shader(program, features, hints, false, cache, directory / "logs", "raw-f16-variant-test", true);
         };
         const auto first = load(raw_first);
         const auto second = load(!raw_first);

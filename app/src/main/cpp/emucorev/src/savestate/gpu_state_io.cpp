@@ -258,10 +258,6 @@ bool validate_gpu_gxm_references(const GpuSnapshot &gpu, const GxmSnapshot &gxm,
 }
 
 bool capture_gpu_state(EmuEnvState &env, GpuSnapshot &snapshot, std::string &error) {
-    if (env.renderer->current_backend != renderer::Backend::Vulkan) {
-        error = "save states currently require Vulkan";
-        return false;
-    }
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
     GpuSnapshot staged;
     staged.schema_version = 3;
@@ -723,7 +719,6 @@ bool validate_gpu_state(const GpuSnapshot &snapshot, const MemoryImage &memory, 
 }
 
 bool prepare_gpu_teardown(EmuEnvState &env, std::string &error) {
-    if (env.renderer->current_backend != renderer::Backend::Vulkan) { error = "save states require Vulkan"; return false; }
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
     if (!state.prepare_state_restore_teardown(error)) return false;
     std::vector<std::thread *> workers;
@@ -733,12 +728,10 @@ bool prepare_gpu_teardown(EmuEnvState &env, std::string &error) {
 }
 
 bool prepare_gpu_state_restore(EmuEnvState &env, std::string &error) {
-    if (env.renderer->current_backend != renderer::Backend::Vulkan) { error = "save states require Vulkan"; return false; }
     return static_cast<renderer::vulkan::VKState &>(*env.renderer).reset_frame_runtime_for_restore(error);
 }
 
 bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::string &error) {
-    if (env.renderer->current_backend != renderer::Backend::Vulkan) { error = "save states require Vulkan"; return false; }
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
     // a state of one mapped method restores under another one (gpu_caps.h mapping_snapshot_compatible): guest RAM is the truth, the
     // double buffer's mirror pages are only applied to a double buffer
@@ -851,10 +844,6 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
 }
 
 bool wait_gpu_snapshot_idle(EmuEnvState &env, std::string &error) {
-    if (env.renderer->current_backend != renderer::Backend::Vulkan) {
-        error = "save states require Vulkan";
-        return false;
-    }
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
     try {
         state.wait_device_idle();

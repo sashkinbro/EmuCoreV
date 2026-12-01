@@ -50,7 +50,6 @@ struct Builder {
 }
 struct Hints { uint32_t vertex_output_mask=0xffffffffu; };
 struct TranslationState {
-    bool is_vulkan=true;
     const Hints *hints;
     std::vector<spv::Id> interfaces;
 };
@@ -58,8 +57,8 @@ struct TranslationState {
 int main() {
     int failures=0;
     auto check=[&](bool ok,const char *name) { printf("%s %s\n",ok?"PASS":"FAIL",name);failures+=!ok; };
-    auto emit=[&](uint32_t mask,uint32_t location,bool vulkan) {
-        Hints hints{mask};TranslationState state{vulkan,&hints,{}};spv::Builder b;
+    auto emit=[&](uint32_t mask,uint32_t location) {
+        Hints hints{mask};TranslationState state{&hints,{}};spv::Builder b;
         const auto id=create_fragment_iterator(b,state,spv::DecorationRelaxedPrecision,2,"iterator",location);
         const bool input=b.storage==spv::StorageClassInput;
         check(id==10,"iterator has a usable pointer");
@@ -70,11 +69,10 @@ int main() {
                          "missing iterator uses guest fallback (0,0,0,1)");
         return input;
     };
-    check(!emit(1u<<12,13,true),"DOA TexCoord9 missing from vertex output is not an input");
-    check(!emit(1u<<12,9,true),"DOA TexCoord5 missing from vertex output is not an input");
-    check(emit(1u<<12,12,true),"provided TexCoord8 remains live");
-    check(emit(0xffffffffu,13,true),"unspecialized callers retain all inputs");
-    check(emit(0,13,false),"OpenGL retains its existing dynamic mask behavior");
+    check(!emit(1u<<12,13),"DOA TexCoord9 missing from vertex output is not an input");
+    check(!emit(1u<<12,9),"DOA TexCoord5 missing from vertex output is not an input");
+    check(emit(1u<<12,12),"provided TexCoord8 remains live");
+    check(emit(0xffffffffu,13),"unspecialized callers retain all inputs");
     Sha256Hash hash{};hash[0]=7;
     auto base=renderer::fragment_shader_variant_hash(hash,RGBA);
     check(base==hash,"unspecialized cache identity remains stable");

@@ -120,7 +120,7 @@ static void discard_shader_cache(State &renderer, ShaderCacheReject reason) {
 }
 
 bool get_shaders_cache_hashs(State &renderer) {
-    const std::string hash_file_name = fmt::format("hashs-{}.dat", (renderer.current_backend == Backend::OpenGL) ? "gl" : "vk");
+    const std::string hash_file_name = "hashs-vk.dat";
 
     flush_shader_cache_writes();
     ShaderCacheStats &stats = shader_cache_stats();
@@ -131,10 +131,8 @@ bool get_shaders_cache_hashs(State &renderer) {
     stats.pipelines_cached = 0;
 
     renderer.shaders_cache_hashs.clear();
-    if (renderer.current_backend == Backend::Vulkan) {
-        // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)
-        dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.prewarm_load_list(false);
-    }
+    // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)
+    dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.prewarm_load_list(false);
 
     // leftovers of writes interrupted by a crash
     remove_stale_shader_cache_temp_files(to_std_path(renderer.shaders_path));
@@ -150,10 +148,8 @@ bool get_shaders_cache_hashs(State &renderer) {
         return false;
     }
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        // Read the pipeline cache
-        dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.read_pipeline_cache();
-    }
+    // Read the pipeline cache
+    dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.read_pipeline_cache();
 
     renderer.shaders_cache_hashs.reserve(entries.size());
     for (const ShaderCacheManifestEntry &entry : entries)
@@ -165,7 +161,7 @@ bool get_shaders_cache_hashs(State &renderer) {
 
 void save_shaders_cache_hashs(State &renderer, std::vector<ShadersHash> &shaders_cache_hashs) {
     fs::create_directories(renderer.shaders_path);
-    const std::string hash_file_name = fmt::format("hashs-{}.dat", (renderer.current_backend == Backend::OpenGL) ? "gl" : "vk");
+    const std::string hash_file_name = "hashs-vk.dat";
 
     std::vector<ShaderCacheManifestEntry> entries;
     entries.reserve(shaders_cache_hashs.size());
@@ -238,15 +234,13 @@ static R load_shader_generic(const fs::path &shader_path) {
     return source;
 }
 
-static shader::GeneratedShader load_shader_generic(shader::Target target, const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shaderlog_path, const char *shader_type_str, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
+static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shaderlog_path, const char *shader_type_str, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
     // TODO: no need to recompute the hash here
     const auto hash = get_shader_hash(program);
-    // Vulkan: the module identity covers every Hints field the recompiler reads (see
+    // The module identity covers every Hints field the recompiler reads (see
     // vulkan_shader_variant_key_bytes) and must match PipelineCache::retrieve_shader, which loads
-    // these files by that hash. OpenGL keeps its program-level keys.
-    const std::string hash_text = hex_string(target == shader::Target::SpirVVulkan
-            ? vulkan_shader_variant_hash(hash, !program.is_fragment(), hints, static_cast<uint32_t>(gxp::get_textures_used(program).to_ulong()), maskupdate)
-            : (program.is_fragment() ? fragment_shader_variant_hash(hash, hints.color_format, hints.raw_color_attachment_input, hints.vertex_output_mask) : hash));
+    // these files by that hash.
+    const std::string hash_text = hex_string(vulkan_shader_variant_hash(hash, !program.is_fragment(), hints, static_cast<uint32_t>(gxp::get_textures_used(program).to_ulong()), maskupdate));
     // Set Shader Hash with Version
     const std::string hash_hex_ver = fmt::format("{}-{}", shader_version, hash_text);
     const auto get_shader_path = [&](const char *ext) {
@@ -258,16 +252,9 @@ static shader::GeneratedShader load_shader_generic(shader::Target target, const 
 
     const auto shader_path = get_shader_path(shader_type_str);
     if (shader_cache) {
-        if (target == shader::Target::GLSLOpenGL) {
-            std::string source = load_shader_generic<std::string>(shader_path);
-            if (!source.empty()) {
-                return { source, std::vector<uint32_t>() };
-            }
-        } else {
-            std::vector<uint32_t> source = cache_key ? load_spirv_entry(get_shader_path("spv"), cache_key) : load_shader_generic<std::vector<uint32_t>>(get_shader_path("spv"));
-            if (!source.empty())
-                return { "", source };
-        }
+        std::vector<uint32_t> source = cache_key ? load_spirv_entry(get_shader_path("spv"), cache_key) : load_shader_generic<std::vector<uint32_t>>(get_shader_path("spv"));
+        if (!source.empty())
+            return { source };
     }
 
     LOG_DEBUG("Generating {} shader {}", shader_type_str, hash_text);
@@ -302,52 +289,33 @@ static shader::GeneratedShader load_shader_generic(shader::Target target, const 
         return true;
     };
 
-    shader::GeneratedShader source = shader::convert_gxp(program, hash_text, features, target, hints, maskupdate, false, write_data_with_ext, write_shader_dumps);
+    shader::GeneratedShader source = shader::convert_gxp(program, hash_text, features, hints, maskupdate, false, write_data_with_ext, write_shader_dumps);
     shader_cache_stats().generated++;
 
     // Copy shader generate to shaders cache
     const auto shaders_cache_path = fs::path(shader_cache_path);
     fs::create_directories(shaders_cache_path);
 
-    if (target != shader::Target::GLSLOpenGL) {
-        const auto shader_dst_path = get_shader_path("spv");
-        if (cache_key) {
-            // a failed translation (empty SPIR-V) is not cached; written by the background writer, atomically (a crash or a full disk never leaves a half entry)
-            if (!source.spirv.empty()) {
-                shader_cache_writer().enqueue(to_std_path(shader_dst_path), encode_shader_cache_entry(cache_key, source.spirv.data(), source.spirv.size()));
-            }
-        } else {
-            fs_utils::dump_data(shader_dst_path, source.spirv.data(), sizeof(uint32_t) * source.spirv.size());
+    const auto shader_dst_path = get_shader_path("spv");
+    if (cache_key) {
+        // a failed translation (empty SPIR-V) is not cached; written by the background writer, atomically (a crash or a full disk never leaves a half entry)
+        if (!source.spirv.empty()) {
+            shader_cache_writer().enqueue(to_std_path(shader_dst_path), encode_shader_cache_entry(cache_key, source.spirv.data(), source.spirv.size()));
         }
+    } else {
+        fs_utils::dump_data(shader_dst_path, source.spirv.data(), sizeof(uint32_t) * source.spirv.size());
     }
 
     return source;
 }
 
-std::string load_glsl_shader(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shader_log_path, const std::string &shader_version, bool shader_cache) {
-    SceGxmProgramType program_type = program.get_type();
-
-    auto shader_type_to_str = [](SceGxmProgramType type) {
-        return (type == SceGxmProgramType::Vertex) ? "vert" : ((type == SceGxmProgramType::Fragment) ? "frag" : "unknown");
-    };
-
-    const char *shader_type_str = shader_type_to_str(program_type);
-
-    return load_shader_generic(shader::Target::GLSLOpenGL, program, features, hints, maskupdate, shader_cache_path, shader_log_path, shader_type_str, shader_version, shader_cache, 0).glsl;
-}
-
-std::vector<uint32_t> load_spirv_shader(const SceGxmProgram &program, const FeatureState &features, bool is_vulkan, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shader_log_path, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
-    const shader::Target target = is_vulkan ? shader::Target::SpirVVulkan : shader::Target::SpirVOpenGL;
+std::vector<uint32_t> load_spirv_shader(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shader_log_path, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
     auto shader_type_to_str = [](SceGxmProgramType type) {
         return (type == SceGxmProgramType::Vertex) ? "vert.spv.txt" : ((type == SceGxmProgramType::Fragment) ? "frag.spv.txt" : "unknown.spv.txt");
     };
     const char *shader_type_str = shader_type_to_str(program.get_type());
 
-    return load_shader_generic(target, program, features, hints, maskupdate, shader_cache_path, shader_log_path, shader_type_str, shader_version, shader_cache, cache_key).spirv;
-}
-
-std::string pre_load_shader_glsl(const fs::path &shader_path) {
-    return load_shader_generic<std::string>(shader_path);
+    return load_shader_generic(program, features, hints, maskupdate, shader_cache_path, shader_log_path, shader_type_str, shader_version, shader_cache, cache_key).spirv;
 }
 
 std::vector<uint32_t> pre_load_shader_spirv(const fs::path &shader_path, uint64_t cache_key) {

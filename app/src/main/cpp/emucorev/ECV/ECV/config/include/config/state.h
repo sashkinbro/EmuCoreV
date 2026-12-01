@@ -67,7 +67,6 @@ struct Config {
         int audio_volume = 100;
         bool ngs_enable = true;
         bool pstv_mode = false;
-        std::string backend_renderer = "Vulkan";
         int gpu_idx = 0;
 #ifdef __ANDROID__
         std::string custom_driver_name{};
@@ -88,7 +87,6 @@ struct Config {
         bool export_textures = false;
         bool export_as_png = true;
         bool shader_cache = true;
-        bool texture_cache = true;
         bool stretch_the_display_area = false;
         int file_loading_delay = 0;
         bool psn_signed_in = false;

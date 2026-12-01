@@ -44,7 +44,6 @@ struct EmulatorConfigFields {
     jfieldID modulesMode = nullptr;
     jfieldID lleModules = nullptr;
     jfieldID cpuOpt = nullptr;
-    jfieldID backendRenderer = nullptr;
     jfieldID resolutionMultiplier = nullptr;
     jfieldID screenFilter = nullptr;
     jfieldID vSync = nullptr;
@@ -88,7 +87,6 @@ struct EmulatorConfigFields {
     jfieldID colorSurfaceDebug = nullptr;
     jfieldID dumpElfs = nullptr;
     jfieldID validationLayer = nullptr;
-    jfieldID textureCache = nullptr;
     jfieldID stretchDisplayArea = nullptr;
     jfieldID fileLoadingDelay = nullptr;
     jfieldID showLiveAreaScreen = nullptr;
@@ -114,7 +112,6 @@ EmulatorConfigFields resolve_config_fields(JNIEnv *env) {
     fields.modulesMode = env->GetFieldID(fields.cls, "modulesMode", "I");
     fields.lleModules = env->GetFieldID(fields.cls, "lleModules", "[Ljava/lang/String;");
     fields.cpuOpt = env->GetFieldID(fields.cls, "cpuOpt", "Z");
-    fields.backendRenderer = env->GetFieldID(fields.cls, "backendRenderer", "Ljava/lang/String;");
     fields.resolutionMultiplier = env->GetFieldID(fields.cls, "resolutionMultiplier", "F");
     fields.screenFilter = env->GetFieldID(fields.cls, "screenFilter", "Ljava/lang/String;");
     fields.vSync = env->GetFieldID(fields.cls, "vSync", "Z");
@@ -158,7 +155,6 @@ EmulatorConfigFields resolve_config_fields(JNIEnv *env) {
     fields.colorSurfaceDebug = env->GetFieldID(fields.cls, "colorSurfaceDebug", "Z");
     fields.dumpElfs = env->GetFieldID(fields.cls, "dumpElfs", "Z");
     fields.validationLayer = env->GetFieldID(fields.cls, "validationLayer", "Z");
-    fields.textureCache = env->GetFieldID(fields.cls, "textureCache", "Z");
     fields.stretchDisplayArea = env->GetFieldID(fields.cls, "stretchDisplayArea", "Z");
     fields.fileLoadingDelay = env->GetFieldID(fields.cls, "fileLoadingDelay", "I");
     fields.showLiveAreaScreen = env->GetFieldID(fields.cls, "showLiveAreaScreen", "Z");
@@ -267,11 +263,6 @@ void fill_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
         env->DeleteLocalRef(string_class);
     }
     env->SetBooleanField(obj, fields.cpuOpt, current_config.cpu_opt);
-    {
-        jstring value = env->NewStringUTF(current_config.backend_renderer.c_str());
-        env->SetObjectField(obj, fields.backendRenderer, value);
-        env->DeleteLocalRef(value);
-    }
     env->SetFloatField(obj, fields.resolutionMultiplier, current_config.resolution_multiplier);
     {
         jstring value = env->NewStringUTF(current_config.screen_filter.c_str());
@@ -352,7 +343,6 @@ void fill_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     env->SetBooleanField(obj, fields.colorSurfaceDebug, current_config.color_surface_debug);
     env->SetBooleanField(obj, fields.dumpElfs, emuenv && emuenv->kernel.debugger.dump_elfs);
     env->SetBooleanField(obj, fields.validationLayer, current_config.validation_layer);
-    env->SetBooleanField(obj, fields.textureCache, current_config.texture_cache);
     env->SetBooleanField(obj, fields.stretchDisplayArea, current_config.stretch_the_display_area);
     env->SetIntField(obj, fields.fileLoadingDelay, static_cast<jint>(current_config.file_loading_delay));
     env->SetBooleanField(obj, fields.showLiveAreaScreen, config.show_live_area_screen);
@@ -384,13 +374,6 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
         }
     }
     current_config.cpu_opt = env->GetBooleanField(obj, fields.cpuOpt) != JNI_FALSE;
-    {
-        auto *value = reinterpret_cast<jstring>(env->GetObjectField(obj, fields.backendRenderer));
-        if (value) {
-            current_config.backend_renderer = jstring_to_string(env, value);
-            env->DeleteLocalRef(value);
-        }
-    }
     current_config.resolution_multiplier = env->GetFloatField(obj, fields.resolutionMultiplier);
     {
         auto *value = reinterpret_cast<jstring>(env->GetObjectField(obj, fields.screenFilter));
@@ -481,7 +464,6 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     current_config.log_active_shaders = env->GetBooleanField(obj, fields.logActiveShaders) != JNI_FALSE;
     current_config.color_surface_debug = env->GetBooleanField(obj, fields.colorSurfaceDebug) != JNI_FALSE;
     current_config.validation_layer = env->GetBooleanField(obj, fields.validationLayer) != JNI_FALSE;
-    current_config.texture_cache = env->GetBooleanField(obj, fields.textureCache) != JNI_FALSE;
     current_config.stretch_the_display_area = env->GetBooleanField(obj, fields.stretchDisplayArea) != JNI_FALSE;
     current_config.file_loading_delay = static_cast<int>(env->GetIntField(obj, fields.fileLoadingDelay));
     config.show_live_area_screen = env->GetBooleanField(obj, fields.showLiveAreaScreen) != JNI_FALSE;
@@ -528,7 +510,7 @@ renderer::VulkanDeviceInfo *get_cached_default_vulkan_device_info(EmuEnvState *e
 }
 
 int get_default_supported_memory_mapping_mask(EmuEnvState *emuenv) {
-    if (emuenv && emuenv->renderer && emuenv->backend_renderer == renderer::Backend::Vulkan)
+    if (emuenv && emuenv->renderer)
         return emuenv->renderer->supported_mapping_methods_mask;
 
     if (const auto *device_info = get_cached_default_vulkan_device_info(emuenv)) {

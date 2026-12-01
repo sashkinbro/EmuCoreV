@@ -23,8 +23,7 @@
 #include <renderer/state.h>
 #include <renderer/types.h>
 
-#include <renderer/gl/functions.h>
-#include <renderer/gl/state.h>
+#include <config/state.h>
 #include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/state.h>
 
@@ -65,22 +64,7 @@ COMMAND(handle_create_context) {
     std::unique_ptr<Context> *ctx = helper.pop<std::unique_ptr<Context> *>();
     bool result = false;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL: {
-        result = gl::create(*ctx);
-        break;
-    }
-
-    case Backend::Vulkan: {
-        result = vulkan::create(dynamic_cast<vulkan::VKState &>(renderer), *ctx, mem);
-        break;
-    }
-
-    default: {
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
-    }
+    result = vulkan::create(dynamic_cast<vulkan::VKState &>(renderer), *ctx, mem);
 
     renderer.context = ctx->get();
 
@@ -113,19 +97,7 @@ COMMAND(handle_create_render_target) {
 
     bool result = false;
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        result = gl::create(dynamic_cast<gl::GLState &>(renderer), *render_target, *params, features);
-        break;
-
-    case Backend::Vulkan:
-        result = vulkan::create(dynamic_cast<vulkan::VKState &>(renderer), *render_target, *params, features);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    result = vulkan::create(dynamic_cast<vulkan::VKState &>(renderer), *render_target, *params, features);
     (*render_target)->multisample_mode = params->multisampleMode;
     (*render_target)->has_macroblock_sync = (params->flags & SCE_GXM_RENDER_TARGET_MACROTILE_SYNC);
     if ((*render_target)->has_macroblock_sync) {
@@ -145,18 +117,7 @@ COMMAND(handle_destroy_render_target) {
     TRACY_FUNC_COMMANDS(handle_destroy_render_target);
     std::unique_ptr<RenderTarget> *render_target = helper.pop<std::unique_ptr<RenderTarget> *>();
 
-    switch (renderer.current_backend) {
-    case Backend::OpenGL:
-        break;
-
-    case Backend::Vulkan:
-        vulkan::destroy(dynamic_cast<vulkan::VKState &>(renderer), *render_target);
-        break;
-
-    default:
-        REPORT_MISSING(renderer.current_backend);
-        break;
-    }
+    vulkan::destroy(dynamic_cast<vulkan::VKState &>(renderer), *render_target);
 
     render_target->reset();
 
@@ -196,8 +157,7 @@ static void flush_deferred_unmap(renderer::State &renderer, MemState &mem, SceUI
     renderer.deferred_unmap_addr = 0;
     renderer.pending_deferred_unmap.store(false, std::memory_order_release);
     const WorldStopScope world_stop(renderer, mem, caller_thread, flush_addr, 0);
-    if (renderer.current_backend == Backend::Vulkan)
-        dynamic_cast<vulkan::VKState &>(renderer).unmap_memory(mem, Ptr<void>(flush_addr));
+    dynamic_cast<vulkan::VKState &>(renderer).unmap_memory(mem, Ptr<void>(flush_addr));
 }
 
 COMMAND(handle_memory_map) {
@@ -208,7 +168,7 @@ COMMAND(handle_memory_map) {
 
     note_memory_transition(renderer, "map", addr.address(), size);
 
-    if (DEFER_IDENTICAL_REMAP && renderer.current_backend == Backend::Vulkan && renderer.deferred_unmap_addr) {
+    if (DEFER_IDENTICAL_REMAP && renderer.deferred_unmap_addr) {
         auto &vk = dynamic_cast<vulkan::VKState &>(renderer);
         const auto ite = vk.mapped_memories.find(addr.address());
         if (renderer.deferred_unmap_addr == addr.address() && ite != vk.mapped_memories.end() && ite->second.size == size) {
@@ -226,9 +186,7 @@ COMMAND(handle_memory_map) {
     {
         const WorldStopScope world_stop(renderer, mem, caller_thread, addr.address(), size);
 
-        if (renderer.current_backend == Backend::Vulkan) {
-            dynamic_cast<vulkan::VKState &>(renderer).map_memory(mem, addr, size);
-        }
+        dynamic_cast<vulkan::VKState &>(renderer).map_memory(mem, addr, size);
     }
 
     complete_command(renderer, helper, 0);
@@ -242,7 +200,7 @@ COMMAND(handle_memory_unmap) {
 
     note_memory_transition(renderer, "unmap", addr.address(), 0);
 
-    if (DEFER_IDENTICAL_REMAP && renderer.current_backend == Backend::Vulkan
+    if (DEFER_IDENTICAL_REMAP
         && dynamic_cast<vulkan::VKState &>(renderer).mapped_memories.contains(addr.address())) {
         flush_deferred_unmap(renderer, mem, caller_thread);
         renderer.deferred_unmap_addr = addr.address();
@@ -254,9 +212,7 @@ COMMAND(handle_memory_unmap) {
     {
         const WorldStopScope world_stop(renderer, mem, caller_thread, addr.address(), 0);
 
-        if (renderer.current_backend == Backend::Vulkan) {
-            dynamic_cast<vulkan::VKState &>(renderer).unmap_memory(mem, addr);
-        }
+        dynamic_cast<vulkan::VKState &>(renderer).unmap_memory(mem, addr);
     }
 
     complete_command(renderer, helper, 0);
@@ -271,19 +227,7 @@ COMMAND(handle_memory_unmap_flush) {
 
 // Client
 bool create(std::unique_ptr<FragmentProgram> &fp, State &state, const SceGxmProgram &program, const SceGxmBlendInfo *blend, GXPPtrMap &gxp_ptr_map) {
-    switch (state.current_backend) {
-    case Backend::OpenGL:
-        gl::create(fp, dynamic_cast<gl::GLState &>(state), program, blend);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::create(fp, dynamic_cast<vulkan::VKState &>(state), program, blend);
-        break;
-
-    default:
-        REPORT_MISSING(state.current_backend);
-        return false;
-    }
+    vulkan::create(fp, dynamic_cast<vulkan::VKState &>(state), program, blend);
 
     // Try to hash this shader
     fp->hash = sha256(&program, program.size);
@@ -303,8 +247,6 @@ bool create(std::unique_ptr<FragmentProgram> &fp, State &state, const SceGxmProg
 
 template <typename Program>
 static void prewarm_call(State &state, Program &program, bool created) {
-    if (state.current_backend != Backend::Vulkan)
-        return;
     auto &cache = dynamic_cast<vulkan::VKState &>(state).pipeline_cache;
     if (created)
         cache.prewarm_program_created(program);
@@ -329,24 +271,11 @@ void prewarm_program_released(State &state, SceGxmFragmentProgram &program) {
 }
 
 void prewarm_forget_programs(State &state) {
-    if (state.current_backend == Backend::Vulkan)
-        dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_forget_programs();
+    dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_forget_programs();
 }
 
 bool create(std::unique_ptr<VertexProgram> &vp, State &state, const SceGxmProgram &program, GXPPtrMap &gxp_ptr_map, const std::vector<SceGxmVertexAttribute> &attributes) {
-    switch (state.current_backend) {
-    case Backend::OpenGL:
-        gl::create(vp, dynamic_cast<gl::GLState &>(state), program);
-        break;
-
-    case Backend::Vulkan:
-        vulkan::create(vp, dynamic_cast<vulkan::VKState &>(state), program);
-        break;
-
-    default:
-        REPORT_MISSING(state.current_backend);
-        return false;
-    }
+    vulkan::create(vp, dynamic_cast<vulkan::VKState &>(state), program);
 
     // Hash this shader
     vp->hash = sha256(&program, program.size);
@@ -380,7 +309,7 @@ void create(SceGxmSyncObject *sync, State &state) {
 }
 
 void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc) {
-    if (dealloc && state.current_backend == Backend::Vulkan && state.features.enable_memory_mapping) {
+    if (dealloc && state.features.enable_memory_mapping) {
         auto *vk_state = static_cast<vulkan::VKState *>(&state);
         vk_state->request_queue.push(vulkan::CallbackRequest{
             new vulkan::CallbackRequestFunction(std::move(dealloc)) });
@@ -389,32 +318,14 @@ void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc
     }
 }
 
-bool init(FrameHost &frame, std::unique_ptr<State> &state, Backend backend, const Config &config, const Root &root_paths) {
+bool init(FrameHost &frame, std::unique_ptr<State> &state, const Config &config, const Root &root_paths) {
     try {
-        switch (backend) {
-        case Backend::OpenGL:
-            state = std::make_unique<gl::GLState>();
-            state->frame = &frame;
-            state->init_paths(root_paths);
-            if (!gl::create(state, config))
-                return false;
-            break;
-
-        case Backend::Vulkan:
-            state = std::make_unique<vulkan::VKState>(config.current_config.gpu_idx);
-            state->frame = &frame;
-            state->set_vsync_state(config.current_config.v_sync); // picks the swapchain present mode
-            state->init_paths(root_paths);
-            if (!vulkan::create(state, config))
-                return false;
-            break;
-
-        default:
-            LOG_ERROR("Cannot create a renderer with unsupported backend {}.", static_cast<int>(backend));
+        state = std::make_unique<vulkan::VKState>(config.current_config.gpu_idx);
+        state->frame = &frame;
+        state->set_vsync_state(config.current_config.v_sync); // picks the swapchain present mode
+        state->init_paths(root_paths);
+        if (!vulkan::create(state, config))
             return false;
-        }
-
-        state->current_backend = backend;
 
         // Can change this
         state->command_buffer_queue.maxPendingCount_ = 30;

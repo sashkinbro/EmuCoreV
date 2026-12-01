@@ -218,9 +218,8 @@ void handle_ime_text_input(EmuEnvState &emuenv, const char *text) {
 
 class AndroidFrameHost final : public renderer::FrameHost {
 public:
-    explicit AndroidFrameHost(SDL_Window *window, SDL_GLContext *gl_context)
-        : m_window(window)
-        , m_gl_context(gl_context) {
+    explicit AndroidFrameHost(SDL_Window *window)
+        : m_window(window) {
     }
 
     renderer::DisplayHandle handle() const override {
@@ -253,48 +252,8 @@ public:
         return { "/system/fonts/" };
     }
 
-    void *get_proc_address(const char *name) const override {
-        return reinterpret_cast<void *>(SDL_GL_GetProcAddress(name));
-    }
-
-    unsigned int default_fbo() const override {
-        return 0;
-    }
-
-    bool make_current() override {
-        if (!m_gl_context || !*m_gl_context)
-            return false;
-        return SDL_GL_MakeCurrent(m_window, *m_gl_context);
-    }
-
-    void done_current() override {
-        SDL_GL_MakeCurrent(m_window, nullptr);
-    }
-
-    void swap_buffers() override {
-        SDL_GL_SwapWindow(m_window);
-    }
-
-    bool set_vsync(bool enabled) override {
-        return SDL_GL_SetSwapInterval(enabled ? 1 : 0);
-    }
-
-    void prepare_for_render_thread() override {
-        if (m_gl_context && *m_gl_context)
-            SDL_GL_MakeCurrent(m_window, nullptr);
-    }
-
-    void destroy_render_context() override {
-        if (!m_gl_context || !*m_gl_context)
-            return;
-
-        SDL_GL_DestroyContext(*m_gl_context);
-        *m_gl_context = nullptr;
-    }
-
 private:
     SDL_Window *m_window = nullptr;
-    SDL_GLContext *m_gl_context = nullptr;
 };
 
 } // namespace
@@ -404,8 +363,7 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
         relaunch_requested = false;
 
         SDL_Window *window = nullptr;
-        SDL_GLContext gl_context = nullptr;
-        AndroidFrameHost frame_host(nullptr, &gl_context);
+        AndroidFrameHost frame_host(nullptr);
         std::optional<AppLaunchRequest> pending_launch_request;
         std::unique_lock startup_state_operation(emucorev::savestate::save_state_operation_mutex(), std::defer_lock);
 
@@ -489,25 +447,7 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
             }
         }
 
-        SDL_WindowFlags window_flags = 0;
-        if (emuenv->backend_renderer == renderer::Backend::OpenGL) {
-            window_flags |= SDL_WINDOW_OPENGL;
-            if (!SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES)
-                || !SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3)
-                || !SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2)
-                || !SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1)
-                || !SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0)) {
-                LOG_ERROR("Failed to configure OpenGL ES context attributes: {}", SDL_GetError());
-                exit_code = -1;
-                cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-                break;
-            }
-#ifndef NDEBUG
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
-#endif
-        } else if (emuenv->backend_renderer == renderer::Backend::Vulkan) {
-            window_flags |= SDL_WINDOW_VULKAN;
-        }
+        const SDL_WindowFlags window_flags = SDL_WINDOW_VULKAN;
 
         SDL_PropertiesID window_props = SDL_CreateProperties();
         if (!window_props) {
@@ -521,8 +461,6 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
         SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 960);
         SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 544);
         SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, window_flags);
-        if (emuenv->backend_renderer == renderer::Backend::OpenGL)
-            SDL_SetBooleanProperty(window_props, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, true);
 
         window = SDL_CreateWindowWithProperties(window_props);
         SDL_DestroyProperties(window_props);
@@ -533,27 +471,7 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
             break;
         }
         ime::set_sdl_window(window);
-        frame_host = AndroidFrameHost(window, &gl_context);
-
-        if (emuenv->backend_renderer == renderer::Backend::OpenGL) {
-            gl_context = SDL_GL_CreateContext(window);
-            if (!gl_context) {
-                LOG_ERROR("Failed to create OpenGL ES context: {}", SDL_GetError());
-                exit_code = -1;
-                cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-                break;
-            }
-
-            if (!SDL_GL_MakeCurrent(window, gl_context)) {
-                LOG_ERROR("Failed to make OpenGL ES context current: {}", SDL_GetError());
-                exit_code = -1;
-                cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-                break;
-            }
-
-            if (!SDL_GL_SetSwapInterval(static_cast<int>(emuenv->cfg.current_config.v_sync)))
-                LOG_WARN("Failed to set OpenGL ES swap interval: {}", SDL_GetError());
-        }
+        frame_host = AndroidFrameHost(window);
 
         if (!session_controller->initialize_renderer(frame_host)) {
             LOG_ERROR("Failed to initialise renderer.");
@@ -588,8 +506,7 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
                 break;
             }
             const float restore_resolution = emuenv->renderer->res_multiplier;
-            if (emuenv->renderer->current_backend == renderer::Backend::Vulkan
-                && restore_resolution > emucorev::live_resolution::max_supported_multiplier(*emuenv)) {
+            if (restore_resolution > emucorev::live_resolution::max_supported_multiplier(*emuenv)) {
                 // Refuse up front instead of failing half way through the restore.
                 const std::string error = fmt::format("save state needs {}x internal resolution, above this device's limit",
                     restore_resolution);

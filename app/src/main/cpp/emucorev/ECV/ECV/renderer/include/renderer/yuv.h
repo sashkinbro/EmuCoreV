@@ -271,7 +271,7 @@ inline void convert_422_to_rgba8(uint8_t profile, uint32_t swizzle, uint8_t *dst
 // Where a YUV texture is converted to RGBA8. Chosen per texture from the probed device capabilities:
 //   Ycbcr  - Vulkan sampler YCbCr conversion (VK_KHR_sampler_ycbcr_conversion / core 1.1) inside a compute pass
 //   Shader - compute shader that does the colour space maths itself (yuv_convert_planar.comp)
-//   Cpu    - last fallback: conversion on the CPU while the texture is uploaded (also the OpenGL backend)
+//   Cpu    - last fallback: conversion on the CPU while the texture is uploaded 
 enum class Route : uint8_t {
     Cpu,
     Shader,

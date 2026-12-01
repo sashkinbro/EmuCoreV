@@ -145,7 +145,7 @@ bool apply_on_render_thread(EmuEnvState &env, VKState &state, const float multip
 } // namespace
 
 float max_supported_multiplier(EmuEnvState &env) {
-    if (!env.renderer || env.renderer->current_backend != renderer::Backend::Vulkan)
+    if (!env.renderer)
         return 0.0f;
     return max_multiplier_for_image_limit(static_cast<uint32_t>(env.renderer->get_max_2d_texture_width()));
 }

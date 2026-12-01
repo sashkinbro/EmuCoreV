@@ -22,7 +22,7 @@
 namespace renderer::texture {
 
 // CPU YUV -> RGBA8 conversion. This is only the last fallback: the Vulkan renderer converts on the GPU
-// (see vulkan/yuv_convert.cpp) and uses these when no GPU route is available (and for the OpenGL backend).
+// (see vulkan/yuv_convert.cpp) and uses these when no GPU route is available.
 void yuv420_texture_to_rgb(uint8_t profile, bool chroma_swapped, uint8_t *dst, const uint8_t *src, uint32_t width, uint32_t height, uint32_t layout_width, uint32_t layout_height, bool is_p3) {
     // dst is a tightly packed width x height image whose pitch equals the source pitch (width = pixels per stride)
     yuv::convert_420_to_rgba8(profile, is_p3, chroma_swapped, dst, width, src, width, height, width, layout_width, layout_height);

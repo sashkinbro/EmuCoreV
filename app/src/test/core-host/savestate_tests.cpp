@@ -518,7 +518,7 @@ std::vector<uint8_t> meta_bytes(uint32_t engine_version, const std::string &titl
     meta.u32(engine_version);
     meta.u32(0x1234);
     meta.u64(1764000000000ull);
-    meta.u32(static_cast<uint32_t>(renderer::Backend::Vulkan));
+    meta.u32(1); // the renderer backend id saves store (Vulkan)
     meta.u32(0);
     ss::write_string_field(meta, title);
     ss::write_string_field(meta, "test");

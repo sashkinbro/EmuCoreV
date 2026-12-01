@@ -140,14 +140,12 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(bool, "apps-list-grid", false, apps_list_grid)                                                 \
     code(bool, "stretch_the_display_area", false, stretch_the_display_area)                             \
     code(bool, "archive-log", false, archive_log)                                                       \
-    code(std::string, "backend-renderer", "Vulkan", backend_renderer)                                   \
     code(std::string, "custom-driver-name", "", custom_driver_name)                                     \
     code(int, "gpu-idx", 0, gpu_idx)                                                                    \
     code(float, "resolution-multiplier", 1.0f, resolution_multiplier)                                   \
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \
-    code(bool, "texture-cache", true, texture_cache)                                                    \
     code(bool, "async-pipeline-compilation", true, async_pipeline_compilation)                           \
     code(bool, "show-compile-shaders", false, show_compile_shaders)                                     \
     code(bool, "import-textures", false, import_textures)                                               \
@@ -195,7 +193,6 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "back-camera-id", std::string{}, back_camera_id)                                  \
     code(std::string, "back-camera-image", std::string{}, back_camera_image)                            \
     code(uint32_t, "back-camera-color", 0xFFFFFFFF, back_camera_color)                                  \
-    code(bool, "use-angle", false, use_angle)                                                           \
     code(bool, "tracy-primitive-impl", false, tracy_primitive_impl)                                     \
     CONFIG_DEBUG_ONLY(code)
 

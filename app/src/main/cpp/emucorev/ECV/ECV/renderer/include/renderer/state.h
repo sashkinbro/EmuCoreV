@@ -83,13 +83,10 @@ struct State {
     FrameHost *frame = nullptr;
     KernelState *kernel = nullptr;
 
-    Backend current_backend;
     FeatureState features;
     float res_multiplier;
     // see CurrentConfig::msaa_samples_override
     int msaa_samples_override = 0;
-    // OpenGL with a non-integer resolution multiplier cannot sync surfaces (scene.cpp); never a user setting
-    bool disable_surface_sync = false;
     bool stretch_the_display_area;
     bool fullscreen = false;
 

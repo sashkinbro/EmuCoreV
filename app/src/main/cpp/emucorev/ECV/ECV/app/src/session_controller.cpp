@@ -92,7 +92,7 @@ bool AppSessionController::initialize_renderer(renderer::FrameHost &frame) {
     frame_host = frame;
 
     if (!renderer::init(frame, emuenv.renderer,
-            emuenv.backend_renderer, emuenv.cfg, emuenv.get_root_paths())) {
+            emuenv.cfg, emuenv.get_root_paths())) {
         return false;
     }
 

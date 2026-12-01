@@ -654,7 +654,7 @@ ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Addr
 bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKind kind, const SceGxmTransferImage &src, const SceGxmTransferImage &dst,
     const SceGxmTransferType src_type, const SceGxmTransferType dst_type, const uint32_t fill_color) {
     // the surface sync writes the destination back to guest memory (the DoubleBuffer mapping forwards its mirror like a scene end does)
-    if (!state.features.enable_memory_mapping || state.disable_surface_sync)
+    if (!state.features.enable_memory_mapping)
         return false;
     constexpr SceGxmTransferFormat rgba8 = SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR;
     if (dst.format != rgba8 || dst_type != SCE_GXM_TRANSFER_LINEAR || (kind != ColorTransferKind::Fill && (src.format != rgba8 || src_type != SCE_GXM_TRANSFER_LINEAR)))
@@ -939,7 +939,7 @@ surface_policy::Writeback VKSurfaceCache::writeback_decision(ColorSurfaceCacheIn
 
     surface_policy::WritebackInput input;
     input.linear = info.tiling == SurfaceTiling::Linear;
-    input.sync_available = state.features.enable_memory_mapping && !state.disable_surface_sync
+    input.sync_available = state.features.enable_memory_mapping
         && format_support_surface_sync(info.format)
         && is_valid_addr_range(mem, info.data.address(), info.data.address() + info.total_bytes);
     input.cpu_newer = info.dirty && *info.dirty;
@@ -3103,7 +3103,7 @@ void VKSurfaceCache::submit_after_pending(VKContext &context, vk::CommandBuffer 
 }
 
 bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size) {
-    if (!state.features.enable_memory_mapping || state.disable_surface_sync)
+    if (!state.features.enable_memory_mapping)
         return false;
 
     if (vector_utils::find_index(cpu_surfaces_changed, source_address) != -1) {
@@ -3194,7 +3194,7 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
 }
 
 void VKSurfaceCache::wait_pending_writes(Address first, Address end) {
-    if (!state.features.enable_memory_mapping || state.disable_surface_sync || first >= end)
+    if (!state.features.enable_memory_mapping || first >= end)
         return;
     const VKContext &context = *static_cast<VKContext *>(state.context);
     bool pending = false;
@@ -3352,7 +3352,7 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
 }
 
 bool VKSurfaceCache::sync_surface_for_gpu_read(Address address, uint32_t size) {
-    if (!state.features.enable_memory_mapping || state.disable_surface_sync)
+    if (!state.features.enable_memory_mapping)
         return false;
 
     // Range-based lookup: find the surface whose base address is <= address

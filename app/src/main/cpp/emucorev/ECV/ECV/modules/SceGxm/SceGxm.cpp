@@ -67,7 +67,6 @@
 #include <renderer/types.h>
 #include <renderer/yuv.h>
 #include <renderer/vulkan/types.h>
-#include <renderer/gl/types.h>
 #include <util/align.h>
 #include <util/bytes.h>
 #include <util/log.h>
@@ -2024,8 +2023,6 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
         if (!snapshot.deferred) {
             if (auto *vk = dynamic_cast<renderer::vulkan::VKContext *>(context->renderer.get()))
                 vk->render_target = static_cast<renderer::vulkan::VKRenderTarget *>(target);
-            if (auto *gl = dynamic_cast<renderer::gl::GLContext *>(context->renderer.get()))
-                gl->render_target = static_cast<renderer::gl::GLRenderTarget *>(target);
         }
         KernelState *kernel = &emuenv.kernel;
         MemState *mem = &emuenv.mem;
@@ -3909,7 +3906,7 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
     }
 
     // Update vertex data. We should stores a copy of the data to pass it to GPU later, since another scene
-    // may start to overwrite stuff when this scene is being processed in our queue (in case of OpenGL).
+    // may start to overwrite stuff when this scene is being processed in our queue.
     size_t max_index = 0;
     if (!emuenv.renderer->features.enable_memory_mapping) {
         // we don't need to get the vertex buffer size with memory mapping
@@ -4055,7 +4052,7 @@ EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw
         emuenv.mem);
 
     // Update vertex data. We should stores a copy of the data to pass it to GPU later, since another scene
-    // may start to overwrite stuff when this scene is being processed in our queue (in case of OpenGL).
+    // may start to overwrite stuff when this scene is being processed in our queue.
     uint32_t max_index = 0;
     if (!emuenv.renderer->features.enable_memory_mapping) {
         // we don't need to get the vertex buffer size with memory mapping

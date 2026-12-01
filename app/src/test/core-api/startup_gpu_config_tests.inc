@@ -15,12 +15,9 @@ protected:
         fs::create_directories(directory);
         env = std::make_unique<EmuEnvState>();
         env->io.title_id = "PCSE00333";
-        env->cfg.backend_renderer = "OpenGL";
         env->cfg.resolution_multiplier = 2;
-        env->cfg.current_config.backend_renderer = "OpenGL";
         env->cfg.current_config.memory_mapping_override = 3;
         env->cfg.current_config.resolution_multiplier = 3;
-        env->backend_renderer = renderer::Backend::OpenGL;
     }
     void TearDown() override { env.reset(); fs::remove_all(directory); }
     fs::path archive(uint32_t mapping = 1, float resolution = 1,
@@ -28,7 +25,7 @@ protected:
         using namespace emucorev::savestate;
         BufferWriter meta;
         meta.u32(engine); meta.u32(0); meta.u64(0);
-        meta.u32(static_cast<uint32_t>(renderer::Backend::Vulkan)); meta.u32(0);
+        meta.u32(1); meta.u32(0); // 1: the renderer backend id saves store (Vulkan)
         meta.str(title); meta.str("1.00"); meta.str("test");
         auto gpu = make_gpu_codec_snapshot();
         gpu.mapping_method = mapping;
@@ -49,10 +46,8 @@ protected:
         return path;
     }
     void unchanged() {
-        EXPECT_EQ(env->cfg.current_config.backend_renderer, "OpenGL");
         EXPECT_EQ(env->cfg.current_config.memory_mapping_override, 3);
         EXPECT_EQ(env->cfg.current_config.resolution_multiplier, 3);
-        EXPECT_EQ(env->backend_renderer, renderer::Backend::OpenGL);
     }
 };
 }
@@ -67,9 +62,6 @@ TEST_F(StartupGpuConfig, SavedGpuModesOverrideOnlyEffectiveLaunchConfig) {
         const int expected_override = (method == 1 || method == 3 || method == 4) ? -1 : static_cast<int>(method);
         EXPECT_EQ(env->cfg.current_config.memory_mapping_override, expected_override);
         EXPECT_EQ(env->cfg.current_config.resolution_multiplier, 1);
-        EXPECT_EQ(env->backend_renderer, renderer::Backend::Vulkan);
-        EXPECT_EQ(env->cfg.current_config.backend_renderer, "Vulkan");
-        EXPECT_EQ(env->cfg.backend_renderer, "OpenGL");
         EXPECT_EQ(env->cfg.resolution_multiplier, 2);
     }
     EXPECT_STREQ(status_name(Status::ConfigurationMismatch), "configuration-mismatch");

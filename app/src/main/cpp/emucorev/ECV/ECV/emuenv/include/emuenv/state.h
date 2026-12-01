@@ -34,7 +34,6 @@ struct SfoAppInfo;
 }
 
 namespace renderer {
-enum class Backend : uint32_t;
 struct State;
 struct VulkanDeviceInfo;
 } // namespace renderer
@@ -147,7 +146,6 @@ public:
     float fps_values[20] = {};
     uint32_t current_fps_offset = 0;
     uint32_t ms_per_frame = 0;
-    renderer::Backend backend_renderer{};
     RendererPtr renderer{};
     std::unique_ptr<renderer::VulkanDeviceInfo> vulkan_device_info;
     bool drop_inputs{};

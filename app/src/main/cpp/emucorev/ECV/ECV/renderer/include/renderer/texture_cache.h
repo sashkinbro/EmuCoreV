@@ -38,7 +38,6 @@ struct MemState;
 enum SceGxmTextureBaseFormat : uint32_t;
 
 namespace renderer {
-enum class Backend : uint32_t;
 static constexpr size_t TextureCacheSize = 1024;
 
 typedef std::array<uint32_t, 4> TextureGxmDataRepr;
@@ -127,7 +126,6 @@ protected:
     bool export_textures = false;
 
 public:
-    Backend backend;
     // set by upload_texture while it uploads a row range: the image content must be kept, and
     // upload_texture_impl writes the rows starting at upload_row_offset instead of row 0
     bool partial_upload = false;
