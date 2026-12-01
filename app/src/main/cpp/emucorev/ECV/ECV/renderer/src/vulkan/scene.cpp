@@ -829,6 +829,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         draws_mask_update = frag_program->is_maskupdate;
         if ((draws_mask_update || context.mask_active) && !context.mask_initialised)
             prepare_mask(context);
+        // the value a mask update draw writes is selected by the front stencil function (NEVER clears, ALWAYS sets), whichever was
+        // set first, the program or the function
+        if (draws_mask_update)
+            context.record.writing_mask = context.record.front_stencil_state_op.func == SCE_GXM_STENCIL_FUNC_NEVER ? 0.0f : 1.0f;
         // a mask update draw writes the mask, every other draw of a masked scene is tested against it
         const bool mask_test = context.mask_active && !draws_mask_update;
         if (context.record.mask_test != mask_test) {
