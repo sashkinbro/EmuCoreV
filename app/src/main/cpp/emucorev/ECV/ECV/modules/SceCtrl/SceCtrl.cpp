@@ -25,7 +25,7 @@
 
 #include <SDL3/SDL_haptic.h>
 #include <SDL3/SDL_init.h>
-#include <SDL3/SDL_timer.h>
+#include <util/host_clock.h>
 
 #include <algorithm>
 #include <mutex>
@@ -204,7 +204,7 @@ static void vibrate_phone(uint8_t small, uint8_t large) {
     const std::lock_guard lock(mutex);
 
     const uint8_t strength = std::max(small, large);
-    const Uint64 now = SDL_GetTicks();
+    const uint64_t now = host_clock::ticks_ms();
     // Games re-send the same state every frame; a pulse lasts 400 ms, so refresh only when it changes or expires.
     constexpr Uint32 PULSE_MS = 400;
     if (strength == last_strength && (strength == 0 || now - last_play_ms < PULSE_MS - 50))

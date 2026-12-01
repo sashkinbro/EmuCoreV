@@ -627,7 +627,7 @@ private fun AudioProfileSection(
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
 ) {
     SectionCard(title = stringResource(R.string.settings_core_audio_title)) {
-        ChoiceRow(stringResource(R.string.settings_core_audio_backend_label), stringResource(R.string.settings_help_audio_backend), config.audioBackend, listOf("SDL", "Cubeb"), { onUpdate { it.copy(audioBackend = defaults.audioBackend) } }) {
+        ChoiceRow(stringResource(R.string.settings_core_audio_backend_label), stringResource(R.string.settings_help_audio_backend), config.audioBackend, listOf("AAudio", "Cubeb"), { onUpdate { it.copy(audioBackend = defaults.audioBackend) } }) {
             onUpdate { cfg -> cfg.copy(audioBackend = it) }
         }
         SliderRow(

@@ -1,6 +1,7 @@
 #ifdef __ANDROID__
 
 #include <util/android_driver.h>
+#include <util/android_jni.h>
 #include <emucorev/branding.h>
 
 #include <util/fs.h>
@@ -405,7 +406,7 @@ bool is_custom_driver_loaded(const std::string &driver_name, uint32_t vendor_id,
             return true;
     }
 
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
     const auto library_path = resolve_custom_driver_library_path(env, driver_name);
     return library_path && is_library_mapped(*library_path);
 }
@@ -414,7 +415,7 @@ bool is_custom_driver_loaded(const std::string &driver_name, uint32_t vendor_id,
 
 #ifdef USE_ADRENO_TOOLS
 void *open_custom_vulkan_driver(const std::string &driver_name) {
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
     const auto files_dir = get_android_files_dir(env);
     if (!files_dir)
         return nullptr;

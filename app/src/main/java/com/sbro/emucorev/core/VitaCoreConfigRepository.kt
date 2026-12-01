@@ -51,7 +51,7 @@ data class VitaCoreConfig(
     val stretchDisplayArea: Boolean = false,
     val frameLimit: Int = FrameLimit.UNLIMITED,
     val vSync: Boolean = true,
-    val audioBackend: String = "SDL",
+    val audioBackend: String = "AAudio",
     val audioVolume: Int = 100,
     // Microphone (sceAudioIn). Default on; the per-game profile overrides these like any other setting.
     val micEnabled: Boolean = true,
@@ -363,7 +363,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
             frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
             vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
-            audioBackend = values["audio-backend"] ?: defaults.audioBackend,
+            audioBackend = values["audio-backend"]?.let { if (it == "SDL") "AAudio" else it } ?: defaults.audioBackend,
             audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
             micEnabled = values["mic-enabled"]?.toBooleanStrictOrNull() ?: defaults.micEnabled,
             micGainPercent = values["mic-gain"]?.toIntOrNull() ?: defaults.micGainPercent,

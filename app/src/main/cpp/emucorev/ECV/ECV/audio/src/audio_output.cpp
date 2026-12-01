@@ -18,7 +18,7 @@
 #endif
 
 namespace {
-// The guest thread that feeds sceAudioOutOutput takes the host stream lock for every grain, and the real-time SDL audio
+// The guest thread that feeds sceAudioOutOutput takes the host stream lock for every grain, and the real-time audio device
 // thread (THREAD_PRIORITY_AUDIO) takes the same lock for every device pull. A default-priority producer that is preempted
 // while it holds the lock keeps the device thread waiting for the whole scheduler latency of a loaded CPU, which the
 // platform buffer then plays as a gap. Raising the producer to THREAD_PRIORITY_URGENT_DISPLAY (-8) keeps it from being

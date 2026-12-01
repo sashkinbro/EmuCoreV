@@ -19,7 +19,8 @@ class AnalyticsDimensionsTest {
         assertEquals("vulkan", AnalyticsDimensions.renderer("Vulkan"))
         assertEquals("unknown", AnalyticsDimensions.renderer("OpenGL"))
         assertEquals("unknown", AnalyticsDimensions.renderer(""))
-        assertEquals("sdl", AnalyticsDimensions.audioBackend("SDL"))
+        assertEquals("aaudio", AnalyticsDimensions.audioBackend("SDL"))
+        assertEquals("aaudio", AnalyticsDimensions.audioBackend("AAudio"))
         assertEquals("cubeb", AnalyticsDimensions.audioBackend("Cubeb"))
         assertEquals("unknown", AnalyticsDimensions.audioBackend("x"))
     }

@@ -34,7 +34,7 @@ internal object NativeCoreConfigDefaults {
         "export-as-png" to "true",
         "enable-cheats" to "true",
         "show-live-area-screen" to "false",
-        "audio-backend" to "SDL",
+        "audio-backend" to "AAudio",
         "audio-volume" to "100",
         "ngs-enable" to "true",
         "sys-button" to "1",

@@ -38,10 +38,10 @@ struct AudioOutPort {
 
     // Producer state and PCM submission commit share this lock.
     std::mutex mutex;
-    // SDL invokes its callback with the stream lock held: wake subscribers must
-    // not take the producer mutex (producer calls SDL while holding it).
+    // The device callback holds no producer lock: wake subscribers must
+    // not take the producer mutex (the producer holds it while submitting).
     std::mutex output_wakers_mutex;
-    // wake(nonblocking): a nonblocking wake may be skipped when the waiter's state is busy; used from the SDL audio thread
+    // wake(nonblocking): a nonblocking wake may be skipped when the waiter's state is busy; used from the audio device thread
     // (holding the stream lock, mixing on a real-time deadline), which must never wait for a guest thread. The next device pull retries.
     std::map<int, std::function<void(bool nonblocking)>> output_wakers;
     void notify_output_ready(bool nonblocking = false) {
@@ -87,7 +87,7 @@ struct AudioInSlot {
     int freq = 0;
     // steady_clock microseconds at which the next grain is due (sceAudioInInput pacing); 0 = unset
     int64_t next_deadline_us = 0;
-    // SDL_AudioStream converting the shared capture (capture_freq mono) down to this port's rate; owned, may be null.
+    // MonoFeed converting the shared capture (capture_freq mono) down to this port's rate; owned, may be null.
     void *feed = nullptr;
 };
 

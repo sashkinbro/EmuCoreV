@@ -26,7 +26,7 @@
 #include <util/string_utils.h>
 #include <util/system.h>
 
-#include <SDL3/SDL_timer.h>
+#include <util/host_clock.h>
 
 #include <algorithm>
 #include <cassert>
@@ -402,7 +402,7 @@ bool common_dialog_overlay::poll_dialog(DialogState &dialog, int date_format, in
 
     // Trophy setup auto-completion
     if (m_active_type == TROPHY_SETUP_DIALOG) {
-        const uint64_t now = SDL_GetTicks();
+        const uint64_t now = host_clock::ticks_ms();
         if (now >= dialog.trophy.tick) {
             dialog.status = SCE_COMMON_DIALOG_STATUS_FINISHED;
             dialog.result = SCE_COMMON_DIALOG_RESULT_OK;

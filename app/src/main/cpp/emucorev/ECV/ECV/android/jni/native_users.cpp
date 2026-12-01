@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 
 #include <app/functions.h>
 #include <config/functions.h>
@@ -34,7 +35,7 @@ ECV_NativeBridge_NativeLib_getUsers(JNIEnv *env, jclass) {
     if (!ctor)
         return env->NewObjectArray(0, user_class, nullptr);
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewObjectArray(0, user_class, nullptr);
 
@@ -60,7 +61,7 @@ ECV_NativeBridge_NativeLib_getUsers(JNIEnv *env, jclass) {
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_createUser(JNIEnv *env, jclass, jstring name_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
 
@@ -82,7 +83,7 @@ ECV_NativeBridge_NativeLib_createUser(JNIEnv *env, jclass, jstring name_str) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_activateUser(JNIEnv *env, jclass, jstring user_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -97,7 +98,7 @@ ECV_NativeBridge_NativeLib_activateUser(JNIEnv *env, jclass, jstring user_id_str
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_deleteUser(JNIEnv *env, jclass, jstring user_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 

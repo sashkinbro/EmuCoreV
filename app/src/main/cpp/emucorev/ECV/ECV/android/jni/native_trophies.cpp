@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 
 #include <io/state.h>
 #include <np/trophy/collection.h>
@@ -221,7 +222,7 @@ ECV_NativeBridge_NativeLib_getTrophyCollections(JNIEnv *env, jclass) {
     if (!resolve_trophy_fields(env, trophy_class, trophy_fields))
         return env->NewObjectArray(0, collection_class, nullptr);
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewObjectArray(0, collection_class, nullptr);
 

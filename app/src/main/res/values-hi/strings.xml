@@ -167,7 +167,7 @@
     <string name="settings_core_analog_multiplier_label">एनालॉग मल्टीप्लायर</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
     <string name="settings_core_audio_backend_label">ऑडियो बैकएंड</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">ऑडियो वॉल्यूम</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

@@ -8,7 +8,8 @@
 // file can be excluded from the build without changing the vita3k tree.
 
 #include <SDL3/SDL_system.h>
-#include <SDL3/SDL_timer.h>
+#include <util/android_jni.h>
+#include <util/host_clock.h>
 
 #include <atomic>
 #include <jni.h>
@@ -51,8 +52,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_filedialogReturn(JNIEnv *env, jobject 
 static void call_dialog_java_function(const char *name, bool need_write) {
     (void)need_write;
 
-    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(ecv::android_jni::env());
+    jobject activity = reinterpret_cast<jobject>(ecv::android_jni::context());
     jclass clazz(env->GetObjectClass(activity));
     jmethodID method_id = env->GetMethodID(clazz, name, "()V");
 
@@ -63,7 +64,7 @@ static void call_dialog_java_function(const char *name, bool need_write) {
     env->DeleteLocalRef(clazz);
 
     while (file_dialog_running.load(std::memory_order_acquire))
-        SDL_Delay(10);
+        host_clock::delay_ms(10);
 }
 
 namespace host::dialog::filesystem {

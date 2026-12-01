@@ -51,7 +51,7 @@
 #include <type_traits>
 #include <unordered_map>
 
-#include <SDL3/SDL_cpuinfo.h>
+#include <thread>
 
 #if defined(__ANDROID__) || defined(__linux__)
 #include <cerrno>
@@ -339,7 +339,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
     }
 #endif
 
-    const int nb_logical_threads = SDL_GetNumLogicalCPUCores();
+    const int nb_logical_threads = static_cast<int>(std::thread::hardware_concurrency());
     // took this from RPCS3 (slightly modified)
     if (nb_logical_threads > 12)
         nb_worker_threads = 6;

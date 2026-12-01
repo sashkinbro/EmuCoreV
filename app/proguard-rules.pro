@@ -15,6 +15,7 @@
 # VitaInstallBridge.onNativeProgress is invoked from JNI via GetStaticMethodID,
 # so the whole class must survive shrinking.
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.NativeLib { *; }
+-keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.HostToast { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.VitaInstallBridge { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.Emulator { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.EmuSurface { *; }

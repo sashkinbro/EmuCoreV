@@ -76,7 +76,7 @@ class LaunchAndTouchRegressionContractTest {
     }
 
     @Test fun virtualTriggerReleaseMatchesTheBundledSdlAxisRange() {
-        val overlay = native("ECV/android/jni/input_overlay.cpp")
+        val overlay = native("ECV/session/virtual_pad.cpp")
         assertTrue(overlay.contains("value ? SDL_MAX_SINT16 : SDL_MIN_SINT16"))
         val sdl = native("external/sdl/src/joystick/virtual/SDL_virtualjoystick.c")
         assertTrue(sdl.contains("hwdata->axes[axis_triggerleft] = SDL_JOYSTICK_AXIS_MIN"))

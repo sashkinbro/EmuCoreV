@@ -29,7 +29,7 @@ body = block(module, 'EXPORT(SceInt32, sceImeUpdate)').replace(
 opening = block(module, 'EXPORT(SceInt32, sceImeOpen,').replace(
     'EXPORT(SceInt32, sceImeOpen, SceImeParam *param)',
     'SceInt32 open_ime(TestEnv &emuenv, SceImeParam *param)')
-submit = block(core / 'android/jni/android_state.cpp', 'bool submit_current_ime(').replace(
+submit = block(core / 'session/ime_control.cpp', 'bool submit_current_ime(').replace(
     'EmuEnvState', 'TestEnv').replace(', bool finish_keyboard)', ', bool finish_keyboard = true)')
 cpp = r'''
 #include <ime/state.h>

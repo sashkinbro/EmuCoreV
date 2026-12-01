@@ -5,7 +5,7 @@
 // layer, which the Vita3K controller read path merges with physical controllers
 // and the touch overlay.
 
-#include "android_state.h"
+#include <session/session.h>
 
 #include <emucorev/input_state.h>
 #include <jni.h>
@@ -14,7 +14,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_NativeLib_setKeyboardMousePadState(
     JNIEnv *, jobject, jint pad_index, jint buttons, jfloat left_x, jfloat left_y,
     jfloat right_x, jfloat right_y) {
-    if (!get_emuenv())
+    if (!ecv::session().emuenv())
         return;
 
     emucorev::input_state::set_pad_state(

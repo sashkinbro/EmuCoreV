@@ -167,7 +167,7 @@
     <string name="settings_core_analog_multiplier_label">類比搖桿倍率</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
     <string name="settings_core_audio_backend_label">音訊後端</string>
-    <string name="settings_audio_backend_sdl">SDL</string>
+    <string name="settings_audio_backend_sdl">AAudio</string>
     <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">音量</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>

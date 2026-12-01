@@ -33,7 +33,7 @@
 #include <util/string_utils.h>
 #include <util/system.h>
 
-#include <SDL3/SDL_timer.h>
+#include <util/host_clock.h>
 
 #include <cstring>
 #include <mutex>
@@ -52,7 +52,7 @@ void complete_trophy_setup_dialog(DialogState &dialog) {
     if (dialog.type != TROPHY_SETUP_DIALOG || dialog.status != SCE_COMMON_DIALOG_STATUS_RUNNING)
         return;
 
-    if (SDL_GetTicks() < dialog.trophy.tick)
+    if (host_clock::ticks_ms() < dialog.trophy.tick)
         return;
 
     dialog.status = SCE_COMMON_DIALOG_STATUS_FINISHED;
@@ -922,7 +922,7 @@ EXPORT(int, sceNpTrophySetupDialogInit, const Ptr<SceNpTrophySetupDialogParam> p
 
     emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_RUNNING;
     emuenv.common_dialog.type = TROPHY_SETUP_DIALOG;
-    emuenv.common_dialog.trophy.tick = SDL_GetTicks() + ((param.get(emuenv.mem)->options & 0x01) ? 3000 : 0);
+    emuenv.common_dialog.trophy.tick = host_clock::ticks_ms() + ((param.get(emuenv.mem)->options & 0x01) ? 3000 : 0);
     return 0;
 }
 

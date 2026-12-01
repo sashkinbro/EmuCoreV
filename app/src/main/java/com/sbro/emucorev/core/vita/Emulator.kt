@@ -395,6 +395,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             // Loader pre-initialization uses the application context. Native
             // firmware callbacks must resolve this process's actual Activity.
             org.libsdl.app.SDL.setContext(this)
+            com.sbro.emucorev.core.NativeLib.setContext(this)
             if (isNativeShellSession) {
                 val fingerprint = NativeLibraryCatalog.fingerprint(this)
                 val sandbox = NativeLibraryMode.prepare(this)
@@ -417,6 +418,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             if (!prepareLaunch()) return
             // Native callbacks find this Activity through SDL's context (see NativeLibraryLoader).
             org.libsdl.app.SDL.setContext(this)
+            com.sbro.emucorev.core.NativeLib.setContext(this)
             startHostNetworkMonitor()
             super.main()
         } finally {

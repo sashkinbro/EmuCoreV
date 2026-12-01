@@ -1,7 +1,7 @@
 // EmuCoreV adapter layer (Layer 2).
 //
 // Runtime JNI bridge that pushes UI-driven toggles into the active vanilla
-// Vita3K emulation state. Uses upstream's android_state accessor; vita3k
+// Vita3K emulation state. Reaches the core through ecv::session(); vita3k
 // itself remains untouched.
 
 #include "interface.h"
@@ -9,7 +9,8 @@
 #include <app/functions.h>
 #include <audio/state.h>
 #include <app/session_controller.h>
-#include <android_state.h>
+#include <session/session.h>
+#include <session/ime_control.h>
 #include <config/state.h>
 #include <emuenv/state.h>
 #include <io/state.h>
@@ -31,7 +32,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setAudioVolume(
     JNIEnv * /*env*/,
     jobject /*thiz*/,
     jint volume) {
-    if (auto *emuenv = get_emuenv()) {
+    if (auto *emuenv = ecv::session().emuenv()) {
         emuenv->cfg.audio_volume = volume;
         emuenv->cfg.current_config.audio_volume = volume;
         app::apply_runtime_settings(*emuenv);
@@ -42,7 +43,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_notifyRecordAudioGranted(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
-    if (auto *emuenv = get_emuenv())
+    if (auto *emuenv = ecv::session().emuenv())
         emuenv->audio.in_port.reopen_requested.store(true);
 }
 
@@ -62,7 +63,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setMicrophoneSettings(
     const bool was_enabled = settings.enabled.exchange(enabled == JNI_TRUE);
     const int previous_device = settings.device_id.exchange(deviceId > 0 ? deviceId : 0);
     settings.gain_percent = ecv_audio_in::clamp_gain(gainPercent);
-    if (auto *emuenv = get_emuenv()) {
+    if (auto *emuenv = ecv::session().emuenv()) {
         if (was_enabled != (enabled == JNI_TRUE) || previous_device != settings.device_id.load())
             audio_in_settings_changed(emuenv->audio.in_port);
     }
@@ -74,7 +75,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setMicrophoneSuspended(
     JNIEnv * /*env*/,
     jobject /*thiz*/,
     jboolean suspended) {
-    if (auto *emuenv = get_emuenv()) {
+    if (auto *emuenv = ecv::session().emuenv()) {
         audio_in_set_suspended(emuenv->audio.in_port, suspended == JNI_TRUE);
     } else {
         ecv_audio_in::settings().suspended = suspended == JNI_TRUE;
@@ -90,7 +91,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_applyRuntimeCoreSettings(
     jint frameLimit,
     jboolean showCompileShaders,
     jboolean pstvMode) {
-    if (auto *emuenv = get_emuenv()) {
+    if (auto *emuenv = ecv::session().emuenv()) {
         auto &cfg = emuenv->cfg;
         auto &current = cfg.current_config;
 
@@ -113,8 +114,8 @@ extern "C" JNIEXPORT jfloat JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getLiveResolutionLimit(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return 0.0f;
     return emucorev::live_resolution::max_supported_multiplier(*emuenv);
@@ -125,8 +126,8 @@ extern "C" JNIEXPORT jfloat JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getLiveResolutionMultiplier(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !emuenv->renderer || !controller || !controller->is_running())
         return 0.0f;
     return emuenv->renderer->res_multiplier;
@@ -138,8 +139,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplier(
     JNIEnv * /*env*/,
     jobject /*thiz*/,
     jfloat multiplier) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return JNI_FALSE;
     std::string error;
@@ -161,8 +162,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplierAtBoundary(
     jobject /*thiz*/,
     jfloat multiplier,
     jboolean allow_mid_scene) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
         return 0;
     std::string error;
@@ -181,7 +182,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveScreenFilter(
     JNIEnv *env,
     jobject /*thiz*/,
     jstring filter) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !filter)
         return;
     const char *chars = env->GetStringUTFChars(filter, nullptr);
@@ -198,7 +199,7 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_requestScreenshot(
     JNIEnv *env,
     jobject /*thiz*/) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return nullptr;
     fs::path saved_file;
@@ -213,12 +214,12 @@ Java_com_sbro_emucorev_core_vita_Emulator_setAppSessionMenuPaused(
     JNIEnv * /*env*/,
     jobject /*thiz*/,
     jboolean paused) {
-    auto *controller = get_app_session_controller();
+    auto *controller = ecv::session().controller();
     if (!controller || !controller->is_running()) {
         return JNI_FALSE;
     }
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !emuenv->renderer)
         return JNI_FALSE;
     auto &menu_paused = emuenv->renderer->android_menu_paused;
@@ -239,8 +240,8 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_isNativeImeActive(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     return emuenv && controller && controller->is_running() && is_any_ime_active(*emuenv)
         ? JNI_TRUE
         : JNI_FALSE;
@@ -250,8 +251,8 @@ extern "C" JNIEXPORT jboolean JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_dismissNativeIme(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running()) {
         return JNI_FALSE;
     }
@@ -265,8 +266,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_dismissNativeIme(
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_submitNativeIme(JNIEnv *, jobject) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running() || !is_any_ime_active(*emuenv))
         return JNI_FALSE;
     // Queue completion behind Android's pending SDL text events. Completing directly
@@ -279,8 +280,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_submitNativeIme(JNIEnv *, jobject) {
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_editNativeIme(JNIEnv *env, jobject, jstring text, jint action) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running() || !text || action < 0 || action > 3)
         return JNI_FALSE;
     const jchar *chars = env->GetStringChars(text, nullptr);
@@ -313,8 +314,8 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getRunningGameTitle(
     JNIEnv *env,
     jobject /*thiz*/) {
-    auto *controller = get_app_session_controller();
-    auto *emuenv = get_emuenv();
+    auto *controller = ecv::session().controller();
+    auto *emuenv = ecv::session().emuenv();
     if (!controller || !controller->is_running() || !emuenv) {
         return env->NewStringUTF("");
     }

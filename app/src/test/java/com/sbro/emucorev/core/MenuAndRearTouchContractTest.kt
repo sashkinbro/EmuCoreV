@@ -18,15 +18,15 @@ class MenuAndRearTouchContractTest {
 
     @Test
     fun touchJniNeverWaitsOnTheSaveStateMutex() {
-        val source = core("android/jni/input_overlay.cpp")
+        val source = core("session/touch_commands.cpp")
         assertTrue(source.contains("std::try_to_lock"))
         assertTrue(source.contains("apply_pending_touch_commands"))
-        // the only lock of the save-state mutex outside try_lock is the main-loop drain (SDL thread)
+        // the only lock of the save-state mutex outside try_lock is the launch-loop drain
         val locks = Regex("""lock_guard[^;]*save_state_operation_mutex""").findAll(source).count()
         assertEquals(1, locks)
-        val jni = source.substringAfter("RearTouchNative_setContact")
+        val jni = core("android/jni/input_overlay.cpp").substringAfter("RearTouchNative_setContact")
         assertFalse(jni.substringBefore("clearContacts").contains("save_state_operation_mutex"))
-        assertTrue(core("android/jni/main_android.cpp").contains("apply_pending_touch_commands();"))
+        assertTrue(core("session/launch.cpp").contains("apply_pending_touch_commands();"))
     }
 
     @Test

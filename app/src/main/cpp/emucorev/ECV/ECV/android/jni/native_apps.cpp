@@ -15,7 +15,9 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
+#include <session/app_actions.h>
 
 #include <app/functions.h>
 #include <compat/functions.h>
@@ -35,7 +37,7 @@ ECV_NativeBridge_NativeLib_getAppListDetailed(JNIEnv *env, jclass) {
     if (!ctor)
         return env->NewObjectArray(0, app_info_class, nullptr);
 
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewObjectArray(0, app_info_class, nullptr);
 
@@ -92,8 +94,8 @@ ECV_NativeBridge_NativeLib_getAppListDetailed(JNIEnv *env, jclass) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_performAppAction(JNIEnv *env, jclass, jstring title_id_str, jint action_bit) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -167,7 +169,7 @@ ECV_NativeBridge_NativeLib_performAppAction(JNIEnv *env, jclass, jstring title_i
 
 JNIEXPORT jint JNICALL
 ECV_NativeBridge_NativeLib_getAppActionAvailabilityMask(JNIEnv *env, jclass, jstring title_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return static_cast<jint>(0);
 
@@ -177,7 +179,7 @@ ECV_NativeBridge_NativeLib_getAppActionAvailabilityMask(JNIEnv *env, jclass, jst
 
 JNIEXPORT jlong JNICALL
 ECV_NativeBridge_NativeLib_getAppInstallSize(JNIEnv *env, jclass, jstring title_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return 0L;
 
@@ -205,7 +207,7 @@ ECV_NativeBridge_NativeLib_getAppInstallSize(JNIEnv *env, jclass, jstring title_
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_clearShaderCache(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 

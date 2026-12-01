@@ -15,7 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-#include "android_state.h"
+#include <session/session.h>
+#include "jni_util.h"
 
 #include <app/functions.h>
 #include <audio/state.h>
@@ -535,7 +536,7 @@ extern "C" {
 
 JNIEXPORT jobject JNICALL
 ECV_NativeBridge_NativeLib_getGlobalConfig(JNIEnv *env, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return nullptr;
 
@@ -554,7 +555,7 @@ ECV_NativeBridge_NativeLib_getGlobalConfig(JNIEnv *env, jclass) {
 
 JNIEXPORT jstring JNICALL
 ECV_NativeBridge_NativeLib_getCurrentEmulatorPath(JNIEnv *env, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewStringUTF("");
 
@@ -564,8 +565,8 @@ ECV_NativeBridge_NativeLib_getCurrentEmulatorPath(JNIEnv *env, jclass) {
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_setCurrentEmulatorPath(JNIEnv *env, jclass, jstring path_str) {
-    auto *emuenv = get_emuenv();
-    auto *controller = get_app_session_controller();
+    auto *emuenv = ecv::session().emuenv();
+    auto *controller = ecv::session().controller();
     if (!emuenv || !path_str || (controller && controller->has_active_session()))
         return JNI_FALSE;
 
@@ -581,7 +582,7 @@ ECV_NativeBridge_NativeLib_setCurrentEmulatorPath(JNIEnv *env, jclass, jstring p
 
 JNIEXPORT jintArray JNICALL
 ECV_NativeBridge_NativeLib_saveSettings(JNIEnv *env, jclass, jstring title_id_str, jobject config_obj) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !config_obj)
         return make_restart_required_array(env, {});
 
@@ -613,7 +614,7 @@ ECV_NativeBridge_NativeLib_saveSettings(JNIEnv *env, jclass, jstring title_id_st
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_hasCustomConfig(JNIEnv *env, jclass, jstring title_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return JNI_FALSE;
 
@@ -623,7 +624,7 @@ ECV_NativeBridge_NativeLib_hasCustomConfig(JNIEnv *env, jclass, jstring title_id
 
 JNIEXPORT jobject JNICALL
 ECV_NativeBridge_NativeLib_getCustomConfig(JNIEnv *env, jclass, jstring title_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return nullptr;
 
@@ -647,7 +648,7 @@ ECV_NativeBridge_NativeLib_getCustomConfig(JNIEnv *env, jclass, jstring title_id
 
 JNIEXPORT jintArray JNICALL
 ECV_NativeBridge_NativeLib_deleteCustomConfig(JNIEnv *env, jclass, jstring title_id_str) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return make_restart_required_array(env, {});
 
@@ -673,7 +674,7 @@ ECV_NativeBridge_NativeLib_getDefaultConfig(JNIEnv *env, jclass) {
 
 JNIEXPORT jint JNICALL
 ECV_NativeBridge_NativeLib_clearAllCustomConfigs(JNIEnv *, jclass) {
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return 0;
 
@@ -683,7 +684,7 @@ ECV_NativeBridge_NativeLib_clearAllCustomConfigs(JNIEnv *, jclass) {
 JNIEXPORT jobjectArray JNICALL
 ECV_NativeBridge_NativeLib_getModulesList(JNIEnv *env, jclass, jobjectArray current_modules_arr) {
     jclass string_class = env->FindClass("java/lang/String");
-    auto *emuenv = get_emuenv();
+    auto *emuenv = ecv::session().emuenv();
     if (!emuenv)
         return env->NewObjectArray(0, string_class, nullptr);
 
@@ -715,7 +716,7 @@ ECV_NativeBridge_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclass, jstri
     const std::string custom_driver_name = custom_driver_name_str ? jstring_to_string(env, custom_driver_name_str) : std::string();
     if (custom_driver_name.empty()) {
         jint values[2] = {
-            static_cast<jint>(get_default_supported_memory_mapping_mask(get_emuenv())),
+            static_cast<jint>(get_default_supported_memory_mapping_mask(ecv::session().emuenv())),
             0
         };
 
@@ -738,7 +739,7 @@ ECV_NativeBridge_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclass, jstri
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_shouldShowCustomDriverOptions(JNIEnv *, jclass) {
-    return default_gpu_supports_custom_drivers(get_emuenv()) ? JNI_TRUE : JNI_FALSE;
+    return default_gpu_supports_custom_drivers(ecv::session().emuenv()) ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jobjectArray JNICALL

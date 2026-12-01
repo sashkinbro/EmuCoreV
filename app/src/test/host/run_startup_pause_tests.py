@@ -19,9 +19,9 @@ def block(s,marker):
   if depth==0:return s[p:i+1]
  raise AssertionError(f'Unterminated production block: {marker}')
 controller=(root/'app/src/main/cpp/emucorev/ECV/ECV/app/src/session_controller.cpp').read_text()
-android=(root/'app/src/main/cpp/emucorev/ECV/ECV/android/jni/main_android.cpp').read_text()
+android=(root/'app/src/main/cpp/emucorev/ECV/ECV/session/launch.cpp').read_text()
 if '--baseline' in sys.argv:
- android=subprocess.check_output(['git','show','HEAD:app/src/main/cpp/emucorev/ECV/ECV/android/jni/main_android.cpp'],cwd=root,text=True)
+ android=subprocess.check_output(['git','show','HEAD:app/src/main/cpp/emucorev/ECV/ECV/session/launch.cpp'],cwd=root,text=True)
 bridge=(root/'app/src/main/cpp/emucorev/src/savestate_bridge.cpp').read_text()
 startup=block(android,'        if (!load_state_path.empty()) {')
 completion_marker='        if (startup_state_operation.owns_lock())'
@@ -55,10 +55,10 @@ cpp+='app::AppSessionController *global_controller=nullptr;auto *get_app_session
 cpp+=r'''
 bool restore_paused=false,restore_ok=true;int cleanup_count=0,cleanup_audio_calls=0,restore_calls=0;
 bool progress_active=false,finish_seen=false,completed_after_resume=false;std::vector<float> progress_values;
-void report_launch_state_progress(float progress,bool active){progress_active=active;if(active)progress_values.push_back(progress);else{finish_seen=true;completed_after_resume=!global_controller->emuenv.kernel.paused&&global_controller->emuenv.audio.new_port_started;}}
+void report_launch_state_progress_impl(float progress,bool active){progress_active=active;if(active)progress_values.push_back(progress);else{finish_seen=true;completed_after_resume=!global_controller->emuenv.kernel.paused&&global_controller->emuenv.audio.new_port_started;}}
 struct Result {std::string error="deliberate restore failure";bool ok()const{return restore_ok;}};
 namespace emucorev::savestate { Result load_state(Env &env,const std::string &,bool,const std::function<void(float,const char*)> &progress={}){++restore_calls;restore_paused=env.kernel.paused&&env.audio.paused;env.audio.new_port_started=false;if(progress){progress(.02f,"prepare");progress(.8f,"memory");progress(1.f,"done");}return {};} }
-void report_save_state_load_error(const std::string &){progress_active=false;}
+struct Host{void on_launch_state_progress(float p,bool a){report_launch_state_progress_impl(p,a);}void on_save_state_load_error(const std::string &){progress_active=false;}} host;
 // JNI frame delivery belongs to the first-present test; this probe verifies
 // startup keeps its loading state pending when the IO phase alone completes.
 void register_state_frame_readiness(Env::R &) {}

@@ -1,6 +1,7 @@
 // Native firmware library runtime, isolated from normal game sessions.
 #include <jni.h>
-#include <android_state.h>
+#include <util/android_jni.h>
+#include <session/session.h>
 #include <app/session_controller.h>
 #include <app/functions.h>
 #include <config/state.h>
@@ -130,7 +131,7 @@ int activate_native_library_app(int app_id) {
 }
 void request_native_library_catalog_import() { shell_catalog_requested.store(true); }
 bool configure_native_library(const std::string &path, const std::string &probe) {
-    const auto *session = get_app_session_controller();
+    const auto *session = ecv::session().controller();
     if (!session || session->has_active_session()) return false;
 #ifdef NDEBUG
     if (!probe.empty()) return false;
@@ -148,7 +149,7 @@ bool configure_native_library(const std::string &path, const std::string &probe)
 }
 
 void poll_native_library_catalog(EmuEnvState &emuenv, ThreadState &thread) {
-    const auto *session = get_app_session_controller();
+    const auto *session = ecv::session().controller();
     if (!session || !session->is_running()) return;
     if (emuenv.io.app_path != "__VITA_NATIVE_LIBRARY__")
         return;
@@ -172,8 +173,8 @@ void poll_native_library_catalog(EmuEnvState &emuenv, ThreadState &thread) {
         ecv::oracle::on_native_library_poll(emuenv, thread);
 #endif
     if (!shell_catalog_requested.load()) return;
-    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    auto *env = static_cast<JNIEnv *>(ecv::android_jni::env());
+    auto activity = static_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity) return;
     const auto cls = env->GetObjectClass(activity);
     const auto ready = cls ? env->GetMethodID(cls, "onNativeLibraryCatalogReady", "()Z") : nullptr;
@@ -231,8 +232,8 @@ int dispatch_native_library_game_launch(EmuEnvState &emuenv, const char *path) {
     const auto id = requested.substr(prefix.size(), requested.size() - prefix.size() - suffix.size());
     if (id.size() > 64 || id.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_") != std::string_view::npos)
         return not_found;
-    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
-    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    auto *env = static_cast<JNIEnv *>(ecv::android_jni::env());
+    auto activity = static_cast<jobject>(ecv::android_jni::context());
     if (!env || !activity) return not_found;
     const auto cls = env->GetObjectClass(activity);
     const auto method = cls ? env->GetMethodID(cls, "onNativeLibraryLaunchRequested", "(Ljava/lang/String;)Z") : nullptr;
