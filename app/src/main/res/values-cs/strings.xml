@@ -1874,7 +1874,6 @@
     <string name="native_ui_qm_network">Síť</string>
     <string name="native_ui_qm_flight_mode">Režim Letadlo</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Mobilní síť</string>
     <string name="native_ui_qm_bluetooth">Funkce Bluetooth®</string>
     <string name="native_ui_qm_music">Hudba</string>
     <string name="native_ui_qm_no_songs">Nejsou k dispozici žádné skladby.</string>

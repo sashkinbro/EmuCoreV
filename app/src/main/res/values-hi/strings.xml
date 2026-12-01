@@ -1863,7 +1863,6 @@
     <string name="native_ui_qm_network">नेटवर्क</string>
     <string name="native_ui_qm_flight_mode">फ़्लाइट मोड</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">मोबाइल नेटवर्क</string>
     <string name="native_ui_qm_bluetooth">Bluetooth® सुविधा</string>
     <string name="native_ui_qm_music">संगीत</string>
     <string name="native_ui_qm_no_songs">कोई गाना नहीं है।</string>

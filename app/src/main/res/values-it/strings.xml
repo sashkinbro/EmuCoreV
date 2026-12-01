@@ -1868,7 +1868,6 @@
     <string name="native_ui_qm_network">Rete</string>
     <string name="native_ui_qm_flight_mode">Modalità volo</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Rete mobile</string>
     <string name="native_ui_qm_bluetooth">Funzione Bluetooth®</string>
     <string name="native_ui_qm_music">Musica</string>
     <string name="native_ui_qm_no_songs">Non ci sono brani.</string>

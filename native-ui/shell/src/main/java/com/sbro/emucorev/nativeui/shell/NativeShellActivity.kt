@@ -66,7 +66,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeHomeDialog(action: String, titleId: String, contentWidth: Int, contentHeight: Int, buttons: Int)
     private external fun nativeHomeDialogClose()
     private external fun nativeHomeTitleDeleted(titleId: String)
-    private external fun nativeQuickMenuValues(brightness: Float, music: Float)
+    private external fun nativeQuickMenuValues(brightness: Float, music: Float, micDisabled: Boolean)
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
         gateId: Int, gateRect: FloatArray, gateStartLabelImageId: Int, gateControlImageId: Int,
@@ -247,8 +247,15 @@ open class NativeShellActivity : NativeActivity() {
         val brightness = if (stored >= 0f) stored else runCatching {
             android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
         }.getOrDefault(0.5f)
-        synchronized(nativeBridgeLock) { if (!closed.get()) nativeQuickMenuValues(brightness, musicVolume) }
+        val micDisabled = runCatching { quickMenuMicDisabled() }.getOrDefault(false)
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeQuickMenuValues(brightness, musicVolume, micDisabled) }
     }
+
+    /** Disable Microphone: whether the emulator's microphone (games' mic input) is off. */
+    protected open fun quickMenuMicDisabled(): Boolean = false
+
+    /** Disable Microphone toggled in the quick menu. Main thread. */
+    protected open fun setQuickMenuMicDisabled(disabled: Boolean) = Unit
 
     private fun quickMenuAction(action: String, value: String) {
         mainHandler.post {
@@ -263,6 +270,7 @@ open class NativeShellActivity : NativeActivity() {
                     music?.runCatching { setVolume(musicVolume, musicVolume) }
                     quickMenuPrefs.edit().putFloat("music_volume", musicVolume).apply()
                 }
+                "qm_mic" -> setQuickMenuMicDisabled(value == "1")
                 // Power Off: leave the native library.
                 "qm_power_off" -> onExitRequested()
             }
@@ -475,8 +483,9 @@ open class NativeShellActivity : NativeActivity() {
             46011 to R.string.native_ui_qm_disable_mic, 46012 to R.string.native_ui_qm_party_audio,
         )
         val buttons = listOf(46001 to R.string.native_ui_qm_standby, 46002 to R.string.native_ui_qm_power_off)
+        // Mobile Network (46007) is removed on systems without a mobile modem, as here.
         val switches = listOf(46005 to R.string.native_ui_qm_flight_mode, 46006 to R.string.native_ui_qm_wifi,
-            46007 to R.string.native_ui_qm_mobile_network, 46008 to R.string.native_ui_qm_bluetooth)
+            46008 to R.string.native_ui_qm_bluetooth)
         fun upload(id: Int, bitmap: Bitmap) = try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
         rows.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 24f, 560)) }
         upload(46010, text.quickMenuLabel(getString(R.string.native_ui_qm_no_songs), 24f, 290, alpha = 0.85f))

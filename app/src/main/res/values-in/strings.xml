@@ -1859,7 +1859,6 @@
     <string name="native_ui_qm_network">Jaringan</string>
     <string name="native_ui_qm_flight_mode">Mode Pesawat</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Jaringan Seluler</string>
     <string name="native_ui_qm_bluetooth">Fitur Bluetooth®</string>
     <string name="native_ui_qm_music">Musik</string>
     <string name="native_ui_qm_no_songs">Tidak ada lagu.</string>

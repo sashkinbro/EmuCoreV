@@ -1857,7 +1857,6 @@
     <string name="native_ui_qm_network">网络</string>
     <string name="native_ui_qm_flight_mode">飞行模式</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">移动网络</string>
     <string name="native_ui_qm_bluetooth">Bluetooth®功能</string>
     <string name="native_ui_qm_music">音乐</string>
     <string name="native_ui_qm_no_songs">没有歌曲。</string>

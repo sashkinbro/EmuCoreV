@@ -1868,7 +1868,6 @@
     <string name="native_ui_qm_network">Red</string>
     <string name="native_ui_qm_flight_mode">Modo avión</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Red móvil</string>
     <string name="native_ui_qm_bluetooth">Función Bluetooth®</string>
     <string name="native_ui_qm_music">Música</string>
     <string name="native_ui_qm_no_songs">No hay ninguna canción.</string>

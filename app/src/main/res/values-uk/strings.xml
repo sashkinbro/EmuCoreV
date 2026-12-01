@@ -1873,7 +1873,6 @@
     <string name="native_ui_qm_network">Мережа</string>
     <string name="native_ui_qm_flight_mode">Режим польоту</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Мобільна мережа</string>
     <string name="native_ui_qm_bluetooth">Функція Bluetooth®</string>
     <string name="native_ui_qm_music">Музика</string>
     <string name="native_ui_qm_no_songs">Немає пісень.</string>

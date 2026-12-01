@@ -1863,7 +1863,6 @@
     <string name="native_ui_qm_network">Ağ</string>
     <string name="native_ui_qm_flight_mode">Uçuş Modu</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Mobil Ağ</string>
     <string name="native_ui_qm_bluetooth">Bluetooth® Özelliği</string>
     <string name="native_ui_qm_music">Müzik</string>
     <string name="native_ui_qm_no_songs">Şarkı yok.</string>

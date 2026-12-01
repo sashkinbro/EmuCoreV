@@ -69,6 +69,16 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
 
     override fun firmwareRoot(): File = EmulatorStorage.vitaRoot(this)
 
+    // Quick menu Disable Microphone = the core's microphone setting (mic-enabled) games read.
+    override fun quickMenuMicDisabled(): Boolean = !com.sbro.emucorev.core.VitaCoreConfigRepository(this).load().micEnabled
+
+    override fun setQuickMenuMicDisabled(disabled: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            val repository = com.sbro.emucorev.core.VitaCoreConfigRepository(this@NativeShellHostActivity)
+            repository.save(repository.load().copy(micEnabled = !disabled))
+        }
+    }
+
     override fun loadCatalog(): List<BundledImages.HomeCatalogSource> =
         InstalledGameRepository().loadInstalledGames(this).mapNotNull { game ->
             val icon = game.iconPath?.let(::File)?.takeIf(File::isFile) ?: return@mapNotNull null

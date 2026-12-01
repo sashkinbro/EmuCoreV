@@ -1873,7 +1873,6 @@
     <string name="native_ui_qm_network">Sieć</string>
     <string name="native_ui_qm_flight_mode">Tryb samolotowy</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Sieć telefonii komórkowej</string>
     <string name="native_ui_qm_bluetooth">Funkcja Bluetooth®</string>
     <string name="native_ui_qm_music">Muzyka</string>
     <string name="native_ui_qm_no_songs">Brak utworów.</string>

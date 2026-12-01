@@ -1883,7 +1883,6 @@
     <string name="native_ui_qm_network">الشبكة</string>
     <string name="native_ui_qm_flight_mode">وضع الطيران</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">شبكة الجوال</string>
     <string name="native_ui_qm_bluetooth">ميزة Bluetooth®</string>
     <string name="native_ui_qm_music">الموسيقى</string>
     <string name="native_ui_qm_no_songs">لا توجد أغانٍ.</string>

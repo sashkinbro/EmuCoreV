@@ -1864,7 +1864,6 @@
     <string name="native_ui_qm_network">شبکه</string>
     <string name="native_ui_qm_flight_mode">حالت پرواز</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">شبکه تلفن همراه</string>
     <string name="native_ui_qm_bluetooth">قابلیت Bluetooth®</string>
     <string name="native_ui_qm_music">موسیقی</string>
     <string name="native_ui_qm_no_songs">آهنگی وجود ندارد.</string>

@@ -1,3 +1,4 @@
+#include <emucorev/paf/animation_curve.h>
 #include <emucorev/paf/bubble_reference.h>
 #include <emucorev/paf/bubble_renderer.h>
 #include <emucorev/paf/bubble_env_renderer.h>
@@ -212,6 +213,7 @@ std::optional<PendingHomeDialog> pending_home_dialog;
 bool pending_home_dialog_close = false;
 // Window brightness and shell music volume (0..1) the quick menu starts from (host, status_mutex).
 float host_quick_menu_brightness = 0.5f, host_quick_menu_music = 0.5f;
+bool host_quick_menu_mic_off = false;  // the emulator's microphone is disabled (core mic-enabled false)
 std::vector<std::string> pending_deleted_titles;
 std::uint64_t image_revision = 0;
 std::atomic<int> preview_scene{0}; // 0 bubble, 1 busy indicator, 2 lock screen, 3 home, 4 wave
@@ -2384,9 +2386,17 @@ struct Window {
     // 300x54, right edge 12 px past the group), slidebars (style 30396cea: base 53e25bfa tinted
     // 0.8/0.3, knob 375407d1 64x64, 380x14 centred 180 px right of the group centre, end icons
     // 50x50), check boxes (style 9f20f898: 23f741a2 two frames, 46x46, right edge 7 px past),
-    // Network composite buttons (style 65e10055: 74319925 190x80, 6 apart, 68 px below the group
-    // centre). PROVISIONAL: the open/close fade (150 ms), the PS hold time, the composite button
-    // inner layout and showing the network switches as unavailable.
+    // Network composite buttons (style 65e10055: 74319925, 6 apart, 68 px below the group centre;
+    // without a mobile modem FUN_81158e12 removes Mobile Network and widens the other three to
+    // 256 px). Accessibility (8a49dcb4) only with /CONFIG/ACCESSIBILITY/shortcut set
+    // (FUN_8114b246); the shell has no such setting, so it stays hidden as on a default system.
+    // Opening/closing: paf effect 0xf on the base plane (ScePafCommon 6CF3A3C8 / B48C9BDC,
+    // durations C85E4F3A / DE5322EB): in 400 ms sliding up from one screen height below (curve
+    // 0x1d) while fading in over 320 ms (quad-out); out 250 ms sliding down (quad-in) while fading
+    // out over 150 ms (quad-in). Sounds as the paf common sound styles: buttons 20413274 and
+    // composite 4ecae460 = decide, close 20ef7a84 = cancel, check box 3245a8d0 = decide when
+    // checked, cancel when unchecked. PROVISIONAL: the PS hold time (the hold is detected outside
+    // shell.self), the composite button inner layout, the unavailable look of the network switches.
     enum class QmKind { label, icon, button_green, button_red, slider, checkbox, composite, separator };
     enum class QmAction { none, standby, power_off, brightness, music, mic, party };
     struct QmItem {
@@ -2394,8 +2404,8 @@ struct Window {
         std::uint32_t tex2 = 0, tex3 = 0;
     };
     struct QuickMenu {
-        bool open = false, dragging = false;
-        float blend = 0.f, scroll = 0.f, drag_y = 0.f, down_y = 0.f, velocity = 0.f;
+        bool open = false, closing = false, dragging = false;
+        float anim_t = 0.f, scroll = 0.f, drag_y = 0.f, down_y = 0.f, velocity = 0.f;
         float brightness = 0.5f, music = 0.5f;
         bool mic_off = false, party = false;
         int press = -1, slide = -1;
@@ -2434,10 +2444,12 @@ struct Window {
         // Network: a 240 tall group, title 85 above its centre, the switches 68 below.
         items.push_back({QmKind::icon, QmAction::none, 0x68744fc2u, 0, gl - 40.f, y + 120.f - 85.f - 40.f, 80.f, 80.f});
         items.push_back({QmKind::label, QmAction::none, 0, qm_image_network, gl + 44.f, y + 120.f - 85.f, 0.f, 0.f});
-        const std::uint32_t net_icons[4]{0x84aeb193u, 0x5dd183bfu, 0x5c34680bu, 0x7937bed4u};
-        for (int i = 0; i < 4; ++i)
-            items.push_back({QmKind::composite, QmAction::none, net_icons[i], qm_image_flight + static_cast<std::uint32_t>(i),
-                90.f + static_cast<float>(i) * 196.f, y + 120.f + 68.f - 40.f, 190.f, 80.f});
+        // Flight Mode, Wi-Fi, Bluetooth (no mobile modem: Mobile Network removed, the rest 256 wide).
+        const std::uint32_t net_icons[3]{0x84aeb193u, 0x5dd183bfu, 0x7937bed4u};
+        const std::uint32_t net_labels[3]{qm_image_flight, qm_image_flight + 1u, qm_image_flight + 3u};
+        for (int i = 0; i < 3; ++i)
+            items.push_back({QmKind::composite, QmAction::none, net_icons[i], net_labels[i],
+                90.f + static_cast<float>(i) * 262.f, y + 120.f + 68.f - 40.f, 256.f, 80.f});
         y += 240.f; separator(y); y += 20.f;
         row_label(qm_image_music, 0x3464cf21u, y);
         slider(QmAction::music, y, 0x1c76b622u, 0xffdd8dc3u, 16.f, 22.f);
@@ -2459,9 +2471,41 @@ struct Window {
     float qm_value(QmAction a) const { return a == QmAction::brightness ? qm.brightness : qm.music; }
     bool qm_checked(QmAction a) const { return a == QmAction::mic ? qm.mic_off : qm.party; }
 
+    // paf curve 0x1d (libpaf FUN_8104aa94): 1 - lut(1 - t), lut = 33 samples linearly interpolated.
+    static float paf_curve_1d(float t) {
+        static constexpr std::uint32_t lut[33]{0x0u, 0x3b0f648cu, 0x3b9a2403u, 0x3bf8c650u, 0x3c329e4du,
+            0x3c709d8cu, 0x3c9bb491u, 0x3cc41355u, 0x3cf212d7u, 0x3d1338f8u, 0x3d31055cu, 0x3d52e947u,
+            0x3d797460u, 0x3d92a1f9u, 0x3dab88cau, 0x3dc7d673u, 0x3de80171u, 0x3e064884u, 0x3e1b0faeu,
+            0x3e32ad3fu, 0x3e4d859du, 0x3e6c0a07u, 0x3e875dffu, 0x3e9b176au, 0x3eb18527u, 0x3ecb06c4u,
+            0x3ee808eau, 0x3f0483dcu, 0x3f1747fau, 0x3f2ca149u, 0x3f44eb25u, 0x3f608de3u, 0x3f800000u};
+        if (!(t > 0.f)) return 0.f;
+        const float x = 1.f - t;
+        if (!(x > 0.f)) return 1.f;
+        const float s = x * 32.f;
+        const int i = static_cast<int>(s);
+        const float f = s - static_cast<float>(i);
+        const float v = std::bit_cast<float>(lut[i + 1]) * f + std::bit_cast<float>(lut[i]) * (1.f - f);
+        return 1.f - v;
+    }
+    // Alpha and downward offset of the whole quick menu now; false when it is not shown.
+    bool qm_visual(float& alpha, float& dy) const {
+        using emucorev::paf::AnimationCurve;
+        if (qm.open) {
+            alpha = emucorev::paf::evaluate_curve(AnimationCurve::quadratic_out, std::min(qm.anim_t / 0.32f, 1.f));
+            dy = 544.f * (1.f - paf_curve_1d(std::min(qm.anim_t / 0.4f, 1.f)));
+            return true;
+        }
+        if (!qm.closing) return false;
+        alpha = 1.f - emucorev::paf::evaluate_curve(AnimationCurve::quadratic_in, std::min(qm.anim_t / 0.15f, 1.f));
+        dy = 544.f * emucorev::paf::evaluate_curve(AnimationCurve::quadratic_in, std::min(qm.anim_t / 0.25f, 1.f));
+        return true;
+    }
+
     void open_quick_menu() {
         if (qm.open) return;
         qm.open = true;
+        qm.closing = false;
+        qm.anim_t = 0.f;
         qm.scroll = 0.f;
         qm.press = qm.slide = -1;
         callout_open = false;
@@ -2469,18 +2513,21 @@ struct Window {
             const std::lock_guard lock_guard(status_mutex);
             qm.brightness = host_quick_menu_brightness;
             qm.music = host_quick_menu_music;
+            qm.mic_off = host_quick_menu_mic_off;
         }
-        emit_ui_sound(sound_decide);
     }
     void close_quick_menu() {
         if (!qm.open) return;
         qm.open = false;
+        qm.closing = true;
+        qm.anim_t = 0.f;
         qm.press = qm.slide = -1;
         emit_ui_sound(sound_cancel);
     }
 
     void step_quick_menu(float elapsed) {
-        qm.blend = std::clamp(qm.blend + (qm.open ? elapsed : -elapsed) / 0.15f, 0.f, 1.f);
+        qm.anim_t += elapsed;
+        if (qm.closing && qm.anim_t >= 0.25f) qm.closing = false;
         if (!qm.dragging && qm.velocity != 0.f) {
             qm.scroll = std::clamp(qm.scroll + qm.velocity * elapsed, 0.f, qm_max_scroll());
             qm.velocity *= std::pow(0.02f, elapsed);
@@ -2498,18 +2545,18 @@ struct Window {
     }
 
     void draw_quick_menu() {
-        if (qm.blend <= 0.003f) return;
-        const float b = qm.blend;
+        float b = 0.f, dy = 0.f;
+        if (!qm_visual(b, dy) || b <= 0.003f) return;
         sprites_begin();
-        sprites->draw(0, -cx0, -cy0, cw, ch, {0.16f, 0.16f, 0.16f, b});
-        sprites->draw(0x8c2e658du, -cx0, 272.f, cw, 288.f + cy0, {1.f, 1.f, 1.f, b});
+        sprites->draw(0, -cx0, -cy0 + dy, cw, ch, {0.16f, 0.16f, 0.16f, b});
+        sprites->draw(0x8c2e658du, -cx0, 272.f + dy, cw, 288.f + cy0, {1.f, 1.f, 1.f, b});
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0, GLint(std::floor(ch - (544.f + cy0))), GLsizei(cw),
+        glScissor(0, GLint(std::floor(ch - (544.f + cy0 + dy))), GLsizei(cw),
             GLsizei(std::ceil(512.f)));
         const auto items = qm_items();
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& it = items[i];
-            const float y = kQmTop + it.y - qm.scroll;
+            const float y = kQmTop + it.y - qm.scroll + dy;
             if (y > 560.f || y + std::max(it.h, 40.f) < 0.f) continue;
             const bool pressed = qm.press == static_cast<int>(i);
             switch (it.kind) {
@@ -2569,7 +2616,7 @@ struct Window {
         }
         glDisable(GL_SCISSOR_TEST);
         // Close button (fixed, outside the scroll view).
-        const float bx = 480.f - 449.f - 23.f, by = 272.f - 209.f - 23.f;
+        const float bx = 480.f - 449.f - 23.f, by = 272.f - 209.f - 23.f + dy;
         sprites->draw(0x11c027f5u, bx, by, 46.f, 46.f, {1.f, 1.f, 1.f, b});
         if (qm.close_press) {
             sprites->set_additive_blend(true);
@@ -2651,7 +2698,7 @@ struct Window {
             const auto& it = items[static_cast<std::size_t>(pressed)];
             const float y = kQmTop + it.y - qm.scroll;
             if (!(px >= it.x && px < it.x + it.w && py >= y && py < y + it.h)) return 1;
-            emit_ui_sound(sound_decide);
+            emit_ui_sound(it.kind != QmKind::checkbox || !qm_checked(it.action) ? sound_decide : sound_cancel);
             switch (it.action) {
             case QmAction::standby:
                 qm.open = false;
@@ -2663,7 +2710,12 @@ struct Window {
                 emit_activity_strings(&home_action_callback, "qm_power_off", &none);
                 break;
             }
-            case QmAction::mic: qm.mic_off = !qm.mic_off; break;
+            case QmAction::mic: {
+                qm.mic_off = !qm.mic_off;
+                const std::string value = qm.mic_off ? "1" : "0";
+                emit_activity_strings(&home_action_callback, "qm_mic", &value);
+                break;
+            }
             case QmAction::party: qm.party = !qm.party; break;
             default: break;
             }
@@ -3202,6 +3254,7 @@ struct Window {
 
         // Quick menu: modal while shown.
         if (qm.open) return handle_quick_menu_touch(action, px, py);
+        if (qm.closing) return 1;
         // Holding the information bar opens the quick menu (the touch PS button, see ps_down).
         if (action == AMOTION_EVENT_ACTION_DOWN && py - canvas_top() < 36.f && !edit_visual.edit_mode) ps_down();
         else if (action == AMOTION_EVENT_ACTION_MOVE && ps_hold_active
@@ -4486,10 +4539,11 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialogClose(
 // Window brightness and shell music volume (0..1) shown by the quick menu sliders.
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeQuickMenuValues(JNIEnv*, jobject,
-    jfloat brightness, jfloat music) {
+    jfloat brightness, jfloat music, jboolean mic_off) {
     const std::lock_guard lock(status_mutex);
     host_quick_menu_brightness = std::clamp(static_cast<float>(brightness), 0.f, 1.f);
     host_quick_menu_music = std::clamp(static_cast<float>(music), 0.f, 1.f);
+    host_quick_menu_mic_off = mic_off == JNI_TRUE;
 }
 
 // The host deleted the title: its dialog closes and its bubble leaves Home.

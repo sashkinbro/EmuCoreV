@@ -1858,7 +1858,6 @@
     <string name="native_ui_qm_network">네트워크</string>
     <string name="native_ui_qm_flight_mode">기내 모드</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">이동통신 네트워크 서비스</string>
     <string name="native_ui_qm_bluetooth">Bluetooth® 기능</string>
     <string name="native_ui_qm_music">음악</string>
     <string name="native_ui_qm_no_songs">곡이 없습니다.</string>

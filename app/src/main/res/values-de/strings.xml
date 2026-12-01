@@ -1863,7 +1863,6 @@
     <string name="native_ui_qm_network">Netzwerk</string>
     <string name="native_ui_qm_flight_mode">Flugmodus</string>
     <string name="native_ui_qm_wifi">Wi-Fi</string>
-    <string name="native_ui_qm_mobile_network">Mobiles Netzwerk</string>
     <string name="native_ui_qm_bluetooth">Bluetooth®-Funktion</string>
     <string name="native_ui_qm_music">Musik</string>
     <string name="native_ui_qm_no_songs">Es gibt keine Lieder.</string>
