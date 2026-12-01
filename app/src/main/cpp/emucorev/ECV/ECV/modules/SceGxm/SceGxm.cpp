@@ -50,6 +50,7 @@
 #include <display/functions.h>
 #include <display/state.h>
 #include <gxm/functions.h>
+#include <gxm/default_uniform_reservation.h>
 #include <gxm/display_queue.h>
 #include <gxm/ring_reuse.h>
 #include <gxm/savestate.h>
@@ -1159,8 +1160,9 @@ struct SceGxmContext {
     gxp::TextureInfo is_vert_texture_dirty;
     gxp::TextureInfo is_frag_texture_dirty;
 
-    bool was_vert_default_uniform_reserved = false;
-    bool was_frag_default_uniform_reserved = false;
+    // libgxm's reservation state of the two default uniform rings (gxm/default_uniform_reservation.h)
+    gxm::DefaultUniformReservation vertex_reservation;
+    gxm::DefaultUniformReservation fragment_reservation;
 
     SceGxmContext(std::mutex &callback_lock_, std::recursive_mutex &command_lists_lock_)
         : callback_lock(callback_lock_)
@@ -1743,8 +1745,8 @@ bool capture_contexts(EmuEnvState &emuenv, std::vector<ContextSnapshot> &output,
         snapshot.alloc_space_end = context->alloc_space_end;
         snapshot.command_allocator_size = context->command_allocator_size;
         snapshot.alloc_space_start = context->alloc_space_start.address();
-        snapshot.was_vert_default_uniform_reserved = context->was_vert_default_uniform_reserved;
-        snapshot.was_frag_default_uniform_reserved = context->was_frag_default_uniform_reserved;
+        snapshot.vertex_reservation = context->vertex_reservation;
+        snapshot.fragment_reservation = context->fragment_reservation;
         if (!capture_list(context->renderer->command_list, snapshot.pending_first, snapshot.pending_last)) return false;
         std::set<SceGxmCommandList *> lists;
         if (context->curr_command_list) lists.insert(context->curr_command_list);
@@ -1993,8 +1995,8 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             ? snapshot.command_next_free_pos % snapshot.command_allocator_size : 0;
         context->command_last_free_pos.store(context->command_next_free_pos
             + (snapshot.command_allocator_size ? snapshot.command_allocator_size - 1 : 0), std::memory_order_relaxed);
-        context->was_vert_default_uniform_reserved = snapshot.was_vert_default_uniform_reserved;
-        context->was_frag_default_uniform_reserved = snapshot.was_frag_default_uniform_reserved;
+        context->vertex_reservation = snapshot.vertex_reservation;
+        context->fragment_reservation = snapshot.fragment_reservation;
         context->is_vert_texture_dirty.set();
         context->is_frag_texture_dirty.set();
 
@@ -2697,14 +2699,14 @@ void register_ring_reuse_wait_handlers(EmuEnvState &env) {
 // sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer of an immediate context: before the guest writes [offset, offset + size) of the
 // ring, no scene the GPU has not consumed yet may still be reading those bytes. Like the Vita's driver, the reservation waits.
 // A scene that runs into its own bytes ends a segment: what it issued so far is submitted (flushed to the GPU) and waited for.
-static SceInt32 wait_for_ring_bytes(EmuEnvState &emuenv, SceUID thread_id, SceGxmContext *context, bool vertex, size_t offset, size_t size) {
+static SceInt32 wait_for_ring_bytes(EmuEnvState &emuenv, SceUID thread_id, SceGxmContext *context, bool vertex, size_t offset, size_t size, bool wrapped) {
     gxm::ContextRingReuse *ring_reuse = ring_reuse_of(emuenv, context);
     if (!ring_reuse || !context->state.active || offset + size > std::numeric_limits<uint32_t>::max())
         return 0;
     renderer::Context *renderer_context = context->renderer.get();
     const std::shared_ptr<gxm::RingRelease> ring = renderer_context->ring_release;
     const gxm::RingReservation reservation = ring_reuse->reserve(vertex ? ring_reuse->vertex : ring_reuse->fragment,
-        static_cast<uint32_t>(offset), static_cast<uint32_t>(offset + size), ring->released.load(std::memory_order_acquire));
+        static_cast<uint32_t>(offset), static_cast<uint32_t>(offset + size), ring->released.load(std::memory_order_acquire), wrapped);
     if (!reservation.wait_for)
         return 0;
 
@@ -3752,6 +3754,22 @@ static size_t default_uniform_reserve_bytes(EmuEnvState &emuenv, Ptr<const Progr
     return gxp ? static_cast<size_t>(gxp->default_uniform_buffer_count) * 4 : 0;
 }
 
+// libgxm 3.74 consumes a pending default uniform reservation (state 1 -> 2) in every draw, in sceGxmMidSceneFlush and sceGxmEndScene
+// (both rings) and in sceGxmVertexFence (vertex ring): the ring cursor becomes the reserved offset plus the default uniform size of
+// the CONTEXT's program at that moment. Nothing else moves the cursor, see gxm/default_uniform_reservation.h.
+static void consume_default_uniform_reservations(EmuEnvState &emuenv, SceGxmContext *context, bool vertex, bool fragment) {
+    if (vertex) {
+        const size_t program_bytes = context->state.vertex_program ? default_uniform_reserve_bytes(emuenv, context->state.vertex_program) : 0;
+        if (const auto cursor = context->vertex_reservation.consume(program_bytes))
+            context->state.vertex_ring_buffer_used = *cursor;
+    }
+    if (fragment) {
+        const size_t program_bytes = context->state.fragment_program ? default_uniform_reserve_bytes(emuenv, context->state.fragment_program) : 0;
+        if (const auto cursor = context->fragment_reservation.consume(program_bytes))
+            context->state.fragment_ring_buffer_used = *cursor;
+    }
+}
+
 static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, const SceUID thread_id, SceGxmContext *context, SceGxmPrimitiveType primType, SceGxmIndexFormat indexType, Ptr<const void> indexData, uint32_t indexCount, uint32_t instanceCount) {
     if (!context || !indexData)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
@@ -3767,6 +3785,9 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
     if (!context->state.fragment_program || !context->state.vertex_program) {
         return RET_ERROR(SCE_GXM_ERROR_NULL_PROGRAM);
     }
+
+    // libgxm consumes the reservation before it validates anything else of the draw
+    consume_default_uniform_reservations(emuenv, context, true, true);
 
     // A precomputed state set on the context overrides program/textures/uniforms for every draw until cleared.
     SceGxmPrecomputedVertexState *pre_vert = use_precomputed_state_on_draw
@@ -3885,21 +3906,6 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
 #endif
     renderer::draw(*emuenv.renderer, context->renderer.get(), primType, indexType, indexData, indexCount, instanceCount);
 
-    // increase the ringbuffer position if a default vertex or fragment buffer was reserved, we know the new position will fit in the ringbuffer
-    if (context->was_vert_default_uniform_reserved) {
-        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
-        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
-        context->state.vertex_ring_buffer_used += size;
-        context->was_vert_default_uniform_reserved = false;
-    }
-
-    if (context->was_frag_default_uniform_reserved) {
-        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
-        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
-        context->state.fragment_ring_buffer_used += size;
-        context->was_frag_default_uniform_reserved = false;
-    }
-
     return 0;
 }
 
@@ -3979,6 +3985,8 @@ EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw
         return RET_ERROR(SCE_GXM_ERROR_NULL_PROGRAM);
     }
 
+    consume_default_uniform_reservations(emuenv, context, true, true);
+
     renderer::set_program(*emuenv.renderer, context->renderer.get(), fragment_program_gptr, true);
     renderer::set_program(*emuenv.renderer, context->renderer.get(), vertex_program_gptr, false);
 
@@ -4056,22 +4064,6 @@ EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw
 
     renderer::draw(*emuenv.renderer, context->renderer.get(), draw->type, draw->index_format, draw->index_data, draw->vertex_count, draw->instance_count);
 
-    // increase the ringbuffer position if a default vertex or fragment buffer was reserved, we know the new position will fit in the ringbuffer
-    // also even in a precomputed draw, this is needed as some parts of the pipeline can be not precomputed
-    if (context->was_vert_default_uniform_reserved) {
-        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
-        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
-        context->state.vertex_ring_buffer_used += size;
-        context->was_vert_default_uniform_reserved = false;
-    }
-
-    if (context->was_frag_default_uniform_reserved) {
-        // by the program the reservation was made for (the context's), not a precomputed state's program: the same size the reserve took
-        const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
-        context->state.fragment_ring_buffer_used += size;
-        context->was_frag_default_uniform_reserved = false;
-    }
-
     context->last_precomputed = true;
     return 0;
 }
@@ -4132,6 +4124,8 @@ EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNo
     }
 
     SceGxmNotification empty_notification = { Ptr<uint32_t>(0), 0 };
+
+    consume_default_uniform_reservations(emuenv, context, true, true);
 
     // Add command to end the scene
     guest_sched_release_for_block();
@@ -4670,6 +4664,8 @@ EXPORT(int, sceGxmMidSceneFlush, SceGxmContext *immediateContext, uint32_t flags
 
     if (!immediateContext->state.active)
         return RET_ERROR(SCE_GXM_ERROR_NOT_WITHIN_SCENE);
+
+    consume_default_uniform_reservations(emuenv, immediateContext, true, true);
 
     SceGxmNotification notification = vertexNotification ? *vertexNotification : SceGxmNotification{ Ptr<uint32_t>(0), 0 };
     renderer::add_command(immediateContext->renderer.get(), renderer::CommandOpcode::MidSceneFlush, nullptr, notification);
@@ -5355,16 +5351,20 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
     const size_t size = default_uniform_reserve_bytes(emuenv, context->state.fragment_program);
-    // data for the ring buffer must be 4 bytes aligned
-    context->state.fragment_ring_buffer_used = align(context->state.fragment_ring_buffer_used, 4);
-    const size_t next_used = context->state.fragment_ring_buffer_used + size;
 
     if (size == 0) {
+        // libgxm: nothing is handed out, the reservation state is "none" and the cursor stays
         *uniformBuffer = Ptr<void>();
         context->state.fragment_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
+        context->fragment_reservation.reserve(0, 0);
 
         return 0;
     }
+
+    // data for the ring buffer must be 4 bytes aligned; libgxm stores the aligned cursor
+    context->state.fragment_ring_buffer_used = align(context->state.fragment_ring_buffer_used, 4);
+    const size_t next_used = context->state.fragment_ring_buffer_used + size;
+    bool wrapped = false;
 
     if (next_used > context->state.fragment_ring_buffer_size) {
         if (context->state.type != SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
@@ -5377,15 +5377,17 @@ EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, P
         }
 
         context->state.fragment_ring_buffer_used = 0;
+        wrapped = true;
     }
 
     *uniformBuffer = context->state.fragment_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.fragment_ring_buffer_used);
-    context->was_frag_default_uniform_reserved = true;
+    // the cursor does not move here: the draw (or flush / scene end) that consumes the reservation moves it
+    context->fragment_reservation.reserve(static_cast<uint32_t>(context->state.fragment_ring_buffer_used), size);
     context->state.fragment_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
 
     // last: every effect of the reservation is in place, a save state taken during the wait resumes by returning
     if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
-        return wait_for_ring_bytes(emuenv, thread_id, context, false, context->state.fragment_ring_buffer_used, size);
+        return wait_for_ring_bytes(emuenv, thread_id, context, false, context->state.fragment_ring_buffer_used, size, wrapped);
     return 0;
 }
 
@@ -5401,16 +5403,20 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
     const size_t size = default_uniform_reserve_bytes(emuenv, context->state.vertex_program);
-    // data for the ring buffer must be 4 bytes aligned
-    context->state.vertex_ring_buffer_used = align(context->state.vertex_ring_buffer_used, 4);
-    const size_t next_used = context->state.vertex_ring_buffer_used + size;
 
     if (size == 0) {
+        // libgxm: nothing is handed out, the reservation state is "none" and the cursor stays
         *uniformBuffer = Ptr<void>();
         context->state.vertex_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
+        context->vertex_reservation.reserve(0, 0);
 
         return 0;
     }
+
+    // data for the ring buffer must be 4 bytes aligned; libgxm stores the aligned cursor
+    context->state.vertex_ring_buffer_used = align(context->state.vertex_ring_buffer_used, 4);
+    const size_t next_used = context->state.vertex_ring_buffer_used + size;
+    bool wrapped = false;
 
     if (next_used > context->state.vertex_ring_buffer_size) {
         if (context->state.type != SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
@@ -5423,15 +5429,17 @@ EXPORT(int, sceGxmReserveVertexDefaultUniformBuffer, SceGxmContext *context, Ptr
         }
 
         context->state.vertex_ring_buffer_used = 0;
+        wrapped = true;
     }
 
     *uniformBuffer = context->state.vertex_ring_buffer.cast<uint8_t>() + static_cast<int32_t>(context->state.vertex_ring_buffer_used);
-    context->was_vert_default_uniform_reserved = true;
+    // the cursor does not move here: the draw (or flush / scene end) that consumes the reservation moves it
+    context->vertex_reservation.reserve(static_cast<uint32_t>(context->state.vertex_ring_buffer_used), size);
     context->state.vertex_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = *uniformBuffer;
 
     // last: every effect of the reservation is in place, a save state taken during the wait resumes by returning
     if (context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
-        return wait_for_ring_bytes(emuenv, thread_id, context, true, context->state.vertex_ring_buffer_used, size);
+        return wait_for_ring_bytes(emuenv, thread_id, context, true, context->state.vertex_ring_buffer_used, size, wrapped);
     return 0;
 }
 
@@ -5672,6 +5680,7 @@ EXPORT(int, sceGxmSetFragmentDefaultUniformBuffer, SceGxmContext *context, Ptr<c
     }
 
     context->state.fragment_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = bufferData;
+    context->fragment_reservation.user_buffer_set();
     return 0;
 }
 
@@ -5689,6 +5698,7 @@ EXPORT(void, sceGxmSetFragmentProgram, SceGxmContext *context, Ptr<const SceGxmF
     }
 
     context->state.fragment_program = fragmentProgram;
+    context->fragment_reservation.program_set();
     renderer::set_program(*emuenv.renderer, context->renderer.get(), fragmentProgram, true);
 }
 
@@ -6064,6 +6074,7 @@ EXPORT(int, sceGxmSetVertexDefaultUniformBuffer, SceGxmContext *context, Ptr<con
     }
 
     context->state.vertex_uniform_buffers[SCE_GXM_DEFAULT_UNIFORM_BUFFER_CONTAINER_INDEX] = bufferData;
+    context->vertex_reservation.user_buffer_set();
     return 0;
 }
 
@@ -6078,6 +6089,7 @@ EXPORT(void, sceGxmSetVertexProgram, SceGxmContext *context, Ptr<const SceGxmVer
     }
 
     context->state.vertex_program = vertexProgram;
+    context->vertex_reservation.program_set();
     renderer::set_program(*emuenv.renderer, context->renderer.get(), vertexProgram, false);
 }
 
@@ -7700,7 +7712,15 @@ EXPORT(int, sceGxmUnmapVertexUsseMemory, void *base) {
 
 EXPORT(int, sceGxmVertexFence, SceGxmContext *immediateContext) {
     TRACY_FUNC(sceGxmVertexFence, immediateContext);
-    return CALL_EXPORT(sceGxmMidSceneFlush, immediateContext, 0, nullptr, nullptr);
+    // libgxm's fence consumes the vertex reservation only: the fragment ring stays as it is
+    const gxm::DefaultUniformReservation fragment_reservation = immediateContext ? immediateContext->fragment_reservation : gxm::DefaultUniformReservation{};
+    const size_t fragment_cursor = immediateContext ? immediateContext->state.fragment_ring_buffer_used : 0;
+    const int result = CALL_EXPORT(sceGxmMidSceneFlush, immediateContext, 0, nullptr, nullptr);
+    if (immediateContext) {
+        immediateContext->fragment_reservation = fragment_reservation;
+        immediateContext->state.fragment_ring_buffer_used = fragment_cursor;
+    }
+    return result;
 }
 
 EXPORT(Ptr<const SceGxmProgram>, sceGxmVertexProgramGetProgram, const SceGxmVertexProgram *vertexProgram) {

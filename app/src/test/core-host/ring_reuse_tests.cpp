@@ -90,6 +90,20 @@ TEST(RingReuse, SceneOverflowingIntoItsOwnBytesEndsASegment) {
     EXPECT_EQ(c.reserve(c.vertex, 0, 64, 1).ended_segment, 2u);
 }
 
+TEST(RingReuse, SameBytesWithoutAWrapAreNotAnOverflow) {
+    ContextRingReuse c;
+    c.begin_scene(0);
+    c.reserve(c.vertex, 0, 320, 0, false);
+    // an abandoned reservation: the ring hands the same bytes out again, the open scene does not wait for itself
+    const RingReservation r = c.reserve(c.vertex, 0, 320, 0, false);
+    EXPECT_EQ(r.wait_for, 0u);
+    EXPECT_EQ(r.ended_segment, 0u);
+    EXPECT_EQ(c.segment, 1u);
+    // but a scene still in flight keeps blocking, wrapped or not
+    c.begin_scene(0); // 2
+    EXPECT_EQ(c.reserve(c.vertex, 0, 320, 0, false).wait_for, 1u);
+}
+
 TEST(RingReuse, NoSceneBegunMeansNothingTracked) {
     ContextRingReuse c; // a context restored from a save state before its next sceGxmBeginScene
     const RingReservation r = c.reserve(c.vertex, 0, 64, 0);

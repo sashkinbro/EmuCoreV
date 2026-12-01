@@ -51,10 +51,11 @@ public:
     };
 
     // The newest scene still in flight (number > released) that was given any byte of [begin, end); 0 when the bytes are free.
-    uint64_t blocking_scene(uint32_t begin, uint32_t end, uint64_t released) const {
+    // `ignore_scene` (0: none): uses of that scene do not count.
+    uint64_t blocking_scene(uint32_t begin, uint32_t end, uint64_t released, uint64_t ignore_scene = 0) const {
         uint64_t blocking = 0;
         for (const Use &use : uses) {
-            if (use.scene <= released || use.end <= begin || end <= use.begin)
+            if (use.scene <= released || use.scene == ignore_scene || use.end <= begin || end <= use.begin)
                 continue;
             if (use.scene > blocking)
                 blocking = use.scene;
@@ -110,13 +111,15 @@ struct ContextRingReuse {
         return segment;
     }
 
-    // a reservation of [begin, end) in one ring of the open scene; notes the range for the segment that will use it
-    RingReservation reserve(RingReuse &ring, uint32_t begin, uint32_t end, uint64_t released) {
+    // a reservation of [begin, end) in one ring of the open scene; notes the range for the segment that will use it.
+    // `wrapped`: the ring cursor wrapped for this reservation. Without a wrap the open segment's own bytes are not a conflict: the
+    // guest abandoned a reservation (a program change, a user buffer) and the ring hands the same bytes out again.
+    RingReservation reserve(RingReuse &ring, uint32_t begin, uint32_t end, uint64_t released, bool wrapped = true) {
         RingReservation result;
         if (segment == 0 || end <= begin)
             return result;
         ring.prune(released);
-        result.wait_for = ring.blocking_scene(begin, end, released);
+        result.wait_for = ring.blocking_scene(begin, end, released, wrapped ? 0 : segment);
         if (result.wait_for >= segment) {
             // the open scene's own bytes: what it issued so far becomes its own segment, the rest of the scene the next one
             result.wait_for = segment;

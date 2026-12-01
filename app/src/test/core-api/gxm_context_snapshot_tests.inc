@@ -172,7 +172,8 @@ TEST(GxmCommandSnapshot, ActiveAndCompletedDeferredListsRoundTripWithoutExecutin
     saved.alloc_space_start = 0x4040;
     saved.alloc_space = Ptr<void>(0x4060); saved.alloc_space_end = Ptr<void>(0x5000);
     saved.pending_first = saved.pending_last = 3;
-    saved.was_vert_default_uniform_reserved = true;
+    saved.vertex_reservation = { gxm::ReservationState::consumed, 64 };
+    saved.fragment_reservation = { gxm::ReservationState::user_buffer, 0 };
     saved.deferred_lists.push_back({0x3000, 5, 1, 2, false, {{0x4000,0x4040}}});
     saved.deferred_lists.push_back({0, 0, 3, 3, true, {}});
     std::vector<renderer::CommandSnapshot> commands(3);
@@ -198,7 +199,9 @@ TEST(GxmCommandSnapshot, ActiveAndCompletedDeferredListsRoundTripWithoutExecutin
     ASSERT_TRUE(gxm::capture_contexts(env, contexts, captured, error)) << error;
     ASSERT_EQ(contexts.size(), 1u); ASSERT_EQ(captured.size(), 3u);
     EXPECT_TRUE(contexts[0].state.active);
-    EXPECT_TRUE(contexts[0].was_vert_default_uniform_reserved);
+    EXPECT_EQ(contexts[0].vertex_reservation.state, gxm::ReservationState::consumed);
+    EXPECT_EQ(contexts[0].vertex_reservation.reserved_offset, 64u);
+    EXPECT_EQ(contexts[0].fragment_reservation.state, gxm::ReservationState::user_buffer);
     EXPECT_EQ(contexts[0].alloc_space_start, 0x4040u);
     EXPECT_EQ(contexts[0].alloc_space.address(), 0x4060u);
     EXPECT_EQ(contexts[0].state.vdm_memory_callback.address(), 0x99990000u);

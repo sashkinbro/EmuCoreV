@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <gxm/default_uniform_reservation.h>
 #include <gxm/state.h>
 #include <gxm/types.h>
 #include <mem/ptr.h>
@@ -47,7 +48,9 @@ struct ContextSnapshot {
     uint32_t command_allocator_size = 0;
     Address alloc_space_start = 0;
     uint32_t pending_first = 0, pending_last = 0;
-    bool was_vert_default_uniform_reserved = false, was_frag_default_uniform_reserved = false;
+    // default uniform ring reservation state (gxm/default_uniform_reservation.h). Saved as the two "reserved" booleans (older
+    // saves: reserved at the ring cursor) plus the GXMR extension (state 2 / 3 and the reserved offsets)
+    DefaultUniformReservation vertex_reservation, fragment_reservation;
     // renderer::Context::yuv_profile: sceGxmSetYuvProfile per [program type][CSC slot] (engine 20)
     uint8_t yuv_profile[2][2] = { { 0, 2 }, { 0, 2 } };
     std::vector<DeferredListSnapshot> deferred_lists;
