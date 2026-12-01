@@ -142,7 +142,6 @@ struct TranslationState {
     bool is_maskupdate = false;
     bool is_fragment = false;
     bool is_target_glsl = false;
-    bool is_vulkan = false;
     spv::ImageFormat image_storage_format = spv::ImageFormat::ImageFormatUnknown;
     const Hints *hints = nullptr;
     usse::UsseTranslationStats usse_stats;
