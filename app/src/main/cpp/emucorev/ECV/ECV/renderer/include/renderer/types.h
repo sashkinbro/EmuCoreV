@@ -126,8 +126,15 @@ struct GxmRecordState {
 
     bool is_maskupdate = false;
     bool is_gamma_corrected = false;
+    // Vulkan: the draw is tested against the scene's mask (a mask update program changed it, or the background mask is clear)
+    bool mask_test = false;
+    // MTE control of the context (sceGxmSetWClampEnable / sceGxmSetWBufferEnable) and the line fill last pixel modes
+    bool w_clamp = false;
+    bool w_buffer = false;
+    bool front_line_fill_last_pixel = false;
+    bool back_line_fill_last_pixel = false;
 
-    uint8_t _padding[6] = {};
+    uint8_t _padding[1] = {};
 
     // Do not put any state not used for the Vulkan pipeline creation before vertex_streams
     std::array<GXMStreamInfo, SCE_GXM_MAX_VERTEX_STREAMS> vertex_streams;

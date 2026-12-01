@@ -251,6 +251,30 @@ void VKContext::wait_thread_body(const MemState &mem) {
     }
 }
 
+// GXM mask bit: the context's mask image covers the framebuffer of the scene (grown when a larger framebuffer is bound)
+static void ensure_mask_image(VKContext &context) {
+    if (!context.state.features.use_mask_bit)
+        return;
+    const uint32_t width = std::max<uint32_t>(context.current_fb_width, 1);
+    const uint32_t height = std::max<uint32_t>(context.current_fb_height, 1);
+    if (context.mask_image && context.mask_image->width >= width && context.mask_image->height >= height)
+        return;
+    uint32_t new_width = width, new_height = height;
+    if (context.mask_image) {
+        new_width = std::max(new_width, context.mask_image->width);
+        new_height = std::max(new_height, context.mask_image->height);
+        context.state.frame().destroy_queue.add_image(*context.mask_image);
+        context.mask_image.reset();
+    }
+    auto image = std::make_unique<vkutil::Image>(new_width, new_height, vk::Format::eR8G8B8A8Unorm);
+    image->init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferDst);
+    // General for its whole life (storage image, cleared in place)
+    image->transition_to(context.render_cmd, vkutil::ImageLayout::StorageImage);
+    context.mask_image = std::move(image);
+    // a new image holds no mask yet
+    context.mask_initialised = false;
+}
+
 static void configure_context_scene(VKContext &context, MemState &mem, VKRenderTarget *rt,
     const FeatureState &features, const VKContextSnapshot *resume) {
     const bool restoring = resume != nullptr;
@@ -493,6 +517,13 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
     context.current_color_raw_image = framebuffer.raw_image;
     context.shell_fetch_snapshot = framebuffer.shell_fetch_snapshot.get();
     state.surface_cache.msaa_skip_ds_resample = false;
+    // GXM mask bit: every scene starts with the background mask of its depth/stencil surface (set when no surface is bound); the
+    // mask is not stored, a continued scene (save state) starts from the background mask as well
+    context.mask_background = ds_surface_fin == nullptr || ds_surface_fin->mask != 0;
+    context.mask_active = !context.mask_background;
+    context.mask_initialised = false;
+    context.record.mask_test = false;
+    ensure_mask_image(context);
     // sceGxmBeginSceneEx: the scene's surface did not exist before this scene, it is loaded from the load surface now
     if (ds_load_source != 0 && ds_surface_fin != nullptr && ds_surface_fin->depth_data
         && state.surface_cache.try_transfer_depth_gpu(ds_load_source, ds_surface_fin->depth_data.address(), 0xFFFF, 0xFFFF)) {
@@ -802,6 +833,23 @@ void VKContext::start_render_pass(bool create_descriptor_set) {
         .descriptorType = input_type,
     };
     write_descr.setImageInfo(descr_color_info);
+
+    if (state.features.use_mask_bit && mask_image) {
+        // GXM mask bit (set 1 binding 1 of every fragment shader)
+        const vk::DescriptorImageInfo descr_mask_info{
+            .sampler = nullptr,
+            .imageView = mask_image->view,
+            .imageLayout = vk::ImageLayout::eGeneral,
+        };
+        vk::WriteDescriptorSet write_mask{
+            .dstSet = rendertarget_set,
+            .dstBinding = 1,
+            .dstArrayElement = 0,
+            .descriptorType = vk::DescriptorType::eStorageImage,
+        };
+        write_mask.setImageInfo(descr_mask_info);
+        state.device.updateDescriptorSets(write_mask, {});
+    }
 
     if (state.features.preserve_f16_nan_as_u16) {
         vk::DescriptorImageInfo descr_raw_info{

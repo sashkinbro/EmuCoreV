@@ -34,7 +34,8 @@ T checked_struct(BufferReader &reader, std::initializer_list<size_t> bools, bool
 }
 renderer::GxmRecordState read_record(BufferReader &reader, bool &bad) {
     using T = renderer::GxmRecordState;
-    return checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, viewport_flat)}, bad);
+    return checked_struct<T>(reader, {offsetof(T, is_maskupdate), offsetof(T, is_gamma_corrected), offsetof(T, mask_test), offsetof(T, w_clamp),
+        offsetof(T, w_buffer), offsetof(T, front_line_fill_last_pixel), offsetof(T, back_line_fill_last_pixel), offsetof(T, viewport_flat)}, bad);
 }
 GxmContextState read_context(BufferReader &reader, bool &bad) {
     using T = GxmContextState;

@@ -509,6 +509,15 @@ struct VKContext : public renderer::Context {
     Address pending_ds_load_source = 0;
     // sceGxmBeginSceneEx: the load surface was never written (no cache entry): the next scene starts with initial content
     bool pending_ds_load_none = false;
+    // GXM mask bit (features.use_mask_bit): one texel per sample of the framebuffer (RGBA8, >= 0.5 = pass), General layout, bound at
+    // set 1 binding 1. Initialised from the depth/stencil surface's background mask once the scene needs it.
+    std::unique_ptr<vkutil::Image> mask_image;
+    // the scene's mask may reject fragments (background mask clear, or a mask update drew): draws test it
+    bool mask_active = false;
+    // the mask image holds this scene's mask (cleared to the background value)
+    bool mask_initialised = false;
+    // background mask of the scene's depth/stencil surface (1 without a surface)
+    bool mask_background = true;
     vk::Format current_color_format;
     vk::ImageView current_color_view;
     vk::ImageView current_ds_view;

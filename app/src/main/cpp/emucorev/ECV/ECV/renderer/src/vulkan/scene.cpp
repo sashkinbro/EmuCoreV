@@ -23,6 +23,7 @@
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <limits>
 #include <span>
 #include <vector>
@@ -662,6 +663,59 @@ static void fbfetch_self_dependency(VKContext &context) {
 #endif
 }
 
+// GXM mask bit (features.use_mask_bit). The mask image is written by mask update draws (fragment stage storage writes) and read
+// by the draws of a masked scene: between them the pass instance ends and a barrier orders the accesses (a storage image access
+// has no rasterisation order). The restarted instance loads the depth/stencil (the scene-begin clear must not run twice).
+static void mask_barrier_outside_pass(VKContext &context, vk::PipelineStageFlags src_stage, vk::AccessFlags src_access) {
+    vk::ImageMemoryBarrier barrier{
+        .srcAccessMask = src_access,
+        .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite,
+        .oldLayout = vk::ImageLayout::eGeneral,
+        .newLayout = vk::ImageLayout::eGeneral,
+        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+        .image = context.mask_image->image,
+        .subresourceRange = vkutil::color_subresource_range
+    };
+    context.render_cmd.pipelineBarrier(src_stage, vk::PipelineStageFlagBits::eFragmentShader, {}, {}, {}, barrier);
+}
+
+static void restart_pass_for_mask(VKContext &context, const std::function<void()> &between) {
+    const bool was_in_pass = context.in_renderpass;
+    const auto scene_dyn_pass = context.dyn_pass;
+    if (was_in_pass) {
+        context.dyn_pass.depth_load = context.dyn_pass.stencil_load = true;
+        context.stop_render_pass();
+    }
+    between();
+    if (was_in_pass) {
+        context.start_render_pass();
+        context.dyn_pass = scene_dyn_pass;
+    }
+}
+
+// The scene's mask starts at the depth/stencil surface's background mask: cleared once the scene first needs it
+static void prepare_mask(VKContext &context) {
+    restart_pass_for_mask(context, [&] {
+        const float value = context.mask_background ? 1.0f : 0.0f;
+        vk::ImageMemoryBarrier to_clear{
+            .srcAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite,
+            .dstAccessMask = vk::AccessFlagBits::eTransferWrite,
+            .oldLayout = vk::ImageLayout::eGeneral,
+            .newLayout = vk::ImageLayout::eGeneral,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = context.mask_image->image,
+            .subresourceRange = vkutil::color_subresource_range
+        };
+        context.render_cmd.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader, vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, to_clear);
+        const vk::ClearColorValue clear{ std::array<float, 4>{ value, value, value, value } };
+        context.render_cmd.clearColorImage(context.mask_image->image, vk::ImageLayout::eGeneral, clear, vkutil::color_subresource_range);
+        mask_barrier_outside_pass(context, vk::PipelineStageFlagBits::eTransfer, vk::AccessFlagBits::eTransferWrite);
+    });
+    context.mask_initialised = true;
+}
+
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
 #if ECV_ORACLE
@@ -697,7 +751,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         return;
     }
 
-    // the mask bit is not emulated here, so a mask-update program would just paint writing_mask over the whole target (gl/draw.cpp skips these too)
+    // without the mask bit (a device without fragment stores) a mask-update program would just paint writing_mask over the whole target
     if (!context.state.features.use_mask_bit && frag_program->is_maskupdate) {
 #if ECV_LAB_PROF
         prof_draw(prof::SK_MASK_UPDATE);
@@ -768,6 +822,19 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.stop_render_pass();
         context.start_render_pass();
         context.dyn_pass = scene_dyn_pass;
+    }
+
+    bool draws_mask_update = false;
+    if (context.state.features.use_mask_bit && context.mask_image) {
+        draws_mask_update = frag_program->is_maskupdate;
+        if ((draws_mask_update || context.mask_active) && !context.mask_initialised)
+            prepare_mask(context);
+        // a mask update draw writes the mask, every other draw of a masked scene is tested against it
+        const bool mask_test = context.mask_active && !draws_mask_update;
+        if (context.record.mask_test != mask_test) {
+            context.record.mask_test = mask_test;
+            context.refresh_pipeline = true;
+        }
     }
 
     if (!context.in_renderpass)
@@ -1288,6 +1355,14 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     context.collect_buffer_stores(mem);
     context.vertex_uniform_storage_allocated = false;
     context.fragment_uniform_storage_allocated = false;
+
+    if (draws_mask_update) {
+        // the following draws see what this one wrote into the mask
+        context.mask_active = true;
+        restart_pass_for_mask(context, [&] {
+            mask_barrier_outside_pass(context, vk::PipelineStageFlagBits::eFragmentShader, vk::AccessFlagBits::eShaderWrite);
+        });
+    }
 }
 
 } // namespace renderer::vulkan

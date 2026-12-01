@@ -983,6 +983,9 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             // USSE buffer stores need the stage's stores-and-atomics feature (the translator drops a store the device cannot run)
             features.support_vertex_stores = gpu_caps.vertex_stores_and_atomics;
             features.support_fragment_stores = gpu_caps.fragment_stores_and_atomics;
+            // the GXM mask bit (one per sample, written by mask update programs, tested by every fragment of the scene) is a storage
+            // image the fragment stage writes
+            features.use_mask_bit = gpu_caps.fragment_stores_and_atomics;
             support_ext_dyn_state = gpu_strategy.extended_dynamic_state;
             use_extended_dynamic_state = support_ext_dyn_state;
             use_copy_snapshot = gpu_strategy.fbfetch == FbFetchPath::CopySnapshot;

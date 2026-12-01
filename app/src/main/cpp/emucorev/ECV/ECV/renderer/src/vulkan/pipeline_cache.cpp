@@ -671,15 +671,32 @@ static const vk::SpecializationInfo srgb_info_false = {
     .pData = &srgb_entry_false
 };
 
-vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb) {
+// fragment shaders of a renderer with the mask bit: gamma correction (only present in shader interlock programs) and the mask test
+static const vk::SpecializationMapEntry fragment_spec_entries[2] = {
+    { .constantID = shader::GAMMA_CORRECTION_SPECIALIZATION_ID, .offset = 0, .size = sizeof(uint32_t) },
+    { .constantID = shader::MASK_TEST_SPECIALIZATION_ID, .offset = sizeof(uint32_t), .size = sizeof(uint32_t) },
+};
+static const uint32_t fragment_spec_values[2][2][2] = {
+    { { vk::False, vk::False }, { vk::False, vk::True } },
+    { { vk::True, vk::False }, { vk::True, vk::True } },
+};
+static const vk::SpecializationInfo fragment_spec_infos[2][2] = {
+    { { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[0][0] },
+        { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[0][1] } },
+    { { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[1][0] },
+        { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[1][1] } },
+};
+
+vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb, bool mask_test) {
     // The module identity covers everything convert_gxp reads (see vulkan_shader_variant_key_bytes)
     const uint32_t used_textures_mask = static_cast<uint32_t>(gxp::get_textures_used(*program).to_ulong());
     const auto variant_hash = vulkan_shader_variant_hash(hash, is_vertex, hints, used_textures_mask, maskupdate);
-    if (maskupdate)
-        LOG_WARN_ONCE("Mask not implemented in the vulkan renderer!");
 
     const vk::SpecializationInfo *spec_info = nullptr;
-    if (!is_vertex && state.features.should_use_shader_interlock() && program->is_frag_color_used()) {
+    if (!is_vertex && state.features.use_mask_bit) {
+        // every fragment shader has the mask test constant (an entry for a constant a module lacks is ignored)
+        spec_info = &fragment_spec_infos[is_srgb ? 1 : 0][mask_test ? 1 : 0];
+    } else if (!is_vertex && state.features.should_use_shader_interlock() && program->is_frag_color_used()) {
         // if the specialization constant is used in the shader
         spec_info = is_srgb ? &srgb_info_true : &srgb_info_false;
     }
@@ -1145,13 +1162,17 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, samples, with_raw_attachment);
 
     const vk::PipelineShaderStageCreateInfo vertex_shader = retrieve_shader(vertex_source.get(), vertex_program.hash, true, fragment_program_gxm.is_maskupdate, mem, hints);
-    const vk::PipelineShaderStageCreateInfo fragment_shader = retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, mem, fragment_hints, record.is_gamma_corrected);
+    const vk::PipelineShaderStageCreateInfo fragment_shader = retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, mem, fragment_hints, record.is_gamma_corrected,
+        record.mask_test && !fragment_program_gxm.is_maskupdate);
     const vk::PipelineShaderStageCreateInfo shader_stages[] = { vertex_shader, fragment_shader };
     // disable the fragment shader if gxm asks us to
     // a split draw builds one pipeline per facing: this variant carries the front or the back state of the guest
     const bool back_state = dsmodel::variant_uses_back_state(variant);
     const SceGxmFragmentProgramMode face_fragment_mode = back_state ? record.back_side_fragment_program_mode : record.front_side_fragment_program_mode;
-    const bool is_fragment_disabled = face_fragment_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED || gxm_fragment_shader->has_no_effect();
+    // a mask update program writes the mask from its fragment stage (it never has a colour effect); a masked scene tests the mask there
+    const bool mask_stage = state.features.use_mask_bit && (fragment_program_gxm.is_maskupdate || record.mask_test);
+    const bool is_fragment_disabled = face_fragment_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED
+        || (gxm_fragment_shader->has_no_effect() && !mask_stage);
     const uint32_t shader_stage_count = is_fragment_disabled ? 1U : 2U;
     if (!vertex_shader.module || (!is_fragment_disabled && !fragment_shader.module)) {
         // a shader could not be generated: fail this pipeline instead of passing a null module to the driver
@@ -1201,12 +1222,15 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     // on a tiled renderer. The tests are only off when the host format has no such aspect (device without a stencil format).
     const SceGxmDepthFunc face_depth_func = back_state ? record.back_depth_func : record.front_depth_func;
     const SceGxmDepthWriteMode face_depth_write = back_state ? record.back_depth_write_mode : record.front_depth_write_mode;
+    // a mask update draw writes only the mask: its stencil function selects the value written (renderer state_set.cpp), the depth
+    // and stencil buffers are neither tested nor written
+    const bool mask_update = state.features.use_mask_bit && fragment_program_gxm.is_maskupdate;
     const vk::PipelineDepthStencilStateCreateInfo ds_info{
-        .depthTestEnable = ds.depth_test ? VK_TRUE : VK_FALSE,
-        .depthWriteEnable = (ds.depth_test && face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED) ? VK_TRUE : VK_FALSE,
+        .depthTestEnable = (ds.depth_test && !mask_update) ? VK_TRUE : VK_FALSE,
+        .depthWriteEnable = (ds.depth_test && !mask_update && face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED) ? VK_TRUE : VK_FALSE,
         .depthCompareOp = ds.depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways,
         .depthBoundsTestEnable = VK_FALSE,
-        .stencilTestEnable = ds.stencil_test ? VK_TRUE : VK_FALSE,
+        .stencilTestEnable = (ds.stencil_test && !mask_update) ? VK_TRUE : VK_FALSE,
         .front = convert_op_state(record.front_stencil_state_op),
         .back = convert_op_state(two_sided ? record.back_stencil_state_op : record.front_stencil_state_op)
     };
@@ -1221,7 +1245,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         .blendEnable = VK_FALSE,
         .colorWriteMask = vk::ColorComponentFlagBits::eR | vk::ColorComponentFlagBits::eG | vk::ColorComponentFlagBits::eB | vk::ColorComponentFlagBits::eA
     };
-    if (is_fragment_disabled || frag_has_no_output || use_shader_interlock) {
+    if (is_fragment_disabled || frag_has_no_output || use_shader_interlock || mask_update) {
         // The write mask must be empty as the lack of a fragment shader results in undefined values
         blend_attachments[0] = vk::PipelineColorBlendAttachmentState{
             .blendEnable = VK_FALSE,

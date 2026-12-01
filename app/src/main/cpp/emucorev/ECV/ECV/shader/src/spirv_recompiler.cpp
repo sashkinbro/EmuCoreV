@@ -1859,7 +1859,15 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
     }
 
     if (features.use_mask_bit) {
-        // Discard masked fragments
+        // Discard masked fragments: the per-sample mask of the scene (written by mask update programs) rejects every fragment
+        // whose mask is clear. Vulkan: only pipelines of a scene whose mask is in use test it (specialization constant
+        // MASK_TEST_SPECIALIZATION_ID), every other pipeline compiles the test away.
+        std::optional<spv::Builder::If> mask_test_builder;
+        if (translate_state.is_vulkan) {
+            const spv::Id mask_test = b.makeBoolConstant(false, true);
+            b.addDecoration(mask_test, spv::DecorationSpecId, static_cast<int>(MASK_TEST_SPECIALIZATION_ID));
+            mask_test_builder.emplace(mask_test, spv::SelectionControlMaskNone, b);
+        }
         spv::Id current_coord = translate_state.frag_coord_id;
         spv::Id i32 = b.makeIntegerType(32, true);
         spv::Id v2i32 = b.makeVectorType(i32, 2);
@@ -1876,6 +1884,8 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         spv::Builder::If cond_builder(pred2, spv::SelectionControlMaskNone, b);
         b.makeStatementTerminator(spv::OpKill, "discard");
         cond_builder.makeEndIf();
+        if (mask_test_builder)
+            mask_test_builder->makeEndIf();
     }
 
     b.makeReturn(false);
@@ -2253,6 +2263,15 @@ static void generate_update_mask_body(spv::Builder &b, TranslationState &transla
 
     const spv::Id v4 = b.makeVectorType(b.makeFloatType(32), 4);
     const spv::Id mask_v = b.createCompositeConstruct(v4, { writing_mask, writing_mask, writing_mask, writing_mask });
+
+    if (translate_state.is_vulkan && translate_state.mask_id != spv::NoResult) {
+        // Vulkan: the mask is a storage image of the scene (one texel per sample of the framebuffer), the colour target is not written
+        const spv::Id i32 = b.makeIntegerType(32, true);
+        spv::Id coord = b.createUnaryOp(spv::OpConvertFToS, b.makeVectorType(i32, 4), b.createLoad(translate_state.frag_coord_id, spv::NoPrecision));
+        coord = b.createOp(spv::OpVectorShuffle, b.makeVectorType(i32, 2), { { true, coord }, { true, coord }, { false, 0 }, { false, 1 } });
+        b.createNoResultOp(spv::OpImageWrite, { b.createLoad(translate_state.mask_id, spv::NoPrecision), coord, mask_v });
+        return;
+    }
 
     const spv::Id out = b.createVariable(spv::NoPrecision, spv::StorageClassOutput, v4, "out_color");
     translate_state.interfaces.push_back(out);
