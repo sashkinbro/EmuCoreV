@@ -37,6 +37,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
 // force_submit: submit the recorded part even without a notification (a default uniform ring segment ends, gxm/ring_reuse.h)
 void mid_scene_flush(VKContext &context, const SceGxmNotification notification, bool force_submit = false);
+// sceGxmBeginSceneEx: the next scene (its surface: store_depth) starts with the content of the load surface (load_depth)
+void scene_depth_stencil_load(VKContext &context, Address load_depth, Address store_depth);
 void new_frame(VKContext &context);
 // submits the colour transfers recorded on the GPU since the last submit (their completion is queued after this)
 void submit_recorded_transfers(VKState &state);

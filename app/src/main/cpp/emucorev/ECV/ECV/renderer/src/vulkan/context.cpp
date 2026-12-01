@@ -254,6 +254,11 @@ void VKContext::wait_thread_body(const MemState &mem) {
 static void configure_context_scene(VKContext &context, MemState &mem, VKRenderTarget *rt,
     const FeatureState &features, const VKContextSnapshot *resume) {
     const bool restoring = resume != nullptr;
+    // sceGxmBeginSceneEx (scene_depth_stencil_load): what this scene loads when that is another surface's content
+    const Address ds_load_source = restoring ? 0 : context.pending_ds_load_source;
+    const bool ds_load_none = !restoring && context.pending_ds_load_none;
+    context.pending_ds_load_source = 0;
+    context.pending_ds_load_none = false;
     if (!restoring) {
         context.state.surface_cache.resolve_ds_scene_end(context.scene_wrote_depth);
         context.scene_wrote_depth = false;
@@ -419,6 +424,8 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
         force_load = false;
         force_store = false;
     }
+    if (ds_load_none)
+        force_load = false;
     // GXM force_store controls write-back to the depth surface memory, not whether the buffer keeps its contents. The store is derived
     // (render_pass_policy.h): dropped only when the depth is provably dead. A scene may restart its pass and LOAD what the first instance
     // stored (mid-scene flush, casts, fbfetch restarts, depth transfers), and that is not known when the scene begins, so today the
@@ -486,6 +493,12 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
     context.current_color_raw_image = framebuffer.raw_image;
     context.shell_fetch_snapshot = framebuffer.shell_fetch_snapshot.get();
     state.surface_cache.msaa_skip_ds_resample = false;
+    // sceGxmBeginSceneEx: the scene's surface did not exist before this scene, it is loaded from the load surface now
+    if (ds_load_source != 0 && ds_surface_fin != nullptr && ds_surface_fin->depth_data
+        && state.surface_cache.try_transfer_depth_gpu(ds_load_source, ds_surface_fin->depth_data.address(), 0xFFFF, 0xFFFF)) {
+        context.dyn_pass.depth_load = true;
+        context.dyn_pass.stencil_load = true;
+    }
     if (msaa_plan.use)
         msaa::activate(context, msaa_plan, context.current_color_view, context.current_ds_view, framebuffer.width, framebuffer.height);
     else if (!restoring)
@@ -529,6 +542,34 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
 
 void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const FeatureState &features) {
     configure_context_scene(context, mem, rt, features, nullptr);
+}
+
+void scene_depth_stencil_load(VKContext &context, Address load_depth, Address store_depth) {
+    // Runs before the SetContext of a sceGxmBeginSceneEx scene whose load and store surfaces differ. The hardware loads the
+    // tiles from the load surface and stores them into the store surface: the scene is bound to the store surface, which first
+    // receives the load surface's content. Depth surface content lives in the surface cache (a surface without an entry was
+    // never written and holds its initial content).
+    context.pending_ds_load_source = 0;
+    context.pending_ds_load_none = false;
+    VKSurfaceCache &cache = context.state.surface_cache;
+    if (!load_depth || !cache.has_depth_surface(load_depth)) {
+        context.pending_ds_load_none = true;
+        return;
+    }
+    if (!store_depth) {
+        // a stencil-only store surface: stencil content of the load surface is not copied
+        context.pending_ds_load_none = true;
+        return;
+    }
+    if (!cache.has_depth_surface(store_depth)) {
+        // created by the scene's SetContext: copied there
+        context.pending_ds_load_source = load_depth;
+        return;
+    }
+    if (!cache.try_transfer_depth_gpu(load_depth, store_depth, 0xFFFF, 0xFFFF)) {
+        LOG_WARN_ONCE("sceGxmBeginSceneEx: load surface 0x{:08X} cannot be copied into store surface 0x{:08X} (different host format)", load_depth, store_depth);
+        context.pending_ds_load_none = true;
+    }
 }
 
 bool restore_context_scene_checkpoint(VKContext &context, MemState &mem, VKRenderTarget *rt,

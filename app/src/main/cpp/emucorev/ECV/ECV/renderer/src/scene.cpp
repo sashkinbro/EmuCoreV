@@ -219,6 +219,19 @@ COMMAND(handle_mid_scene_flush) {
     }
 }
 
+COMMAND(handle_scene_depth_stencil_load) {
+    TRACY_FUNC_COMMANDS(handle_scene_depth_stencil_load);
+    const uint32_t load_depth = helper.pop<uint32_t>();
+    const uint32_t store_depth = helper.pop<uint32_t>();
+    const bool has_load = helper.pop<uint8_t>() != 0;
+    const bool force_load = helper.pop<uint8_t>() != 0;
+    if (!render_context || renderer.current_backend != Backend::Vulkan)
+        return;
+    // without a loading load surface SceGxm cleared the force_load bit of the scene's surface: nothing to copy
+    if (has_load && force_load)
+        vulkan::scene_depth_stencil_load(*reinterpret_cast<vulkan::VKContext *>(render_context), load_depth, store_depth);
+}
+
 COMMAND(handle_ring_segment_end) {
     TRACY_FUNC_COMMANDS(handle_ring_segment_end);
     const uint64_t segment = helper.pop<uint64_t>();

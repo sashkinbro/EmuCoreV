@@ -504,6 +504,11 @@ struct VKContext : public renderer::Context {
     // restarts of the pass inside the current scene (look-ahead statistics, docs/gpu-sync-tracker.md section 9)
     uint32_t scene_pass_starts = 0;
     bool scene_depth_unbacked = false;
+    // sceGxmBeginSceneEx: depth address of the load surface the next scene starts from when its own surface had no cache entry yet
+    // (the copy then runs once the scene created it, configure_context_scene). Consumed by the next scene.
+    Address pending_ds_load_source = 0;
+    // sceGxmBeginSceneEx: the load surface was never written (no cache entry): the next scene starts with initial content
+    bool pending_ds_load_none = false;
     vk::Format current_color_format;
     vk::ImageView current_color_view;
     vk::ImageView current_ds_view;

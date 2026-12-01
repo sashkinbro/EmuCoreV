@@ -92,7 +92,14 @@ enum class CommandOpcode : std::uint8_t {
      * End of a default uniform ring segment of an immediate context (gxm/ring_reuse.h): uint64 segment, uint8 flush.
      * flush: the scene is still open, submit what it recorded so far (its own ring bytes are about to be reused).
      */
-    RingSegmentEnd
+    RingSegmentEnd,
+
+    /**
+     * sceGxmBeginSceneEx with a load depth/stencil surface other than the scene's (store) surface, right after SetContext:
+     * uint32 depth, uint32 stencil (load surface addresses), uint8 has_load, uint8 force_load. The scene starts with the load
+     * surface's content (or, without a loading surface, without any) and stores into its own surface.
+     */
+    SceneDepthStencilLoad
 };
 
 enum CommandErrorCode {

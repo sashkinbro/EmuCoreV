@@ -119,6 +119,7 @@ bool schema(const CommandSnapshot &s, size_t &size, std::string &error) {
     case CommandOpcode::WaitSyncObject: size = 8; break;
     case CommandOpcode::SetContext: size = 0; break;
     case CommandOpcode::RingSegmentEnd: size = sizeof(uint64_t) + 1; valid = boolean(sizeof(uint64_t)); break;
+    case CommandOpcode::SceneDepthStencilLoad: size = 2 * sizeof(uint32_t) + 2; valid = boolean(8) && boolean(9); break;
     case CommandOpcode::SetState: {
         const auto state = read<GXMState>(s.data.data(), 0);
         constexpr size_t h = sizeof(GXMState);

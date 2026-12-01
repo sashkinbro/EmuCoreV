@@ -479,6 +479,10 @@ public:
     // sync state of the guest memory mirror buffers the surface write-back copies into (keyed by VkBuffer)
     std::unordered_map<uint64_t, vkutil::sync::State> mirror_buffer_sync;
     bool try_transfer_depth_gpu(Address src_address, Address dst_address, uint32_t width, uint32_t height);
+    // a depth surface with this depth address has a cache entry (its content lives on the GPU; without one it was never written)
+    bool has_depth_surface(Address depth_address) const {
+        return depth_address_lookup.contains(depth_address);
+    }
 
     // sceGxmTransferCopy / Downscale / Fill between cached colour surfaces as image blits and clears (P12). Returns false when
     // the transfer is not exactly expressible (the caller then runs the exact CPU transfer).

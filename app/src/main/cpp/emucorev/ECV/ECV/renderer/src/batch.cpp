@@ -104,6 +104,7 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
         { CommandOpcode::SyncSurfaceData, cmd_handle_sync_surface_data },
         { CommandOpcode::MidSceneFlush, cmd_handle_mid_scene_flush },
         { CommandOpcode::RingSegmentEnd, cmd_handle_ring_segment_end },
+        { CommandOpcode::SceneDepthStencilLoad, cmd_handle_scene_depth_stencil_load },
         { CommandOpcode::CreateContext, cmd_handle_create_context },
         { CommandOpcode::CreateRenderTarget, cmd_handle_create_render_target },
         { CommandOpcode::MemoryMap, cmd_handle_memory_map },

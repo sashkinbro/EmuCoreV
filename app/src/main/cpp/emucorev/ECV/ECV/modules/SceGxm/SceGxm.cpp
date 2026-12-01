@@ -2772,7 +2772,6 @@ EXPORT(int, sceGxmBeginScene, SceGxmContext *context, uint32_t flags, const SceG
 
 EXPORT(int, sceGxmBeginSceneEx, SceGxmContext *immediateContext, uint32_t flags, const SceGxmRenderTarget *renderTarget, const SceGxmValidRegion *validRegion, SceGxmSyncObject *vertexSyncObject, Ptr<SceGxmSyncObject> fragmentSyncObject, const SceGxmColorSurface *colorSurface, const SceGxmDepthStencilSurface *loadDepthStencilSurface, const SceGxmDepthStencilSurface *storeDepthStencilSurface) {
     TRACY_FUNC(sceGxmBeginSceneEx, immediateContext, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, loadDepthStencilSurface, storeDepthStencilSurface);
-    // storeDepthStencilSurface
     if (!immediateContext) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
@@ -2793,16 +2792,31 @@ EXPORT(int, sceGxmBeginSceneEx, SceGxmContext *immediateContext, uint32_t flags,
         return RET_ERROR(SCE_GXM_ERROR_WITHIN_SCENE);
     }
 
-    // The renderer binds one depth/stencil surface per scene, used both for the load and for the store.
-    // Without a load surface the scene renders into the store surface (otherwise it would have no depth at all).
-    // With two different surfaces the load surface is bound and the store surface is not written separately.
-    const SceGxmDepthStencilSurface *boundDepthStencil = loadDepthStencilSurface ? loadDepthStencilSurface : storeDepthStencilSurface;
-    if (loadDepthStencilSurface && storeDepthStencilSurface && storeDepthStencilSurface != loadDepthStencilSurface
-        && (storeDepthStencilSurface->depth_data != loadDepthStencilSurface->depth_data
-            || storeDepthStencilSurface->stencil_data != loadDepthStencilSurface->stencil_data)) {
-        LOG_WARN_ONCE("{}: separate load and store depth/stencil surfaces are not supported, using the load surface", export_name);
+    // The hardware loads the scene's depth/stencil tiles from the load surface (when its load bit is set) and stores them into
+    // the store surface (when its store bit is set). The scene is bound to the store surface with the load surface's load bit;
+    // when the two are different surfaces the renderer first gives the store surface the load surface's content
+    // (SceneDepthStencilLoad, before the scene's SetContext).
+    const auto same_surface = [](const SceGxmDepthStencilSurface *a, const SceGxmDepthStencilSurface *b) {
+        return a == b || (a && b && a->depth_data == b->depth_data && a->stencil_data == b->stencil_data);
+    };
+    if (!storeDepthStencilSurface || same_surface(loadDepthStencilSurface, storeDepthStencilSurface)) {
+        // one surface (or a load without a store: the scene keeps the load surface without writing it back)
+        const SceGxmDepthStencilSurface *surface = storeDepthStencilSurface ? storeDepthStencilSurface : loadDepthStencilSurface;
+        if (!storeDepthStencilSurface && loadDepthStencilSurface) {
+            SceGxmDepthStencilSurface load_only = *loadDepthStencilSurface;
+            load_only.force_store = 0;
+            return CALL_EXPORT(sceGxmBeginScene, immediateContext, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, &load_only);
+        }
+        return CALL_EXPORT(sceGxmBeginScene, immediateContext, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, surface);
     }
-    return CALL_EXPORT(sceGxmBeginScene, immediateContext, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, boundDepthStencil);
+
+    SceGxmDepthStencilSurface bound = *storeDepthStencilSurface;
+    const bool loads = loadDepthStencilSurface && loadDepthStencilSurface->force_load && !loadDepthStencilSurface->disabled();
+    bound.force_load = loads ? 1 : 0;
+    if (loads)
+        renderer::add_command(immediateContext->renderer.get(), renderer::CommandOpcode::SceneDepthStencilLoad, nullptr,
+            loadDepthStencilSurface->depth_data.address(), storeDepthStencilSurface->depth_data.address(), uint8_t(1), uint8_t(1));
+    return CALL_EXPORT(sceGxmBeginScene, immediateContext, flags, renderTarget, validRegion, vertexSyncObject, fragmentSyncObject, colorSurface, &bound);
 }
 
 DECL_EXPORT(int, sceGxmTextureInitLinear, SceGxmTexture *texture, Ptr<const void> data, SceGxmTextureFormat texFormat, uint32_t width, uint32_t height, uint32_t mipCount);
