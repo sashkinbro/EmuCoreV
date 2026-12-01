@@ -2880,8 +2880,9 @@ struct Window {
         sprites->draw_patch(0x8c2e658du, -cx0, 272.f + dy, cw, 288.f + cy0, 0.f, 1.f, 1.f, -1.f,
             {0.5f, 0.5f, 0.5f, b});
         glEnable(GL_SCISSOR_TEST);
-        glScissor(0, GLint(std::floor(ch - (kQmViewTop + kQmViewHeight + cy0 + dy))), GLsizei(cw),
-            GLsizei(std::ceil(kQmViewHeight)));
+        // scrolled rows run up to the top edge of the screen (user check on the device: no cut line below the top)
+        const GLint qm_clip_bottom = GLint(std::floor(ch - (kQmViewTop + kQmViewHeight + cy0 + dy)));
+        glScissor(0, qm_clip_bottom, GLsizei(cw), std::max<GLsizei>(0, GLsizei(ch) - qm_clip_bottom));
         const auto items = qm_items();
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& it = items[i];
