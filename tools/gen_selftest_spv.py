@@ -84,7 +84,7 @@ def main() -> int:
     a = ap.parse_args()
     text = render(a.glslc or find_glslc())
     if a.check:
-        same = HEADER.read_bytes().decode() == text
+        same = HEADER.read_bytes().decode().replace("\r\n", "\n") == text  # a checkout may carry CRLF
         print("up to date" if same else f"STALE: {HEADER}")
         return 0 if same else 1
     HEADER.write_bytes(text.encode())
