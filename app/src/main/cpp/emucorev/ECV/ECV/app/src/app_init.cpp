@@ -291,7 +291,7 @@ bool init(EmuEnvState &state, Config &cfg, const Root &root_paths) {
     if (state.cheat_path.empty())
         state.cheat_path = root_paths.get_shared_path() / "cheats" / "";
 
-    // If configuration does not provide a VitaFS path, use SDL's default
+    // If configuration does not provide a VitaFS path, use the default
     if (state.cfg.vita_fs_path == root_paths.get_vita_fs_path() || state.cfg.vita_fs_path.empty()) {
         state.vita_fs_path = root_paths.get_vita_fs_path();
     } else {

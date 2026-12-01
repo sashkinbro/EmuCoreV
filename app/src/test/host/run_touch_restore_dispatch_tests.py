@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise production SDL dispatch and contact release with a restore latch."""
+"""Exercise the production touch dispatch and contact release with a restore latch."""
 from pathlib import Path
 import os
 import shutil
@@ -27,11 +27,9 @@ for body, decrement in ((finger, '--state.finger_count;'), (pad, '--state.touchp
     assert body.count(decrement) == 1, 'review release synchronization seam after refactor'
 finger = finger.replace('--state.finger_count;', 'before_release(); --state.finger_count;')
 pad = pad.replace('--state.touchpad_finger_count;', 'before_release(); --state.touchpad_finger_count;')
-finger_case = block(android, 'case SDL_EVENT_FINGER_CANCELED: {')
-pad_start = 'case SDL_EVENT_GAMEPAD_TOUCHPAD_UP:'
-pad_end = 'case SDL_EVENT_GAMEPAD_SENSOR_UPDATE:'
-assert android.count(pad_start) == android.count(pad_end) == 1
-pad_case = android[android.index(pad_start):android.index(pad_end)]
+finger_case = block(android, 'case hostio::EventType::Finger: {')
+# The shell reports no gamepad touchpad: only the finger path is dispatched.
+pad_case = ''
 
 out = root / 'app/build/touch-restore-dispatch-probe'
 out.mkdir(parents=True, exist_ok=True)
@@ -53,7 +51,7 @@ struct Env {
     TouchState touch;
     struct { struct { std::atomic<float> x{0}, y{0}; std::atomic<bool> pressed{false}; } overlay_mouse; } ctrl;
 };
-void dispatch(Env* emuenv, SDL_Event event) {
+void dispatch(Env* emuenv, const hostio::Event& event) {
     switch(event.type) {
     FINGER_CASE
     PAD_CASE
@@ -63,19 +61,19 @@ void dispatch(Env* emuenv, SDL_Event event) {
 int main() {
     int failed = 0;
     auto check = [&](bool ok, const char* label) { if (!ok) { ++failed; std::printf("FAIL %s\n", label); } };
-    for (bool touchpad : {false, true}) {
+    for (bool touchpad : {false}) {
         Env env;
-        SDL_Event event{};
+        hostio::Event event;
+        event.type = hostio::EventType::Finger;
         if (touchpad) {
             env.touch.touchpad_finger_count = 1;
             env.touch.touchpad_buffer[0].finger = 4;
-            event.gtouchpad.type = SDL_EVENT_GAMEPAD_TOUCHPAD_UP;
-            event.gtouchpad.finger = 4;
+            event.finger.type = hostio::FINGER_UP;
         } else {
             env.touch.finger_count = 1;
             env.touch.finger_buffer[0].fingerID = 4;
-            event.tfinger.type = SDL_EVENT_FINGER_CANCELED;
-            event.tfinger.fingerID = 4;
+            event.finger.type = hostio::FINGER_CANCELED;
+            event.finger.fingerID = 4;
         }
         std::promise<void> entered, continue_release;
         auto resume = continue_release.get_future().share();
@@ -90,8 +88,8 @@ int main() {
             // JNI/startup read_input already owns this production operation lock.
             const std::lock_guard operation(emucorev::savestate::save_state_operation_mutex());
             env.touch.finger_count = 0; env.touch.touchpad_finger_count = 0;
-            std::fill_n(env.touch.finger_buffer, 8, SDL_TouchFingerEvent{});
-            std::fill_n(env.touch.touchpad_buffer, 8, SDL_GamepadTouchpadEvent{});
+            std::fill_n(env.touch.finger_buffer, 8, hostio::TouchFingerEvent{});
+            std::fill_n(env.touch.touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
         });
         attempting.get_future().wait();
         check(restore.wait_for(80ms) == std::future_status::timeout,
@@ -115,7 +113,7 @@ if os.name == 'nt':
     os.environ['PATH'] = 'C:/msys64/ucrt64/bin;' + os.environ['PATH']
 compiler = os.environ.get('CXX') or shutil.which('g++')
 assert compiler
-includes = [native / 'emucorev/include', native / 'emucorev/ECV/ECV/touch/include', native / 'emucorev/ECV/ECV/util/include', native / 'emucorev/ECV/external/sdl/include']
+includes = [native / 'emucorev/include', native / 'emucorev/ECV/ECV/touch/include', native / 'emucorev/ECV/ECV/util/include', native / 'emucorev/ECV/ECV/hostio/include']
 subprocess.run([compiler, '-std=c++20', '-pthread', *['-I'+str(path) for path in includes], str(out / 'probe.cpp'), '-o', str(out / 'probe.exe')], check=True)
 result = subprocess.run([str(out / 'probe.exe')], capture_output=True, text=True, timeout=5)
 print(result.stdout + result.stderr)

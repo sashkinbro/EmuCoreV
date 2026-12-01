@@ -41,7 +41,7 @@
          never runs a foreground service, so the permission is stripped from the merged manifest. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove" />
 
-    <!-- sceAudioIn: SDL requests RECORD_AUDIO at runtime the first time a game opens an audio-in port. -->
+    <!-- sceAudioIn: The app requests RECORD_AUDIO at runtime the first time a game opens an audio-in port. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- The Discord Social SDK AAR declares other voice permissions; presence-only integration strips them. -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" tools:node="remove" />
@@ -101,7 +101,7 @@
             </intent-filter>
         </activity-alias>
 
-        <!-- SDL's separate SurfaceView still uses Vulkan/OpenGL. Render Android
+        <!-- The game SurfaceView still uses Vulkan/OpenGL. Render Android
              controls in software so HWUI GPU fences cannot block touch dispatch. -->
         <activity
             android:name="com.sbro.emucorev.core.vita.Emulator"

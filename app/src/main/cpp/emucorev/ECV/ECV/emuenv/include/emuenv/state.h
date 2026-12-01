@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <emuenv/window.h>
+#include <emuenv/renderer_ptr.h>
 #include <util/fs.h>
 
 #include <memory>

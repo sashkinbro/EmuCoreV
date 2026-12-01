@@ -16,7 +16,7 @@ import com.sbro.emucorev.core.VitaCheatSnapshot
 @Composable
 internal fun rememberEmulationCheatPacksViewModel(): EmulationCheatPacksViewModel {
     val application = LocalContext.current.applicationContext as Application
-    // SDL supplies a bare ViewModelStoreOwner without Application creation extras.
+    // The host supplies a bare ViewModelStoreOwner without Application creation extras.
     // Keep its retained store, but explicitly supply the AndroidViewModel factory.
     val factory = remember(application) {
         ViewModelProvider.AndroidViewModelFactory.getInstance(application)

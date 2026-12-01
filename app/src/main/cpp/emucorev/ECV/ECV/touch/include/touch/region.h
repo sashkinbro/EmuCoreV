@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure touch-region helpers (no SDL / emulator state). A region is an inclusive rectangle in
+// Pure touch-region helpers (no emulator state). A region is an inclusive rectangle in
 // panel coordinates; sceTouchPeekRegion / sceTouchReadRegion report only the contacts inside the
 // rectangle of the requested region. Regions are numbered 0..MAX_REGION. A region that was never
 // defined does not restrict anything (provisional: the firmware table layout was not recovered).

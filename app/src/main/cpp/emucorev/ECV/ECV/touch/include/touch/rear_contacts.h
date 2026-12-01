@@ -1,6 +1,6 @@
 #pragma once
 
-// Pure rear-panel contact bookkeeping (no SDL / emulator state), kept header-only so the host
+// Pure rear-panel contact bookkeeping (no emulator state), kept header-only so the host
 // unit tests can compile it. Contacts arrive from the host UI as press/release events, but the
 // guest only sees them through the per-vsync sampling in touch_vsync_update. A press+release that
 // happens between two vsyncs must still produce one report, so a press latches a "pending" flag

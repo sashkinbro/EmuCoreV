@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 
 /**
- * Everything a game launch needs before SDL starts. It runs only in the Emulator process,
+ * Everything a game launch needs before the session starts. It runs only in the Emulator process,
  * so launches from the main app and from the resident native shell process behave identically
  * and use fresh settings (the shell process may have been alive for hours).
  */

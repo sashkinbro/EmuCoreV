@@ -30,9 +30,6 @@
 #include <util/log.h>
 #include <util/mem_snapshot.h>
 
-#include <SDL3/SDL.h>
-#include <SDL3/SDL_main.h>
-
 #include <cstdlib>
 #include <filesystem>
 #include <span>
@@ -51,12 +48,6 @@ std::string format_app_version() {
     version += "-";
     version += app_hash;
     return version;
-}
-
-bool prepare_frontend_runtime() {
-    SDL_SetMainReady();
-
-    return true;
 }
 
 jint to_firmware_state_mask(const app::FirmwareState &state) {
@@ -83,7 +74,8 @@ ECV_initWithPaths(JNIEnv *env, jstring storage_path_str, jstring vita_path_str) 
 
 JNIEXPORT jboolean JNICALL
 ECV_NativeBridge_NativeLib_prepareFrontend(JNIEnv *, jclass) {
-    return prepare_frontend_runtime() ? JNI_TRUE : JNI_FALSE;
+    // Nothing to prepare: the shell feeds the core directly.
+    return JNI_TRUE;
 }
 JNIEXPORT void JNICALL
 ECV_NativeBridge_NativeLib_onTrimMemory(JNIEnv *, jclass, jint level) {

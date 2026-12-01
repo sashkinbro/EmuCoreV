@@ -162,7 +162,7 @@ class VitaGameSettingsRepository(private val context: Context) {
         saveProfile(titleId, config, customDriverOverride, keyboardMouse)
     }
 
-    /** Existing launch callers run on Dispatchers.IO or SDLThread; never starts an EGL probe. */
+    /** Existing launch callers run on Dispatchers.IO or the session thread; never starts an EGL probe. */
     fun syncEffectiveDriverForLaunch(titleId: String): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
         val profile = loadProfile(titleId)
         val effectiveName = resolveGpuDriverForLaunch(profile.config.customDriverName,

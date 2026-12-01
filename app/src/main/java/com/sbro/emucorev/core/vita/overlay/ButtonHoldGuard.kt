@@ -3,7 +3,7 @@ package com.sbro.emucorev.core.vita.overlay
 /**
  * Keeps every on-screen button press visible to the game for at least [minHoldMs].
  *
- * Overlay buttons reach the game through an SDL virtual gamepad that the core samples once per
+ * Overlay buttons reach the game through the core's virtual gamepad that the core samples once per
  * update; a press released before the next sample (a quick tap) was never seen by the game. A
  * release that comes too early is deferred until the minimum hold has elapsed; a new press of the
  * same button cancels the deferred release.

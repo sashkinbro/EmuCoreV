@@ -45,7 +45,7 @@ object VitaLaunchBridge {
     /**
      * Callable from any process: it only sends the Intent. Core update, save-data migration,
      * driver sync, auto-load resolution and state validation all run in the
-     * Emulator process (Emulator.main/getArguments), which owns the files and the SDL environment.
+     * Emulator process (Emulator.main/getArguments), which owns the files and the session.
      * The cheap read-only firmware check stays here so the caller can report it immediately;
      * the Emulator repeats it for launches that do not come through this bridge.
      */

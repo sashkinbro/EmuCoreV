@@ -74,11 +74,11 @@ class RearTouchInput(
         if (event.action == KeyEvent.ACTION_UP || event.isCanceled || event.repeatCount == 0) {
             matches.forEach { dispatcher.setSource(it.slot, "device:${event.deviceId}:key:${event.keyCode}", event.action == KeyEvent.ACTION_DOWN && !event.isCanceled) }
         }
-        // Consume saved bindings, including their release, before SDL/keyboard default mappings.
+        // Consume saved bindings, including their release, before the keyboard default mappings.
         return true
     }
 
-    /** Returns a copy only when selected axes/buttons must be neutralized before forwarding to SDL. */
+    /** Returns a copy only when selected axes/buttons must be neutralized before forwarding to the game. */
     fun motion(event: MotionEvent, viewWidth: Int, viewHeight: Int): RearMotionResult {
         val gamepad = event.isFromSource(InputDevice.SOURCE_JOYSTICK)
         val relativeMouse = event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)

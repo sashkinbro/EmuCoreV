@@ -181,10 +181,10 @@ if(ANDROID)
 		performance.cpp
 	)
 	target_include_directories(ECV PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	target_link_libraries(ECV PRIVATE SDL3::SDL3 pugixml::pugixml android)
+	target_link_libraries(ECV PRIVATE pugixml::pugixml android)
 
 	if(CMAKE_BUILD_TYPE STREQUAL "Release")
-		# we need to exclude all symbols except SDL
+		# the static libraries below must not export their symbols
 		set(LIBS_TO_EXCLUDE
 			"libboost_atomic.a"
 			"libboost_container.a"

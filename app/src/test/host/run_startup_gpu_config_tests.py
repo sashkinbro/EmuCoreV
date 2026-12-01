@@ -6,7 +6,7 @@ root=Path(__file__).resolve().parents[4]
 out=root/'app/build/startup-gpu-config-probe';out.mkdir(parents=True,exist_ok=True)
 source=(root/'app/src/main/cpp/emucorev/ECV/ECV/session/launch.cpp').read_text()
 begin=source.index('        host.on_game_started(launch_request.app_path);')
-end=source.index('        SDL_WindowFlags window_flags = 0;',begin)
+end=source.index('        if (!session_controller->initialize_renderer(frame_host))',begin)
 body=source[begin:end]
 cpp=r'''
 #include <cstdio>

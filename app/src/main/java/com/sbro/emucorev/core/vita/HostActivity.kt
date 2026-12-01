@@ -136,7 +136,7 @@ open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
                 mIsResumedCalled
             ) {
                 if (mMainThread == null) {
-                    mMainThread = Thread(HostMain(), "SDLThread")
+                    mMainThread = Thread(HostMain(), "SessionThread")
                     mMainThread?.start()
                 } else {
                     HostBridge.setBackground(false)

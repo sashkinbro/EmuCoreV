@@ -1,7 +1,7 @@
 package com.sbro.emucorev.core.vita.overlay
 
 /**
- * Keeps the SDL virtual controller stable while the Compose overlay recomposes.
+ * Keeps the virtual controller stable while the Compose overlay recomposes.
  *
  * Re-attaching an already attached controller resets its native joystick state,
  * which can drop held buttons and briefly stall input.

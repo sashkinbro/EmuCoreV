@@ -24,7 +24,6 @@ enum ExitCode {
     InvalidApplicationPath,
 
     InitConfigFailed,
-    SDLInitFailed,
     HostInitFailed,
     RendererInitFailed,
     ModuleLoadFailed,

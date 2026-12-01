@@ -2,8 +2,6 @@
 #include "../../main/cpp/emucorev/ECV/ECV/camera/include/camera/camera.h"
 #include "../../main/cpp/emucorev/ECV/ECV/camera/include/camera/frame_copy.h"
 #include "../../main/cpp/emucorev/ECV/ECV/camera/include/camera/read_abi.h"
-#include <SDL3/SDL_surface.h>
-#include <SDL3/SDL_error.h>
 
 namespace {
 void peripheral_touch_fixture(EmuEnvState &env) {

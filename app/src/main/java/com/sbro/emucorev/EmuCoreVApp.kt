@@ -103,7 +103,7 @@ class EmuCoreVApp : Application() {
         /**
          * Helper processes never build the emulator-side graph. ProcessPhoenix restarts the app
          * through a process where Firebase providers are not initialized, and the Discord SDK
-         * runs in its own isolated process. The firmware UI processes have their own guest/SDL
+         * runs in its own isolated process. The firmware UI processes have their own guest
          * runtime, and the resident native shell only browses files: none of them may close the
          * running game's play session, sync cloud data, start Discord, run backup or maintenance
          * work, or load the emulation core.

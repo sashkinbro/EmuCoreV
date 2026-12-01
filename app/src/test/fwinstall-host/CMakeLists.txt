@@ -47,7 +47,7 @@ set(SPDLOG_SRC "${ECV_EXT}/spdlog/src/spdlog.cpp" "${ECV_EXT}/spdlog/src/stdout_
 file(GLOB FMT_SRC "${ECV_EXT}/fmt/src/format.cc" "${ECV_EXT}/fmt/src/os.cc")
 set(PACKAGES_SRC "${ECV_CORE}/packages/src/exfat.cpp" "${ECV_CORE}/packages/src/sce_utils.cpp" "${ECV_CORE}/packages/src/pup.cpp")
 
-set(COMMON_SRC host_stubs.cpp ${PACKAGES_SRC} ${UTIL_SRC} ${SPDLOG_SRC} ${FMT_SRC} ${BOOST_FS_SRC})
+set(COMMON_SRC ${PACKAGES_SRC} ${UTIL_SRC} ${SPDLOG_SRC} ${FMT_SRC} ${BOOST_FS_SRC})
 
 function(fw_target name)
   add_executable(${name} ${ARGN} ${COMMON_SRC})

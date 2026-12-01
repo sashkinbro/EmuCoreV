@@ -142,7 +142,7 @@ set(SS_INCLUDES
     "${ECV_ROOT}/external/fmt/include" "${ECV_ROOT}/external/spdlog/include"
     "${ECV_ROOT}/external/miniz" "${ECV_ROOT}/external/xxHash/cmake_unofficial/.."
     "${ECV_ROOT}/external/vita-toolchain/src" "${ECV_ROOT}/external/concurrentqueue"
-    "${ECV_ROOT}/external/sdl/include" "${ECV_ROOT}/external/pugixml/src"
+    "${ECV_ROOT}/external/pugixml/src"
     "${ECV_ROOT}/external/CppCommon" "${ECV_ROOT}/external/stb"
     "${VK_HEADERS}"
     "${ECV_ROOT}/external/VulkanMemoryAllocator-Hpp/include"

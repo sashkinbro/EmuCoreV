@@ -12,12 +12,6 @@ get_filename_component(VITA3K_VENDOR_DIR "${EMUCOREV_BRIDGE_DIR}/ECV" ABSOLUTE)
 set(VITA3K_CORE_DIR "${VITA3K_VENDOR_DIR}/ECV")
 
 include("${EMUCOREV_BRIDGE_DIR}/cmake/CoreTargetFilter.cmake")
-include("${EMUCOREV_BRIDGE_DIR}/cmake/PatchSdlPrefix.cmake")
-
-# Rewrite vita3k's SDL TUs that hardcode SDL_JAVA_PREFIX = com_sbro_emucorev_core_sdl
-# back to the upstream org_libsdl_app, without modifying the ECV tree.
-# Our Kotlin SDL classes now live in package org.libsdl.app to match.
-emucorev_patch_sdl_prefix("${VITA3K_CORE_DIR}" "${VITA3K_VENDOR_DIR}")
 
 target_include_directories(ECV PRIVATE
     "${EMUCOREV_BRIDGE_DIR}/include"

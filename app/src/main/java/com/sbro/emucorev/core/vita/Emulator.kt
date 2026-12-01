@@ -403,7 +403,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
         runBlocking { TrophySyncSessionGate.shared.gameStarting() }
         try {
-            // SDL invokes this on SDLThread before nativeRunMain, including old pinned shortcuts.
+            // The host runs this on the session thread before the session starts, including old pinned shortcuts.
             // Every launch, whichever process requested it, is prepared here: failed preparation
             // must abort the native entry point rather than boot with stale state.
             if (!prepareLaunch()) return
@@ -417,7 +417,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     }
 
     /**
-     * Runs on SDLThread in the Emulator process. Returns false after reporting the error and
+     * Runs on the session thread in the Emulator process. Returns false after reporting the error and
      * closing this Activity (back to the caller); the launch gate is always released.
      */
     private fun prepareLaunch(): Boolean {
@@ -503,7 +503,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
         val gameId = gameIdFromArgs(baseArgs)
         if (isFirmwareSession) return baseArgs
-        // SDL requests these arguments on SDLThread after loading the core (prepareLaunch has
+        // The host requests these arguments on the session thread after loading the core (prepareLaunch has
         // already synced the driver). Auto-load is decided here, from this process's fresh
         // preferences, whichever process asked for the launch.
         val repository = SaveStateRepository(this)
@@ -969,7 +969,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    /** SDL starts text input; Android owns retries, visibility and the fallback UI. */
+    /** The guest starts text input; Android owns retries, visibility and the fallback UI. */
     fun setKeyboardActive(active: Boolean) {
         runOnUiThread {
             if (rebirthRequested) return@runOnUiThread
@@ -1093,7 +1093,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     @Volatile private var hostNetworkMonitor: HostNetworkMonitor? = null
 
-    /** On SDLThread after the core is loaded, before the guest starts: current state now, then every change. */
+    /** On the session thread after the core is loaded, before the guest starts: current state now, then every change. */
     private fun startHostNetworkMonitor() {
         if (hostNetworkMonitor != null) return
         val monitor = HostNetworkMonitor(this) { state ->
@@ -1258,7 +1258,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         permissions: Array<String>,
         grantResults: IntArray
     ) {
-        // SDLActivity forwards every result to SDL's own pending-permission callbacks.
+        // The permission results of the shell go to the core when it asked for them.
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -1339,8 +1339,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     }
 
     /**
-     * Pause the guest session without sending Android background/foreground events to SDL.
-     * SDL lifecycle changes belong to Activity lifecycle callbacks, not an in-game panel.
+     * Pause the guest session without sending Android background/foreground events to the host.
+     * Host lifecycle changes belong to Activity lifecycle callbacks, not an in-game panel.
      * Kernel and audio locks are acquired by the ordered worker, never the input thread.
      */
     private fun applyMenuPauseState(paused: Boolean) {
@@ -1494,7 +1494,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         try {
             if (KeyboardMouseManager.handleMouseBindingCapture(filtered)) return true
             if (!nativeKeyboardRequested) {
-                // Preserve actionButton for unrelated mouse button mappings; SDL receives
+                // Preserve actionButton for unrelated mouse button mappings; the host receives
                 // the masked copy when the keyboard/mouse path does not handle it.
                 val buttonEvent = if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) event else filtered
                 val keyboardMouseHandled = KeyboardMouseManager.handleMouseButtonEvent(buttonEvent) ||
@@ -1538,7 +1538,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             requestSystemKeyboard()
         }
         // A non-cancelable Vita dialog must keep the Android IME open. Either
-        // way, SDL must not independently consume the Back press afterward.
+        // way, the host must not independently consume the Back press afterward.
         return true
     }
 
@@ -1640,7 +1640,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         val event = activeTouchSnapshot ?: return
         activeTouchSnapshot = null
         try {
-            // Cancel the whole pointer stream in both Compose and SDL immediately.
+            // Cancel the whole pointer stream in both Compose and the host immediately.
             // Waiting for recomposition on pause can leave held controls stuck.
             event.action = MotionEvent.ACTION_CANCEL
             super.dispatchTouchEvent(event)
@@ -1856,7 +1856,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 }, shutdown = {
                     performNativeShutdown {
                         if (HostActivity.mMainThread?.isAlive == true) {
-                            Log.w(TAG, "Proceeding with process rebirth while SDLThread is still alive; shader cache may not be fully flushed")
+                            Log.w(TAG, "Proceeding with process rebirth while the session thread is still alive; shader cache may not be fully flushed")
                         }
                         if (returnToLibrary && returnsToNativeLibrary && !isNativeShellSession) {
                             // The firmware library has its own process and task.
