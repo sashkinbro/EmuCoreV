@@ -24,7 +24,7 @@
 #include <util/tracy.h>
 #include <util/types.h>
 
-#include <SDL3/SDL_power.h>
+#include <util/host_power.h>
 
 #include <climits>
 #include <mutex>
@@ -35,9 +35,7 @@ TRACY_MODULE_NAME(ScePower);
 
 // Charge percentage reported by the host, or -1 when unknown.
 static int host_battery_percent() {
-    int percent = -1;
-    SDL_GetPowerInfo(nullptr, &percent);
-    return percent;
+    return host_power::query().percent;
 }
 
 static power_battery::CallbackRegistry g_power_callbacks;
@@ -77,7 +75,7 @@ EXPORT(int, scePowerGetArmClockFrequency) {
 
 EXPORT(int, scePowerGetBatteryChargingStatus) {
     TRACY_FUNC(scePowerGetBatteryChargingStatus);
-    return power_battery::charging_status(SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_CHARGING);
+    return power_battery::charging_status(host_power::query().state == host_power::State::Charging);
 }
 
 EXPORT(int, scePowerGetBatteryCycleCount) {
@@ -99,7 +97,7 @@ EXPORT(int, scePowerGetBatteryFullCapacity) {
 EXPORT(int, scePowerGetBatteryLifePercent) {
     TRACY_FUNC(scePowerGetBatteryLifePercent);
     int res;
-    SDL_GetPowerInfo(NULL, &res);
+    res = host_power::query().percent;
     if (res == -1) {
         return 100;
     }
@@ -109,8 +107,8 @@ EXPORT(int, scePowerGetBatteryLifePercent) {
 EXPORT(int, scePowerGetBatteryLifeTime) {
     TRACY_FUNC(scePowerGetBatteryLifeTime);
     int res;
-    SDL_GetPowerInfo(&res, NULL);
-    // SDL reports seconds, the SDK returns minutes
+    res = host_power::query().seconds;
+    // the host reports seconds, the SDK returns minutes
     return power_battery::life_time_minutes(res);
 }
 
@@ -122,7 +120,7 @@ EXPORT(int, scePowerGetBatteryRemainCapacity) {
 EXPORT(int, scePowerGetBatteryRemainLevel) {
     TRACY_FUNC(scePowerGetBatteryRemainLevel);
     int res;
-    SDL_GetPowerInfo(NULL, &res);
+    res = host_power::query().percent;
     if (res >= 0) {
         if (res <= 25)
             return SCE_POWER_BATTERY_REMAIN_LEVEL_0_25_PERCENTS;
@@ -182,20 +180,20 @@ EXPORT(int, scePowerGetUsingWireless) {
 
 EXPORT(int, scePowerIsBatteryCharging) {
     TRACY_FUNC(scePowerIsBatteryCharging);
-    SDL_PowerState info = SDL_GetPowerInfo(NULL, NULL);
-    return (info == SDL_POWERSTATE_CHARGING);
+    const host_power::State info = host_power::query().state;
+    return (info == host_power::State::Charging);
 }
 
 EXPORT(int, scePowerIsBatteryExist) {
     TRACY_FUNC(scePowerIsBatteryExist);
-    SDL_PowerState info = SDL_GetPowerInfo(NULL, NULL);
-    return (info != SDL_POWERSTATE_NO_BATTERY);
+    const host_power::State info = host_power::query().state;
+    return (info != host_power::State::NoBattery);
 }
 
 EXPORT(int, scePowerIsLowBattery) {
     TRACY_FUNC(scePowerIsLowBattery);
     int res;
-    SDL_GetPowerInfo(NULL, &res);
+    res = host_power::query().percent;
     if (res <= LOW_BATTERY_PERCENT) {
         return SCE_TRUE;
     }
@@ -214,8 +212,8 @@ EXPORT(int, scePowerIsLowBatteryInhibitUpdateReboot) {
 
 EXPORT(int, scePowerIsPowerOnline) {
     TRACY_FUNC(scePowerIsPowerOnline);
-    SDL_PowerState info = SDL_GetPowerInfo(NULL, NULL);
-    return ((info != SDL_POWERSTATE_UNKNOWN) && (info != SDL_POWERSTATE_ON_BATTERY));
+    const host_power::State info = host_power::query().state;
+    return ((info != host_power::State::Unknown) && (info != host_power::State::OnBattery));
 }
 
 EXPORT(int, scePowerIsRequest) {

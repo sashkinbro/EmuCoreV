@@ -3,6 +3,7 @@ add_library(
 	STATIC
 	src/android_driver.cpp
 	src/android_jni.cpp
+	src/host_power.cpp
 	src/arm.cpp
 	src/float_to_half.cpp
 	src/fs_utils.cpp
