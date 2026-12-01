@@ -307,7 +307,8 @@ void RingBuffer::mark_submitted(const uint64_t value) {
 }
 
 void RingBuffer::wait_for_reuse(const uint32_t end_offset) {
-    if (wraps == 0)
+    // no completion tracking (no timeline semaphore): nothing to wait on
+    if (wraps == 0 || !wait_submit)
         return;
     // the previous content of [data_offset, end_offset) was written one lap earlier, below this absolute position
     const uint64_t threshold = static_cast<uint64_t>(wraps - 1) * capacity + end_offset;

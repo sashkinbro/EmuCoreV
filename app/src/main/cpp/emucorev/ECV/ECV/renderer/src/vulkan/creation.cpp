@@ -73,8 +73,10 @@ VKContext::VKContext(VKState &state, MemState &mem)
         }
         return false;
     };
-    for (vkutil::HostRingBuffer *ring : host_ring_buffers())
-        ring->wait_submit = wait_submit;
+    if (state.submit_timeline) {
+        for (vkutil::HostRingBuffer *ring : host_ring_buffers())
+            ring->wait_submit = wait_submit;
+    }
 
     if (state.features.enable_memory_mapping) {
         // use the default buffer
