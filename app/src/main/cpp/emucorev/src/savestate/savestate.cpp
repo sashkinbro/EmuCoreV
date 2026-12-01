@@ -59,6 +59,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -97,6 +98,31 @@ private:
     KernelState &kernel_;
     bool engaged_ = false;
 };
+
+// A launch with a shader cache compiles the cached shaders on the render thread (progress screen) before its loop
+// reaches the snapshot boundary; that can take far longer than the gate budget. Wait for it while it keeps advancing,
+// so a save state loaded at launch never fails just because the cache is warm.
+static bool wait_launch_precompile(renderer::State &renderer) {
+    if (!renderer.precompile_requested)
+        return true;
+    constexpr auto stall_budget = std::chrono::seconds(10); // no shader compile and no startup step takes this long
+    int last_progress = -1;
+    auto last_change = std::chrono::steady_clock::now();
+    while (!renderer.precompile_complete.load(std::memory_order_acquire)) {
+        if (renderer.render_abort.load(std::memory_order_relaxed))
+            return false;
+        const auto now = std::chrono::steady_clock::now();
+        const int progress = renderer.precompile_progress.load(std::memory_order_relaxed);
+        if (progress != last_progress) {
+            last_progress = progress;
+            last_change = now;
+        } else if (now - last_change > stall_budget) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+}
 
 class ScopedSnapshotGate {
 public:
@@ -1825,6 +1851,11 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         return result;
     }
 
+    if (!wait_launch_precompile(*emuenv.renderer)) {
+        result.status = Status::InternalError;
+        result.error = "renderer launch shader precompile did not finish";
+        return result;
+    }
     ScopedSnapshotGate gxm_host(emuenv.gxm.display_snapshot_gate,
         emuenv.gxm.display_host_thread.joinable());
     if (!gxm_host) {
@@ -2240,6 +2271,11 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     }
 
     LOG_DEBUG("[savestate] load: sections read, stopping world (cross_session={})", cross_session);
+    if (!wait_launch_precompile(*emuenv.renderer)) {
+        result.status = Status::InternalError;
+        result.error = "renderer launch shader precompile did not finish";
+        return result;
+    }
     ScopedSnapshotGate gxm_host(emuenv.gxm.display_snapshot_gate,
         emuenv.gxm.display_host_thread.joinable());
     if (!gxm_host) {
