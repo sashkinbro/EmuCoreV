@@ -32,7 +32,7 @@
 #include <ecv_lab_input.h> // oracle: lab input injection (debug builds only)
 #endif
 
-#include <SDL3/SDL_events.h>
+#include <hostio/hostio.h>
 
 #include <cmath>
 #include <cstring>
@@ -47,10 +47,10 @@ static void clear_front_contacts(TouchState &state) {
     state.pinch_modifier_enabled = false;
     state.pinch_velocity = 0.f;
     state.pinch_dist = TouchState::initial_pinch_dist;
-    std::fill_n(state.finger_buffer, 8, SDL_TouchFingerEvent{});
-    std::fill_n(state.touchpad_buffer, 8, SDL_GamepadTouchpadEvent{});
-    std::fill_n(state.finger_devices, 8, SDL_TouchID{});
-    std::fill_n(state.touchpad_devices, 8, SDL_JoystickID{});
+    std::fill_n(state.finger_buffer, 8, hostio::TouchFingerEvent{});
+    std::fill_n(state.touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
+    std::fill_n(state.finger_devices, 8, hostio::TouchID{});
+    std::fill_n(state.touchpad_devices, 8, hostio::PadId{});
     std::fill_n(state.is_touched, 2, false);
     for (auto &ports : state.touch_buffers)
         for (auto &data : ports)
@@ -322,13 +322,13 @@ static int next_physical_touch_id(TouchState &state) {
     return 0; // At most 16 physical contacts can be live, so exhaustion is unreachable.
 }
 
-int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
+int handle_touch_event(TouchState &state, hostio::TouchFingerEvent &finger) {
     const std::lock_guard lock(state.mutex);
     switch (finger.type) {
-    case SDL_EVENT_FINGER_DOWN: {
+    case hostio::FINGER_DOWN: {
         for (uint8_t i = 0; i < state.finger_count; ++i) {
             if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
-                const SDL_TouchID touch_id = state.finger_buffer[i].touchID;
+                const hostio::TouchID touch_id = state.finger_buffer[i].touchID;
                 state.finger_buffer[i] = finger;
                 state.finger_buffer[i].touchID = touch_id;
                 return 0;
@@ -343,8 +343,8 @@ int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
         state.finger_count++;
         break;
     }
-    case SDL_EVENT_FINGER_UP:
-    case SDL_EVENT_FINGER_CANCELED: {
+    case hostio::FINGER_UP:
+    case hostio::FINGER_CANCELED: {
         int finger_index = -1;
         for (int i = 0; i < state.finger_count; i++) {
             if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
@@ -362,10 +362,10 @@ int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
         break;
     }
 
-    case SDL_EVENT_FINGER_MOTION: {
+    case hostio::FINGER_MOTION: {
         for (int i = 0; i < state.finger_count; i++) {
             if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
-                SDL_TouchID touch_id = state.finger_buffer[i].touchID;
+                hostio::TouchID touch_id = state.finger_buffer[i].touchID;
                 state.finger_buffer[i] = finger;
                 state.finger_buffer[i].touchID = touch_id;
             }
@@ -377,10 +377,10 @@ int handle_touch_event(TouchState &state, SDL_TouchFingerEvent &finger) {
     return 0;
 }
 
-int handle_touchpad_event(TouchState &state, SDL_GamepadTouchpadEvent &touchpad) {
+int handle_touchpad_event(TouchState &state, hostio::GamepadTouchpadEvent &touchpad) {
     const std::lock_guard lock(state.mutex);
     switch (touchpad.type) {
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
+    case hostio::TOUCHPAD_DOWN:
         for (uint8_t i = 0; i < state.touchpad_finger_count; ++i) {
             if (touchpad.finger == state.touchpad_buffer[i].finger && touchpad.which == state.touchpad_devices[i]
                 && touchpad.touchpad == state.touchpad_buffer[i].touchpad) {
@@ -398,7 +398,7 @@ int handle_touchpad_event(TouchState &state, SDL_GamepadTouchpadEvent &touchpad)
         state.touchpad_buffer[state.touchpad_finger_count].which = next_physical_touch_id(state);
         state.touchpad_finger_count++;
         break;
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_UP: {
+    case hostio::TOUCHPAD_UP: {
         int finger_index = -1;
         for (uint8_t i = 0; i < state.touchpad_finger_count; ++i) {
             if (touchpad.finger == state.touchpad_buffer[i].finger && touchpad.which == state.touchpad_devices[i]
@@ -416,7 +416,7 @@ int handle_touchpad_event(TouchState &state, SDL_GamepadTouchpadEvent &touchpad)
         --state.touchpad_finger_count;
         break;
     }
-    case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
+    case hostio::TOUCHPAD_MOTION:
         for (int i = 0; i < state.touchpad_finger_count; i++) {
             if (touchpad.finger == state.touchpad_buffer[i].finger && touchpad.which == state.touchpad_devices[i]
                 && touchpad.touchpad == state.touchpad_buffer[i].touchpad) {

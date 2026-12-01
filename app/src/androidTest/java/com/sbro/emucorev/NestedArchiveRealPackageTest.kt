@@ -12,7 +12,6 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.libsdl.app.SDL
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -25,9 +24,8 @@ class NestedArchiveRealPackageTest {
 
     @Before
     fun loadNativeLibrary() {
-        SDL.setContext(context)
-        SDL.loadLibrary("ECV", context)
-        SDL.setupJNI()
+        com.sbro.emucorev.core.NativeLibraryLoader.loadCoreLibrary(context)
+        com.sbro.emucorev.core.NativeLib.setContext(context)
     }
 
     @Test

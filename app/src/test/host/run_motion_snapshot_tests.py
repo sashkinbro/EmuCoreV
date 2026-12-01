@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Real motion/filter state and production Input codec; SDL handles are host seams."""
+"""Real motion/filter state and production Input codec; the sensor thread is a host seam."""
 from pathlib import Path
 import os,subprocess,shutil,sys
 root=Path(__file__).resolve().parents[4];native=root/'app/src/main/cpp';motion=native/'emucorev/ECV/ECV/motion'
@@ -15,7 +15,7 @@ out=root/'app/build/motion-snapshot-probe';out.mkdir(exist_ok=True)
 cpp=r'''
 #include <emucorev/savestate/state_io.h>
 #include <motion/state.h>
-#include <SDL3/SDL_timer.h>
+#include <hostio/hostio.h>
 #include <chrono>
 #include <numbers>
 #include <future>
@@ -32,7 +32,8 @@ cpp=r'''
 #define LOG_INFO(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
 unsigned opened=0,closed=0;bool fail_open=false;
-extern "C" { Uint64 SDL_GetTicksNS(){return 1000000;} void SDL_CloseSensor(SDL_Sensor*) {++closed;} SDL_Sensor *SDL_OpenSensor(SDL_SensorID id) {++opened;return fail_open?nullptr:reinterpret_cast<SDL_Sensor*>(uintptr_t(id+100));} SDL_SensorID* SDL_GetSensors(int*n){*n=0;return nullptr;} SDL_SensorType SDL_GetSensorTypeForID(SDL_SensorID){return SDL_SENSOR_UNKNOWN;} void SDL_free(void*p){free(p);} const char* SDL_GetError(){return "no sensor";} }
+namespace hostio { bool device_sensors_present(){return false;} void sensors_start(){++opened;} void sensors_stop(){++closed;} }
+namespace host_clock { inline uint64_t ticks_ns(){return 1000000;} }
 '''+methods+r'''
 enum SceCtrlPadInputMode {SCE_CTRL_MODE_DIGITAL,SCE_CTRL_MODE_ANALOG,SCE_CTRL_MODE_ANALOG_WIDE};
 struct CtrlState {SceCtrlPadInputMode input_mode=SCE_CTRL_MODE_DIGITAL,input_mode_ext=SCE_CTRL_MODE_DIGITAL;uint64_t last_vcount[5]={};bool has_motion_support=false;};
@@ -57,13 +58,13 @@ saved.motion.stop_sensor_sampling();Writer stopped;check(write_input(saved,stopp
  restored.has_device_motion_support=true;restored.device_accel_id=7;restored.device_gyro_id=9;restored.device_native_rotation=ROTATION_90;restored.start_sensor_sampling();auto*accel=restored.device_accel.get();auto*gyro=restored.device_gyro.get();auto num_open=opened;check(restored.apply_snapshot(snapshot,error)&&restored.device_accel.get()==accel&&restored.device_gyro.get()==gyro&&opened==num_open&&restored.device_accel_id==7&&restored.device_native_rotation==ROTATION_90,"active restore preserves live sensor handles and hardware configuration");
  snapshot.is_sampling=false;auto num_closed=closed;check(restored.apply_snapshot(snapshot,error)&&closed==num_closed+2&&!restored.is_sampling,"stopped restore closes existing physical sensors once");snapshot.is_sampling=true;restored.has_device_motion_support=true;fail_open=true;check(restored.apply_snapshot(snapshot,error)&&restored.is_sampling&&!restored.has_device_motion_support&&!restored.device_accel&&!restored.device_gyro,"physical reopen failure retains logical sampling with neutral fallback");fail_open=false;
  check(restored.accel_clock.map(9000000,110)==110&&restored.accel_clock.map(9000016,110)==126,"first new sensor establishes saved logical clock and excludes load downtime");check(restored.accel_clock.map(9000008,126)==126,"out-of-order sensor cannot move logical clock backwards");check(restored.accel_clock.map(8999990,126)==126,"backward host clock rebases without unsigned integration overflow");
- EmuEnvState sensor_env;sensor_env.ctrl.has_motion_support=true;check(sensor_env.motion.apply_snapshot(snapshot,error),"restore before receiving sensor events");SDL_SensorEvent event{};event.type=SDL_EVENT_SENSOR_UPDATE;event.timestamp=999999;event.sensor_timestamp=9000000000;event.data[0]=SDL_STANDARD_GRAVITY;handle_motion_event(sensor_env,SDL_SENSOR_ACCEL,event);check(sensor_env.motion.motion_data.GetAcceleration().x==0,"queued pre-restore motion event cannot mutate restored filter");event.timestamp=1000001;handle_motion_event(sensor_env,SDL_SENSOR_ACCEL,event);check(sensor_env.motion.last_updated_accel_timestamp==110&&sensor_env.motion.motion_data.GetAcceleration().x==-1,"first post-restore event uses saved clock origin");event.sensor_timestamp+=16667000;handle_motion_event(sensor_env,SDL_SENSOR_ACCEL,event);check(sensor_env.motion.last_updated_accel_timestamp==16777,"later sensor event advances by real sample interval");
+ EmuEnvState sensor_env;sensor_env.ctrl.has_motion_support=true;check(sensor_env.motion.apply_snapshot(snapshot,error),"restore before receiving sensor events");hostio::SensorEvent event{};event.type=hostio::SENSOR_ACCEL;event.timestamp=999999;event.sensor_timestamp=9000000000;event.data[0]=hostio::standard_gravity;handle_motion_event(sensor_env,event);check(sensor_env.motion.motion_data.GetAcceleration().x==0,"queued pre-restore motion event cannot mutate restored filter");event.timestamp=1000001;handle_motion_event(sensor_env,event);check(sensor_env.motion.last_updated_accel_timestamp==110&&sensor_env.motion.motion_data.GetAcceleration().x==-1,"first post-restore event uses saved clock origin");event.sensor_timestamp+=16667000;handle_motion_event(sensor_env,event);check(sensor_env.motion.last_updated_accel_timestamp==16777,"later sensor event advances by real sample interval");
  auto legacy=MotionState::legacy_snapshot();check(legacy.is_sampling&&legacy.data.angle_threshold==20&&legacy.data.quat.xyz.z==-1,"legacy policy explicitly neutral active sampling");
 #endif
  printf("%u failures\n",failed);return failed?1:0;}
 '''
 (out/'probe.cpp').write_text(cpp,encoding='utf-8')
 os.environ['PATH']='C:/msys64/ucrt64/bin;'+os.environ['PATH'];compiler=shutil.which('g++');assert compiler
-includes=[native/'emucorev/include',motion/'include',native/'emucorev/ECV/ECV/touch/include',native/'emucorev/ECV/ECV/util/include',native/'emucorev/ECV/external/sdl/include',native/'emucorev/ECV/external/fmt/include']
+includes=[native/'emucorev/include',motion/'include',native/'emucorev/ECV/ECV/touch/include',native/'emucorev/ECV/ECV/util/include',native/'emucorev/ECV/ECV/hostio/include',native/'emucorev/ECV/external/fmt/include']
 subprocess.run([compiler,'-std=c++20','-O0',*(['-DMOTION_DTO_TESTS'] if '--dto' in sys.argv else []),*['-I'+str(p)for p in includes],str(out/'probe.cpp'),str(motion/'src/motion_input.cpp'),'-o',str(out/'probe.exe')],check=True)
 p=subprocess.run([str(out/'probe.exe')],capture_output=True,text=True);print(p.stdout,end='');(out/'result.log').write_text(p.stdout+p.stderr);raise SystemExit(p.returncode)

@@ -22,7 +22,7 @@
 //  - the package promoter reports installs (guestInstallState) so the app's UIs show and register them;
 //  - the shell's background downloader (SceDownload) queues packages with the host downloader, which
 //    installs them when they complete (guestBackgroundDownload).
-// The activity methods are called from guest threads; SDL attaches them to the VM.
+// The activity methods are called from guest threads; the VM attaches them on first use.
 
 #include <http/client.h>
 #include <util/android_jni.h>
@@ -31,7 +31,6 @@
 #include <packages/promote.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_system.h>
 #include <jni.h>
 
 #include <mutex>

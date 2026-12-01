@@ -29,14 +29,13 @@ cpp = r'''
 #define LOG_CRITICAL(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
-extern "C" {
-void SDL_CloseSensor(SDL_Sensor*) {}
-SDL_Sensor* SDL_OpenSensor(SDL_SensorID) { return nullptr; }
-SDL_SensorID* SDL_GetSensors(int* count) { *count=0; return nullptr; }
-SDL_SensorType SDL_GetSensorTypeForID(SDL_SensorID) { return SDL_SENSOR_UNKNOWN; }
-void SDL_free(void* p) { free(p); }
-const char* SDL_GetError() { return "no sensor"; }
-Uint64 SDL_GetTicksNS() { return 100000; }
+static int sensors_started=0,sensors_stopped=0;
+namespace hostio {
+bool device_sensors_present() { return false; }
+void sensors_start() { ++sensors_started; }
+void sensors_stop() { ++sensors_stopped; }
+}
+namespace host_clock { inline uint64_t ticks_ns() { return 100000; } }
 }
 '''+motion_runtime+r'''
 enum SceCtrlPadInputMode {SCE_CTRL_MODE_DIGITAL, SCE_CTRL_MODE_ANALOG, SCE_CTRL_MODE_ANALOG_WIDE};
@@ -97,7 +96,7 @@ if os.name == 'nt':
 compiler = os.environ.get('CXX') or shutil.which('g++')
 assert compiler, 'host C++ compiler required'
 includes = [native / 'emucorev/include', native / 'emucorev/ECV/ECV/touch/include',
-            native / 'emucorev/ECV/ECV/util/include', native / 'emucorev/ECV/external/sdl/include']
+            native / 'emucorev/ECV/ECV/util/include', native / 'emucorev/ECV/ECV/hostio/include']
 includes += [motion / 'include', native / 'emucorev/ECV/external/fmt/include']
 subprocess.run([compiler, '-std=c++20', '-O0', *['-I'+str(p) for p in includes],
                 str(out/'probe.cpp'), str(motion / 'src/motion_input.cpp'), '-o', str(out/'probe.exe')], check=True)

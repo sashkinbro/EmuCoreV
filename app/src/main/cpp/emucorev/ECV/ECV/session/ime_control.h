@@ -19,8 +19,6 @@
 
 #include <emuenv/state.h>
 
-constexpr int kAndroidImeCompletionEvent = 0x494d4544;
-
 bool is_ime_dialog_active(const EmuEnvState &emuenv);
 bool is_any_ime_active(const EmuEnvState &emuenv);
 void finish_ime_dialog(EmuEnvState &emuenv);

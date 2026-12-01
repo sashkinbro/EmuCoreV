@@ -6807,7 +6807,7 @@ EXPORT(int, sceGxmSyncObjectDestroy, Ptr<SceGxmSyncObject> syncObject) {
 
 EXPORT(int, sceGxmTerminate) {
     TRACY_FUNC(sceGxmTerminate);
-    // Make sure everything is done in SDL side before killing Vita thread
+    // Make sure everything is done on the host side before killing Vita thread
     guest_sched_release_for_block();
     emuenv.gxm.display_queue.wait_empty();
     gxm::destroy_all_contexts(emuenv, false);

@@ -18,9 +18,12 @@
 
 #include <util/android_jni.h>
 
+#include <android/asset_manager_jni.h>
 #include <pthread.h>
 
+#include <map>
 #include <mutex>
+#include <string>
 
 namespace ecv::android_jni {
 
@@ -29,6 +32,8 @@ namespace {
 std::mutex mutex;
 JavaVM *vm = nullptr;
 jobject context_ref = nullptr;
+jobject assets_ref = nullptr;
+AAssetManager *assets = nullptr;
 pthread_key_t detach_key;
 pthread_once_t detach_key_once = PTHREAD_ONCE_INIT;
 
@@ -50,6 +55,32 @@ void set_context(JNIEnv *env, jobject context) {
     if (context_ref)
         env->DeleteGlobalRef(context_ref);
     context_ref = context ? env->NewGlobalRef(context) : nullptr;
+
+    // The asset manager belongs to the context; keep a reference so it stays valid for native readers.
+    if (assets_ref) {
+        env->DeleteGlobalRef(assets_ref);
+        assets_ref = nullptr;
+        assets = nullptr;
+    }
+    if (context) {
+        jclass context_class = env->GetObjectClass(context);
+        jmethodID get_assets = context_class ? env->GetMethodID(context_class, "getAssets", "()Landroid/content/res/AssetManager;") : nullptr;
+        jobject manager = get_assets ? env->CallObjectMethod(context, get_assets) : nullptr;
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        if (manager) {
+            assets_ref = env->NewGlobalRef(manager);
+            assets = AAssetManager_fromJava(env, assets_ref);
+            env->DeleteLocalRef(manager);
+        }
+        if (context_class)
+            env->DeleteLocalRef(context_class);
+    }
+}
+
+AAssetManager *asset_manager() {
+    const std::lock_guard lock(mutex);
+    return assets;
 }
 
 JNIEnv *env() {
@@ -80,32 +111,32 @@ jobject context() {
     return context_ref ? current->NewLocalRef(context_ref) : nullptr;
 }
 
-void show_toast(const char *message) {
-    JNIEnv *current = env();
+jclass app_class(JNIEnv *current, const char *dotted_name) {
+    static std::map<std::string, jclass> classes;
+    {
+        const std::lock_guard lock(mutex);
+        const auto found = classes.find(dotted_name);
+        if (found != classes.end())
+            return found->second;
+    }
     jobject ctx = context();
-    if (!current || !ctx)
-        return;
-
-    // The shell's classes are not visible to FindClass on a native thread: resolve them through the context's loader.
+    if (!ctx)
+        return nullptr;
     jclass context_class = current->GetObjectClass(ctx);
     jmethodID get_loader = context_class ? current->GetMethodID(context_class, "getClassLoader", "()Ljava/lang/ClassLoader;") : nullptr;
     jobject loader = get_loader ? current->CallObjectMethod(ctx, get_loader) : nullptr;
     jclass loader_class = loader ? current->GetObjectClass(loader) : nullptr;
     jmethodID load_class = loader_class ? current->GetMethodID(loader_class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;") : nullptr;
-    jstring class_name = load_class ? current->NewStringUTF("com.sbro.emucorev.core.HostToast") : nullptr;
-    auto helper = static_cast<jclass>(class_name ? current->CallObjectMethod(loader, load_class, class_name) : nullptr);
+    jstring class_name = load_class ? current->NewStringUTF(dotted_name) : nullptr;
+    auto found = static_cast<jclass>(class_name ? current->CallObjectMethod(loader, load_class, class_name) : nullptr);
     if (current->ExceptionCheck())
         current->ExceptionClear();
-    if (helper) {
-        jmethodID show = current->GetStaticMethodID(helper, "show", "(Landroid/content/Context;Ljava/lang/String;)V");
-        if (show) {
-            jstring text = current->NewStringUTF(message);
-            current->CallStaticVoidMethod(helper, show, ctx, text);
-            current->DeleteLocalRef(text);
-        }
-        if (current->ExceptionCheck())
-            current->ExceptionClear();
-        current->DeleteLocalRef(helper);
+    jclass result = nullptr;
+    if (found) {
+        result = static_cast<jclass>(current->NewGlobalRef(found));
+        current->DeleteLocalRef(found);
+        const std::lock_guard lock(mutex);
+        classes[dotted_name] = result;
     }
     if (class_name)
         current->DeleteLocalRef(class_name);
@@ -115,6 +146,25 @@ void show_toast(const char *message) {
         current->DeleteLocalRef(loader);
     if (context_class)
         current->DeleteLocalRef(context_class);
+    current->DeleteLocalRef(ctx);
+    return result;
+}
+
+void show_toast(const char *message) {
+    JNIEnv *current = env();
+    jobject ctx = context();
+    if (!current || !ctx)
+        return;
+    if (jclass helper = app_class(current, "com.sbro.emucorev.core.HostToast")) {
+        jmethodID show = current->GetStaticMethodID(helper, "show", "(Landroid/content/Context;Ljava/lang/String;)V");
+        if (show) {
+            jstring text = current->NewStringUTF(message);
+            current->CallStaticVoidMethod(helper, show, ctx, text);
+            current->DeleteLocalRef(text);
+        }
+        if (current->ExceptionCheck())
+            current->ExceptionClear();
+    }
     current->DeleteLocalRef(ctx);
 }
 

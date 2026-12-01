@@ -32,7 +32,6 @@
 #include <vector>
 #include <atomic>
 #include <renderer/state.h>
-#include <SDL3/SDL_system.h>
 
 namespace {
 

@@ -12,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.libsdl.app.SDL
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -29,9 +28,8 @@ class NativeArchiveExpanderDeviceTest {
 
     @Before
     fun loadNativeLibrary() {
-        SDL.setContext(context)
-        SDL.loadLibrary("ECV", context)
-        SDL.setupJNI()
+        com.sbro.emucorev.core.NativeLibraryLoader.loadCoreLibrary(context)
+        com.sbro.emucorev.core.NativeLib.setContext(context)
     }
 
     @Test

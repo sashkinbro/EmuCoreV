@@ -18,6 +18,7 @@
 #include <app/functions.h>
 
 #include <camera/camera.h>
+#include <camera/capture.h>
 #include <config/functions.h>
 #include <config/state.h>
 #include <emuenv/state.h>
@@ -32,8 +33,7 @@
 #include <util/log.h>
 #include <util/net_utils.h>
 
-#include <SDL3/SDL_camera.h>
-#include <SDL3/SDL_gamepad.h>
+#include <hostio/hostio.h>
 
 #include <algorithm>
 
@@ -68,29 +68,29 @@ void reset_perf_metrics(EmuEnvState &emuenv) {
 
 void reset_controller_binding(EmuEnvState &emuenv) {
     emuenv.cfg.controller_binds = {
-        SDL_GAMEPAD_BUTTON_SOUTH,
-        SDL_GAMEPAD_BUTTON_EAST,
-        SDL_GAMEPAD_BUTTON_WEST,
-        SDL_GAMEPAD_BUTTON_NORTH,
-        SDL_GAMEPAD_BUTTON_BACK,
-        SDL_GAMEPAD_BUTTON_GUIDE,
-        SDL_GAMEPAD_BUTTON_START,
-        SDL_GAMEPAD_BUTTON_LEFT_STICK,
-        SDL_GAMEPAD_BUTTON_RIGHT_STICK,
-        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
-        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
-        SDL_GAMEPAD_BUTTON_DPAD_UP,
-        SDL_GAMEPAD_BUTTON_DPAD_DOWN,
-        SDL_GAMEPAD_BUTTON_DPAD_LEFT,
-        SDL_GAMEPAD_BUTTON_DPAD_RIGHT
+        hostio::BUTTON_SOUTH,
+        hostio::BUTTON_EAST,
+        hostio::BUTTON_WEST,
+        hostio::BUTTON_NORTH,
+        hostio::BUTTON_BACK,
+        hostio::BUTTON_GUIDE,
+        hostio::BUTTON_START,
+        hostio::BUTTON_LEFT_STICK,
+        hostio::BUTTON_RIGHT_STICK,
+        hostio::BUTTON_LEFT_SHOULDER,
+        hostio::BUTTON_RIGHT_SHOULDER,
+        hostio::BUTTON_DPAD_UP,
+        hostio::BUTTON_DPAD_DOWN,
+        hostio::BUTTON_DPAD_LEFT,
+        hostio::BUTTON_DPAD_RIGHT
     };
     emuenv.cfg.controller_axis_binds = {
-        SDL_GAMEPAD_AXIS_LEFTX,
-        SDL_GAMEPAD_AXIS_LEFTY,
-        SDL_GAMEPAD_AXIS_RIGHTX,
-        SDL_GAMEPAD_AXIS_RIGHTY,
-        SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
-        SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
+        hostio::AXIS_LEFTX,
+        hostio::AXIS_LEFTY,
+        hostio::AXIS_RIGHTX,
+        hostio::AXIS_RIGHTY,
+        hostio::AXIS_LEFT_TRIGGER,
+        hostio::AXIS_RIGHT_TRIGGER
     };
     config::serialize_config(emuenv.cfg, emuenv.cfg.config_path);
 }
@@ -116,24 +116,11 @@ void ensure_camera_defaults(Config &cfg) {
 }
 
 std::vector<std::string> get_available_camera_names() {
-    int camera_count = 0;
-    auto *cameras = SDL_GetCameras(&camera_count);
-    if (!cameras && camera_count <= 0) {
-        SDL_ClearError();
-        return {};
-    }
-
+    const auto devices = ecv_camera::list_devices();
     std::vector<std::string> camera_names;
-    camera_names.reserve(static_cast<size_t>(std::max(camera_count, 0)));
-    for (int index = 0; index < camera_count; ++index) {
-        const char *camera_name = SDL_GetCameraName(cameras[index]);
-        if (camera_name)
-            camera_names.emplace_back(camera_name);
-    }
-
-    if (cameras)
-        SDL_free(cameras);
-
+    camera_names.reserve(devices.size());
+    for (const auto &device : devices)
+        camera_names.push_back(device.name);
     return camera_names;
 }
 

@@ -16,7 +16,6 @@
 #include <kernel/state.h>
 #include <mem/functions.h>
 #include <renderer/state.h>
-#include <SDL3/SDL_system.h>
 #include <atomic>
 #include <cstring>
 #include <string_view>

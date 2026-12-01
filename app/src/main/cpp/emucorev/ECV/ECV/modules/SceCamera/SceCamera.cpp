@@ -27,7 +27,6 @@
 TRACY_MODULE_NAME(SceCamera);
 
 #if defined(__ANDROID__) && !defined(NDEBUG)
-#include <SDL3/SDL_log.h>
 #include <atomic>
 
 namespace {
@@ -45,11 +44,11 @@ public:
         while (previous < 121 && !counter.compare_exchange_weak(previous, previous + 1, std::memory_order_relaxed)) {}
         ordinal = previous < 121 ? previous + 1 : 121;
         sampled = ordinal <= 3 || ordinal == 30 || ordinal == 60 || ordinal == 120;
-        if (sampled) SDL_Log("ECV_CAMERA_DIAG api=%s call=%u device=%d enter", name, ordinal, device);
+        if (sampled) ecv_camera_diag_log("ECV_CAMERA_DIAG api=%s call=%u device=%d enter", name, ordinal, device);
     }
     bool sample() const { return sampled; }
     int finish(int result) const {
-        if (sampled) SDL_Log("ECV_CAMERA_DIAG api=%s call=%u device=%d result=%08x", name, ordinal, device, static_cast<unsigned int>(result));
+        if (sampled) ecv_camera_diag_log("ECV_CAMERA_DIAG api=%s call=%u device=%d result=%08x", name, ordinal, device, static_cast<unsigned int>(result));
         return result;
     }
 };
@@ -83,7 +82,7 @@ EXPORT(int, sceCameraOpen, SceCameraDevice devnum, SceCameraInfo *pInfo) {
     pInfo = &normalized_info;
 
 #if defined(__ANDROID__) && !defined(NDEBUG)
-    if (ecv_camera_trace.sample()) SDL_Log("ECV_CAMERA_DIAG open size=%u priority=%u format=%u resolution=%u fps=%u range=%u pitch=%u buffer=%u capacity=%u/%u/%u bases=%08x/%08x/%08x", pInfo->size, (unsigned int)pInfo->priority, (unsigned int)pInfo->format, (unsigned int)pInfo->resolution, (unsigned int)pInfo->framerate, pInfo->range, pInfo->pitch, pInfo->buffer, pInfo->sizeIBase, pInfo->sizeUBase, pInfo->sizeVBase, pInfo->pIBase.address(), pInfo->pUBase.address(), pInfo->pVBase.address());
+    if (ecv_camera_trace.sample()) ecv_camera_diag_log("ECV_CAMERA_DIAG open size=%u priority=%u format=%u resolution=%u fps=%u range=%u pitch=%u buffer=%u capacity=%u/%u/%u bases=%08x/%08x/%08x", pInfo->size, (unsigned int)pInfo->priority, (unsigned int)pInfo->format, (unsigned int)pInfo->resolution, (unsigned int)pInfo->framerate, pInfo->range, pInfo->pitch, pInfo->buffer, pInfo->sizeIBase, pInfo->sizeUBase, pInfo->sizeVBase, pInfo->pIBase.address(), pInfo->pUBase.address(), pInfo->pVBase.address());
 #endif
     // Validate priority
     if (pInfo->priority != SCE_CAMERA_PRIORITY_SHARE && pInfo->priority != SCE_CAMERA_PRIORITY_EXCLUSIVE)
@@ -237,7 +236,7 @@ EXPORT(int, sceCameraRead, SceCameraDevice devnum, SceCameraRead *pRead) {
     if (!pRead)
         ECV_CAMERA_DIAG_RETURN(RET_ERROR(SCE_CAMERA_ERROR_PARAM));
 #if defined(__ANDROID__) && !defined(NDEBUG)
-    if (ecv_camera_trace.sample()) SDL_Log("ECV_CAMERA_DIAG read guest_size=%u", pRead->size);
+    if (ecv_camera_trace.sample()) ecv_camera_diag_log("ECV_CAMERA_DIAG read guest_size=%u", pRead->size);
 #endif
     // conditions from disassembled code
     if (pRead->size <= 24 || pRead->size > sizeof(SceCameraRead)) {
@@ -262,7 +261,7 @@ EXPORT(int, sceCameraRead, SceCameraDevice devnum, SceCameraRead *pRead) {
     if (!camera.is_started)
         ECV_CAMERA_DIAG_RETURN(RET_ERROR(SCE_CAMERA_ERROR_NOT_START));
 #if defined(__ANDROID__) && !defined(NDEBUG)
-    if (ecv_camera_trace.sample()) SDL_Log("ECV_CAMERA_DIAG read mode=%d ABI=%u decoded=%d buffer=%u guest_format=%u size=%ux%u padding=%u read_capacity=%u/%u/%u read_bases=%08x/%08x/%08x", read.mode, guest_size, has_read_buffers, camera.info.buffer, (unsigned int)camera.info.format, camera.info.width, camera.info.height, camera.info.pitch, read.sizeIBase, read.sizeUBase, read.sizeVBase, read.pIBase.address(), read.pUBase.address(), read.pVBase.address());
+    if (ecv_camera_trace.sample()) ecv_camera_diag_log("ECV_CAMERA_DIAG read mode=%d ABI=%u decoded=%d buffer=%u guest_format=%u size=%ux%u padding=%u read_capacity=%u/%u/%u read_bases=%08x/%08x/%08x", read.mode, guest_size, has_read_buffers, camera.info.buffer, (unsigned int)camera.info.format, camera.info.width, camera.info.height, camera.info.pitch, read.sizeIBase, read.sizeUBase, read.sizeVBase, read.pIBase.address(), read.pUBase.address(), read.pVBase.address());
 #endif
     void *pIBase;
     void *pUBase;
@@ -295,7 +294,7 @@ EXPORT(int, sceCameraRead, SceCameraDevice devnum, SceCameraRead *pRead) {
     }
     auto res = camera.read(pRead, pIBase, pUBase, pVBase, sizeIBase, sizeUBase, sizeVBase);
 #if defined(__ANDROID__) && !defined(NDEBUG)
-    if (ecv_camera_trace.sample()) SDL_Log("ECV_CAMERA_DIAG read output result=%08x status=%d frame=%llu timestamp=%llu actual_capacity=%u/%u/%u", static_cast<unsigned int>(res), read.status, (unsigned long long)read.frame, (unsigned long long)read.timestamp, sizeIBase, sizeUBase, sizeVBase);
+    if (ecv_camera_trace.sample()) ecv_camera_diag_log("ECV_CAMERA_DIAG read output result=%08x status=%d frame=%llu timestamp=%llu actual_capacity=%u/%u/%u", static_cast<unsigned int>(res), read.status, (unsigned long long)read.frame, (unsigned long long)read.timestamp, sizeIBase, sizeUBase, sizeVBase);
 #endif
     // Return metadata to the caller even for old ABIs; never overwrite their buffer tail.
     memcpy(guest_read, &read, std::min<size_t>(guest_size, 32));
@@ -350,7 +349,7 @@ static int camera_set_attribute(EmuEnvState &emuenv, SceUID thread_id, const cha
     if (devnum != SCE_CAMERA_DEVICE_BACK && devnum != SCE_CAMERA_DEVICE_FRONT)
         ECV_CAMERA_DIAG_RETURN(RET_ERROR(SCE_CAMERA_ERROR_PARAM));
 #if defined(__ANDROID__) && !defined(NDEBUG)
-    if (ecv_camera_trace.sample()) SDL_Log("ECV_CAMERA_DIAG attribute=%u value=%d", static_cast<unsigned int>(attribute), value);
+    if (ecv_camera_trace.sample()) ecv_camera_diag_log("ECV_CAMERA_DIAG attribute=%u value=%d", static_cast<unsigned int>(attribute), value);
 #endif
     auto &camera = emuenv.camera.cameras[devnum];
     if (!camera.is_opened)

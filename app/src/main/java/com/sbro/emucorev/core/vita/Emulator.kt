@@ -84,9 +84,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import com.sbro.emucorev.core.input.InputDeviceClassifier
-import org.libsdl.app.SDLActivity
-import org.libsdl.app.SDLControllerManager
-import org.libsdl.app.SDLSurface
 import com.sbro.emucorev.core.vita.overlay.InputOverlay
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.sbro.emucorev.R
@@ -111,7 +108,7 @@ import com.sbro.emucorev.ui.emulation.EmulationOverlayHost
 import com.sbro.emucorev.ui.theme.EmuCoreVTheme
 import java.io.File
 
-open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
+open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     private var isNativeShellSession = false
     private var isNativeTrophySession = false
     private val isFirmwareSession get() = isNativeShellSession || isNativeTrophySession
@@ -371,17 +368,12 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    override fun getLibraries(): Array<String> = arrayOf("ECV")
-
     private fun isFrontCameraProbe(): Boolean = BuildConfig.DEBUG &&
         intent.getBooleanExtra("ECV_FRONT_CAMERA_PROBE", false)
 
-    override fun getMainFunction(): String =
-        if (isFrontCameraProbe()) "ECV_FrontCameraProbe" else super.getMainFunction()
-
     override fun shouldForceFullscreen(): Boolean = true
 
-    override fun createSDLSurface(context: Context): SDLSurface {
+    override fun createSurface(context: Context): EmuSurface {
         if (!::inputOverlay.isInitialized) {
             inputOverlay = InputOverlay(this)
         }
@@ -394,7 +386,6 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             com.sbro.emucorev.core.NativeLibraryLoader.ensureLoaded(this)
             // Loader pre-initialization uses the application context. Native
             // firmware callbacks must resolve this process's actual Activity.
-            org.libsdl.app.SDL.setContext(this)
             com.sbro.emucorev.core.NativeLib.setContext(this)
             if (isNativeShellSession) {
                 val fingerprint = NativeLibraryCatalog.fingerprint(this)
@@ -407,17 +398,16 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
             return
         }
         if (isFrontCameraProbe()) {
-            super.main()
+            HostBridge.runFrontCameraProbe()
             return
         }
         runBlocking { TrophySyncSessionGate.shared.gameStarting() }
         try {
-            // SDL invokes this on SDLThread before nativeRunMain, including old pinned shortcuts.
+            // The host runs this on the session thread before the session starts, including old pinned shortcuts.
             // Every launch, whichever process requested it, is prepared here: failed preparation
             // must abort the native entry point rather than boot with stale state.
             if (!prepareLaunch()) return
-            // Native callbacks find this Activity through SDL's context (see NativeLibraryLoader).
-            org.libsdl.app.SDL.setContext(this)
+            // Native callbacks find this Activity through the registered context (see NativeLibraryLoader).
             com.sbro.emucorev.core.NativeLib.setContext(this)
             startHostNetworkMonitor()
             super.main()
@@ -427,7 +417,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     /**
-     * Runs on SDLThread in the Emulator process. Returns false after reporting the error and
+     * Runs on the session thread in the Emulator process. Returns false after reporting the error and
      * closing this Activity (back to the caller); the launch gate is always released.
      */
     private fun prepareLaunch(): Boolean {
@@ -513,7 +503,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
         val gameId = gameIdFromArgs(baseArgs)
         if (isFirmwareSession) return baseArgs
-        // SDL requests these arguments on SDLThread after loading the core (prepareLaunch has
+        // The host requests these arguments on the session thread after loading the core (prepareLaunch has
         // already synced the driver). Auto-load is decided here, from this process's fresh
         // preferences, whichever process asked for the launch.
         val repository = SaveStateRepository(this)
@@ -979,7 +969,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
-    /** SDL starts text input; Android owns retries, visibility and the fallback UI. */
+    /** The guest starts text input; Android owns retries, visibility and the fallback UI. */
     fun setKeyboardActive(active: Boolean) {
         runOnUiThread {
             if (rebirthRequested) return@runOnUiThread
@@ -1024,7 +1014,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         useBuiltInKeyboard = false
         val generation = ++keyboardRequestGeneration
         val decor = window.decorView
-        // Focus and attachment can arrive after SDL's first showSoftInput call.
+        // Focus and attachment can arrive after the first showSoftInput call.
         listOf(0L, 200L, 650L).forEach { delay ->
             decor.postDelayed({
                 if (generation != keyboardRequestGeneration || !nativeKeyboardRequested ||
@@ -1034,7 +1024,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
                     editor.layoutParams.width <= 0 || editor.layoutParams.height <= 0) {
                     val inputType = InputType.TYPE_CLASS_TEXT or
                         if (nativeImeState?.multiline == true) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0
-                    SDLActivity.showTextInput(inputType, 0, 0, 1, 1)
+                    HostActivity.showTextInput(inputType, 0, 0, 1, 1)
                 } else {
                     editor.setInputType(InputType.TYPE_CLASS_TEXT or
                         if (nativeImeState?.multiline == true) InputType.TYPE_TEXT_FLAG_MULTI_LINE else 0)
@@ -1103,7 +1093,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
 
     @Volatile private var hostNetworkMonitor: HostNetworkMonitor? = null
 
-    /** On SDLThread after the core is loaded, before the guest starts: current state now, then every change. */
+    /** On the session thread after the core is loaded, before the guest starts: current state now, then every change. */
     private fun startHostNetworkMonitor() {
         if (hostNetworkMonitor != null) return
         val monitor = HostNetworkMonitor(this) { state ->
@@ -1239,21 +1229,50 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /** Called from the guest thread (SceCamera): cheap, never blocks. */
+    @Suppress("unused") // JNI
+    fun hasCameraPermission(): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Called from the guest thread when the host camera is needed without the permission. The prompt is
+     * issued on the UI thread and the call returns immediately; the answer arrives in
+     * [onRequestPermissionsResult] and is passed on to the core, which asks again only for a new capture.
+     */
+    @Suppress("unused") // JNI
+    fun requestCameraPermission() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(android.Manifest.permission.CAMERA),
+                CAMERA_PERMISSION_REQUEST_CODE
+            )
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
         grantResults: IntArray
     ) {
-        // SDLActivity forwards every result to SDL's own pending-permission callbacks.
+        // The permission results of the shell go to the core when it asked for them.
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         val granted = grantResults.isNotEmpty() &&
             grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (recordAudioGate.shouldReopenCapture(requestCode, granted)) {
             notifyRecordAudioGranted()
         }
+        if (requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
+            notifyCameraPermissionResult(granted)
+        }
     }
 
     private external fun notifyRecordAudioGranted()
+
+    private external fun notifyCameraPermissionResult(granted: Boolean)
 
     /** Apply runtime-safe menu settings to the active ECV session. */
     external fun applyRuntimeCoreSettings(
@@ -1320,8 +1339,8 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     /**
-     * Pause the guest session without sending Android background/foreground events to SDL.
-     * SDL lifecycle changes belong to Activity lifecycle callbacks, not an in-game panel.
+     * Pause the guest session without sending Android background/foreground events to the host.
+     * Host lifecycle changes belong to Activity lifecycle callbacks, not an in-game panel.
      * Kernel and audio locks are acquired by the ordered worker, never the input thread.
      */
     private fun applyMenuPauseState(paused: Boolean) {
@@ -1369,7 +1388,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     fun updateGamepadRuntimeInputSettings(config: VitaCoreConfig) {
-        SDLControllerManager.updateRuntimeInputSettings(config)
+        HostGamepads.updateRuntimeInputSettings(config)
         applyMicrophoneSettings(config)
     }
 
@@ -1475,7 +1494,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         try {
             if (KeyboardMouseManager.handleMouseBindingCapture(filtered)) return true
             if (!nativeKeyboardRequested) {
-                // Preserve actionButton for unrelated mouse button mappings; SDL receives
+                // Preserve actionButton for unrelated mouse button mappings; the host receives
                 // the masked copy when the keyboard/mouse path does not handle it.
                 val buttonEvent = if (event.actionMasked == MotionEvent.ACTION_BUTTON_PRESS || event.actionMasked == MotionEvent.ACTION_BUTTON_RELEASE) event else filtered
                 val keyboardMouseHandled = KeyboardMouseManager.handleMouseButtonEvent(buttonEvent) ||
@@ -1514,12 +1533,12 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         if (!isNativeImeActive()) return false
 
         if (completeNativeIme(cancel = true)) {
-            SDLActivity.onNativeKeyboardFocusLost()
+            HostActivity.hideTextInput()
         } else if (!useBuiltInKeyboard) {
             requestSystemKeyboard()
         }
         // A non-cancelable Vita dialog must keep the Android IME open. Either
-        // way, SDL must not independently consume the Back press afterward.
+        // way, the host must not independently consume the Back press afterward.
         return true
     }
 
@@ -1621,7 +1640,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         val event = activeTouchSnapshot ?: return
         activeTouchSnapshot = null
         try {
-            // Cancel the whole pointer stream in both Compose and SDL immediately.
+            // Cancel the whole pointer stream in both Compose and the host immediately.
             // Waiting for recomposition on pause can leave held controls stuck.
             event.action = MotionEvent.ACTION_CANCEL
             super.dispatchTouchEvent(event)
@@ -1782,11 +1801,8 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
     }
 
     private fun refreshPhysicalGamepadState() {
-        // Do NOT call SDLControllerManager.pollInputDevices() or pollHapticDevices() here.
-        // SDL already calls both from its own native thread via JNI (SDL_PollEvent loop).
-        // Calling them from the UI thread concurrently causes a race condition on the
-        // unsynchronized mJoysticks ArrayList inside SDLJoystickHandler, leading to
-        // input glitches and high latency on low-end devices under CPU load.
+        // The pads known to the core follow the Android input devices (HostGamepads keeps its own list under a lock).
+        HostGamepads.poll()
         hasPhysicalGamepad = detectPhysicalGamepadConnected()
     }
 
@@ -1839,8 +1855,8 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
                     }
                 }, shutdown = {
                     performNativeShutdown {
-                        if (SDLActivity.mSDLThread?.isAlive == true) {
-                            Log.w(TAG, "Proceeding with process rebirth while SDLThread is still alive; shader cache may not be fully flushed")
+                        if (HostActivity.mMainThread?.isAlive == true) {
+                            Log.w(TAG, "Proceeding with process rebirth while the session thread is still alive; shader cache may not be fully flushed")
                         }
                         if (returnToLibrary && returnsToNativeLibrary && !isNativeShellSession) {
                             // The firmware library has its own process and task.
@@ -1925,6 +1941,7 @@ open class Emulator : SDLActivity(), InputManager.InputDeviceListener {
         const val APP_RESTART_PARAMETERS = "AppStartParameters"
         const val EXTRA_TITLE_ID = "titleId"
         const val EXTRA_GAME_ID = "gameId"
+        const val CAMERA_PERMISSION_REQUEST_CODE = 0x4D1D
         const val FILE_DIALOG_CODE = 545
         const val FOLDER_DIALOG_CODE = 546
         const val CHEAT_IMPORT_CODE = 547

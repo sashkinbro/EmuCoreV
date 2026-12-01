@@ -19,7 +19,7 @@
 
 #include <cstdint>
 
-// The on-screen overlay's virtual gamepad (an SDL virtual joystick until the shell feeds input directly).
+// The on-screen overlay's virtual gamepad: a host pad the overlay writes directly.
 bool attach_overlay_virtual_controller();
 void detach_overlay_virtual_controller();
 bool overlay_virtual_controller_attached();

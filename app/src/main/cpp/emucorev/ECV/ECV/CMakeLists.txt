@@ -127,6 +127,7 @@ add_subdirectory(dialog)
 add_subdirectory(display)
 add_subdirectory(features)
 add_subdirectory(gxm)
+add_subdirectory(hostio)
 add_subdirectory(ime)
 add_subdirectory(net)
 add_subdirectory(ngs)
@@ -159,6 +160,7 @@ if(ANDROID)
 		android/jni/jni_util.cpp
 		android/jni/filesystem_android.cpp
 		android/jni/main_android.cpp
+		android/jni/native_host.cpp
 		android/jni/native_bootstrap.cpp
 		android/jni/native_config.cpp
 		android/jni/native_drivers.cpp
@@ -179,10 +181,10 @@ if(ANDROID)
 		performance.cpp
 	)
 	target_include_directories(ECV PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-	target_link_libraries(ECV PRIVATE SDL3::SDL3 pugixml::pugixml android)
+	target_link_libraries(ECV PRIVATE pugixml::pugixml android)
 
 	if(CMAKE_BUILD_TYPE STREQUAL "Release")
-		# we need to exclude all symbols except SDL
+		# the static libraries below must not export their symbols
 		set(LIBS_TO_EXCLUDE
 			"libboost_atomic.a"
 			"libboost_container.a"
@@ -211,7 +213,7 @@ if(ANDROID)
 	endif()
 endif()
 
-target_link_libraries(ECV PRIVATE app audio cheat codec compat config cppcommon ctrl dialog display ime lang gdbstub gxm io miniz modules motion packages patch renderer shader touch util psvpfsparser)
+target_link_libraries(ECV PRIVATE app hostio audio cheat codec compat config cppcommon ctrl dialog display ime lang gdbstub gxm io miniz modules motion packages patch renderer shader touch util psvpfsparser)
 set_target_properties(ECV PROPERTIES OUTPUT_NAME ECV)
 
 add_custom_command(

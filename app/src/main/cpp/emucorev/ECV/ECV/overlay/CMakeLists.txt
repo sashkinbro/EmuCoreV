@@ -35,4 +35,4 @@ add_library(
 
 target_include_directories(overlay PUBLIC include)
 target_link_libraries(overlay PUBLIC util)
-target_link_libraries(overlay PRIVATE stb fmt dialog ime lang config SDL3::SDL3)
+target_link_libraries(overlay PRIVATE stb fmt dialog ime lang config)

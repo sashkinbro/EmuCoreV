@@ -95,7 +95,7 @@ class InputEnhancementsContractTest {
             .resolve("src/main/cpp/emucorev/ECV/ECV/touch/src/touch.cpp")
             .readText()
 
-        assertTrue("SDL cancellation must release a stranded touch", "SDL_EVENT_FINGER_CANCELED" in touch)
+        assertTrue("A cancelled pointer must release a stranded touch", "hostio::FINGER_CANCELED" in touch)
         assertTrue("Letterbox touches must be validated", "normalized_touch_to_report" in touch)
         assertTrue("An invalid viewport must not be divided by", "viewport_w <= 0" in touch)
         assertTrue("Unknown up events must not remove another finger", touch.split("finger_index < 0").size >= 3)

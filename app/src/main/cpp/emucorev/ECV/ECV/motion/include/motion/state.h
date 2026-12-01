@@ -19,7 +19,7 @@
 
 #include <motion/motion_input.h>
 
-#include <SDL3/SDL_sensor.h>
+#include <hostio/hostio.h>
 
 #include <memory>
 #include <mutex>
@@ -31,12 +31,6 @@ enum DeviceRotation : int32_t {
     ROTATION_180,
     ROTATION_270
 };
-
-struct SDL_SensorDeleter {
-    void operator()(SDL_Sensor *s) const { SDL_CloseSensor(s); }
-};
-
-using SDL_SensorPtr = std::unique_ptr<SDL_Sensor, SDL_SensorDeleter>;
 
 struct MotionState {
     mutable std::mutex mutex;
@@ -56,10 +50,8 @@ struct MotionState {
     uint64_t last_gyro_timestamp = 0;
     uint64_t last_accel_timestamp = 0;
     DeviceRotation device_native_rotation = ROTATION_0;
-    uint32_t device_accel_id = 0;
-    uint32_t device_gyro_id = 0;
-    SDL_SensorPtr device_accel;
-    SDL_SensorPtr device_gyro;
+    // The device sensor thread (hostio) runs while sampling is on and the device has both sensors.
+    bool device_sensors_running = false;
     uint64_t last_updated_gyro_timestamp = 0;
     uint64_t last_updated_accel_timestamp = 0;
 

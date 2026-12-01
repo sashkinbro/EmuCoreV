@@ -19,8 +19,7 @@
 
 #include <ctrl/ctrl.h>
 
-#include <SDL3/SDL_gamepad.h>
-#include <SDL3/SDL_haptic.h>
+#include <hostio/hostio.h>
 
 #include <algorithm>
 #include <atomic>
@@ -29,34 +28,27 @@
 #include <memory>
 #include <mutex>
 
-typedef std::shared_ptr<SDL_Gamepad> GamepadPtr;
-typedef std::shared_ptr<SDL_Haptic> HapticPtr;
+typedef hostio::GamepadPtr GamepadPtr;
 
 struct Controller {
     GamepadPtr controller;
-    int port; // SDL_Gamepad index
+    int port; // guest controller port index (0-based)
     bool has_accel;
     bool has_gyro;
     bool has_led;
     const char *name;
-    // SDL gamepad buttons pressed since the last sceCtrl read (bit = SDL_GamepadButton). A press
+    // Gamepad buttons pressed since the last sceCtrl read (bit = hostio::Button). A press
     // released before the game samples the pad would otherwise never be seen.
     uint64_t latched_buttons = 0;
 };
 
 struct ControllerBinding {
-    SDL_GamepadButton controller;
+    int controller; // hostio::Button
     uint32_t button;
 };
 
-struct SDL_GUIDComparator {
-    bool operator()(const SDL_GUID &a, const SDL_GUID &b) const {
-        return memcmp(&a, &b, sizeof(a)) < 0;
-    }
-};
-
-// Keyed by SDL joystick instance id (the GUID is identical for two pads of the same model).
-typedef std::map<SDL_JoystickID, Controller> ControllerList;
+// Keyed by the Android input device id (two pads of the same model differ only by it).
+typedef std::map<hostio::PadId, Controller> ControllerList;
 
 struct VirtualKeyboardState {
     uint32_t buttons = 0;

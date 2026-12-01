@@ -18,16 +18,17 @@
 #include "session.h"
 
 #include <app/functions.h>
+#include <audio/state.h>
 #include <compat/functions.h>
 #include <compat/state.h>
 #include <config/functions.h>
 #include <config/settings.h>
 #include <config/version.h>
 #include <modules/module_parent.h>
+#include <hostio/hostio.h>
 #include <renderer/functions.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_events.h>
 
 #include <cstdlib>
 #include <filesystem>
@@ -144,9 +145,19 @@ bool Session::request_stop() {
     if (!controller_ || !controller_->has_active_session())
         return false;
 
-    SDL_Event quit_event{};
-    quit_event.type = SDL_EVENT_QUIT;
-    return SDL_PushEvent(&quit_event);
+    hostio::Event quit;
+    quit.type = hostio::EventType::Quit;
+    hostio::post(std::move(quit));
+    return true;
+}
+
+void Session::set_background(bool background) {
+    if (!emuenv_)
+        return;
+    // The adapter is dropped under this mutex when a launch ends.
+    const std::lock_guard lock(emuenv_->audio.mutex);
+    if (emuenv_->audio.adapter)
+        emuenv_->audio.switch_state(background);
 }
 
 void Session::register_state_frame_readiness(renderer::State &state) {

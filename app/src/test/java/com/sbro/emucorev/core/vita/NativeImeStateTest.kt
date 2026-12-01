@@ -36,18 +36,18 @@ class NativeImeStateTest {
         val activity = appModule().resolve("src/main/java/com/sbro/emucorev/core/vita/Emulator.kt").readText()
         assertTrue("Fallback must not depend on a game-drawn editor", "if (!visible) showBuiltInKeyboard()" in activity)
         assertTrue("Retries need real window focus", "!hasWindowFocus()" in activity)
-        assertTrue("A stopped SDL editor has zero size and needs relayout", "editor.layoutParams.width <= 0" in activity)
+        assertTrue("A stopped editor has zero size and needs relayout", "editor.layoutParams.width <= 0" in activity)
         assertTrue("Closing or replacing IME must invalidate delayed shows", "generation != keyboardRequestGeneration" in activity)
         val pause = activity.substringAfter("override fun onPause() {").substringBefore("override fun onDestroy()")
-        assertTrue("Backgrounding must cancel delayed UI work before pausing SDL",
+        assertTrue("Backgrounding must cancel delayed UI work before pausing",
             "keyboardRequestGeneration++" in pause &&
                 pause.indexOf("keyboardRequestGeneration++") < pause.indexOf("super.onPause()"))
         val submit = appModule().resolve("src/main/cpp/emucorev/src/runtime_bridge.cpp").readText()
             .substringAfter("Emulator_submitNativeIme").substringBefore("extern \"C\"")
-        assertTrue("Enter must follow queued Android text", "SDL_PushEvent" in submit)
+        assertTrue("Enter must follow queued Android text", "hostio::post" in submit)
         assertFalse("UI must not submit stale text directly", "submit_current_ime" in submit)
-        val inputConnection = appModule().resolve("src/main/java/org/libsdl/app/SDLInputConnection.kt").readText()
-        assertTrue("Pasted newlines must not synthesize Enter ahead of the text", "codePoint != '\\n'.code" in inputConnection)
+        val inputConnection = appModule().resolve("src/main/java/com/sbro/emucorev/core/vita/HostTextInput.kt").readText()
+        assertFalse("Pasted newlines must not synthesize Enter ahead of the text", "imeKey(KeyEvent.KEYCODE_ENTER" in inputConnection)
     }
 
     @Test fun fallbackStaysInTheGameWindowAndDoesNotPauseItsCallbacks() {

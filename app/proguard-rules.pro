@@ -10,14 +10,15 @@
     @androidx.annotation.Keep <methods>;
 }
 
-# Vita bridge, provider, overlay and SDL wrappers are all used either by
-# manifest reflection, native callbacks, or SDL's own runtime lookup.
+# Vita bridge, provider and overlay classes are all used either by
+# manifest reflection or native callbacks.
 # VitaInstallBridge.onNativeProgress is invoked from JNI via GetStaticMethodID,
 # so the whole class must survive shrinking.
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.NativeLib { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.HostToast { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.VitaInstallBridge { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.Emulator { *; }
+-keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.HostBridge { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.EmuSurface { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.provider.VitaDocumentsProvider { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.core.vita.overlay.** { *; }
@@ -42,17 +43,12 @@
 # These explicitly retained JNI classes intentionally use no @Keep annotation:
 # AndroidX/Play Services consumer @Keep rules prohibit method-body optimization.
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.ui.savestates.SaveStatesViewModel { *; }
-# Bundled SDL/HID classes live in org.libsdl.app to match SDL's own JNI
-# expectations. SDL_android.c looks them up by FQN via FindClass at JNI_OnLoad
-# and SDL3 callbacks resolve their static methods by name through reflection.
--keep,allowoptimization,includedescriptorclasses class org.libsdl.app.** { *; }
-
 # Preserve app components referenced by manifest/shortcuts/providers.
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.MainActivity { *; }
 -keep,allowoptimization,includedescriptorclasses class com.sbro.emucorev.EmuCoreVApp { *; }
 -keep,allowoptimization,includedescriptorclasses class androidx.core.content.FileProvider { *; }
 
-# SDL.java loads ReLinker through reflection, so those names must stay stable
+# NativeLibraryLoader loads ReLinker through reflection, so those names must stay stable
 # once release shrinking/obfuscation is enabled.
 -keep,allowoptimization,includedescriptorclasses class com.getkeepsafe.relinker.** { *; }
 

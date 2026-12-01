@@ -101,7 +101,7 @@ object CameraSourceSupport {
     fun isImageMissing(path: String): Boolean = path.isNotBlank() && !File(path).isFile
 
     /**
-     * Cameras reported by Camera2. The id is the Camera2 id; the native SDL camera driver names
+     * Cameras reported by Camera2. The id is the Camera2 id; the native camera driver names
      * its devices "<name> [<camera2 id>]" and the core accepts that bare id in front/back-camera-id.
      */
     fun listCameras(context: Context): List<DeviceCamera> {

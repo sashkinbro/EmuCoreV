@@ -158,7 +158,7 @@ fun EmulationOverlayHost(
     modifier: Modifier = Modifier
 ) {
     // Read currentGameId as Compose State — recomposes automatically when the
-    // native core calls setCurrentGameId() after the SDL surface is ready.
+    // native core calls setCurrentGameId() after the game surface is ready.
     // Fall back to the intent-carried ID until the native callback fires.
     val nativeGameId = activity.currentGameId
     val gameId = nativeGameId.ifBlank { activity.currentGameIdOrIntent() }

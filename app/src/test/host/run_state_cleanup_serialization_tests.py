@@ -19,7 +19,7 @@ while depth:
     end += 1
 assert source[end] == ';'
 cleanup = source[begin:end + 1]
-assert all(name in cleanup for name in ('session_controller->stop(reason)', 'reset_session_audio(*emuenv)', 'SDL_Quit()')), 'production cleanup changed: review seam'
+assert all(name in cleanup for name in ('session_controller->stop(reason)', 'reset_session_audio(*emuenv)', 'hostio::sensors_stop()')), 'production cleanup changed: review seam'
 out = root / 'app/build/state-cleanup-serialization-probe'
 out.mkdir(parents=True, exist_ok=True)
 cpp = r'''
@@ -32,7 +32,7 @@ cpp = r'''
 #include <vector>
 using namespace std::chrono_literals;
 namespace app { enum class AppSessionStopReason { UserRequest, LaunchFailure }; }
-struct Env {};
+struct Env { struct { void reset_runtime() {} } ctrl; };
 struct Session {
     std::promise<void>* entered = nullptr;
     std::shared_future<void> release;
@@ -45,9 +45,7 @@ struct Session {
 thread_local Session* current = nullptr;
 void detach_overlay_virtual_controller() { current->steps.push_back(1); }
 void reset_session_audio(Env&) { current->steps.push_back(3); }
-namespace ime { void set_sdl_window(void*) { current->steps.push_back(4); } }
-void SDL_DestroyWindow(void*) { current->steps.push_back(5); }
-void SDL_Quit() { current->steps.push_back(6); }
+namespace hostio { void sensors_stop() { current->steps.push_back(4); } }
 void run_cleanup(Session& session, bool startup_owned) {
     current = &session;
     Env env; auto* emuenv = &env; auto* session_controller = &session;
@@ -69,7 +67,7 @@ int main() {
         check(cleanup.wait_for(80ms) == std::future_status::timeout, "active JNI operation excludes destructive cleanup");
         active_jni.unlock();
         cleanup.get();
-        check(session.steps == std::vector<int>({1,2,3,4,5,6}), "cleanup keeps ownership through original full lifecycle order");
+        check(session.steps == std::vector<int>({1,2,3,4}), "cleanup keeps ownership through original full lifecycle order");
     }
     {
         Session session;
@@ -94,7 +92,7 @@ int main() {
             std::printf("FAIL startup-owned cleanup recursively deadlocked\n"); std::fflush(stdout); std::_Exit(1);
         }
         cleanup.get();
-        check(session.steps.size() == 6, "startup failure reuses existing operation ownership");
+        check(session.steps.size() == 4, "startup failure reuses existing operation ownership");
     }
     std::printf("%s Android state cleanup serialization (%d failures)\n", failures ? "FAIL" : "PASS", failures);
     return failures != 0;

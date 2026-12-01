@@ -27,12 +27,12 @@
 #include <config/settings.h>
 #include <ctrl/functions.h>
 #include <dialog/state.h>
-#include <emucorev/branding.h>
 #include <emucorev/live_resolution.h>
 #include <emucorev/savestate/operation_mutex.h>
 #include <emucorev/savestate/savestate.h>
 #include <emucorev/savestate/session_pause.h>
 #include <ime/functions.h>
+#include <hostio/hostio.h>
 #include <ime/keyboard.h>
 #include <interface.h>
 #include <io/state.h>
@@ -45,8 +45,6 @@
 #include <touch/functions.h>
 #include <util/log.h>
 #include <util/string_utils.h>
-
-#include <SDL3/SDL.h>
 
 #if ECV_ORACLE
 #include <ecv_lab.h> // oracle: lab launch hooks (debug builds only)
@@ -65,19 +63,28 @@ void reset_session_audio(EmuEnvState &emuenv) {
     if (!emuenv.audio.adapter)
         return;
 
-    LOG_DEBUG("Resetting audio backend '{}' after SDL session shutdown", emuenv.audio.audio_backend);
+    LOG_DEBUG("Resetting audio backend '{}' after the session shutdown", emuenv.audio.audio_backend);
+    const std::lock_guard lock(emuenv.audio.mutex);
     emuenv.audio.adapter.reset();
     emuenv.audio.audio_backend.clear();
 }
 
-bool handle_ime_keydown(EmuEnvState &emuenv, const SDL_KeyboardEvent &event) {
+// Android key codes of the keys that edit the guest's text field.
+constexpr int android_key_enter = 66;
+constexpr int android_key_del = 67;
+constexpr int android_key_dpad_left = 21;
+constexpr int android_key_dpad_right = 22;
+constexpr int android_key_escape = 111;
+constexpr int android_key_numpad_enter = 160;
+
+bool handle_ime_keydown(EmuEnvState &emuenv, int android_key) {
     if (!is_any_ime_active(emuenv))
         return false;
 
     auto &ime = emuenv.ime;
 
-    switch (event.key) {
-    case SDLK_BACKSPACE: {
+    switch (android_key) {
+    case android_key_del: {
         {
             std::lock_guard<std::mutex> lock(ime.mutex);
             ime_backspace(ime);
@@ -86,24 +93,24 @@ bool handle_ime_keydown(EmuEnvState &emuenv, const SDL_KeyboardEvent &event) {
         return true;
     }
 
-    case SDLK_RETURN:
-    case SDLK_KP_ENTER:
+    case android_key_enter:
+    case android_key_numpad_enter:
         if (is_ime_dialog_active(emuenv)) {
             submit_current_ime(emuenv, false);
             ime::set_keyboard_active(false);
         } else {
             // Hardware Enter is an editor action. Android Done separately
-            // finishes the keyboard through kAndroidImeCompletionEvent.
+            // finishes the keyboard through the keyboard completion event.
             submit_current_ime(emuenv, false);
         }
         return true;
 
-    case SDLK_ESCAPE:
+    case android_key_escape:
         if (dismiss_current_ime(emuenv))
             ime::set_keyboard_active(false);
         return true;
 
-    case SDLK_LEFT: {
+    case android_key_dpad_left: {
         {
             std::lock_guard<std::mutex> lock(ime.mutex);
             ime_cursor_left(ime);
@@ -112,7 +119,7 @@ bool handle_ime_keydown(EmuEnvState &emuenv, const SDL_KeyboardEvent &event) {
         return true;
     }
 
-    case SDLK_RIGHT: {
+    case android_key_dpad_right: {
         {
             std::lock_guard<std::mutex> lock(ime.mutex);
             ime_cursor_right(ime);
@@ -165,44 +172,28 @@ void handle_ime_text_input(EmuEnvState &emuenv, const char *text) {
     ime::notify_ime_state_changed();
 }
 
-class SdlFrameHost final : public renderer::FrameHost {
+// The shell's SurfaceView as the renderer's window.
+class HostFrameHost final : public renderer::FrameHost {
 public:
-    explicit SdlFrameHost(SDL_Window *window)
-        : m_window(window) {
-    }
-
     renderer::DisplayHandle handle() const override {
-        return renderer::AndroidDisplayHandle{ m_window };
+        return renderer::AndroidDisplayHandle{ hostio::window_acquire() };
     }
 
     int drawable_width() const override {
-#ifdef __ANDROID__
         if (!renderer::vulkan::has_android_surface())
             return 0;
-#endif
-        int width = 960;
-        int height = 544;
-        SDL_GetWindowSizeInPixels(m_window, &width, &height);
-        return width;
+        return hostio::window_width();
     }
 
     int drawable_height() const override {
-#ifdef __ANDROID__
         if (!renderer::vulkan::has_android_surface())
             return 0;
-#endif
-        int width = 960;
-        int height = 544;
-        SDL_GetWindowSizeInPixels(m_window, &width, &height);
-        return height;
+        return hostio::window_height();
     }
 
     std::vector<std::string> font_dirs() const override {
         return { "/system/fonts/" };
     }
-
-private:
-    SDL_Window *m_window = nullptr;
 };
 
 } // namespace
@@ -244,8 +235,7 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
     do {
         relaunch_requested = false;
 
-        SDL_Window *window = nullptr;
-        SdlFrameHost frame_host(nullptr);
+        HostFrameHost frame_host;
         std::optional<AppLaunchRequest> pending_launch_request;
         std::unique_lock startup_state_operation(emucorev::savestate::save_state_operation_mutex(), std::defer_lock);
 
@@ -259,28 +249,16 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
             session_controller->stop(reason);
             reset_session_audio(*emuenv);
 
-            ime::set_sdl_window(nullptr);
-            if (window) {
-                SDL_DestroyWindow(window);
-                window = nullptr;
-            }
+            hostio::sensors_stop();
 
-            // SDL_Quit closes every gamepad; no handle may outlive it into the next
-            // launch, also when this launch failed before the runtime existed (B151).
+            // No gamepad handle may outlive the launch into the next one, also when this
+            // launch failed before the runtime existed (B151).
             emuenv->ctrl.reset_runtime();
-            SDL_Quit();
         };
 
         LOG_INFO("Booting game '{}'", launch_request.app_path);
 
-        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC | SDL_INIT_SENSOR)) {
-            LOG_ERROR("SDL_Init failed: {}", SDL_GetError());
-            exit_code = -1;
-            cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-            break;
-        }
-        if (!SDL_InitSubSystem(SDL_INIT_CAMERA))
-            LOG_WARN("SDL camera initialisation failed, continuing without it: {}", SDL_GetError());
+        hostio::clear_events();
 
         refresh_controllers(emuenv->ctrl, *emuenv);
 
@@ -314,32 +292,6 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
                 break;
             }
         }
-
-        const SDL_WindowFlags window_flags = SDL_WINDOW_VULKAN;
-
-        SDL_PropertiesID window_props = SDL_CreateProperties();
-        if (!window_props) {
-            LOG_ERROR("SDL_CreateProperties failed: {}", SDL_GetError());
-            exit_code = -1;
-            cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-            break;
-        }
-
-        SDL_SetStringProperty(window_props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, emucorev::branding::product_name);
-        SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 960);
-        SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 544);
-        SDL_SetNumberProperty(window_props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, window_flags);
-
-        window = SDL_CreateWindowWithProperties(window_props);
-        SDL_DestroyProperties(window_props);
-        if (!window) {
-            LOG_ERROR("SDL_CreateWindowWithProperties failed: {}", SDL_GetError());
-            exit_code = -1;
-            cleanup_launch(app::AppSessionStopReason::LaunchFailure);
-            break;
-        }
-        ime::set_sdl_window(window);
-        frame_host = SdlFrameHost(window);
 
         if (!session_controller->initialize_renderer(frame_host)) {
             LOG_ERROR("Failed to initialise renderer.");
@@ -430,88 +382,78 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
         app::LaunchRuntimeMetrics runtime_metrics{};
 
         bool running = !pending_launch_request.has_value();
+
+        const auto dispatch = [&](const hostio::Event &event) {
+            switch (event.type) {
+            case hostio::EventType::Quit:
+                running = false;
+                break;
+
+            case hostio::EventType::Wake:
+                break;
+
+            case hostio::EventType::ImeKey:
+                handle_ime_keydown(*emuenv, event.code);
+                break;
+
+            case hostio::EventType::ImeCompletion:
+                if (submit_current_ime(*emuenv))
+                    ime::set_keyboard_active(false);
+                break;
+
+            case hostio::EventType::ImeEditing:
+                handle_ime_text_editing(*emuenv, event.text.c_str());
+                break;
+
+            case hostio::EventType::ImeText:
+                handle_ime_text_input(*emuenv, event.text.c_str());
+                break;
+
+            case hostio::EventType::Finger: {
+                // Restore clears physical contacts while owning this same
+                // mutex. Event polling must stay outside the lock.
+                const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
+                hostio::TouchFingerEvent finger = event.finger;
+                handle_touch_event(emuenv->touch, finger);
+                auto &mouse = emuenv->ctrl.overlay_mouse;
+                mouse.x.store(finger.x * 960.f, std::memory_order_relaxed);
+                mouse.y.store(finger.y * 544.f, std::memory_order_relaxed);
+                mouse.pressed.store(finger.type != hostio::FINGER_UP && finger.type != hostio::FINGER_CANCELED, std::memory_order_relaxed);
+                break;
+            }
+
+            case hostio::EventType::PadAdded:
+                refresh_controllers(emuenv->ctrl, *emuenv);
+                break;
+
+            case hostio::EventType::PadRemoved: {
+                {
+                    const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
+                    release_touchpad_device(emuenv->touch, static_cast<uint32_t>(event.pad));
+                }
+                refresh_controllers(emuenv->ctrl, *emuenv);
+                break;
+            }
+
+            case hostio::EventType::PadButtonDown:
+                if (event.code == hostio::BUTTON_GUIDE)
+                    host.on_open_pause_menu();
+                latch_gamepad_button(emuenv->ctrl, event.pad, static_cast<uint8_t>(event.code));
+                break;
+
+            case hostio::EventType::Sensor: {
+                const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
+                handle_motion_event(*emuenv, event.sensor);
+                break;
+            }
+            }
+        };
+
         while (running) {
             apply_pending_touch_commands();
-            SDL_Event event;
-            while (SDL_PollEvent(&event)) {
-                switch (event.type) {
-                case SDL_EVENT_QUIT:
-                case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                    running = false;
-                    break;
-
-                case SDL_EVENT_KEY_DOWN:
-                    if (handle_ime_keydown(*emuenv, event.key))
-                        break;
-                    break;
-
-                case SDL_EVENT_USER:
-                    if (event.user.code == kAndroidImeCompletionEvent && submit_current_ime(*emuenv)) {
-                        ime::set_keyboard_active(false);
-                    }
-                    break;
-
-                case SDL_EVENT_TEXT_EDITING:
-                    handle_ime_text_editing(*emuenv, event.edit.text);
-                    break;
-
-                case SDL_EVENT_TEXT_INPUT:
-                    handle_ime_text_input(*emuenv, event.text.text);
-                    break;
-
-                case SDL_EVENT_FINGER_DOWN:
-                case SDL_EVENT_FINGER_MOTION:
-                case SDL_EVENT_FINGER_UP:
-                case SDL_EVENT_FINGER_CANCELED: {
-                    // Restore clears physical contacts while owning this same
-                    // mutex. Event polling must stay outside the lock.
-                    const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
-                    handle_touch_event(emuenv->touch, event.tfinger);
-                    auto &mouse = emuenv->ctrl.overlay_mouse;
-                    mouse.x.store(event.tfinger.x * 960.f, std::memory_order_relaxed);
-                    mouse.y.store(event.tfinger.y * 544.f, std::memory_order_relaxed);
-                    mouse.pressed.store(event.type != SDL_EVENT_FINGER_UP && event.type != SDL_EVENT_FINGER_CANCELED, std::memory_order_relaxed);
-                    break;
-                }
-
-                case SDL_EVENT_GAMEPAD_ADDED:
-                case SDL_EVENT_GAMEPAD_REMOVED:
-                    if (event.type == SDL_EVENT_GAMEPAD_REMOVED) {
-                        const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
-                        release_touchpad_device(emuenv->touch, event.gdevice.which);
-                    }
-                    refresh_controllers(emuenv->ctrl, *emuenv);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-                    if (event.gbutton.button == SDL_GAMEPAD_BUTTON_GUIDE)
-                        host.on_open_pause_menu();
-                    latch_gamepad_button(emuenv->ctrl, event.gbutton.which, event.gbutton.button);
-                    break;
-
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_MOTION:
-                case SDL_EVENT_GAMEPAD_TOUCHPAD_UP: {
-                    const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
-                    handle_touchpad_event(emuenv->touch, event.gtouchpad);
-                    break;
-                }
-
-                case SDL_EVENT_GAMEPAD_SENSOR_UPDATE: {
-                    const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
-                    handle_motion_event(*emuenv, event.gsensor.sensor, event.gsensor);
-                    break;
-                }
-                case SDL_EVENT_SENSOR_UPDATE: {
-                    const std::lock_guard input_operation(emucorev::savestate::save_state_operation_mutex());
-                    handle_motion_event(*emuenv, SDL_GetSensorTypeForID(event.sensor.which), event.sensor);
-                    break;
-                }
-
-                default:
-                    break;
-                }
-            }
+            hostio::Event pending;
+            while (hostio::wait_event(pending, std::chrono::milliseconds(0)))
+                dispatch(pending);
 
             if (!pending_launch_request) {
                 if (auto request = emuenv->take_app_launch_request()) {
@@ -527,11 +469,15 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
                 running = false;
 
             if (running) {
+                hostio::Event event;
                 if (is_native_library(launch_request) && session_controller->is_paused()) {
                     // Foreground/quit events wake the resident shell without a
                     // 60 Hz host polling loop while the game is active.
-                    if (SDL_WaitEvent(&event)) SDL_PushEvent(&event);
-                } else host_clock::delay_ms(16);
+                    if (hostio::wait_event(event, std::chrono::hours(1)))
+                        dispatch(event);
+                } else if (hostio::wait_event(event, std::chrono::milliseconds(16))) {
+                    dispatch(event);
+                }
             }
         }
 

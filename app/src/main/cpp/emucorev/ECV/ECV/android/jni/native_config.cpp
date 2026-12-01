@@ -31,7 +31,7 @@
 #include <renderer/vulkan/gpu_caps.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_gamepad.h>
+#include <hostio/hostio.h>
 
 #include <algorithm>
 #include <cctype>
@@ -180,32 +180,32 @@ const EmulatorConfigFields &get_config_fields(JNIEnv *env) {
 
 std::vector<short> default_controller_binds() {
     return {
-        SDL_GAMEPAD_BUTTON_SOUTH,
-        SDL_GAMEPAD_BUTTON_EAST,
-        SDL_GAMEPAD_BUTTON_WEST,
-        SDL_GAMEPAD_BUTTON_NORTH,
-        SDL_GAMEPAD_BUTTON_BACK,
-        SDL_GAMEPAD_BUTTON_GUIDE,
-        SDL_GAMEPAD_BUTTON_START,
-        SDL_GAMEPAD_BUTTON_LEFT_STICK,
-        SDL_GAMEPAD_BUTTON_RIGHT_STICK,
-        SDL_GAMEPAD_BUTTON_LEFT_SHOULDER,
-        SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER,
-        SDL_GAMEPAD_BUTTON_DPAD_UP,
-        SDL_GAMEPAD_BUTTON_DPAD_DOWN,
-        SDL_GAMEPAD_BUTTON_DPAD_LEFT,
-        SDL_GAMEPAD_BUTTON_DPAD_RIGHT
+        hostio::BUTTON_SOUTH,
+        hostio::BUTTON_EAST,
+        hostio::BUTTON_WEST,
+        hostio::BUTTON_NORTH,
+        hostio::BUTTON_BACK,
+        hostio::BUTTON_GUIDE,
+        hostio::BUTTON_START,
+        hostio::BUTTON_LEFT_STICK,
+        hostio::BUTTON_RIGHT_STICK,
+        hostio::BUTTON_LEFT_SHOULDER,
+        hostio::BUTTON_RIGHT_SHOULDER,
+        hostio::BUTTON_DPAD_UP,
+        hostio::BUTTON_DPAD_DOWN,
+        hostio::BUTTON_DPAD_LEFT,
+        hostio::BUTTON_DPAD_RIGHT
     };
 }
 
 std::vector<short> default_controller_axis_binds() {
     return {
-        SDL_GAMEPAD_AXIS_LEFTX,
-        SDL_GAMEPAD_AXIS_LEFTY,
-        SDL_GAMEPAD_AXIS_RIGHTX,
-        SDL_GAMEPAD_AXIS_RIGHTY,
-        SDL_GAMEPAD_AXIS_LEFT_TRIGGER,
-        SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
+        hostio::AXIS_LEFTX,
+        hostio::AXIS_LEFTY,
+        hostio::AXIS_RIGHTX,
+        hostio::AXIS_RIGHTY,
+        hostio::AXIS_LEFT_TRIGGER,
+        hostio::AXIS_RIGHT_TRIGGER
     };
 }
 

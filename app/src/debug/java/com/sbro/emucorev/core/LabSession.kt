@@ -93,7 +93,7 @@ internal object LabSession {
         startedAtMs = SystemClock.elapsedRealtime()
     }
 
-    /** SDLThread, after the launch request passed validation (native library is loaded). */
+    /** the session thread, after the launch request passed validation (native library is loaded). */
     fun accepted(titleId: String, args: Array<String>) {
         val cfg = config ?: return
         title = titleId

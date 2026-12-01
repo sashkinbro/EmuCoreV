@@ -45,6 +45,7 @@ add_executable(core_host_tests
     texture_policy_tests.cpp
     texture_memory_tests.cpp
     camera_mic_tests.cpp
+    camera_pipeline_tests.cpp
     shader_cache_file_tests.cpp
     pipeline_prewarm_tests.cpp
     session_lifecycle_tests.cpp
@@ -141,7 +142,7 @@ set(SS_INCLUDES
     "${ECV_ROOT}/external/fmt/include" "${ECV_ROOT}/external/spdlog/include"
     "${ECV_ROOT}/external/miniz" "${ECV_ROOT}/external/xxHash/cmake_unofficial/.."
     "${ECV_ROOT}/external/vita-toolchain/src" "${ECV_ROOT}/external/concurrentqueue"
-    "${ECV_ROOT}/external/sdl/include" "${ECV_ROOT}/external/pugixml/src"
+    "${ECV_ROOT}/external/pugixml/src"
     "${ECV_ROOT}/external/CppCommon" "${ECV_ROOT}/external/stb"
     "${VK_HEADERS}"
     "${ECV_ROOT}/external/VulkanMemoryAllocator-Hpp/include"

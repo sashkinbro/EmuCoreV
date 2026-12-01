@@ -39,7 +39,7 @@ object NativeLibraryMode {
         }.getOrDefault(true)
     }
 
-    /** Runs on SDL's worker before starting the guest; never edits a live shell database. */
+    /** Runs on the session thread before starting the guest; never edits a live shell database. */
     fun prepare(context: Context): File {
         val root = File(context.cacheDir, "native-shell-runtime/vita")
         check(root.isDirectory || root.mkdirs())

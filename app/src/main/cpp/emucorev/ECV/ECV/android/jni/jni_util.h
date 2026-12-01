@@ -23,6 +23,9 @@
 
 std::string jstring_to_string(JNIEnv *env, jstring str);
 
+// Connects the pad rumble and the phone vibrator of the core to the shell (idempotent).
+void install_host_outputs();
+
 class ScopedJniCallback {
 public:
     ScopedJniCallback(JNIEnv *env, jobject callback_obj, const char *method_name, const char *method_sig);

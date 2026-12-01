@@ -75,7 +75,7 @@
 #include <ecv_lab_input.h> // oracle: lab input also drives the host overlays (common dialogs), debug builds only
 #endif
 
-#include <SDL3/SDL_gamepad.h>
+#include <hostio/hostio.h>
 
 #ifdef __ANDROID__
 #include <jni.h>
@@ -111,7 +111,7 @@ static void notify_android_trophy_unlocked() {
 }
 #endif
 
-static float sdl_axis_to_float(int16_t axis, float mult) {
+static float pad_axis_to_float(int16_t axis, float mult) {
     const float unsigned_axis = static_cast<float>(axis - INT16_MIN);
     const float f = unsigned_axis / static_cast<float>(UINT16_MAX);
     return std::clamp(((f * 2.0f) - 1.0f) * mult, -1.0f, 1.0f);
@@ -134,26 +134,26 @@ static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
     emucorev::input_state::apply_all_pad_states(buttons, axes);
 
     for (const auto &[_, controller] : emuenv.ctrl.controllers) {
-        SDL_Gamepad *gp = controller.controller.get();
+        const hostio::Gamepad &gp = *controller.controller;
         for (const auto &binding : get_controller_bindings_ext(emuenv)) {
-            if (SDL_GetGamepadButton(gp, binding.controller))
+            if (gp.button(binding.controller))
                 buttons |= binding.button;
         }
 
         const auto &axis_binds = emuenv.cfg.controller_axis_binds;
         if (axis_binds.size() > 5) {
-            if (SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[4])) > 0x3FFF)
+            if (gp.axis(axis_binds[4]) > 0x3FFF)
                 buttons |= SCE_CTRL_L2;
-            if (SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[5])) > 0x3FFF)
+            if (gp.axis(axis_binds[5]) > 0x3FFF)
                 buttons |= SCE_CTRL_R2;
         }
 
         if (axis_binds.size() > 3) {
             const float mult = emuenv.cfg.controller_analog_multiplier;
-            axes[0] += sdl_axis_to_float(SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[0])), mult);
-            axes[1] += sdl_axis_to_float(SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[1])), mult);
-            axes[2] += sdl_axis_to_float(SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[2])), mult);
-            axes[3] += sdl_axis_to_float(SDL_GetGamepadAxis(gp, static_cast<SDL_GamepadAxis>(axis_binds[3])), mult);
+            axes[0] += pad_axis_to_float(gp.axis(axis_binds[0]), mult);
+            axes[1] += pad_axis_to_float(gp.axis(axis_binds[1]), mult);
+            axes[2] += pad_axis_to_float(gp.axis(axis_binds[2]), mult);
+            axes[3] += pad_axis_to_float(gp.axis(axis_binds[3]), mult);
         }
     }
 
@@ -291,7 +291,7 @@ bool init(EmuEnvState &state, Config &cfg, const Root &root_paths) {
     if (state.cheat_path.empty())
         state.cheat_path = root_paths.get_shared_path() / "cheats" / "";
 
-    // If configuration does not provide a VitaFS path, use SDL's default
+    // If configuration does not provide a VitaFS path, use the default
     if (state.cfg.vita_fs_path == root_paths.get_vita_fs_path() || state.cfg.vita_fs_path.empty()) {
         state.vita_fs_path = root_paths.get_vita_fs_path();
     } else {

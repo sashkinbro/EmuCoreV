@@ -1,4 +1,4 @@
-// Pure motion codec. Device handles, SDL clocks and host configuration stay live.
+// Pure motion codec. Device handles, the host clocks and host configuration stay live.
 #pragma once
 #include <emucorev/savestate/state_io.h>
 #include <motion/state.h>

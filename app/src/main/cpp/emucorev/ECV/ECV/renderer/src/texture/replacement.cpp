@@ -32,7 +32,6 @@
 
 #ifdef __ANDROID__
 // for message popup
-#include <SDL3/SDL_system.h>
 #endif
 
 static constexpr bool log_texture_import = false;
