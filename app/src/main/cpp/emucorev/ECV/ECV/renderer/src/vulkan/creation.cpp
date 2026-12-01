@@ -53,6 +53,29 @@ VKContext::VKContext(VKState &state, MemState &mem)
     vertex_info_uniform_buffer.alignment = uniform_alignment;
     fragment_info_uniform_buffer.alignment = uniform_alignment;
 
+    // a host ring region is rewritten only once the submits that read its previous content completed (abort-aware, bounded waits)
+    const auto wait_submit = [&state](uint64_t value) {
+        if (!state.submit_timeline || value == 0 || value > state.submit_counter)
+            return false;
+        const vk::SemaphoreWaitInfo wait_info{ .semaphoreCount = 1, .pSemaphores = &state.submit_timeline, .pValues = &value };
+        try {
+            while (true) {
+                const vk::Result result = state.device.waitSemaphoresKHR(wait_info, 100'000'000ULL);
+                if (result == vk::Result::eSuccess)
+                    return true;
+                if (result != vk::Result::eTimeout || state.render_abort.load(std::memory_order_relaxed))
+                    return false;
+            }
+        } catch (const vk::DeviceLostError &) {
+            state.signal_fatal_error("ring buffer: waitSemaphoresKHR: device lost", true);
+        } catch (const vk::SystemError &e) {
+            LOG_ERROR("ring buffer: waitSemaphoresKHR failed: {}", e.what());
+        }
+        return false;
+    };
+    for (vkutil::HostRingBuffer *ring : host_ring_buffers())
+        ring->wait_submit = wait_submit;
+
     if (state.features.enable_memory_mapping) {
         // use the default buffer
         std::fill_n(vertex_stream_buffers, SCE_GXM_MAX_VERTEX_STREAMS, state.default_buffer.buffer);

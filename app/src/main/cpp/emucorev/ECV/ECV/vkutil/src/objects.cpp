@@ -296,6 +296,38 @@ RingBuffer::RingBuffer(vk::BufferUsageFlags usage, const size_t capacity)
     buffer = Buffer(buffer_capacity);
 }
 
+void RingBuffer::mark_submitted(const uint64_t value) {
+    if (value == 0 || cursor == ~0u)
+        return;
+    const uint64_t end = static_cast<uint64_t>(wraps) * capacity + cursor;
+    // nothing written since the previous mark: that submit already covers everything
+    if (end <= consumed_end || (!submit_marks.empty() && submit_marks.back().end >= end))
+        return;
+    submit_marks.push_back({ end, value });
+}
+
+void RingBuffer::wait_for_reuse(const uint32_t end_offset) {
+    if (wraps == 0)
+        return;
+    // the previous content of [data_offset, end_offset) was written one lap earlier, below this absolute position
+    const uint64_t threshold = static_cast<uint64_t>(wraps - 1) * capacity + end_offset;
+    if (threshold <= consumed_end)
+        return;
+    // the first submit covering the threshold covers everything before it too (queue submission order)
+    while (!submit_marks.empty() && submit_marks.front().end < threshold)
+        submit_marks.pop_front();
+    if (submit_marks.empty()) {
+        // the previous lap is still in the unsubmitted recording: one submission uses more than the whole ring
+        LOG_WARN_ONCE("Ring buffer ({} bytes) reused inside one submission: the GPU may read overwritten data", capacity);
+        return;
+    }
+    const SubmitMark mark = submit_marks.front();
+    if (wait_submit && wait_submit(mark.value)) {
+        consumed_end = mark.end;
+        submit_marks.pop_front();
+    }
+}
+
 void RingBuffer::allocate(const uint32_t data_size) {
     if (cursor + data_size > capacity) {
         cursor = 0;
@@ -303,6 +335,7 @@ void RingBuffer::allocate(const uint32_t data_size) {
     }
 
     data_offset = cursor;
+    wait_for_reuse(data_offset + data_size);
 
     cursor += data_size;
 

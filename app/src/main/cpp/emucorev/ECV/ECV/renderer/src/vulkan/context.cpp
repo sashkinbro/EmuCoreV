@@ -1336,8 +1336,12 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     transfer_unsubmitted = false;
     state.frame().rendered_fences.push_back(fence);
     // texture images dropped since the previous submit are freed once this submit completed (texture_memory.h)
-    if (timeline_value != 0)
+    if (timeline_value != 0) {
         state.texture_cache.on_scene_submitted(timeline_value);
+        // the ring content written so far is read by this submit (or one before it)
+        for (vkutil::HostRingBuffer *ring : host_ring_buffers())
+            ring->mark_submitted(timeline_value);
+    }
 
     if (!state.features.enable_memory_mapping && (!pending_visibility.empty() || !pending_buffer_stores.empty())) {
         // no wait thread without memory mapping: wait for this scene and write the entries and the stored bytes right here

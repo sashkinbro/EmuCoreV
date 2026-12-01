@@ -21,6 +21,8 @@
 #include <vkutil/vkutil.h>
 
 #include <bit>
+#include <deque>
+#include <functional>
 
 namespace vkutil {
 
@@ -120,7 +122,24 @@ protected:
     // number of times the cursor went back to the start
     uint32_t wraps = 0;
 
+    // GPU reuse tracking. A position is absolute: wraps * capacity + offset (a wrap skips the tail). Each submit that used the
+    // ring records the absolute cursor it covers and the submit value it signals; a region is overwritten only once the
+    // submits that read its previous content (one lap earlier) have completed.
+    struct SubmitMark {
+        uint64_t end;
+        uint64_t value;
+    };
+    std::deque<SubmitMark> submit_marks;
+    // content below this absolute position is no longer read by the GPU
+    uint64_t consumed_end = 0;
+    void wait_for_reuse(uint32_t end_offset);
+
 public:
+    // waits until the GPU completed the submit with this value (false: aborted / no tracking)
+    std::function<bool(uint64_t)> wait_submit;
+    // the ring content written so far is read by the submit that signals `value`
+    void mark_submitted(uint64_t value);
+
     // any buffer alignment on vulkan is at most 256 on 99% of instances
     uint32_t alignment = 256;
     uint32_t data_offset = 0;
