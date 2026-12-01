@@ -3841,11 +3841,36 @@ EXPORT(int, sceGxmDraw, SceGxmContext *context, SceGxmPrimitiveType primType, Sc
 
 EXPORT(int, sceGxmDrawInstanced, SceGxmContext *context, SceGxmPrimitiveType primType, SceGxmIndexFormat indexType, Ptr<const void> indexData, uint32_t indexCount, uint32_t indexWrap) {
     TRACY_FUNC(sceGxmDrawInstanced, context, primType, indexType, indexData, indexCount, indexWrap);
-    if (indexCount % indexWrap != 0) {
-        LOG_WARN("Extra vertexes are requested to be drawn (ignored)");
-    }
+    if (indexWrap == 0)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE); // provisional code: a zero wrap has no instance size
 
-    return gxmDrawElementGeneral(emuenv, export_name, thread_id, context, primType, indexType, indexData, indexWrap, indexCount / indexWrap);
+    // index i of the draw is index (i % indexWrap) of instance (i / indexWrap): whole instances, then the first
+    // (indexCount % indexWrap) indices of one more
+    const uint32_t full_instances = indexCount / indexWrap;
+    const uint32_t remainder = indexCount % indexWrap;
+    if (full_instances != 0) {
+        const int result = gxmDrawElementGeneral(emuenv, export_name, thread_id, context, primType, indexType, indexData, indexWrap, full_instances);
+        if (result != 0 || remainder == 0)
+            return result;
+    }
+    if (remainder == 0)
+        return 0;
+    if (!context || !context->state.vertex_program)
+        return gxmDrawElementGeneral(emuenv, export_name, thread_id, context, primType, indexType, indexData, remainder, 1);
+
+    // the partial instance is instance `full_instances`: per-instance streams start that many elements further on
+    SceGxmPrecomputedVertexState *pre_vert = use_precomputed_state_on_draw ? context->state.precomputed_vertex_state.get(emuenv.mem) : nullptr;
+    const Ptr<const SceGxmVertexProgram> vert_program_ptr = (pre_vert && pre_vert->program) ? pre_vert->program : context->state.vertex_program;
+    const SceGxmVertexProgram &vertex_program = *vert_program_ptr.get(emuenv.mem);
+    const auto saved_streams = context->state.stream_data;
+    for (size_t i = 0; i < SCE_GXM_MAX_VERTEX_STREAMS && i < vertex_program.streams.size(); i++) {
+        const SceGxmVertexStream &stream = vertex_program.streams[i];
+        if (context->state.stream_data[i] && gxm::is_stream_instancing(static_cast<SceGxmIndexSource>(stream.indexSource)))
+            context->state.stream_data[i] = Ptr<const void>(context->state.stream_data[i].address() + full_instances * stream.stride);
+    }
+    const int result = gxmDrawElementGeneral(emuenv, export_name, thread_id, context, primType, indexType, indexData, remainder, 1);
+    context->state.stream_data = saved_streams;
+    return result;
 }
 
 EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw *draw) {
