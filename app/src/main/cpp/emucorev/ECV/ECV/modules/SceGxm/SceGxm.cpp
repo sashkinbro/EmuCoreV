@@ -4286,15 +4286,65 @@ EXPORT(Ptr<const SceGxmProgram>, sceGxmFragmentProgramGetProgram, const SceGxmFr
     return fragmentProgram->program;
 }
 
+// libgxm 3.74 sceGxmShaderPatcherCreateFragmentProgram (0x81016ce0): bit 21 of the program's ISP control word marks a
+// program that cannot change anything (every written channel keeps the destination and the program has none of the
+// program flags 0x4018). The mask update program always has it (control word 0x6200000).
+static bool fragment_program_cannot_write(uint32_t program_flags, const SceGxmBlendInfo *blend) {
+    const bool no_side_effects = (program_flags & 0x4018) == 0;
+    if (program_flags & 0x40) {
+        // the program writes its own output (native colour): blend info ignored
+        if (program_flags & 0x2000)
+            return false;
+        return no_side_effects;
+    }
+    if (program_flags & 0x10000)
+        return no_side_effects;
+    if (!blend)
+        return false;
+
+    const uint32_t mask = blend->colorMask;
+    const uint32_t color_func = blend->colorFunc, alpha_func = blend->alphaFunc;
+    const uint32_t color_src = blend->colorSrc, color_dst = blend->colorDst;
+    const uint32_t alpha_src = blend->alphaSrc, alpha_dst = blend->alphaDst;
+
+    // colour (then alpha) blend that equals "no blending": none, or ADD / SUBTRACT with ONE, ZERO
+    const auto passes_source = [](uint32_t func, uint32_t src, uint32_t dst) {
+        return func == SCE_GXM_BLEND_FUNC_NONE || ((func == SCE_GXM_BLEND_FUNC_ADD || func == SCE_GXM_BLEND_FUNC_SUBTRACT) && src == SCE_GXM_BLEND_FACTOR_ONE && dst == SCE_GXM_BLEND_FACTOR_ZERO);
+    };
+    // blending that never reads the destination: none, or a source-only factor (<= ONE_MINUS_SRC_ALPHA) with a ZERO destination
+    const auto source_only = [](uint32_t func, uint32_t src, uint32_t dst) {
+        return func == SCE_GXM_BLEND_FUNC_NONE || (src <= SCE_GXM_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA && dst == SCE_GXM_BLEND_FACTOR_ZERO);
+    };
+    // ADD or REVERSE_SUBTRACT with ZERO, ONE: the result is the destination
+    const auto keeps_destination = [](uint32_t func, uint32_t src, uint32_t dst) {
+        return (func & 0xd) == 1 && src == SCE_GXM_BLEND_FACTOR_ZERO && dst == SCE_GXM_BLEND_FACTOR_ONE;
+    };
+
+    if (passes_source(color_func, color_src, color_dst) && passes_source(alpha_func, alpha_src, alpha_dst) && mask == SCE_GXM_COLOR_MASK_ALL)
+        return false; // blending off
+    if (source_only(color_func, color_src, color_dst) && source_only(alpha_func, alpha_src, alpha_dst) && mask == SCE_GXM_COLOR_MASK_ALL)
+        return false;
+
+    bool color_kept = (mask & (SCE_GXM_COLOR_MASK_R | SCE_GXM_COLOR_MASK_G | SCE_GXM_COLOR_MASK_B)) == 0
+        || keeps_destination(color_func, color_src, color_dst);
+    if ((mask & SCE_GXM_COLOR_MASK_A) && !keeps_destination(alpha_func, alpha_src, alpha_dst))
+        return false;
+    return color_kept && no_side_effects;
+}
+
 EXPORT(bool, sceGxmFragmentProgramIsEnabled, const SceGxmFragmentProgram *fragmentProgram) {
     TRACY_FUNC(sceGxmFragmentProgramIsEnabled, fragmentProgram);
-    // libgxm 3.74 returns !(bit 21 of the program's control word). sceGxmShaderPatcherCreateFragmentProgram sets that bit only
-    // when the program cannot change the target (derived from the blend info's colour mask / blend factors and the program
-    // flags 0x4018); without blend info it is never set. That derivation is not recovered completely: provisional, every
-    // program is reported enabled (what the renderer does: it runs every fragment program).
+    // libgxm 3.74 (0x8100c244): !(bit 21 of the control word at program + 0x20), no pointer check.
     if (!fragmentProgram)
         return false;
-    return true;
+    if (fragmentProgram->is_maskupdate)
+        return false;
+    const SceGxmProgram *const gxp = fragmentProgram->program.get(emuenv.mem);
+    if (!gxp)
+        return true;
+    const auto info = emuenv.gxm.fragment_programs.find(Ptr<const SceGxmFragmentProgram>(fragmentProgram, emuenv.mem).address());
+    const SceGxmBlendInfo *blend = (info != emuenv.gxm.fragment_programs.end() && info->second.has_blend) ? &info->second.blend : nullptr;
+    return !fragment_program_cannot_write(gxp->program_flags, blend);
 }
 
 EXPORT(int, sceGxmGetContextType, const SceGxmContext *context, SceGxmContextType *type) {
