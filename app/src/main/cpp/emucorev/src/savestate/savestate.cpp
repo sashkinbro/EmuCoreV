@@ -954,6 +954,7 @@ bool read_gxm(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string
     gxm::restore_fragment_programs(emuenv, fragment_programs);
     LOG_DEBUG("[savestate] gxm: vertex programs");
     gxm::restore_vertex_programs(emuenv, vertex_programs);
+    gxm::rebuild_shader_patcher_caches(emuenv, fragment_programs, vertex_programs);
     LOG_DEBUG("[savestate] gxm: memory regions");
     gxm::restore_memory_regions(emuenv, regions);
     LOG_DEBUG("[savestate] gxm: sync objects");

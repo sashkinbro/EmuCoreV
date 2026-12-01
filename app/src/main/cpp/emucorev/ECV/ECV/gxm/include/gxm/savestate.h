@@ -83,6 +83,7 @@ struct FragmentProgramSnapshot {
     bool has_blend = false;
     SceGxmBlendInfo blend{};
     bool is_mask_update = false;
+    Address patcher = 0;
     uint32_t reference_count = 1;
 };
 
@@ -93,6 +94,7 @@ struct VertexProgramSnapshot {
     std::vector<SceGxmVertexAttribute> attributes;
     std::vector<SceGxmVertexStream> streams;
     uint64_t key_hash = 0;
+    Address patcher = 0;
     uint32_t reference_count = 1;
 };
 
@@ -137,5 +139,8 @@ void restore_render_targets(EmuEnvState &emuenv, const std::vector<RenderTargetS
 void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentProgramSnapshot> &snapshots);
 void restore_vertex_programs(EmuEnvState &emuenv, const std::vector<VertexProgramSnapshot> &snapshots);
 void restore_shader_patchers(EmuEnvState &emuenv, const std::vector<ShaderPatcherSnapshot> &snapshots);
+// Refill the shader patcher program caches from the restored programs, so a program the game creates again after the load is
+// found (reference count +1) instead of being created a second time. Run after patchers and programs are restored.
+void rebuild_shader_patcher_caches(EmuEnvState &emuenv, const std::vector<FragmentProgramSnapshot> &fragments, const std::vector<VertexProgramSnapshot> &vertices);
 
 } // namespace gxm

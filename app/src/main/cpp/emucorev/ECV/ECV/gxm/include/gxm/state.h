@@ -81,6 +81,8 @@ struct FragmentProgramInfo {
     bool has_blend = false;
     SceGxmBlendInfo blend{};
     bool is_mask_update = false;
+    // guest address of the shader patcher whose cache holds this program (0: not cached, or an older save)
+    Address patcher = 0;
 };
 
 struct VertexProgramInfo {
@@ -89,6 +91,8 @@ struct VertexProgramInfo {
     std::vector<SceGxmVertexAttribute> attributes;
     std::vector<SceGxmVertexStream> streams;
     uint64_t key_hash = 0;
+    // guest address of the shader patcher whose cache holds this program (0: an older save)
+    Address patcher = 0;
 };
 
 // Per-context rasteriser state the firmware keeps in its context words but no renderer path consumes yet (W buffer, W clamp,
