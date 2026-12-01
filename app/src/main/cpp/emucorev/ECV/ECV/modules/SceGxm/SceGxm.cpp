@@ -2561,8 +2561,8 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
         return RET_ERROR(SCE_GXM_ERROR_WITHIN_COMMAND_LIST);
     }
 
-    deferredContext->state.fragment_ring_buffer_used = 0;
-    deferredContext->state.vertex_ring_buffer_used = 0;
+    // libgxm keeps the default uniform ring cursors across command lists: only sceGxmSetDeferredContext{Vertex,Fragment}Buffer
+    // restarts them, so a later list never reuses the bytes of an earlier list that has not been executed yet.
 
     deferredContext->curr_command_list = new SceGxmCommandList();
 
@@ -5616,6 +5616,7 @@ EXPORT(int, sceGxmSetDeferredContextFragmentBuffer, SceGxmContext *deferredConte
     // Use the one specified
     deferredContext->state.fragment_ring_buffer = mem;
     deferredContext->state.fragment_ring_buffer_size = size;
+    deferredContext->state.fragment_ring_buffer_used = 0;
 
     return 0;
 }
@@ -5669,6 +5670,7 @@ EXPORT(int, sceGxmSetDeferredContextVertexBuffer, SceGxmContext *deferredContext
     // Use the one specified
     deferredContext->state.vertex_ring_buffer = mem;
     deferredContext->state.vertex_ring_buffer_size = size;
+    deferredContext->state.vertex_ring_buffer_used = 0;
 
     return 0;
 }
