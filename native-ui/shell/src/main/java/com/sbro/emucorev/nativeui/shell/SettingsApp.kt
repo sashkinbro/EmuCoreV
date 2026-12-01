@@ -3,6 +3,7 @@ package com.sbro.emucorev.nativeui.shell
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -121,11 +122,12 @@ interface SettingsActions {
  * notification_settings(_status), accessibility, console_info, reset, update_settings),
  * strings from the *_plugin RCOs. Items the firmware hides on a handheld Vita (PS TV,
  * mobile network, development) are left out; items that exist on a Vita but have nothing to act
- * on here are shown greyed out. Pages are laid out from system_settings_main templates: 960x64
+ * on here are shown disabled. Pages are laid out from system_settings_main templates: 960x64
  * header from y 32 (32 px bold title, 960x2 separator 69cb3790), 960x448 list from y 96, 840x80
  * buttons (bg 29b91f26, glow d0a272a1), 60x60 icon, 28 px bold label, 20 px bold value, 46x46
- * arrow 1845d10d or check box 23f741a2. A firmware "list" (a popup list on the Vita) is a page of
- * check boxes here, and options of the theme preview are rows (PROVISIONAL).
+ * arrow 1845d10d or check box 23f741a2. A firmware "list" opens the PAF popup list
+ * (system_settings_core page_popup_list_view) with its choices; page options (theme preview) are
+ * the options corner button's popup list.
  */
 class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
     private data class Ref(val key: Int, val arg: String = "")
@@ -141,13 +143,22 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         val text: Boolean = false,
         /** Preview images drawn side by side (theme preview). */
         val images: List<File?>? = null,
+        /** A PAF slidebar with this value (0..1), reported to [onSlide]. */
+        val slider: Float = -1f,
+        val onSlide: ((Float) -> Unit)? = null,
         val action: (() -> Unit)? = null,
     ) {
-        val selectable get() = enabled && action != null && !text && images == null
+        val selectable get() = enabled && (action != null || onSlide != null) && !text && images == null
     }
 
     private val stack = ArrayList<Ref>()
     @Volatile private var shown: List<Item> = emptyList()
+    /** The page's options (options corner button / triangle), set while the page is built. */
+    @Volatile private var pageOptions: List<Pair<String, () -> Unit>> = emptyList()
+    /** What each item of the open popup list does. */
+    @Volatile private var popupChoices: List<() -> Unit> = emptyList()
+    /** The row the last selection came from (a popup list points at it). */
+    private var lastRow = -1
     @Volatile private var currentHost: ShellAppHost? = null
 
     /** Rebuilds the visible page after an asynchronous change (theme install, photo pick). */
@@ -164,7 +175,18 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
 
     override fun onRow(host: ShellAppHost, key: Int, row: Int) {
         if (stack.lastOrNull()?.key != key) return
-        shown.getOrNull(row)?.takeIf { it.selectable }?.action?.invoke()
+        when {
+            row == OPTIONS_ROW -> pageOptions.takeIf { it.isNotEmpty() }?.let { options ->
+                popupChoices = options.map { it.second }
+                host.popup(options.map { it.first }, OPTIONS_ROW)
+            }
+            row <= POPUP_ROW_BASE -> popupChoices.getOrNull(POPUP_ROW_BASE - row)?.invoke()
+            row <= SLIDER_ROW_BASE -> shown.firstOrNull { it.onSlide != null }?.onSlide?.invoke((SLIDER_ROW_BASE - row) / 1000f)
+            else -> {
+                lastRow = row
+                shown.getOrNull(row)?.takeIf { it.selectable }?.action?.invoke()
+            }
+        }
     }
 
     override fun onBack(host: ShellAppHost, key: Int) {
@@ -189,12 +211,14 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
     }
 
     private fun page(host: ShellAppHost, ref: Ref): ShellPage {
+        pageOptions = emptyList()
         val (title, items) = build(host, ref)
         shown = items
         val text = PafText(host.resources)
         val rows = items.map { row(host, text, it) }
         return ShellPage(TITLE_ID, ref.key, BACKGROUND, header(host, text, title),
-            floatArrayOf(0f, 32f, 960f, 64f), floatArrayOf(0f, 96f, 960f, 448f), rows)
+            floatArrayOf(0f, 32f, 960f, 64f), floatArrayOf(0f, 96f, 960f, 448f), rows,
+            options = pageOptions.isNotEmpty())
     }
 
     private fun build(host: ShellAppHost, ref: Ref): Pair<String, List<Item>> {
@@ -205,9 +229,15 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         fun greyed(label: Int, icon: Int = 0) = Item(str(label), icon, enabled = false)
         fun toggle(label: Int, checked: Boolean, set: (Boolean) -> Unit) =
             Item(str(label), check = checked, action = { set(!checked); replace(host) })
-        /** A firmware list: its choices as check boxes, a choice goes back to the parent page. */
-        fun choice(label: String, checked: Boolean, set: () -> Unit) =
-            Item(label, check = checked, action = { set(); pop(host) })
+        /**
+         * A firmware list item: its value, and its choices in the PAF popup list (min_width of the
+         * list element); a choice is applied and the page shows the new value.
+         */
+        fun list(label: Int, choices: List<String>, selected: Int, minWidth: Float = 0f, set: (Int) -> Unit) =
+            Item(str(label), value = choices.getOrNull(selected), action = {
+                popupChoices = choices.indices.map { index -> { set(index); replace(host) } }
+                host.popup(choices, lastRow, minWidth, selected)
+            })
         return when (ref.key) {
             // system_settings.xml: the retail order; sandbox, framework test, IDU and debug items are development only.
             ROOT -> str(R.string.native_ui_settings) to listOf(
@@ -260,38 +290,28 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
             // is this mode's display area. System Sounds is an EmuCoreV addition, last.
             SOUND_DISPLAY -> str(R.string.native_ui_set_sound_display) to listOf(
                 link(R.string.native_ui_set_brightness, key = BRIGHTNESS),
-                link(R.string.native_ui_set_display_area, key = DISPLAY_AREA,
-                    value = str(if (s.displayArea == 0) R.string.native_ui_set_full else R.string.native_ui_set_original)),
-                link(R.string.native_ui_set_screensaver, key = SCREENSAVER, value = screensaverLabel(host, s.screensaver)),
+                list(R.string.native_ui_set_display_area,
+                    listOf(str(R.string.native_ui_set_full), str(R.string.native_ui_set_original)), s.displayArea) {
+                    s.displayArea = it; actions.applyDisplayArea(it)
+                },
+                list(R.string.native_ui_set_screensaver, SCREENSAVER_VALUES.map { screensaverLabel(host, it) },
+                    SCREENSAVER_VALUES.indexOf(s.screensaver)) {
+                    s.screensaver = SCREENSAVER_VALUES[it]; actions.applyBrightness()
+                },
                 toggle(R.string.native_ui_set_system_music, s.systemMusic) { s.systemMusic = it; actions.applyMusic() },
                 greyed(R.string.native_ui_set_avls),
                 greyed(R.string.native_ui_set_mute_automatically),
                 toggle(R.string.native_ui_set_system_sounds, s.systemSounds) { s.systemSounds = it },
             )
-            // display_brightness is a slider (user_custom); here a level bar with steps (PROVISIONAL).
+            // display_brightness_setting: one PAF slidebar (the quick menu's slidebar style 30396cea).
             BRIGHTNESS -> {
                 val level = (if (s.brightness < 0f) actions.deviceBrightness else s.brightness).coerceIn(0f, 1f)
-                fun step(delta: Int) {
-                    val steps = Math.round(level * BRIGHTNESS_STEPS) + delta
-                    s.brightness = steps.coerceIn(1, BRIGHTNESS_STEPS) / BRIGHTNESS_STEPS.toFloat()
-                    actions.applyBrightness()
-                    replace(host)
-                }
                 str(R.string.native_ui_set_brightness) to listOf(
-                    Item(BRIGHTNESS_BAR + level, text = true),
-                    Item("+", action = { step(1) }),
-                    Item("−", action = { step(-1) }),
+                    Item(str(R.string.native_ui_set_brightness), slider = level, onSlide = { value ->
+                        s.brightness = value.coerceIn(0.01f, 1f)
+                        actions.applyBrightness()
+                    }),
                 )
-            }
-            DISPLAY_AREA -> str(R.string.native_ui_set_display_area) to listOf(
-                choice(str(R.string.native_ui_set_full), s.displayArea == 0) { s.displayArea = 0; actions.applyDisplayArea(0) },
-                choice(str(R.string.native_ui_set_original), s.displayArea == 1) { s.displayArea = 1; actions.applyDisplayArea(1) },
-            )
-            // screensaver list values 300, 900, 1800, 0.
-            SCREENSAVER -> str(R.string.native_ui_set_screensaver) to SCREENSAVER_VALUES.map { seconds ->
-                choice(screensaverLabel(host, seconds), s.screensaver == seconds) {
-                    s.screensaver = seconds; actions.applyBrightness()
-                }
             }
             // theme_settings: Theme, Start Screen, Home Screen Backgrounds.
             THEME_BACKGROUND -> str(R.string.native_ui_set_theme_background) to listOf(
@@ -314,17 +334,20 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
                 add(Item(str(R.string.native_ui_set_install_theme), arrow = true, action = { actions.installTheme() }))
             }
             // setting_list_custom_theme_detail, template 0cf82630: the Home and Start screen previews
-            // (360 wide each) and the paf "Select" button; Information and Delete are the firmware's
-            // options (rows here, PROVISIONAL).
+            // (360 wide each) and the paf "Select" button; Information and Delete in the options
+            // (theme_settings corner_button template 2ef44d83, paf common style d7220c5c).
             THEME_DETAIL -> {
                 val theme = actions.customThemes.firstOrNull { it.id == ref.arg } ?: return emptyPage(host)
                 theme.title to listOf(
                     Item("", images = listOf(theme.homePreview ?: theme.homeBackgrounds.firstOrNull(),
                         theme.startPreview ?: theme.startScreen)),
                     Item(str(R.string.native_ui_set_select), action = { actions.selectCustomTheme(theme.id); pop(host) }),
-                    Item(str(R.string.native_ui_information), arrow = true, action = { push(host, Ref(THEME_INFO, theme.id)) }),
-                    Item(str(R.string.native_ui_set_delete), action = { push(host, Ref(THEME_DELETE, theme.id)) }),
-                )
+                ).also {
+                    pageOptions = listOf(
+                        str(R.string.native_ui_information) to { push(host, Ref(THEME_INFO, theme.id)) },
+                        str(R.string.native_ui_set_delete) to { push(host, Ref(THEME_DELETE, theme.id)) },
+                    )
+                }
             }
             // setting_list_custom_theme_information: Name, Provider, Updated, Size, Version.
             THEME_INFO -> {
@@ -373,46 +396,33 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
                     Item(str(R.string.native_ui_set_time_zone),
                         value = TimeZone.getDefault().getDisplayName(false, TimeZone.LONG), enabled = false),
                     Item(str(R.string.native_ui_set_daylight_saving), check = true, enabled = false),
-                    link(R.string.native_ui_set_date_format, key = DATE_FORMAT,
-                        value = str(DATE_FORMATS.getOrElse(system.dateFormat) { DATE_FORMATS[2] })),
-                    link(R.string.native_ui_set_time_format, key = TIME_FORMAT,
-                        value = str(if (system.timeFormat == 1) R.string.native_ui_set_clock24 else R.string.native_ui_set_clock12)),
+                    list(R.string.native_ui_set_date_format, DATE_FORMATS.map(::str), system.dateFormat) {
+                        actions.system = actions.system.copy(dateFormat = it); actions.applyClock()
+                    },
+                    list(R.string.native_ui_set_time_format,
+                        listOf(str(R.string.native_ui_set_clock12), str(R.string.native_ui_set_clock24)), system.timeFormat) {
+                        actions.system = actions.system.copy(timeFormat = it); actions.applyClock()
+                    },
                 )
             }
             DATE_TIME_SETTINGS -> str(R.string.native_ui_set_date_time_settings) to listOf(
                 Item(str(R.string.native_ui_set_set_automatically), check = true, enabled = false),
                 greyed(R.string.native_ui_set_set_manually),
             )
-            DATE_FORMAT -> str(R.string.native_ui_set_date_format) to DATE_FORMATS.mapIndexed { format, label ->
-                choice(str(label), actions.system.dateFormat == format) {
-                    actions.system = actions.system.copy(dateFormat = format); actions.applyClock()
-                }
-            }
-            TIME_FORMAT -> str(R.string.native_ui_set_time_format) to listOf(0, 1).map { format ->
-                choice(str(if (format == 1) R.string.native_ui_set_clock24 else R.string.native_ui_set_clock12),
-                    actions.system.timeFormat == format) {
-                    actions.system = actions.system.copy(timeFormat = format); actions.applyClock()
-                }
-            }
             // language_settings: System Language; Input Languages (keyboards) have no keyboard here.
             LANGUAGE -> str(R.string.native_ui_set_language) to listOf(
-                link(R.string.native_ui_set_system_language, key = SYSTEM_LANGUAGE,
-                    value = SYSTEM_LANGUAGES.firstOrNull { it.first == actions.system.language }?.let { str(it.second) }),
+                list(R.string.native_ui_set_system_language, SYSTEM_LANGUAGES.map { str(it.second) },
+                    SYSTEM_LANGUAGES.indexOfFirst { it.first == actions.system.language }, SYSTEM_LANGUAGE_MIN_WIDTH) { index ->
+                    val language = SYSTEM_LANGUAGES[index].first
+                    if (language != actions.system.language) push(host, Ref(LANGUAGE_CONFIRM, language.toString()))
+                },
             )
-            // system_lang list items in their firmware order.
-            SYSTEM_LANGUAGE -> str(R.string.native_ui_set_system_language) to SYSTEM_LANGUAGES.map { (language, name) ->
-                Item(str(name), check = actions.system.language == language, action = {
-                    if (actions.system.language == language) pop(host)
-                    else push(host, Ref(LANGUAGE_CONFIRM, language.toString()))
-                })
-            }
             // "The system will close all applications in use to reflect the changes..." (Yes / No).
             LANGUAGE_CONFIRM -> str(R.string.native_ui_set_system_language) to listOf(
                 Item(str(R.string.native_ui_set_close_apps_confirm), text = true),
                 Item(str(R.string.native_ui_yes), action = {
                     ref.arg.toIntOrNull()?.let { actions.system = actions.system.copy(language = it) }
                     actions.applyLanguage()
-                    stack.removeAt(stack.lastIndex)
                     pop(host)
                 }),
                 Item(str(R.string.native_ui_no), action = { pop(host) }),
@@ -519,21 +529,25 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
 
     private fun row(host: ShellAppHost, text: PafText, item: Item): ShellRow {
         item.images?.let { return previewRow(it) }
-        if (item.label.startsWith(BRIGHTNESS_BAR)) return brightnessRow(item.label.removePrefix(BRIGHTNESS_BAR).toFloat())
+        if (item.onSlide != null) return ShellRow(null, 0, ROW_GLOW, 60f, 840f, 80f, true, item.slider)
         if (item.text) return textRow(text, item.label)
         val bitmap = Bitmap.createBitmap(840, 80, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
-        // A greyed-out item (system_settings_core "gray_out"): PROVISIONAL 40 % opacity.
-        val alpha = if (item.enabled) 255 else GREYED_ALPHA
+        // A disabled PAF widget (libpaf 0x810e203a, as the quick menu draws it): planes and images at
+        // colour (1, 1, 1, 0.3), text at 2/3 of that alpha and 0xe6/0x100 brightness. The plate is
+        // then drawn here (stretched like the native plate) so that it carries the alpha.
+        val alpha = if (item.enabled) 255 else DISABLED_ALPHA
+        if (!item.enabled) c.drawTexture(host.texture(ROW_PLATE), RectF(0f, 0f, 840f, 80f), alpha)
+        val textColor = if (item.enabled) Color.WHITE else DISABLED_TEXT_COLOR
         var labelX = 24f
         if (item.icon != 0) {
             c.drawTexture(host.texture(item.icon), RectF(20f, 10f, 80f, 70f), alpha)
             labelX = 96f
         }
         val trailing = if (item.arrow || item.check != null) 70f else 24f
-        val valuePaint = text.paint(20f, bold = true).apply { this.alpha = alpha }
+        val valuePaint = text.paint(20f, bold = true, color = textColor)
         val valueWidth = item.value?.let { minOf(300f, valuePaint.measureText(it) + 8f) } ?: 0f
-        val label = text.paint(28f, bold = true).apply { this.alpha = alpha }
+        val label = text.paint(28f, bold = true, color = textColor)
         text.line(c, item.label, labelX, 40f, 840f - labelX - trailing - valueWidth - 16f, label)
         item.value?.let {
             text.line(c, it, 840f - trailing, 40f, valueWidth, valuePaint, Paint.Align.RIGHT)
@@ -547,7 +561,8 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
                     Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha })
             }
         }
-        return ShellRow(bitmap, ROW_PLATE, if (item.selectable) ROW_GLOW else 0, 60f, 840f, 80f, item.selectable)
+        return ShellRow(bitmap, if (item.enabled) ROW_PLATE else 0, if (item.selectable) ROW_GLOW else 0, 60f, 840f, 80f,
+            item.selectable)
     }
 
     /** Free text over the full width, wrapped (page descriptions, confirmations). */
@@ -576,17 +591,6 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         return ShellRow(bitmap, 0, 0, 60f, 840f, 224f, false)
     }
 
-    /** Brightness level bar (PROVISIONAL drawing: the firmware slider is a user_custom widget). */
-    private fun brightnessRow(level: Float): ShellRow {
-        val bitmap = Bitmap.createBitmap(840, 80, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bitmap)
-        val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF }
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
-        c.drawRoundRect(RectF(60f, 34f, 780f, 46f), 6f, 6f, track)
-        c.drawRoundRect(RectF(60f, 34f, 60f + 720f * level, 46f), 6f, 6f, fill)
-        return ShellRow(bitmap, 0, 0, 60f, 840f, 80f, false)
-    }
-
     companion object {
         const val TITLE_ID = "NPXS10015"
         private const val ROOT = 0
@@ -595,8 +599,6 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         private const val DOWNLOAD_STATUS = 3
         private const val SOUND_DISPLAY = 4
         private const val BRIGHTNESS = 5
-        private const val DISPLAY_AREA = 6
-        private const val SCREENSAVER = 7
         private const val THEME_BACKGROUND = 8
         private const val THEME = 9
         private const val THEME_DETAIL = 10
@@ -606,10 +608,7 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         private const val HOME_BACKGROUNDS = 14
         private const val DATE_TIME = 15
         private const val DATE_TIME_SETTINGS = 16
-        private const val DATE_FORMAT = 17
-        private const val TIME_FORMAT = 18
         private const val LANGUAGE = 19
-        private const val SYSTEM_LANGUAGE = 20
         private const val LANGUAGE_CONFIRM = 21
         private const val ACCESSIBILITY = 22
         private const val SYSTEM = 23
@@ -622,10 +621,11 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         private const val RESTORE_SETTINGS = 30
         private const val RESTORE_CONFIRM = 31
 
-        /** Brightness levels of the bar (PROVISIONAL: the firmware slider's range is not recovered). */
-        private const val BRIGHTNESS_STEPS = 10
-        private const val BRIGHTNESS_BAR = "\u0000brightness:"
-        private const val GREYED_ALPHA = 102
+        /** libpaf 0x810e203a disabled widget: alpha 0.3; text alpha 0.3 * 2/3 at 0xe6/0x100 brightness. */
+        private const val DISABLED_ALPHA = 77
+        private const val DISABLED_TEXT_COLOR = 0x33E5E5E5
+        /** language_settings system_lang min_width. */
+        private const val SYSTEM_LANGUAGE_MIN_WIDTH = 542f
         /** sound_settings screensaver list values (seconds), in the firmware order. */
         val SCREENSAVER_VALUES = listOf(300, 900, 1800, 0)
         /** datetime_settings list_date_format values 0..2. */
