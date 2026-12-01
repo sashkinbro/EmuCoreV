@@ -66,6 +66,8 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeHomeDialog(action: String, titleId: String, contentWidth: Int, contentHeight: Int, buttons: Int)
     private external fun nativeHomeDialogClose()
     private external fun nativeHomeTitleDeleted(titleId: String)
+    private external fun nativeFolderRenamed(folderId: String, name: String)
+    private external fun nativeFolderEditEnded()
     private external fun nativeQuickMenuValues(brightness: Float, music: Float, micDisabled: Boolean)
     private external fun nativeEnterHomeEditMode()
     private external fun nativeSetNotificationAlerts(on: Boolean)
@@ -474,6 +476,24 @@ open class NativeShellActivity : NativeActivity() {
             return
         }
         if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
+        if (action.startsWith("folder_label:")) {
+            // "folder_label:<slot>:<title>": the title images of one folder (shell.cpp folder_label_images).
+            val slot = action.substringAfter(':').substringBefore(':').toIntOrNull() ?: return
+            val title = action.substringAfter(':').substringAfter(':')
+            runApp { if (::images.isInitialized) images.uploadFolderTitle(slot, title) }
+            return
+        }
+        if (action.startsWith("folder_edit_begin:")) {
+            // The folder name text box of the open folder (template eed0f97e, db885465): the text is
+            // drawn by the shell, the system keyboard feeds a hidden EditText (51 characters at most).
+            val current = action.substringAfter(':')
+            mainHandler.post { if (!closed.get() && !isFinishing) beginFolderEdit(titleId, current) }
+            return
+        }
+        if (action == "folder_edit_end") {
+            mainHandler.post { endFolderEdit() }
+            return
+        }
         if (action.startsWith(PAGE_BACKGROUND_ACTION)) {
             val page = titleId.toIntOrNull() ?: return
             if (action.endsWith("_1")) {
@@ -507,6 +527,56 @@ open class NativeShellActivity : NativeActivity() {
                 synchronized(nativeBridgeLock) { if (!closed.get()) nativeHomeDialogClose() }
             }
         }
+    }
+
+    private var folderEditor: android.widget.EditText? = null
+    private var folderEditId = ""
+    private var folderEditOriginal = ""
+
+    private fun beginFolderEdit(folderId: String, current: String) {
+        endFolderEdit()
+        val input = android.widget.EditText(this).apply {
+            alpha = 0f
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            filters = arrayOf(android.text.InputFilter.LengthFilter(FOLDER_NAME_MAX_LENGTH))
+            setText(current)
+            setSelection(text.length)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val text = s?.toString().orEmpty()
+                    runApp { if (::images.isInitialized) images.uploadFolderEditText(text) }
+                }
+            })
+            setOnEditorActionListener { _, _, _ -> endFolderEdit(); true }
+        }
+        folderEditor = input
+        folderEditId = folderId
+        folderEditOriginal = current
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        addContentView(input, android.view.ViewGroup.LayoutParams(1, 1))
+        runApp { if (::images.isInitialized) images.uploadFolderEditText(current) }
+        input.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    /** End of editing (Enter / Done, a tap outside the field): kept only when the text changed (FUN_810c5eaa). */
+    private fun endFolderEdit() {
+        val input = folderEditor ?: return
+        folderEditor = null
+        val name = input.text.toString().trim()
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(input.windowToken, 0)
+        (input.parent as? android.view.ViewGroup)?.removeView(input)
+        if (name.isNotEmpty() && name != folderEditOriginal) synchronized(nativeBridgeLock) {
+            if (!closed.get()) nativeFolderRenamed(folderEditId, name)
+        }
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeFolderEditEnded() }
     }
 
     private fun homeAction(action: String, titleId: String) {
@@ -1509,6 +1579,7 @@ open class NativeShellActivity : NativeActivity() {
         private const val REQUEST_HOME_PHOTO = 7102
         /** Home dialog of the edit-mode wallpaper tool (shell.cpp: buttons report "<action>_<index>"). */
         private const val PAGE_BACKGROUND_ACTION = "page_background"
+        private const val FOLDER_NAME_MAX_LENGTH = 51  // applauncher eed0f97e text_box db885465 max_length
         /** Leave-the-shell confirmation (shell.cpp: two buttons, OK reports "<action>_confirm"). */
         private const val EXIT_ACTION = "exit_library"
         /** home_edit.h kHomeMaxPages. */

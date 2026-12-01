@@ -25,14 +25,17 @@ GLuint shader(GLenum kind, const char* source) {
 }
 }
 struct SpriteRenderer::Impl {
-    GLuint program = 0, vao = 0;
+    GLuint program = 0, vao = 0, quad_program = 0;
     GLint canvas = -1, rectangle = -1, uv_rectangle = -1, tint = -1;
+    GLint quad_canvas = -1, quad_position = -1, quad_uv = -1, quad_tint = -1;
+    float canvas_w = 1.f, canvas_h = 1.f;
     float origin_x = 0.f, origin_y = 0.f;
     std::unordered_map<std::uint32_t, GLuint> textures;
     ~Impl() {
         for (const auto& [id, texture] : textures) glDeleteTextures(1, &texture);
         if (vao) glDeleteVertexArrays(1, &vao);
         if (program) glDeleteProgram(program);
+        if (quad_program) glDeleteProgram(quad_program);
     }
 };
 
@@ -79,6 +82,37 @@ void main() { color = texture(image, uv) * tint; }
     glUseProgram(p.program);
     glUniform1i(glGetUniformLocation(p.program, "image"), 0);
     glGenVertexArrays(1, &p.vao);
+    constexpr auto quad_vertex = R"(#version 300 es
+precision highp float;
+uniform vec2 canvas;
+uniform vec2 position[4];
+uniform vec2 quad_uv[4];
+out vec2 uv;
+void main() {
+    uv = quad_uv[gl_VertexID];
+    vec2 pixel = position[gl_VertexID];
+    gl_Position = vec4(pixel.x / canvas.x * 2.0 - 1.0,
+                       1.0 - pixel.y / canvas.y * 2.0, 0.0, 1.0);
+})";
+    const auto qvs = shader(GL_VERTEX_SHADER, quad_vertex);
+    GLuint qfs = 0;
+    try { qfs = shader(GL_FRAGMENT_SHADER, fragment); }
+    catch (...) { glDeleteShader(qvs); throw; }
+    p.quad_program = glCreateProgram();
+    glAttachShader(p.quad_program, qvs);
+    glAttachShader(p.quad_program, qfs);
+    glLinkProgram(p.quad_program);
+    glDeleteShader(qvs);
+    glDeleteShader(qfs);
+    glGetProgramiv(p.quad_program, GL_LINK_STATUS, &ok);
+    if (!ok) throw std::runtime_error("Cannot link sprite quad program");
+    p.quad_canvas = glGetUniformLocation(p.quad_program, "canvas");
+    p.quad_position = glGetUniformLocation(p.quad_program, "position");
+    p.quad_uv = glGetUniformLocation(p.quad_program, "quad_uv");
+    p.quad_tint = glGetUniformLocation(p.quad_program, "tint");
+    glUseProgram(p.quad_program);
+    glUniform1i(glGetUniformLocation(p.quad_program, "image"), 0);
+    glUseProgram(p.program);
 }
 SpriteRenderer::~SpriteRenderer() = default;
 
@@ -106,6 +140,8 @@ void SpriteRenderer::begin(float width, float height) {
     glUseProgram(p.program);
     glBindVertexArray(p.vao);
     glUniform2f(p.canvas, width, height);
+    impl_->canvas_w = width;
+    impl_->canvas_h = height;
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -131,6 +167,29 @@ void SpriteRenderer::set_additive_blend(bool additive) {
 bool SpriteRenderer::draw(std::uint32_t id, float x, float y, float width, float height,
     std::array<float, 4> tint) {
     return draw_patch(id, x, y, width, height, 0.f, 0.f, 1.f, 1.f, tint);
+}
+
+bool SpriteRenderer::draw_quad(std::uint32_t id, const std::array<std::array<float, 2>, 4>& position,
+    const std::array<std::array<float, 2>, 4>& uv, std::array<float, 4> tint) {
+    const auto& p = *impl_;
+    const auto image = p.textures.find(id);
+    if (image == p.textures.end()) return false;
+    std::array<float, 8> pos{}, tex{};
+    for (int i = 0; i < 4; ++i) {
+        pos[i * 2] = position[i][0] + p.origin_x;
+        pos[i * 2 + 1] = position[i][1] + p.origin_y;
+        tex[i * 2] = uv[i][0];
+        tex[i * 2 + 1] = uv[i][1];
+    }
+    glUseProgram(p.quad_program);
+    glUniform2f(p.quad_canvas, p.canvas_w, p.canvas_h);
+    glUniform2fv(p.quad_position, 4, pos.data());
+    glUniform2fv(p.quad_uv, 4, tex.data());
+    glUniform4fv(p.quad_tint, 1, tint.data());
+    glBindTexture(GL_TEXTURE_2D, image->second);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glUseProgram(p.program);
+    return true;
 }
 
 bool SpriteRenderer::draw_patch(std::uint32_t id, float x, float y, float width, float height,

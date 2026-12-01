@@ -117,9 +117,11 @@ constexpr std::uint32_t edit_back_bg_id = 0xfb2979d5u;     // paf-common corner 
 constexpr std::uint32_t folder_panel_bg_id = 0xd8cdfae1u;
 constexpr std::uint32_t folder_icon_id = 0xe35fe13au;
 constexpr std::uint32_t folder_title_pill_id = 0xf1455f7eu;
+constexpr std::uint32_t folder_ring_id = 0xf9b2f483u;
 constexpr std::uint32_t home_chip_image_base = 40000u;
 constexpr std::uint32_t folder_label_image_id = 45000u;
 constexpr std::uint32_t folder_pill_title_image_id = 45012u;
+constexpr std::uint32_t folder_edit_text_image_id = 45013u;
 constexpr std::uint32_t edit_create_folder_label_id = 45001u;
 // Host rasters of the other option labels (localized firmware strings, see catalog_flag_*).
 constexpr std::uint32_t edit_delete_label_id = 45004u;
@@ -220,6 +222,8 @@ bool pending_home_dialog_close = false;
 float host_quick_menu_brightness = 0.5f, host_quick_menu_music = 0.5f;
 bool host_quick_menu_mic_off = false;  // the emulator's microphone is disabled (core mic-enabled false)
 std::vector<std::string> pending_deleted_titles;
+std::vector<std::pair<std::string, std::string>> pending_folder_renames;  // folder id, new name
+bool pending_folder_edit_end = false;  // the host finished the folder name edit
 std::uint64_t image_revision = 0;
 std::atomic<int> preview_scene{0}; // 0 bubble, 1 busy indicator, 2 lock screen, 3 home, 4 wave
 std::string resource_root;
@@ -279,6 +283,9 @@ JNIEnv* thread_env(JavaVM* vm) {
     attachment.vm = vm;
     return env;
 }
+// onNativeHomeAction takes (String, String): actions without a second value pass this empty string.
+const std::string kNoSecondArg;
+
 // Calls a void (String) or (String, String) method on the host Activity from any thread.
 void emit_activity_strings(jmethodID* slot, const std::string& first, const std::string* second) {
     JavaVM* vm = nullptr;
@@ -584,6 +591,9 @@ struct Window {
     // An application dragged out of the open folder (edit mode): follows the finger; released outside
     // the panel it lands on the Home slot under the finger and the folder closes.
     bool folder_drag_active = false;
+    // The name field of the open folder (applauncher template eed0f97e text_box db885465) has the keyboard.
+    bool folder_editing = false;
+    float folder_caret_t = 0.f;
     float folder_drag_x = 0.f, folder_drag_y = 0.f;
     // A folder just created by a drop pops in: scale 0 -> 1 over 300 ms (shell.elf FUN_810d2c58,
     // Timer::InitTimer(300.0, ...) after SetScale 0). PROVISIONAL: the curve (quadratic out here)
@@ -1621,6 +1631,38 @@ struct Window {
             sprites->draw_patch(tex_id, q.x, q.y, q.width, q.height, q.u, q.v, q.uv_width, q.uv_height, tint);
     }
 
+    // Title images of a folder (host-rendered per title: bubble label, open view pill). The host is
+    // asked once per title; until its images arrive the shared default label is used.
+    struct FolderLabel { int slot = 0; std::string title; bool requested = false; std::uint64_t pill_revision = 0; };
+    std::unordered_map<std::string, FolderLabel> folder_labels;
+    static constexpr int kFolderLabelSlots = 64;
+    static constexpr std::uint32_t kFolderTitleImageBase = 48000u;
+    std::pair<std::uint32_t, std::uint32_t> folder_label_images(const emucorev::paf::HomeSlotEntry& entry) {
+        const std::pair<std::uint32_t, std::uint32_t> fallback{folder_label_image_id, folder_pill_title_image_id};
+        auto it = folder_labels.find(entry.id);
+        if (it == folder_labels.end()) {
+            if (static_cast<int>(folder_labels.size()) >= kFolderLabelSlots) return fallback;
+            it = folder_labels.emplace(entry.id, FolderLabel{static_cast<int>(folder_labels.size()), {}, false}).first;
+        }
+        auto& label = it->second;
+        if (label.title != entry.title) { label.title = entry.title; label.requested = false; }
+        const std::uint32_t bubble = kFolderTitleImageBase + static_cast<std::uint32_t>(label.slot) * 2u;
+        bool ready = false;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            const auto b = host_images.find(bubble), pill = host_images.find(bubble + 1u);
+            const bool present = b != host_images.end() && pill != host_images.end();
+            if (!label.requested) label.pill_revision = pill != host_images.end() ? pill->second.revision : 0;
+            ready = label.requested && present && pill->second.revision != label.pill_revision;
+        }
+        if (!label.requested) {
+            label.requested = true;
+            emit_activity_strings(&home_action_callback,
+                "folder_label:" + std::to_string(label.slot) + ":" + label.title, &kNoSecondArg);
+        }
+        return ready ? std::pair<std::uint32_t, std::uint32_t>{bubble, bubble + 1u} : fallback;
+    }
+
     void draw_folder_bubble_badge(const emucorev::paf::HomeSlotEntry& entry,
         float bx, float by, float scale, float alpha) {
         const float d = emucorev::paf::kHomeBubbleSize * scale;
@@ -1771,7 +1813,7 @@ struct Window {
                         bubble_slots[entry->id].float_state.press_scale * enter_s * pop_scale(entry->id), enter_a);
                 }
                 const std::uint32_t label_id = (entry->kind == emucorev::paf::HomeEntryKind::folder)
-                    ? folder_label_image_id
+                    ? folder_label_images(*entry).first
                     : home_catalog_items[static_cast<std::size_t>(entry->catalog_index)].label_image_id;
                 {
                     // Titles stay on the slot while only the bubble sways: two
@@ -1894,6 +1936,33 @@ struct Window {
         }
     }
 
+    // The open folder's circular drawer (template eed0f97e d676e8d1, 861.35 square): shell.elf
+    // FUN_810d80b0 / FUN_810d8310 build a draw object from the 26-vertex strip at 0x815081e0, a 12-sided
+    // ring (outer radius 0.5 with v = 0, inner radius 0.442 with v = 1; u alternates 0.039 / 0.961 per
+    // vertex pair) with texture f9b2f483 (242x48). PROVISIONAL: the centre (screen centre), plain alpha
+    // blending with white, and the open scale / fade (the interior fill, if any, is not decoded).
+    void draw_folder_ring(float cx, float cy, float scale, float alpha) {
+        constexpr float kSize = 861.35f;
+        constexpr float kInner = 0.442f / 0.5f;
+        constexpr int kSegments = 12;
+        const float radius = kSize * 0.5f * scale;
+        auto point = [&](int j, float r) {
+            const float a = static_cast<float>(j) * 6.28318530718f / kSegments;
+            // PAF y up: vertex 0 is (0, -r), then counter-clockwise (x grows first).
+            return std::array<float, 2>{cx + std::sin(a) * r, cy - (-std::cos(a)) * r};
+        };
+        for (int j = 0; j < kSegments; ++j) {
+            const bool odd = (j & 1) != 0;
+            const float u0 = odd ? 0.961f : 0.039f, u1 = odd ? 0.039f : 0.961f;
+            const float iu0 = odd ? 0.907f : 0.093f, iu1 = odd ? 0.093f : 0.907f;
+            sprites->draw_quad(folder_ring_id,
+                {point(j, radius), point(j, radius * kInner), point(j + 1, radius), point(j + 1, radius * kInner)},
+                {std::array<float, 2>{u0, 0.f}, std::array<float, 2>{iu0, 1.f},
+                 std::array<float, 2>{u1, 0.f}, std::array<float, 2>{iu1, 1.f}},
+                {1.f, 1.f, 1.f, alpha});
+        }
+    }
+
     void draw_folder_overlay() {
         if (!edit_visual.is_folder_visible()) return;
         const auto* folder = desktop.entry_at(
@@ -1903,13 +1972,11 @@ struct Window {
         const float t = edit_visual.folder_blend;
         const float cx = edit_visual.folder_origin_x + (480.f - edit_visual.folder_origin_x) * t;
         const float cy = edit_visual.folder_origin_y + (284.f - edit_visual.folder_origin_y) * t;
-        const float pw = 133.f + (836.f - 133.f) * t;
         const float ph = 133.f + (454.f - 133.f) * t;
 
         sprites_begin();
         sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.38f * t});
-        draw_nine_slice(folder_panel_bg_id, cx, cy, pw, ph, 64, 64, 16, 16,
-            {0.5f, 0.5f}, {0.5f, 0.5f}, {0.82f, 0.90f, 1.f, 0.92f * t});
+        draw_folder_ring(480.f, 272.f, 0.5f + 0.5f * t, t);
 
         if (t > 0.25f) {
             const float inner_a = std::clamp((t - 0.25f) / 0.75f, 0.f, 1.f);
@@ -1918,18 +1985,45 @@ struct Window {
             // button background around the label (font 28.4, colour 0.9) with margins 40 left/right and
             // 10 top/bottom, centred, its top at the panel's title line.
             float lw = 0.f, lh = 0.f;
+            const std::uint32_t pill_title_id = folder_label_images(*folder).second;
             {
                 const std::lock_guard lock_guard(status_mutex);
-                if (const auto it = host_images.find(folder_pill_title_image_id); it != host_images.end()) {
+                if (const auto it = host_images.find(pill_title_id); it != host_images.end()) {
                     lw = float(it->second.width);
                     lh = float(it->second.height);
                 }
             }
-            if (lw > 0.f && lh > 0.f) {
+            if (folder_editing) {
+                // The text_box (style 2b95f04f): plate 35e0295d 500 wide with margins 12 / 9 around the 28 px
+                // line, focus glow 5cd8fdbb (additive); the text and the caret are drawn here. PROVISIONAL:
+                // the plate's nine-slice margins (16), the glow's size and the caret blink (0.5 s).
+                float tw = 0.f, th = 0.f;
+                {
+                    const std::lock_guard lock_guard(status_mutex);
+                    if (const auto it = host_images.find(folder_edit_text_image_id); it != host_images.end()) {
+                        tw = float(it->second.width);
+                        th = float(it->second.height);
+                    }
+                }
+                if (th <= 0.f) th = 34.f;
+                const float fh = th + 18.f;
+                draw_nine_slice(0x35e0295du, cx, top_y + fh * .5f, 500.f, fh, 56, 56, 16, 16,
+                    {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, inner_a});
+                sprites->set_additive_blend(true);
+                draw_nine_slice(0x5cd8fdbbu, cx, top_y + fh * .5f, 500.f + 16.f, fh + 16.f, 64, 64, 24, 24,
+                    {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, inner_a});
+                sprites->set_additive_blend(false);
+                if (tw > 0.f)
+                    sprites->draw(folder_edit_text_image_id, std::round(cx - tw * .5f), std::round(top_y + 9.f), tw, th,
+                        {1.f, 1.f, 1.f, inner_a});
+                if (std::fmod(folder_caret_t, 1.f) < 0.5f)
+                    sprites->draw(0, std::round(cx + tw * .5f + 1.f), std::round(top_y + 9.f), 2.f, th,
+                        {1.f, 1.f, 1.f, inner_a});
+            } else if (lw > 0.f && lh > 0.f) {
                 const float bw = lw + 80.f, bh = lh + 20.f;
                 sprites->draw(folder_title_pill_id, std::round(cx - bw * .5f), top_y, bw, bh,
                     {1.f, 1.f, 1.f, inner_a});
-                sprites->draw(folder_pill_title_image_id, std::round(cx - lw * .5f), std::round(top_y + 10.f), lw, lh,
+                sprites->draw(pill_title_id, std::round(cx - lw * .5f), std::round(top_y + 10.f), lw, lh,
                     {0.9f, 0.9f, 0.9f, inner_a});
             }
         }
@@ -2583,11 +2677,22 @@ struct Window {
         std::optional<PendingHomeDialog> request;
         bool close = false;
         std::vector<std::string> deleted;
+        std::vector<std::pair<std::string, std::string>> renamed;
         {
             const std::lock_guard lock_guard(status_mutex);
             request.swap(pending_home_dialog);
             close = std::exchange(pending_home_dialog_close, false);
             deleted.swap(pending_deleted_titles);
+            renamed.swap(pending_folder_renames);
+            if (std::exchange(pending_folder_edit_end, false)) folder_editing = false;
+        }
+        for (const auto& [folder_id, name] : renamed) {
+            for (int p = 0; p < desktop.page_count(); ++p)
+                for (int sl = 0; sl < emucorev::paf::kHomeSlotsPerPage; ++sl) {
+                    auto* e = desktop.entry_at(p, sl);
+                    if (e && e->kind == emucorev::paf::HomeEntryKind::folder && e->id == folder_id) e->title = name;
+                }
+            persist_home_layout();
         }
         if ((close || !deleted.empty()) && home_dialog.open) {
             home_dialog.open = false;
@@ -2619,6 +2724,8 @@ struct Window {
         apply_home_dialog_requests();
         dialog_busy.tick(elapsed);
         home_dialog.anim_t = std::min(home_dialog.anim_t + elapsed, 1e3f);
+        folder_caret_t += elapsed;
+        if (!edit_visual.folder_open) folder_editing = false;
         for (auto it = folder_pop.begin(); it != folder_pop.end();) {
             it->second += elapsed;
             it = it->second >= kFolderPopSeconds ? folder_pop.erase(it) : std::next(it);
@@ -3749,6 +3856,27 @@ struct Window {
                         home_catalog_items[static_cast<std::size_t>(cat_idx)].id, cat_idx,
                         sp.x, sp.y + 18.f);
                     return 1;
+                }
+                if (edit_visual.edit_mode && folder && folder_touch_idx < 0 && edit_visual.folder_blend > 0.9f
+                    && std::hypot(px - home_touch_start.x, py - home_touch_start.y) < 20.f) {
+                    // The name field (template eed0f97e text_box db885465): a tap on it gives it the keyboard
+                    // (the host's hidden EditText, 51 characters), a tap elsewhere ends the edit
+                    // (FUN_810c5eaa). PROVISIONAL: the field's touch area.
+                    const bool on_field = std::abs(px - 480.f) < 250.f && py > 60.f && py < 135.f;
+                    if (on_field && !folder_editing) {
+                        folder_editing = true;
+                        folder_caret_t = 0.f;
+                        emit_ui_sound(sound_decide);
+                        emit_activity_strings(&home_action_callback, "folder_edit_begin:" + folder->title, &folder->id);
+                        return 1;
+                    }
+                    if (folder_editing) {
+                        if (!on_field) {
+                            folder_editing = false;
+                            emit_activity_strings(&home_action_callback, "folder_edit_end", &kNoSecondArg);
+                        }
+                        return 1;
+                    }
                 }
                 folder_touch_idx = -1;
                 if (px < 62.f || px > 898.f || py < 56.f || py > 512.f) {
@@ -5005,6 +5133,29 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeTitleDeleted
     env->ReleaseStringUTFChars(title_id, chars);
     const std::lock_guard lock(status_mutex);
     pending_deleted_titles.push_back(std::move(id));
+}
+
+// The host's keyboard edit of the folder name ended (Enter / Done).
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeFolderEditEnded(JNIEnv*, jobject) {
+    const std::lock_guard lock(status_mutex);
+    pending_folder_edit_end = true;
+}
+
+// The host's folder name edit finished (the open folder's text box).
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeFolderRenamed(JNIEnv* env, jobject,
+    jstring folder_id, jstring name) {
+    if (!folder_id || !name) return;
+    auto read = [env](jstring value) {
+        const char* chars = env->GetStringUTFChars(value, nullptr);
+        std::string text = chars ? chars : "";
+        if (chars) env->ReleaseStringUTFChars(value, chars);
+        return text;
+    };
+    std::string id = read(folder_id), text = read(name);
+    const std::lock_guard lock(status_mutex);
+    pending_folder_renames.emplace_back(std::move(id), std::move(text));
 }
 
 extern "C" JNIEXPORT void JNICALL
