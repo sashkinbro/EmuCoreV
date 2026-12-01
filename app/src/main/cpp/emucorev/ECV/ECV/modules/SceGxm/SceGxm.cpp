@@ -3726,11 +3726,7 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
         ? std::span(pre_frag->uniform_buffers.get(emuenv.mem), pre_frag->buffer_count)
         : std::span(context->state.fragment_uniform_buffers);
 
-    gxmSetUniformBuffers(*emuenv.renderer, emuenv.gxm, context, vertex_program_gxp, vert_buffers, gxm_vertex_program.renderer_data->uniform_buffer_sizes,
-        emuenv.mem);
-    gxmSetUniformBuffers(*emuenv.renderer, emuenv.gxm, context, fragment_program_gxp, frag_buffers, gxm_fragment_program.renderer_data->uniform_buffer_sizes,
-        emuenv.mem);
-
+    // The programs first: the renderer binds each uniform buffer against the program recorded at that point (its block layout)
     if (context->last_precomputed || pre_vert || pre_frag) {
         // Need to re-set the data
         renderer::set_program(*emuenv.renderer, context->renderer.get(), vert_program_ptr, false);
@@ -3738,6 +3734,11 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
 
         context->last_precomputed = false;
     }
+
+    gxmSetUniformBuffers(*emuenv.renderer, emuenv.gxm, context, vertex_program_gxp, vert_buffers, gxm_vertex_program.renderer_data->uniform_buffer_sizes,
+        emuenv.mem);
+    gxmSetUniformBuffers(*emuenv.renderer, emuenv.gxm, context, fragment_program_gxp, frag_buffers, gxm_fragment_program.renderer_data->uniform_buffer_sizes,
+        emuenv.mem);
 
     // Sync every sampled texture, not only rebound ones. Dirty flags track rebinds, not content changes.
     const gxp::TextureInfo vert_textures_sync = gxm_vertex_program.renderer_data->textures_used;
