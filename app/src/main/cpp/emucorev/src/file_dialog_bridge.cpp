@@ -9,7 +9,7 @@
 
 #include <SDL3/SDL_system.h>
 #include <util/android_jni.h>
-#include <SDL3/SDL_timer.h>
+#include <util/host_clock.h>
 
 #include <atomic>
 #include <jni.h>
@@ -64,7 +64,7 @@ static void call_dialog_java_function(const char *name, bool need_write) {
     env->DeleteLocalRef(clazz);
 
     while (file_dialog_running.load(std::memory_order_acquire))
-        SDL_Delay(10);
+        host_clock::delay_ms(10);
 }
 
 namespace host::dialog::filesystem {

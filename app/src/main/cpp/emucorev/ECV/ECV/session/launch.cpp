@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "session.h"
+#include <util/host_clock.h>
 
 #include "ime_control.h"
 #include "touch_commands.h"
@@ -613,7 +614,7 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
                     // Foreground/quit events wake the resident shell without a
                     // 60 Hz host polling loop while the game is active.
                     if (SDL_WaitEvent(&event)) SDL_PushEvent(&event);
-                } else SDL_Delay(16);
+                } else host_clock::delay_ms(16);
             }
         }
 

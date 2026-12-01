@@ -30,7 +30,7 @@
 
 #include <SDL3/SDL_camera.h>
 #include <SDL3/SDL_init.h>
-#include <SDL3/SDL_timer.h>
+#include <util/host_clock.h>
 #include <SDL3/SDL_video.h>
 
 #if defined(__ANDROID__) && !defined(NDEBUG)
@@ -185,7 +185,7 @@ static bool init_web_camera(Camera *self) {
         framerate_numerator = 75;
         framerate_denominator = 10;
     }
-    self->frame_interval_us = SDL_US_PER_SECOND * framerate_denominator / framerate_numerator;
+    self->frame_interval_us = 1000000ULL * framerate_denominator / framerate_numerator;
     SDL_CameraSpec camera_spec{
         .format = self->pImpl->format, /**< Frame format */
         .colorspace = self->pImpl->colorspace, /**< Frame colorspace */
@@ -392,7 +392,7 @@ int Camera::open(SceCameraInfo *info, uint64_t base_tick, uint64_t start_tick) {
     const std::lock_guard lock(pImpl->frame_mutex);
     if (info->format == SCE_CAMERA_FORMAT_RAW8)
         return SCE_CAMERA_ERROR_FORMAT_UNKNOWN;
-    tick_diff_us = rtc_get_ticks(base_tick) - start_tick - (SDL_GetTicksNS() / SDL_NS_PER_US);
+    tick_diff_us = rtc_get_ticks(base_tick) - start_tick - (host_clock::ticks_ns() / host_clock::ns_per_us);
     this->is_opened = true;
     this->is_started = false;
     this->frame_idx = 0;
@@ -443,7 +443,7 @@ int Camera::start() {
         return SCE_CAMERA_ERROR_NOT_ACTIVE;
     const uint64_t numerator = info.framerate == SCE_CAMERA_FRAMERATE_3_FPS ? 375
         : info.framerate == SCE_CAMERA_FRAMERATE_7_FPS ? 750 : info.framerate * 100;
-    frame_interval_us = SDL_US_PER_SECOND * 100 / numerator;
+    frame_interval_us = 1000000ULL * 100 / numerator;
     if (!refresh_camera_image(this))
         return SCE_CAMERA_ERROR_NOT_MOUNTED;
     pImpl->needs_reopen = false;
@@ -498,16 +498,16 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     resume_source_if_needed(this);
     if (read->mode != SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_ON && read->mode != SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF)
         return SCE_CAMERA_ERROR_PARAM;
-    const auto deadline = SDL_GetTicksNS() + SDL_NS_PER_SECOND;
-    const auto now_us = SDL_GetTicksNS() / SDL_NS_PER_US;
+    const auto deadline = host_clock::ticks_ns() + host_clock::ns_per_second;
+    const auto now_us = host_clock::ticks_ns() / host_clock::ns_per_us;
     if (next_frame_timestamp_us && now_us < next_frame_timestamp_us) {
         if (read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF) {
             read->status = SCE_CAMERA_STATUS_IS_ALREADY_READ;
             return 0;
         }
-        const auto delay_ns = (next_frame_timestamp_us - now_us) * SDL_NS_PER_US;
+        const auto delay_ns = (next_frame_timestamp_us - now_us) * host_clock::ns_per_us;
         lock.unlock();
-        SDL_DelayNS(delay_ns);
+        host_clock::delay_ns(delay_ns);
         lock.lock();
         if (!is_started) return SCE_CAMERA_ERROR_NOT_START;
         if (pImpl->suspended) return SCE_CAMERA_ERROR_NOT_ACTIVE;
@@ -526,7 +526,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
                 // Denied: same outcome as "no camera" (a dark frame), not NOT_MOUNTED.
                 LOG_WARN_ONCE("Camera permission denied for '{}'; using a dark frame", id);
                 if (!init_dark_frame(this)) return SCE_CAMERA_ERROR_NOT_MOUNTED;
-                timestamp_ns = SDL_GetTicksNS();
+                timestamp_ns = host_clock::ticks_ns();
                 break;
             }
             if (permission == 0) {
@@ -565,16 +565,16 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
                 read->status = frame_idx ? SCE_CAMERA_STATUS_IS_ALREADY_READ : SCE_CAMERA_STATUS_IS_NOT_STABLE;
                 return frame_idx ? 0 : SCE_CAMERA_ERROR_NOT_ACTIVE;
             }
-            if (SDL_GetTicksNS() >= deadline) return SCE_CAMERA_ERROR_TIMEOUT;
+            if (host_clock::ticks_ns() >= deadline) return SCE_CAMERA_ERROR_TIMEOUT;
             lock.unlock();
-            SDL_Delay(1);
+            host_clock::delay_ms(1);
             lock.lock();
             if (!is_started) return SCE_CAMERA_ERROR_NOT_START;
             if (pImpl->suspended) return SCE_CAMERA_ERROR_NOT_ACTIVE;
         }
     } else {
         // Explicit desktop image/solid-color sources remain available; never fallback to them.
-        const auto now = SDL_GetTicksNS() / SDL_NS_PER_US;
+        const auto now = host_clock::ticks_ns() / host_clock::ns_per_us;
         if (next_frame_timestamp_us && now < next_frame_timestamp_us) {
             if (read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF) {
                 read->status = SCE_CAMERA_STATUS_IS_ALREADY_READ;
@@ -582,12 +582,12 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
             }
             const auto delay = next_frame_timestamp_us - now;
             lock.unlock();
-            SDL_DelayNS(delay * SDL_NS_PER_US);
+            host_clock::delay_ns(delay * host_clock::ns_per_us);
             lock.lock();
             if (!is_started) return SCE_CAMERA_ERROR_NOT_START;
         }
-        timestamp_ns = SDL_GetTicksNS();
-        next_frame_timestamp_us = timestamp_ns / SDL_NS_PER_US + frame_interval_us;
+        timestamp_ns = host_clock::ticks_ns();
+        next_frame_timestamp_us = timestamp_ns / host_clock::ns_per_us + frame_interval_us;
     }
     if (!pImpl->frame || pImpl->frame->w != info.width || pImpl->frame->h != info.height)
         return SCE_CAMERA_ERROR_FATAL;
@@ -617,8 +617,8 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     }
 #endif
     if (!copied) return SCE_CAMERA_ERROR_PARAM;
-    last_frame_timestamp_us = timestamp_ns / SDL_NS_PER_US + tick_diff_us;
-    next_frame_timestamp_us = SDL_GetTicksNS() / SDL_NS_PER_US + frame_interval_us;
+    last_frame_timestamp_us = timestamp_ns / host_clock::ns_per_us + tick_diff_us;
+    next_frame_timestamp_us = host_clock::ticks_ns() / host_clock::ns_per_us + frame_interval_us;
     read->frame = ++frame_idx;
     read->timestamp = last_frame_timestamp_us;
     read->status = SCE_CAMERA_STATUS_IS_ACTIVE;
@@ -799,10 +799,10 @@ extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
     }
     auto buffer = std::make_unique<unsigned char[]>(info.sizeIBase + 32);
     std::fill_n(buffer.get(), info.sizeIBase + 32, 0xCD);
-    const Uint64 deadline = SDL_GetTicksNS() + 5 * SDL_NS_PER_SECOND;
+    const uint64_t deadline = host_clock::ticks_ns() + 5 * host_clock::ns_per_second;
     Uint64 last_timestamp = 0, last_frame = 0;
     int received = 0, last_result = 0;
-    while (received < 2 && SDL_GetTicksNS() < deadline) {
+    while (received < 2 && host_clock::ticks_ns() < deadline) {
         SceCameraRead read{};
         read.size = sizeof(read);
         read.mode = SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF;
@@ -830,7 +830,7 @@ extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
             last_timestamp = read.timestamp; last_frame = read.frame;
             ++received;
         }
-        if (received < 2) SDL_Delay(10);
+        if (received < 2) host_clock::delay_ms(10);
     }
     const int stopped = camera.stop(), closed = camera.close();
     const bool passed = received == 2 && stopped == 0 && closed == 0;
