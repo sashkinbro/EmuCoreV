@@ -19,22 +19,30 @@
 
 #include <array>
 #include <atomic>
+#include <cstdarg>
+#include <memory>
+#include <mutex>
 #include <string_view>
 #include <camera/camera.h>
+#include <camera/capture.h>
 #include <camera/state.h>
 #include <camera/frame_copy.h>
-#include <camera/frame_convert.h>
+#include <camera/frame_pipeline.h>
 #include <rtc/rtc.h>
 #include <stb_image.h>
 #include <util/log.h>
 
-#include <SDL3/SDL_camera.h>
-#include <SDL3/SDL_init.h>
 #include <util/host_clock.h>
-#include <SDL3/SDL_video.h>
 
 #if defined(__ANDROID__) && !defined(NDEBUG)
-#include <SDL3/SDL_log.h>
+#include <android/log.h>
+
+void ecv_camera_diag_log(const char *fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    __android_log_vprint(ANDROID_LOG_INFO, "ECV/CAMERA", fmt, args);
+    va_end(args);
+}
 
 static int ECV_CameraDiagStats(const unsigned char *data, size_t length, int width, int height, int row_stride, int pixel_stride, unsigned long long out[6])
 {
@@ -64,34 +72,20 @@ static void ecv_camera_diag_plane(const char *stage, unsigned int ordinal, int p
     const unsigned char *data, size_t capacity, int width, int height, int stride, int pixel_stride = 1) {
     unsigned long long stats[6];
     if (ECV_CameraDiagStats(data, capacity, width, height, stride, pixel_stride, stats))
-        SDL_Log("ECV_CAMERA_DIAG %s frame=%u plane=%d stride=%d min=%llu max=%llu mean=%llu nonzero=%llu count=%llu checksum=%llx", stage, ordinal, plane, stride, stats[0], stats[1], stats[2] / stats[3], stats[4], stats[3], stats[5]);
-    else SDL_Log("ECV_CAMERA_DIAG %s frame=%u plane=%d aggregate rejected capacity=%llu size=%dx%d stride=%d pixel=%d", stage, ordinal, plane, (unsigned long long)capacity, width, height, stride, pixel_stride);
+        ecv_camera_diag_log("ECV_CAMERA_DIAG %s frame=%u plane=%d stride=%d min=%llu max=%llu mean=%llu nonzero=%llu count=%llu checksum=%llx", stage, ordinal, plane, stride, stats[0], stats[1], stats[2] / stats[3], stats[4], stats[3], stats[5]);
+    else ecv_camera_diag_log("ECV_CAMERA_DIAG %s frame=%u plane=%d aggregate rejected capacity=%llu size=%dx%d stride=%d pixel=%d", stage, ordinal, plane, (unsigned long long)capacity, width, height, stride, pixel_stride);
 }
 
-static void ecv_camera_diag_surface(const char *stage, unsigned int ordinal, SDL_Surface *surface) {
-    if (!surface) { SDL_Log("ECV_CAMERA_DIAG %s frame=%u null surface: %s", stage, ordinal, SDL_GetError()); return; }
-    SDL_Log("ECV_CAMERA_DIAG %s frame=%u format=%s size=%dx%d pitch=%d colorspace=%u", stage, ordinal, SDL_GetPixelFormatName(surface->format), surface->w, surface->h, surface->pitch, (unsigned int)SDL_GetSurfaceColorspace(surface));
-    if (!surface->pixels || surface->w <= 0 || surface->h <= 0 || surface->pitch <= 0) return;
-    const auto *pixels = static_cast<const unsigned char *>(surface->pixels);
-    const size_t luma_bytes = static_cast<size_t>(surface->pitch) * surface->h;
-    if (surface->format == SDL_PIXELFORMAT_NV12 || surface->format == SDL_PIXELFORMAT_YV12) {
-        if ((surface->w & 1) || (surface->h & 1) || surface->pitch < surface->w) return;
-        ecv_camera_diag_plane(stage, ordinal, 0, pixels, luma_bytes, surface->w, surface->h, surface->pitch);
-        if (surface->format == SDL_PIXELFORMAT_NV12) {
-            const size_t chroma_bytes = static_cast<size_t>(surface->pitch) * (surface->h / 2);
-            ecv_camera_diag_plane(stage, ordinal, 1, pixels + luma_bytes, chroma_bytes, surface->w / 2, surface->h / 2, surface->pitch, 2);
-            if (chroma_bytes) ecv_camera_diag_plane(stage, ordinal, 2, pixels + luma_bytes + 1, chroma_bytes - 1, surface->w / 2, surface->h / 2, surface->pitch, 2);
-        } else {
-            const int chroma_pitch = (surface->pitch + 1) / 2;
-            const size_t chroma_bytes = static_cast<size_t>(chroma_pitch) * (surface->h / 2);
-            ecv_camera_diag_plane(stage, ordinal, 2, pixels + luma_bytes, chroma_bytes, surface->w / 2, surface->h / 2, chroma_pitch);
-            ecv_camera_diag_plane(stage, ordinal, 1, pixels + luma_bytes + chroma_bytes, chroma_bytes, surface->w / 2, surface->h / 2, chroma_pitch);
-        }
-    } else if (!SDL_ISPIXELFORMAT_FOURCC(surface->format) || surface->format == SDL_PIXELFORMAT_YUY2) {
-        const int bytes = surface->format == SDL_PIXELFORMAT_YUY2 ? 2 : SDL_BYTESPERPIXEL(surface->format);
-        if (bytes > 0 && surface->w <= surface->pitch / bytes)
-            ecv_camera_diag_plane(stage, ordinal, 0, pixels, luma_bytes, surface->w * bytes, surface->h, surface->pitch);
-    }
+static void ecv_camera_diag_frame(const char *stage, unsigned int ordinal, const ecv_camera::GuestFrame *frame, ecv_camera::GuestKind kind) {
+    if (!frame) { ecv_camera_diag_log("ECV_CAMERA_DIAG %s frame=%u no frame", stage, ordinal); return; }
+    ecv_camera_diag_log("ECV_CAMERA_DIAG %s frame=%u kind=%d size=%dx%d pitch=%d", stage, ordinal, static_cast<int>(kind), frame->w, frame->h, frame->pitch);
+    const unsigned char *pixels = frame->data.data();
+    if (kind == ecv_camera::GuestKind::Argb || kind == ecv_camera::GuestKind::Abgr)
+        ecv_camera_diag_plane(stage, ordinal, 0, pixels, frame->data.size(), frame->w * 4, frame->h, frame->pitch);
+    else if (kind == ecv_camera::GuestKind::Yuy2)
+        ecv_camera_diag_plane(stage, ordinal, 0, pixels, frame->data.size(), frame->w * 2, frame->h, frame->pitch);
+    else
+        ecv_camera_diag_plane(stage, ordinal, 0, pixels, static_cast<size_t>(frame->pitch) * frame->h, frame->w, frame->h, frame->pitch);
 }
 #endif
 
@@ -99,30 +93,23 @@ struct stbi_deleter {
     void operator()(stbi_uc *d) const { stbi_image_free(d); }
 };
 
-struct SDL_SurfaceDeleter {
-    void operator()(SDL_Surface *s) const { SDL_DestroySurface(s); }
-};
-
-struct SDL_CameraDeleter {
-    void operator()(SDL_Camera *c) const { SDL_CloseCamera(c); }
-};
-
-struct SDL_Deleter {
-    void operator()(void *c) const { SDL_free(c); }
-};
-
-using SDL_SurfacePtr = std::unique_ptr<SDL_Surface, SDL_SurfaceDeleter>;
 using stbi_uc_ptr = std::unique_ptr<stbi_uc, stbi_deleter>;
-using SDL_CameraPtr = std::unique_ptr<SDL_Camera, SDL_CameraDeleter>;
-using SDL_CameraListPtr = std::unique_ptr<SDL_CameraID[], SDL_Deleter>;
 
 class Camera::CameraImpl {
 public:
 #if defined(__ANDROID__) && !defined(NDEBUG)
     unsigned int diag_frames = 0;
 #endif
-    SDL_CameraPtr sdl_camera;
-    SDL_CameraID device_id{};
+    // Host sensor chosen for a WebCamera source. The device itself is opened lazily on the guest thread
+    // once the CAMERA permission is granted (read()/is_active()).
+    bool web_selected = false;
+    std::string device_id; // Camera2 id
+    ecv_camera::CaptureMode capture_mode;
+    std::unique_ptr<ecv_camera::Capture> capture;
+    bool capture_failed = false; // the permission was granted but the device could not be set up
+    bool have_timestamp_base = false; // first frame of this capture: camera clock -> host clock
+    uint64_t base_camera_ns = 0;
+    uint64_t base_host_ns = 0;
     // Host suspend (menu pause / background). Flipped from the UI thread without taking frame_mutex.
     std::atomic<bool> suspended{ false };
     // Set when the camera must be (re)opened; the guest thread does it lazily in read()/is_active().
@@ -131,19 +118,28 @@ public:
     int lens_facing = -1; // Android LENS_FACING: 0 front, 1 back, 2 external, -1 unknown
     ecv_camera::AttributeStore attrs;
     // Static source (image / solid colour) before the attribute adjustments; frame is derived from it.
-    SDL_SurfacePtr static_source;
-    SDL_SurfacePtr frame;
-    SDL_PixelFormat format;
-    SDL_Colorspace colorspace;
+    // Pixels are sRGB (BT.709 primaries) ARGB.
+    std::unique_ptr<ecv_camera::Argb> static_source;
+    std::unique_ptr<ecv_camera::GuestFrame> frame;
+    ecv_camera::GuestKind format = ecv_camera::GuestKind::Argb;
+    bool limited_range = false; // BT.601 limited range for the YUV guest formats
+    ecv_camera::Scratch scratch;
     std::mutex frame_mutex;
+
+    void close_web_camera() {
+        capture.reset();
+        web_selected = false;
+        capture_failed = false;
+        have_timestamp_base = false;
+    }
 };
 
 Camera::Camera()
     : pImpl(std::make_unique<CameraImpl>()) {}
 Camera::~Camera() = default;
 
-// A camera id is either the full SDL device name or the bare Android Camera2 id,
-// which SDL's Android driver appends to every device name as " [<id>]".
+// A camera id is either the full device name or the bare Android Camera2 id, which the
+// device names carry as " [<id>]" suffix.
 static bool camera_id_matches(const char *name, const std::string &id) {
     if (!name || id.empty()) return false;
     if (id == name) return true;
@@ -153,26 +149,18 @@ static bool camera_id_matches(const char *name, const std::string &id) {
 }
 
 static bool init_web_camera(Camera *self) {
-    // open web camera via SDL3
-    int num_cameras;
-    SDL_CameraListPtr cameras(SDL_GetCameras(&num_cameras));
-    if (!cameras) {
-        LOG_ERROR("SDL_GetCameras failed. Error: {}", SDL_GetError());
-        return false;
-    }
-    self->pImpl->device_id = 0;
-    for (int i = 0; i < num_cameras; i++) {
-        auto camera_name = SDL_GetCameraName(cameras[i]);
-        if (camera_id_matches(camera_name, self->id)) {
-            if (self->pImpl->device_id != 0) {
+    const auto devices = ecv_camera::list_devices();
+    const ecv_camera::DeviceInfo *device = nullptr;
+    for (const auto &candidate : devices) {
+        if (camera_id_matches(candidate.name.c_str(), self->id)) {
+            if (device) {
                 LOG_ERROR("Ambiguous camera name '{}'; refusing to select a different sensor", self->id);
-                self->pImpl->device_id = 0;
                 return false;
             }
-            self->pImpl->device_id = cameras[i];
+            device = &candidate;
         }
     }
-    if (self->pImpl->device_id == 0) {
+    if (!device) {
         LOG_WARN_ONCE("Web camera with id '{}' not found.", self->id);
         return false;
     }
@@ -186,39 +174,29 @@ static bool init_web_camera(Camera *self) {
         framerate_denominator = 10;
     }
     self->frame_interval_us = 1000000ULL * framerate_denominator / framerate_numerator;
-    SDL_CameraSpec camera_spec{
-        .format = self->pImpl->format, /**< Frame format */
-        .colorspace = self->pImpl->colorspace, /**< Frame colorspace */
-        .width = self->info.width, /**< Frame width */
-        .height = self->info.height, /**< Frame height */
-        .framerate_numerator = framerate_numerator, /**< Frame rate numerator ((num / denom) == FPS, (denom / num) == duration in seconds) */
-        .framerate_denominator = framerate_denominator /**< Frame rate demoninator ((num / denom) == FPS, (denom / num) == duration in seconds) */
-    };
-    int format_count = 0;
-    auto **formats = SDL_GetCameraSupportedFormats(self->pImpl->device_id, &format_count);
-    SDL_CameraSpec capture_spec = camera_spec;
+    // Open an exact native mode nearest the guest's size and rate; the guest resizing and range conversion
+    // is done explicitly in the frame pipeline.
+    ecv_camera::CaptureMode capture_mode{ self->info.width, self->info.height, framerate_numerator, framerate_denominator };
     int64_t best_score = INT64_MAX;
-    for (int i = 0; formats && i < format_count; ++i) {
-        const auto &f = *formats[i];
-        LOG_INFO("Camera '{}' supports {}x{} {} {}/{} FPS", self->id, f.width, f.height,
-            SDL_GetPixelFormatName(f.format), f.framerate_numerator, f.framerate_denominator);
-        const int64_t size_distance = std::abs(f.width - self->info.width) + std::abs(f.height - self->info.height);
-        const int64_t fps_distance = f.framerate_denominator > 0
-            ? std::abs(int64_t(f.framerate_numerator) * framerate_denominator - int64_t(framerate_numerator) * f.framerate_denominator) / f.framerate_denominator : 1000;
-        const int64_t score = (f.format == SDL_PIXELFORMAT_NV12 ? 0 : 1000000000000LL) + size_distance * 1000000 + fps_distance;
-        if (score < best_score) { best_score = score; capture_spec = f; }
+    for (const auto &mode : device->modes) {
+        LOG_INFO("Camera '{}' supports {}x{} YUV_420_888 {}/{} FPS", self->id, mode.width, mode.height, mode.fps_num, mode.fps_den);
+        const int64_t size_distance = std::abs(mode.width - self->info.width) + std::abs(mode.height - self->info.height);
+        const int64_t fps_distance = mode.fps_den > 0
+            ? std::abs(int64_t(mode.fps_num) * framerate_denominator - int64_t(framerate_numerator) * mode.fps_den) / mode.fps_den : 1000;
+        const int64_t score = size_distance * 1000000 + fps_distance;
+        if (score < best_score) { best_score = score; capture_mode = mode; }
     }
-    SDL_free(formats);
-    // Open an exact native mode. Guest resizing/range conversion is explicit below,
-    // avoiding SDL's generic camera scaler silently failing on FOURCC surfaces.
-    self->pImpl->sdl_camera.reset(SDL_OpenCamera(self->pImpl->device_id, &capture_spec));
-    if (!self->pImpl->sdl_camera) {
-        LOG_ERROR("Failed to open camera: {}", SDL_GetError());
-        return false;
-    }
-    const SDL_PropertiesID props = SDL_GetCameraProperties(self->pImpl->sdl_camera.get());
-    self->pImpl->sensor_orientation = static_cast<int>(SDL_GetNumberProperty(props, "emucorev.camera.sensor_orientation", 0));
-    self->pImpl->lens_facing = static_cast<int>(SDL_GetNumberProperty(props, "emucorev.camera.lens_facing", -1));
+    auto &impl = *self->pImpl;
+    impl.device_id = device->id;
+    impl.capture_mode = capture_mode;
+    impl.sensor_orientation = device->sensor_orientation;
+    impl.lens_facing = device->lens_facing;
+    impl.web_selected = true;
+    impl.capture_failed = false;
+    impl.have_timestamp_base = false;
+    // A new capture asks for the permission again after an earlier denial; the prompt appears right away.
+    ecv_camera::reset_camera_permission();
+    ecv_camera::camera_permission_state();
     return true;
 }
 
@@ -229,19 +207,8 @@ static bool init_web_camera(Camera *self) {
 static int camera_frame_rotation(const Camera *self) {
 #ifdef __ANDROID__
     if (self->pImpl->lens_facing < 0) return 0;
-    const auto angle = [](SDL_DisplayOrientation o) {
-        switch (o) {
-        case SDL_ORIENTATION_LANDSCAPE: return 90;
-        case SDL_ORIENTATION_PORTRAIT_FLIPPED: return 180;
-        case SDL_ORIENTATION_LANDSCAPE_FLIPPED: return 270;
-        default: return 0;
-        }
-    };
-    const SDL_DisplayID display = SDL_GetPrimaryDisplay();
-    const SDL_DisplayOrientation current = display ? SDL_GetCurrentDisplayOrientation(display) : SDL_ORIENTATION_UNKNOWN;
-    if (current == SDL_ORIENTATION_UNKNOWN) return 0;
-    // SDL folds the natural orientation into the reported one; undo it to get Surface.ROTATION_*.
-    const int display_rotation = (angle(current) - angle(SDL_GetNaturalDisplayOrientation(display)) + 360) % 360;
+    const int display_rotation = ecv_camera::display_rotation_degrees();
+    if (display_rotation < 0) return 0;
     const int sign = self->pImpl->lens_facing == 0 ? 1 : -1; // front: +, back/external: -
     return (self->pImpl->sensor_orientation + sign * display_rotation + 720) % 360;
 #else
@@ -250,35 +217,41 @@ static int camera_frame_rotation(const Camera *self) {
 #endif
 }
 
-static SDL_SurfacePtr convert_camera_frame(Camera *self, SDL_Surface *source) {
-    const auto adjust = ecv_camera::adjust_from(self->pImpl->attrs);
-    return SDL_SurfacePtr(ecv_camera_convert_surface(source, self->pImpl->format,
-        self->pImpl->colorspace, self->info.width, self->info.height, camera_frame_rotation(self),
-        self->pImpl->attrs.get(CameraAttributes::Zoom), &adjust));
+static ecv_camera::RenderPlan render_plan(const Camera *self, int rotation_cw) {
+    ecv_camera::RenderPlan plan;
+    plan.width = self->info.width;
+    plan.height = self->info.height;
+    plan.kind = self->pImpl->format;
+    plan.limited = self->pImpl->limited_range;
+    plan.rotation_cw = rotation_cw;
+    plan.zoom_x10 = self->pImpl->attrs.get(CameraAttributes::Zoom);
+    plan.adjust = ecv_camera::adjust_from(self->pImpl->attrs);
+    return plan;
+}
+
+static bool convert_camera_frame(Camera *self, const ecv_camera::Yuv420View &view, ecv_camera::YuvStd standard) {
+    auto &impl = *self->pImpl;
+    if (!impl.frame)
+        impl.frame = std::make_unique<ecv_camera::GuestFrame>();
+    if (!ecv_camera::render_yuv_frame(view, standard, render_plan(self, camera_frame_rotation(self)), impl.scratch, *impl.frame)) {
+        impl.frame.reset();
+        return false;
+    }
+    return true;
 }
 
 // Builds the guest-format frame of a static source (image / solid colour) with the current zoom and
 // tone attributes. The source is kept so a later attribute change can re-render it.
 static bool render_static_frame(Camera *self) {
-    if (!self->pImpl->static_source)
+    auto &impl = *self->pImpl;
+    if (!impl.static_source)
         return false;
-    const auto adjust = ecv_camera::adjust_from(self->pImpl->attrs);
-    SDL_SurfacePtr out(ecv_camera_convert_surface(self->pImpl->static_source.get(), self->pImpl->format,
-        self->pImpl->colorspace, self->info.width, self->info.height, 0,
-        self->pImpl->attrs.get(CameraAttributes::Zoom), &adjust));
-    if (!out) {
-        LOG_ERROR("Failed to render the static camera frame: {}", SDL_GetError());
+    auto out = std::make_unique<ecv_camera::GuestFrame>();
+    if (!ecv_camera::render_guest_frame(*impl.static_source, ecv_camera::Primaries::Bt709, render_plan(self, 0), impl.scratch, *out)) {
+        LOG_ERROR("Failed to render the static camera frame");
         return false;
     }
-    // If frame does not own its data then duplicate it
-    if (out->flags & SDL_SURFACE_PREALLOCATED) {
-        out.reset(SDL_DuplicateSurface(out.get()));
-        if (!out) {
-            LOG_ERROR("Failed to duplicate SDL surface: {}", SDL_GetError());
-            return false;
-        }
-    }
-    self->pImpl->frame = std::move(out);
+    impl.frame = std::move(out);
     return true;
 }
 
@@ -297,19 +270,16 @@ static bool init_image(Camera *self) {
         return false;
     }
 
-    SDL_SurfacePtr image_surface(SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGB24, data.get(), width * SDL_BYTESPERPIXEL(SDL_PIXELFORMAT_RGB24)));
-    if (!image_surface) {
-        LOG_ERROR("Failed to create SDL surface from image data: {}", SDL_GetError());
-        return false;
+    // Keep an owning ARGB copy as the static source. The centre crop to the requested aspect ratio, the
+    // scaling and the format conversion happen in render_static_frame().
+    auto source = std::make_unique<ecv_camera::Argb>();
+    source->reset(width, height);
+    const stbi_uc *rgb = data.get();
+    for (uint32_t &px : source->px) {
+        px = 0xFF000000u | (uint32_t(rgb[0]) << 16) | (uint32_t(rgb[1]) << 8) | rgb[2];
+        rgb += 3;
     }
-    // The surface borrows the stbi buffer: keep an owning copy as the static source. The centre crop to
-    // the requested aspect ratio, the scaling and the format conversion happen in render_static_frame().
-    SDL_SurfacePtr owned(SDL_DuplicateSurface(image_surface.get()));
-    if (!owned) {
-        LOG_ERROR("Failed to duplicate SDL surface: {}", SDL_GetError());
-        return false;
-    }
-    self->pImpl->static_source = std::move(owned);
+    self->pImpl->static_source = std::move(source);
     if (!render_static_frame(self)) {
         self->pImpl->static_source.reset();
         return false;
@@ -318,16 +288,14 @@ static bool init_image(Camera *self) {
 }
 
 static bool init_solid_color(Camera *self, uint32_t color) {
-    SDL_SurfacePtr image_surface(SDL_CreateSurface(self->info.width, self->info.height, SDL_PIXELFORMAT_ARGB8888));
-    if (!image_surface) {
-        LOG_ERROR("Failed to create SDL surface for solid color: {}", SDL_GetError());
+    if (self->info.width <= 0 || self->info.height <= 0) {
+        LOG_ERROR("Failed to create the surface for a solid color: invalid size {}x{}", self->info.width, self->info.height);
         return false;
     }
-    if (!SDL_FillSurfaceRect(image_surface.get(), nullptr, color)) {
-        LOG_ERROR("Failed to fill SDL surface with solid color: {}", SDL_GetError());
-        return false;
-    }
-    self->pImpl->static_source = std::move(image_surface);
+    auto source = std::make_unique<ecv_camera::Argb>();
+    source->reset(self->info.width, self->info.height);
+    std::fill(source->px.begin(), source->px.end(), color);
+    self->pImpl->static_source = std::move(source);
     if (!render_static_frame(self)) {
         self->pImpl->static_source.reset();
         return false;
@@ -338,14 +306,14 @@ static bool init_solid_color(Camera *self, uint32_t color) {
 // The one fallback every failed source ends in (no host camera, camera permission denied, missing or
 // unreadable image): a working camera that delivers an opaque black frame, never an error to the guest.
 static bool init_dark_frame(Camera *self) {
-    self->pImpl->sdl_camera.reset();
+    self->pImpl->close_web_camera();
     self->pImpl->frame.reset();
     self->pImpl->static_source.reset();
     return init_solid_color(self, ecv_camera::kDarkFrameColor);
 }
 
 static bool refresh_camera_image(Camera *self) {
-    self->pImpl->sdl_camera.reset();
+    self->pImpl->close_web_camera();
     self->pImpl->frame.reset();
     self->pImpl->static_source.reset();
     switch (self->type) {
@@ -405,33 +373,33 @@ int Camera::open(SceCameraInfo *info, uint64_t base_tick, uint64_t start_tick) {
     memcpy(&(this->info), info, std::min<size_t>(sizeof(SceCameraInfo), info->size));
     switch (this->info.format) {
     case SCE_CAMERA_FORMAT_YUV420_PLANE: // YUV 4:2:0 planar
-        this->pImpl->format = SDL_PIXELFORMAT_YV12;
-        this->pImpl->colorspace = SDL_COLORSPACE_BT601_FULL;
+        this->pImpl->format = ecv_camera::GuestKind::Yv12;
+        this->pImpl->limited_range = false;
         break;
     case SCE_CAMERA_FORMAT_YUV422_PLANE: // YUV 4:2:2 planar
-        this->pImpl->format = SDL_PIXELFORMAT_YUY2; // use packed format cause SDL does not have YUV 4:2:2 planar
-        this->pImpl->colorspace = SDL_COLORSPACE_BT601_FULL;
+        this->pImpl->format = ecv_camera::GuestKind::Yuy2; // packed here, frame_copy unpacks it to the planar layout
+        this->pImpl->limited_range = false;
         break;
     case SCE_CAMERA_FORMAT_YUV422_PACKED: // YUV 4:2:2 packed
-        this->pImpl->format = SDL_PIXELFORMAT_YUY2;
-        this->pImpl->colorspace = SDL_COLORSPACE_BT601_FULL;
+        this->pImpl->format = ecv_camera::GuestKind::Yuy2;
+        this->pImpl->limited_range = false;
         break;
     case SCE_CAMERA_FORMAT_ARGB: // ARGB format
-        this->pImpl->format = SDL_PIXELFORMAT_ARGB8888;
-        this->pImpl->colorspace = SDL_COLORSPACE_RGB_DEFAULT;
+        this->pImpl->format = ecv_camera::GuestKind::Argb;
+        this->pImpl->limited_range = false;
         break;
     case SCE_CAMERA_FORMAT_ABGR: // ABGR format
-        this->pImpl->format = SDL_PIXELFORMAT_ABGR8888;
-        this->pImpl->colorspace = SDL_COLORSPACE_RGB_DEFAULT;
+        this->pImpl->format = ecv_camera::GuestKind::Abgr;
+        this->pImpl->limited_range = false;
         break;
     case SCE_CAMERA_FORMAT_RAW8: // unsupported, use default
     default:
-        this->pImpl->format = SDL_PIXELFORMAT_ARGB8888; // ABGR format
-        this->pImpl->colorspace = SDL_COLORSPACE_RGB_DEFAULT;
+        this->pImpl->format = ecv_camera::GuestKind::Argb;
+        this->pImpl->limited_range = false;
     }
 
     if (this->info.range == SCE_CAMERA_DATA_RANGE_BT601 && this->info.format <= SCE_CAMERA_FORMAT_YUV420_PLANE) {
-        this->pImpl->colorspace = SDL_COLORSPACE_BT601_LIMITED;
+        this->pImpl->limited_range = true;
     }
 
     return 0;
@@ -455,8 +423,26 @@ int Camera::start() {
 }
 
 static bool camera_disconnected(Camera *self) {
-    return self->pImpl->sdl_camera && SDL_GetBooleanProperty(
-        SDL_GetCameraProperties(self->pImpl->sdl_camera.get()), "emucorev.camera.disconnected", false);
+    return self->pImpl->web_selected && (self->pImpl->capture_failed
+        || (self->pImpl->capture && self->pImpl->capture->disconnected()));
+}
+
+// Permission state of the selected host camera: 1 granted (the device is open), 0 pending, -1 denied.
+// Opens the device the first time the permission is granted. Caller holds frame_mutex.
+static int web_camera_permission(Camera *self) {
+    auto &impl = *self->pImpl;
+    if (impl.capture || impl.capture_failed)
+        return 1;
+    const int permission = ecv_camera::camera_permission_state();
+    if (permission <= 0)
+        return permission;
+    impl.capture = ecv_camera::Capture::open(impl.device_id, impl.capture_mode);
+    if (!impl.capture) {
+        // Setup failed after the permission was given: the camera counts as disconnected.
+        impl.capture_failed = true;
+        LOG_ERROR("Failed to open camera '{}'", self->id);
+    }
+    return 1;
 }
 
 // Re-opens the source after a host suspend. Runs on the guest thread (read / is_active) so the UI thread
@@ -474,14 +460,15 @@ int Camera::is_active() {
     if (!is_started || pImpl->suspended) return 0;
     resume_source_if_needed(this);
     // Solid/Image sources, and a real camera that fell back to a dark frame (no host camera).
-    if (type != CameraType::WebCamera || !pImpl->sdl_camera) return pImpl->frame ? 1 : 0;
+    if (type != CameraType::WebCamera || !pImpl->web_selected) return pImpl->frame ? 1 : 0;
     if (camera_disconnected(this)) return 0;
-    const int permission = SDL_GetCameraPermissionState(pImpl->sdl_camera.get());
+    const int permission = web_camera_permission(this);
     if (permission < 0) {
         // Denied: behave exactly like a device without a camera (dark frame), not like a broken one.
         LOG_WARN_ONCE("Camera permission denied for '{}'; using a dark frame", id);
         return init_dark_frame(this) ? 1 : 0;
     }
+    if (camera_disconnected(this)) return 0;
     return permission > 0 ? 1 : 0;
 }
 
@@ -516,12 +503,12 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     unsigned int diag_frame = 0;
     bool diag_sample = false;
 #endif
-    Uint64 timestamp_ns = 0;
-    if (type == CameraType::WebCamera && (pImpl->sdl_camera || !pImpl->frame)) {
+    uint64_t timestamp_ns = 0;
+    if (type == CameraType::WebCamera && (pImpl->web_selected || !pImpl->frame)) {
         for (;;) {
-            if (!pImpl->sdl_camera || camera_disconnected(this))
+            if (!pImpl->web_selected || camera_disconnected(this))
                 return SCE_CAMERA_ERROR_NOT_MOUNTED;
-            const int permission = SDL_GetCameraPermissionState(pImpl->sdl_camera.get());
+            const int permission = web_camera_permission(this);
             if (permission < 0) {
                 // Denied: same outcome as "no camera" (a dark frame), not NOT_MOUNTED.
                 LOG_WARN_ONCE("Camera permission denied for '{}'; using a dark frame", id);
@@ -533,32 +520,33 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
                 read->status = SCE_CAMERA_STATUS_IS_NOT_STABLE;
                 return SCE_CAMERA_ERROR_NOT_ACTIVE;
             }
-            SDL_Surface *surface = SDL_AcquireCameraFrame(pImpl->sdl_camera.get(), &timestamp_ns);
-            if (surface) {
-                // Drain the small FIFO, returning only a genuine newly acquired frame.
-                for (int i = 0; i < 16; ++i) {
-                    Uint64 next_timestamp = 0;
-                    auto *next = SDL_AcquireCameraFrame(pImpl->sdl_camera.get(), &next_timestamp);
-                    if (!next) break;
-                    SDL_ReleaseCameraFrame(pImpl->sdl_camera.get(), surface);
-                    surface = next;
-                    timestamp_ns = next_timestamp;
-                }
-                if (camera_disconnected(this)) {
-                    SDL_ReleaseCameraFrame(pImpl->sdl_camera.get(), surface);
+            if (camera_disconnected(this))
+                return SCE_CAMERA_ERROR_NOT_MOUNTED;
+            // The newest queued image only: older ones are dropped, a read returns a genuinely new frame.
+            bool converted = true;
+            const auto result = pImpl->capture->acquire_latest(
+                [&](const ecv_camera::Yuv420View &view, ecv_camera::YuvStd standard, uint64_t camera_ns) {
+                    // The camera clock is mapped onto the host clock at the first frame; later frames keep their spacing.
+                    if (!pImpl->have_timestamp_base) {
+                        pImpl->have_timestamp_base = true;
+                        pImpl->base_camera_ns = camera_ns;
+                        pImpl->base_host_ns = host_clock::ticks_ns();
+                    }
+                    timestamp_ns = camera_ns - pImpl->base_camera_ns + pImpl->base_host_ns;
+#if defined(__ANDROID__) && !defined(NDEBUG)
+                    diag_frame = pImpl->diag_frames < 121 ? ++pImpl->diag_frames : 121;
+                    diag_sample = diag_frame <= 3 || diag_frame == 30 || diag_frame == 60 || diag_frame == 120;
+                    if (diag_sample) ecv_camera_diag_log("ECV_CAMERA_DIAG acquired frame=%u size=%dx%d standard=%d timestamp=%llu", diag_frame, view.w, view.h, static_cast<int>(standard), (unsigned long long)camera_ns);
+#endif
+                    converted = convert_camera_frame(this, view, standard);
+                });
+            if (result == ecv_camera::Capture::Result::Frame) {
+                if (camera_disconnected(this))
                     return SCE_CAMERA_ERROR_NOT_MOUNTED;
-                }
 #if defined(__ANDROID__) && !defined(NDEBUG)
-                diag_frame = pImpl->diag_frames < 121 ? ++pImpl->diag_frames : 121;
-                diag_sample = diag_frame <= 3 || diag_frame == 30 || diag_frame == 60 || diag_frame == 120;
-                if (diag_sample) ecv_camera_diag_surface("SDL acquired", diag_frame, surface);
+                if (diag_sample) ecv_camera_diag_frame("converted", diag_frame, pImpl->frame.get(), pImpl->format);
 #endif
-                pImpl->frame = convert_camera_frame(this, surface);
-#if defined(__ANDROID__) && !defined(NDEBUG)
-                if (diag_sample) ecv_camera_diag_surface("converted", diag_frame, pImpl->frame.get());
-#endif
-                SDL_ReleaseCameraFrame(pImpl->sdl_camera.get(), surface);
-                if (!pImpl->frame) return SCE_CAMERA_ERROR_FATAL;
+                if (!converted) return SCE_CAMERA_ERROR_FATAL;
                 break;
             }
             if (read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF) {
@@ -573,7 +561,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
             if (pImpl->suspended) return SCE_CAMERA_ERROR_NOT_ACTIVE;
         }
     } else {
-        // Explicit desktop image/solid-color sources remain available; never fallback to them.
+        // Explicit image/solid-color sources remain available; never fallback to them.
         const auto now = host_clock::ticks_ns() / host_clock::ns_per_us;
         if (next_frame_timestamp_us && now < next_frame_timestamp_us) {
             if (read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF) {
@@ -592,18 +580,13 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     if (!pImpl->frame || pImpl->frame->w != info.width || pImpl->frame->h != info.height)
         return SCE_CAMERA_ERROR_FATAL;
     auto *frame = pImpl->frame.get();
-    const size_t source_size = info.format == SCE_CAMERA_FORMAT_YUV420_PLANE
-        ? static_cast<size_t>(frame->pitch) * frame->h + static_cast<size_t>((frame->pitch + 1) / 2) * frame->h
-        : static_cast<size_t>(frame->pitch) * frame->h;
-    if (!SDL_LockSurface(frame)) return SCE_CAMERA_ERROR_FATAL;
     const bool copied = ecv_camera_copy(info.format, info.width, info.height, info.pitch, pImpl->attrs.get(CameraAttributes::Reverse),
-        static_cast<const unsigned char *>(frame->pixels), frame->pitch, source_size,
+        frame->data.data(), frame->pitch, frame->data.size(),
         static_cast<unsigned char *>(pIBase), sizeIBase, static_cast<unsigned char *>(pUBase), sizeUBase,
         static_cast<unsigned char *>(pVBase), sizeVBase);
-    SDL_UnlockSurface(frame);
 #if defined(__ANDROID__) && !defined(NDEBUG)
     if (diag_sample) {
-        SDL_Log("ECV_CAMERA_DIAG guest copy frame=%u copied=%d format=%u size=%ux%u padding=%u capacity=%u/%u/%u", diag_frame, copied, (unsigned int)info.format, info.width, info.height, info.pitch, sizeIBase, sizeUBase, sizeVBase);
+        ecv_camera_diag_log("ECV_CAMERA_DIAG guest copy frame=%u copied=%d format=%u size=%ux%u padding=%u capacity=%u/%u/%u", diag_frame, copied, (unsigned int)info.format, info.width, info.height, info.pitch, sizeIBase, sizeUBase, sizeVBase);
         if (copied) {
             const int bytes = info.format == SCE_CAMERA_FORMAT_ARGB || info.format == SCE_CAMERA_FORMAT_ABGR ? 4 : (info.format == SCE_CAMERA_FORMAT_YUV422_PACKED ? 2 : 1);
             ecv_camera_diag_plane("guest written", diag_frame, 0, static_cast<const unsigned char *>(pIBase), sizeIBase, info.width * bytes, info.height, info.width * bytes + info.pitch);
@@ -622,7 +605,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     read->frame = ++frame_idx;
     read->timestamp = last_frame_timestamp_us;
     read->status = SCE_CAMERA_STATUS_IS_ACTIVE;
-    read->exposure_time = 0; // Not reported by SDL; do not fabricate sensor exposure.
+    read->exposure_time = 0; // Not reported by the host; do not fabricate sensor exposure.
     read->exposure_time_gap = 0;
     read->raw8_format = SCE_CAMERA_RAW8_FORMAT_UNKNOWN;
     return 0;
@@ -635,7 +618,7 @@ int Camera::close() {
     pImpl->needs_reopen = false;
     pImpl->frame.reset();
     pImpl->static_source.reset();
-    pImpl->sdl_camera.reset();
+    pImpl->close_web_camera();
     last_frame_timestamp_us = next_frame_timestamp_us = 0;
     return 0;
 }
@@ -646,7 +629,7 @@ int Camera::stop() {
     pImpl->needs_reopen = false;
     pImpl->frame.reset();
     pImpl->static_source.reset();
-    pImpl->sdl_camera.reset();
+    pImpl->close_web_camera();
     last_frame_timestamp_us = next_frame_timestamp_us = 0;
     return 0;
 }
@@ -665,7 +648,7 @@ void Camera::set_suspended(bool suspended) {
         pImpl->needs_reopen = false;
         pImpl->frame.reset();
         pImpl->static_source.reset();
-        pImpl->sdl_camera.reset();
+        pImpl->close_web_camera();
         last_frame_timestamp_us = next_frame_timestamp_us = 0;
     } else {
         pImpl->needs_reopen = true;
@@ -701,83 +684,66 @@ void CameraState::deinit() {
     active_camera = SCE_CAMERA_DEVICE_UNKNOWN;
 }
 
-BOOST_DESCRIBE_ENUM(SDL_CameraPosition, SDL_CAMERA_POSITION_UNKNOWN, SDL_CAMERA_POSITION_FRONT_FACING, SDL_CAMERA_POSITION_BACK_FACING)
-
 void init_default_cameras(Config &cfg) {
 #ifndef __ANDROID__
     if (!((cfg.front_camera_type == WebCamera && cfg.front_camera_id.empty()) || (cfg.back_camera_type == WebCamera && cfg.back_camera_id.empty())))
         return;
 #endif
     LOG_DEBUG("Initialize default cameras...");
-    int num_cameras = 0;
-    SDL_CameraListPtr cameras(SDL_GetCameras(&num_cameras));
-    if (!cameras) return;
+    const auto devices = ecv_camera::list_devices();
+    if (devices.empty()) return;
     std::string default_front, default_back;
     bool front_valid = false, back_valid = false;
-    for (int i = 0; i < num_cameras; i++) {
-        auto position = SDL_GetCameraPosition(cameras[i]);
-        const char *name = SDL_GetCameraName(cameras[i]);
-        if (!name) continue;
-        LOG_TRACE("Found camera: name='{}' position={}", SDL_GetCameraName(cameras[i]), position);
-        if (position == SDL_CAMERA_POSITION_FRONT_FACING) {
+    for (const auto &device : devices) {
+        LOG_TRACE("Found camera: name='{}' facing={}", device.name, device.lens_facing);
+        if (device.lens_facing == ecv_camera::kLensFacingFront) {
 #ifdef __ANDROID__
-            if (default_front.empty()) default_front = name;
-            front_valid = front_valid || camera_id_matches(name, cfg.front_camera_id);
+            if (default_front.empty()) default_front = device.name;
+            front_valid = front_valid || camera_id_matches(device.name.c_str(), cfg.front_camera_id);
 #else
-            cfg.front_camera_id = SDL_GetCameraName(cameras[i]);
+            cfg.front_camera_id = device.name;
             cfg.front_camera_type = WebCamera;
 #endif
         }
-        if (position == SDL_CAMERA_POSITION_BACK_FACING) {
+        if (device.lens_facing == ecv_camera::kLensFacingBack) {
 #ifdef __ANDROID__
-            if (default_back.empty()) default_back = name;
-            back_valid = back_valid || camera_id_matches(name, cfg.back_camera_id);
+            if (default_back.empty()) default_back = device.name;
+            back_valid = back_valid || camera_id_matches(device.name.c_str(), cfg.back_camera_id);
 #else
-            cfg.back_camera_id = SDL_GetCameraName(cameras[i]);
+            cfg.back_camera_id = device.name;
             cfg.back_camera_type = WebCamera;
 #endif
         }
     }
 #ifdef __ANDROID__
-    // SDL names include stable Camera2 IDs. Preserve a valid selected sensor,
+    // Device names include stable Camera2 IDs. Preserve a valid selected sensor,
     // migrate legacy vendor-version names, and never assign unknown-facing USB cameras.
     // The user's Solid colour / Image choice is honoured; only a real camera needs a valid sensor.
     if (cfg.front_camera_type == WebCamera && !front_valid) cfg.front_camera_id = default_front;
     if (cfg.back_camera_type == WebCamera && !back_valid) cfg.back_camera_id = default_back;
 #else
-    if (num_cameras > 0) {
-        if (cfg.front_camera_id.empty()) cfg.front_camera_id = SDL_GetCameraName(cameras[0]);
-        if (cfg.back_camera_id.empty()) cfg.back_camera_id = SDL_GetCameraName(cameras[0]);
-    }
+    if (cfg.front_camera_id.empty()) cfg.front_camera_id = devices.front().name;
+    if (cfg.back_camera_id.empty()) cfg.back_camera_id = devices.front().name;
 #endif
 }
 
 #if defined(__ANDROID__) && !defined(NDEBUG)
 // Explicit debug Activity entry; never runs a guest title or writes image files.
-extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
-    if (!SDL_InitSubSystem(SDL_INIT_CAMERA)) {
-        SDL_Log("ECV_FRONT_CAMERA_PROBE FAIL init=%s", SDL_GetError());
-        return 1;
-    }
-    struct SubsystemGuard {
-        ~SubsystemGuard() { SDL_QuitSubSystem(SDL_INIT_CAMERA); }
-    } subsystem_guard;
+extern "C" __attribute__((visibility("default"))) int ECV_FrontCameraProbe(int, char **) {
     int count = 0;
-    SDL_CameraListPtr devices(SDL_GetCameras(&count));
     std::string selected;
-    SDL_CameraID selected_id = 0;
-    for (int i = 0; devices && i < count; ++i) {
-        if (SDL_GetCameraPosition(devices[i]) == SDL_CAMERA_POSITION_FRONT_FACING) {
-            const char *name = SDL_GetCameraName(devices[i]);
-            if (name) { selected = name; selected_id = devices[i]; }
+    for (const auto &device : ecv_camera::list_devices()) {
+        ++count;
+        if (device.lens_facing == ecv_camera::kLensFacingFront) {
+            selected = device.name;
             break;
         }
     }
     if (selected.empty()) {
-        SDL_Log("ECV_FRONT_CAMERA_PROBE FAIL no_front_sensor enumerated=%d", count);
+        ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE FAIL no_front_sensor enumerated=%d", count);
         return 1;
     }
-    SDL_Log("ECV_FRONT_CAMERA_PROBE sensor sdl_id=%u facing=FRONT name=%s", selected_id, selected.c_str());
+    ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE sensor facing=FRONT name=%s", selected.c_str());
     Camera camera;
     camera.update_config(WebCamera, selected, "", 0);
     struct CameraGuard {
@@ -794,13 +760,13 @@ extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
     const int opened = camera.open(&info, 0, 0);
     const int started = opened == 0 ? camera.start() : opened;
     if (opened != 0 || started != 0) {
-        SDL_Log("ECV_FRONT_CAMERA_PROBE FAIL open=0x%x start=0x%x", opened, started);
+        ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE FAIL open=0x%x start=0x%x", opened, started);
         return 1;
     }
     auto buffer = std::make_unique<unsigned char[]>(info.sizeIBase + 32);
     std::fill_n(buffer.get(), info.sizeIBase + 32, 0xCD);
     const uint64_t deadline = host_clock::ticks_ns() + 5 * host_clock::ns_per_second;
-    Uint64 last_timestamp = 0, last_frame = 0;
+    uint64_t last_timestamp = 0, last_frame = 0;
     int received = 0, last_result = 0;
     while (received < 2 && host_clock::ticks_ns() < deadline) {
         SceCameraRead read{};
@@ -822,9 +788,9 @@ extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
             }
             for (int i = 0; i < 16; ++i)
                 canaries = canaries && buffer[i] == 0xCD && buffer[16 + info.sizeIBase + i] == 0xCD;
-            SDL_Log("ECV_FRONT_CAMERA_PROBE frame=%llu timestamp_us=%llu size=640x480 capacity=%u nonblack=%zu rgb_min=%u rgb_max=%u checksum=%x opaque=%d canaries=%d", (unsigned long long)read.frame, (unsigned long long)read.timestamp, info.sizeIBase, nonblack, lo, hi, hash, opaque, canaries);
+            ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE frame=%llu timestamp_us=%llu size=640x480 capacity=%u nonblack=%zu rgb_min=%u rgb_max=%u checksum=%x opaque=%d canaries=%d", (unsigned long long)read.frame, (unsigned long long)read.timestamp, info.sizeIBase, nonblack, lo, hi, hash, opaque, canaries);
             if (!nonblack || !opaque || !canaries) {
-                SDL_Log("ECV_FRONT_CAMERA_PROBE FAIL invalid_guest_frame");
+                ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE FAIL invalid_guest_frame");
                 return 1;
             }
             last_timestamp = read.timestamp; last_frame = read.frame;
@@ -834,7 +800,7 @@ extern "C" SDL_DECLSPEC int SDLCALL ECV_FrontCameraProbe(int, char **) {
     }
     const int stopped = camera.stop(), closed = camera.close();
     const bool passed = received == 2 && stopped == 0 && closed == 0;
-    SDL_Log("ECV_FRONT_CAMERA_PROBE %s frames=%d last_read=0x%x stop=0x%x close=0x%x", passed ? "PASS" : "FAIL", received, last_result, stopped, closed);
+    ecv_camera_diag_log("ECV_FRONT_CAMERA_PROBE %s frames=%d last_read=0x%x stop=0x%x close=0x%x", passed ? "PASS" : "FAIL", received, last_result, stopped, closed);
     return passed ? 0 : 1;
 }
 #endif

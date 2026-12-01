@@ -8,6 +8,7 @@
 
 #include <app/functions.h>
 #include <audio/state.h>
+#include <camera/capture.h>
 #include <app/session_controller.h>
 #include <session/session.h>
 #include <session/ime_control.h>
@@ -44,6 +45,15 @@ Java_com_sbro_emucorev_core_vita_Emulator_notifyRecordAudioGranted(
     jobject /*thiz*/) {
     if (auto *emuenv = ecv::session().emuenv())
         emuenv->audio.in_port.reopen_requested.store(true);
+}
+
+// The system answer to the CAMERA permission prompt the core raised through requestCameraPermission().
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_Emulator_notifyCameraPermissionResult(
+    JNIEnv * /*env*/,
+    jobject /*thiz*/,
+    jboolean granted) {
+    ecv_camera::camera_permission_result(granted == JNI_TRUE);
 }
 
 /**

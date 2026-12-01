@@ -323,7 +323,7 @@ public:
     uint64_t last_frame_timestamp_us = 0; // timestamp of last acquired frame in microseconds
     uint64_t next_frame_timestamp_us = 0; // time, when read should acquire and return next frame. in microseconds
     uint64_t frame_interval_us = 0; // Time interval between frames in microseconds
-    uint64_t tick_diff_us = 0; // Difference between emuenv ticks and SDL ticks in microseconds
+    uint64_t tick_diff_us = 0; // Difference between emuenv ticks and host clock ticks in microseconds
     int get_attribute(CameraAttributes attribute);
     int set_attribute(CameraAttributes attribute, int value);
     int open(SceCameraInfo *info, uint64_t base_tick, uint64_t start_tick);
@@ -349,3 +349,8 @@ void init_default_cameras(Config &cfg);
 // the UI thread only flips a flag (the camera re-opens lazily on the guest thread).
 void ecv_camera_set_host_suspended(bool suspended);
 bool ecv_camera_host_suspended();
+
+#if defined(__ANDROID__) && !defined(NDEBUG)
+// printf-style logcat line for the ECV_CAMERA_DIAG / ECV_FRONT_CAMERA_PROBE traces (debug builds only).
+void ecv_camera_diag_log(const char *fmt, ...);
+#endif

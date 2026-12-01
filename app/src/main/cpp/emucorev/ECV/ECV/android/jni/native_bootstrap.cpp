@@ -56,13 +56,6 @@ std::string format_app_version() {
 bool prepare_frontend_runtime() {
     SDL_SetMainReady();
 
-    if (SDL_WasInit(SDL_INIT_CAMERA) & SDL_INIT_CAMERA)
-        return true;
-
-    if (!SDL_InitSubSystem(SDL_INIT_CAMERA)) {
-        LOG_WARN("SDL camera initialisation failed, continuing without it: {}", SDL_GetError());
-    }
-
     return true;
 }
 

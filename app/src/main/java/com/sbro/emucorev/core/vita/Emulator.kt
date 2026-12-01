@@ -1229,6 +1229,30 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /** Called from the guest thread (SceCamera): cheap, never blocks. */
+    @Suppress("unused") // JNI
+    fun hasCameraPermission(): Boolean =
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Called from the guest thread when the host camera is needed without the permission. The prompt is
+     * issued on the UI thread and the call returns immediately; the answer arrives in
+     * [onRequestPermissionsResult] and is passed on to the core, which asks again only for a new capture.
+     */
+    @Suppress("unused") // JNI
+    fun requestCameraPermission() {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            androidx.core.app.ActivityCompat.requestPermissions(
+                this,
+                arrayOf(android.Manifest.permission.CAMERA),
+                CAMERA_PERMISSION_REQUEST_CODE
+            )
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<String>,
@@ -1241,9 +1265,14 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         if (recordAudioGate.shouldReopenCapture(requestCode, granted)) {
             notifyRecordAudioGranted()
         }
+        if (requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
+            notifyCameraPermissionResult(granted)
+        }
     }
 
     private external fun notifyRecordAudioGranted()
+
+    private external fun notifyCameraPermissionResult(granted: Boolean)
 
     /** Apply runtime-safe menu settings to the active ECV session. */
     external fun applyRuntimeCoreSettings(
@@ -1912,6 +1941,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         const val APP_RESTART_PARAMETERS = "AppStartParameters"
         const val EXTRA_TITLE_ID = "titleId"
         const val EXTRA_GAME_ID = "gameId"
+        const val CAMERA_PERMISSION_REQUEST_CODE = 0x4D1D
         const val FILE_DIALOG_CODE = 545
         const val FOLDER_DIALOG_CODE = 546
         const val CHEAT_IMPORT_CODE = 547

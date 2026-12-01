@@ -18,6 +18,7 @@
 #include <app/functions.h>
 
 #include <camera/camera.h>
+#include <camera/capture.h>
 #include <config/functions.h>
 #include <config/state.h>
 #include <emuenv/state.h>
@@ -32,7 +33,6 @@
 #include <util/log.h>
 #include <util/net_utils.h>
 
-#include <SDL3/SDL_camera.h>
 #include <hostio/hostio.h>
 
 #include <algorithm>
@@ -116,24 +116,11 @@ void ensure_camera_defaults(Config &cfg) {
 }
 
 std::vector<std::string> get_available_camera_names() {
-    int camera_count = 0;
-    auto *cameras = SDL_GetCameras(&camera_count);
-    if (!cameras && camera_count <= 0) {
-        SDL_ClearError();
-        return {};
-    }
-
+    const auto devices = ecv_camera::list_devices();
     std::vector<std::string> camera_names;
-    camera_names.reserve(static_cast<size_t>(std::max(camera_count, 0)));
-    for (int index = 0; index < camera_count; ++index) {
-        const char *camera_name = SDL_GetCameraName(cameras[index]);
-        if (camera_name)
-            camera_names.emplace_back(camera_name);
-    }
-
-    if (cameras)
-        SDL_free(cameras);
-
+    camera_names.reserve(devices.size());
+    for (const auto &device : devices)
+        camera_names.push_back(device.name);
     return camera_names;
 }
 

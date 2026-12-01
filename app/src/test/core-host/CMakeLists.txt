@@ -45,6 +45,7 @@ add_executable(core_host_tests
     texture_policy_tests.cpp
     texture_memory_tests.cpp
     camera_mic_tests.cpp
+    camera_pipeline_tests.cpp
     shader_cache_file_tests.cpp
     pipeline_prewarm_tests.cpp
     session_lifecycle_tests.cpp

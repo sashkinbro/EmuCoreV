@@ -23,6 +23,7 @@ target_include_directories(ECV PRIVATE
     "${EMUCOREV_BRIDGE_DIR}/include"
     "${VITA3K_CORE_DIR}"
     "${VITA3K_CORE_DIR}/android/jni"
+    "${VITA3K_CORE_DIR}/camera/include"
     "${VITA3K_CORE_DIR}/dialog/include"
     "${VITA3K_CORE_DIR}/ngs/include"
     "${VITA3K_VENDOR_DIR}/external/vita-toolchain/src"
