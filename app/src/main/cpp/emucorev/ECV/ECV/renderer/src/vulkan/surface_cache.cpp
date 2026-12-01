@@ -797,6 +797,7 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
                 context.pending_buffer_syncs.push_back(*request);
         }
     }
+    context.transfer_unsubmitted = true;
 
     LOG_INFO_ONCE("Colour transfer ({}) done on the GPU: {}x{} RGBA8", kind == ColorTransferKind::Copy ? "copy" : kind == ColorTransferKind::Downscale ? "downscale" : "fill", dst_rect->w, dst_rect->h);
     return true;
@@ -3188,6 +3189,43 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
         cpu_surfaces_changed.push_back(target_address);
 
     return true;
+}
+
+void VKSurfaceCache::submit_recorded_transfers(VKContext &context) {
+    if (!context.transfer_unsubmitted || !state.features.enable_memory_mapping)
+        return;
+    context.transfer_unsubmitted = false;
+
+    // the open segment holds the transfer: end it (it joins the pending command buffers) and continue the scene in a new one
+    end_open_segment(context);
+    vk::CommandBuffer host_cmd = nullptr;
+    vk::Fence fence = state.device.createFence({});
+    {
+        std::lock_guard<std::mutex> lock(state.multithread_pool_mutex);
+        host_cmd = vkutil::create_single_time_command(state.device, state.multithread_command_pool);
+        // the write-back into mapped guest memory -> host reads after the fence (a fence wait alone does not make it visible)
+        vkutil::sync::Batch to_host;
+        to_host.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eHost, vkutil::sync::A::eHostRead);
+        to_host.flush(host_cmd);
+        host_cmd.end();
+    }
+    submit_after_pending(context, host_cmd, fence);
+
+    CallbackRequestFunction wait_callback = [&state = this->state, fence, host_cmd]() {
+        auto result = state.device.waitForFences(fence, vk::True, std::numeric_limits<uint64_t>::max());
+        if (result != vk::Result::eSuccess)
+            LOG_ERROR("Could not wait for fences.");
+        state.device.destroyFence(fence);
+
+        std::lock_guard<std::mutex> lock(state.multithread_pool_mutex);
+        state.device.freeCommandBuffers(state.multithread_command_pool, host_cmd);
+    };
+    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(wait_callback)) });
+
+    // the guest-memory side of the transfers' write-backs, behind that fence
+    for (const BufferSyncRequest &request : context.pending_buffer_syncs)
+        state.request_queue.push(request);
+    context.pending_buffer_syncs.clear();
 }
 
 void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surface, MemState *mem, Address sync_addr, uint32_t sync_size) {

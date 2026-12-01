@@ -110,7 +110,10 @@ COMMAND(handle_signal_sync_object) {
 
     if (features.enable_memory_mapping) {
         assert(renderer.current_backend == renderer::Backend::Vulkan);
-        vulkan::signal_sync_object(dynamic_cast<vulkan::VKState &>(renderer), sync, timestamp);
+        auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
+        // a transfer's sync object is signalled once the transfer is done: submit what the GPU path recorded for it
+        vulkan::submit_recorded_transfers(vk_state);
+        vulkan::signal_sync_object(vk_state, sync, timestamp);
     } else {
         renderer::subject_done(sync, timestamp);
     }
@@ -171,6 +174,15 @@ void State::signal_fatal_error(const std::string &message, bool is_device_lost) 
 COMMAND(handle_notification) {
     TRACY_FUNC_COMMANDS(handle_notification);
     SceGxmNotification notif = helper.pop<SceGxmNotification>();
+
+    if (renderer.current_backend == Backend::Vulkan && features.enable_memory_mapping) {
+        // A transfer notification means the transfer is DONE (its result is in guest memory). The transfer may still be queued
+        // on the wait thread (CPU copy behind a surface write-back) or recorded on the GPU: write the value behind it.
+        auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
+        vulkan::submit_recorded_transfers(vk_state);
+        vk_state.request_queue.push(vulkan::NotificationRequest{ .notifications = { notif, SceGxmNotification{} } });
+        return;
+    }
 
     {
         std::unique_lock<std::mutex> lock(renderer.notification_mutex);

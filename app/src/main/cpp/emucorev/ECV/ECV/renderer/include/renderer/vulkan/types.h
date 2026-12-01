@@ -408,6 +408,8 @@ struct VKContext : public renderer::Context {
     void apply_buffer_stores(MemState &mem);
     // DoubleBuffer: mirror -> guest forwards of colour transfers recorded since the last submit (pushed behind that submit's fence)
     std::vector<BufferSyncRequest> pending_buffer_syncs;
+    // a colour transfer was recorded into the scene stream since the last submit (VKSurfaceCache::submit_recorded_transfers)
+    bool transfer_unsubmitted = false;
     std::optional<BufferSyncRequest> make_buffer_sync_request(const ColorSurfaceCacheInfo &info);
     std::vector<vk::QueryPool> retired_query_pools; // replaced by a bigger pool, destroyed with the context
 

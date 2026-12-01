@@ -38,6 +38,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 // force_submit: submit the recorded part even without a notification (a default uniform ring segment ends, gxm/ring_reuse.h)
 void mid_scene_flush(VKContext &context, const SceGxmNotification notification, bool force_submit = false);
 void new_frame(VKContext &context);
+// submits the colour transfers recorded on the GPU since the last submit (their completion is queued after this)
+void submit_recorded_transfers(VKState &state);
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp);
 
 void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const FeatureState &features);

@@ -1333,6 +1333,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         throw;
     }
     cmdbuffers_to_submit.clear();
+    transfer_unsubmitted = false;
     state.frame().rendered_fences.push_back(fence);
     // texture images dropped since the previous submit are freed once this submit completed (texture_memory.h)
     if (timeline_value != 0)
@@ -1645,6 +1646,11 @@ void new_frame(VKContext &context) {
     context.last_frag_texture_count = ~0;
 
     frame.pool_epoch = context.state.frame_epoch;
+}
+
+void submit_recorded_transfers(VKState &state) {
+    if (state.context != nullptr)
+        state.surface_cache.submit_recorded_transfers(*static_cast<VKContext *>(state.context));
 }
 
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp) {
