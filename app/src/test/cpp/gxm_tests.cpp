@@ -116,7 +116,6 @@ TEST(GxmVertexStream, AllStreamsInOneDrawMustNotWrapOverEarlierStreams) {
 // Vulkan wants every attribute address (stride * vertex + attribute offset) aligned to its component size. Vita streams are not
 // (stride 19/31/35 with F16 at odd offsets); Mali-G57 then fetches garbage, so such streams are repacked.
 namespace {
-using renderer::vulkan::RealignedStreamCache;
 using renderer::vulkan::VertexFetchAttribute;
 using renderer::vulkan::make_realigned_vertex_layout;
 } // namespace
@@ -204,18 +203,6 @@ TEST(GxmVertexRealign, RepackedBytesMatchTheLayoutIncludingAPartialLastVertex) {
     EXPECT_EQ((std::vector<uint8_t>(repacked.begin() + 12, repacked.begin() + 24)), (std::vector<uint8_t>{ 8, 9, 10, 11, 12, 13, 14, 0, 9, 10, 11, 12 }));
     // the 3 byte tail: only the bytes that exist are copied, the rest is zero
     EXPECT_EQ((std::vector<uint8_t>(repacked.begin() + 24, repacked.end())), (std::vector<uint8_t>{ 15, 16, 17, 0, 0, 0, 0, 0, 16, 17, 0, 0 }));
-}
-
-TEST(GxmVertexRealign, CachedCopyIsReusedOnlyWhileTheRingKeepsIt) {
-    RealignedStreamCache::Entry entry;
-    entry.valid = true;
-    entry.wrap_count = 3;
-    entry.ring_offset = 1000;
-
-    EXPECT_TRUE(RealignedStreamCache::ring_intact(entry, 500, 3, 2000)); // same lap
-    EXPECT_TRUE(RealignedStreamCache::ring_intact(entry, 500, 4, 900)); // wrapped, new data stops before the copy
-    EXPECT_FALSE(RealignedStreamCache::ring_intact(entry, 500, 4, 1200)); // the new lap reached the copy
-    EXPECT_FALSE(RealignedStreamCache::ring_intact(entry, 500, 5, 0)); // two laps later
 }
 
 TEST(GxmSurfaceSync, PartialWritebackIntersectsCurrentSceneWithBoundedSyncRect) {

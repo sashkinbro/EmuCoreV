@@ -36,6 +36,7 @@
 #include <gxm/types.h>
 #include <renderer/shaders.h>
 #include <renderer/shader_variant.h>
+#include <shader/vertex_pull.h>
 #include <shader/spirv_recompiler.h>
 
 #include <util/fs.h>
@@ -908,13 +909,14 @@ vk::RenderPass PipelineCache::retrieve_render_pass(vk::Format format, bool depth
 
     // mid-scene flush
     // unity games use it to write to a buffer in a vertex shader then use it as the vertex input in the next draw
+    // (or read it in that vertex shader: the attributes that Vulkan cannot fetch are pulled by the shader)
     dependencies[4] = {
         .srcSubpass = 0,
         .dstSubpass = 0,
         .srcStageMask = vk::PipelineStageFlagBits::eVertexShader,
-        .dstStageMask = vk::PipelineStageFlagBits::eVertexInput,
+        .dstStageMask = vk::PipelineStageFlagBits::eVertexInput | vk::PipelineStageFlagBits::eVertexShader,
         .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
-        .dstAccessMask = vk::AccessFlagBits::eVertexAttributeRead
+        .dstAccessMask = vk::AccessFlagBits::eVertexAttributeRead | vk::AccessFlagBits::eShaderRead
     };
 
     vk::RenderPassCreateInfo pass_info{};
@@ -951,6 +953,13 @@ vk::RenderPass PipelineCache::retrieve_render_pass(vk::Format format, bool depth
     return pass;
 }
 
+// the hints that depend on the vertex program: its attributes and, where the vertex shader pulls misaligned attributes from guest
+// memory (memory mapping), its streams
+static void set_vertex_hints(shader::Hints &hints, const SceGxmVertexProgram &vertex_program, bool pull_vertex_attributes) {
+    hints.attributes = &vertex_program.attributes;
+    hints.vertex_streams = pull_vertex_attributes ? &vertex_program.streams : nullptr;
+}
+
 vk::PipelineVertexInputStateCreateInfo PipelineCache::get_vertex_input_state(const SceGxmVertexProgram &vertex_program, MemState &mem) {
     // pointer to these objects are returned (so it needs to be static)
     // and each thread needs one (hence the thread_local)
@@ -972,13 +981,21 @@ vk::PipelineVertexInputStateCreateInfo PipelineCache::get_vertex_input_state(con
         const uint32_t component_size = gxm::attribute_format_size(static_cast<SceGxmAttributeFormat>(attribute.format));
         fetch_attributes[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount, component_size });
     }
+    // With memory mapping the vertex shader reads the attributes Vulkan cannot fetch from guest memory itself (vertex pulling,
+    // shader/vertex_pull.h): they are not in the vertex input. Without it (no buffer device addresses) such a stream is repacked
+    // to an aligned layout when it is uploaded (scene.cpp)
+    const bool pull_vertex_attributes = state.features.enable_memory_mapping;
     std::array<RealignedVertexLayout, SCE_GXM_MAX_VERTEX_STREAMS> realigned;
     std::array<uint32_t, SCE_GXM_MAX_VERTEX_STREAMS> realigned_attr_index{};
-    for (unsigned int i = 0; i < SCE_GXM_MAX_VERTEX_STREAMS; i++)
-        realigned[i] = make_realigned_vertex_layout(vertex_program.streams[i].stride, fetch_attributes[i]);
+    if (!pull_vertex_attributes) {
+        for (unsigned int i = 0; i < SCE_GXM_MAX_VERTEX_STREAMS; i++)
+            realigned[i] = make_realigned_vertex_layout(i < vertex_program.streams.size() ? vertex_program.streams[i].stride : 0, fetch_attributes[i]);
+    }
 
     for (const SceGxmVertexAttribute &attribute : vertex_program.attributes) {
         if (!vkvert->attribute_infos.contains(attribute.regIndex))
+            continue;
+        if (pull_vertex_attributes && shader::vertex_attribute_is_pulled(attribute, vertex_program.streams))
             continue;
 
         const RealignedVertexLayout &stream_layout = realigned[attribute.streamIndex];
@@ -1440,7 +1457,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     const vk::RenderPass render_pass = use_shader_interlock ? context.current_shader_interlock_pass : context.current_render_pass;
     // update the shader hints
     context.shader_hints.color_format = record.color_surface.colorFormat;
-    context.shader_hints.attributes = &vertex_program_gxm.attributes;
+    set_vertex_hints(context.shader_hints, vertex_program_gxm, state.features.enable_memory_mapping);
 
     // A draw skipped while its pipeline compiles is lost for good unless its target is drawn again: only a colour surface that is
     // redrawn continually (can_use_deferred_compilation, surface_cache.cpp) may skip it. A new or rarely rendered target (a one-shot
@@ -2036,7 +2053,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                       recipe.pass.is_color_transient, recipe.pass.no_color, recipe.pass.has_raw_attachment, static_cast<vk::Format>(recipe.pass.ds_format))
                 : vk::RenderPass{};
             shader::Hints hints = recipe.hints;
-            hints.attributes = &vertex_program->attributes;
+            set_vertex_hints(hints, *vertex_program, state.features.enable_memory_mapping);
             const auto vertex_source = capture_program_source(*vertex_program, mem);
             const auto fragment_source = capture_program_source(*fragment_program, mem);
             const vk::Pipeline pipeline = (vertex_source.get() && fragment_source.get())
@@ -2051,7 +2068,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             }
         } else if (vertex_program) {
             shader::Hints hints = job.from_list ? recipe.hints : shader::Hints{};
-            hints.attributes = &vertex_program->attributes;
+            set_vertex_hints(hints, *vertex_program, state.features.enable_memory_mapping);
             const auto source = capture_program_source(*vertex_program, mem);
             if (source.get())
                 retrieve_shader(source.get(), vertex_program->renderer_data->hash, true, job.from_list && recipe.fragment_maskupdate, mem, hints);
@@ -2060,6 +2077,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             if (source.get()) {
                 shader::Hints base = recipe.hints;
                 base.attributes = &no_attributes; // fragment shaders do not read them
+                base.vertex_streams = nullptr;
                 bool with_raw_attachment = false;
                 const shader::Hints hints = derive_fragment_hints(state, base, recipe.record, *source.get(), recipe.vertex_output_mask, recipe.samples, with_raw_attachment);
                 retrieve_shader(source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, recipe.record.is_gamma_corrected);

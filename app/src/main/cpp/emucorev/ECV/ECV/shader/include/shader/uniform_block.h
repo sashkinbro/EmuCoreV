@@ -158,7 +158,59 @@ struct UniformBlockExtended {
     }
 };
 
-typedef UniformBlockExtended<RenderVertUniformBlock> RenderVertUniformBlockExtended;
 typedef UniformBlockExtended<RenderFragUniformBlock> RenderFragUniformBlockExtended;
+
+// A vertex stream the vertex shader reads from guest memory itself (vertex pulling, shader/vertex_pull.h): its device address and the
+// number of bytes that can be read from it. Declared as uvec4 in the shader (std layout, 16 bytes each).
+struct VertexStreamInfo {
+    uint32_t address_low = 0;
+    uint32_t address_high = 0;
+    uint32_t limit = 0;
+    uint32_t reserved = 0;
+};
+static_assert(sizeof(VertexStreamInfo) == 16, "VertexStreamInfo is a uvec4 in the shader");
+
+// The vertex render info block: the base block, buffer_addresses[buffer_count], then stream_info[] at a 16 byte aligned offset
+struct RenderVertUniformBlockExtended : UniformBlockExtended<RenderVertUniformBlock> {
+    using Base = UniformBlockExtended<RenderVertUniformBlock>;
+
+    std::array<VertexStreamInfo, SCE_GXM_MAX_VERTEX_STREAMS> stream_info = {};
+    // slots of stream_info[] that were ever set (the highest pulled stream + 1): the part of the array that is written to the buffer
+    uint32_t stream_info_count = 0;
+
+    void set_stream_info(uint32_t idx, uint64_t address, uint32_t limit) {
+        const VertexStreamInfo info{ static_cast<uint32_t>(address), static_cast<uint32_t>(address >> 32), limit, 0 };
+        if (stream_info[idx].address_low != info.address_low || stream_info[idx].address_high != info.address_high || stream_info[idx].limit != limit) {
+            changed = true;
+            stream_info[idx] = info;
+        }
+        if (idx >= stream_info_count) {
+            changed = true;
+            stream_info_count = idx + 1;
+        }
+    }
+
+    static constexpr uint32_t get_stream_info_offset(uint16_t buffer_count) {
+        return align(Base::get_size(buffer_count), 16);
+    }
+
+    static constexpr uint32_t get_size(uint16_t buffer_count, uint32_t stream_count) {
+        return stream_count == 0 ? Base::get_size(buffer_count) : get_stream_info_offset(buffer_count) + stream_count * sizeof(VertexStreamInfo);
+    }
+
+    uint32_t get_size() {
+        return get_size(buffer_count, stream_info_count);
+    }
+
+    static constexpr uint32_t get_max_size() {
+        return get_size(SCE_GXM_REAL_MAX_UNIFORM_BUFFER, SCE_GXM_MAX_VERTEX_STREAMS);
+    }
+
+    void copy_to(uint8_t *buffer) {
+        Base::copy_to(buffer);
+        if (stream_info_count != 0)
+            memcpy(buffer + get_stream_info_offset(buffer_count), stream_info.data(), stream_info_count * sizeof(VertexStreamInfo));
+    }
+};
 
 } // namespace shader

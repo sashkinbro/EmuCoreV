@@ -22,6 +22,7 @@
 #include <shader/usse_disasm.h>
 #include <shader/usse_program_analyzer.h>
 #include <shader/usse_utilities.h>
+#include <shader/vertex_pull.h>
 
 #include <gxm/functions.h>
 #include <gxm/types.h>
@@ -106,6 +107,20 @@ struct VarToReg {
     DataType dtype;
     bool convert_to_float; // is the the an integer that has to be seen as a float?
     int32_t location = -1; // interface location (diagnostics)
+
+    // a vertex attribute the shader reads from guest memory itself (see shader/vertex_pull.h): var is then a private variable that the
+    // shader fills at its start instead of a vertex input
+    struct Pull {
+        bool active = false;
+        uint32_t stream = 0;
+        uint32_t offset = 0;
+        uint32_t stride = 0;
+        bool instanced = false;
+        SceGxmAttributeFormat format = SCE_GXM_ATTRIBUTE_FORMAT_F32;
+        bool regformat = false; // the shader declares the type of the attribute: the elements are raw unsigned integers
+        uint32_t element_count = 0;
+        uint32_t element_size = 0;
+    } pull;
 };
 
 struct TranslationState {
@@ -121,6 +136,9 @@ struct TranslationState {
     spv::Id render_info_id = spv::NoResult;
     std::vector<VarToReg> var_to_regs;
     std::vector<spv::Id> interfaces;
+    // vertex index / instance index inputs of the shader (also used by the pulled attributes), created when the first one needs them
+    spv::Id vertex_index_id = spv::NoResult;
+    spv::Id instance_index_id = spv::NoResult;
     bool is_maskupdate = false;
     bool is_fragment = false;
     bool is_target_glsl = false;
@@ -336,6 +354,187 @@ static spv::Id create_param_sampler(spv::Builder &b, const std::string &name, co
     spv::Id image_type = b.makeImageType(sampled_type, dim_type, false, false, false, 1, spv::ImageFormatUnknown);
     spv::Id sampled_image_type = b.makeSampledImageType(image_type);
     return b.createVariable(spv::NoPrecision, spv::StorageClassUniformConstant, sampled_image_type, name.c_str());
+}
+
+// The vertex attribute that the shader input with this register index reads from guest memory itself (vertex pulling, see
+// shader/vertex_pull.h), nullptr when the attribute comes from the vertex input
+static const SceGxmVertexAttribute *find_pulled_attribute(const TranslationState &translation_state, const FeatureState &features, uint32_t reg_index, const SceGxmVertexStream *&stream) {
+    const Hints *hints = translation_state.hints;
+    if (translation_state.is_fragment || translation_state.is_maskupdate || !translation_state.is_vulkan || !features.enable_memory_mapping
+        || !hints->attributes || !hints->vertex_streams)
+        return nullptr;
+
+    for (const SceGxmVertexAttribute &attribute : *hints->attributes) {
+        if (attribute.regIndex != reg_index || attribute.streamIndex >= hints->vertex_streams->size())
+            continue;
+        stream = &(*hints->vertex_streams)[attribute.streamIndex];
+        return vertex_attribute_is_pulled(attribute, *stream) ? &attribute : nullptr;
+    }
+    return nullptr;
+}
+
+// number of stream_info[] slots of the vertex render info block (highest stream with a pulled attribute + 1)
+static uint32_t pulled_stream_slot_count(const TranslationState &translation_state, const FeatureState &features) {
+    const Hints *hints = translation_state.hints;
+    if (translation_state.is_fragment || translation_state.is_maskupdate || !translation_state.is_vulkan || !features.enable_memory_mapping
+        || !hints->attributes || !hints->vertex_streams)
+        return 0;
+
+    uint32_t slots = 0;
+    for (const SceGxmVertexAttribute &attribute : *hints->attributes) {
+        if (attribute.streamIndex < hints->vertex_streams->size() && vertex_attribute_is_pulled(attribute, (*hints->vertex_streams)[attribute.streamIndex]))
+            slots = std::max<uint32_t>(slots, attribute.streamIndex + 1u);
+    }
+    return slots;
+}
+
+// IEEE binary16 bits (uint, low 16 bits) to float, exact for every value (denormals, infinities and NaNs keep their kind)
+static spv::Id half_bits_to_float(spv::Builder &b, spv::Id half_bits) {
+    const spv::Id u32 = b.makeUintType(32);
+    const spv::Id f32 = b.makeFloatType(32);
+    const spv::Id boolean = b.makeBoolType();
+
+    const spv::Id sign = b.createBinOp(spv::OpShiftLeftLogical, u32, b.createBinOp(spv::OpBitwiseAnd, u32, half_bits, b.makeUintConstant(0x8000)), b.makeUintConstant(16));
+    const spv::Id exponent = b.createBinOp(spv::OpBitwiseAnd, u32, b.createBinOp(spv::OpShiftRightLogical, u32, half_bits, b.makeUintConstant(10)), b.makeUintConstant(0x1F));
+    const spv::Id mantissa = b.createBinOp(spv::OpBitwiseAnd, u32, half_bits, b.makeUintConstant(0x3FF));
+
+    const spv::Id normal = b.createBinOp(spv::OpBitwiseOr, u32,
+        b.createBinOp(spv::OpShiftLeftLogical, u32, b.createBinOp(spv::OpIAdd, u32, exponent, b.makeUintConstant(112)), b.makeUintConstant(23)),
+        b.createBinOp(spv::OpShiftLeftLogical, u32, mantissa, b.makeUintConstant(13)));
+    // a denormal is mantissa * 2^-24 (exact in float)
+    const spv::Id denormal = b.createUnaryOp(spv::OpBitcast, u32,
+        b.createBinOp(spv::OpFMul, f32, b.createUnaryOp(spv::OpConvertUToF, f32, mantissa), b.makeFloatConstant(5.9604644775390625e-8f)));
+    const spv::Id special = b.createBinOp(spv::OpBitwiseOr, u32, b.makeUintConstant(0x7F800000u), b.createBinOp(spv::OpShiftLeftLogical, u32, mantissa, b.makeUintConstant(13)));
+
+    spv::Id magnitude = b.createTriOp(spv::OpSelect, u32, b.createBinOp(spv::OpIEqual, boolean, exponent, b.makeUintConstant(31)), special, normal);
+    magnitude = b.createTriOp(spv::OpSelect, u32, b.createBinOp(spv::OpIEqual, boolean, exponent, b.makeUintConstant(0)), denormal, magnitude);
+    return b.createUnaryOp(spv::OpBitcast, f32, b.createBinOp(spv::OpBitwiseOr, u32, magnitude, sign));
+}
+
+// One pulled element (raw bits, zero extended) as the scalar the vertex input would have delivered for the GXM attribute format
+static spv::Id pulled_element_to_scalar(spv::Builder &b, utils::SpirvUtilFunctions &utils, spv::Id raw, SceGxmAttributeFormat format, spv::Id scalar_type) {
+    const spv::Id i32 = b.makeIntType(32);
+    const spv::Id u32 = b.makeUintType(32);
+    const spv::Id f32 = b.makeFloatType(32);
+
+    int signed_bits = 0;
+    switch (format) {
+    case SCE_GXM_ATTRIBUTE_FORMAT_S8:
+    case SCE_GXM_ATTRIBUTE_FORMAT_S8N:
+        signed_bits = 8;
+        break;
+    case SCE_GXM_ATTRIBUTE_FORMAT_S16:
+    case SCE_GXM_ATTRIBUTE_FORMAT_S16N:
+        signed_bits = 16;
+        break;
+    default:
+        break;
+    }
+    const auto sign_extended = [&]() {
+        return b.createOp(spv::OpBitFieldSExtract, i32, { b.createUnaryOp(spv::OpBitcast, i32, raw), b.makeIntConstant(0), b.makeIntConstant(signed_bits) });
+    };
+
+    if (b.isFloatType(scalar_type)) {
+        switch (format) {
+        case SCE_GXM_ATTRIBUTE_FORMAT_U8:
+        case SCE_GXM_ATTRIBUTE_FORMAT_U16:
+            return b.createUnaryOp(spv::OpConvertUToF, f32, raw);
+        case SCE_GXM_ATTRIBUTE_FORMAT_S8:
+        case SCE_GXM_ATTRIBUTE_FORMAT_S16:
+            return b.createUnaryOp(spv::OpConvertSToF, f32, sign_extended());
+        case SCE_GXM_ATTRIBUTE_FORMAT_U8N:
+            return b.createBinOp(spv::OpFDiv, f32, b.createUnaryOp(spv::OpConvertUToF, f32, raw), b.makeFloatConstant(255.0f));
+        case SCE_GXM_ATTRIBUTE_FORMAT_U16N:
+            return b.createBinOp(spv::OpFDiv, f32, b.createUnaryOp(spv::OpConvertUToF, f32, raw), b.makeFloatConstant(65535.0f));
+        case SCE_GXM_ATTRIBUTE_FORMAT_S8N:
+        case SCE_GXM_ATTRIBUTE_FORMAT_S16N: {
+            // the most negative value maps to -1 like the one above it (Vulkan snorm)
+            const float scale = signed_bits == 8 ? 127.0f : 32767.0f;
+            const spv::Id value = b.createBinOp(spv::OpFDiv, f32, b.createUnaryOp(spv::OpConvertSToF, f32, sign_extended()), b.makeFloatConstant(scale));
+            return b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { value, b.makeFloatConstant(-1.0f) });
+        }
+        case SCE_GXM_ATTRIBUTE_FORMAT_F16:
+            return half_bits_to_float(b, raw);
+        case SCE_GXM_ATTRIBUTE_FORMAT_F32:
+        case SCE_GXM_ATTRIBUTE_FORMAT_UNTYPED:
+        default:
+            return b.createUnaryOp(spv::OpBitcast, f32, raw);
+        }
+    }
+
+    // integer input: the value as is, extended by its sign where the format has one
+    const bool signed_input = b.isIntType(scalar_type) && !b.isUintType(scalar_type);
+    if (signed_bits != 0)
+        return signed_input ? sign_extended() : b.createUnaryOp(spv::OpBitcast, u32, sign_extended());
+    return signed_input ? b.createUnaryOp(spv::OpBitcast, i32, raw) : raw;
+}
+
+// Fills the private variable of a pulled attribute (declared with the type the vertex input would have had) from guest memory
+static void emit_pulled_attribute(spv::Builder &b, SpirvShaderParameters &parameters, utils::SpirvUtilFunctions &utils, TranslationState &translation_state, const VarToReg &var_to_reg) {
+    const VarToReg::Pull &pull = var_to_reg.pull;
+    const spv::Id u32 = b.makeUintType(32);
+
+    spv::Id &index_input = pull.instanced ? translation_state.instance_index_id : translation_state.vertex_index_id;
+    if (index_input == spv::NoResult) {
+        index_input = b.createVariable(spv::NoPrecision, spv::StorageClassInput, u32, pull.instanced ? "pull_instance_index" : "pull_vertex_index");
+        // InstanceIndex starts at the first instance of the draw, like the instance rate vertex input does
+        b.addDecoration(index_input, spv::DecorationBuiltIn, pull.instanced ? spv::BuiltInInstanceIndex : spv::BuiltInVertexIndex);
+        translation_state.interfaces.push_back(index_input);
+    }
+    spv::Id index = b.createLoad(index_input, spv::NoPrecision);
+    if (!b.isUintType(b.getTypeId(index)))
+        index = b.createUnaryOp(spv::OpBitcast, u32, index);
+
+    utils::VertexPullRequest request;
+    request.stream_slot = pull.stream;
+    request.offset = pull.offset;
+    request.stride = pull.stride;
+    request.element_index = index;
+    request.element_count = pull.element_count;
+    request.element_size = pull.element_size;
+    const std::vector<spv::Id> raw_elements = utils::pull_vertex_elements(b, parameters, utils, request);
+
+    // the type of the variable: a scalar, a vector, or an array of vectors (a matrix of a register format attribute)
+    const spv::Id var_type = b.getContainedTypeId(b.getTypeId(var_to_reg.var));
+    spv::Id scalar_type = var_type;
+    while (b.isArrayType(scalar_type) || b.isVectorType(scalar_type))
+        scalar_type = b.getContainedTypeId(scalar_type);
+
+    std::vector<spv::Id> values;
+    values.reserve(raw_elements.size());
+    for (const spv::Id raw : raw_elements)
+        values.push_back(pull.regformat ? raw : pulled_element_to_scalar(b, utils, raw, pull.format, scalar_type));
+    if (pull.regformat && b.isIntType(scalar_type) && !b.isUintType(scalar_type)) {
+        for (spv::Id &value : values)
+            value = b.createUnaryOp(spv::OpBitcast, b.makeIntType(32), value);
+    }
+
+    // the components the attribute does not have are 0, and 1 for the fourth of a vector (the vertex input default)
+    const auto missing = [&](bool alpha) {
+        if (b.isFloatType(scalar_type))
+            return b.makeFloatConstant(alpha ? 1.0f : 0.0f);
+        if (b.isUintType(scalar_type))
+            return b.makeUintConstant(alpha ? 1 : 0);
+        return b.makeIntConstant(alpha ? 1 : 0);
+    };
+    size_t next = 0;
+    const std::function<spv::Id(spv::Id, bool)> build = [&](spv::Id type, bool in_array) -> spv::Id {
+        if (b.isArrayType(type)) {
+            std::vector<spv::Id> parts;
+            const spv::Id element_type = b.getContainedTypeId(type);
+            for (int i = 0; i < b.getNumTypeConstituents(type); i++)
+                parts.push_back(build(element_type, true));
+            return b.createCompositeConstruct(type, parts);
+        }
+        const int count = b.isVectorType(type) ? b.getNumTypeComponents(type) : 1;
+        std::vector<spv::Id> components;
+        for (int i = 0; i < count; i++) {
+            const size_t at = next++;
+            components.push_back(at < values.size() ? values[at] : missing(i == 3 && !in_array));
+        }
+        return count == 1 ? components[0] : b.createCompositeConstruct(type, components);
+    };
+    b.createStore(build(var_type, false), var_to_reg.var);
 }
 
 static spv::Id create_input_variable(spv::Builder &b, SpirvShaderParameters &parameters, utils::SpirvUtilFunctions &utils, const FeatureState &features, const TranslationState &translation_state, const char *name, const RegisterBank bank, const std::uint32_t offset, spv::Id type, const std::uint32_t size, spv::Id force_id = spv::NoResult, DataType dtype = DataType::F32, bool convert_to_float = false) {
@@ -1287,6 +1486,14 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         if (uniform_buffer_count > 0)
             uniform_composition.push_back(buffer_addresses_type);
 
+        // vertex pulling: where the pulled streams are (the uniform buffer has one uvec4 for each stream slot)
+        const uint32_t pulled_slots = pulled_stream_slot_count(translation_state, features);
+        if (pulled_slots > 0) {
+            const spv::Id stream_info_type = b.makeArrayType(b.makeVectorType(u32, 4), b.makeUintConstant(pulled_slots), 0);
+            b.addDecoration(stream_info_type, spv::DecorationArrayStride, sizeof(VertexStreamInfo));
+            uniform_composition.push_back(stream_info_type);
+        }
+
         render_buf_type = b.makeStructType(uniform_composition, "GxmRenderVertBufferBlock");
         b.addDecoration(render_buf_type, spv::DecorationBlock);
         if (translation_state.is_target_glsl)
@@ -1317,6 +1524,12 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         }
 
 #undef ADD_EXT_UNIFORM_MEMBER
+
+        if (pulled_slots > 0) {
+            spv_params.stream_info_id = curr_field_id;
+            b.addMemberDecoration(render_buf_type, curr_field_id, spv::DecorationOffset, RenderVertUniformBlockExtended::get_stream_info_offset(uniform_buffer_count));
+            b.addMemberName(render_buf_type, curr_field_id++, "stream_info");
+        }
 
         translation_state.render_info_id = b.createVariable(spv::NoPrecision, spv::StorageClassUniform, render_buf_type, "renderVertInfo");
 
@@ -1455,6 +1668,13 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
             }
         }
 
+        // a misaligned vertex attribute is read from guest memory by the shader itself (vertex pulling): its variable is private
+        const SceGxmVertexStream *pulled_stream = nullptr;
+        const SceGxmVertexAttribute *pulled_attribute = (semantic == SCE_GXM_PARAMETER_SEMANTIC_INDEX || semantic == SCE_GXM_PARAMETER_SEMANTIC_INSTANCE)
+            ? nullptr
+            : find_pulled_attribute(translation_state, features, index, pulled_stream);
+        const spv::StorageClass var_storage = pulled_attribute ? spv::StorageClassPrivate : spv::StorageClassInput;
+
         spv::Id var;
         VarToReg var_to_reg = {};
         var_to_reg.pa = pa;
@@ -1482,15 +1702,34 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
             } else {
                 type = utils::make_vector_or_scalar_type(b, u32, num_comp);
             }
-            var = b.createVariable(spv::NoPrecision, spv::StorageClassInput, type, name.c_str());
+            var = b.createVariable(spv::NoPrecision, var_storage, type, name.c_str());
 
             var_to_reg.size = num_comp;
             var_to_reg.dtype = unsigned_matching_type;
         } else {
-            var = b.createVariable(spv::NoPrecision, spv::StorageClassInput, param_type, name.c_str());
+            var = b.createVariable(spv::NoPrecision, var_storage, param_type, name.c_str());
 
             var_to_reg.size = input.array_size * input.component_count;
             var_to_reg.dtype = input_type;
+        }
+
+        if (pulled_attribute) {
+            VarToReg::Pull &pull = var_to_reg.pull;
+            pull.active = true;
+            pull.stream = pulled_attribute->streamIndex;
+            pull.offset = pulled_attribute->offset;
+            pull.stride = pulled_stream->stride;
+            pull.instanced = vertex_stream_is_instanced(*pulled_stream);
+            pull.format = static_cast<SceGxmAttributeFormat>(pulled_attribute->format);
+            pull.regformat = regformat;
+            if (regformat) {
+                // the elements are the unsigned integers of the type the shader declares (a 10 bit type is read as bytes)
+                pull.element_count = var_to_reg.size;
+                pull.element_size = type_size;
+            } else {
+                pull.element_count = pulled_attribute->componentCount;
+                pull.element_size = gxm::attribute_format_size(pull.format);
+            }
         }
 
         var_to_reg.var = var;
@@ -1503,6 +1742,9 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
                 b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInVertexIndex);
             else
                 b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInVertexId);
+            // only one variable of an interface may have a built-in: the pulled attributes read this one
+            if (translation_state.vertex_index_id == spv::NoResult && b.isScalarType(b.getContainedTypeId(b.getTypeId(var))))
+                translation_state.vertex_index_id = var;
             break;
 
         case SCE_GXM_PARAMETER_SEMANTIC_INSTANCE:
@@ -1511,15 +1753,19 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
                 b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInInstanceIndex);
             else
                 b.addDecoration(var, spv::DecorationBuiltIn, spv::BuiltInInstanceId);
+            if (translation_state.instance_index_id == spv::NoResult && b.isScalarType(b.getContainedTypeId(b.getTypeId(var))))
+                translation_state.instance_index_id = var;
             break;
 
         default:
-            if (location != -1) {
+            if (location != -1 && !pulled_attribute) {
                 b.addDecoration(var, spv::DecorationLocation, location);
             }
         }
 
-        translation_state.interfaces.push_back(var);
+        // a private variable is no part of the entry point interface
+        if (!pulled_attribute)
+            translation_state.interfaces.push_back(var);
     };
 
     for (const auto &sampler : program_input.samplers) {
@@ -2404,6 +2650,8 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
             iterator_mask_u = b.createUnaryOp(spv::OpConvertFToU, b.makeUintType(32), b.createLoad(mask_ptr, spv::NoPrecision));
         }
         for (auto &var_to_reg : translation_state.var_to_regs) {
+            if (var_to_reg.pull.active)
+                emit_pulled_attribute(b, parameters, utils, translation_state, var_to_reg);
             spv::Id source = var_to_reg.var;
             if (program.is_fragment() && iterator_mask_u != spv::NoResult && var_to_reg.location >= 0 && var_to_reg.location < 24) {
                 const spv::Id u32 = b.makeUintType(32);

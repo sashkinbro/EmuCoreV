@@ -91,8 +91,10 @@ inline std::vector<uint8_t> restride_vertex_stream(std::span<const uint8_t> stre
 // Vulkan requires every vertex attribute address (binding offset + stride * vertex + attribute offset) to be a multiple of
 // the attribute's component size. Vita streams do not follow that (stride 31 / 35, F16 at odd offsets, F32 at a stride that
 // is not a multiple of 4). Adreno tolerates it; Mali-G57 reads wrong data (exploded skinned meshes, wrong UV triangles).
-// Such streams are repacked: the vertex is padded to 4 bytes (attributes that are already aligned keep their offset) and the
-// misaligned attributes are copied behind it to aligned offsets.
+// With memory mapping the vertex shader reads such attributes from guest memory itself (shader/vertex_pull.h). Only without it
+// (no buffer device addresses) the stream is repacked when it is uploaded: the vertex is padded to 4 bytes (attributes that are
+// already aligned keep their offset) and the misaligned attributes are copied behind it to aligned offsets. The copy is made for
+// every draw: it is never kept (a copy kept in the transient vertex ring is overwritten when the ring wraps).
 struct VertexFetchAttribute {
     uint32_t offset; // byte offset in the guest vertex
     uint32_t size; // bytes of the attribute in the guest vertex
@@ -168,33 +170,5 @@ inline std::vector<uint8_t> realign_vertex_stream(std::span<const uint8_t> strea
     realign_vertex_stream_into(stream, stride, attributes, layout, out.data());
     return out;
 }
-
-// Characters and other skinned meshes re-submit the same static vertex data every frame: remember where the repacked copy
-// of a stream lives in the vertex ring and reuse it while the source bytes (hashed) and the ring contents are unchanged.
-struct RealignedStreamCache {
-    struct Entry {
-        bool valid = false;
-        uint32_t guest_address = 0;
-        uint32_t size = 0;
-        uint64_t layout_id = 0;
-        uint64_t hash = 0;
-        uint64_t wrap_count = 0;
-        uint32_t ring_offset = 0;
-    };
-    static constexpr size_t kEntries = 256;
-    std::array<Entry, kEntries> entries{};
-
-    static size_t slot(uint32_t guest_address, uint32_t size, uint64_t layout_id) {
-        uint64_t k = guest_address * 0x9E3779B97F4A7C15ull ^ (size + 0x7F4A7C15ull) * 0xC2B2AE3D27D4EB4Full ^ layout_id;
-        return static_cast<size_t>((k ^ (k >> 29)) % kEntries);
-    }
-
-    // is the copy written at `entry.ring_offset` (length `copy_size`) still untouched by later ring allocations?
-    static bool ring_intact(const Entry &entry, uint32_t copy_size, uint64_t ring_wraps, uint32_t ring_cursor) {
-        if (entry.wrap_count == ring_wraps)
-            return true;
-        return entry.wrap_count + 1 == ring_wraps && ring_cursor <= entry.ring_offset && copy_size > 0;
-    }
-};
 
 } // namespace renderer::vulkan

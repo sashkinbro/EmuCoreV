@@ -42,6 +42,9 @@ struct SpirvUtilFunctions {
     // writable uint[] view of a mapped buffer (physical storage buffer pointer), used for the atomic read-modify-write of 8/16-bit stores
     spv::Id buffer_address_uint_rw{};
 
+    // read-only uint[] view of a mapped buffer (physical storage buffer pointer), used by the vertex pulling
+    spv::Id buffer_address_uint_ro{};
+
     // storeMemory(addr, value, bits): write of 8/16/32 bits into the storage-buffer copy of the guest uniform buffers (memory mapping disabled)
     spv::Function *store_memory{ nullptr };
     // number of store_memory() call sites emitted. Non-zero means the shader writes the container, which is then declared writable
@@ -76,6 +79,22 @@ spv::Id unwrap_type(spv::Builder &b, spv::Id type);
 
 spv::Id convert_to_float(spv::Builder &b, const SpirvUtilFunctions &utils, spv::Id opr, DataType type, bool normal);
 spv::Id convert_to_int(spv::Builder &b, const SpirvUtilFunctions &utils, spv::Id opr, DataType type, bool normal);
+
+// Where and what the vertex shader reads for one pulled attribute
+struct VertexPullRequest {
+    uint32_t stream_slot = 0; // index into the stream_info[] array of the vertex render info block
+    uint32_t offset = 0; // byte offset of the attribute in the vertex
+    uint32_t stride = 0;
+    spv::Id element_index = spv::NoResult; // uint: the vertex index (per vertex stream) or the instance index (per instance stream)
+    uint32_t element_count = 0; // number of elements read
+    uint32_t element_size = 0; // bytes of one element: 1, 2 or 4
+};
+
+// Reads element_count elements of element_size bytes from the guest memory of the stream (little endian, any alignment, built from the
+// aligned 32-bit words that cover them). Returns one uint per element holding its bits, zero extended. Every word is read only inside
+// the readable range of the stream (stream_info limit); an element that is not fully inside it, or an index whose address overflows,
+// reads as 0.
+std::vector<spv::Id> pull_vertex_elements(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, const VertexPullRequest &request);
 
 spv::Id add_uvec2_uint(spv::Builder &b, spv::Id vec, spv::Id to_add);
 spv::Id add_uvec2_int(spv::Builder &b, spv::Id vec, spv::Id to_add_signed);

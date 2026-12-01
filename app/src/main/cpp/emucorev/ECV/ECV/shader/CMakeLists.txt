@@ -16,6 +16,7 @@ add_library(
 	src/usse_decode_helpers.cpp
 	src/usse_translator_entry.cpp
 	src/usse_utilities.cpp
+	src/vertex_pull.cpp
 	src/spirv_recompiler.cpp
 )
 

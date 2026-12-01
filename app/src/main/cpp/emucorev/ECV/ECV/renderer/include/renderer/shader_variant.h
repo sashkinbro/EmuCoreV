@@ -2,6 +2,7 @@
 
 #include <gxm/types.h>
 #include <shader/hints.h>
+#include <shader/vertex_pull.h>
 #include <util/hash.h>
 
 #include <algorithm>
@@ -48,6 +49,8 @@ inline Sha256Hash fragment_shader_variant_hash(const Sha256Hash &hash, SceGxmCol
 // the cache. Reads in shader/src/spirv_recompiler.cpp:
 //  - hints.attributes (regIndex, format, componentCount): vertex only (scaled/rgb attribute emulation and
 //    stripped-symbol attribute creation)
+//  - hints.vertex_streams with the stream (index, stride, instancing) and offset of every attribute the shader pulls from guest
+//    memory (vertex_attribute_is_pulled): vertex only
 //  - hints.vertex_textures / fragment_textures: component type and count of every sampled slot
 //  - hints.color_format, raw_color_attachment_input, vertex_output_mask: fragment only
 //  - maskupdate: changes the generated entry point
@@ -79,6 +82,22 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
                 put(attribute.regIndex, 2);
                 put(static_cast<uint32_t>(attribute.format), 4);
                 put(attribute.componentCount, 1);
+            }
+            // pulled attributes (the identity of a shader that pulls nothing is unchanged)
+            if (hints.vertex_streams) {
+                for (const SceGxmVertexAttribute &attribute : *hints.attributes) {
+                    if (attribute.streamIndex >= hints.vertex_streams->size())
+                        continue;
+                    const SceGxmVertexStream &stream = (*hints.vertex_streams)[attribute.streamIndex];
+                    if (!shader::vertex_attribute_is_pulled(attribute, stream))
+                        continue;
+                    put(0x50, 1);
+                    put(attribute.regIndex, 2);
+                    put(attribute.streamIndex, 2);
+                    put(attribute.offset, 2);
+                    put(stream.stride, 2);
+                    put(shader::vertex_stream_is_instanced(stream) ? 1 : 0, 1);
+                }
             }
         } else {
             put(0, 1);

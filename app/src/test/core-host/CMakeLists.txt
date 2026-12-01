@@ -53,7 +53,8 @@ add_executable(core_host_tests
     guest_scheduler_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
-    ring_reuse_tests.cpp)
+    ring_reuse_tests.cpp
+    vertex_pull_tests.cpp)
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash")

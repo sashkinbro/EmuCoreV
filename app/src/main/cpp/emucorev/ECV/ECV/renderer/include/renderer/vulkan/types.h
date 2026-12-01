@@ -358,8 +358,8 @@ struct VKContext : public renderer::Context {
     vkutil::Image *shell_fetch_snapshot = nullptr;
 
     vkutil::HostRingBuffer vertex_stream_ring_buffer;
-    // repacked (realigned) vertex streams that are still intact in the ring, see vertex_stream.h
-    RealignedStreamCache realigned_stream_cache;
+    // device address of the vertex stream ring (0 until a stream that the vertex shader pulls is uploaded into it)
+    uint64_t vertex_stream_ring_address = 0;
     vkutil::HostRingBuffer index_stream_ring_buffer;
     vkutil::HostRingBuffer vertex_uniform_stream_ring_buffer;
     vkutil::HostRingBuffer fragment_uniform_stream_ring_buffer;

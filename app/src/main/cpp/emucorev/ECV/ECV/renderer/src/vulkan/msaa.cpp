@@ -279,9 +279,9 @@ vk::RenderPass create_pass(VKState &state, const MsaaPassKey &key) {
             .srcSubpass = 0,
             .dstSubpass = 0,
             .srcStageMask = vk::PipelineStageFlagBits::eVertexShader,
-            .dstStageMask = vk::PipelineStageFlagBits::eVertexInput,
+            .dstStageMask = vk::PipelineStageFlagBits::eVertexInput | vk::PipelineStageFlagBits::eVertexShader,
             .srcAccessMask = vk::AccessFlagBits::eShaderWrite,
-            .dstAccessMask = vk::AccessFlagBits::eVertexAttributeRead }
+            .dstAccessMask = vk::AccessFlagBits::eVertexAttributeRead | vk::AccessFlagBits::eShaderRead }
     };
 
     vk::RenderPassCreateInfo2 info{};
