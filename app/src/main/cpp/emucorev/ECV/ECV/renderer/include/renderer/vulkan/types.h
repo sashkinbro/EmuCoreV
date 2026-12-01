@@ -31,7 +31,9 @@
 #include <renderer/vulkan/texture_memory.h>
 #include <renderer/vulkan/yuv_convert.h>
 #include <renderer/vulkan/vertex_stream.h>
+#include <atomic>
 #include <chrono>
+#include <memory>
 #include <unordered_map>
 #include <vkutil/objects.h>
 
@@ -223,12 +225,17 @@ enum struct BufferType {
 };
 
 struct TrappedBuffer {
-    uint32_t size;
+    uint32_t size = 0;
     // used by the index buffer to keep the max index
-    uint32_t extra;
-    // no need for it to be atomic
-    bool dirty = false;
-    uint8_t *mapped_location;
+    uint32_t extra = ~0u;
+    // set by the write-protection callback (guest thread, fault handler) and read by the render thread. Shared with the
+    // callback so that a protection outliving this entry (erased / cleared map) never writes freed memory.
+    std::shared_ptr<std::atomic<bool>> dirty = std::make_shared<std::atomic<bool>>(false);
+    uint8_t *mapped_location = nullptr;
+    // the write-protected part [protect_begin, protect_end); the bytes of the buffer outside it (partial edge pages) are
+    // compared with the mirror on every access instead
+    Address protect_begin = 0;
+    Address protect_end = 0;
 
     TrappedBuffer() {}
 };

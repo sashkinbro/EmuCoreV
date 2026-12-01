@@ -2910,9 +2910,33 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     if (it != trapped_buffers.end()) {
         // must check if everything match
         TrappedBuffer &buffer = it->second;
-        if (!buffer.dirty && buffer.size >= size)
-            // nothing to change
+        if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size >= size) {
+            // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
+            // fault): bring them up to date in the mirror
+            const Address end = addr + buffer.size;
+            bool edge_changed = false;
+            const auto refresh = [&](Address begin, Address finish) {
+                if (begin >= finish)
+                    return;
+                const uint8_t *guest = Ptr<uint8_t>(begin).get(mem);
+                uint8_t *mirror = buffer.mapped_location + (begin - addr);
+                if (memcmp(mirror, guest, finish - begin) != 0) {
+                    memcpy(mirror, guest, finish - begin);
+                    edge_changed = true;
+                }
+            };
+            if (buffer.mapped_location) {
+                if (buffer.protect_begin >= buffer.protect_end) {
+                    refresh(addr, end);
+                } else {
+                    refresh(addr, std::min(buffer.protect_begin, end));
+                    refresh(std::max(buffer.protect_end, addr), end);
+                }
+            }
+            if (edge_changed)
+                buffer.extra = ~0; // derived from the content (max index)
             return &it->second;
+        }
     } else {
         it = trapped_buffers.emplace(std::piecewise_construct, std::forward_as_tuple(addr), std::forward_as_tuple()).first;
         is_new = true;
@@ -2923,14 +2947,14 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         auto next_it = it;
         next_it++;
         while (next_it != trapped_buffers.end() && next_it->first < addr + size) {
-            if (next_it->second.dirty)
+            if (next_it->second.dirty->load(std::memory_order_acquire))
                 next_it = trapped_buffers.erase(next_it);
             else
                 next_it++;
         }
     }
     it->second.size = size;
-    it->second.dirty = false;
+    it->second.dirty->store(false, std::memory_order_release);
     it->second.extra = ~0;
 
     if (is_new) {
@@ -2954,10 +2978,14 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         aligned_addr = align(addr, KiB(4));
         aligned_size = align_down(addr + size - aligned_addr, KiB(4));
     }
-    add_protect(mem, aligned_addr, aligned_size, MemPerm::ReadOnly, [it](Address addr, bool write) {
-        it->second.dirty = true;
-        return true;
-    });
+    it->second.protect_begin = aligned_size != 0 ? aligned_addr : 0;
+    it->second.protect_end = aligned_size != 0 ? aligned_addr + aligned_size : 0;
+    if (aligned_size != 0) {
+        add_protect(mem, aligned_addr, aligned_size, MemPerm::ReadOnly, [dirty = it->second.dirty](Address addr, bool write) {
+            dirty->store(true, std::memory_order_release);
+            return true;
+        });
+    }
 
     // copy back the data as it was non-existent or dirty
     memcpy(it->second.mapped_location, Ptr<void>(addr).get(mem), size);
