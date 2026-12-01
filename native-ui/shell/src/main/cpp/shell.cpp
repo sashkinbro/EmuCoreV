@@ -2412,8 +2412,8 @@ struct Window {
     // out over 150 ms (quad-in). Sounds as the paf common sound styles: buttons 20413274 and
     // composite 4ecae460 = decide, close 20ef7a84 = cancel, check box 3245a8d0 = decide when
     // checked, cancel when unchecked. PROVISIONAL: the PS hold time (the hold is detected outside
-    // shell.self), the composite button inner layout, the unavailable look of the network switches.
-    enum class QmKind { label, icon, button_green, button_red, slider, checkbox, composite, separator };
+    // shell.self) and that the network radios cannot be switched here (shown disabled).
+    enum class QmKind { label, icon, disabled_icon, button_green, button_red, slider, checkbox, composite, separator };
     enum class QmAction { none, standby, power_off, brightness, music, mic, party };
     struct QmItem {
         QmKind kind; QmAction action; std::uint32_t tex; std::uint32_t image; float x, y, w, h;  // y: content
@@ -2473,7 +2473,7 @@ struct Window {
         // Previous / play / next: disabled plane_buttons (enable 0) at the group centre + 43/180/317.
         const std::uint32_t transport[3]{0xcc20a8b7u, 0x5407d026u, 0xc6573aa8u};
         for (int i = 0; i < 3; ++i)
-            items.push_back({QmKind::icon, QmAction::none, transport[i], 0,
+            items.push_back({QmKind::disabled_icon, QmAction::none, transport[i], 0,
                 480.f + (i == 0 ? 43.f : i == 1 ? 180.f : 317.f) - 32.f, y + 70.f + 35.f - 8.f - 32.f, 64.f, 64.f});
         y += 140.f; separator(y); y += 20.f;
         row_label(qm_image_disable_mic, 0x9aa5cd22u, y);
@@ -2583,6 +2583,9 @@ struct Window {
             case QmKind::icon:
                 sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
                 break;
+            case QmKind::disabled_icon:  // plane_button with enable 0: disabled ButtonBase alpha 0.3
+                sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b * .3f});
+                break;
             case QmKind::label:
                 draw_host_label_left(it.image, it.x, y, b);
                 break;
@@ -2620,12 +2623,17 @@ struct Window {
                 break;
             }
             case QmKind::composite: {
-                // Unavailable on this system: drawn at half opacity, no action.
-                const float a = b * .5f;
-                draw_plane_div(dialog_button_bg_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                // Style 65e10055 parts: bg 74319925 at the button size, the 80x80 image 90 above the
+                // centre, the label (16 px bold, 160 wide) centred; the on-lamp dc08d24d is not lit.
+                // The radios cannot be switched from here: drawn as a disabled PAF ButtonBase
+                // (libpaf 0x810e203a: colour (1, 1, 1, 0.3), text objects at 2/3 of that alpha and
+                // 0xe6/0x100 brightness).
+                const float a = b * .3f;
+                const float cx = it.x + it.w * .5f, cy = y + it.h * .5f;
+                draw_plane_div(dialog_button_bg_id, cx, cy, it.w, it.h, 100, 60,
                     emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, a});
-                sprites->draw(it.tex, it.x, y, 80.f, 80.f, {1.f, 1.f, 1.f, a});
-                draw_host_label_left(it.image, it.x + 80.f, y + it.h * .5f, a);
+                sprites->draw(it.tex, cx - 40.f, cy - 90.f - 40.f, 80.f, 80.f, {1.f, 1.f, 1.f, a});
+                draw_host_image_centered(it.image, it.x, y, it.w, it.h, {0.898f, 0.898f, 0.898f, a * 2.f / 3.f});
                 break;
             }
             }

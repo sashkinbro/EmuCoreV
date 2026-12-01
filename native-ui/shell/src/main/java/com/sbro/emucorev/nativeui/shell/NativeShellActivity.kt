@@ -496,7 +496,7 @@ open class NativeShellActivity : NativeActivity() {
         rows.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 24f, 560)) }
         upload(46010, text.quickMenuLabel(getString(R.string.native_ui_qm_no_songs), 24f, 290, alpha = 0.85f))
         buttons.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 23f, 260)) }
-        switches.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 16f, 106)) }
+        switches.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 16f, 160)) }
     }
 
     /** Uploads the dialog content and button labels, then shows the dialog. Any worker thread. */
