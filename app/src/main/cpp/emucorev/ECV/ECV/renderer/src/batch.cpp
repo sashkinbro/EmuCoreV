@@ -39,6 +39,7 @@
 #if ECV_ORACLE
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
 #include <ecv_lab.h> // oracle: lab launch perf hooks (debug builds only)
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
 #endif
 #if ECV_LAB_PROF
 #include <cstring>
@@ -449,6 +450,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);
+        ecv::oracle::rw::on_render_frame();
 #endif
 #if ECV_LAB_PROF
         if (ecv::oracle::prof::armed_or_recording()) {

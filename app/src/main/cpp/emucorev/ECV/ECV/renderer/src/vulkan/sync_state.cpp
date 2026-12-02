@@ -24,6 +24,10 @@
 
 #include <util/log.h>
 
+#if ECV_ORACLE
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
+#endif
+
 namespace renderer::vulkan {
 
 void sync_clipping(VKContext &context) {
@@ -247,6 +251,9 @@ void sync_visibility_buffer(VKContext &context, Ptr<uint32_t> buffer, uint32_t s
         return;
     }
 
+#if ECV_ORACLE
+    ecv::oracle::rw::on_vis_buffer(buffer.address(), stride);
+#endif
     const uint32_t entries = stride / sizeof(uint32_t);
     const uint32_t pool_size = entries + visibility::spare_slots;
     auto ite = context.visibility_buffers.find(buffer.address());

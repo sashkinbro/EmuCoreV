@@ -40,6 +40,9 @@
 #if ECV_ORACLE && defined(__ANDROID__)
 #include <android/log.h>
 #endif
+#if ECV_ORACLE
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
+#endif
 #if defined(__x86_64__) && !defined(__APPLE__)
 #include <xxh_x86dispatch.h>
 #else
@@ -3524,6 +3527,9 @@ void register_display_queue_wait_handlers(EmuEnvState &env, DisplaySubmissionCom
 
 EXPORT(int, sceGxmDisplayQueueAddEntry, Ptr<SceGxmSyncObject> oldBuffer, Ptr<SceGxmSyncObject> newBuffer, Ptr<const void> callbackData) {
     TRACY_FUNC(sceGxmDisplayQueueAddEntry, oldBuffer, newBuffer, callbackData);
+#if ECV_ORACLE
+    ecv::oracle::rw::on_guest_display();
+#endif
     if (!oldBuffer || !newBuffer)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
@@ -4157,6 +4163,9 @@ EXPORT(int, sceGxmEndCommandList, SceGxmContext *deferredContext, SceGxmCommandL
 
 EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNotification, SceGxmNotification *fragmentNotification) {
     TRACY_FUNC(sceGxmEndScene, context, vertexNotification, fragmentNotification);
+#if ECV_ORACLE
+    ecv::oracle::rw::on_guest_scene_end();
+#endif
     const MemState &mem = emuenv.mem;
 
     if (!context) {

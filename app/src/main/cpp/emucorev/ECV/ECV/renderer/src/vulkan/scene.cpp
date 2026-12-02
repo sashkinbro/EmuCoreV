@@ -42,6 +42,7 @@
 #include <util/log.h>
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
 #endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
@@ -785,6 +786,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
         return;
     }
+#if ECV_ORACLE
+    ecv::oracle::rw::on_draw(static_cast<uint32_t>(vert_program->key_hash), static_cast<uint32_t>(count), instance_count);
+#endif
 
     // without the mask bit (a device without fragment stores) a mask-update program would just paint writing_mask over the whole target
     if (!context.state.features.use_mask_bit && frag_program->is_maskupdate) {

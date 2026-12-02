@@ -37,6 +37,7 @@
 
 #if ECV_ORACLE
 #include <ecv_frame_capture.h> // oracle: GXM frame capture (debug builds only)
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
 #endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h> // lab recorder (debug builds and the host replay only)
@@ -67,6 +68,9 @@ static void resolve_visibility(const MemState &mem, VisibilityResolve &resolve) 
             if (address + sizeof(uint32_t) > std::numeric_limits<Address>::max() || !is_valid_addr_range(mem, static_cast<Address>(address), static_cast<Address>(address + sizeof(uint32_t))))
                 continue;
             *Ptr<uint32_t>(static_cast<Address>(address)).get(mem) = v.value;
+#if ECV_ORACLE
+            ecv::oracle::rw::on_resolve(static_cast<uint32_t>(address), v.value, v.entry);
+#endif
         }
         renderer::vulkan::surface_sync_internal_write = false;
     }

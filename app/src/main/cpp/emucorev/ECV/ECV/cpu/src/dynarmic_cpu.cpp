@@ -42,6 +42,10 @@
 #include <thread>
 #include <vector>
 
+#if ECV_ORACLE
+#include <ecv_read_watch.h> // oracle: guest memory read/write watch (debug builds only)
+#endif
+
 // Log the first few invalid guest accesses in full, then suppress (a guest null-deref loop can log GBs).
 static bool should_log_invalid_access() {
 #ifdef NDEBUG
@@ -539,6 +543,10 @@ public:
         if (cpu->log_mem) {
             LOG_TRACE("Read uint{}_t at address: 0x{:x}, val = 0x{:x}", sizeof(T) * 8, addr, ret);
         }
+#if ECV_ORACLE
+        if (ecv::oracle::rw::in_range(addr, sizeof(T)))
+            ecv::oracle::rw::on_access(false, this->cpu->get_pc(), addr, sizeof(T), ret);
+#endif
         return ret;
     }
 
@@ -582,6 +590,10 @@ public:
         if (cpu->log_mem) {
             LOG_TRACE("Write uint{}_t at addr: 0x{:x}, val = 0x{:x}", sizeof(T) * 8, addr, value);
         }
+#if ECV_ORACLE
+        if (ecv::oracle::rw::in_range(addr, sizeof(T)))
+            ecv::oracle::rw::on_access(true, this->cpu->get_pc(), addr, sizeof(T), value);
+#endif
     }
 
     void MemoryWrite8(Dynarmic::A32::VAddr addr, uint8_t value) override {
@@ -620,6 +632,10 @@ public:
         if (cpu->log_mem) {
             LOG_TRACE("Write uint{}_t at addr: 0x{:x}, val = 0x{:x}, expected = 0x{:x}", sizeof(T) * 8, addr, value, expected);
         }
+#if ECV_ORACLE
+        if (ecv::oracle::rw::in_range(addr, sizeof(T)))
+            ecv::oracle::rw::on_access(true, this->cpu->get_pc(), addr, sizeof(T), value);
+#endif
         return result;
     }
 
@@ -718,10 +734,16 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     Dynarmic::A32::UserConfig config{};
     config.arch_version = Dynarmic::A32::ArchVersion::v7;
     config.callbacks = cb.get();
+#if ECV_ORACLE
+    // read watch (flag dbg-read-watch): every guest load / store goes through the callbacks, where the watch sees pc and value
+    const bool read_watch = ecv::oracle::rw::configured();
+#else
+    constexpr bool read_watch = false;
+#endif
     if (parent->mem->use_page_table) {
-        config.page_table = (log_mem || !cpu_opt) ? nullptr : reinterpret_cast<decltype(config.page_table)>(parent->mem->page_table.get());
+        config.page_table = (log_mem || !cpu_opt || read_watch) ? nullptr : reinterpret_cast<decltype(config.page_table)>(parent->mem->page_table.get());
         config.absolute_offset_page_table = true;
-    } else if (!log_mem && cpu_opt) {
+    } else if (!log_mem && cpu_opt && !read_watch) {
         config.fastmem_pointer = std::bit_cast<uintptr_t>(parent->mem->memory.get());
     }
     config.hook_hint_instructions = true;
