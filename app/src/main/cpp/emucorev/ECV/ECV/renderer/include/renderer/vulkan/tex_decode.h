@@ -81,9 +81,12 @@ private:
     // descriptor pools per frame slot (another one is added when a heavy frame fills them), reset when the slot is reused
     std::array<std::vector<vk::DescriptorPool>, 3> pools;
     std::array<uint64_t, 3> pool_frame = { ~0ULL, ~0ULL, ~0ULL };
+    // the pool of the slot the last set came from (the earlier ones are full this frame)
+    std::array<size_t, 3> pool_cursor = { 0, 0, 0 };
 
     bool ensure_pipelines();
-    vk::DescriptorSet allocate_set(vk::Buffer buffer);
+    // a set with `buffer` (its whole size) as the storage buffer
+    vk::DescriptorSet allocate_set(vk::Buffer buffer, vk::DeviceSize size);
     // staging space for `raw_bytes` of guest data followed by `out_bytes` of output; fills the offsets and copies the guest data
     bool stage(VKTextureCache &cache, const uint8_t *src, uint32_t stored_bytes, uint64_t out_bytes, uint64_t &raw_offset, uint64_t &out_offset, vk::DescriptorSet &set,
         const void *extra = nullptr, uint32_t extra_bytes = 0, uint64_t *extra_offset = nullptr);

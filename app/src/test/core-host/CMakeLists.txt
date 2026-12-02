@@ -213,5 +213,6 @@ add_executable(tex_decode_host_tests EXCLUDE_FROM_ALL
 target_include_directories(tex_decode_host_tests PRIVATE "${VK_HEADERS}" "${CORE_ROOT}/renderer/include"
     "${CORE_ROOT}/renderer/src/vulkan/tex_decode_shaders" tex_decode_reference)
 set_target_properties(tex_decode_host_tests PROPERTIES CXX_STANDARD 23)
+target_compile_definitions(tex_decode_host_tests PRIVATE TEX_DECODE_CALLS="${CMAKE_CURRENT_SOURCE_DIR}/data/tex_decode_recorded_calls.txt")
 target_link_libraries(tex_decode_host_tests PRIVATE gtest_host)
 target_link_options(tex_decode_host_tests PRIVATE -static)

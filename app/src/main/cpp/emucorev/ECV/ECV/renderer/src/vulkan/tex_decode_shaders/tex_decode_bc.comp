@@ -37,7 +37,39 @@ layout(push_constant) uniform PC {
     uint swizzled;     // source blocks are in Z-order
     uint block_words;  // 2 (8 byte blocks) or 4 (16 byte blocks)
     uint groups_x;     // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
 } pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
 
 uint part1by1(uint x) {
     x &= 0x0000ffffu;
@@ -176,17 +208,22 @@ void main() {
     uint bx = gid % pc.blocks_x;
     uint by = gid / pc.blocks_x;
     uint src_block = pc.swizzled != 0u ? morton(bx, by, pc.blocks_x, pc.grid_y) : gid;
+    // a Z-order index of a grid that is not a power of two can leave the grid: keep it inside the staged blocks
+    src_block = min(src_block, pc.blocks_x * pc.grid_y - 1u);
     uint s = pc.src_word + src_block * pc.block_words;
 
     if (pc.fmt == 0u) {
         uint o = pc.dst_word + gid * pc.block_words;
         for (uint i = 0u; i < pc.block_words; i++)
-            d[o + i] = d[s + i];
+            WR(o + i, RD(s + i));
         return;
     }
 
-    for (uint i = 0u; i < 4u; i++)
-        blk[i] = i < pc.block_words ? d[s + i] : 0u;
+    for (uint i = 0u; i < 4u; i++) {
+        // clamped like src_at of the PVRTC shader: a speculated load of the unused words of an 8 byte block stays inside the block
+        const uint v = RD(s + min(i, pc.block_words - 1u));
+        blk[i] = i < pc.block_words ? v : 0u;
+    }
 
     uint px[16];
     uint line = pc.blocks_x * 4u; // pixels per output row
@@ -212,7 +249,7 @@ void main() {
         for (uint row = 0u; row < 4u; row++) {
             uint o = pc.dst_word + (by * 4u + row) * line + bx * 4u;
             for (uint col = 0u; col < 4u; col++)
-                d[o + col] = px[row * 4u + col];
+                WR(o + col, px[row * 4u + col]);
         }
     } else if (pc.fmt <= 5u) {
         // BC4: R8, four pixels of a row are one word
@@ -223,7 +260,7 @@ void main() {
             alpha_signed(0u, al);
         for (uint row = 0u; row < 4u; row++) {
             uint o = pc.dst_word + ((by * 4u + row) * line + bx * 4u) / 4u;
-            d[o] = al[row * 4u] | (al[row * 4u + 1u] << 8) | (al[row * 4u + 2u] << 16) | (al[row * 4u + 3u] << 24);
+            WR(o, al[row * 4u] | (al[row * 4u + 1u] << 8) | (al[row * 4u + 2u] << 16) | (al[row * 4u + 3u] << 24));
         }
     } else {
         // BC5: RG8, four pixels of a row are two words
@@ -239,8 +276,8 @@ void main() {
         for (uint row = 0u; row < 4u; row++) {
             uint o = pc.dst_word + ((by * 4u + row) * line + bx * 4u) / 2u;
             uint k = row * 4u;
-            d[o] = r[k] | (g[k] << 8) | (r[k + 1u] << 16) | (g[k + 1u] << 24);
-            d[o + 1u] = r[k + 2u] | (g[k + 2u] << 8) | (r[k + 3u] << 16) | (g[k + 3u] << 24);
+            WR(o, r[k] | (g[k] << 8) | (r[k + 1u] << 16) | (g[k + 1u] << 24));
+            WR(o + 1u, r[k + 2u] | (g[k + 2u] << 8) | (r[k + 3u] << 16) | (g[k + 3u] << 24));
         }
     }
 }

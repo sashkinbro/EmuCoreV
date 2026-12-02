@@ -38,10 +38,46 @@ layout(push_constant) uniform PC {
     uint out_w;    // visible size of the output (row pitch = out_w)
     uint out_h;
     uint groups_x; // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
 } pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
 
 uint src_at(uint i) {
-    return i < pc.stored ? d[pc.src_word + i] : 0u;
+    if (pc.stored == 0u)
+        return 0u;
+    // the address is clamped to the data, so a compiler that evaluates the load before the select still stays inside the staged bytes
+    const uint v = RD(pc.src_word + min(i, pc.stored - 1u));
+    return i < pc.stored ? v : 0u;
 }
 
 // ---- colours ----------------------------------------------------------------------------------------------------
@@ -326,7 +362,7 @@ uint packPx(ivec4 c) {
 
 void put(uint ox, uint oy, uint v) {
     if (ox < pc.out_w && oy < pc.out_h)
-        d[pc.dst_word + oy * pc.out_w + ox] = v;
+        WR(pc.dst_word + oy * pc.out_w + ox, v);
 }
 
 void main() {

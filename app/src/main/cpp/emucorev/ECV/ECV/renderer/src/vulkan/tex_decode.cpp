@@ -28,6 +28,10 @@
 #include <cstring>
 #include <stdexcept>
 
+#if ECV_ORACLE
+#include <ecv_gpu_trace.h>
+#endif
+
 namespace renderer::vulkan {
 
 #include "tex_decode_shaders/tex_decode_shaders.inc"
@@ -71,14 +75,15 @@ struct GatherPush {
     uint32_t esz;
     uint32_t layout_id;
     uint32_t op;
+    uint32_t src_words;
     uint32_t groups_x;
 };
-static_assert(sizeof(GatherPush) == sizeof(PvrtcPush));
+static_assert(sizeof(PvrtcPush) <= sizeof(GatherPush));
 
 constexpr uint32_t group_size = 64;
 constexpr uint32_t max_sets_per_pool = 1024;
 constexpr size_t max_pools_per_slot = 64;
-constexpr uint32_t push_range_bytes = sizeof(PvrtcPush);
+constexpr uint32_t push_range_bytes = sizeof(GatherPush);
 
 } // namespace
 
@@ -92,6 +97,7 @@ void TexDecoder::cleanup() {
         slot_pools.clear();
     }
     pool_frame = { ~0ULL, ~0ULL, ~0ULL };
+    pool_cursor = { 0, 0, 0 };
     for (vk::Pipeline *pipeline : { &pvrtc_pipeline, &bc_pipeline, &gather_pipeline }) {
         if (*pipeline)
             device.destroyPipeline(*pipeline);
@@ -167,7 +173,7 @@ bool TexDecoder::ensure_pipelines() {
     return true;
 }
 
-vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer) {
+vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer, vk::DeviceSize size) {
     const vk::Device device = state.device;
     const size_t slot = static_cast<size_t>(state.current_frame_idx) % pools.size();
     const VKContext *context = reinterpret_cast<const VKContext *>(state.context);
@@ -190,10 +196,11 @@ vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer) {
             for (const vk::DescriptorPool pool : pools[slot])
                 device.resetDescriptorPool(pool);
             pool_frame[slot] = context->frame_timestamp;
+            pool_cursor[slot] = 0;
         }
 
         vk::DescriptorSet set;
-        for (size_t i = 0; !set; i++) {
+        for (size_t i = pool_cursor[slot]; !set; i++) {
             if (i == pools[slot].size()) {
                 // every pool of the slot is full this frame
                 if (pools[slot].size() >= max_pools_per_slot) {
@@ -205,11 +212,13 @@ vk::DescriptorSet TexDecoder::allocate_set(vk::Buffer buffer) {
             vk::DescriptorSetAllocateInfo allocate_info{ .descriptorPool = pools[slot][i] };
             allocate_info.setSetLayouts(set_layout);
             vk::DescriptorSet candidate;
-            if (device.allocateDescriptorSets(&allocate_info, &candidate) == vk::Result::eSuccess)
+            if (device.allocateDescriptorSets(&allocate_info, &candidate) == vk::Result::eSuccess) {
                 set = candidate;
+                pool_cursor[slot] = i;
+            }
         }
 
-        const vk::DescriptorBufferInfo buffer_info{ .buffer = buffer, .offset = 0, .range = VK_WHOLE_SIZE };
+        const vk::DescriptorBufferInfo buffer_info{ .buffer = buffer, .offset = 0, .range = size };
         const vk::WriteDescriptorSet write{
             .dstSet = set,
             .dstBinding = 0,
@@ -244,7 +253,7 @@ bool TexDecoder::stage(VKTextureCache &cache, const uint8_t *src, uint32_t store
         return false;
     }
 
-    set = allocate_set(staging.buffer.buffer);
+    set = allocate_set(staging.buffer.buffer, staging.buffer.size);
     if (!set)
         return false;
 
@@ -262,6 +271,20 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
     uint64_t out_offset, uint64_t out_bytes, uint32_t row_length, uint32_t buffer_height, uint32_t image_width, uint32_t image_height, uint32_t mip_index, int face) {
     TextureStagingBuffer &staging = cache.staging_buffers[cache.staging_idx];
     const vk::CommandBuffer cmd = cache.cmd_buffer;
+
+#if ECV_ORACLE
+    {
+        // diagnostics (flag files dbg-texdec-*): log every decode, or skip one pipeline to find the one that loses the device
+        namespace gt = ecv::oracle::gpu;
+        const bool is_pvrtc = pipeline == pvrtc_pipeline;
+        const bool is_bc = pipeline == bc_pipeline;
+        if (gt::dbg(gt::DBG_TEXDEC_LOG))
+            LOG_WARN("texdec {} invocations={} staging={} out={}+{} rowlen={} image={}x{} mip={} face={}", is_pvrtc ? "pvrtc" : (is_bc ? "bc" : "gather"),
+                invocations, staging.buffer.size, out_offset, out_bytes, row_length, image_width, image_height, mip_index, face);
+        if (gt::dbg(is_pvrtc ? gt::DBG_TEXDEC_NO_PVRT : (is_bc ? gt::DBG_TEXDEC_NO_BC : gt::DBG_TEXDEC_NO_GATHER)))
+            return;
+    }
+#endif
 
     const uint32_t groups = (invocations + group_size - 1) / group_size;
     const uint32_t groups_x = std::min(groups, 65535u);
@@ -396,6 +419,9 @@ bool TexDecoder::decode_gather(VKTextureCache &cache, const uint8_t *src, uint32
         return false;
     const uint32_t out_texel = op == 4 ? 2 : (op == 0 ? texel_bytes : 4);
     const uint64_t out_bytes = static_cast<uint64_t>(width) * upload_height * out_texel;
+    if (out_bytes == 0 || stored_bytes == 0)
+        // an unknown texel size (bits_per_pixel 0): nothing to convert, and no dispatch of zero groups
+        return false;
 
     uint64_t raw_offset, out_offset, palette_offset = 0;
     vk::DescriptorSet set;
@@ -412,6 +438,7 @@ bool TexDecoder::decode_gather(VKTextureCache &cache, const uint8_t *src, uint32
         .esz = texel_bytes,
         .layout_id = layout,
         .op = op,
+        .src_words = (stored_bytes + 3) / 4,
         .groups_x = 0
     };
     const uint32_t invocations = static_cast<uint32_t>((out_bytes + 3) / 4);

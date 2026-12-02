@@ -38,11 +38,47 @@ layout(push_constant) uniform PC {
     uint esz;        // bytes per guest texel (1 for P8, 3 for RGB8, ...); unused by P4
     uint layout_id;  // 0 linear, 1 swizzled (Z-order), 2 tiled 32x32
     uint op;         // 0 copy, 1 P8 palette -> RGBA8, 2 P4 palette -> RGBA8, 3 RGB8 -> RGBA8 (alpha 255), 4 A1R5G5B5 rotation (u5u5u5u1 -> u1u5u5u5)
+    uint src_words;  // 32 bit words of guest data that were staged
     uint groups_x;   // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
 } pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
 
 uint src_byte(uint o) {
-    return (d[pc.src_word + (o >> 2)] >> ((o & 3u) * 8u)) & 0xffu;
+    if (pc.src_words == 0u)
+        return 0u;
+    // a texel index of a layout that does not fit its dimensions (a Z-order texture that is not a power of two) stays inside the staged bytes
+    return (RD(pc.src_word + min(o >> 2, pc.src_words - 1u)) >> ((o & 3u) * 8u)) & 0xffu;
 }
 
 uint compact1(uint x) {
@@ -92,9 +128,9 @@ uint out_byte(uint b) {
     if (pc.op == 0u)
         return src_byte(s * pc.esz + k);
     if (pc.op == 1u)
-        return (d[pc.pal_word + src_byte(s)] >> (k * 8u)) & 0xffu;
+        return (RD(pc.pal_word + src_byte(s)) >> (k * 8u)) & 0xffu;
     if (pc.op == 2u)
-        return (d[pc.pal_word + ((src_byte(s >> 1) >> ((s & 1u) * 4u)) & 0xfu)] >> (k * 8u)) & 0xffu;
+        return (RD(pc.pal_word + ((src_byte(s >> 1) >> ((s & 1u) * 4u)) & 0xfu)) >> (k * 8u)) & 0xffu;
     if (pc.op == 3u)
         return k < 3u ? src_byte(s * 3u + k) : 0xffu;
     // op 4: (v >> 1) | (v << 15) of the 16 bit texel
@@ -115,5 +151,5 @@ void main() {
         if (base + j < total)
             w |= out_byte(base + j) << (j * 8u);
     }
-    d[pc.dst_word + gid] = w;
+    WR(pc.dst_word + gid, w);
 }

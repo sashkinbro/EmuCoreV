@@ -30,10 +30,14 @@
 #include <renderer/bc_decode.h>
 
 #include <algorithm>
+#include <chrono>
 #include <bit>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <sstream>
+#include <map>
 #include <random>
 #include <string>
 #include <vector>
@@ -45,6 +49,7 @@
 namespace {
 
 #include "tex_decode_shaders.inc"
+#include "tex_decode_shaders_bounds.inc"
 
 // ---- a minimal compute runner ---------------------------------------------------------------------------------------
 
@@ -181,30 +186,40 @@ struct Gpu {
         vkMapMemory(device, memory, 0, VK_WHOLE_SIZE, 0, &mapped);
         std::memcpy(mapped, words.data(), words.size() * 4);
 
-        VkShaderModuleCreateInfo smi{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
-        smi.codeSize = spv_bytes;
-        smi.pCode = spv;
-        VkShaderModule module;
-        vkCreateShaderModule(device, &smi, nullptr, &module);
-        VkDescriptorSetLayoutBinding binding{ 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr };
-        VkDescriptorSetLayoutCreateInfo dsli{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-        dsli.bindingCount = 1;
-        dsli.pBindings = &binding;
-        VkDescriptorSetLayout set_layout;
-        vkCreateDescriptorSetLayout(device, &dsli, nullptr, &set_layout);
-        VkPushConstantRange range{ VK_SHADER_STAGE_COMPUTE_BIT, 0, push_bytes };
-        VkPipelineLayoutCreateInfo pli{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
-        pli.setLayoutCount = 1;
-        pli.pSetLayouts = &set_layout;
-        pli.pushConstantRangeCount = 1;
-        pli.pPushConstantRanges = &range;
-        VkPipelineLayout layout;
-        vkCreatePipelineLayout(device, &pli, nullptr, &layout);
-        VkComputePipelineCreateInfo cpi{ VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
-        cpi.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, module, "main", nullptr };
-        cpi.layout = layout;
-        VkPipeline pipeline;
-        vkCreateComputePipelines(device, nullptr, 1, &cpi, nullptr, &pipeline);
+        // the pipelines are kept (the shader compile of lavapipe takes about a second): one per shader and push constant size
+        struct Pipe {
+            VkShaderModule module;
+            VkDescriptorSetLayout set_layout;
+            VkPipelineLayout layout;
+            VkPipeline pipeline;
+        };
+        static std::map<std::pair<const uint32_t *, uint32_t>, Pipe> pipes;
+        Pipe &pp = pipes[{ spv, push_bytes }];
+        if (!pp.pipeline) {
+            VkShaderModuleCreateInfo smi{ VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+            smi.codeSize = spv_bytes;
+            smi.pCode = spv;
+            vkCreateShaderModule(device, &smi, nullptr, &pp.module);
+            VkDescriptorSetLayoutBinding binding{ 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr };
+            VkDescriptorSetLayoutCreateInfo dsli{ VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+            dsli.bindingCount = 1;
+            dsli.pBindings = &binding;
+            vkCreateDescriptorSetLayout(device, &dsli, nullptr, &pp.set_layout);
+            VkPushConstantRange range{ VK_SHADER_STAGE_COMPUTE_BIT, 0, push_bytes };
+            VkPipelineLayoutCreateInfo pli{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+            pli.setLayoutCount = 1;
+            pli.pSetLayouts = &pp.set_layout;
+            pli.pushConstantRangeCount = 1;
+            pli.pPushConstantRanges = &range;
+            vkCreatePipelineLayout(device, &pli, nullptr, &pp.layout);
+            VkComputePipelineCreateInfo cpi{ VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
+            cpi.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, pp.module, "main", nullptr };
+            cpi.layout = pp.layout;
+            vkCreateComputePipelines(device, nullptr, 1, &cpi, nullptr, &pp.pipeline);
+        }
+        VkDescriptorSetLayout set_layout = pp.set_layout;
+        VkPipelineLayout layout = pp.layout;
+        VkPipeline pipeline = pp.pipeline;
 
         VkDescriptorPoolSize psize{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 };
         VkDescriptorPoolCreateInfo dpi{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
@@ -253,10 +268,6 @@ struct Gpu {
 
         vkDestroyCommandPool(device, cmd_pool, nullptr);
         vkDestroyDescriptorPool(device, pool, nullptr);
-        vkDestroyPipeline(device, pipeline, nullptr);
-        vkDestroyPipelineLayout(device, layout, nullptr);
-        vkDestroyDescriptorSetLayout(device, set_layout, nullptr);
-        vkDestroyShaderModule(device, module, nullptr);
         vkDestroyBuffer(device, buffer, nullptr);
         vkFreeMemory(device, memory, nullptr);
         return true;
@@ -266,6 +277,28 @@ struct Gpu {
 Gpu &gpu() {
     static Gpu g;
     return g;
+}
+
+
+// Runs the bounds checked build of a shader (every access to the buffer is checked against the regions the host staged) on the same initial
+// buffer and requires the same result and no violation. `after` is the buffer after the normal run.
+struct Regions {
+    uint32_t raw_lo, raw_hi, pal_lo, pal_hi, out_lo, out_hi;
+};
+
+void check_bounds(Gpu &g, const uint32_t *spv, size_t spv_bytes, const void *push, uint32_t push_bytes, std::vector<uint32_t> initial, const Regions &r,
+    uint32_t groups_x, uint32_t groups_y, const std::vector<uint32_t> &after, const std::string &what) {
+    // the flag word is the last word of the buffer, the shader also gets the regions
+    initial.push_back(0);
+    std::vector<uint8_t> big(push_bytes + 7 * 4);
+    std::memcpy(big.data(), push, push_bytes);
+    const uint32_t extra[7] = { r.raw_lo, r.raw_hi, r.pal_lo, r.pal_hi, r.out_lo, r.out_hi, static_cast<uint32_t>(initial.size() - 1) };
+    std::memcpy(big.data() + push_bytes, extra, sizeof(extra));
+    ASSERT_TRUE(g.run(spv, spv_bytes, big.data(), static_cast<uint32_t>(big.size()), initial, groups_x, groups_y));
+    EXPECT_EQ(initial.back(), 0u) << what << ": out of bounds access (1 = read, 2 = write)";
+    initial.pop_back();
+    ASSERT_EQ(initial.size(), after.size());
+    EXPECT_TRUE(initial == after) << what << ": the bounds checked build gives another result";
 }
 
 // ---- PVRTC ---------------------------------------------------------------------------------------------------------
@@ -288,7 +321,10 @@ std::vector<uint8_t> pvrtc_gpu(Gpu &g, const std::vector<uint8_t> &data, bool tw
     const uint32_t groups_x = std::min(groups, 65535u);
     const uint32_t groups_y = (groups + groups_x - 1) / groups_x;
     const PvrtcPush push{ 0, raw_words, static_cast<uint32_t>(data.size() / 4), two_bpp ? 2u : 4u, ii ? 1u : 0u, true_w, true_h, width, height, groups_x * 64 };
+    const std::vector<uint32_t> initial = words;
     EXPECT_TRUE(g.run(tex_decode_pvrtc_spv, sizeof(tex_decode_pvrtc_spv), &push, sizeof(push), words, groups_x, groups_y));
+    check_bounds(g, tex_decode_pvrtc_spv_bounds, sizeof(tex_decode_pvrtc_spv_bounds), &push, sizeof(push), initial,
+        { 0, static_cast<uint32_t>(data.size() / 4), 0, 0, raw_words, raw_words + width * height }, groups_x, groups_y, words, "pvrtc");
     std::vector<uint8_t> out(width * height * 4);
     std::memcpy(out.data(), words.data() + raw_words, out.size());
     return out;
@@ -441,7 +477,10 @@ TEST_P(BcParity, MatchesCpu) {
     const uint32_t invocations = bx * rows;
     const uint32_t groups = (invocations + 63) / 64;
     const BcPush push{ 0, src_words, bx, rows, by, fmt_id, c.swizzled ? 1u : 0u, block_bytes / 4, groups * 64 };
+    const std::vector<uint32_t> initial = words;
     ASSERT_TRUE(g.run(tex_decode_bc_spv, sizeof(tex_decode_bc_spv), &push, sizeof(push), words, groups, 1));
+    check_bounds(g, tex_decode_bc_spv_bounds, sizeof(tex_decode_bc_spv_bounds), &push, sizeof(push), initial, { 0, src_words, 0, 0, src_words, src_words + out_words }, groups, 1,
+        words, "bc");
     const uint8_t *got = reinterpret_cast<const uint8_t *>(words.data() + src_words);
     size_t diff = 0, first = 0;
     for (size_t i = 0; i < expect.size(); i++) {
@@ -502,7 +541,7 @@ void tiled_reference(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t
 }
 
 struct GatherPush {
-    uint32_t src_word, dst_word, pal_word, width, height, out_rows, esz, layout_id, op, groups_x;
+    uint32_t src_word, dst_word, pal_word, width, height, out_rows, esz, layout_id, op, src_words, groups_x;
 };
 
 struct GatherCase {
@@ -591,8 +630,11 @@ TEST_P(GatherParity, MatchesCpu) {
     std::memcpy(words.data(), raw.data(), raw.size());
     std::memcpy(words.data() + raw_words, palette.data(), 1024);
     const uint32_t groups = (out_words + 63) / 64;
-    const GatherPush push{ 0, raw_words + pal_words, raw_words, c.w, c.h, out_rows, c.esz ? c.esz : texel, c.layout, c.op, groups * 64 };
+    const GatherPush push{ 0, raw_words + pal_words, raw_words, c.w, c.h, out_rows, c.esz ? c.esz : texel, c.layout, c.op, raw_words, groups * 64 };
+    const std::vector<uint32_t> initial = words;
     ASSERT_TRUE(g.run(tex_decode_gather_spv, sizeof(tex_decode_gather_spv), &push, sizeof(push), words, groups, 1));
+    check_bounds(g, tex_decode_gather_spv_bounds, sizeof(tex_decode_gather_spv_bounds), &push, sizeof(push), initial,
+        { 0, raw_words, raw_words, raw_words + pal_words, raw_words + pal_words, raw_words + pal_words + out_words }, groups, 1, words, "gather");
     const uint8_t *got = reinterpret_cast<const uint8_t *>(words.data() + raw_words + pal_words);
     size_t diff = 0, first = 0;
     for (size_t i = 0; i < expect.size(); i++) {
@@ -625,5 +667,163 @@ std::vector<GatherCase> gather_cases() {
 }
 
 INSTANTIATE_TEST_SUITE_P(Layouts, GatherParity, testing::ValuesIn(gather_cases()));
+
+// Timing of the biggest decodes seen in the captures (printed, for judging the GPU cost; no limit asserted)
+TEST(TexDecodeSpeed, BigPvrtc) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    for (const bool two : { true, false }) {
+        const uint32_t size = 2048;
+        std::vector<uint8_t> data(static_cast<size_t>(size) * size / (two ? 4 : 2));
+        std::mt19937 rng(5);
+        for (uint8_t &b : data)
+            b = static_cast<uint8_t>(rng());
+        // a tiny decode first: pipeline creation (the shader compile) costs the same for both
+        std::vector<uint8_t> tiny(64, 0x5a);
+        const auto tt0 = std::chrono::steady_clock::now();
+        pvrtc_gpu(g, tiny, two, true, 8, 8);
+        const double tiny_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tt0).count();
+        const auto t0 = std::chrono::steady_clock::now();
+        const std::vector<uint8_t> out = pvrtc_gpu(g, data, two, true, size, size);
+        const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("PVRTC %s 2048x2048: %.1f ms, a tiny decode %.1f ms (pipeline creation)\n", two ? "2bpp" : "4bpp", ms, tiny_ms);
+        EXPECT_EQ(out.size(), static_cast<size_t>(size) * size * 4);
+    }
+}
+
+// ---- the decodes of the capture library ------------------------------------------------------------------------------
+// data/tex_decode_recorded_calls.txt holds the dispatch parameters (pipeline, staging buffer size, output offset / size, push constants) of the
+// decodes the renderer issued for the captures of the library (DOA5, Killzone, ...), with the extreme positions in the staging buffer. Every one
+// runs with the bounds checked shaders on a buffer of exactly the staging size: no access may leave the staged regions.
+TEST(TexDecodeRecorded, NoAccessLeavesTheStagedRegions) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    std::ifstream in(TEX_DECODE_CALLS);
+    ASSERT_TRUE(in.good()) << TEX_DECODE_CALLS;
+    std::vector<uint32_t> noise;
+    uint32_t state = 0x9e3779b9u;
+    size_t count = 0;
+    std::string line;
+    while (std::getline(in, line)) {
+        std::istringstream ls(line);
+        uint64_t v[13];
+        for (uint64_t &x : v)
+            ls >> x;
+        if (!ls)
+            continue;
+        const uint32_t pipe = static_cast<uint32_t>(v[0]);
+        const uint64_t staging = v[1];
+        const uint32_t out_bytes = static_cast<uint32_t>(v[3]);
+        uint32_t p[11] = {};
+        for (int i = 0; i < 9; i++)
+            p[i] = static_cast<uint32_t>(v[4 + i]);
+        const uint32_t out_words = (out_bytes + 3) / 4;
+        Regions r{};
+        uint32_t invocations = 0;
+        const uint32_t *spv = nullptr, *spv_b = nullptr;
+        size_t spv_size = 0, spv_b_size = 0;
+        uint32_t push_bytes = 0;
+        if (pipe == 0) {
+            // src, dst, stored, bpp, ii, true_w, true_h, out_w, out_h, groups_x
+            r = { p[0], p[0] + p[2], 0, 0, p[1], p[1] + out_words };
+            invocations = (p[5] / (p[3] == 2 ? 8 : 4)) * (p[6] / 4);
+            spv = tex_decode_pvrtc_spv, spv_size = sizeof(tex_decode_pvrtc_spv), spv_b = tex_decode_pvrtc_spv_bounds, spv_b_size = sizeof(tex_decode_pvrtc_spv_bounds);
+            push_bytes = 40;
+        } else if (pipe == 1) {
+            // src, dst, blocks_x, blocks_y, grid_y, fmt, swizzled, block_words, groups_x
+            r = { p[0], p[0] + p[2] * p[4] * p[7], 0, 0, p[1], p[1] + out_words };
+            invocations = p[2] * p[3];
+            spv = tex_decode_bc_spv, spv_size = sizeof(tex_decode_bc_spv), spv_b = tex_decode_bc_spv_bounds, spv_b_size = sizeof(tex_decode_bc_spv_bounds);
+            push_bytes = 36;
+        } else {
+            // src, dst, pal, width, height, out_rows, esz, layout, op, groups_x
+            const uint64_t texels = static_cast<uint64_t>(p[3]) * p[4];
+            const uint64_t raw_bytes = p[8] == 2 ? texels / 2 : (p[8] == 1 ? texels : (p[8] == 3 ? texels * 3 : (p[8] == 4 ? texels * 2 : texels * p[6])));
+            p[9] = static_cast<uint32_t>((raw_bytes + 3) / 4);
+            r = { p[0], p[0] + p[9], p[2], p[2] + (p[8] == 2 ? 16u : 256u), p[1], p[1] + out_words };
+            invocations = out_words;
+            spv = tex_decode_gather_spv, spv_size = sizeof(tex_decode_gather_spv), spv_b = tex_decode_gather_spv_bounds, spv_b_size = sizeof(tex_decode_gather_spv_bounds);
+            push_bytes = 44;
+        }
+        (void)spv;
+        (void)spv_size;
+        const uint32_t groups = std::max(1u, (invocations + 63) / 64);
+        const uint32_t groups_x = std::min(groups, 65535u);
+        const uint32_t groups_y = (groups + groups_x - 1) / groups_x;
+        if (pipe == 1)
+            p[8] = groups_x * 64;
+        else if (pipe == 0)
+            p[9] = groups_x * 64;
+        else
+            p[10] = groups_x * 64;
+        const size_t words = static_cast<size_t>(staging / 4);
+        if (noise.size() < words) {
+            const size_t old = noise.size();
+            noise.resize(words);
+            for (size_t i = old; i < words; i++) {
+                state = state * 1664525u + 1013904223u;
+                noise[i] = state;
+            }
+        }
+        std::vector<uint32_t> initial(noise.begin(), noise.begin() + words);
+        // the buffer ends exactly where the staging buffer does
+        std::vector<uint32_t> after = initial;
+        ASSERT_TRUE(g.run(spv, spv_size, p, push_bytes, after, groups_x, groups_y));
+        check_bounds(g, spv_b, spv_b_size, p, push_bytes, initial, r, groups_x, groups_y, after, "recorded call " + std::to_string(count) + ": " + line);
+        count++;
+    }
+    EXPECT_GT(count, 100u);
+}
+
+// ---- layouts that do not fit their dimensions -------------------------------------------------------------------------
+// A Z-order texture that is not a power of two makes the Z-order index leave the texture. The CPU converter scattered such a texture
+// (its output had holes), the GPU gathers: the result of these textures is unspecified, but no access may leave the staged data.
+TEST(TexDecodeRobust, SwizzledGatherOfNonPowerOfTwoStaysInside) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    const std::pair<uint32_t, uint32_t> sizes[] = { { 96, 96 }, { 24, 40 }, { 100, 36 }, { 3, 5 }, { 1, 7 }, { 80, 8 } };
+    for (const auto &sz : sizes) {
+        for (const uint32_t op : { 0u, 1u, 2u, 3u, 4u }) {
+            const uint32_t w = sz.first, h = sz.second, esz = op == 0 ? 4 : 0;
+            const uint32_t texel = op == 0 ? esz : (op == 1 ? 1 : (op == 3 ? 3 : (op == 4 ? 2 : 0)));
+            const uint32_t raw_bytes = op == 2 ? (w * h + 1) / 2 : w * h * texel;
+            const uint32_t raw_words = (raw_bytes + 3) / 4;
+            const uint32_t out_texel = op == 0 ? esz : (op == 4 ? 2 : 4);
+            const uint32_t out_words = (w * h * out_texel + 3) / 4;
+            std::vector<uint32_t> words(raw_words + 256 + out_words + 4, 0x5a5a5a5au);
+            const uint32_t groups = (out_words + 63) / 64;
+            const GatherPush push{ 0, raw_words + 256, raw_words, w, h, h, op == 0 ? esz : texel, 1, op, raw_words, groups * 64 };
+            std::vector<uint32_t> after = words;
+            ASSERT_TRUE(g.run(tex_decode_gather_spv, sizeof(tex_decode_gather_spv), &push, sizeof(push), after, groups, 1));
+            check_bounds(g, tex_decode_gather_spv_bounds, sizeof(tex_decode_gather_spv_bounds), &push, sizeof(push), words,
+                { 0, raw_words, raw_words, raw_words + 256, raw_words + 256, raw_words + 256 + out_words }, groups, 1, after,
+                "gather op " + std::to_string(op) + " " + std::to_string(w) + "x" + std::to_string(h));
+        }
+    }
+}
+
+TEST(TexDecodeRobust, SwizzledBcGridOfNonPowerOfTwoStaysInside) {
+    Gpu &g = gpu();
+    if (!g.ok)
+        GTEST_SKIP() << g.why;
+    const std::pair<uint32_t, uint32_t> grids[] = { { 6, 6 }, { 3, 5 }, { 12, 4 }, { 1, 3 } };
+    for (const auto &grid : grids) {
+        for (const uint32_t fmt : { 0u, 1u, 3u, 4u, 6u }) {
+            const uint32_t bw = (fmt == 0 || fmt == 1 || fmt == 4) ? 2 : 4;
+            const uint32_t src_words = grid.first * grid.second * bw;
+            const uint32_t out_words = fmt == 0 ? src_words : grid.first * grid.second * 16 * (fmt <= 3 ? 4 : (fmt <= 5 ? 1 : 2)) / 4;
+            std::vector<uint32_t> words(src_words + out_words + 4, 0x7e7e7e7eu);
+            const uint32_t groups = (grid.first * grid.second + 63) / 64;
+            const BcPush push{ 0, src_words, grid.first, grid.second, grid.second, fmt, 1, bw, groups * 64 };
+            std::vector<uint32_t> after = words;
+            ASSERT_TRUE(g.run(tex_decode_bc_spv, sizeof(tex_decode_bc_spv), &push, sizeof(push), after, groups, 1));
+            check_bounds(g, tex_decode_bc_spv_bounds, sizeof(tex_decode_bc_spv_bounds), &push, sizeof(push), words, { 0, src_words, 0, 0, src_words, src_words + out_words }, groups, 1,
+                after, "bc fmt " + std::to_string(fmt) + " grid " + std::to_string(grid.first) + "x" + std::to_string(grid.second));
+        }
+    }
+}
 
 } // namespace
