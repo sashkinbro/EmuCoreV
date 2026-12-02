@@ -59,6 +59,13 @@ void open_access_parent_protect_segment(MemState &state, Address addr);
 void close_access_parent_protect_segment(MemState &state, Address addr);
 void add_external_mapping(MemState &mem, Address addr, uint32_t size, uint8_t *addr_ptr);
 void remove_external_mapping(MemState &mem, uint8_t *addr_ptr, uint32_t size);
+// Host objects that keep raw host pointers to guest memory (NGS systems, racks and voices are constructed in place) must live in the
+// linear arena: a GPU mapping of a range containing them moves the bytes to the mapped buffer and zeroes the arena, so every pointer
+// taken before the mapping reads zeros. Pinned pages are moved back to the arena if they are mapped and skipped by later mappings.
+// Reference counted; free() of a page drops its pins.
+// (const: the HLE state that owns these objects only has the const view of guest memory, like Ptr::get)
+void pin_to_arena(const MemState &mem, Address addr, uint32_t size);
+void unpin_from_arena(const MemState &mem, Address addr, uint32_t size);
 bool is_protecting(MemState &state, Address addr, MemPerm *perm = nullptr);
 // current release epoch, and whether any of [begin, end) was freed after `epoch` was read
 uint64_t release_epoch_now(const MemState &state);

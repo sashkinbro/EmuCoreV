@@ -684,6 +684,32 @@ bool is_protecting(MemState &state, Address addr, MemPerm *perm) {
     return false;
 }
 
+void pin_to_arena(const MemState &const_mem, Address addr, uint32_t size) {
+    MemState &mem = const_cast<MemState &>(const_mem);
+    if (!mem.use_page_table || size == 0)
+        return;
+    const std::unique_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
+    mem.arena_pins.add(addr, size);
+    const uint32_t last_page = static_cast<uint32_t>((uint64_t{ addr } + size - 1) / KiB(4));
+    for (uint32_t page = addr / KiB(4); page <= last_page; page++) {
+        uint8_t *const entry = mem.page_table[page];
+        if (!entry || entry == mem.memory.get())
+            continue;
+        // already mapped: the live bytes are in the mapped buffer, bring them back
+        uint8_t *const arena = &mem.memory[static_cast<size_t>(page) * KiB(4)];
+        if (apply_host_protect(arena, KiB(4), MemPerm::ReadWrite, mem.host_page_size))
+            memcpy(arena, entry + static_cast<size_t>(page) * KiB(4), KiB(4));
+        std::atomic_thread_fence(std::memory_order_release);
+        mem.page_table[page] = mem.memory.get();
+    }
+}
+
+void unpin_from_arena(const MemState &mem, Address addr, uint32_t size) {
+    if (!mem.use_page_table)
+        return;
+    const_cast<MemState &>(mem).arena_pins.remove(addr, size);
+}
+
 void add_external_mapping(MemState &mem, Address addr, uint32_t size, uint8_t *addr_ptr) {
     assert((size & 4095) == 0);
     if (!mem.use_page_table)
@@ -712,11 +738,12 @@ void add_external_mapping(MemState &mem, Address addr, uint32_t size, uint8_t *a
     }
 
     std::atomic_thread_fence(std::memory_order_release);
-    for (uint32_t block = 0; block < size / KiB(4); block++)
-        mem.page_table[addr / KiB(4) + block] = page_table_entry;
-
-    apply_host_protect(original_address, size, MemPerm::None, mem.host_page_size);
-    release_external_shadow_pages(original_address, size, mem.host_page_size);
+    mem.arena_pins.for_each_unpinned_run(addr, size, [&](Address run, uint32_t run_size) {
+        for (uint32_t block = 0; block < run_size / KiB(4); block++)
+            mem.page_table[run / KiB(4) + block] = page_table_entry;
+        apply_host_protect(&mem.memory[run], run_size, MemPerm::None, mem.host_page_size);
+        release_external_shadow_pages(&mem.memory[run], run_size, mem.host_page_size);
+    });
 
     const std::unique_lock<std::mutex> lock(mem.protect_mutex);
     const std::lock_guard<std::mutex> ext_lock(mem.external_mapping_mutex);
@@ -778,10 +805,15 @@ void remove_external_mapping(MemState &mem, uint8_t *addr_ptr, uint32_t size) {
         uint8_t *arena = &mem.memory[mapping.address];
         // The guest can free this memblock while the unmap is still deferred
         if (apply_host_protect(arena, mapping.size, MemPerm::ReadWrite, mem.host_page_size)) {
-            memcpy(arena, addr_ptr, mapping.size);
+            // pinned pages are authoritative in the arena: the mapped buffer holds stale bytes of them
+            mem.arena_pins.for_each_unpinned_run(mapping.address, mapping.size, [&](Address run, uint32_t run_size) {
+                memcpy(&mem.memory[run], addr_ptr + (run - mapping.address), run_size);
+            });
             for (int verify_pass = 0; verify_pass < 4; verify_pass++) {
                 int recopied = 0;
                 for (uint32_t off = 0; off < mapping.size; off += KiB(4)) {
+                    if (mem.arena_pins.contains((mapping.address + off) / KiB(4)))
+                        continue;
                     if (memcmp(arena + off, addr_ptr + off, KiB(4)) != 0) {
                         memcpy(arena + off, addr_ptr + off, KiB(4));
                         recopied++;
@@ -848,6 +880,7 @@ void free(MemState &state, Address address) {
     }
     page.allocated = 0;
 
+    state.arena_pins.erase_pages(page_num, page.size);
     state.allocator.free(page_num, page.size);
     if (PAGE_NAME_TRACKING) {
         state.page_name_map.erase(page_num);

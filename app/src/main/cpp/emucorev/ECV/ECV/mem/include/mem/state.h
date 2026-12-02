@@ -18,6 +18,7 @@
 #pragma once
 
 #include <mem/allocator.h>
+#include <mem/arena_pins.h>
 #include <mem/functions.h>
 #include <mem/util.h>
 
@@ -90,4 +91,6 @@ struct MemState {
     std::map<uint64_t, MemExternalMapping, std::greater<>> external_mapping;
     mutable std::mutex external_mapping_mutex;
     mutable std::shared_mutex external_transition_mutex;
+    // 4 KiB guest pages (reference counted) that stay in the linear arena whatever the GPU mapping does, see pin_to_arena.
+    mem_pins::ArenaPins arena_pins;
 };

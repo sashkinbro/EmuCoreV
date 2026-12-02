@@ -787,6 +787,8 @@ bool restore_state(State &ngs, const MemState &mem, Ptr<VoiceDefinition> definit
 
 bool init_system(State &ngs, const MemState &mem, SceNgsSystemInitParams *parameters, Ptr<void> memspace, const uint32_t memspace_size) {
     // Reserve first memory allocation for our System struct
+    // The system, its racks and voices hold raw host pointers to each other: they must stay in the arena if the game GPU-maps the memory around them.
+    pin_to_arena(mem, memspace.address(), memspace_size);
     System *sys = memspace.cast<System>().get(mem);
     sys = new (sys) System(memspace, memspace_size);
 
@@ -824,21 +826,32 @@ void release_system(State &ngs, const MemState &mem, System *system) {
     for (Rack *rack : system->racks) {
         if (!rack)
             continue;
+        const Address rack_address = Ptr<const void>(rack, mem).address();
+        uint32_t rack_size = 0;
+        for (const RackInitInfo &info : ngs.rack_infos)
+            if (info.address == rack_address)
+                rack_size = info.info.size;
         for (const auto &voice : rack->voices) {
             system->voice_scheduler.deque_voice(voice.get(mem));
             voice.get(mem)->~Voice();
         }
         rack->~Rack();
+        unpin_from_arena(mem, rack_address, rack_size);
     }
 
     system->racks.clear();
 
     vector_utils::erase_first(ngs.systems, system);
+    uint32_t system_memspace_size = 0;
+    for (const SystemInitInfo &info : ngs.system_infos)
+        if (info.address == system_address)
+            system_memspace_size = info.memspace_size;
     std::erase_if(ngs.system_infos, [system_address](const SystemInitInfo &info) { return info.address == system_address; });
     std::erase_if(ngs.rack_infos, [system_address](const RackInitInfo &info) { return info.system_address == system_address; });
     std::erase_if(ngs.rack_vector_integrity, [system_address](const RackVectorIntegrity &info) { return info.system_address == system_address; });
     scheduler_lock.unlock();
     system->~System();
+    unpin_from_arena(mem, system_address, system_memspace_size);
 }
 
 bool init_rack(State &ngs, const MemState &mem, System *system, SceNgsBufferInfo *init_info, const SceNgsRackDescription *description, bool *buffer_overlap) {
@@ -856,6 +869,7 @@ bool init_rack(State &ngs, const MemState &mem, System *system, SceNgsBufferInfo
         }
     }
 
+    pin_to_arena(mem, init_info->data.address(), init_info->size);
     Rack *rack = init_info->data.cast<Rack>().get(mem);
     rack = new (rack) Rack(system, init_info->data, init_info->size);
 
@@ -945,6 +959,10 @@ void release_rack(State &ngs, const MemState &mem, System *system, Rack *rack) {
     // scheduler mutex while asking for the same guest buffer address.
     const std::lock_guard rack_infos_lock(ngs.rack_infos_mutex);
     const Address rack_address = Ptr<const void>(rack, mem).address();
+    uint32_t rack_size = 0;
+    for (const RackInitInfo &info : ngs.rack_infos)
+        if (info.address == rack_address)
+            rack_size = info.info.size;
     std::erase_if(ngs.rack_infos, [rack_address](const RackInitInfo &info) { return info.address == rack_address; });
     std::erase_if(ngs.rack_vector_integrity, [rack_address](const RackVectorIntegrity &info) { return info.address == rack_address; });
 
@@ -966,6 +984,7 @@ void release_rack(State &ngs, const MemState &mem, System *system, Rack *rack) {
 
     // free pointer memory
     rack->~Rack();
+    unpin_from_arena(mem, rack_address, rack_size);
 }
 
 Ptr<VoiceDefinition> get_voice_definition(State &ngs, MemState &mem, ngs::BussType type) {
