@@ -245,7 +245,7 @@ private fun HubArticleContent(
                             .fillMaxWidth()
                             .aspectRatio(16f / 9f)
                             .clip(neonShape(26.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
                             .clickable {
                                 viewerIndex = imageSpecs.indexOfFirst { it.url == heroSpec.url }.coerceAtLeast(0)
                             }
@@ -350,7 +350,7 @@ private fun HubArticleContent(
                 Surface(
                     modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(vertical = 4.dp),
                     shape = neonShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.surface,
                     onClick = { runCatching { uriHandler.openUri(source.url) } }
                 ) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -425,7 +425,7 @@ private fun HubRelatedMaterialCard(
             .fillMaxWidth()
             .padding(vertical = 5.dp),
         shape = neonShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         onClick = onClick
     ) {
@@ -544,7 +544,7 @@ private fun HubArticleBlock(
                             .aspectRatio(16f / 9f)
                             .clickable { onOpenImage(assetId) },
                         shape = neonShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                        color = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         HubImage(
                             spec = asset.toDisplaySpec(block.stringOrNull("alt")),
@@ -573,7 +573,7 @@ private fun HubArticleBlock(
                                     .aspectRatio(16f / 9f)
                                     .clickable { onOpenImage(assetId) },
                                 shape = neonShape(20.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 HubImage(
                                     spec = asset.toDisplaySpec(null),
@@ -598,7 +598,7 @@ private fun HubArticleBlock(
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
                 shape = neonShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                color = MaterialTheme.colorScheme.surface,
                 onClick = { onOpenVideo(providerId) }
             ) {
                 Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -627,7 +627,7 @@ private fun HubArticleBlock(
 private fun HubTag(text: String) {
     Surface(
         shape = neonShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surfaceVariant
     ) {
         Text(text, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
     }
@@ -666,7 +666,7 @@ private fun HubArticleMetaRow(item: HubItem, readingMinutes: Int) {
 private fun HubMetaPill(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String) {
     Surface(
         shape = neonShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant
     ) {
         Row(

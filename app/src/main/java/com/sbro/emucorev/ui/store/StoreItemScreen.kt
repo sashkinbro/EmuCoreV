@@ -660,7 +660,8 @@ internal fun StoreProSheet(price: String?, onDismiss: () -> Unit, viewModel: Sto
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = neonShape(28.dp)
+        shape = neonShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(
             modifier = Modifier

@@ -712,7 +712,7 @@ private fun HubCard(item: HubItem, compact: Boolean, onOpen: () -> Unit, onToggl
             .pressScale(interactionSource)
             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 1.dp,
         shadowElevation = 2.dp,
@@ -828,7 +828,7 @@ private fun HubSkeletonCard(compact: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
                 .clip(neonShape(if (compact) 18.dp else 22.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.surface)
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (compact) 2f else 16f / 9f).shimmer())
         Column(Modifier.padding(if (compact) 11.dp else 14.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)) {
@@ -893,7 +893,7 @@ internal fun HubEmptyState(
             .height(340.dp)
             .padding(vertical = 8.dp),
         shape = neonShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp
     ) {
         Column(

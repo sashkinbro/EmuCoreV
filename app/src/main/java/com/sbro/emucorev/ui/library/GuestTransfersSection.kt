@@ -173,7 +173,7 @@ private fun GuestTransferCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = neonShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
     ) {
         Row(

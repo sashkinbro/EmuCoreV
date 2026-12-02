@@ -612,7 +612,7 @@ fun ProWelcomeDialog(
                     .widthIn(max = 560.dp)
                     .heightIn(max = maxHeight),
                 shape = neonShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(
                     1.dp,
                     MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)

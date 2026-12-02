@@ -649,7 +649,7 @@ private fun AttachmentRow(attachment: FeedbackAttachment, onRemove: () -> Unit) 
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = neonShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
     ) {
         Row(
             modifier = Modifier.padding(start = 14.dp, top = 8.dp, bottom = 8.dp, end = 6.dp),
