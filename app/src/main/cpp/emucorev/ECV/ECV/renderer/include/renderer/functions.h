@@ -166,7 +166,10 @@ template <typename... Args>
 int send_single_command(State &state, Context *ctx, const CommandOpcode opcode, bool wait, Args... arguments) {
     // Make a temporary command list
     int status = CommandErrorCodePending; // Pending.
-    auto cmd = make_command(ctx ? ctx->alloc_func : generic_command_allocate, ctx ? ctx->free_func : generic_command_free,
+    // Bind by reference: a ternary over std::function and a function pointer would copy (and heap-allocate) per command.
+    static const CommandAllocFunc generic_alloc = generic_command_allocate;
+    static const CommandFreeFunc generic_free = generic_command_free;
+    auto cmd = make_command(ctx ? ctx->alloc_func : generic_alloc, ctx ? ctx->free_func : generic_free,
         opcode, wait ? &status : nullptr, arguments...);
 
     if (!cmd) {

@@ -215,9 +215,15 @@ struct ShaderProgram {
 struct FragmentProgram : ShaderProgram {
 };
 
+namespace vulkan {
+struct VertexStreamLayout;
+} // namespace vulkan
+
 struct VertexProgram : ShaderProgram {
     shader::usse::AttributeInformationMap attribute_infos;
     uint32_t varying_location_mask = 0xFFFFFFFFu; // (0xFFFFFFFF = not yet computed)
+    // Vulkan: per-program vertex stream layout (scene.cpp), built on the first draw instead of on every draw
+    std::shared_ptr<const vulkan::VertexStreamLayout> stream_layout;
 };
 
 struct ShadersHash {

@@ -409,6 +409,49 @@ static uint32_t scan_max_index(const void *indices, SceGxmIndexFormat format, si
     return *std::max_element(data, data + count);
 }
 
+// What bind_vertex_streams derives from the vertex program alone (its attributes and streams never change): computed on the first draw
+// that uses the program and kept with its renderer data. Without memory mapping a stream with misaligned attributes is repacked to an
+// aligned layout when it is uploaded.
+struct VertexStreamLayout {
+    bool memory_mapping = false;
+    int max_stream_idx = 0; // highest stream index read by the shader + 1
+    std::array<std::vector<VertexAttributeRange>, SCE_GXM_MAX_VERTEX_STREAMS> attribute_ranges;
+    std::array<std::vector<VertexFetchAttribute>, SCE_GXM_MAX_VERTEX_STREAMS> fetch_attributes;
+    // some attribute of the stream is read by the vertex shader / is fetched by the vertex input
+    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> pulled{};
+    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> fetched{};
+    std::array<RealignedVertexLayout, SCE_GXM_MAX_VERTEX_STREAMS> realigned;
+};
+
+static const VertexStreamLayout &vertex_stream_layout(VertexProgram &vkvert, const SceGxmVertexProgram &vertex_program, bool memory_mapping) {
+    if (vkvert.stream_layout && vkvert.stream_layout->memory_mapping == memory_mapping)
+        return *vkvert.stream_layout;
+
+    auto layout = std::make_shared<VertexStreamLayout>();
+    layout->memory_mapping = memory_mapping;
+    int max_stream_idx = -1;
+    for (const SceGxmVertexAttribute &attribute : vertex_program.attributes) {
+        if (!vkvert.attribute_infos.contains(attribute.regIndex))
+            continue;
+        max_stream_idx = std::max<int>(max_stream_idx, attribute.streamIndex);
+        if (memory_mapping && shader::vertex_attribute_is_pulled(attribute, vertex_program.streams)) {
+            layout->pulled[attribute.streamIndex] = true;
+            continue;
+        }
+        layout->fetched[attribute.streamIndex] = true;
+        const uint32_t component_size = gxm::attribute_format_size(static_cast<SceGxmAttributeFormat>(attribute.format));
+        layout->attribute_ranges[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount });
+        layout->fetch_attributes[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount, component_size });
+    }
+    layout->max_stream_idx = max_stream_idx + 1;
+    if (!memory_mapping) {
+        for (int i = 0; i < layout->max_stream_idx; i++)
+            layout->realigned[i] = make_realigned_vertex_layout(i < static_cast<int>(vertex_program.streams.size()) ? vertex_program.streams[i].stride : 0, layout->fetch_attributes[i]);
+    }
+    vkvert.stream_layout = std::move(layout);
+    return *vkvert.stream_layout;
+}
+
 // max_index: known for the double buffer (its index buffer trap caches it); the other mapped methods scan the index buffer only when a
 // stream is copied (outside mapped memory): the vertex extent is needed for that copy alone
 //
@@ -422,36 +465,13 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     VertexProgram *vkvert = vertex_program.renderer_data.get();
     const bool memory_mapping = context.state.features.enable_memory_mapping;
 
-    int max_stream_idx = -1;
-    std::array<std::vector<VertexAttributeRange>, SCE_GXM_MAX_VERTEX_STREAMS> stream_attribute_ranges;
-    std::array<std::vector<VertexFetchAttribute>, SCE_GXM_MAX_VERTEX_STREAMS> fetch_attributes;
-    // some attribute of the stream is read by the vertex shader / is fetched by the vertex input
-    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> pulled{};
-    std::array<bool, SCE_GXM_MAX_VERTEX_STREAMS> fetched{};
-
-    for (const SceGxmVertexAttribute &attribute : vertex_program.attributes) {
-        if (!vkvert->attribute_infos.contains(attribute.regIndex))
-            continue;
-        max_stream_idx = std::max<int>(max_stream_idx, attribute.streamIndex);
-        if (memory_mapping && shader::vertex_attribute_is_pulled(attribute, vertex_program.streams)) {
-            pulled[attribute.streamIndex] = true;
-            continue;
-        }
-        fetched[attribute.streamIndex] = true;
-        stream_attribute_ranges[attribute.streamIndex].push_back({
-            attribute.offset,
-            gxm::attribute_format_size(static_cast<SceGxmAttributeFormat>(attribute.format)) * attribute.componentCount });
-        const uint32_t component_size = gxm::attribute_format_size(static_cast<SceGxmAttributeFormat>(attribute.format));
-        fetch_attributes[attribute.streamIndex].push_back({ attribute.offset, component_size * attribute.componentCount, component_size });
-    }
-    max_stream_idx++;
-    // without memory mapping (no buffer device addresses, nothing for the shader to read) a stream with misaligned attributes is
-    // repacked to an aligned layout when it is uploaded
-    std::array<RealignedVertexLayout, SCE_GXM_MAX_VERTEX_STREAMS> realigned;
-    if (!memory_mapping) {
-        for (int i = 0; i < max_stream_idx; i++)
-            realigned[i] = make_realigned_vertex_layout(i < static_cast<int>(vertex_program.streams.size()) ? vertex_program.streams[i].stride : 0, fetch_attributes[i]);
-    }
+    const VertexStreamLayout &layout = vertex_stream_layout(*vkvert, vertex_program, memory_mapping);
+    const int max_stream_idx = layout.max_stream_idx;
+    const auto &stream_attribute_ranges = layout.attribute_ranges;
+    const auto &fetch_attributes = layout.fetch_attributes;
+    const auto &pulled = layout.pulled;
+    const auto &fetched = layout.fetched;
+    const auto &realigned = layout.realigned;
 
     // With memory mapping the HLE sends the streams without their length (the GPU reads them in place): the extent is derived here when it
     // is needed, i.e. always for the double buffer (its mirror copy) and, with the zero-copy methods, when a stream is copied instead of
