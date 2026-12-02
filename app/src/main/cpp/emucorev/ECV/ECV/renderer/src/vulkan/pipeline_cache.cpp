@@ -590,6 +590,8 @@ void PipelineCache::cleanup() {
             destroy_pipeline(pipeline);
     }
     pipelines.clear();
+    for (auto &fast_key : last_pipeline_key)
+        fast_key.invalidate();
 
     {
         std::lock_guard<std::mutex> guard(shaders_mutex);
@@ -1372,6 +1374,32 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
 
 vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiveType &type, bool consider_for_async, MemState &mem, dsmodel::PassVariant variant) {
     const GxmRecordState &record = context.record;
+    // Same inputs as the previous resolved draw of this pass variant: the same ready pipeline, no hashing and no map lookups.
+    // (A pipeline is only destroyed in cleanup(), which drops this.)
+    SceGxmFragmentProgram &fragment_program_gxm = *record.fragment_program.get(mem);
+    const VKFragmentProgram &fragment_program = *reinterpret_cast<VKFragmentProgram *>(
+        fragment_program_gxm.renderer_data.get());
+    SceGxmVertexProgram &vertex_program_gxm = *record.vertex_program.get(mem);
+    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
+    const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
+    PipelineFastKey<vk::Pipeline> &fast_key = last_pipeline_key[static_cast<size_t>(variant) & 3];
+    const size_t fast_skip_offset = state.use_extended_dynamic_state ? offsetof(GxmRecordState, cull_mode) : 0;
+    const size_t fast_skip_size = state.use_extended_dynamic_state ? sizeof(GxmRecordState::cull_mode) : 0;
+    const PipelineFastKey<vk::Pipeline>::Extra fast_extra{
+        .fragment_program = record.fragment_program.address(),
+        .vertex_program = record.vertex_program.address(),
+        .blending_hash = fragment_program.blending_hash,
+        .key_hash = vertex_program_gxm.key_hash,
+        .type = static_cast<uint64_t>(type),
+        .variant = static_cast<uint64_t>(variant),
+        .color_format = static_cast<uint64_t>(record.color_surface.colorFormat),
+        .ds_format = static_cast<uint64_t>(ds_info.format),
+        .ds_tests = (ds_info.depth_test ? 1u : 0u) | (ds_info.stencil_test ? 2u : 0u),
+        .samples = static_cast<uint64_t>(samples),
+    };
+    if (fast_key.matches(&record, record_pipeline_len, fast_skip_offset, fast_skip_size, fast_extra))
+        return fast_key.pipeline();
+
     // get the hash of the current context
     // the pipeline identity: the record up to the vertex streams; with extended dynamic state the cull mode is not part of it (set per draw)
     static_assert(offsetof(GxmRecordState, cull_mode) + sizeof(GxmRecordState::cull_mode) <= record_pipeline_len, "cull_mode must be inside the hashed prefix");
@@ -1390,10 +1418,6 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 
     // the blending, vertex-layout and primitive-type parts are mixed in below with a real hash (P14: they used to be XORed in,
     // so e.g. two different blending/layout pairs with the same XOR collided onto one pipeline)
-    SceGxmFragmentProgram &fragment_program_gxm = *record.fragment_program.get(mem);
-    const VKFragmentProgram &fragment_program = *reinterpret_cast<VKFragmentProgram *>(
-        fragment_program_gxm.renderer_data.get());
-    SceGxmVertexProgram &vertex_program_gxm = *record.vertex_program.get(mem);
     uint64_t check;
     {
         const uint64_t parts[4] = { key, fragment_program.blending_hash, vertex_program_gxm.key_hash, static_cast<uint64_t>(type) };
@@ -1416,11 +1440,9 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 
     // the render pass is chosen per scene from the depth/stencil surface: its format and which tests exist change the pipeline,
     // and so does the facing variant of a draw split by facing
-    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
     key ^= (static_cast<uint64_t>(ds_info.format) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(ds_info.depth_test) << 1) ^ (static_cast<uint64_t>(ds_info.stencil_test) << 2)
         ^ (static_cast<uint64_t>(variant) * 0xC2B2AE3D27D4EB4Full);
     // B140: the sample count of the render pass the pipeline is used in
-    const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
     if (samples != vk::SampleCountFlagBits::e1)
         key ^= 0x9E3779B97F4A7C15ull * static_cast<uint64_t>(samples);
 
@@ -1440,8 +1462,10 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 #endif
                 return nullptr;
             }
-            else
+            else {
+                fast_key.store(&record, record_pipeline_len, fast_skip_offset, fast_skip_size, fast_extra, it->second);
                 return it->second;
+            }
         }
         already_in_cache = true;
     } else {

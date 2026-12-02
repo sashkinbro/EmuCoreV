@@ -22,6 +22,7 @@
 #include <renderer/pipeline_prewarm.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/depth_stencil_model.h>
+#include <renderer/vulkan/pipeline_fast_key.h>
 #include <util/containers.h>
 #include <vkutil/vkutil.h>
 
@@ -140,6 +141,8 @@ private:
     // P14: a second, independently seeded 64-bit hash of the same state per pipeline key. Together they make the identity 128 bits wide;
     // a key whose check differs is a collision between two different states and is re-keyed instead of reusing the wrong pipeline.
     std::unordered_map<uint64_t, uint64_t> pipeline_checks;
+    // the last ready pipeline retrieve_pipeline returned and the inputs it was chosen for per pass variant (render thread only; dropped in cleanup)
+    PipelineFastKey<vk::Pipeline> last_pipeline_key[4]; // by dsmodel::PassVariant
 
     // no memory mapping: modules whose guest buffer container is written by the shader (buffer_store_model.h), and for each pipeline which of its
     // stages (buffer_store::Stage bits) hold such a module; both under shaders_mutex

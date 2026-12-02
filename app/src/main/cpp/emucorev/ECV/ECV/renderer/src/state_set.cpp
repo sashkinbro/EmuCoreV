@@ -28,6 +28,7 @@
 
 
 #include <renderer/vulkan/functions.h>
+#include <renderer/vulkan/pipeline_fast_key.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/types.h>
 
@@ -214,11 +215,12 @@ COMMAND_SET_STATE(depth_bias) {
     }
 
     vulkan::VKContext &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+    const bool bias_changed = vk_context.depth_bias.face(!is_front) != vulkan::dsmodel::DepthBias{ factor, unit };
     vk_context.depth_bias.set(is_front, factor, unit);
     // the bias of the face a draw uses is set at the draw (split draws change it per face)
     vulkan::sync_depth_bias(vk_context);
     // with two-sided on, differing face biases change how draws are split
-    if (render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+    if (bias_changed && render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
         vulkan::refresh_pipeline(vk_context);
 }
 
@@ -227,13 +229,8 @@ COMMAND_SET_STATE(depth_func) {
     const bool is_front = helper.pop<bool>();
     const SceGxmDepthFunc depth_func = helper.pop<SceGxmDepthFunc>();
 
-    if (is_front) {
-        render_context->record.front_depth_func = depth_func;
-    } else {
-        render_context->record.back_depth_func = depth_func;
-    }
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_func : render_context->record.back_depth_func, depth_func))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(depth_write_enable) {
@@ -241,24 +238,16 @@ COMMAND_SET_STATE(depth_write_enable) {
     const bool is_front = helper.pop<bool>();
     const SceGxmDepthWriteMode mode = helper.pop<SceGxmDepthWriteMode>();
 
-    if (is_front)
-        render_context->record.front_depth_write_mode = mode;
-    else
-        render_context->record.back_depth_write_mode = mode;
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_write_mode : render_context->record.back_depth_write_mode, mode))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(polygon_mode) {
     TRACY_FUNC_COMMANDS_SET_STATE(polygon_mode);
     const bool is_front = helper.pop<bool>();
     const SceGxmPolygonMode mode = helper.pop<SceGxmPolygonMode>();
-    if (is_front)
-        render_context->record.front_polygon_mode = mode;
-    else
-        render_context->record.back_polygon_mode = mode;
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_polygon_mode : render_context->record.back_polygon_mode, mode))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(point_line_width) {
@@ -278,10 +267,10 @@ COMMAND_SET_STATE(stencil_func) {
     GxmStencilStateOp &stencil_state_op = is_front ? render_context->record.front_stencil_state_op : render_context->record.back_stencil_state_op;
     GxmStencilStateValues &stencil_state_vals = is_front ? render_context->record.front_stencil_state_values : render_context->record.back_stencil_state_values;
 
-    stencil_state_op.func = helper.pop<SceGxmStencilFunc>();
-    stencil_state_op.stencil_fail = helper.pop<SceGxmStencilOp>();
-    stencil_state_op.depth_fail = helper.pop<SceGxmStencilOp>();
-    stencil_state_op.depth_pass = helper.pop<SceGxmStencilOp>();
+    bool op_changed = vulkan::assign_changed(stencil_state_op.func, helper.pop<SceGxmStencilFunc>());
+    op_changed |= vulkan::assign_changed(stencil_state_op.stencil_fail, helper.pop<SceGxmStencilOp>());
+    op_changed |= vulkan::assign_changed(stencil_state_op.depth_fail, helper.pop<SceGxmStencilOp>());
+    op_changed |= vulkan::assign_changed(stencil_state_op.depth_pass, helper.pop<SceGxmStencilOp>());
     stencil_state_vals.compare_mask = helper.pop<std::uint8_t>();
     stencil_state_vals.write_mask = helper.pop<std::uint8_t>();
 
@@ -296,7 +285,8 @@ COMMAND_SET_STATE(stencil_func) {
         return;
     }
 
-    vulkan::refresh_pipeline(dynamic_cast<vulkan::VKContext &>(*render_context));
+    if (op_changed)
+        vulkan::refresh_pipeline(dynamic_cast<vulkan::VKContext &>(*render_context));
     vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
 }
 
@@ -336,9 +326,8 @@ COMMAND_SET_STATE(mte_control) {
 COMMAND_SET_STATE(two_sided) {
     TRACY_FUNC_COMMANDS_SET_STATE(two_sided);
     const SceGxmTwoSidedMode two_sided = helper.pop<SceGxmTwoSidedMode>();
-    render_context->record.two_sided = two_sided;
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(render_context->record.two_sided, two_sided))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
     vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), false);
     // this second call is useless if two_sided is disabled
     vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), true);
@@ -346,9 +335,8 @@ COMMAND_SET_STATE(two_sided) {
 
 COMMAND_SET_STATE(cull_mode) {
     TRACY_FUNC_COMMANDS_SET_STATE(cull_mode);
-    render_context->record.cull_mode = helper.pop<SceGxmCullMode>();
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(render_context->record.cull_mode, helper.pop<SceGxmCullMode>()))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(vertex_stream) {
@@ -367,12 +355,8 @@ COMMAND_SET_STATE(fragment_program_enable) {
     const bool is_front = helper.pop<bool>();
     const SceGxmFragmentProgramMode mode = helper.pop<SceGxmFragmentProgramMode>();
 
-    if (is_front)
-        render_context->record.front_side_fragment_program_mode = mode;
-    else
-        render_context->record.back_side_fragment_program_mode = mode;
-
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_side_fragment_program_mode : render_context->record.back_side_fragment_program_mode, mode))
+        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
 }
 
 COMMAND_SET_STATE(visibility_buffer) {
