@@ -59,7 +59,7 @@ namespace renderer::vulkan {
 // The GPU has finished the scene: add the slot results up per entry and write the entries into the guest buffer.
 // The same path with and without memory mapping (no copy into mapped memory is needed).
 static void resolve_visibility(const MemState &mem, VisibilityResolve &resolve) {
-    const auto values = visibility::resolve(resolve.activations, static_cast<const uint32_t *>(resolve.staging.mapped_data));
+    const auto values = visibility::resolve(resolve.activations, static_cast<const uint32_t *>(resolve.staging.mapped_data), resolve.assumed_visible);
     {
         const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
         renderer::vulkan::surface_sync_internal_write = true;
@@ -1333,12 +1333,16 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
             resolve->address = vb.address;
             resolve->activations = std::move(vb.scene.activations);
             vb.scene.activations.clear();
-            resolve->staging.size = static_cast<vk::DeviceSize>(slots) * sizeof(uint32_t);
-            resolve->staging.init_buffer(vk::BufferUsageFlagBits::eTransferDst, vkutil::vma_readback_alloc);
+            resolve->assumed_visible = std::move(vb.scene.assumed_visible);
+            vb.scene.assumed_visible.clear();
+            if (slots > 0) {
+                resolve->staging.size = static_cast<vk::DeviceSize>(slots) * sizeof(uint32_t);
+                resolve->staging.init_buffer(vk::BufferUsageFlagBits::eTransferDst, vkutil::vma_readback_alloc);
 
-            prerender_cmd.resetQueryPool(vb.query_pool, 0, slots);
-            // TODO: this will be wrong with upscaling enabled and precise mode set
-            render_cmd.copyQueryPoolResults(vb.query_pool, 0, slots, resolve->staging.buffer, 0, sizeof(uint32_t), vk::QueryResultFlagBits::eWait);
+                prerender_cmd.resetQueryPool(vb.query_pool, 0, slots);
+                // TODO: this will be wrong with upscaling enabled and precise mode set
+                render_cmd.copyQueryPoolResults(vb.query_pool, 0, slots, resolve->staging.buffer, 0, sizeof(uint32_t), vk::QueryResultFlagBits::eWait);
+            }
             pending_visibility.push_back(std::move(resolve));
         }
         visibility_max_used_idx = -1;

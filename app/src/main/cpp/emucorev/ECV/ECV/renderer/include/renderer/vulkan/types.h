@@ -279,7 +279,8 @@ struct VisibilityBuffer {
 struct VisibilityResolve {
     Address address = 0;
     std::vector<visibility::Activation> activations;
-    vkutil::Buffer staging;
+    std::vector<uint32_t> assumed_visible; // skipped SET draws, see visibility::SceneQueries
+    vkutil::Buffer staging;                // not created when the scene has no query slot
 };
 
 struct VisibilityResolveRequest {
@@ -403,6 +404,8 @@ struct VKContext : public renderer::Context {
     std::map<Address, VisibilityBuffer> visibility_buffers;
     VisibilityBuffer *current_visibility_buffer = nullptr;
     int visibility_max_used_idx = -1;
+    // draws that reached activate_visibility: a draw that did not (it was skipped) reports its entries as visible (scene.cpp draw)
+    uint64_t visibility_activations_seen = 0;
     bool is_in_query = false;
     int current_query_idx = -1;
     // region clip INSIDE: the rectangles outside the region, one draw per rectangle (count 0 for the other modes)

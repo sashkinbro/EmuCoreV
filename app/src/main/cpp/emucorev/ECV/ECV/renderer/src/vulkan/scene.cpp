@@ -652,6 +652,8 @@ static void activate_visibility(VKContext &context, const bool is_back) {
     const visibility::Face back{ context.back_query_idx, context.back_query_op_increment };
     const visibility::Face &face = visibility::effective_face(front, back, is_back, context.record.two_sided == SCE_GXM_TWO_SIDED_ENABLED);
     const bool wanted = buffer != nullptr && face.enabled();
+    if (wanted)
+        context.visibility_activations_seen++;
 
     if (context.is_in_query && (!wanted || !(context.running_query_face == face))) {
         context.render_cmd.endQuery(buffer->query_pool, context.running_query_slot);
@@ -752,8 +754,37 @@ static void prepare_mask(VKContext &context) {
     context.mask_initialised = true;
 }
 
+// A draw with an active visibility test that is dropped (its pipeline is still compiling, invalid state, ...) would leave its entry at
+// "nothing passed": the game takes that for "occluded" and stops drawing the object. The occlusion result of a draw that never ran is
+// unknown, and unknown must read "visible" (the test is only an optimisation). Used by draw(): the guard sees whether the draw got as far as
+// activating its queries.
+namespace {
+struct AssumeVisibleIfSkipped {
+    VKContext &context;
+    const uint64_t seen;
+    const size_t count;
+    ~AssumeVisibleIfSkipped() {
+        VisibilityBuffer *buffer = context.current_visibility_buffer;
+        if (!buffer || count == 0 || context.visibility_activations_seen != seen)
+            return;
+        bool noted = false;
+        if (context.current_query_idx >= 0) {
+            buffer->scene.assume_visible(static_cast<uint32_t>(context.current_query_idx), context.is_query_op_increment, buffer->size);
+            noted = true;
+        }
+        if (context.record.two_sided == SCE_GXM_TWO_SIDED_ENABLED && context.back_query_idx >= 0) {
+            buffer->scene.assume_visible(static_cast<uint32_t>(context.back_query_idx), context.back_query_op_increment, buffer->size);
+            noted = true;
+        }
+        if (noted && context.visibility_max_used_idx < 0)
+            context.visibility_max_used_idx = 0;
+    }
+};
+} // namespace
+
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
+    const AssumeVisibleIfSkipped assume_visible_if_skipped{ context, context.visibility_activations_seen, count };
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_DRAW, "draw start");
 #endif

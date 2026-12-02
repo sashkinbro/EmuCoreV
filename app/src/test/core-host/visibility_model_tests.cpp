@@ -87,3 +87,41 @@ TEST(Visibility, DifferentFaceEntriesSplitATwoSidedDrawOnlyWhenBothFacesSurvive)
     back.visibility = front.visibility;
     EXPECT_EQ(plan_faces(true, SCE_GXM_CULL_NONE, front, back), FacePlan::Front); // equal state: one draw
 }
+
+// Killzone: the elevator door blinked for the frames its occlusion test draw was dropped (pipeline still compiling): the entry stayed
+// 0, the game read "occluded" and culled the door. A test that could not run must read "visible".
+TEST(Visibility, SkippedSetDrawReportsVisible) {
+    SceneQueries scene;
+    scene.assume_visible(5, false, 16);
+    EXPECT_FALSE(scene.empty()); // the scene is resolved although it has no query slot
+    EXPECT_EQ(scene.slots(), 0u);
+    const auto v = resolve(scene.activations, nullptr, scene.assumed_visible);
+    ASSERT_EQ(v.size(), 1u);
+    EXPECT_EQ(v[0].entry, 5u);
+    EXPECT_EQ(v[0].value, 1u);
+}
+
+TEST(Visibility, SkippedIncrementDrawInventsNoCount) {
+    SceneQueries scene;
+    scene.assume_visible(5, true, 16);
+    EXPECT_TRUE(scene.empty());
+}
+
+TEST(Visibility, SkippedDrawOutsideTheBufferIsIgnored) {
+    SceneQueries scene;
+    scene.assume_visible(16, false, 16);
+    EXPECT_TRUE(scene.empty());
+}
+
+TEST(Visibility, AssumedVisibleNeverLowersACountedEntry) {
+    SceneQueries scene;
+    scene.begin(2, true, 16, 64);
+    scene.begin(3, false, 16, 64);
+    scene.assume_visible(2, false, 16); // a skipped SET draw on an entry that also counts: the count stays
+    scene.assume_visible(3, false, 16); // the real SET result was 0, the skipped draw may have been visible
+    const uint32_t results[] = { 7, 0 };
+    const auto v = resolve(scene.activations, results, scene.assumed_visible);
+    ASSERT_EQ(v.size(), 2u);
+    EXPECT_EQ(v[0].value, 7u);
+    EXPECT_EQ(v[1].value, 1u);
+}
