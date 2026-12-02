@@ -1961,8 +1961,8 @@
     <string name="native_ui_notif_cancel_download">Apakah Anda ingin membatalkan unduhan ini?</string>
     <string name="native_ui_yes">Ya</string>
     <string name="native_ui_no">Tidak</string>
-    <string name="native_ui_notif_minutes_left">%1$d menit lagi</string>
-    <string name="native_ui_notif_seconds_left">%1$d detik lagi</string>
+    <string name="native_ui_notif_minutes_left">%1$d mnt</string>
+    <string name="native_ui_notif_seconds_left">%1$d dtk</string>
     <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Proyek kami lainnya</string>
     <string name="projects_badge_on_play">Di Google Play</string>

@@ -1975,8 +1975,8 @@
     <string name="native_ui_notif_cancel_download">Скасувати це завантаження?</string>
     <string name="native_ui_yes">Так</string>
     <string name="native_ui_no">Ні</string>
-    <string name="native_ui_notif_minutes_left">Залишилося хвилин: %1$d</string>
-    <string name="native_ui_notif_seconds_left">Залишилося секунд: %1$d</string>
+    <string name="native_ui_notif_minutes_left">%1$d хв</string>
+    <string name="native_ui_notif_seconds_left">%1$d с</string>
     <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Наші інші проєкти</string>
     <string name="projects_badge_on_play">У Google Play</string>

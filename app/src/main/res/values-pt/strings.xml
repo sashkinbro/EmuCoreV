@@ -1970,8 +1970,8 @@
     <string name="native_ui_notif_cancel_download">Deseja cancelar esse download?</string>
     <string name="native_ui_yes">Sim</string>
     <string name="native_ui_no">Não</string>
-    <string name="native_ui_notif_minutes_left">Faltam %1$d minutos</string>
-    <string name="native_ui_notif_seconds_left">Faltam %1$d segundos</string>
+    <string name="native_ui_notif_minutes_left">%1$d min</string>
+    <string name="native_ui_notif_seconds_left">%1$d s</string>
     <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">Nossos outros projetos</string>
     <string name="projects_badge_on_play">No Google Play</string>

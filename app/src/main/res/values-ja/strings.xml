@@ -1961,8 +1961,8 @@
     <string name="native_ui_notif_cancel_download">このダウンロードをキャンセルしますか？</string>
     <string name="native_ui_yes">はい</string>
     <string name="native_ui_no">いいえ</string>
-    <string name="native_ui_notif_minutes_left">残り %1$d分</string>
-    <string name="native_ui_notif_seconds_left">残り %1$d秒</string>
+    <string name="native_ui_notif_minutes_left">%1$d分</string>
+    <string name="native_ui_notif_seconds_left">%1$d秒</string>
     <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">その他のプロジェクト</string>
     <string name="projects_badge_on_play">Google Playで配信中</string>

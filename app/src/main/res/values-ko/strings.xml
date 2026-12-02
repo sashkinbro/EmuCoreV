@@ -1960,8 +1960,8 @@
     <string name="native_ui_notif_cancel_download">이 다운로드를 취소하시겠습니까?</string>
     <string name="native_ui_yes">예</string>
     <string name="native_ui_no">아니요</string>
-    <string name="native_ui_notif_minutes_left">남은 시간 %1$d 분</string>
-    <string name="native_ui_notif_seconds_left">남은 시간 %1$d 초</string>
+    <string name="native_ui_notif_minutes_left">%1$d분</string>
+    <string name="native_ui_notif_seconds_left">%1$d초</string>
     <string name="native_ui_notif_size_progress">%1$s / %2$s</string>
     <string name="projects_title">다른 프로젝트</string>
     <string name="projects_badge_on_play">Google Play에서 제공 중</string>
