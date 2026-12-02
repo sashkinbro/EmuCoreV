@@ -60,6 +60,11 @@ struct TextureStagingBuffer {
     uint64_t scene_timestamp = ~0;
     uint64_t frame_timestamp = ~0;
     vk::Fence waiting_fence;
+    // timeline tracking: a scene can be recorded and submitted in several parts, each with its own fence (waiting_fence only names
+    // the first), so the buffer carries its own stamp. `unsubmitted` = used by commands recorded since the last submit; that submit
+    // (on_scene_submitted) stamps it with its timeline value, and the GPU is done with the buffer once the timeline reached it.
+    bool unsubmitted = false;
+    uint64_t submit_value = 0;
 };
 
 struct TextureCacheEntry {
@@ -122,6 +127,8 @@ struct VKTextureCache : public TextureCache {
 
     // a scene submit signalled `timeline_value`: the images dropped since the previous submit are covered by it
     void on_scene_submitted(uint64_t timeline_value);
+    // waits for the submit that last used the staging buffer, so it can be reset / resized / rewritten. False when aborted.
+    bool wait_staging_idle(TextureStagingBuffer &staging);
     // destroys at most max_objects dropped images the GPU is done with
     void collect_retired(size_t max_objects = texmem::max_destroys_per_collect);
     // drops the image of a cache slot (deferred destruction tied to GPU completion)
