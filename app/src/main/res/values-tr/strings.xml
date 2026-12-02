@@ -2146,4 +2146,21 @@
     <string name="guest_transfer_speed">%1$s/sn</string>
     <string name="guest_transfer_time_left">%1$s kaldı</string>
     <string name="guest_transfer_unsupported">Bu içerik türü desteklenmiyor</string>
+    <string name="native_ui_set_standby_auto">Bekleme Moduna Otomatik Olarak Gir</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi Ayarları</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Erişim Noktasını Otomatik Kaydet</string>
+    <string name="native_ui_set_inet_test">İnternet Bağlantısı Testi</string>
+    <string name="native_ui_set_inet_status">İnternet Bağlantısı Durumu</string>
+    <string name="native_ui_set_wireless_controllers">Kablosuz Kontrol Cihazları</string>
+    <string name="native_ui_set_enable_vibration">Titreşimi Etkinleştir</string>
+    <string name="native_ui_set_bt_devices">Bluetooth® Cihazları</string>
+    <string name="native_ui_set_bt">Bluetooth® Özelliği</string>
+    <string name="native_ui_set_bt_mic">Bluetooth® Cihazı Mikrofonunu Önceliklendir</string>
+    <string name="native_ui_set_external_keyboard">Harici Klavye</string>
+    <string name="native_ui_set_type">Tip</string>
+    <string name="native_ui_set_screen_lock">Ekran Kilidi</string>
+    <string name="native_ui_set_require_passcode">Kilit açılırken geçiş kodunu onayla</string>
+    <string name="native_ui_set_change_passcode">Geçiş Kodunu Değiştir</string>
+    <string name="native_ui_set_signup">Kaydol</string>
 </resources>

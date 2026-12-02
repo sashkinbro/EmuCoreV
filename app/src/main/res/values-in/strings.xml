@@ -2142,4 +2142,21 @@
     <string name="guest_transfer_speed">%1$s/dtk</string>
     <string name="guest_transfer_time_left">sisa %1$s</string>
     <string name="guest_transfer_unsupported">Jenis konten ini tidak didukung</string>
+    <string name="native_ui_set_standby_auto">Masuk ke Mode Siaga Secara Otomatis</string>
+    <string name="native_ui_set_wifi_settings">Pengaturan Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Simpan Titik Akses Secara Otomatis</string>
+    <string name="native_ui_set_inet_test">Uji Koneksi Internet</string>
+    <string name="native_ui_set_inet_status">Status Koneksi Internet</string>
+    <string name="native_ui_set_wireless_controllers">Pengontrol Nirkabel</string>
+    <string name="native_ui_set_enable_vibration">Aktifkan Getaran</string>
+    <string name="native_ui_set_bt_devices">Perangkat Bluetooth®</string>
+    <string name="native_ui_set_bt">Fitur Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">Prioritaskan Mikrofon Perangkat Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">Keyboard Eksternal</string>
+    <string name="native_ui_set_type">Jenis</string>
+    <string name="native_ui_set_screen_lock">Kunci Layar</string>
+    <string name="native_ui_set_require_passcode">Konfirmasi kode sandi saat membuka kunci</string>
+    <string name="native_ui_set_change_passcode">Ubah Kode Sandi</string>
+    <string name="native_ui_set_signup">Daftar</string>
 </resources>

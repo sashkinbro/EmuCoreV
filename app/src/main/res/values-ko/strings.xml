@@ -2141,4 +2141,21 @@
     <string name="guest_transfer_speed">%1$s/초</string>
     <string name="guest_transfer_time_left">%1$s 남음</string>
     <string name="guest_transfer_unsupported">이 콘텐츠 유형은 지원되지 않습니다</string>
+    <string name="native_ui_set_standby_auto">대기 모드로 자동 전환하기</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi 설정</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">액세스 포인트를 자동으로 등록하기</string>
+    <string name="native_ui_set_inet_test">인터넷 접속 테스트</string>
+    <string name="native_ui_set_inet_status">인터넷 접속 상태</string>
+    <string name="native_ui_set_wireless_controllers">무선 컨트롤러</string>
+    <string name="native_ui_set_enable_vibration">진동 활성화하기</string>
+    <string name="native_ui_set_bt_devices">Bluetooth® 기기</string>
+    <string name="native_ui_set_bt">Bluetooth® 기능</string>
+    <string name="native_ui_set_bt_mic">Bluetooth® 기기의 마이크를 우선시하기</string>
+    <string name="native_ui_set_external_keyboard">외부 키보드</string>
+    <string name="native_ui_set_type">타입</string>
+    <string name="native_ui_set_screen_lock">화면잠금</string>
+    <string name="native_ui_set_require_passcode">잠금해제 시에 비밀번호 확인하기</string>
+    <string name="native_ui_set_change_passcode">비밀번호 변경하기</string>
+    <string name="native_ui_set_signup">등록</string>
 </resources>

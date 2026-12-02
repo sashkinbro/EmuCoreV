@@ -2166,4 +2166,21 @@
     <string name="guest_transfer_speed">%1$s/ث</string>
     <string name="guest_transfer_time_left">متبقٍ %1$s</string>
     <string name="guest_transfer_unsupported">نوع المحتوى هذا غير مدعوم</string>
+    <string name="native_ui_set_standby_auto">الدخول في وضع الاستعداد تلقائيًا</string>
+    <string name="native_ui_set_wifi_settings">إعدادات Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">حفظ نقطة الوصول تلقائيًا</string>
+    <string name="native_ui_set_inet_test">اختبار الاتصال بالإنترنت</string>
+    <string name="native_ui_set_inet_status">حالة الاتصال بالإنترنت</string>
+    <string name="native_ui_set_wireless_controllers">وحدات التحكم اللاسلكية</string>
+    <string name="native_ui_set_enable_vibration">تفعيل الاهتزاز</string>
+    <string name="native_ui_set_bt_devices">أجهزة Bluetooth®</string>
+    <string name="native_ui_set_bt">ميزة Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">إعطاء الأولوية لميكروفون جهاز Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">لوحة مفاتيح خارجية</string>
+    <string name="native_ui_set_type">النوع</string>
+    <string name="native_ui_set_screen_lock">قفل الشاشة</string>
+    <string name="native_ui_set_require_passcode">تأكيد رمز المرور عند فتح القفل</string>
+    <string name="native_ui_set_change_passcode">تغيير رمز المرور</string>
+    <string name="native_ui_set_signup">إنشاء حساب</string>
 </resources>

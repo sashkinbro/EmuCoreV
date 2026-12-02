@@ -62,6 +62,42 @@ class ShellSettings(context: Context) {
         get() = prefs.getBoolean("download_sound", true)
         set(value) = prefs.edit().putBoolean("download_sound", value).apply()
 
+    // Pages that only keep their value here (the core has nothing to act on): Power Save, Flight Mode, Network,
+    // Devices, Security.
+    /** Settings > Flight Mode (/CONFIG/SYSTEM/flight_mode). */
+    var flightMode: Boolean
+        get() = prefs.getBoolean("flight_mode", false)
+        set(value) = prefs.edit().putBoolean("flight_mode", value).apply()
+    /** Power Save > Enter Standby Mode Automatically (/CONFIG/POWER_SAVING/suspend_interval), seconds; default 3 minutes. */
+    var standbyInterval: Int
+        get() = prefs.getInt("standby_interval", 180)
+        set(value) = prefs.edit().putInt("standby_interval", value).apply()
+    /** Network > Wi-Fi Settings: Wi-Fi and Save Access Point Automatically. */
+    var wifiOn: Boolean
+        get() = prefs.getBoolean("wifi_on", true)
+        set(value) = prefs.edit().putBoolean("wifi_on", value).apply()
+    var saveApAutomatically: Boolean
+        get() = prefs.getBoolean("save_ap_auto", true)
+        set(value) = prefs.edit().putBoolean("save_ap_auto", value).apply()
+    /** Devices: Bluetooth Feature (/CONFIG/BT/bt_enable), its microphone priority (bt_mic), controller vibration. */
+    var bluetoothOn: Boolean
+        get() = prefs.getBoolean("bt_enable", false)
+        set(value) = prefs.edit().putBoolean("bt_enable", value).apply()
+    var bluetoothMic: Boolean
+        get() = prefs.getBoolean("bt_mic", false)
+        set(value) = prefs.edit().putBoolean("bt_mic", value).apply()
+    var controllerVibration: Boolean
+        get() = prefs.getBoolean("controller_vibration", true)
+        set(value) = prefs.edit().putBoolean("controller_vibration", value).apply()
+    /** Devices > External Keyboard > Type (index of the language list). */
+    var keyboardType: Int
+        get() = prefs.getInt("keyboard_type", 3)
+        set(value) = prefs.edit().putInt("keyboard_type", value).apply()
+    /** Security > Screen Lock > Confirm passcode when unlocking. */
+    var requirePasscode: Boolean
+        get() = prefs.getBoolean("require_passcode", false)
+        set(value) = prefs.edit().putBoolean("require_passcode", value).apply()
+
     /** Settings > Format > Restore Settings: every option back to its default. */
     fun restore() {
         prefs.edit().clear().apply()
@@ -250,26 +286,77 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         return when (ref.key) {
             // system_settings.xml: the retail order; sandbox, framework test, IDU and debug items are development only.
             ROOT -> str(R.string.native_ui_settings) to listOf(
-                greyed(R.string.native_ui_set_flight_mode, ICON_FLIGHT_MODE),
+                Item(str(R.string.native_ui_set_flight_mode), ICON_FLIGHT_MODE, check = s.flightMode,
+                    action = { s.flightMode = !s.flightMode; replace(host) }),
                 Item(str(R.string.native_ui_set_system_update), ICON_SYSTEM_UPDATE, arrow = true,
                     enabled = actions.systemUpdateAvailable, action = { push(host, Ref(SYSTEM_UPDATE)) }),
-                greyed(R.string.native_ui_set_network, ICON_NETWORK),
-                greyed(R.string.native_ui_set_psn, ICON_PSN),
-                greyed(R.string.native_ui_set_devices, ICON_DEVICES),
+                link(R.string.native_ui_set_network, ICON_NETWORK, key = NETWORK),
+                link(R.string.native_ui_set_psn, ICON_PSN, key = PSN),
+                link(R.string.native_ui_set_devices, ICON_DEVICES, key = DEVICES),
                 link(R.string.native_ui_set_notifications, ICON_NOTIFICATIONS, key = NOTIFICATIONS),
                 link(R.string.native_ui_set_sound_display, ICON_SOUND, key = SOUND_DISPLAY),
                 link(R.string.native_ui_set_theme_background, ICON_THEME, key = THEME_BACKGROUND),
-                greyed(R.string.native_ui_set_location_data, ICON_LOCATION),
-                greyed(R.string.native_ui_set_security, ICON_SECURITY),
+                link(R.string.native_ui_set_location_data, ICON_LOCATION, key = LOCATION),
+                link(R.string.native_ui_set_security, ICON_SECURITY, key = SECURITY),
                 link(R.string.native_ui_set_date_time, ICON_CLOCK, key = DATE_TIME),
                 link(R.string.native_ui_set_language, ICON_LANGUAGE, key = LANGUAGE),
                 link(R.string.native_ui_set_accessibility, ICON_ACCESSIBILITY, key = ACCESSIBILITY),
                 link(R.string.native_ui_set_system, ICON_SYSTEM, key = SYSTEM),
                 link(R.string.native_ui_set_format, ICON_FORMAT, key = FORMAT),
-                greyed(R.string.native_ui_set_power_save, ICON_POWER_SAVE),
+                link(R.string.native_ui_set_power_save, ICON_POWER_SAVE, key = POWER_SAVE),
                 // EmuCoreV addition, last as the firmware appends its extra (development) items.
                 Item(str(R.string.native_ui_set_exit_mode), ICON_EXIT, action = { actions.exitMode() }),
             )
+            // powersave_settings: Enter Standby Mode Automatically (retail list 1, 3, 5, 10, 30 minutes, default 3).
+            POWER_SAVE -> str(R.string.native_ui_set_power_save) to listOf(
+                list(R.string.native_ui_set_standby_auto, STANDBY_VALUES.map { standbyLabel(host, it) },
+                    STANDBY_VALUES.indexOf(s.standbyInterval)) { s.standbyInterval = STANDBY_VALUES[it] },
+            )
+            // network_settings: Wi-Fi Settings, Internet Connection Test and Status (no connection of its own here).
+            NETWORK -> str(R.string.native_ui_set_network) to listOf(
+                link(R.string.native_ui_set_wifi_settings, key = WIFI),
+                link(R.string.native_ui_set_inet_test, key = INET_TEST),
+                link(R.string.native_ui_set_inet_status, key = INET_STATUS),
+            )
+            WIFI -> str(R.string.native_ui_set_wifi_settings) to listOf(
+                toggle(R.string.native_ui_set_wifi, s.wifiOn) { s.wifiOn = it },
+                toggle(R.string.native_ui_set_save_ap_auto, s.saveApAutomatically) { s.saveApAutomatically = it },
+            )
+            INET_TEST -> str(R.string.native_ui_set_inet_test) to
+                listOf(Item(str(R.string.native_ui_set_value_none), text = true))
+            INET_STATUS -> str(R.string.native_ui_set_inet_status) to
+                listOf(Item(str(R.string.native_ui_set_value_none), text = true))
+            // peripherals_settings: wireless controllers, Bluetooth devices, external keyboard.
+            DEVICES -> str(R.string.native_ui_set_devices) to listOf(
+                link(R.string.native_ui_set_wireless_controllers, key = CONTROLLERS),
+                link(R.string.native_ui_set_bt_devices, key = BLUETOOTH),
+                link(R.string.native_ui_set_external_keyboard, key = KEYBOARD),
+            )
+            CONTROLLERS -> str(R.string.native_ui_set_wireless_controllers) to listOf(
+                toggle(R.string.native_ui_set_enable_vibration, s.controllerVibration) { s.controllerVibration = it },
+            )
+            BLUETOOTH -> str(R.string.native_ui_set_bt_devices) to listOf(
+                toggle(R.string.native_ui_set_bt, s.bluetoothOn) { s.bluetoothOn = it },
+                toggle(R.string.native_ui_set_bt_mic, s.bluetoothMic) { s.bluetoothMic = it },
+            )
+            // The firmware's keyboard type list is the keyboard layouts; the system languages stand in. PROVISIONAL.
+            KEYBOARD -> str(R.string.native_ui_set_external_keyboard) to listOf(
+                list(R.string.native_ui_set_type, SYSTEM_LANGUAGES.map { str(it.second) },
+                    s.keyboardType.coerceIn(0, SYSTEM_LANGUAGES.size - 1), SYSTEM_LANGUAGE_MIN_WIDTH) { s.keyboardType = it },
+            )
+            // security_settings: Screen Lock (passcode); the passcode itself is not kept here.
+            SECURITY -> str(R.string.native_ui_set_security) to listOf(
+                link(R.string.native_ui_set_screen_lock, key = SCREEN_LOCK),
+            )
+            SCREEN_LOCK -> str(R.string.native_ui_set_screen_lock) to listOf(
+                toggle(R.string.native_ui_set_require_passcode, s.requirePasscode) { s.requirePasscode = it },
+                Item(str(R.string.native_ui_set_change_passcode)),
+            )
+            // psn_settings: the sign-up entry (no account services here).
+            PSN -> str(R.string.native_ui_set_psn) to listOf(Item(str(R.string.native_ui_set_signup)))
+            // location_settings: the list of applications that use location data, empty here.
+            LOCATION -> str(R.string.native_ui_set_location_data) to
+                listOf(Item(str(R.string.native_ui_set_value_none), text = true))
             // update_settings: Wi-Fi, PS3 and PC; the update file comes from the host's firmware installer.
             SYSTEM_UPDATE -> str(R.string.native_ui_set_system_update) to listOf(
                 greyed(R.string.native_ui_set_update_wifi),
@@ -523,6 +610,9 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
 
     private fun emptyPage(host: ShellAppHost) = host.string(R.string.native_ui_settings) to emptyList<Item>()
 
+    private fun standbyLabel(host: ShellAppHost, seconds: Int) =
+        host.string(R.string.native_ui_set_after_minutes).format(seconds / 60)
+
     private fun screensaverLabel(host: ShellAppHost, seconds: Int) =
         if (seconds <= 0) host.string(R.string.native_ui_set_off)
         else host.string(R.string.native_ui_set_after_minutes).format(seconds / 60)
@@ -631,6 +721,21 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         private const val FORMAT = 29
         private const val RESTORE_SETTINGS = 30
         private const val RESTORE_CONFIRM = 31
+        private const val POWER_SAVE = 40
+        private const val NETWORK = 41
+        private const val WIFI = 42
+        private const val INET_TEST = 43
+        private const val INET_STATUS = 44
+        private const val DEVICES = 45
+        private const val CONTROLLERS = 46
+        private const val BLUETOOTH = 47
+        private const val KEYBOARD = 48
+        private const val SECURITY = 49
+        private const val SCREEN_LOCK = 50
+        private const val PSN = 51
+        private const val LOCATION = 52
+        /** powersave_settings auto_standby values (seconds). */
+        private val STANDBY_VALUES = listOf(60, 180, 300, 600, 1800)
 
         /** libpaf 0x810e203a disabled widget: alpha 0.3; text alpha 0.3 * 2/3 at 0xe6/0x100 brightness. */
         private const val DISABLED_ALPHA = 77

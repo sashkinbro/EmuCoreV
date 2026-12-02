@@ -2149,4 +2149,21 @@
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">%1$s left</string>
     <string name="guest_transfer_unsupported">This content type is not supported</string>
+    <string name="native_ui_set_standby_auto">Enter Standby Mode Automatically</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi Settings</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Save Access Point Automatically</string>
+    <string name="native_ui_set_inet_test">Internet Connection Test</string>
+    <string name="native_ui_set_inet_status">Internet Connection Status</string>
+    <string name="native_ui_set_wireless_controllers">Wireless Controllers</string>
+    <string name="native_ui_set_enable_vibration">Enable Vibration</string>
+    <string name="native_ui_set_bt_devices">Bluetooth® Devices</string>
+    <string name="native_ui_set_bt">Bluetooth® Feature</string>
+    <string name="native_ui_set_bt_mic">Prioritize Bluetooth® Device Microphone</string>
+    <string name="native_ui_set_external_keyboard">External Keyboard</string>
+    <string name="native_ui_set_type">Type</string>
+    <string name="native_ui_set_screen_lock">Screen Lock</string>
+    <string name="native_ui_set_require_passcode">Confirm passcode when unlocking</string>
+    <string name="native_ui_set_change_passcode">Change Passcode</string>
+    <string name="native_ui_set_signup">Sign Up</string>
 </resources>

@@ -2146,4 +2146,21 @@
     <string name="guest_transfer_speed">%1$s/से.</string>
     <string name="guest_transfer_time_left">%1$s शेष</string>
     <string name="guest_transfer_unsupported">यह सामग्री प्रकार समर्थित नहीं है</string>
+    <string name="native_ui_set_standby_auto">स्वचालित रूप से स्टैंडबाय मोड में जाएँ</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi सेटिंग्स</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">एक्सेस पॉइंट स्वचालित रूप से सहेजें</string>
+    <string name="native_ui_set_inet_test">इंटरनेट कनेक्शन परीक्षण</string>
+    <string name="native_ui_set_inet_status">इंटरनेट कनेक्शन स्थिति</string>
+    <string name="native_ui_set_wireless_controllers">वायरलेस कंट्रोलर</string>
+    <string name="native_ui_set_enable_vibration">कंपन चालू करें</string>
+    <string name="native_ui_set_bt_devices">Bluetooth® डिवाइस</string>
+    <string name="native_ui_set_bt">Bluetooth® सुविधा</string>
+    <string name="native_ui_set_bt_mic">Bluetooth® डिवाइस माइक्रोफ़ोन को प्राथमिकता दें</string>
+    <string name="native_ui_set_external_keyboard">बाहरी कीबोर्ड</string>
+    <string name="native_ui_set_type">प्रकार</string>
+    <string name="native_ui_set_screen_lock">स्क्रीन लॉक</string>
+    <string name="native_ui_set_require_passcode">अनलॉक करते समय पासकोड की पुष्टि करें</string>
+    <string name="native_ui_set_change_passcode">पासकोड बदलें</string>
+    <string name="native_ui_set_signup">साइन अप करें</string>
 </resources>

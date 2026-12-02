@@ -2142,4 +2142,21 @@
     <string name="guest_transfer_speed">%1$s/秒</string>
     <string name="guest_transfer_time_left">残り %1$s</string>
     <string name="guest_transfer_unsupported">このコンテンツの種類には対応していません</string>
+    <string name="native_ui_set_standby_auto">自動でスタンバイモードにする</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi設定</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">アクセスポイントを自動で登録する</string>
+    <string name="native_ui_set_inet_test">インターネット接続テスト</string>
+    <string name="native_ui_set_inet_status">インターネット接続状態</string>
+    <string name="native_ui_set_wireless_controllers">ワイヤレスコントローラー</string>
+    <string name="native_ui_set_enable_vibration">振動を有効にする</string>
+    <string name="native_ui_set_bt_devices">Bluetooth®機器</string>
+    <string name="native_ui_set_bt">Bluetooth®機能</string>
+    <string name="native_ui_set_bt_mic">Bluetooth®機器のマイクを優先する</string>
+    <string name="native_ui_set_external_keyboard">外付けキーボード</string>
+    <string name="native_ui_set_type">タイプ</string>
+    <string name="native_ui_set_screen_lock">画面ロック</string>
+    <string name="native_ui_set_require_passcode">ロック解除時にパスコードを確認する</string>
+    <string name="native_ui_set_change_passcode">パスコードを変更する</string>
+    <string name="native_ui_set_signup">サインアップ</string>
 </resources>

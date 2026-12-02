@@ -583,6 +583,8 @@ struct Window {
     int edit_drag_src_page = -1, edit_drag_src_slot = -1;
     float edit_drag_x = 0.f, edit_drag_y = 0.f;
     float edit_edge_scroll_cooldown = 0.f;
+    int edit_edge_dir = 0;
+    float edit_edge_dwell = 0.f;
     bool callout_open = false;
     int callout_press = -1;
     int callout_page = -1, callout_slot = -1;
@@ -595,11 +597,11 @@ struct Window {
     bool folder_editing = false;
     float folder_caret_t = 0.f;
     float folder_drag_x = 0.f, folder_drag_y = 0.f;
-    // A folder just created by a drop pops in: scale 0 -> 1 over 300 ms (shell.elf FUN_810d2c58,
-    // Timer::InitTimer(300.0, ...) after SetScale 0). PROVISIONAL: the curve (quadratic out here)
-    // and the 200 ms start value passed beside it are not decoded.
+    // A folder just created by a drop pops in (shell.elf FUN_810d2c58): SetScale 0, then after a 200 ms delay
+    // (250.0 - 50.0) SetScale 1 over 300 ms with Timer function 0x20 = back-out (overshoot c 1.70158, paf
+    // DoFunc case 0x20).
     std::unordered_map<std::string, float> folder_pop;
-    static constexpr float kFolderPopSeconds = 0.3f;
+    static constexpr float kFolderPopDelay = 0.2f, kFolderPopSeconds = 0.3f;
     bool peeker_peel_drag = false;
 
     // Options of the bubble under the callout, in the firmware order (see catalog_flag_*). Folders
@@ -760,7 +762,23 @@ struct Window {
         std::vector<std::uint32_t> labels;
         float anchor_x = 0.f, anchor_y = 0.f, width = 0.f;
         int press = -1, focus = -1;
+        // A list taller than kAppPopupMaxHeight scrolls: drag with inertia, a thin scroll bar while it moves.
+        float scroll = 0.f, velocity = 0.f, down_y = 0.f, last_y = 0.f;
+        bool dragging = false;
+        std::int64_t last_ns = 0;
     } app_popup;
+    // PROVISIONAL: the visible height of a long popup list (the firmware list is a scroll_view in the popup).
+    static constexpr float kAppPopupMaxHeight = 420.f;
+    float app_popup_total() const { return kOptionItemHeight * static_cast<float>(app_popup.labels.size()); }
+    float app_popup_view_h() const { return std::min(app_popup_total(), kAppPopupMaxHeight); }
+    float app_popup_max_scroll() const { return std::max(0.f, app_popup_total() - kAppPopupMaxHeight); }
+    void app_popup_reveal(int index) {
+        const float top = kOptionItemHeight * static_cast<float>(index);
+        const float view = app_popup_view_h();
+        if (top < app_popup.scroll) app_popup.scroll = top;
+        else if (top + kOptionItemHeight > app_popup.scroll + view) app_popup.scroll = top + kOptionItemHeight - view;
+        app_popup.scroll = std::clamp(app_popup.scroll, 0.f, app_popup_max_scroll());
+    }
     void open_app_popup(PendingAppPopup popup) {
         if (!app_screen.active() || popup.labels.empty()) return;
         float label = 0.f;
@@ -778,16 +796,20 @@ struct Window {
         app_popup.width = std::clamp(std::max(label + 2.f * kOptionMargin, popup.min_width), kOptionMinWidth, kOptionMaxWidth);
         app_popup.press = -1;
         app_popup.focus = popup.focus;
+        app_popup.scroll = 0.f;
+        app_popup.velocity = 0.f;
+        app_popup.dragging = false;
         app_popup.open = true;
+        if (app_popup.focus >= 0) app_popup_reveal(app_popup.focus);
     }
     CalloutBox app_popup_box() const {
-        return popup_box_at(app_popup.anchor_x, app_popup.anchor_y, app_popup.width,
-            kOptionItemHeight * static_cast<float>(app_popup.labels.size()));
+        return popup_box_at(app_popup.anchor_x, app_popup.anchor_y, app_popup.width, app_popup_view_h());
     }
     int app_popup_item_at(float px, float py) const {
         const auto box = app_popup_box();
         if (std::abs(px - box.cx) > box.w * .5f || py < box.top || py >= box.top + box.h) return -1;
-        return std::min(static_cast<int>((py - box.top) / kOptionItemHeight), static_cast<int>(app_popup.labels.size()) - 1);
+        return std::min(static_cast<int>((py - box.top + app_popup.scroll) / kOptionItemHeight),
+            static_cast<int>(app_popup.labels.size()) - 1);
     }
     void draw_app_popup() {
         if (!app_popup.open || !app_screen.active()) return;
@@ -795,9 +817,16 @@ struct Window {
         const auto box = app_popup_box();
         draw_popup_balloon(box, 1.f, popup_row_at(app_popup.anchor_x, app_popup.anchor_y));
         const std::size_t n = app_popup.labels.size();
+        const bool scrolls = app_popup_max_scroll() > 0.f;
+        if (scrolls) {
+            glEnable(GL_SCISSOR_TEST);
+            scissor_rect(GLint(std::floor(cx0 + box.cx - box.w * .5f)),
+                GLint(std::floor(ch - (cy0 + box.top + box.h))), GLsizei(std::ceil(box.w)), GLsizei(std::ceil(box.h)));
+        }
         for (std::size_t i = 0; i < n; ++i) {
             const std::size_t kind = n == 1 ? 0 : i == 0 ? 1 : i + 1 == n ? 3 : 2;
-            const float row_y = box.top + kOptionItemHeight * static_cast<float>(i);
+            const float row_y = box.top - app_popup.scroll + kOptionItemHeight * static_cast<float>(i);
+            if (scrolls && (row_y + kOptionItemHeight < box.top || row_y > box.top + box.h)) continue;
             draw_plane_div(option_plate_ids[kind], box.cx, row_y + kOptionItemHeight * .5f, box.w, kOptionItemHeight,
                 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7, {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, 1.f});
             if (app_popup.press == static_cast<int>(i) || app_popup.focus == static_cast<int>(i)) {
@@ -818,6 +847,25 @@ struct Window {
             sprites->draw(app_popup.labels[i], std::round(box.cx - box.w * .5f + kOptionMargin),
                 std::round(row_y + (kOptionItemHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, 1.f});
         }
+        if (scrolls) {
+            glDisable(GL_SCISSOR_TEST);
+            if (app_popup.dragging || std::abs(app_popup.velocity) > 1.f) {
+                const float bar_h = std::max(24.f, box.h * box.h / app_popup_total());
+                const float t = app_popup.scroll / app_popup_max_scroll();
+                sprites->draw(0, box.cx + box.w * .5f - 8.f, box.top + 4.f + (box.h - 8.f - bar_h) * t, 4.f, bar_h,
+                    {1.f, 1.f, 1.f, 0.45f});
+            }
+        }
+    }
+    void step_app_popup(float elapsed) {
+        if (!app_popup.open || app_popup.dragging || app_popup_max_scroll() <= 0.f) return;
+        if (std::abs(app_popup.velocity) < 1.f) { app_popup.velocity = 0.f; return; }
+        app_popup.scroll += app_popup.velocity * elapsed;
+        if (app_popup.scroll < 0.f || app_popup.scroll > app_popup_max_scroll()) {
+            app_popup.scroll = std::clamp(app_popup.scroll, 0.f, app_popup_max_scroll());
+            app_popup.velocity = 0.f;
+        }
+        app_popup.velocity *= std::pow(0.1f, elapsed);  // PROVISIONAL friction
     }
     void choose_app_popup(int index) {
         app_popup.open = false;
@@ -830,8 +878,15 @@ struct Window {
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
             if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN) return 1;
             const int key = AKeyEvent_getKeyCode(event);
-            if (key == AKEYCODE_DPAD_UP && n) { app_popup.focus = app_popup.focus <= 0 ? n - 1 : app_popup.focus - 1; emit_ui_sound(sound_focus); }
-            else if (key == AKEYCODE_DPAD_DOWN && n) { app_popup.focus = (app_popup.focus + 1) % n; emit_ui_sound(sound_focus); }
+            if (key == AKEYCODE_DPAD_UP && n) {
+                app_popup.focus = app_popup.focus <= 0 ? n - 1 : app_popup.focus - 1;
+                app_popup_reveal(app_popup.focus);
+                emit_ui_sound(sound_focus);
+            } else if (key == AKEYCODE_DPAD_DOWN && n) {
+                app_popup.focus = (app_popup.focus + 1) % n;
+                app_popup_reveal(app_popup.focus);
+                emit_ui_sound(sound_focus);
+            }
             else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) {
                 if (app_popup.focus >= 0 && app_popup.focus < n) choose_app_popup(app_popup.focus);
             } else if (key == AKEYCODE_BUTTON_B || key == AKEYCODE_BACK || key == AKEYCODE_ESCAPE
@@ -841,13 +896,30 @@ struct Window {
         if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        const std::int64_t now = AMotionEvent_getEventTime(event);
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             app_popup.press = app_popup_item_at(px, py);
+            app_popup.down_y = app_popup.last_y = py;
+            app_popup.last_ns = now;
+            app_popup.velocity = 0.f;
+            app_popup.dragging = false;
             if (app_popup.press < 0) choose_app_popup(-1);
+        } else if (action == AMOTION_EVENT_ACTION_MOVE) {
+            if (app_popup_max_scroll() > 0.f && (app_popup.dragging || std::abs(py - app_popup.down_y) > 10.f)) {
+                app_popup.dragging = true;
+                app_popup.press = -1;
+                const float dt = std::clamp(float(now - app_popup.last_ns) * 1e-9f, 0.001f, 0.1f);
+                const float dy = py - app_popup.last_y;
+                app_popup.scroll = std::clamp(app_popup.scroll - dy, 0.f, app_popup_max_scroll());
+                app_popup.velocity = -dy / dt * 0.6f + app_popup.velocity * 0.4f;
+            }
+            app_popup.last_y = py;
+            app_popup.last_ns = now;
         } else if (action == AMOTION_EVENT_ACTION_UP) {
+            const bool was_dragging = std::exchange(app_popup.dragging, false);
             const int pressed = std::exchange(app_popup.press, -1);
-            if (pressed >= 0 && app_popup_item_at(px, py) == pressed) choose_app_popup(pressed);
-        } else if (action == AMOTION_EVENT_ACTION_CANCEL) app_popup.press = -1;
+            if (!was_dragging && pressed >= 0 && app_popup_item_at(px, py) == pressed) choose_app_popup(pressed);
+        } else if (action == AMOTION_EVENT_ACTION_CANCEL) { app_popup.press = -1; app_popup.dragging = false; }
         return 1;
     }
 
@@ -1742,8 +1814,11 @@ struct Window {
         auto pop_scale = [&](const std::string& id) {
             const auto it = folder_pop.find(id);
             if (it == folder_pop.end()) return 1.f;
-            return emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out,
-                std::min(1.f, it->second / kFolderPopSeconds));
+            const float t = std::clamp((it->second - kFolderPopDelay) / kFolderPopSeconds, 0.f, 1.f);
+            if (t <= 0.f) return 0.f;
+            if (t >= 1.f) return 1.f;
+            const float p = 1.f - t;
+            return 1.f - p * p * (p * 2.70158f - 1.70158f);
         };
 
         // 2. Render opaque 3D app bubbles (excluding actively dragged or transitioning bubble).
@@ -2721,6 +2796,7 @@ struct Window {
     }
 
     void step_home_dialog(float elapsed) {
+        step_app_popup(elapsed);
         apply_home_dialog_requests();
         dialog_busy.tick(elapsed);
         home_dialog.anim_t = std::min(home_dialog.anim_t + elapsed, 1e3f);
@@ -2728,7 +2804,7 @@ struct Window {
         if (!edit_visual.folder_open) folder_editing = false;
         for (auto it = folder_pop.begin(); it != folder_pop.end();) {
             it->second += elapsed;
-            it = it->second >= kFolderPopSeconds ? folder_pop.erase(it) : std::next(it);
+            it = it->second >= kFolderPopDelay + kFolderPopSeconds ? folder_pop.erase(it) : std::next(it);
         }
         for (auto& [id, t] : removing_bubbles) {
             if (t >= kBubbleRemoveSeconds) continue;
@@ -3507,6 +3583,30 @@ struct Window {
         if (status_orb_phase > kTwoPi) status_orb_phase -= kTwoPi;
         if (home_enter_elapsed < 1.f) home_enter_elapsed += elapsed;
         if (edit_edge_scroll_cooldown > 0.f) edit_edge_scroll_cooldown = std::max(0.f, edit_edge_scroll_cooldown - elapsed);
+        // A dragged bubble held within 50 px of the top / bottom edge for 0.7 s turns the page (shell.elf
+        // FUN_810d0ab0: edge zones y < -h/2 + 50 and y > h/2 - 50, dwell > 0.7 with the frame time added each
+        // frame, restarted when the zone changes and after each page turn). The sound is PROVISIONAL.
+        if (edit_drag_active) {
+            const int dir = edit_drag_y > 544.f - 50.f ? 1 : edit_drag_y < 50.f ? -1 : 0;
+            if (dir != edit_edge_dir) {
+                edit_edge_dir = dir;
+                edit_edge_dwell = 0.f;
+            } else if (dir != 0) {
+                edit_edge_dwell += elapsed;
+                if (edit_edge_dwell > 0.7f) {
+                    edit_edge_dwell = 0.f;
+                    const int target = home_page + dir;
+                    if (target >= 0 && target < desktop.page_count()) {
+                        home_scroll.snap_to_page(target);
+                        home_page = target;
+                        emit_ui_sound(sound_page_scroll);
+                    }
+                }
+            }
+        } else {
+            edit_edge_dir = 0;
+            edit_edge_dwell = 0.f;
+        }
 
         livearea_deck.step(elapsed);
         edit_visual.step(elapsed);
@@ -4016,19 +4116,6 @@ struct Window {
             if (edit_drag_active) {
                 edit_drag_x = px;
                 edit_drag_y = py;
-                if (edit_edge_scroll_cooldown <= 0.f) {
-                    if (py > 482.f && home_page + 1 < desktop.page_count()) {
-                        home_scroll.snap_to_page(home_page + 1);
-                        home_page = home_page + 1;
-                        edit_edge_scroll_cooldown = 0.55f;
-                        emit_ui_sound(sound_page_scroll);
-                    } else if (py < 68.f && home_page > 0) {
-                        home_scroll.snap_to_page(home_page - 1);
-                        home_page = home_page - 1;
-                        edit_edge_scroll_cooldown = 0.55f;
-                        emit_ui_sound(sound_page_scroll);
-                    }
-                }
                 return 1;
             }
             if (topbar_drag) return 1;

@@ -2151,4 +2151,21 @@
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">quedan %1$s</string>
     <string name="guest_transfer_unsupported">Este tipo de contenido no es compatible</string>
+    <string name="native_ui_set_standby_auto">Entrar en modo de espera automáticamente</string>
+    <string name="native_ui_set_wifi_settings">Ajustes Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Guardar automáticamente punto de acceso</string>
+    <string name="native_ui_set_inet_test">Prueba de conexión a Internet</string>
+    <string name="native_ui_set_inet_status">Estado de la conexión a Internet</string>
+    <string name="native_ui_set_wireless_controllers">Mandos inalámbricos</string>
+    <string name="native_ui_set_enable_vibration">Activar vibración</string>
+    <string name="native_ui_set_bt_devices">Dispositivos Bluetooth®</string>
+    <string name="native_ui_set_bt">Función Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">Prioridad del micrófono del dispositivo Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">Teclado externo</string>
+    <string name="native_ui_set_type">Tipo</string>
+    <string name="native_ui_set_screen_lock">Bloqueo de pantalla</string>
+    <string name="native_ui_set_require_passcode">Confirma la clave al desbloquear</string>
+    <string name="native_ui_set_change_passcode">Cambiar la clave</string>
+    <string name="native_ui_set_signup">Inscribirse</string>
 </resources>

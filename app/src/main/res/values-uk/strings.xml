@@ -2156,4 +2156,21 @@
     <string name="guest_transfer_speed">%1$s/с</string>
     <string name="guest_transfer_time_left">залишилося %1$s</string>
     <string name="guest_transfer_unsupported">Цей тип вмісту не підтримується</string>
+    <string name="native_ui_set_standby_auto">Автоматично переходити в режим очікування</string>
+    <string name="native_ui_set_wifi_settings">Налаштування Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Автоматично зберігати точку доступу</string>
+    <string name="native_ui_set_inet_test">Перевірка підключення до інтернету</string>
+    <string name="native_ui_set_inet_status">Стан підключення до інтернету</string>
+    <string name="native_ui_set_wireless_controllers">Бездротові контролери</string>
+    <string name="native_ui_set_enable_vibration">Увімкнути вібрацію</string>
+    <string name="native_ui_set_bt_devices">Пристрої Bluetooth®</string>
+    <string name="native_ui_set_bt">Функція Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">Надавати перевагу мікрофону пристрою Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">Зовнішня клавіатура</string>
+    <string name="native_ui_set_type">Тип</string>
+    <string name="native_ui_set_screen_lock">Блокування екрана</string>
+    <string name="native_ui_set_require_passcode">Підтверджувати код доступу під час розблокування</string>
+    <string name="native_ui_set_change_passcode">Змінити код доступу</string>
+    <string name="native_ui_set_signup">Зареєструватися</string>
 </resources>

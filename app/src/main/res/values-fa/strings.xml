@@ -2147,4 +2147,21 @@
     <string name="guest_transfer_speed">%1$s/ث</string>
     <string name="guest_transfer_time_left">%1$s باقی مانده</string>
     <string name="guest_transfer_unsupported">این نوع محتوا پشتیبانی نمی‌شود</string>
+    <string name="native_ui_set_standby_auto">ورود خودکار به حالت آماده‌باش</string>
+    <string name="native_ui_set_wifi_settings">تنظیمات Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">ذخیره خودکار نقطه دسترسی</string>
+    <string name="native_ui_set_inet_test">آزمایش اتصال اینترنت</string>
+    <string name="native_ui_set_inet_status">وضعیت اتصال اینترنت</string>
+    <string name="native_ui_set_wireless_controllers">کنترلرهای بی‌سیم</string>
+    <string name="native_ui_set_enable_vibration">فعال‌سازی لرزش</string>
+    <string name="native_ui_set_bt_devices">دستگاه‌های Bluetooth®</string>
+    <string name="native_ui_set_bt">قابلیت Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">اولویت با میکروفون دستگاه Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">صفحه‌کلید خارجی</string>
+    <string name="native_ui_set_type">نوع</string>
+    <string name="native_ui_set_screen_lock">قفل صفحه</string>
+    <string name="native_ui_set_require_passcode">تأیید رمز عبور هنگام باز کردن قفل</string>
+    <string name="native_ui_set_change_passcode">تغییر رمز عبور</string>
+    <string name="native_ui_set_signup">ثبت‌نام</string>
 </resources>

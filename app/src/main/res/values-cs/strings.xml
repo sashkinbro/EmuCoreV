@@ -2157,4 +2157,21 @@
     <string name="guest_transfer_speed">%1$s/s</string>
     <string name="guest_transfer_time_left">zbývá %1$s</string>
     <string name="guest_transfer_unsupported">Tento typ obsahu není podporován</string>
+    <string name="native_ui_set_standby_auto">Automaticky přejít do pohotovostního režimu</string>
+    <string name="native_ui_set_wifi_settings">Nastavení Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Ukládat přístupové body automaticky</string>
+    <string name="native_ui_set_inet_test">Test připojení k internetu</string>
+    <string name="native_ui_set_inet_status">Stav připojení k internetu</string>
+    <string name="native_ui_set_wireless_controllers">Bezdrátové ovladače</string>
+    <string name="native_ui_set_enable_vibration">Povolit vibrace</string>
+    <string name="native_ui_set_bt_devices">Zařízení Bluetooth®</string>
+    <string name="native_ui_set_bt">Funkce Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">Upřednostnit mikrofon zařízení Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">Externí klávesnice</string>
+    <string name="native_ui_set_type">Typ</string>
+    <string name="native_ui_set_screen_lock">Zámek obrazovky</string>
+    <string name="native_ui_set_require_passcode">Potvrdit přístupový kód při odemknutí</string>
+    <string name="native_ui_set_change_passcode">Změnit přístupový kód</string>
+    <string name="native_ui_set_signup">Registrace</string>
 </resources>

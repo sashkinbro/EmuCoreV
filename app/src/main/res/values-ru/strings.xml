@@ -2156,4 +2156,21 @@
     <string name="guest_transfer_speed">%1$s/с</string>
     <string name="guest_transfer_time_left">осталось %1$s</string>
     <string name="guest_transfer_unsupported">Этот тип содержимого не поддерживается</string>
+    <string name="native_ui_set_standby_auto">Автоматически переходить в режим ожидания</string>
+    <string name="native_ui_set_wifi_settings">Настройки Wi-Fi</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">Сохранить точки доступа автоматически</string>
+    <string name="native_ui_set_inet_test">Проверка соединения с Интернетом</string>
+    <string name="native_ui_set_inet_status">Состояние соединения с Интернетом</string>
+    <string name="native_ui_set_wireless_controllers">Беспроводной контроллер</string>
+    <string name="native_ui_set_enable_vibration">Разрешить вибрацию</string>
+    <string name="native_ui_set_bt_devices">Устройства Bluetooth®</string>
+    <string name="native_ui_set_bt">Функция Bluetooth®</string>
+    <string name="native_ui_set_bt_mic">Приоритет микрофона на устройстве Bluetooth®</string>
+    <string name="native_ui_set_external_keyboard">Внешняя клавиатура</string>
+    <string name="native_ui_set_type">Тип</string>
+    <string name="native_ui_set_screen_lock">Блокировка экрана</string>
+    <string name="native_ui_set_require_passcode">Подтвердите секретный код при разблокировании</string>
+    <string name="native_ui_set_change_passcode">Изменить секретный код</string>
+    <string name="native_ui_set_signup">Зарегистрироваться</string>
 </resources>

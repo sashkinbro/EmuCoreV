@@ -2140,4 +2140,21 @@
     <string name="guest_transfer_speed">%1$s/秒</string>
     <string name="guest_transfer_time_left">剩余 %1$s</string>
     <string name="guest_transfer_unsupported">不支持此内容类型</string>
+    <string name="native_ui_set_standby_auto">自动进入待命模式</string>
+    <string name="native_ui_set_wifi_settings">Wi-Fi设定</string>
+    <string name="native_ui_set_wifi">Wi-Fi</string>
+    <string name="native_ui_set_save_ap_auto">自动保存接入点</string>
+    <string name="native_ui_set_inet_test">互联网连接测试</string>
+    <string name="native_ui_set_inet_status">互联网连接状态</string>
+    <string name="native_ui_set_wireless_controllers">无线控制器</string>
+    <string name="native_ui_set_enable_vibration">启动震动</string>
+    <string name="native_ui_set_bt_devices">Bluetooth®设备</string>
+    <string name="native_ui_set_bt">Bluetooth®功能</string>
+    <string name="native_ui_set_bt_mic">优先使用Bluetooth®设备的麦克风。</string>
+    <string name="native_ui_set_external_keyboard">外接键盘</string>
+    <string name="native_ui_set_type">类型</string>
+    <string name="native_ui_set_screen_lock">画面锁定</string>
+    <string name="native_ui_set_require_passcode">解锁时确认通行码。</string>
+    <string name="native_ui_set_change_passcode">变更通行码</string>
+    <string name="native_ui_set_signup">注册</string>
 </resources>
