@@ -800,6 +800,8 @@ fun EmulationOverlayHost(
                 editMode = controlsEditMode,
                 savedLayout = controlLayout,
                 editorProfileRevision = editorProfileRevision,
+                titleId = gameId,
+                appName = gameTitle,
                 onLayoutChange = { updated ->
                     controlLayout = updated
                     controlLayoutRepository.save(updated)
@@ -1173,7 +1175,9 @@ internal fun OnScreenControls(
     onButtonChange: (Int, Boolean) -> Unit,
     onAxisChange: (Int, Short) -> Unit,
     modifier: Modifier = Modifier,
-    editorProfileRevision: Int = 0
+    editorProfileRevision: Int = 0,
+    titleId: String? = null,
+    appName: String? = null
 ) {
     val context = LocalContext.current
     val hapticView = LocalView.current
@@ -1223,7 +1227,9 @@ internal fun OnScreenControls(
                 shoulderTopPaddingPx = safeAreaPadding.shoulderTopPx
             )
         }
-        val mergedLayout = remember(defaultLayout, savedLayout) { mergeTouchLayout(defaultLayout, savedLayout) }
+        val mergedLayout = remember(defaultLayout, savedLayout, titleId, appName) {
+            filterTouchLayoutForTitle(mergeTouchLayout(defaultLayout, savedLayout), titleId, appName)
+        }
         var controls by remember(defaultLayout, editorProfileRevision) { mutableStateOf(mergedLayout) }
         var selectedId by remember(editMode, editorProfileRevision) { mutableStateOf<String?>(null) }
         var selectedGroupIds by remember(editMode, editorProfileRevision) { mutableStateOf<Set<String>?>(null) }
