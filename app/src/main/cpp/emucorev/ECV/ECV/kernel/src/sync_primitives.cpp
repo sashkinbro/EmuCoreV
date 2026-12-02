@@ -17,6 +17,7 @@
 
 #include <chrono>
 #include <cpu/functions.h>
+#include <kernel/evf_setter_history.h>
 #include <kernel/state.h>
 #include <kernel/sync_primitives.h>
 #include <kernel/thread/thread_state.h>
@@ -57,31 +58,28 @@ inline static CondvarPtrs &get_condvars(KernelState &kernel, SyncWeight weight) 
 namespace {
 
 // every thread that EVER set each flag: the provable-cycle breaker needs "who could wake this"
-std::mutex evf_setters_mutex;
-std::unordered_map<SceUID, std::set<SceUID>> evf_setters;
+EventFlagSetterHistory evf_setters;
 
 void record_eventflag_setter(SceUID evf, SceUID thread) {
-    if (thread > 0) {
-        const std::lock_guard<std::mutex> lock(evf_setters_mutex);
-        evf_setters[evf].insert(thread);
-    }
+    evf_setters.record(evf, thread);
 }
 
-struct MutexCacheEntry {
+// Per-thread cache of the sync objects this thread used last, so a hot wait/signal does not take the global kernel mutex.
+// `registry` (the UID map of one kind and weight) takes the place of the kind: UIDs are never reused within a kernel generation.
+struct SyncCacheEntry {
     SceUID uid = 0;
-    SyncWeight weight = SyncWeight::Light;
+    const void *registry = nullptr;
     uint64_t kernel_identity = 0;
     uint64_t generation = 0;
-    std::weak_ptr<Mutex> ptr;
+    std::weak_ptr<SyncPrimitive> ptr;
 };
-thread_local std::array<MutexCacheEntry, 8> g_mutex_cache;
+thread_local std::array<SyncCacheEntry, 16> g_mutex_cache;
 thread_local uint32_t g_mutex_cache_next = 0;
 } // namespace
 
 void clear_eventflag_setter_history() {
     // UIDs restart at 1 in the next guest process; its hang breaker must not reason
     // with this process's setters (B151).
-    const std::lock_guard<std::mutex> lock(evf_setters_mutex);
     evf_setters.clear();
 }
 
@@ -90,32 +88,48 @@ void clear_sync_primitive_thread_cache() {
     g_mutex_cache_next = 0;
 }
 
+// Weak entries cannot retain an object (and its guest memory) after shutdown.
+// Identity distinguishes KernelState instances; generation invalidates reused
+// UIDs when the same kernel is restored or relaunched. A deleted object is
+// never returned: deletion marks it before the next lookup can see it, and
+// operations recheck through lock() anyway.
+template <class Objects>
+static typename Objects::mapped_type cached_wait_object(KernelState &kernel, SceUID uid, const Objects &objects) {
+    using ObjPtr = typename Objects::mapped_type;
+    const auto generation = kernel.sync_cache_generation.load(std::memory_order_acquire);
+    for (const auto &entry : g_mutex_cache) {
+        if (entry.uid == uid && entry.registry == &objects
+            && entry.kernel_identity == kernel.sync_cache_identity && entry.generation == generation) {
+            auto object = entry.ptr.lock();
+            if (object && !object->deleted.load(std::memory_order_relaxed))
+                return std::static_pointer_cast<typename ObjPtr::element_type>(object);
+        }
+    }
+    return nullptr;
+}
+
 template <class Objects>
 static typename Objects::mapped_type find_wait_object(KernelState &kernel, SceUID uid, Objects &objects) {
     if (g_tls_guest_thread) {
         if (auto object = g_tls_guest_thread->restoring_wait_object(uid))
             return std::static_pointer_cast<typename Objects::mapped_type::element_type>(object);
     }
-    return lock_and_find(uid, objects, kernel.mutex);
+    if (auto cached = cached_wait_object(kernel, uid, objects))
+        return cached;
+    auto object = lock_and_find(uid, objects, kernel.mutex);
+    if (object) {
+        const auto generation = kernel.sync_cache_generation.load(std::memory_order_acquire);
+        g_mutex_cache[g_mutex_cache_next++ % g_mutex_cache.size()] = { uid, &objects, kernel.sync_cache_identity, generation, object };
+    }
+    return object;
 }
 
-// Weak entries cannot retain a mutex owner (and its guest stack) after shutdown.
-// Identity distinguishes KernelState instances; generation invalidates reused
-// UIDs when the same kernel is restored or relaunched.
 inline static MutexPtr find_mutex(KernelState &kernel, SceUID mutexid, SyncWeight weight) {
-    const auto generation = kernel.sync_cache_generation.load(std::memory_order_acquire);
-    for (const auto &entry : g_mutex_cache) {
-        if (entry.uid == mutexid && entry.weight == weight
-            && entry.kernel_identity == kernel.sync_cache_identity && entry.generation == generation) {
-            auto mutex = entry.ptr.lock();
-            if (mutex && !mutex->deleted.load(std::memory_order_relaxed))
-                return mutex;
-        }
-    }
-    auto mutex = find_wait_object(kernel, mutexid, get_mutexes(kernel, weight));
-    if (mutex)
-        g_mutex_cache[g_mutex_cache_next++ % g_mutex_cache.size()] = { mutexid, weight, kernel.sync_cache_identity, generation, mutex };
-    return mutex;
+    // mutexes are the hottest: the cache is tried before anything else
+    auto &objects = get_mutexes(kernel, weight);
+    if (auto cached = cached_wait_object(kernel, mutexid, objects))
+        return cached;
+    return find_wait_object(kernel, mutexid, objects);
 }
 
 // Returns the condition variable with this id, or null.
@@ -1463,11 +1477,7 @@ int KernelState::try_break_provable_evf_cycle() {
     if (flags.empty())
         return 0;
 
-    std::unordered_map<SceUID, std::set<SceUID>> setters_snapshot;
-    {
-        const std::lock_guard<std::mutex> lock(evf_setters_mutex);
-        setters_snapshot = evf_setters;
-    }
+    const std::unordered_map<SceUID, std::set<SceUID>> setters_snapshot = evf_setters.snapshot();
 
     int broken = 0;
     for (auto &[uid, fi] : flags) {

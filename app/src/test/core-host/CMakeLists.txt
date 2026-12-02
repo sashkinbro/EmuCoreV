@@ -23,6 +23,7 @@ add_executable(core_host_tests
     video_snapshot_tests.cpp
     avc_picture_tests.cpp
     guest_atomics_tests.cpp
+    evf_setter_history_tests.cpp
     clib_chk_tests.cpp
     rwlock_policy_tests.cpp
     async_io_tests.cpp
