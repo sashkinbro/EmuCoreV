@@ -97,6 +97,8 @@ val feedbackApiKey = localBuildProperties.getProperty("emucorev.feedback.apiKey"
 // copied core would silently replace the core compiled for this variant,
 // including debug diagnostics and fixes. Only CMake supplies the current ECV core.
 val bundledJniLibraries = tasks.register<Sync>("prepareBundledJniLibraries") {
+    description = "Copies src/main/jniLibs without any locally copied core library (CMake supplies the core)."
+    group = "build"
     from("src/main/jniLibs") {
         exclude("**/libECV.so")
         // a stale core library left in old local jniLibs folders (git-ignored); never package it
@@ -105,6 +107,8 @@ val bundledJniLibraries = tasks.register<Sync>("prepareBundledJniLibraries") {
     into(layout.buildDirectory.dir("generated/bundled-jni-libs"))
 }
 val bundledDebugNativeLibraries = tasks.register<Sync>("prepareBundledDebugNativeLibraries") {
+    description = "Copies the prebuilt debug-only native libraries (validation layer) without any core library."
+    group = "build"
     from("src/main/cpp/emucorev/ECV/android/prebuilt") {
         exclude("**/libECV.so")
     }
@@ -261,7 +265,7 @@ android {
         }
     }
 
-    // B101: SQLite -shm/-wal sidecars of the bundled catalog are build artefacts, never package them.
+    // B101: SQLite -shm/-wal sidecars of the bundled catalog are build artifacts, never package them.
     androidResources {
         ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.db-shm:!*.db-wal"
     }
@@ -302,6 +306,8 @@ if (releaseCleanChecker.isFile) {
     // app-release-unsigned.apk instead of app-release.apk.
     fun registerReleaseCleanCheck(taskName: String, outputsDir: String, candidates: List<String>) =
         tasks.register<Exec>(taskName) {
+            description = "Checks that the release build contains no debug/lab tooling (tools/oracles/check_release_clean.py)."
+            group = "verification"
             val directory = layout.buildDirectory.dir(outputsDir)
             val checker = releaseCleanChecker.absolutePath
             fun existing() = candidates.map { directory.get().file(it).asFile }.filter(File::isFile)
@@ -338,6 +344,8 @@ androidComponents {
         val apkDirectory = variant.artifacts.get(SingleArtifact.APK)
         val variantName = variant.name.replaceFirstChar { it.uppercase() }
         val verifyNoFirmwareData = tasks.register("verify${variantName}ApkHasNoFirmwareData") {
+            description = "Fails when the $variantName APK contains firmware data files."
+            group = "verification"
             inputs.dir(apkDirectory)
             doLast {
                 val forbiddenExtensions = listOf(".rco", ".gim", ".pvf", ".wav", ".vag", ".dds", ".otf", ".at9")
@@ -382,6 +390,8 @@ androidComponents {
 // the opt-in debugWithReleaseSigning are unaffected).
 if (!hasReleaseSigning) {
     val requireReleaseSigning = tasks.register("requireReleaseSigning") {
+        description = "Stops release builds when release signing is not configured."
+        group = "build"
         doFirst {
             throw GradleException(
                 "Release signing is not configured. Set emucorev.release.storeFile, storePassword, " +
@@ -447,6 +457,7 @@ dependencies {
     testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    // the androidTest runtime classpath needs the BOM too (it does not inherit platform constraints from implementation)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)
