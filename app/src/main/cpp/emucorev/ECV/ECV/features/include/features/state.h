@@ -35,6 +35,7 @@ struct FeatureState {
     bool support_clip_distance = false; ///< Clip what the Vita clips (behind the eye, near wedge, far plane) via gl_ClipDistance, needed because depth clamp disables z-clipping
     bool fragment_depth_clip = false; ///< Depth clamp without clip distances: the fragment shader discards depth > 1 (far plane) and < -1 (near wedge)
     bool support_gxm_clip_planes = false; ///< Route a vertex program's own CLIP0..7 outputs into gl_ClipDistance instead of dropping them
+    bool preserve_float_nan = false; ///< The device can run shaders with SignedZeroInfNanPreserve for 32-bit floats. A program that tests for NaN (OpIsNan: the exp(NaN) = 1 rule, F16 packing) declares it, else a driver may assume no NaN exists and fold the test away
 
     bool is_programmable_blending_supported() const {
         return support_shader_interlock || support_texture_barrier || direct_fragcolor;

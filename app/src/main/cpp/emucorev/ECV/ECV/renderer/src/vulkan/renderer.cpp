@@ -736,7 +736,10 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         bool support_dyn_rendering = false;
         bool support_ext_dyn_state = false;
         bool support_local_read = false;
+        bool support_float_controls = false;
         const std::map<std::string_view, bool *> optional_extensions = {
+            // SignedZeroInfNanPreserve for the programs that test for NaN (core in Vulkan 1.2)
+            { VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME, &support_float_controls },
             { vk::KHRGetMemoryRequirements2ExtensionName, &temp_bool },
             // can be used by vma to improve performance
             { vk::KHRDedicatedAllocationExtensionName, &support_dedicated_allocations },
@@ -1028,6 +1031,13 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         }
 
         features.preserve_f16_nan_as_u16 = static_cast<bool>(physical_device_features.independentBlend);
+
+        // Programs that test for NaN declare SignedZeroInfNanPreserve (shader/spirv_recompiler.cpp). Without it a driver may assume NaN
+        // and Inf never occur and fold the test away (Adreno 840 stock: NaN from the Uncharted wall shader reached the HDR buffer).
+        if (support_float_controls || physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
+            const auto float_controls = physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceFloatControlsProperties>();
+            features.preserve_float_nan = static_cast<bool>(float_controls.get<vk::PhysicalDeviceFloatControlsProperties>().shaderSignedZeroInfNanPreserveFloat32);
+        }
 
         // the Vita depth range rule (gpu_caps.h DepthRangePath): with depth clamp the pipeline clamps depth and the shader clips
         // behind the eye and at the far plane (clip distances, else a fragment discard); without depth clamp the vertex shader
@@ -2143,6 +2153,7 @@ uint32_t VKState::get_features_mask() {
             bool fragment_depth_clip : 1;
             bool support_vertex_stores : 1;
             bool support_fragment_stores : 1;
+            bool preserve_float_nan : 1;
         };
         uint32_t value;
     } features_mask;
@@ -2163,6 +2174,7 @@ uint32_t VKState::get_features_mask() {
     features_mask.fragment_depth_clip = features.fragment_depth_clip;
     features_mask.support_vertex_stores = features.support_vertex_stores;
     features_mask.support_fragment_stores = features.support_fragment_stores;
+    features_mask.preserve_float_nan = features.preserve_float_nan;
 
     return features_mask.value;
 }

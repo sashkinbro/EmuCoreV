@@ -2637,6 +2637,32 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
 
     b.dump(spirv);
 
+    // A program that tests for NaN (the exp(NaN) = 1 rule, F16 packing that keeps NaN) must have the test honoured: without
+    // SignedZeroInfNanPreserve a driver may assume no NaN or Inf exists and fold OpIsNan away (Adreno 840 stock did, a NaN reached
+    // the Uncharted HDR buffer and the bloom chain; Adreno 750 and Turnip kept it). Only modules with an OpIsNan pay for it, because
+    // the mode costs the driver its NaN-assuming optimisations.
+    if (features.preserve_float_nan) {
+        constexpr size_t header_words = 5;
+        bool tests_nan = false;
+        for (size_t i = header_words; i < spirv.size();) {
+            const uint32_t word_count = spirv[i] >> 16;
+            if (word_count == 0 || i + word_count > spirv.size())
+                break;
+            if ((spirv[i] & 0xFFFF) == spv::OpIsNan) {
+                tests_nan = true;
+                break;
+            }
+            i += word_count;
+        }
+        if (tests_nan) {
+            b.addExtension("SPV_KHR_float_controls");
+            b.addCapability(spv::CapabilitySignedZeroInfNanPreserve);
+            b.addExecutionMode(spv_func_main, spv::ExecutionModeSignedZeroInfNanPreserve, 32);
+            spirv.clear();
+            b.dump(spirv);
+        }
+    }
+
 #ifndef NDEBUG
     if (LOG_SHADER_CODE || force_shader_debug) {
         std::string spirv_dump;
