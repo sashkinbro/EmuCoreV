@@ -30,6 +30,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.InstallStateBus
 import com.sbro.emucorev.core.VitaCoreConfigRepository
 import com.sbro.emucorev.core.VitaInstallBridge
@@ -49,12 +50,16 @@ object GuestPackageInstaller {
     private const val WORK_PREFIX = "guest-package-install-"
     private const val RECONCILE_INTERVAL_MS = 3_000L
 
+    private const val SWEEP_WORK = "guest-download-sweep"
+
     @Volatile private var lastReconcileMs = 0L
+    private val sweepScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** Schedules one install per completed system task (WorkManager, main process only). */
     fun reconcile(context: Context) {
         if (!isMainProcess(context)) return
         lastReconcileMs = System.currentTimeMillis()
+        scheduleSweepOnce(context)
         try {
             GuestDownloads.pendingInstalls(context).forEach { entry -> schedule(context, entry.key) }
         } catch (error: Throwable) {
@@ -74,6 +79,13 @@ object GuestPackageInstaller {
             .build()
         // KEEP: a running or queued install of the same task is not started twice
         WorkManager.getInstance(context).enqueueUniqueWork(WORK_PREFIX + key, ExistingWorkPolicy.KEEP, request)
+    }
+
+    /** Once per process, when the install service first looks at its tasks: see [GuestDownloadCleanup]. */
+    private fun scheduleSweepOnce(context: Context) {
+        if (!sweepScheduled.compareAndSet(false, true)) return
+        val request = OneTimeWorkRequestBuilder<GuestDownloadSweepWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork(SWEEP_WORK, ExistingWorkPolicy.KEEP, request)
     }
 
     private fun isMainProcess(context: Context): Boolean {
@@ -117,9 +129,16 @@ object GuestPackageInstaller {
             GuestDownloads.updateRecord(context, key) {
                 it.copy(phase = GuestTransferPhase.INSTALLED.name, installPercent = 100, updatedAtMs = now)
             }
-            // the task and its package are done with (DownloadManager deletes the file with its row)
+            // the task is done with; its package goes too, but only once the installed title is verified
+            // (DownloadManager deletes the file with its row)
             if (entry.bgdlDir.isNotBlank()) File(entry.bgdlDir).deleteRecursively()
-            GuestDownloads.removeDownload(context, entry.dmId)
+            val header = PkgHeaderReader.read(pkg)
+            if (header != null && InstalledContent.isComplete(EmulatorStorage.vitaRoot(context), header)) {
+                GuestDownloads.removeDownload(context, entry.dmId)
+                if (pkg.exists() && !pkg.delete()) Log.w(TAG, "could not delete ${pkg.name} after its install")
+            } else {
+                Log.w(TAG, "task ${entry.bgdlId} ($contentId): installed title not found in ux0, keeping ${pkg.name}")
+            }
             InstallStateBus.notifyCompleted()
         } else {
             GuestDownloads.updateRecord(context, key) {
@@ -163,6 +182,18 @@ class GuestPackageInstallWorker(
 
     internal companion object {
         const val KEY = "key"
+    }
+}
+
+/** Removes packages in <files>/downloads that are installed already or are partial duplicates. */
+class GuestDownloadSweepWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        runCatching { withContext(Dispatchers.IO) { GuestDownloadCleanup.sweep(applicationContext) } }
+            .onFailure { Log.w("GuestPackageInstaller", "download sweep failed", it) }
+        return Result.success()
     }
 }
 

@@ -36,6 +36,7 @@
 #include <packages/functions.h>
 #include <packages/license.h>
 #include <packages/pkg.h>
+#include <packages/pkg_staging.h>
 #include <packages/sce_types.h>
 #include <packages/sfo.h>
 
@@ -479,6 +480,20 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
     fs::create_directories(output_path.parent_path(), filesystem_error);
     if (filesystem_error || !fs::is_directory(output_path.parent_path())) {
         LOG_ERROR("Unable to create PKG install parent {}", output_path.parent_path());
+        return false;
+    }
+
+    // Staging left by an install that was killed with the app: gigabytes the next attempt needs.
+    const size_t stale_staging = pkg_staging::remove_stale_staging(
+        std::filesystem::path(output_path.parent_path().string()), output_path.filename().string());
+    if (stale_staging != 0)
+        LOG_WARN("Removed {} leftover staging directories of an interrupted install of {}", stale_staging, output_path.filename());
+
+    // Fail early with the numbers instead of with a write error halfway through the extraction.
+    boost::system::error_code space_error;
+    const fs::space_info space = fs::space(output_path.parent_path(), space_error);
+    if (!space_error && pkg_staging::check_space(space.available, data_size) == pkg_staging::SpaceCheck::NotEnough) {
+        LOG_ERROR("Not enough free storage to install this PKG: needs {} bytes, {} available", pkg_staging::required_bytes(data_size), space.available);
         return false;
     }
     const fs::path staging_path = output_path.parent_path() /

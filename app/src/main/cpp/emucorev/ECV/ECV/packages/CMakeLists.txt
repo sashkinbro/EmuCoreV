@@ -11,6 +11,7 @@ add_library(packages STATIC
             include/packages/license.h
             include/packages/functions.h
             include/packages/pkg.h
+            include/packages/pkg_staging.h
             include/packages/promote.h
             include/packages/sce_types.h
             include/packages/sfo.h
