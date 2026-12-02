@@ -63,7 +63,8 @@ add_executable(core_host_tests
     vertex_pull_tests.cpp
     pkg_staging_tests.cpp
     arena_pins_tests.cpp
-    command_alloc_tests.cpp)
+    command_alloc_tests.cpp
+    gxm_texture_size_tests.cpp "${CORE_ROOT}/gxm/src/textures.cpp")
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/float_resampler.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash")

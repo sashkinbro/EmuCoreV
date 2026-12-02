@@ -258,6 +258,9 @@ uint64_t hash_texture_nostride(const SceGxmTexture &texture, const MemState &mem
         // perform the computation with 64-bit integers for safety
         // I checked, width * height * bpp will always fit in a 32-bit unsigned integer
         uint32_t texture_size = (width * height * bpp) / 8;
+        // a cube holds six faces (and its mips): hash all of them, not just the first face
+        if (texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY)
+            texture_size = gxm::texture_size(texture);
         hash ^= hash_data(data.get(mem), texture_size);
         return hash;
     }

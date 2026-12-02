@@ -326,14 +326,19 @@ uint32_t texture_size(const SceGxmTexture &texture) {
     const SceGxmTextureType type = texture.texture_type();
     const SceGxmTextureBaseFormat format = get_base_format(get_format(texture));
 
+    const bool is_cube = (type == SCE_GXM_TEXTURE_CUBE || type == SCE_GXM_TEXTURE_CUBE_ARBITRARY);
+
+    // a cube without mips (mip_count 0xF): the six faces follow each other directly (the uploader does not pad or skip a chain)
+    if (is_cube && texture.mip_count == 0xF && format != SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P2 && format != SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3)
+        return 6 * align(texture_size_first_mip(texture), 4);
+
     // no mip chain possible (or multiplane layout): the existing first-mip logic is exact
     if (type == SCE_GXM_TEXTURE_LINEAR_STRIDED
         || format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P2 || format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3
-        || texture.true_mip_count() <= 1)
+        || (texture.true_mip_count() <= 1 && !is_cube))
         return texture_size_first_mip(texture);
 
     const uint32_t mip_count = texture.true_mip_count();
-    const bool is_cube = (type == SCE_GXM_TEXTURE_CUBE || type == SCE_GXM_TEXTURE_CUBE_ARBITRARY);
     const uint32_t face_count = is_cube ? 6 : 1;
 
     // mip-mapped layouts store levels at power-of-two extents
