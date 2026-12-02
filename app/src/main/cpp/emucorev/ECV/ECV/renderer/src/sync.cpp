@@ -113,7 +113,9 @@ COMMAND(handle_signal_sync_object) {
     ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_SIGNAL_CMD, reinterpret_cast<uint64_t>(sync), timestamp);
 #endif
 
-    if (features.enable_memory_mapping && features.gpu_sync_signal) {
+    const bool after_transfer = renderer.transfer_signal_pending;
+    renderer.transfer_signal_pending = false;
+    if (features.enable_memory_mapping && (features.gpu_sync_signal || after_transfer)) {
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
         // a transfer's sync object is signalled once the transfer is done: submit what the GPU path recorded for it
         vulkan::submit_recorded_transfers(vk_state);

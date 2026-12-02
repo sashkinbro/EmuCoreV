@@ -256,6 +256,7 @@ static void perform_transfer_convert(MemState &mem, const SceGxmTransferImage &s
 }
 
 COMMAND(handle_transfer_copy) {
+    renderer.transfer_signal_pending = true;
     TRACY_FUNC_COMMANDS(handle_transfer_copy);
     const uint32_t colorKeyValue = helper.pop<uint32_t>();
     const uint32_t colorKeyMask = helper.pop<uint32_t>();
@@ -439,6 +440,7 @@ static void perform_transfer_downscale(MemState &mem, const SceGxmTransferImage 
 }
 
 COMMAND(handle_transfer_downscale) {
+    renderer.transfer_signal_pending = true;
     TRACY_FUNC_COMMANDS(handle_transfer_downscale);
     SceGxmTransferImage *src = helper.pop<SceGxmTransferImage *>();
     SceGxmTransferImage *dst = helper.pop<SceGxmTransferImage *>();
@@ -501,6 +503,7 @@ COMMAND(handle_transfer_downscale) {
 }
 
 COMMAND(handle_transfer_fill) {
+    renderer.transfer_signal_pending = true;
     TRACY_FUNC_COMMANDS(handle_transfer_fill);
     const uint32_t fill_color = helper.pop<uint32_t>();
     const SceGxmTransferImage *dest = helper.pop<SceGxmTransferImage *>();
