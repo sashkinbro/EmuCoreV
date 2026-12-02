@@ -43,6 +43,10 @@
 #include <utility>
 #include <atomic>
 #include <chrono>
+#include <deque>
+#include <thread>
+#include <pthread.h>
+#include <semaphore.h>
 #include <sys/system_properties.h>
 
 namespace {
@@ -286,8 +290,15 @@ JNIEnv* thread_env(JavaVM* vm) {
 // onNativeHomeAction takes (String, String): actions without a second value pass this empty string.
 const std::string kNoSecondArg;
 
-// Calls a void (String) or (String, String) method on the host Activity from any thread.
-void emit_activity_strings(jmethodID* slot, const std::string& first, const std::string* second) {
+// The render thread never calls into Java: every emit_* below only enqueues (microseconds) and
+// two dedicated host threads deliver the callbacks (see "Host callback delivery").
+void emit_activity_strings(jmethodID* slot, const std::string& first, const std::string* second);
+void emit_app_event(jmethodID* slot, const std::string& app, int key, int row, bool with_row);
+void emit_ui_sound(int sound_id);
+void emit_save_home_layout(const std::string& layout);
+
+// Calls a void (String) or (String, String) method on the host Activity (host delivery threads only).
+void deliver_activity_strings(jmethodID* slot, const std::string& first, const std::string* second) {
     JavaVM* vm = nullptr;
     { const std::lock_guard lock_guard(status_mutex); vm = preview_java_vm; }
     if (!vm) return;
@@ -320,7 +331,7 @@ void emit_livearea_target_request(const std::string& title_id, const std::string
 }
 
 // Calls onNativeAppRow(String, int, int) / onNativeAppBack(String, int).
-void emit_app_event(jmethodID* slot, const std::string& app, int key, int row, bool with_row) {
+void deliver_app_event(jmethodID* slot, const std::string& app, int key, int row, bool with_row) {
     JavaVM* vm = nullptr;
     { const std::lock_guard lock_guard(status_mutex); vm = preview_java_vm; }
     if (!vm) return;
@@ -353,7 +364,7 @@ void emit_request_livearea(const std::string& title_id) {
     emit_activity_strings(&request_livearea_callback, title_id, nullptr);
 }
 
-void emit_ui_sound(int sound_id) {
+void deliver_ui_sound(int sound_id) {
     JavaVM* vm = nullptr;
     { const std::lock_guard lock_guard(status_mutex); vm = preview_java_vm; }
     if (!vm) return;
@@ -374,7 +385,7 @@ void emit_ui_sound(int sound_id) {
     }
 }
 
-void emit_save_home_layout(const std::string& layout) {
+void deliver_save_home_layout(const std::string& layout) {
     JavaVM* vm = nullptr;
     { const std::lock_guard lock_guard(status_mutex); vm = preview_java_vm; }
     if (!vm) return;
@@ -397,6 +408,176 @@ void emit_save_home_layout(const std::string& layout) {
         }
         env->DeleteGlobalRef(activity);
     }
+}
+
+// ---- Host callback delivery.
+// Every host callback is fire-and-forget, but the Java side may do real work in it (the layout file
+// write, a worker hand-off, a SoundPool stream). Called directly on the render thread, each one paid
+// two mutex round trips, a global reference and a JNI transition per call, and a slow handler stalled
+// the frame. Now the render thread only enqueues: UI sounds go through per-sound atomic flags (no
+// lock, no allocation) to a sound thread that does nothing else, so a slow event handler can never
+// delay a sound; every other callback goes through a short-critical-section queue to an event thread
+// that keeps their order. The latest home layout replaces an older one that was not yet delivered.
+constexpr int kSoundSlots = 8;
+struct HostEvent {
+    enum Kind { strings, strings2, app, app_row };
+    jmethodID* slot = nullptr;
+    std::string first, second;
+    int key = 0, row = 0;
+    Kind kind = strings;
+};
+std::atomic<unsigned> pending_sounds[kSoundSlots];
+sem_t sound_wake, event_wake;
+std::mutex event_mutex;            // held only to push or pop, never across a callback
+std::deque<HostEvent> event_queue;
+std::optional<std::string> pending_layout;
+std::once_flag host_threads_started;
+
+#ifndef NDEBUG
+// Debug builds only. A callback that takes long here is work the Java side does on a host thread,
+// which used to be a render-thread stall; logged (tag NativeShellPerf) for measurement.
+struct DeliveryTimer {
+    const char* what;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    explicit DeliveryTimer(const char* name) : what(name) {}
+    ~DeliveryTimer() {
+        const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (ms > 2.f) __android_log_print(ANDROID_LOG_INFO, "NativeShellPerf",
+            "host callback %s took %.2f ms (off the render thread)", what, ms);
+    }
+};
+// Cost of one enqueue on the calling (render) thread; above 0.2 ms the caller waited.
+struct EnqueueTimer {
+    const char* what;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    explicit EnqueueTimer(const char* name) : what(name) {}
+    ~EnqueueTimer() {
+        const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (ms > 0.2f) __android_log_print(ANDROID_LOG_WARN, "NativeShellPerf",
+            "enqueue %s took %.2f ms on the caller thread", what, ms);
+    }
+};
+// Render-thread work that can block on the GPU driver or a lock (texture uploads): above 3 ms it is logged.
+struct RenderBlockTimer {
+    const char* what;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    explicit RenderBlockTimer(const char* name) : what(name) {}
+    ~RenderBlockTimer() {
+        const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
+        if (ms > 3.f) __android_log_print(ANDROID_LOG_WARN, "NativeShellPerf",
+            "render thread blocked %.2f ms in %s", ms, what);
+    }
+};
+#define ECV_RENDER_TIMER(name) RenderBlockTimer render_timer_(name)
+#define ECV_DELIVERY_TIMER(name) DeliveryTimer delivery_timer_(name)
+#define ECV_ENQUEUE_TIMER(name) EnqueueTimer enqueue_timer_(name)
+#else
+#define ECV_RENDER_TIMER(name) ((void)0)
+#define ECV_DELIVERY_TIMER(name) ((void)0)
+#define ECV_ENQUEUE_TIMER(name) ((void)0)
+#endif
+
+void sound_thread_main() {
+    pthread_setname_np(pthread_self(), "native-ui-snd");
+    for (;;) {
+        while (sem_wait(&sound_wake) != 0) {}
+        for (int id = 1; id < kSoundSlots; ++id) {
+            // One start per wake: the voice policy drops a retrigger inside the same millisecond anyway.
+            if (pending_sounds[id].exchange(0, std::memory_order_acquire)) {
+                ECV_DELIVERY_TIMER("sound");
+                deliver_ui_sound(id);
+            }
+        }
+    }
+}
+
+void event_thread_main() {
+    pthread_setname_np(pthread_self(), "native-ui-evt");
+    for (;;) {
+        while (sem_wait(&event_wake) != 0) {}
+        for (;;) {
+            HostEvent event;
+            std::optional<std::string> layout;
+            {
+                const std::lock_guard lock(event_mutex);
+                if (!event_queue.empty()) {
+                    event = std::move(event_queue.front());
+                    event_queue.pop_front();
+                } else if (pending_layout) {
+                    layout = std::move(pending_layout);
+                    pending_layout.reset();
+                } else break;
+            }
+            if (layout) {
+                ECV_DELIVERY_TIMER("save_home_layout");
+                deliver_save_home_layout(*layout);
+                continue;
+            }
+            ECV_DELIVERY_TIMER("event");
+            switch (event.kind) {
+                case HostEvent::strings: deliver_activity_strings(event.slot, event.first, nullptr); break;
+                case HostEvent::strings2: deliver_activity_strings(event.slot, event.first, &event.second); break;
+                case HostEvent::app: deliver_app_event(event.slot, event.first, event.key, 0, false); break;
+                case HostEvent::app_row: deliver_app_event(event.slot, event.first, event.key, event.row, true); break;
+            }
+        }
+    }
+}
+
+void start_host_threads() {
+    std::call_once(host_threads_started, [] {
+        sem_init(&sound_wake, 0, 0);
+        sem_init(&event_wake, 0, 0);
+        std::thread(sound_thread_main).detach();
+        std::thread(event_thread_main).detach();
+    });
+}
+
+void enqueue_host_event(HostEvent&& event) {
+    start_host_threads();
+    {
+        const std::lock_guard lock(event_mutex);
+        event_queue.push_back(std::move(event));
+    }
+    sem_post(&event_wake);
+}
+
+void emit_activity_strings(jmethodID* slot, const std::string& first, const std::string* second) {
+    ECV_ENQUEUE_TIMER("strings");
+    HostEvent event;
+    event.slot = slot;
+    event.first = first;
+    if (second) { event.second = *second; event.kind = HostEvent::strings2; }
+    enqueue_host_event(std::move(event));
+}
+
+void emit_app_event(jmethodID* slot, const std::string& app, int key, int row, bool with_row) {
+    ECV_ENQUEUE_TIMER("app");
+    HostEvent event;
+    event.slot = slot;
+    event.first = app;
+    event.key = key;
+    event.row = row;
+    event.kind = with_row ? HostEvent::app_row : HostEvent::app;
+    enqueue_host_event(std::move(event));
+}
+
+void emit_ui_sound(int sound_id) {
+    if (sound_id <= 0 || sound_id >= kSoundSlots) return;
+    ECV_ENQUEUE_TIMER("sound");
+    start_host_threads();
+    pending_sounds[sound_id].store(1, std::memory_order_release);
+    sem_post(&sound_wake);
+}
+
+void emit_save_home_layout(const std::string& layout) {
+    ECV_ENQUEUE_TIMER("layout");
+    start_host_threads();
+    {
+        const std::lock_guard lock(event_mutex);
+        pending_layout = layout;
+    }
+    sem_post(&event_wake);
 }
 
 // Shell state that must outlive a surface: Android destroys the native window
@@ -1493,6 +1674,7 @@ struct Window {
     }
 
     void ensure_focus_ring_texture() {
+        ECV_RENDER_TIMER("ensure_focus_ring_texture");
         const std::lock_guard lock_guard(status_mutex);
         const auto it = host_images.find(home_focus_ring_image_id);
         if (it == host_images.end()) return;
@@ -4619,6 +4801,7 @@ struct Window {
     // holding status_mutex, a visible hitch on weak GPUs. After the first frames of a window the work is
     // capped per frame (at least one image always), the rest follows on the next frames.
     void upload_images() {
+        ECV_RENDER_TIMER("upload_images");
         const std::lock_guard lock(status_mutex);
         if (uploaded_revision == image_revision) { upload_backlog = 0; return; }
         constexpr auto budget = std::chrono::microseconds(3000);
@@ -4756,6 +4939,7 @@ struct Window {
     }
 
     void ensure_lock_textures() {
+        ECV_RENDER_TIMER("ensure_lock_textures");
         const std::lock_guard lock_guard(status_mutex);
         upload_lock_texture_slot(100, 0, lock_page);
         upload_lock_texture_slot(101, 1, lock_corner);
