@@ -62,6 +62,7 @@
 
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
+#include <ecv_nanbits.h>
 #endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
@@ -1634,6 +1635,10 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
 
     if (features.direct_fragcolor)
         select_fbfetch_split(*this);
+
+#if ECV_ORACLE
+    ecv::oracle::nanbits::run(*this); // does the driver keep NaN-pattern words that travel through float values (debug builds only)
+#endif
 
     texture_cache.init(texture_folder(), game_id);
 
