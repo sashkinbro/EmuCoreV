@@ -29,7 +29,6 @@
 #include <overlay/common_dialog.h>
 #include <overlay/display_manager.h>
 #include <overlay/font.h>
-#include <overlay/pause_overlay.h>
 #include <overlay/shader_compile_notice.h>
 #include <renderer/vulkan/functions.h>
 
@@ -63,20 +62,8 @@ void State::update_overlays() {
         }
     }
 
-    {
-        const bool is_paused = paused.load(std::memory_order_relaxed);
-        overlay_manager->set_paused(is_paused);
-        const bool show_pause = show_pause_overlay.load(std::memory_order_relaxed)
-            && !android_menu_paused.load(std::memory_order_relaxed)
-            && !state_io_paused.load(std::memory_order_relaxed);
-        if (should_display_pause_overlay(is_paused, show_pause)) {
-            if (!overlay_manager->get<overlay::pause_overlay>())
-                overlay_manager->create<overlay::pause_overlay>();
-        } else {
-            if (overlay_manager->get<overlay::pause_overlay>())
-                overlay_manager->remove<overlay::pause_overlay>();
-        }
-    }
+    // No "Emulation Paused" card: a pause comes from the in-game menu (which covers the frame) or a save state load.
+    overlay_manager->set_paused(paused.load(std::memory_order_relaxed));
 
     if (common_dialog) {
         auto dlg = overlay_manager->get<overlay::common_dialog_overlay>();

@@ -67,14 +67,6 @@ Java_com_sbro_emucorev_core_NativeLib_applyReleaseLogging(JNIEnv *, jobject /*th
     logging::set_level(spdlog::level::critical);
 }
 
-JNIEXPORT void JNICALL
-Java_com_sbro_emucorev_core_NativeLib_setControlsEditorActive(JNIEnv *, jobject /*thiz*/, jboolean active) {
-    auto *emuenv = ecv::session().emuenv();
-    if (!emuenv || !emuenv->renderer)
-        return;
-    emuenv->renderer->show_pause_overlay.store(active == JNI_FALSE, std::memory_order_relaxed);
-}
-
 // The context native callbacks resolve (see ecv::android_jni).
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_NativeLib_setContext(JNIEnv *env, jobject /*thiz*/, jobject context) {

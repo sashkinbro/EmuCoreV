@@ -16,7 +16,6 @@ add_library(
 	include/overlay/trophy_notification.h
 	include/overlay/common_dialog.h
 	include/overlay/shader_precompile_progress.h
-	include/overlay/pause_overlay.h
 	src/compiled_resource.cpp
 	src/font.cpp
 	src/element.cpp
@@ -30,7 +29,6 @@ add_library(
 	src/trophy_notification.cpp
 	src/common_dialog.cpp
 	src/shader_precompile_progress.cpp
-	src/pause_overlay.cpp
 )
 
 target_include_directories(overlay PUBLIC include)

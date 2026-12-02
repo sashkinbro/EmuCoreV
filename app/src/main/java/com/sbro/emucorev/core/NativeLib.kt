@@ -8,7 +8,6 @@ object NativeLib {
     external fun init(runtimePath: String, vitaPath: String): Boolean
     external fun isInitialized(): Boolean
     external fun refreshAppsList()
-    external fun setControlsEditorActive(active: Boolean)
     external fun setKeyboardMousePadState(
         padIndex: Int,
         buttons: Int,

@@ -20,7 +20,6 @@
 #include <features/state.h>
 #include <renderer/commands.h>
 #include <renderer/frame_host.h>
-#include <renderer/pause_overlay_policy.h>
 #include <renderer/performance_stats.h>
 #include <renderer/snapshot_gate.h>
 #include <renderer/finish.h>
@@ -196,13 +195,8 @@ struct State {
     std::chrono::steady_clock::time_point m_shaders_compiled_time{};
 
     std::atomic<bool> paused{ false };
-    // The controls editor overlays the Android UI while the game stays paused.
-    std::atomic<bool> show_pause_overlay{ true };
     // Android presents its own pause menu; keep the game frame unobscured.
     std::atomic<bool> android_menu_paused{ false };
-    // Paused only to save or load a state (and the drain before it): a launch from a save state is paused for its first
-    // second or two, which is not a pause the user asked for, so no "Emulation Paused" card.
-    std::atomic<bool> state_io_paused{ false };
     std::atomic<bool> shell_suspended{ false };
     std::mutex shell_suspend_mutex;
     std::condition_variable shell_suspend_changed;
