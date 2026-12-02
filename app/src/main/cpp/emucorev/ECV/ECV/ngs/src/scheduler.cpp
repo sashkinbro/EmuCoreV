@@ -166,6 +166,16 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
         voice->inputs.reset_inputs();
     }
 
+    // the voices of this update sorted by address: membership tests and per-voice counters by binary search (the old code scanned the
+    // queue per patch and built hash maps every update)
+    std::vector<ngs::Voice *> members = queue_copy;
+    std::ranges::sort(members);
+    members.erase(std::unique(members.begin(), members.end()), members.end());
+    const auto member_index = [&members](const ngs::Voice *voice) -> size_t {
+        const auto it = std::ranges::lower_bound(members, voice);
+        return (it != members.end() && *it == voice) ? static_cast<size_t>(it - members.begin()) : members.size();
+    };
+
     ngs::Voice *implicit_master = nullptr;
     if (use_implicit_master_routing) {
         ngs::Voice *master = nullptr;
@@ -202,10 +212,12 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
     // Games mute voices by disconnecting them so only fed dead-end submixes fall back to the master
     std::vector<ngs::Voice *> implicit_sources;
     if (implicit_master) {
-        std::unordered_map<ngs::Voice *, uint32_t> incoming_count;
-        std::unordered_set<ngs::Voice *> has_outgoing;
+        // per member voice (index in `members`): patches that end at it, and whether it feeds anything audible
+        std::vector<uint32_t> incoming_count(members.size(), 0);
+        std::vector<uint8_t> has_outgoing(members.size(), 0);
 
         for (ngs::Voice *voice : queue_copy) {
+            const size_t voice_index = member_index(voice);
             for (const auto &patches : voice->patches) {
                 for (const auto &patch_ptr : patches) {
                     if (!patch_ptr)
@@ -223,27 +235,33 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
                         || patch->volume_matrix[1][0] != 0.0f
                         || patch->volume_matrix[1][1] != 0.0f;
                     if (carries_audio)
-                        has_outgoing.insert(voice);
+                        has_outgoing[voice_index] = 1;
 
-                    incoming_count[dest]++;
+                    // only the counts of voices of this update are ever read
+                    const size_t dest_index = member_index(dest);
+                    if (dest_index < members.size())
+                        incoming_count[dest_index]++;
                 }
             }
         }
 
+        std::vector<std::pair<ngs::Voice *, uint32_t>> candidates;
         for (ngs::Voice *voice : queue_copy) {
-            if (voice == implicit_master || has_outgoing.contains(voice))
+            const size_t voice_index = member_index(voice);
+            if (voice == implicit_master || has_outgoing[voice_index])
                 continue;
-            if (incoming_count[voice] == 0)
+            if (incoming_count[voice_index] == 0)
                 continue;
-            implicit_sources.push_back(voice);
+            candidates.emplace_back(voice, incoming_count[voice_index]);
         }
 
-        std::stable_sort(implicit_sources.begin(), implicit_sources.end(),
-            [&incoming_count](ngs::Voice *a, ngs::Voice *b) { return incoming_count[a] > incoming_count[b]; });
+        std::ranges::stable_sort(candidates, [](const auto &a, const auto &b) { return a.second > b.second; });
 
         constexpr size_t sanity_cap = 8;
-        if (implicit_sources.size() > sanity_cap)
-            implicit_sources.resize(sanity_cap);
+        if (candidates.size() > sanity_cap)
+            candidates.resize(sanity_cap);
+        for (const auto &candidate : candidates)
+            implicit_sources.push_back(candidate.first);
     }
 
     if (implicit_master) {
@@ -350,7 +368,7 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
 
         for (size_t i = 0; i < voice->rack->vdef->output_count; i++) {
             if (voice->products[i].data) {
-                const bool delivered = deliver_data(mem, queue_copy, voice, static_cast<uint8_t>(i), voice->products[i]);
+                const bool delivered = deliver_data_sorted(mem, members, voice, static_cast<uint8_t>(i), voice->products[i]);
 
                 if (!delivered && can_route_to_master && i == 0)
                     deliver_data_to_master(mem, implicit_master, voice, voice->products[i]);

@@ -59,6 +59,7 @@ void Voice::invoke_callback(KernelState &,const MemState &,const SceUID thread,P
  if(record->on_callback){auto action=std::move(record->on_callback);action();}
 }
 bool deliver_data(const MemState &,const std::vector<Voice *> &,Voice *,const uint8_t,const VoiceProduct &){std::abort();}
+bool deliver_data_sorted(const MemState &,const std::vector<Voice *> &,Voice *,const uint8_t,const VoiceProduct &){std::abort();}
 bool deliver_data_to_master(const MemState &,Voice *,Voice *,const VoiceProduct &){std::abort();}
 void release_rack(State &,const MemState &,System *,Rack *){std::abort();}
 Ptr<Patch> Voice::patch(const MemState &,const int32_t,int32_t,int32_t,Ptr<Voice>,Ptr<Voice>){std::abort();}

@@ -363,6 +363,8 @@ struct System : public MempoolObject {
 };
 
 bool deliver_data(const MemState &mem, const std::vector<Voice *> &voice_queue, Voice *source, const uint8_t output_port, const VoiceProduct &data_to_deliver);
+// the same with the voices of the update sorted by address (binary search instead of a scan per patch)
+bool deliver_data_sorted(const MemState &mem, const std::vector<Voice *> &sorted_voice_queue, Voice *source, const uint8_t output_port, const VoiceProduct &data_to_deliver);
 bool deliver_data_to_master(const MemState &mem, Voice *master, Voice *source, const VoiceProduct &data_to_deliver);
 
 inline constexpr bool default_patch_volume_is_unity = true;

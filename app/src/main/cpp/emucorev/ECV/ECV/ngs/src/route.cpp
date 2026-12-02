@@ -19,6 +19,8 @@
 
 #include <util/vector_utils.h>
 
+#include <algorithm>
+
 namespace ngs {
 bool deliver_data_to_master(const MemState &mem, Voice *master, Voice *source, const VoiceProduct &data_to_deliver) {
     if (!master || !source || !data_to_deliver.data)
@@ -36,7 +38,10 @@ bool deliver_data_to_master(const MemState &mem, Voice *master, Voice *source, c
     return master->inputs.receive(mem, &implicit, data_to_deliver) == 0;
 }
 
-bool deliver_data(const MemState &mem, const std::vector<Voice *> &voice_queue, Voice *source, const uint8_t output_port,
+namespace {
+// `is_queued(dest)` tells whether the destination is one of the voices of this update
+template <typename IsQueued>
+bool deliver_data_impl(const MemState &mem, const IsQueued &is_queued, Voice *source, const uint8_t output_port,
     const VoiceProduct &data_to_deliver) {
     if (!data_to_deliver.data) {
         return false;
@@ -51,7 +56,7 @@ bool deliver_data(const MemState &mem, const std::vector<Voice *> &voice_queue, 
             continue;
 
         Voice *dest = patch->dest.get(mem);
-        if (!dest || !std::ranges::contains(voice_queue, dest))
+        if (!dest || !is_queued(dest))
             continue;
 
         const bool carries_audio = patch->volume_matrix[0][0] != 0.0f
@@ -65,5 +70,19 @@ bool deliver_data(const MemState &mem, const std::vector<Voice *> &voice_queue, 
     }
 
     return delivered_to_anyone;
+}
+} // namespace
+
+bool deliver_data(const MemState &mem, const std::vector<Voice *> &voice_queue, Voice *source, const uint8_t output_port,
+    const VoiceProduct &data_to_deliver) {
+    return deliver_data_impl(
+        mem, [&voice_queue](Voice *dest) { return std::ranges::contains(voice_queue, dest); }, source, output_port, data_to_deliver);
+}
+
+bool deliver_data_sorted(const MemState &mem, const std::vector<Voice *> &sorted_voice_queue, Voice *source, const uint8_t output_port,
+    const VoiceProduct &data_to_deliver) {
+    return deliver_data_impl(
+        mem, [&sorted_voice_queue](Voice *dest) { return std::ranges::binary_search(sorted_voice_queue, dest); }, source, output_port,
+        data_to_deliver);
 }
 } // namespace ngs
