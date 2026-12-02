@@ -577,7 +577,11 @@ class BundledImages(
                     // The <str> runs of one <text> follow each other on one line; they are not
                     // alternatives to draw on top of each other.
                     if (runs.isNotEmpty()) {
-                        val textBitmap = if (runs.size == 1) rasterLiveAreaText(runs[0].text, runs[0].size)
+                        // A text box is as wide as its width attribute (the frame when there is none) and wraps inside it:
+                        // a long description must not become one line wider than a texture (Virtua Tennis 4).
+                        val boxWidth = textElement.getAttribute("width").toFloatOrNull()?.takeIf { it > 0f } ?: frameRect[2]
+                        val boxHeight = textElement.getAttribute("height").toFloatOrNull()?.takeIf { it > 0f } ?: frameRect[3]
+                        val textBitmap = if (runs.size == 1) rasterLiveAreaText(runs[0].text, runs[0].size, boxWidth, boxHeight)
                             else rasterLiveAreaRuns(runs)
                         // One run is tinted by native; several carry their own colours.
                         val color = if (runs.size == 1) runs[0].color else Color.WHITE
@@ -672,11 +676,25 @@ class BundledImages(
         return bitmap
     }
 
-    private fun rasterLiveAreaText(text: String, size: Float): Bitmap {
+    private fun rasterLiveAreaText(text: String, size: Float, maxWidth: Float, maxHeight: Float): Bitmap {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
             textSize = size
             typeface = shellTypeface(resources, "ltn0", bold = false)
+        }
+        val single = text.trim()
+        if ('\n' in single || paint.measureText(single) > maxWidth) {
+            // Wrapped inside the box; lines that do not fit its height are cut (PROVISIONAL: no word-scroll animation).
+            val boxWidth = maxWidth.toInt().coerceAtLeast(1)
+            val paragraph = single.lines().joinToString(" ") { it.trim() }.replace(Regex(" +"), " ")
+            val layout = StaticLayout.Builder.obtain(paragraph, 0, paragraph.length, paint, boxWidth)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setIncludePad(false)
+                .build()
+            val height = layout.height.coerceAtMost(maxHeight.toInt()).coerceAtLeast(1)
+            val bitmap = Bitmap.createBitmap(boxWidth, height, Bitmap.Config.ARGB_8888)
+            layout.draw(Canvas(bitmap))
+            return bitmap
         }
         val width = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
         val height = ceil(paint.descent() - paint.ascent()).toInt().coerceAtLeast(1)
