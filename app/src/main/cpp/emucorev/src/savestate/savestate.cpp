@@ -288,28 +288,17 @@ void read_guest_chunk(const MemState &mem, Address address, uint8_t *out, size_t
         return;
     }
 
-    // Copy page by page, sourcing externally mapped pages from their host buffer.
-    size_t done = 0;
-    while (done < size) {
-        const Address current = address + static_cast<Address>(done);
-        const size_t page_remaining = kPageSize - (current & (kPageSize - 1));
-        const size_t chunk = std::min(size - done, page_remaining);
-        const uint8_t *source = nullptr;
-
+    // Copy page by page, sourcing externally mapped pages from their host buffer. Pinned pages (NGS objects the game
+    // GPU-mapped around) live in the arena; the mapped buffer holds stale bytes of them.
+    mem.arena_pins.read_guest_bytes(mem.memory.get(), address, out, size, [&](Address current) -> const uint8_t * {
         for (const auto &entry : mem.external_mapping) {
             const uint64_t map_start = static_cast<uint64_t>(entry.second.address);
             const uint64_t map_end = map_start + entry.second.size;
-            if (current >= map_start && current < map_end) {
-                source = reinterpret_cast<const uint8_t *>(entry.first) + (current - map_start);
-                break;
-            }
+            if (current >= map_start && current < map_end)
+                return reinterpret_cast<const uint8_t *>(entry.first) + (current - map_start);
         }
-
-        if (!source)
-            source = mem.memory.get() + current;
-        std::memcpy(out + done, source, chunk);
-        done += chunk;
-    }
+        return nullptr;
+    });
 }
 
 void write_guest_chunk(MemState &mem, Address address, const uint8_t *data, size_t size) {

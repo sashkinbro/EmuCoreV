@@ -20,7 +20,10 @@
 // Reference-counted set of 4 KiB guest pages that must stay in the linear arena when the GPU maps the memory around them
 // (pin_to_arena in mem/functions.h). Header-only and free of emulator types so it is covered by the core host tests.
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 
@@ -79,6 +82,21 @@ public:
         }
         if (end > run_start)
             fn(static_cast<uint32_t>(run_start), static_cast<uint32_t>(end - run_start));
+    }
+
+    // Copies guest bytes [address, address + size) into out the way the guest sees them. mapped_source(page_address) returns the
+    // host copy of that page held by a GPU mapping, or null. Pinned pages are authoritative in the arena (the mapped copy is
+    // stale), so they are read from there whatever the mapping says.
+    template <class MappedSource>
+    void read_guest_bytes(const uint8_t *arena, uint32_t address, uint8_t *out, size_t size, MappedSource &&mapped_source) const {
+        size_t done = 0;
+        while (done < size) {
+            const uint32_t current = address + static_cast<uint32_t>(done);
+            const size_t chunk = std::min<size_t>(size - done, page_size - (current & (page_size - 1)));
+            const uint8_t *source = contains(current / page_size) ? nullptr : mapped_source(current);
+            std::memcpy(out + done, source ? source : arena + current, chunk);
+            done += chunk;
+        }
     }
 
 private:

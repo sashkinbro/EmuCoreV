@@ -67,3 +67,36 @@ TEST(ArenaPins, RangeEndingAtTheTopOfTheAddressSpace) {
     EXPECT_TRUE(pins.contains(0xFFFFF));
     EXPECT_EQ(unpinned(pins, 0xFFFFE000u, 0x2000), (Runs{ { 0xFFFFE000u, 0x1000 } }));
 }
+
+TEST(ArenaPins, ReadGuestBytesPrefersArenaForPinnedPages) {
+    // Pages 0x80000..0x80003 are GPU-mapped (stale 0xAA copy); the page 0x80001 is pinned and holds live bytes in the arena.
+    constexpr uint32_t base = 0x80000000u;
+    std::vector<uint8_t> arena(0x4000, 0x11);
+    std::vector<uint8_t> mapped(0x4000, 0xAA);
+    mem_pins::ArenaPins pins;
+    pins.add(base + 0x1000, 0x1000);
+    std::vector<uint8_t> out(0x4000);
+    const auto source = [&](uint32_t address) -> const uint8_t * { return mapped.data() + (address - base); };
+    pins.read_guest_bytes(arena.data() - base, base, out.data(), out.size(), source);
+    EXPECT_EQ(out[0x0000], 0xAA);
+    EXPECT_EQ(out[0x0FFF], 0xAA);
+    EXPECT_EQ(out[0x1000], 0x11);
+    EXPECT_EQ(out[0x1FFF], 0x11);
+    EXPECT_EQ(out[0x2000], 0xAA);
+    EXPECT_EQ(out[0x3FFF], 0xAA);
+}
+
+TEST(ArenaPins, ReadGuestBytesUnalignedRangeAcrossPinnedPage) {
+    constexpr uint32_t base = 0x80000000u;
+    std::vector<uint8_t> arena(0x3000, 0x11);
+    std::vector<uint8_t> mapped(0x3000, 0xAA);
+    mem_pins::ArenaPins pins;
+    pins.add(base + 0x1000, 1);
+    std::vector<uint8_t> out(0x1100);
+    pins.read_guest_bytes(arena.data() - base, base + 0xF80, out.data(), out.size(),
+        [&](uint32_t address) -> const uint8_t * { return mapped.data() + (address - base); });
+    EXPECT_EQ(out[0x7F], 0xAA);
+    EXPECT_EQ(out[0x80], 0x11);
+    EXPECT_EQ(out[0x107F], 0x11);
+    EXPECT_EQ(out[0x1080], 0xAA);
+}
