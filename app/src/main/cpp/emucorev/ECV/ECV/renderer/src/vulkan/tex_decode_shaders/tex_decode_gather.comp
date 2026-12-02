@@ -1,0 +1,155 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Guest texture layouts to the linear pixels the upload copies: swizzled (Z-order) and tiled (32x32) to linear for any texel size, and the
+// per texel conversions that went with them on the CPU (P8 / P4 palette expansion, RGB8 with an opaque alpha, A1R5G5B5 rotation).
+// Ports of swizzled_texture_to_linear_texture / tiled_texture_to_linear_texture (renderer/src/texture/format.cpp, reference copies in the parity
+// test) and of palette_texture_to_rgba_4/8; one invocation writes one 32 bit word of the output. Rebuild tex_decode_shaders.inc with
+// build_tex_decode_shaders.py.
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) buffer Data {
+    uint d[];
+};
+
+layout(push_constant) uniform PC {
+    uint src_word;   // first word of the guest data
+    uint dst_word;   // first word of the output
+    uint pal_word;   // first word of the palette (op 1 / 2)
+    uint width;      // texels per row of the memory layout (the output has the same pitch)
+    uint height;     // rows of the memory layout (the Z-order mapping depends on it)
+    uint out_rows;   // rows to produce
+    uint esz;        // bytes per guest texel (1 for P8, 3 for RGB8, ...); unused by P4
+    uint layout_id;  // 0 linear, 1 swizzled (Z-order), 2 tiled 32x32
+    uint op;         // 0 copy, 1 P8 palette -> RGBA8, 2 P4 palette -> RGBA8, 3 RGB8 -> RGBA8 (alpha 255), 4 A1R5G5B5 rotation (u5u5u5u1 -> u1u5u5u5)
+    uint src_words;  // 32 bit words of guest data that were staged
+    uint groups_x;   // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
+} pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
+
+uint src_byte(uint o) {
+    if (pc.src_words == 0u)
+        return 0u;
+    // a texel index of a layout that does not fit its dimensions (a Z-order texture that is not a power of two) stays inside the staged bytes
+    return (RD(pc.src_word + min(o >> 2, pc.src_words - 1u)) >> ((o & 3u) * 8u)) & 0xffu;
+}
+
+uint compact1(uint x) {
+    x &= 0x55555555u;
+    x = (x ^ (x >> 1)) & 0x33333333u;
+    x = (x ^ (x >> 2)) & 0x0f0f0f0fu;
+    x = (x ^ (x >> 4)) & 0x00ff00ffu;
+    x = (x ^ (x >> 8)) & 0x0000ffffu;
+    return x;
+}
+
+uint part1by1(uint x) {
+    x &= 0x0000ffffu;
+    x = (x ^ (x << 8)) & 0x00ff00ffu;
+    x = (x ^ (x << 4)) & 0x0f0f0f0fu;
+    x = (x ^ (x << 2)) & 0x33333333u;
+    x = (x ^ (x << 1)) & 0x55555555u;
+    return x;
+}
+
+// index in the guest memory layout of the texel at (x, y) of the linear image
+uint texel_index(uint x, uint y) {
+    if (pc.layout_id == 1u) {
+        // inverse of swizzled_texture_to_linear_texture (encode_morton)
+        uint mn = min(pc.width, pc.height);
+        uint k = uint(findMSB(mn));
+        uint r = ((x >> k) | (y >> k)) << (2u * k);
+        r |= part1by1(x & (mn - 1u)) << 1;
+        r |= part1by1(y & (mn - 1u));
+        return r;
+    }
+    if (pc.layout_id == 2u) {
+        // tiled_texture_to_linear_texture
+        uint in_tile = (x & 31u) | ((y & 31u) << 5);
+        uint tile = (x >> 5) + ((pc.width + 31u) >> 5) * (y >> 5);
+        return (tile << 10) | in_tile;
+    }
+    return y * pc.width + x;
+}
+
+// byte `b` of the output
+uint out_byte(uint b) {
+    uint osz = pc.op == 0u ? pc.esz : (pc.op == 4u ? 2u : 4u);
+    uint p = b / osz;
+    uint k = b % osz;
+    uint s = texel_index(p % pc.width, p / pc.width);
+    if (pc.op == 0u)
+        return src_byte(s * pc.esz + k);
+    if (pc.op == 1u)
+        return (RD(pc.pal_word + src_byte(s)) >> (k * 8u)) & 0xffu;
+    if (pc.op == 2u)
+        return (RD(pc.pal_word + ((src_byte(s >> 1) >> ((s & 1u) * 4u)) & 0xfu)) >> (k * 8u)) & 0xffu;
+    if (pc.op == 3u)
+        return k < 3u ? src_byte(s * 3u + k) : 0xffu;
+    // op 4: (v >> 1) | (v << 15) of the 16 bit texel
+    uint v = src_byte(s * 2u) | (src_byte(s * 2u + 1u) << 8);
+    uint r = ((v >> 1) | (v << 15)) & 0xffffu;
+    return (r >> (k * 8u)) & 0xffu;
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.y * pc.groups_x + gl_GlobalInvocationID.x;
+    uint osz = pc.op == 0u ? pc.esz : (pc.op == 4u ? 2u : 4u);
+    uint total = pc.width * pc.out_rows * osz;
+    uint base = gid * 4u;
+    if (base >= total)
+        return;
+    uint w = 0u;
+    for (uint j = 0u; j < 4u; j++) {
+        if (base + j < total)
+            w |= out_byte(base + j) << (j * 8u);
+    }
+    WR(pc.dst_word + gid, w);
+}

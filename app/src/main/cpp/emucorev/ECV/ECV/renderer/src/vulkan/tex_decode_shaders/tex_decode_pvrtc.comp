@@ -1,0 +1,507 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// PVRTC / PVRTC-II 2bpp and 4bpp -> RGBA8. A line by line integer port of the CPU decoder (renderer/src/texture/pvrt-dec.cpp,
+// pvr::pvrtcDecompress): one invocation is one iteration of its word loop (it decodes the 2x2 words P, Q, R, S and writes the four
+// half words they cover), so the result is bit identical. All the arithmetic is integer (shifts on ints are arithmetic, divisions
+// truncate towards zero, as in the C++ code). Rebuild tex_decode_shaders.inc with build_tex_decode_shaders.py.
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) buffer Data {
+    uint d[];
+};
+
+layout(push_constant) uniform PC {
+    uint src_word; // first 32 bit word of the compressed data
+    uint dst_word; // first 32 bit word of the RGBA8 output
+    uint stored;   // 32 bit words of compressed data that exist (the rest reads as zero)
+    uint bpp;      // 2 or 4
+    uint ii;       // PVRTC-II
+    uint true_w;   // decoded image size (at least 16 / 8 x 8)
+    uint true_h;
+    uint out_w;    // visible size of the output (row pitch = out_w)
+    uint out_h;
+    uint groups_x; // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
+} pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
+
+uint src_at(uint i) {
+    if (pc.stored == 0u)
+        return 0u;
+    // the address is clamped to the data, so a compiler that evaluates the load before the select still stays inside the staged bytes
+    const uint v = RD(pc.src_word + min(i, pc.stored - 1u));
+    return i < pc.stored ? v : 0u;
+}
+
+// ---- colours ----------------------------------------------------------------------------------------------------
+
+ivec4 getColorA(uint c, uint uiII) {
+    ivec4 col; // red, green, blue, alpha
+    if ((c & (uiII != 0u ? 0x80000000u : 0x8000u)) != 0u) {
+        col.r = int((c & 0x7c00u) >> 10);
+        col.g = int((c & 0x3e0u) >> 5);
+        col.b = int(((c & 0x1eu) | ((c & 0x1eu) >> 4)) & 0xffu);
+        col.a = 0xf;
+    } else {
+        col.r = int((((c & 0xf00u) >> 7) | ((c & 0xf00u) >> 11)) & 0xffu);
+        col.g = int((((c & 0xf0u) >> 3) | ((c & 0xf0u) >> 7)) & 0xffu);
+        col.b = int((((c & 0xeu) << 1) | ((c & 0xeu) >> 2)) & 0xffu);
+        col.a = int((c & 0x7000u) >> 11);
+    }
+    return col;
+}
+
+ivec4 getColorB(uint c, uint uiII) {
+    ivec4 col;
+    if ((c & 0x80000000u) != 0u) {
+        col.r = int((c & 0x7c000000u) >> 26);
+        col.g = int((c & 0x3e00000u) >> 21);
+        col.b = int((c & 0x1f0000u) >> 16);
+        col.a = 0xf;
+    } else {
+        col.r = int((((c & 0xf000000u) >> 23) | ((c & 0xf000000u) >> 27)) & 0xffu);
+        col.g = int((((c & 0xf00000u) >> 19) | ((c & 0xf00000u) >> 23)) & 0xffu);
+        col.b = int((((c & 0xf0000u) >> 15) | ((c & 0xf0000u) >> 19)) & 0xffu);
+        col.a = int((((c & 0x70000000u) >> 27) | (uiII & 1u)) & 0xffu);
+    }
+    return col;
+}
+
+void getColorABExpanded(uint c, out ivec4 colA, out ivec4 colB, uint bpp) {
+    colA = getColorA(c, 1u);
+    colB = getColorB(c, 1u);
+    int ww = bpp == 2u ? 8 : 4;
+    colA *= ww * 4;
+    colB *= ww * 4;
+    if (bpp == 2u) {
+        colA.rgb = (colA.rgb >> 7) + (colA.rgb >> 2);
+        colA.a = (colA.a >> 5) + (colA.a >> 1);
+        colB.rgb = (colB.rgb >> 7) + (colB.rgb >> 2);
+        colB.a = (colB.a >> 5) + (colB.a >> 1);
+    } else {
+        colA.rgb = (colA.rgb >> 6) + (colA.rgb >> 1);
+        colA.a = (colA.a >> 4) + colA.a;
+        colB.rgb = (colB.rgb >> 6) + (colB.rgb >> 1);
+        colB.a = (colB.a >> 4) + colB.a;
+    }
+}
+
+// The working arrays are globals: passing them as (inout) parameters copies them at every call (the modulation arrays are read for every
+// pixel), which made the decode of a 2048 x 2048 texture cost a multiple of what the arithmetic needs.
+int mv[16][8];
+int mm[16][8];
+ivec4 upA[32];
+ivec4 upB[32];
+
+void setUp(uint which, int idx, ivec4 v) {
+    if (which == 0u)
+        upA[idx] = v;
+    else
+        upB[idx] = v;
+}
+
+void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, uint which, uint bpp) {
+    int ww = bpp == 2u ? 8 : 4;
+    int wh = 4;
+    ivec4 QminusP = Q - P;
+    ivec4 SminusR = S - R;
+    P *= ww;
+    R *= ww;
+    if (bpp == 2u) {
+        for (int x = 0; x < ww; x++) {
+            ivec4 result = 4 * P;
+            ivec4 dY = R - P;
+            for (int y = 0; y < wh; y++) {
+                setUp(which, y * ww + x, ivec4((result.rgb >> 7) + (result.rgb >> 2), (result.a >> 5) + (result.a >> 1)));
+                result += dY;
+            }
+            P += QminusP;
+            R += SminusR;
+        }
+    } else {
+        for (int y = 0; y < wh; y++) {
+            ivec4 result = 4 * P;
+            ivec4 dY = R - P;
+            for (int x = 0; x < ww; x++) {
+                setUp(which, y * ww + x, ivec4((result.rgb >> 6) + (result.rgb >> 1), (result.a >> 4) + result.a));
+                result += dY;
+            }
+            P += QminusP;
+            R += SminusR;
+        }
+    }
+}
+
+// ---- modulation -------------------------------------------------------------------------------------------------
+
+void unpackModulations(uint wordMod, uint wordCol, uint nwCol, int offsetX, int offsetY, uint bpp, uint uiII) {
+    uint WordModMode = wordCol & 1u;
+    uint ModulationBits = wordMod;
+    uint hardTransitionBit = nwCol & (1u << 15);
+
+    if (bpp == 2u) {
+        if (WordModMode != 0u) {
+            if ((ModulationBits & 1u) != 0u) {
+                if ((ModulationBits & (1u << 20)) != 0u)
+                    WordModMode = 3u;
+                else
+                    WordModMode = 2u;
+                if ((ModulationBits & (1u << 21)) != 0u)
+                    ModulationBits |= (1u << 20);
+                else
+                    ModulationBits &= ~(1u << 20);
+            }
+            if ((ModulationBits & 2u) != 0u)
+                ModulationBits |= 1u;
+            else
+                ModulationBits &= ~1u;
+
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 8; x++) {
+                    mm[x + offsetX][y + offsetY] = int(WordModMode);
+                    if (((x ^ y) & 1) == 0) {
+                        mv[x + offsetX][y + offsetY] = int(ModulationBits & 3u);
+                        ModulationBits >>= 2;
+                    } else {
+                        mv[x + offsetX][y + offsetY] = 0;
+                    }
+                    if (uiII != 0u && hardTransitionBit != 0u && (y + offsetY >= 2) && (y + offsetY <= 5) && (x + offsetX >= 6) && (x + offsetX <= 9))
+                        mm[x + offsetX][y + offsetY] += 20;
+                }
+            }
+        } else {
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 8; x++) {
+                    mm[x + offsetX][y + offsetY] = int(WordModMode);
+                    if ((ModulationBits & 1u) != 0u)
+                        mv[x + offsetX][y + offsetY] = 3;
+                    else
+                        mv[x + offsetX][y + offsetY] = 0;
+                    if (uiII != 0u && hardTransitionBit != 0u && (y + offsetY >= 2) && (y + offsetY <= 5) && (x + offsetX >= 6) && (x + offsetX <= 9))
+                        mm[x + offsetX][y + offsetY] += 20;
+                    ModulationBits >>= 1;
+                }
+            }
+        }
+    } else {
+        if (WordModMode != 0u) {
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 4; x++) {
+                    mv[y + offsetY][x + offsetX] = int(ModulationBits & 3u);
+                    if (uiII != 0u && hardTransitionBit != 0u && (y + offsetY >= 2) && (y + offsetY <= 5) && (x + offsetX >= 2) && (x + offsetX <= 5)) {
+                        mv[y + offsetY][x + offsetX] += 30;
+                    } else {
+                        int v = mv[y + offsetY][x + offsetX];
+                        if (v == 1)
+                            mv[y + offsetY][x + offsetX] = 4;
+                        else if (v == 2)
+                            mv[y + offsetY][x + offsetX] = 14;
+                        else if (v == 3)
+                            mv[y + offsetY][x + offsetX] = 8;
+                    }
+                    ModulationBits >>= 2;
+                }
+            }
+        } else {
+            for (int y = 0; y < 4; y++) {
+                for (int x = 0; x < 4; x++) {
+                    int v = int(ModulationBits & 3u) * 3;
+                    if (v > 3)
+                        v -= 1;
+                    if (uiII != 0u && hardTransitionBit != 0u && (y + offsetY >= 2) && (y + offsetY <= 5) && (x + offsetX >= 2) && (x + offsetX <= 5))
+                        v += 20;
+                    mv[y + offsetY][x + offsetX] = v;
+                    ModulationBits >>= 2;
+                }
+            }
+        }
+    }
+}
+
+const int RepVals0[4] = int[4](0, 3, 5, 8);
+
+int getModulationValues(int xPos, int yPos, uint bpp) {
+    if (bpp == 2u) {
+        int real = mm[xPos][yPos] % 10;
+        int flag = mm[xPos][yPos] - real;
+        if (real == 0)
+            return RepVals0[mv[xPos][yPos]] + flag;
+        if (((xPos ^ yPos) & 1) == 0)
+            return RepVals0[mv[xPos][yPos]] + flag;
+        if (real == 1)
+            return (RepVals0[mv[xPos][yPos - 1]] + RepVals0[mv[xPos][yPos + 1]] + RepVals0[mv[xPos - 1][yPos]] + RepVals0[mv[xPos + 1][yPos]] + 2) / 4 + flag;
+        if (real == 2)
+            return (RepVals0[mv[xPos - 1][yPos]] + RepVals0[mv[xPos + 1][yPos]] + 1) / 2 + flag;
+        return (RepVals0[mv[xPos][yPos - 1]] + RepVals0[mv[xPos][yPos + 1]] + 1) / 2 + flag;
+    }
+    return mv[xPos][yPos];
+}
+
+// ---- the 4 x 16 entry palette of the PVRTC-II palette texels (pvrtcBuildPalette) ------------------------------------
+
+ivec4 paletteEntry(int m, int idx, ivec4 AP, ivec4 BP, ivec4 AQ, ivec4 BQ, ivec4 AR, ivec4 BR, ivec4 AS, ivec4 BS) {
+    if (idx == 0) {
+        if (m == 0)
+            return AP;
+        if (m == 1)
+            return (AP * 5 + BP * 3) / 8;
+        if (m == 2)
+            return (AP * 3 + BP * 5) / 8;
+        return BP;
+    }
+    // rows 0..3 of the C++ table are (a0, b0, a1, b1)
+    ivec4 a0 = AP;
+    ivec4 b0 = BP;
+    ivec4 a1 = AQ;
+    ivec4 b1 = BQ;
+    if (idx == 4 || idx == 8 || idx == 9 || idx == 12) {
+        a1 = AR;
+        b1 = BR;
+    } else if (idx == 5) {
+        b1 = BR;
+    } else if (idx == 7) {
+        a0 = AS;
+    } else if (idx == 10) {
+        b0 = BS;
+        a1 = AR;
+    } else if (idx == 11) {
+        a0 = AS;
+        b0 = BS;
+    } else if (idx == 13) {
+        b0 = BS;
+        a1 = AR;
+        b1 = BR;
+    } else if (idx == 14) {
+        a0 = AS;
+        b0 = BS;
+        a1 = AR;
+        b1 = BR;
+    } else if (idx == 15) {
+        a0 = AS;
+        b0 = BS;
+        a1 = AR;
+    }
+    if (m == 0)
+        return a0;
+    if (m == 1)
+        return b0;
+    if (m == 2)
+        return a1;
+    return b1;
+}
+
+// ---- word decode ------------------------------------------------------------------------------------------------
+
+uint twiddle(uint XSize, uint YSize, uint XPos, uint YPos) {
+    uint MinDimension = XSize;
+    uint MaxValue = YPos;
+    uint Twiddled = 0u;
+    uint SrcBitPos = 1u;
+    uint DstBitPos = 1u;
+    int ShiftCount = 0;
+    if (YSize < XSize) {
+        MinDimension = YSize;
+        MaxValue = XPos;
+    }
+    while (SrcBitPos < MinDimension) {
+        if ((YPos & SrcBitPos) != 0u)
+            Twiddled |= DstBitPos;
+        if ((XPos & SrcBitPos) != 0u)
+            Twiddled |= (DstBitPos << 1);
+        SrcBitPos <<= 1;
+        DstBitPos <<= 2;
+        ShiftCount += 1;
+    }
+    MaxValue >>= ShiftCount;
+    Twiddled |= (MaxValue << (2 * ShiftCount));
+    return Twiddled;
+}
+
+uint wrapIdx(uint n, int word) {
+    return (uint(word) + n) % n;
+}
+
+uint packPx(ivec4 c) {
+    return (uint(c.r) & 0xffu) | ((uint(c.g) & 0xffu) << 8) | ((uint(c.b) & 0xffu) << 16) | ((uint(c.a) & 0xffu) << 24);
+}
+
+void put(uint ox, uint oy, uint v) {
+    if (ox < pc.out_w && oy < pc.out_h)
+        WR(pc.dst_word + oy * pc.out_w + ox, v);
+}
+
+void main() {
+    uint nx = pc.true_w / (pc.bpp == 2u ? 8u : 4u);
+    uint ny = pc.true_h / 4u;
+    uint gid = gl_GlobalInvocationID.y * pc.groups_x + gl_GlobalInvocationID.x;
+    if (gid >= nx * ny)
+        return;
+    int wordX = int(gid % nx) - 1;
+    int wordY = int(gid / nx) - 1;
+
+    uint Px = wrapIdx(nx, wordX);
+    uint Py = wrapIdx(ny, wordY);
+    uint Qx = wrapIdx(nx, wordX + 1);
+    uint Qy = Py;
+    uint Rx = Px;
+    uint Ry = wrapIdx(ny, wordY + 1);
+    uint Sx = Qx;
+    uint Sy = Ry;
+
+    uint oP = twiddle(nx, ny, Px, Py) * 2u;
+    uint oQ = twiddle(nx, ny, Qx, Qy) * 2u;
+    uint oR = twiddle(nx, ny, Rx, Ry) * 2u;
+    uint oS = twiddle(nx, ny, Sx, Sy) * 2u;
+    uint Pc = src_at(oP + 1u);
+    uint Pm = src_at(oP);
+    uint Qc = src_at(oQ + 1u);
+    uint Qm = src_at(oQ);
+    uint Rc = src_at(oR + 1u);
+    uint Rm = src_at(oR);
+    uint Sc = src_at(oS + 1u);
+    uint Sm = src_at(oS);
+
+    uint bpp = pc.bpp;
+    uint uiII = pc.ii;
+    int ww = bpp == 2u ? 8 : 4;
+    int wh = 4;
+
+    for (int i = 0; i < 16; i++) {
+        for (int j = 0; j < 8; j++) {
+            mv[i][j] = 0;
+            mm[i][j] = 0;
+        }
+    }
+
+    ivec4 PA = ivec4(0);
+    ivec4 PB = ivec4(0);
+    ivec4 QA = ivec4(0);
+    ivec4 QB = ivec4(0);
+    ivec4 RA = ivec4(0);
+    ivec4 RB = ivec4(0);
+    ivec4 SA = ivec4(0);
+    ivec4 SB = ivec4(0);
+    if (uiII != 0u) {
+        getColorABExpanded(Pc, PA, PB, bpp);
+        getColorABExpanded(Qc, QA, QB, bpp);
+        getColorABExpanded(Rc, RA, RB, bpp);
+        getColorABExpanded(Sc, SA, SB, bpp);
+    }
+
+    unpackModulations(Pm, Pc, Pc, 0, 0, bpp, uiII);
+    unpackModulations(Qm, Qc, Pc, ww, 0, bpp, uiII);
+    unpackModulations(Rm, Rc, Pc, 0, wh, bpp, uiII);
+    unpackModulations(Sm, Sc, Pc, ww, wh, bpp, uiII);
+
+    for (int i = 0; i < 32; i++) {
+        upA[i] = ivec4(0);
+        upB[i] = ivec4(0);
+    }
+    interpolateColors(getColorA(Pc, uiII), getColorA(Qc, uiII), getColorA(Rc, uiII), getColorA(Sc, uiII), 0u, bpp);
+    interpolateColors(getColorB(Pc, uiII), getColorB(Qc, uiII), getColorB(Rc, uiII), getColorB(Sc, uiII), 1u, bpp);
+
+    uint px[32];
+    for (int y = 0; y < wh; y++) {
+        for (int x = 0; x < ww; x++) {
+            int mod = getModulationValues(x + ww / 2, y + wh / 2, bpp);
+            bool punch = false;
+            bool usePalette = false;
+            ivec4 colA = upA[y * ww + x];
+            ivec4 colB = upB[y * ww + x];
+            if (mod >= 30) {
+                usePalette = true;
+                mod -= 30;
+            } else if (mod >= 20) {
+                if (x < ww / 2) {
+                    if (y < wh / 2) {
+                        colA = PA;
+                        colB = PB;
+                    } else {
+                        colA = QA;
+                        colB = QB;
+                    }
+                } else {
+                    if (y < wh / 2) {
+                        colA = RA;
+                        colB = RB;
+                    } else {
+                        colA = SA;
+                        colB = SB;
+                    }
+                }
+                mod -= 20;
+            } else if (mod > 10) {
+                punch = true;
+                mod -= 10;
+            }
+            ivec4 result;
+            if (usePalette) {
+                result = paletteEntry(mod, y * ww + x, PA, PB, QA, QB, RA, RB, SA, SB);
+            } else {
+                result.rgb = (colA.rgb * (8 - mod) + colB.rgb * mod) / 8;
+                result.a = punch ? 0 : (colA.a * (8 - mod) + colB.a * mod) / 8;
+            }
+            if (bpp == 2u)
+                px[y * ww + x] = packPx(result);
+            else
+                px[y + x * wh] = packPx(result);
+        }
+    }
+
+    // mapDecompressedData: the four quadrants go to the words P, Q, R, S
+    for (int y = 0; y < wh / 2; y++) {
+        for (int x = 0; x < ww / 2; x++) {
+            put(Px * uint(ww) + uint(x + ww / 2), Py * uint(wh) + uint(y + wh / 2), px[y * ww + x]);
+            put(Qx * uint(ww) + uint(x), Qy * uint(wh) + uint(y + wh / 2), px[y * ww + x + ww / 2]);
+            put(Rx * uint(ww) + uint(x + ww / 2), Ry * uint(wh) + uint(y), px[(y + wh / 2) * ww + x]);
+            put(Sx * uint(ww) + uint(x), Sy * uint(wh) + uint(y), px[(y + wh / 2) * ww + x + ww / 2]);
+        }
+    }
+}

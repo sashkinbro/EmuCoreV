@@ -1,0 +1,283 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// BC1..BC5 textures: the Z-order (swizzled) to linear block gather and, when the device cannot sample BCn, the decode into
+// RGBA8 (BC1-3), R8 (BC4) or RG8 (BC5). Integer ports of the CPU reference (decompress_block_bc* / decompress_block_alpha* and
+// resolve_z_order_compressed_image of renderer/src/texture/format.cpp), one invocation per 4x4 block, so the results are bit
+// identical. Rebuild tex_decode_shaders.inc with build_tex_decode_shaders.py.
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(set = 0, binding = 0) buffer Data {
+    uint d[];
+};
+
+layout(push_constant) uniform PC {
+    uint src_word;     // first 32 bit word of the blocks
+    uint dst_word;     // first 32 bit word of the output
+    uint blocks_x;     // block grid of the source (the output has the same row pitch)
+    uint blocks_y;     // block rows to produce
+    uint grid_y;       // block rows of the source grid (the Z-order mapping depends on it)
+    uint fmt;          // 0 = copy the blocks (gather only), 1..7 = decode (1 BC1, 2 BC2, 3 BC3, 4 BC4U, 5 BC4S, 6 BC5U, 7 BC5S)
+    uint swizzled;     // source blocks are in Z-order
+    uint block_words;  // 2 (8 byte blocks) or 4 (16 byte blocks)
+    uint groups_x;     // dispatch width in invocations (2D to 1D index)
+#ifdef BOUNDS_CHECK
+    uint raw_lo;
+    uint raw_hi;
+    uint pal_lo;
+    uint pal_hi;
+    uint out_lo;
+    uint out_hi;
+    uint flag_word;
+#endif
+} pc;
+// Debug variant (build_tex_decode_shaders.py -DBOUNDS_CHECK, used by the parity test): every access to the buffer is checked against the regions
+// the host staged (guest data, palette, output); a violation sets bit 0 / 1 (read / write) of the word `flag_word` instead of touching the memory.
+#ifdef BOUNDS_CHECK
+uint bc_in_raw(uint i) { return (i >= pc.raw_lo && i < pc.raw_hi) || (i >= pc.pal_lo && i < pc.pal_hi) ? 1u : 0u; }
+uint RD(uint i) {
+    if (bc_in_raw(i) == 0u) {
+        atomicOr(d[pc.flag_word], 1u);
+        return 0u;
+    }
+    return d[i];
+}
+void WR(uint i, uint v) {
+    if (i < pc.out_lo || i >= pc.out_hi) {
+        atomicOr(d[pc.flag_word], 2u);
+        return;
+    }
+    d[i] = v;
+}
+#else
+#define RD(i) d[i]
+#define WR(i, v) d[i] = (v)
+#endif
+
+
+uint part1by1(uint x) {
+    x &= 0x0000ffffu;
+    x = (x ^ (x << 8)) & 0x00ff00ffu;
+    x = (x ^ (x << 4)) & 0x0f0f0f0fu;
+    x = (x ^ (x << 2)) & 0x33333333u;
+    x = (x ^ (x << 1)) & 0x55555555u;
+    return x;
+}
+
+// index of the block (x, y) in Z-order (inverse of resolve_z_order_compressed_image, same as encode_morton)
+uint morton(uint x, uint y, uint w, uint h) {
+    uint mn = min(w, h);
+    uint k = uint(findMSB(mn));
+    uint result = ((x >> k) | (y >> k)) << (2u * k);
+    result |= part1by1(x & (mn - 1u)) << 1;
+    result |= part1by1(y & (mn - 1u));
+    return result;
+}
+
+uint blk[4];
+
+uint byte_at(uint o) {
+    return (blk[o >> 2] >> ((o & 3u) * 8u)) & 0xffu;
+}
+
+// 3 bit index k of the 48 bit stream stored in the bytes 2..7 of an alpha block that starts at word w0 of blk
+uint alpha_index(uint base, uint k) {
+    uint lo = (blk[base] >> 16) | (blk[base + 1u] << 16);
+    uint hi = blk[base + 1u] >> 16;
+    uint p = 3u * k;
+    if (p + 3u <= 32u)
+        return (lo >> p) & 7u;
+    if (p >= 32u)
+        return (hi >> (p - 32u)) & 7u;
+    return ((lo >> 30) & 3u) | ((hi & 1u) << 2);
+}
+
+// 16 unsigned alpha values of the alpha block at word `base` of blk (decompress_block_alpha)
+void alpha_unsigned(uint base, out uint outv[16]) {
+    int a0 = int(byte_at(base * 4u));
+    int a1 = int(byte_at(base * 4u + 1u));
+    int al[8];
+    al[0] = a0;
+    al[1] = a1;
+    if (a0 > a1) {
+        al[2] = (6 * a0 + 1 * a1 + 3) / 7;
+        al[3] = (5 * a0 + 2 * a1 + 3) / 7;
+        al[4] = (4 * a0 + 3 * a1 + 3) / 7;
+        al[5] = (3 * a0 + 4 * a1 + 3) / 7;
+        al[6] = (2 * a0 + 5 * a1 + 3) / 7;
+        al[7] = (1 * a0 + 6 * a1 + 3) / 7;
+    } else {
+        al[2] = (4 * a0 + 1 * a1 + 2) / 5;
+        al[3] = (3 * a0 + 2 * a1 + 2) / 5;
+        al[4] = (2 * a0 + 3 * a1 + 2) / 5;
+        al[5] = (1 * a0 + 4 * a1 + 2) / 5;
+        al[6] = 0;
+        al[7] = 255;
+    }
+    for (uint k = 0u; k < 16u; k++)
+        outv[k] = uint(al[alpha_index(base, k)]) & 0xffu;
+}
+
+// signed variant (decompress_block_alpha_signed): values are returned as the raw bytes
+void alpha_signed(uint base, out uint outv[16]) {
+    int a0 = max(int(byte_at(base * 4u) << 24) >> 24, -127);
+    int a1 = max(int(byte_at(base * 4u + 1u) << 24) >> 24, -127);
+    int al[8];
+    al[0] = a0;
+    al[1] = a1;
+    const int bias = 128;
+    if (a0 > a1) {
+        al[2] = (6 * (a0 + bias) + 1 * (a1 + bias) + 3) / 7 - bias;
+        al[3] = (5 * (a0 + bias) + 2 * (a1 + bias) + 3) / 7 - bias;
+        al[4] = (4 * (a0 + bias) + 3 * (a1 + bias) + 3) / 7 - bias;
+        al[5] = (3 * (a0 + bias) + 4 * (a1 + bias) + 3) / 7 - bias;
+        al[6] = (2 * (a0 + bias) + 5 * (a1 + bias) + 3) / 7 - bias;
+        al[7] = (1 * (a0 + bias) + 6 * (a1 + bias) + 3) / 7 - bias;
+    } else {
+        al[2] = (4 * (a0 + bias) + 1 * (a1 + bias) + 2) / 5 - bias;
+        al[3] = (3 * (a0 + bias) + 2 * (a1 + bias) + 2) / 5 - bias;
+        al[4] = (2 * (a0 + bias) + 3 * (a1 + bias) + 2) / 5 - bias;
+        al[5] = (1 * (a0 + bias) + 4 * (a1 + bias) + 2) / 5 - bias;
+        al[6] = -128;
+        al[7] = 127;
+    }
+    for (uint k = 0u; k < 16u; k++)
+        outv[k] = uint(al[alpha_index(base, k)]) & 0xffu;
+}
+
+// colour part (decompress_block_bc1_impl) of the 8 bytes at word `base` of blk
+void colours(uint base, bool is_bc1, out uint outv[16]) {
+    uint n0 = blk[base] & 0xffffu;
+    uint n1 = blk[base] >> 16;
+    uint r0 = (n0 & 0xF800u) >> 8;
+    uint g0 = (n0 & 0x07E0u) >> 3;
+    uint b0 = (n0 & 0x001Fu) << 3;
+    uint r1 = (n1 & 0xF800u) >> 8;
+    uint g1 = (n1 & 0x07E0u) >> 3;
+    uint b1 = (n1 & 0x001Fu) << 3;
+    r0 |= r0 >> 5;
+    r1 |= r1 >> 5;
+    g0 |= g0 >> 6;
+    g1 |= g1 >> 6;
+    b0 |= b0 >> 5;
+    b1 |= b1 >> 5;
+    uint c[4];
+    c[0] = 0xFF000000u | (b0 << 16) | (g0 << 8) | r0;
+    c[1] = 0xFF000000u | (b1 << 16) | (g1 << 8) | r1;
+    uint bits = blk[base + 1u];
+    if (n0 > n1 || !is_bc1) {
+        uint r2 = (2u * r0 + r1 + 1u) / 3u;
+        uint r3 = (2u * r1 + r0 + 1u) / 3u;
+        uint g2 = (2u * g0 + g1 + 1u) / 3u;
+        uint g3 = (2u * g1 + g0 + 1u) / 3u;
+        uint b2 = (2u * b0 + b1 + 1u) / 3u;
+        uint b3 = (2u * b1 + b0 + 1u) / 3u;
+        c[2] = 0xFF000000u | (b2 << 16) | (g2 << 8) | r2;
+        c[3] = 0xFF000000u | (b3 << 16) | (g3 << 8) | r3;
+    } else {
+        uint r2 = (r0 + r1) / 2u;
+        uint g2 = (g0 + g1) / 2u;
+        uint b2 = (b0 + b1) / 2u;
+        c[2] = 0xFF000000u | (b2 << 16) | (g2 << 8) | r2;
+        c[3] = 0u;
+    }
+    for (uint i = 0u; i < 16u; i++)
+        outv[i] = c[(bits >> (i * 2u)) & 3u];
+}
+
+void main() {
+    uint gid = gl_GlobalInvocationID.y * pc.groups_x + gl_GlobalInvocationID.x;
+    if (gid >= pc.blocks_x * pc.blocks_y)
+        return;
+    uint bx = gid % pc.blocks_x;
+    uint by = gid / pc.blocks_x;
+    uint src_block = pc.swizzled != 0u ? morton(bx, by, pc.blocks_x, pc.grid_y) : gid;
+    // a Z-order index of a grid that is not a power of two can leave the grid: keep it inside the staged blocks
+    src_block = min(src_block, pc.blocks_x * pc.grid_y - 1u);
+    uint s = pc.src_word + src_block * pc.block_words;
+
+    if (pc.fmt == 0u) {
+        uint o = pc.dst_word + gid * pc.block_words;
+        for (uint i = 0u; i < pc.block_words; i++)
+            WR(o + i, RD(s + i));
+        return;
+    }
+
+    for (uint i = 0u; i < 4u; i++) {
+        // clamped like src_at of the PVRTC shader: a speculated load of the unused words of an 8 byte block stays inside the block
+        const uint v = RD(s + min(i, pc.block_words - 1u));
+        blk[i] = i < pc.block_words ? v : 0u;
+    }
+
+    uint px[16];
+    uint line = pc.blocks_x * 4u; // pixels per output row
+    if (pc.fmt <= 3u) {
+        // BC1 / BC2 / BC3: RGBA8
+        if (pc.fmt == 1u) {
+            colours(0u, true, px);
+        } else {
+            colours(2u, false, px);
+            if (pc.fmt == 2u) {
+                for (uint i = 0u; i < 8u; i++) {
+                    uint b = byte_at(i);
+                    px[2u * i] = ((((b & 0x0Fu) | ((b & 0x0Fu) << 4)) << 24)) | (px[2u * i] & 0x00FFFFFFu);
+                    px[2u * i + 1u] = ((((b & 0xF0u) | ((b & 0xF0u) >> 4)) << 24)) | (px[2u * i + 1u] & 0x00FFFFFFu);
+                }
+            } else {
+                uint al[16];
+                alpha_unsigned(0u, al);
+                for (uint i = 0u; i < 16u; i++)
+                    px[i] = (al[i] << 24) | (px[i] & 0x00FFFFFFu);
+            }
+        }
+        for (uint row = 0u; row < 4u; row++) {
+            uint o = pc.dst_word + (by * 4u + row) * line + bx * 4u;
+            for (uint col = 0u; col < 4u; col++)
+                WR(o + col, px[row * 4u + col]);
+        }
+    } else if (pc.fmt <= 5u) {
+        // BC4: R8, four pixels of a row are one word
+        uint al[16];
+        if (pc.fmt == 4u)
+            alpha_unsigned(0u, al);
+        else
+            alpha_signed(0u, al);
+        for (uint row = 0u; row < 4u; row++) {
+            uint o = pc.dst_word + ((by * 4u + row) * line + bx * 4u) / 4u;
+            WR(o, al[row * 4u] | (al[row * 4u + 1u] << 8) | (al[row * 4u + 2u] << 16) | (al[row * 4u + 3u] << 24));
+        }
+    } else {
+        // BC5: RG8, four pixels of a row are two words
+        uint r[16];
+        uint g[16];
+        if (pc.fmt == 6u) {
+            alpha_unsigned(0u, r);
+            alpha_unsigned(2u, g);
+        } else {
+            alpha_signed(0u, r);
+            alpha_signed(2u, g);
+        }
+        for (uint row = 0u; row < 4u; row++) {
+            uint o = pc.dst_word + ((by * 4u + row) * line + bx * 4u) / 2u;
+            uint k = row * 4u;
+            WR(o, r[k] | (g[k] << 8) | (r[k + 1u] << 16) | (g[k + 1u] << 24));
+            WR(o + 1u, r[k + 2u] | (g[k + 2u] << 8) | (r[k + 3u] << 16) | (g[k + 3u] << 24));
+        }
+    }
+}

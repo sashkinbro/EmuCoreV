@@ -38,7 +38,7 @@
 #include <cstring>
 #include <vector>
 
-#include <renderer/pvrt-dec.h>
+#include "pvrt-dec.h"
 
 namespace pvr {
 enum {
