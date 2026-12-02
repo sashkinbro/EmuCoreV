@@ -1200,6 +1200,15 @@ class BundledImages(
     }
 
     private fun send(id: Int, bitmap: Bitmap) {
+        // Native accepts images up to MAX_NATIVE_IMAGE px per side (shell.cpp nativeImage) and rejects larger ones,
+        // which used to drop a whole LiveArea; a larger image is scaled down to fit (it is drawn into its rect anyway).
+        if (bitmap.width > MAX_NATIVE_IMAGE || bitmap.height > MAX_NATIVE_IMAGE) {
+            val scale = minOf(MAX_NATIVE_IMAGE.toFloat() / bitmap.width, MAX_NATIVE_IMAGE.toFloat() / bitmap.height)
+            val scaled = Bitmap.createScaledBitmap(bitmap,
+                (bitmap.width * scale).toInt().coerceIn(1, MAX_NATIVE_IMAGE), (bitmap.height * scale).toInt().coerceIn(1, MAX_NATIVE_IMAGE), true)
+            try { send(id, scaled) } finally { if (scaled !== bitmap) scaled.recycle() }
+            return
+        }
         // getPixels returns non-premultiplied ARGB, independent of native bitmap
         // byte order. The GLES renderer consumes explicit straight-alpha RGBA.
         val pixels = IntArray(bitmap.width * bitmap.height)
@@ -1267,6 +1276,8 @@ class BundledImages(
         const val FOLDER_LABEL_IMAGE = 45000
         const val FOLDER_PILL_TITLE_IMAGE = 45012
         const val FOLDER_TITLE_IMAGE_BASE = 48000
+        /** Largest side native accepts for a host image (shell.cpp nativeImage). */
+        const val MAX_NATIVE_IMAGE = 4096
         const val FOLDER_EDIT_TEXT_IMAGE = 45013
         const val EDIT_CREATE_FOLDER_LABEL = 45001
         const val EDIT_DELETE_LABEL = 45004
