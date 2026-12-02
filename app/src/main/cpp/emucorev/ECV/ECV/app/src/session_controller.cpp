@@ -31,6 +31,7 @@
 #include <kernel/state.h>
 #include <motion/state.h>
 #include <renderer/functions.h>
+#include <util/guest_clock.h>
 #include <util/log.h>
 #include <native_library_runtime.h>
 
@@ -38,6 +39,11 @@ namespace app {
 
 AppSessionController::AppSessionController(EmuEnvState &emuenv)
     : emuenv(emuenv) {
+    emuenv.load_warmup.apply = [this](bool on) { set_pause_reason(AppSessionPauseReason::LoadWarmup, on); };
+    emuenv.load_warmup.step = [this](uint64_t us) {
+        guest_clock::advance(us);
+        this->emuenv.kernel.process_clock_pause.advance(us, this->emuenv.kernel.start_tick);
+    };
 }
 
 bool AppSessionController::has_active_session() const {
@@ -49,7 +55,7 @@ bool AppSessionController::is_running() const {
 }
 
 bool AppSessionController::is_paused() const {
-    return active_pause_reasons.load(std::memory_order_acquire) != 0;
+    return (active_pause_reasons.load(std::memory_order_acquire) & ~to_pause_mask(AppSessionPauseReason::LoadWarmup)) != 0;
 }
 
 bool AppSessionController::begin_launch(const AppLaunchRequest &launch_request, const bool update_last_time_used) {
@@ -264,9 +270,27 @@ void AppSessionController::stop(const AppSessionStopReason reason) {
 }
 
 void AppSessionController::apply_runtime_state_locked() {
-    const uint32_t reasons = active_pause_reasons.load(std::memory_order_relaxed);
+    const uint32_t all_reasons = active_pause_reasons.load(std::memory_order_relaxed);
+    const bool warming = (all_reasons & to_pause_mask(AppSessionPauseReason::LoadWarmup)) != 0;
+    const uint32_t reasons = all_reasons & ~to_pause_mask(AppSessionPauseReason::LoadWarmup);
     const bool paused = reasons != 0 || save_state_draining;
-    emuenv.kernel.process_clock_pause.set_paused(paused, rtc_get_ticks(0), emuenv.kernel.start_tick);
+    emuenv.kernel.process_clock_pause.set_paused(paused || warming, rtc_get_ticks(0), emuenv.kernel.start_tick);
+    emuenv.load_warmup.active.store(warming, std::memory_order_release);
+    if (warming) {
+        guest_clock::freeze();
+    } else {
+        guest_clock::thaw();
+    }
+    // The warm-up plays the game's first frames unseen: its sound is not wanted.
+    if (warming != warm_applied) {
+        warm_applied = warming;
+        if (warming) {
+            warm_saved_volume = emuenv.audio.global_volume.load();
+            emuenv.audio.set_global_volume(0.0f);
+        } else {
+            emuenv.audio.set_global_volume(warm_saved_volume);
+        }
+    }
     const uint32_t capture_pause = to_pause_mask(AppSessionPauseReason::SaveState);
     // Guest callbacks must be able to return before their host audio-update
     // stack can be captured. A background pause that arrives mid-drain must
@@ -285,7 +309,7 @@ void AppSessionController::apply_runtime_state_locked() {
     if (emuenv.audio.adapter)
         emuenv.audio.switch_state(paused);
 
-    emuenv.drop_inputs = paused;
+    emuenv.drop_inputs = paused || warming;
 
     const bool overlay_intercepted = paused || input_intercepted;
     emuenv.ctrl.host_input_intercepted.store(overlay_intercepted, std::memory_order_relaxed);
@@ -316,6 +340,12 @@ void AppSessionController::reset_session_tracking() {
     runtime_initialized = false;
     input_intercepted = false;
     save_state_draining = false;
+    if (warm_applied) {
+        emuenv.audio.set_global_volume(warm_saved_volume);
+        warm_applied = false;
+    }
+    emuenv.load_warmup.active.store(false, std::memory_order_release);
+    guest_clock::thaw();
     set_phase(AppSessionPhase::Idle);
 }
 

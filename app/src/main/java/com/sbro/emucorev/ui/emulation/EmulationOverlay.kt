@@ -1127,13 +1127,16 @@ fun EmulationOverlayHost(
         }
 
         LaunchStateLoadingOverlay(
-            state = if (saveStateBusyLoading || saveStateBusySaving || autoSaving || waitingForStateFrame) {
+            state = if (saveStateBusyLoading || saveStateBusySaving || autoSaving) {
                 com.sbro.emucorev.core.vita.LaunchStateLoadingState(active = true)
+            } else if (waitingForStateFrame) {
+                // the one launch bar goes on through the warm-up of the first frames (no second animation)
+                launchStateLoading.copy(active = true)
             } else {
                 launchStateLoading
             },
             showProgress = showRoutineStateFeedback,
-            indeterminate = saveStateBusyLoading || saveStateBusySaving || autoSaving || waitingForStateFrame,
+            indeterminate = saveStateBusyLoading || saveStateBusySaving || autoSaving || (waitingForStateFrame && !launchStateLoading.requested),
             scrimAlpha = if (saveStateBusySaving || autoSaving) 0.35f else 1f,
             vitaAssets = vitaDialogAssets,
             vitaPending = !vitaDialogResolved,

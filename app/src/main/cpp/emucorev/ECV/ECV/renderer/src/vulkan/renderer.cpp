@@ -1153,6 +1153,10 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         }
     }
 
+    decode_cost.init(device,
+        general_family_index < physical_device_queue_families.size() ? physical_device_queue_families[general_family_index].timestampValidBits : 0,
+        physical_device_properties.limits.timestampPeriod);
+
     // Get Queues
     general_queue = device.getQueue(general_family_index, 0);
     transfer_queue = device.getQueue(transfer_family_index, 0);
@@ -1868,6 +1872,7 @@ void VKState::cleanup() {
     surface_cache.cleanup();
 
     texture_cache.cleanup();
+    decode_cost.destroy();
 
     for (auto &[addr, mapping] : mapped_memories) {
         if (auto *ext = std::get_if<ExternalBuffer>(&mapping.buffer_impl)) {

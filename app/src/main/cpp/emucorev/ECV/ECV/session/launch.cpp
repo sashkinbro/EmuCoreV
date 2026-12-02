@@ -341,7 +341,12 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
             const auto lab_load_start = std::chrono::steady_clock::now();
 #endif
             const auto state_result = emucorev::savestate::load_state(*emuenv, requested_state_path, true,
-                [&host](float progress, const char *) { host.on_launch_state_progress(progress, true); });
+                [&host](float progress, const char *stage) {
+                    // One bar for the whole load: the restore of the state is the first part of it, the warm-up of the first frames
+                    // reports absolute values (stage "warmup", see LaunchStateLoadingState.PROGRESS_MARKS).
+                    constexpr float restore_share = 0.35f;
+                    host.on_launch_state_progress(std::strcmp(stage, "warmup") == 0 ? progress : progress * restore_share, true);
+                });
 #if ECV_ORACLE
             ecv::oracle::lab::restore_finished(state_result.ok(),
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - lab_load_start).count());

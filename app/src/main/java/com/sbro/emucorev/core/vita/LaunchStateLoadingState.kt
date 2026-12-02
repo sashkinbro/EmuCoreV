@@ -20,7 +20,17 @@ data class LaunchStateLoadingState(
     fun onFailure(): LaunchStateLoadingState =
         if (requested && !terminal) copy(active = false, terminal = true) else this
 
+    /** The next phase boundary above [progress]: the bar creeps towards it while the current phase has no measurable fraction. */
+    fun nextMark(): Float = PROGRESS_MARKS.firstOrNull { it > progress } ?: 1f
+
     companion object {
+        /**
+         * Phase boundaries of the one loading bar (restore of the saved state, first guest frame, pipelines/textures/guest code of the
+         * first frames, settling). Weights: the restore of the state took 25-45% of the whole load on the measured devices
+         * (2.7-6.5 s of 8-20 s); the native side reports these values as floors (savestate.cpp begin_load_warmup, launch.cpp).
+         */
+        val PROGRESS_MARKS = floatArrayOf(0.35f, 0.60f, 0.85f, 0.95f)
+
         fun fromArguments(args: Array<String>?): LaunchStateLoadingState {
             if (args == null) return LaunchStateLoadingState()
             val stateIndex = args.indexOf("-loadstate")

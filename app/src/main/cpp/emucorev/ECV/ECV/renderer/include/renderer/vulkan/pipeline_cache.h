@@ -88,9 +88,14 @@ class PipelineCache {
 public:
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);
+    // Measurement switch (lab A/B, debug builds): in-place compiles for a fixed time, the behaviour before the load warm-up.
     void force_sync_compilation_for(std::chrono::milliseconds duration) {
         const auto until = std::chrono::steady_clock::now() + duration;
         sync_compile_until_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(until.time_since_epoch()).count(), std::memory_order_release);
+    }
+    // While a loaded state prepares its first frames every new pipeline compiles in place (no skipped draws), until switched off.
+    void force_sync_compilation(bool on) {
+        sync_compile_until_ns.store(on ? std::numeric_limits<int64_t>::max() : 0, std::memory_order_release);
     }
 
 private:

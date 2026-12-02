@@ -40,6 +40,9 @@ enum class AppSessionPauseReason : uint32_t {
     Menu = 1u << 1,
     Background = 1u << 2,
     SaveState = 1u << 3,
+    // Not a pause: the guest runs, but its clocks are held back, inputs dropped and audio muted until a loaded state's
+    // first frames need nothing more to be prepared.
+    LoadWarmup = 1u << 4,
 };
 
 enum class AppSessionStopReason {
@@ -78,6 +81,8 @@ private:
     std::optional<std::reference_wrapper<renderer::FrameHost>> frame_host;
     AppLaunchRequest active_launch_request;
     std::atomic<uint32_t> active_pause_reasons{ 0 };
+    bool warm_applied = false;
+    float warm_saved_volume = 1.0f;
     bool renderer_initialized = false;
     bool runtime_initialized = false;
     bool input_intercepted = false;

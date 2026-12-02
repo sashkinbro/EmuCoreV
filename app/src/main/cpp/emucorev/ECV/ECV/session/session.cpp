@@ -28,6 +28,9 @@
 #include <hostio/hostio.h>
 #include <renderer/functions.h>
 #include <util/log.h>
+#if ECV_ORACLE
+#include <ecv_lab.h> // oracle: lab launch hooks (debug builds only)
+#endif
 
 
 #include <cstdlib>
@@ -167,6 +170,10 @@ void Session::register_state_frame_readiness(renderer::State &state) {
             LOG_WARN("state frame {} generation {}: shell not reachable, will retry", ready ? "ready" : "pending", generation);
             return false;
         }
+#if ECV_ORACLE
+        if (ready)
+            ecv::oracle::lab::game_shown();
+#endif
         const bool delivered = host->on_state_frame(generation, ready);
         if (delivered)
             LOG_INFO("state frame {} delivered, generation {}", ready ? "ready" : "pending", generation);

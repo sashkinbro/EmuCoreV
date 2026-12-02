@@ -17,6 +17,7 @@
 
 #include "SceThreadmgr.h"
 #include <modules/module_parent.h>
+#include <util/guest_clock.h>
 
 #include <cpu/functions.h>
 #include <kernel/callback.h>
@@ -37,9 +38,7 @@
 TRACY_MODULE_NAME(SceThreadmgr);
 
 inline static uint64_t get_current_time() {
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::high_resolution_clock::now().time_since_epoch())
-        .count();
+    return guest_clock::now_us();
 }
 
 EXPORT(int, __sceKernelCreateLwMutex, Ptr<SceKernelLwMutexWork> workarea, const char *name, unsigned int attr, Ptr<SceKernelCreateLwMutex_opt> opt) {

@@ -26,6 +26,14 @@ public:
         }
     }
 
+    // While paused for a loaded state's warm-up the clock is stepped by the game's frame period instead of standing still:
+    // a game that waits for its process time to pass keeps running, and the preparation time is never seen by it.
+    void advance(uint64_t us, uint64_t &start_tick) {
+        const std::lock_guard lock(mutex);
+        if (pause_start && start_tick >= us)
+            start_tick -= us;
+    }
+
     uint64_t effective_start(const uint64_t &start_tick, uint64_t now) {
         const std::lock_guard lock(mutex);
         return start_tick + paused_duration(now);

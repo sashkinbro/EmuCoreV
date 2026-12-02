@@ -20,6 +20,7 @@
 #include <cpu/owner_lock.h>
 #include <cpu/state.h>
 #include <util/log.h>
+#include <util/prepared_work.h>
 
 #include <cpu/functions.h>
 #include <mem/functions.h>
@@ -347,6 +348,7 @@ public:
     }
 
     std::optional<std::uint32_t> MemoryReadCode(Dynarmic::A32::VAddr addr) override {
+        prepared_work::note(prepared_work::Kind::GuestCode); // guest code is being translated (see util/prepared_work.h)
         if (cpu->log_mem)
             LOG_TRACE("Instruction fetch at address 0x{:X}", addr);
         const Ptr<uint32_t> ptr{ static_cast<Address>(addr) };

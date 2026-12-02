@@ -52,6 +52,11 @@
 #include <renderer/functions.h>
 #include <renderer/state.h>
 #include <renderer/vulkan/state.h>
+#include <renderer/first_frame_settle.h>
+#include <util/prepared_work.h>
+#if ECV_ORACLE
+#include <ecv_lab.h> // oracle: lab hooks (debug builds only)
+#endif
 #include <touch/functions.h>
 #include <touch/state.h>
 #include <util/log.h>
@@ -1808,6 +1813,88 @@ bool read_kernel(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, std::s
     return true;
 }
 
+// A loaded state's first frames are prepared (pipelines, textures, surfaces, guest code translated) while the game is still hidden: the guest runs
+// with its clocks held back (session pause reason LoadWarmup), and the first-present readiness gate lets the game be shown only after consecutive
+// presented frames in which nothing new had to be prepared and the GPU was idle (renderer/first_frame_settle.h). Option "run the real first frames
+// unseen" rather than a rebuild of the saved resource set: the real frames need exactly what they need, including guest code and pipelines
+// that no save-time list knows about.
+void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
+    auto &vulkan = static_cast<renderer::vulkan::VKState &>(*emuenv.renderer);
+    auto &warm = emuenv.load_warmup;
+    warm.presents.store(0, std::memory_order_relaxed);
+    vulkan.pipeline_cache.force_sync_compilation(true);
+
+    struct Local {
+        renderer::FirstFrameSettle settle;
+        uint64_t last_fresh = 0;
+        uint64_t frames = 0;
+        uint64_t prev_lag = 0;
+        float reported_floor = 0.35f;
+        uint64_t base_fresh = 0;
+        uint64_t last_kinds[static_cast<size_t>(prepared_work::Kind::Count)] = {};
+        std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    };
+    auto local = std::make_shared<Local>();
+    emuenv.renderer->restore_presentation.set_gate([&emuenv, &vulkan, local, progress](uint64_t fresh) -> bool {
+        auto &warm = emuenv.load_warmup;
+        warm.presents.fetch_add(1, std::memory_order_relaxed);
+        if (emuenv.kernel.is_threads_paused()) {
+            // The restored picture is shown while the guest is still held: it is no evidence of anything
+            local->settle.reset();
+            local->last_fresh = fresh;
+            local->base_fresh = fresh;
+            return false;
+        }
+        constexpr uint64_t guest_frame_us = 16667; // one 60 Hz guest frame
+        if (fresh > local->last_fresh && warm.step)
+            warm.step((fresh - local->last_fresh) * guest_frame_us);
+        local->last_fresh = fresh;
+        ++local->frames;
+
+        renderer::FirstFrameSettle::Sample sample;
+        sample.pipelines = prepared_work::by_kind[static_cast<size_t>(prepared_work::Kind::Pipeline)].load(std::memory_order_relaxed);
+        sample.counts[0] = prepared_work::by_kind[static_cast<size_t>(prepared_work::Kind::Texture)].load(std::memory_order_relaxed);
+        sample.counts[1] = prepared_work::by_kind[static_cast<size_t>(prepared_work::Kind::Image)].load(std::memory_order_relaxed);
+        sample.counts[2] = prepared_work::by_kind[static_cast<size_t>(prepared_work::Kind::GuestCode)].load(std::memory_order_relaxed);
+        sample.busy = prepared_work::busy.load(std::memory_order_relaxed);
+        // The frames just presented are still on the GPU by design (a GPU-bound game keeps a steady backlog): what matters is that the
+        // backlog is not growing, i.e. no burst of work is still being queued.
+        const uint64_t lag = vulkan.submit_lag();
+        sample.gpu_keeping_up = lag <= local->prev_lag + 1;
+        local->prev_lag = lag;
+        sample.fresh_frames = fresh;
+        const bool settled = local->settle.frame(sample);
+
+        uint64_t delta[static_cast<size_t>(prepared_work::Kind::Count)];
+        for (size_t i = 0; i < std::size(delta); ++i) {
+            const uint64_t now = prepared_work::by_kind[i].load(std::memory_order_relaxed);
+            delta[i] = now - local->last_kinds[i];
+            local->last_kinds[i] = now;
+        }
+        LOG_WARN("[loadwarm] frame {} fresh={} pipelines={} textures={} images={} guest_code={} busy={} gpu_keeping_up={} quiet_streak={}",
+            local->frames, fresh, delta[0], delta[1], delta[2], delta[3], sample.busy, sample.gpu_keeping_up, local->settle.quiet_streak());
+        // Phase floors of the loading bar: the first guest frame is in (0.60), the frames stopped preparing things (0.85, 0.95)
+        const uint32_t streak = local->settle.quiet_streak();
+        const float floor = streak >= 2 ? 0.95f : streak >= 1 ? 0.85f : (fresh > local->base_fresh ? 0.60f : 0.35f);
+        if (progress && floor > local->reported_floor) {
+            local->reported_floor = floor;
+            progress(floor, "warmup");
+        }
+        if (!settled)
+            return false;
+        vulkan.pipeline_cache.force_sync_compilation(false);
+        LOG_WARN("[loadwarm] first frames ready after {} presented frames, {} ms", local->frames,
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - local->started).count());
+        if (warm.apply)
+            warm.apply(false);
+        return true;
+    });
+    if (progress)
+        progress(0.35f, "warmup"); // the restore itself is over
+    if (warm.apply)
+        warm.apply(true);
+}
+
 } // namespace
 
 std::string unsupported_engine_version_reason(uint32_t version) {
@@ -2410,9 +2497,9 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         result.error = error;
         return result;
     }
-    // Every pipeline of the restored scene is new to this session: compile them in place for the
-    // first seconds instead of skipping those draws (objects and textures popped in late).
-    static_cast<renderer::vulkan::VKState &>(*emuenv.renderer).pipeline_cache.force_sync_compilation_for(std::chrono::seconds(3));
+    // Every pipeline of the restored scene is new to this session: they compile in place while the first frames
+    // are prepared (begin_load_warmup) instead of skipping those draws (objects and textures popped in late).
+    static_cast<renderer::vulkan::VKState &>(*emuenv.renderer).pipeline_cache.force_sync_compilation(true);
 
 
     if (!read_ngs(emuenv, ngs_snapshot, error)) {
@@ -2534,6 +2621,13 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         return result;
     }
     result.session_usable = true;
+#if ECV_ORACLE
+    if (ecv::oracle::lab::nowarm()) {
+        // A/B switch for measurements: the behaviour before the warm-up (first presented frame shown, 3 s of in-place pipeline compiles)
+        static_cast<renderer::vulkan::VKState &>(*emuenv.renderer).pipeline_cache.force_sync_compilation_for(std::chrono::seconds(3));
+    } else
+#endif
+    begin_load_warmup(emuenv, progress);
     emuenv.renderer->restore_presentation.arm(emuenv.renderer->restore_presentation_callback);
     restored_rendering.release();
 

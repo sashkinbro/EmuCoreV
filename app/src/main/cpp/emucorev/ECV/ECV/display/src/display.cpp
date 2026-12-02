@@ -50,6 +50,7 @@
 #include <chrono>
 #include <motion/functions.h>
 #include <touch/functions.h>
+#include <util/prepared_work.h>
 
 // Code heavily influenced by PPSSSPP's SceDisplay.cpp
 
@@ -100,6 +101,8 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
         }
     };
 #endif
+    uint64_t warmup_presents_seen = 0;
+    uint32_t warmup_stalled_ticks = 0;
     while (!display.abort.load()) {
         struct ProducerIteration {
             DisplayState &display;
@@ -144,6 +147,28 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             display.vblank_waiters.wake_if([&](auto &waiter) {
                 return waiter.entry.target_vcount <= display.vblank_count;
             });
+        }
+        // The clocks of a loaded state's warm-up move with the game's presented frames. A guest that shows nothing while nothing is being
+        // prepared (it waits for its own clock to pass) would never get them going: then they follow the vblank, which is the
+        // time the guest could not have spent on preparation.
+        if (emuenv.load_warmup.active.load(std::memory_order_acquire) && !emuenv.kernel.is_threads_paused()) {
+            constexpr uint64_t vblank_us = 16667; // 60 Hz guest display
+            const uint64_t presents = emuenv.load_warmup.presents.load(std::memory_order_relaxed);
+            const bool idle = presents == warmup_presents_seen && prepared_work::busy.load(std::memory_order_relaxed) == 0
+                && prepared_work::steady_ns() - prepared_work::last_end_ns.load(std::memory_order_relaxed) > static_cast<int64_t>(vblank_us) * 1000;
+            warmup_presents_seen = presents;
+            if (idle && emuenv.load_warmup.step)
+                emuenv.load_warmup.step(vblank_us);
+            // Same stall bound as the hang watchdog below (about 10 s of 60 Hz vblanks): a guest that shows nothing and prepares
+            // nothing is not waiting for the load; the held-back clocks, inputs and sound are given back.
+            warmup_stalled_ticks = idle ? warmup_stalled_ticks + 1 : 0;
+            if (warmup_stalled_ticks >= 600 && emuenv.load_warmup.apply) {
+                LOG_WARN("[loadwarm] the guest neither presents nor prepares anything; ending the warm-up");
+                emuenv.load_warmup.apply(false);
+                warmup_stalled_ticks = 0;
+            }
+        } else {
+            warmup_stalled_ticks = 0;
         }
 #ifndef NDEBUG
         // Periodic thread dump for diagnosing partial hangs

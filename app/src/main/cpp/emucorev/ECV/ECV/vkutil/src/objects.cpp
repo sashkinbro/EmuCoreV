@@ -21,6 +21,7 @@
 
 #include <util/align.h>
 #include <util/log.h>
+#include <util/prepared_work.h>
 
 namespace vkutil {
 
@@ -84,6 +85,7 @@ Image::~Image() {
 }
 
 void Image::init_image(vk::ImageUsageFlags usage, vk::ComponentMapping mapping, const vk::ImageCreateFlags image_create_flags, const void *pNext, const vma::AllocationCreateInfo &alloc_info) {
+    prepared_work::note(prepared_work::Kind::Image);
     sync.reset();
     vk::ImageCreateInfo image_info{
         .pNext = pNext,
@@ -134,6 +136,7 @@ void Image::init_image(vk::ImageUsageFlags usage, vk::ComponentMapping mapping, 
 }
 
 void Image::init_transient_attachment(vk::ImageUsageFlags attachment_usage, bool lazy, vk::SampleCountFlagBits samples) {
+    prepared_work::note(prepared_work::Kind::Image);
     // the multisampled variant needs the sample count in the create info: init_image creates single-sample images, so create it here
     vma::AllocationCreateInfo alloc = vma_auto_alloc;
     vk::ImageUsageFlags usage = attachment_usage;

@@ -662,7 +662,7 @@ void VKContext::split_prerender() {
     cmdbuffers_to_submit.clear();
     if (timeline_value != 0)
         state.texture_cache.stamp_staging(timeline_value);
-    prerender_decodes = 0;
+    prerender_decode_bytes = 0;
 
     prerender_cmd = next;
     prerender_cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
@@ -1433,7 +1433,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     // the prerender cmd must be submitted before the render cmd, the pipeline barriers do the rest
     cmdbuffers_to_submit.push_back(prerender_cmd);
     cmdbuffers_to_submit.push_back(render_cmd);
-    prerender_decodes = 0;
+    prerender_decode_bytes = 0;
 
     render_cmd = nullptr;
     prerender_cmd = nullptr;

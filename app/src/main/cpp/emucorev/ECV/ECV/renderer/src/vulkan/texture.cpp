@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <algorithm>
+#include <util/prepared_work.h>
 #include <array>
 #include <bit>
 #include <chrono>
@@ -296,6 +297,7 @@ void VKTextureCache::log_memory_state() {
 }
 
 void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageCreateInfo &image_info) {
+    prepared_work::note(prepared_work::Kind::Image);
     for (int attempt = 0;; attempt++) {
         try {
             std::tie(image.image, image.allocation) = state.allocator.createImage(image_info, vkutil::vma_auto_alloc);
@@ -556,7 +558,7 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
 
     // a burst of GPU texture decodes goes to the queue in several submits instead of one
-    if (context->prerender_decodes >= texmem::max_decodes_per_submit)
+    if (context->prerender_decode_bytes >= state.decode_cost.budget_bytes())
         context->split_prerender();
 
     TextureStagingBuffer *staging_buffer = &staging_buffers[staging_idx];
@@ -1021,6 +1023,7 @@ bool VKTextureCache::upload_gather_gpu(const uint8_t *src, uint32_t stored_bytes
 }
 
 void VKTextureCache::upload_done() {
+    prepared_work::note(prepared_work::Kind::Texture);
     if (!is_texture_transfer_ready) {
         LOG_ERROR_ONCE("Texture upload produced no data (see preceding texture errors) - skipping layout transition");
 #if ECV_ORACLE

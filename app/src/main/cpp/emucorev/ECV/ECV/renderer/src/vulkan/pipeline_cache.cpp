@@ -43,6 +43,7 @@
 #include <util/hash.h>
 #include <util/align.h>
 #include <util/log.h>
+#include <util/prepared_work.h>
 
 #include <array>
 #include <bit>
@@ -1540,6 +1541,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         fragment_program_gxm.compile_threads_on.fetch_add(1, std::memory_order_relaxed);
 
         pipeline_compile_queue.enqueue(pipeline_compile_queue_token, request);
+        prepared_work::note(prepared_work::Kind::Pipeline);
 #if ECV_LAB_PROF
         ecv::oracle::prof::pipe(ecv::oracle::prof::PK_COMPILE_ASYNC, 0, vertex_program_gxm.key_hash, fragment_program.blending_hash);
 #endif
@@ -1550,7 +1552,11 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 #if ECV_LAB_PROF
         const uint64_t prof_t0 = ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
 #endif
-        vk::Pipeline result = compile_pipeline(type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples);
+        vk::Pipeline result;
+        {
+            prepared_work::Scope preparing(prepared_work::Kind::Pipeline);
+            result = compile_pipeline(type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples);
+        }
 #if ECV_LAB_PROF
         if (prof_t0)
             ecv::oracle::prof::pipe(ecv::oracle::prof::PK_COMPILE_SYNC, ecv::oracle::prof::now_ns() - prof_t0, vertex_program_gxm.key_hash, fragment_program.blending_hash);

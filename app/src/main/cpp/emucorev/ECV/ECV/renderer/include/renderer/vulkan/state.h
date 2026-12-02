@@ -25,6 +25,7 @@
 #include <renderer/vulkan/gpu_caps.h>
 #include <renderer/vulkan/msaa.h>
 #include <renderer/vulkan/overlay_renderer.h>
+#include <renderer/vulkan/decode_cost.h>
 #include <renderer/vulkan/pipeline_cache.h>
 #include <renderer/vulkan/sampler_support.h>
 #include <renderer/vulkan/screen_renderer.h>
@@ -93,6 +94,18 @@ struct VKState : public renderer::State {
     // SubmitTracking::TimelineSemaphore: every scene submit signals ++submit_counter (render thread only); null when fences are used
     vk::Semaphore submit_timeline = nullptr;
     uint64_t submit_counter = 0;
+    DecodeCostMeter decode_cost;
+    // Submits the GPU has not finished yet (render thread only; 0 when submits are tracked by fences)
+    uint64_t submit_lag() const {
+        if (!submit_timeline)
+            return 0;
+        try {
+            const uint64_t done = device.getSemaphoreCounterValueKHR(submit_timeline);
+            return submit_counter > done ? submit_counter - done : 0;
+        } catch (const vk::SystemError &) {
+            return ~0ull;
+        }
+    }
 
     ScreenRenderer screen_renderer;
     OverlayRenderer overlay_renderer;

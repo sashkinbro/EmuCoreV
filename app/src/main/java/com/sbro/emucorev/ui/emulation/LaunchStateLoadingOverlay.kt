@@ -15,7 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -28,6 +33,26 @@ import androidx.annotation.StringRes
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.vita.LaunchStateLoadingState
 import com.sbro.emucorev.ui.theme.neon.neonShape
+
+/**
+ * One bar from 0 to 100%: the native phases report floors (state.progress); between two reports the bar creeps towards the next phase
+ * mark and never reaches it, so an unmeasurable phase is slow motion instead of a second animation. Never moves backwards.
+ */
+@Composable
+private fun easedProgress(state: LaunchStateLoadingState): Float {
+    val floor = state.progress
+    val target = state.nextMark()
+    var shown by remember { mutableFloatStateOf(floor) }
+    LaunchedEffect(floor, state.terminal) {
+        val started = withFrameNanos { it }
+        while (true) {
+            val seconds = (withFrameNanos { it } - started) / 1_000_000_000f
+            val creep = if (state.terminal) 1f else 1f - kotlin.math.exp(-seconds / 4f) // 4 s time constant of the approach
+            shown = maxOf(shown, floor + (target - floor) * 0.9f * creep)
+        }
+    }
+    return if (state.terminal) 1f else maxOf(shown, floor)
+}
 
 @Composable
 internal fun LaunchStateLoadingOverlay(
@@ -43,6 +68,7 @@ internal fun LaunchStateLoadingOverlay(
     @StringRes messageRes: Int = R.string.emulation_savestate_startup_loading
 ) {
     if (!state.active) return
+    val shown = easedProgress(state)
 
     Box(
         modifier = modifier
@@ -61,9 +87,9 @@ internal fun LaunchStateLoadingOverlay(
             VitaLoadingDialog(
                 assets = vitaAssets,
                 message = stringResource(messageRes),
-                progress = if (indeterminate) null else state.progress,
+                progress = if (indeterminate) null else shown,
                 modifier = Modifier.semantics {
-                    if (!indeterminate) stateDescription = "${(state.progress * 100).toInt()}%"
+                    if (!indeterminate) stateDescription = "${(shown * 100).toInt()}%"
                 }
             )
             return@Box
@@ -75,7 +101,7 @@ internal fun LaunchStateLoadingOverlay(
                 .fillMaxWidth()
                 .padding(horizontal = 28.dp)
                 .semantics {
-                    if (!indeterminate) stateDescription = "${(state.progress * 100).toInt()}%"
+                    if (!indeterminate) stateDescription = "${(shown * 100).toInt()}%"
                 },
             shape = neonShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -95,7 +121,7 @@ internal fun LaunchStateLoadingOverlay(
                         modifier = Modifier.fillMaxWidth().testTag("launch_state_loading_progress")
                     )
                 } else LinearProgressIndicator(
-                    progress = { state.progress },
+                    progress = { shown },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("launch_state_loading_progress")

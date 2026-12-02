@@ -286,7 +286,8 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
     }
 #endif
 
-    reinterpret_cast<VKContext *>(state.context)->prerender_decodes++;
+    reinterpret_cast<VKContext *>(state.context)->prerender_decode_bytes += out_bytes;
+    const uint32_t cost_slot = state.decode_cost.begin(cmd, out_bytes);
     const uint32_t groups = (invocations + group_size - 1) / group_size;
     const uint32_t groups_x = std::min(groups, 65535u);
     const uint32_t groups_y = (groups + groups_x - 1) / groups_x;
@@ -325,6 +326,7 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
         .imageExtent = { image_width, image_height, 1 }
     };
     cmd.copyBufferToImage(staging.buffer.buffer, cache.current_texture->texture.image, vk::ImageLayout::eTransferDstOptimal, region);
+    state.decode_cost.end(cmd, cost_slot);
     staging.used_so_far = static_cast<uint32_t>(align(out_offset + out_bytes, 16));
 }
 

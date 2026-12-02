@@ -20,6 +20,7 @@
 #include <kernel/evf_setter_history.h>
 #include <kernel/state.h>
 #include <kernel/sync_primitives.h>
+#include <util/guest_clock.h>
 #include <kernel/thread/thread_state.h>
 
 #include <algorithm>
@@ -362,9 +363,7 @@ SceInt32 simple_event_delete(KernelState &kernel, const char *export_name, SceUI
 // *********
 
 inline uint64_t get_current_time() {
-    return std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::high_resolution_clock::now().time_since_epoch())
-        .count();
+    return guest_clock::now_us();
 }
 
 SceUID timer_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt32 attr) {

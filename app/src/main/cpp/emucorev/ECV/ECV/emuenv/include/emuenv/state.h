@@ -17,6 +17,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <functional>
+
 #include <emuenv/renderer_ptr.h>
 #include <util/fs.h>
 
@@ -149,6 +152,14 @@ public:
     RendererPtr renderer{};
     std::unique_ptr<renderer::VulkanDeviceInfo> vulkan_device_info;
     bool drop_inputs{};
+    // Warm-up of a loaded state: the guest runs with its clocks held back until its first frames need nothing more to be prepared
+    // (savestate.cpp begin_load_warmup). apply(on) is set by the session controller (pause reason LoadWarmup).
+    struct LoadWarmup {
+        std::function<void(bool)> apply;
+        std::function<void(uint64_t)> step; // advance the held-back guest clocks by this many microseconds
+        std::atomic<bool> active{ false };
+        std::atomic<uint64_t> presents{ 0 }; // presented guest frames since the warm-up began
+    } load_warmup;
     MemState &mem;
     CtrlState &ctrl;
     TouchState &touch;
