@@ -120,9 +120,13 @@ EXPORT(int, sceNpBasicRecordPlaySessionLog) {
     return UNIMPLEMENTED();
 }
 
-// PROVISIONAL signature: (communication config, handler, handler argument).
-EXPORT(int, sceNpBasicRegisterHandler, const void *commConfig, uint32_t handler, uint32_t arg) {
-    if (!commConfig || !handler)
+// Recovered from the call sites of retail titles (the NP init of MotoGP 13): (handler table, optional second
+// argument (the games pass NULL), handler argument). The table is a structure of 8 words, the SDK version
+// 0x02000081 followed by 7 callbacks; it is the first argument, not a communication config. The second argument is
+// not checked (PROVISIONAL: what it selects is not recovered).
+EXPORT(int, sceNpBasicRegisterHandler, uint32_t handler, const void *commConfig, uint32_t arg) {
+    (void)commConfig;
+    if (!handler)
         return RET_ERROR(SCE_NP_BASIC_ERROR_INVALID_ARGUMENT);
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
     if (!emuenv.np.offline.basic_inited)
