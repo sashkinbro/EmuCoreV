@@ -166,7 +166,7 @@ private fun GuestTransferCard(
             if (phase == GuestTransferPhase.DOWNLOADING && transfer.etaSeconds >= 0)
                 stringResource(R.string.guest_transfer_time_left, DateUtils.formatElapsedTime(transfer.etaSeconds))
             else null,
-        ).joinToString(" · ")
+        ).joinToString(" \u00B7 ")
         transfer.bytesDone > 0 && active -> Formatter.formatFileSize(context, transfer.bytesDone)
         else -> null
     }
