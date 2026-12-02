@@ -84,8 +84,11 @@ void Batch::use_image(State &st, vk::Image image, const vk::ImageSubresourceRang
 
 void Batch::explicit_image(vk::Image image, const vk::ImageSubresourceRange &range, const Barrier &b) {
     stats().uses++;
-    log_barrier("explicit-image", nullptr, Hazard::Layout, b);
-    count_hazard(Hazard::Layout);
+    // an explicit barrier that keeps the layout (the framebuffer-fetch self-dependency, GENERAL -> GENERAL) is a memory dependency, not a
+    // layout transition: counting it as one made the lab profile report one transition per fetching draw
+    const Hazard hazard = b.old_layout != b.new_layout ? Hazard::Layout : Hazard::Raw;
+    log_barrier("explicit-image", nullptr, hazard, b);
+    count_hazard(hazard);
     images.push_back({ b, image, range });
 }
 
