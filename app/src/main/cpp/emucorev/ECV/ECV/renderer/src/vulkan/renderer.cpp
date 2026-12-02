@@ -1297,8 +1297,13 @@ static void select_mapping_method(VKState &s, const Config &cfg) {
     const int requested = cfg.current_config.memory_mapping_override;
     s.zero_copy = {};
     s.zero_copy_verdict = ZeroCopyVerdict::NotRun;
+    // the zero-copy buffer is the GPU reading guest RAM in place: only safe while the guest waits for its frame (the accurate sync objects,
+    // high accuracy on); the hybrid sync of high accuracy off lets the game overwrite data in flight, so it takes the double buffer
+    const bool guest_waits_for_gpu = s.features.gpu_sync_signal;
     if (!(s.supported_mapping_methods_mask & (1 << mapping_method_native_buffer))) {
         s.zero_copy_source = "unsupported";
+    } else if (!guest_waits_for_gpu && !s.gpu_forced.zero_copy) {
+        s.zero_copy_source = "hybrid-sync";
     } else if (s.gpu_forced.double_buffer || s.gpu_forced.no_mapping) {
         s.zero_copy_source = "forced";
     } else {
@@ -1377,7 +1382,8 @@ static void select_mapping_method(VKState &s, const Config &cfg) {
         }
     }
     // a passed self-test makes the native buffer selectable; it is chosen by default once zero_copy_mapping_default is on (gpu_caps.h)
-    const bool zero_copy_selectable = s.zero_copy_verdict == ZeroCopyVerdict::Pass && (zero_copy_mapping_default || s.gpu_forced.zero_copy);
+    const bool zero_copy_selectable = s.zero_copy_verdict == ZeroCopyVerdict::Pass && (zero_copy_mapping_default || s.gpu_forced.zero_copy)
+        && (guest_waits_for_gpu || s.gpu_forced.zero_copy);
     const int chosen = choose_mapping_method(s.supported_mapping_methods_mask, requested, zero_copy_selectable, s.gpu_forced);
     s.mapping_method = static_cast<MappingMethod>(chosen);
     if (requested >= 0 && requested != chosen)
