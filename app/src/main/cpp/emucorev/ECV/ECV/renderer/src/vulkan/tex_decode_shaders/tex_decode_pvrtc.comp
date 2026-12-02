@@ -133,7 +133,21 @@ void getColorABExpanded(uint c, out ivec4 colA, out ivec4 colB, uint bpp) {
     }
 }
 
-void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, inout ivec4 outc[32], uint bpp) {
+// The working arrays are globals: passing them as (inout) parameters copies them at every call (the modulation arrays are read for every
+// pixel), which made the decode of a 2048 x 2048 texture cost a multiple of what the arithmetic needs.
+int mv[16][8];
+int mm[16][8];
+ivec4 upA[32];
+ivec4 upB[32];
+
+void setUp(uint which, int idx, ivec4 v) {
+    if (which == 0u)
+        upA[idx] = v;
+    else
+        upB[idx] = v;
+}
+
+void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, uint which, uint bpp) {
     int ww = bpp == 2u ? 8 : 4;
     int wh = 4;
     ivec4 QminusP = Q - P;
@@ -145,8 +159,7 @@ void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, inout ivec4 outc[32],
             ivec4 result = 4 * P;
             ivec4 dY = R - P;
             for (int y = 0; y < wh; y++) {
-                outc[y * ww + x].rgb = (result.rgb >> 7) + (result.rgb >> 2);
-                outc[y * ww + x].a = (result.a >> 5) + (result.a >> 1);
+                setUp(which, y * ww + x, ivec4((result.rgb >> 7) + (result.rgb >> 2), (result.a >> 5) + (result.a >> 1)));
                 result += dY;
             }
             P += QminusP;
@@ -157,8 +170,7 @@ void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, inout ivec4 outc[32],
             ivec4 result = 4 * P;
             ivec4 dY = R - P;
             for (int x = 0; x < ww; x++) {
-                outc[y * ww + x].rgb = (result.rgb >> 6) + (result.rgb >> 1);
-                outc[y * ww + x].a = (result.a >> 4) + result.a;
+                setUp(which, y * ww + x, ivec4((result.rgb >> 6) + (result.rgb >> 1), (result.a >> 4) + result.a));
                 result += dY;
             }
             P += QminusP;
@@ -169,7 +181,7 @@ void interpolateColors(ivec4 P, ivec4 Q, ivec4 R, ivec4 S, inout ivec4 outc[32],
 
 // ---- modulation -------------------------------------------------------------------------------------------------
 
-void unpackModulations(uint wordMod, uint wordCol, uint nwCol, int offsetX, int offsetY, inout int mv[16][8], inout int mm[16][8], uint bpp, uint uiII) {
+void unpackModulations(uint wordMod, uint wordCol, uint nwCol, int offsetX, int offsetY, uint bpp, uint uiII) {
     uint WordModMode = wordCol & 1u;
     uint ModulationBits = wordMod;
     uint hardTransitionBit = nwCol & (1u << 15);
@@ -255,7 +267,7 @@ void unpackModulations(uint wordMod, uint wordCol, uint nwCol, int offsetX, int 
 
 const int RepVals0[4] = int[4](0, 3, 5, 8);
 
-int getModulationValues(inout int mv[16][8], inout int mm[16][8], int xPos, int yPos, uint bpp) {
+int getModulationValues(int xPos, int yPos, uint bpp) {
     if (bpp == 2u) {
         int real = mm[xPos][yPos] % 10;
         int flag = mm[xPos][yPos] - real;
@@ -401,8 +413,6 @@ void main() {
     int ww = bpp == 2u ? 8 : 4;
     int wh = 4;
 
-    int mv[16][8];
-    int mm[16][8];
     for (int i = 0; i < 16; i++) {
         for (int j = 0; j < 8; j++) {
             mv[i][j] = 0;
@@ -425,24 +435,22 @@ void main() {
         getColorABExpanded(Sc, SA, SB, bpp);
     }
 
-    unpackModulations(Pm, Pc, Pc, 0, 0, mv, mm, bpp, uiII);
-    unpackModulations(Qm, Qc, Pc, ww, 0, mv, mm, bpp, uiII);
-    unpackModulations(Rm, Rc, Pc, 0, wh, mv, mm, bpp, uiII);
-    unpackModulations(Sm, Sc, Pc, ww, wh, mv, mm, bpp, uiII);
+    unpackModulations(Pm, Pc, Pc, 0, 0, bpp, uiII);
+    unpackModulations(Qm, Qc, Pc, ww, 0, bpp, uiII);
+    unpackModulations(Rm, Rc, Pc, 0, wh, bpp, uiII);
+    unpackModulations(Sm, Sc, Pc, ww, wh, bpp, uiII);
 
-    ivec4 upA[32];
-    ivec4 upB[32];
     for (int i = 0; i < 32; i++) {
         upA[i] = ivec4(0);
         upB[i] = ivec4(0);
     }
-    interpolateColors(getColorA(Pc, uiII), getColorA(Qc, uiII), getColorA(Rc, uiII), getColorA(Sc, uiII), upA, bpp);
-    interpolateColors(getColorB(Pc, uiII), getColorB(Qc, uiII), getColorB(Rc, uiII), getColorB(Sc, uiII), upB, bpp);
+    interpolateColors(getColorA(Pc, uiII), getColorA(Qc, uiII), getColorA(Rc, uiII), getColorA(Sc, uiII), 0u, bpp);
+    interpolateColors(getColorB(Pc, uiII), getColorB(Qc, uiII), getColorB(Rc, uiII), getColorB(Sc, uiII), 1u, bpp);
 
     uint px[32];
     for (int y = 0; y < wh; y++) {
         for (int x = 0; x < ww; x++) {
-            int mod = getModulationValues(mv, mm, x + ww / 2, y + wh / 2, bpp);
+            int mod = getModulationValues(x + ww / 2, y + wh / 2, bpp);
             bool punch = false;
             bool usePalette = false;
             ivec4 colA = upA[y * ww + x];
