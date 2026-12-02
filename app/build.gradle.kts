@@ -99,6 +99,8 @@ val feedbackApiKey = localBuildProperties.getProperty("emucorev.feedback.apiKey"
 val bundledJniLibraries = tasks.register<Sync>("prepareBundledJniLibraries") {
     from("src/main/jniLibs") {
         exclude("**/libECV.so")
+        // a stale core library left in old local jniLibs folders (git-ignored); never package it
+        exclude("**/libVita3K.so")
     }
     into(layout.buildDirectory.dir("generated/bundled-jni-libs"))
 }
