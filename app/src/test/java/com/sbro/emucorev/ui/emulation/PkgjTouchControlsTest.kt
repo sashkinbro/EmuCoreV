@@ -29,6 +29,7 @@ class PkgjTouchControlsTest {
         assertFalse(TouchControlIds.L1 in ids || TouchControlIds.R1 in ids || TouchControlIds.L2 in ids)
         assertFalse(TouchControlIds.LEFT_STICK in ids || TouchControlIds.RIGHT_STICK in ids)
         assertFalse(TouchControlIds.TOUCH in ids)
+        assertFalse(TouchControlIds.START in ids || TouchControlIds.SELECT in ids)
     }
 
     @Test fun pkgjDropsCustomControlsBoundToUnusedActions() {

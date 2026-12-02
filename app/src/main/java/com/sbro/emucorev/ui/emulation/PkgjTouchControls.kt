@@ -16,13 +16,12 @@ internal fun isPkgjTitle(titleId: String?, appName: String? = null): Boolean {
 
 /**
  * Controls PKGj reads: d-pad (list navigation), cross/circle (confirm/cancel), triangle and
- * square (menus/options) and start/select. Start and select are kept because their use in
- * every PKGj release is not verified; sticks, L/R shoulders and the touch switch are not read.
+ * square (menus/options). Verified on a device: start/select do not react; sticks, L/R
+ * shoulders and the touch switch are not read either.
  */
 internal val PKGJ_TOUCH_CONTROL_IDS: Set<String> = setOf(
     TouchControlIds.DPAD_UP, TouchControlIds.DPAD_DOWN, TouchControlIds.DPAD_LEFT, TouchControlIds.DPAD_RIGHT,
-    TouchControlIds.CROSS, TouchControlIds.CIRCLE, TouchControlIds.TRIANGLE, TouchControlIds.SQUARE,
-    TouchControlIds.START, TouchControlIds.SELECT
+    TouchControlIds.CROSS, TouchControlIds.CIRCLE, TouchControlIds.TRIANGLE, TouchControlIds.SQUARE
 )
 
 /** Drops every control PKGj does not use (also custom copies/combos bound to unused actions). */
