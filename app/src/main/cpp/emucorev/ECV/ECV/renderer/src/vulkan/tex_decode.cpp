@@ -286,6 +286,7 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
     }
 #endif
 
+    reinterpret_cast<VKContext *>(state.context)->prerender_decodes++;
     const uint32_t groups = (invocations + group_size - 1) / group_size;
     const uint32_t groups_x = std::min(groups, 65535u);
     const uint32_t groups_y = (groups + groups_x - 1) / groups_x;

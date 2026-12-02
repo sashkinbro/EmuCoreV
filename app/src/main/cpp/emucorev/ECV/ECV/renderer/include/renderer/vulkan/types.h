@@ -127,6 +127,8 @@ struct VKTextureCache : public TextureCache {
 
     // a scene submit signalled `timeline_value`: the images dropped since the previous submit are covered by it
     void on_scene_submitted(uint64_t timeline_value);
+    // a submit that only carries prerender commands signalled `timeline_value`: the staging buffers used so far are covered by it
+    void stamp_staging(uint64_t timeline_value);
     // waits for the submit that last used the staging buffer, so it can be reset / resized / rewritten. False when aborted.
     bool wait_staging_idle(TextureStagingBuffer &staging);
     // destroys at most max_objects dropped images the GPU is done with
@@ -198,6 +200,9 @@ struct FrameObject {
     // secondary command buffers of the deferred pass recording (allocated from render_pool, reused every frame)
     std::vector<vk::CommandBuffer> secondary_cmds;
     size_t secondary_cursor = 0;
+    // extra prerender command buffers of the scenes that were split into several submits (allocated from prerender_pool, reused every frame)
+    std::vector<vk::CommandBuffer> split_cmds;
+    size_t split_cursor = 0;
     // highest timeline value signalled by this frame slot's scene submits (0 = none / timeline tracking off)
     uint64_t rendered_timeline_value = 0;
     // Changes whenever this shared frame slot's command pools are reset.
@@ -442,6 +447,11 @@ struct VKContext : public renderer::Context {
     std::vector<BufferSyncRequest> pending_buffer_syncs;
     // a colour transfer was recorded into the scene stream since the last submit (VKSurfaceCache::submit_recorded_transfers)
     bool transfer_unsubmitted = false;
+    // GPU texture decodes recorded into the current prerender command buffer since the last submit
+    uint32_t prerender_decodes = 0;
+    // Submits the prerender commands recorded so far on their own (no wait) and goes on in a fresh command buffer, so that one submit never
+    // carries an unbounded amount of texture decode work (see texmem::max_decodes_per_submit)
+    void split_prerender();
     std::optional<BufferSyncRequest> make_buffer_sync_request(const ColorSurfaceCacheInfo &info);
     std::vector<vk::QueryPool> retired_query_pools; // replaced by a bigger pool, destroyed with the context
 

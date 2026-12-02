@@ -195,6 +195,8 @@ uint64_t evict_lru(uint64_t resident, uint64_t incoming, uint64_t budget, size_t
 // Upload staging buffers: a buffer is at least staging_chunk_bytes so the many small textures of a loading scene pack into a few
 // buffers instead of each taking one (and forcing a submit + wait once all are taken); a buffer larger than that is kept only while it
 // is needed, the next upload that fits a chunk shrinks it back, so the persistent staging stays bounded.
+// GPU texture decodes (tex_decode.cpp) one submit may carry; more are submitted ahead of the scene in separate submits.
+inline constexpr uint32_t max_decodes_per_submit = 64;
 inline constexpr uint32_t staging_chunk_bytes = 4u * 1024u * 1024u;
 
 constexpr uint32_t staging_size_for(uint32_t needed) {

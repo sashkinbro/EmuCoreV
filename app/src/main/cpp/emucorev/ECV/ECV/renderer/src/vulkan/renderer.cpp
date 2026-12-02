@@ -2499,6 +2499,7 @@ bool VKState::reset_frame_runtime_for_restore(std::string &error) {
             [&](FrameObject &frame) {
                 device.resetCommandPool(frame.prerender_pool);
                 device.resetCommandPool(frame.render_pool);
+                frame.split_cursor = 0;
             });
         current_frame_idx = 1;
         frame_epoch = 1;

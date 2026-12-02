@@ -629,6 +629,45 @@ bool restore_context_scene_checkpoint(VKContext &context, MemState &mem, VKRende
     return context.is_recording && !context.in_renderpass;
 }
 
+void VKContext::split_prerender() {
+    FrameObject &frame = state.frame();
+    if (!is_recording || !prerender_cmd)
+        return;
+    if (frame.split_cursor == frame.split_cmds.size()) {
+        vk::CommandBufferAllocateInfo info{ .commandPool = frame.prerender_pool, .commandBufferCount = 1 };
+        frame.split_cmds.push_back(state.device.allocateCommandBuffers(info)[0]);
+    }
+    const vk::CommandBuffer next = frame.split_cmds[frame.split_cursor++];
+
+    prerender_cmd.end();
+    cmdbuffers_to_submit.push_back(prerender_cmd);
+    vk::SubmitInfo submit_info{};
+    submit_info.setCommandBuffers(cmdbuffers_to_submit);
+    uint64_t timeline_value = 0;
+    vk::TimelineSemaphoreSubmitInfo timeline_info{};
+    if (state.submit_timeline) {
+        timeline_value = ++state.submit_counter;
+        timeline_info.signalSemaphoreValueCount = 1;
+        timeline_info.pSignalSemaphoreValues = &timeline_value;
+        submit_info.pNext = &timeline_info;
+        submit_info.signalSemaphoreCount = 1;
+        submit_info.pSignalSemaphores = &state.submit_timeline;
+    }
+    try {
+        state.general_queue.submit(submit_info, nullptr);
+    } catch (const vk::DeviceLostError &) {
+        state.log_device_fault();
+        throw;
+    }
+    cmdbuffers_to_submit.clear();
+    if (timeline_value != 0)
+        state.texture_cache.stamp_staging(timeline_value);
+    prerender_decodes = 0;
+
+    prerender_cmd = next;
+    prerender_cmd.begin(vk::CommandBufferBeginInfo{ .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
+}
+
 void VKContext::start_recording(bool first_in_scene) {
     if (is_recording) {
         LOG_ERROR("Attempt to start recording while already recording");
@@ -1394,6 +1433,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     // the prerender cmd must be submitted before the render cmd, the pipeline barriers do the rest
     cmdbuffers_to_submit.push_back(prerender_cmd);
     cmdbuffers_to_submit.push_back(render_cmd);
+    prerender_decodes = 0;
 
     render_cmd = nullptr;
     prerender_cmd = nullptr;
@@ -1753,6 +1793,7 @@ void new_frame(VKContext &context) {
     device.resetCommandPool(frame.prerender_pool);
     device.resetCommandPool(frame.render_pool);
     frame.secondary_cursor = 0;
+    frame.split_cursor = 0;
 
     // set the position in the used descriptor queue back to the beginning
     for (int i = 0; i < 16; i++) {

@@ -164,6 +164,12 @@ void VKTextureCache::retire_image(TextureCacheEntry &entry) {
 }
 
 void VKTextureCache::on_scene_submitted(uint64_t timeline_value) {
+    stamp_staging(timeline_value);
+    retired_images.stamp(timeline_value);
+    collect_retired();
+}
+
+void VKTextureCache::stamp_staging(uint64_t timeline_value) {
     // every staging buffer the recordings since the previous submit used is read / written by this submit (or one before it)
     for (TextureStagingBuffer &staging : staging_buffers) {
         if (staging.unsubmitted) {
@@ -171,8 +177,6 @@ void VKTextureCache::on_scene_submitted(uint64_t timeline_value) {
             staging.submit_value = timeline_value;
         }
     }
-    retired_images.stamp(timeline_value);
-    collect_retired();
 }
 
 bool VKTextureCache::wait_staging_idle(TextureStagingBuffer &staging) {
@@ -550,6 +554,10 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
 void VKTextureCache::prepare_staging_buffer(bool is_configure) {
     assert(!is_texture_transfer_ready);
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
+
+    // a burst of GPU texture decodes goes to the queue in several submits instead of one
+    if (context->prerender_decodes >= texmem::max_decodes_per_submit)
+        context->split_prerender();
 
     TextureStagingBuffer *staging_buffer = &staging_buffers[staging_idx];
     // some textures must be 16-bytes aligned, and staging_buffer->buffer.size is 16-bytes aligned
