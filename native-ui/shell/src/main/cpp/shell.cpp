@@ -761,6 +761,12 @@ struct Window {
     emucorev::paf::HomeVerticalScroll home_scroll;
     float home_motion_phase = 0.f;
     float home_focus_pulse = 0.f;
+    // Focus cursor travel between bubbles. PROVISIONAL: the firmware's cursor-move timing is not
+    // recovered (no shell.elf evidence); 0.20 s quadratic_out slide is a plausible stand-in.
+    int focus_drawn_page = -1, focus_drawn_slot = -1;
+    float focus_drawn_x = 0.f, focus_drawn_y = 0.f;   // last drawn centre, without home_offset_x
+    float focus_slide_dx = 0.f, focus_slide_dy = 0.f;  // remaining offset from the new bubble
+    float focus_slide_t = 1.f;                         // seconds since the focus changed
     float status_orb_phase = 0.f;
     float home_drag_last_x = 0.f, home_drag_last_y = 0.f;
     std::int64_t home_drag_last_event_ns = 0;
@@ -2159,8 +2165,26 @@ struct Window {
                 const auto fpos = entry_screen_position(
                     home_focus_page, home_focus_slot, focused->id, home_offset_x);
                 const float fscale = bubble_slots[focused->id].float_state.press_scale;
+                const float fbx = fpos.x - home_offset_x, fby = fpos.y;
+                if (home_offset_x == 0.f) {
+                    if (focus_drawn_page >= 0 && (focus_drawn_page != home_focus_page
+                            || focus_drawn_slot != home_focus_slot)) {
+                        // Start a slide from wherever the ring was last drawn (continues mid-slide).
+                        focus_slide_dx = focus_drawn_x - fbx;
+                        focus_slide_dy = focus_drawn_y - fby;
+                        focus_slide_t = 0.f;
+                    }
+                    focus_drawn_page = home_focus_page;
+                    focus_drawn_slot = home_focus_slot;
+                }
+                float slide_k = 0.f;
+                if (focus_slide_t < 0.20f)
+                    slide_k = 1.f - emucorev::paf::evaluate_curve(
+                        emucorev::paf::AnimationCurve::quadratic_out, focus_slide_t / 0.20f);
+                const float fdx = focus_slide_dx * slide_k, fdy = focus_slide_dy * slide_k;
+                if (home_offset_x == 0.f) { focus_drawn_x = fbx + fdx; focus_drawn_y = fby + fdy; }
                 if (focus_cursor && focus_ring_tex) {
-                    focus_cursor->draw(focus_ring_tex, fpos.x + cx0, fpos.y + cy0,
+                    focus_cursor->draw(focus_ring_tex, fpos.x + fdx + cx0, fpos.y + fdy + cy0,
                         emucorev::paf::kHomeFocusRingSize * fscale,
                         home_focus_pulse, std::uint32_t(cw), std::uint32_t(ch));
                 } else {
@@ -3927,6 +3951,7 @@ struct Window {
         constexpr float kTwoPi = 6.28318530717958647692f;
         home_motion_phase = emucorev::paf::advance_bubble_phase(home_motion_phase, elapsed, 1.f);
         home_focus_pulse += elapsed * 4.71238898f;
+        if (focus_slide_t < 0.20f) focus_slide_t += elapsed;
         if (home_focus_pulse > kTwoPi) home_focus_pulse -= kTwoPi;
         status_orb_phase += elapsed * 2.2f;
         if (status_orb_phase > kTwoPi) status_orb_phase -= kTwoPi;
