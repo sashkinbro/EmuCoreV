@@ -1865,6 +1865,7 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         sample.fresh_frames = fresh;
         const bool settled = local->settle.frame(sample);
 
+#if ECV_ORACLE
         uint64_t delta[static_cast<size_t>(prepared_work::Kind::Count)];
         for (size_t i = 0; i < std::size(delta); ++i) {
             const uint64_t now = prepared_work::by_kind[i].load(std::memory_order_relaxed);
@@ -1873,6 +1874,7 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         }
         LOG_WARN("[loadwarm] frame {} fresh={} pipelines={} textures={} images={} guest_code={} busy={} gpu_keeping_up={} quiet_streak={}",
             local->frames, fresh, delta[0], delta[1], delta[2], delta[3], sample.busy, sample.gpu_keeping_up, local->settle.quiet_streak());
+#endif
         // Phase floors of the loading bar: the first guest frame is in (0.60), the frames stopped preparing things (0.85, 0.95)
         const uint32_t streak = local->settle.quiet_streak();
         const float floor = streak >= 2 ? 0.95f : streak >= 1 ? 0.85f : (fresh > local->base_fresh ? 0.60f : 0.35f);
@@ -1883,7 +1885,7 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         if (!settled)
             return false;
         vulkan.pipeline_cache.force_sync_compilation(false);
-        LOG_WARN("[loadwarm] first frames ready after {} presented frames, {} ms", local->frames,
+        LOG_INFO("[loadwarm] first frames ready after {} presented frames, {} ms", local->frames,
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - local->started).count());
         if (warm.apply)
             warm.apply(false);
