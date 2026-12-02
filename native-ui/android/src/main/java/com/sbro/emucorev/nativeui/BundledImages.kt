@@ -406,6 +406,18 @@ class BundledImages(
         }
     }
 
+    /** [relative] under [root] with '\' read as '/' and each component matched ignoring case when the exact name is absent. */
+    internal fun resolveVitaPath(root: File, relative: String): File {
+        var current = root
+        for (part in relative.replace('\\', '/').split('/')) {
+            if (part.isEmpty() || part == ".") continue
+            val exact = File(current, part)
+            current = if (exact.exists() || part == "..") exact
+            else current.listFiles()?.firstOrNull { it.name.equals(part, ignoreCase = true) } ?: exact
+        }
+        return current
+    }
+
     /**
      * Decodes one LiveArea on demand (opening a bubble), so a large library
      * never keeps every background image resident.
@@ -418,7 +430,9 @@ class BundledImages(
         val liveAreaRoot = entry.liveAreaRoot?.canonicalFile ?: return null
         val rootPrefix = liveAreaRoot.path + File.separator
         fun asset(relative: String): File {
-            val file = File(liveAreaRoot, relative).canonicalFile
+            // The Vita file system takes '\' as a separator and ignores case: templates name
+            // "gates\startup_german.PNG" for gates/startup_german.png (God of War Collection).
+            val file = resolveVitaPath(liveAreaRoot, relative).canonicalFile
             require(file.path.startsWith(rootPrefix) && file.isFile) {
                 "Invalid LiveArea asset path: $relative"
             }
