@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 namespace renderer::vulkan::visibility {
@@ -80,24 +81,28 @@ struct EntryValue {
 inline std::vector<EntryValue> resolve(const std::vector<Activation> &activations, const uint32_t *slot_results, const std::vector<uint32_t> &assumed = {}) {
     std::vector<EntryValue> values;
     values.reserve(activations.size());
+    // entry -> its position in `values` (one lookup per activation instead of a scan of the entries so far)
+    std::unordered_map<uint32_t, size_t> position;
+    position.reserve(activations.size() + assumed.size());
     for (size_t slot = 0; slot < activations.size(); slot++) {
         const Activation &a = activations[slot];
         const uint32_t add = a.increment ? slot_results[slot] : (slot_results[slot] != 0 ? 1u : 0u);
-        auto it = std::find_if(values.begin(), values.end(), [&](const EntryValue &v) { return v.entry == a.entry; });
-        if (it == values.end()) {
+        const auto [pos, inserted] = position.try_emplace(a.entry, values.size());
+        if (inserted) {
             values.push_back({ a.entry, add });
         } else {
             // set after increment keeps the count, set after set stays 1
-            const uint64_t sum = static_cast<uint64_t>(it->value) + add;
-            it->value = a.increment ? static_cast<uint32_t>(std::min<uint64_t>(sum, 0xFFFFFFFFu)) : std::max(it->value, add);
+            EntryValue &v = values[pos->second];
+            const uint64_t sum = static_cast<uint64_t>(v.value) + add;
+            v.value = a.increment ? static_cast<uint32_t>(std::min<uint64_t>(sum, 0xFFFFFFFFu)) : std::max(v.value, add);
         }
     }
     for (const uint32_t entry : assumed) {
-        auto it = std::find_if(values.begin(), values.end(), [&](const EntryValue &v) { return v.entry == entry; });
-        if (it == values.end())
+        const auto [pos, inserted] = position.try_emplace(entry, values.size());
+        if (inserted)
             values.push_back({ entry, 1u });
-        else if (it->value == 0)
-            it->value = 1u;
+        else if (values[pos->second].value == 0)
+            values[pos->second].value = 1u;
     }
     std::sort(values.begin(), values.end(), [](const EntryValue &l, const EntryValue &r) { return l.entry < r.entry; });
     return values;
