@@ -2144,4 +2144,5 @@
     <string name="native_ui_set_change_passcode">パスコードを変更する</string>
     <string name="native_ui_set_signup">サインアップ</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">すべて解除</string>
 </resources>

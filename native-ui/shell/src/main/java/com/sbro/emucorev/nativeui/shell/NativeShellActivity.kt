@@ -712,6 +712,7 @@ open class NativeShellActivity : NativeActivity() {
                 TRANSFER_QUESTION_IMAGE to text.question(getString(R.string.native_ui_notif_cancel_download)),
                 TRANSFER_YES_IMAGE to text.label(getString(R.string.native_ui_yes)),
                 TRANSFER_NO_IMAGE to text.label(getString(R.string.native_ui_no)),
+                TRANSFER_CLEAR_IMAGE to text.label(getString(R.string.native_ui_clear_all), ShellTransferText.CLEAR_BUTTON_WIDTH),
             ).forEach { (id, bitmap) -> try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() } }
             transferPromptsUploaded = true
         }
@@ -1606,6 +1607,7 @@ open class NativeShellActivity : NativeActivity() {
         private const val TRANSFER_QUESTION_IMAGE = 45020
         private const val TRANSFER_YES_IMAGE = 45021
         private const val TRANSFER_NO_IMAGE = 45022
+        private const val TRANSFER_CLEAR_IMAGE = 45023
         private const val TRANSFER_TEXT_IMAGE_BASE = 45100
         private const val TRANSFER_ICON_IMAGE_BASE = 45200
         /** shell_transfers::kMaxEntries. */

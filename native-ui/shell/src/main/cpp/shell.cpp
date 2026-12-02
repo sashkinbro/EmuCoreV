@@ -52,6 +52,14 @@
 namespace {
 std::mutex status_mutex;
 emucorev::paf::DeviceStatus device_status;
+// A direction of a gamepad's hat or left stick is delivered to the shell as a D-pad key press: while it is injected
+// the wrappers answer for a key event without reading the real (motion) event.
+struct InjectedKey { bool active = false; int code = 0; } injected_key;
+inline int input_type(const AInputEvent* e) { return injected_key.active ? AINPUT_EVENT_TYPE_KEY : AInputEvent_getType(e); }
+inline int key_code(const AInputEvent* e) { return injected_key.active ? injected_key.code : AKeyEvent_getKeyCode(e); }
+inline int key_action(const AInputEvent* e) { return injected_key.active ? AKEY_EVENT_ACTION_DOWN : AKeyEvent_getAction(e); }
+inline int key_repeat(const AInputEvent* e) { return injected_key.active ? 0 : AKeyEvent_getRepeatCount(e); }
+
 struct HostImage {
     unsigned width = 0, height = 0;
     std::vector<std::uint8_t> rgba;
@@ -174,6 +182,7 @@ constexpr std::uint32_t progress_signal_id = 0xa9315c75u;
 constexpr std::uint32_t transfer_confirm_text_id = 45020u;
 constexpr std::uint32_t transfer_yes_text_id = 45021u;
 constexpr std::uint32_t transfer_no_text_id = 45022u;
+constexpr std::uint32_t transfer_clear_text_id = 45023u;
 constexpr std::array<float, 3> busy_ball_tint{0.66f, 0.9f, 1.f};
 constexpr int sound_decide = 1;
 constexpr int sound_cancel = 2;
@@ -771,6 +780,12 @@ struct Window {
     int callout_page = -1, callout_slot = -1;
     float callout_x = 0.f, callout_y = 0.f;
     int folder_focus_idx = 0, folder_touch_idx = -1;
+    // The option menu of an application inside the open folder (edit mode, its '...' badge): the member
+    // index, -1 for the callout of a Home slot.
+    int callout_member = -1;
+    // A hold (0.55 s, as on Home) on a member or the name of the open folder enters edit mode.
+    bool folder_hold_active = false, folder_hold_fired = false;
+    float folder_hold_elapsed = 0.f;
     // An application dragged out of the open folder (edit mode): follows the finger; released outside
     // the panel it lands on the Home slot under the finger and the folder closes.
     bool folder_drag_active = false;
@@ -789,8 +804,27 @@ struct Window {
     // have none: they have no app.db entry, so the firmware list job fails for them; a folder is
     // emptied by dragging its applications out of it (edit mode) and then disappears.
     enum class HomeOption { create_folder, delete_app, update_history, information };
+    // The catalog index of the application the callout belongs to inside the open folder, else -1.
+    int callout_member_catalog() const {
+        if (callout_member < 0 || !edit_visual.folder_open) return -1;
+        const auto* folder = desktop.entry_at(edit_visual.open_folder_page, edit_visual.open_folder_slot);
+        if (!folder || folder->kind != emucorev::paf::HomeEntryKind::folder
+            || callout_member >= static_cast<int>(folder->members.size())) return -1;
+        const int cat = folder->members[static_cast<std::size_t>(callout_member)];
+        return cat >= 0 && static_cast<std::size_t>(cat) < home_catalog_items.size() ? cat : -1;
+    }
     std::vector<HomeOption> callout_options() const {
         std::vector<HomeOption> options;
+        if (callout_member >= 0) {
+            // The options of an application in a folder: as on Home without Create Folder.
+            const int cat = callout_member_catalog();
+            if (cat < 0) return options;
+            const std::uint32_t flags = home_catalog_items[static_cast<std::size_t>(cat)].flags;
+            if (flags & catalog_flag_deletable) options.push_back(HomeOption::delete_app);
+            if (flags & catalog_flag_update_history) options.push_back(HomeOption::update_history);
+            options.push_back(HomeOption::information);
+            return options;
+        }
         const auto* entry = desktop.entry_at(callout_page, callout_slot);
         if (!entry || entry->kind == emucorev::paf::HomeEntryKind::folder) return options;
         // The callout opens on Home pages only, never inside a folder: Create Folder is offered.
@@ -1056,9 +1090,9 @@ struct Window {
     // Input while the popup is open: it takes every event (a tap outside closes it).
     int32_t handle_app_popup_input(AInputEvent* event) {
         const int n = static_cast<int>(app_popup.labels.size());
-        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
-            if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN) return 1;
-            const int key = AKeyEvent_getKeyCode(event);
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 1;
+            const int key = key_code(event);
             if (key == AKEYCODE_DPAD_UP && n) {
                 app_popup.focus = app_popup.focus <= 0 ? n - 1 : app_popup.focus - 1;
                 app_popup_reveal(app_popup.focus);
@@ -1074,7 +1108,7 @@ struct Window {
                 || key == AKEYCODE_BUTTON_Y) choose_app_popup(-1);
             return 1;
         }
-        if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t now = AMotionEvent_getEventTime(event);
@@ -1272,6 +1306,62 @@ struct Window {
     bool notif_touch = false, notif_touch_moved = false;
     float notif_touch_x = 0.f, notif_touch_y = 0.f, notif_touch_last_y = 0.f;
     int notif_press_entry = -1, notif_press_button = -1;
+    // PROVISIONAL (a request beyond the firmware): swiping a finished or failed card sideways throws it out
+    // (slide out, the rest pulls up), and the Clear All button under the list removes all of those.
+    struct NotifRemoval { std::string key; float dir = 1.f, from = 0.f, t = 0.f, delay = 0.f; };
+    std::vector<NotifRemoval> notif_removals;
+    int notif_swipe_cand = -1, notif_swipe_idx = -1;   // the card under the finger, the card being dragged sideways
+    float notif_swipe_dx = 0.f;
+    bool notif_press_clear = false;
+    bool notif_removing(const std::string& key) const {
+        return std::any_of(notif_removals.begin(), notif_removals.end(), [&](const auto& r) { return r.key == key; });
+    }
+    bool notif_clearable() const {
+        return notif_confirm_key.empty() && std::any_of(transfers.begin(), transfers.end(), [&](const auto& t) {
+            return shell_transfers::can_dismiss(t.phase) && !notif_removing(t.key); });
+    }
+    void start_notif_removal(const std::string& key, float dir, float from, float delay) {
+        if (notif_removing(key)) return;
+        notif_removals.push_back({key, dir, from, 0.f, delay});
+    }
+    // Slide / alpha / collapse (0..1) of a card that is leaving.
+    void notif_removal_state(const std::string& key, float& slide, float& alpha, float& collapse) const {
+        slide = 0.f; alpha = 1.f; collapse = 0.f;
+        for (const auto& r : notif_removals) {
+            if (r.key != key) continue;
+            const float t = std::max(0.f, r.t - r.delay);
+            const float k = std::clamp(t / shell_transfers::kRemoveSeconds, 0.f, 1.f);
+            const float e = emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out, k);
+            slide = r.from + r.dir * (shell_transfers::kListWidth - r.from * r.dir) * e;
+            alpha = 1.f - k;
+            collapse = emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out,
+                std::clamp((t - 0.1f) / (shell_transfers::kRemoveSeconds - 0.1f), 0.f, 1.f));
+        }
+    }
+    void step_notif(float elapsed) {
+        for (auto& r : notif_removals) r.t += elapsed;
+        std::vector<std::string> done;
+        for (const auto& r : notif_removals)
+            if (r.t - r.delay >= shell_transfers::kRemoveSeconds) done.push_back(r.key);
+        for (const auto& key : done) {
+            notif_removals.erase(std::remove_if(notif_removals.begin(), notif_removals.end(),
+                [&](const auto& r) { return r.key == key; }), notif_removals.end());
+            finish_transfer(key, "dismiss");
+        }
+        if (!notif_touch && notif_swipe_idx >= 0) {
+            notif_swipe_dx *= std::pow(0.75f, elapsed * 60.f);  // a card released short of the distance springs back
+            if (std::abs(notif_swipe_dx) < 1.f) { notif_swipe_dx = 0.f; notif_swipe_idx = -1; }
+        }
+    }
+    void clear_all_notifications() {
+        float delay = 0.f;
+        for (const auto& t : transfers) {
+            if (!shell_transfers::can_dismiss(t.phase) || notif_removing(t.key)) continue;
+            start_notif_removal(t.key, 1.f, 0.f, delay);
+            delay += 0.04f;
+        }
+        emit_ui_sound(sound_decide);
+    }
     std::string notif_confirm_key; // entry whose "Do you want to cancel this download?" is shown
     // Cancelled/dismissed here: hidden until the host's list no longer has them.
     std::unordered_set<std::string> finished_transfer_keys;
@@ -1917,6 +2007,39 @@ struct Window {
         return ready ? std::pair<std::uint32_t, std::uint32_t>{bubble, bubble + 1u} : fallback;
     }
 
+    // The option list of the callout (popup list type 3 plates, glow of the pressed item).
+    void draw_callout_box(const std::vector<HomeOption>& options, float eb, float offset_x) {
+        if (options.empty()) return;
+        const auto box = callout_box(options, offset_x);
+        draw_popup_balloon(box, eb);
+        const std::size_t n = options.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            // FUN_8134513e plates: single item, else top / middle / bottom.
+            const std::size_t kind = n == 1 ? 0 : i == 0 ? 1 : i + 1 == n ? 3 : 2;
+            const float row_y = box.top + kOptionItemHeight * static_cast<float>(i);
+            draw_plane_div(option_plate_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
+                box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
+                {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
+            if (callout_press == static_cast<int>(i)) {
+                sprites->set_additive_blend(true);
+                draw_plane_div(option_glow_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
+                    box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
+                    {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
+                sprites->set_additive_blend(false);
+            }
+            float lw = 0.f, lh = 0.f;
+            {
+                const std::lock_guard lock_guard(status_mutex);
+                if (const auto it = host_images.find(option_label_id(options[i])); it != host_images.end()) {
+                    lw = float(it->second.width);
+                    lh = float(it->second.height);
+                }
+            }
+            sprites->draw(option_label_id(options[i]), std::round(box.cx - box.w * .5f + kOptionMargin),
+                std::round(row_y + (kOptionItemHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, eb});
+        }
+    }
+
     void draw_folder_bubble_badge(const emucorev::paf::HomeSlotEntry& entry,
         float bx, float by, float scale, float alpha) {
         const float d = emucorev::paf::kHomeBubbleSize * scale;
@@ -2157,39 +2280,7 @@ struct Window {
             sprites->draw(edit_new_page_icon_id, er - 80.f, eb_y - 64.f, 70.f, 56.f,
                 {1.f, 1.f, 1.f, eb});
 
-            if (callout_open) {
-                const auto options = callout_options();
-                if (!options.empty()) {
-                    const auto box = callout_box(options, home_offset_x);
-                    draw_popup_balloon(box, eb);
-                    const std::size_t n = options.size();
-                    for (std::size_t i = 0; i < n; ++i) {
-                        // FUN_8134513e plates: single item, else top / middle / bottom.
-                        const std::size_t kind = n == 1 ? 0 : i == 0 ? 1 : i + 1 == n ? 3 : 2;
-                        const float row_y = box.top + kOptionItemHeight * static_cast<float>(i);
-                        draw_plane_div(option_plate_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
-                            box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
-                            {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
-                        if (callout_press == static_cast<int>(i)) {
-                            sprites->set_additive_blend(true);
-                            draw_plane_div(option_glow_ids[kind], box.cx, row_y + kOptionItemHeight * .5f,
-                                box.w, kOptionItemHeight, 86, 74, emucorev::paf::PlaneDivMode::Grid3x1, 7, 7,
-                                {kDiv049, kDiv049}, {0.f, 0.f}, {1.f, 1.f, 1.f, eb});
-                            sprites->set_additive_blend(false);
-                        }
-                        float lw = 0.f, lh = 0.f;
-                        {
-                            const std::lock_guard lock_guard(status_mutex);
-                            if (const auto it = host_images.find(option_label_id(options[i])); it != host_images.end()) {
-                                lw = float(it->second.width);
-                                lh = float(it->second.height);
-                            }
-                        }
-                        sprites->draw(option_label_id(options[i]), std::round(box.cx - box.w * .5f + kOptionMargin),
-                            std::round(row_y + (kOptionItemHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, eb});
-                    }
-                }
-            }
+            if (callout_open && callout_member < 0) draw_callout_box(callout_options(), eb, home_offset_x);
         }
     }
 
@@ -2336,7 +2427,17 @@ struct Window {
                         my + 35.f, float(label->second.width), float(label->second.height),
                         {1.f, 1.f, 1.f, member_a});
                 }
+                if (edit_visual.edit_blend > 0.05f && !(folder_drag_active && m == folder_touch_idx)) {
+                    // The '...' badge of an application in edit mode, as on Home.
+                    const float ba = edit_visual.edit_blend * member_a;
+                    sprites->draw(status_app_chip_mask_id, mx + 46.f - 17.f, my - 36.f - 17.f, 34.f, 34.f,
+                        {0.95f, 0.96f, 0.98f, 0.94f * ba});
+                    sprites->draw(edit_dots_badge_id, mx + 46.f - 19.f, my - 36.f - 19.f, 38.f, 38.f,
+                        {0.2f, 0.2f, 0.25f, ba});
+                }
             }
+            if (callout_open && callout_member >= 0)
+                draw_callout_box(callout_options(), std::max(edit_visual.edit_blend, 0.f) * member_a, 0.f);
         }
     }
 
@@ -2766,7 +2867,9 @@ struct Window {
         using namespace shell_transfers;
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
         const auto g = notif_list_geometry();
-        draw_notification_balloon(kListWidth + 2.f * kListPadding, g.content_h + 2.f * kListPadding + 14.f, tint);
+        const bool clear_visible = notif_clearable();
+        draw_notification_balloon(kListWidth + 2.f * kListPadding,
+            g.content_h + 2.f * kListPadding + 14.f + (clear_visible ? kClearAreaHeight : 0.f), tint);
         if (!notif_confirm_key.empty()) {
             draw_host_image_centered(transfer_confirm_text_id, g.list_x, g.list_y, kListWidth, kConfirmMessageHeight, tint);
             const std::array<std::uint32_t, 2> labels{transfer_yes_text_id, transfer_no_text_id};
@@ -2783,19 +2886,32 @@ struct Window {
         glEnable(GL_SCISSOR_TEST);
         scissor_rect(GLint(std::floor(g.list_x + cx0)), GLint(std::floor(ch - (g.list_y + g.content_h + cy0))),
             GLsizei(std::ceil(kListWidth)), GLsizei(std::ceil(g.content_h)));
+        float top = g.list_y - notif_scroll;  // the cards above this one, the leaving ones shrunk
         for (std::size_t i = 0; i < transfers.size(); ++i) {
             const auto& t = transfers[i];
-            const float y = g.list_y + static_cast<float>(i) * kEntryHeight - notif_scroll;
+            float slide = 0.f, alpha = 1.f, collapse = 0.f;
+            notif_removal_state(t.key, slide, alpha, collapse);
+            if (static_cast<int>(i) == notif_swipe_idx) slide = notif_swipe_dx;
+            const float y = top;
+            top += kEntryHeight * (1.f - collapse);
             if (y + kEntryHeight < g.list_y || y > g.list_y + g.content_h) continue;
-            draw_notif_plate({g.list_x + 2.f, y + 2.f, kListWidth - 4.f, kEntryHeight - 4.f},
-                notif_press_entry == static_cast<int>(i), b);
-            const auto icon = icon_rect(g.list_x, y);
-            sprites->draw(transfer_icon(t), icon.x, icon.y, icon.w, icon.h, tint);
-            const auto text = text_rect(g.list_x, y);
-            if (t.text_image_id) sprites->draw(t.text_image_id, text.x, text.y, text.w, text.h, tint);
-            if (shows_bar(t.phase)) draw_transfer_bar(bar_rect(g.list_x, y), t.fraction, b);
+            const float x = g.list_x + slide;
+            const std::array<float, 4> card_tint{1.f, 1.f, 1.f, b * alpha};
+            draw_notif_plate({x + 2.f, y + 2.f, kListWidth - 4.f, kEntryHeight - 4.f},
+                notif_press_entry == static_cast<int>(i), b * alpha);
+            const auto icon = icon_rect(x, y);
+            sprites->draw(transfer_icon(t), icon.x, icon.y, icon.w, icon.h, card_tint);
+            const auto text = text_rect(x, y);
+            if (t.text_image_id) sprites->draw(t.text_image_id, text.x, text.y, text.w, text.h, card_tint);
+            if (shows_bar(t.phase)) draw_transfer_bar(bar_rect(x, y), t.fraction, b * alpha);
         }
         glDisable(GL_SCISSOR_TEST);
+        if (clear_visible) {
+            // Clear All (PROVISIONAL, beyond the firmware): a button plate like the cancel question's Yes / No.
+            const auto r = clear_button(g.list_x, g.list_y, g.content_h);
+            draw_notif_plate(r, notif_press_clear, b);
+            draw_host_image_centered(transfer_clear_text_id, r.x, r.y, r.w, r.h, tint);
+        }
     }
 
     // common_gui_dialog open/close (common_gui_dialog.suprx 81005c86 / 81005676, libpaf effects
@@ -3062,6 +3178,17 @@ struct Window {
     }
 
     void handle_home_option(HomeOption option) {
+        if (callout_member >= 0) {
+            const int cat = callout_member_catalog();
+            callout_open = false;
+            callout_member = -1;
+            if (cat < 0 || option == HomeOption::create_folder) return;
+            emit_ui_sound(sound_decide);
+            const std::string action = option == HomeOption::delete_app ? "delete"
+                : option == HomeOption::update_history ? "update_history" : "information";
+            emit_activity_strings(&home_action_callback, action, &home_catalog_ids[static_cast<std::size_t>(cat)]);
+            return;
+        }
         const auto* entry = desktop.entry_at(callout_page, callout_slot);
         callout_open = false;
         if (!entry) return;
@@ -3561,6 +3688,14 @@ struct Window {
     }
 
     void close_notifications() {
+        while (!notif_removals.empty()) {   // the cards that were leaving leave now
+            const std::string key = notif_removals.back().key;
+            notif_removals.pop_back();
+            finish_transfer(key, "dismiss");
+        }
+        notif_swipe_idx = notif_swipe_cand = -1;
+        notif_swipe_dx = 0.f;
+        notif_press_clear = false;
         notif_open = false;
         notif_confirm_key.clear();
         notif_touch = false;
@@ -3612,23 +3747,38 @@ struct Window {
         using namespace shell_transfers;
         const auto g = notif_list_geometry();
         const float lx = px - g.list_x, ly = py - g.list_y;
+        const bool clear_visible = notif_clearable();
+        const float body_h = g.content_h + (clear_visible ? kClearAreaHeight : 0.f);
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             notif_touch = true;
             notif_touch_moved = false;
             notif_touch_x = px;
             notif_touch_y = notif_touch_last_y = py;
-            notif_press_entry = notif_confirm_key.empty() ? entry_at(lx, ly, notif_scroll, transfers.size()) : -1;
+            notif_swipe_idx = notif_swipe_cand = -1;
+            notif_swipe_dx = 0.f;
+            notif_press_clear = clear_visible && clear_button(g.list_x, g.list_y, g.content_h).contains(px, py);
+            // The cards stay still while others leave.
+            notif_press_entry = notif_confirm_key.empty() && notif_removals.empty() && !notif_press_clear
+                ? entry_at(lx, ly, notif_scroll, transfers.size()) : -1;
             notif_press_button = notif_confirm_key.empty() ? -1 : confirm_button_at(lx, ly);
+            // A finished or failed card can be swiped away.
+            if (notif_press_entry >= 0 && can_dismiss(transfers[static_cast<std::size_t>(notif_press_entry)].phase))
+                notif_swipe_cand = notif_press_entry;
             return;
         }
         if (!notif_touch) return;
         if (action == AMOTION_EVENT_ACTION_MOVE) {
-            // PROVISIONAL 12 px slop before the list scrolls under the finger.
+            // PROVISIONAL 12 px slop before the list scrolls under the finger or a card is dragged sideways.
             if (!notif_touch_moved && std::hypot(px - notif_touch_x, py - notif_touch_y) > 12.f) {
                 notif_touch_moved = true;
+                notif_press_clear = false;
+                if (notif_swipe_cand >= 0 && std::abs(px - notif_touch_x) > std::abs(py - notif_touch_y))
+                    notif_swipe_idx = notif_swipe_cand;
                 notif_press_entry = notif_press_button = -1;
             }
-            if (notif_touch_moved && notif_confirm_key.empty())
+            if (notif_swipe_idx >= 0)
+                notif_swipe_dx = px - notif_touch_x;
+            else if (notif_touch_moved && notif_confirm_key.empty())
                 notif_scroll = std::clamp(notif_scroll - (py - notif_touch_last_y), 0.f, max_scroll(transfers.size()));
             notif_touch_last_y = py;
             return;
@@ -3636,10 +3786,27 @@ struct Window {
         if (action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_CANCEL) return;
         notif_touch = false;
         const int entry = notif_press_entry, button = notif_press_button;
+        const bool clear_pressed = std::exchange(notif_press_clear, false);
         notif_press_entry = notif_press_button = -1;
+        if (notif_swipe_idx >= 0) {
+            // A card dragged far enough sideways leaves, else it springs back (step_notif).
+            if (action == AMOTION_EVENT_ACTION_UP && std::abs(notif_swipe_dx) >= kSwipeDistance
+                && static_cast<std::size_t>(notif_swipe_idx) < transfers.size()) {
+                emit_ui_sound(sound_decide);
+                start_notif_removal(transfers[static_cast<std::size_t>(notif_swipe_idx)].key,
+                    notif_swipe_dx < 0.f ? -1.f : 1.f, notif_swipe_dx, 0.f);
+                notif_swipe_idx = -1;
+                notif_swipe_dx = 0.f;
+            }
+            return;
+        }
         if (action == AMOTION_EVENT_ACTION_CANCEL || notif_touch_moved) return;
+        if (clear_pressed && clear_visible && clear_button(g.list_x, g.list_y, g.content_h).contains(px, py)) {
+            clear_all_notifications();
+            return;
+        }
         const bool in_body = lx >= -kListPadding && lx < kListWidth + kListPadding
-            && ly >= -kListPadding && ly < g.content_h + kListPadding;
+            && ly >= -kListPadding && ly < body_h + kListPadding;
         if (!notif_confirm_key.empty()) {
             if (button >= 0 && confirm_button_at(lx, ly) == button) {
                 if (button == 0) {
@@ -3790,6 +3957,8 @@ struct Window {
             edit_edge_dwell = 0.f;
         }
 
+        step_pad_repeat(elapsed);
+        step_notif(elapsed);
         livearea_deck.step(elapsed);
         edit_visual.step(elapsed);
         step_home_dialog(elapsed);
@@ -3815,6 +3984,22 @@ struct Window {
                 home_touch_slot = -1;
                 emit_ui_sound(sound_decide);
             }
+        }
+
+        if (callout_member >= 0 && !edit_visual.is_folder_visible()) {
+            callout_open = false;
+            callout_member = -1;
+        }
+        if (folder_hold_active && edit_visual.folder_open && !edit_visual.edit_mode && !folder_drag_active) {
+            folder_hold_elapsed += elapsed;
+            if (folder_hold_elapsed >= 0.55f) {
+                folder_hold_active = false;
+                folder_hold_fired = true;
+                edit_visual.set_edit_mode(true);
+                emit_ui_sound(sound_decide);
+            }
+        } else if (!folder_hold_active) {
+            folder_hold_elapsed = 0.f;
         }
 
         home_scroll.step(elapsed);
@@ -3854,9 +4039,9 @@ struct Window {
 
     int32_t handle_app_input(AInputEvent* event) {
         if (app_popup.open) return handle_app_popup_input(event);
-        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
-            if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN) return 1;
-            int key = AKeyEvent_getKeyCode(event);
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 1;
+            int key = key_code(event);
             if (app_screen.extra_key(key == AKEYCODE_DPAD_LEFT, key == AKEYCODE_DPAD_RIGHT, key == AKEYCODE_BUTTON_Y))
                 return 1;
             if (key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) key = AKEYCODE_BUTTON_A;
@@ -3864,7 +4049,7 @@ struct Window {
             app_screen.key(AKEYCODE_DPAD_UP, AKEYCODE_DPAD_DOWN, AKEYCODE_BUTTON_A, AKEYCODE_BUTTON_B, key);
             return 1;
         }
-        if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t t = AMotionEvent_getEventTime(event);
@@ -3886,19 +4071,19 @@ struct Window {
         // below while it is open (the dialog's own handling follows).
         if (app_screen.active() && !home_dialog.open && !qm.open && !qm.closing) return handle_app_input(event);
 
-        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
-            const int key = AKeyEvent_getKeyCode(event);
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            const int key = key_code(event);
             // PS button (gamepad Home/Guide/Mode key): short press Home, hold for the quick menu.
             if (key == AKEYCODE_BUTTON_MODE) {
-                if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN) {
-                    if (AKeyEvent_getRepeatCount(event) == 0) ps_down();
-                } else if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP && ps_up()) {
+                if (key_action(event) == AKEY_EVENT_ACTION_DOWN) {
+                    if (key_repeat(event) == 0) ps_down();
+                } else if (key_action(event) == AKEY_EVENT_ACTION_UP && ps_up()) {
                     if (qm.open) close_quick_menu();
                     else if (!livearea_deck.is_home_active() && livearea_deck.slide_to_home()) emit_ui_sound(sound_page_scroll);
                 }
                 return 1;
             }
-            if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN || AKeyEvent_getRepeatCount(event) != 0)
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN || key_repeat(event) != 0)
                 return 0;
             if (qm.open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) close_quick_menu();
@@ -4031,7 +4216,7 @@ struct Window {
             return 0;
         }
 
-        if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         if (surface_w <= 0 || surface_h <= 0) return 0;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
@@ -4067,6 +4252,8 @@ struct Window {
             const auto* folder = desktop.entry_at(
                 edit_visual.open_folder_page, edit_visual.open_folder_slot);
             if (action == AMOTION_EVENT_ACTION_MOVE) {
+                if (folder_hold_active && std::hypot(px - home_touch_start.x, py - home_touch_start.y) > 14.f)
+                    folder_hold_active = false;
                 if (edit_visual.edit_mode && folder_touch_idx >= 0
                     && (folder_drag_active || std::hypot(px - home_touch_start.x, py - home_touch_start.y) > 14.f)) {
                     if (!folder_drag_active) emit_ui_sound(sound_focus);
@@ -4080,6 +4267,36 @@ struct Window {
                 home_touch_start = {px, py};
                 folder_touch_idx = -1;
                 folder_drag_active = false;
+                folder_hold_active = false;
+                folder_hold_fired = false;
+                folder_hold_elapsed = 0.f;
+                if (callout_open && callout_member >= 0) {
+                    const auto options = callout_options();
+                    const int hit = callout_option_at(px, py, options);
+                    if (hit >= 0) {
+                        callout_press = hit;
+                        return 1;
+                    }
+                    callout_open = false;
+                    callout_member = -1;
+                    return 1;
+                }
+                if (edit_visual.edit_mode && folder && edit_visual.folder_blend > 0.9f) {
+                    // The '...' badge of a member opens its option list.
+                    const int count = std::min(static_cast<int>(folder->members.size()), emucorev::paf::kHomeSlotsPerPage);
+                    for (int m = 0; m < count; ++m) {
+                        const auto sp = emucorev::paf::home_slot_screen_position(
+                            0, m, 0.f, emucorev::paf::HomeGridLayout::folder);
+                        if (std::hypot(px - (sp.x + 46.f), py - (sp.y + 18.f - 36.f)) <= 24.f) {
+                            callout_open = true;
+                            callout_member = m;
+                            callout_x = sp.x;
+                            callout_y = sp.y + 18.f;
+                            emit_ui_sound(sound_focus);
+                            return 1;
+                        }
+                    }
+                }
                 if (folder) {
                     const int n = std::min(static_cast<int>(folder->members.size()),
                         emucorev::paf::kHomeSlotsPerPage);
@@ -4092,14 +4309,26 @@ struct Window {
                         }
                     }
                 }
+                // A hold on a member or on the name enters edit mode (shell.elf: the Home page widget events
+                // 0x2000d/e/f feed the same drag/hold handler; the 0.55 s hold is the Home value).
+                const bool on_name = std::abs(px - 480.f) < 250.f && py > 60.f && py < 135.f;
+                folder_hold_active = !edit_visual.edit_mode && (folder_touch_idx >= 0 || on_name);
                 return 1;
             }
             if (action == AMOTION_EVENT_ACTION_CANCEL) {
                 folder_drag_active = false;
                 folder_touch_idx = -1;
+                folder_hold_active = false;
+                folder_hold_fired = false;
                 return 1;
             }
             if (action == AMOTION_EVENT_ACTION_UP) {
+                folder_hold_active = false;
+                if (std::exchange(folder_hold_fired, false)) {
+                    // The hold already entered edit mode: this release is not a tap.
+                    folder_touch_idx = -1;
+                    return 1;
+                }
                 const bool outside = px < 62.f || px > 898.f || py < 56.f || py > 512.f;
                 const bool was_dragging = std::exchange(folder_drag_active, false);
                 if (was_dragging && !outside) {
@@ -4704,10 +4933,10 @@ struct Window {
             wave_theme_index = (wave_theme_index + n + static_cast<std::size_t>(delta % static_cast<int>(n))) % n;
             wave->set_theme(presets[wave_theme_index]);
         };
-        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
-            if (AKeyEvent_getAction(event) != AKEY_EVENT_ACTION_DOWN || AKeyEvent_getRepeatCount(event) != 0)
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN || key_repeat(event) != 0)
                 return 0;
-            const int key = AKeyEvent_getKeyCode(event);
+            const int key = key_code(event);
             if (key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
                 advance_theme(1);
                 return 1;
@@ -4718,7 +4947,7 @@ struct Window {
             }
             return 0;
         }
-        if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION) {
+        if (input_type(event) == AINPUT_EVENT_TYPE_MOTION) {
             const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
             if (action == AMOTION_EVENT_ACTION_UP) advance_theme(1);
             return 1;
@@ -4726,11 +4955,60 @@ struct Window {
         return 0;
     }
 
+    // Gamepad hat and left stick: a direction becomes a D-pad key press (repeating while held), the other axes
+    // are not touches. Hat first, then the stick past 0.6 of its travel on the dominant axis.
+    static constexpr int kPadKeys[4] = {AKEYCODE_DPAD_UP, AKEYCODE_DPAD_DOWN, AKEYCODE_DPAD_LEFT, AKEYCODE_DPAD_RIGHT};
+    int pad_held = -1;
+    float pad_hold_t = 0.f;
+    bool pad_repeating = false;
+    int32_t inject_pad_key(AInputEvent* event, int key) {
+        injected_key = {true, key};
+        const int32_t handled = handle_input(event);
+        injected_key = {};
+        return handled;
+    }
+    int32_t handle_pad_axes(AInputEvent* event) {
+        const float hx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
+        const float hy = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        const float sx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
+        const float sy = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
+        int dir = -1;
+        if (hy < -0.5f) dir = 0;
+        else if (hy > 0.5f) dir = 1;
+        else if (hx < -0.5f) dir = 2;
+        else if (hx > 0.5f) dir = 3;
+        else if (std::abs(sx) > std::abs(sy)) {
+            if (sx < -0.6f) dir = 2; else if (sx > 0.6f) dir = 3;
+        } else {
+            if (sy < -0.6f) dir = 0; else if (sy > 0.6f) dir = 1;
+        }
+        if (dir != pad_held) {
+            pad_held = dir;
+            pad_hold_t = 0.f;
+            pad_repeating = false;
+            if (dir >= 0) inject_pad_key(event, kPadKeys[dir]);
+        }
+        return 1;
+    }
+    // Auto-repeat of a held direction: 0.45 s, then every 0.12 s (PROVISIONAL, the firmware's repeat is not decoded).
+    void step_pad_repeat(float elapsed) {
+        if (pad_held < 0) return;
+        pad_hold_t += elapsed;
+        if (pad_hold_t < (pad_repeating ? 0.12f : 0.45f)) return;
+        pad_hold_t = 0.f;
+        pad_repeating = true;
+        inject_pad_key(nullptr, kPadKeys[pad_held]);
+    }
+
     int32_t handle_input(AInputEvent* event) {
+        if (!injected_key.active && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
+            && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_JOYSTICK) == AINPUT_SOURCE_CLASS_JOYSTICK
+            && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_POINTER) == 0)
+            return handle_pad_axes(event);
         if (preview_scene.load() == 4) return handle_wave_input(event);
         if (home_visible) return handle_shell_input(event);
         if (lock_anim_state == LockAnimState::peeling) return 1;
-        if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         if (surface_w <= 0 || surface_h <= 0) return 0;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
@@ -5692,18 +5970,18 @@ void android_main(android_app* app) {
         static_cast<Preview*>(state->userData)->command(state, command);
     };
     app->onInputEvent = [](android_app* state, AInputEvent* event) -> int32_t {
-        last_input_uptime_ms.store(std::int64_t(AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
+        last_input_uptime_ms.store(std::int64_t(input_type(event) == AINPUT_EVENT_TYPE_MOTION
             ? AMotionEvent_getEventTime(event) : AKeyEvent_getEventTime(event)) / 1000000);
         auto& preview = *static_cast<Preview*>(state->userData);
         if (!preview.active()) return 0;
         const int scene = preview_scene.load();
         if (scene == 1) {
             if (native_preview_loading.load()) return 1;
-            const bool tap = AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
+            const bool tap = input_type(event) == AINPUT_EVENT_TYPE_MOTION
                 && (AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK) == AMOTION_EVENT_ACTION_UP;
-            const bool confirm = AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY
-                && AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN
-                && AKeyEvent_getKeyCode(event) == AKEYCODE_BUTTON_A && AKeyEvent_getRepeatCount(event) == 0;
+            const bool confirm = input_type(event) == AINPUT_EVENT_TYPE_KEY
+                && key_action(event) == AKEY_EVENT_ACTION_DOWN
+                && key_code(event) == AKEYCODE_BUTTON_A && key_repeat(event) == 0;
             if (!tap && !confirm) return 0;
             const auto phase = preview.busy.snapshot().state;
             if (phase == emucorev::paf::BusyState::idle || phase == emucorev::paf::BusyState::stopping)

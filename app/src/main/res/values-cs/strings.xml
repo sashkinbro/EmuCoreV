@@ -2159,4 +2159,5 @@
     <string name="native_ui_set_change_passcode">Změnit přístupový kód</string>
     <string name="native_ui_set_signup">Registrace</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">Vymazat vše</string>
 </resources>

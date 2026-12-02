@@ -164,6 +164,8 @@ inline constexpr float kEntryHeight = 96.f;
 inline constexpr float kTextX = kListWidth - kBarWidth;
 inline constexpr float kIconX = (kTextX - kIconSize) * .5f;
 inline constexpr float kIconY = (kEntryHeight - kIconSize) * .5f;
+// The text raster is narrower than the bar so that the numbers (size, time left) stay inside the card.
+inline constexpr float kTextWidth = kBarWidth - 16.f;
 inline constexpr float kTextY = 6.f;   // title centred 14 px into the raster, status lines (pitch 19) at 37 and 56
 inline constexpr float kTextHeight = 64.f;
 inline constexpr float kBarY = 74.f;
@@ -184,7 +186,7 @@ inline int entry_at(float local_x, float local_y, float scroll, std::size_t coun
     return index >= 0 && static_cast<std::size_t>(index) < count ? index : -1;
 }
 inline Rect icon_rect(float entry_x, float entry_y) { return {entry_x + kIconX, entry_y + kIconY, kIconSize, kIconSize}; }
-inline Rect text_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y + kTextY, kBarWidth, kTextHeight}; }
+inline Rect text_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y + kTextY, kTextWidth, kTextHeight}; }
 inline Rect bar_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y + kBarY, kBarWidth, kBarHeight}; }
 
 // The fore plane never gets narrower than its two caps (3x1 div), and is absent at zero.
@@ -219,6 +221,14 @@ inline Rect confirm_button(int index) {   // 0 = Yes (left), 1 = No (right)
 inline int confirm_button_at(float local_x, float local_y) {
     for (int i = 0; i < 2; ++i) if (confirm_button(i).contains(local_x, local_y)) return i;
     return -1;
+}
+
+// PROVISIONAL (a request beyond the firmware): the Clear All button under the list, the swipe-away of a card.
+inline constexpr float kClearAreaHeight = 46.f, kClearButtonWidth = 250.f, kClearButtonHeight = 36.f;
+inline constexpr float kSwipeDistance = 110.f;     // dragged this far sideways, a card leaves
+inline constexpr float kRemoveSeconds = 0.22f;     // slide out, the rest pulls up from 0.1 s
+inline Rect clear_button(float list_x, float list_y, float content_h) {
+    return {list_x + (kListWidth - kClearButtonWidth) * .5f, list_y + content_h + 6.f, kClearButtonWidth, kClearButtonHeight};
 }
 
 // Orb: lit while an entry reached a state the user has not seen in the list yet.

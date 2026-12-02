@@ -2168,4 +2168,5 @@
     <string name="native_ui_set_change_passcode">تغيير رمز المرور</string>
     <string name="native_ui_set_signup">إنشاء حساب</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">مسح الكل</string>
 </resources>

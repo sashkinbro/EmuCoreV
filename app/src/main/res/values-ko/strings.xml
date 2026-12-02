@@ -2143,4 +2143,5 @@
     <string name="native_ui_set_change_passcode">비밀번호 변경하기</string>
     <string name="native_ui_set_signup">등록</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">모두 해제</string>
 </resources>

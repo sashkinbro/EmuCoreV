@@ -136,10 +136,11 @@ internal class ShellTransferText(resources: File) {
         return bitmap
     }
 
-    fun label(text: String): Bitmap {
+    /** [width]: the button plate (Yes / No by default; Clear All is shell_transfers.h kClearButtonWidth). */
+    fun label(text: String, width: Int = BUTTON_WIDTH): Bitmap {
         val textPaint = paint(22f, bold = true)
-        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, textPaint, BUTTON_WIDTH - 16f, TextUtils.TruncateAt.END).toString())
-        val bitmap = Bitmap.createBitmap(BUTTON_WIDTH - 16, LABEL_HEIGHT, Bitmap.Config.ARGB_8888)
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, textPaint, width - 16f, TextUtils.TruncateAt.END).toString())
+        val bitmap = Bitmap.createBitmap(width - 16, LABEL_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         textPaint.textAlign = Paint.Align.CENTER
         canvas.drawText(fitted, bitmap.width * .5f, LABEL_HEIGHT * .5f - (textPaint.descent() + textPaint.ascent()) * .5f, textPaint)
@@ -163,8 +164,10 @@ internal class ShellTransferText(resources: File) {
             else -> (etaSeconds + 59) / 60 to true
         }
 
-        /** shell_transfers.h kBarWidth x kTextHeight. */
-        const val ENTRY_WIDTH = 314
+        /** shell_transfers.h kTextWidth x kTextHeight (the bar's 314 px less 16 px kept free at the card edge). */
+        const val ENTRY_WIDTH = 298
+        /** shell_transfers.h kClearButtonWidth. */
+        const val CLEAR_BUTTON_WIDTH = 250
         const val ENTRY_HEIGHT = 64
         /** list_view bcae5ee5 width; kConfirmButtonWidth. */
         const val LIST_WIDTH = 398

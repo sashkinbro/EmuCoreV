@@ -2149,4 +2149,5 @@
     <string name="native_ui_set_change_passcode">تغییر رمز عبور</string>
     <string name="native_ui_set_signup">ثبت‌نام</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">پاک کردن همه</string>
 </resources>

@@ -2148,4 +2148,5 @@
     <string name="native_ui_set_change_passcode">Geçiş Kodunu Değiştir</string>
     <string name="native_ui_set_signup">Kaydol</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">Tümünü Temizle</string>
 </resources>

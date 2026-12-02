@@ -2153,4 +2153,5 @@
     <string name="native_ui_set_change_passcode">Cambiar la clave</string>
     <string name="native_ui_set_signup">Inscribirse</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">Borrar todo</string>
 </resources>

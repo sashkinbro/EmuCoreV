@@ -2148,4 +2148,5 @@
     <string name="native_ui_set_change_passcode">पासकोड बदलें</string>
     <string name="native_ui_set_signup">साइन अप करें</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">सभी साफ़ करें</string>
 </resources>

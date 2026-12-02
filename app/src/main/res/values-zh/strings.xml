@@ -2142,4 +2142,5 @@
     <string name="native_ui_set_change_passcode">变更通行码</string>
     <string name="native_ui_set_signup">注册</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">全部清除</string>
 </resources>

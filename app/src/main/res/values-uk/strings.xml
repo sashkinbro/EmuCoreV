@@ -2158,4 +2158,5 @@
     <string name="native_ui_set_change_passcode">Змінити код доступу</string>
     <string name="native_ui_set_signup">Зареєструватися</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
+    <string name="native_ui_clear_all">Очистити все</string>
 </resources>
