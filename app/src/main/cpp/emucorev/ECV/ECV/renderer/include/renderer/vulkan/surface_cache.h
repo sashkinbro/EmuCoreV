@@ -28,6 +28,7 @@
 #include <atomic>
 #include <chrono>
 #include <functional>
+#include <mutex>
 #include <optional>
 #include <unordered_map>
 
@@ -334,6 +335,11 @@ private:
     // use a vector instead of a set because expect it to be always quite small
     std::vector<Address> cpu_surfaces_changed;
 
+    // [first, end) written by a CPU transfer that check_for_surface queued behind its source's write-back and the wait thread has not
+    // run yet (the wait thread removes the range when the transfer is done); read by the render thread's texture binding
+    std::mutex pending_transfer_mutex;
+    surface_policy::PendingTransferWrites pending_transfer_writes;
+
     VKRenderTarget *target = nullptr;
     ColorSurfaceCacheInfo *last_written_surface = nullptr;
 
@@ -515,7 +521,12 @@ public:
     // synchronize the surface back to the RAM then only call the callback
     // if this call is used for a copy or similar operation set the changed address to the destination
     // so that subsequent calls to check_for_surface with the target destination also get delayed
-    bool check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size = 0);
+    // target_size: the bytes the callback writes at target_address (0: unknown, the first byte only); see wait_pending_transfer_writes
+    bool check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size = 0, uint32_t target_size = 0);
+    // A render-thread read of guest bytes [first, end) (a texture the draw samples) must see the CPU transfers deferred by
+    // check_for_surface that write there: they run on the wait thread behind the write-back of their source, and the render thread
+    // would otherwise read the destination before them (the previous frame's bytes). Blocks until the wait thread has run them.
+    void wait_pending_transfer_writes(Address first, Address end);
     std::map<Address, ColorSurfaceCacheInfo *>::iterator find_color_surface_containing(Address address, uint32_t size);
     // A CPU transfer writing guest bytes [first, end) must land after the GPU write-backs still queued for them (a scene that
     // rendered a surface there, an earlier deferred transfer to it): the Vita order is the scene, then the transfer. Blocks the

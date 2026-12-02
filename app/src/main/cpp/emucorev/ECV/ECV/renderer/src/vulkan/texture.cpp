@@ -405,6 +405,16 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
 #endif
     bool is_vertex = index >= SCE_GXM_MAX_TEXTURE_UNITS;
 
+    // A CPU transfer that check_for_surface deferred (its source is a GPU surface) runs on the wait thread behind the write-back of that
+    // source. This texture is read from guest memory right here on the render thread: without waiting it would read the bytes the
+    // transfer is about to replace (Jak 3 copies the scene into a texture every frame and draws it right after: the post-process read
+    // the previous frame's copy and fed its own output back, the stripes).
+    {
+        const Address texture_address = texture.data_addr << 2;
+        const uint32_t texture_bytes = std::max<uint32_t>(gxm::texture_size_first_mip(texture), 1);
+        context.state.surface_cache.wait_pending_transfer_writes(texture_address, static_cast<Address>(std::min<uint64_t>(static_cast<uint64_t>(texture_address) + texture_bytes, std::numeric_limits<Address>::max())));
+    }
+
     const SceGxmTextureFormat format = gxm::get_format(texture);
     const SceGxmTextureBaseFormat base_format = gxm::get_base_format(format);
     if (gxm::is_paletted_format(base_format) && texture.palette_addr == 0) {

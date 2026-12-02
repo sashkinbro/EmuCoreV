@@ -3102,13 +3102,34 @@ void VKSurfaceCache::submit_after_pending(VKContext &context, vk::CommandBuffer 
     state.general_queue.submit(submit_info, fence);
 }
 
-bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size) {
+bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size, uint32_t target_size) {
     if (!state.features.enable_memory_mapping)
         return false;
 
+    // The callback runs on the wait thread, later than the render thread's next commands. What it writes at target_address is
+    // registered here (before it is queued) and unregistered by the wrapper once it has run, so that a texture the render thread
+    // binds from those bytes can wait for it (wait_pending_transfer_writes).
+    const auto queue_callback = [&]() {
+        if (target_address) {
+            const uint64_t end = std::min<uint64_t>(static_cast<uint64_t>(target_address) + std::max<uint32_t>(target_size, 1), std::numeric_limits<Address>::max());
+            const Address range_end = static_cast<Address>(end);
+            {
+                const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+                pending_transfer_writes.add(target_address, range_end);
+            }
+            CallbackRequestFunction inner = std::move(callback);
+            callback = [this, first = target_address, range_end, inner = std::move(inner)]() {
+                inner();
+                const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+                pending_transfer_writes.remove(first, range_end);
+            };
+        }
+        state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(callback)) });
+    };
+
     if (vector_utils::find_index(cpu_surfaces_changed, source_address) != -1) {
         // there is a transfer operation pending on this surface, just add the callback after and we are done
-        state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(callback)) });
+        queue_callback();
 
         if (target_address)
             cpu_surfaces_changed.push_back(target_address);
@@ -3185,12 +3206,31 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
     }
 
     // now push the callback
-    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(callback)) });
+    queue_callback();
 
     if (target_address)
         cpu_surfaces_changed.push_back(target_address);
 
     return true;
+}
+
+void VKSurfaceCache::wait_pending_transfer_writes(Address first, Address end) {
+    if (!state.features.enable_memory_mapping || first >= end)
+        return;
+    {
+        const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+        if (!pending_transfer_writes.overlaps(first, end))
+            return;
+    }
+    // the wait thread runs its requests in order: once it runs a callback pushed now, every transfer queued before has run (no wait
+    // for the GPU: a transfer waits for the write-back of its own source itself)
+    auto promise = std::make_shared<std::promise<void>>();
+    std::future<void> future = promise->get_future();
+    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([promise]() { promise->set_value(); }) });
+    while (future.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+        if (state.render_abort.load(std::memory_order_relaxed) || state.request_queue.is_aborted())
+            return;
+    }
 }
 
 void VKSurfaceCache::wait_pending_writes(Address first, Address end) {

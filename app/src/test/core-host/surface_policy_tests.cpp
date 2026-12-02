@@ -313,3 +313,42 @@ TEST(SurfacePolicySnapshotImages, AnUnrepresentableOrOversizedSurfaceIsSkippedNo
     const auto keep = select_snapshot_images({ UINT64_MAX, 5 }, 100);
     EXPECT_EQ(keep, (std::vector<bool>{ false, true }));
 }
+
+// ---- deferred CPU transfers (Jak 3: the scene copy read before its transfer ran) -----------------
+
+TEST(SurfacePolicyPendingTransfer, ATextureOverlappingTheQueuedDestinationMustWait) {
+    PendingTransferWrites pending;
+    EXPECT_FALSE(pending.overlaps(0x62766b40, 0x62766b41));
+    // the 720x408 RGBA copy queued for 0x62766b40
+    pending.add(0x62766b40, 0x62766b40 + 1175040);
+    EXPECT_TRUE(pending.overlaps(0x62766b40, 0x62766b40 + 1175040)); // the post-process texture: the whole copy
+    EXPECT_TRUE(pending.overlaps(0x62766b40 + 4096, 0x62766b40 + 8192)); // a texture inside it
+    EXPECT_TRUE(pending.overlaps(0x62766b00, 0x62766b41)); // one that starts before and reaches into it
+}
+
+TEST(SurfacePolicyPendingTransfer, ABindOutsideTheDestinationDoesNotWait) {
+    PendingTransferWrites pending;
+    pending.add(0x62766b40, 0x62766b40 + 1175040);
+    EXPECT_FALSE(pending.overlaps(0x62885940, 0x62885940 + 146880)); // another texture
+    EXPECT_FALSE(pending.overlaps(0x62766b00, 0x62766b40)); // ends exactly where the copy starts
+    EXPECT_FALSE(pending.overlaps(0x62766b40 + 1175040, 0x62766b40 + 1175041)); // starts exactly where it ends
+}
+
+TEST(SurfacePolicyPendingTransfer, OnceTheWaitThreadRanTheTransferNothingWaitsAnyMore) {
+    PendingTransferWrites pending;
+    pending.add(0x62766b40, 0x62766b40 + 1175040);
+    EXPECT_TRUE(pending.remove(0x62766b40, 0x62766b40 + 1175040));
+    EXPECT_TRUE(pending.empty());
+    EXPECT_FALSE(pending.overlaps(0x62766b40, 0x62766b41));
+    EXPECT_FALSE(pending.remove(0x62766b40, 0x62766b40 + 1175040)); // nothing left to remove
+}
+
+TEST(SurfacePolicyPendingTransfer, TheSameDestinationQueuedTwiceIsReleasedOneTransferAtATime) {
+    PendingTransferWrites pending;
+    pending.add(0x62766b40, 0x62766b40 + 1175040); // this frame's copy
+    pending.add(0x62766b40, 0x62766b40 + 1175040); // the next frame's, queued before the first one ran
+    EXPECT_TRUE(pending.remove(0x62766b40, 0x62766b40 + 1175040));
+    EXPECT_TRUE(pending.overlaps(0x62766b40, 0x62766b41)); // the second one is still pending
+    EXPECT_TRUE(pending.remove(0x62766b40, 0x62766b40 + 1175040));
+    EXPECT_FALSE(pending.overlaps(0x62766b40, 0x62766b41));
+}

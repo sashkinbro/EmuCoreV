@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace renderer::vulkan::surface_policy {
@@ -320,5 +321,29 @@ inline std::vector<bool> select_snapshot_images(const std::vector<uint64_t> &byt
     }
     return keep;
 }
+
+// Deferred CPU transfers. A transfer whose source is a GPU surface runs on the wait thread behind the write-back of that source, while
+// the render thread goes on recording: a texture it binds from the transfer's destination would be read before the transfer ran
+// (the previous frame's bytes). The deferred transfer registers the guest bytes it writes here, the wait thread unregisters them once it
+// ran, and the texture binding waits while any registered range overlaps the bytes it reads. Not thread safe: the cache locks it.
+class PendingTransferWrites {
+public:
+    void add(uint32_t first, uint32_t end) { ranges.push_back({ first, end }); }
+    // One registration of exactly this range (the same range can be queued twice); false when there is none.
+    bool remove(uint32_t first, uint32_t end) {
+        const auto it = std::find(ranges.begin(), ranges.end(), std::pair<uint32_t, uint32_t>{ first, end });
+        if (it == ranges.end())
+            return false;
+        ranges.erase(it);
+        return true;
+    }
+    bool overlaps(uint32_t first, uint32_t end) const {
+        return std::any_of(ranges.begin(), ranges.end(), [&](const std::pair<uint32_t, uint32_t> &r) { return ranges_overlap(first, end, r.first, r.second); });
+    }
+    bool empty() const { return ranges.empty(); }
+
+private:
+    std::vector<std::pair<uint32_t, uint32_t>> ranges;
+};
 
 } // namespace renderer::vulkan::surface_policy

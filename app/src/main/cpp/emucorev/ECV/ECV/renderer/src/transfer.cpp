@@ -343,10 +343,20 @@ COMMAND(handle_transfer_copy) {
         delete[] images;
     };
 
+    // the destination may still receive a queued scene write-back: the transfer lands after it
+    const uint64_t dst_first = images[1].address.address();
+    const uint64_t dst_rows = static_cast<uint64_t>(images[1].y) + images[1].height;
+    // linear: whole rows up to the last one; tiled / swizzled: rows of 32x32 tiles (an upper bound is enough here)
+    const uint64_t dst_bytes = dst_type == SCE_GXM_TRANSFER_LINEAR
+        ? static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * dst_rows
+        : static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * (dst_rows + 31)
+            + static_cast<uint64_t>(images[1].x + images[1].width + 31) * 32 * transfer::pixel_bytes(dst_fmt);
+
     if (renderer.features.enable_memory_mapping) {
         const uint32_t src_read_size = images[0].stride * (images[0].y + images[0].height);
         const uint32_t dst_write_size = images[1].stride * (images[1].y + images[1].height);
-        if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.check_for_surface(mem, images[0].address.address(), copy_operation, images[1].address.address() /*, src_read_size, dst_write_size*/)) {
+        // the deferred transfer registers the bytes it writes: a texture bound from them waits for it (wait_pending_transfer_writes)
+        if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.check_for_surface(mem, images[0].address.address(), copy_operation, images[1].address.address(), 0, static_cast<uint32_t>(std::min<uint64_t>(dst_bytes, UINT32_MAX)) /*, src_read_size, dst_write_size*/)) {
             LOG_WARN_ONCE("transfer_copy: surface-synced src=0x{:08X}→dst=0x{:08X} fmt=0x{:X} {}x{} srcXY=({},{}) dstXY=({},{})",
                 images[0].address.address(), images[1].address.address(),
                 fmt::underlying(src_fmt), images[0].width, images[0].height,
@@ -359,14 +369,6 @@ COMMAND(handle_transfer_copy) {
             fmt::underlying(src_fmt), images[0].width, images[0].height);
     }
 
-    // the destination may still receive a queued scene write-back: the transfer lands after it
-    const uint64_t dst_first = images[1].address.address();
-    const uint64_t dst_rows = static_cast<uint64_t>(images[1].y) + images[1].height;
-    // linear: whole rows up to the last one; tiled / swizzled: rows of 32x32 tiles (an upper bound is enough here)
-    const uint64_t dst_bytes = dst_type == SCE_GXM_TRANSFER_LINEAR
-        ? static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * dst_rows
-        : static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * (dst_rows + 31)
-            + static_cast<uint64_t>(images[1].x + images[1].width + 31) * 32 * transfer::pixel_bytes(dst_fmt);
     dynamic_cast<vulkan::VKState &>(renderer).surface_cache.wait_pending_writes(static_cast<Address>(dst_first),
         static_cast<Address>(std::min<uint64_t>(dst_first + dst_bytes, UINT32_MAX)));
     copy_operation();
@@ -470,7 +472,8 @@ COMMAND(handle_transfer_downscale) {
     bool surface_synced = false;
     if (renderer.features.enable_memory_mapping) {
         // src->address has already been adjusted to the first read byte above
-        surface_synced = dynamic_cast<vulkan::VKState &>(renderer).surface_cache.check_for_surface(mem, src->address.address(), downscale_operation, dst->address.address(), static_cast<uint32_t>(std::min<uint64_t>(transfer_region_bytes(*src, pixel_bytes), UINT32_MAX)));
+        surface_synced = dynamic_cast<vulkan::VKState &>(renderer).surface_cache.check_for_surface(mem, src->address.address(), downscale_operation, dst->address.address(), static_cast<uint32_t>(std::min<uint64_t>(transfer_region_bytes(*src, pixel_bytes), UINT32_MAX)),
+            static_cast<uint32_t>(std::min<uint64_t>(transfer_region_bytes(*dst, transfer::pixel_bytes(dst->format)), UINT32_MAX)));
     }
 
     if (surface_synced)
