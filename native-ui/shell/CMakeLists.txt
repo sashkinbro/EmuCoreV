@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.22)
 project(EmuCoreVNativeShell LANGUAGES C CXX)
 
+# LTO for the release build types (the Android release ships as RelWithDebInfo), as the core does; debug builds stay fast to link.
+set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO TRUE)
+
 add_subdirectory(.. native-ui)
 add_library(native_app_glue STATIC "${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c")
 target_include_directories(native_app_glue PUBLIC "${ANDROID_NDK}/sources/android/native_app_glue")
