@@ -696,6 +696,17 @@ static void activate_visibility(VKContext &context, const bool is_back) {
     context.running_query_slot = slot;
 }
 
+// Two consecutive triangles of an index list that share exactly one edge (two vertex indices, the other vertex differs) cannot overlap, like the
+// two triangles of a strip pair: they need no barrier between them (a quad list: 0 1 2, 2 1 3).
+template <typename T>
+static bool triangle_pair_shares_edge(const T *tri) {
+    int shared = 0;
+    for (int a = 0; a < 3; a++)
+        for (int b = 0; b < 3; b++)
+            shared += tri[a] == tri[3 + b];
+    return shared == 2 && tri[0] != tri[1] && tri[1] != tri[2] && tri[0] != tri[2] && tri[3] != tri[4] && tri[4] != tri[5] && tri[3] != tri[5];
+}
+
 // render pass self-dependency (dependencies[3] in pipeline_cache.cpp): pixels written by earlier draws (or earlier primitives of a serialised
 // draw) -> input attachment read. Recorded inside the pass, so it is an explicit by-region barrier and does not change the tracked image state.
 static void fbfetch_self_dependency(VKContext &context) {
@@ -1385,6 +1396,27 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #if ECV_LAB_PROF
                 prof::count(prof::C_subdraws);
 #endif
+                continue;
+            }
+            if (type == SCE_GXM_PRIMITIVE_TRIANGLES && indices_ptr != nullptr && !prof_reverse_fetch) {
+                // one sub-draw per triangle, or per edge-sharing pair (no barrier inside the pair)
+                for (uint32_t i = 0; i + 3 <= total;) {
+                    uint32_t n = 3;
+                    if (i + 6 <= total) {
+                        const bool pair = (format == SCE_GXM_INDEX_FORMAT_U16)
+                            ? triangle_pair_shares_edge(static_cast<const uint16_t *>(indices_ptr) + i)
+                            : triangle_pair_shares_edge(static_cast<const uint32_t *>(indices_ptr) + i);
+                        n = pair ? 6 : 3;
+                    }
+                    if (prims_issued)
+                        fbfetch_self_dependency(context);
+                    prims_issued = true;
+                    context.render_cmd.drawIndexed(n, 1, i, 0, inst);
+#if ECV_LAB_PROF
+                    prof::count(prof::C_subdraws);
+#endif
+                    i += n;
+                }
                 continue;
             }
             const uint32_t last = total >= min_size ? (total - min_size) / step * step : 0;
