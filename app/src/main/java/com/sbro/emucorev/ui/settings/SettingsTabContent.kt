@@ -159,7 +159,6 @@ fun SettingsTabContent(
     onOpenVitaLanguageSettings: () -> Unit = {},
     onOpenGpuDriverSettings: () -> Unit = {},
     onOpenDiscord: () -> Unit = {},
-    refreshCoreSettingsClick: () -> Unit,
     createBackupClick: () -> Unit,
     restoreBackupClick: () -> Unit,
     onOpenTrophySoundPicker: () -> Unit = {},
@@ -179,7 +178,7 @@ fun SettingsTabContent(
                 ProPurchasePanel(showFeatures = false, source = "settings")
             }
             SettingsTab.Graphics -> GraphicsTab(uiState, defaults, viewModel, onOpenGpuDriverSettings)
-            SettingsTab.Audio -> AudioTab(uiState, defaults, viewModel, refreshCoreSettingsClick, onOpenTrophySoundPicker)
+            SettingsTab.Audio -> AudioTab(uiState, defaults, viewModel, onOpenTrophySoundPicker)
             SettingsTab.Overlay -> OverlayTab(uiState, defaults, viewModel)
             SettingsTab.Controls -> ControlsTab(uiState, defaults, viewModel, onOpenTouchLayoutEditor)
             SettingsTab.Camera -> CameraTab(uiState, defaults, viewModel)
@@ -236,25 +235,9 @@ private fun GeneralTab(
             onResetDefault = { viewModel.updateConfirmSaveStateActions(true) }
         )
         Toggle(title = stringResource(R.string.settings_core_pstv_mode), description = stringResource(R.string.settings_help_pstv_mode), checked = uiState.coreConfig.pstvMode, onCheckedChange = { enabled -> viewModel.updateCoreSettings { it.copy(pstvMode = enabled) } }, onResetDefault = { viewModel.updateCoreSettings { it.copy(pstvMode = defaults.pstvMode) } })
-        Toggle(title = stringResource(R.string.settings_show_info_bar), description = stringResource(R.string.settings_help_show_info_bar), checked = uiState.coreConfig.showInfoBar, onCheckedChange = { enabled -> viewModel.updateCoreSettings { it.copy(showInfoBar = enabled) } }, onResetDefault = { viewModel.updateCoreSettings { it.copy(showInfoBar = defaults.showInfoBar) } })
         Chips(title = stringResource(R.string.settings_confirm_button), description = stringResource(R.string.settings_help_confirm_button), onResetDefault = { viewModel.updateCoreSettings { it.copy(sysButton = defaults.sysButton) } }) {
             ButtonChip(1, stringResource(R.string.settings_confirm_cross), uiState, viewModel)
             ButtonChip(0, stringResource(R.string.settings_confirm_circle), uiState, viewModel)
-        }
-        Chips(title = stringResource(R.string.settings_modules_mode), description = stringResource(R.string.settings_help_modules_mode), onResetDefault = { viewModel.updateCoreSettings { it.copy(modulesMode = defaults.modulesMode) } }) {
-            ModeChip(
-                0,
-                stringResource(R.string.settings_modules_mode_automatic),
-                uiState,
-                viewModel
-            )
-            ModeChip(
-                1,
-                stringResource(R.string.settings_modules_mode_auto_manual),
-                uiState,
-                viewModel
-            )
-            ModeChip(2, stringResource(R.string.settings_modules_mode_manual), uiState, viewModel)
         }
     }
 
@@ -371,20 +354,8 @@ private fun GpuDriverStatus(
 }
 
 @Composable
-private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel, refreshCoreSettingsClick: () -> Unit, onOpenTrophySoundPicker: () -> Unit) {
+private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel, onOpenTrophySoundPicker: () -> Unit) {
     SectionCard(title = stringResource(R.string.settings_core_audio_title), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Chips(stringResource(R.string.settings_core_audio_backend_label), stringResource(R.string.settings_help_audio_backend), { viewModel.updateCoreSettings { it.copy(audioBackend = defaults.audioBackend) } }) {
-            TextChip(
-                stringResource(R.string.settings_audio_backend_sdl),
-                uiState.coreConfig.audioBackend,
-                viewModel
-            ) { config, value -> config.copy(audioBackend = value) }
-            TextChip(
-                stringResource(R.string.settings_audio_backend_cubeb),
-                uiState.coreConfig.audioBackend,
-                viewModel
-            ) { config, value -> config.copy(audioBackend = value) }
-        }
         SliderRow(stringResource(R.string.settings_core_audio_volume_label), stringResource(R.string.settings_help_audio_volume), stringResource(R.string.settings_core_audio_volume_value, uiState.coreConfig.audioVolume), { viewModel.updateCoreSettings { it.copy(audioVolume = defaults.audioVolume) } }) {
             SyncedSlider(value = uiState.coreConfig.audioVolume.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(audioVolume = value.roundToInt()) } }, valueRange = 0f..100f)
         }
@@ -397,15 +368,6 @@ private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMod
             onPreview = viewModel::previewTrophySound
         )
         com.sbro.emucorev.ui.store.StoreEntryButton(tab = "sounds")
-        Button(
-            shape = neonButtonShape(),
-            onClick = refreshCoreSettingsClick,
-            modifier = Modifier
-                .padding(horizontal = SettingsSectionRowPadding, vertical = 12.dp)
-                .fillMaxWidth()
-        ) {
-            Text(stringResource(R.string.settings_core_reload))
-        }
     }
     MicrophoneSection(uiState, defaults, viewModel)
 }
@@ -435,7 +397,6 @@ private fun ControlsTab(
     val context = LocalContext.current
     val gamepadConnected = rememberControllerConnected()
     SectionCard(title = stringResource(R.string.settings_tab_controls), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Toggle(stringResource(R.string.settings_core_touchpad_cursor), stringResource(R.string.settings_help_touchpad_cursor), uiState.coreConfig.showTouchpadCursor, { enabled -> viewModel.updateCoreSettings { it.copy(showTouchpadCursor = enabled) } }, { viewModel.updateCoreSettings { it.copy(showTouchpadCursor = defaults.showTouchpadCursor) } })
         Toggle(stringResource(R.string.settings_core_disable_motion), stringResource(R.string.settings_help_disable_motion), uiState.coreConfig.disableMotion, { enabled -> viewModel.updateCoreSettings { it.copy(disableMotion = enabled) } }, { viewModel.updateCoreSettings { it.copy(disableMotion = defaults.disableMotion) } })
         SliderRow(stringResource(R.string.settings_core_analog_multiplier_label), stringResource(R.string.settings_help_analog_multiplier), stringResource(R.string.settings_core_analog_multiplier_value, uiState.coreConfig.analogMultiplier), { viewModel.updateCoreSettings { it.copy(analogMultiplier = defaults.analogMultiplier) } }) {
             SyncedSlider(value = uiState.coreConfig.analogMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
@@ -944,7 +905,6 @@ private fun AdvancedTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
             Toggle(stringResource(R.string.settings_log_active_shaders), stringResource(R.string.settings_help_log_active_shaders), uiState.coreConfig.logActiveShaders, { enabled -> viewModel.updateCoreSettings { it.copy(logActiveShaders = enabled) } }, { viewModel.updateCoreSettings { it.copy(logActiveShaders = defaults.logActiveShaders) } })
             Toggle(stringResource(R.string.settings_compatibility_warnings), stringResource(R.string.settings_help_compatibility_warnings), uiState.coreConfig.logCompatWarn, { enabled -> viewModel.updateCoreSettings { it.copy(logCompatWarn = enabled) } }, { viewModel.updateCoreSettings { it.copy(logCompatWarn = defaults.logCompatWarn) } })
             Toggle(stringResource(R.string.settings_archive_install_log), stringResource(R.string.settings_help_archive_install_log), uiState.coreConfig.archiveLog, { enabled -> viewModel.updateCoreSettings { it.copy(archiveLog = enabled) } }, { viewModel.updateCoreSettings { it.copy(archiveLog = defaults.archiveLog) } })
-            Toggle(stringResource(R.string.settings_color_surface_debug), stringResource(R.string.settings_help_color_surface_debug), uiState.coreConfig.colorSurfaceDebug, { enabled -> viewModel.updateCoreSettings { it.copy(colorSurfaceDebug = enabled) } }, { viewModel.updateCoreSettings { it.copy(colorSurfaceDebug = defaults.colorSurfaceDebug) } })
         }
         Chips(
             title = stringResource(R.string.settings_screenshot_format),
@@ -1795,22 +1755,6 @@ private fun ButtonChip(
         shape = neonChipShape(),
         selected = uiState.coreConfig.sysButton == value,
         onClick = { viewModel.updateCoreSettings { it.copy(sysButton = value) } },
-        colors = appFilterChipColors(),
-        label = { Text(label) }
-    )
-}
-
-@Composable
-private fun ModeChip(
-    value: Int,
-    label: String,
-    uiState: SettingsUiState,
-    viewModel: SettingsViewModel
-) {
-    FilterChip(
-        shape = neonChipShape(),
-        selected = uiState.coreConfig.modulesMode == value,
-        onClick = { viewModel.updateCoreSettings { it.copy(modulesMode = value) } },
         colors = appFilterChipColors(),
         label = { Text(label) }
     )

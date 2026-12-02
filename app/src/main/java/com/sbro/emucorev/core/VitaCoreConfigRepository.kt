@@ -12,7 +12,6 @@ data class VitaCoreConfig(
     val logActiveShaders: Boolean = false,
     val logCompatWarn: Boolean = false,
     val pstvMode: Boolean = false,
-    val showInfoBar: Boolean = false,
     val showLiveAreaScreen: Boolean = false,
     val customDriverName: String = "",
     val resolutionMultiplier: Float = 1.0f,
@@ -51,7 +50,6 @@ data class VitaCoreConfig(
     val stretchDisplayArea: Boolean = false,
     val frameLimit: Int = FrameLimit.UNLIMITED,
     val vSync: Boolean = true,
-    val audioBackend: String = "AAudio",
     val audioVolume: Int = 100,
     // Microphone (sceAudioIn). Default on; the per-game profile overrides these like any other setting.
     val micEnabled: Boolean = true,
@@ -59,21 +57,17 @@ data class VitaCoreConfig(
     // Input device key ("<AudioDeviceInfo type>:<product name>"); blank = system default.
     val micInputDevice: String = "",
     val ngsEnable: Boolean = true,
-    val showTouchpadCursor: Boolean = true,
     val sysButton: Int = 1,
     val sysLang: Int = 1,
-    val modulesMode: Int = 0,
     val archiveLog: Boolean = false,
     // spdlog level; the same build-dependent default as the core's CONFIG_DEFAULT_LOG_LEVEL (config.h)
     val logLevel: Int = if (BuildConfig.DEBUG) 3 else 6,
-    val discordRichPresence: Boolean = false,
     val checkForUpdates: Boolean = false,
     val fileLoadingDelay: Int = 0,
     val shaderCache: Boolean = true,
     val psnSignedIn: Boolean = false,
     val httpEnable: Boolean = true,
     val enableCheats: Boolean = true,
-    val colorSurfaceDebug: Boolean = false,
     // Camera — type 2 uses the real camera; opaque white is the upstream fallback.
     val frontCameraType: Int = 2,
     val frontCameraId: String = "",
@@ -324,7 +318,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             logActiveShaders = values["log-active-shaders"]?.toBooleanStrictOrNull() ?: defaults.logActiveShaders,
             logCompatWarn = values["log-compat-warn"]?.toBooleanStrictOrNull() ?: defaults.logCompatWarn,
             pstvMode = values["pstv-mode"]?.toBooleanStrictOrNull() ?: defaults.pstvMode,
-            showInfoBar = values["show-info-bar"]?.toBooleanStrictOrNull() ?: defaults.showInfoBar,
             showLiveAreaScreen = false,
             customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
             resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
@@ -363,26 +356,21 @@ class VitaCoreConfigRepository(private val context: Context) {
             stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
             frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
             vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
-            audioBackend = values["audio-backend"]?.let { if (it == "SDL") "AAudio" else it } ?: defaults.audioBackend,
             audioVolume = values["audio-volume"]?.toIntOrNull() ?: defaults.audioVolume,
             micEnabled = values["mic-enabled"]?.toBooleanStrictOrNull() ?: defaults.micEnabled,
             micGainPercent = values["mic-gain"]?.toIntOrNull() ?: defaults.micGainPercent,
             micInputDevice = values["mic-input-device"].sanitizeNullableString().orEmpty(),
             ngsEnable = values["ngs-enable"]?.toBooleanStrictOrNull() ?: defaults.ngsEnable,
-            showTouchpadCursor = values["show-touchpad-cursor"]?.toBooleanStrictOrNull() ?: defaults.showTouchpadCursor,
             sysButton = values["sys-button"]?.toIntOrNull() ?: defaults.sysButton,
             sysLang = values["sys-lang"]?.toIntOrNull() ?: defaults.sysLang,
-            modulesMode = values["modules-mode"]?.toIntOrNull() ?: defaults.modulesMode,
             archiveLog = values["archive-log"]?.toBooleanStrictOrNull() ?: defaults.archiveLog,
             logLevel = normalizeLogLevel(values["log-level"]?.toIntOrNull() ?: defaults.logLevel),
-            discordRichPresence = values["discord-rich-presence"]?.toBooleanStrictOrNull() ?: defaults.discordRichPresence,
             checkForUpdates = false,
             fileLoadingDelay = values["file-loading-delay"]?.toIntOrNull() ?: defaults.fileLoadingDelay,
             shaderCache = values["shader-cache"]?.toBooleanStrictOrNull() ?: defaults.shaderCache,
             psnSignedIn = values["psn-signed-in"].toBooleanLikeOrNull() ?: defaults.psnSignedIn,
             httpEnable = values["http-enable"]?.toBooleanStrictOrNull() ?: defaults.httpEnable,
             enableCheats = values["enable-cheats"]?.toBooleanStrictOrNull() ?: defaults.enableCheats,
-            colorSurfaceDebug = values["color-surface-debug"]?.toBooleanStrictOrNull() ?: defaults.colorSurfaceDebug,
             frontCameraType = values["front-camera-type"]?.toIntOrNull() ?: defaults.frontCameraType,
             frontCameraId = values["front-camera-id"].sanitizeNullableString().orEmpty(),
             frontCameraImage = values["front-camera-image"].sanitizeNullableString().orEmpty(),
@@ -401,7 +389,6 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["log-active-shaders"] = config.logActiveShaders.toString()
         values["log-compat-warn"] = config.logCompatWarn.toString()
         values["pstv-mode"] = config.pstvMode.toString()
-        values["show-info-bar"] = config.showInfoBar.toString()
         values["show-live-area-screen"] = false.toString()
         values["custom-driver-name"] = config.customDriverName.sanitizeNullableString().orEmpty()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
@@ -440,26 +427,21 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["stretch_the_display_area"] = config.stretchDisplayArea.toString()
         values["frame-limit"] = FrameLimit.normalize(config.frameLimit).toString()
         values["v-sync"] = config.vSync.toString()
-        values["audio-backend"] = config.audioBackend
         values["audio-volume"] = config.audioVolume.toString()
         values["mic-enabled"] = config.micEnabled.toString()
         values["mic-gain"] = config.micGainPercent.toString()
         values["mic-input-device"] = config.micInputDevice
         values["ngs-enable"] = config.ngsEnable.toString()
-        values["show-touchpad-cursor"] = config.showTouchpadCursor.toString()
         values["sys-button"] = config.sysButton.toString()
         values["sys-lang"] = config.sysLang.toString()
-        values["modules-mode"] = config.modulesMode.toString()
         values["archive-log"] = config.archiveLog.toString()
         values["log-level"] = normalizeLogLevel(config.logLevel).toString()
-        values["discord-rich-presence"] = config.discordRichPresence.toString()
         values["check-for-updates"] = false.toString()
         values["file-loading-delay"] = config.fileLoadingDelay.toString()
         values["shader-cache"] = config.shaderCache.toString()
         values["psn-signed-in"] = if (config.psnSignedIn) "1" else "0"
         values["http-enable"] = config.httpEnable.toString()
         values["enable-cheats"] = config.enableCheats.toString()
-        values["color-surface-debug"] = config.colorSurfaceDebug.toString()
         values["front-camera-type"] = config.frontCameraType.toString()
         values["front-camera-id"] = config.frontCameraId
         values["front-camera-image"] = config.frontCameraImage
@@ -531,8 +513,7 @@ class VitaCoreConfigRepository(private val context: Context) {
     private fun normalizeForBuild(config: VitaCoreConfig): VitaCoreConfig {
         val diagnosticsEnabled = config.logActiveShaders ||
             config.logCompatWarn ||
-            config.archiveLog ||
-            config.colorSurfaceDebug
+            config.archiveLog
         val normalizedLogLevel = when {
             !BuildConfig.DEBUG -> RELEASE_LOG_LEVEL
             diagnosticsEnabled -> normalizeLogLevel(config.logLevel).coerceAtMost(DIAGNOSTIC_LOG_LEVEL)
@@ -544,8 +525,6 @@ class VitaCoreConfigRepository(private val context: Context) {
             logActiveShaders = BuildConfig.DEBUG && config.logActiveShaders,
             logCompatWarn = BuildConfig.DEBUG && config.logCompatWarn,
             archiveLog = BuildConfig.DEBUG && config.archiveLog,
-            colorSurfaceDebug = BuildConfig.DEBUG && config.colorSurfaceDebug,
-            discordRichPresence = false,
             gamepadDeadzone = config.gamepadDeadzone.coerceIn(0f, 0.45f),
             gamepadTriggerThreshold = config.gamepadTriggerThreshold.coerceIn(0f, 0.9f),
             gamepadButtonProfile = normalizeGamepadProfile(config.gamepadButtonProfile),
@@ -614,7 +593,7 @@ class VitaCoreConfigRepository(private val context: Context) {
 
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
-            "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode", "show-info-bar",
+            "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode",
             "show-live-area-screen", "custom-driver-name", "resolution-multiplier",
             "screen-filter", "anisotropic-filtering", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
@@ -624,11 +603,11 @@ class VitaCoreConfigRepository(private val context: Context) {
             "controller-analog-multiplier", "gamepad-deadzone", "gamepad-trigger-threshold", "gamepad-button-profile",
             "gamepad-vibration", "gamepad-vibration-strength", "device-vibration-fallback", "gamepad-swap-sticks",
             "gamepad-invert-left-x", "gamepad-invert-left-y", "gamepad-invert-right-x", "gamepad-invert-right-y",
-            "stretch_the_display_area", "frame-limit", "v-sync", "audio-backend", "audio-volume",
-            "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable", "show-touchpad-cursor",
-            "sys-button", "sys-lang", "modules-mode", "archive-log", "log-level", "discord-rich-presence",
+            "stretch_the_display_area", "frame-limit", "v-sync", "audio-volume",
+            "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable",
+            "sys-button", "sys-lang", "archive-log", "log-level",
             "check-for-updates", "file-loading-delay", "shader-cache", "psn-signed-in", "http-enable", "enable-cheats",
-            "color-surface-debug", "front-camera-type", "front-camera-id", "front-camera-image",
+            "front-camera-type", "front-camera-id", "front-camera-image",
             "front-camera-color", "back-camera-type", "back-camera-id", "back-camera-image", "back-camera-color",
             "screenshot-format"
         )
@@ -639,12 +618,19 @@ class VitaCoreConfigRepository(private val context: Context) {
          * the desktop GUI, cpu-pool-size and log-uniforms had no reader, fullscreen_hd_res_pixel_perfect needed a
          * fullscreen renderer state the Android core never sets, the http-timeout/read-end attempts and sleeps tuned the
          * polling HTTP client that the host HTTP client (SceHttp) replaced, backend-renderer, use-angle and texture-cache
-         * belonged to the removed OpenGL renderer (Vulkan is the only renderer, an old OpenGL choice is dropped).
+         * belonged to the removed OpenGL renderer (Vulkan is the only renderer, an old OpenGL choice is dropped), audio-backend
+         * chose between SDL and Cubeb (guest audio is AAudio only now), modules-mode had no editable lle-modules list behind it
+         * (the automatic list is the only meaningful mode, a manual one disabled the libc/libSceFt2 LLE modules), and
+         * show-info-bar, show-touchpad-cursor and color-surface-debug have no reader in the core or the app, and
+         * discord-rich-presence drove a desktop Discord SDK block the Android core never compiled (the app has its own
+         * Discord integration with separate settings).
          */
         internal val RETIRED_KEYS: Set<String> = linkedSetOf(
             "show-shader-cache-warn", "show-welcome", "warn-missing-firmware", "boot-apps-full-screen", "cpu-pool-size",
             "fullscreen_hd_res_pixel_perfect", "log-uniforms", "http-timeout-attempts", "http-timeout-sleep-ms",
-            "http-read-end-attempts", "http-read-end-sleep-ms", "backend-renderer", "use-angle", "texture-cache"
+            "http-read-end-attempts", "http-read-end-sleep-ms", "backend-renderer", "use-angle", "texture-cache",
+            "audio-backend", "modules-mode", "show-info-bar", "show-touchpad-cursor", "color-surface-debug",
+            "discord-rich-presence"
         )
 
         /** Managed keys the native core does not know: the only keys mirrored in SharedPreferences. */
@@ -659,14 +645,14 @@ class VitaCoreConfigRepository(private val context: Context) {
             // renderer
             "async-pipeline-compilation" to "asyncPipelineCompilation", "shader-cache" to "shaderCache",
             // accuracy
-            "modules-mode" to "modulesMode", "file-loading-delay" to "fileLoadingDelay",
+            "file-loading-delay" to "fileLoadingDelay",
             "ngs-enable" to "ngsEnable",
             // debug
             "validation-layer" to "validationLayer", "log-active-shaders" to "logActiveShaders",
-            "log-compat-warn" to "logCompatWarn", "color-surface-debug" to "colorSurfaceDebug", "archive-log" to "archiveLog",
+            "log-compat-warn" to "logCompatWarn", "archive-log" to "archiveLog",
             "log-level" to "logLevel", "show-compile-shaders" to "showCompileShaders", "import-textures" to "importTextures",
             "export-textures" to "exportTextures", "export-as-png" to "exportAsPng",
-            "discord-rich-presence" to "discordRichPresence", "psn-signed-in" to "psnSignedIn"
+            "psn-signed-in" to "psnSignedIn"
         )
 
         internal val SCHEMA_RESET_KEYS: Set<String> = RESET_KEY_FIELDS.keys

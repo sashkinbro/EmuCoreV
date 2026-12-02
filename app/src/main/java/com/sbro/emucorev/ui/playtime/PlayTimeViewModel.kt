@@ -127,7 +127,7 @@ class PlayTimeViewModel(application: Application) : AndroidViewModel(application
     private fun buildDayStats(sessions: List<PlayTimeSession>): List<PlayTimeDayStats> {
         val now = System.currentTimeMillis()
         val today = startOfDay(now)
-        val firstDay = today - 13L * DAY_MS
+        val firstDay = addDays(today, -13)
         val totals = mutableMapOf<Long, Long>()
 
         sessions.forEach { session ->
@@ -135,7 +135,7 @@ class PlayTimeViewModel(application: Application) : AndroidViewModel(application
             var cursor = max(session.startedAt, firstDay)
             while (cursor < sessionEnd) {
                 val dayStart = startOfDay(cursor)
-                val dayEnd = dayStart + DAY_MS
+                val dayEnd = addDays(dayStart, 1)
                 val sliceEnd = minOf(sessionEnd, dayEnd)
                 if (dayStart >= firstDay) {
                     totals[dayStart] = (totals[dayStart] ?: 0L) + max(0L, sliceEnd - cursor)
@@ -145,13 +145,21 @@ class PlayTimeViewModel(application: Application) : AndroidViewModel(application
         }
 
         return (0..13).map { offset ->
-            val dayStart = firstDay + offset * DAY_MS
+            val dayStart = addDays(firstDay, offset)
             PlayTimeDayStats(
                 dayStartMs = dayStart,
                 label = dayLabel(dayStart, now),
                 totalMs = totals[dayStart] ?: 0L
             )
         }
+    }
+
+    /** Calendar arithmetic: a day is 23 or 25 hours long where the clocks change. */
+    private fun addDays(dayStartMs: Long, days: Int): Long {
+        return Calendar.getInstance().apply {
+            timeInMillis = dayStartMs
+            add(Calendar.DAY_OF_MONTH, days)
+        }.timeInMillis
     }
 
     private fun startOfDay(timeMs: Long): Long {
@@ -169,12 +177,8 @@ class PlayTimeViewModel(application: Application) : AndroidViewModel(application
         val today = startOfDay(now)
         return when (dayStartMs) {
             today -> PlayTimeDayLabel.Today
-            today - DAY_MS -> PlayTimeDayLabel.Yesterday
+            addDays(today, -1) -> PlayTimeDayLabel.Yesterday
             else -> PlayTimeDayLabel.Date("${calendar.get(Calendar.DAY_OF_MONTH)}/${calendar.get(Calendar.MONTH) + 1}")
         }
-    }
-
-    private companion object {
-        const val DAY_MS = 24L * 60L * 60L * 1_000L
     }
 }

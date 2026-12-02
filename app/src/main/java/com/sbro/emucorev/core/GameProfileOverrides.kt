@@ -20,13 +20,12 @@ internal object ConfigOverrides {
      * (the native core's legacy_pinned holds no renderer any more). Everything else follows the global settings.
      */
     val LEGACY_PINNED: Set<String> = setOf(
-        "enableGamepadOverlay", "overlayShowTouchSwitch", "overlayScale", "overlayOpacity", "disableMotion",
+        "enableGamepadOverlay", "overlayShowTouchSwitch", "overlayScale", "overlayOpacity",
         "touchHaptics", "touchHapticsPreset", "touchHapticsStrength",
         "gyroMode", "gyroSensitivity", "gyroSmoothing", "gyroInvertX", "gyroInvertY",
         "analogMultiplier", "gamepadDeadzone", "gamepadTriggerThreshold", "gamepadButtonProfile",
         "gamepadVibration", "gamepadVibrationStrength", "deviceVibrationFallback", "gamepadSwapSticks",
-        "gamepadInvertLeftX", "gamepadInvertLeftY", "gamepadInvertRightX", "gamepadInvertRightY",
-        "showTouchpadCursor"
+        "gamepadInvertLeftX", "gamepadInvertLeftY", "gamepadInvertRightX", "gamepadInvertRightY"
     )
 
     private val fields: List<Field> by lazy {

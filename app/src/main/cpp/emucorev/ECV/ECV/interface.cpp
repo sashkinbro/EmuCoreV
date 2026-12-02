@@ -56,10 +56,6 @@
 #include <gdbstub/functions.h>
 #include <stb_image_write.h>
 
-#if USE_DISCORD
-#include <app/discord.h>
-#endif
-
 #include "patch/patch.h"
 
 #include <algorithm>
@@ -833,9 +829,7 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
         if (emuenv.ctrl.has_motion_support)
             LOG_INFO("Controller has motion support");
     }
-    constexpr std::array modules_mode_names{ "Automatic", "Auto & Manual", "Manual" };
-    LOG_INFO("modules mode: {}", modules_mode_names.at(emuenv.cfg.current_config.modules_mode));
-    if ((emuenv.cfg.current_config.modules_mode != ModulesMode::AUTOMATIC) && !emuenv.cfg.current_config.lle_modules.empty()) {
+    if (!emuenv.cfg.current_config.lle_modules.empty()) {
         std::string modules;
         for (const auto &mod : emuenv.cfg.current_config.lle_modules) {
             modules += mod + ",";
@@ -1036,11 +1030,6 @@ ExitCode load_app(int32_t &main_module_id, EmuEnvState &emuenv, const AppLaunchR
         emuenv.kernel.debugger.wait_for_debugger = true;
         server_open(emuenv);
     }
-#endif
-
-#if USE_DISCORD
-    if (emuenv.cfg.discord_rich_presence)
-        discordrpc::update_presence(emuenv.io.title_id, emuenv.current_app_title);
 #endif
 
     return Success;

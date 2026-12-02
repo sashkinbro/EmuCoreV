@@ -242,7 +242,6 @@ class SettingsBackupRepository(
         .put("logActiveShaders", logActiveShaders)
         .put("logCompatWarn", logCompatWarn)
         .put("pstvMode", pstvMode)
-        .put("showInfoBar", showInfoBar)
         .put("showLiveAreaScreen", showLiveAreaScreen)
         .put("customDriverName", customDriverName)
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
@@ -281,26 +280,21 @@ class SettingsBackupRepository(
         .put("stretchDisplayArea", stretchDisplayArea)
         .put("frameLimit", frameLimit)
         .put("vSync", vSync)
-        .put("audioBackend", audioBackend)
         .put("audioVolume", audioVolume)
         .put("micEnabled", micEnabled)
         .put("micGainPercent", micGainPercent)
         .put("micInputDevice", micInputDevice)
         .put("ngsEnable", ngsEnable)
-        .put("showTouchpadCursor", showTouchpadCursor)
         .put("sysButton", sysButton)
         .put("sysLang", sysLang)
-        .put("modulesMode", modulesMode)
         .put("archiveLog", archiveLog)
         .put("logLevel", logLevel)
-        .put("discordRichPresence", discordRichPresence)
         .put("checkForUpdates", checkForUpdates)
         .put("fileLoadingDelay", fileLoadingDelay)
         .put("shaderCache", shaderCache)
         .put("psnSignedIn", psnSignedIn)
         .put("httpEnable", httpEnable)
         .put("enableCheats", enableCheats)
-        .put("colorSurfaceDebug", colorSurfaceDebug)
         .put("frontCameraType", frontCameraType)
         .put("frontCameraId", frontCameraId)
         .put("frontCameraImage", frontCameraImage)
@@ -316,7 +310,6 @@ class SettingsBackupRepository(
         logActiveShaders = optBoolean("logActiveShaders", defaults.logActiveShaders),
         logCompatWarn = optBoolean("logCompatWarn", defaults.logCompatWarn),
         pstvMode = optBoolean("pstvMode", defaults.pstvMode),
-        showInfoBar = optBoolean("showInfoBar", defaults.showInfoBar),
         showLiveAreaScreen = optBoolean("showLiveAreaScreen", defaults.showLiveAreaScreen),
         customDriverName = optString("customDriverName", defaults.customDriverName),
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
@@ -360,26 +353,21 @@ class SettingsBackupRepository(
         stretchDisplayArea = optBoolean("stretchDisplayArea", defaults.stretchDisplayArea),
         frameLimit = FrameLimit.normalize(optInt("frameLimit", defaults.frameLimit)),
         vSync = optBoolean("vSync", defaults.vSync),
-        audioBackend = optString("audioBackend", defaults.audioBackend).let { if (it == "SDL") "AAudio" else it },
         audioVolume = optInt("audioVolume", defaults.audioVolume),
         micEnabled = optBoolean("micEnabled", defaults.micEnabled),
         micGainPercent = optInt("micGainPercent", defaults.micGainPercent),
         micInputDevice = optString("micInputDevice", defaults.micInputDevice),
         ngsEnable = optBoolean("ngsEnable", defaults.ngsEnable),
-        showTouchpadCursor = optBoolean("showTouchpadCursor", defaults.showTouchpadCursor),
         sysButton = optInt("sysButton", defaults.sysButton),
         sysLang = optInt("sysLang", defaults.sysLang),
-        modulesMode = optInt("modulesMode", defaults.modulesMode),
         archiveLog = optBoolean("archiveLog", defaults.archiveLog),
         logLevel = optInt("logLevel", defaults.logLevel),
-        discordRichPresence = optBoolean("discordRichPresence", defaults.discordRichPresence),
         checkForUpdates = optBoolean("checkForUpdates", defaults.checkForUpdates),
         fileLoadingDelay = optInt("fileLoadingDelay", defaults.fileLoadingDelay),
         shaderCache = optBoolean("shaderCache", defaults.shaderCache),
         psnSignedIn = optBoolean("psnSignedIn", defaults.psnSignedIn),
         httpEnable = optBoolean("httpEnable", defaults.httpEnable),
         enableCheats = optBoolean("enableCheats", defaults.enableCheats),
-        colorSurfaceDebug = optBoolean("colorSurfaceDebug", defaults.colorSurfaceDebug),
         frontCameraType = optInt("frontCameraType", defaults.frontCameraType),
         frontCameraId = optString("frontCameraId", defaults.frontCameraId),
         frontCameraImage = optString("frontCameraImage", defaults.frontCameraImage),

@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>
     <string name="settings_core_shader_compilation_notice">셰이더 컴파일 알림 표시</string>
     <string name="settings_core_gamepad_overlay">게임패드 오버레이 표시</string>
-    <string name="settings_core_touchpad_cursor">터치패드 커서 표시</string>
     <string name="settings_core_overlay_scale_label">오버레이 크기</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">모션 센서 사용 안 함</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">스틱 교체</string>
     <string name="settings_gamepad_invert_left_y">왼쪽 스틱 Y 반전</string>
     <string name="settings_gamepad_invert_right_y">오른쪽 스틱 Y 반전</string>
-    <string name="settings_core_audio_backend_label">오디오 백엔드</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">오디오 볼륨</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">NGS 오디오 사용</string>
-    <string name="settings_core_reload">코어 설정 다시 불러오기</string>
     <string name="settings_packages_folder">패키지 폴더</string>
     <string name="settings_change_folder">폴더 변경</string>
     <string name="settings_clear_folder">폴더 지우기</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">끊김을 줄이기 위해 그래픽 파이프라인을 백그라운드에서 컴파일합니다.\n\n첫 실행 이후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 게임에서 텍스처가 깨지거나 검은 화면이 나오거나 캐싱 후 반복적인 충돌이 발생할 때만 사용을 중지하세요.</string>
     <string name="settings_help_shader_compilation_notice">새 셰이더가 컴파일될 때 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_help_gamepad_overlay">물리 컨트롤러를 사용하지 않을 때 화면 컨트롤을 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
-    <string name="settings_help_touchpad_cursor">전면 또는 후면 터치 입력을 사용하는 게임을 위해 터치 커서를 표시합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_overlay_scale">화면 컨트롤의 크기를 변경합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_overlay_opacity">화면 컨트롤의 투명도를 변경합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_help_disable_motion">기기의 모션 컨트롤을 끕니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">지원되는 물리 컨트롤러가 플레이 중 럼블할 수 있게 합니다.</string>
     <string name="settings_help_gamepad_swap_sticks">왼쪽과 오른쪽 스틱 축을 교체합니다. 스틱 배치가 특이한 게임이나 컨트롤러에 유용합니다.</string>
     <string name="settings_help_gamepad_invert_y">카메라나 조준 컨트롤의 수직 스틱 움직임을 반전합니다.</string>
-    <string name="settings_help_audio_backend">오디오 출력 엔진을 전환합니다.\n\n특정 게임에서 소리가 너무 크거나 작거나, 지연되거나 왜곡되거나 들리지 않을 때 사용하세요. 소리가 깨끗하다면 오디오 경로를 바꾸면 지연이나 잡음이 생길 수 있으므로 기본값을 유지하세요.</string>
     <string name="settings_help_audio_volume">에뮬레이터 오디오 볼륨을 조절합니다.\n\n특정 게임에서 소리가 너무 크거나 작거나, 지연되거나 왜곡되거나 들리지 않을 때 사용하세요. 소리가 깨끗하다면 오디오 경로를 바꾸면 지연이나 잡음이 생길 수 있으므로 기본값을 유지하세요.</string>
     <string name="settings_help_ngs_enable">일반 게임 오디오를 위해 Vita NGS 오디오를 활성화된 상태로 유지합니다.\n\n특정 게임에서 소리가 너무 크거나 작거나, 지연되거나 왜곡되거나 들리지 않을 때 사용하세요. 소리가 깨끗하다면 오디오 경로를 바꾸면 지연이나 잡음이 생길 수 있으므로 기본값을 유지하세요.</string>
     <string name="settings_help_packages_folder">로컬 Vita 패키지 파일에 사용할 폴더를 선택합니다.\n\nVita 패키지를 별도 폴더에 보관하며 EmuCoreV가 빠르게 찾기를 원할 때 사용하세요. 안정적인 폴더를 선택하고 Android나 정리 앱이 삭제할 수 있는 임시 다운로드 폴더는 피하세요.</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">선택됨: %1$s</string>
     <string name="settings_show_live_area_screen">LiveArea 화면 표시</string>
     <string name="settings_help_show_live_area_screen">필요할 때 게임이 시작되기 전에 LiveArea 화면을 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
-    <string name="settings_show_info_bar">정보 표시줄 표시</string>
-    <string name="settings_help_show_info_bar">필요할 때 Vita 시스템 정보 표시줄을 표시합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_app_language">앱 언어</string>
     <string name="settings_help_app_language">EmuCoreV 인터페이스에서 사용하는 언어입니다.\n\n앱 또는 에뮬레이트된 Vita 언어를 플레이하는 게임에 맞출 때 사용하세요. Android나 게임이 자동으로 선택하도록 하려면 시스템 기본값으로 두세요.</string>
     <string name="settings_app_language_system">시스템 기본값</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">에뮬레이트된 시스템에서 사용하는 확인 버튼을 설정합니다.\n\n터치나 컨트롤러 입력을 자신의 플레이 방식에 더 가깝게 만들 때 사용하세요. 컨트롤이 이미 적절하다면 변경하지 마세요. 극단적인 값은 조준, 메뉴, 터치 기능 사용을 어렵게 만들 수 있습니다.</string>
     <string name="settings_confirm_cross">크로스</string>
     <string name="settings_confirm_circle">서클</string>
-    <string name="settings_modules_mode">모듈 모드</string>
-    <string name="settings_help_modules_mode">시스템 모듈이 로드되는 방식을 제어합니다.\n\n특정 게임에 호환성 문제, 누락된 시스템 동작 또는 비정상적인 로딩 문제가 있을 때 사용하세요. 게임이 이미 정상적으로 부팅되고 플레이된다면 기본값을 그대로 두세요. 값을 변경하면 새로운 오류가 생길 수 있습니다.</string>
-    <string name="settings_modules_mode_automatic">자동</string>
-    <string name="settings_modules_mode_auto_manual">자동 + 수동</string>
-    <string name="settings_modules_mode_manual">수동</string>
     <string name="settings_shader_cache">셰이더 캐시</string>
     <string name="settings_help_shader_cache">컴파일된 셰이더를 실행 간에 유지하여 끊김을 줄입니다.\n\n첫 실행 후 셰이더나 텍스처 끊김을 줄일 때 사용하세요. 캐싱 후 게임에 텍스처 손상, 검은 화면 또는 반복되는 충돌이 나타날 때만 비활성화하세요.</string>
     <string name="settings_import_textures">텍스처 가져오기</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">런타임의 호환성 경고를 로그에 기록합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
     <string name="settings_archive_install_log">아카이브 설치 로그</string>
     <string name="settings_help_archive_install_log">콘텐츠 설치 중 더 자세한 로그를 추가합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
-    <string name="settings_color_surface_debug">컬러 서피스 디버그</string>
-    <string name="settings_help_color_surface_debug">그래픽 디버깅을 위해 서피스를 강조 표시합니다.\n\n로그를 수집하거나 버그를 진단할 때만 사용하세요. 디버그 기능은 에뮬레이터를 느리게 하거나 로그를 가득 채우거나 개발자 전용 시각 오버레이를 노출할 수 있으므로 게임 플레이 중에는 꺼 두세요.</string>
     <string name="settings_discord_rich_presence">Discord 리치 프레즌스</string>
     <string name="settings_help_discord_rich_presence">사용 가능한 경우 Discord 상태 연동을 허용합니다.\n\n에뮬레이터 인터페이스나 게임 내 시스템 표시를 원하는 방식으로 맞추고 싶을 때 사용하세요. 추가 정보나 시각적 변화가 필요 없다면 기본값으로 두세요.</string>
     <string name="settings_check_for_updates">업데이트 확인</string>
@@ -2158,4 +2142,5 @@
     <string name="native_ui_set_require_passcode">잠금해제 시에 비밀번호 확인하기</string>
     <string name="native_ui_set_change_passcode">비밀번호 변경하기</string>
     <string name="native_ui_set_signup">등록</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

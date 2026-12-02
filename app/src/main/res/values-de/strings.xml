@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">Asynchrone Pipeline-Kompilierung</string>
     <string name="settings_core_shader_compilation_notice">Shader-Kompilierungshinweis anzeigen</string>
     <string name="settings_core_gamepad_overlay">Gamepad-Overlay anzeigen</string>
-    <string name="settings_core_touchpad_cursor">Touchpad-Cursor anzeigen</string>
     <string name="settings_core_overlay_scale_label">Overlay-Skalierung</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Bewegungssensoren deaktivieren</string>
     <string name="settings_core_analog_multiplier_label">Analog-Multiplikator</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">Audio-Backend</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Audio-Lautstärke</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">NGS-Audio aktivieren</string>
-    <string name="settings_core_reload">Core-Einstellungen neu laden</string>
     <string name="settings_packages_folder">Paketordner</string>
     <string name="settings_change_folder">Ordner ändern</string>
     <string name="settings_clear_folder">Ordner leeren</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">Kompiliert Grafik-Pipelines im Hintergrund, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_help_shader_compilation_notice">Wird angezeigt, wenn neue Shader kompiliert werden.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_help_gamepad_overlay">Zeigt Bildschirmsteuerungen an, wenn du keinen physischen Controller verwendest.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
-    <string name="settings_help_touchpad_cursor">Zeigt den Touch-Cursor für Spiele an, die Touch-Eingaben vorne oder hinten verwenden.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_overlay_scale">Ändert die Größe der Bildschirmsteuerungen.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_overlay_opacity">Ändert die Transparenz der Bildschirmsteuerungen.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_disable_motion">Schaltet die Bewegungssteuerung deines Geräts aus.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_help_analog_multiplier">Ändert die Empfindlichkeit des Analogsticks.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
-    <string name="settings_help_audio_backend">Wechselt die Audio-Ausgabe-Engine.\n\nNutze dies, wenn Ton zu laut, zu leise, verzögert, verzerrt oder in einem Spiel fehlend ist. Lass den Standard, wenn der Ton sauber ist, da andere Audiowege Latenz oder Knistern verursachen können.</string>
     <string name="settings_help_audio_volume">Passt die Audio-Lautstärke des Emulators an.\n\nNutze dies, wenn Ton zu laut, zu leise, verzögert, verzerrt oder in einem Spiel fehlend ist. Lass den Standard, wenn der Ton sauber ist, da andere Audiowege Latenz oder Knistern verursachen können.</string>
     <string name="settings_help_ngs_enable">Hält Vita NGS-Audio für normales Spiel-Audio aktiviert.\n\nNutze dies, wenn Ton zu laut, zu leise, verzögert, verzerrt oder in einem Spiel fehlend ist. Lass den Standard, wenn der Ton sauber ist, da andere Audiowege Latenz oder Knistern verursachen können.</string>
     <string name="settings_help_packages_folder">Wähle den Ordner aus, der für lokale Vita-Paketdateien verwendet wird.\n\nNutze dies, wenn Vita-Pakete in einem eigenen Ordner liegen und EmuCoreV sie schnell finden soll. Wähle einen stabilen Ordner und vermeide temporäre Downloads, die Android oder Cleaner löschen können.</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">Ausgewählt: %1$s</string>
     <string name="settings_show_live_area_screen">LiveArea-Bildschirm anzeigen</string>
     <string name="settings_help_show_live_area_screen">Zeigt bei Bedarf den LiveArea-Bildschirm vor dem Spielstart an.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
-    <string name="settings_show_info_bar">Infoleiste anzeigen</string>
-    <string name="settings_help_show_info_bar">Zeigt bei Bedarf die Vita-System-Infoleiste an.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_app_language">App-Sprache</string>
     <string name="settings_help_app_language">Die von der EmuCoreV-Oberfläche verwendete Sprache.\n\nNutze dies, um App- oder emulierte Vita-Sprache an deine Spiele anzupassen. Lass System/Standard, wenn Android oder das Spiel automatisch wählen soll.</string>
     <string name="settings_app_language_system">Systemstandard</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">Legt die vom emulierten System verwendete Bestätigungstaste fest.\n\nNutze dies, damit Touch- oder Controller-Eingaben besser zu deiner Spielweise passen. Ändere es nicht, wenn sich die Steuerung bereits richtig anfühlt, da extreme Werte Zielen, Menüs oder Touch-Funktionen erschweren können.</string>
     <string name="settings_confirm_cross">Kreuz (Cross)</string>
     <string name="settings_confirm_circle">Kreis (Circle)</string>
-    <string name="settings_modules_mode">Modul-Modus</string>
-    <string name="settings_help_modules_mode">Steuert, wie Systemmodule geladen werden.\n\nNutze dies, wenn ein bestimmtes Spiel Kompatibilitätsprobleme, fehlendes Systemverhalten oder ungewöhnliche Ladeprobleme hat. Lass den Standard aktiv, wenn Spiele bereits korrekt starten und laufen, da Änderungen neue Fehler erzeugen können.</string>
-    <string name="settings_modules_mode_automatic">Automatisch</string>
-    <string name="settings_modules_mode_auto_manual">Auto + manuell</string>
-    <string name="settings_modules_mode_manual">Manuell</string>
     <string name="settings_shader_cache">Shader-Cache</string>
     <string name="settings_help_shader_cache">Behält kompilierte Shader zwischen den Durchläufen bei, um Ruckler zu reduzieren.\n\nNutze dies, um Shader- oder Textur-Ruckler nach dem ersten Start zu reduzieren. Deaktiviere es nur bei kaputten Texturen, schwarzem Bildschirm oder reproduzierbaren Abstürzen nach dem Caching.</string>
     <string name="settings_import_textures">Texturen importieren</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">Protokolliert Kompatibilitätswarnungen der Runtime.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_archive_install_log">Archiv-Installationsprotokoll</string>
     <string name="settings_help_archive_install_log">Fügt detailliertere Protokolle während der Inhaltsinstallation hinzu.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
-    <string name="settings_color_surface_debug">Color Surface Debug</string>
-    <string name="settings_help_color_surface_debug">Hebt Oberflächen für das Grafik-Debugging hervor.\n\nNutze dies nur zum Sammeln von Logs oder zur Fehlersuche. Beim Spielen ausgeschaltet lassen, da Debug-Funktionen bremsen, Logs füllen oder Entwickleranzeigen einblenden können.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Erlaubt die Discord-Statusintegration, wenn verfügbar.\n\nNutze dies, wenn Oberfläche oder Systemdarstellung im Spiel deinen Vorlieben entsprechen sollen. Lass den Standard, wenn du die zusätzliche Information oder visuelle Änderung nicht brauchst.</string>
     <string name="settings_check_for_updates">Nach Updates suchen</string>
@@ -2163,4 +2147,5 @@
     <string name="native_ui_set_require_passcode">Passcode bei Entsperrung bestätigen</string>
     <string name="native_ui_set_change_passcode">Passcode ändern</string>
     <string name="native_ui_set_signup">Einschreiben</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

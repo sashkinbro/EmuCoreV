@@ -61,9 +61,7 @@ struct Config {
      */
     struct CurrentConfig {
         bool cpu_opt = true;
-        int modules_mode = ModulesMode::AUTOMATIC;
         std::vector<std::string> lle_modules = {};
-        std::string audio_backend = "AAudio";
         int audio_volume = 100;
         bool ngs_enable = true;
         bool pstv_mode = false;
@@ -96,7 +94,6 @@ struct Config {
         int sys_time_format = static_cast<int>(SCE_SYSTEM_PARAM_TIME_FORMAT_12HOUR);
         std::vector<uint64_t> ime_langs = { 4 };
         bool log_active_shaders = false;
-        bool color_surface_debug = false;
         bool validation_layer = false;
         bool tracy_primitive_impl = false;
         std::vector<std::string> tracy_advanced_profiling_modules;

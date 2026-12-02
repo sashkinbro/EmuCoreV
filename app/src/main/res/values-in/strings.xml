@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">Kompilasi pipeline asinkron</string>
     <string name="settings_core_shader_compilation_notice">Tampilkan pemberitahuan kompilasi shader</string>
     <string name="settings_core_gamepad_overlay">Tampilkan overlay gamepad</string>
-    <string name="settings_core_touchpad_cursor">Tampilkan kursor touchpad</string>
     <string name="settings_core_overlay_scale_label">Skala overlay</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Nonaktifkan sensor gerak</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">Tukar stik</string>
     <string name="settings_gamepad_invert_left_y">Balikkan stik kiri Y</string>
     <string name="settings_gamepad_invert_right_y">Balikkan stik kanan Y</string>
-    <string name="settings_core_audio_backend_label">Backend audio</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Volume audio</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Aktifkan audio NGS</string>
-    <string name="settings_core_reload">Muat ulang pengaturan inti</string>
     <string name="settings_packages_folder">Folder paket</string>
     <string name="settings_change_folder">Ubah folder</string>
     <string name="settings_clear_folder">Hapus folder</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">Mengompilasi pipeline grafis di latar belakang untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya saat game menampilkan tekstur rusak, layar hitam, atau crash berulang setelah caching.</string>
     <string name="settings_help_shader_compilation_notice">Menampilkan saat shader baru sedang dikompilasi.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_help_gamepad_overlay">Menampilkan kontrol di layar saat Anda tidak menggunakan pengontrol fisik.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
-    <string name="settings_help_touchpad_cursor">Menampilkan kursor sentuh untuk game yang menggunakan input sentuh depan atau belakang.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_overlay_scale">Mengubah ukuran kontrol di layar.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_overlay_opacity">Mengubah seberapa transparan kontrol di layar.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_help_disable_motion">Mematikan kontrol gerak dari perangkat Anda.\n\nGunakan ini untuk membuat input sentuh atau pengontrol terasa lebih dekat dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa benar, karena nilai ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">Memungkinkan pengontrol fisik yang didukung bergetar selama bermain.</string>
     <string name="settings_help_gamepad_swap_sticks">Menukar sumbu stik kiri dan kanan. Berguna untuk game atau pengontrol dengan perutean stik yang tidak biasa.</string>
     <string name="settings_help_gamepad_invert_y">Membalik gerakan stik vertikal untuk kontrol kamera atau membidik.</string>
-    <string name="settings_help_audio_backend">Mengganti mesin output audio.\n\nGunakan ini saat audio terlalu keras, terlalu pelan, tertunda, terdistorsi, atau hilang di game tertentu. Biarkan default jika suara jernih, karena mengubah jalur audio dapat menambah latensi atau derak.</string>
     <string name="settings_help_audio_volume">Menyesuaikan volume audio emulator.\n\nGunakan ini saat audio terlalu keras, terlalu pelan, tertunda, terdistorsi, atau hilang di game tertentu. Biarkan default jika suara jernih, karena mengubah jalur audio dapat menambah latensi atau derak.</string>
     <string name="settings_help_ngs_enable">Menjaga audio NGS Vita tetap aktif untuk audio game normal.\n\nGunakan ini saat audio terlalu keras, terlalu pelan, tertunda, terdistorsi, atau hilang di game tertentu. Biarkan default jika suara jernih, karena mengubah jalur audio dapat menambah latensi atau derak.</string>
     <string name="settings_help_packages_folder">Pilih folder yang digunakan untuk file paket Vita lokal.\n\nGunakan ini saat Anda menyimpan paket Vita di folder terpisah dan ingin EmuCoreV menemukannya dengan cepat. Pilih folder yang stabil dan hindari folder unduhan sementara yang mungkin dihapus oleh Android atau pembersih.</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">Dipilih: %1$s</string>
     <string name="settings_show_live_area_screen">Tampilkan layar live area</string>
     <string name="settings_help_show_live_area_screen">Menampilkan layar LiveArea sebelum game dimulai saat diperlukan.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
-    <string name="settings_show_info_bar">Tampilkan bilah info</string>
-    <string name="settings_help_show_info_bar">Menampilkan bilah info sistem Vita saat diperlukan.\n\nGunakan ini saat Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_app_language">Bahasa aplikasi</string>
     <string name="settings_help_app_language">Bahasa yang digunakan oleh antarmuka EmuCoreV.\n\nGunakan ini untuk menyesuaikan bahasa aplikasi atau Vita yang diemulasikan dengan game yang Anda mainkan. Biarkan Sistem/default saat Anda ingin Android atau game memilih secara otomatis.</string>
     <string name="settings_app_language_system">Default sistem</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">Mengatur tombol konfirmasi yang digunakan oleh sistem yang diemulasi.\n\nGunakan ini agar input sentuh atau pengontrol terasa lebih sesuai dengan cara Anda bermain. Hindari mengubahnya saat kontrol sudah terasa tepat, karena nilai yang ekstrem dapat membuat membidik, menu, atau fitur sentuh lebih sulit digunakan.</string>
     <string name="settings_confirm_cross">Silang</string>
     <string name="settings_confirm_circle">Lingkaran</string>
-    <string name="settings_modules_mode">Mode modul</string>
-    <string name="settings_help_modules_mode">Mengontrol cara modul sistem dimuat.\n\nGunakan ini saat game tertentu mengalami masalah kompatibilitas, perilaku sistem yang hilang, atau masalah pemuatan yang tidak biasa. Biarkan nilai default jika game sudah dapat boot dan berjalan dengan benar, karena mengubahnya dapat menimbulkan gangguan baru.</string>
-    <string name="settings_modules_mode_automatic">Otomatis</string>
-    <string name="settings_modules_mode_auto_manual">Otomatis + manual</string>
-    <string name="settings_modules_mode_manual">Manual</string>
     <string name="settings_shader_cache">Cache shader</string>
     <string name="settings_help_shader_cache">Menyimpan shader yang telah dikompilasi antar sesi untuk mengurangi stutter.\n\nGunakan ini untuk mengurangi stutter shader atau tekstur setelah pertama kali dijalankan. Nonaktifkan hanya jika game menampilkan tekstur rusak, layar hitam, atau crash yang berulang setelah caching.</string>
     <string name="settings_import_textures">Impor tekstur</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">Mencatat peringatan kompatibilitas dari runtime.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_archive_install_log">Log pemasangan arsip</string>
     <string name="settings_help_archive_install_log">Menambahkan log yang lebih rinci selama pemasangan konten.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
-    <string name="settings_color_surface_debug">Debug permukaan warna</string>
-    <string name="settings_help_color_surface_debug">Menyorot permukaan untuk debugging grafis.\n\nGunakan ini hanya saat mengumpulkan log atau mendiagnosis bug. Biarkan nonaktif untuk bermain karena fitur debug dapat memperlambat emulator, memenuhi log, atau menampilkan overlay visual khusus pengembang.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Mengizinkan integrasi status Discord saat tersedia.\n\nGunakan ini jika Anda ingin antarmuka emulator atau tampilan sistem dalam game sesuai preferensi Anda. Biarkan default jika Anda tidak memerlukan informasi tambahan atau perubahan visual.</string>
     <string name="settings_check_for_updates">Periksa pembaruan</string>
@@ -2159,4 +2143,5 @@
     <string name="native_ui_set_require_passcode">Konfirmasi kode sandi saat membuka kunci</string>
     <string name="native_ui_set_change_passcode">Ubah Kode Sandi</string>
     <string name="native_ui_set_signup">Daftar</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

@@ -13,7 +13,7 @@ protected:
 
     void SetUp() override {
         env = std::make_unique<EmuEnvState>();
-        ASSERT_TRUE(env->audio.init("AAudio"));
+        ASSERT_TRUE(env->audio.init());
         env->audio.switch_state(true);
     }
 

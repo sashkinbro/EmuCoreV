@@ -389,8 +389,6 @@ ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths,
     auto config = app.add_option_group("Configuration", "Modify EmuCoreV's config.yml file");
     config->add_flag("--archive-log,-A", command_line.archive_log, "Make a duplicate of the log file with TITLE_ID and Game ID as title")
         ->group("Logging");
-    config->add_flag("--color-surface-debug,-C", command_line.color_surface_debug, "Save color surfaces")
-        ->group("Vita Emulation");
     config->add_option("--config-location,-c", command_line.config_path, "Get a configuration file from a given location. If a filename is given, it must end with \".yml\", otherwise it will be assumed to be a directory. \nDefault loaded: <config directory>/config.yml \nDefaults: <runtime assets>/data/config/default.yml")
         ->group("YML");
     config->add_flag("!--keep-config,!-w", command_line.overwrite_config, "Do not modify the configuration file after loading.")

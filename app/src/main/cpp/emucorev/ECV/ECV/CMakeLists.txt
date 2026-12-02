@@ -162,7 +162,6 @@ if(ANDROID)
 		android/jni/main_android.cpp
 		android/jni/native_host.cpp
 		android/jni/native_bootstrap.cpp
-		android/jni/native_config.cpp
 		android/jni/native_drivers.cpp
 		android/jni/native_users.cpp
 		android/jni/native_apps.cpp

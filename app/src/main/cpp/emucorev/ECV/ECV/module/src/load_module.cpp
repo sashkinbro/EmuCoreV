@@ -168,16 +168,12 @@ bool is_lle_module(SceSysmoduleModuleId module_id, EmuEnvState &emuenv) {
     const bool have_paths = !paths.empty();
 
     if (have_paths) {
-        if (emuenv.cfg.current_config.modules_mode != ModulesMode::MANUAL) {
-            if (std::ranges::contains(auto_lle_modules, module_id))
-                return true;
-        }
+        if (std::ranges::contains(auto_lle_modules, module_id))
+            return true;
 
-        if (emuenv.cfg.current_config.modules_mode != ModulesMode::AUTOMATIC) {
-            for (auto path : paths) {
-                if (std::ranges::contains(emuenv.cfg.current_config.lle_modules, path))
-                    return true;
-            }
+        for (auto path : paths) {
+            if (std::ranges::contains(emuenv.cfg.current_config.lle_modules, path))
+                return true;
         }
     }
 
@@ -198,14 +194,10 @@ bool is_lle_module(const std::string &module_name, EmuEnvState &emuenv) {
     static std::vector<std::string> auto_lle_module_names{};
     if (auto_lle_module_names.empty())
         auto_lle_module_names = init_auto_lle_module_names();
-    if (emuenv.cfg.current_config.modules_mode != ModulesMode::AUTOMATIC) {
-        if (std::ranges::contains(emuenv.cfg.current_config.lle_modules, module_name))
-            return true;
-    }
-    if (emuenv.cfg.current_config.modules_mode != ModulesMode::MANUAL) {
-        if (std::ranges::contains(auto_lle_module_names, module_name))
-            return true;
-    }
+    if (std::ranges::contains(emuenv.cfg.current_config.lle_modules, module_name))
+        return true;
+    if (std::ranges::contains(auto_lle_module_names, module_name))
+        return true;
     return false;
 }
 

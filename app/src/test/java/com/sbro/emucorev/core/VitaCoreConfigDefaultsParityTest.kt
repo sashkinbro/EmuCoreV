@@ -35,7 +35,7 @@ class VitaCoreConfigDefaultsParityTest {
         (enumValues("SceSystemParamLang") + enumValues("SceSystemParamEnterButtonAssign") +
             enumValues("SceSystemParamDateFormat") + enumValues("SceSystemParamTimeFormat"))
             .mapValues { it.value.toString() } + mapOf(
-            "ModulesMode::AUTOMATIC" to "0", "JPEG" to "1", "UPDATE_STARTUP_OFF" to "0",
+            "JPEG" to "1", "UPDATE_STARTUP_OFF" to "0",
             "CONFIG_DEFAULT_LOG_LEVEL" to (if (BuildConfig.DEBUG) "3" else "6")
         )
     }
@@ -90,7 +90,7 @@ class VitaCoreConfigDefaultsParityTest {
         @Suppress("UNCHECKED_CAST")
         val kotlinDefaults = encode.invoke(instance, normalize.invoke(instance, VitaCoreConfig())) as Map<String, String>
         val shared = kotlinDefaults.keys - VitaCoreConfigRepository.APP_ONLY_KEYS
-        assertTrue(shared.size > 40)
+        assertTrue(shared.size > 37)
         shared.forEach { key ->
             val native = NativeCoreConfigDefaults.defaults[key]
             assertTrue("$key is not a native option", native != null)

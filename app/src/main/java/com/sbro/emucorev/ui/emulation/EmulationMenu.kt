@@ -567,16 +567,6 @@ private fun GameTab(
             steps = 19,
             onValueChange = { callbacks.onAudioVolume(it.roundToInt()) }
         )
-        MenuToggleRow(
-            label = stringResource(R.string.settings_show_info_bar),
-            checked = config.showInfoBar,
-            onCheckedChange = callbacks.onInfoBar
-        )
-        MenuToggleRow(
-            label = stringResource(R.string.settings_core_touchpad_cursor),
-            checked = config.showTouchpadCursor,
-            onCheckedChange = callbacks.onTouchpadCursor
-        )
     }
 }
 
@@ -1727,8 +1717,6 @@ data class EmulationMenuCallbacks(
     val onOverlayScale: (Float) -> Unit,
     val onOverlayOpacity: (Int) -> Unit,
     val onAudioVolume: (Int) -> Unit,
-    val onInfoBar: (Boolean) -> Unit,
-    val onTouchpadCursor: (Boolean) -> Unit,
     val onResolutionMultiplier: (Float) -> Unit = {},
     val onScreenFilter: (String) -> Unit = {},
     /** Largest resolution multiplier the running session can switch to; 0 hides the resolution row. */

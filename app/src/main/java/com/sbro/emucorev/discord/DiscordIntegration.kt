@@ -59,7 +59,9 @@ data class DiscordIntegrationState(
 data class DiscordPresencePayload(
     val details: String,
     val state: String,
-    val coverUrl: String
+    val coverUrl: String,
+    /** Wall-clock start of the running game for Discord's elapsed timer; 0 shows no timer. */
+    val startedAtMs: Long = 0L
 )
 
 internal fun buildDiscordPresencePayload(
@@ -73,7 +75,8 @@ internal fun buildDiscordPresencePayload(
     pausedText: String,
     titleText: (String) -> String,
     coverUrl: String,
-    idleImageUrl: String
+    idleImageUrl: String,
+    gameStartedAtMs: Long = 0L
 ): DiscordPresencePayload {
     if (gameTitle.isBlank()) return DiscordPresencePayload(libraryText, "", idleImageUrl)
     val details = if (shareGameTitle) titleText(gameTitle) else privateGameText
@@ -85,7 +88,9 @@ internal fun buildDiscordPresencePayload(
     return DiscordPresencePayload(
         details = details,
         state = state,
-        coverUrl = coverUrl.takeIf { shareGameTitle && it.isNotBlank() } ?: idleImageUrl
+        coverUrl = coverUrl.takeIf { shareGameTitle && it.isNotBlank() } ?: idleImageUrl,
+        // no timer while paused: the count-up would keep running over a stopped game
+        startedAtMs = if (paused) 0L else gameStartedAtMs
     )
 }
 
@@ -132,6 +137,7 @@ object DiscordIntegration {
     private var gameTitle = ""
     private var gameSerial = ""
     private var gameCoverUrl = ""
+    private var gameStartedAtMs = 0L
     private var gamePaused = false
     private var proUnlocked = false
 
@@ -303,6 +309,9 @@ object DiscordIntegration {
         gameSerial = serial.orEmpty().trim()
         gameCoverUrl = ""
         gamePaused = false
+        gameStartedAtMs = System.currentTimeMillis()
+        // The title shows at once; the cover joins it when the lookup below finishes.
+        pushPresence()
         val requestedTitle = gameTitle
         val requestedSerial = gameSerial
         scope.launch {
@@ -330,6 +339,7 @@ object DiscordIntegration {
         gameSerial = ""
         gameCoverUrl = ""
         gamePaused = false
+        gameStartedAtMs = 0L
         pushPresence()
     }
 
@@ -408,6 +418,7 @@ object DiscordIntegration {
                 putString(DiscordIpc.DATA_DETAILS, payload.details)
                 putString(DiscordIpc.DATA_STATE, payload.state)
                 putString(DiscordIpc.DATA_COVER, payload.coverUrl)
+                putLong(DiscordIpc.DATA_STARTED_AT, payload.startedAtMs)
             }
         )
     }
@@ -425,7 +436,8 @@ object DiscordIntegration {
             pausedText = appContext.getString(R.string.discord_presence_paused),
             titleText = { title -> appContext.getString(R.string.discord_presence_playing, title) },
             coverUrl = gameCoverUrl,
-            idleImageUrl = discordIdleImageUrl(proUnlocked)
+            idleImageUrl = discordIdleImageUrl(proUnlocked),
+            gameStartedAtMs = gameStartedAtMs
         )
     }
 

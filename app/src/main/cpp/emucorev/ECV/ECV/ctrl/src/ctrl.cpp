@@ -152,14 +152,14 @@ std::array<ControllerBinding, 15> get_controller_bindings_ext(EmuEnvState &emuen
     } };
 }
 
-static float axis_to_axis(int16_t axis, const auto &mult) {
+static float axis_to_axis(int16_t axis) {
     const auto unsigned_axis = static_cast<float>(axis - INT16_MIN);
     assert(unsigned_axis >= 0);
     assert(unsigned_axis <= UINT16_MAX);
 
     const auto f = unsigned_axis / UINT16_MAX;
 
-    const auto output = std::clamp(((f * 2) - 1) * mult, -1.0f, 1.f);
+    const auto output = std::clamp(((f * 2) - 1), -1.0f, 1.f);
 
     return output;
 }
@@ -203,11 +203,10 @@ static void apply_controller(EmuEnvState &emuenv, uint32_t *buttons, float axes[
         }
     }
 
-    auto &analog_multiplier = emuenv.cfg.controller_analog_multiplier;
-    axes[0] += axis_to_axis(controller.axis(axis_binds[0]), analog_multiplier);
-    axes[1] += axis_to_axis(controller.axis(axis_binds[1]), analog_multiplier);
-    axes[2] += axis_to_axis(controller.axis(axis_binds[2]), analog_multiplier);
-    axes[3] += axis_to_axis(controller.axis(axis_binds[3]), analog_multiplier);
+    axes[0] += axis_to_axis(controller.axis(axis_binds[0]));
+    axes[1] += axis_to_axis(controller.axis(axis_binds[1]));
+    axes[2] += axis_to_axis(controller.axis(axis_binds[2]));
+    axes[3] += axis_to_axis(controller.axis(axis_binds[3]));
 }
 
 static void retrieve_ctrl_data(EmuEnvState &emuenv, int port, bool is_v2, bool negative, bool from_ext_function, SceUInt32 &buttons, SceUInt8 &lx, SceUInt8 &ly, SceUInt8 &rx, SceUInt8 &ry) {

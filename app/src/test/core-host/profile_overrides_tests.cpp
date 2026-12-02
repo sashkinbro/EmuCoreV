@@ -14,9 +14,7 @@ namespace {
 // Same member names and types as config::Config::CurrentConfig for every table field.
 struct Current {
     bool cpu_opt = true;
-    int modules_mode = 0;
     std::vector<std::string> lle_modules;
-    std::string audio_backend = "SDL";
     int audio_volume = 100;
     bool ngs_enable = true;
     bool pstv_mode = false;
@@ -40,13 +38,12 @@ struct Current {
     int sys_time_format = 0;
     std::vector<uint64_t> ime_langs = { 4 };
     bool log_active_shaders = false;
-    bool color_surface_debug = false;
     bool validation_layer = false;
 };
 
 // An old profile written with stale values for options whose defaults have since changed.
 constexpr const char *STALE_FIELDS = R"(<config>
-  <core modules-mode="2"><lle-modules><module>libnet</module></lle-modules></core>
+  <core><lle-modules><module>libnet</module></lle-modules></core>
   <cpu cpu-opt="false"/>
   <gpu backend-renderer="OpenGL" gpu-idx="1" texture-cache="false" async-pipeline-compilation="false"
        accurate-thread-scheduling="true" resolution-multiplier="2"
@@ -69,7 +66,6 @@ TEST(ProfileOverrides, OnlyListedFieldsLeaveTheGlobalSettings) {
     const Current global;
     EXPECT_EQ(out.async_pipeline_compilation, global.async_pipeline_compilation);
     EXPECT_EQ(out.gpu_idx, global.gpu_idx);
-    EXPECT_EQ(out.modules_mode, global.modules_mode);
     EXPECT_TRUE(out.lle_modules.empty());
     EXPECT_EQ(out.cpu_opt, global.cpu_opt);
 }

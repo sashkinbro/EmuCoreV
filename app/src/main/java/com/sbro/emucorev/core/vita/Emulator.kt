@@ -1716,11 +1716,11 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         runCatching {
             val config = VitaGameSettingsRepository(this).loadEffective(gameId)
             analyticsRenderer = "Vulkan"
-            analyticsAudioBackend = config.audioBackend
+            analyticsAudioBackend = "AAudio"
             AppAnalytics.logEmulationStarted(
                 launchType = "game",
                 renderer = "Vulkan",
-                audioBackend = config.audioBackend,
+                audioBackend = "AAudio",
                 upscaleMultiplier = config.resolutionMultiplier,
                 saveStateLoad = intent.getBooleanExtra(AUTOMATIC_STATE_LOAD_EXTRA, false) ||
                     loadStatePath(intent.getStringArrayExtra(APP_RESTART_PARAMETERS) ?: emptyArray()) != null

@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">Compilación de canalización asíncrona</string>
     <string name="settings_core_shader_compilation_notice">Mostrar aviso de compilación de shaders</string>
     <string name="settings_core_gamepad_overlay">Mostrar mando superpuesto</string>
-    <string name="settings_core_touchpad_cursor">Mostrar cursor del panel táctil</string>
     <string name="settings_core_overlay_scale_label">Escala de superposición</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Deshabilitar sensores de movimiento</string>
     <string name="settings_core_analog_multiplier_label">Multiplicador analógico</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">Motor de audio</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Volumen de audio</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Habilitar audio NGS</string>
-    <string name="settings_core_reload">Recargar ajustes del núcleo</string>
     <string name="settings_packages_folder">Carpeta de paquetes</string>
     <string name="settings_change_folder">Cambiar carpeta</string>
     <string name="settings_clear_folder">Borrar carpeta</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">Compila las canalizaciones gráficas en segundo plano para reducir los tirones.\n\nÚsalo para reducir tirones de shaders o texturas después del primer arranque. Desactívalo solo si el juego muestra texturas dañadas, pantalla negra o cierres repetibles tras crear caché.</string>
     <string name="settings_help_shader_compilation_notice">Muestra cuándo se están compilando nuevos shaders.\n\nÚsalo cuando quieras ajustar la interfaz del emulador o la presentación del sistema en el juego. Déjalo por defecto si no necesitas información extra o cambios visuales.</string>
     <string name="settings_help_gamepad_overlay">Muestra controles en pantalla cuando no usas un mando físico.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
-    <string name="settings_help_touchpad_cursor">Muestra el cursor táctil para juegos que usan la entrada táctil frontal o trasera.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
     <string name="settings_help_overlay_scale">Cambia el tamaño de los controles en pantalla.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
     <string name="settings_help_overlay_opacity">Cambia lo transparentes que son los controles en pantalla.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
     <string name="settings_help_disable_motion">Desactiva los controles de movimiento de tu dispositivo.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
     <string name="settings_help_analog_multiplier">Cambia la sensibilidad del stick analógico.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
-    <string name="settings_help_audio_backend">Cambia el motor de salida de audio.\n\nÚsalo cuando el audio esté muy alto, muy bajo, retrasado, distorsionado o falte en un juego concreto. Mantén los valores predeterminados si el sonido es limpio, porque cambiar la ruta de audio puede añadir latencia o chasquidos.</string>
     <string name="settings_help_audio_volume">Ajusta el volumen de audio del emulador.\n\nÚsalo cuando el audio esté muy alto, muy bajo, retrasado, distorsionado o falte en un juego concreto. Mantén los valores predeterminados si el sonido es limpio, porque cambiar la ruta de audio puede añadir latencia o chasquidos.</string>
     <string name="settings_help_ngs_enable">Mantiene habilitado el audio NGS de Vita para el audio normal del juego.\n\nÚsalo cuando el audio esté muy alto, muy bajo, retrasado, distorsionado o falte en un juego concreto. Mantén los valores predeterminados si el sonido es limpio, porque cambiar la ruta de audio puede añadir latencia o chasquidos.</string>
     <string name="settings_help_packages_folder">Elige la carpeta utilizada para los archivos de paquetes locales de Vita.\n\nÚsalo si guardas paquetes Vita en una carpeta separada y quieres que EmuCoreV los encuentre rápido. Elige una carpeta estable y evita descargas temporales que Android o limpiadores puedan borrar.</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">Seleccionado: %1$s</string>
     <string name="settings_show_live_area_screen">Mostrar pantalla LiveArea</string>
     <string name="settings_help_show_live_area_screen">Muestra la pantalla LiveArea antes de que empiece el juego cuando es necesario.\n\nÚsalo cuando quieras ajustar la interfaz del emulador o la presentación del sistema en el juego. Déjalo por defecto si no necesitas información extra o cambios visuales.</string>
-    <string name="settings_show_info_bar">Mostrar barra de información</string>
-    <string name="settings_help_show_info_bar">Muestra la barra de información del sistema de Vita cuando es necesario.\n\nÚsalo cuando quieras ajustar la interfaz del emulador o la presentación del sistema en el juego. Déjalo por defecto si no necesitas información extra o cambios visuales.</string>
     <string name="settings_app_language">Idioma de la aplicación</string>
     <string name="settings_help_app_language">Idioma usado por la interfaz de EmuCoreV.\n\nÚsalo para que el idioma de la app o de la Vita emulada coincida con tus juegos. Deja Sistema/predeterminado si quieres que Android o el juego lo elijan automáticamente.</string>
     <string name="settings_app_language_system">Valor predeterminado del sistema</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">Establece el botón de confirmación usado por el sistema emulado.\n\nÚsalo para que la entrada táctil o del mando se adapte mejor a tu forma de jugar. Evita cambiarlo si los controles ya se sienten bien, porque valores extremos pueden complicar apuntar, usar menús o funciones táctiles.</string>
     <string name="settings_confirm_cross">Cruz</string>
     <string name="settings_confirm_circle">Círculo</string>
-    <string name="settings_modules_mode">Modo de módulos</string>
-    <string name="settings_help_modules_mode">Controla cómo se cargan los módulos del sistema.\n\nÚsalo cuando un juego concreto tenga problemas de compatibilidad, falte comportamiento del sistema o haya cargas extrañas. Deja el valor predeterminado si los juegos ya arrancan y funcionan bien, porque cambiarlo puede introducir fallos nuevos.</string>
-    <string name="settings_modules_mode_automatic">Automático</string>
-    <string name="settings_modules_mode_auto_manual">Auto + manual</string>
-    <string name="settings_modules_mode_manual">Manual</string>
     <string name="settings_shader_cache">Caché de shaders</string>
     <string name="settings_help_shader_cache">Mantiene los shaders compilados entre ejecuciones para reducir los tirones.\n\nÚsalo para reducir tirones de shaders o texturas después del primer arranque. Desactívalo solo si el juego muestra texturas dañadas, pantalla negra o cierres repetibles tras crear caché.</string>
     <string name="settings_import_textures">Importar texturas</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">Registra las advertencias de compatibilidad desde el runtime.\n\nÚsalo solo para recopilar logs o diagnosticar un fallo. Mantenlo apagado al jugar, porque puede ralentizar el emulador, llenar registros o mostrar superposiciones de desarrollo.</string>
     <string name="settings_archive_install_log">Registro de instalación de archivos</string>
     <string name="settings_help_archive_install_log">Añade registros más detallados durante la instalación de contenido.\n\nÚsalo solo para recopilar logs o diagnosticar un fallo. Mantenlo apagado al jugar, porque puede ralentizar el emulador, llenar registros o mostrar superposiciones de desarrollo.</string>
-    <string name="settings_color_surface_debug">Depuración de superficie de color</string>
-    <string name="settings_help_color_surface_debug">Resalta superficies para la depuración de gráficos.\n\nÚsalo solo para recopilar logs o diagnosticar un fallo. Mantenlo apagado al jugar, porque puede ralentizar el emulador, llenar registros o mostrar superposiciones de desarrollo.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Permite la integración del estado en Discord cuando esté disponible.\n\nÚsalo cuando quieras ajustar la interfaz del emulador o la presentación del sistema en el juego. Déjalo por defecto si no necesitas información extra o cambios visuales.</string>
     <string name="settings_check_for_updates">Buscar actualizaciones</string>
@@ -2168,4 +2152,5 @@
     <string name="native_ui_set_require_passcode">Confirma la clave al desbloquear</string>
     <string name="native_ui_set_change_passcode">Cambiar la clave</string>
     <string name="native_ui_set_signup">Inscribirse</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

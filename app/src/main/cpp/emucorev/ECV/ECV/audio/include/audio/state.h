@@ -165,17 +165,15 @@ struct AudioState {
     int next_port_id = 1;
     AudioOutPortPtrs out_ports;
     AudioInPort in_port;
-    std::string audio_backend;
     // Written under `mutex` by set_global_volume; atomic because set_volume reads it lock-free.
     std::atomic<float> global_volume{ 1.0f };
     // sceAudioOutSetAlcMode / sceAudioOutSetEffectType selections; stored, not yet applied to output
     int alc_mode = 0;
     int effect_type = 0;
 
-    bool init(const std::string &adapter_name);
+    bool init();
     void deinit();
     void stop_all_ports();
-    void set_backend(const std::string &adapter_name);
     AudioOutPortPtr open_port(int nb_channels, int freq, int nb_sample);
     AudioOutPortPtr open_port_for_restore(int nb_channels, int freq, int nb_sample);
     void set_volume(AudioOutPort &out_port, float volume);

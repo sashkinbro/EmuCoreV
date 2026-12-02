@@ -1,6 +1,6 @@
 #include <audio/continuation.h>
 #include <kernel/state.h>
-#include <audio/impl/cubeb_audio.h>
+#include <audio/impl/aaudio_audio.h>
 #include <chrono>
 #include <future>
 
@@ -11,11 +11,12 @@ class AudioContinuation : public testing::Test {
 protected:
     EmuEnvState env;
     ThreadStatePtr thread;
-    std::shared_ptr<CubebAudioOutPort> port;
+    std::shared_ptr<AAudioOutPort> port;
+    static constexpr size_t kFullFrames = 4 * size_t(AAudioAdapter::device_buffer_samples) + 1; // above the guest hold-back limit
     std::future<int> worker;
     void SetUp() override {
         env.mem.memory = Memory(new uint8_t[0x20000]{}, [](uint8_t *p) { delete[] p; });
-        env.audio.adapter = std::make_unique<CubebAudioAdapter>(env.audio);
+        env.audio.adapter = std::make_unique<AAudioAdapter>(env.audio);
         thread = std::make_shared<ThreadState>(71, env.kernel, env.mem);
         env.kernel.threads.emplace(thread->id, thread);
         thread->update_status(ThreadStatus::running);
@@ -25,26 +26,32 @@ protected:
         register_audio_wait_handlers(env.kernel, env.audio, env.mem);
     }
     void TearDown() override { stop_worker(); }
-    std::shared_ptr<CubebAudioOutPort> make_port(int samples) {
-        auto result = std::make_shared<CubebAudioOutPort>();
+    std::shared_ptr<AAudioOutPort> make_port(int samples) {
+        auto result = std::make_shared<AAudioOutPort>();
         result->len = samples;
         result->len_bytes = samples * 4;
         result->freq = 48000;
         result->mode = 1;
         result->len_microseconds = uint64_t(samples) * 1000000 / 48000;
-        result->spec.channels = 2;
-        result->audio_buffers.resize(2);
-        for (auto &buffer : result->audio_buffers) {
-            buffer.buffer.resize(result->len_bytes, 0x17);
-            buffer.buffer_position = 0;
-        }
+        result->channels = 2;
+        result->frame_bytes = 4;
+        result->ring.assign((4 * size_t(AAudioAdapter::device_buffer_samples) * 4 + size_t(samples)) * 4, 0);
         return result;
+    }
+    // Queues enough 0x17 frames that the guest's next output has to wait.
+    static void fill_queue(AAudioOutPort &out) {
+        const std::vector<uint8_t> frames(kFullFrames * 4, 0x17);
+        ASSERT_TRUE(out.push(frames.data(), frames.size()));
+    }
+    static std::vector<uint8_t> drain(AAudioOutPort &out) {
+        std::vector<uint8_t> bytes(out.queued_bytes());
+        bytes.resize(out.pop(bytes.data(), bytes.size()));
+        return bytes;
     }
     void stop_worker() {
         if (worker.valid()) {
             port->stopping = true;
             thread->exit_delete(false);
-            port->cond_var.notify_all(); // Also safely cleans up a baseline raw Cubeb wait.
             port->notify_output_ready();
             worker.wait();
         }
@@ -82,7 +89,7 @@ protected:
 };
 
 TEST_F(AudioContinuation, FullRingWaitRestoresBeforeSubmittingGuestPcmExactlyOnce) {
-    port->nb_buffers_ready = 2;
+    fill_queue(*port);
     output();
     ASSERT_TRUE(waiting(0));
     const auto snapshot = thread->capture_snapshot();
@@ -92,17 +99,12 @@ TEST_F(AudioContinuation, FullRingWaitRestoresBeforeSubmittingGuestPcmExactlyOnc
     ASSERT_TRUE(env.audio.adapter->save_port_state(*port, queue));
     restore_wait(snapshot, queue, 4);
     ASSERT_TRUE(waiting(0));
-    {
-        const std::lock_guard lock(port->mutex);
-        EXPECT_EQ(port->nb_buffers_ready, 2);
-        port->nb_buffers_ready = 1;
-        port->next_audio_buffer = 1;
-    }
+    EXPECT_EQ(port->queued_bytes(), kFullFrames * 4); // the saved queue came back whole
+    port->clear_queue(); // the device drained it
     port->notify_output_ready();
     ASSERT_EQ(worker.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_EQ(worker.get(), 4);
-    EXPECT_EQ(port->nb_buffers_ready, 2);
-    EXPECT_EQ(port->audio_buffers[0].buffer, std::vector<uint8_t>(16, 0x53));
+    EXPECT_EQ(drain(*port), std::vector<uint8_t>(16, 0x53)); // submitted exactly once
 }
 
 TEST_F(AudioContinuation, PacingWaitRestoreDoesNotSubmitTheSamePcmTwice) {
@@ -119,19 +121,17 @@ TEST_F(AudioContinuation, PacingWaitRestoreDoesNotSubmitTheSamePcmTwice) {
     restore_wait(snapshot, queue, 4800);
     ASSERT_EQ(worker.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_EQ(worker.get(), 4800);
-    EXPECT_EQ(port->nb_buffers_ready, 1);
-    EXPECT_EQ(port->audio_buffers[0].buffer, std::vector<uint8_t>(4800 * 4, 0x69));
+    EXPECT_EQ(drain(*port), std::vector<uint8_t>(4800 * 4, 0x69));
 }
 
 TEST_F(AudioContinuation, ShutdownWakesFullProducerWithoutReadingOrQueuingGuestBuffer) {
-    port->nb_buffers_ready = 2;
+    fill_queue(*port);
     output();
     ASSERT_TRUE(waiting(0));
     env.audio.stop_all_ports();
     ASSERT_EQ(worker.wait_for(std::chrono::seconds(1)), std::future_status::ready);
     EXPECT_LT(worker.get(), 0);
-    EXPECT_EQ(port->nb_buffers_ready, 2);
-    EXPECT_EQ(port->audio_buffers[0].buffer, std::vector<uint8_t>(16, 0x17));
+    EXPECT_EQ(drain(*port), std::vector<uint8_t>(kFullFrames * 4, 0x17)); // nothing was queued on top
 }
 } // namespace
 

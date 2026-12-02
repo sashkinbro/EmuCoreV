@@ -63,10 +63,9 @@ void reset_session_audio(EmuEnvState &emuenv) {
     if (!emuenv.audio.adapter)
         return;
 
-    LOG_DEBUG("Resetting audio backend '{}' after the session shutdown", emuenv.audio.audio_backend);
+    LOG_DEBUG("Resetting the audio backend after the session shutdown");
     const std::lock_guard lock(emuenv.audio.mutex);
     emuenv.audio.adapter.reset();
-    emuenv.audio.audio_backend.clear();
 }
 
 // Android key codes of the keys that edit the guest's text field.

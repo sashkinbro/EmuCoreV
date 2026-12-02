@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">Compilation asynchrone des pipelines</string>
     <string name="settings_core_shader_compilation_notice">Afficher l\'avis de compilation des shaders</string>
     <string name="settings_core_gamepad_overlay">Afficher la superposition de la manette</string>
-    <string name="settings_core_touchpad_cursor">Afficher le curseur du pavé tactile</string>
     <string name="settings_core_overlay_scale_label">Échelle de la superposition</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Désactiver les capteurs de mouvement</string>
     <string name="settings_core_analog_multiplier_label">Multiplicateur analogique</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">Backend audio</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Volume audio</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Activer l\'audio NGS</string>
-    <string name="settings_core_reload">Recharger les paramètres du cœur</string>
     <string name="settings_packages_folder">Dossier des paquets</string>
     <string name="settings_change_folder">Changer de dossier</string>
     <string name="settings_clear_folder">Vider le dossier</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">Compile les pipelines graphiques en arrière-plan pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_help_shader_compilation_notice">S\'affiche lorsque de nouveaux shaders sont en cours de compilation.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_help_gamepad_overlay">Affiche les contrôles à l\'écran lorsque vous n\'utilisez pas de manette physique.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
-    <string name="settings_help_touchpad_cursor">Affiche le curseur tactile pour les jeux qui utilisent l\'entrée tactile avant ou arrière.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_overlay_scale">Modifie la taille des contrôles à l\'écran.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_overlay_opacity">Modifie la transparence des contrôles à l\'écran.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_disable_motion">Désactive les commandes de mouvement de votre appareil.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_help_analog_multiplier">Modifie la sensibilité du stick analogique.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
-    <string name="settings_help_audio_backend">Change le moteur de sortie audio.\n\nUtilisez ce réglage si le son est trop fort, trop faible, en retard, déformé ou absent dans un jeu précis. Gardez les valeurs par défaut si le son est propre, car changer le chemin audio peut ajouter de la latence ou des craquements.</string>
     <string name="settings_help_audio_volume">Ajuste le volume audio de l\'émulateur.\n\nUtilisez ce réglage si le son est trop fort, trop faible, en retard, déformé ou absent dans un jeu précis. Gardez les valeurs par défaut si le son est propre, car changer le chemin audio peut ajouter de la latence ou des craquements.</string>
     <string name="settings_help_ngs_enable">Garde l\'audio NGS Vita activé pour l\'audio normal des jeux.\n\nUtilisez ce réglage si le son est trop fort, trop faible, en retard, déformé ou absent dans un jeu précis. Gardez les valeurs par défaut si le son est propre, car changer le chemin audio peut ajouter de la latence ou des craquements.</string>
     <string name="settings_help_packages_folder">Choisissez le dossier utilisé pour les fichiers de paquets Vita locaux.\n\nUtilisez ce réglage si vos paquets Vita sont dans un dossier séparé et que EmuCoreV doit les trouver vite. Choisissez un dossier stable et évitez les téléchargements temporaires qu’Android ou des nettoyeurs peuvent supprimer.</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">Sélectionné : %1$s</string>
     <string name="settings_show_live_area_screen">Afficher l\'écran LiveArea</string>
     <string name="settings_help_show_live_area_screen">Affiche l\'écran LiveArea avant le démarrage du jeu lorsque cela est nécessaire.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
-    <string name="settings_show_info_bar">Afficher la barre d\'info</string>
-    <string name="settings_help_show_info_bar">Affiche la barre d\'info du système Vita lorsque cela est nécessaire.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_app_language">Langue de l\'application</string>
     <string name="settings_help_app_language">Langue utilisée par l\'interface EmuCoreV.\n\nUtilisez ce réglage pour faire correspondre la langue de l’app ou de la Vita émulée à vos jeux. Gardez Système/défaut si vous voulez qu’Android ou le jeu choisisse automatiquement.</string>
     <string name="settings_app_language_system">Valeur par défaut du système</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">Définit le bouton de confirmation utilisé par le système émulé.\n\nUtilisez ce réglage pour adapter le tactile ou la manette à votre façon de jouer. Évitez de le modifier si les contrôles sont déjà corrects, car des valeurs extrêmes peuvent gêner la visée, les menus ou les fonctions tactiles.</string>
     <string name="settings_confirm_cross">Croix</string>
     <string name="settings_confirm_circle">Cercle</string>
-    <string name="settings_modules_mode">Mode des modules</string>
-    <string name="settings_help_modules_mode">Contrôle la façon dont les modules système sont chargés.\n\nUtilisez ce réglage lorsqu’un jeu précis a des problèmes de compatibilité, un comportement système manquant ou des chargements anormaux. Gardez la valeur par défaut si les jeux démarrent et fonctionnent déjà correctement, car un changement peut créer de nouveaux défauts.</string>
-    <string name="settings_modules_mode_automatic">Automatique</string>
-    <string name="settings_modules_mode_auto_manual">Auto + manuel</string>
-    <string name="settings_modules_mode_manual">Manuel</string>
     <string name="settings_shader_cache">Cache des shaders</string>
     <string name="settings_help_shader_cache">Conserve les shaders compilés entre les sessions pour réduire les saccades.\n\nUtilisez ce réglage pour réduire les saccades de shaders ou de textures après le premier lancement. Désactivez-le seulement en cas de textures corrompues, écran noir ou plantages reproductibles après la mise en cache.</string>
     <string name="settings_import_textures">Importer des textures</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">Enregistre les avertissements de compatibilité depuis le runtime.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_archive_install_log">Journal d\'installation de l\'archive</string>
     <string name="settings_help_archive_install_log">Ajoute des journaux plus détaillés lors de l\'installation de contenu.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
-    <string name="settings_color_surface_debug">Débogage de la surface de couleur</string>
-    <string name="settings_help_color_surface_debug">Met en évidence les surfaces pour le débogage graphique.\n\nUtilisez ce réglage seulement pour collecter des logs ou diagnostiquer un bug. Gardez-le désactivé en jeu, car le debug peut ralentir l’émulateur, remplir les logs ou afficher des vues de développement.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Autorise l\'intégration du statut Discord lorsque cela est disponible.\n\nUtilisez ce réglage pour adapter l’interface de l’émulateur ou la présentation système en jeu. Gardez le défaut si vous n’avez pas besoin d’informations ou de changements visuels.</string>
     <string name="settings_check_for_updates">Vérifier les mises à jour</string>
@@ -2168,4 +2152,5 @@
     <string name="native_ui_set_require_passcode">Confirmer le code de déverrouillage</string>
     <string name="native_ui_set_change_passcode">Modifier le code</string>
     <string name="native_ui_set_signup">S\'inscrire</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

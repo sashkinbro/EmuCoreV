@@ -29,7 +29,6 @@ inline constexpr const char *OWN_SECTION = "emucorev";
 // Names shared with VitaCoreConfig. One call per line: name, XML section, XML attribute, member(s).
 template <typename Fn, typename... Outs>
 void visit_shared_fields(Fn &&fn, Outs &...outs) {
-    fn("modulesMode", "core", "modules-mode", outs.modules_mode...);
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);
@@ -40,7 +39,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("exportTextures", "gpu", "export-textures", outs.export_textures...);
     fn("exportAsPng", "gpu", "export-as-png", outs.export_as_png...);
     fn("shaderCache", "gpu", "shader-cache", outs.shader_cache...);
-    fn("audioBackend", "audio", "audio-backend", outs.audio_backend...);
     fn("audioVolume", "audio", "audio-volume", outs.audio_volume...);
     fn("ngsEnable", "audio", "enable-ngs", outs.ngs_enable...);
     fn("pstvMode", "system", "pstv-mode", outs.pstv_mode...);
@@ -49,7 +47,6 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("fileLoadingDelay", "emulator", "file-loading-delay", outs.file_loading_delay...);
     fn("stretchDisplayArea", "emulator", "stretch-the-display-area", outs.stretch_the_display_area...);
     fn("logActiveShaders", "debug", "log-active-shaders", outs.log_active_shaders...);
-    fn("colorSurfaceDebug", "debug", "color-surface-debug", outs.color_surface_debug...);
     fn("validationLayer", "debug", "validation-layer", outs.validation_layer...);
     fn("psnSignedIn", "network", "psn-signed-in", outs.psn_signed_in...);
 }

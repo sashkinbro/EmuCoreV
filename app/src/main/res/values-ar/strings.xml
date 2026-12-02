@@ -279,7 +279,6 @@
     <string name="settings_core_async_pipeline">تجميع المسار غير المتزامن (Async)</string>
     <string name="settings_core_shader_compilation_notice">إظهار إشعار تجميع التظليل (Shader)</string>
     <string name="settings_core_gamepad_overlay">إظهار تراكب لوحة اللعب</string>
-    <string name="settings_core_touchpad_cursor">إظهار مؤشر لوحة اللمس</string>
     <string name="settings_core_overlay_scale_label">حجم التراكب</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">تعطيل مستشعرات الحركة</string>
@@ -299,13 +298,9 @@
     <string name="settings_gamepad_swap_sticks">تبديل العصي</string>
     <string name="settings_gamepad_invert_left_y">عكس المحور Y للعصا اليسرى</string>
     <string name="settings_gamepad_invert_right_y">عكس المحور Y للعصا اليمنى</string>
-    <string name="settings_core_audio_backend_label">الخلفية الصوتية (Audio backend)</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">مستوى الصوت</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">تمكين صوت NGS</string>
-    <string name="settings_core_reload">إعادة تحميل إعدادات النواة</string>
     <string name="settings_packages_folder">مجلد الحزم</string>
     <string name="settings_change_folder">تغيير المجلد</string>
     <string name="settings_clear_folder">مسح المجلد</string>
@@ -348,7 +343,6 @@
     <string name="settings_help_async_pipeline">يقوم بتجميع مسارات الرسومات في الخلفية لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_help_shader_compilation_notice">يظهر عند تجميع مظللات (Shaders) جديدة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_help_gamepad_overlay">يُظهر أزرار التحكم على الشاشة عندما لا تستخدم وحدة تحكم فعلية.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
-    <string name="settings_help_touchpad_cursor">يُظهر مؤشر اللمس للألعاب التي تستخدم إدخال اللمس الأمامي أو الخلفي.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_overlay_scale">يغير حجم أزرار التحكم على الشاشة.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_overlay_opacity">يغير مدى شفافية أزرار التحكم على الشاشة.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_help_disable_motion">يوقف تشغيل عناصر التحكم في الحركة من جهازك.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
@@ -359,7 +353,6 @@
     <string name="settings_help_gamepad_vibration">يسمح لوحدات التحكم الفعلية المدعومة بالاهتزاز أثناء اللعب.</string>
     <string name="settings_help_gamepad_swap_sticks">يبدل محاور العصا اليسرى واليمنى. مفيد للألعاب أو وحدات التحكم ذات توجيه العصا غير المعتاد.</string>
     <string name="settings_help_gamepad_invert_y">يقلب حركة العصا الرأسية للكاميرا أو عناصر التحكم في التصويب.</string>
-    <string name="settings_help_audio_backend">يبدل محرك إخراج الصوت.\n\nاستخدم هذا عندما يكون الصوت صاخباً جداً، هادئاً جداً، متأخراً، مشوهاً، أو مفقوداً في لعبة معينة. احتفظ بالافتراضيات إذا كان الصوت نقياً، لأن تغيير مسارات الصوت يمكن أن يضيف تأخيراً أو طقطقة.</string>
     <string name="settings_help_audio_volume">يضبط مستوى صوت المحاكي.\n\nاستخدم هذا عندما يكون الصوت صاخباً جداً، هادئاً جداً، متأخراً، مشوهاً، أو مفقوداً في لعبة معينة. احتفظ بالافتراضيات إذا كان الصوت نقياً، لأن تغيير مسارات الصوت يمكن أن يضيف تأخيراً أو طقطقة.</string>
     <string name="settings_help_ngs_enable">يُبقي صوت Vita NGS مُمكناً لصوت اللعبة الطبيعي.\n\nاستخدم هذا عندما يكون الصوت صاخباً جداً، هادئاً جداً، متأخراً، مشوهاً، أو مفقوداً في لعبة معينة. احتفظ بالافتراضيات إذا كان الصوت نقياً، لأن تغيير مسارات الصوت يمكن أن يضيف تأخيراً أو طقطقة.</string>
     <string name="settings_help_packages_folder">اختر المجلد المستخدم لملفات حزم Vita المحلية.\n\nاستخدم هذا عندما تحتفظ بحزم Vita في مجلد منفصل وتريد أن يعثر عليها EmuCoreV بسرعة. اختر مجلداً ثابتاً وتجنب مجلدات التنزيل المؤقتة التي قد يحذفها Android أو برامج التنظيف.</string>
@@ -368,8 +361,6 @@
     <string name="settings_packages_selected">تم اختيار: %1$s</string>
     <string name="settings_show_live_area_screen">إظهار شاشة LiveArea</string>
     <string name="settings_help_show_live_area_screen">يُظهر شاشة LiveArea قبل بدء اللعبة عند الحاجة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
-    <string name="settings_show_info_bar">إظهار شريط المعلومات</string>
-    <string name="settings_help_show_info_bar">يُظهر شريط معلومات نظام Vita عند الحاجة.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_app_language">لغة التطبيق</string>
     <string name="settings_help_app_language">اللغة المستخدمة في واجهة EmuCoreV.\n\nاستخدم هذا لمطابقة لغة التطبيق أو لغة Vita المحاكية مع الألعاب التي تلعبها. اترك النظام/الافتراضي عندما تريد أن يختار Android أو اللعبة تلقائياً.</string>
     <string name="settings_app_language_system">النظام الافتراضي</string>
@@ -402,11 +393,6 @@
     <string name="settings_help_confirm_button">يضبط زر التأكيد الذي يستخدمه النظام المحاكي.\n\nاستخدم هذا لجعل الإدخال باللمس أو بوحدة التحكم أقرب إلى طريقتك في اللعب. تجنب تغييره عندما تشعر أن أزرار التحكم صحيحة بالفعل، لأن القيم المتطرفة يمكن أن تجعل التصويب أو القوائم أو ميزات اللمس أصعب في الاستخدام.</string>
     <string name="settings_confirm_cross">Cross (X)</string>
     <string name="settings_confirm_circle">Circle (O)</string>
-    <string name="settings_modules_mode">وضع الوحدات (Modules)</string>
-    <string name="settings_help_modules_mode">يتحكم في كيفية تحميل وحدات النظام.\n\nاستخدم هذا عندما تواجه لعبة معينة مشاكل في التوافق، أو سلوك نظام مفقود، أو مشاكل تحميل غير عادية. اترك القيمة الافتراضية إذا كانت الألعاب تعمل بشكل صحيح بالفعل، لأن تغييرها قد يقدم أخطاء جديدة.</string>
-    <string name="settings_modules_mode_automatic">تلقائي</string>
-    <string name="settings_modules_mode_auto_manual">تلقائي + يدوي</string>
-    <string name="settings_modules_mode_manual">يدوي</string>
     <string name="settings_shader_cache">ذاكرة التظليل المؤقتة</string>
     <string name="settings_help_shader_cache">يحتفظ بالمظلات المجمعة بين عمليات التشغيل لتقليل التقطيع.\n\nاستخدم هذا لتقليل تقطيع التظليل أو الأنسجة بعد التشغيل الأول. قم بتعطيله فقط عندما تظهر اللعبة أنسجة تالفة، شاشات سوداء، أو أعطال متكررة بعد التخزين المؤقت.</string>
     <string name="settings_import_textures">استيراد الأنسجة (Textures)</string>
@@ -475,8 +461,6 @@
     <string name="settings_help_compatibility_warnings">يسجل تحذيرات التوافق من وقت التشغيل.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_archive_install_log">سجل تثبيت الأرشيف</string>
     <string name="settings_help_archive_install_log">يضيف سجلات أكثر تفصيلاً أثناء تثبيت المحتوى.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
-    <string name="settings_color_surface_debug">تصحيح أخطاء سطح اللون</string>
-    <string name="settings_help_color_surface_debug">يُبرز الأسطح لتصحيح أخطاء الرسومات.\n\nاستخدم هذا فقط عند جمع السجلات أو تشخيص خلل. احتفظ به مغلقاً أثناء اللعب لأن ميزات التصحيح يمكن أن تبطئ المحاكي، أو تملأ السجلات، أو تعرض تراكبات بصرية خاصة بالمطورين فقط.</string>
     <string name="settings_discord_rich_presence">حالة Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">يسمح بتكامل حالة Discord عند توفرها.\n\nاستخدم هذا عندما تريد أن تتطابق واجهة المحاكي أو عرض النظام داخل اللعبة مع تفضيلاتك. اتركه افتراضياً إذا كنت لا تحتاج إلى معلومات إضافية أو تغيير مرئي.</string>
     <string name="settings_check_for_updates">التحقق من وجود تحديثات</string>
@@ -2183,4 +2167,5 @@
     <string name="native_ui_set_require_passcode">تأكيد رمز المرور عند فتح القفل</string>
     <string name="native_ui_set_change_passcode">تغيير رمز المرور</string>
     <string name="native_ui_set_signup">إنشاء حساب</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

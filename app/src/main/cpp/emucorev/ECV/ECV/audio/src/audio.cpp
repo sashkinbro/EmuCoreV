@@ -17,7 +17,6 @@
 
 #include <audio/state.h>
 
-#include <audio/impl/cubeb_audio.h>
 #include <audio/capture.h>
 #include <audio/impl/aaudio_audio.h>
 
@@ -33,16 +32,20 @@ bool validate_audio_port_snapshot(uint32_t codec, int len_bytes, const std::vect
         return false;
     if (codec == 1)
         return validate_aaudio_snapshot(snapshot);
-    if (codec == 2)
-        return validate_cubeb_audio_snapshot(len_bytes, snapshot);
     return false;
 }
 
-bool AudioState::init(const std::string &adapter_name) {
-    set_backend(adapter_name);
-    if (!adapter)
-        return false;
+bool AudioState::init() {
+    // first delete all ports then delete the backend
+    out_ports.clear();
+    adapter = std::make_unique<AAudioAdapter>(*this);
 
+    // lock the mutex to make sure nothing happens until the initialisation is done
+    const std::lock_guard<std::mutex> lock(mutex);
+    if (!adapter->init()) {
+        adapter.reset();
+        return false;
+    }
     return true;
 }
 
@@ -126,31 +129,6 @@ void audio_in_settings_changed(AudioInPort &in) {
     audio_in_release_capture(in);
     if (audio_in_has_open_ports(in))
         in.reopen_requested = true;
-}
-
-void AudioState::set_backend(const std::string &adapter_name) {
-    if (adapter_name == this->audio_backend)
-        return;
-
-    // first delete all ports then delete the backend
-    out_ports.clear();
-    adapter.reset();
-    // "SDL" is the name the setting had while the output ran through SDL.
-    if (adapter_name == "AAudio" || adapter_name == "SDL") {
-        adapter = std::make_unique<AAudioAdapter>(*this);
-    } else if (adapter_name == "Cubeb") {
-        adapter = std::make_unique<CubebAudioAdapter>(*this);
-    } else {
-        LOG_ERROR("Unknown audio adapter {}", adapter_name);
-        return;
-    }
-    this->audio_backend = adapter_name;
-
-    // lock the mutex to make sure nothing happens until the initialisation is done
-    const std::lock_guard<std::mutex> lock(mutex);
-    if (!adapter->init()) {
-        adapter.reset();
-    }
 }
 
 AudioOutPortPtr AudioState::open_port(int nb_channels, int freq, int nb_sample) {

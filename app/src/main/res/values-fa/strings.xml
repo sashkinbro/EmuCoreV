@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">کامپایل ناهمزمان خط لوله</string>
     <string name="settings_core_shader_compilation_notice">نمایش اعلان کامپایل شیدر</string>
     <string name="settings_core_gamepad_overlay">نمایش اورلی دسته‌بازی</string>
-    <string name="settings_core_touchpad_cursor">نمایش نشانگر تاچ‌پد</string>
     <string name="settings_core_overlay_scale_label">مقیاس اورلی</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">غیرفعال کردن حسگرهای حرکت</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">جابه‌جایی آنالوگ‌ها</string>
     <string name="settings_gamepad_invert_left_y">معکوس کردن محور Y آنالوگ چپ</string>
     <string name="settings_gamepad_invert_right_y">معکوس کردن محور Y آنالوگ راست</string>
-    <string name="settings_core_audio_backend_label">بک‌اند صدا</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">بلندی صدا</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">فعال کردن صدای NGS</string>
-    <string name="settings_core_reload">بارگذاری مجدد تنظیمات هسته</string>
     <string name="settings_packages_folder">پوشه بسته‌ها</string>
     <string name="settings_change_folder">تغییر پوشه</string>
     <string name="settings_clear_folder">پاک کردن پوشه</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">خط لوله‌های گرافیکی را در پس‌زمینه کامپایل می‌کند تا لرزش کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_help_shader_compilation_notice">زمانی که شیدرهای جدید در حال کامپایل هستند را نشان می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_help_gamepad_overlay">وقتی از دسته فیزیکی استفاده نمی‌کنید، کنترل‌های روی صفحه را نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
-    <string name="settings_help_touchpad_cursor">نشانگر لمسی را برای بازی‌هایی که از ورودی لمسی جلو یا عقب استفاده می‌کنند نمایش می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_help_overlay_scale">اندازه کنترل‌های روی صفحه را تغییر می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_help_overlay_opacity">میزان شفافیت کنترل‌های روی صفحه را تغییر می‌دهد.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_help_disable_motion">کنترل‌های حرکتی دستگاه شما را خاموش می‌کند.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">به دسته‌های فیزیکی پشتیبانی‌شده اجازه می‌دهد هنگام بازی بلرزند.</string>
     <string name="settings_help_gamepad_swap_sticks">محورهای آنالوگ چپ و راست را جابه‌جا می‌کند. برای بازی‌ها یا دسته‌هایی با مسیریابی غیرمعمول آنالوگ مفید است.</string>
     <string name="settings_help_gamepad_invert_y">حرکت عمودی آنالوگ را برای کنترل دوربین یا نشانه‌گیری وارونه می‌کند.</string>
-    <string name="settings_help_audio_backend">موتور خروجی صدا را تغییر می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که صدا در بازی خاصی بیش از حد بلند، بیش از حد کم، تأخیری، مخدوش یا قطع است. اگر صدا سالم است پیش‌فرض‌ها را نگه دارید، زیرا تغییر مسیرهای صدا می‌تواند تأخیر یا خش اضافه کند.</string>
     <string name="settings_help_audio_volume">بلندی صدای شبیه‌ساز را تنظیم می‌کند.\n\nاز این گزینه زمانی استفاده کنید که صدا در بازی خاصی بیش از حد بلند، بیش از حد کم، تأخیری، مخدوش یا قطع است. اگر صدا سالم است پیش‌فرض‌ها را نگه دارید، زیرا تغییر مسیرهای صدا می‌تواند تأخیر یا خش اضافه کند.</string>
     <string name="settings_help_ngs_enable">صدای NGS Vita را برای صدای عادی بازی فعال نگه می‌دارد.\n\nاز این گزینه زمانی استفاده کنید که صدا در بازی خاصی بیش از حد بلند، بیش از حد کم، تأخیری، مخدوش یا قطع است. اگر صدا سالم است پیش‌فرض‌ها را نگه دارید، زیرا تغییر مسیرهای صدا می‌تواند تأخیر یا خش اضافه کند.</string>
     <string name="settings_help_packages_folder">پوشه مورد استفاده برای فایل‌های بسته محلی Vita را انتخاب کنید.\n\nزمانی از این گزینه استفاده کنید که بسته‌های Vita را در پوشه‌ای جداگانه نگه می‌دارید و می‌خواهید EmuCoreV سریع آن‌ها را پیدا کند. یک پوشه پایدار انتخاب کنید و از پوشه‌های دانلود موقت که اندروید یا پاک‌کننده‌ها ممکن است حذف کنند پرهیز کنید.</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">انتخاب‌شده: %1$s</string>
     <string name="settings_show_live_area_screen">نمایش صفحه LiveArea</string>
     <string name="settings_help_show_live_area_screen">در صورت نیاز، صفحه LiveArea را پیش از شروع بازی نمایش می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
-    <string name="settings_show_info_bar">نمایش نوار اطلاعات</string>
-    <string name="settings_help_show_info_bar">نوار اطلاعات سیستم Vita را در صورت نیاز نمایش می‌دهد.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_app_language">زبان برنامه</string>
     <string name="settings_help_app_language">زبانی که رابط EmuCoreV استفاده می‌کند.\n\nاز این گزینه برای مطابقت دادن زبان برنامه یا Vita شبیه‌سازی‌شده با بازی‌هایی که انجام می‌دهید استفاده کنید. وقتی می‌خواهید اندروید یا بازی به‌طور خودکار انتخاب کند، گزینه پیش‌فرض سیستم را نگه دارید.</string>
     <string name="settings_app_language_system">پیش‌فرض سیستم</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">دکمه تأیید مورد استفاده سیستم شبیه‌سازی‌شده را تنظیم می‌کند.\n\nاز این گزینه برای نزدیک‌تر کردن حس ورودی لمسی یا دسته به روش بازی خود استفاده کنید. وقتی کنترل‌ها از قبل درست حس می‌شوند از تغییر آن پرهیز کنید، زیرا مقادیر افراطی می‌توانند نشانه‌گیری، منوها یا ویژگی‌های لمسی را سخت‌تر کنند.</string>
     <string name="settings_confirm_cross">ضربدر</string>
     <string name="settings_confirm_circle">دایره</string>
-    <string name="settings_modules_mode">حالت ماژول‌ها</string>
-    <string name="settings_help_modules_mode">نحوه بارگذاری ماژول‌های سیستم را کنترل می‌کند.\n\nاگر بازی خاصی مشکل سازگاری، رفتار سیستمی ناموجود یا مشکلات بارگذاری غیرمعمول دارد، از این گزینه استفاده کنید. اگر بازی‌ها از قبل به‌درستی اجرا و بازی می‌شوند، مقدار پیش‌فرض را نگه دارید، زیرا تغییر آن می‌تواند مشکلات جدیدی ایجاد کند.</string>
-    <string name="settings_modules_mode_automatic">خودکار</string>
-    <string name="settings_modules_mode_auto_manual">خودکار + دستی</string>
-    <string name="settings_modules_mode_manual">دستی</string>
     <string name="settings_shader_cache">مخزن شیدر</string>
     <string name="settings_help_shader_cache">شیدرهای کامپایل‌شده را بین اجراها نگه می‌دارد تا لرزش کاهش یابد.\n\nاز این گزینه برای کاهش لرزش شیدر یا بافت پس از اولین اجرا استفاده کنید. فقط زمانی آن را غیرفعال کنید که بازی پس از ذخیره‌سازی در حافظه نهان بافت‌های خراب، صفحه سیاه یا خرابی‌های تکرارشدنی نشان دهد.</string>
     <string name="settings_import_textures">درون‌بری بافت‌ها</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">هشدارهای سازگاری را از زمان اجرا در گزارش ثبت می‌کند.\n\nتنها زمانی از این گزینه استفاده کنید که در حال جمع‌آوری گزارش یا عیب‌یابی هستید. برای بازی آن را خاموش نگه دارید، زیرا ویژگی‌های اشکال‌زدایی می‌توانند شبیه‌ساز را کند کنند، گزارش‌ها را پر کنند یا اورلی‌های مخصوص توسعه‌دهنده را نمایش دهند.</string>
     <string name="settings_archive_install_log">گزارش نصب آرشیو</string>
     <string name="settings_help_archive_install_log">در حین نصب محتوا گزارش‌های دقیق‌تری اضافه می‌کند.\n\nتنها زمانی از این گزینه استفاده کنید که در حال جمع‌آوری گزارش یا عیب‌یابی هستید. برای بازی آن را خاموش نگه دارید، زیرا ویژگی‌های اشکال‌زدایی می‌توانند شبیه‌ساز را کند کنند، گزارش‌ها را پر کنند یا اورلی‌های مخصوص توسعه‌دهنده را نمایش دهند.</string>
-    <string name="settings_color_surface_debug">اشکال‌زدایی سطح رنگ</string>
-    <string name="settings_help_color_surface_debug">سطوح را برای اشکال‌زدایی گرافیک برجسته می‌کند.\n\nتنها زمانی از این گزینه استفاده کنید که در حال جمع‌آوری گزارش یا عیب‌یابی هستید. برای بازی آن را خاموش نگه دارید، زیرا ویژگی‌های اشکال‌زدایی می‌توانند شبیه‌ساز را کند کنند، گزارش‌ها را پر کنند یا اورلی‌های مخصوص توسعه‌دهنده را نمایش دهند.</string>
     <string name="settings_discord_rich_presence">حضور غنی Discord</string>
     <string name="settings_help_discord_rich_presence">در صورت وجود، ادغام وضعیت Discord را فعال می‌کند.\n\nاز این گزینه زمانی استفاده کنید که می‌خواهید رابط شبیه‌ساز یا نمایش سیستمی درون‌بازی با ترجیحات شما مطابقت داشته باشد. اگر به اطلاعات اضافه یا تغییر بصری نیاز ندارید، آن را روی پیش‌فرض بگذارید.</string>
     <string name="settings_check_for_updates">بررسی به‌روزرسانی‌ها</string>
@@ -2164,4 +2148,5 @@
     <string name="native_ui_set_require_passcode">تأیید رمز عبور هنگام باز کردن قفل</string>
     <string name="native_ui_set_change_passcode">تغییر رمز عبور</string>
     <string name="native_ui_set_signup">ثبت‌نام</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

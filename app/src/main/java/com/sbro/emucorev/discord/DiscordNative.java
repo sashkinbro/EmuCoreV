@@ -29,7 +29,7 @@ final class DiscordNative {
     static native String takeToken();
     static native int status();
     static native String error();
-    static native void setPresence(String details, String state, String coverUrl);
+    static native void setPresence(String details, String state, String coverUrl, long startedAtMs);
     static native String self();
     static native String friends();
     static native void pump();

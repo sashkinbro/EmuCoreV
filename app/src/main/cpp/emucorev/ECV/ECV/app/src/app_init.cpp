@@ -65,10 +65,6 @@
 #include <util/log.h>
 #include <util/string_utils.h>
 
-#if USE_DISCORD
-#include <app/discord.h>
-#endif
-
 #include <gdbstub/functions.h>
 
 #if ECV_ORACLE
@@ -111,10 +107,11 @@ static void notify_android_trophy_unlocked() {
 }
 #endif
 
-static float pad_axis_to_float(int16_t axis, float mult) {
+// The stick gain (Settings > Controls) is applied once, by the host pad layer, before the axis reaches hostio.
+static float pad_axis_to_float(int16_t axis) {
     const float unsigned_axis = static_cast<float>(axis - INT16_MIN);
     const float f = unsigned_axis / static_cast<float>(UINT16_MAX);
-    return std::clamp(((f * 2.0f) - 1.0f) * mult, -1.0f, 1.0f);
+    return std::clamp(((f * 2.0f) - 1.0f), -1.0f, 1.0f);
 }
 
 static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
@@ -149,11 +146,10 @@ static overlay::button_states poll_overlay_input(EmuEnvState &emuenv) {
         }
 
         if (axis_binds.size() > 3) {
-            const float mult = emuenv.cfg.controller_analog_multiplier;
-            axes[0] += pad_axis_to_float(gp.axis(axis_binds[0]), mult);
-            axes[1] += pad_axis_to_float(gp.axis(axis_binds[1]), mult);
-            axes[2] += pad_axis_to_float(gp.axis(axis_binds[2]), mult);
-            axes[3] += pad_axis_to_float(gp.axis(axis_binds[3]), mult);
+            axes[0] += pad_axis_to_float(gp.axis(axis_binds[0]));
+            axes[1] += pad_axis_to_float(gp.axis(axis_binds[1]));
+            axes[2] += pad_axis_to_float(gp.axis(axis_binds[2]));
+            axes[3] += pad_axis_to_float(gp.axis(axis_binds[3]));
         }
     }
 
@@ -242,9 +238,6 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
         case config::RestartRequiredSetting::ResolutionMultiplier:
             runtime_current.resolution_multiplier = previous_current.resolution_multiplier;
             break;
-        case config::RestartRequiredSetting::AudioBackend:
-            runtime_current.audio_backend = previous_current.audio_backend;
-            break;
         case config::RestartRequiredSetting::ValidationLayer:
             runtime_current.validation_layer = previous_current.validation_layer;
             break;
@@ -318,12 +311,6 @@ bool init(EmuEnvState &state, Config &cfg, const Root &root_paths) {
         LOG_ERROR("Failed to initialize file system for the emulator!");
         return false;
     }
-
-#if USE_DISCORD
-    if (state.cfg.discord_rich_presence && discordrpc::init()) {
-        discordrpc::update_presence();
-    }
-#endif
 
     state.motion.init();
 
@@ -419,11 +406,6 @@ void reset_app_state(EmuEnvState &state) {
     cheat::unload(state.cheat);
     set_current_config(state, "");
 
-#if USE_DISCORD
-    if (state.cfg.discord_rich_presence)
-        discordrpc::update_presence();
-#endif
-
     // re-init
     init_libraries(state);
 
@@ -458,7 +440,7 @@ bool late_init(EmuEnvState &state) {
         return false;
     }
 
-    if (!state.audio.init(state.cfg.current_config.audio_backend)) {
+    if (!state.audio.init()) {
         LOG_WARN("Failed to initialize audio! Audio will not work.");
     }
     register_audio_wait_handlers(state.kernel, state.audio, state.mem);

@@ -48,9 +48,9 @@ class GameProfileOverridesTest {
     @Test
     fun changedFieldsAreDetectedByName() {
         val before = VitaCoreConfig()
-        val after = before.copy(frameLimit = 30, showInfoBar = true, customDriverName = "x")
+        val after = before.copy(frameLimit = 30, stretchDisplayArea = true, customDriverName = "x")
         // the driver has its own override mode and is never an override field
-        assertEquals(setOf("frameLimit", "showInfoBar"), ConfigOverrides.changed(before, after))
+        assertEquals(setOf("frameLimit", "stretchDisplayArea"), ConfigOverrides.changed(before, after))
     }
 
     @Test
@@ -66,32 +66,32 @@ class GameProfileOverridesTest {
     fun firstMenuChangePinsOnlyThatOptionAndGlobalChangesStillApply() {
         val repository = VitaGameSettingsRepository(context)
         val before = repository.loadProfile(titleId).config
-        repository.saveOverrides(titleId, before.copy(showInfoBar = !before.showInfoBar), setOf("showInfoBar"))
+        repository.saveOverrides(titleId, before.copy(stretchDisplayArea = !before.stretchDisplayArea), setOf("stretchDisplayArea"))
 
         val profile = repository.loadProfile(titleId)
-        assertEquals(setOf("showInfoBar"), profile.overrides)
-        assertEquals(!before.showInfoBar, profile.config.showInfoBar)
+        assertEquals(setOf("stretchDisplayArea"), profile.overrides)
+        assertEquals(!before.stretchDisplayArea, profile.config.stretchDisplayArea)
 
         // a later change in the global settings reaches the game for every option the user did not touch
         global { it.copy(audioVolume = 33, frameLimit = 30) }
         val after = repository.loadProfile(titleId).config
         assertEquals(33, after.audioVolume)
         assertEquals(30, after.frameLimit)
-        assertEquals(!before.showInfoBar, after.showInfoBar)
+        assertEquals(!before.stretchDisplayArea, after.stretchDisplayArea)
     }
 
     @Test
     fun overridesAccumulateAndTheFileListsThemForTheCore() {
         val repository = VitaGameSettingsRepository(context)
         val base = repository.loadProfile(titleId).config
-        repository.saveOverrides(titleId, base.copy(showInfoBar = true), setOf("showInfoBar"))
-        repository.saveOverrides(titleId, base.copy(showInfoBar = true, vSync = !base.vSync), setOf("vSync"))
-        assertEquals(setOf("showInfoBar", "vSync"), repository.loadProfile(titleId).overrides)
+        repository.saveOverrides(titleId, base.copy(stretchDisplayArea = true), setOf("stretchDisplayArea"))
+        repository.saveOverrides(titleId, base.copy(stretchDisplayArea = true, vSync = !base.vSync), setOf("vSync"))
+        assertEquals(setOf("stretchDisplayArea", "vSync"), repository.loadProfile(titleId).overrides)
 
         repository.syncEffectiveDriverForLaunch(titleId)
         val xml = repository.customConfigFile(titleId).readText()
-        assertTrue(xml, xml.contains("show-info-bar=\"true\""))
-        assertTrue(xml, xml.contains("user-overrides=\"showInfoBar,vSync\""))
+        assertTrue(xml, xml.contains("stretch-the-display-area=\"true\""))
+        assertTrue(xml, xml.contains("user-overrides=\"stretchDisplayArea,vSync\""))
     }
 
     @Test
@@ -125,8 +125,8 @@ class GameProfileOverridesTest {
         assertEquals(70, profile.config.audioVolume)
         assertTrue(profile.config.asyncPipelineCompilation)
 
-        repository.saveOverrides(titleId, profile.config.copy(showInfoBar = true), setOf("showInfoBar"))
-        assertEquals(ConfigOverrides.LEGACY_PINNED + "showInfoBar", repository.loadProfile(titleId).overrides)
+        repository.saveOverrides(titleId, profile.config.copy(stretchDisplayArea = true), setOf("stretchDisplayArea"))
+        assertEquals(ConfigOverrides.LEGACY_PINNED + "stretchDisplayArea", repository.loadProfile(titleId).overrides)
         assertTrue(repository.customConfigFile(titleId).readText().contains("user-overrides="))
 
         repository.reset(titleId)
@@ -137,9 +137,9 @@ class GameProfileOverridesTest {
     fun keyboardMouseChangeKeepsTheOverrideSetOfAMenuProfile() {
         val repository = VitaGameSettingsRepository(context)
         val base = repository.loadProfile(titleId).config
-        repository.saveOverrides(titleId, base.copy(showInfoBar = true), setOf("showInfoBar"))
+        repository.saveOverrides(titleId, base.copy(stretchDisplayArea = true), setOf("stretchDisplayArea"))
         repository.updateKeyboardMouse(titleId, com.sbro.emucorev.data.KeyboardMouseSettings(mouseSensitivity = 150))
-        assertEquals(setOf("showInfoBar"), repository.loadProfile(titleId).overrides)
+        assertEquals(setOf("stretchDisplayArea"), repository.loadProfile(titleId).overrides)
         global { it.copy(audioVolume = 12) }
         assertEquals(12, repository.loadProfile(titleId).config.audioVolume)
     }
@@ -161,13 +161,13 @@ class GameProfileOverridesTest {
         assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
         // submitted while the first write is still running: returns at once, merged into one follow-up write
         queue.submit(VitaCoreConfig(audioVolume = 10), setOf("audioVolume"))
-        queue.submit(VitaCoreConfig(audioVolume = 20), setOf("audioVolume", "showInfoBar"))
+        queue.submit(VitaCoreConfig(audioVolume = 20), setOf("audioVolume", "stretchDisplayArea"))
         queue.submit(VitaCoreConfig(), emptySet()) // nothing changed: ignored
         release.countDown()
         assertTrue(done.await(5, TimeUnit.SECONDS))
         executor.shutdown()
         assertEquals(2, writes.size)
         assertEquals(20, writes[1].first.audioVolume)
-        assertEquals(setOf("audioVolume", "showInfoBar"), writes[1].second)
+        assertEquals(setOf("audioVolume", "stretchDisplayArea"), writes[1].second)
     }
 }

@@ -128,7 +128,6 @@ if(ANDROID)
     target_include_directories(emucorev-core-tests PRIVATE
         "$<TARGET_PROPERTY:ECV,INCLUDE_DIRECTORIES>"
         "${VITA3K_CORE_DIR}/modules"
-        "$<TARGET_PROPERTY:cubeb,INCLUDE_DIRECTORIES>"
         "${VITA3K_VENDOR_DIR}/external/LibAtrac9/C/src")
     target_link_libraries(emucorev-core-tests PRIVATE ECV googletest)
     target_compile_definitions(emucorev-core-tests PRIVATE

@@ -7,7 +7,7 @@
 #include <kernel/state.h>
 #include <app/functions.h>
 #include <audio/continuation.h>
-#include <audio/impl/cubeb_audio.h>
+#include <audio/impl/aaudio_audio.h>
 #include <emucorev/savestate/kernel_state_io.h>
 #include <ngs/state.h>
 #include <future>
@@ -363,16 +363,16 @@ TEST(SessionStartupAudioContinuation, NormalLateInitAdmitsLiveOutputWaitWithoutL
     env.renderer = std::make_unique<SnapshotBatchTestRenderer>();
     // Exercise the real startup boundary without opening a host sound device.
     // Audio initialization failure is supported; handler admission must still
-    // be established for a backend selected later in this same live session.
-    env.cfg.current_config.audio_backend = "startup-admission-test-no-device";
+    // be established for an adapter installed later in this same live session.
     ASSERT_TRUE(app::late_init(env));
-    env.audio.adapter = std::make_unique<CubebAudioAdapter>(env.audio);
-    auto port = std::make_shared<CubebAudioOutPort>();
+    env.audio.adapter = std::make_unique<AAudioAdapter>(env.audio);
+    auto port = std::make_shared<AAudioOutPort>();
     port->len = 4; port->len_bytes = 16; port->freq = 48000; port->mode = 1;
-    port->len_microseconds = 83; port->spec.channels = 2;
-    port->audio_buffers.resize(2);
-    for (auto &buffer : port->audio_buffers) buffer.buffer.resize(port->len_bytes, 0x17);
-    port->nb_buffers_ready = 2;
+    port->len_microseconds = 83; port->channels = 2; port->frame_bytes = 4;
+    const size_t full_frames = 4 * size_t(AAudioAdapter::device_buffer_samples) + 1;
+    port->ring.assign((full_frames + 4 * size_t(AAudioAdapter::device_buffer_samples)) * 4, 0);
+    const std::vector<uint8_t> queued(full_frames * 4, 0x17);
+    ASSERT_TRUE(port->push(queued.data(), queued.size()));
     env.audio.out_ports.emplace(5, port);
     const Address pcm = alloc(env.mem, port->len_bytes, "startup-audio-pcm");
     ASSERT_NE(pcm, 0u);
@@ -401,6 +401,5 @@ TEST(SessionStartupAudioContinuation, NormalLateInitAdmitsLiveOutputWaitWithoutL
     // rather than the test silently admitting unresumable audio continuations.
     env.kernel.wait_resume_handlers.erase(WaitOperation::audio_output);
     EXPECT_FALSE(emucorev::savestate::capture_thread_snapshots(env.kernel, 0, snapshots, error));
-    EXPECT_EQ(port->nb_buffers_ready, 2);
-    EXPECT_EQ(port->audio_buffers[0].buffer, std::vector<uint8_t>(16, 0x17));
+    EXPECT_EQ(port->queued_bytes(), full_frames * 4);
 }

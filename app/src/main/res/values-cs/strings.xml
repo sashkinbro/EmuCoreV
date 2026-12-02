@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">Asynchronní kompilace pipeline</string>
     <string name="settings_core_shader_compilation_notice">Zobrazit oznámení o kompilaci shaderů</string>
     <string name="settings_core_gamepad_overlay">Zobrazit overlay gamepadu</string>
-    <string name="settings_core_touchpad_cursor">Zobrazit kurzor touchpadu</string>
     <string name="settings_core_overlay_scale_label">Měřítko overlaye</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Zakázat pohybové senzory</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">Prohodit páčky</string>
     <string name="settings_gamepad_invert_left_y">Invertovat osu Y levé páčky</string>
     <string name="settings_gamepad_invert_right_y">Invertovat osu Y pravé páčky</string>
-    <string name="settings_core_audio_backend_label">Zvukový backend</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Hlasitost zvuku</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Povolit zvuk NGS</string>
-    <string name="settings_core_reload">Znovu načíst nastavení jádra</string>
     <string name="settings_packages_folder">Složka balíčků</string>
     <string name="settings_change_folder">Změnit složku</string>
     <string name="settings_clear_folder">Vymazat složku</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">Kompiluje grafické pipeline na pozadí, aby se snížilo škubání.\n\nPoužijte pro snížení škubání shaderů nebo textur po prvním spuštění. Vypněte ji pouze tehdy, když hra po uložení do mezipaměti zobrazuje poškozené textury, černou obrazovku nebo opakované pády.</string>
     <string name="settings_help_shader_compilation_notice">Zobrazuje, když se kompilují nové shadery.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_help_gamepad_overlay">Zobrazuje ovládání na obrazovce, když nepoužíváte fyzický ovladač.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
-    <string name="settings_help_touchpad_cursor">Zobrazuje dotykový kurzor pro hry, které používají přední nebo zadní dotykový vstup.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
     <string name="settings_help_overlay_scale">Mění velikost ovládání na obrazovce.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
     <string name="settings_help_overlay_opacity">Mění průhlednost ovládání na obrazovce.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
     <string name="settings_help_disable_motion">Vypíná pohybové ovládání z vašeho zařízení.\n\nPoužijte, aby dotykové ovládání nebo ovladač působily blíže způsobu, jakým hrajete. Neměňte, pokud ovládání již působí správně, protože extrémní hodnoty mohou ztížit míření, nabídky nebo funkce dotykové obrazovky.</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">Umožňuje podporovaným fyzickým ovladačům chvět se během hraní.</string>
     <string name="settings_help_gamepad_swap_sticks">Prohazuje osy levé a pravé páčky. Užitečné pro hry nebo ovladače s neobvyklým směrováním páček.</string>
     <string name="settings_help_gamepad_invert_y">Obrátí vertikální pohyb páčky pro ovládání kamery nebo míření.</string>
-    <string name="settings_help_audio_backend">Přepíná zvukový výstupní engine.\n\nPoužijte, když je zvuk v konkrétní hře příliš hlasitý, příliš tichý, zpožděný, zkreslený nebo chybí. Ponechte výchozí hodnoty, pokud je zvuk čistý, protože změna zvukových cest může přidat latenci nebo praskání.</string>
     <string name="settings_help_audio_volume">Upravuje hlasitost zvuku emulátoru.\n\nPoužijte, když je zvuk v konkrétní hře příliš hlasitý, příliš tichý, zpožděný, zkreslený nebo chybí. Ponechte výchozí hodnoty, pokud je zvuk čistý, protože změna zvukových cest může přidat latenci nebo praskání.</string>
     <string name="settings_help_ngs_enable">Ponechává zvuk NGS konzole Vita zapnutý pro běžný zvuk hry.\n\nPoužijte, když je zvuk v konkrétní hře příliš hlasitý, příliš tichý, zpožděný, zkreslený nebo chybí. Ponechte výchozí hodnoty, pokud je zvuk čistý, protože změna zvukových cest může přidat latenci nebo praskání.</string>
     <string name="settings_help_packages_folder">Vyberte složku používanou pro místní soubory balíčků Vita.\n\nPoužijte, když máte balíčky Vita v samostatné složce a chcete, aby je EmuCoreV rychle našel. Zvolte stabilní složku a vyhněte se dočasným složkám stahování, které může Android nebo čistící aplikace smazat.</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">Vybráno: %1$s</string>
     <string name="settings_show_live_area_screen">Zobrazit obrazovku LiveArea</string>
     <string name="settings_help_show_live_area_screen">V případě potřeby zobrazí před spuštěním hry obrazovku LiveArea.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
-    <string name="settings_show_info_bar">Zobrazit informační lištu</string>
-    <string name="settings_help_show_info_bar">V případě potřeby zobrazí systémovou informační lištu konzole Vita.\n\nPoužijte, když chcete, aby rozhraní emulátoru nebo prezentace systému ve hře odpovídaly vašim preferencím. Ponechte výchozí, pokud nepotřebujete další informace nebo vizuální změnu.</string>
     <string name="settings_app_language">Jazyk aplikace</string>
     <string name="settings_help_app_language">Jazyk používaný rozhraním EmuCoreV.\n\nPoužijte pro sladění jazyka aplikace nebo emulované konzole Vita s hrami, které hrajete. Ponechte Systém/výchozí, když chcete, aby Android nebo hra zvolily automaticky.</string>
     <string name="settings_app_language_system">Výchozí systém</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">Nastaví potvrzovací tlačítko používané emulovaným systémem.\n\nPoužijte jej, aby dotykové ovládání nebo ovladač odpovídaly tomu, jak jste zvyklí hrát. Neměňte jej, když už ovládání působí správně, protože extrémní hodnoty mohou ztížit míření, ovládání nabídek nebo dotykové funkce.</string>
     <string name="settings_confirm_cross">Křížek</string>
     <string name="settings_confirm_circle">Kolečko</string>
-    <string name="settings_modules_mode">Režim modulů</string>
-    <string name="settings_help_modules_mode">Řídí, jak se načítají systémové moduly.\n\nPoužijte jej, když má konkrétní hra problémy s kompatibilitou, chybí systémové chování nebo se vyskytují neobvyklé potíže s načítáním. Ponechte výchozí hodnotu, pokud se hry již správně spouštějí a hrají, protože změna může přinést nové chyby.</string>
-    <string name="settings_modules_mode_automatic">Automaticky</string>
-    <string name="settings_modules_mode_auto_manual">Auto + ručně</string>
-    <string name="settings_modules_mode_manual">Ručně</string>
     <string name="settings_shader_cache">Cache shaderů</string>
     <string name="settings_help_shader_cache">Uchovává zkompilované shadery mezi spuštěními, aby se snížilo škubání.\n\nPoužijte jej ke snížení škubání shaderů nebo textur po prvním spuštění. Vypněte jej jen tehdy, když hra zobrazuje poškozené textury, černé obrazovky nebo opakované pády po ukládání do cache.</string>
     <string name="settings_import_textures">Importovat textury</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">Zapisuje upozornění na kompatibilitu z běhového prostředí do logu.\n\nPoužijte je jen při sběru logů nebo diagnostice chyby. Pro hraní je nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
     <string name="settings_archive_install_log">Log instalace archivu</string>
     <string name="settings_help_archive_install_log">Přidává podrobnější logy během instalace obsahu.\n\nPoužijte je jen při sběru logů nebo diagnostice chyby. Pro hraní je nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
-    <string name="settings_color_surface_debug">Ladění barevných povrchů</string>
-    <string name="settings_help_color_surface_debug">Zvýrazňuje povrchy pro ladění grafiky.\n\nPoužijte je jen při sběru logů nebo diagnostice chyby. Pro hraní je nechte vypnuté, protože ladicí funkce mohou zpomalovat emulátor, zaplňovat logy nebo zobrazovat vizuální overlaye určené jen vývojářům.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Umožňuje integraci stavu Discord, když je k dispozici.\n\nPoužijte ji, když chcete, aby rozhraní emulátoru nebo zobrazení systému ve hře odpovídalo vašim představám. Pokud nepotřebujete další informace nebo vizuální změnu, ponechte výchozí nastavení.</string>
     <string name="settings_check_for_updates">Kontrolovat aktualizace</string>
@@ -2174,4 +2158,5 @@
     <string name="native_ui_set_require_passcode">Potvrdit přístupový kód při odemknutí</string>
     <string name="native_ui_set_change_passcode">Změnit přístupový kód</string>
     <string name="native_ui_set_signup">Registrace</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

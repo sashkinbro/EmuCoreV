@@ -307,7 +307,6 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     emuenv.cfg.current_config.export_textures = false;
     emuenv.cfg.current_config.import_textures = false;
     emuenv.cfg.current_config.log_active_shaders = false;
-    emuenv.cfg.current_config.color_surface_debug = false;
     emuenv.cfg.current_config.validation_layer = false;
     // PAF's shared-frame composition spans two display ticks. Keep its
     // animation tick in wall time while presenting at the host's 60/120 Hz.
@@ -331,7 +330,6 @@ bool prepare_native_library(EmuEnvState &emuenv) {
         emuenv.cfg.current_config.export_as_png = true;
     }
 #endif
-    emuenv.cfg.current_config.modules_mode = ModulesMode::AUTO_MANUAL;
     emuenv.cfg.current_config.lle_modules.emplace_back("libpaf");
     emuenv.cfg.current_config.lle_modules.emplace_back("libnet");
     for (const auto *name : { "sqlite", "bXCe", "ini_file_processor", "common_gui_dialog", "dbutil", "activity_db" })
@@ -357,7 +355,6 @@ bool prepare_native_trophies(EmuEnvState &emuenv) {
 #endif
     app::set_current_config(emuenv, "");
     auto &config = emuenv.cfg.current_config;
-    config.modules_mode = ModulesMode::AUTO_MANUAL;
     for (const auto *module : {"libpaf", "libnet", "sqlite", "bXCe", "ini_file_processor", "common_gui_dialog", "dbutil", "activity_db", "np_utility", "np_common", "np_activity", "np_trophy"})
         config.lle_modules.emplace_back(module);
     config.resolution_multiplier = 2.0f;

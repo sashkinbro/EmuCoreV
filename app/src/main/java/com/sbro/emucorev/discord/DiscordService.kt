@@ -76,7 +76,8 @@ class DiscordService : Service() {
                     DiscordNative.setPresence(
                         data.getString(DiscordIpc.DATA_DETAILS).orEmpty(),
                         data.getString(DiscordIpc.DATA_STATE).orEmpty(),
-                        data.getString(DiscordIpc.DATA_COVER).orEmpty()
+                        data.getString(DiscordIpc.DATA_COVER).orEmpty(),
+                        data.getLong(DiscordIpc.DATA_STARTED_AT, 0L)
                     )
                 }.onFailure { Log.w(TAG, "Discord presence update failed", it) }
             }

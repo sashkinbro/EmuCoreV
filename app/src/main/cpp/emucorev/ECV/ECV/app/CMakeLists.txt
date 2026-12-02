@@ -3,12 +3,10 @@ add_library(
 	STATIC
 	include/app/functions.h
 	include/app/session_controller.h
-	include/app/discord.h
 	include/app/state.h
 	src/app_init.cpp
 	src/app.cpp
 	src/apps_list.cpp
-	src/discord.cpp
 	src/session_controller.cpp
 	src/user.cpp
 )
@@ -16,9 +14,6 @@ add_library(
 target_include_directories(app PUBLIC include)
 target_include_directories(app PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/..)
 target_link_libraries(app PUBLIC emuenv mem)
-if(USE_DISCORD_RICH_PRESENCE)
-  target_link_libraries(app PUBLIC discord-rpc)
-endif()
 target_link_libraries(app PRIVATE audio camera cheat config ctrl dialog display gdbstub gxm hostio ime io mem modules motion net ngs np patch regmgr renderer touch pugixml::pugixml compat packages http)
 if(WIN32)
 	target_link_libraries(app PRIVATE dwmapi)

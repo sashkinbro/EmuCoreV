@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">Асинхронна компіляція конвеєра</string>
     <string name="settings_core_shader_compilation_notice">Показувати сповіщення про компіляцію шейдерів</string>
     <string name="settings_core_gamepad_overlay">Показувати оверлей геймпада</string>
-    <string name="settings_core_touchpad_cursor">Показувати курсор тачпада</string>
     <string name="settings_core_overlay_scale_label">Масштаб оверлея</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Вимкнути датчики руху</string>
     <string name="settings_core_analog_multiplier_label">Множник аналогових стіків</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">Аудіо бекенд</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Гучність звуку</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Увімкнути аудіо NGS</string>
-    <string name="settings_core_reload">Перезавантажити налаштування ядра</string>
     <string name="settings_packages_folder">Папка з пакетами</string>
     <string name="settings_change_folder">Змінити папку</string>
     <string name="settings_clear_folder">Очистити папку</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">Компілює графічні конвеєри у фоновому режимі для зменшення статерів (підвисань).\n\nВикористовуйте це, щоб зменшити статер шейдерів або текстур після першого запуску. Вимикайте лише якщо гра показує зіпсовані текстури, чорний екран або повторювані вильоти після кешування.</string>
     <string name="settings_help_shader_compilation_notice">Показує, коли компілюються нові шейдери.\n\nВикористовуйте це, коли хочете налаштувати інтерфейс емулятора або системне відображення в грі під себе. Залишайте стандарт, якщо додаткова інформація або візуальна зміна не потрібні.</string>
     <string name="settings_help_gamepad_overlay">Показує екранні елементи керування, коли ви не використовуєте фізичний контролер.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
-    <string name="settings_help_touchpad_cursor">Показує сенсорний курсор для ігор, які використовують передній або задній сенсорний ввід.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
     <string name="settings_help_overlay_scale">Змінює розмір екранних елементів керування.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
     <string name="settings_help_overlay_opacity">Змінює прозорість екранних елементів керування.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
     <string name="settings_help_disable_motion">Вимкнути датчики руху (гіроскоп/акселерометр) вашого пристрою.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
     <string name="settings_help_analog_multiplier">Змінює чутливість аналогових стіків.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
-    <string name="settings_help_audio_backend">Перемикає рушій виведення звуку.\n\nВикористовуйте це, коли звук занадто гучний, тихий, запізнюється, спотворюється або зникає в конкретній грі. Залишайте стандарт, якщо звук чистий, бо зміна аудіо-шляху може додати затримку або тріск.</string>
     <string name="settings_help_audio_volume">Регулює гучність звуку емулятора.\n\nВикористовуйте це, коли звук занадто гучний, тихий, запізнюється, спотворюється або зникає в конкретній грі. Залишайте стандарт, якщо звук чистий, бо зміна аудіо-шляху може додати затримку або тріск.</string>
     <string name="settings_help_ngs_enable">Залишає увімкненим аудіо Vita NGS для нормального звуку в грі.\n\nВикористовуйте це, коли звук занадто гучний, тихий, запізнюється, спотворюється або зникає в конкретній грі. Залишайте стандарт, якщо звук чистий, бо зміна аудіо-шляху може додати затримку або тріск.</string>
     <string name="settings_help_packages_folder">Виберіть папку, яка використовується для локальних файлів пакетів Vita.\n\nВикористовуйте це, якщо Vita-пакети лежать в окремій папці і EmuCoreV має швидко їх знаходити. Обирайте стабільну папку й уникайте тимчасових завантажень, які Android або чистильники можуть видалити.</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">Вибрано: %1$s</string>
     <string name="settings_show_live_area_screen">Показувати екран LiveArea</string>
     <string name="settings_help_show_live_area_screen">За необхідності показує екран LiveArea перед початком гри.\n\nВикористовуйте це, коли хочете налаштувати інтерфейс емулятора або системне відображення в грі під себе. Залишайте стандарт, якщо додаткова інформація або візуальна зміна не потрібні.</string>
-    <string name="settings_show_info_bar">Показувати інформаційну панель</string>
-    <string name="settings_help_show_info_bar">За необхідності показує системну інформаційну панель Vita.\n\nВикористовуйте це, коли хочете налаштувати інтерфейс емулятора або системне відображення в грі під себе. Залишайте стандарт, якщо додаткова інформація або візуальна зміна не потрібні.</string>
     <string name="settings_app_language">Мова додатка</string>
     <string name="settings_help_app_language">Мова, яка використовується в інтерфейсі EmuCoreV.\n\nВикористовуйте це, щоб мова додатка або емульованої Vita збігалася з іграми. Залишайте системний/стандартний варіант, якщо хочете, щоб Android або гра обирали мову автоматично.</string>
     <string name="settings_app_language_system">Системна за замовчуванням</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">Задає кнопку підтвердження, яка використовується емульованою системою.\n\nВикористовуйте це, щоб сенсорне або геймпадне керування краще підходило під ваш стиль гри. Не змінюйте без потреби, якщо керування вже зручне: занадто сильні значення можуть ускладнити прицілювання, меню або сенсорні функції.</string>
     <string name="settings_confirm_cross">Хрест</string>
     <string name="settings_confirm_circle">Коло</string>
-    <string name="settings_modules_mode">Режим модулів</string>
-    <string name="settings_help_modules_mode">Керує тим, як завантажуються системні модулі.\n\nВикористовуйте це, коли конкретна гра має проблеми сумісності, бракує системної поведінки або є дивні проблеми із завантаженням. Залишайте стандартне значення, якщо ігри вже запускаються і працюють нормально, бо зміна може додати нові збої.</string>
-    <string name="settings_modules_mode_automatic">Автоматично</string>
-    <string name="settings_modules_mode_auto_manual">Авто + вручну</string>
-    <string name="settings_modules_mode_manual">Вручну</string>
     <string name="settings_shader_cache">Кеш шейдерів</string>
     <string name="settings_help_shader_cache">Зберігає скомпільовані шейдери між запусками для зменшення статерів.\n\nВикористовуйте це, щоб зменшити статер шейдерів або текстур після першого запуску. Вимикайте лише якщо гра показує зіпсовані текстури, чорний екран або повторювані вильоти після кешування.</string>
     <string name="settings_import_textures">Імпорт текстур</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">Логує попередження про сумісність від середовища виконання.\n\nВикористовуйте це лише для збору логів або діагностики помилки. Для гри тримайте вимкненим: відладка може сповільнювати емулятор, роздувати логи або показувати службові візуальні режими.</string>
     <string name="settings_archive_install_log">Лог встановлення архівів</string>
     <string name="settings_help_archive_install_log">Додає більш детальні логи під час встановлення контенту.\n\nВикористовуйте це лише для збору логів або діагностики помилки. Для гри тримайте вимкненим: відладка може сповільнювати емулятор, роздувати логи або показувати службові візуальні режими.</string>
-    <string name="settings_color_surface_debug">Налагодження кольору поверхонь</string>
-    <string name="settings_help_color_surface_debug">Виділяє поверхні для налагодження графіки.\n\nВикористовуйте це лише для збору логів або діагностики помилки. Для гри тримайте вимкненим: відладка може сповільнювати емулятор, роздувати логи або показувати службові візуальні режими.</string>
     <string name="settings_discord_rich_presence">Discord Rich Presence</string>
     <string name="settings_help_discord_rich_presence">Дозволяє інтеграцію статусу Discord, якщо вона доступна.\n\nВикористовуйте це, коли хочете налаштувати інтерфейс емулятора або системне відображення в грі під себе. Залишайте стандарт, якщо додаткова інформація або візуальна зміна не потрібні.</string>
     <string name="settings_check_for_updates">Перевіряти наявність оновлень</string>
@@ -2173,4 +2157,5 @@
     <string name="native_ui_set_require_passcode">Підтверджувати код доступу під час розблокування</string>
     <string name="native_ui_set_change_passcode">Змінити код доступу</string>
     <string name="native_ui_set_signup">Зареєструватися</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

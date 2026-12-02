@@ -192,7 +192,6 @@ fun SettingsScreen(
     val trophySoundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let(viewModel::selectTrophyCustomSound)
     }
-    val refreshCoreSettingsClick = rememberDebouncedClick(onClick = viewModel::refreshCoreSettings)
     val createBackupClick = rememberDebouncedClick { backupPicker.launch("emucorev-settings-backup.json") }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
     val resetSettingsClick = rememberDebouncedClick(onClick = viewModel::resetCoreSettingsToDefaults)
@@ -277,7 +276,6 @@ fun SettingsScreen(
                                 onOpenVitaLanguageSettings = onOpenVitaLanguageSettings,
                                 onOpenGpuDriverSettings = onOpenGpuDriverSettings,
                                 onOpenDiscord = onOpenDiscord,
-                                refreshCoreSettingsClick = refreshCoreSettingsClick,
                                 createBackupClick = createBackupClick,
                                 restoreBackupClick = { showRestoreBackupDialog = true },
                                 onOpenTrophySoundPicker = { trophySoundPicker.launch(arrayOf("audio/*")) },

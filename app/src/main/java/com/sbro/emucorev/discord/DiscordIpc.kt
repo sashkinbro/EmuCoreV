@@ -16,6 +16,7 @@ internal object DiscordIpc {
     const val DATA_DETAILS = "details"
     const val DATA_STATE = "state"
     const val DATA_COVER = "cover"
+    const val DATA_STARTED_AT = "startedAt"
     const val DATA_STATUS = "status"
     const val DATA_SELF = "self"
     const val DATA_FRIENDS = "friends"

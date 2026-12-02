@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">非同期パイプラインコンパイル</string>
     <string name="settings_core_shader_compilation_notice">シェーダーコンパイル通知を表示</string>
     <string name="settings_core_gamepad_overlay">ゲームパッドオーバーレイを表示</string>
-    <string name="settings_core_touchpad_cursor">タッチパッドカーソルを表示</string>
     <string name="settings_core_overlay_scale_label">オーバーレイのスケール</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">モーションセンサーを無効化</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">スティックを入れ替え</string>
     <string name="settings_gamepad_invert_left_y">左スティックYを反転</string>
     <string name="settings_gamepad_invert_right_y">右スティックYを反転</string>
-    <string name="settings_core_audio_backend_label">オーディオバックエンド</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">オーディオ音量</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">NGSオーディオを有効にする</string>
-    <string name="settings_core_reload">コア設定を再読み込み</string>
     <string name="settings_packages_folder">パッケージフォルダ</string>
     <string name="settings_change_folder">フォルダを変更</string>
     <string name="settings_clear_folder">フォルダをクリア</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">グラフィックパイプラインをバックグラウンドでコンパイルし、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_help_shader_compilation_notice">新しいシェーダーのコンパイル中に表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_help_gamepad_overlay">物理コントローラーを使用していないときに、画面上のコントロールを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
-    <string name="settings_help_touchpad_cursor">前面または背面のタッチ入力を使用するゲームで、タッチカーソルを表示します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_overlay_scale">画面上のコントロールのサイズを変更します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_overlay_opacity">画面上のコントロールの透明度を変更します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_help_disable_motion">デバイスからのモーションコントロールをオフにします。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">対応する物理コントローラーがプレイ中に振動できるようにします。</string>
     <string name="settings_help_gamepad_swap_sticks">左右のスティック軸を入れ替えます。スティックの割り当てが特殊なゲームやコントローラーに便利です。</string>
     <string name="settings_help_gamepad_invert_y">カメラやエイミング操作で、スティックの縦方向の動きを反転します。</string>
-    <string name="settings_help_audio_backend">オーディオ出力エンジンを切り替えます。\n\n特定のゲームで音が大きすぎる、小さすぎる、遅延する、歪む、または出ない場合に使用します。音がクリアな場合はデフォルトのままにしてください。オーディオ経路の変更は遅延やノイズを追加する可能性があります。</string>
     <string name="settings_help_audio_volume">エミュレーターのオーディオ音量を調整します。\n\n特定のゲームで音が大きすぎる、小さすぎる、遅延する、歪む、または出ない場合に使用します。音がクリアな場合はデフォルトのままにしてください。オーディオ経路の変更は遅延やノイズを追加する可能性があります。</string>
     <string name="settings_help_ngs_enable">通常のゲームオーディオのためにVita NGSオーディオを有効に保ちます。\n\n特定のゲームで音が大きすぎる、小さすぎる、遅延する、歪む、または出ない場合に使用します。音がクリアな場合はデフォルトのままにしてください。オーディオ経路の変更は遅延やノイズを追加する可能性があります。</string>
     <string name="settings_help_packages_folder">ローカルのVitaパッケージファイルに使用するフォルダを選択します。\n\nVitaパッケージを別のフォルダに保管していて、EmuCoreVにすばやく見つけさせたい場合に使用します。安定したフォルダを選択し、Androidやクリーナーが削除する可能性のある一時ダウンロードフォルダは避けてください。</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">選択中: %1$s</string>
     <string name="settings_show_live_area_screen">ライブエリア画面を表示</string>
     <string name="settings_help_show_live_area_screen">必要に応じて、ゲーム開始前にライブエリア画面を表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
-    <string name="settings_show_info_bar">情報バーを表示</string>
-    <string name="settings_help_show_info_bar">必要に応じてVitaのシステム情報バーを表示します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_app_language">アプリの言語</string>
     <string name="settings_help_app_language">EmuCoreVインターフェースで使用する言語です。\n\nアプリやエミュレートされたVitaの言語を、プレイするゲームに合わせたい場合に使用します。Androidやゲームに自動で選択させたい場合はシステム/デフォルトのままにしてください。</string>
     <string name="settings_app_language_system">システムデフォルト</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">エミュレートされたシステムで使用する決定ボタンを設定します。\n\nタッチやコントローラーの入力を、普段のプレイ感覚に近づけるために使用します。コントロールがすでに正しく感じられる場合は変更を避けてください。極端な値は、エイミング、メニュー、タッチ機能を使いにくくする可能性があります。</string>
     <string name="settings_confirm_cross">クロス</string>
     <string name="settings_confirm_circle">サークル</string>
-    <string name="settings_modules_mode">モジュールモード</string>
-    <string name="settings_help_modules_mode">システムモジュールの読み込み方法を制御します。\n\n特定のゲームで互換性の問題、システム動作の欠落、通常と異なる読み込みの問題が発生する場合に使用します。ゲームがすでに正常に起動してプレイできる場合は、変更すると新たな不具合が生じる可能性があるため、デフォルト値のままにしてください。</string>
-    <string name="settings_modules_mode_automatic">自動</string>
-    <string name="settings_modules_mode_auto_manual">自動 + 手動</string>
-    <string name="settings_modules_mode_manual">手動</string>
     <string name="settings_shader_cache">シェーダーキャッシュ</string>
     <string name="settings_help_shader_cache">コンパイル済みシェーダーを実行間で保持し、スタッターを減らします。\n\n初回実行後のシェーダーやテクスチャのスタッターを減らすために使用します。ゲームでテクスチャの破損、ブラックスクリーン、キャッシュ後の再現性のあるクラッシュが発生する場合にのみ無効にしてください。</string>
     <string name="settings_import_textures">テクスチャをインポート</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">ランタイムからの互換性警告をログに記録します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_archive_install_log">アーカイブインストールログ</string>
     <string name="settings_help_archive_install_log">コンテンツのインストール中により詳細なログを追加します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
-    <string name="settings_color_surface_debug">カラーサーフェスデバッグ</string>
-    <string name="settings_help_color_surface_debug">グラフィックのデバッグ用にサーフェスを強調表示します。\n\nログの収集やバグの診断を行う場合にのみ使用してください。デバッグ機能はエミュレーターを遅くしたり、ログを埋めたり、開発者専用のビジュアルオーバーレイを表示したりする可能性があるため、ゲームプレイではオフにしてください。</string>
     <string name="settings_discord_rich_presence">Discordリッチプレゼンス</string>
     <string name="settings_help_discord_rich_presence">利用可能な場合にDiscordステータス連携を許可します。\n\nエミュレーターのインターフェースやゲーム内のシステム表示を好みに合わせたい場合に使用します。追加の情報や表示の変化が不要な場合はデフォルトのままにしてください。</string>
     <string name="settings_check_for_updates">更新を確認</string>
@@ -2159,4 +2143,5 @@
     <string name="native_ui_set_require_passcode">ロック解除時にパスコードを確認する</string>
     <string name="native_ui_set_change_passcode">パスコードを変更する</string>
     <string name="native_ui_set_signup">サインアップ</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

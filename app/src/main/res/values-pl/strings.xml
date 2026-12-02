@@ -360,7 +360,6 @@
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>
     <string name="settings_core_shader_compilation_notice">Pokaż powiadomienie o kompilacji shaderów</string>
     <string name="settings_core_gamepad_overlay">Pokaż nakładkę gamepada</string>
-    <string name="settings_core_touchpad_cursor">Pokaż kursor touchpada</string>
     <string name="settings_core_overlay_scale_label">Skala nakładki</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">Wyłącz czujniki ruchu</string>
@@ -386,13 +385,9 @@
     <string name="settings_gamepad_swap_sticks">Zamień drążki</string>
     <string name="settings_gamepad_invert_left_y">Odwróć oś Y lewego drążka</string>
     <string name="settings_gamepad_invert_right_y">Odwróć oś Y prawego drążka</string>
-    <string name="settings_core_audio_backend_label">Backend dźwięku</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">Głośność dźwięku</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">Włącz dźwięk NGS</string>
-    <string name="settings_core_reload">Przeładuj ustawienia rdzenia</string>
     <string name="settings_packages_folder">Folder pakietów</string>
     <string name="settings_change_folder">Zmień folder</string>
     <string name="settings_clear_folder">Wyczyść folder</string>
@@ -451,7 +446,6 @@
     <string name="settings_help_async_pipeline">Kompiluje potoki graficzne w tle, aby zmniejszyć przycinanie.\n\nUżyj tej opcji, aby zmniejszyć przycinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po buforowaniu.</string>
     <string name="settings_help_shader_compilation_notice">Pokazuje, kiedy kompilowane są nowe shadery.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_help_gamepad_overlay">Pokazuje sterowanie na ekranie, gdy nie używasz fizycznego kontrolera.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
-    <string name="settings_help_touchpad_cursor">Pokazuje kursor dotyku dla gier korzystających z przedniego lub tylnego panelu dotykowego.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_overlay_scale">Zmienia rozmiar sterowania na ekranie.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_overlay_opacity">Zmienia przezroczystość sterowania na ekranie.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
     <string name="settings_help_disable_motion">Wyłącza sterowanie ruchem urządzenia.\n\nUżyj tej opcji, aby dotyk lub sterowanie kontrolerem były bliższe Twojemu stylowi gry. Unikaj zmian, gdy sterowanie już wydaje się odpowiednie, ponieważ skrajne wartości mogą utrudnić celowanie, obsługę menu lub funkcje dotykowe.</string>
@@ -466,7 +460,6 @@
     <string name="settings_help_gamepad_vibration">Pozwala obsługiwanym fizycznym kontrolerom drgać podczas rozgrywki.</string>
     <string name="settings_help_gamepad_swap_sticks">Zamienia osie lewego i prawego drążka. Przydatne w grach lub kontrolerach z nietypowym przypisaniem drążków.</string>
     <string name="settings_help_gamepad_invert_y">Odwraca pionowy ruch drążka dla sterowania kamerą lub celowaniem.</string>
-    <string name="settings_help_audio_backend">Przełącza silnik wyjścia dźwięku.\n\nUżyj tej opcji, gdy dźwięk jest zbyt głośny, zbyt cichy, opóźniony, zniekształcony lub nieobecny w konkretnej grze. Pozostaw wartości domyślne, jeśli dźwięk jest czysty, ponieważ zmiana ścieżek audio może zwiększyć opóźnienia lub trzaski.</string>
     <string name="settings_help_audio_volume">Reguluje głośność dźwięku emulatora.\n\nUżyj tej opcji, gdy dźwięk jest zbyt głośny, zbyt cichy, opóźniony, zniekształcony lub nieobecny w konkretnej grze. Pozostaw wartości domyślne, jeśli dźwięk jest czysty, ponieważ zmiana ścieżek audio może zwiększyć opóźnienia lub trzaski.</string>
     <string name="settings_help_ngs_enable">Utrzymuje dźwięk NGS Vita włączony dla normalnego dźwięku w grach.\n\nUżyj tej opcji, gdy dźwięk jest zbyt głośny, zbyt cichy, opóźniony, zniekształcony lub nieobecny w konkretnej grze. Pozostaw wartości domyślne, jeśli dźwięk jest czysty, ponieważ zmiana ścieżek audio może zwiększyć opóźnienia lub trzaski.</string>
     <string name="settings_help_packages_folder">Wybierz folder używany dla lokalnych plików pakietów Vita.\n\nUżyj tej opcji, gdy przechowujesz pakiety Vita w osobnym folderze i chcesz, aby EmuCoreV szybko je znajdował. Wybierz stabilny folder i unikaj tymczasowych folderów pobierania, które Android lub aplikacje czyszczące mogą usunąć.</string>
@@ -475,8 +468,6 @@
     <string name="settings_packages_selected">Wybrano: %1$s</string>
     <string name="settings_show_live_area_screen">Pokaż ekran LiveArea</string>
     <string name="settings_help_show_live_area_screen">Pokazuje ekran LiveArea przed uruchomieniem gry, gdy jest to potrzebne.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
-    <string name="settings_show_info_bar">Pokaż pasek informacyjny</string>
-    <string name="settings_help_show_info_bar">Pokazuje pasek informacyjny systemu Vita, gdy jest to potrzebne.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub sposób prezentacji systemu w grze do swoich preferencji. Pozostaw wartość domyślną, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_app_language">Język aplikacji</string>
     <string name="settings_help_app_language">Język używany przez interfejs EmuCoreV.\n\nUżyj tej opcji, aby dopasować język aplikacji lub emulowanej Vity do gier, w które grasz. Pozostaw opcję Domyślny systemowy, gdy chcesz, aby Android lub gra wybrały język automatycznie.</string>
     <string name="settings_app_language_system">Domyślny systemowy</string>
@@ -516,11 +507,6 @@
     <string name="settings_help_confirm_button">Ustawia przycisk potwierdzenia używany przez emulowany system.\n\nUżyj tej opcji, aby sterowanie dotykowe lub na kontrolerze było bliższe temu, do którego przywykłeś. Unikaj zmiany, gdy sterowanie już działa poprawnie, ponieważ skrajne wartości mogą utrudnić celowanie, korzystanie z menu lub funkcji dotykowych.</string>
     <string name="settings_confirm_cross">Krzyżyk</string>
     <string name="settings_confirm_circle">Kółko</string>
-    <string name="settings_modules_mode">Tryb modułów</string>
-    <string name="settings_help_modules_mode">Określa sposób ładowania modułów systemowych.\n\nUżyj tej opcji, gdy konkretna gra ma problemy ze zgodnością, brakuje zachowania systemu lub występują nietypowe problemy z ładowaniem. Pozostaw wartość domyślną, jeśli gry już się uruchamiają i działają poprawnie, ponieważ zmiana może wprowadzić nowe błędy.</string>
-    <string name="settings_modules_mode_automatic">Automatyczny</string>
-    <string name="settings_modules_mode_auto_manual">Auto + ręczny</string>
-    <string name="settings_modules_mode_manual">Ręczny</string>
     <string name="settings_shader_cache">Pamięć podręczna shaderów</string>
     <string name="settings_help_shader_cache">Zachowuje skompilowane shadery między uruchomieniami, aby ograniczyć zacinanie.\n\nUżyj tej opcji, aby ograniczyć zacinanie shaderów lub tekstur po pierwszym uruchomieniu. Wyłącz ją tylko wtedy, gdy gra wyświetla uszkodzone tekstury, czarne ekrany lub powtarzalne awarie po zapisaniu w pamięci podręcznej.</string>
     <string name="settings_import_textures">Importuj tekstury</string>
@@ -596,8 +582,6 @@
     <string name="settings_help_compatibility_warnings">Zapisuje ostrzeżenia o zgodności ze środowiska uruchomieniowego w logu.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_archive_install_log">Log instalacji archiwum</string>
     <string name="settings_help_archive_install_log">Dodaje bardziej szczegółowe logi podczas instalacji zawartości.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
-    <string name="settings_color_surface_debug">Debugowanie powierzchni koloru</string>
-    <string name="settings_help_color_surface_debug">Podświetla powierzchnie na potrzeby debugowania grafiki.\n\nUżyj tej opcji tylko podczas zbierania logów lub diagnozowania błędu. Pozostaw ją wyłączoną podczas gry, ponieważ funkcje debugowania mogą spowalniać emulator, zapełniać logi lub pokazywać nakładki przeznaczone tylko dla deweloperów.</string>
     <string name="settings_discord_rich_presence">Rich Presence Discord</string>
     <string name="settings_help_discord_rich_presence">Pozwala na integrację statusu Discord, gdy jest dostępna.\n\nUżyj tej opcji, gdy chcesz dostosować interfejs emulatora lub prezentację systemu w grze do swoich preferencji. Pozostaw domyślne ustawienie, jeśli nie potrzebujesz dodatkowych informacji ani zmian wizualnych.</string>
     <string name="settings_check_for_updates">Sprawdzaj aktualizacje</string>
@@ -2173,4 +2157,5 @@
     <string name="native_ui_set_require_passcode">Potwierdź kod dostępu podczas odblokowywania</string>
     <string name="native_ui_set_change_passcode">Zmień kod dostępu</string>
     <string name="native_ui_set_signup">Zapisz się</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

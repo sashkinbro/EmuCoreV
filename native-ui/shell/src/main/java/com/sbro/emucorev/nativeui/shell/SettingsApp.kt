@@ -64,6 +64,16 @@ class ShellSettings(context: Context) {
 
     // Pages that only keep their value here (the core has nothing to act on): Power Save, Flight Mode, Network,
     // Devices, Security.
+    /** Settings > System > System Information > MAC Address: a pseudo address made once and kept (locally administered, unicast). */
+    val macAddress: String
+        get() {
+            prefs.getString("mac_address", null)?.let { return it }
+            val bytes = ByteArray(6).also { java.security.SecureRandom().nextBytes(it) }
+            bytes[0] = ((bytes[0].toInt() and 0xFC) or 0x02).toByte()
+            val value = bytes.joinToString(":") { "%02X".format(it) }
+            prefs.edit().putString("mac_address", value).apply()
+            return value
+        }
     /** Settings > Flight Mode (/CONFIG/SYSTEM/flight_mode). */
     var flightMode: Boolean
         get() = prefs.getBoolean("flight_mode", false)
@@ -546,12 +556,14 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
             SYSTEM_INFO -> {
                 val none = str(R.string.native_ui_set_value_none)
                 str(R.string.native_ui_set_system_information) to listOf(
-                    Item(str(R.string.native_ui_set_system_software), value = actions.systemSoftwareVersion ?: none, enabled = false),
-                    Item(str(R.string.native_ui_set_mac_address), value = none, enabled = false),
+                    // Information rows: plain plate and white text, not selectable (they are not disabled).
+                    Item(str(R.string.native_ui_set_system_software),
+                        value = actions.systemSoftwareVersion?.let { it + " " + str(R.string.native_ui_set_edition_suffix) } ?: none),
+                    Item(str(R.string.native_ui_set_mac_address), value = s.macAddress),
                     Item(str(R.string.native_ui_set_memory_card), value = actions.memoryCard?.let { (free, total) ->
                         str(R.string.native_ui_set_free_space) + " " + host.formatSize(free) + " / " +
                             str(R.string.native_ui_set_capacity) + " " + host.formatSize(total)
-                    } ?: none, enabled = false),
+                    } ?: none),
                 )
             }
             // id_error_history: up to ten entries, newest first.
@@ -565,12 +577,12 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
                 val error = actions.errorHistory.getOrNull(ref.arg.toIntOrNull() ?: -1) ?: return emptyPage(host)
                 val none = str(R.string.native_ui_set_value_none)
                 none to listOf(
-                    Item(str(R.string.native_ui_set_date), value = dateTime(error.epochMillis), enabled = false),
-                    Item(str(R.string.native_ui_set_error_code), value = none, enabled = false),
-                    Item(str(R.string.native_ui_set_application), value = error.title.ifBlank { error.titleId }, enabled = false),
-                    Item(str(R.string.native_ui_set_nat_type), value = none, enabled = false),
-                    Item(str(R.string.native_ui_set_system_software), value = actions.systemSoftwareVersion ?: none, enabled = false),
-                    Item(str(R.string.native_ui_set_message), enabled = false),
+                    Item(str(R.string.native_ui_set_date), value = dateTime(error.epochMillis)),
+                    Item(str(R.string.native_ui_set_error_code), value = none),
+                    Item(str(R.string.native_ui_set_application), value = error.title.ifBlank { error.titleId }),
+                    Item(str(R.string.native_ui_set_nat_type), value = none),
+                    Item(str(R.string.native_ui_set_system_software), value = actions.systemSoftwareVersion ?: none),
+                    Item(str(R.string.native_ui_set_message)),
                     Item(error.message, text = true),
                 )
             }
@@ -647,7 +659,8 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
         }
         val trailing = if (item.arrow || item.check != null) 70f else 24f
         val valuePaint = text.paint(20f, bold = true, color = textColor)
-        val valueWidth = item.value?.let { minOf(300f, valuePaint.measureText(it) + 8f) } ?: 0f
+        // The value takes the room it needs (up to 520 px); the label keeps the rest, so "Free Space ... / Capacity ..." is not cut.
+        val valueWidth = item.value?.let { minOf(520f, valuePaint.measureText(it) + 8f) } ?: 0f
         val label = text.paint(28f, bold = true, color = textColor)
         text.line(c, item.label, labelX, 40f, 840f - labelX - trailing - valueWidth - 16f, label)
         item.value?.let {

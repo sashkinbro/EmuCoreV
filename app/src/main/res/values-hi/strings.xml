@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">एसिंक पाइपलाइन संकलन</string>
     <string name="settings_core_shader_compilation_notice">शेडर संकलन सूचना दिखाएं</string>
     <string name="settings_core_gamepad_overlay">गेमपैड ओवरले दिखाएं</string>
-    <string name="settings_core_touchpad_cursor">टचपैड कर्सर दिखाएं</string>
     <string name="settings_core_overlay_scale_label">ओवरले स्केल</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">मोशन सेंसर अक्षम करें</string>
     <string name="settings_core_analog_multiplier_label">एनालॉग मल्टीप्लायर</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">ऑडियो बैकएंड</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">ऑडियो वॉल्यूम</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">NGS ऑडियो सक्षम करें</string>
-    <string name="settings_core_reload">कोर सेटिंग्स को फिर से लोड करें</string>
     <string name="settings_packages_folder">पैकेज फ़ोल्डर</string>
     <string name="settings_change_folder">फ़ोल्डर बदलें</string>
     <string name="settings_clear_folder">फ़ोल्डर साफ़ करें</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">स्टटरिंग को कम करने के लिए पृष्ठभूमि में ग्राफ़िक्स पाइपलाइन संकलित करता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_help_shader_compilation_notice">दिखाता है कि नए शेडर कब संकलित हो रहे हैं।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_help_gamepad_overlay">जब आप भौतिक कंट्रोलर का उपयोग नहीं कर रहे हों तो ऑन-स्क्रीन कंट्रोल दिखाता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
-    <string name="settings_help_touchpad_cursor">उन गेम्स के लिए टच कर्सर दिखाता है जो फ्रंट या रियर टच इनपुट का उपयोग करते हैं।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_overlay_scale">ऑन-स्क्रीन कंट्रोल का आकार बदलता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_overlay_opacity">बदलता है कि ऑन-स्क्रीन कंट्रोल कितने पारदर्शी हैं।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_disable_motion">आपके उपकरण से मोशन कंट्रोल बंद करता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_help_analog_multiplier">एनालॉग स्टिक संवेदनशीलता को बदलता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
-    <string name="settings_help_audio_backend">ऑडियो आउटपुट इंजन को स्विच करता है।\n\nजब किसी game में audio बहुत तेज, धीमा, delayed, distorted या missing हो तब इस्तेमाल करें। Sound clean हो तो defaults रखें, क्योंकि audio path बदलने से latency या crackle आ सकता है।</string>
     <string name="settings_help_audio_volume">एमुलेटर ऑडियो वॉल्यूम समायोजित करता है।\n\nजब किसी game में audio बहुत तेज, धीमा, delayed, distorted या missing हो तब इस्तेमाल करें। Sound clean हो तो defaults रखें, क्योंकि audio path बदलने से latency या crackle आ सकता है।</string>
     <string name="settings_help_ngs_enable">सामान्य गेम ऑडियो के लिए Vita NGS ऑडियो सक्षम रखता है।\n\nजब किसी game में audio बहुत तेज, धीमा, delayed, distorted या missing हो तब इस्तेमाल करें। Sound clean हो तो defaults रखें, क्योंकि audio path बदलने से latency या crackle आ सकता है।</string>
     <string name="settings_help_packages_folder">स्थानीय Vita पैकेज फ़ाइलों के लिए उपयोग किया जाने वाला फ़ोल्डर चुनें।\n\nजब Vita packages अलग folder में हों और EmuCoreV को उन्हें जल्दी ढूँढना हो तब इस्तेमाल करें। Stable folder चुनें और temporary downloads से बचें जिन्हें Android या cleaners delete कर सकते हैं।</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">चुना गया: %1$s</string>
     <string name="settings_show_live_area_screen">लाइव एरिया स्क्रीन दिखाएं</string>
     <string name="settings_help_show_live_area_screen">आवश्यकता होने पर गेम शुरू होने से पहले LiveArea स्क्रीन दिखाता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
-    <string name="settings_show_info_bar">इन्फो बार दिखाएं</string>
-    <string name="settings_help_show_info_bar">आवश्यकता होने पर Vita सिस्टम इन्फो बार दिखाता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_app_language">ऐप की भाषा</string>
     <string name="settings_help_app_language">EmuCoreV इंटरफ़ेस द्वारा उपयोग की जाने वाली भाषा।\n\nApp या emulated Vita language को अपने games से match करने के लिए इस्तेमाल करें। Android या game को automatic choose करने देना हो तो System/default रखें।</string>
     <string name="settings_app_language_system">सिस्टम डिफ़ॉल्ट</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">एम्युलेटेड सिस्टम द्वारा उपयोग किया जाने वाला पुष्टि बटन सेट करता है।\n\nTouch या controller input को अपने खेलने के तरीके के करीब करने के लिए इस्तेमाल करें। अगर controls पहले से सही लगते हैं तो न बदलें, क्योंकि extreme values aiming, menus या touch features को मुश्किल बना सकती हैं।</string>
     <string name="settings_confirm_cross">क्रॉस (X)</string>
     <string name="settings_confirm_circle">सर्कल (O)</string>
-    <string name="settings_modules_mode">मॉड्यूल मोड</string>
-    <string name="settings_help_modules_mode">नियंत्रित करता है कि सिस्टम मॉड्यूल कैसे लोड होते हैं।\n\nजब किसी खास गेम में compatibility समस्या, missing system behavior या अजीब loading issue हो तब इसे इस्तेमाल करें। अगर गेम पहले से ठीक boot और play हो रहे हैं तो default रखें, क्योंकि बदलाव नए glitches ला सकता है।</string>
-    <string name="settings_modules_mode_automatic">स्वचालित</string>
-    <string name="settings_modules_mode_auto_manual">स्वचालित + मैन्युअल</string>
-    <string name="settings_modules_mode_manual">मैन्युअल</string>
     <string name="settings_shader_cache">शेडर कैश</string>
     <string name="settings_help_shader_cache">स्टटरिंग कम करने के लिए रन के बीच संकलित शेडर रखता है।\n\nपहली run के बाद shader या texture stutter कम करने के लिए इस्तेमाल करें। Corrupted textures, black screen या caching के बाद repeat crashes हों तभी बंद करें।</string>
     <string name="settings_import_textures">टेक्सचर आयात करें</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">रनटाइम से अनुकूलता चेतावनियों को लॉग करता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_archive_install_log">आर्काइव इंस्टॉल लॉग</string>
     <string name="settings_help_archive_install_log">सामग्री इंस्टॉल के दौरान अधिक विस्तृत लॉग जोड़ता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
-    <string name="settings_color_surface_debug">कलर सरफ़ेस डिबग</string>
-    <string name="settings_help_color_surface_debug">ग्राफ़िक्स डिबगिंग के लिए सरफ़ेस को हाइलाइट करता है।\n\nLogs collect करने या bug diagnose करने के लिए ही इस्तेमाल करें। Gameplay में बंद रखें, क्योंकि debug features emulator slow कर सकते हैं, logs भर सकते हैं या developer overlays दिखा सकते हैं।</string>
     <string name="settings_discord_rich_presence">Discord रिच प्रेजेंस</string>
     <string name="settings_help_discord_rich_presence">उपलब्ध होने पर Discord स्टेटस एकीकरण की अनुमति देता है।\n\nEmulator interface या in-game system presentation को अपनी पसंद के अनुसार करने के लिए इस्तेमाल करें। Extra information या visual change न चाहिए तो default रखें।</string>
     <string name="settings_check_for_updates">अपडेट के लिए जाँच करें</string>
@@ -2163,4 +2147,5 @@
     <string name="native_ui_set_require_passcode">अनलॉक करते समय पासकोड की पुष्टि करें</string>
     <string name="native_ui_set_change_passcode">पासकोड बदलें</string>
     <string name="native_ui_set_signup">साइन अप करें</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>

@@ -45,6 +45,10 @@ namespace
 		std::string details{"Browsing the game library"};
 		std::string state;
 		std::string cover_url;
+		uint64_t started_at_ms = 0;
+		// OAuth refresh token: the access token lasts 7 days, the refresh token renews it without asking the user again.
+		std::string refresh_token;
+		bool refresh_tried = false;
 	};
 
 	BridgeState& S()
@@ -65,6 +69,21 @@ namespace
 		if (chars)
 			env->ReleaseStringUTFChars(value, chars);
 		return result;
+	}
+
+	// The stored secret is "access" or "access<US>refresh" (older saves hold the access token alone).
+	constexpr char kTokenSeparator = '\x1f';
+
+	std::string PackTokens(const std::string& access, const std::string& refresh)
+	{
+		return refresh.empty() ? access : access + kTokenSeparator + refresh;
+	}
+
+	void UnpackTokens(const std::string& packed, std::string& access, std::string& refresh)
+	{
+		const size_t split = packed.find(kTokenSeparator);
+		access = packed.substr(0, split);
+		refresh = split == std::string::npos ? std::string() : packed.substr(split + 1);
 	}
 
 	std::string ProtocolField(std::string value)
@@ -115,12 +134,14 @@ namespace
 		std::string details;
 		std::string state;
 		std::string cover;
+		uint64_t started_at_ms = 0;
 		{
 			std::lock_guard<std::mutex> lock(S().mutex);
 			client = S().client;
 			details = S().details;
 			state = S().state;
 			cover = S().cover_url;
+			started_at_ms = S().started_at_ms;
 		}
 		if (!client)
 			return;
@@ -130,6 +151,12 @@ namespace
 		activity.SetDetails(details.empty() ? std::string("Playing on EmuCoreV") : details);
 		if (!state.empty())
 			activity.SetState(state);
+		if (started_at_ms != 0)
+		{
+			discordpp::ActivityTimestamps timestamps;
+			timestamps.SetStart(started_at_ms);
+			activity.SetTimestamps(std::move(timestamps));
+		}
 
 		if (!cover.empty())
 		{
@@ -145,6 +172,42 @@ namespace
 		});
 	}
 
+	void ConnectWithToken(const std::string& token);
+
+	// The access token was rejected or expired: trade the refresh token for a new pair, once per start.
+	bool TryRefresh()
+	{
+		std::shared_ptr<discordpp::Client> client;
+		std::string refresh;
+		{
+			std::lock_guard<std::mutex> lock(S().mutex);
+			if (S().refresh_tried || S().refresh_token.empty() || !S().client)
+				return false;
+			S().refresh_tried = true;
+			client = S().client;
+			refresh = S().refresh_token;
+		}
+		SetStatus(BridgeStatus::Connecting);
+		client->RefreshToken(kApplicationId, refresh,
+			[](discordpp::ClientResult result, std::string access, std::string new_refresh,
+				discordpp::AuthorizationTokenType, int32_t, std::string) {
+			if (!result.Successful() || access.empty())
+			{
+				SetError(result.Successful() ? "No access token returned" : result.Error());
+				SetStatus(BridgeStatus::Failed);
+				return;
+			}
+			{
+				std::lock_guard<std::mutex> lock(S().mutex);
+				if (!new_refresh.empty())
+					S().refresh_token = new_refresh;
+				S().fresh_token = PackTokens(access, S().refresh_token);
+			}
+			ConnectWithToken(access);
+		});
+		return true;
+	}
+
 	void WireCallbacks(const std::shared_ptr<discordpp::Client>& client)
 	{
 		client->SetStatusChangedCallback([](discordpp::Client::Status status,
@@ -152,11 +215,17 @@ namespace
 			if (status == discordpp::Client::Status::Ready)
 			{
 				SetStatus(BridgeStatus::Connected);
+				{
+					std::lock_guard<std::mutex> lock(S().mutex);
+					S().refresh_tried = false;
+				}
 				RefreshSelf();
 				PushPresence();
 			}
 			else if (status == discordpp::Client::Status::Disconnected)
 			{
+				if (error != discordpp::Client::Error::None && TryRefresh())
+					return;
 				SetStatus(BridgeStatus::Disconnected);
 				if (error != discordpp::Client::Error::None)
 					SetError(discordpp::Client::ErrorToString(error) + " (" + std::to_string(code) + ")");
@@ -183,6 +252,8 @@ namespace
 			[client](discordpp::ClientResult result) {
 				if (!result.Successful())
 				{
+					if (TryRefresh())
+						return;
 					SetError(result.Error());
 					SetStatus(BridgeStatus::Failed);
 					return;
@@ -203,7 +274,9 @@ Java_com_sbro_emucorev_discord_DiscordNative_available(JNIEnv*, jclass)
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_discord_DiscordNative_start(JNIEnv* env, jclass, jstring saved_token)
 {
-	const std::string token = JString(env, saved_token);
+	std::string token;
+	std::string refresh;
+	UnpackTokens(JString(env, saved_token), token, refresh);
 	{
 		std::lock_guard<std::mutex> lock(S().mutex);
 		if (!S().client)
@@ -219,6 +292,8 @@ Java_com_sbro_emucorev_discord_DiscordNative_start(JNIEnv* env, jclass, jstring 
 #endif
 		}
 		S().error.clear();
+		S().refresh_token = refresh;
+		S().refresh_tried = false;
 	}
 	if (token.empty())
 		SetStatus(BridgeStatus::Disconnected);
@@ -257,7 +332,7 @@ Java_com_sbro_emucorev_discord_DiscordNative_authorize(JNIEnv*, jclass)
 		}
 
 		client->GetToken(kApplicationId, code, verifier, kRedirectUri,
-			[client](discordpp::ClientResult token_result, std::string token, std::string,
+			[client](discordpp::ClientResult token_result, std::string token, std::string refresh_token,
 				discordpp::AuthorizationTokenType, int32_t, std::string) {
 			if (!token_result.Successful() || token.empty())
 			{
@@ -267,7 +342,9 @@ Java_com_sbro_emucorev_discord_DiscordNative_authorize(JNIEnv*, jclass)
 			}
 			{
 				std::lock_guard<std::mutex> lock(S().mutex);
-				S().fresh_token = token;
+				S().refresh_token = refresh_token;
+				S().refresh_tried = false;
+				S().fresh_token = PackTokens(token, refresh_token);
 			}
 			ConnectWithToken(token);
 		});
@@ -300,13 +377,14 @@ Java_com_sbro_emucorev_discord_DiscordNative_error(JNIEnv* env, jclass)
 
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_discord_DiscordNative_setPresence(
-	JNIEnv* env, jclass, jstring details, jstring state, jstring cover_url)
+	JNIEnv* env, jclass, jstring details, jstring state, jstring cover_url, jlong started_at_ms)
 {
 	{
 		std::lock_guard<std::mutex> lock(S().mutex);
 		S().details = JString(env, details);
 		S().state = JString(env, state);
 		S().cover_url = JString(env, cover_url);
+		S().started_at_ms = started_at_ms > 0 ? static_cast<uint64_t>(started_at_ms) : 0;
 	}
 	if (S().status.load(std::memory_order_acquire) == static_cast<int>(BridgeStatus::Connected))
 		PushPresence();
@@ -380,6 +458,7 @@ Java_com_sbro_emucorev_discord_DiscordNative_stop(JNIEnv*, jclass)
 		std::lock_guard<std::mutex> lock(S().mutex);
 		S().client.reset();
 		S().fresh_token.clear();
+		S().refresh_token.clear();
 		S().error.clear();
 		S().self_name.clear();
 		S().self_avatar.clear();

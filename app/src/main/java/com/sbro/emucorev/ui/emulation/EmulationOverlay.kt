@@ -899,8 +899,6 @@ fun EmulationOverlayHost(
                 persistConfig { it.copy(audioVolume = volume) }
                 activity.setAudioVolume(volume)
             },
-            onInfoBar = { enabled -> persistConfig { it.copy(showInfoBar = enabled) } },
-            onTouchpadCursor = { enabled -> persistConfig { it.copy(showTouchpadCursor = enabled) } },
             liveResolutionLimit = liveResolutionLimit,
             resolutionApplying = resolutionApplying,
             liveResolution = liveResolution,

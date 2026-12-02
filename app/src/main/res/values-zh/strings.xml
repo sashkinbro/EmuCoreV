@@ -160,19 +160,14 @@
     <string name="settings_core_async_pipeline">非同步管線編譯</string>
     <string name="settings_core_shader_compilation_notice">顯示著色器編譯通知</string>
     <string name="settings_core_gamepad_overlay">顯示遊戲手把覆疊層</string>
-    <string name="settings_core_touchpad_cursor">顯示觸控板游標</string>
     <string name="settings_core_overlay_scale_label">覆疊層縮放比例</string>
     <string name="settings_core_overlay_scale_value">%1$.1fx</string>
     <string name="settings_core_disable_motion">停用動態感測器</string>
     <string name="settings_core_analog_multiplier_label">類比搖桿倍率</string>
     <string name="settings_core_analog_multiplier_value">%1$.1fx</string>
-    <string name="settings_core_audio_backend_label">音訊後端</string>
-    <string name="settings_audio_backend_sdl">AAudio</string>
-    <string name="settings_audio_backend_cubeb">Cubeb</string>
     <string name="settings_core_audio_volume_label">音量</string>
     <string name="settings_core_audio_volume_value">%1$d%%</string>
     <string name="settings_core_ngs_enable">啟用 NGS 音訊</string>
-    <string name="settings_core_reload">重新載入核心設定</string>
     <string name="settings_packages_folder">Packages 資料夾</string>
     <string name="settings_change_folder">變更資料夾</string>
     <string name="settings_clear_folder">清除資料夾</string>
@@ -193,12 +188,10 @@
     <string name="settings_help_async_pipeline">在背景編譯圖形管線以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_help_shader_compilation_notice">在編譯新著色器時顯示通知。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_help_gamepad_overlay">在未使用實體控制器時顯示螢幕控制項。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
-    <string name="settings_help_touchpad_cursor">針對使用前置或後置觸控輸入的遊戲顯示觸控游標。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_overlay_scale">變更螢幕控制項的大小。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_overlay_opacity">變更螢幕控制項的透明度。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_disable_motion">關閉裝置的動態控制。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_help_analog_multiplier">變更類比搖桿靈敏度。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
-    <string name="settings_help_audio_backend">切換音訊輸出引擎。\n\n当某个游戏声音过大、过小、延迟、失真或缺失时使用。如果声音正常，请保持默认，因为更改音频路径可能增加延迟或爆音。</string>
     <string name="settings_help_audio_volume">調整模擬器音量。\n\n当某个游戏声音过大、过小、延迟、失真或缺失时使用。如果声音正常，请保持默认，因为更改音频路径可能增加延迟或爆音。</string>
     <string name="settings_help_ngs_enable">針對一般遊戲音訊保持啟用 Vita NGS 音訊。\n\n当某个游戏声音过大、过小、延迟、失真或缺失时使用。如果声音正常，请保持默认，因为更改音频路径可能增加延迟或爆音。</string>
     <string name="settings_help_packages_folder">選擇本機 Vita package 檔案所使用的資料夾。\n\n当 Vita 包存放在单独文件夹并希望 EmuCoreV 快速找到它们时使用。请选择稳定文件夹，避免 Android 或清理工具可能删除的临时下载目录。</string>
@@ -207,8 +200,6 @@
     <string name="settings_packages_selected">已選擇：%1$s</string>
     <string name="settings_show_live_area_screen">顯示 LiveArea 畫面</string>
     <string name="settings_help_show_live_area_screen">需要時，在遊戲開始前顯示 LiveArea 畫面。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
-    <string name="settings_show_info_bar">顯示資訊列</string>
-    <string name="settings_help_show_info_bar">需要時顯示 Vita 系統資訊列。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_app_language">應用程式語言</string>
     <string name="settings_help_app_language">EmuCoreV 介面所使用的語言。\n\n用于让应用或模拟 Vita 的语言匹配你的游戏。若希望 Android 或游戏自动选择，请保持系统/默认。</string>
     <string name="settings_app_language_system">系統預設</string>
@@ -233,11 +224,6 @@
     <string name="settings_help_confirm_button">設定模擬系統所使用的確認按鈕。\n\n用于让触摸或手柄输入更符合你的玩法。如果控制已经正常，请避免随意更改，极端数值可能让瞄准、菜单或触摸功能更难使用。</string>
     <string name="settings_confirm_cross">交叉 (X)</string>
     <string name="settings_confirm_circle">圓圈 (O)</string>
-    <string name="settings_modules_mode">模組模式</string>
-    <string name="settings_help_modules_mode">控制系統模組的載入方式。\n\n当某个游戏存在兼容性问题、缺少系统行为或加载异常时使用。若游戏已经能正常启动和游玩，请保持默认值，因为修改可能带来新的问题。</string>
-    <string name="settings_modules_mode_automatic">自動</string>
-    <string name="settings_modules_mode_auto_manual">自動 + 手動</string>
-    <string name="settings_modules_mode_manual">手動</string>
     <string name="settings_shader_cache">著色器快取</string>
     <string name="settings_help_shader_cache">跨執行緒保留已編譯的著色器以減少卡頓。\n\n用于减少首次运行后着色器或纹理造成的卡顿。只有在出现纹理损坏、黑屏或缓存后稳定复现崩溃时才关闭。</string>
     <string name="settings_import_textures">匯入紋理</string>
@@ -284,8 +270,6 @@
     <string name="settings_help_compatibility_warnings">從執行環境記錄相容性警告。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_archive_install_log">存檔安裝記錄</string>
     <string name="settings_help_archive_install_log">在內容安裝期間新增更詳細的記錄。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
-    <string name="settings_color_surface_debug">表面顏色除錯 (Color surface debug)</string>
-    <string name="settings_help_color_surface_debug">突顯表面以進行圖形除錯。\n\n仅在收集日志或诊断问题时使用。游玩时请关闭，因为调试功能可能降低性能、产生大量日志或显示开发用画面。</string>
     <string name="settings_discord_rich_presence">Discord 豐富狀態 (Rich presence)</string>
     <string name="settings_help_discord_rich_presence">在可用時允許整合 Discord 狀態。\n\n当你想调整模拟器界面或游戏内系统显示时使用。不需要额外信息或视觉变化时保持默认。</string>
     <string name="settings_check_for_updates">檢查更新</string>
@@ -2157,4 +2141,5 @@
     <string name="native_ui_set_require_passcode">解锁时确认通行码。</string>
     <string name="native_ui_set_change_passcode">变更通行码</string>
     <string name="native_ui_set_signup">注册</string>
+    <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
 </resources>
