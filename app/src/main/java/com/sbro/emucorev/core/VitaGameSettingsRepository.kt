@@ -49,8 +49,10 @@ class VitaGameSettingsRepository(private val context: Context) {
     }
 
     fun loadProfile(titleId: String): VitaGameSettingsProfile {
-        val base = globalRepository.ensureDefaultsPersisted()
-        if (!isUsableTitleId(titleId)) return VitaGameSettingsProfile(base, null)
+        val global = globalRepository.ensureDefaultsPersisted()
+        if (!isUsableTitleId(titleId)) return VitaGameSettingsProfile(global, null)
+        // Global -> built-in title default -> the user's override (same order as the native core).
+        val base = TitleDefaults.applyTo(titleId, global)
         val file = customConfigFile(titleId)
         val profile = if (file.exists()) {
             runCatching { readCustomConfig(file, base) }.getOrDefault(VitaGameSettingsProfile(base, null))

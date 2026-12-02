@@ -19,6 +19,7 @@
 
 #include <config/functions.h>
 #include <config/profile_overrides.h>
+#include <config/title_defaults.h>
 
 #include <util/log.h>
 #include <util/fs.h>
@@ -132,7 +133,8 @@ static fs::path get_custom_config_path(const fs::path &config_path, const std::s
     return config_path / "config" / fmt::format("config_{}.xml", app_path);
 }
 
-bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path) {
+// high_accuracy_pinned (optional) reports whether the profile lists highAccuracy among its user overrides.
+static bool load_custom_config_impl(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path, bool *high_accuracy_pinned) {
     if (app_path.empty())
         return false;
 
@@ -149,6 +151,8 @@ bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path,
 
     const auto config_child = doc.child("config");
     profile_overrides::apply(out, config_child);
+    if (high_accuracy_pinned)
+        *high_accuracy_pinned = profile_overrides::pinned_names(config_child).contains("highAccuracy");
 #ifdef __ANDROID__
     // The app resolves the driver for every launch and projects it here, profile or not.
     if (const auto driver = config_child.child("gpu").attribute("custom-driver-name"))
@@ -156,6 +160,10 @@ bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path,
 #endif
 
     return true;
+}
+
+bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path, const std::string &app_path) {
+    return load_custom_config_impl(out, config_path, app_path, nullptr);
 }
 
 bool save_custom_config(const Config::CurrentConfig &cc, const Config::CurrentConfig &global, const fs::path &config_path, const std::string &app_path) {
@@ -242,9 +250,18 @@ bool has_custom_config(const fs::path &config_path, const std::string &app_path)
 }
 
 void set_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path) {
-    copy_global_to_current(cfg.current_config, cfg);
+    auto &current = cfg.current_config;
+    copy_global_to_current(current, cfg);
+    // global -> built-in title default -> the user's per-game override
+    const bool in_title_table = title_defaults::high_accuracy(app_path);
+    current.high_accuracy = title_defaults::resolve_high_accuracy(cfg.high_accuracy, in_title_table, std::nullopt).value;
+    bool pinned = false;
     if (!app_path.empty())
-        load_custom_config(cfg.current_config, config_path, app_path);
+        load_custom_config_impl(current, config_path, app_path, &pinned);
+    const auto resolved = title_defaults::resolve_high_accuracy(
+        cfg.high_accuracy, in_title_table, pinned ? std::optional<bool>(current.high_accuracy) : std::nullopt);
+    current.high_accuracy = resolved.value;
+    current.high_accuracy_source = title_defaults::source_name(resolved.source);
 }
 
 void copy_current_config_to_global(Config &cfg) {
@@ -255,6 +272,8 @@ void save_current_config(Config &cfg, const fs::path &config_path, const std::st
     if (!app_path.empty() && (create_custom_if_missing || has_custom_config(config_path, app_path))) {
         Config::CurrentConfig global;
         copy_global_to_current(global, cfg);
+        // the baseline a profile is compared with includes the title default: only a deviation is pinned
+        global.high_accuracy = title_defaults::resolve_high_accuracy(cfg.high_accuracy, title_defaults::high_accuracy(app_path), std::nullopt).value;
         save_custom_config(cfg.current_config, global, config_path, app_path);
     } else {
         copy_current_config_to_global(cfg);

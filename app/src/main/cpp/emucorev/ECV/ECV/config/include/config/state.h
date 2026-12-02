@@ -73,6 +73,8 @@ struct Config {
         // the accurate renderer: shader interlock, sync objects signalled from GPU completion, exact copies of surfaces sampled as textures;
         // off (default) = the faster, less accurate paths (restart required)
         bool high_accuracy = false;
+        // where high_accuracy came from ("global", "title-default", "user-override"); runtime only, never stored
+        const char *high_accuracy_source = "global";
         // 0 = follow the multisample mode the game asks for, 1/2/4 = force this sample count for every scene (clamped to the device);
         // runtime only, never read from or written to the config files
         int msaa_samples_override = 0;

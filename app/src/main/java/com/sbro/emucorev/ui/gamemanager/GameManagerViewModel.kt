@@ -9,6 +9,7 @@ import com.sbro.emucorev.core.DeviceGpuInfoProvider
 import com.sbro.emucorev.core.GpuDriverCompatibility
 import com.sbro.emucorev.core.GpuDriverManager
 import com.sbro.emucorev.core.InstalledGpuDriver
+import com.sbro.emucorev.core.TitleDefaults
 import com.sbro.emucorev.core.VitaCoreConfig
 import com.sbro.emucorev.core.VitaCoreConfigRepository
 import com.sbro.emucorev.core.VitaGameSettingsRepository
@@ -95,7 +96,10 @@ class GameManagerViewModel(application: Application) : AndroidViewModel(applicat
             val selected = preferredTitleId
                 ?.takeIf { id -> games.any { it.titleId == id } }
                 ?: games.firstOrNull()?.titleId
-            val defaults = globalRepository.ensureDefaultsPersisted()
+            // "Defaults" of the selected game: global settings plus its built-in title defaults.
+            val defaults = globalRepository.ensureDefaultsPersisted().let { global ->
+                selected?.let { TitleDefaults.applyTo(it, global) } ?: global
+            }
             val profile = selected?.let(perGameRepository::loadProfile)
             _uiState.value = GameManagerUiState(
                 games = games,

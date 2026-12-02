@@ -54,6 +54,7 @@ add_executable(core_host_tests
     session_lifecycle_tests.cpp
     pacing_tests.cpp
     profile_overrides_tests.cpp
+    title_defaults_tests.cpp
     guest_scheduler_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp

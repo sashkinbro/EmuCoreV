@@ -27,6 +27,7 @@
 #include <compat/state.h>
 #include <config/settings.h>
 #include <config/state.h>
+#include <config/title_defaults.h>
 #include <config/version.h>
 #include <cpu/functions.h>
 #include <ctrl/functions.h>
@@ -613,6 +614,11 @@ SettingsCommitResult commit_settings(EmuEnvState &emuenv, const Config &desired_
     persisted_cfg = emuenv.cfg;
     persisted_cfg = desired_cfg;
     persisted_cfg.current_config = desired_cfg.current_config;
+    // The built-in title default of the running game is not a global setting: unless the user changed the option
+    // here, the global value stays as it was.
+    if (running_game && config::title_defaults::high_accuracy(active_app_path)
+        && desired_cfg.current_config.high_accuracy == previous_current.high_accuracy)
+        persisted_cfg.current_config.high_accuracy = emuenv.cfg.high_accuracy;
     config::save_current_config(persisted_cfg, emuenv.config_path, {}, false);
     emuenv.cfg = persisted_cfg;
 
