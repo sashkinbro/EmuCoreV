@@ -171,8 +171,14 @@ struct Event {
 void post(Event event);
 // Waits up to timeout for an event; false on timeout.
 bool wait_event(Event &event, std::chrono::milliseconds timeout);
-// Drops everything queued (a new launch starts clean).
+// Drops everything queued except a quit request (a new launch starts clean).
 void clear_events();
+// A quit request ends the launch it was made for and no later one: it is accepted only while a run is alive
+// (open_quit_scope .. close_quit_scope), and closing the scope drops what is still queued, so a quit that
+// arrives after the loop ended can never stop the next game.
+void open_quit_scope();
+bool request_quit(); // false when no run is alive (nothing was queued)
+void close_quit_scope();
 
 // Device accelerometer and gyroscope. Samples arrive as Sensor events while sampling runs.
 bool device_sensors_present();

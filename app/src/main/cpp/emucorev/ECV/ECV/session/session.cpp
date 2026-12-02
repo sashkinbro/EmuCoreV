@@ -145,13 +145,8 @@ bool Session::init(const fs::path &storage_path, const fs::path &vita_path) {
 
 
 bool Session::request_stop() {
-    if (!controller_ || !controller_->has_active_session())
-        return false;
-
-    hostio::Event quit;
-    quit.type = hostio::EventType::Quit;
-    hostio::post(std::move(quit));
-    return true;
+    // Accepted only while a run is alive: a quit that finds no run must not wait in the queue for the next game.
+    return hostio::request_quit();
 }
 
 void Session::set_background(bool background) {

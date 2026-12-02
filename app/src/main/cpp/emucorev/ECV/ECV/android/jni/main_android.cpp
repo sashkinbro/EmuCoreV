@@ -164,12 +164,8 @@ Java_com_sbro_emucorev_core_vita_HostBridge_sessionRunCount(JNIEnv *, jclass) {
 
 JNIEXPORT jboolean JNICALL
 Java_com_sbro_emucorev_core_vita_HostBridge_requestQuit(JNIEnv *, jclass) {
-    ecv::session().request_stop();
-    // A quit request also reaches a launch loop that has not started yet.
-    hostio::Event quit;
-    quit.type = hostio::EventType::Quit;
-    hostio::post(std::move(quit));
-    return JNI_TRUE;
+    // One request, one Quit event, and only while a run is alive; false tells the shell to ask again.
+    return ecv::session().request_stop() ? JNI_TRUE : JNI_FALSE;
 }
 
 } // extern "C"

@@ -225,6 +225,12 @@ int Session::run(const LaunchArgs &args, SessionHost &host) {
         ~HostReset() { slot = nullptr; }
     } host_reset{ active_host_ };
 
+    // Quit requests belong to this run: accepted from here, dropped with whatever is queued when it returns.
+    hostio::open_quit_scope();
+    struct QuitScope {
+        ~QuitScope() { hostio::close_quit_scope(); }
+    } quit_scope;
+
     AppLaunchRequest launch_request{
         .app_path = title_id,
     };

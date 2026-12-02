@@ -53,6 +53,7 @@ add_executable(core_host_tests
     shader_cache_file_tests.cpp
     pipeline_prewarm_tests.cpp
     session_lifecycle_tests.cpp
+    hostio_quit_scope_tests.cpp "${CORE_ROOT}/hostio/src/hostio.cpp"
     pacing_tests.cpp
     profile_overrides_tests.cpp
     title_defaults_tests.cpp
@@ -87,6 +88,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/audio/include"
     "${CORE_ROOT}/camera/include"
     "${CORE_ROOT}/touch/include"
+    "${CORE_ROOT}/hostio/include"
     "${CORE_ROOT}/net/include"
     "${CORE_ROOT}/http/include"
     "${CORE_ROOT}/packages/include"

@@ -35,6 +35,8 @@ std::condition_variable events_changed;
 std::deque<Event> events;
 // A launch loop that stalls must not let the queue grow without bound: motion, finger and button events are dropped first.
 constexpr size_t max_queued_events = 4096;
+// Guarded by events_mutex: true while a Session::run is alive, the only time a quit request has a launch to end.
+bool quit_scope_open = false;
 
 } // namespace
 
@@ -156,6 +158,31 @@ bool wait_event(Event &event, std::chrono::milliseconds timeout) {
     event = std::move(events.front());
     events.pop_front();
     return true;
+}
+
+void open_quit_scope() {
+    const std::lock_guard lock(events_mutex);
+    quit_scope_open = true;
+}
+
+bool request_quit() {
+    {
+        const std::lock_guard lock(events_mutex);
+        if (!quit_scope_open)
+            return false;
+        Event quit;
+        quit.type = EventType::Quit;
+        events.push_back(std::move(quit));
+    }
+    events_changed.notify_one();
+    return true;
+}
+
+void close_quit_scope() {
+    const std::lock_guard lock(events_mutex);
+    quit_scope_open = false;
+    // Whatever is still queued (a second quit among it) was meant for the run that just ended.
+    events.clear();
 }
 
 void clear_events() {
