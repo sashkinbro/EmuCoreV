@@ -2,6 +2,9 @@ cmake_minimum_required(VERSION 3.22)
 project(EmuCoreVNativeShell LANGUAGES C CXX)
 
 # LTO for the release build types (the Android release ships as RelWithDebInfo), as the core does; debug builds stay fast to link.
+# CMake's Android IPO link options name the gold linker, which the NDK no longer ships (https://gitlab.kitware.com/cmake/cmake/-/issues/21772).
+string(REPLACE "-fuse-ld=gold" "" CMAKE_CXX_LINK_OPTIONS_IPO "${CMAKE_CXX_LINK_OPTIONS_IPO}")
+string(REPLACE "-fuse-ld=gold" "" CMAKE_C_LINK_OPTIONS_IPO "${CMAKE_C_LINK_OPTIONS_IPO}")
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO TRUE)
 
