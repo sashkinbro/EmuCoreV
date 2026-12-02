@@ -34,6 +34,7 @@ add_executable(core_host_tests
     ngs_dsp_tests.cpp
     ngs_effects_tests.cpp
     ngs_scheduler_tests.cpp
+    ngs_float_resampler_tests.cpp
     gpu_event_tests.cpp
     hle_stub_batch3_tests.cpp
     hle_stub_batch4_tests.cpp
@@ -61,7 +62,7 @@ add_executable(core_host_tests
     pkg_staging_tests.cpp
     arena_pins_tests.cpp)
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
-target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c")
+target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/float_resampler.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash")
 # profile_overrides.h (per-game profile field table) needs pugixml
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/pugixml/src/pugixml.cpp")
@@ -225,8 +226,16 @@ target_link_options(tex_decode_host_tests PRIVATE -static)
 # Build and run with run-core-host-tests.ps1 -Target ngs_bench_host (not part of "all").
 set(NGS_SRC "${CORE_ROOT}/ngs/src")
 file(GLOB NGS_SOURCES "${NGS_SRC}/*.cpp" "${NGS_SRC}/modules/*.cpp")
+# The rate converter's kernels use fused multiply-adds (as the AArch64 build of libswresample does): with the hardware
+# instruction the host benchmark times them realistically, so that one file is built with -mfma.
+list(FILTER NGS_SOURCES EXCLUDE REGEX "float_resampler\.cpp$")
+add_library(float_resampler_fma OBJECT "${NGS_SRC}/float_resampler.cpp")
+target_include_directories(float_resampler_fma PRIVATE "${CORE_ROOT}/ngs/include")
+target_compile_options(float_resampler_fma PRIVATE -mfma)
+set_target_properties(float_resampler_fma PROPERTIES EXCLUDE_FROM_ALL TRUE)
 add_executable(ngs_bench_host EXCLUDE_FROM_ALL
     ngs_bench/ngs_bench.cpp ngs_bench/swr_stand_in.cpp ngs_bench/mem_stand_in.cpp ngs_bench/decoder_stand_in.cpp
+    $<TARGET_OBJECTS:float_resampler_fma>
     ${NGS_SOURCES}
     "${CORE_ROOT}/codec/src/pcm.cpp" "${CORE_ROOT}/codec/src/atrac9.cpp" ${LIBATRAC9_SOURCES})
 target_include_directories(ngs_bench_host PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/ffmpeg/include" "${LIBATRAC9_SRC}")

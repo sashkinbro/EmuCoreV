@@ -255,8 +255,6 @@ struct PCMDecoderState : public DecoderState {
 private:
     std::vector<std::uint8_t> final_result;
     float dest_frequency;
-    SwrContext *swr_mono_to_stereo = nullptr;
-    SwrContext *swr_stereo = nullptr;
     // HE-ADPCM output (interleaved S16), kept between calls so a decode does not allocate
     std::vector<std::int16_t> adpcm_samples;
 

@@ -15,7 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
-// Host stand-ins for the two guest-memory helpers the NGS setup code calls. The benchmark keeps guest memory in one
+// Host stand-ins for the guest-memory helpers and scheduler hooks the NGS setup and update code calls. The benchmark keeps guest memory in one
 // flat host buffer (MemState::memory, no page table) of ngs_bench_guest_bytes bytes.
 #include <mem/functions.h>
 #include <mem/state.h>
@@ -29,3 +29,11 @@ bool is_valid_addr(const MemState &state, Address addr) {
 Address host_to_guest(const MemState &state, const void *host) {
     return static_cast<Address>(reinterpret_cast<const uint8_t *>(host) - state.memory.get());
 }
+
+// The flat buffer never moves, so there is nothing to keep in the arena.
+void pin_to_arena(const MemState &, Address, uint32_t) {}
+void unpin_from_arena(const MemState &, Address, uint32_t) {}
+
+// Only called while an update waits for a guest-held NGS lock; the benchmark has no guest threads.
+void guest_sched_release_for_block();
+void guest_sched_release_for_block() {}

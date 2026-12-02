@@ -48,6 +48,10 @@
 #include <cstdint>
 #include <vector>
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 namespace ngs::dsp {
 
 inline constexpr uint32_t reverb_max_combs = 8;
@@ -187,6 +191,60 @@ inline uint32_t reverb_active_combs(const double density) {
     return 4 + static_cast<uint32_t>(std::lround(4.0 * density / 100.0));
 }
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#define EMUCOREV_REVERB_STEREO_NEON 1
+
+namespace detail {
+
+// Two doubles (the two channels of a stereo reverb) processed with the same operations: one NEON register. Every
+// expression written with these operators contracts into fused multiply-adds exactly as the same expression on plain
+// doubles does, which keeps the stereo loop below bit-identical to the scalar loop (and the device test
+// NgsReverbParity checks that against the loop as it was before).
+using V2 = float64x2_t;
+inline V2 v2_make(const double a, const double b) { return V2{ a, b }; }
+inline double v2_lane0(const V2 v) { return vgetq_lane_f64(v, 0); }
+inline double v2_lane1(const V2 v) { return vgetq_lane_f64(v, 1); }
+
+// Block kernels of the stereo reverb. A block is a run of frames in which no delay line wraps, so every line is a plain
+// array walked with the frame index. Within a block each stage runs over all of its frames before the next one starts;
+// the result of every frame is the one the frame-by-frame loop gives, because a stage only reads what earlier stages
+// of the same frame produced and its own line (a line is read and rewritten at the same slot, at most once per block).
+inline constexpr uint32_t reverb_block_frames = 256;
+
+// `K` comb lines (both channels) advance together: the K damping filters are independent chains, which hides their
+// latency. `sum` accumulates the comb outputs in the order of the lines (first == true starts the sum).
+template <uint32_t K, bool first>
+inline void reverb_comb_pass(const double *late_in, V2 *sum, double *const *l, double *const *r, const V2 *vb, const V2 *vp, V2 *vdamp, const uint32_t count) {
+    double *__restrict lp[K];
+    double *__restrict rp[K];
+    V2 b[K], p[K], d[K];
+    for (uint32_t j = 0; j < K; j++) {
+        lp[j] = l[j];
+        rp[j] = r[j];
+        b[j] = vb[j];
+        p[j] = vp[j];
+        d[j] = vdamp[j];
+    }
+    for (uint32_t n = 0; n < count; n++) {
+        const V2 vlate_in = v2_make(late_in[n], late_in[n]);
+        V2 acc = first ? v2_make(0.0, 0.0) : sum[n];
+        for (uint32_t j = 0; j < K; j++) {
+            const V2 y = v2_make(lp[j][n], rp[j][n]);
+            d[j] = b[j] * y + p[j] * d[j];
+            const V2 stored = vlate_in + d[j];
+            lp[j][n] = v2_lane0(stored);
+            rp[j][n] = v2_lane1(stored);
+            acc += y;
+        }
+        sum[n] = acc;
+    }
+    for (uint32_t j = 0; j < K; j++)
+        vdamp[j] = d[j];
+}
+
+} // namespace detail
+#endif // EMUCOREV_REVERB_STEREO_NEON
+
 // Interleaved stereo frames; `in` may alias `out`. channels == 1 runs the left channel
 // only and duplicates it.
 inline void reverb_process(ReverbState &state, const ReverbParams &raw, const double rate, const uint32_t channels, const float *in, float *out, const uint32_t frames) {
@@ -267,54 +325,277 @@ inline void reverb_process(ReverbState &state, const ReverbParams &raw, const do
     double lf_lp = state.lf_lp;
     double hf_lp = state.hf_lp;
 
-    for (uint32_t i = 0; i < frames; i++) {
-        double x[2] = { 0.0, 0.0 };
-        for (uint32_t c = 0; c < lanes; c++)
-            x[c] = std::isfinite(in[i * 2 + c]) ? static_cast<double>(in[i * 2 + c]) : 0.0;
-        const double mono = lanes == 1 ? x[0] : 0.5 * (x[0] + x[1]);
+#if defined(EMUCOREV_REVERB_STEREO_NEON)
+    if (lanes == 2) {
+        // Both channels at once: lane 0 is the left channel, lane 1 the right one. Same operations in the same order as
+        // the scalar loop below, so the result is bit-identical to it.
+        using detail::V2;
+        using detail::v2_make;
+        V2 vb[reverb_max_combs], vp[reverb_max_combs], vdamp[reverb_max_combs];
+        double *cbuf[2][reverb_max_combs];
+        uint32_t csize[2][reverb_max_combs], cidx[2][reverb_max_combs];
+        for (uint32_t k = 0; k < n_comb; k++) {
+            vb[k] = v2_make(comb_run[0][k].b, comb_run[1][k].b);
+            vp[k] = v2_make(comb_run[0][k].p, comb_run[1][k].p);
+            vdamp[k] = v2_make(comb_run[0][k].damp, comb_run[1][k].damp);
+            for (uint32_t c = 0; c < 2; c++) {
+                cbuf[c][k] = comb_run[c][k].buf;
+                csize[c][k] = comb_run[c][k].size;
+                cidx[c][k] = comb_run[c][k].idx;
+            }
+        }
+        double *abuf[2][reverb_allpasses];
+        uint32_t asize[2][reverb_allpasses], aidx[2][reverb_allpasses];
+        for (uint32_t k = 0; k < reverb_allpasses; k++) {
+            for (uint32_t c = 0; c < 2; c++) {
+                abuf[c][k] = allpass_run[c][k].buf;
+                asize[c][k] = allpass_run[c][k].size;
+                aidx[c][k] = allpass_run[c][k].idx;
+            }
+        }
+        V2 vearly_gain[reverb_early_taps];
+        for (uint32_t k = 0; k < reverb_early_taps; k++)
+            vearly_gain[k] = v2_make(early_gain[0][k], early_gain[1][k]);
+        const V2 vdry = v2_make(dry_gain, dry_gain);
+        const V2 vrev = v2_make(rev_gain, rev_gain);
+        const V2 vap_g = v2_make(ap_g, ap_g);
+        const V2 vn_comb = v2_make(static_cast<double>(n_comb), static_cast<double>(n_comb));
 
-        lf_lp = (1.0 - lf_a) * mono + lf_a * lf_lp;
-        hf_lp = (1.0 - hf_a) * mono + hf_a * hf_lp;
-        const double low = lf_lp;
-        const double high = mono - hf_lp;
-        const double mid = mono - low - high;
-        const double w = room_gain * (low_gain * low + mid + hf_gain * high);
+        uint32_t done = 0; // frames handled by the block path; the frame-by-frame loop below takes the rest
+        uint64_t max_back = late_delay;
+        for (uint32_t k = 0; k < reverb_early_taps; k++)
+            max_back = std::max({ max_back, early_delay[0][k], early_delay[1][k] });
+        // Every tap of a block is read after the whole block has been written into the room-filtered line; that is the same
+        // data as frame by frame as long as the line is longer than the longest tap plus the block.
+        if (max_back + detail::reverb_block_frames <= pre_mask + 1) {
+            using detail::reverb_block_frames;
+            V2 xs[reverb_block_frames], early[reverb_block_frames], sum[reverb_block_frames], late[reverb_block_frames];
+            while (done < frames) {
+                uint32_t len = std::min<uint32_t>(frames - done, reverb_block_frames);
+                for (uint32_t k = 0; k < n_comb; k++)
+                    for (uint32_t c = 0; c < 2; c++)
+                        len = std::min(len, csize[c][k] - cidx[c][k]);
+                for (uint32_t k = 0; k < reverb_allpasses; k++)
+                    for (uint32_t c = 0; c < 2; c++)
+                        len = std::min(len, asize[c][k] - aidx[c][k]);
+                // frame n of the block reads tap t at pre[(pre_write + n - back) & mask]: a contiguous run up to the wrap
+                const auto tap_base = [&](const uint64_t back) {
+                    const uint64_t first = (pre_write - back) & pre_mask;
+                    len = std::min<uint64_t>(len, pre_mask + 1 - first);
+                    return pre + first;
+                };
+                const double *const late_tap = tap_base(late_delay);
+                const double *early_tap[2][reverb_early_taps];
+                for (uint32_t c = 0; c < 2; c++)
+                    for (uint32_t k = 0; k < reverb_early_taps; k++)
+                        early_tap[c][k] = tap_base(early_delay[c][k]);
 
-        pre[pre_write & pre_mask] = w;
-        pre_write++;
-        // A tap further back than the samples written so far reads a slot that has not been written since the last reset
-        // (the line is cleared and larger than every delay), which is the 0 the reference returns for it.
-        const auto tap = [&](const uint64_t back) { return pre[(pre_write - 1 - back) & pre_mask]; };
-        const double late_in = tap(late_delay);
+                // room filter and write into the line
+                for (uint32_t n = 0; n < len; n++) {
+                    const uint32_t i = done + n;
+                    const double x0 = std::isfinite(in[i * 2]) ? static_cast<double>(in[i * 2]) : 0.0;
+                    const double x1 = std::isfinite(in[i * 2 + 1]) ? static_cast<double>(in[i * 2 + 1]) : 0.0;
+                    xs[n] = v2_make(x0, x1);
+                    const double mono = 0.5 * (x0 + x1);
 
-        double res[2] = { 0.0, 0.0 };
-        for (uint32_t c = 0; c < lanes; c++) {
-            double early = 0.0;
+                    lf_lp = (1.0 - lf_a) * mono + lf_a * lf_lp;
+                    hf_lp = (1.0 - hf_a) * mono + hf_a * hf_lp;
+                    const double low = lf_lp;
+                    const double high = mono - hf_lp;
+                    const double mid = mono - low - high;
+                    const double w = room_gain * (low_gain * low + mid + hf_gain * high);
+                    pre[(pre_write + n) & pre_mask] = w;
+                }
+                pre_write += len;
+
+                for (uint32_t n = 0; n < len; n++) {
+                    V2 e = v2_make(0.0, 0.0);
+                    for (uint32_t k = 0; k < reverb_early_taps; k++)
+                        e += vearly_gain[k] * v2_make(early_tap[0][k][n], early_tap[1][k][n]);
+                    early[n] = e;
+                }
+
+                // late reverb: the combs in groups of up to four lines
+                uint32_t k = 0;
+                while (k < n_comb) {
+                    const uint32_t group = std::min<uint32_t>(4, n_comb - k);
+                    double *l[4], *r[4];
+                    for (uint32_t j = 0; j < group; j++) {
+                        l[j] = cbuf[0][k + j] + cidx[0][k + j];
+                        r[j] = cbuf[1][k + j] + cidx[1][k + j];
+                    }
+                    const V2 *gb = vb + k, *gp = vp + k;
+                    V2 *gd = vdamp + k;
+                    if (k == 0) {
+                        switch (group) {
+                        case 4: detail::reverb_comb_pass<4, true>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        case 3: detail::reverb_comb_pass<3, true>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        case 2: detail::reverb_comb_pass<2, true>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        default: detail::reverb_comb_pass<1, true>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        }
+                    } else {
+                        switch (group) {
+                        case 4: detail::reverb_comb_pass<4, false>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        case 3: detail::reverb_comb_pass<3, false>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        case 2: detail::reverb_comb_pass<2, false>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        default: detail::reverb_comb_pass<1, false>(late_tap, sum, l, r, gb, gp, gd, len); break;
+                        }
+                    }
+                    k += group;
+                }
+                for (uint32_t n = 0; n < len; n++)
+                    late[n] = sum[n] / vn_comb;
+
+                for (uint32_t a = 0; a < reverb_allpasses; a++) {
+                    double *__restrict l = abuf[0][a] + aidx[0][a];
+                    double *__restrict r = abuf[1][a] + aidx[1][a];
+                    for (uint32_t n = 0; n < len; n++) {
+                        const V2 buffered = v2_make(l[n], r[n]);
+                        const V2 input = late[n];
+                        late[n] = -input + buffered;
+                        const V2 stored = input + buffered * vap_g;
+                        l[n] = detail::v2_lane0(stored);
+                        r[n] = detail::v2_lane1(stored);
+                    }
+                }
+
+                for (uint32_t n = 0; n < len; n++) {
+                    const V2 mixed = vdry * xs[n] + early[n] + vrev * late[n];
+                    out[(done + n) * 2] = static_cast<float>(std::clamp(detail::v2_lane0(mixed), -1.0, 1.0));
+                    out[(done + n) * 2 + 1] = static_cast<float>(std::clamp(detail::v2_lane1(mixed), -1.0, 1.0));
+                }
+
+                // every line moved `len` slots and none passed its end
+                for (uint32_t kk = 0; kk < n_comb; kk++)
+                    for (uint32_t c = 0; c < 2; c++) {
+                        cidx[c][kk] += len;
+                        if (cidx[c][kk] == csize[c][kk])
+                            cidx[c][kk] = 0;
+                    }
+                for (uint32_t kk = 0; kk < reverb_allpasses; kk++)
+                    for (uint32_t c = 0; c < 2; c++) {
+                        aidx[c][kk] += len;
+                        if (aidx[c][kk] == asize[c][kk])
+                            aidx[c][kk] = 0;
+                    }
+                done += len;
+            }
+        }
+
+        for (uint32_t i = done; i < frames; i++) {
+            const double x0 = std::isfinite(in[i * 2]) ? static_cast<double>(in[i * 2]) : 0.0;
+            const double x1 = std::isfinite(in[i * 2 + 1]) ? static_cast<double>(in[i * 2 + 1]) : 0.0;
+            const double mono = 0.5 * (x0 + x1);
+
+            lf_lp = (1.0 - lf_a) * mono + lf_a * lf_lp;
+            hf_lp = (1.0 - hf_a) * mono + hf_a * hf_lp;
+            const double low = lf_lp;
+            const double high = mono - hf_lp;
+            const double mid = mono - low - high;
+            const double w = room_gain * (low_gain * low + mid + hf_gain * high);
+
+            pre[pre_write & pre_mask] = w;
+            pre_write++;
+            const uint64_t newest = pre_write - 1;
+            const double late_in = pre[(newest - late_delay) & pre_mask];
+            const V2 vlate_in = v2_make(late_in, late_in);
+
+            V2 early = v2_make(0.0, 0.0);
             for (uint32_t k = 0; k < reverb_early_taps; k++)
-                early += early_gain[c][k] * tap(early_delay[c][k]);
+                early += vearly_gain[k] * v2_make(pre[(newest - early_delay[0][k]) & pre_mask], pre[(newest - early_delay[1][k]) & pre_mask]);
 
-            double sum = 0.0;
+            V2 sum = v2_make(0.0, 0.0);
             for (uint32_t k = 0; k < n_comb; k++) {
-                CombRun &cb = comb_run[c][k];
-                const double y = cb.buf[cb.idx];
-                cb.damp = cb.b * y + cb.p * cb.damp;
-                cb.buf[cb.idx] = late_in + cb.damp;
-                cb.idx = cb.idx + 1 == cb.size ? 0 : cb.idx + 1;
+                double *const l = cbuf[0][k] + cidx[0][k];
+                double *const r = cbuf[1][k] + cidx[1][k];
+                const V2 y = v2_make(*l, *r);
+                vdamp[k] = vb[k] * y + vp[k] * vdamp[k];
+                const V2 stored = vlate_in + vdamp[k];
+                *l = detail::v2_lane0(stored);
+                *r = detail::v2_lane1(stored);
+                cidx[0][k] = cidx[0][k] + 1 == csize[0][k] ? 0 : cidx[0][k] + 1;
+                cidx[1][k] = cidx[1][k] + 1 == csize[1][k] ? 0 : cidx[1][k] + 1;
                 sum += y;
             }
-            double late = sum / static_cast<double>(n_comb);
+            V2 late = sum / vn_comb;
             for (uint32_t k = 0; k < reverb_allpasses; k++) {
-                AllpassRun &ap = allpass_run[c][k];
-                const double buffered = ap.buf[ap.idx];
-                const double input = late;
+                double *const l = abuf[0][k] + aidx[0][k];
+                double *const r = abuf[1][k] + aidx[1][k];
+                const V2 buffered = v2_make(*l, *r);
+                const V2 input = late;
                 late = -input + buffered;
-                ap.buf[ap.idx] = input + buffered * ap_g;
-                ap.idx = ap.idx + 1 == ap.size ? 0 : ap.idx + 1;
+                const V2 stored = input + buffered * vap_g;
+                *l = detail::v2_lane0(stored);
+                *r = detail::v2_lane1(stored);
+                aidx[0][k] = aidx[0][k] + 1 == asize[0][k] ? 0 : aidx[0][k] + 1;
+                aidx[1][k] = aidx[1][k] + 1 == asize[1][k] ? 0 : aidx[1][k] + 1;
             }
-            res[c] = std::clamp(dry_gain * x[c] + early + rev_gain * late, -1.0, 1.0);
+            const V2 mixed = vdry * v2_make(x0, x1) + early + vrev * late;
+            out[i * 2] = static_cast<float>(std::clamp(detail::v2_lane0(mixed), -1.0, 1.0));
+            out[i * 2 + 1] = static_cast<float>(std::clamp(detail::v2_lane1(mixed), -1.0, 1.0));
         }
-        out[i * 2] = static_cast<float>(res[0]);
-        out[i * 2 + 1] = static_cast<float>(lanes == 1 ? res[0] : res[1]);
+
+        for (uint32_t k = 0; k < n_comb; k++) {
+            comb_run[0][k].damp = detail::v2_lane0(vdamp[k]);
+            comb_run[1][k].damp = detail::v2_lane1(vdamp[k]);
+            for (uint32_t c = 0; c < 2; c++)
+                comb_run[c][k].idx = cidx[c][k];
+        }
+        for (uint32_t k = 0; k < reverb_allpasses; k++)
+            for (uint32_t c = 0; c < 2; c++)
+                allpass_run[c][k].idx = aidx[c][k];
+    } else
+#endif
+    {
+        for (uint32_t i = 0; i < frames; i++) {
+            double x[2] = { 0.0, 0.0 };
+            for (uint32_t c = 0; c < lanes; c++)
+                x[c] = std::isfinite(in[i * 2 + c]) ? static_cast<double>(in[i * 2 + c]) : 0.0;
+            const double mono = lanes == 1 ? x[0] : 0.5 * (x[0] + x[1]);
+
+            lf_lp = (1.0 - lf_a) * mono + lf_a * lf_lp;
+            hf_lp = (1.0 - hf_a) * mono + hf_a * hf_lp;
+            const double low = lf_lp;
+            const double high = mono - hf_lp;
+            const double mid = mono - low - high;
+            const double w = room_gain * (low_gain * low + mid + hf_gain * high);
+
+            pre[pre_write & pre_mask] = w;
+            pre_write++;
+            // A tap further back than the samples written so far reads a slot that has not been written since the last reset
+            // (the line is cleared and larger than every delay), which is the 0 the reference returns for it.
+            const auto tap = [&](const uint64_t back) { return pre[(pre_write - 1 - back) & pre_mask]; };
+            const double late_in = tap(late_delay);
+
+            double res[2] = { 0.0, 0.0 };
+            for (uint32_t c = 0; c < lanes; c++) {
+                double early = 0.0;
+                for (uint32_t k = 0; k < reverb_early_taps; k++)
+                    early += early_gain[c][k] * tap(early_delay[c][k]);
+
+                double sum = 0.0;
+                for (uint32_t k = 0; k < n_comb; k++) {
+                    CombRun &cb = comb_run[c][k];
+                    const double y = cb.buf[cb.idx];
+                    cb.damp = cb.b * y + cb.p * cb.damp;
+                    cb.buf[cb.idx] = late_in + cb.damp;
+                    cb.idx = cb.idx + 1 == cb.size ? 0 : cb.idx + 1;
+                    sum += y;
+                }
+                double late = sum / static_cast<double>(n_comb);
+                for (uint32_t k = 0; k < reverb_allpasses; k++) {
+                    AllpassRun &ap = allpass_run[c][k];
+                    const double buffered = ap.buf[ap.idx];
+                    const double input = late;
+                    late = -input + buffered;
+                    ap.buf[ap.idx] = input + buffered * ap_g;
+                    ap.idx = ap.idx + 1 == ap.size ? 0 : ap.idx + 1;
+                }
+                res[c] = std::clamp(dry_gain * x[c] + early + rev_gain * late, -1.0, 1.0);
+            }
+            out[i * 2] = static_cast<float>(res[0]);
+            out[i * 2 + 1] = static_cast<float>(lanes == 1 ? res[0] : res[1]);
+        }
     }
 
     state.pre_write = pre_write;

@@ -18,10 +18,6 @@
 #include <cassert>
 #include <codec/state.h>
 
-extern "C" {
-#include <libswresample/swresample.h>
-}
-
 #include <util/log.h>
 
 /* PSVita ADPCM table */
@@ -354,6 +350,18 @@ static void convert_s16_to_float(const std::int16_t *source, float *dest, const 
         dest[i] = static_cast<float>(source[i]) * (1.0f / 32768.0f);
 }
 
+// Mono S16 -> stereo float as libswresample converts it (mono layout to stereo layout, S16 to float): the sample scaled
+// by 2^-15 and by the up-mix gain of a centre channel (sqrt(1/2) as a float) on both channels. The test
+// NgsPcmParity.MonoToStereoFloatMatchesLibswresample compares all 65536 inputs with the library on a device.
+static void convert_mono_s16_to_stereo_float(const std::int16_t *source, float *dest, const std::uint32_t frames) {
+    constexpr float center_gain = 0.70710678118654752440f;
+    for (std::uint32_t i = 0; i < frames; i++) {
+        const float v = static_cast<float>(source[i]) * (1.0f / 32768.0f) * center_gain;
+        dest[i * 2] = v;
+        dest[i * 2 + 1] = v;
+    }
+}
+
 bool PCMDecoderState::prepare_samples(const std::uint8_t *data, const std::uint32_t size, const std::int16_t *&samples, std::uint32_t &frames) {
     if (he_adpcm) {
         const int decoded = decode_he_adpcm(data, size);
@@ -380,34 +388,12 @@ bool PCMDecoderState::send(const uint8_t *data, uint32_t size) {
         return true;
     }
 
-    // Mono: duplicate to both channels through libswresample (its down/up-mix gain is not reproduced here)
-    const std::uint8_t *source_transformed = reinterpret_cast<const std::uint8_t *>(samples);
-    SwrContext *swr = swr_mono_to_stereo;
-
-    const int dest_count = swr_get_out_samples(swr, produced_samples);
-
-    final_result.resize(sizeof(float) * dest_count * 2);
-    if (dest_count == 0) {
-        return true;
-    }
-
-    std::uint8_t *dest_data = &final_result[0];
-
-    // the result value contains the actual amount of converted sample, but it should be the same as
-    // dest_count because we are not resampling
-    const int result = swr_convert(swr, &dest_data, dest_count, &source_transformed, produced_samples);
+    final_result.resize(sizeof(float) * produced_samples * 2);
+    convert_mono_s16_to_stereo_float(samples, reinterpret_cast<float *>(final_result.data()), produced_samples);
     return true;
 }
 
 bool PCMDecoderState::send_append(const uint8_t *data, uint32_t size, std::vector<float> &out) {
-    if (source_channels != 2) {
-        if (!send(data, size))
-            return false;
-        const float *result = reinterpret_cast<const float *>(final_result.data());
-        out.insert(out.end(), result, result + final_result.size() / sizeof(float));
-        return true;
-    }
-
     const std::int16_t *samples = nullptr;
     std::uint32_t frames = 0;
     if (!prepare_samples(data, size, samples, frames))
@@ -415,7 +401,10 @@ bool PCMDecoderState::send_append(const uint8_t *data, uint32_t size, std::vecto
 
     const std::size_t old_size = out.size();
     out.resize(old_size + static_cast<std::size_t>(frames) * 2);
-    convert_s16_to_float(samples, out.data() + old_size, frames * 2);
+    if (source_channels == 2)
+        convert_s16_to_float(samples, out.data() + old_size, frames * 2);
+    else
+        convert_mono_s16_to_stereo_float(samples, out.data() + old_size, frames);
     return true;
 }
 
@@ -436,28 +425,6 @@ PCMDecoderState::PCMDecoderState(const float dest_frequency)
     , source_channels(2)
     , source_frequency(48000.0f)
     , he_adpcm(false) {
-    AVChannelLayout layout_mono = AV_CHANNEL_LAYOUT_MONO;
-    AVChannelLayout layout_stereo = AV_CHANNEL_LAYOUT_STEREO;
-
-    // we are not resampling, we don't care about the sample rate
-    int ret = swr_alloc_set_opts2(&swr_mono_to_stereo,
-        &layout_stereo, AV_SAMPLE_FMT_FLT, 48000,
-        &layout_mono, AV_SAMPLE_FMT_S16, 48000,
-        0, nullptr);
-    assert(ret == 0);
-
-    swr_init(swr_mono_to_stereo);
-
-    ret = swr_alloc_set_opts2(&swr_stereo,
-        &layout_stereo, AV_SAMPLE_FMT_FLT, 48000,
-        &layout_stereo, AV_SAMPLE_FMT_S16, 48000,
-        0, nullptr);
-    assert(ret == 0);
-
-    swr_init(swr_stereo);
 }
 
-PCMDecoderState::~PCMDecoderState() {
-    swr_free(&swr_mono_to_stereo);
-    swr_free(&swr_stereo);
-}
+PCMDecoderState::~PCMDecoderState() = default;

@@ -18,7 +18,8 @@
 // The NGS player's PCM / HE-ADPCM decoder (codec/src/pcm.cpp) against a straightforward per-sample reference of the
 // decoder as it was written before the frame-pair and direct-conversion paths: HE-ADPCM must give the same samples and
 // the same predictor history for any data, and stereo S16 -> float must be the exact scale by 2^-15.
-// libswresample is replaced by ngs_bench/swr_stand_in.cpp; only the mono path goes through it.
+// Mono S16 -> stereo float applies the up-mix gain of libswresample (sqrt(1/2) as a float, checked against the library on a
+// device by NgsPcmParity.MonoToStereoFloatMatchesLibswresample).
 #include <codec/state.h>
 
 #include <gtest/gtest.h>
@@ -144,12 +145,11 @@ TEST(NgsPcmDecoder, HeAdpcmMatchesTheReferenceAndKeepsItsHistoryAcrossCalls) {
                 for (size_t i = 0; i < got.size(); i++)
                     ASSERT_EQ(got[i], static_cast<float>(expected[i]) * (1.0f / 32768.0f)) << "sample " << i << " stable " << stable;
             } else {
-                // mono is duplicated to both channels by the converter: the left/right pair carries the decoded sample
+                // mono is duplicated to both channels: the left/right pair carries the decoded sample at the centre up-mix gain
                 ASSERT_EQ(got.size(), expected.size() * 2);
-                // (the stand-in converter has unity gain; the real one only changes the level, not which sample is where)
                 for (size_t i = 0; i < expected.size(); i++) {
                     ASSERT_EQ(got[i * 2], got[i * 2 + 1]) << "sample " << i;
-                    ASSERT_EQ(got[i * 2], static_cast<float>(expected[i]) * (1.0f / 32768.0f)) << "sample " << i << " stable " << stable;
+                    ASSERT_EQ(got[i * 2], static_cast<float>(expected[i]) * (1.0f / 32768.0f) * 0.70710678118654752440f) << "sample " << i << " stable " << stable;
                 }
             }
         }

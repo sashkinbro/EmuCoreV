@@ -1,0 +1,195 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// Host tests for ngs::StereoFloatResampler (ngs/float_resampler.h). Bit-identity with libswresample is checked on a
+// device by test/core-api/ngs_float_resampler_parity_tests.cpp; these tests pin what has to hold on every host:
+// the resampler is a resampler (levels, frequencies), the stream does not depend on how the input is cut into calls,
+// the output-count bookkeeping is consistent, and the scalar and vector kernels agree.
+#include <ngs/float_resampler.h>
+
+#include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstring>
+#include <random>
+#include <vector>
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+std::vector<float> tone(const int source_rate, const double hz, const size_t frames, const size_t start = 0) {
+    std::vector<float> s(frames * 2);
+    for (size_t i = 0; i < frames; i++) {
+        s[i * 2] = static_cast<float>(0.5 * std::sin(2.0 * kPi * hz * static_cast<double>(start + i) / source_rate));
+        s[i * 2 + 1] = static_cast<float>(-0.25 * std::cos(2.0 * kPi * hz * static_cast<double>(start + i) / source_rate));
+    }
+    return s;
+}
+
+// Converts `in` in calls of the given sizes (cycled) and returns every produced frame.
+std::vector<float> convert_all(ngs::StereoFloatResampler &r, const std::vector<float> &in, const std::vector<int> &sizes) {
+    std::vector<float> out;
+    size_t pos = 0, k = 0;
+    const size_t total = in.size() / 2;
+    while (pos < total) {
+        const int n = static_cast<int>(std::min<size_t>(static_cast<size_t>(sizes[k++ % sizes.size()]), total - pos));
+        const int cap = r.get_out_samples(n);
+        EXPECT_GT(cap, 0);
+        std::vector<float> chunk(static_cast<size_t>(cap) * 2);
+        const int got = r.convert(chunk.data(), cap, in.data() + pos * 2, n);
+        EXPECT_GE(got, 0);
+        EXPECT_LE(got, cap);
+        out.insert(out.end(), chunk.begin(), chunk.begin() + static_cast<size_t>(got) * 2);
+        pos += n;
+    }
+    return out;
+}
+
+const std::pair<int, int> kRatios[] = { { 44100, 48000 }, { 48000, 44100 }, { 23456, 48000 }, { 32000, 48000 }, { 96000, 48000 }, { 47999, 48000 }, { 8000, 48000 } };
+
+} // namespace
+
+TEST(NgsFloatResampler, RejectsInvalidRatesAndPassesEqualRatesThrough) {
+    EXPECT_EQ(ngs::StereoFloatResampler::create(0, 48000), nullptr);
+    EXPECT_EQ(ngs::StereoFloatResampler::create(48000, -1), nullptr);
+    auto same = ngs::StereoFloatResampler::create(48000, 48000);
+    ASSERT_NE(same, nullptr);
+    const auto in = tone(48000, 440.0, 777);
+    std::vector<float> out(in.size());
+    EXPECT_EQ(same->get_out_samples(777), 777);
+    EXPECT_EQ(same->convert(out.data(), 777, in.data(), 777), 777);
+    EXPECT_EQ(in, out);
+    EXPECT_EQ(same->get_delay(48000), 0);
+}
+
+TEST(NgsFloatResampler, FilterShapeFollowsTheRatio) {
+    auto up = ngs::StereoFloatResampler::create(44100, 48000);
+    ASSERT_NE(up, nullptr);
+    EXPECT_EQ(up->phase_count(), 160); // exact rational
+    EXPECT_EQ(up->filter_length(), 32);
+    auto odd = ngs::StereoFloatResampler::create(23456, 48000);
+    ASSERT_NE(odd, nullptr);
+    EXPECT_EQ(odd->phase_count(), 1024); // not exactly representable: 1024 phases and interpolation
+    auto down = ngs::StereoFloatResampler::create(96000, 48000);
+    ASSERT_NE(down, nullptr);
+    EXPECT_EQ(down->filter_length(), 66); // 32 / (0.97 * 0.5) rounded up to an even count
+}
+
+TEST(NgsFloatResampler, KeepsLevelAndFrequencyOfATone) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        auto r = ngs::StereoFloatResampler::create(source, dest);
+        ASSERT_NE(r, nullptr);
+        const double hz = 1000.0;
+        const auto in = tone(source, hz, 20000);
+        const auto out = convert_all(*r, in, { 512 });
+        ASSERT_GT(out.size() / 2, 2000u);
+        // The filter is centred, so output frame i is the tone at time i / dest (no delay): compare with the ideal tone.
+        double err = 0;
+        size_t n = 0;
+        for (size_t i = 400; i < out.size() / 2 - 400; i++, n++) {
+            const double t = static_cast<double>(i) / dest;
+            const double dl = out[i * 2] - 0.5 * std::sin(2.0 * kPi * hz * t);
+            const double dr = out[i * 2 + 1] - (-0.25 * std::cos(2.0 * kPi * hz * t));
+            err += dl * dl + dr * dr;
+        }
+        const double best = std::sqrt(err / static_cast<double>(2 * n));
+        EXPECT_LT(best, 2e-3) << "rms error against the ideal tone";
+    }
+}
+
+TEST(NgsFloatResampler, ConstantInputStaysConstant) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        auto r = ngs::StereoFloatResampler::create(source, dest);
+        ASSERT_NE(r, nullptr);
+        std::vector<float> in(8000 * 2);
+        for (size_t i = 0; i < in.size(); i += 2) {
+            in[i] = 0.5f;
+            in[i + 1] = -0.25f;
+        }
+        const auto out = convert_all(*r, in, { 300, 211, 4096 });
+        for (size_t i = 0; i < out.size() / 2; i++) {
+            ASSERT_NEAR(out[i * 2], 0.5f, 2e-4f) << i;
+            ASSERT_NEAR(out[i * 2 + 1], -0.25f, 1e-4f) << i;
+        }
+    }
+}
+
+TEST(NgsFloatResampler, StreamDoesNotDependOnHowTheInputIsCut) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        std::mt19937 rng(static_cast<uint32_t>(source));
+        std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+        std::vector<float> in(30000 * 2);
+        for (auto &v : in)
+            v = noise(rng);
+        auto whole = ngs::StereoFloatResampler::create(source, dest);
+        auto cut = ngs::StereoFloatResampler::create(source, dest);
+        auto tiny = ngs::StereoFloatResampler::create(source, dest);
+        const auto a = convert_all(*whole, in, { 30000 });
+        const auto b = convert_all(*cut, in, { 512, 17, 1, 2000, 333, 4096 });
+        const auto c = convert_all(*tiny, in, { 1, 3 });
+        const size_t common = std::min({ a.size(), b.size(), c.size() });
+        ASSERT_GT(common, 20000u);
+        EXPECT_EQ(0, std::memcmp(a.data(), b.data(), common * sizeof(float)));
+        EXPECT_EQ(0, std::memcmp(a.data(), c.data(), common * sizeof(float)));
+    }
+}
+
+TEST(NgsFloatResampler, OutputCountBookkeeping) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        auto r = ngs::StereoFloatResampler::create(source, dest);
+        ASSERT_NE(r, nullptr);
+        const auto in = tone(source, 300.0, 512);
+        int64_t produced = 0;
+        for (int call = 0; call < 200; call++) {
+            const int cap = r->get_out_samples(512);
+            std::vector<float> out(static_cast<size_t>(cap) * 2);
+            const int n = r->convert(out.data(), cap, in.data(), 512);
+            ASSERT_GE(n, 0);
+            ASSERT_LE(n, cap);
+            produced += n;
+        }
+        const double expected = 200.0 * 512.0 * dest / source;
+        // The converter holds back about half a filter of input and the bound above is never exceeded.
+        EXPECT_NEAR(static_cast<double>(produced), expected, r->filter_length() * static_cast<double>(dest) / source + 4.0);
+        // delay() is within a filter length of zero once the stream runs
+        EXPECT_LT(std::llabs(r->get_delay(dest)), static_cast<int64_t>(r->filter_length()) * dest / source * 2 + 8);
+    }
+}
+
+TEST(NgsFloatResampler, ScalarAndVectorKernelsAgreeBitForBit) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        std::mt19937 rng(99);
+        std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+        std::vector<float> in(12000 * 2);
+        for (auto &v : in)
+            v = noise(rng);
+        ngs::StereoFloatResampler::set_scalar_kernels_only(true);
+        auto s = ngs::StereoFloatResampler::create(source, dest);
+        const auto a = convert_all(*s, in, { 512, 77, 1024 });
+        ngs::StereoFloatResampler::set_scalar_kernels_only(false);
+        auto v = ngs::StereoFloatResampler::create(source, dest);
+        const auto b = convert_all(*v, in, { 512, 77, 1024 });
+        ASSERT_EQ(a.size(), b.size());
+        EXPECT_EQ(0, std::memcmp(a.data(), b.data(), a.size() * sizeof(float)));
+    }
+}

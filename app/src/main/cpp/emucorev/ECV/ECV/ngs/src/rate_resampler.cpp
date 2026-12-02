@@ -18,12 +18,6 @@
 #include <ngs/rate_resampler.h>
 #include <util/log.h>
 
-extern "C" {
-#include <libavutil/channel_layout.h>
-#include <libavutil/samplefmt.h>
-#include <libswresample/swresample.h>
-}
-
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
@@ -37,23 +31,9 @@ constexpr uint32_t history_compact_threshold_frames = 1024;
 
 bool create_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime, const int source_rate,
     const int dest_rate) {
-    AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
-    const int alloc_result = swr_alloc_set_opts2(&runtime.context,
-        &stereo, AV_SAMPLE_FMT_FLT, dest_rate,
-        &stereo, AV_SAMPLE_FMT_FLT, source_rate,
-        0, nullptr);
-    if (alloc_result < 0) {
-        LOG_ERROR("Failed to allocate stereo rate SwrContext for {} -> {} Hz (error {}).",
-            source_rate, dest_rate, alloc_result);
-        runtime.context = nullptr;
-        return false;
-    }
-
-    const int init_result = swr_init(runtime.context);
-    if (init_result < 0) {
-        LOG_ERROR("Failed to initialize stereo rate SwrContext for {} -> {} Hz (error {}).",
-            source_rate, dest_rate, init_result);
-        swr_free(&runtime.context);
+    runtime.context = StereoFloatResampler::create(source_rate, dest_rate);
+    if (!runtime.context) {
+        LOG_ERROR("Failed to create the stereo rate resampler for {} -> {} Hz.", source_rate, dest_rate);
         return false;
     }
 
@@ -80,7 +60,7 @@ void trim_history(StereoRateResamplerRuntimeState &runtime, StereoRateResamplerL
         return;
     }
 
-    const int64_t delay = swr_get_delay(runtime.context, runtime.source_rate);
+    const int64_t delay = runtime.context->get_delay(runtime.source_rate);
     // Delay includes the buffered right half of the FIR. Retain its left half
     // too; delay+128 alone is insufficient for substantial downsampling and
     // can replay as an unprimed filter with a different output count.
@@ -114,18 +94,17 @@ bool replay_history(StereoRateResamplerRuntimeState &runtime, StereoRateResample
     std::array<float, 1024 * stereo_channels> zeros{};
     while (prefix_frames) {
         const int count = static_cast<int>(std::min<uint64_t>(prefix_frames, zeros.size() / stereo_channels));
-        const int output_capacity = swr_get_out_samples(runtime.context, count);
+        const int output_capacity = runtime.context->get_out_samples(count);
         if (output_capacity < 0 || static_cast<uint64_t>(output_capacity) > max_rate_replay_output_frames)
             return false;
         runtime.scratch_buffer.resize(static_cast<size_t>(output_capacity) * sizeof(float) * stereo_channels);
-        uint8_t *discard = runtime.scratch_buffer.data();
-        const uint8_t *silence = reinterpret_cast<const uint8_t *>(zeros.data());
-        if (swr_convert(runtime.context, &discard, output_capacity, &silence, count) < 0)
+        float *discard = reinterpret_cast<float *>(runtime.scratch_buffer.data());
+        if (runtime.context->convert(discard, output_capacity, zeros.data(), count) < 0)
             return false;
         prefix_frames -= count;
     }
 
-    const int out_samples = swr_get_out_samples(runtime.context, static_cast<int>(history_frames));
+    const int out_samples = runtime.context->get_out_samples(static_cast<int>(history_frames));
     if (out_samples < 0 || static_cast<uint64_t>(out_samples) > max_rate_replay_output_frames) {
         LOG_ERROR("Failed to query stereo rate resampler replay output size for {} history frames (error {}).",
             history_frames, out_samples);
@@ -134,9 +113,9 @@ bool replay_history(StereoRateResamplerRuntimeState &runtime, StereoRateResample
 
     runtime.scratch_buffer.resize(static_cast<size_t>(out_samples) * sizeof(float) * stereo_channels);
 
-    uint8_t *discard_output = runtime.scratch_buffer.empty() ? nullptr : runtime.scratch_buffer.data();
-    const uint8_t *history_input = logical.input_history.read_bytes();
-    const int result = swr_convert(runtime.context, &discard_output, out_samples, &history_input,
+    float *discard_output = reinterpret_cast<float *>(runtime.scratch_buffer.data());
+    const float *history_input = reinterpret_cast<const float *>(logical.input_history.read_bytes());
+    const int result = runtime.context->convert(discard_output, out_samples, history_input,
         static_cast<int>(history_frames));
     if (result < 0) {
         LOG_ERROR("Failed to replay {} history frames into stereo rate resampler (error {}).",
@@ -148,9 +127,7 @@ bool replay_history(StereoRateResamplerRuntimeState &runtime, StereoRateResample
 } // namespace
 
 void destroy_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime) {
-    if (runtime.context) {
-        swr_free(&runtime.context);
-    }
+    runtime.context.reset();
 
     runtime.source_rate = 0;
     runtime.dest_rate = 0;
@@ -200,7 +177,7 @@ uint32_t process_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime,
         return 0;
     }
 
-    const int out_samples = swr_get_out_samples(runtime.context, static_cast<int>(input_frames));
+    const int out_samples = runtime.context->get_out_samples(static_cast<int>(input_frames));
     if (out_samples < 0) {
         LOG_ERROR("Failed to query stereo rate resampler output size for {} input frames (error {}).",
             input_frames, out_samples);
@@ -210,10 +187,8 @@ uint32_t process_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime,
     const size_t old_samples = output.samples.size();
     output.samples.resize(old_samples + static_cast<size_t>(out_samples) * stereo_channels);
 
-    uint8_t *output_bytes = reinterpret_cast<uint8_t *>(output.samples.data() + old_samples);
-    const uint8_t *input_bytes = input;
-    const int produced_samples = swr_convert(runtime.context, &output_bytes, out_samples, &input_bytes,
-        static_cast<int>(input_frames));
+    const int produced_samples = runtime.context->convert(output.samples.data() + old_samples, out_samples,
+        reinterpret_cast<const float *>(input), static_cast<int>(input_frames));
 
     if (produced_samples < 0) {
         LOG_ERROR("Stereo rate resampler failed while converting {} input frames (error {}).",

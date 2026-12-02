@@ -17,10 +17,9 @@
 
 #pragma once
 
+#include <ngs/float_resampler.h>
 #include <ngs/system.h>
 #include <numeric>
-
-struct SwrContext;
 
 namespace ngs {
 // Bound reconstruction work/memory for untrusted archive rates and positions.
@@ -63,7 +62,7 @@ struct StereoRateResamplerLogicalState {
 };
 
 struct StereoRateResamplerRuntimeState {
-    SwrContext *context = nullptr;
+    std::unique_ptr<StereoFloatResampler> context;
     int source_rate = 0;
     int dest_rate = 0;
     std::vector<uint8_t> scratch_buffer;
