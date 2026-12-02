@@ -110,6 +110,8 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     uint32_t stride_bytes;
     uint64_t last_frame_rendered;
     uint64_t last_scene_rendered = 0;
+    // VKSurfaceCache::op_seq when a scene (or a GPU transfer) last wrote this surface: orders it against the CPU transfers queued behind it
+    uint64_t last_render_seq = 0;
     // last frame/scene that rendered into OR sampled this surface (eviction must not take a surface
     // the scene being recorded still uses)
     uint64_t last_used_frame = 0;
@@ -339,6 +341,38 @@ private:
     // run yet (the wait thread removes the range when the transfer is done); read by the render thread's texture binding
     std::mutex pending_transfer_mutex;
     surface_policy::PendingTransferWrites pending_transfer_writes;
+    // deferred transfers not yet run by the wait thread (0: the texture binding skips the mutex)
+    std::atomic<uint32_t> pending_transfer_count{ 0 };
+    // the queued CPU transfers by order: pending_transfers (under pending_transfer_mutex) holds each one's range and the op_seq it was queued at
+    struct PendingTransfer {
+        uint64_t id;
+        Address first;
+        Address end;
+        uint64_t seq;
+    };
+    std::vector<PendingTransfer> pending_transfers;
+    uint64_t op_seq = 0; // render thread: ++ per surface render use and per queued CPU transfer
+    uint64_t next_pending_transfer_id = 0;
+
+    // The pixels a deferred RGBA8 transfer copied out of a GPU colour surface, kept as an image of their own (blit recorded in the
+    // transfer's place in the command stream). A texture bound from exactly those bytes while the CPU copy is still queued samples
+    // this image instead of waiting for the GPU and the wait thread (render thread only).
+    struct TransferSnapshot {
+        Address first = 0; // first pixel of the destination image
+        Address end = 0; // one past its last byte
+        uint32_t stride_bytes = 0;
+        vk::ComponentMapping color_swizzle; // of the source surface the pixels were copied from
+        SceGxmColorBaseFormat color_format = SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8;
+        // views of the image by component mapping: the first is the image's own
+        std::vector<std::pair<vk::ComponentMapping, vk::ImageView>> views;
+        uint32_t width = 0; // guest pixels
+        uint32_t height = 0;
+        vkutil::Image image;
+    };
+    std::vector<TransferSnapshot> transfer_snapshots;
+    // drops (to the destroy queue) the snapshots whose CPU copy has run
+    void sweep_transfer_snapshots();
+    void retire_transfer_snapshot(TransferSnapshot &snapshot);
 
     VKRenderTarget *target = nullptr;
     ColorSurfaceCacheInfo *last_written_surface = nullptr;
@@ -494,6 +528,16 @@ public:
     // the transfer is not exactly expressible (the caller then runs the exact CPU transfer).
     enum class ColorTransferKind { Copy, Downscale, Fill };
     bool try_transfer_color_gpu(MemState &mem, ColorTransferKind kind, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType src_type, SceGxmTransferType dst_type, uint32_t fill_color);
+    // Records the pixel snapshot of a plain RGBA8 linear copy whose source is a cached GPU colour surface (call before check_for_surface
+    // queues the CPU copy). False: nothing recorded (the texture binding then waits for the CPU copy as before).
+    bool record_transfer_snapshot(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType src_type, SceGxmTransferType dst_type);
+    // check_for_surface did not defer the copy: the snapshot just recorded is not needed
+    void discard_last_transfer_snapshot();
+    // guest bytes [first, end) are about to change by other means: snapshots overlapping them (stride_bytes != 0: only that row stride) are stale
+    void drop_transfer_snapshots(Address first, Address end, uint32_t stride_bytes = 0);
+    bool has_transfer_snapshots() const { return !transfer_snapshots.empty(); }
+    // the snapshot a texture binds from exactly (address, size, row stride), while its CPU copy is still queued
+    std::optional<TextureLookupResult> retrieve_transfer_snapshot(const SceGxmTexture &texture);
     // A transfer's notification / sync object signal means "the transfer is done" (guest memory holds its result). Colour transfers
     // recorded on the GPU since the last submit are submitted now and their guest write-backs queued behind that submission, so that
     // a completion queued on the wait thread after this call fires only once they are in guest memory.
@@ -527,6 +571,9 @@ public:
     // check_for_surface that write there: they run on the wait thread behind the write-back of their source, and the render thread
     // would otherwise read the destination before them (the previous frame's bytes). Blocks until the wait thread has run them.
     void wait_pending_transfer_writes(Address first, Address end);
+    // True when the colour surface a texture of this layout would be served by was written after every CPU transfer still queued over the
+    // texture's bytes: those transfers cannot have changed what the texture shows, so the binding need not wait for them
+    bool color_surface_newer_than_pending_transfers(const SceGxmTexture &texture, SceGxmColorBaseFormat base_format);
     std::map<Address, ColorSurfaceCacheInfo *>::iterator find_color_surface_containing(Address address, uint32_t size);
     // A CPU transfer writing guest bytes [first, end) must land after the GPU write-backs still queued for them (a scene that
     // rendered a surface there, an earlier deferred transfer to it): the Vita order is the scene, then the transfer. Blocks the
@@ -536,7 +583,7 @@ public:
     // fill): flag every cached color surface overlapping it dirty so its next use re-uploads the
     // guest content. Works even where memory protection cannot trap the write.
     void mark_guest_range_written(Address first, Address end);
-    ColorSurfaceCacheInfo *find_transfer_surface(MemState &mem, Address address);
+    ColorSurfaceCacheInfo *find_transfer_surface(MemState &mem, Address address, bool identity_swizzle_only = true);
     // Called when a guest address is about to be read by the GPU through raw buffer
     // accesses (e.g. a uniform buffer aliasing a rendered surface, like Killzone Mercenary's
     // bloom chain reading its HDR render target). If the address lies inside a

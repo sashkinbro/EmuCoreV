@@ -272,6 +272,10 @@ COMMAND(handle_transfer_copy) {
 #endif
     SceGxmTransferType dst_type = helper.pop<SceGxmTransferType>();
 
+    // this transfer writes guest bytes that a pixel snapshot of an earlier one may stand in for
+    dynamic_cast<vulkan::VKState &>(renderer).surface_cache.drop_transfer_snapshots(images[1].address.address(),
+        static_cast<Address>(std::min<uint64_t>(static_cast<uint64_t>(images[1].address.address()) + static_cast<uint64_t>(std::max<int32_t>(images[1].stride, 0)) * (static_cast<uint64_t>(images[1].y) + images[1].height) + static_cast<uint64_t>(images[1].x + images[1].width) * transfer::pixel_bytes(images[1].format), UINT32_MAX)));
+
     if (use_gpu_depth_transfer) {
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
         if (vk_state.surface_cache.try_transfer_depth_gpu(images[0].address.address(), images[1].address.address(), images[0].width, images[0].height)) {
@@ -355,6 +359,10 @@ COMMAND(handle_transfer_copy) {
     if (renderer.features.enable_memory_mapping) {
         const uint32_t src_read_size = images[0].stride * (images[0].y + images[0].height);
         const uint32_t dst_write_size = images[1].stride * (images[1].y + images[1].height);
+        vulkan::VKSurfaceCache &surface_cache = dynamic_cast<vulkan::VKState &>(renderer).surface_cache;
+        // a texture bound from the destination while the copy is queued samples the pixels the GPU copied (no wait for the GPU and the wait thread)
+        const bool snapshot = colorKeyMode == SCE_GXM_TRANSFER_COLORKEY_NONE && src_fmt == dst_fmt
+            && surface_cache.record_transfer_snapshot(mem, images[0], images[1], src_type, dst_type);
         // the deferred transfer registers the bytes it writes: a texture bound from them waits for it (wait_pending_transfer_writes)
         if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.check_for_surface(mem, images[0].address.address(), copy_operation, images[1].address.address(), 0, static_cast<uint32_t>(std::min<uint64_t>(dst_bytes, UINT32_MAX)) /*, src_read_size, dst_write_size*/)) {
             LOG_WARN_ONCE("transfer_copy: surface-synced src=0x{:08X}→dst=0x{:08X} fmt=0x{:X} {}x{} srcXY=({},{}) dstXY=({},{})",
@@ -363,6 +371,8 @@ COMMAND(handle_transfer_copy) {
                 images[0].x, images[0].y, images[1].x, images[1].y);
             return;
         }
+        if (snapshot)
+            surface_cache.discard_last_transfer_snapshot();
 
         LOG_WARN_ONCE("transfer_copy: no surface sync for src=0x{:08X}→dst=0x{:08X} fmt=0x{:X} {}x{}",
             images[0].address.address(), images[1].address.address(),
@@ -432,6 +442,8 @@ COMMAND(handle_transfer_downscale) {
     TRACY_FUNC_COMMANDS(handle_transfer_downscale);
     SceGxmTransferImage *src = helper.pop<SceGxmTransferImage *>();
     SceGxmTransferImage *dst = helper.pop<SceGxmTransferImage *>();
+    dynamic_cast<vulkan::VKState &>(renderer).surface_cache.drop_transfer_snapshots(dst->address.address(),
+        static_cast<Address>(std::min<uint64_t>(static_cast<uint64_t>(dst->address.address()) + static_cast<uint64_t>(std::max<int32_t>(dst->stride, 0)) * (static_cast<uint64_t>(dst->y) + dst->height) + static_cast<uint64_t>(dst->x + dst->width) * transfer::pixel_bytes(dst->format), UINT32_MAX)));
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
         ecv::oracle::gpu::xfer("down", src->address.address(), static_cast<uint32_t>(src->format), src->x, src->y, src->width, src->height, src->stride,

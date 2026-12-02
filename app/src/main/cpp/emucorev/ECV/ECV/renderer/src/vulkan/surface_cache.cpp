@@ -20,6 +20,7 @@
 #include <gxm/functions.h>
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/gpu_resource_cleanup.h>
+#include <renderer/functions.h>
 #include <renderer/transfer_model.h>
 #include <renderer/vulkan/colour_format_model.h>
 #include <renderer/vulkan/surface_pack.h>
@@ -632,7 +633,7 @@ void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) 
     cast.record(context.render_cmd);
 }
 
-ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Address address) {
+ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Address address, const bool strict) {
     auto it = color_address_lookup.upper_bound(address);
     if (it == color_address_lookup.begin())
         return nullptr;
@@ -645,8 +646,10 @@ ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Addr
     if (*info->dirty)
         return nullptr;
     // the image must hold the 8888 bytes of the guest in order: identity swizzle, plain RGBA8, no raw alias
-    if (info->tiling != SurfaceTiling::Linear || info->format != SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8
-        || info->swizzle.r != vk::ComponentSwizzle::eR || info->texture.format != vk::Format::eR8G8B8A8Unorm || info->raw_image)
+    // (not strict: a pixel snapshot only needs a linear surface of the guest's channels without a raw alias; the caller checks the format)
+    if (info->tiling != SurfaceTiling::Linear || info->raw_image)
+        return nullptr;
+    if (strict && (info->format != SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8 || info->swizzle.r != vk::ComponentSwizzle::eR || info->texture.format != vk::Format::eR8G8B8A8Unorm))
         return nullptr;
     return info;
 }
@@ -772,6 +775,7 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
     // the destination now holds newer content than guest memory: mark what was written (write-back bounds) and write it
     // back like the end of a scene would, so that guest reads of the destination see the transfer
     dst_info->last_frame_rendered = context.frame_timestamp;
+    dst_info->last_render_seq = ++op_seq;
     const int32_t t0x = static_cast<int32_t>(dst_rect->x), t0y = static_cast<int32_t>(dst_rect->y);
     const int32_t t1x = static_cast<int32_t>(dst_rect->x + dst_rect->w), t1y = static_cast<int32_t>(dst_rect->y + dst_rect->h);
     dst_info->scene_x0 = t0x;
@@ -1262,6 +1266,13 @@ void VKSurfaceCache::cleanup() {
         blit_draw_samplers = {};
     }
 
+    // the device is idle here
+    for (TransferSnapshot &snapshot : transfer_snapshots) {
+        for (size_t i = 1; i < snapshot.views.size(); i++)
+            state.device.destroyImageView(snapshot.views[i].second);
+    }
+    transfer_snapshots.clear();
+
     color_address_lookup.clear();
     depth_address_lookup.clear();
     stencil_address_lookup.clear();
@@ -1456,6 +1467,10 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     uint32_t bytes_per_stride = color->strideInPixels * gxm::bits_per_pixel(base_format) / 8;
     uint32_t total_surface_size = bytes_per_stride * original_height;
 
+    // a texture of this row stride at these bytes would find the surface, not a transfer snapshot
+    if (!transfer_snapshots.empty())
+        drop_transfer_snapshots(address, address + total_surface_size, bytes_per_stride);
+
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
 
     if (overlap) {
@@ -1541,6 +1556,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             state.pipeline_cache.can_use_deferred_compilation = context->frame_timestamp - info.last_frame_rendered <= redraw_window_frames;
             info.last_frame_rendered = context->frame_timestamp;
             info.last_scene_rendered = context->scene_timestamp;
+            info.last_render_seq = ++op_seq;
 
             if (vk_format == info.texture.format) {
                 return { info.texture.view, &info.texture, info.raw_image.get() };
@@ -1574,6 +1590,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     color_surface_queue.set_as_mru(&info_added);
     info_added.last_frame_rendered = context->frame_timestamp;
     info_added.last_scene_rendered = context->scene_timestamp;
+    info_added.last_render_seq = ++op_seq;
     info_added.last_used_frame = context->frame_timestamp;
     info_added.last_used_scene = context->scene_timestamp;
     info_added.rendered_w = 0;
@@ -3066,6 +3083,7 @@ std::map<Address, ColorSurfaceCacheInfo *>::iterator VKSurfaceCache::find_color_
 }
 
 void VKSurfaceCache::mark_guest_range_written(Address first, Address end) {
+    drop_transfer_snapshots(first, end);
     for (auto &[address, info] : color_address_lookup) {
         if (address >= end)
             break;
@@ -3113,15 +3131,27 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
         if (target_address) {
             const uint64_t end = std::min<uint64_t>(static_cast<uint64_t>(target_address) + std::max<uint32_t>(target_size, 1), std::numeric_limits<Address>::max());
             const Address range_end = static_cast<Address>(end);
+            const uint64_t id = next_pending_transfer_id++;
             {
                 const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
                 pending_transfer_writes.add(target_address, range_end);
+                pending_transfers.push_back({ id, target_address, range_end, ++op_seq });
             }
+            pending_transfer_count.fetch_add(1, std::memory_order_relaxed);
             CallbackRequestFunction inner = std::move(callback);
-            callback = [this, first = target_address, range_end, inner = std::move(inner)]() {
+            callback = [this, id, first = target_address, range_end, inner = std::move(inner)]() {
                 inner();
-                const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
-                pending_transfer_writes.remove(first, range_end);
+                {
+                    const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+                    pending_transfer_writes.remove(first, range_end);
+                    for (size_t i = 0; i < pending_transfers.size(); i++) {
+                        if (pending_transfers[i].id == id) {
+                            pending_transfers.erase(pending_transfers.begin() + i);
+                            break;
+                        }
+                    }
+                }
+                pending_transfer_count.fetch_sub(1, std::memory_order_relaxed);
             };
         }
         state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(callback)) });
@@ -3214,8 +3244,267 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
     return true;
 }
 
+void VKSurfaceCache::retire_transfer_snapshot(TransferSnapshot &snapshot) {
+    // the first view belongs to the image (add_image destroys it); the others were made per texture swizzle
+    for (size_t i = 1; i < snapshot.views.size(); i++)
+        state.frame().destroy_queue.add(snapshot.views[i].second);
+    snapshot.views.clear();
+    state.frame().destroy_queue.add_image(snapshot.image);
+}
+
+void VKSurfaceCache::sweep_transfer_snapshots() {
+    if (transfer_snapshots.empty())
+        return;
+    const bool any_pending = pending_transfer_count.load(std::memory_order_relaxed) != 0;
+    const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+    for (size_t i = 0; i < transfer_snapshots.size();) {
+        TransferSnapshot &snapshot = transfer_snapshots[i];
+        if (any_pending && pending_transfer_writes.overlaps(snapshot.first, snapshot.end)) {
+            i++;
+            continue;
+        }
+        // the CPU copy has run: guest memory holds the bytes, the texture cache serves them from now on
+        retire_transfer_snapshot(snapshot);
+        transfer_snapshots.erase(transfer_snapshots.begin() + i);
+    }
+}
+
+void VKSurfaceCache::drop_transfer_snapshots(Address first, Address end, uint32_t stride_bytes) {
+    for (size_t i = 0; i < transfer_snapshots.size();) {
+        TransferSnapshot &snapshot = transfer_snapshots[i];
+        if (snapshot.first < end && first < snapshot.end && (stride_bytes == 0 || snapshot.stride_bytes == stride_bytes)) {
+            retire_transfer_snapshot(snapshot);
+            transfer_snapshots.erase(transfer_snapshots.begin() + i);
+        } else {
+            i++;
+        }
+    }
+}
+
+void VKSurfaceCache::discard_last_transfer_snapshot() {
+    if (transfer_snapshots.empty())
+        return;
+    retire_transfer_snapshot(transfer_snapshots.back());
+    transfer_snapshots.pop_back();
+}
+
+bool VKSurfaceCache::record_transfer_snapshot(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, const SceGxmTransferType src_type, const SceGxmTransferType dst_type) {
+    if (!state.features.enable_memory_mapping)
+        return false;
+    // one byte or four plain channels of the guest, copied as they are
+    SceGxmColorBaseFormat color_format;
+    uint32_t pixel_bytes;
+    if (src.format == SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR) {
+        color_format = SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8;
+        pixel_bytes = 4;
+    } else if (src.format == SCE_GXM_TRANSFER_FORMAT_U8_R) {
+        color_format = SCE_GXM_COLOR_BASE_FORMAT_U8;
+        pixel_bytes = 1;
+    } else {
+        return false;
+    }
+    if (dst.format != src.format || src_type != SCE_GXM_TRANSFER_LINEAR || dst_type != SCE_GXM_TRANSFER_LINEAR)
+        return false;
+    const uint32_t w = src.width, h = src.height;
+    if (w == 0 || h == 0 || src.stride <= 0 || dst.stride <= 0 || (static_cast<uint32_t>(dst.stride) % pixel_bytes) != 0)
+        return false;
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    if (!context.render_target)
+        return false;
+
+    // the source bytes are the destination of a transfer still queued: the CPU copy reads what that one writes, not the surface image
+    if (vector_utils::find_index(cpu_surfaces_changed, src.address.address()) != -1)
+        return false;
+    ColorSurfaceCacheInfo *src_info = find_transfer_surface(mem, src.address.address(), false);
+    if (src_info == nullptr)
+        return false;
+    if (src_info->format != color_format || vk::blockSize(src_info->texture.format) != pixel_bytes)
+        return false;
+    const transfer::SurfaceGeometry geometry{ src_info->data.address(), src_info->stride_bytes, src_info->original_width, src_info->original_height, pixel_bytes };
+    const auto src_rect = transfer::locate(geometry, src.address.address(), static_cast<uint32_t>(src.stride), src.x, src.y, w, h);
+    if (!src_rect)
+        return false;
+
+    const uint64_t first64 = static_cast<uint64_t>(dst.address.address()) + static_cast<uint64_t>(dst.y) * static_cast<uint32_t>(dst.stride) + static_cast<uint64_t>(dst.x) * pixel_bytes;
+    const uint64_t end64 = first64 + static_cast<uint64_t>(h - 1) * static_cast<uint32_t>(dst.stride) + static_cast<uint64_t>(w) * pixel_bytes;
+    if (end64 > std::numeric_limits<Address>::max())
+        return false;
+    const Address first = static_cast<Address>(first64), end = static_cast<Address>(end64);
+    // a surface with this row stride over the destination answers a texture lookup by itself
+    for (const auto &[address, info] : color_address_lookup) {
+        if (address >= end)
+            break;
+        if (info != nullptr && static_cast<uint64_t>(address) + info->total_bytes > first && info->stride_bytes == static_cast<uint32_t>(dst.stride))
+            return false;
+    }
+
+    sweep_transfer_snapshots();
+
+    const float m = state.res_multiplier;
+    const auto clampi = [](float v, uint32_t limit) { return static_cast<int32_t>(std::min<float>(std::max(v, 0.0f), static_cast<float>(limit))); };
+    const std::array<vk::Offset3D, 2> src_offsets{ vk::Offset3D{ clampi(std::floor(src_rect->x * m), src_info->texture.width), clampi(std::floor(src_rect->y * m), src_info->texture.height), 0 },
+        vk::Offset3D{ clampi(std::floor((src_rect->x + src_rect->w) * m), src_info->texture.width), clampi(std::floor((src_rect->y + src_rect->h) * m), src_info->texture.height), 1 } };
+    const int32_t out_w = src_offsets[1].x - src_offsets[0].x, out_h = src_offsets[1].y - src_offsets[0].y;
+    if (out_w <= 0 || out_h <= 0)
+        return false;
+
+    TransferSnapshot snapshot;
+    snapshot.first = first;
+    snapshot.end = end;
+    snapshot.stride_bytes = static_cast<uint32_t>(dst.stride);
+    snapshot.color_swizzle = src_info->swizzle;
+    snapshot.color_format = color_format;
+    snapshot.width = w;
+    snapshot.height = h;
+    snapshot.image.width = static_cast<uint32_t>(out_w);
+    snapshot.image.height = static_cast<uint32_t>(out_h);
+    snapshot.image.format = src_info->texture.format;
+    // blit destination: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+    snapshot.image.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(snapshot.image.format));
+
+    if (!context.is_recording)
+        context.start_recording();
+#if ECV_LAB_PROF
+    if (context.in_renderpass)
+        ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_TRANSFER);
+#endif
+    if (context.in_renderpass)
+        context.stop_render_pass();
+    const vk::CommandBuffer cmd = context.render_cmd;
+    src_info->texture.transition_to(cmd, vkutil::ImageLayout::TransferSrc);
+    snapshot.image.transition_to_discard(cmd, vkutil::ImageLayout::TransferDst);
+    const vk::ImageBlit blit{
+        .srcSubresource = vkutil::color_subresource_layer,
+        .srcOffsets = src_offsets,
+        .dstSubresource = vkutil::color_subresource_layer,
+        .dstOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, vk::Offset3D{ out_w, out_h, 1 } }
+    };
+    blit_or_copy(cmd, src_info->texture.image, src_info->texture.format, vk::Extent2D{ src_info->texture.width, src_info->texture.height }, vk::ImageLayout::eTransferSrcOptimal,
+        snapshot.image.image, snapshot.image.format, vk::ImageLayout::eTransferDstOptimal, blit, vk::Filter::eNearest, "transfer snapshot");
+    src_info->texture.transition_to(cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
+    snapshot.image.transition_to(cmd, vkutil::ImageLayout::SampledImage);
+    snapshot.views.push_back({ vk::ComponentMapping{ vk::ComponentSwizzle::eR, vk::ComponentSwizzle::eG, vk::ComponentSwizzle::eB, vk::ComponentSwizzle::eA }, snapshot.image.view });
+    context.transfer_unsubmitted = true;
+
+    transfer_snapshots.push_back(std::move(snapshot));
+    return true;
+}
+
+std::optional<TextureLookupResult> VKSurfaceCache::retrieve_transfer_snapshot(const SceGxmTexture &texture) {
+    if (transfer_snapshots.empty())
+        return std::nullopt;
+    const SceGxmTextureType type = texture.texture_type();
+    if (type != SCE_GXM_TEXTURE_LINEAR && type != SCE_GXM_TEXTURE_LINEAR_STRIDED)
+        return std::nullopt;
+    const SceGxmTextureBaseFormat base_format = gxm::get_base_format(gxm::get_format(texture));
+    SceGxmColorBaseFormat color_format;
+    if (!renderer::texture::convert_base_texture_format_to_base_color_format(base_format, color_format) || texture.gamma_mode != 0 || texture.true_mip_count() > 1)
+        return std::nullopt;
+    const uint32_t width = gxm::get_width(texture), height = gxm::get_height(texture);
+    const uint32_t stride_bytes = type == SCE_GXM_TEXTURE_LINEAR_STRIDED ? gxm::get_stride_in_bytes(texture) : align(width, 8) * gxm::bits_per_pixel(base_format) / 8;
+    const Address address = texture.data_addr << 2;
+    for (size_t i = transfer_snapshots.size(); i-- > 0;) {
+        TransferSnapshot &snapshot = transfer_snapshots[i];
+        if (snapshot.first != address || snapshot.stride_bytes != stride_bytes || snapshot.width != width || snapshot.height != height || snapshot.color_format != color_format)
+            continue;
+        bool pending = false;
+        if (pending_transfer_count.load(std::memory_order_relaxed) != 0) {
+            const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+            pending = pending_transfer_writes.overlaps(snapshot.first, snapshot.end);
+        }
+        if (!pending) {
+            sweep_transfer_snapshots();
+            return std::nullopt;
+        }
+        // the image holds the surface's channels, the guest bytes are what its write-back stores: the texture's own swizzle reads them
+        // back through this mapping (the same one a casted surface texture gets)
+        const vk::ComponentMapping effective = vkutil::color_to_texture_swizzle(snapshot.color_swizzle, texture::translate_swizzle(gxm::get_format(texture)));
+        vk::ImageView view{};
+        for (const auto &[mapping, existing] : snapshot.views) {
+            if (mapping.r == effective.r && mapping.g == effective.g && mapping.b == effective.b && mapping.a == effective.a) {
+                view = existing;
+                break;
+            }
+        }
+        if (!view) {
+            const vk::ImageViewCreateInfo view_info{
+                .image = snapshot.image.image,
+                .viewType = vk::ImageViewType::e2D,
+                .format = snapshot.image.format,
+                .components = effective,
+                .subresourceRange = vkutil::color_subresource_range
+            };
+            view = state.device.createImageView(view_info);
+            snapshot.views.push_back({ effective, view });
+        }
+        return TextureLookupResult{ view, vkutil::ImageLayout::SampledImage, snapshot.image.format };
+    }
+    return std::nullopt;
+}
+
+bool VKSurfaceCache::color_surface_newer_than_pending_transfers(const SceGxmTexture &texture, const SceGxmColorBaseFormat base_format) {
+    if (pending_transfer_count.load(std::memory_order_relaxed) == 0 || texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY)
+        return false;
+    // the surface retrieve_color_surface_as_texture would pick: same address walk, tiling and row stride
+    const uint32_t address = texture.data_addr << 2;
+    const uint32_t original_width = gxm::get_width(texture);
+    const uint32_t original_height = gxm::get_height(texture);
+    uint32_t stride_bytes = 0;
+    SurfaceTiling tiling = SurfaceTiling::Swizzled;
+    if (texture.texture_type() == SCE_GXM_TEXTURE_LINEAR_STRIDED) {
+        stride_bytes = gxm::get_stride_in_bytes(texture);
+        tiling = SurfaceTiling::Linear;
+    } else {
+        uint32_t pixel_stride = original_width;
+        switch (texture.texture_type()) {
+        case SCE_GXM_TEXTURE_LINEAR:
+            tiling = SurfaceTiling::Linear;
+            pixel_stride = align(pixel_stride, 8);
+            break;
+        case SCE_GXM_TEXTURE_TILED:
+            tiling = SurfaceTiling::Tiled;
+            pixel_stride = align(pixel_stride, 32);
+            break;
+        case SCE_GXM_TEXTURE_SWIZZLED_ARBITRARY:
+            pixel_stride = next_power_of_two(pixel_stride);
+            break;
+        default:
+            break;
+        }
+        stride_bytes = pixel_stride * gxm::bits_per_pixel(base_format) / 8;
+    }
+    if (stride_bytes == 0)
+        return false;
+    auto ite = color_address_lookup.upper_bound(address);
+    const ColorSurfaceCacheInfo *surface = nullptr;
+    while (ite != color_address_lookup.begin()) {
+        --ite;
+        if ((ite->first + ite->second->total_bytes) > address && ite->second->tiling == tiling && ite->second->stride_bytes == stride_bytes) {
+            surface = ite->second;
+            break;
+        }
+    }
+    if (surface == nullptr)
+        return false;
+    // the whole texture lies inside the surface (otherwise it is served from guest memory)
+    const uint64_t texture_span = tiling == SurfaceTiling::Linear
+        ? surface_policy::linear_texture_span(stride_bytes, static_cast<uint64_t>(original_width) * gxm::bits_per_pixel(base_format) / 8, original_height)
+        : static_cast<uint64_t>(stride_bytes) * original_height;
+    if (!surface_policy::texture_fits_surface(ite->first, surface->total_bytes, address, texture_span))
+        return false;
+    const uint64_t first = address;
+    const uint64_t end = std::min<uint64_t>(first + std::max<uint64_t>(texture_span, 1), std::numeric_limits<Address>::max());
+    const std::lock_guard<std::mutex> lock(pending_transfer_mutex);
+    for (const PendingTransfer &pending : pending_transfers) {
+        // a transfer queued after the surface was written (or an unwritten surface) may have replaced what the texture shows
+        if (pending.first < end && first < pending.end && pending.seq >= surface->last_render_seq)
+            return false;
+    }
+    return true;
+}
+
 void VKSurfaceCache::wait_pending_transfer_writes(Address first, Address end) {
-    if (!state.features.enable_memory_mapping || first >= end)
+    if (!state.features.enable_memory_mapping || first >= end || pending_transfer_count.load(std::memory_order_relaxed) == 0)
         return;
     {
         const std::lock_guard<std::mutex> lock(pending_transfer_mutex);

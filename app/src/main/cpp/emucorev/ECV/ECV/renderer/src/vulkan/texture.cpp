@@ -409,11 +409,20 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     // source. This texture is read from guest memory right here on the render thread: without waiting it would read the bytes the
     // transfer is about to replace (Jak 3 copies the scene into a texture every frame and draws it right after: the post-process read
     // the previous frame's copy and fed its own output back, the stripes).
-    {
+    // The pixels of such a transfer taken from a GPU surface exist as an image already (retrieve_transfer_snapshot): a texture bound from
+    // exactly them samples it and does not wait.
+    std::optional<TextureLookupResult> lookup_result = std::nullopt;
+    const bool texture_is_cube = texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY;
+    if (context.state.surface_cache.has_transfer_snapshots() && !texture_is_cube)
+        lookup_result = context.state.surface_cache.retrieve_transfer_snapshot(texture);
+    const auto wait_for_pending_transfers = [&]() {
+#if ECV_LAB_PROF
+        const ecv::oracle::prof::Timer prof_wait_timer(ecv::oracle::prof::C_tex_wait_ns);
+#endif
         const Address texture_address = texture.data_addr << 2;
         const uint32_t texture_bytes = std::max<uint32_t>(gxm::texture_size_first_mip(texture), 1);
         context.state.surface_cache.wait_pending_transfer_writes(texture_address, static_cast<Address>(std::min<uint64_t>(static_cast<uint64_t>(texture_address) + texture_bytes, std::numeric_limits<Address>::max())));
-    }
+    };
 
     const SceGxmTextureFormat format = gxm::get_format(texture);
     const SceGxmTextureBaseFormat base_format = gxm::get_base_format(format);
@@ -429,15 +438,18 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
         context.shader_hints.fragment_textures[index] = format;
     }
 
-    std::optional<TextureLookupResult> lookup_result = std::nullopt;
-
     SceGxmColorBaseFormat format_target_of_texture;
 
     // surface-cache views are always 2D, so a cube texture must skip it or the shader samples a cube sampler through a 2D view
-    const bool texture_is_cube = texture.texture_type() == SCE_GXM_TEXTURE_CUBE || texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY;
-
+#if ECV_LAB_PROF
+    std::optional<ecv::oracle::prof::Timer> prof_lookup_timer(std::in_place, ecv::oracle::prof::C_tex_lookup_ns);
+#endif
     bool color_convertible = renderer::texture::convert_base_texture_format_to_base_color_format(base_format, format_target_of_texture);
-    if (color_convertible && !texture_is_cube) {
+    // A colour surface written after the transfers still queued over the texture's bytes shows what the guest sees: no wait. Any other
+    // texture is read from guest memory (or a surface a transfer may have overwritten): behind those transfers.
+    if (!lookup_result.has_value() && !(color_convertible && !texture_is_cube && context.state.surface_cache.color_surface_newer_than_pending_transfers(texture, format_target_of_texture)))
+        wait_for_pending_transfers();
+    if (!lookup_result.has_value() && color_convertible && !texture_is_cube) {
         // try to retrieve it from the color surface cache
         lookup_result = context.state.surface_cache.retrieve_color_surface_as_texture(texture, format_target_of_texture);
     }
@@ -445,8 +457,14 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
 #if ECV_ORACLE
     const bool oracle_color_hit = lookup_result.has_value();
 #endif
+    // the surface did not serve it (a CPU write made it stale, or none matches): guest memory is read, so wait for the transfers
+    // that were skipped above (no-op when already waited)
+    if (!lookup_result.has_value())
+        wait_for_pending_transfers();
 #if ECV_LAB_PROF
     const bool prof_color_hit = lookup_result.has_value();
+    prof_lookup_timer.reset();
+    const ecv::oracle::prof::Timer prof_bind_timer(ecv::oracle::prof::C_tex_bind_ns);
 #endif
     bool is_depth_surface = false;
     if (!lookup_result.has_value() && !texture_is_cube && is_depth_stencil_compatible_format(base_format, is_depth_surface)) {
