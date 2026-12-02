@@ -2144,6 +2144,7 @@
     <string name="guest_transfer_time_left">pozostało %1$s</string>
     <string name="guest_transfer_unsupported">Ten typ zawartości nie jest obsługiwany</string>
     <string name="native_ui_set_standby_auto">Automatycznie przejdź do trybu czuwania</string>
+    <string name="native_ui_set_show_battery_percent">Pokaż procent baterii</string>
     <string name="native_ui_set_wifi_settings">Ustawienia sieci Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Zapisz automatycznie punkt dostępu</string>

@@ -2139,6 +2139,7 @@
     <string name="guest_transfer_time_left">faltam %1$s</string>
     <string name="guest_transfer_unsupported">Este tipo de conteúdo não é compatível</string>
     <string name="native_ui_set_standby_auto">Entrar no modo de espera automaticamente</string>
+    <string name="native_ui_set_show_battery_percent">Mostrar porcentagem da bateria</string>
     <string name="native_ui_set_wifi_settings">Configurações de Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Salvar ponto de acesso automaticamente</string>

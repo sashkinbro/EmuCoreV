@@ -2144,6 +2144,7 @@
     <string name="guest_transfer_time_left">осталось %1$s</string>
     <string name="guest_transfer_unsupported">Этот тип содержимого не поддерживается</string>
     <string name="native_ui_set_standby_auto">Автоматически переходить в режим ожидания</string>
+    <string name="native_ui_set_show_battery_percent">Показывать процент заряда</string>
     <string name="native_ui_set_wifi_settings">Настройки Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Сохранить точки доступа автоматически</string>

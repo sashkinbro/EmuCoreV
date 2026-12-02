@@ -2154,6 +2154,7 @@
     <string name="guest_transfer_time_left">متبقٍ %1$s</string>
     <string name="guest_transfer_unsupported">نوع المحتوى هذا غير مدعوم</string>
     <string name="native_ui_set_standby_auto">الدخول في وضع الاستعداد تلقائيًا</string>
+    <string name="native_ui_set_show_battery_percent">إظهار نسبة البطارية</string>
     <string name="native_ui_set_wifi_settings">إعدادات Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">حفظ نقطة الوصول تلقائيًا</string>

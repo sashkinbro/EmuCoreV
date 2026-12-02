@@ -2128,6 +2128,7 @@
     <string name="guest_transfer_time_left">剩余 %1$s</string>
     <string name="guest_transfer_unsupported">不支持此内容类型</string>
     <string name="native_ui_set_standby_auto">自动进入待命模式</string>
+    <string name="native_ui_set_show_battery_percent">显示电池百分比</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi设定</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">自动保存接入点</string>

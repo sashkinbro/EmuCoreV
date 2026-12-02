@@ -2130,6 +2130,7 @@
     <string name="guest_transfer_time_left">sisa %1$s</string>
     <string name="guest_transfer_unsupported">Jenis konten ini tidak didukung</string>
     <string name="native_ui_set_standby_auto">Masuk ke Mode Siaga Secara Otomatis</string>
+    <string name="native_ui_set_show_battery_percent">Tampilkan persentase baterai</string>
     <string name="native_ui_set_wifi_settings">Pengaturan Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Simpan Titik Akses Secara Otomatis</string>

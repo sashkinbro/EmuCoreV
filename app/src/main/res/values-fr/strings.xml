@@ -2139,6 +2139,7 @@
     <string name="guest_transfer_time_left">%1$s restant</string>
     <string name="guest_transfer_unsupported">Ce type de contenu n’est pas pris en charge</string>
     <string name="native_ui_set_standby_auto">Passer automatiquement en mode veille</string>
+    <string name="native_ui_set_show_battery_percent">Afficher le pourcentage de batterie</string>
     <string name="native_ui_set_wifi_settings">Paramètres Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Sauvegarder les points d\'accès automatiquement</string>

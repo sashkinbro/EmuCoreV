@@ -2137,6 +2137,7 @@
     <string name="guest_transfer_time_left">%1$s left</string>
     <string name="guest_transfer_unsupported">This content type is not supported</string>
     <string name="native_ui_set_standby_auto">Enter Standby Mode Automatically</string>
+    <string name="native_ui_set_show_battery_percent">Show battery percentage</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi Settings</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Save Access Point Automatically</string>

@@ -82,6 +82,10 @@ class ShellSettings(context: Context) {
     var standbyInterval: Int
         get() = prefs.getInt("standby_interval", 180)
         set(value) = prefs.edit().putInt("standby_interval", value).apply()
+    /** Power Save > Show battery percentage. PROVISIONAL: not a firmware option; the status bar then shows the level next to the battery icon. */
+    var showBatteryPercent: Boolean
+        get() = prefs.getBoolean("show_battery_percent", false)
+        set(value) = prefs.edit().putBoolean("show_battery_percent", value).apply()
     /** Network > Wi-Fi Settings: Wi-Fi and Save Access Point Automatically. */
     var wifiOn: Boolean
         get() = prefs.getBoolean("wifi_on", true)
@@ -154,6 +158,8 @@ interface SettingsActions {
     /** The brightness shown while [ShellSettings.brightness] follows the device (0..1). */
     val deviceBrightness: Float
     fun applyNotifications()
+    /** Show battery percentage changed: the status bar text is drawn or removed. */
+    fun applyBatteryPercent()
     /** Larger Text / Bold Text changed: the shell's text is drawn again. */
     fun applyText()
     /** Version of the installed system software (firmware PUP), null when unknown. */
@@ -321,6 +327,10 @@ class SettingsApp(private val actions: SettingsActions) : ShellApp(TITLE_ID) {
             POWER_SAVE -> str(R.string.native_ui_set_power_save) to listOf(
                 list(R.string.native_ui_set_standby_auto, STANDBY_VALUES.map { standbyLabel(host, it) },
                     STANDBY_VALUES.indexOf(s.standbyInterval)) { s.standbyInterval = STANDBY_VALUES[it] },
+                // EmuCoreV addition (PROVISIONAL, beyond the firmware), after the firmware's item.
+                toggle(R.string.native_ui_set_show_battery_percent, s.showBatteryPercent) {
+                    s.showBatteryPercent = it; actions.applyBatteryPercent()
+                },
             )
             // network_settings: Wi-Fi Settings, Internet Connection Test and Status (no connection of its own here).
             NETWORK -> str(R.string.native_ui_set_network) to listOf(

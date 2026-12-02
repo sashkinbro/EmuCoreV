@@ -2129,6 +2129,7 @@
     <string name="guest_transfer_time_left">%1$s 남음</string>
     <string name="guest_transfer_unsupported">이 콘텐츠 유형은 지원되지 않습니다</string>
     <string name="native_ui_set_standby_auto">대기 모드로 자동 전환하기</string>
+    <string name="native_ui_set_show_battery_percent">배터리 잔량 퍼센트 표시</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi 설정</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">액세스 포인트를 자동으로 등록하기</string>

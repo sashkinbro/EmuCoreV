@@ -58,6 +58,15 @@ class BundledImages(
             typeface = shellTypeface(resources, "ltn4", bold = true)
         }
     }
+    // PROVISIONAL size: between the clock (22) and its AM/PM (15).
+    private val batteryPercentPaint by lazy {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 18f
+            typeface = shellTypeface(resources, "ltn4", bold = true)
+        }
+    }
+    private var previousBatteryPercent = Int.MIN_VALUE
     private val clockAmPmPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -1154,6 +1163,24 @@ class BundledImages(
         } finally { bitmap.recycle() }
     }
 
+    /** Status bar battery level text (PROVISIONAL option): the clock's font, a smaller size. Unknown level draws nothing. */
+    fun updateBatteryPercent(percent: Int) {
+        if (percent == previousBatteryPercent) return
+        if (percent < 0) {
+            previousBatteryPercent = percent
+            send(BATTERY_PERCENT_IMAGE, Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
+            return
+        }
+        val paint = batteryPercentPaint
+        val text = "$percent%"
+        val bitmap = Bitmap.createBitmap(ceil(paint.measureText(text)).toInt() + 6, 32, Bitmap.Config.ARGB_8888)
+        try {
+            Canvas(bitmap).drawText(text, 3f, (32f - paint.ascent() - paint.descent()) * .5f, paint)
+            send(BATTERY_PERCENT_IMAGE, bitmap)
+            previousBatteryPercent = percent
+        } finally { bitmap.recycle() }
+    }
+
     private fun send(id: Int, bitmap: Bitmap) {
         // getPixels returns non-premultiplied ARGB, independent of native bitmap
         // byte order. The GLES renderer consumes explicit straight-alpha RGBA.
@@ -1187,6 +1214,7 @@ class BundledImages(
         }
 
         const val CLOCK_IMAGE = 1
+        const val BATTERY_PERCENT_IMAGE = 2
         const val KEYLOCK_IMAGE = 100
         const val CORNER_IMAGE = 101
         const val EXP_MINUS_IMAGE = 102

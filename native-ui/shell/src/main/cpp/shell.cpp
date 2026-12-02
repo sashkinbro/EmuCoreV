@@ -251,6 +251,7 @@ std::vector<std::uint32_t> home_wallpaper_ids;
 // Settings > Notifications: Enable Notification Alerts with Download Status > Show on Screen.
 // Off: the notification orb is never lit.
 std::atomic<bool> notification_alerts{true};
+std::atomic<bool> show_battery_percent{false};
 // Settings > Theme & Background > Home Screen Backgrounds > Enter Edit Mode, consumed on the
 // render thread (guarded by status_mutex).
 bool pending_enter_home_edit = false;
@@ -5184,11 +5185,14 @@ struct Window {
             sprites->set_additive_blend(false);
         }
 
+        // The five images fill ~15% (red), 25%, 50%, 75% and 100% of the body (measured on the textures);
+        // the level picks the nearest one. The thresholds are PROVISIONAL (the shell's own are not recovered).
         constexpr std::array<std::uint32_t, 5> battery{
             0x78600544, 0x4a8ae255, 0x9e9cfcab, 0xf85f0b80, 0x56e72f16};
         const auto& status = device_status;
-        auto battery_id = status.battery_percent < 0 ? 0xa5aafd9bu
-            : battery[std::min(4, std::clamp(status.battery_percent, 0, 100) * 4 / 100)];
+        const int level = std::clamp(status.battery_percent, 0, 100);
+        const int battery_step = level < 13 ? 0 : level < 38 ? 1 : level < 63 ? 2 : level < 88 ? 3 : 4;
+        auto battery_id = status.battery_percent < 0 ? 0xa5aafd9bu : battery[battery_step];
         const float bat_x = show_home_chrome ? cw - 62.f - 72.f * orb_scale : right_edge - 56.f;
         const std::array<float, 4> bat_tint = status.charging
             ? std::array<float, 4>{0.72f, 1.f, 0.72f, 1.f}
@@ -5196,8 +5200,16 @@ struct Window {
         sprites->draw(battery_id, bat_x, bar_y + 2.f, 48, 28, bat_tint);
         if (charging_texture && status.charging && status.battery_percent >= 0 && status.battery_percent < 100)
             sprites->draw(charging_texture, bat_x, bar_y + 2.f, 48, 28, bat_tint);
+        float clock_right = show_home_chrome ? cw - 64.f - 72.f * orb_scale : right_edge - 58.f;
+        // Show battery percentage (PROVISIONAL option): the level text sits between the clock and the icon.
+        if (show_battery_percent.load() && status.battery_percent >= 0) {
+            if (const auto text = host_images.find(2); text != host_images.end() && text->second.width > 1) {
+                sprites->draw(2, clock_right - float(text->second.width), bar_y,
+                    float(text->second.width), float(text->second.height));
+                clock_right -= float(text->second.width) + 2.f;
+            }
+        }
         if (const auto clock = host_images.find(1); clock != host_images.end()) {
-            const float clock_right = show_home_chrome ? cw - 64.f - 72.f * orb_scale : right_edge - 58.f;
             sprites->draw(1, clock_right - float(clock->second.width), bar_y,
                 float(clock->second.width), float(clock->second.height));
         }
@@ -5883,6 +5895,11 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeEnterHomeEditMod
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetNotificationAlerts(JNIEnv*, jobject, jboolean on) {
     notification_alerts.store(on);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetBatteryPercent(JNIEnv*, jobject, jboolean on) {
+    show_battery_percent.store(on);
 }
 
 extern "C" JNIEXPORT jlong JNICALL

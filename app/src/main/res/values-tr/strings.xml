@@ -2134,6 +2134,7 @@
     <string name="guest_transfer_time_left">%1$s kaldı</string>
     <string name="guest_transfer_unsupported">Bu içerik türü desteklenmiyor</string>
     <string name="native_ui_set_standby_auto">Bekleme Moduna Otomatik Olarak Gir</string>
+    <string name="native_ui_set_show_battery_percent">Pil yüzdesini göster</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi Ayarları</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Erişim Noktasını Otomatik Kaydet</string>

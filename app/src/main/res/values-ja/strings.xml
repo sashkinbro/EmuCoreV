@@ -2130,6 +2130,7 @@
     <string name="guest_transfer_time_left">残り %1$s</string>
     <string name="guest_transfer_unsupported">このコンテンツの種類には対応していません</string>
     <string name="native_ui_set_standby_auto">自動でスタンバイモードにする</string>
+    <string name="native_ui_set_show_battery_percent">バッテリー残量を％で表示</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi設定</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">アクセスポイントを自動で登録する</string>

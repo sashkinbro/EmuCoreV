@@ -2145,6 +2145,7 @@
     <string name="guest_transfer_time_left">zbývá %1$s</string>
     <string name="guest_transfer_unsupported">Tento typ obsahu není podporován</string>
     <string name="native_ui_set_standby_auto">Automaticky přejít do pohotovostního režimu</string>
+    <string name="native_ui_set_show_battery_percent">Zobrazit procenta baterie</string>
     <string name="native_ui_set_wifi_settings">Nastavení Wi-Fi</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">Ukládat přístupové body automaticky</string>

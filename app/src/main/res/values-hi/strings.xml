@@ -2134,6 +2134,7 @@
     <string name="guest_transfer_time_left">%1$s शेष</string>
     <string name="guest_transfer_unsupported">यह सामग्री प्रकार समर्थित नहीं है</string>
     <string name="native_ui_set_standby_auto">स्वचालित रूप से स्टैंडबाय मोड में जाएँ</string>
+    <string name="native_ui_set_show_battery_percent">बैटरी प्रतिशत दिखाएँ</string>
     <string name="native_ui_set_wifi_settings">Wi-Fi सेटिंग्स</string>
     <string name="native_ui_set_wifi">Wi-Fi</string>
     <string name="native_ui_set_save_ap_auto">एक्सेस पॉइंट स्वचालित रूप से सहेजें</string>

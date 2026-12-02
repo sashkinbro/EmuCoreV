@@ -71,6 +71,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeQuickMenuValues(brightness: Float, music: Float, micDisabled: Boolean)
     private external fun nativeEnterHomeEditMode()
     private external fun nativeSetNotificationAlerts(on: Boolean)
+    private external fun nativeSetBatteryPercent(on: Boolean)
     private external fun nativeLastInputUptime(): Long
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
@@ -904,6 +905,13 @@ open class NativeShellActivity : NativeActivity() {
         }
     }
 
+    /** Show battery percentage: draws or removes the status bar level text (main thread). */
+    private fun applyBatteryPercentText() {
+        val show = shellSettings.showBatteryPercent
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeSetBatteryPercent(show) }
+        if (show) lastStatus?.let { images.updateBatteryPercent(it.batteryPercent) }
+    }
+
     private fun applyNotificationAlerts() {
         synchronized(nativeBridgeLock) {
             if (!closed.get()) nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
@@ -1034,6 +1042,7 @@ open class NativeShellActivity : NativeActivity() {
             android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
         }.getOrDefault(0.5f)
         override fun applyNotifications() = applyNotificationAlerts()
+        override fun applyBatteryPercent() { mainHandler.post { applyBatteryPercentText() } }
         override fun applyText() = applyTextOptions()
         override val systemSoftwareVersion get() = this@NativeShellActivity.systemSoftwareVersion
         override val memoryCard: Pair<Long, Long>? get() = firmwareRoot()?.let { root ->
@@ -1203,6 +1212,7 @@ open class NativeShellActivity : NativeActivity() {
         com.sbro.emucorev.nativeui.VitaLanguage.system = systemSettings.language
         pageBackgrounds = readPageBackgrounds(storedLayout())
         nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
+        nativeSetBatteryPercent(shellSettings.showBatteryPercent)
         ShellTextOptions.larger = shellSettings.largerText
         ShellTextOptions.bold = shellSettings.boldText
         nativeSetDefaultFolderTitle(getString(R.string.native_ui_new_folder))
@@ -1520,6 +1530,7 @@ open class NativeShellActivity : NativeActivity() {
             images.lockDateFormat = systemSettings.dateFormat
             lastStatus = status
             images.updateClock(status)
+            if (shellSettings.showBatteryPercent) images.updateBatteryPercent(status.batteryPercent)
             if (requestedScene == 2) {
                 images.updateLockClock(status)
             }
