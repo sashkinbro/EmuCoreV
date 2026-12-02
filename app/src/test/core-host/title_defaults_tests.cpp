@@ -10,9 +10,11 @@
 using namespace config::title_defaults;
 
 TEST(TitleDefaults, TableHasTheKnownTitlesAndEveryRegion) {
-    for (const char *id : { "PCSA00144", "PCSF00214", "PCSB00356", "PCSE00383", "PCSE00001", "PCSG00001" })
+    for (const char *id : { "PCSB00356", "PCSG00353", "PCSE00383", "PCSE00001", "PCSG00001" })
         EXPECT_TRUE(high_accuracy(id)) << id;
     EXPECT_FALSE(high_accuracy("PCSE00291"));
+    for (const char *id : { "PCSA00099", "PCSA00144", "PCSC00048", "PCSC00064", "PCSD00072", "PCSF00214", "PCSF00476" })
+        EXPECT_FALSE(high_accuracy(id)) << id; // Tearaway renders correctly with the default sync and mapping
     EXPECT_FALSE(high_accuracy(""));
     EXPECT_FALSE(high_accuracy("PCSA0014"));
 }

@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 class TitleDefaultsTest {
     private lateinit var context: Context
     private lateinit var configDirectory: File
-    private val tearaway = "PCSA00144"
+    private val listed = "PCSB00356"
 
     @Before
     fun setUp() {
@@ -56,29 +56,29 @@ class TitleDefaultsTest {
     fun aListedTitleIsOnByDefaultAndAnUnlistedOneFollowsGlobal() {
         val repository = VitaGameSettingsRepository(context)
         assertFalse(VitaCoreConfigRepository(context).ensureDefaultsPersisted().highAccuracy)
-        assertTrue(repository.loadEffective(tearaway).highAccuracy)
+        assertTrue(repository.loadEffective(listed).highAccuracy)
         assertFalse(repository.loadEffective("PCSE00002").highAccuracy)
     }
 
     @Test
     fun theUserCanTurnAListedTitleOffAndOnAgain() {
         val repository = VitaGameSettingsRepository(context)
-        val on = repository.loadProfile(tearaway).config
-        repository.saveProfile(tearaway, on.copy(highAccuracy = false), null)
-        assertFalse(repository.loadEffective(tearaway).highAccuracy)
-        assertTrue("highAccuracy" in repository.loadProfile(tearaway).overrides.orEmpty())
-        repository.saveProfile(tearaway, on, null)
-        assertTrue(repository.loadEffective(tearaway).highAccuracy)
+        val on = repository.loadProfile(listed).config
+        repository.saveProfile(listed, on.copy(highAccuracy = false), null)
+        assertFalse(repository.loadEffective(listed).highAccuracy)
+        assertTrue("highAccuracy" in repository.loadProfile(listed).overrides.orEmpty())
+        repository.saveProfile(listed, on, null)
+        assertTrue(repository.loadEffective(listed).highAccuracy)
     }
 
     @Test
     fun anUnrelatedProfileChangeDoesNotPinTheTitleDefault() {
         val repository = VitaGameSettingsRepository(context)
-        val config = repository.loadProfile(tearaway).config
-        repository.saveProfile(tearaway, config.copy(audioVolume = 33), null)
-        val overrides = repository.loadProfile(tearaway).overrides.orEmpty()
+        val config = repository.loadProfile(listed).config
+        repository.saveProfile(listed, config.copy(audioVolume = 33), null)
+        val overrides = repository.loadProfile(listed).overrides.orEmpty()
         assertEquals(setOf("audioVolume"), overrides)
-        assertTrue(repository.loadEffective(tearaway).highAccuracy)
+        assertTrue(repository.loadEffective(listed).highAccuracy)
     }
 
     @Test
@@ -86,7 +86,7 @@ class TitleDefaultsTest {
         val global = VitaCoreConfigRepository(context)
         global.save(global.ensureDefaultsPersisted().copy(highAccuracy = true))
         val repository = VitaGameSettingsRepository(context)
-        assertTrue(repository.loadEffective(tearaway).highAccuracy)
+        assertTrue(repository.loadEffective(listed).highAccuracy)
         assertTrue(repository.loadEffective("PCSE00002").highAccuracy)
     }
 }

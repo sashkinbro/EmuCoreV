@@ -10,8 +10,6 @@ package com.sbro.emucorev.core
  */
 object TitleDefaults {
     val HIGH_ACCURACY_TITLES: Set<String> = setOf(
-        // Tearaway
-        "PCSA00099", "PCSA00144", "PCSC00048", "PCSC00064", "PCSD00072", "PCSF00214", "PCSF00476",
         // Injustice: Gods Among Us
         "PCSB00356", "PCSE00271", "PCSG00353",
         // Borderlands 2

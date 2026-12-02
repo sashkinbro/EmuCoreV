@@ -12,11 +12,10 @@
 namespace config::title_defaults {
 
 // Titles that need "High accuracy GPU" to render correctly, with every known region id (ids from the IGDB serial
-// catalog in assets/catalog/vita_covers.json). Verified on device: Tearaway PCSA00144 (the camera-photo panels are
-// missing without it); the other titles come from the removed compatibility database and are not re-verified.
+// catalog in assets/catalog/vita_covers.json). The titles come from the removed compatibility database and are not re-verified.
+// Tearaway is not listed: with high accuracy off the sync is hybrid and the mapping the double buffer, which renders it like the
+// accurate path (verified on device, PCSA00144).
 inline constexpr std::string_view HIGH_ACCURACY_TITLES[] = {
-    // Tearaway
-    "PCSA00099", "PCSA00144", "PCSC00048", "PCSC00064", "PCSD00072", "PCSF00214", "PCSF00476",
     // Injustice: Gods Among Us
     "PCSB00356", "PCSE00271", "PCSG00353",
     // Borderlands 2
