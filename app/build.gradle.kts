@@ -124,7 +124,7 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = 96
-        versionName = "0.2.9"
+        versionName = "0.2.8"
 
         buildConfigField("String", "FEEDBACK_ENDPOINT", buildConfigString(feedbackEndpoint))
         buildConfigField("String", "FEEDBACK_API_KEY", buildConfigString(feedbackApiKey))
