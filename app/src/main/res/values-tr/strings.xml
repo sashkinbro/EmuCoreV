@@ -148,7 +148,8 @@
     <string name="settings_core_pstv_mode">PSTV modunu etkinleştir</string>
     <string name="settings_core_stretch_display">Ekran alanını genişlet</string>
     <string name="settings_frame_limit">Kare hızı sınırı</string>
-    <string name="settings_frame_limit_unlimited">Sınırsız</string>
+    <string name="settings_frame_limit_auto">Otomatik</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Dikey senkronizasyon</string>
     <string name="settings_core_high_accuracy">Yüksek doğruluklu GPU modu</string>
     <string name="settings_core_resolution_label">Çözünürlük çarpanı</string>
@@ -183,7 +184,7 @@
     <string name="settings_help_dialog_tip">Her seferinde yalnızca bir seçeneği değiştirin ve gerçekten neyin iyileştiğini görmek için aynı oyun sahnesini test edin.</string>
     <string name="settings_help_pstv_mode">Bunu bekleyen oyunlar için PlayStation TV modunu etkinleştirir.\n\nBelirli bir oyunda uyumluluk sorunları, eksik sistem davranışı veya garip yükleme problemleri varsa kullanın. Oyunlar zaten doğru açılıp çalışıyorsa varsayılanda bırakın, çünkü değiştirmek yeni hatalar oluşturabilir.</string>
     <string name="settings_help_stretch_display">Ekranın daha büyük bir kısmını doldurur, ancak görüntüyü uzatabilir.\n\nZaten iyi çalışan oyunlarda görüntü netliği, ölçekleme veya görsel kararlılığı artırmak için kullanın. FPS düşerse, telefon ısınırsa veya grafikler kararsızlaşırsa azaltın ya da varsayılana dönün.</string>
-    <string name="settings_help_frame_limit">Taklit edilen Vita zamanlamasını değiştirmeden gösterilen kareleri sınırlar. Güç tüketimini ve ısınmayı azaltmak için 30 veya 45 FPS kullanın.</string>
+    <string name="settings_help_frame_limit">Gösterilen kare sayısını sınırlar (10 ile 60 FPS arası). Otomatik sınır eklemez ve oyunun kendi temposunu izler. Oyun hızı hiçbir zaman değişmez; daha düşük sınır yalnızca güç ve ısı tasarrufu sağlar.</string>
     <string name="settings_help_vsync">Ekran yırtılmasını azaltır, ancak bazı oyunlarda performansı düşürebilir.\n\nZaten iyi çalışan oyunlarda görüntü netliği, ölçekleme veya görsel kararlılığı artırmak için kullanın. FPS düşerse, telefon ısınırsa veya grafikler kararsızlaşırsa azaltın ya da varsayılana dönün.</string>
     <string name="settings_help_high_accuracy">Grafik sorunlarını çözebilir, ancak genellikle performansı düşürür.\n\nZaten iyi çalışan oyunlarda görüntü netliği, ölçekleme veya görsel kararlılığı artırmak için kullanın. FPS düşerse, telefon ısınırsa veya grafikler kararsızlaşırsa azaltın ya da varsayılana dönün.</string>
     <string name="settings_help_resolution">Daha yüksek değerler görüntüyü daha keskin yapar, ancak daha fazla GPU gücü kullanır.\n\nZaten iyi çalışan oyunlarda görüntü netliği, ölçekleme veya görsel kararlılığı artırmak için kullanın. FPS düşerse, telefon ısınırsa veya grafikler kararsızlaşırsa azaltın ya da varsayılana dönün.</string>

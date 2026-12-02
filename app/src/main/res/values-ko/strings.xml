@@ -346,7 +346,8 @@
     <string name="settings_core_pstv_mode">PSTV 모드 사용</string>
     <string name="settings_core_stretch_display">디스플레이 영역 늘리기</string>
     <string name="settings_frame_limit">프레임 속도 제한</string>
-    <string name="settings_frame_limit_unlimited">무제한</string>
+    <string name="settings_frame_limit_auto">자동</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">수직 동기화</string>
     <string name="settings_core_high_accuracy">고정밀 GPU 모드</string>
     <string name="settings_core_resolution_label">해상도 배율</string>
@@ -439,7 +440,7 @@
     <string name="settings_help_dialog_tip">한 번에 하나의 옵션만 변경한 뒤 같은 게임 장면을 테스트하여 무엇이 실제로 개선되었는지 확인하세요.</string>
     <string name="settings_help_pstv_mode">PlayStation TV 모드를 기대하는 게임을 위해 해당 모드를 활성화합니다.\n\n특정 게임에 호환성 문제, 누락된 시스템 동작 또는 비정상적인 로딩 문제가 있을 때 사용하세요. 게임이 이미 정상적으로 부팅되고 플레이된다면 기본값을 그대로 두세요. 값을 변경하면 새로운 오류가 생길 수 있습니다.</string>
     <string name="settings_help_stretch_display">화면을 더 채우지만 이미지가 늘어날 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
-    <string name="settings_help_frame_limit">에뮬레이트된 Vita 타이밍을 변경하지 않고 표시되는 프레임을 제한합니다. 전력 사용과 발열을 줄이려면 30 또는 45 FPS를 사용하세요.</string>
+    <string name="settings_help_frame_limit">표시되는 프레임 수를 제한합니다(10~60 FPS). 자동은 제한을 두지 않고 게임 자체의 속도를 따릅니다. 게임 속도는 바뀌지 않으며, 제한을 낮추면 전력과 발열만 줄어듭니다.</string>
     <string name="settings_help_vsync">화면 찢김을 줄이지만 일부 게임에서는 성능이 떨어질 수 있습니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_high_accuracy">그래픽 문제를 해결할 수 있지만 보통 성능이 떨어집니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>
     <string name="settings_help_resolution">값이 높을수록 이미지가 더 선명해지지만 GPU 전력을 더 많이 사용합니다.\n\n이미 잘 실행되는 게임에서 이미지 선명도, 스케일링, 시각적 안정성을 개선할 때 사용하세요. FPS가 떨어지거나 기기가 뜨거워지거나 그래픽이 불안정해지면 값을 낮추거나 기본값으로 되돌리세요.</string>

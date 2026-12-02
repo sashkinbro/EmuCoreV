@@ -346,7 +346,8 @@
     <string name="settings_core_pstv_mode">PSTVモードを有効にする</string>
     <string name="settings_core_stretch_display">表示領域を引き伸ばす</string>
     <string name="settings_frame_limit">フレームレート制限</string>
-    <string name="settings_frame_limit_unlimited">無制限</string>
+    <string name="settings_frame_limit_auto">自動</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">垂直同期</string>
     <string name="settings_core_high_accuracy">高精度GPUモード</string>
     <string name="settings_core_resolution_label">解像度倍率</string>
@@ -439,7 +440,7 @@
     <string name="settings_help_dialog_tip">一度に1つのオプションだけ変更し、同じゲームシーンでテストすると、本当に改善された点を確認できます。</string>
     <string name="settings_help_pstv_mode">対応するゲーム向けにPlayStation TVモードを有効にします。\n\n特定のゲームで互換性の問題、システム動作の欠落、通常と異なる読み込みの問題が発生する場合に使用します。ゲームがすでに正常に起動してプレイできる場合は、変更すると新たな不具合が生じる可能性があるため、デフォルト値のままにしてください。</string>
     <string name="settings_help_stretch_display">画面をより広く使えますが、画像が引き伸ばされる場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
-    <string name="settings_help_frame_limit">エミュレートされたVitaのタイミングを変更せずに、表示されるフレームを制限します。消費電力と発熱を抑えるには30または45 FPSを使用してください。</string>
+    <string name="settings_help_frame_limit">表示されるフレーム数を制限します(10〜60 FPS)。自動は制限を加えず、ゲーム自身のペースに従います。ゲームの速度は変わらず、制限を下げると消費電力と発熱が減るだけです。</string>
     <string name="settings_help_vsync">画面のティアリングを軽減しますが、一部のゲームではパフォーマンスが低下する場合があります。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_help_high_accuracy">グラフィックの問題を修正できる場合がありますが、通常はパフォーマンスが低下します。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>
     <string name="settings_help_resolution">値を高くすると画像がよりシャープになりますが、GPUパワーをより多く使用します。\n\nすでに快適に動作しているゲームで、画像の鮮明さ、スケーリング、表示の安定性を改善するために使用します。FPSが低下したり、端末が発熱したり、グラフィックが不安定になった場合は、値を下げるかデフォルトに戻してください。</string>

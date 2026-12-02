@@ -868,24 +868,22 @@ private fun MicTestRow(deviceId: Int, gainPercent: Int, permissionGranted: Boole
 @Composable
 private fun SystemTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel) {
     SectionCard(title = stringResource(R.string.settings_tab_system), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Chips(stringResource(R.string.settings_frame_limit), stringResource(R.string.settings_help_frame_limit), { viewModel.updateCoreSettings { it.copy(frameLimit = defaults.frameLimit) } }) {
-            FrameLimit.supportedValues.forEach { limit ->
-                FilterChip(
-                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                    shape = neonChipShape(),
-                    selected = uiState.coreConfig.frameLimit == limit,
-                    onClick = { viewModel.updateCoreSettings { it.copy(frameLimit = limit) } },
-                    label = {
-                        Text(
-                            if (limit == FrameLimit.UNLIMITED) {
-                                stringResource(R.string.settings_frame_limit_unlimited)
-                            } else {
-                                "$limit FPS"
-                            }
-                        )
-                    }
-                )
-            }
+        SliderRow(
+            stringResource(R.string.settings_frame_limit),
+            stringResource(R.string.settings_help_frame_limit),
+            if (uiState.coreConfig.frameLimit == FrameLimit.AUTO) {
+                stringResource(R.string.settings_frame_limit_auto)
+            } else {
+                stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(uiState.coreConfig.frameLimit))
+            },
+            { viewModel.updateCoreSettings { it.copy(frameLimit = defaults.frameLimit) } }
+        ) {
+            SyncedSlider(
+                value = FrameLimit.toSlider(uiState.coreConfig.frameLimit),
+                onValueChange = { value -> viewModel.updateCoreSettings { it.copy(frameLimit = FrameLimit.fromSlider(value)) } },
+                valueRange = FrameLimit.sliderRange,
+                steps = FrameLimit.SLIDER_STEPS
+            )
         }
         Toggle(stringResource(R.string.settings_http_features), stringResource(R.string.settings_help_http_features), uiState.coreConfig.httpEnable, { enabled -> viewModel.updateCoreSettings { it.copy(httpEnable = enabled) } }, { viewModel.updateCoreSettings { it.copy(httpEnable = defaults.httpEnable) } })
         if (CHEATS_ENABLED) {

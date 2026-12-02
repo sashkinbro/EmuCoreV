@@ -520,21 +520,20 @@ private fun GraphicsProfileSection(
         ToggleRow(stringResource(R.string.settings_core_high_accuracy), config.highAccuracy, stringResource(R.string.settings_help_high_accuracy), { onUpdate { it.copy(highAccuracy = defaults.highAccuracy) } }) { onUpdate { cfg -> cfg.copy(highAccuracy = it) } }
         ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
         ToggleRow(stringResource(R.string.settings_core_stretch_display), config.stretchDisplayArea, stringResource(R.string.settings_help_stretch_display), { onUpdate { it.copy(stretchDisplayArea = defaults.stretchDisplayArea) } }) { onUpdate { cfg -> cfg.copy(stretchDisplayArea = it) } }
-        val unlimitedLabel = stringResource(R.string.settings_frame_limit_unlimited)
-        val frameLimitOptions = FrameLimit.supportedValues.map { limit ->
-            if (limit == FrameLimit.UNLIMITED) unlimitedLabel else "$limit FPS"
-        }
-        ChoiceRow(
-            stringResource(R.string.settings_frame_limit),
-            stringResource(R.string.settings_help_frame_limit),
-            if (config.frameLimit == FrameLimit.UNLIMITED) unlimitedLabel else "${config.frameLimit} FPS",
-            frameLimitOptions,
-            { onUpdate { it.copy(frameLimit = defaults.frameLimit) } }
-        ) { selected ->
-            val selectedIndex = frameLimitOptions.indexOf(selected)
-            val limit = FrameLimit.supportedValues.getOrElse(selectedIndex) { FrameLimit.UNLIMITED }
-            onUpdate { cfg -> cfg.copy(frameLimit = limit) }
-        }
+        SliderRow(
+            title = stringResource(R.string.settings_frame_limit),
+            description = stringResource(R.string.settings_help_frame_limit),
+            valueText = if (config.frameLimit == FrameLimit.AUTO) {
+                stringResource(R.string.settings_frame_limit_auto)
+            } else {
+                stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(config.frameLimit))
+            },
+            value = FrameLimit.toSlider(config.frameLimit),
+            valueRange = FrameLimit.sliderRange,
+            steps = FrameLimit.SLIDER_STEPS,
+            onReset = { onUpdate { it.copy(frameLimit = defaults.frameLimit) } },
+            onChange = { value -> onUpdate { cfg -> cfg.copy(frameLimit = FrameLimit.fromSlider(value)) } }
+        )
         ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
         ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }

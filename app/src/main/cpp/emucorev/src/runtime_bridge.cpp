@@ -25,6 +25,7 @@
 #include <jni.h>
 #include <hostio/hostio.h>
 
+#include <algorithm>
 #include <string>
 
 extern "C" JNIEXPORT void JNICALL
@@ -106,9 +107,9 @@ Java_com_sbro_emucorev_core_vita_Emulator_applyRuntimeCoreSettings(
 
         current.v_sync = vSync == JNI_TRUE;
         current.stretch_the_display_area = stretchDisplayArea == JNI_TRUE;
-        const int normalized_frame_limit = frameLimit == 30 || frameLimit == 45 || frameLimit == 60
-            ? frameLimit
-            : 0;
+        // 0 = Auto (no limit of ours); any other value is clamped to 10..60 FPS (matches FrameLimit.kt).
+        // Only presentation is limited; the guest keeps its own pacing.
+        const int normalized_frame_limit = frameLimit <= 0 ? 0 : std::clamp<int>(frameLimit, 10, 60);
         if (emuenv->renderer)
             emuenv->renderer->frame_limit.store(normalized_frame_limit, std::memory_order_relaxed);
         current.pstv_mode = pstvMode == JNI_TRUE;

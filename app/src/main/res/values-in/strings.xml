@@ -346,7 +346,8 @@
     <string name="settings_core_pstv_mode">Aktifkan mode PSTV</string>
     <string name="settings_core_stretch_display">Regangkan area tampilan</string>
     <string name="settings_frame_limit">Batas laju frame</string>
-    <string name="settings_frame_limit_unlimited">Tanpa batas</string>
+    <string name="settings_frame_limit_auto">Otomatis</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Sinkronisasi vertikal</string>
     <string name="settings_core_high_accuracy">Mode GPU akurasi tinggi</string>
     <string name="settings_core_resolution_label">Pengali resolusi</string>
@@ -439,7 +440,7 @@
     <string name="settings_help_dialog_tip">Ubah satu opsi pada satu waktu, lalu uji adegan game yang sama agar Anda dapat melihat apa yang benar-benar meningkat.</string>
     <string name="settings_help_pstv_mode">Mengaktifkan mode PlayStation TV untuk game yang mengharapkannya.\n\nGunakan ini saat game tertentu memiliki masalah kompatibilitas, perilaku sistem yang hilang, atau masalah pemuatan yang tidak biasa. Biarkan nilai default jika game sudah dapat di-boot dan dimainkan dengan benar, karena mengubahnya dapat memunculkan gangguan baru.</string>
     <string name="settings_help_stretch_display">Mengisi lebih banyak layar, tetapi dapat meregangkan gambar.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
-    <string name="settings_help_frame_limit">Membatasi frame yang ditampilkan tanpa mengubah pengaturan waktu Vita yang diemulasikan. Gunakan 30 atau 45 FPS untuk mengurangi penggunaan daya dan panas.</string>
+    <string name="settings_help_frame_limit">Membatasi jumlah frame yang ditampilkan (10 hingga 60 FPS). Otomatis tidak menambah batas dan mengikuti irama game itu sendiri. Kecepatan game tidak pernah berubah; batas yang lebih rendah hanya menghemat daya dan panas.</string>
     <string name="settings_help_vsync">Mengurangi tearing layar, tetapi dapat menurunkan performa di beberapa game.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_help_high_accuracy">Dapat memperbaiki masalah grafis, tetapi biasanya menurunkan performa.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>
     <string name="settings_help_resolution">Nilai yang lebih tinggi membuat gambar lebih tajam, tetapi menggunakan lebih banyak daya GPU.\n\nGunakan ini untuk meningkatkan kejernihan gambar, penskalaan, atau stabilitas visual pada game yang sudah berjalan baik. Kurangi atau pulihkan default jika FPS turun, ponsel memanas, atau grafis menjadi tidak stabil.</string>

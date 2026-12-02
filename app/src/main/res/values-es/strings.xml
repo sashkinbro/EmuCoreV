@@ -146,7 +146,8 @@
     <string name="settings_core_pstv_mode">Habilitar modo PSTV</string>
     <string name="settings_core_stretch_display">Estirar área de visualización</string>
     <string name="settings_frame_limit">Límite de fotogramas</string>
-    <string name="settings_frame_limit_unlimited">Sin límite</string>
+    <string name="settings_frame_limit_auto">Auto</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Sincronización vertical</string>
     <string name="settings_core_high_accuracy">Modo de GPU de alta precisión</string>
     <string name="settings_core_resolution_label">Multiplicador de resolución</string>
@@ -181,7 +182,7 @@
     <string name="settings_help_dialog_tip">Cambia una sola opción cada vez y prueba la misma escena del juego para ver qué mejoró realmente.</string>
     <string name="settings_help_pstv_mode">Habilita el modo PlayStation TV para los juegos que lo requieren.\n\nÚsalo cuando un juego concreto tenga problemas de compatibilidad, falte comportamiento del sistema o haya cargas extrañas. Deja el valor predeterminado si los juegos ya arrancan y funcionan bien, porque cambiarlo puede introducir fallos nuevos.</string>
     <string name="settings_help_stretch_display">Llena una mayor parte de la pantalla, pero puede estirar la imagen.\n\nÚsalo para mejorar nitidez, escalado o estabilidad visual en juegos que ya funcionan bien. Redúcelo o vuelve al valor predeterminado si bajan los FPS, el teléfono se calienta o los gráficos se vuelven inestables.</string>
-    <string name="settings_help_frame_limit">Limita los fotogramas mostrados sin cambiar la temporización de la Vita emulada. Usa 30 o 45 FPS para reducir el consumo de energía y el calor.</string>
+    <string name="settings_help_frame_limit">Limita cuántos fotogramas se muestran (de 10 a 60 FPS). Auto no añade ningún límite y sigue el ritmo propio del juego. La velocidad del juego nunca cambia; un límite menor solo ahorra energía y calor.</string>
     <string name="settings_help_vsync">Reduce el desgarro de pantalla (tearing), pero puede disminuir el rendimiento en algunos juegos.\n\nÚsalo para mejorar nitidez, escalado o estabilidad visual en juegos que ya funcionan bien. Redúcelo o vuelve al valor predeterminado si bajan los FPS, el teléfono se calienta o los gráficos se vuelven inestables.</string>
     <string name="settings_help_high_accuracy">Puede arreglar problemas gráficos, pero normalmente reduce el rendimiento.\n\nÚsalo para mejorar nitidez, escalado o estabilidad visual en juegos que ya funcionan bien. Redúcelo o vuelve al valor predeterminado si bajan los FPS, el teléfono se calienta o los gráficos se vuelven inestables.</string>
     <string name="settings_help_resolution">Los valores altos hacen la imagen más nítida, pero usan más potencia de la GPU.\n\nÚsalo para mejorar nitidez, escalado o estabilidad visual en juegos que ya funcionan bien. Redúcelo o vuelve al valor predeterminado si bajan los FPS, el teléfono se calienta o los gráficos se vuelven inestables.</string>

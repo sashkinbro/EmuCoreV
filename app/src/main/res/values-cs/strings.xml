@@ -346,7 +346,8 @@
     <string name="settings_core_pstv_mode">Povolit režim PSTV</string>
     <string name="settings_core_stretch_display">Roztáhnout oblast zobrazení</string>
     <string name="settings_frame_limit">Limit snímkové frekvence</string>
-    <string name="settings_frame_limit_unlimited">Neomezeně</string>
+    <string name="settings_frame_limit_auto">Auto</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Vertikální synchronizace</string>
     <string name="settings_core_high_accuracy">Režim GPU s vysokou přesností</string>
     <string name="settings_core_resolution_label">Násobitel rozlišení</string>
@@ -439,7 +440,7 @@
     <string name="settings_help_dialog_tip">Měňte vždy jen jednu možnost a poté otestujte stejnou scénu ve hře, ať vidíte, co se skutečně zlepšilo.</string>
     <string name="settings_help_pstv_mode">Povolí režim PlayStation TV pro hry, které jej vyžadují.\n\nPoužijte, když má konkrétní hra problémy s kompatibilitou, chybějící systémové chování nebo neobvyklé problémy s načítáním. Pokud se hry již správně spouštějí a hrají, ponechte výchozí hodnotu, protože změna může způsobit nové chyby.</string>
     <string name="settings_help_stretch_display">Vyplní větší část obrazovky, ale může obrázek roztáhnout.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
-    <string name="settings_help_frame_limit">Omezuje zobrazované snímky bez změny časování emulované konzole Vita. Použijte 30 nebo 45 FPS pro snížení spotřeby energie a tepla.</string>
+    <string name="settings_help_frame_limit">Omezuje počet zobrazovaných snímků (10 až 60 FPS). Auto nepřidává žádný limit a řídí se vlastním tempem hry. Rychlost hry se nikdy nemění; nižší limit pouze šetří energii a snižuje zahřívání.</string>
     <string name="settings_help_vsync">Snižuje trhání obrazu, ale v některých hrách může snížit výkon.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
     <string name="settings_help_high_accuracy">Může opravit grafické problémy, ale obvykle snižuje výkon.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>
     <string name="settings_help_resolution">Vyšší hodnoty dělají obraz ostřejší, ale spotřebovávají více výkonu GPU.\n\nPoužijte pro zlepšení čistoty obrazu, škálování nebo vizuální stability u her, které již běží dobře. Snižte hodnotu nebo obnovte výchozí, pokud klesne FPS, telefon se zahřívá nebo je grafika nestabilní.</string>

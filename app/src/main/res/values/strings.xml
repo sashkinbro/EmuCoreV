@@ -346,7 +346,8 @@
     <string name="settings_core_pstv_mode">Enable PSTV mode</string>
     <string name="settings_core_stretch_display">Stretch display area</string>
     <string name="settings_frame_limit">Frame rate limit</string>
-    <string name="settings_frame_limit_unlimited">Unlimited</string>
+    <string name="settings_frame_limit_auto">Auto</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Vertical sync</string>
     <string name="settings_core_high_accuracy">High accuracy GPU mode</string>
     <string name="settings_core_resolution_label">Resolution multiplier</string>
@@ -439,7 +440,7 @@
     <string name="settings_help_dialog_tip">Change one option at a time, then test the same game scene so you can see what really improved.</string>
     <string name="settings_help_pstv_mode">Enables PlayStation TV mode for games that expect it.\n\nUse this when a specific game has compatibility problems, missing system behavior, or unusual loading issues. Leave the default value if games already boot and play correctly, because changing it can introduce new glitches.</string>
     <string name="settings_help_stretch_display">Fills more of the screen, but may stretch the image.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
-    <string name="settings_help_frame_limit">Limits presented frames without changing the emulated Vita timing. Use 30 or 45 FPS to reduce power use and heat.</string>
+    <string name="settings_help_frame_limit">Limits how many frames are shown (10 to 60 FPS). Auto adds no limit and follows the game\'s own pacing. Game speed never changes; a lower limit only saves power and heat.</string>
     <string name="settings_help_vsync">Reduces screen tearing, but may lower performance in some games.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_help_high_accuracy">Can fix graphics issues, but usually reduces performance.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>
     <string name="settings_help_resolution">Higher values make the image sharper, but use more GPU power.\n\nUse this to improve image clarity, scaling, or visual stability in games that already run well. Reduce it or restore the default if FPS drops, the phone heats up, or graphics become unstable.</string>

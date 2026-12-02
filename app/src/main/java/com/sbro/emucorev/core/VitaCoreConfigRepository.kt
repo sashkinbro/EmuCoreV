@@ -50,7 +50,7 @@ data class VitaCoreConfig(
     val gamepadInvertRightX: Boolean = false,
     val gamepadInvertRightY: Boolean = false,
     val stretchDisplayArea: Boolean = false,
-    val frameLimit: Int = FrameLimit.UNLIMITED,
+    val frameLimit: Int = FrameLimit.AUTO,
     val vSync: Boolean = true,
     val audioVolume: Int = 100,
     // Microphone (sceAudioIn). Default on; the per-game profile overrides these like any other setting.

@@ -146,7 +146,8 @@
     <string name="settings_core_pstv_mode">啟用 PSTV 模式</string>
     <string name="settings_core_stretch_display">延展顯示區域</string>
     <string name="settings_frame_limit">幀率限制</string>
-    <string name="settings_frame_limit_unlimited">無限制</string>
+    <string name="settings_frame_limit_auto">自動</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">垂直同步</string>
     <string name="settings_core_high_accuracy">高精準度 GPU 模式</string>
     <string name="settings_core_resolution_label">解析度倍率</string>
@@ -181,7 +182,7 @@
     <string name="settings_help_dialog_tip">每次只更改一个选项，然后测试同一段游戏场景，这样才能看清真正改善了什么。</string>
     <string name="settings_help_pstv_mode">針對有此需求的遊戲啟用 PlayStation TV 模式。\n\n当某个游戏存在兼容性问题、缺少系统行为或加载异常时使用。若游戏已经能正常启动和游玩，请保持默认值，因为修改可能带来新的问题。</string>
     <string name="settings_help_stretch_display">填滿更多螢幕畫面，但可能會使影像變形。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
-    <string name="settings_help_frame_limit">在不改變模擬 Vita 時序的情況下限制顯示幀數。使用 30 或 45 FPS 可降低耗電量與發熱。</string>
+    <string name="settings_help_frame_limit">限制顯示的幀數(10 至 60 FPS)。自動不加任何限制,遵循遊戲自身的節奏。遊戲速度永遠不會改變;較低的上限只會降低耗電與發熱。</string>
     <string name="settings_help_vsync">減少螢幕畫面撕裂，但在某些遊戲中可能會降低效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_help_high_accuracy">可修復圖形問題，但通常會降低效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>
     <string name="settings_help_resolution">數值越高影像越清晰，但會耗用更多 GPU 效能。\n\n用于提升已经运行良好的游戏的清晰度、缩放或画面稳定性。如果 FPS 下降、手机发热或图形不稳定，请降低或恢复默认。</string>

@@ -146,7 +146,8 @@
     <string name="settings_core_pstv_mode">PSTV मोड सक्षम करें</string>
     <string name="settings_core_stretch_display">डिस्प्ले क्षेत्र को स्ट्रेच करें</string>
     <string name="settings_frame_limit">फ़्रेम दर सीमा</string>
-    <string name="settings_frame_limit_unlimited">असीमित</string>
+    <string name="settings_frame_limit_auto">ऑटो</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">वर्टिकल सिंक</string>
     <string name="settings_core_high_accuracy">उच्च सटीकता GPU मोड</string>
     <string name="settings_core_resolution_label">रिज़ॉल्यूशन मल्टीप्लायर</string>
@@ -181,7 +182,7 @@
     <string name="settings_help_dialog_tip">एक बार में केवल एक विकल्प बदलें, फिर उसी गेम सीन को टेस्ट करें ताकि असली सुधार साफ दिखे।</string>
     <string name="settings_help_pstv_mode">उन गेम्स के लिए PlayStation TV मोड सक्षम करता है जिन्हें इसकी आवश्यकता होती है।\n\nजब किसी खास गेम में compatibility समस्या, missing system behavior या अजीब loading issue हो तब इसे इस्तेमाल करें। अगर गेम पहले से ठीक boot और play हो रहे हैं तो default रखें, क्योंकि बदलाव नए glitches ला सकता है।</string>
     <string name="settings_help_stretch_display">स्क्रीन का अधिक हिस्सा भरता है, लेकिन छवि को खींच सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
-    <string name="settings_help_frame_limit">एमुलेटेड Vita की टाइमिंग बदले बिना दिखाए जाने वाले फ़्रेम सीमित करता है। बिजली की खपत और गर्मी कम करने के लिए 30 या 45 FPS इस्तेमाल करें।</string>
+    <string name="settings_help_frame_limit">दिखाए जाने वाले फ़्रेमों की संख्या सीमित करता है (10 से 60 FPS)। ऑटो कोई सीमा नहीं जोड़ता और गेम की अपनी गति का पालन करता है। गेम की गति कभी नहीं बदलती; कम सीमा केवल बिजली और गर्मी बचाती है।</string>
     <string name="settings_help_vsync">स्क्रीन टियरिंग को कम करता है, लेकिन कुछ गेम्स में प्रदर्शन कम कर सकता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_help_high_accuracy">ग्राफ़िक्स समस्याओं को ठीक कर सकता है, लेकिन आमतौर पर प्रदर्शन कम कर देता है।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>
     <string name="settings_help_resolution">उच्च मान छवि को तेज बनाते हैं, लेकिन अधिक GPU पावर का उपयोग करते हैं।\n\nजो गेम पहले से अच्छे चल रहे हैं उनमें image clarity, scaling या visual stability सुधारने के लिए इस्तेमाल करें। FPS गिरने, phone गरम होने या graphics unstable होने पर इसे कम करें या default रखें।</string>

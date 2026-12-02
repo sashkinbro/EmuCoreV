@@ -146,7 +146,8 @@
     <string name="settings_core_pstv_mode">Activer le mode PSTV</string>
     <string name="settings_core_stretch_display">Étirer la zone d\'affichage</string>
     <string name="settings_frame_limit">Limite de fréquence d\'images</string>
-    <string name="settings_frame_limit_unlimited">Illimitée</string>
+    <string name="settings_frame_limit_auto">Auto</string>
+    <string name="settings_frame_limit_value">%1$d FPS</string>
     <string name="settings_core_vsync">Synchronisation verticale</string>
     <string name="settings_core_high_accuracy">Mode GPU haute précision</string>
     <string name="settings_core_resolution_label">Multiplicateur de résolution</string>
@@ -181,7 +182,7 @@
     <string name="settings_help_dialog_tip">Modifiez une seule option à la fois, puis testez la même scène du jeu pour voir ce qui s’améliore vraiment.</string>
     <string name="settings_help_pstv_mode">Active le mode PlayStation TV pour les jeux qui l\'attendent.\n\nUtilisez ce réglage lorsqu’un jeu précis a des problèmes de compatibilité, un comportement système manquant ou des chargements anormaux. Gardez la valeur par défaut si les jeux démarrent et fonctionnent déjà correctement, car un changement peut créer de nouveaux défauts.</string>
     <string name="settings_help_stretch_display">Remplit une plus grande partie de l\'écran, mais peut étirer l\'image.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
-    <string name="settings_help_frame_limit">Limite le nombre d\'images affichées sans modifier le timing de la Vita émulée. Utilisez 30 ou 45 FPS pour réduire la consommation d\'énergie et la chaleur.</string>
+    <string name="settings_help_frame_limit">Limite le nombre d\'images affichées (de 10 à 60 FPS). Auto n\'ajoute aucune limite et suit le rythme propre du jeu. La vitesse du jeu ne change jamais ; une limite plus basse économise seulement l\'énergie et réduit la chaleur.</string>
     <string name="settings_help_vsync">Réduit les déchirures d\'écran, mais peut diminuer les performances dans certains jeux.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_help_high_accuracy">Peut corriger des problèmes graphiques, mais réduit généralement les performances.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>
     <string name="settings_help_resolution">Des valeurs plus élevées rendent l\'image plus nette, mais utilisent plus de puissance GPU.\n\nUtilisez ce réglage pour améliorer la netteté, la mise à l’échelle ou la stabilité visuelle dans les jeux qui tournent déjà bien. Réduisez-le ou revenez au défaut si les FPS chutent, si le téléphone chauffe ou si l’image devient instable.</string>

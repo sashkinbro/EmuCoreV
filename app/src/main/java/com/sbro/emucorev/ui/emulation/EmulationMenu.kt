@@ -108,6 +108,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.FrameLimit
 import com.sbro.emucorev.core.LiveGraphicsSettings
 import com.sbro.emucorev.core.CHEATS_ENABLED
 import com.sbro.emucorev.core.SaveStateRepository
@@ -769,16 +770,17 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         title = stringResource(R.string.emulation_menu_section_performance),
         subtitle = "",
     ) {
-        MenuChipRow(
+        MenuSliderRow(
             label = stringResource(R.string.settings_frame_limit),
-            selected = config.frameLimit,
-            options = listOf(
-                0 to stringResource(R.string.settings_frame_limit_unlimited),
-                30 to "30 FPS",
-                45 to "45 FPS",
-                60 to "60 FPS"
-            ),
-            onSelected = callbacks.onFrameLimit
+            value = FrameLimit.toSlider(config.frameLimit),
+            valueText = if (config.frameLimit == FrameLimit.AUTO) {
+                stringResource(R.string.settings_frame_limit_auto)
+            } else {
+                stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(config.frameLimit))
+            },
+            valueRange = FrameLimit.sliderRange,
+            steps = FrameLimit.SLIDER_STEPS,
+            onValueChange = { callbacks.onFrameLimit(FrameLimit.fromSlider(it)) }
         )
         MenuToggleRow(
             label = stringResource(R.string.settings_core_shader_compilation_notice),
