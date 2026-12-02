@@ -55,6 +55,9 @@
 #include <gxm/functions.h>
 #include <gxm/default_uniform_reservation.h>
 #include <gxm/display_queue.h>
+#if ECV_LAB_PROF
+#include <ecv_prof.h> // lab recorder: sync timeline trace (debug builds only)
+#endif
 #include <gxm/ring_reuse.h>
 #include <gxm/savestate.h>
 #include <gxm/state.h>
@@ -1008,6 +1011,9 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
     if (!entry)
         return !queue.is_aborted();
     if (gxm.display_phase == DisplayWorkerPhase::Idle) {
+#if ECV_LAB_PROF
+        ecv::oracle::prof::st::ev(ecv::oracle::prof::st::DISP_WAIT_BEGIN, entry->new_sync.address(), entry->new_sync_timestamp);
+#endif
         gxm.display_phase = DisplayWorkerPhase::WaitOldSync;
         return true;
     }
@@ -1027,6 +1033,9 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
             return true;
         }
         gxm.display_sync_wait_ticks = 0;
+#if ECV_LAB_PROF
+        ecv::oracle::prof::st::ev(ecv::oracle::prof::st::DISP_WAIT_END, old ? 0 : 1, old ? entry->old_sync_timestamp : entry->new_sync_timestamp);
+#endif
         gxm.display_phase = old && old_sync != new_sync
             ? DisplayWorkerPhase::WaitNewSync : DisplayWorkerPhase::StartCallback;
         return true;
@@ -1039,6 +1048,9 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
         emuenv.display.current_sync_object = entry->new_sync.address();
         if (thread->try_start_guest_function(gxm.params.displayQueueCallback.address(), entry->data,
                 gxm.display_previous_entry_point)) {
+#if ECV_LAB_PROF
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::DISP_CB_START);
+#endif
             gxm.display_phase = DisplayWorkerPhase::WaitCallback;
         } else {
             // A VM/debugger/world pause must not trap the host outside its gate
@@ -1055,6 +1067,9 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
     if (gxm.display_phase != DisplayWorkerPhase::Complete
         || !thread->finish_guest_function(gxm.display_previous_entry_point))
         return false;
+#if ECV_LAB_PROF
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::DISP_CB_END);
+#endif
     // No capture boundary inside this commit: signals, free and queue removal
     // cannot be replayed separately after a restore.
     renderer::subject_done(old_sync, entry->old_sync_timestamp + 1);
@@ -1063,6 +1078,9 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
     if (entry->data)
         free(emuenv.mem, entry->data);
     queue.pop();
+#if ECV_LAB_PROF
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::DISP_POP);
+#endif
     gxm.display_previous_entry_point = 0;
     gxm.display_phase = DisplayWorkerPhase::Idle;
     return true;
@@ -3389,6 +3407,9 @@ EXPORT(int, sceGxmDestroyRenderTarget, Ptr<SceGxmRenderTarget> renderTarget) {
     return destroy_gxm_render_target(emuenv, renderTarget, false);
 }
 
+#if ECV_LAB_PROF
+static bool g_exp_noempty = false; // experiment (flag file ecv-exp-noempty): a display queue of depth 1 does not hold the guest until its entry is shown
+#endif
 namespace gxm {
 namespace {
 void commit_display_frame(EmuEnvState &env, const PendingDisplaySubmission &submission) {
@@ -3484,6 +3505,10 @@ SceInt32 wait_display_queue(KernelState &kernel, GxmState &gxm, MemState &mem, T
             }
             if (gxm.params.displayQueueMaxPendingCount != 1)
                 return 0;
+#if ECV_LAB_PROF
+            if (g_exp_noempty)
+                return 0;
+#endif
             break;
         }
         const auto waited = thread.wait({SCE_KERNEL_WAITTYPE_EVENT, thread.id}, Deadline::max(), false);
@@ -3536,6 +3561,19 @@ EXPORT(int, sceGxmDisplayQueueAddEntry, Ptr<SceGxmSyncObject> oldBuffer, Ptr<Sce
     const auto thread = emuenv.kernel.get_thread(thread_id);
     if (!thread)
         return RET_ERROR(SCE_GXM_ERROR_DRIVER);
+#if ECV_LAB_PROF
+    {
+        static const bool exp_noempty = ecv::oracle::prof::st::exp_flag(emuenv.vita_fs_path.string(), "noempty");
+        g_exp_noempty = exp_noempty;
+        static const bool exp_depth = ecv::oracle::prof::st::exp_flag(emuenv.vita_fs_path.string(), "depth");
+        static bool depth_applied = false;
+        if (exp_depth && !depth_applied) {
+            depth_applied = true;
+            emuenv.gxm.display_queue.maxPendingCount_ += 1;
+        }
+    }
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::GUEST_ADD_ENTER, emuenv.gxm.display_queue.size(), emuenv.gxm.params.displayQueueMaxPendingCount);
+#endif
     const Address address = alloc(emuenv.mem, emuenv.gxm.params.displayQueueCallbackDataSize, __FUNCTION__);
     if (!address)
         return RET_ERROR(SCE_GXM_ERROR_OUT_OF_MEMORY);
@@ -3571,8 +3609,12 @@ EXPORT(int, sceGxmDisplayQueueAddEntry, Ptr<SceGxmSyncObject> oldBuffer, Ptr<Sce
         const std::lock_guard lock(emuenv.gxm.display_submissions_mutex);
         emuenv.gxm.pending_display_submissions.emplace(thread_id, pending);
     }
-    return gxm::wait_display_queue(emuenv.kernel, emuenv.gxm, emuenv.mem, *thread, false,
+    const auto add_result = gxm::wait_display_queue(emuenv.kernel, emuenv.gxm, emuenv.mem, *thread, false,
         [&](const PendingDisplaySubmission &submission) { gxm::commit_display_frame(emuenv, submission); });
+#if ECV_LAB_PROF
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::GUEST_ADD_LEAVE);
+#endif
+    return add_result;
 }
 
 EXPORT(int, sceGxmDisplayQueueFinish) {

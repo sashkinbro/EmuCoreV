@@ -107,6 +107,9 @@ void VKContext::wait_thread_body(const MemState &mem) {
         while (!fences.empty()) {
             // timeout so we can check for shutdown
             vk::Result result;
+#if ECV_LAB_PROF
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::WT_WAIT_BEGIN, timeline_target, fences.size());
+#endif
             if (timeline_target != 0 && state.submit_timeline) {
                 const vk::SemaphoreWaitInfo wait_info{ .semaphoreCount = 1, .pSemaphores = &state.submit_timeline, .pValues = &timeline_target };
                 result = state.device.waitSemaphoresKHR(wait_info, 100'000'000ULL);
@@ -114,6 +117,9 @@ void VKContext::wait_thread_body(const MemState &mem) {
                 result = state.device.waitForFences(fences, VK_TRUE, 100'000'000ULL);
             }
             if (result == vk::Result::eSuccess) {
+#if ECV_LAB_PROF
+                ecv::oracle::prof::st::ev(ecv::oracle::prof::st::WT_FENCE_DONE, timeline_target, fences.size());
+#endif
                 // don't reset them
                 fences.clear();
                 timeline_target = 0;
@@ -244,6 +250,9 @@ void VKContext::wait_thread_body(const MemState &mem) {
 
                            const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
                            renderer::subject_done(request.sync, request.timestamp);
+#if ECV_LAB_PROF
+                           ecv::oracle::prof::st::ev(ecv::oracle::prof::st::WT_SYNC_SIGNAL, reinterpret_cast<uint64_t>(request.sync), request.timestamp);
+#endif
                        },
                        [&](CallbackRequest &request) {
                            if (request.wait_for_gpu)
@@ -1421,6 +1430,14 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         state.general_queue.waitIdle();
 #endif
 
+#if ECV_LAB_PROF
+    {
+        static const bool exp_presleep = ecv::oracle::prof::st::exp_flag(state.vita_fs_path.string(), "presleep");
+        if (exp_presleep && ecv::oracle::prof::on())
+            std::this_thread::sleep_for(std::chrono::milliseconds(9));
+    }
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_SUBMIT, timeline_value, cmdbuffers_to_submit.size());
+#endif
     try {
 #if ECV_LAB_PROF
         const ecv::oracle::prof::Timer prof_timer(ecv::oracle::prof::C_submit_ns);
@@ -1682,6 +1699,9 @@ void new_frame(VKContext &context) {
 
             // the wait is done by the wait thread
             // abort paths (shutdown or fatal GPU error) must release this wait: the wait thread may be gone
+#if ECV_LAB_PROF
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_NEWFRAME_BEGIN, context.frame_timestamp, context.last_frame_waited);
+#endif
             std::unique_lock<std::mutex> lock(context.new_frame_mutex);
             const auto frame_done_or_abort = [&]() {
                 return context.last_frame_waited >= previous_frame_timestamp
@@ -1691,6 +1711,9 @@ void new_frame(VKContext &context) {
             // the bounded wait also covers an abort flag set without a notification
             while (!context.new_frame_condv.wait_for(lock, std::chrono::milliseconds(50), frame_done_or_abort)) {
             }
+#if ECV_LAB_PROF
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_NEWFRAME_END, context.frame_timestamp, context.last_frame_waited);
+#endif
             if (context.last_frame_waited < previous_frame_timestamp) {
                 // aborted before the GPU finished: leave the fences/pools alone, the session is stopping
                 return;

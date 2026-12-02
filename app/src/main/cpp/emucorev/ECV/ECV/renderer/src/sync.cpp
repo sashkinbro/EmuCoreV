@@ -32,6 +32,10 @@
 #include <mem/functions.h>
 #include <util/tracy.h>
 
+#if ECV_LAB_PROF
+#include <ecv_prof.h> // lab recorder: sync timeline trace (debug builds and the host replay only)
+#endif
+
 namespace renderer {
 bool State::run_on_render_thread(std::function<bool()> task, std::chrono::milliseconds timeout) {
     if (!task || !render_thread || render_abort.load(std::memory_order_relaxed))
@@ -105,6 +109,9 @@ COMMAND(handle_signal_sync_object) {
     TRACY_FUNC_COMMANDS(handle_signal_sync_object);
     SceGxmSyncObject *sync = helper.pop<Ptr<SceGxmSyncObject>>().get(mem);
     const uint32_t timestamp = helper.pop<uint32_t>();
+#if ECV_LAB_PROF
+    ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_SIGNAL_CMD, reinterpret_cast<uint64_t>(sync), timestamp);
+#endif
 
     if (features.enable_memory_mapping && features.gpu_sync_signal) {
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);

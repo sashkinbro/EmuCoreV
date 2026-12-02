@@ -241,6 +241,14 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
             ecv::oracle::prof::g_ctr[ecv::oracle::prof::C_batch_wait_ns].fetch_add(ecv::oracle::prof::now_ns() - prof_wait_t0, std::memory_order_relaxed);
 #endif
 
+#if ECV_LAB_PROF
+        static thread_local bool st_waiting = false;
+        if (cmd_list && !st_waiting && !is_cmd_ready(mem, *cmd_list)) {
+            st_waiting = true;
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_WAITSYNC_BEGIN, reinterpret_cast<Ptr<SceGxmSyncObject> *>(&cmd_list->first->data[0])->address(),
+                *reinterpret_cast<uint32_t *>(&cmd_list->first->data[sizeof(uint32_t)]));
+        }
+#endif
         if (!cmd_list || !is_cmd_ready(mem, *cmd_list)) {
             // beginning of the game or homebrew not using gxm
             if (state.context == nullptr)
@@ -266,6 +274,12 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
             }
         }
 
+#if ECV_LAB_PROF
+        if (st_waiting) {
+            st_waiting = false;
+            ecv::oracle::prof::st::ev(ecv::oracle::prof::st::RT_WAITSYNC_END);
+        }
+#endif
         if (!state.active_batch) {
             state.command_buffer_queue.pop();
             state.active_batch = *cmd_list;
