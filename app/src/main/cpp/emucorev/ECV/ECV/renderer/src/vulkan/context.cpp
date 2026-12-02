@@ -660,6 +660,7 @@ void VKContext::split_prerender() {
         throw;
     }
     cmdbuffers_to_submit.clear();
+    state.wait_submit_if_backpressure(timeline_value);
     if (timeline_value != 0)
         state.texture_cache.stamp_staging(timeline_value);
     prerender_decode_bytes = 0;
@@ -1489,6 +1490,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         throw;
     }
     cmdbuffers_to_submit.clear();
+    state.wait_submit_if_backpressure(timeline_value);
     transfer_unsubmitted = false;
     state.frame().rendered_fences.push_back(fence);
     // texture images dropped since the previous submit are freed once this submit completed (texture_memory.h)

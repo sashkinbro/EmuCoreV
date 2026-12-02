@@ -95,6 +95,19 @@ struct VKState : public renderer::State {
     vk::Semaphore submit_timeline = nullptr;
     uint64_t submit_counter = 0;
     DecodeCostMeter decode_cost;
+    // While a loaded state prepares its first frames the render thread lets the GPU finish each submit before it queues the next one:
+    // the burst of the first scene reaches the GPU in portions, never as one backlog (set by the savestate load warm-up).
+    std::atomic<bool> submit_backpressure{ false };
+    void wait_submit_if_backpressure(uint64_t value) {
+        if (!submit_backpressure.load(std::memory_order_relaxed) || !submit_timeline || value == 0)
+            return;
+        const vk::SemaphoreWaitInfo wait{ .semaphoreCount = 1, .pSemaphores = &submit_timeline, .pValues = &value };
+        while (!render_abort.load(std::memory_order_relaxed)) {
+            const vk::Result result = device.waitSemaphoresKHR(wait, 100'000'000ULL);
+            if (result != vk::Result::eTimeout)
+                break;
+        }
+    }
     // Submits the GPU has not finished yet (render thread only; 0 when submits are tracked by fences)
     uint64_t submit_lag() const {
         if (!submit_timeline)

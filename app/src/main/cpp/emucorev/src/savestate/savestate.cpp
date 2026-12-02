@@ -1823,6 +1823,7 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
     auto &warm = emuenv.load_warmup;
     warm.presents.store(0, std::memory_order_relaxed);
     vulkan.pipeline_cache.force_sync_compilation(true);
+    vulkan.submit_backpressure.store(true, std::memory_order_relaxed);
 
     struct Local {
         renderer::FirstFrameSettle settle;
@@ -1887,6 +1888,7 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         LOG_INFO("[loadwarm] first frames ready after {} presented frames, {} ms", local->frames,
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - local->started).count());
         vulkan.pipeline_cache.force_sync_compilation(false);
+        vulkan.submit_backpressure.store(false, std::memory_order_relaxed);
         if (warm.apply)
             warm.apply(false);
         return true;
