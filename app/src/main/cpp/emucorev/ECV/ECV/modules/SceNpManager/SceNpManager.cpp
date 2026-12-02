@@ -102,6 +102,17 @@ EXPORT(int, sceNpCheckCallback) {
         thread->run_callback(np_callback.pc, { static_cast<uint32_t>(state), 0, np_callback.data });
     }
 
+    // Ticket requests (sceNpAuthCreateStartRequest) finish offline with an error; answered here, on the game's NP polling thread.
+    std::vector<NpOfflineServices::AuthRequest> auth_done;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+        if (!emuenv.np.inited || emuenv.np.generation != generation)
+            return 0;
+        auth_done.swap(emuenv.np.offline.auth_requests);
+    }
+    for (const auto &request : auth_done)
+        thread->run_callback(request.callback, { static_cast<uint32_t>(request.id), 0x80550703u, request.arg }); // PROVISIONAL error, see SceNpCommon
+
     std::vector<SceNpMatching2ContextEvent> events;
     Address context_cb_pc = 0;
     Address context_cb_arg = 0;

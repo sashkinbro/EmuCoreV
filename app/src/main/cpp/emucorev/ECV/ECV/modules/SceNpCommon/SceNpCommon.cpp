@@ -20,6 +20,10 @@
 #include <io/state.h>
 #include <kernel/state.h>
 #include <np/common.h>
+#include <np/state.h>
+
+#include <algorithm>
+#include <mutex>
 
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceNpCommon);
@@ -31,9 +35,16 @@ enum SceNpUtilErrorCode {
     SCE_NP_UTIL_ERROR_NOT_MATCH = 0x80550609,
 };
 
-EXPORT(int, sceNpAuthAbortRequest) {
-    TRACY_FUNC(sceNpAuthAbortRequest);
-    return UNIMPLEMENTED();
+// Offline answer of the ticket request: there is no PSN session, so no ticket can be issued.
+// PROVISIONAL value: the real SCE_NP_AUTH error for "not signed in" was not recovered; any negative result tells a game that the
+// request failed and sends it down its offline path, which is all they test.
+constexpr int SCE_NP_AUTH_ERROR_OFFLINE = static_cast<int>(0x80550703);
+
+EXPORT(int, sceNpAuthAbortRequest, int requestId) {
+    TRACY_FUNC(sceNpAuthAbortRequest, requestId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    std::erase_if(emuenv.np.offline.auth_requests, [requestId](const auto &r) { return r.id == requestId; });
+    return 0;
 }
 
 struct SceNpAuthRequestParameter {
@@ -50,16 +61,24 @@ struct SceNpAuthRequestParameter {
 
 EXPORT(int, sceNpAuthCreateStartRequest, const SceNpAuthRequestParameter *param) {
     TRACY_FUNC(sceNpAuthCreateStartRequest, param);
-    const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-    // todo: this callback function should be called from sceNpCheckCallback
-    STUBBED("Immediately call ticket callback");
-    thread->run_callback(param->ticketCb.address(), { 1, 1, param->cbArg.address() });
-    return 1;
+    if (!param)
+        return RET_ERROR(0x80550003); // SCE_NP_ERROR_INVALID_ARGUMENT
+    // The request is created and failed offline: the ticket callback gets the error from sceNpCheckCallback, like the real
+    // asynchronous callback (a game polls sceNpCheckCallback on its own thread), never inside this call.
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    if (!emuenv.np.inited)
+        return RET_ERROR(0x80550002); // SCE_NP_ERROR_NOT_INITIALIZED
+    const int32_t id = emuenv.np.offline.auth_next_request_id++;
+    if (param->ticketCb)
+        emuenv.np.offline.auth_requests.push_back({ id, param->ticketCb.address(), param->cbArg.address() });
+    return id;
 }
 
-EXPORT(int, sceNpAuthDestroyRequest) {
-    TRACY_FUNC(sceNpAuthDestroyRequest);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpAuthDestroyRequest, int requestId) {
+    TRACY_FUNC(sceNpAuthDestroyRequest, requestId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    std::erase_if(emuenv.np.offline.auth_requests, [requestId](const auto &r) { return r.id == requestId; });
+    return 0;
 }
 
 EXPORT(int, sceNpAuthGetEntitlementById) {
@@ -79,7 +98,8 @@ EXPORT(int, sceNpAuthGetEntitlementIdList) {
 
 EXPORT(int, sceNpAuthGetTicket) {
     TRACY_FUNC(sceNpAuthGetTicket);
-    return UNIMPLEMENTED();
+    // No ticket exists offline (see sceNpAuthCreateStartRequest).
+    return RET_ERROR(SCE_NP_AUTH_ERROR_OFFLINE);
 }
 
 EXPORT(int, sceNpAuthGetTicketParam) {

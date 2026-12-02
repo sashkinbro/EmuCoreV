@@ -101,6 +101,15 @@ struct NpOfflineServices {
     bool commerce2_inited = false;
     uint32_t commerce2_next_ctx_id = 1;
     std::set<uint32_t> commerce2_ctxs;
+
+    // sceNpAuthCreateStartRequest: the ticket callback of a request is answered from sceNpCheckCallback (see SceNpCommon).
+    struct AuthRequest {
+        int32_t id = 0;
+        Address callback = 0;
+        Address arg = 0;
+    };
+    int32_t auth_next_request_id = 1;
+    std::vector<AuthRequest> auth_requests;
 };
 
 struct NpState {
