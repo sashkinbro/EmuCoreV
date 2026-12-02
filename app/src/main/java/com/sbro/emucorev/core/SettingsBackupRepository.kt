@@ -245,6 +245,7 @@ class SettingsBackupRepository(
         .put("showLiveAreaScreen", showLiveAreaScreen)
         .put("customDriverName", customDriverName)
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
+        .put("highAccuracy", highAccuracy)
         .put("screenFilter", screenFilter)
         .put("anisotropicFiltering", anisotropicFiltering)
         .put("asyncPipelineCompilation", asyncPipelineCompilation)
@@ -313,6 +314,7 @@ class SettingsBackupRepository(
         showLiveAreaScreen = optBoolean("showLiveAreaScreen", defaults.showLiveAreaScreen),
         customDriverName = optString("customDriverName", defaults.customDriverName),
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
+        highAccuracy = optBoolean("highAccuracy", defaults.highAccuracy),
         screenFilter = optString("screenFilter", defaults.screenFilter),
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
         asyncPipelineCompilation = optBoolean("asyncPipelineCompilation", defaults.asyncPipelineCompilation),

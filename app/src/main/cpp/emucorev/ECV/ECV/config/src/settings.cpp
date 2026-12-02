@@ -42,6 +42,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.custom_driver_name = cfg.custom_driver_name;
 #endif
     current.resolution_multiplier = cfg.resolution_multiplier;
+    current.high_accuracy = cfg.high_accuracy;
     current.screen_filter = cfg.screen_filter;
     current.v_sync = cfg.v_sync;
     current.anisotropic_filtering = cfg.anisotropic_filtering;
@@ -76,6 +77,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.custom_driver_name = current.custom_driver_name;
 #endif
     cfg.resolution_multiplier = current.resolution_multiplier;
+    cfg.high_accuracy = current.high_accuracy;
     cfg.screen_filter = current.screen_filter;
     cfg.v_sync = current.v_sync;
     cfg.anisotropic_filtering = current.anisotropic_filtering;
@@ -120,6 +122,7 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
     append_if_changed(before.custom_driver_name != after.custom_driver_name, RestartRequiredSetting::CustomDriver);
 #endif
     append_if_changed(before.resolution_multiplier != after.resolution_multiplier, RestartRequiredSetting::ResolutionMultiplier);
+    append_if_changed(before.high_accuracy != after.high_accuracy, RestartRequiredSetting::HighAccuracy);
     append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
 
     return changed;

@@ -32,6 +32,7 @@ struct FeatureState {
     bool support_fragment_stores = true; ///< fragmentStoresAndAtomics: same for a fragment program
     bool enable_memory_mapping = false; ///< Is the host GPU memory directly mapped with gxm memory?
     bool support_scaled_attribute_formats = true; // can we pass integer to the shader and read them as floats? This is not supported on some Android GPUs
+    bool gpu_sync_signal = true; ///< GPU sync objects are signalled from GPU completion (high accuracy), else when the command is processed
     bool support_clip_distance = false; ///< Clip what the Vita clips (behind the eye, near wedge, far plane) via gl_ClipDistance, needed because depth clamp disables z-clipping
     bool fragment_depth_clip = false; ///< Depth clamp without clip distances: the fragment shader discards depth > 1 (far plane) and < -1 (near wedge)
     bool support_gxm_clip_planes = false; ///< Route a vertex program's own CLIP0..7 outputs into gl_ClipDistance instead of dropping them

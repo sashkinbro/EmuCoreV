@@ -106,7 +106,7 @@ COMMAND(handle_signal_sync_object) {
     SceGxmSyncObject *sync = helper.pop<Ptr<SceGxmSyncObject>>().get(mem);
     const uint32_t timestamp = helper.pop<uint32_t>();
 
-    if (features.enable_memory_mapping) {
+    if (features.enable_memory_mapping && features.gpu_sync_signal) {
         auto &vk_state = dynamic_cast<vulkan::VKState &>(renderer);
         // a transfer's sync object is signalled once the transfer is done: submit what the GPU path recorded for it
         vulkan::submit_recorded_transfers(vk_state);

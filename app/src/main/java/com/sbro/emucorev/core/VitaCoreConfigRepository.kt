@@ -15,6 +15,8 @@ data class VitaCoreConfig(
     val showLiveAreaScreen: Boolean = false,
     val customDriverName: String = "",
     val resolutionMultiplier: Float = 1.0f,
+    // The accurate GPU paths (shader interlock, sync objects signalled from GPU completion, exact surface copies); off = faster.
+    val highAccuracy: Boolean = false,
     val screenFilter: String = "Bilinear",
     val anisotropicFiltering: Int = 1,
     val asyncPipelineCompilation: Boolean = true,
@@ -321,6 +323,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             showLiveAreaScreen = false,
             customDriverName = values["custom-driver-name"].sanitizeNullableString() ?: defaults.customDriverName,
             resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
+            highAccuracy = values["high-accuracy"]?.toBooleanStrictOrNull() ?: defaults.highAccuracy,
             screenFilter = values["screen-filter"] ?: defaults.screenFilter,
             anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
             asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
@@ -392,6 +395,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["show-live-area-screen"] = false.toString()
         values["custom-driver-name"] = config.customDriverName.sanitizeNullableString().orEmpty()
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
+        values["high-accuracy"] = config.highAccuracy.toString()
         values["screen-filter"] = config.screenFilter
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
         values["async-pipeline-compilation"] = config.asyncPipelineCompilation.toString()
@@ -594,7 +598,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
             "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode",
-            "show-live-area-screen", "custom-driver-name", "resolution-multiplier",
+            "show-live-area-screen", "custom-driver-name", "resolution-multiplier", "high-accuracy",
             "screen-filter", "anisotropic-filtering", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
             "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",

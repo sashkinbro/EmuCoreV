@@ -238,6 +238,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             config = config.copy(
                 customDriverName = gpu.stringAttr("custom-driver-name", config.customDriverName),
                 resolutionMultiplier = gpu.floatAttr("resolution-multiplier", config.resolutionMultiplier),
+                highAccuracy = gpu.boolAttr("high-accuracy", config.highAccuracy),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
                 vSync = gpu.boolAttr("v-sync", config.vSync),
                 anisotropicFiltering = gpu.intAttr("anisotropic-filtering", config.anisotropicFiltering),
@@ -354,6 +355,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gpu-idx", "0")
             setAttribute("custom-driver-name", config.customDriverName)
             setAttribute("resolution-multiplier", config.resolutionMultiplier.toString())
+            setAttribute("high-accuracy", config.highAccuracy.toString())
             setAttribute("screen-filter", config.screenFilter)
             setAttribute("v-sync", config.vSync.toString())
             setAttribute("anisotropic-filtering", config.anisotropicFiltering.toString())

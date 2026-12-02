@@ -30,6 +30,7 @@ enum class RestartRequiredSetting : uint8_t {
     CpuOpt = 0,
     GraphicsDevice = 2,
     CustomDriver = 3,
+    HighAccuracy = 4,
     ResolutionMultiplier = 5,
     ValidationLayer = 8,
 };

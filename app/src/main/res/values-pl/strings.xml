@@ -348,6 +348,7 @@
     <string name="settings_frame_limit">Limit klatek</string>
     <string name="settings_frame_limit_unlimited">Bez limitu</string>
     <string name="settings_core_vsync">Synchronizacja pionowa</string>
+    <string name="settings_core_high_accuracy">Tryb wysokiej dokładności GPU</string>
     <string name="settings_core_resolution_label">Mnożnik rozdzielczości</string>
     <string name="settings_core_resolution_value">Skala renderowania %1$.2fx</string>
     <string name="settings_core_overlay_opacity_label">Krycie nakładki</string>
@@ -440,6 +441,7 @@
     <string name="settings_help_stretch_display">Wypełnia większą część ekranu, ale może rozciągnąć obraz.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_frame_limit">Ogranicza wyświetlane klatki bez zmiany emulowanego taktowania Vita. Użyj 30 lub 45 FPS, aby zmniejszyć zużycie energii i nagrzewanie.</string>
     <string name="settings_help_vsync">Zmniejsza rozrywanie ekranu, ale w niektórych grach może obniżyć wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
+    <string name="settings_help_high_accuracy">Może naprawić problemy graficzne, ale zwykle obniża wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_resolution">Wyższe wartości wyostrzają obraz, ale zużywają więcej mocy GPU.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_screen_filter">Dwuliniowy wygładza obraz. Najbliższy zachowuje ostrzejsze krawędzie.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>
     <string name="settings_help_anisotropic">Poprawia ostrość tekstur pod kątem, ale może kosztować wydajność.\n\nUżyj tej opcji, aby poprawić ostrość obrazu, skalowanie lub stabilność wizualną w grach, które już działają dobrze. Zmniejsz ją lub przywróć wartość domyślną, jeśli FPS spada, telefon się nagrzewa lub grafika staje się niestabilna.</string>

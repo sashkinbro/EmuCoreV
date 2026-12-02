@@ -30,6 +30,7 @@ inline constexpr const char *OWN_SECTION = "emucorev";
 template <typename Fn, typename... Outs>
 void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
+    fn("highAccuracy", "gpu", "high-accuracy", outs.high_accuracy...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);
     fn("anisotropicFiltering", "gpu", "anisotropic-filtering", outs.anisotropic_filtering...);

@@ -70,6 +70,9 @@ struct Config {
         std::string custom_driver_name{};
 #endif
         float resolution_multiplier = 1.0f;
+        // the accurate renderer: shader interlock, sync objects signalled from GPU completion, exact copies of surfaces sampled as textures;
+        // off (default) = the faster, less accurate paths (restart required)
+        bool high_accuracy = false;
         // 0 = follow the multisample mode the game asks for, 1/2/4 = force this sample count for every scene (clamped to the device);
         // runtime only, never read from or written to the config files
         int msaa_samples_override = 0;

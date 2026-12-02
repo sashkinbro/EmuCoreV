@@ -137,6 +137,7 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "custom-driver-name", "", custom_driver_name)                                     \
     code(int, "gpu-idx", 0, gpu_idx)                                                                    \
     code(float, "resolution-multiplier", 1.0f, resolution_multiplier)                                   \
+    code(bool, "high-accuracy", false, high_accuracy)                                                   \
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \

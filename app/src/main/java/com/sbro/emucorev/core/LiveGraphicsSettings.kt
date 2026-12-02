@@ -36,6 +36,9 @@ object LiveGraphicsSettings {
         AUDIO_BACKEND,
         VALIDATION_LAYER,
 
+        /** Picks the framebuffer fetch road, the shader variants and the sync signalling when the renderer starts. */
+        HIGH_ACCURACY,
+
         /** Cached samplers keep their old anisotropy and cannot be rebuilt while draws are recorded. */
         ANISOTROPIC_FILTERING
     }

@@ -301,6 +301,8 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     // The library has its own presentation profile; never persist these values
     // into the normal game's configuration.
     emuenv.cfg.current_config.resolution_multiplier = 2.0f;
+    // the library renders with the accurate paths whatever the user chose for games
+    emuenv.cfg.current_config.high_accuracy = true;
     // MSAA 4x for every scene of the shell, clamped by the renderer to the device's supported sample counts (4 -> 2 -> 1).
     emuenv.cfg.current_config.msaa_samples_override = 4;
     emuenv.cfg.current_config.v_sync = false;
@@ -358,6 +360,7 @@ bool prepare_native_trophies(EmuEnvState &emuenv) {
     for (const auto *module : {"libpaf", "libnet", "sqlite", "bXCe", "ini_file_processor", "common_gui_dialog", "dbutil", "activity_db", "np_utility", "np_common", "np_activity", "np_trophy"})
         config.lle_modules.emplace_back(module);
     config.resolution_multiplier = 2.0f;
+    config.high_accuracy = true;
     config.export_textures = config.import_textures = false;
     emuenv.cfg.archive_log = false;
     emuenv.io.app_path = "__VITA_NATIVE_TROPHIES__";

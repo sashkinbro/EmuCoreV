@@ -1604,6 +1604,12 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
     ecv::oracle::gpu::g_oracle_mem = &mem;
 #endif
 
+    // high accuracy off = the faster, less accurate paths (no shader interlock, sync objects signalled when the command is processed);
+    // debug flag files ecv-force-path-acc-{interlock,sync,all} switch one mechanism off whatever the option says
+    const bool use_high_accuracy = cfg.current_config.high_accuracy;
+    const bool acc_interlock = use_high_accuracy && !gpu_forced.acc_interlock;
+    const bool acc_sync = use_high_accuracy && !gpu_forced.acc_sync;
+    features.gpu_sync_signal = acc_sync;
 
     constexpr bool force_direct_fragcolor_variant = false;
     if (force_direct_fragcolor_variant && features.support_shader_interlock) {
@@ -1611,8 +1617,8 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
         features.support_shader_interlock = false;
     }
 
-    // shader interlock when the device has it (the accurate framebuffer fetch), the subpass input otherwise
-    if (features.support_shader_interlock) {
+    // shader interlock when the device has it and high accuracy is on (the accurate framebuffer fetch), the subpass input otherwise
+    if (features.support_shader_interlock && acc_interlock) {
         LOG_INFO("Using shader interlock for accurate framebuffer fetch emulation");
     } else {
         // We use subpass input to get something similar to direct fragcolor access (there is no difference for the shader)
@@ -1720,8 +1726,8 @@ void VKState::log_gpu_configuration(const Config &cfg) {
     LOG_INFO("  FeatureState: use_mask_bit={} support_unknown_format={} support_rgb_attributes={} support_scaled_attribute_formats={}",
         features.use_mask_bit, features.support_unknown_format, features.support_rgb_attributes,
         features.support_scaled_attribute_formats);
-    LOG_INFO("  FeatureState: enable_memory_mapping={} features_mask=0x{:X}",
-        features.enable_memory_mapping, get_features_mask());
+    LOG_INFO("  FeatureState: enable_memory_mapping={} gpu_sync_signal={} features_mask=0x{:X}",
+        features.enable_memory_mapping, features.gpu_sync_signal, get_features_mask());
     LOG_INFO("  derived: should_use_shader_interlock={} should_use_texture_barrier={} programmable_blending={}",
         features.should_use_shader_interlock(), features.should_use_texture_barrier(),
         features.is_programmable_blending_supported());
@@ -1729,10 +1735,10 @@ void VKState::log_gpu_configuration(const Config &cfg) {
 
     const char *mapping_names[] = { "Disabled", "DoubleBuffer", "ExternalHost", "PageTable", "NativeBuffer" };
     const int mapping_idx = static_cast<int>(mapping_method);
-    LOG_INFO("  session config: mapping_method={} screen_filter={} res_multiplier={} validation_layer={}",
+    LOG_INFO("  session config: mapping_method={} screen_filter={} res_multiplier={} high_accuracy={} validation_layer={}",
         (mapping_idx >= 0 && mapping_idx <= 4) ? mapping_names[mapping_idx] : "?",
         screen_renderer.filter ? screen_renderer.filter->get_name() : "<not created yet>",
-        res_multiplier, cfg.validation_layer);
+        res_multiplier, cfg.current_config.high_accuracy, cfg.validation_layer);
     LOG_INFO("  session config: fullscreen={} stretch_display_area={} swapchain={}x{} present_gui_in_own_pass={} swapchain_storage_unsupported={}",
         fullscreen, stretch_the_display_area,
         screen_renderer.extent.width, screen_renderer.extent.height, present_gui_in_own_pass, swapchain_storage_unsupported);
