@@ -75,11 +75,13 @@ std::vector<spv::Id> pull_vertex_elements(spv::Builder &b, const SpirvShaderPara
     const spv::Id buffer_type = get_read_only_uint_buffer(b, utils);
     std::vector<spv::Id> words(word_count, zero_u);
     for (uint32_t i = 0; i < word_count; i++) {
-        // a word is read only when it holds some of the bytes (the first one also not before the start of the stream)
+        // a word is read only when it holds some of the bytes. The first word starts `shift` bytes before the attribute, which may be before the
+        // start of the stream: those bytes are in the same guest page (a mapping and a ring allocation start on an aligned address), and the
+        // attribute's own first bytes are in this word, so it must be read (a guard on offset >= shift gave 0 for the first bytes of every
+        // attribute at an address that is not a multiple of 4 whose offset in the stream is smaller than that: Killzone Mercenary's visibility
+        // test proxies at a 2 mod 4 stream base always tested object 0)
         const spv::Id needed = b.createBinOp(spv::OpUGreaterThan, boolean, b.createBinOp(spv::OpIAdd, u32, shift, b.makeUintConstant(byte_count)), b.makeUintConstant(4 * i));
-        spv::Id condition = b.createBinOp(spv::OpLogicalAnd, boolean, inside, needed);
-        if (i == 0)
-            condition = b.createBinOp(spv::OpLogicalAnd, boolean, condition, b.createBinOp(spv::OpUGreaterThanEqual, boolean, offset, shift));
+        const spv::Id condition = b.createBinOp(spv::OpLogicalAnd, boolean, inside, needed);
 
         const spv::Id word_var = b.createVariable(spv::NoPrecision, spv::StorageClassFunction, u32, "pulled_word", zero_u);
         spv::Builder::If read_if(condition, spv::SelectionControlMaskNone, b);
