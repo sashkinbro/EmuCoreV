@@ -99,14 +99,12 @@ val feedbackApiKey = localBuildProperties.getProperty("emucorev.feedback.apiKey"
 val bundledJniLibraries = tasks.register<Sync>("prepareBundledJniLibraries") {
     from("src/main/jniLibs") {
         exclude("**/libECV.so")
-        exclude("**/libVita3K.so")
     }
     into(layout.buildDirectory.dir("generated/bundled-jni-libs"))
 }
 val bundledDebugNativeLibraries = tasks.register<Sync>("prepareBundledDebugNativeLibraries") {
     from("src/main/cpp/emucorev/ECV/android/prebuilt") {
         exclude("**/libECV.so")
-        exclude("**/libVita3K.so")
     }
     into(layout.buildDirectory.dir("generated/bundled-debug-native-libs"))
 }
@@ -146,7 +144,7 @@ android {
                 arguments += "-DOPENSSL_ROOT_DIR=${androidOpenSslRoot.invariantSeparatorsPath}"
                 arguments += "-DOPENSSL_USE_STATIC_LIBS=TRUE"
                 arguments += "-DCMAKE_PROJECT_ECV_INCLUDE=${emuCoreVNativeHook.invariantSeparatorsPath}"
-                // Android dependencies are vendored by the Vita3K tree. Avoid vcpkg trying
+                // Android dependencies are vendored in the core tree. Avoid vcpkg trying
                 // to build host tools with MSVC during ordinary Gradle/Android Studio builds.
                 arguments += "-DVCPKG_MANIFEST_INSTALL=OFF"
                 discordSdkDirectory?.let { sdkDir ->
