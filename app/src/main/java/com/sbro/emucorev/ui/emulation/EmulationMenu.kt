@@ -893,7 +893,7 @@ private fun SaveStateActionBar(
         SaveStateActionButton(
             icon = Icons.Rounded.Restore,
             contentDescription = stringResource(R.string.emulation_savestate_load_action),
-            enabled = hasState && selectedSlot?.unsupported != true && !busy,
+            enabled = hasState && selectedSlot.unsupported != true && !busy,
             showProgress = saveStates.busy && !saveStates.busySaving,
             onClick = { callbacks.onSaveStateLoad(selected) },
             modifier = Modifier.weight(1f)

@@ -1114,11 +1114,11 @@ fun VectorAnalogStick(
             )
         } else if (analogSkinBase != null || analogSkinStick != null) {
             val skinStickShown = if (isActivelyPressed) {
-                skin?.pressed?.get("analog_stick") ?: analogSkinStick
+                skin.pressed.get("analog_stick") ?: analogSkinStick
             } else {
                 analogSkinStick
             }
-            val skinAlpha = skin?.opacity ?: 1f
+            val skinAlpha = skin.opacity
             if (analogSkinBase != null) {
                 Image(
                     bitmap = analogSkinBase,
@@ -1126,7 +1126,7 @@ fun VectorAnalogStick(
                     modifier = Modifier.fillMaxSize(),
                     contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_base),
                     alpha = skinAlpha,
-                    colorFilter = skin?.tintFilter,
+                    colorFilter = skin.tintFilter,
                     filterQuality = FilterQuality.Medium
                 )
             } else {
@@ -1147,7 +1147,7 @@ fun VectorAnalogStick(
                         .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) },
                     contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_stick),
                     alpha = skinAlpha,
-                    colorFilter = skin?.tintFilter,
+                    colorFilter = skin.tintFilter,
                     filterQuality = FilterQuality.Medium
                 )
             } else {

@@ -1435,6 +1435,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     @Deprecated("Deprecated in Java")
     @SuppressLint("GestureBackNavigation")
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION") // the back key path of this activity; behaviour kept as is
     override fun onBackPressed() {
         if (isNativeTrophySession) { exitEmulation(autoSave = false); return }
         if (isNativeShellSession) { showShellExitDialog(); return }

@@ -72,6 +72,7 @@ internal class NativeLibraryExitDialog(context: Context, onExit: () -> Unit) : D
         window?.apply {
             setBackgroundDrawableResource(android.R.color.transparent)
             WindowCompat.setDecorFitsSystemWindows(this, false)
+            @Suppress("DEPRECATION") // FLAG_FULLSCREEN: the dialog keeps the game fullscreen (behaviour kept)
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND or WindowManager.LayoutParams.FLAG_FULLSCREEN)
             attributes = attributes.apply {
                 gravity = Gravity.CENTER

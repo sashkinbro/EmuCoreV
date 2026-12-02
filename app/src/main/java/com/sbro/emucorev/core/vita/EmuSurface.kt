@@ -101,6 +101,7 @@ class EmuSurface(context: Context) : SurfaceView(context),
         HostActivity.handleNativeState()
     }
 
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait/notify need java.lang.Object
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (HostActivity.mSingleton == null || HostActivity.mHasNativeShutdown || !isCurrentSurface) {
             return

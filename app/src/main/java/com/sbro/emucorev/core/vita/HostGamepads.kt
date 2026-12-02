@@ -210,7 +210,7 @@ object HostGamepads {
     }
 
     private fun phoneVibrator(): Vibrator? =
-        appContext?.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        appContext?.getSystemService(Vibrator::class.java)
 
     private fun rumblePad(deviceId: Int, low: Float, high: Float, lengthMs: Int): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false

@@ -26,6 +26,7 @@ import com.sbro.emucorev.core.NativeLib
  * The activity that hosts a core session: the game surface, the thread that runs the session, the soft keyboard editor
  * and the coordinated shutdown. Subclasses add the product behaviour.
  */
+@Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // legacy immersive mode via systemUiVisibility (minSdk 29), behaviour kept
 open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
     companion object {
         private const val TAG = "HostActivity"
@@ -496,6 +497,7 @@ open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
 
     protected open fun onUnhandledMessage(command: Int, param: Any?): Boolean = false
 
+    @Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN") // wait/notify need java.lang.Object
     protected open fun sendCommand(command: Int, data: Any?): Boolean {
         val msg = commandHandler.obtainMessage().apply {
             arg1 = command
