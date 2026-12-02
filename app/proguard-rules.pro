@@ -86,6 +86,18 @@
 # ConfigOverrides (GameProfileOverrides.kt) reads/writes VitaCoreConfig fields by
 # reflection and persists the field names in per-game profiles, so R8 must neither
 # rename nor remove them.
--keepclassmembers,allowoptimization class com.sbro.emucorev.core.VitaCoreConfig {
+-keepclassmembers class com.sbro.emucorev.core.VitaCoreConfig {
     <fields>;
 }
+
+# JNI symbols are bound by class name: keep the names of every class that declares native methods
+# (the members rule above keeps the methods; these keep the class names explicitly).
+-keepnames class com.sbro.emucorev.core.vita.HostActivity
+-keepnames class com.sbro.emucorev.core.input.RearTouchNative
+-keepnames class com.sbro.emucorev.core.PerformanceStatsBridge
+-keepnames class com.sbro.emucorev.data.NativeRetroArchShaderBridge
+-keepnames class com.sbro.emucorev.core.NativeArchiveExpander
+
+# Readable stack traces in release crash reports.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

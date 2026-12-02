@@ -1464,7 +1464,7 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     @Suppress("unused")
-    fun onNativeSaveHomeLayout(layout: String) = writeLayout(layout)
+    fun onNativeSaveHomeLayout(layout: String): Unit = writeLayout(layout)
 
     private fun publishSafeArea(insets: WindowInsets) {
         val area = FloatArray(8)
