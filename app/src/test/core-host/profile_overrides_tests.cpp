@@ -20,6 +20,7 @@ struct Current {
     bool pstv_mode = false;
     int gpu_idx = 0;
     float resolution_multiplier = 1.0f;
+    bool high_accuracy = false;
     std::string screen_filter = "Bilinear";
     bool v_sync = true;
     int anisotropic_filtering = 1;
@@ -95,6 +96,7 @@ TEST(ProfileOverrides, WriteThenApplyRoundTripsEveryField) {
     Current written;
     written.audio_volume = 42;
     written.resolution_multiplier = 1.5f;
+    written.high_accuracy = true;
     written.screen_filter = "Nearest";
     written.gpu_idx = 2;
     written.lle_modules = { "libnet", "libnetctl" };
