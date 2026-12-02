@@ -168,8 +168,32 @@ internal object GuestDownloadCleanup {
         return deletions
     }
 
+    /** Staging directory of an interrupted install (pkg.cpp: "<name>.pkg-<id>" and its "_dec" twin). */
+    private val stagingName = Regex("""^.+\.pkg-[0-9a-fA-F-]+(_dec)?$""")
+
+    /** Staging directories left behind by an install the process did not finish (killed, crashed), older than [minAgeMs],
+     *  while no install is running. Returns the number of directories removed. */
+    fun sweepStaleStaging(context: Context, minAgeMs: Long = 30 * 60 * 1000L): Int {
+        val registry = GuestDownloads.registryFile(context)
+        if (GuestTransferStore(registry).read().any { it.phase == GuestTransferPhase.INSTALLING.name }) return 0
+        val ux0 = File(EmulatorStorage.vitaRoot(context), "ux0")
+        val now = System.currentTimeMillis()
+        var removed = 0
+        listOf("app", "addcont", "patch", "theme").forEach { sub ->
+            File(ux0, sub).listFiles { f -> f.isDirectory && stagingName.matches(f.name) }?.forEach { dir ->
+                if (now - dir.lastModified() < minAgeMs) return@forEach
+                if (dir.deleteRecursively()) {
+                    removed++
+                    Log.i(TAG, "removed stale install staging ${dir.name}")
+                }
+            }
+        }
+        return removed
+    }
+
     /** Runs [plan] over the downloads directory and deletes what it decides; returns the number of files removed. */
     fun sweep(context: Context): Int {
+        sweepStaleStaging(context)
         val registry = GuestDownloads.registryFile(context)
         val directory = registry.parentFile ?: return 0
         val files = directory.listFiles { f -> f.isFile && f.name.lowercase(Locale.ROOT).endsWith(".pkg") } ?: return 0
