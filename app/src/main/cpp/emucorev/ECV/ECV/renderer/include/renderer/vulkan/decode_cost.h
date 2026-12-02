@@ -31,8 +31,8 @@ class DecodeCostMeter {
 public:
     // Target GPU time of one decode submit (milliseconds). A design constant shared by every device; the work that fits it is measured.
     static constexpr double target_ms = 4.0;
-    // Work of a submit until the first measurement arrived (output bytes). Provisional.
-    static constexpr uint64_t initial_budget_bytes = 8ull << 20;
+    // Work of a submit until the first measurement arrived (output bytes): small on purpose, the measured rate raises it. Provisional.
+    static constexpr uint64_t initial_budget_bytes = 1ull << 20;
     static constexpr uint32_t slot_count = 64;
 
     void init(vk::Device device, uint32_t timestamp_valid_bits, float timestamp_period_ns) {

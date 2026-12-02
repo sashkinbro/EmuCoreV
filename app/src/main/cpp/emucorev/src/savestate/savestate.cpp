@@ -1884,9 +1884,9 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         }
         if (!settled)
             return false;
-        vulkan.pipeline_cache.force_sync_compilation(false);
         LOG_INFO("[loadwarm] first frames ready after {} presented frames, {} ms", local->frames,
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - local->started).count());
+        vulkan.pipeline_cache.force_sync_compilation(false);
         if (warm.apply)
             warm.apply(false);
         return true;

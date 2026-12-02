@@ -20,6 +20,7 @@
 #define __ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__
 #endif
 
+#include <cstdio>
 #include <renderer/functions.h>
 #include <renderer/types.h>
 #include <renderer/shaders.h>
@@ -1153,6 +1154,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         }
     }
 
+#if ECV_ORACLE
+    if (std::FILE *off = std::fopen("/sdcard/Android/data/com.sbro.emucorev/files/lab-nodecodecost", "rb")) {
+        std::fclose(off); // lab A/B switch: no decode timestamps
+    } else
+#endif
     decode_cost.init(device,
         general_family_index < physical_device_queue_families.size() ? physical_device_queue_families[general_family_index].timestampValidBits : 0,
         physical_device_properties.limits.timestampPeriod);

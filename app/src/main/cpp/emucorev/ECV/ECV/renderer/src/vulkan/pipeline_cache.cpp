@@ -1121,6 +1121,7 @@ void PipelineCache::compiler_thread(MemState &mem) {
         // later draw queue the same doomed compilation again
         *request->pipeline = pipeline ? pipeline : kPipelineFailed;
 
+        prepared_work::end(prepared_work::Kind::Pipeline);
         request->vertex_program_gxm->compile_threads_on.fetch_sub(1, std::memory_order_release);
         request->fragment_program_gxm->compile_threads_on.fetch_sub(1, std::memory_order_release);
 
@@ -1541,7 +1542,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         fragment_program_gxm.compile_threads_on.fetch_add(1, std::memory_order_relaxed);
 
         pipeline_compile_queue.enqueue(pipeline_compile_queue_token, request);
-        prepared_work::note(prepared_work::Kind::Pipeline);
+        prepared_work::begin(); // queued: ended by the worker
 #if ECV_LAB_PROF
         ecv::oracle::prof::pipe(ecv::oracle::prof::PK_COMPILE_ASYNC, 0, vertex_program_gxm.key_hash, fragment_program.blending_hash);
 #endif

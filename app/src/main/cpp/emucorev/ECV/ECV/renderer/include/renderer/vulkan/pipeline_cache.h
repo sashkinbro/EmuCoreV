@@ -93,7 +93,10 @@ public:
         const auto until = std::chrono::steady_clock::now() + duration;
         sync_compile_until_ns.store(std::chrono::duration_cast<std::chrono::nanoseconds>(until.time_since_epoch()).count(), std::memory_order_release);
     }
+
     // While a loaded state prepares its first frames every new pipeline compiles in place (no skipped draws), until switched off.
+    // Measured on the Anbernic: compiling on the worker threads instead did not shorten the load (the driver is the limit) and made
+    // device loss during the first big scene more likely.
     void force_sync_compilation(bool on) {
         sync_compile_until_ns.store(on ? std::numeric_limits<int64_t>::max() : 0, std::memory_order_release);
     }

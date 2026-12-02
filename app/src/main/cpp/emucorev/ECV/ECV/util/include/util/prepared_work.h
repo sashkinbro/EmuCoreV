@@ -43,6 +43,13 @@ inline void note(Kind kind) {
     last_end_ns.store(steady_ns(), std::memory_order_relaxed);
 }
 
+// A step that finishes later on another thread (an async pipeline compile): begin() when it is queued, end() when it is done.
+inline void begin() { busy.fetch_add(1, std::memory_order_relaxed); }
+inline void end(Kind kind) {
+    busy.fetch_sub(1, std::memory_order_relaxed);
+    note(kind);
+}
+
 struct Scope {
     explicit Scope(Kind kind) : kind_(kind) { busy.fetch_add(1, std::memory_order_relaxed); }
     ~Scope() {
