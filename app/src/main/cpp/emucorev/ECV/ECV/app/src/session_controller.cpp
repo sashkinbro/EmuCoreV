@@ -290,6 +290,8 @@ void AppSessionController::apply_runtime_state_locked() {
     const bool overlay_intercepted = paused || input_intercepted;
     emuenv.ctrl.host_input_intercepted.store(overlay_intercepted, std::memory_order_relaxed);
 
+    const uint32_t other_reasons = reasons & ~capture_pause;
+    emuenv.renderer->state_io_paused.store(paused && other_reasons == 0, std::memory_order_relaxed);
     emuenv.renderer->paused.store(paused, std::memory_order_relaxed);
     if (is_native_library(active_launch_request)) {
         // Sleeping producers keep the resident firmware UI from submitting

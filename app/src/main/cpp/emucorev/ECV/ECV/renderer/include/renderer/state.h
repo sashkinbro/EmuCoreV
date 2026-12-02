@@ -200,6 +200,9 @@ struct State {
     std::atomic<bool> show_pause_overlay{ true };
     // Android presents its own pause menu; keep the game frame unobscured.
     std::atomic<bool> android_menu_paused{ false };
+    // Paused only to save or load a state (and the drain before it): a launch from a save state is paused for its first
+    // second or two, which is not a pause the user asked for, so no "Emulation Paused" card.
+    std::atomic<bool> state_io_paused{ false };
     std::atomic<bool> shell_suspended{ false };
     std::mutex shell_suspend_mutex;
     std::condition_variable shell_suspend_changed;
