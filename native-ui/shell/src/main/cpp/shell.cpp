@@ -3664,10 +3664,6 @@ struct Window {
     // Returns whether Back was consumed by an open shell surface.
     bool close_livearea() {
         if (launching()) return true;
-        if (app_screen.active()) {
-            app_screen.key(0, 0, 0, AKEYCODE_BACK, AKEYCODE_BACK);
-            return true;
-        }
         if (qm.open) {
             close_quick_menu();
             return true;
@@ -3675,6 +3671,10 @@ struct Window {
         if (home_dialog.open) {
             // Back is the negative button (Cancel of a confirmation, the only button otherwise).
             activate_home_dialog_button(0);
+            return true;
+        }
+        if (app_screen.active()) {
+            app_screen.key(0, 0, 0, AKEYCODE_BACK, AKEYCODE_BACK);
             return true;
         }
         if (callout_open) {
@@ -3882,7 +3882,9 @@ struct Window {
     int32_t handle_shell_input(AInputEvent* event) {
         if (!ensure_home_initialized()) return 0;
         if (launching()) return 1;  // a title is starting: the shell takes no more input
-        if (app_screen.active()) return handle_app_input(event);
+        // A shell dialog or the quick menu over an application page is modal: no touch or key reaches the page
+        // below while it is open (the dialog's own handling follows).
+        if (app_screen.active() && !home_dialog.open && !qm.open && !qm.closing) return handle_app_input(event);
 
         if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY) {
             const int key = AKeyEvent_getKeyCode(event);
