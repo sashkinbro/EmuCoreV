@@ -602,8 +602,16 @@ void VKSurfaceCache::destroy_framebuffers(vk::ImageView view) {
 }
 
 void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) {
-    const bool pre_scene = cast.info->last_scene_rendered == context.scene_timestamp && context.scene_has_drawn
-        && !context.scene_macroblock_flushed;
+    // A source no scene has written since an earlier scene finished is complete before this scene's commands run: its cast is recorded
+    // ahead of them in the prerender command buffer instead of splitting the render pass that is open. The surface the running scene renders
+    // into keeps being written by every recording of that scene (macroblock restarts, mid-scene flushes), whatever its stamp says.
+    const bool source_settled = cast.info->last_write_scene != ~0ull && cast.info->last_write_scene != context.scene_timestamp
+        && cast.info != last_written_surface
+        // an MSAA scene keeps its samples only inside one render pass instance: its casts keep splitting it (the unsplit scene antialiases
+        // edges differently from every earlier build)
+        && !context.ms_scene.active;
+    const bool pre_scene = source_settled || (cast.info->last_scene_rendered == context.scene_timestamp && context.scene_has_drawn
+        && !context.scene_macroblock_flushed);
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
         ecv::oracle::gpu::cast(pre_scene ? "RECORD_PRE" : "RECORD_MID", cast.info->data.address(), 0, 0, 0, 0, false, cast.info->last_scene_rendered);
@@ -776,6 +784,7 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
     // back like the end of a scene would, so that guest reads of the destination see the transfer
     dst_info->last_frame_rendered = context.frame_timestamp;
     dst_info->last_render_seq = ++op_seq;
+    dst_info->last_write_scene = context.scene_timestamp;
     const int32_t t0x = static_cast<int32_t>(dst_rect->x), t0y = static_cast<int32_t>(dst_rect->y);
     const int32_t t1x = static_cast<int32_t>(dst_rect->x + dst_rect->w), t1y = static_cast<int32_t>(dst_rect->y + dst_rect->h);
     dst_info->scene_x0 = t0x;
@@ -1557,6 +1566,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             info.last_frame_rendered = context->frame_timestamp;
             info.last_scene_rendered = context->scene_timestamp;
             info.last_render_seq = ++op_seq;
+            info.last_write_scene = context->scene_timestamp;
 
             if (vk_format == info.texture.format) {
                 return { info.texture.view, &info.texture, info.raw_image.get() };
@@ -1591,6 +1601,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     info_added.last_frame_rendered = context->frame_timestamp;
     info_added.last_scene_rendered = context->scene_timestamp;
     info_added.last_render_seq = ++op_seq;
+    info_added.last_write_scene = context->scene_timestamp;
     info_added.last_used_frame = context->frame_timestamp;
     info_added.last_used_scene = context->scene_timestamp;
     info_added.rendered_w = 0;

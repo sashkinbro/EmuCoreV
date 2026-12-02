@@ -110,6 +110,8 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     uint32_t stride_bytes;
     uint64_t last_frame_rendered;
     uint64_t last_scene_rendered = 0;
+    // scene_timestamp of the last scene that wrote this surface on the GPU (draws or a GPU transfer); ~0 = unknown (not written since it was created or restored)
+    uint64_t last_write_scene = ~0ull;
     // VKSurfaceCache::op_seq when a scene (or a GPU transfer) last wrote this surface: orders it against the CPU transfers queued behind it
     uint64_t last_render_seq = 0;
     // last frame/scene that rendered into OR sampled this surface (eviction must not take a surface
