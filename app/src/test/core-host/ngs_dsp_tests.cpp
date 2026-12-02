@@ -302,6 +302,51 @@ TEST(NgsBiquad, DirectCoefficientsAndMonoAndInPlace) {
     }
 }
 
+TEST(NgsBiquad, StagesInOneLoopAreBitIdenticalToStageAfterStage) {
+    const uint32_t frames = 512;
+    const auto in = make_input(2, frames);
+    const ngs::dsp::BiquadCoeffs inactive;
+    const ngs::dsp::BiquadCoeffs a = ngs::dsp::make_biquad(1, 3000.0f, 0.9f, 0.0f, kRate);
+    const ngs::dsp::BiquadCoeffs b = ngs::dsp::make_biquad(6, 800.0f, 1.3f, 5.0f, kRate);
+    const ngs::dsp::BiquadCoeffs c = ngs::dsp::make_biquad(2, 120.0f, 0.7f, 0.0f, kRate);
+    const ngs::dsp::BiquadCoeffs d = ngs::dsp::make_biquad_from_coeffs(0.2f, 0.3f, 0.1f, -0.4f, 0.2f);
+    const ngs::dsp::BiquadCoeffs sets[][4] = {
+        { inactive, inactive, inactive, inactive }, { a, inactive, inactive, inactive }, { inactive, inactive, b, inactive },
+        { a, b, inactive, inactive }, { inactive, b, inactive, d }, { a, b, c, inactive }, { a, b, c, d }, { d, inactive, c, b },
+    };
+    for (const auto &set : sets) {
+        for (const uint32_t channels : { 1u, 2u }) {
+            for (const bool in_place : { false, true }) {
+                // two blocks, so the histories carried between them are compared too
+                ngs::dsp::BiquadState ref_state[4][2], got_state[4][2];
+                for (int block = 0; block < 2; block++) {
+                    const std::vector<float> source = block ? in : make_input(2, frames);
+                    std::vector<float> ref_buf = source, got_buf = source;
+                    std::vector<float> ref_dest(source.size()), got_dest(source.size());
+                    const float *ref_in = ref_buf.data();
+                    for (uint32_t i = 0; i < 4; i++) {
+                        ngs::dsp::biquad_process(set[i], ref_state[i], channels, ref_in, ref_dest.data(), frames);
+                        ref_in = ref_dest.data();
+                    }
+                    if (in_place) {
+                        ngs::dsp::biquad_process_stages(set, got_state, 4, channels, got_buf.data(), got_buf.data(), frames);
+                        got_dest = got_buf;
+                    } else {
+                        ngs::dsp::biquad_process_stages(set, got_state, 4, channels, got_buf.data(), got_dest.data(), frames);
+                    }
+                    ASSERT_EQ(ref_dest, got_dest) << "channels " << channels << " in place " << in_place;
+                    for (uint32_t i = 0; i < 4; i++)
+                        for (uint32_t ch = 0; ch < 2; ch++) {
+                            ASSERT_EQ(ref_state[i][ch].x1, got_state[i][ch].x1);
+                            ASSERT_EQ(ref_state[i][ch].y1, got_state[i][ch].y1);
+                            ASSERT_EQ(ref_state[i][ch].y2, got_state[i][ch].y2);
+                        }
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- mixer
 TEST(NgsMix, MatrixAccumulateMatchesDoubleReferenceAndLegacyLoop) {
     const uint32_t frames = 512;
@@ -325,6 +370,26 @@ TEST(NgsMix, MatrixAccumulateMatchesDoubleReferenceAndLegacyLoop) {
         const double r = std::clamp(static_cast<double>(dst[k * 2 + 1]) + static_cast<double>(src[k * 2]) * m[0][1] + static_cast<double>(src[k * 2 + 1]) * m[1][1], -1.0, 1.0);
         ASSERT_TRUE(close(got[k * 2], l));
         ASSERT_TRUE(close(got[k * 2 + 1], r));
+    }
+}
+
+TEST(NgsMix, DiagonalMatrixGivesTheLegacyLoopResultIncludingClamping) {
+    const uint32_t frames = 512;
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<float> dist(-1.0f, 1.0f);
+    const float matrices[][2][2] = { { { 1, 0 }, { 0, 1 } }, { { 0.25f, 0 }, { 0, 0.5f } }, { { 0, 0 }, { 0, 0.75f } }, { { -1.5f, 0 }, { 0, 3.0f } } };
+    for (const auto &m : matrices) {
+        std::vector<float> src(frames * 2), dst(frames * 2);
+        for (auto &v : src) v = dist(rng);
+        for (auto &v : dst) v = dist(rng);
+        std::vector<float> legacy = dst, got = dst;
+        for (uint32_t k = 0; k < frames; k++) { // the inlined loop with its cross terms
+            legacy[k * 2] = std::clamp(legacy[k * 2] + src[k * 2] * m[0][0] + src[k * 2 + 1] * m[1][0], -1.0f, 1.0f);
+            legacy[k * 2 + 1] = std::clamp(legacy[k * 2 + 1] + src[k * 2] * m[0][1] + src[k * 2 + 1] * m[1][1], -1.0f, 1.0f);
+        }
+        ngs::dsp::accumulate_matrix(got.data(), src.data(), m, frames);
+        for (size_t i = 0; i < got.size(); i++)
+            ASSERT_EQ(legacy[i], got[i]) << "sample " << i; // equal as numbers; only the sign of an exact zero may differ
     }
 }
 

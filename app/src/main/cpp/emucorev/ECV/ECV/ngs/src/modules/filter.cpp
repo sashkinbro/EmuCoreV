@@ -69,9 +69,9 @@ bool FilterModule::process(KernelState &kern, const MemState &mem, const SceUID 
         state->reset_stage(0);
 
     // PROVISIONAL topology: see run_send_stage. Each filter module is one send output.
-    const ModuleOrdinal ordinal = module_ordinal(data, module_id());
+    const ModuleOrdinal ordinal = module_ordinal(data, *state, module_id());
     const uint32_t channels = voice->rack->channels_per_voice == 1 ? 1 : 2;
-    run_send_stage(data, module_id(), 0, ordinal.index, ordinal.count, [&](const float *in, float *out, const uint32_t frames) {
+    run_send_stage(data, module_id(), 0, ordinal.index, ordinal.count, !coeffs.active, [&](const float *in, float *out, const uint32_t frames) {
         dsp::biquad_process(coeffs, state->stage[0], channels, in, out, frames);
     });
 

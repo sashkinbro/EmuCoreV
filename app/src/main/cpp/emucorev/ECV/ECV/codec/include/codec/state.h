@@ -257,6 +257,11 @@ private:
     float dest_frequency;
     SwrContext *swr_mono_to_stereo = nullptr;
     SwrContext *swr_stereo = nullptr;
+    // HE-ADPCM output (interleaved S16), kept between calls so a decode does not allocate
+    std::vector<std::int16_t> adpcm_samples;
+
+    int decode_he_adpcm(const std::uint8_t *data, std::uint32_t size);
+    bool prepare_samples(const std::uint8_t *data, std::uint32_t size, const std::int16_t *&samples, std::uint32_t &frames);
 
 public:
     // there are at most 2 channels
@@ -276,6 +281,11 @@ public:
 
     bool send(const uint8_t *data, uint32_t size) override;
     bool receive(uint8_t *data, DecoderSize *size) override;
+
+    /**
+     * @brief Same decode as send(), with the stereo float frames appended to `out` instead of held for receive().
+     */
+    bool send_append(const uint8_t *data, uint32_t size, std::vector<float> &out);
 
     explicit PCMDecoderState(const float dest_frequency);
     ~PCMDecoderState() override;

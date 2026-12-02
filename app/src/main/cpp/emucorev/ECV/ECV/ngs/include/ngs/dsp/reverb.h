@@ -235,24 +235,56 @@ inline void reverb_process(ReverbState &state, const ReverbParams &raw, const do
         }
     }
 
+    // The delay lines are walked through plain pointers and indices held in locals for the whole block (the state is written
+    // back at the end); every arithmetic expression is the one of the per-sample reference, in the same order.
+    struct CombRun {
+        double *buf;
+        uint32_t size;
+        uint32_t idx;
+        double damp;
+        double b;
+        double p;
+    };
+    struct AllpassRun {
+        double *buf;
+        uint32_t size;
+        uint32_t idx;
+    };
+    CombRun comb_run[2][reverb_max_combs];
+    AllpassRun allpass_run[2][reverb_allpasses];
+    for (uint32_t c = 0; c < lanes; c++) {
+        for (uint32_t k = 0; k < n_comb; k++) {
+            ReverbComb &cb = state.comb[c][k];
+            comb_run[c][k] = { cb.buf.data(), static_cast<uint32_t>(cb.buf.size()), cb.idx, cb.damp, comb_b[c][k], comb_p[c][k] };
+        }
+        for (uint32_t k = 0; k < reverb_allpasses; k++) {
+            ReverbAllpass &ap = state.allpass[c][k];
+            allpass_run[c][k] = { ap.buf.data(), static_cast<uint32_t>(ap.buf.size()), ap.idx };
+        }
+    }
+    double *const pre = state.pre.data();
+    uint64_t pre_write = state.pre_write;
+    double lf_lp = state.lf_lp;
+    double hf_lp = state.hf_lp;
+
     for (uint32_t i = 0; i < frames; i++) {
         double x[2] = { 0.0, 0.0 };
         for (uint32_t c = 0; c < lanes; c++)
             x[c] = std::isfinite(in[i * 2 + c]) ? static_cast<double>(in[i * 2 + c]) : 0.0;
         const double mono = lanes == 1 ? x[0] : 0.5 * (x[0] + x[1]);
 
-        state.lf_lp = (1.0 - lf_a) * mono + lf_a * state.lf_lp;
-        state.hf_lp = (1.0 - hf_a) * mono + hf_a * state.hf_lp;
-        const double low = state.lf_lp;
-        const double high = mono - state.hf_lp;
+        lf_lp = (1.0 - lf_a) * mono + lf_a * lf_lp;
+        hf_lp = (1.0 - hf_a) * mono + hf_a * hf_lp;
+        const double low = lf_lp;
+        const double high = mono - hf_lp;
         const double mid = mono - low - high;
         const double w = room_gain * (low_gain * low + mid + hf_gain * high);
 
-        state.pre[state.pre_write & pre_mask] = w;
-        state.pre_write++;
-        const auto tap = [&](const uint64_t back) {
-            return back < state.pre_write ? state.pre[(state.pre_write - 1 - back) & pre_mask] : 0.0;
-        };
+        pre[pre_write & pre_mask] = w;
+        pre_write++;
+        // A tap further back than the samples written so far reads a slot that has not been written since the last reset
+        // (the line is cleared and larger than every delay), which is the 0 the reference returns for it.
+        const auto tap = [&](const uint64_t back) { return pre[(pre_write - 1 - back) & pre_mask]; };
         const double late_in = tap(late_delay);
 
         double res[2] = { 0.0, 0.0 };
@@ -263,26 +295,38 @@ inline void reverb_process(ReverbState &state, const ReverbParams &raw, const do
 
             double sum = 0.0;
             for (uint32_t k = 0; k < n_comb; k++) {
-                ReverbComb &cb = state.comb[c][k];
+                CombRun &cb = comb_run[c][k];
                 const double y = cb.buf[cb.idx];
-                cb.damp = comb_b[c][k] * y + comb_p[c][k] * cb.damp;
+                cb.damp = cb.b * y + cb.p * cb.damp;
                 cb.buf[cb.idx] = late_in + cb.damp;
-                cb.idx = cb.idx + 1 == cb.buf.size() ? 0 : cb.idx + 1;
+                cb.idx = cb.idx + 1 == cb.size ? 0 : cb.idx + 1;
                 sum += y;
             }
             double late = sum / static_cast<double>(n_comb);
             for (uint32_t k = 0; k < reverb_allpasses; k++) {
-                ReverbAllpass &ap = state.allpass[c][k];
+                AllpassRun &ap = allpass_run[c][k];
                 const double buffered = ap.buf[ap.idx];
                 const double input = late;
                 late = -input + buffered;
                 ap.buf[ap.idx] = input + buffered * ap_g;
-                ap.idx = ap.idx + 1 == ap.buf.size() ? 0 : ap.idx + 1;
+                ap.idx = ap.idx + 1 == ap.size ? 0 : ap.idx + 1;
             }
             res[c] = std::clamp(dry_gain * x[c] + early + rev_gain * late, -1.0, 1.0);
         }
         out[i * 2] = static_cast<float>(res[0]);
         out[i * 2 + 1] = static_cast<float>(lanes == 1 ? res[0] : res[1]);
+    }
+
+    state.pre_write = pre_write;
+    state.lf_lp = lf_lp;
+    state.hf_lp = hf_lp;
+    for (uint32_t c = 0; c < lanes; c++) {
+        for (uint32_t k = 0; k < n_comb; k++) {
+            state.comb[c][k].idx = comb_run[c][k].idx;
+            state.comb[c][k].damp = comb_run[c][k].damp;
+        }
+        for (uint32_t k = 0; k < reverb_allpasses; k++)
+            state.allpass[c][k].idx = allpass_run[c][k].idx;
     }
 }
 

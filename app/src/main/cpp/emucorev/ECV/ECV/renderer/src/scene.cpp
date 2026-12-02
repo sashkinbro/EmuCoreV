@@ -94,6 +94,7 @@ COMMAND(handle_sync_surface_data) {
         // unlocking before a notify should be faster
         lock.unlock();
         renderer.notification_ready.notify_all();
+        gpu_event_gate().signal();
     };
 
     vulkan::VKContext *context = reinterpret_cast<vulkan::VKContext *>(render_context);

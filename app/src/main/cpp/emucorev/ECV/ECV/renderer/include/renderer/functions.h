@@ -18,6 +18,7 @@
 #pragma once
 
 #include <renderer/commands.h>
+#include <renderer/gpu_event.h>
 #include <renderer/types.h>
 
 #include <functional>

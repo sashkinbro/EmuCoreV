@@ -7789,9 +7789,15 @@ EXPORT(Ptr<const SceGxmProgram>, sceGxmVertexProgramGetProgram, const SceGxmVert
     return vertexProgram->program;
 }
 
-// libgxm 3.74: waits (100 ms timeout) for the GPU driver's event and treats a timeout as success. The renderer has no such
-// driver event: success at once
+// libgxm 3.74: waits (100 ms timeout) for the GPU driver's event and treats a timeout as success. The renderer raises that
+// event (renderer::GpuEventGate) when a sync object advances or a notification is written; an event the calling thread has
+// not seen yet is pending and returns at once, so a game that polls this call is paced by the GPU instead of spinning.
 EXPORT(int, sceGxmWaitEvent) {
     TRACY_FUNC(sceGxmWaitEvent);
+    thread_local uint64_t seen_generation = 0;
+    renderer::gpu_event_gate().wait(
+        seen_generation, std::chrono::milliseconds(100),
+        [&] { return emuenv.display.abort.load() || (emuenv.renderer && emuenv.renderer->render_abort.load()); },
+        [] { guest_sched_release_for_block(); });
     return 0;
 }

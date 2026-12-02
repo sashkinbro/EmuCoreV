@@ -55,22 +55,23 @@ bool EqualizerModule::process(KernelState &kern, const MemState &mem, const SceU
             }
         }
     }
+    bool any_stage_active = false;
     for (uint32_t i = 0; i < max_biquad_stages; i++) {
         if (!coeffs[i].active)
             state->reset_stage(i);
+        else
+            any_stage_active = true;
     }
 
     const uint32_t channels = voice->rack->channels_per_voice == 1 ? 1 : 2;
-    const ModuleOrdinal ordinal = module_ordinal(data, module_id());
+    const ModuleOrdinal ordinal = module_ordinal(data, *state, module_id());
 
     // PROVISIONAL topology: with several equalizers in a voice the first one is an
     // insert on the main signal and the following ones are one send output each
     // (normal-player / ATRAC9 voices: 1 insert + 4 sends). A lone equalizer is an insert.
     if (ordinal.count >= 2 && ordinal.index >= 1) {
-        run_send_stage(data, module_id(), 1, ordinal.index - 1, ordinal.count - 1, [&](const float *in, float *out, const uint32_t frames) {
-            dsp::biquad_process(coeffs[0], state->stage[0], channels, in, out, frames);
-            for (uint32_t i = 1; i < max_biquad_stages; i++)
-                dsp::biquad_process(coeffs[i], state->stage[i], channels, out, out, frames);
+        run_send_stage(data, module_id(), 1, ordinal.index - 1, ordinal.count - 1, !any_stage_active, [&](const float *in, float *out, const uint32_t frames) {
+            dsp::biquad_process_stages(coeffs, state->stage, max_biquad_stages, channels, in, out, frames);
         });
         return false;
     }
@@ -78,8 +79,7 @@ bool EqualizerModule::process(KernelState &kern, const MemState &mem, const SceU
     float *signal = reinterpret_cast<float *>(voice->products[0].data);
     if (signal) {
         const uint32_t frames = static_cast<uint32_t>(voice->rack->system->granularity);
-        for (uint32_t i = 0; i < max_biquad_stages; i++)
-            dsp::biquad_process(coeffs[i], state->stage[i], channels, signal, signal, frames);
+        dsp::biquad_process_stages(coeffs, state->stage, max_biquad_stages, channels, signal, signal, frames);
     }
 
     // Definitions with equalizers can have up to 4 outputs; the send stages replace these

@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <renderer/gpu_event.h>
 #include <renderer/vulkan/types.h>
 
 #include <renderer/vulkan/functions.h>
@@ -167,6 +168,7 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                // unlocking before a notify should be faster
                                lock.unlock();
                                state.notification_ready.notify_all();
+                               gpu_event_gate().signal();
                            }
                        },
                        [&](FrameDoneRequest &request) {

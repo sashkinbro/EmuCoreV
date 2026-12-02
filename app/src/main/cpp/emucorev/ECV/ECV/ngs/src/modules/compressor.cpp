@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace ngs {
 
@@ -101,7 +102,13 @@ bool CompressorModule::process(KernelState &kern, const MemState &mem, const Sce
     CompressorLogicalState *logical = data.get_logical_state<CompressorLogicalState>();
     SceNgsCompressorStates *state = data.get_state<SceNgsCompressorStates>();
 
+    // Below this level the gain reduction is exactly zero (the dB value stays at least 0.01 dB under the lower end of the knee,
+    // far beyond the rounding of log10), so the logarithm is not needed. The detector level is the envelope of |signal|.
+    const float quiet_limit = static_cast<float>(std::pow(10.0, (static_cast<double>(threshold_db) - 0.5 * static_cast<double>(knee_db) - 0.01) / 20.0));
+
     const auto reduction_db_for = [&](const float detector_linear) {
+        if (detector_linear < quiet_limit)
+            return 0.0f;
         const float over = linear_to_db(detector_linear) - threshold_db;
         if (knee_db > 0.0f && 2.0f * over > -knee_db && 2.0f * over < knee_db) {
             // soft knee: a smooth quadratic transition centred on the threshold
@@ -110,6 +117,9 @@ bool CompressorModule::process(KernelState &kern, const MemState &mem, const Sce
         }
         return (over > 0.0f) ? slope * over : 0.0f;
     };
+
+    float gain_memo_db[2] = { std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN() };
+    float gain_memo[2] = { 1.0f, 1.0f };
 
     float peak_in[2] = { 0.0f, 0.0f };
     float peak_out[2] = { 0.0f, 0.0f };
@@ -148,7 +158,12 @@ bool CompressorModule::process(KernelState &kern, const MemState &mem, const Sce
             float &reduction_db = logical->reduction_db[env_index];
             const float gain_coef = (target_db < reduction_db) ? attack_coef : release_coef;
             reduction_db = gain_coef * reduction_db + (1.0f - gain_coef) * target_db;
-            float target_gain = db_to_linear(reduction_db) * makeup_linear;
+            // the same dB value gives the same gain: a steady reduction (usually none) is looked up instead of recomputed
+            if (reduction_db != gain_memo_db[env_index]) {
+                gain_memo_db[env_index] = reduction_db;
+                gain_memo[env_index] = db_to_linear(reduction_db);
+            }
+            float target_gain = gain_memo[env_index] * makeup_linear;
 
             if (compressor_never_amplifies)
                 target_gain = std::min(target_gain, 1.0f);

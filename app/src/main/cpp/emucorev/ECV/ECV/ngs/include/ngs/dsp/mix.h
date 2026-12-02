@@ -35,6 +35,17 @@ namespace ngs::dsp {
 // Operation order is kept identical to the historical inline loop in
 // VoiceInputManager::receive so results stay bit-exact.
 inline void accumulate_matrix(float *dest, const float *src, const float (&m)[2][2], const uint32_t frames) {
+    if (m[0][1] == 0.0f && m[1][0] == 0.0f) {
+        // Each channel only feeds itself (the default patch, per-channel gains): the cross terms are +-0 for finite samples and
+        // do not change the sum (only the sign of an exact zero), so they are left out and the loop is a plain per-sample one.
+        const float gain_left = m[0][0];
+        const float gain_right = m[1][1];
+        for (uint32_t k = 0; k < frames; k++) {
+            dest[k * 2] = std::clamp(dest[k * 2] + src[k * 2] * gain_left, -1.0f, 1.0f);
+            dest[k * 2 + 1] = std::clamp(dest[k * 2 + 1] + src[k * 2 + 1] * gain_right, -1.0f, 1.0f);
+        }
+        return;
+    }
     for (uint32_t k = 0; k < frames; k++) {
         dest[k * 2] = std::clamp(dest[k * 2] + src[k * 2] * m[0][0] + src[k * 2 + 1] * m[1][0], -1.0f, 1.0f);
         dest[k * 2 + 1] = std::clamp(dest[k * 2 + 1] + src[k * 2] * m[0][1] + src[k * 2 + 1] * m[1][1], -1.0f, 1.0f);

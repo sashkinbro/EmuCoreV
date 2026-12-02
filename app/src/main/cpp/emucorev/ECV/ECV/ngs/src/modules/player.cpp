@@ -294,6 +294,16 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
         bool decoded_new_audio = true;
         uint32_t consumed_bytes = bytes_to_send;
 
+        // Playback rate scaling goes through the rate resampler; without it the decoded frames go straight to the queue
+        float src_sample_rate = params->playback_frequency;
+        const bool needs_rate_conversion = (src_sample_rate >= 1.f) && ((params->playback_scalar != 1.f) || (static_cast<int>(src_sample_rate) != sample_rate));
+        const auto decode = [&](const uint8_t *bytes, const uint32_t byte_count) {
+            if (needs_rate_conversion)
+                runtime->decoder->send(bytes, byte_count);
+            else
+                runtime->decoder->send_append(bytes, byte_count, logical->decoded_pcm.samples);
+        };
+
         if (runtime->decoder->he_adpcm) {
             const uint32_t carried_bytes = static_cast<uint32_t>(logical->adpcm_buffer.size());
             const auto init_bytes_to_send = bytes_to_send;
@@ -311,7 +321,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             if (carried_bytes == 0) {
                 // Case 1: No leftover -> frames can be sent directly from the input chunk
                 if (decoded_new_audio) {
-                    runtime->decoder->send(chunk, bytes_to_send_adpcm);
+                    decode(chunk, bytes_to_send_adpcm);
                 }
             } else {
                 // Case 2: We have leftover -> complete the partial frame first
@@ -320,7 +330,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
                 std::memcpy(logical->adpcm_buffer.data() + old_size, chunk, init_bytes_to_send);
 
                 if (decoded_new_audio) {
-                    runtime->decoder->send(logical->adpcm_buffer.data(), bytes_to_send_adpcm);
+                    decode(logical->adpcm_buffer.data(), bytes_to_send_adpcm);
                 }
             }
 
@@ -339,7 +349,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
             consumed_bytes = init_bytes_to_send;
         } else {
-            runtime->decoder->send(chunk, bytes_to_send);
+            decode(chunk, bytes_to_send);
         }
 
         state->current_byte_position_in_buffer += consumed_bytes;
@@ -354,11 +364,8 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             continue;
         }
 
-        runtime->decoder->receive(nullptr, &samples_count);
-
-        // Playback rate scaling
-        float src_sample_rate = params->playback_frequency;
-        if ((src_sample_rate >= 1.f) && ((params->playback_scalar != 1.f) || (static_cast<int>(src_sample_rate) != sample_rate))) {
+        if (needs_rate_conversion) {
+            runtime->decoder->receive(nullptr, &samples_count);
             runtime->decoded_chunk.resize(static_cast<size_t>(samples_count.samples) * sizeof(float) * 2);
             runtime->decoder->receive(runtime->decoded_chunk.data(), nullptr);
 
@@ -371,9 +378,6 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             process_stereo_rate_resampler(runtime->rate_resampler, logical->rate_resampler,
                 runtime->decoded_chunk.data(), samples_count.samples, logical->decoded_pcm);
 
-        } else {
-            uint8_t *decoded_dest = logical->decoded_pcm.append_uninitialized_bytes(samples_count.samples);
-            runtime->decoder->receive(decoded_dest, nullptr);
         }
     }
 

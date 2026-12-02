@@ -258,4 +258,84 @@ inline void biquad_process(const BiquadCoeffs &c, BiquadState *states, const uin
     }
 }
 
+// Several stages in series on interleaved stereo frames (`in` may alias `out`): the result of running biquad_process for every
+// stage in turn, bit for bit (each stage's output is rounded to float before the next one reads it), but frame by frame, so the
+// feedback chains of the stages overlap in the processor and their histories stay in registers. Inactive stages are skipped.
+template <uint32_t N>
+inline void biquad_process_cascade_n(const BiquadCoeffs *const (&c)[N], BiquadState *const (&states)[N], const uint32_t channels, const float *in, float *out, const uint32_t frames) {
+    BiquadState left[N], right[N];
+    for (uint32_t s = 0; s < N; s++) {
+        left[s] = states[s][0];
+        right[s] = states[s][1];
+    }
+    if (channels == 1) {
+        for (uint32_t i = 0; i < frames; i++) {
+            float y = in[i * 2];
+            for (uint32_t s = 0; s < N; s++)
+                y = static_cast<float>(biquad_tick(*c[s], left[s], y));
+            out[i * 2] = y;
+            out[i * 2 + 1] = y;
+        }
+    } else {
+        for (uint32_t i = 0; i < frames; i++) {
+            float l = in[i * 2];
+            float r = in[i * 2 + 1];
+            for (uint32_t s = 0; s < N; s++) {
+                l = static_cast<float>(biquad_tick(*c[s], left[s], l));
+                r = static_cast<float>(biquad_tick(*c[s], right[s], r));
+            }
+            out[i * 2] = l;
+            out[i * 2 + 1] = r;
+        }
+    }
+    for (uint32_t s = 0; s < N; s++) {
+        states[s][0] = left[s];
+        states[s][1] = right[s];
+    }
+}
+
+// `stage_count` (<= 4) stages: coeffs[i] with the history states[i][channel].
+inline void biquad_process_stages(const BiquadCoeffs *coeffs, BiquadState (*states)[2], const uint32_t stage_count, const uint32_t channels, const float *in, float *out, const uint32_t frames) {
+    const BiquadCoeffs *active_c[4];
+    BiquadState *active_s[4];
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < stage_count && i < 4; i++) {
+        if (coeffs[i].active) {
+            active_c[n] = &coeffs[i];
+            active_s[n] = states[i];
+            n++;
+        }
+    }
+    switch (n) {
+    case 0:
+        if (in != out) {
+            for (uint32_t i = 0; i < frames * 2; i++)
+                out[i] = in[i];
+        }
+        break;
+    case 1: {
+        biquad_process(*active_c[0], active_s[0], channels, in, out, frames);
+        break;
+    }
+    case 2: {
+        const BiquadCoeffs *const c[2] = { active_c[0], active_c[1] };
+        BiquadState *const s[2] = { active_s[0], active_s[1] };
+        biquad_process_cascade_n<2>(c, s, channels, in, out, frames);
+        break;
+    }
+    case 3: {
+        const BiquadCoeffs *const c[3] = { active_c[0], active_c[1], active_c[2] };
+        BiquadState *const s[3] = { active_s[0], active_s[1], active_s[2] };
+        biquad_process_cascade_n<3>(c, s, channels, in, out, frames);
+        break;
+    }
+    default: {
+        const BiquadCoeffs *const c[4] = { active_c[0], active_c[1], active_c[2], active_c[3] };
+        BiquadState *const s[4] = { active_s[0], active_s[1], active_s[2], active_s[3] };
+        biquad_process_cascade_n<4>(c, s, channels, in, out, frames);
+        break;
+    }
+    }
+}
+
 } // namespace ngs::dsp

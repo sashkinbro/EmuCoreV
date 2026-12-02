@@ -144,6 +144,7 @@ void State::wake_all_waiters() {
     // predicate check and its wait, so the notify below cannot be lost.
     { const std::lock_guard<std::mutex> lock(notification_mutex); }
     notification_ready.notify_all();
+    gpu_event_gate().signal();
     { const std::lock_guard<std::mutex> lock(command_finish_one_mutex); }
     command_finish_one.notify_all();
 }
@@ -186,6 +187,7 @@ COMMAND(handle_notification) {
         write_notification_value(mem, notif);
     }
     renderer.notification_ready.notify_all();
+    gpu_event_gate().signal();
 }
 
 COMMAND(handle_set_screen_filter) {
@@ -288,6 +290,7 @@ void subject_done(SceGxmSyncObject *sync_object, const uint32_t timestamp) {
     }
     // maybe notify_one is enough
     sync_object->cond.notify_all();
+    gpu_event_gate().signal();
 }
 
 void submit_command_list(State &state, renderer::Context *context, CommandList &command_list) {

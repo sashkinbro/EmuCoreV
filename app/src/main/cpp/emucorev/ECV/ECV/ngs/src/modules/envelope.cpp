@@ -155,10 +155,18 @@ bool EnvelopeModule::process(KernelState &kern, const MemState &mem, const SceUI
         // per-sample ramp across the tick to avoid zipper noise
         const float step = (end_gain - start_gain) / static_cast<float>(granularity);
         float gain = start_gain;
-        for (int32_t frame = 0; frame < granularity; frame++) {
-            signal[frame * 2 + 0] *= gain;
-            signal[frame * 2 + 1] *= gain;
-            gain += step;
+        if (step == 0.0f) {
+            // a steady gain: the ramp adds zero every sample, so the gain is the same for the whole tick (and 1 changes nothing)
+            if (gain != 1.0f) {
+                for (int32_t i = 0; i < granularity * 2; i++)
+                    signal[i] *= gain;
+            }
+        } else {
+            for (int32_t frame = 0; frame < granularity; frame++) {
+                signal[frame * 2 + 0] *= gain;
+                signal[frame * 2 + 1] *= gain;
+                gain += step;
+            }
         }
     }
 
