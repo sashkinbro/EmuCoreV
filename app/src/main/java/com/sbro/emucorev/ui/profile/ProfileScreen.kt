@@ -578,32 +578,27 @@ private fun ProfileBottomNav(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    LaunchedEffect(selectedIndex, tabs.size) {
-        listState.animateScrollToItem(selectedIndex.coerceIn(0, tabs.lastIndex))
-    }
     Surface(
-        modifier = modifier,
-        shape = neonShape(24.dp),
+        modifier = modifier.fillMaxWidth(),
+        shape = neonShape(26.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 4.dp,
         border = profileCardBorder()
     ) {
-        LazyRow(
-            state = listState,
-            contentPadding = PaddingValues(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            items(tabs.size) { index ->
+            tabs.indices.forEach { index ->
                 val tab = tabs[index]
                 val selected = selectedIndex == index
                 val interactionSource = remember(tab) { MutableInteractionSource() }
                 Surface(
                     onClick = { onSelect(index) },
                     modifier = Modifier
-                        .width(50.dp)
-                        .height(44.dp)
+                        .weight(1f)
+                        .height(46.dp)
                         .gamepadFocusableCard(
                             shape = neonShape(20.dp),
                             interactionSource = interactionSource,
@@ -622,7 +617,7 @@ private fun ProfileBottomNav(
                             imageVector = tab.icon(),
                             contentDescription = stringResource(tab.titleRes()),
                             tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
