@@ -297,7 +297,8 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
 
     cmd.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline);
     cmd.bindDescriptorSets(vk::PipelineBindPoint::eCompute, pipeline_layout, 0, set, {});
-    cmd.pushConstants(pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, push_bytes, words.data());
+    // the whole range of the layout is set (the smaller blocks leave the rest zero): a push constant range with unset bytes is undefined
+    cmd.pushConstants(pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0, push_range_bytes, words.data());
     cmd.dispatch(groups_x, groups_y, 1);
 
     const vk::BufferMemoryBarrier barrier{
