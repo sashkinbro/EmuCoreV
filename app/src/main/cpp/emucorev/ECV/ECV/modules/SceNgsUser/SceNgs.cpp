@@ -21,6 +21,7 @@
 
 #include <kernel/state.h>
 #include <kernel/thread/thread_state.h>
+#include <ngs/firmware_presets.h>
 #include <ngs/param_lock.h>
 #include <ngs/state.h>
 #include <ngs/system.h>
@@ -113,6 +114,8 @@ enum SceNgsErrorCode : uint32_t {
     SCE_NGS_OK = 0,
     SCE_NGS_ERROR = 0x804A0001,
     SCE_NGS_ERROR_INVALID_ARG = 0x804A0002,
+    // Recovered from ngs.skprx: the module id names no registered NGS module.
+    SCE_NGS_ERROR_MODULE_NOT_FOUND = 0x804A0007,
     SCE_NGS_ERROR_PATCH_NOT_AVAIL = 0x804A000E,
     SCE_NGS_ERROR_INVALID_STATE = 0x804A0010,
     SCE_NGS_ERROR_PARAM_OUT_OF_RANGE = 0x804A0009,
@@ -225,39 +228,47 @@ EXPORT(int, sceNgsAT9GetSectionDetails, uint32_t samples_start, const uint32_t n
     return 0;
 }
 
-// PROVISIONAL: the module libraries' preset tables are not recovered, so no module reports a preset.
-// (A module id other than a valid one is not distinguished.)
+// The module presets are the firmware's own (ngs/firmware_presets.cpp). Checks in firmware order
+// (ngs.skprx): system handle, module registered (else 0x804A0007), output pointer.
 EXPORT(int, sceNgsModuleGetNumPresets, ngs::System *system, const SceUInt32 module, SceUInt32 *num_presets) {
     TRACY_FUNC(sceNgsModuleGetNumPresets, system, module, num_presets);
     if (!emuenv.cfg.current_config.ngs_enable)
         return SCE_NGS_OK;
 
-    if (!system || !num_presets)
+    if (!system)
+        return RET_ERROR(SCE_NGS_ERROR_INVALID_HANDLE);
+    const ngs::FirmwareModulePresets *presets = ngs::firmware_module_presets(module);
+    if (!presets)
+        return RET_ERROR(SCE_NGS_ERROR_MODULE_NOT_FOUND);
+    if (!num_presets)
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
 
-    LOG_WARN_ONCE("{}: module presets are not recovered, reporting none", export_name);
-    *num_presets = 0;
+    *num_presets = presets->count;
     return SCE_NGS_OK;
 }
 
-// Copies the module's preset parameters into the buffer (SceNgsBufferInfo: data + size).
-// PROVISIONAL: with no preset table recovered (see sceNgsModuleGetNumPresets) every index is out of range.
+// Copies the module's preset parameters (SceNgsParamsDescriptor first) into the buffer
+// (SceNgsBufferInfo: data + size). As firmware: a null buffer info or data pointer, an index past the
+// module's presets or a buffer smaller than the preset is SCE_NGS_ERROR_INVALID_ARG.
 EXPORT(int, sceNgsModuleGetPreset, ngs::System *system, const SceUInt32 module, const SceUInt32 preset_index, SceNgsBufferInfo *params_buffer) {
     TRACY_FUNC(sceNgsModuleGetPreset, system, module, preset_index, params_buffer);
     if (!emuenv.cfg.current_config.ngs_enable)
         return SCE_NGS_OK;
 
-    if (!system || !params_buffer)
+    if (!system)
+        return RET_ERROR(SCE_NGS_ERROR_INVALID_HANDLE);
+    const ngs::FirmwareModulePresets *presets = ngs::firmware_module_presets(module);
+    if (!presets)
+        return RET_ERROR(SCE_NGS_ERROR_MODULE_NOT_FOUND);
+    if (!params_buffer || !params_buffer->data || preset_index >= presets->count)
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
 
-    SceUInt32 num_presets = 0;
-    const int result = CALL_EXPORT(sceNgsModuleGetNumPresets, system, module, &num_presets);
-    if (result != SCE_NGS_OK)
-        return result;
-    if (preset_index >= num_presets)
+    const ngs::FirmwarePreset &preset = presets->presets[preset_index];
+    if (params_buffer->size < preset.size)
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
 
-    return RET_ERROR(SCE_NGS_ERROR);
+    std::memcpy(params_buffer->data.get(emuenv.mem), preset.data, preset.size);
+    return SCE_NGS_OK;
 }
 
 EXPORT(int, sceNgsPatchCreateRouting, SceNgsPatchSetupInfo *patch_info, Ptr<ngs::Patch> *handle) {
@@ -961,7 +972,9 @@ EXPORT(SceInt32, sceNgsVoiceInit, ngs::Voice *voice, const SceNgsVoicePreset *pr
 
     std::lock_guard<std::mutex> guard(*voice->voice_mutex);
 
-    if (init_flags == SCE_NGS_VOICE_INIT_BASE || init_flags == SCE_NGS_VOICE_INIT_ALL) {
+    // Firmware VoiceInit (ngs.skprx) resets the voice base state on every call; the flags only add
+    // the routing, preset and callback steps.
+    {
         voice->state = ngs::VoiceState::VOICE_STATE_AVAILABLE;
         voice->is_paused = false;
         voice->is_pending = false;
@@ -980,8 +993,11 @@ EXPORT(SceInt32, sceNgsVoiceInit, ngs::Voice *voice, const SceNgsVoicePreset *pr
     }
 
     if (init_flags & SCE_NGS_VOICE_INIT_PRESET) {
+        // As firmware: all modules un-bypassed and back on their preset 0 parameters, then the caller's
+        // preset on top. Without a caller preset the firmware would apply the rack's default voice preset;
+        // its rack init sets none, so the module defaults stand.
+        voice->reset_to_firmware_default_params(emuenv.mem);
         if (!preset) {
-            STUBBED("Default preset not implemented");
             for (size_t i = 0; i < voice->rack->modules.size(); i++) {
                 if (voice->rack->modules[i])
                     voice->rack->modules[i]->set_default_preset(emuenv.mem, voice->datas[i]);

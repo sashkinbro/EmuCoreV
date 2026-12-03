@@ -36,6 +36,7 @@ add_executable(core_host_tests
     ngs_effects_tests.cpp
     ngs_scheduler_tests.cpp
     ngs_float_resampler_tests.cpp
+    ngs_firmware_presets_tests.cpp "${CORE_ROOT}/ngs/src/firmware_presets.cpp"
     gpu_event_tests.cpp
     hle_stub_batch3_tests.cpp
     hle_stub_batch4_tests.cpp

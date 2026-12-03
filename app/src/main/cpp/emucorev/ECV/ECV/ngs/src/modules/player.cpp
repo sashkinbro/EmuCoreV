@@ -114,8 +114,9 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
     const int32_t sample_rate = data.parent->rack->system->sample_rate;
     const int32_t granularity = data.parent->rack->system->granularity;
 
-    // fix right now because it might be set by default in SceNgsVoiceInit, which we do not support
-    if (params->channels == 0) {
+    // The firmware default player parameters ("None initialized state.") leave channels at -1 until the
+    // game sets them; keep decoding a voice that never did as stereo instead of with a negative count.
+    if (params->channels <= 0) {
         params->channels = 2;
     }
 
@@ -267,7 +268,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
         runtime->decoder->source_channels = params->channels;
         runtime->decoder->source_frequency = params->playback_frequency;
         // Enable ADPCM mode on the decoder if needed, and restore state
-        runtime->decoder->he_adpcm = static_cast<bool>(params->type);
+        runtime->decoder->he_adpcm = (params->type == ParameterAudioTypeADPCM); // the firmware default type is -1 (not set): PCM
         if (runtime->decoder->he_adpcm) {
             std::copy_n(logical->adpcm_history, runtime->decoder->source_channels, runtime->decoder->adpcm_history);
         }

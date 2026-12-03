@@ -16,6 +16,7 @@ add_library(
 	src/modules/player.cpp
 	src/modules/reverb.cpp
 	src/definitions.cpp
+	src/firmware_presets.cpp
 	src/float_resampler.cpp
 	src/ngs.cpp
 	src/rate_resampler.cpp
