@@ -561,7 +561,7 @@ void KernelState::log_thread_hang_dump() {
         if (status == ThreadStatus::running) {
             const uint32_t run_pc = read_pc(*t->cpu) & ~1u;
             line = fmt::format("thread {} ({}) status=run pc~0x{:X} lr~0x{:X} last_import_nid=0x{:08X} import_lr=0x{:X}", t->name, t->id, run_pc, read_lr(*t->cpu), t->last_import_nid, t->last_import_context.cpu_registers[14]);
-            for (int ri = 0; ri <= 7; ri++)
+            for (int ri = 0; ri <= 12; ri++)
                 line += fmt::format(" r{}=0x{:X}", ri, read_reg(*t->cpu, ri));
             uint32_t code[16];
             if (debug_safe_copy_guest(t->get_mem(), run_pc >= 32 ? run_pc - 32 : 0, code, sizeof(code))) {

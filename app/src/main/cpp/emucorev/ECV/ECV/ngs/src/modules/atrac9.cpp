@@ -110,13 +110,17 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         state->current_byte_position_in_buffer = 0;
 
         if ((bufparam.loop_count != -1) && (logical->current_loop_count > bufparam.loop_count)) {
-            state->current_buffer = bufparam.next_buffer_index;
             logical->current_loop_count = 0;
 
             // the chain index comes from guest memory: anything outside the buffer table ends the stream
-            state->current_buffer = at9_valid_buffer_index(state->current_buffer, SCE_NGS_AT9_MAX_BUFFER_PARAMS);
+            const int32_t next_index = at9_valid_buffer_index(bufparam.next_buffer_index, SCE_NGS_AT9_MAX_BUFFER_PARAMS);
 
-            if (state->current_buffer == -1) {
+            if (next_index == -1) {
+                // End of the chain. The reported state keeps naming the last buffer, fully consumed:
+                // streamers (Wwise in Batman: Arkham Origins Blackgate) read current_buffer back with
+                // sceNgsVoiceGetStateData and walk their buffer ring until they reach it, so an index
+                // outside the ring (-1) makes that walk spin forever.
+                state->current_byte_position_in_buffer = bufparam.bytes_count;
                 callback_requested_update_abort = data.invoke_callback(kern, mem, thread_id, SCE_NGS_AT9_END_OF_DATA, 0, 0);
                 if (callback_requested_update_abort)
                     return false;
@@ -125,7 +129,10 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
                 scheduler_lock.lock();
                 voice_lock.lock();
                 return false;
-            } else if (!params->buffer_params[state->current_buffer].buffer
+            }
+
+            state->current_buffer = next_index;
+            if (!params->buffer_params[state->current_buffer].buffer
                 || (params->buffer_params[state->current_buffer].bytes_count == 0)) {
                 // Chain continues but the next buffer is empty: prod the streamer and wait.
                 callback_requested_update_abort = data.invoke_callback(kern, mem, thread_id, SCE_NGS_AT9_SWAPPED_BUFFER, prev_index,

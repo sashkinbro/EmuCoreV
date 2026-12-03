@@ -227,10 +227,15 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             // Enable looping over the buffer if needed
             if (params->buffer_params[state->current_buffer].loop_count != -1
                 && logical->current_loop_count > params->buffer_params[state->current_buffer].loop_count) {
-                state->current_buffer = params->buffer_params[state->current_buffer].next_buffer_index;
+                const int32_t next_index = params->buffer_params[state->current_buffer].next_buffer_index;
                 logical->current_loop_count = 0;
 
-                if (state->current_buffer == -1) {
+                if (next_index < 0 || next_index >= SCE_NGS_PLAYER_MAX_BUFFERS) {
+                    // End of the chain. The reported state keeps naming the last buffer, fully consumed:
+                    // streamers (Wwise in Batman: Arkham Origins Blackgate) read current_buffer back with
+                    // sceNgsVoiceGetStateData and walk their buffer ring until they reach it, so an index
+                    // outside the ring (-1) makes that walk spin forever.
+                    state->current_byte_position_in_buffer = params->buffer_params[prev_index].bytes_count;
                     if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_END_OF_DATA, 0, 0))
                         return false;
 
@@ -240,6 +245,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
                     voice_lock.lock();
                     break;
                 } else {
+                    state->current_buffer = next_index;
                     if (data.invoke_callback(kern, mem, thread_id, SCE_NGS_PLAYER_SWAPPED_BUFFER, prev_index,
                             params->buffer_params[state->current_buffer].buffer.address()))
                         return false;
