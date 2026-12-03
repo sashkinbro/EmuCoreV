@@ -270,6 +270,11 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
     }
 
     const auto load_module_data = [&](const void *module_data) -> SceUID {
+#ifndef NDEBUG
+        // debug tool: flag file <files>/dbg-dump-elfs writes every loaded module, decrypted and relocated, to <files>/elfdumps/<title>
+        if (!emuenv.kernel.debugger.dump_elfs && fs::exists(emuenv.log_path / "dbg-dump-elfs"))
+            emuenv.kernel.debugger.dump_elfs = true;
+#endif
         SceUID module_id = load_self(emuenv.kernel, emuenv.mem, module_data, module_path, emuenv.log_path / "elfdumps" / emuenv.io.title_id);
 
         if (module_id >= 0) {

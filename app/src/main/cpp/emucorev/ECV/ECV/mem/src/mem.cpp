@@ -26,6 +26,7 @@
 #include <chrono>
 #include <pthread.h>
 #include <ecv_gpu_trace.h>
+#include <ecv_hle_trace.h>
 #include <thread>
 #endif
 
@@ -64,6 +65,8 @@ constexpr bool PAGE_NAME_TRACKING = true;
 
 // TODO: support multiple handlers
 static AccessViolationHandler access_violation_handler;
+// the guest memory state the crash log names guest addresses against (debug crash log only)
+static MemState *g_mem_state_for_crash = nullptr;
 static void register_access_violation_handler(const AccessViolationHandler &handler);
 
 static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_count, const char *name, const bool force);
@@ -127,6 +130,7 @@ bool init(MemState &state, const bool use_page_table) {
         return handle_access_violation(state, addr, write);
     };
     register_access_violation_handler(handler);
+    g_mem_state_for_crash = &state;
 
     const Address null_address = alloc_inner(state, 0, state.host_page_size / STANDARD_PAGE_SIZE, "null", true);
     assert(null_address == 0);
@@ -1175,6 +1179,16 @@ static void signal_handler(int sig, siginfo_t *info, void *uct) noexcept {
 
     LOG_CRITICAL("[CRASH] fatal signal {} (si_code {}) at address 0x{:X} - pc {} - lr {} - flushing log and aborting",
         sig, info->si_code, reinterpret_cast<uintptr_t>(info->si_addr), describe(crash_pc), describe(crash_lr));
+    {
+        // a fault inside the guest window is a guest access (JIT code or HLE): name the guest address and the guest context
+        const uintptr_t fault = reinterpret_cast<uintptr_t>(info->si_addr);
+        const uintptr_t base = reinterpret_cast<uintptr_t>(g_mem_state_for_crash ? g_mem_state_for_crash->memory.get() : nullptr);
+        if (base != 0 && fault >= base && fault < base + TOTAL_MEM_SIZE)
+            LOG_CRITICAL("[CRASH] guest address 0x{:X}{}", fault - base, g_fault_context_provider ? g_fault_context_provider() : std::string());
+    }
+#if ECV_ORACLE
+    ecv::oracle::hle::crash_dump();
+#endif
 #ifndef _WIN32
     {
         struct Bt {
