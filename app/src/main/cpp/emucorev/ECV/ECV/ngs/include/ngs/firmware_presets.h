@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <ngs/common.h>
+
 #include <cstddef>
 #include <cstdint>
 
@@ -39,5 +41,15 @@ const FirmwareModulePresets *firmware_module_presets(uint32_t module_id);
 
 // The module's firmware preset 0 (its default parameters), or nullptr when it has no presets.
 const FirmwarePreset *firmware_default_module_preset(uint32_t module_id);
+
+// The default voice preset of a voice definition: firmware rack init builds the definition's voice
+// presets (name + modules to bypass, no parameter data) and VoiceInit without a caller preset applies
+// the first one. Only the definitions that play a source have them; nullptr for the others.
+struct FirmwareVoicePreset {
+    const char *name;
+    const uint32_t *bypassed_modules; // module indices within the voice
+    uint32_t bypassed_count;
+};
+const FirmwareVoicePreset *firmware_default_voice_preset(BussType type);
 
 } // namespace ngs

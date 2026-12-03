@@ -994,10 +994,10 @@ EXPORT(SceInt32, sceNgsVoiceInit, ngs::Voice *voice, const SceNgsVoicePreset *pr
 
     if (init_flags & SCE_NGS_VOICE_INIT_PRESET) {
         // As firmware: all modules un-bypassed and back on their preset 0 parameters, then the caller's
-        // preset on top. Without a caller preset the firmware would apply the rack's default voice preset;
-        // its rack init sets none, so the module defaults stand.
+        // preset on top; without one, the voice definition's default voice preset ("Basic Playback").
         voice->reset_to_firmware_default_params(emuenv.mem);
         if (!preset) {
+            voice->apply_firmware_default_voice_preset();
             for (size_t i = 0; i < voice->rack->modules.size(); i++) {
                 if (voice->rack->modules[i])
                     voice->rack->modules[i]->set_default_preset(emuenv.mem, voice->datas[i]);

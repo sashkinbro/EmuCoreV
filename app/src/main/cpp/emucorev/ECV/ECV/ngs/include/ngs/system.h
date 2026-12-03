@@ -328,6 +328,8 @@ struct Voice {
     // Firmware VoiceInit preset step: every module un-bypassed and its parameters set to the module's
     // firmware preset 0, before any caller preset is applied.
     void reset_to_firmware_default_params(const MemState &mem);
+    // Firmware VoiceInit without a caller preset: the voice definition's default voice preset (bypass list).
+    void apply_firmware_default_voice_preset();
 
     bool invoke_callback(KernelState &kernel, const MemState &mem, const SceUID thread_id, Ptr<void> callback, Ptr<void> user_data,
         const uint32_t module_id, const uint32_t reason = 0, const uint32_t reason2 = 0, Address reason_ptr = 0);

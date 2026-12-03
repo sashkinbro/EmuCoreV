@@ -92,6 +92,30 @@ TEST(NgsFirmwarePresets, EveryListedPresetBelongsToItsModule) {
     EXPECT_STREQ(ngs::firmware_module_presets(0x5CE7)->presets[0].name, "default");
 }
 
+TEST(NgsFirmwarePresets, DefaultVoicePresetBypassesEffectsOfSourceVoices) {
+    using ngs::BussType;
+    for (const BussType six : { BussType::BUSS_SIMPLE, BussType::BUSS_SIMPLE_ATRAC9, BussType::BUSS_SCREAM, BussType::BUSS_SCREAM_ATRAC9 }) {
+        const ngs::FirmwareVoicePreset *preset = ngs::firmware_default_voice_preset(six);
+        ASSERT_NE(preset, nullptr);
+        EXPECT_STREQ(preset->name, "Basic Playback");
+        ASSERT_EQ(preset->bypassed_count, 5u); // every module but the source (0)
+        for (uint32_t i = 0; i < preset->bypassed_count; i++)
+            EXPECT_EQ(preset->bypassed_modules[i], i + 1);
+    }
+    for (const BussType ten : { BussType::BUSS_ATRAC9, BussType::BUSS_NORMAL_PLAYER }) {
+        const ngs::FirmwareVoicePreset *preset = ngs::firmware_default_voice_preset(ten);
+        ASSERT_NE(preset, nullptr);
+        ASSERT_EQ(preset->bypassed_count, 8u); // the source (0) and the mixer (2) keep running
+        for (uint32_t i = 0; i < preset->bypassed_count; i++) {
+            EXPECT_NE(preset->bypassed_modules[i], 0u);
+            EXPECT_NE(preset->bypassed_modules[i], 2u);
+        }
+    }
+    EXPECT_EQ(ngs::firmware_default_voice_preset(BussType::BUSS_SAS_EMULATION), nullptr);
+    EXPECT_EQ(ngs::firmware_default_voice_preset(BussType::BUSS_MASTER), nullptr);
+    EXPECT_EQ(ngs::firmware_default_voice_preset(BussType::BUSS_REVERB), nullptr);
+}
+
 TEST(NgsFirmwarePresets, ModulesWithoutParametersHaveNoBlock) {
     EXPECT_EQ(ngs::firmware_default_module_preset(0x5CE0), nullptr); // input mixer
     EXPECT_EQ(ngs::firmware_default_module_preset(0x5CED), nullptr); // output

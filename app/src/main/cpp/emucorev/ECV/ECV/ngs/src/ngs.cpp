@@ -364,6 +364,18 @@ void Voice::reset_to_firmware_default_params(const MemState &mem) {
     }
 }
 
+void Voice::apply_firmware_default_voice_preset() {
+    if (!rack || !rack->vdef)
+        return;
+    const FirmwareVoicePreset *preset = firmware_default_voice_preset(rack->vdef->type);
+    if (!preset)
+        return;
+    for (uint32_t i = 0; i < preset->bypassed_count; i++) {
+        if (preset->bypassed_modules[i] < datas.size())
+            datas[preset->bypassed_modules[i]].is_bypassed = true;
+    }
+}
+
 bool Voice::set_preset(const MemState &mem, const SceNgsVoicePreset *preset) {
     // we ignore the name for now
     const uint8_t *data_origin = reinterpret_cast<const uint8_t *>(preset);
@@ -931,8 +943,10 @@ bool init_rack(State &ngs, const MemState &mem, System *system, SceNgsBufferInfo
         }
 
         // The firmware rack init runs VoiceInit(voice, no preset, all flags) on every voice, so a
-        // new voice starts with each module's firmware default parameters, not zeroed memory.
+        // new voice starts with each module's firmware default parameters, not zeroed memory, and
+        // with its definition's default voice preset ("Basic Playback": effects bypassed).
         v->reset_to_firmware_default_params(mem);
+        v->apply_firmware_default_voice_preset();
     }
 
     system->racks.push_back(rack);

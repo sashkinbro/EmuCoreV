@@ -476,6 +476,28 @@ const FirmwareModulePresets *firmware_module_presets(const uint32_t module_id) {
     return nullptr;
 }
 
+const FirmwareVoicePreset *firmware_default_voice_preset(const BussType type) {
+    // Voice preset 0 ("Basic Playback") of the firmware voice definitions (ngs.skprx rack init and its
+    // per-definition getters): everything but the source is bypassed on the 6-module voices; the
+    // 10-module voices also keep their mixer (module 2) running. Bypass lists in firmware order.
+    static constexpr uint32_t six_module_voice[] = { 1, 2, 3, 4, 5 };
+    static constexpr uint32_t ten_module_voice[] = { 1, 4, 5, 3, 6, 7, 8, 9 };
+    static constexpr FirmwareVoicePreset six = { "Basic Playback", six_module_voice, 5 };
+    static constexpr FirmwareVoicePreset ten = { "Basic Playback", ten_module_voice, 8 };
+    switch (type) {
+    case BussType::BUSS_SIMPLE:
+    case BussType::BUSS_SIMPLE_ATRAC9:
+    case BussType::BUSS_SCREAM:
+    case BussType::BUSS_SCREAM_ATRAC9:
+        return &six;
+    case BussType::BUSS_ATRAC9:
+    case BussType::BUSS_NORMAL_PLAYER:
+        return &ten;
+    default:
+        return nullptr;
+    }
+}
+
 const FirmwarePreset *firmware_default_module_preset(const uint32_t module_id) {
     const FirmwareModulePresets *module = firmware_module_presets(module_id);
     return (module && module->count) ? &module->presets[0] : nullptr;
