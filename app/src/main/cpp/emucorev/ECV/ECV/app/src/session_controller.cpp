@@ -42,7 +42,7 @@ AppSessionController::AppSessionController(EmuEnvState &emuenv)
     emuenv.load_warmup.apply = [this](bool on) { set_pause_reason(AppSessionPauseReason::LoadWarmup, on); };
     emuenv.load_warmup.step = [this](uint64_t us) {
         guest_clock::advance(us);
-        this->emuenv.kernel.process_clock_pause.advance(us, this->emuenv.kernel.start_tick);
+        this->emuenv.kernel.process_clock_pause.advance(us);
     };
 }
 
@@ -274,7 +274,7 @@ void AppSessionController::apply_runtime_state_locked() {
     const bool warming = (all_reasons & to_pause_mask(AppSessionPauseReason::LoadWarmup)) != 0;
     const uint32_t reasons = all_reasons & ~to_pause_mask(AppSessionPauseReason::LoadWarmup);
     const bool paused = reasons != 0 || save_state_draining;
-    emuenv.kernel.process_clock_pause.set_paused(paused || warming, rtc_get_ticks(0), emuenv.kernel.start_tick);
+    emuenv.kernel.process_clock_pause.set_paused(paused || warming, rtc_get_ticks(0));
     emuenv.load_warmup.active.store(warming, std::memory_order_release);
     if (warming) {
         guest_clock::freeze();

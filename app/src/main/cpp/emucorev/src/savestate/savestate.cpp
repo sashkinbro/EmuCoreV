@@ -192,7 +192,7 @@ uint64_t host_time_us() {
 
 uint32_t make_session_token(EmuEnvState &emuenv) {
     uint64_t mixed = reinterpret_cast<uintptr_t>(&emuenv);
-    mixed ^= emuenv.kernel.start_tick * 0x9E3779B97F4A7C15ull;
+    mixed ^= emuenv.kernel.process_clock_pause.raw_start() * 0x9E3779B97F4A7C15ull;
     mixed ^= static_cast<uint64_t>(emuenv.kernel.base_tick.tick) * 0xC2B2AE3D27D4EB4Full;
     mixed ^= static_cast<uint64_t>(emuenv.main_thread_id) << 17;
     mixed ^= mixed >> 33;
@@ -516,7 +516,7 @@ bool write_kernel_base(EmuEnvState &emuenv, BufferWriter &buffer) {
     buffer.u32(kernel.thread_event_start_arg);
     buffer.u32(kernel.thread_event_end.address());
     buffer.u32(kernel.thread_event_end_arg);
-    buffer.u64(kernel.process_clock_pause.effective_start(kernel.start_tick, kernel.capture_clock().timer_us));
+    buffer.u64(kernel.process_clock_pause.effective_start(kernel.capture_clock().timer_us));
     buffer.u64(kernel.base_tick.tick);
     buffer.u32(kernel.process_param.address());
     buffer.u32(kernel.client_vtable.address());
@@ -612,7 +612,7 @@ bool read_kernel_base(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, s
     kernel.tls_address = Ptr<const void>(snapshot.tls_address);
     kernel.tls_psize = snapshot.tls_psize;
     kernel.tls_msize = snapshot.tls_msize;
-    kernel.start_tick = snapshot.start_tick;
+    kernel.process_clock_pause.restore_start(snapshot.start_tick);
     kernel.base_tick = { snapshot.base_tick };
     kernel.process_param = Ptr<SceProcessParam>(snapshot.process_param);
     kernel.client_vtable = Ptr<void>(snapshot.client_vtable);
@@ -2653,7 +2653,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         result.error = "unable to rebase restored process clock";
         return result;
     }
-    kernel.process_clock_pause.rebase(host_time_us(), restored_start_tick, kernel.start_tick);
+    kernel.process_clock_pause.restore_start(restored_start_tick, host_time_us());
 
     report(progress, 1.0f, "done");
     world.release();

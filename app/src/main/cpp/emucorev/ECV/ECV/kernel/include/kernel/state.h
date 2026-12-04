@@ -215,11 +215,10 @@ struct KernelState {
 
     ObjectStore obj_store;
 
-    uint64_t start_tick;
     ProcessClockPause process_clock_pause;
     uint64_t process_time_us() {
         const uint64_t now = rtc_get_ticks(0);
-        return base_tick.tick + now - process_clock_pause.effective_start(start_tick, now);
+        return base_tick.tick + now - process_clock_pause.effective_start(now);
     }
     SceRtcTick base_tick;
     Ptr<SceProcessParam> process_param;

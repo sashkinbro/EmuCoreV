@@ -146,10 +146,8 @@ KernelState::KernelState()
 bool KernelState::init(MemState &mem, const CallImportFunc &call_import, bool cpu_opt) {
     corenum_allocator.set_max_core_count(MAX_CORE_COUNT);
 
-    start_tick = rtc_get_ticks(rtc_base_ticks());
+    process_clock_pause.reset(rtc_get_ticks(rtc_base_ticks()));
     base_tick = { rtc_base_ticks() };
-    // Every guest process starts with a running, unpaused clock (B151).
-    process_clock_pause.reset();
     this->call_import = call_import;
     this->cpu_opt = cpu_opt;
 

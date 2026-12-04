@@ -21,8 +21,8 @@ using namespace std::chrono_literals;
 namespace {
 
 // KernelState::process_time_us() with an injectable clock.
-uint64_t process_time(ProcessClockPause &pause, uint64_t &start_tick, uint64_t now) {
-    return now - pause.effective_start(start_tick, now);
+uint64_t process_time(ProcessClockPause &pause, uint64_t now) {
+    return now - pause.effective_start(now);
 }
 
 } // namespace
@@ -30,33 +30,43 @@ uint64_t process_time(ProcessClockPause &pause, uint64_t &start_tick, uint64_t n
 TEST(SessionLifecycle, ClockPausedAtStopFreezesNextProcessWithoutReset) {
     // Session A: menu pause at t=1000, then the game is quit from the menu (no unpause).
     ProcessClockPause pause;
-    uint64_t start_a = 0;
-    pause.set_paused(true, 1000, start_a);
+    pause.set_paused(true, 1000);
     ASSERT_TRUE(pause.paused());
 
     // Session B without the reset: its clock is stuck (the B151 hang on the first image).
-    uint64_t start_b = 5000;
-    const uint64_t t1 = process_time(pause, start_b, 6000);
-    const uint64_t t2 = process_time(pause, start_b, 9000);
+    pause.restore_start(5000, 6000);
+    const uint64_t t1 = process_time(pause, 6000);
+    const uint64_t t2 = process_time(pause, 9000);
     EXPECT_EQ(t1, t2) << "a stale pause_start freezes the next process clock";
 }
 
 TEST(SessionLifecycle, ClockResetStartsNextProcessRunning) {
     ProcessClockPause pause;
-    uint64_t start_a = 0;
-    pause.set_paused(true, 1000, start_a);
+    pause.set_paused(true, 1000);
 
-    pause.reset(); // KernelState::init / deinit
+    pause.reset(5000);
     EXPECT_FALSE(pause.paused());
-    uint64_t start_b = 5000;
-    EXPECT_EQ(process_time(pause, start_b, 6000), 1000u);
-    EXPECT_EQ(process_time(pause, start_b, 9000), 4000u);
+    EXPECT_EQ(process_time(pause, 6000), 1000u);
+    EXPECT_EQ(process_time(pause, 9000), 4000u);
 
     // Pausing still works in the new process.
-    pause.set_paused(true, 9000, start_b);
-    EXPECT_EQ(process_time(pause, start_b, 12000), 4000u);
-    pause.set_paused(false, 12000, start_b);
-    EXPECT_EQ(process_time(pause, start_b, 13000), 5000u);
+    pause.set_paused(true, 9000);
+    EXPECT_EQ(process_time(pause, 12000), 4000u);
+    pause.set_paused(false, 12000);
+    EXPECT_EQ(process_time(pause, 13000), 5000u);
+}
+
+TEST(SessionLifecycle, ClockRestoreAndWarmupPreserveElapsedTime) {
+    ProcessClockPause pause;
+    pause.reset(7000);
+    pause.set_paused(true, 9000);
+    pause.restore_start(15500, 20000);
+    EXPECT_EQ(process_time(pause, 23000), 4500u);
+    pause.advance(1667);
+    EXPECT_EQ(process_time(pause, 23000), 6167u);
+    pause.set_paused(false, 24000);
+    EXPECT_EQ(process_time(pause, 24000), 6167u);
+    EXPECT_EQ(process_time(pause, 24500), 6667u);
 }
 
 TEST(SessionLifecycle, NgsParamLockHeldAtTeardownDoesNotBlockNextProcess) {
