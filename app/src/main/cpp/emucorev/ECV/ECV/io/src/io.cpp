@@ -58,6 +58,15 @@ static int io_error_impl(const int retval, const char *export_name, const char *
 #define IO_ERROR(retval) io_error_impl(retval, export_name, __func__)
 #define IO_ERROR_UNK() IO_ERROR(-1)
 
+static int filesystem_error_result(const fs::filesystem_error &error) {
+    const auto code = error.code();
+    if (code == boost::system::errc::permission_denied || code == boost::system::errc::operation_not_permitted)
+        return SCE_ERROR_ERRNO_EACCES;
+    if (code == boost::system::errc::no_such_file_or_directory || code == boost::system::errc::not_a_directory)
+        return SCE_ERROR_ERRNO_ENOENT;
+    return -1;
+}
+
 constexpr bool log_file_op = true;
 constexpr bool log_file_read = false;
 constexpr bool log_file_seek = false;
@@ -342,7 +351,7 @@ static SceUID insert_io_fd(IOState &io, Map &entries, Value &&value) {
     return fd;
 }
 
-SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name) {
+SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name) try {
     auto device = device::get_device(path);
     auto device_for_icase = device;
     if (device == VitaIoDevice::_INVALID) {
@@ -372,16 +381,17 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
     }
 
     auto system_path = device::construct_emulated_path(device, translated_path, vita_fs_path, io.redirect_stdio);
-    if (fs::exists(system_path) && (flags & SCE_O_CREAT) && (flags & SCE_O_EXCL)) {
+    const auto status = fs::status(system_path);
+    if (fs::exists(status) && (flags & SCE_O_CREAT) && (flags & SCE_O_EXCL)) {
         return IO_ERROR(SCE_ERROR_ERRNO_EEXIST);
     }
-    if (fs::is_directory(system_path)) {
+    if (fs::is_directory(status)) {
         LOG_ERROR("Cannot open directory: {}", system_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
     // Do not allow any new files if they do not have a write flag.
-    if (!fs::exists(system_path)) {
+    if (!fs::exists(status)) {
         if (!(flags & SCE_O_CREAT)) {
             if (io.case_isens_find_enabled) {
                 // Attempt a case-insensitive file search.
@@ -431,6 +441,9 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
 
     LOG_TRACE_IF(log_file_op, "{}: Opening file {} ({}), fd: {}", export_name, path, normalized_path, log_hex(fd));
     return fd;
+} catch (const fs::filesystem_error &error) {
+    LOG_ERROR("Host filesystem error opening {}: {}", path, error.what());
+    return io_error_impl(filesystem_error_result(error), export_name, "open_file");
 }
 
 int read_file_at(void *data, IOState &io, const SceUID fd, const SceSize size, const SceOff offset, const char *export_name) {
@@ -627,7 +640,7 @@ SceOff tell_file(IOState &io, const SceUID fd, const char *export_name) {
     return std_file->second.tell();
 }
 
-int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name, const SceUID fd) {
+int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name, const SceUID fd) try {
     assert(statp != nullptr);
 
     memset(statp, '\0', sizeof(SceIoStat));
@@ -723,6 +736,9 @@ int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &v
     __RtcTicksToPspTime(&statp->st_ctime, creation_time_ticks);
 
     return 0;
+} catch (const fs::filesystem_error &error) {
+    LOG_ERROR("Host filesystem error stating {}: {}", file ? file : "<file descriptor>", error.what());
+    return io_error_impl(filesystem_error_result(error), export_name, "stat_file");
 }
 
 int stat_file_by_fd(IOState &io, const SceUID fd, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name) {
