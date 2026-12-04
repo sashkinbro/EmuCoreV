@@ -46,9 +46,48 @@ enum class AppLanguage(val storageValue: Int, val languageTag: String) {
 
 enum class LibraryLayoutMode { LIST, GRID }
 
+internal enum class CompanionDisplayMode(val storageValue: Int) {
+    Dashboard(0), Info(1), Off(2);
+
+    companion object {
+        fun fromStorage(value: Int?): CompanionDisplayMode =
+            entries.firstOrNull { it.storageValue == value } ?: Dashboard
+    }
+}
+
+internal data class CompanionDisplaySettings(
+    val mode: CompanionDisplayMode = CompanionDisplayMode.Dashboard,
+    val showPerformance: Boolean = true
+)
+
 class AppPreferences(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("emucorev_prefs", Context.MODE_PRIVATE)
+
+    private val companionModeKey = "dual_screen_companion_display_mode"
+    private val companionPerformanceKey = "dual_screen_companion_show_performance"
+
+    internal val companionDisplaySettings: Flow<CompanionDisplaySettings>
+        get() = callbackFlow {
+            fun current() = CompanionDisplaySettings(
+                CompanionDisplayMode.fromStorage(prefs.getInt(companionModeKey, 0)),
+                prefs.getBoolean(companionPerformanceKey, true)
+            )
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == companionModeKey || key == companionPerformanceKey || key == null) trySend(current())
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(current())
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.distinctUntilChanged()
+
+    internal fun setCompanionDisplayMode(mode: CompanionDisplayMode) {
+        prefs.edit { putInt(companionModeKey, mode.storageValue) }
+    }
+
+    internal fun setCompanionShowPerformance(enabled: Boolean) {
+        prefs.edit { putBoolean(companionPerformanceKey, enabled) }
+    }
 
     var keyboardMouseSettings: KeyboardMouseSettings
         get() = runCatching {

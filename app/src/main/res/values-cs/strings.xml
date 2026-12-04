@@ -2164,4 +2164,24 @@
     <string name="native_ui_set_signup">Registrace</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Vymazat vše</string>
+
+    <string name="settings_external_display_connected">Připojeno: %1$s</string>
+    <string name="settings_dual_screen_tab">Druhý displej</string>
+    <string name="settings_companion_display_mode">Doprovodný displej</string>
+    <string name="settings_companion_display_mode_desc">Vyberte, co se zobrazí na druhém displeji u konzolí s jednou obrazovkou.</string>
+    <string name="settings_companion_mode_dashboard">Ovládací panel</string>
+    <string name="settings_companion_mode_info">Informace a statistiky</string>
+    <string name="settings_companion_mode_off">Vypnuto</string>
+    <string name="settings_companion_show_performance">Zobrazit statistiky výkonu</string>
+    <string name="settings_companion_mode_dashboard_note">Na druhém displeji zobrazí pozice uložení, rychlé akce a volitelné statistiky.</string>
+    <string name="settings_companion_mode_info_note">Zobrazí obal hry a živé statistiky bez tlačítek — ideální pro externí monitory nebo TV.</string>
+    <string name="settings_companion_mode_off_note">Při hraní na konzolích s jednou obrazovkou nechá druhý displej neaktivní.</string>
+    <string name="companion_slot_label">Pozice %1$d</string>
+    <string name="companion_status_running">Běží</string>
+    <string name="companion_status_paused">Pozastaveno</string>
+    <string name="companion_sound_on">Zvuk zap.</string>
+    <string name="companion_sound_muted">Ztlumeno</string>
+    <string name="companion_speed_normal">Rychlost 1×</string>
+    <string name="companion_speed_fast">Bez limitu</string>
+    <string name="settings_dual_screen_gameplay">Zobrazit hru na druhém displeji</string>
 </resources>

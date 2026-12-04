@@ -719,6 +719,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
 
 @Composable
 private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks) {
+    rememberSecondaryDisplay()?.let { SecondaryDisplaySettingsRows(it) }
     // Only options the running session can apply immediately are offered (see LiveGraphicsSettings).
     val live = remember(callbacks.liveResolutionLimit) {
         LiveGraphicsSettings.liveOptions(LiveGraphicsSettings.capabilities(callbacks.liveResolutionLimit))

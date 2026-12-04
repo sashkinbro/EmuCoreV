@@ -2148,4 +2148,24 @@
     <string name="native_ui_set_signup">등록</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">모두 해제</string>
+
+    <string name="settings_external_display_connected">연결됨: %1$s</string>
+    <string name="settings_dual_screen_tab">보조 화면</string>
+    <string name="settings_companion_display_mode">보조 화면 모드</string>
+    <string name="settings_companion_display_mode_desc">단일 화면 콘솔 실행 시 보조 화면에 표시할 내용을 선택합니다.</string>
+    <string name="settings_companion_mode_dashboard">대시보드</string>
+    <string name="settings_companion_mode_info">정보 및 통계</string>
+    <string name="settings_companion_mode_off">끔</string>
+    <string name="settings_companion_show_performance">성능 통계 표시</string>
+    <string name="settings_companion_mode_dashboard_note">보조 화면에 저장 슬롯, 빠른 작업 및 선택적 성능 통계를 표시합니다.</string>
+    <string name="settings_companion_mode_info_note">버튼 없이 게임 아트워크와 실시간 세션 통계를 표시합니다 — 외부 모니터나 TV에 적합합니다.</string>
+    <string name="settings_companion_mode_off_note">단일 화면 콘솔을 플레이할 때 보조 화면을 비활성 상태로 둡니다.</string>
+    <string name="companion_slot_label">슬롯 %1$d</string>
+    <string name="companion_status_running">실행 중</string>
+    <string name="companion_status_paused">일시정지됨</string>
+    <string name="companion_sound_on">소리 켜짐</string>
+    <string name="companion_sound_muted">음소거</string>
+    <string name="companion_speed_normal">1× 속도</string>
+    <string name="companion_speed_fast">제한 없음</string>
+    <string name="settings_dual_screen_gameplay">두 번째 화면에 게임 표시</string>
 </resources>

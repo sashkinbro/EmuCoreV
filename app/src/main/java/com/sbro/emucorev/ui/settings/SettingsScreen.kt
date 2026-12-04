@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.emulation.rememberSecondaryDisplay
+import androidx.compose.material.icons.rounded.OndemandVideo
 import com.sbro.emucorev.ui.theme.style.HeaderSurface
 import com.sbro.emucorev.ui.theme.style.themedTitleCase
 import androidx.compose.runtime.mutableIntStateOf
@@ -133,6 +135,7 @@ enum class SettingsTab(@param:StringRes val titleRes: Int, val icon: ImageVector
     System(R.string.settings_tab_system, Icons.Rounded.Memory),
     Advanced(R.string.settings_tab_advanced, Icons.Rounded.SettingsSuggest),
     Storage(R.string.settings_tab_storage, Icons.Rounded.Storage),
+    DualScreen(R.string.settings_dual_screen_tab, Icons.Rounded.OndemandVideo),
     Updates(R.string.settings_tab_updates, Icons.Rounded.SystemUpdateAlt),
     Pro(R.string.settings_pro_tab, Icons.Rounded.Star),
     About(R.string.settings_tab_about, Icons.Rounded.Info),
@@ -153,7 +156,11 @@ fun SettingsScreen(
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val defaults = remember { VitaCoreConfig() }
+    val secondaryDisplay = rememberSecondaryDisplay()
     var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+    LaunchedEffect(secondaryDisplay != null, selectedTab) {
+        if (secondaryDisplay == null && selectedTab == SettingsTab.DualScreen) selectedTab = SettingsTab.General
+    }
     DisposableEffect(viewModel) {
         onDispose { viewModel.stopTrophyPreview() }
     }
@@ -230,6 +237,7 @@ fun SettingsScreen(
             stickyHeader(key = "pinned-tabs") {
                 StickyTabHeader(showDivider = tabsPinned) {
                     SettingsTabRow(
+                        hasSecondaryDisplay = secondaryDisplay != null,
                         selectedTab = selectedTab,
                         onSelected = { selectedTab = it }
                     )
@@ -268,6 +276,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(18.dp)
                         ) {
                             SettingsTabContent(
+                                secondaryDisplay = secondaryDisplay,
                                 selectedTab = targetTab,
                                 uiState = uiState,
                                 defaults = defaults,
@@ -466,10 +475,13 @@ private fun SettingsHeaderIconButton(
 
 @Composable
 private fun SettingsTabRow(
+    hasSecondaryDisplay: Boolean,
     selectedTab: SettingsTab,
     onSelected: (SettingsTab) -> Unit
 ) {
-    val tabs = remember { SettingsTab.entries.toList() }
+    val tabs = remember(hasSecondaryDisplay) {
+        SettingsTab.entries.filter { it != SettingsTab.DualScreen || hasSecondaryDisplay }
+    }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTab) {
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)

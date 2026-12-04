@@ -2156,4 +2156,24 @@
     <string name="native_ui_set_signup">Sign Up</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Clear All</string>
+
+    <string name="settings_external_display_connected">Connected: %1$s</string>
+    <string name="settings_dual_screen_tab">Second display</string>
+    <string name="settings_companion_display_mode">Companion display</string>
+    <string name="settings_companion_display_mode_desc">Choose what appears on the second display for single-screen consoles.</string>
+    <string name="settings_companion_mode_dashboard">Dashboard</string>
+    <string name="settings_companion_mode_info">Info &amp; stats</string>
+    <string name="settings_companion_mode_off">Off</string>
+    <string name="settings_companion_show_performance">Show performance stats</string>
+    <string name="settings_companion_mode_dashboard_note">Shows save slots, quick actions, and optional telemetry on the second display.</string>
+    <string name="settings_companion_mode_info_note">Displays clean game art and live session telemetry without buttons—ideal for external monitors or TVs.</string>
+    <string name="settings_companion_mode_off_note">Leaves the second display inactive when playing single-screen consoles.</string>
+    <string name="companion_slot_label">Slot %1$d</string>
+    <string name="companion_status_running">Running</string>
+    <string name="companion_status_paused">Paused</string>
+    <string name="companion_sound_on">Sound on</string>
+    <string name="companion_sound_muted">Muted</string>
+    <string name="companion_speed_normal">1× Speed</string>
+    <string name="companion_speed_fast">Uncapped</string>
+    <string name="settings_dual_screen_gameplay">Show game on second display</string>
 </resources>

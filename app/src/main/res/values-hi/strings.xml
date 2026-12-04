@@ -2153,4 +2153,24 @@
     <string name="native_ui_set_signup">साइन अप करें</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">सभी साफ़ करें</string>
+
+    <string name="settings_external_display_connected">कनेक्टेड: %1$s</string>
+    <string name="settings_dual_screen_tab">दूसरा डिस्प्ले</string>
+    <string name="settings_companion_display_mode">सहयोगी डिस्प्ले</string>
+    <string name="settings_companion_display_mode_desc">सिंगल-स्क्रीन कंसोल के लिए दूसरे डिस्प्ले पर क्या दिखे, यह चुनें।</string>
+    <string name="settings_companion_mode_dashboard">डैशबोर्ड</string>
+    <string name="settings_companion_mode_info">जानकारी व आँकड़े</string>
+    <string name="settings_companion_mode_off">बंद</string>
+    <string name="settings_companion_show_performance">प्रदर्शन आँकड़े दिखाएँ</string>
+    <string name="settings_companion_mode_dashboard_note">दूसरे डिस्प्ले पर सेव स्लॉट, त्वरित क्रियाएँ और वैकल्पिक आँकड़े दिखाता है।</string>
+    <string name="settings_companion_mode_info_note">बिना बटन के गेम कवर और लाइव सेशन आँकड़े दिखाता है — बाहरी मॉनिटर या टीवी के लिए उपयुक्त।</string>
+    <string name="settings_companion_mode_off_note">सिंगल-स्क्रीन कंसोल खेलते समय दूसरे डिस्प्ले को निष्क्रिय रखता है।</string>
+    <string name="companion_slot_label">स्लॉट %1$d</string>
+    <string name="companion_status_running">चल रहा है</string>
+    <string name="companion_status_paused">रुका हुआ</string>
+    <string name="companion_sound_on">ध्वनि चालू</string>
+    <string name="companion_sound_muted">म्यूट</string>
+    <string name="companion_speed_normal">1× गति</string>
+    <string name="companion_speed_fast">असीमित</string>
+    <string name="settings_dual_screen_gameplay">गेम दूसरी स्क्रीन पर दिखाएँ</string>
 </resources>

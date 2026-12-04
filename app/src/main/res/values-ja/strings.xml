@@ -2149,4 +2149,24 @@
     <string name="native_ui_set_signup">サインアップ</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">すべて解除</string>
+
+    <string name="settings_external_display_connected">接続済み: %1$s</string>
+    <string name="settings_dual_screen_tab">サブディスプレイ</string>
+    <string name="settings_companion_display_mode">コンパニオン表示</string>
+    <string name="settings_companion_display_mode_desc">1画面のゲーム機でサブディスプレイに表示する内容を選択します。</string>
+    <string name="settings_companion_mode_dashboard">ダッシュボード</string>
+    <string name="settings_companion_mode_info">情報と統計</string>
+    <string name="settings_companion_mode_off">オフ</string>
+    <string name="settings_companion_show_performance">パフォーマンス統計を表示</string>
+    <string name="settings_companion_mode_dashboard_note">サブディスプレイにセーブスロット、クイック操作、パフォーマンス情報を表示します。</string>
+    <string name="settings_companion_mode_info_note">操作ボタンなしでゲームアートと統計情報を表示します（外部モニターやテレビ向け）。</string>
+    <string name="settings_companion_mode_off_note">1画面のゲーム機ではサブディスプレイを使用しません。</string>
+    <string name="companion_slot_label">スロット %1$d</string>
+    <string name="companion_status_running">実行中</string>
+    <string name="companion_status_paused">一時停止</string>
+    <string name="companion_sound_on">音声オン</string>
+    <string name="companion_sound_muted">消音</string>
+    <string name="companion_speed_normal">1× 速度</string>
+    <string name="companion_speed_fast">無制限</string>
+    <string name="settings_dual_screen_gameplay">ゲームをセカンドディスプレイに表示</string>
 </resources>

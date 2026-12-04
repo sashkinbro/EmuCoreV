@@ -2163,4 +2163,24 @@
     <string name="native_ui_set_signup">Зарегистрироваться</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Очистить все</string>
+
+    <string name="settings_external_display_connected">Подключён: %1$s</string>
+    <string name="settings_dual_screen_tab">Второй экран</string>
+    <string name="settings_companion_display_mode">Вспомогательный экран</string>
+    <string name="settings_companion_display_mode_desc">Выберите, что показывать на втором экране для одноэкранных консолей.</string>
+    <string name="settings_companion_mode_dashboard">Панель управления</string>
+    <string name="settings_companion_mode_info">Инфо и статистика</string>
+    <string name="settings_companion_mode_off">Выкл</string>
+    <string name="settings_companion_show_performance">Показывать производительность</string>
+    <string name="settings_companion_mode_dashboard_note">Показывает слоты сохранений, быстрые действия и статистику на втором экране.</string>
+    <string name="settings_companion_mode_info_note">Показывает обложку игры и статистику в реальном времени без кнопок — удобно для мониторов и ТВ.</string>
+    <string name="settings_companion_mode_off_note">Не использовать второй экран при запуске одноэкранных консолей.</string>
+    <string name="companion_slot_label">Слот %1$d</string>
+    <string name="companion_status_running">Работает</string>
+    <string name="companion_status_paused">Пауза</string>
+    <string name="companion_sound_on">Звук вкл.</string>
+    <string name="companion_sound_muted">Без звука</string>
+    <string name="companion_speed_normal">1× Скорость</string>
+    <string name="companion_speed_fast">Без лимита</string>
+    <string name="settings_dual_screen_gameplay">Показывать игру на втором экране</string>
 </resources>

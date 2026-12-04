@@ -2158,4 +2158,24 @@
     <string name="native_ui_set_signup">S\'inscrire</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Décocher tout</string>
+
+    <string name="settings_external_display_connected">Connecté : %1$s</string>
+    <string name="settings_dual_screen_tab">Second écran</string>
+    <string name="settings_companion_display_mode">Écran compagnon</string>
+    <string name="settings_companion_display_mode_desc">Choisissez quoi afficher sur le second écran pour les consoles à écran unique.</string>
+    <string name="settings_companion_mode_dashboard">Tableau de bord</string>
+    <string name="settings_companion_mode_info">Infos et stats</string>
+    <string name="settings_companion_mode_off">Désactivé</string>
+    <string name="settings_companion_show_performance">Afficher les performances</string>
+    <string name="settings_companion_mode_dashboard_note">Affiche les emplacements de sauvegarde, raccourcis et statistiques sur le second écran.</string>
+    <string name="settings_companion_mode_info_note">Affiche la jaquette et les stats en direct sans boutons — idéal pour un moniteur externe ou un téléviseur.</string>
+    <string name="settings_companion_mode_off_note">Laisse le second écran inactif lors de l’utilisation de consoles à écran unique.</string>
+    <string name="companion_slot_label">Emplacement %1$d</string>
+    <string name="companion_status_running">En cours</string>
+    <string name="companion_status_paused">En pause</string>
+    <string name="companion_sound_on">Son activé</string>
+    <string name="companion_sound_muted">Muet</string>
+    <string name="companion_speed_normal">Vitesse 1×</string>
+    <string name="companion_speed_fast">Illimitée</string>
+    <string name="settings_dual_screen_gameplay">Afficher le jeu sur le deuxième écran</string>
 </resources>

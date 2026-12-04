@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import android.view.Display
+import com.sbro.emucorev.ui.emulation.SecondaryDisplaySettingsRows
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SdStorage
@@ -151,6 +153,7 @@ private val VitaSystemLanguages = listOf(
 
 @Composable
 fun SettingsTabContent(
+    secondaryDisplay: Display? = null,
     selectedTab: SettingsTab,
     uiState: SettingsUiState,
     defaults: VitaCoreConfig,
@@ -193,6 +196,9 @@ fun SettingsTabContent(
                 restoreBackupClick = restoreBackupClick
             )
             SettingsTab.About -> AboutTab(onOpenDiscord)
+            SettingsTab.DualScreen -> {
+                secondaryDisplay?.let { SecondaryDisplaySettingsRows(it, Modifier.padding(16.dp)) }
+            }
             SettingsTab.Updates -> AppUpdateTab(
                 state = uiState.appUpdate,
                 onLoadReleaseHistory = { forceRefresh ->

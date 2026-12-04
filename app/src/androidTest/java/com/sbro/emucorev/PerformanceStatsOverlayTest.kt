@@ -44,7 +44,10 @@ class PerformanceStatsOverlayTest {
                         .consumeWindowInsets(WindowInsets.safeDrawing).padding(bottom = 38.dp)) {
                         PerformanceStatsHud(PerformanceStatsSettings(mode = StatsMode.DETAILED, scalePercent = 200,
                             metricMask = StatsMetric.allMask), PerformanceStatsSample(
-                            native = NativePerformanceStats(60, 17, "Adreno 740", "Vulkan", "Vita3K 0.2.0", 960, 544),
+                            native = NativePerformanceStats(
+                                fps = 60, frameMs = 17, gpu = "Adreno 740",
+                                core = "Vita3K 0.2.0", width = 960, height = 544
+                            ),
                             cpuPercent = 12.5, cpuModel = "Snapdragon 8 Gen 2", memoryMiB = 512.0))
                     }
                 }

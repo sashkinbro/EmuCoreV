@@ -2153,4 +2153,24 @@
     <string name="native_ui_set_signup">Einschreiben</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Alles löschen</string>
+
+    <string name="settings_external_display_connected">Verbunden: %1$s</string>
+    <string name="settings_dual_screen_tab">Zweiter Bildschirm</string>
+    <string name="settings_companion_display_mode">Zusatzanzeige</string>
+    <string name="settings_companion_display_mode_desc">Wähle, was auf dem zweiten Bildschirm bei Einzelbildschirm-Konsolen erscheint.</string>
+    <string name="settings_companion_mode_dashboard">Steuerfeld</string>
+    <string name="settings_companion_mode_info">Info &amp; Werte</string>
+    <string name="settings_companion_mode_off">Aus</string>
+    <string name="settings_companion_show_performance">Leistungsdaten anzeigen</string>
+    <string name="settings_companion_mode_dashboard_note">Zeigt Speicherplätze, Schnellaktionen und optionale Telemetrie auf dem zweiten Bildschirm.</string>
+    <string name="settings_companion_mode_info_note">Zeigt Spielcover und Live-Daten ohne Schaltflächen — ideal für externe Monitore oder TVs.</string>
+    <string name="settings_companion_mode_off_note">Lässt den zweiten Bildschirm bei Einzelbildschirm-Konsolen inaktiv.</string>
+    <string name="companion_slot_label">Platz %1$d</string>
+    <string name="companion_status_running">Läuft</string>
+    <string name="companion_status_paused">Pausiert</string>
+    <string name="companion_sound_on">Ton ein</string>
+    <string name="companion_sound_muted">Stumm</string>
+    <string name="companion_speed_normal">1× Tempo</string>
+    <string name="companion_speed_fast">Unbegrenzt</string>
+    <string name="settings_dual_screen_gameplay">Spiel auf dem zweiten Bildschirm anzeigen</string>
 </resources>

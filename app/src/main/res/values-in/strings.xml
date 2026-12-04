@@ -2149,4 +2149,24 @@
     <string name="native_ui_set_signup">Daftar</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">Hapus Semua</string>
+
+    <string name="settings_external_display_connected">Terhubung: %1$s</string>
+    <string name="settings_dual_screen_tab">Layar kedua</string>
+    <string name="settings_companion_display_mode">Layar pendamping</string>
+    <string name="settings_companion_display_mode_desc">Pilih apa yang ditampilkan di layar kedua untuk konsol satu layar.</string>
+    <string name="settings_companion_mode_dashboard">Dasbor</string>
+    <string name="settings_companion_mode_info">Info &amp; statistik</string>
+    <string name="settings_companion_mode_off">Mati</string>
+    <string name="settings_companion_show_performance">Tampilkan statistik performa</string>
+    <string name="settings_companion_mode_dashboard_note">Menampilkan slot simpan, tindakan cepat, dan statistik opsional di layar kedua.</string>
+    <string name="settings_companion_mode_info_note">Menampilkan sampul game dan statistik sesi tanpa tombol—cocok untuk monitor eksternal atau TV.</string>
+    <string name="settings_companion_mode_off_note">Membiarkan layar kedua nonaktif saat memainkan konsol satu layar.</string>
+    <string name="companion_slot_label">Slot %1$d</string>
+    <string name="companion_status_running">Berjalan</string>
+    <string name="companion_status_paused">Dijeda</string>
+    <string name="companion_sound_on">Suara aktif</string>
+    <string name="companion_sound_muted">Bisukan</string>
+    <string name="companion_speed_normal">Kecepatan 1×</string>
+    <string name="companion_speed_fast">Tanpa batas</string>
+    <string name="settings_dual_screen_gameplay">Tampilkan game di layar kedua</string>
 </resources>

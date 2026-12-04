@@ -2173,4 +2173,24 @@
     <string name="native_ui_set_signup">إنشاء حساب</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">مسح الكل</string>
+
+    <string name="settings_external_display_connected">متصل: %1$s</string>
+    <string name="settings_dual_screen_tab">الشاشة الثانية</string>
+    <string name="settings_companion_display_mode">الشاشة المرافقة</string>
+    <string name="settings_companion_display_mode_desc">اختر ما يظهر على الشاشة الثانية في الأجهزة ذات الشاشة الواحدة.</string>
+    <string name="settings_companion_mode_dashboard">لوحة التحكم</string>
+    <string name="settings_companion_mode_info">معلومات وإحصائيات</string>
+    <string name="settings_companion_mode_off">إيقاف</string>
+    <string name="settings_companion_show_performance">إظهار إحصائيات الأداء</string>
+    <string name="settings_companion_mode_dashboard_note">يعرض خانات الحفظ والإجراءات السريعة وإحصائيات اختيارية على الشاشة الثانية.</string>
+    <string name="settings_companion_mode_info_note">يعرض غلاف اللعبة وإحصائيات الجلسة دون أزرار — مثالي للشاشات الخارجية والتلفاز.</string>
+    <string name="settings_companion_mode_off_note">يُبقي الشاشة الثانية غير نشطة عند تشغيل الأجهزة ذات الشاشة الواحدة.</string>
+    <string name="companion_slot_label">الخانة %1$d</string>
+    <string name="companion_status_running">قيد التشغيل</string>
+    <string name="companion_status_paused">متوقف مؤقتًا</string>
+    <string name="companion_sound_on">الصوت مفعّل</string>
+    <string name="companion_sound_muted">مكتوم</string>
+    <string name="companion_speed_normal">السرعة 1×</string>
+    <string name="companion_speed_fast">بلا حد</string>
+    <string name="settings_dual_screen_gameplay">عرض اللعبة على الشاشة الثانية</string>
 </resources>

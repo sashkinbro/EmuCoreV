@@ -2154,4 +2154,24 @@
     <string name="native_ui_set_signup">ثبت‌نام</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">پاک کردن همه</string>
+
+    <string name="settings_external_display_connected">متصل: %1$s</string>
+    <string name="settings_dual_screen_tab">نمایشگر دوم</string>
+    <string name="settings_companion_display_mode">نمایشگر همراه</string>
+    <string name="settings_companion_display_mode_desc">انتخاب کنید برای کنسول‌های تک‌صفحه چه چیزی روی نمایشگر دوم نشان داده شود.</string>
+    <string name="settings_companion_mode_dashboard">داشبورد کنترل</string>
+    <string name="settings_companion_mode_info">اطلاعات و آمار</string>
+    <string name="settings_companion_mode_off">خاموش</string>
+    <string name="settings_companion_show_performance">نمایش آمار عملکرد</string>
+    <string name="settings_companion_mode_dashboard_note">اسلات‌های ذخیره، دکمه‌های سریع و آمار اختیاری را روی نمایشگر دوم نشان می‌دهد.</string>
+    <string name="settings_companion_mode_info_note">کاور بازی و آمار زنده جلسه را بدون دکمه نمایش می‌دهد — مناسب برای مانیتور و تلویزیون.</string>
+    <string name="settings_companion_mode_off_note">هنگام اجرای کنسول‌های تک‌صفحه، نمایشگر دوم را غیرفعال نگه می‌دارد.</string>
+    <string name="companion_slot_label">جایگاه %1$d</string>
+    <string name="companion_status_running">در حال اجرا</string>
+    <string name="companion_status_paused">متوقف</string>
+    <string name="companion_sound_on">صدا روشن</string>
+    <string name="companion_sound_muted">بی‌صدا</string>
+    <string name="companion_speed_normal">سرعت 1×</string>
+    <string name="companion_speed_fast">نامحدود</string>
+    <string name="settings_dual_screen_gameplay">نمایش بازی روی صفحه‌نمایش دوم</string>
 </resources>

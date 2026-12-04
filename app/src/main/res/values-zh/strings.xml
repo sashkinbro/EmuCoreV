@@ -2147,4 +2147,24 @@
     <string name="native_ui_set_signup">注册</string>
     <string name="native_ui_set_edition_suffix" translatable="false">EmuCoreV Edition</string>
     <string name="native_ui_clear_all">全部清除</string>
+
+    <string name="settings_external_display_connected">已连接：%1$s</string>
+    <string name="settings_dual_screen_tab">第二螢幕</string>
+    <string name="settings_companion_display_mode">輔助螢幕</string>
+    <string name="settings_companion_display_mode_desc">選擇遊玩單螢幕主機時第二螢幕顯示的內容。</string>
+    <string name="settings_companion_mode_dashboard">控制面板</string>
+    <string name="settings_companion_mode_info">資訊與統計</string>
+    <string name="settings_companion_mode_off">關閉</string>
+    <string name="settings_companion_show_performance">顯示效能統計</string>
+    <string name="settings_companion_mode_dashboard_note">在第二螢幕顯示存檔欄位、快捷操作與選用效能資訊。</string>
+    <string name="settings_companion_mode_info_note">僅顯示遊戲封面與即時統計資訊（無操作按鈕）— 適合外接螢幕或電視。</string>
+    <string name="settings_companion_mode_off_note">遊玩單螢幕主機時讓第二螢幕保持關閉。</string>
+    <string name="companion_slot_label">欄位 %1$d</string>
+    <string name="companion_status_running">執行中</string>
+    <string name="companion_status_paused">已暫停</string>
+    <string name="companion_sound_on">音效開啟</string>
+    <string name="companion_sound_muted">靜音</string>
+    <string name="companion_speed_normal">1× 速度</string>
+    <string name="companion_speed_fast">不限速</string>
+    <string name="settings_dual_screen_gameplay">在第二块屏幕上显示游戏</string>
 </resources>
