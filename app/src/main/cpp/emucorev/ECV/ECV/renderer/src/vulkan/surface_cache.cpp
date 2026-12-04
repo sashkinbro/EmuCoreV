@@ -1916,10 +1916,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 #if ECV_ORACLE
     oracle_force_color_copy = ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_COLOR_COPY);
 #endif
-    // At non-integer resolution multipliers, upscaled surfaces have different texel
-    // boundaries than native.  Bilinear filtering at the same UV produces different blend
-    // weights, corrupting data textures with discrete values (e.g. tile-index maps in LBP).
-    // Force the cast path to downsample back to native resolution so filtering matches hardware.
+    // At fractional resolutions, point-sampled data textures (e.g. tile-index maps in LBP)
+    // need native texel boundaries so they select the same texels as on the Vita.
     const bool non_integer_downsample = state.res_multiplier != 1.0f
         && state.res_multiplier != std::floor(state.res_multiplier)
         && original_width <= 256 && original_height <= 256
@@ -1927,16 +1925,25 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         && texture.mag_filter == SCE_GXM_TEXTURE_FILTER_POINT;
 
     if (oracle_force_color_copy || is_same_image || (start_sourced_line != 0) || (start_x != 0) || (info.width != width) || (info.height != height) || (info.format != base_format) || non_integer_downsample) {
-        const uint64_t scene_timestamp = reinterpret_cast<VKContext *>(state.context)->scene_timestamp;
+        const uint64_t scene_timestamp = static_cast<const VKContext *>(state.context)->scene_timestamp;
+        const bool use_native_extent = bytes_per_pixel_requested == bytes_per_pixel_in_store
+            && (start_x != 0 || width != info.width || non_integer_downsample);
+        const uint32_t cast_width = use_native_extent ? original_width : width;
+        const uint32_t cast_height = use_native_extent ? original_height : height;
 
         std::vector<CastedTexture> &casted_vec = info.casted_textures;
 
         CastedTexture *casted = nullptr;
 
-        // Look in cast cache and grab one. The cache really does not store immediate grab on now, but rather to reduce the synchronization in the pipeline (use different texture)
-        for (size_t i = 0; i < casted_vec.size();) {
-            if ((casted_vec[i].cropped_height == height) && (casted_vec[i].cropped_width == width) && (casted_vec[i].cropped_y == start_sourced_line) && (casted_vec[i].cropped_x == start_x) && (casted_vec[i].format == base_format)) {
-                casted = &casted_vec[i];
+        // Fractional scaling can round distinct guest offsets to the same crop. A cast also
+        // owns its output extent and image view, which can differ for the same crop.
+        for (auto &entry : casted_vec) {
+            if (entry.cropped_height == height && entry.cropped_width == width
+                && entry.cropped_y == start_sourced_line && entry.cropped_x == start_x
+                && entry.format == base_format && entry.requested_swizzle == swizzle
+                && entry.source_offset == data_delta
+                && entry.texture.width == cast_width && entry.texture.height == cast_height) {
+                casted = &entry;
 
                 if (casted->scene_timestamp == scene_timestamp) {
 #if ECV_ORACLE
@@ -1946,7 +1953,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 #if ECV_LAB_PROF
                     ecv::oracle::prof::note_cast();
 #endif
-                    // already copied (or copy pending) for this scene, don't do it again
+                    // Already copied or queued for this scene.
                     const bool base_is_srgb = casted->texture.format == vk::Format::eR8G8B8A8Srgb;
                     const bool use_alt_view = casted->alt_gamma_view && (is_srgb != base_is_srgb);
                     return TextureLookupResult{
@@ -1960,8 +1967,6 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 }
 
                 break;
-            } else {
-                i++;
             }
         }
 
@@ -1972,25 +1977,16 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             casted_vec.resize(casted_vec.size() + 1);
             casted = &casted_vec[casted_vec.size() - 1];
             *casted = CastedTexture{
+                .requested_swizzle = swizzle,
+                .source_offset = data_delta,
                 .cropped_x = start_x,
                 .cropped_y = start_sourced_line,
                 .cropped_width = width,
                 .cropped_height = height,
                 .format = base_format
             };
-            if (bytes_per_pixel_requested == bytes_per_pixel_in_store) {
-                const bool full_width_read = (start_x == 0) && (width == info.width);
-                if (full_width_read && !non_integer_downsample) {
-                    casted->texture.width = width;
-                    casted->texture.height = height;
-                } else {
-                    casted->texture.width = original_width;
-                    casted->texture.height = original_height;
-                }
-            } else {
-                casted->texture.width = width;
-                casted->texture.height = height;
-            }
+            casted->texture.width = cast_width;
+            casted->texture.height = cast_height;
             auto store_is_f16 = [](SceGxmColorBaseFormat f) {
                 return f == SCE_GXM_COLOR_BASE_FORMAT_F16
                     || f == SCE_GXM_COLOR_BASE_FORMAT_F16F16

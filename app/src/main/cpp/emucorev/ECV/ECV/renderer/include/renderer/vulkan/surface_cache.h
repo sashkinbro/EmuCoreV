@@ -84,6 +84,8 @@ struct CastedTexture {
     // view with the opposite gamma to the image's format (UNORM base <-> sRGB view)
     vk::ImageView alt_gamma_view = nullptr;
     uint64_t scene_timestamp = 0;
+    vk::ComponentMapping requested_swizzle{};
+    uint32_t source_offset = 0;
     uint32_t cropped_x = 0;
     uint32_t cropped_y = 0;
     uint32_t cropped_width = 0;
