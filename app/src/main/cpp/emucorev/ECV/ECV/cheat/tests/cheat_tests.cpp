@@ -109,6 +109,27 @@ protected:
 
 } // namespace
 
+TEST_F(CheatTest, repeated_declaration_names_keep_separate_codes_and_boot_state) {
+    const auto path = write_file(title_id,
+        "_V1 Infinite Health\n"
+        "// Shared note\n"
+        "$0200 81000000 00000064\n"
+        "_V0 Infinite Health\n"
+        "; Shared note\n"
+        "$0200 81000004 00000064\n");
+
+    const auto file = cheat::parse_cheat_file(path, title_id);
+    ASSERT_EQ(file.cheats.size(), 2u);
+    EXPECT_EQ(file.cheats[0].name, "Infinite Health");
+    EXPECT_EQ(file.cheats[1].name, "Infinite Health");
+    EXPECT_TRUE(file.cheats[0].enabled_on_boot);
+    EXPECT_FALSE(file.cheats[1].enabled_on_boot);
+    ASSERT_EQ(file.cheats[0].lines.size(), 1u);
+    ASSERT_EQ(file.cheats[1].lines.size(), 1u);
+    EXPECT_EQ(file.cheats[0].lines[0].first, 0x81000000u);
+    EXPECT_EQ(file.cheats[1].lines[0].first, 0x81000004u);
+}
+
 TEST_F(CheatTest, parses_declarations_and_codes) {
     const auto path = write_file(title_id,
         "# PCSA00001 Test Game\n"
