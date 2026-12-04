@@ -57,6 +57,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.sbro.emucorev.R
+import com.sbro.emucorev.ui.common.SectionCard
 import com.sbro.emucorev.data.RetroArchShaderParameter
 import com.sbro.emucorev.data.RetroArchShaderPreset
 import com.sbro.emucorev.data.RetroArchShaderInstallProgress
@@ -243,39 +244,28 @@ fun RetroArchShaderSettingsSection(
     val currentPreset = remember(state.presets, state.selectedPresetPath) {
         state.presets.firstOrNull { it.absolutePath == state.selectedPresetPath }
     }
-    Surface(
-        modifier = modifier.fillMaxWidth().neonCornerAccent(
-            accent = neonAccentColor(strings.title.hashCode().mod(3)), markSize = 9.dp
-        ),
-        shape = neonShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-    ) {
+    val perGame = state.context == RetroArchShaderUiContext.PER_GAME
+    val content: @Composable () -> Unit = {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(if (perGame) 8.dp else 12.dp)
         ) {
-            Text(strings.title, style = MaterialTheme.typography.titleMedium)
-            Text(strings.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(
-                when (state.context) {
-                    RetroArchShaderUiContext.GLOBAL -> strings.globalScope
-                    RetroArchShaderUiContext.PER_GAME -> strings.gameScope
-                    RetroArchShaderUiContext.IN_GAME -> strings.inGameScope
-                },
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
-            )
+            if (!perGame) {
+                Text(strings.title, style = MaterialTheme.typography.titleMedium)
+                Text(strings.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (state.context == RetroArchShaderUiContext.GLOBAL) strings.globalScope else strings.inGameScope,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
             if (state.loading) {
                 Text(stringResource(R.string.shader_loading), style = MaterialTheme.typography.bodySmall)
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().testTag("shader_catalog_loading"))
             } else if (!state.supported) {
                 Text(strings.unsupported, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(if (perGame) 8.dp else 12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -284,11 +274,13 @@ fun RetroArchShaderSettingsSection(
                     Text(strings.enabled, style = MaterialTheme.typography.bodyLarge)
                     Switch(checked = state.enabled, onCheckedChange = onEnabledChange, enabled = state.supported && !state.loading && !state.installing && state.selectedPresetPath.isNotBlank())
                 }
-                if (state.context != RetroArchShaderUiContext.GLOBAL && onUseGlobal != null) {
+                if (state.context != RetroArchShaderUiContext.GLOBAL && onUseGlobal != null && (!perGame || state.inheritsGlobal)) {
                     if (state.inheritsGlobal) {
                         Text(strings.inherited, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    OutlinedButton(onClick = onUseGlobal, enabled = !state.inheritsGlobal, shape = neonButtonShape()) { Text(strings.useGlobal) }
+                    if (!perGame) {
+                        OutlinedButton(onClick = onUseGlobal, enabled = !state.inheritsGlobal, shape = neonButtonShape()) { Text(strings.useGlobal) }
+                    }
                 }
 
                 var pickerOpen by remember { mutableStateOf(false) }
@@ -387,6 +379,23 @@ fun RetroArchShaderSettingsSection(
                     OutlinedButton(onClick = onResetParameters, modifier = Modifier.fillMaxWidth(), shape = neonButtonShape()) { Text(strings.resetParameters) }
                 }
             }
+        }
+    }
+    if (perGame) {
+        SectionCard(title = strings.title, modifier = modifier, content = content)
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth().neonCornerAccent(
+                accent = neonAccentColor(strings.title.hashCode().mod(3)), markSize = 9.dp
+            ),
+            shape = neonShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+        ) {
+            Column(Modifier.padding(14.dp)) { content() }
         }
     }
     pendingRemovePath?.let { path ->
