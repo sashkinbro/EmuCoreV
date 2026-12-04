@@ -247,6 +247,7 @@ class SettingsBackupRepository(
         .put("resolutionMultiplier", resolutionMultiplier.toDouble())
         .put("msaaSamples", msaaSamples)
         .put("highAccuracy", highAccuracy)
+        .put("memoryMapping", memoryMapping)
         .put("screenFilter", screenFilter)
         .put("anisotropicFiltering", anisotropicFiltering)
         .put("asyncPipelineCompilation", asyncPipelineCompilation)
@@ -318,6 +319,7 @@ class SettingsBackupRepository(
         resolutionMultiplier = optFloat("resolutionMultiplier", defaults.resolutionMultiplier),
         msaaSamples = optInt("msaaSamples", defaults.msaaSamples),
         highAccuracy = optBoolean("highAccuracy", defaults.highAccuracy),
+        memoryMapping = GpuMemoryMapping.normalize(optString("memoryMapping", defaults.memoryMapping)),
         screenFilter = optString("screenFilter", defaults.screenFilter),
         anisotropicFiltering = optInt("anisotropicFiltering", defaults.anisotropicFiltering),
         asyncPipelineCompilation = optBoolean("asyncPipelineCompilation", defaults.asyncPipelineCompilation),

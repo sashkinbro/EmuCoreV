@@ -355,8 +355,8 @@
     <string name="settings_core_overlay_opacity_label">Overlay opacity</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Screen filter</string>
-    <string name="settings_filter_bilinear">Bilinear</string>
-    <string name="settings_filter_nearest">Nearest</string>
+    <string name="settings_gpu_memory_mapping">GPU memory mapping</string>
+    <string name="settings_help_gpu_memory_mapping">Choose how the GPU accesses emulated memory. The renderer uses a compatible fallback when a mode is unavailable. Restart the game to apply changes.</string>
     <string name="settings_core_anisotropic_label">Anisotropic filtering</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Async pipeline compilation</string>

@@ -1286,6 +1286,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     /** Largest internal resolution multiplier the running session can switch to live; 0 if it cannot. */
     external fun getLiveResolutionLimit(): Float
 
+    external fun getLiveScreenFilterMask(): Int
+
     /** Internal resolution multiplier the running session renders at right now; 0 if none is running. */
     external fun getLiveResolutionMultiplier(): Float
 

@@ -17,11 +17,12 @@ data class VitaCoreConfig(
     val resolutionMultiplier: Float = 1.0f,
     val msaaSamples: Int = MSAA_OFF,
     // The accurate GPU paths (shader interlock, sync objects signalled from GPU completion, exact surface copies); off = faster.
-    val highAccuracy: Boolean = false,
-    val screenFilter: String = "Bilinear",
+    val highAccuracy: Boolean = true,
+    val memoryMapping: String = GpuMemoryMapping.DEFAULT,
+    val screenFilter: String = LiveGraphicsSettings.DEFAULT_SCREEN_FILTER,
     val anisotropicFiltering: Int = 1,
-    val asyncPipelineCompilation: Boolean = true,
-    val showCompileShaders: Boolean = false,
+    val asyncPipelineCompilation: Boolean = false,
+    val showCompileShaders: Boolean = true,
     val importTextures: Boolean = false,
     val exportTextures: Boolean = false,
     val exportAsPng: Boolean = true,
@@ -330,6 +331,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             resolutionMultiplier = values["resolution-multiplier"]?.toFloatOrNull() ?: defaults.resolutionMultiplier,
             msaaSamples = values["msaa-samples"]?.toIntOrNull() ?: defaults.msaaSamples,
             highAccuracy = values["high-accuracy"]?.toBooleanStrictOrNull() ?: defaults.highAccuracy,
+            memoryMapping = GpuMemoryMapping.normalize(values["memory-mapping"] ?: defaults.memoryMapping),
             screenFilter = values["screen-filter"] ?: defaults.screenFilter,
             anisotropicFiltering = values["anisotropic-filtering"]?.toIntOrNull() ?: defaults.anisotropicFiltering,
             asyncPipelineCompilation = values["async-pipeline-compilation"]?.toBooleanStrictOrNull() ?: defaults.asyncPipelineCompilation,
@@ -404,6 +406,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["resolution-multiplier"] = formatFloat(config.resolutionMultiplier)
         values["msaa-samples"] = config.msaaSamples.toString()
         values["high-accuracy"] = config.highAccuracy.toString()
+        values["memory-mapping"] = GpuMemoryMapping.normalize(config.memoryMapping)
         values["screen-filter"] = config.screenFilter
         values["anisotropic-filtering"] = config.anisotropicFiltering.toString()
         values["async-pipeline-compilation"] = config.asyncPipelineCompilation.toString()
@@ -607,7 +610,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         /** Every key the app reads and writes (VitaCoreConfig fields), core and EmuCoreV-only alike. */
         internal val MANAGED_KEYS: Set<String> = linkedSetOf(
             "validation-layer", "log-active-shaders", "log-compat-warn", "pstv-mode",
-            "show-live-area-screen", "custom-driver-name", "resolution-multiplier", "msaa-samples", "high-accuracy",
+            "show-live-area-screen", "custom-driver-name", "resolution-multiplier", "msaa-samples", "high-accuracy", "memory-mapping",
             "screen-filter", "anisotropic-filtering", "async-pipeline-compilation",
             "show-compile-shaders", "import-textures", "export-textures", "export-as-png",
             "enable-gamepad-overlay", "overlay-show-touch-switch", "overlay-scale",
@@ -702,5 +705,6 @@ internal fun VitaCoreConfig.clampedToUiRanges(): VitaCoreConfig = copy(
     micGainPercent = micGainPercent.coerceIn(MIC_GAIN_MIN, MIC_GAIN_MAX),
     overlayScale = overlayScale.clampedOr(OVERLAY_SCALE_MIN, OVERLAY_SCALE_MAX, 0.9f),
     overlayOpacity = overlayOpacity.coerceIn(OVERLAY_OPACITY_MIN, OVERLAY_OPACITY_MAX),
+    screenFilter = LiveGraphicsSettings.normalizeScreenFilter(screenFilter),
     resolutionMultiplier = resolutionMultiplier.clampedOr(RESOLUTION_MULTIPLIER_MIN, RESOLUTION_MULTIPLIER_MAX, 1f)
 )

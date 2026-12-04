@@ -274,8 +274,8 @@
     <string name="settings_core_overlay_opacity_label">شفافية التراكب</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">فلتر الشاشة</string>
-    <string name="settings_filter_bilinear">ثنائي الخطية</string>
-    <string name="settings_filter_nearest">أقرب جار</string>
+    <string name="settings_gpu_memory_mapping">تعيين ذاكرة GPU</string>
+    <string name="settings_help_gpu_memory_mapping">اختر طريقة وصول GPU إلى ذاكرة المحاكي. يستخدم العارض وضعًا متوافقًا إذا تعذّر استخدام الوضع المحدد. أعد تشغيل اللعبة لتطبيق التغييرات.</string>
     <string name="settings_core_anisotropic_label">التصفية المتباينة الخواص (Anisotropic)</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">تجميع المسار غير المتزامن (Async)</string>

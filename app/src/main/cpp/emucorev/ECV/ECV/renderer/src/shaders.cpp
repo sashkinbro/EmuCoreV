@@ -234,7 +234,7 @@ static R load_shader_generic(const fs::path &shader_path) {
     return source;
 }
 
-static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shaderlog_path, const char *shader_type_str, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
+static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shaderlog_path, const char *shader_type_str, const std::string &shader_version, bool shader_cache, uint64_t cache_key, bool persist) {
     // TODO: no need to recompute the hash here
     const auto hash = get_shader_hash(program);
     // The module identity covers every Hints field the recompiler reads (see
@@ -252,11 +252,10 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
 
     const auto shader_path = get_shader_path(shader_type_str);
     if (shader_cache) {
-        std::vector<uint32_t> source = cache_key ? load_spirv_entry(get_shader_path("spv"), cache_key) : load_shader_generic<std::vector<uint32_t>>(get_shader_path("spv"));
+        auto source = cache_key ? load_spirv_entry(get_shader_path("spv"), cache_key) : load_shader_generic<std::vector<uint32_t>>(get_shader_path("spv"));
         if (!source.empty())
             return { source };
     }
-
     LOG_DEBUG("Generating {} shader {}", shader_type_str, hash_text);
 
 #if defined(NDEBUG)
@@ -278,6 +277,8 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
     const auto write_data_with_ext = [&](const std::string &ext, const std::string &data) {
         fs::path out_path;
         if (ext == shader_type_str) {
+            if (!persist)
+                return true;
             out_path = shader_path;
         } else {
             if (!write_shader_dumps)
@@ -293,6 +294,8 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
     shader_cache_stats().generated++;
 
     // Copy shader generate to shaders cache
+    if (!persist)
+        return source;
     const auto shaders_cache_path = fs::path(shader_cache_path);
     fs::create_directories(shaders_cache_path);
 
@@ -309,13 +312,13 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
     return source;
 }
 
-std::vector<uint32_t> load_spirv_shader(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shader_log_path, const std::string &shader_version, bool shader_cache, uint64_t cache_key) {
+std::vector<uint32_t> load_spirv_shader(const SceGxmProgram &program, const FeatureState &features, const shader::Hints &hints, bool maskupdate, const fs::path &shader_cache_path, const fs::path &shader_log_path, const std::string &shader_version, bool shader_cache, uint64_t cache_key, bool persist) {
     auto shader_type_to_str = [](SceGxmProgramType type) {
         return (type == SceGxmProgramType::Vertex) ? "vert.spv.txt" : ((type == SceGxmProgramType::Fragment) ? "frag.spv.txt" : "unknown.spv.txt");
     };
     const char *shader_type_str = shader_type_to_str(program.get_type());
 
-    return load_shader_generic(program, features, hints, maskupdate, shader_cache_path, shader_log_path, shader_type_str, shader_version, shader_cache, cache_key).spirv;
+    return load_shader_generic(program, features, hints, maskupdate, shader_cache_path, shader_log_path, shader_type_str, shader_version, shader_cache, cache_key, persist).spirv;
 }
 
 std::vector<uint32_t> pre_load_shader_spirv(const fs::path &shader_path, uint64_t cache_key) {

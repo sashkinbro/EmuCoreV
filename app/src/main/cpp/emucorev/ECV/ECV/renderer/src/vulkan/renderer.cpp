@@ -1304,17 +1304,21 @@ static void publish_gpu_paths(VKState &s) {
 // system build in <files dir>/zero-copy-selftest.cache, so the test runs once per driver/system update. Never a vendor/device-name decision.
 static void select_mapping_method(VKState &s, const Config &cfg) {
     constexpr int test_version = 1; // bump when the test or its shader changes
-    const int requested = cfg.current_config.memory_mapping_override;
+    const int runtime_override = cfg.current_config.memory_mapping_override;
+    const int requested = runtime_override >= 0 ? runtime_override : configured_mapping_method(cfg.current_config.memory_mapping);
     s.zero_copy = {};
     s.zero_copy_verdict = ZeroCopyVerdict::NotRun;
     // the zero-copy buffer is the GPU reading guest RAM in place: only safe while the guest waits for its frame (the accurate sync objects,
     // high accuracy on); the hybrid sync of high accuracy off lets the game overwrite data in flight, so it takes the double buffer
     const bool guest_waits_for_gpu = s.features.gpu_sync_signal;
-    if (!(s.supported_mapping_methods_mask & (1 << mapping_method_native_buffer))) {
+    const int usable_mask = runtime_override >= 0 ? s.supported_mapping_methods_mask
+        : usable_mapping_methods(s.supported_mapping_methods_mask, driver_facts(s.gpu_caps.identity).stock_adreno,
+            guest_waits_for_gpu || s.gpu_forced.zero_copy);
+    if (!(usable_mask & (1 << mapping_method_native_buffer))) {
         s.zero_copy_source = "unsupported";
     } else if (!guest_waits_for_gpu && !s.gpu_forced.zero_copy) {
         s.zero_copy_source = "hybrid-sync";
-    } else if (s.gpu_forced.double_buffer || s.gpu_forced.no_mapping) {
+    } else if (s.gpu_forced.double_buffer || s.gpu_forced.no_mapping || (requested != mapping_method_auto && requested != mapping_method_native_buffer)) {
         s.zero_copy_source = "forced";
     } else {
         fs::path flag_dir = s.vita_fs_path;
@@ -1394,11 +1398,11 @@ static void select_mapping_method(VKState &s, const Config &cfg) {
     // a passed self-test makes the native buffer selectable; it is chosen by default once zero_copy_mapping_default is on (gpu_caps.h)
     const bool zero_copy_selectable = s.zero_copy_verdict == ZeroCopyVerdict::Pass && (zero_copy_mapping_default || s.gpu_forced.zero_copy)
         && (guest_waits_for_gpu || s.gpu_forced.zero_copy);
-    const int chosen = choose_mapping_method(s.supported_mapping_methods_mask, requested, zero_copy_selectable, s.gpu_forced);
+    const int chosen = choose_mapping_method(usable_mask, requested, zero_copy_selectable, s.gpu_forced);
     s.mapping_method = static_cast<MappingMethod>(chosen);
     if (requested >= 0 && requested != chosen)
-        LOG_WARN("Memory mapping {} requested by the save state is unavailable here (supported mask 0x{:X}, zero-copy {}); using {}",
-            mapping_method_name(requested), s.supported_mapping_methods_mask, to_string(s.zero_copy_verdict), mapping_method_name(chosen));
+        LOG_WARN("Memory mapping {} requested by {} is unavailable (usable mask 0x{:X}, zero-copy {}); using {}",
+            mapping_method_name(requested), runtime_override >= 0 ? "save state" : "settings", usable_mask, to_string(s.zero_copy_verdict), mapping_method_name(chosen));
     s.mapping_paths = fmt::format(" mapping={} zero_copy={} zc_src={} zc_rd={:.2f} zc_wr={:.2f}", mapping_method_name(chosen), to_string(s.zero_copy_verdict),
         s.zero_copy_source, s.zero_copy.read_ratio, s.zero_copy.write_ratio);
     LOG_WARN("Memory mapping: {} (zero-copy {} from {}, supported mask 0x{:X})", mapping_method_name(chosen), to_string(s.zero_copy_verdict), s.zero_copy_source,
@@ -1622,6 +1626,7 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
 
     // high accuracy off = the faster, less accurate paths (no shader interlock, sync objects signalled when the command is processed);
     // debug flag files ecv-force-path-acc-{interlock,sync,all} switch one mechanism off whatever the option says
+    persist_shader_cache = cfg.current_config.shader_cache;
     const bool use_high_accuracy = cfg.current_config.high_accuracy;
     const bool acc_interlock = use_high_accuracy && !gpu_forced.acc_interlock;
     const bool acc_sync = use_high_accuracy && !gpu_forced.acc_sync;
@@ -2128,13 +2133,15 @@ void VKState::swap_window() {
         logging::flush();
     }
 
+    if (!persist_shader_cache)
+        return;
+
     // look once a frame if we need to save the pipeline cache
     const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 
     uint64_t save_due = pipeline_cache.next_pipeline_cache_save.load();
     if (static_cast<uint64_t>(time_s) >= save_due) {
         pipeline_cache.save_pipeline_cache();
-    flush_shader_cache_writes();
 
         // a worker that compiled a pipeline during the save has set a later deadline: it stays
         pipeline_cache.next_pipeline_cache_save.compare_exchange_strong(save_due, std::numeric_limits<uint64_t>::max());
@@ -2212,7 +2219,7 @@ int VKState::get_supported_filters() {
 void VKState::set_screen_filter(const std::string_view &filter) {
     if (filter == "FSR" && !support_fsr) {
         LOG_WARN("Trying to enable FSR but the GPU does not support it");
-        renderer::send_single_command(*this, nullptr, renderer::CommandOpcode::SetScreenFilter, false, new std::string());
+        renderer::send_single_command(*this, nullptr, renderer::CommandOpcode::SetScreenFilter, false, new std::string("Bilinear"));
         return;
     }
 
@@ -2904,6 +2911,7 @@ void VKState::preclose_action() {
     log_shader_cache_summary("session end");
     pipeline_cache.save_pipeline_cache();
     pipeline_cache.prewarm_stop();
+    flush_shader_cache_writes();
 }
 
 BufferTrapping::BufferTrapping(VKState &state)

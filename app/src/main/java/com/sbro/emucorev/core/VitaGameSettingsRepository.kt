@@ -250,6 +250,7 @@ class VitaGameSettingsRepository(private val context: Context) {
                 resolutionMultiplier = gpu.floatAttr("resolution-multiplier", config.resolutionMultiplier),
                 msaaSamples = gpu.intAttr("msaa-samples", config.msaaSamples),
                 highAccuracy = gpu.boolAttr("high-accuracy", config.highAccuracy),
+                memoryMapping = GpuMemoryMapping.normalize(gpu.getAttribute("memory-mapping").ifBlank { config.memoryMapping }),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
                 vSync = gpu.boolAttr("v-sync", config.vSync),
                 anisotropicFiltering = gpu.intAttr("anisotropic-filtering", config.anisotropicFiltering),
@@ -369,6 +370,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("resolution-multiplier", config.resolutionMultiplier.toString())
             setAttribute("msaa-samples", config.msaaSamples.toString())
             setAttribute("high-accuracy", config.highAccuracy.toString())
+            setAttribute("memory-mapping", GpuMemoryMapping.normalize(config.memoryMapping))
             setAttribute("screen-filter", config.screenFilter)
             setAttribute("v-sync", config.vSync.toString())
             setAttribute("anisotropic-filtering", config.anisotropicFiltering.toString())

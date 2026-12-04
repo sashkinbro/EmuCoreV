@@ -71,21 +71,21 @@ struct Config {
 #endif
         float resolution_multiplier = 1.0f;
         // the accurate renderer: shader interlock, sync objects signalled from GPU completion, exact copies of surfaces sampled as textures;
-        // off (default) = the faster, less accurate paths (restart required)
-        bool high_accuracy = false;
+        // Off selects the faster synchronization path. Changing it requires a restart.
+        bool high_accuracy = true;
         // where high_accuracy came from ("global", "title-default", "user-override"); runtime only, never stored
         const char *high_accuracy_source = "global";
-        // 0 = follow the multisample mode the game asks for, 1/2/4 = force this sample count for every scene (clamped to the device);
-        // runtime only, never read from or written to the config files
+        // 1 = single-sample, 2/4 = request Vulkan multisampling when the device and scene allow it.
         int msaa_samples_override = 1;
         std::string screen_filter = "Bilinear";
         // Memory mapping method a save state was recorded with (MappingMethod value), -1 = the renderer picks the method
         // from the GPU capabilities; runtime only, never read from or written to the config files
         int memory_mapping_override = -1;
+        std::string memory_mapping = "page-table";
         bool v_sync = true;
         int anisotropic_filtering = 1;
-        bool async_pipeline_compilation = true;
-        bool show_compile_shaders = false;
+        bool async_pipeline_compilation = false;
+        bool show_compile_shaders = true;
         bool import_textures = false;
         bool export_textures = false;
         bool export_as_png = true;

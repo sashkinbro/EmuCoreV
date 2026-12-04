@@ -155,8 +155,8 @@
     <string name="settings_core_overlay_opacity_label">Opacité de la superposition</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filtre d\'écran</string>
-    <string name="settings_filter_bilinear">Bilinéaire</string>
-    <string name="settings_filter_nearest">Le plus proche</string>
+    <string name="settings_gpu_memory_mapping">Mappage de la mémoire GPU</string>
+    <string name="settings_help_gpu_memory_mapping">Choisissez comment le GPU accède à la mémoire émulée. Si un mode est indisponible, le moteur de rendu utilise un mode compatible. Redémarrez le jeu pour appliquer les changements.</string>
     <string name="settings_core_anisotropic_label">Filtrage anisotrope</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Compilation asynchrone des pipelines</string>

@@ -157,8 +157,8 @@
     <string name="settings_core_overlay_opacity_label">Arayüz opaklığı</string>
     <string name="settings_core_overlay_opacity_value">%%%1$d</string>
     <string name="settings_core_screen_filter_label">Ekran filtresi</string>
-    <string name="settings_filter_bilinear">Çift doğrusal (Bilinear)</string>
-    <string name="settings_filter_nearest">En yakın (Nearest)</string>
+    <string name="settings_gpu_memory_mapping">GPU bellek eşleme</string>
+    <string name="settings_help_gpu_memory_mapping">GPU’nun emüle edilen belleğe nasıl erişeceğini seçin. Seçilen mod kullanılamıyorsa işleyici uyumlu bir mod kullanır. Değişiklikleri uygulamak için oyunu yeniden başlatın.</string>
     <string name="settings_core_anisotropic_label">Anizotropik filtreleme</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Eşzamansız pipeline derlemesi</string>

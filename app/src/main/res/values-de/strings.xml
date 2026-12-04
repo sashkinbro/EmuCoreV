@@ -155,8 +155,8 @@
     <string name="settings_core_overlay_opacity_label">Overlay-Deckkraft</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Bildschirmfilter</string>
-    <string name="settings_filter_bilinear">Bilinear</string>
-    <string name="settings_filter_nearest">Nächster (Nearest)</string>
+    <string name="settings_gpu_memory_mapping">GPU-Speicherzuordnung</string>
+    <string name="settings_help_gpu_memory_mapping">Wähle, wie die GPU auf den emulierten Speicher zugreift. Ist ein Modus nicht verfügbar, verwendet der Renderer einen kompatiblen Modus. Starte das Spiel neu, um Änderungen zu übernehmen.</string>
     <string name="settings_core_anisotropic_label">Anisotrope Filterung</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Asynchrone Pipeline-Kompilierung</string>

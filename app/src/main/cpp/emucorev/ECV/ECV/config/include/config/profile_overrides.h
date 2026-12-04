@@ -32,6 +32,7 @@ void visit_shared_fields(Fn &&fn, Outs &...outs) {
     fn("resolutionMultiplier", "gpu", "resolution-multiplier", outs.resolution_multiplier...);
     fn("msaaSamples", "gpu", "msaa-samples", outs.msaa_samples_override...);
     fn("highAccuracy", "gpu", "high-accuracy", outs.high_accuracy...);
+    fn("memoryMapping", "gpu", "memory-mapping", outs.memory_mapping...);
     fn("screenFilter", "gpu", "screen-filter", outs.screen_filter...);
     fn("vSync", "gpu", "v-sync", outs.v_sync...);
     fn("anisotropicFiltering", "gpu", "anisotropic-filtering", outs.anisotropic_filtering...);

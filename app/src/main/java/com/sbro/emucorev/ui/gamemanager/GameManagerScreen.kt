@@ -100,6 +100,8 @@ import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.shaders.RetroArchShaderFeaturePanel
 import com.sbro.emucorev.ui.shaders.RetroArchShaderUiContext
+import com.sbro.emucorev.core.GpuMemoryMapping
+import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
@@ -507,10 +509,10 @@ private fun GraphicsProfileSection(
             description = stringResource(R.string.settings_help_resolution),
             valueText = stringResource(R.string.settings_core_resolution_value, config.resolutionMultiplier),
             value = config.resolutionMultiplier,
-            valueRange = 0.5f..8f,
-            steps = 14,
+            valueRange = LiveGraphicsSettings.resolutionRange,
+            steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS,
             onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } },
-            onChange = { value -> onUpdate { it.copy(resolutionMultiplier = (value * 2).toInt() / 2f) } }
+            onChange = { value -> onUpdate { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }
         )
         IntChoiceRow(
             title = stringResource(R.string.settings_core_msaa),
@@ -523,14 +525,29 @@ private fun GraphicsProfileSection(
             title = stringResource(R.string.settings_core_anisotropic_label),
             description = stringResource(R.string.settings_help_anisotropic),
             valueText = stringResource(R.string.settings_core_anisotropic_value, config.anisotropicFiltering),
-            value = config.anisotropicFiltering.toFloat(),
-            valueRange = 1f..16f,
+            value = listOf(1, 2, 4, 8, 16).indexOf(config.anisotropicFiltering).coerceAtLeast(0).toFloat(),
+            valueRange = 0f..4f,
             steps = 3,
             onReset = { onUpdate { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } },
-            onChange = { value -> onUpdate { cfg -> cfg.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16).minByOrNull { kotlin.math.abs(it - value.toInt()) } ?: 1) } }
+            onChange = { value -> onUpdate { cfg -> cfg.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }
         )
-        ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, listOf("Bilinear", "Nearest"), { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
+        ChoiceRow(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), config.screenFilter, LiveGraphicsSettings.screenFilters, { onUpdate { it.copy(screenFilter = defaults.screenFilter) } }) {
             onUpdate { cfg -> cfg.copy(screenFilter = it) }
+        }
+        ChoiceContainer(
+            stringResource(R.string.settings_gpu_memory_mapping),
+            stringResource(R.string.settings_help_gpu_memory_mapping),
+            onReset = { onUpdate { it.copy(memoryMapping = defaults.memoryMapping) } }
+        ) {
+            for ((value, label) in GpuMemoryMapping.options) {
+                FilterChip(
+                    shape = neonChipShape(),
+                    selected = config.memoryMapping == value,
+                    onClick = { onUpdate { it.copy(memoryMapping = value) } },
+                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
+                    label = { Text(label) }
+                )
+            }
         }
         ToggleRow(stringResource(R.string.settings_core_high_accuracy), config.highAccuracy, stringResource(R.string.settings_help_high_accuracy), { onUpdate { it.copy(highAccuracy = defaults.highAccuracy) } }) { onUpdate { cfg -> cfg.copy(highAccuracy = it) } }
         ToggleRow(stringResource(R.string.settings_core_vsync), config.vSync, stringResource(R.string.settings_help_vsync), { onUpdate { it.copy(vSync = defaults.vSync) } }) { onUpdate { cfg -> cfg.copy(vSync = it) } }
@@ -626,6 +643,16 @@ private fun PerformanceProfileSection(
     onUpdate: ((VitaCoreConfig) -> VitaCoreConfig) -> Unit
 ) {
     SectionCard(title = stringResource(R.string.game_manager_system_performance)) {
+        SliderRow(
+            title = stringResource(R.string.settings_file_loading_delay),
+            description = stringResource(R.string.settings_help_file_loading_delay),
+            valueText = stringResource(R.string.settings_file_loading_delay_value, config.fileLoadingDelay),
+            value = config.fileLoadingDelay.toFloat(),
+            valueRange = 0f..500f,
+            steps = 0,
+            onReset = { onUpdate { it.copy(fileLoadingDelay = defaults.fileLoadingDelay) } },
+            onChange = { value -> onUpdate { it.copy(fileLoadingDelay = value.roundToInt()) } }
+        )
         ToggleRow(stringResource(R.string.settings_core_pstv_mode), config.pstvMode, stringResource(R.string.settings_help_pstv_mode), { onUpdate { it.copy(pstvMode = defaults.pstvMode) } }) { onUpdate { cfg -> cfg.copy(pstvMode = it) } }
         ToggleRow(stringResource(R.string.game_manager_psn_signed_in), config.psnSignedIn, stringResource(R.string.settings_help_psn_signed_in), { onUpdate { it.copy(psnSignedIn = defaults.psnSignedIn) } }) { onUpdate { cfg -> cfg.copy(psnSignedIn = it) } }
     }

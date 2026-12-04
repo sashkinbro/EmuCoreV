@@ -731,16 +731,15 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         badge = null
     ) {
         if (LiveGraphicsSettings.Option.RESOLUTION in live) {
-            // Chip values are half-steps (2 = 1x, 3 = 1.5x) because the chip row is Int based.
             MenuChipRow(
                 label = stringResource(R.string.settings_core_resolution_label),
-                selected = (LiveGraphicsSettings.displayedResolution(
-                    config.resolutionMultiplier, callbacks.liveResolution, callbacks.liveResolutionLimit) * 2f).roundToInt(),
+                selected = LiveGraphicsSettings.resolutionIndex(LiveGraphicsSettings.displayedResolution(
+                    config.resolutionMultiplier, callbacks.liveResolution, callbacks.liveResolutionLimit)),
                 options = LiveGraphicsSettings.resolutionChoices(callbacks.liveResolutionLimit).map {
-                    (it * 2f).roundToInt() to LiveGraphicsSettings.formatResolution(it)
+                    LiveGraphicsSettings.resolutionIndex(it) to LiveGraphicsSettings.formatResolution(it)
                 },
                 enabled = !callbacks.resolutionApplying,
-                onSelected = { callbacks.onResolutionMultiplier(it / 2f) }
+                onSelected = { callbacks.onResolutionMultiplier(LiveGraphicsSettings.resolutionAtIndex(it)) }
             )
             if (callbacks.resolutionApplying) {
                 // The switch waits for a frame boundary and rebuilds the render targets: show that it is working.
@@ -753,12 +752,13 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         if (LiveGraphicsSettings.Option.SCREEN_FILTER in live) {
             MenuChipRow(
                 label = stringResource(R.string.settings_core_screen_filter_label),
-                selected = if (config.screenFilter.equals("Nearest", ignoreCase = true)) 1 else 0,
-                options = listOf(
-                    0 to stringResource(R.string.settings_filter_bilinear),
-                    1 to stringResource(R.string.settings_filter_nearest)
-                ),
-                onSelected = { callbacks.onScreenFilter(if (it == 1) "Nearest" else "Bilinear") }
+                selected = LiveGraphicsSettings.screenFilters.indexOf(config.screenFilter)
+                    .takeIf { it >= 0 && callbacks.screenFilterMask and (1 shl it) != 0 }
+                    ?: LiveGraphicsSettings.screenFilters.indexOf(LiveGraphicsSettings.DEFAULT_SCREEN_FILTER),
+                options = LiveGraphicsSettings.screenFilters.mapIndexedNotNull { index, filter ->
+                    (index to filter).takeIf { callbacks.screenFilterMask and (1 shl index) != 0 }
+                },
+                onSelected = { callbacks.onScreenFilter(LiveGraphicsSettings.screenFilters[it]) }
             )
         }
         MenuToggleRow(
@@ -1731,6 +1731,7 @@ data class EmulationMenuCallbacks(
     val onResolutionMultiplier: (Float) -> Unit = {},
     val onScreenFilter: (String) -> Unit = {},
     /** Largest resolution multiplier the running session can switch to; 0 hides the resolution row. */
+    val screenFilterMask: Int = LiveGraphicsSettings.BASIC_FILTER_MASK,
     val liveResolutionLimit: Float = 0f,
     val resolutionApplying: Boolean = false,
     /** Resolution the session renders right now (0 = unknown); the chip shows this, not the stored profile value. */

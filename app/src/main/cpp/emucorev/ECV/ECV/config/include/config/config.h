@@ -138,12 +138,13 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(int, "gpu-idx", 0, gpu_idx)                                                                    \
     code(float, "resolution-multiplier", 1.0f, resolution_multiplier)                                   \
     code(int, "msaa-samples", 1, msaa_samples_override)                                                 \
-    code(bool, "high-accuracy", false, high_accuracy)                                                   \
+    code(std::string, "memory-mapping", "page-table", memory_mapping)                                   \
+    code(bool, "high-accuracy", true, high_accuracy)                                                   \
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \
-    code(bool, "async-pipeline-compilation", true, async_pipeline_compilation)                           \
-    code(bool, "show-compile-shaders", false, show_compile_shaders)                                     \
+    code(bool, "async-pipeline-compilation", false, async_pipeline_compilation)                           \
+    code(bool, "show-compile-shaders", true, show_compile_shaders)                                     \
     code(bool, "import-textures", false, import_textures)                                               \
     code(bool, "export-textures", false, export_textures)                                               \
     code(bool, "export-as-png", true, export_as_png)                                                    \

@@ -239,6 +239,9 @@ static Config::CurrentConfig get_runtime_current_config_after_save(
         case config::RestartRequiredSetting::HighAccuracy:
             runtime_current.high_accuracy = previous_current.high_accuracy;
             break;
+        case config::RestartRequiredSetting::MemoryMapping:
+            runtime_current.memory_mapping = previous_current.memory_mapping;
+            break;
         case config::RestartRequiredSetting::ResolutionMultiplier:
             runtime_current.resolution_multiplier = previous_current.resolution_multiplier;
             break;

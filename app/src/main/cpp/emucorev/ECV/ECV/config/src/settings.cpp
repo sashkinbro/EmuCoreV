@@ -36,6 +36,7 @@ namespace {
 
 void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.memory_mapping_override = -1;
+    current.memory_mapping = cfg.memory_mapping;
     current.cpu_opt = cfg.cpu_opt;
     current.lle_modules = cfg.lle_modules;
     current.gpu_idx = cfg.gpu_idx;
@@ -81,6 +82,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.resolution_multiplier = current.resolution_multiplier;
     cfg.msaa_samples_override = current.msaa_samples_override;
     cfg.high_accuracy = current.high_accuracy;
+    cfg.memory_mapping = current.memory_mapping;
     cfg.screen_filter = current.screen_filter;
     cfg.v_sync = current.v_sync;
     cfg.anisotropic_filtering = current.anisotropic_filtering;
@@ -126,6 +128,7 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
 #endif
     append_if_changed(before.resolution_multiplier != after.resolution_multiplier, RestartRequiredSetting::ResolutionMultiplier);
     append_if_changed(before.high_accuracy != after.high_accuracy, RestartRequiredSetting::HighAccuracy);
+    append_if_changed(before.memory_mapping != after.memory_mapping, RestartRequiredSetting::MemoryMapping);
     append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
 
     return changed;

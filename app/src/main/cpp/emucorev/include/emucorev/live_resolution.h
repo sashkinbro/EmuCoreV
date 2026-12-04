@@ -17,10 +17,10 @@ struct EmuEnvState;
 // images are rebuilt and the contexts are re-entered through the save-state checkpoint path.
 namespace emucorev::live_resolution {
 
-// Same grid as the settings screen: 0.5x to 8x in 0.5x steps.
+// Same grid as the settings screen: 0.5x to 8x in 0.25x steps.
 constexpr float kMinMultiplier = 0.5f;
 constexpr float kMaxMultiplier = 8.0f;
-constexpr float kStep = 0.5f;
+constexpr float kStep = 0.25f;
 
 constexpr bool is_supported_multiplier(float value) {
     if (!(value >= kMinMultiplier) || !(value <= kMaxMultiplier))

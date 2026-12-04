@@ -109,6 +109,7 @@ inline constexpr uint32_t vendor_id_nvidia = 0x10DE;
 struct DriverFacts {
     // adrenotools can replace the system driver: any Qualcomm GPU, stock blob or Turnip
     bool custom_driver_capable = false;
+    bool stock_adreno = false;
     // stock Adreno blob: under heavy load it drops a render pass that also draws ImGui, so the GUI gets its own pass
     bool present_gui_in_own_pass = false;
     // Turnip: swapchain images are created without storage usage
@@ -132,6 +133,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
         stock_adreno = (id.driver_version >> 22) >= 100;
         turnip = !stock_adreno;
     }
+    f.stock_adreno = stock_adreno;
     f.present_gui_in_own_pass = stock_adreno;
     f.swapchain_storage_unsupported = turnip;
     f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
@@ -140,6 +142,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
 }
 
 // Memory mapping method values (renderer MappingMethod) and their stable names (capture manifest, ECVLAB `paths` line).
+inline constexpr int mapping_method_auto = -1;
 inline constexpr int mapping_method_disabled = 0;
 inline constexpr int mapping_method_double_buffer = 1;
 inline constexpr int mapping_method_external_host = 2;
@@ -147,6 +150,7 @@ inline constexpr int mapping_method_page_table = 3;
 inline constexpr int mapping_method_native_buffer = 4;
 inline const char *mapping_method_name(int method) {
     switch (method) {
+    case mapping_method_auto: return "auto";
     case mapping_method_disabled: return "disabled";
     case mapping_method_double_buffer: return "double-buffer";
     case mapping_method_external_host: return "external-host";
@@ -367,6 +371,21 @@ struct ForcedPaths {
 //   else disabled (guest buffers copied per draw).
 // A requested method (save state / host replay) is honoured when offered; the native buffer only with a passed self-test, and no
 // zero-copy method while the double-buffer tier is forced.
+inline int configured_mapping_method(std::string_view name) {
+    for (int method = mapping_method_auto; method <= mapping_method_native_buffer; ++method) {
+        if (name == mapping_method_name(method))
+            return method;
+    }
+    return mapping_method_page_table;
+}
+
+// The proprietary Adreno driver can crash on mapped host-visible device-local allocations.
+inline int usable_mapping_methods(int supported_mask, bool stock_adreno, bool guest_waits_for_gpu) {
+    if (stock_adreno || !guest_waits_for_gpu)
+        supported_mask &= ~((1 << mapping_method_page_table) | (1 << mapping_method_native_buffer));
+    return supported_mask;
+}
+
 inline int choose_mapping_method(int supported_mask, int requested = -1, bool zero_copy_verified = false, const ForcedPaths &f = {}) {
     const auto offered = [&](int m) { return m >= 0 && m < 31 && (supported_mask & (1 << m)) != 0; };
     if (f.no_mapping)

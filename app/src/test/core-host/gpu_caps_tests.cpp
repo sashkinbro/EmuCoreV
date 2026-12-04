@@ -31,6 +31,18 @@ GpuCaps render_pass_caps() {
 }
 } // namespace
 
+TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {
+    constexpr int all_modes = 0b11111;
+    const auto requested = configured_mapping_method("page-table");
+    EXPECT_EQ(requested, mapping_method_page_table);
+    EXPECT_EQ(configured_mapping_method("invalid"), mapping_method_page_table);
+    EXPECT_EQ(configured_mapping_method("auto"), mapping_method_auto);
+    EXPECT_EQ(choose_mapping_method(usable_mapping_methods(all_modes, false, true), requested), mapping_method_page_table);
+    EXPECT_EQ(choose_mapping_method(usable_mapping_methods(all_modes, true, true), requested), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(usable_mapping_methods(all_modes, false, false), requested), mapping_method_double_buffer);
+    EXPECT_EQ(choose_mapping_method(usable_mapping_methods(1, false, true), requested), mapping_method_disabled);
+}
+
 TEST(GpuStrategy, EveryTierIsChosenByDefaultWhenTheDriverHasIt) {
     const Strategy s = choose_strategy(tiler_caps());
     EXPECT_EQ(s.barriers, BarrierStyle::Sync2);

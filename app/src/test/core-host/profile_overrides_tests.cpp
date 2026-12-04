@@ -20,6 +20,8 @@ struct Current {
     bool pstv_mode = false;
     int gpu_idx = 0;
     float resolution_multiplier = 1.0f;
+    int msaa_samples_override = 1;
+    std::string memory_mapping = "page-table";
     bool high_accuracy = false;
     std::string screen_filter = "Bilinear";
     bool v_sync = true;

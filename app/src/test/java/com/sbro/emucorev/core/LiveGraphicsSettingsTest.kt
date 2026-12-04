@@ -39,19 +39,20 @@ class LiveGraphicsSettingsTest {
     }
 
     @Test
-    fun resolutionChoicesFollowTheHalfStepGridUpToTheLimit() {
-        assertEquals(listOf(0.5f, 1f, 1.5f, 2f), LiveGraphicsSettings.resolutionChoices(2f))
-        assertEquals(16, LiveGraphicsSettings.resolutionChoices(8f).size)
+    fun resolutionChoicesFollowTheQuarterStepGridUpToTheLimit() {
+        assertEquals(listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), LiveGraphicsSettings.resolutionChoices(2f))
+        assertEquals(31, LiveGraphicsSettings.resolutionChoices(8f).size)
         assertEquals(8f, LiveGraphicsSettings.resolutionChoices(64f).last())
         assertEquals(emptyList<Float>(), LiveGraphicsSettings.resolutionChoices(0f))
-        assertEquals(listOf(0.5f, 1f, 1.5f, 2f), LiveGraphicsSettings.resolutionChoices(2.2f))
+        assertEquals(listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f), LiveGraphicsSettings.resolutionChoices(2.2f))
     }
 
     @Test
     fun normalizeAcceptsOnlyGridValuesWithinTheLimit() {
         assertEquals(2f, LiveGraphicsSettings.normalizeResolution(2f, 4f))
         assertEquals(1.5f, LiveGraphicsSettings.normalizeResolution(1.5f, 4f))
-        assertNull(LiveGraphicsSettings.normalizeResolution(1.25f, 4f))
+        assertEquals(1.25f, LiveGraphicsSettings.normalizeResolution(1.25f, 4f))
+        assertNull(LiveGraphicsSettings.normalizeResolution(1.2f, 4f))
         assertNull(LiveGraphicsSettings.normalizeResolution(5f, 4f))
         assertNull(LiveGraphicsSettings.normalizeResolution(0.25f, 4f))
         assertNull(LiveGraphicsSettings.normalizeResolution(2f, 0f))
@@ -112,7 +113,7 @@ class LiveGraphicsSettingsTest {
     fun unchangedAndInvalidValuesTouchNothing() = runBlocking {
         val recorder = Recorder()
         assertEquals(LiveResolutionSwitch.Outcome.UNCHANGED, switch(recorder).switchTo(2f, 2f, 4f))
-        assertEquals(LiveResolutionSwitch.Outcome.REJECTED, switch(recorder).switchTo(2f, 3.25f, 4f))
+        assertEquals(LiveResolutionSwitch.Outcome.REJECTED, switch(recorder).switchTo(2f, 3.2f, 4f))
         assertEquals(LiveResolutionSwitch.Outcome.REJECTED, switch(recorder).switchTo(2f, 6f, 4f))
         assertTrue(recorder.calls.isEmpty())
     }

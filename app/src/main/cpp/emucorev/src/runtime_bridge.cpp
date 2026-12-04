@@ -187,6 +187,14 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplierAtBoundary(
     return 0;
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_Emulator_getLiveScreenFilterMask(JNIEnv *, jobject) {
+    auto *emuenv = ecv::session().emuenv();
+    if (!emuenv || !emuenv->renderer)
+        return 0;
+    return emuenv->renderer->get_supported_filters();
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_setLiveScreenFilter(
     JNIEnv *env,
@@ -200,7 +208,8 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveScreenFilter(
         return;
     emuenv->cfg.current_config.screen_filter = chars;
     env->ReleaseStringUTFChars(filter, chars);
-    app::apply_runtime_settings(*emuenv);
+    if (emuenv->renderer)
+        emuenv->renderer->set_screen_filter(emuenv->cfg.current_config.screen_filter);
 }
 
 // Blocking (frame readback + image encode): callers must run it off the UI thread.

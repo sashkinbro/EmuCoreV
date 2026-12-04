@@ -32,6 +32,7 @@ enum class RestartRequiredSetting : uint8_t {
     CustomDriver = 3,
     HighAccuracy = 4,
     ResolutionMultiplier = 5,
+    MemoryMapping = 6,
     ValidationLayer = 8,
 };
 

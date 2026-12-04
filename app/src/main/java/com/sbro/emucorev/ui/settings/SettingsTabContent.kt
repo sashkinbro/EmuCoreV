@@ -109,6 +109,8 @@ import com.sbro.emucorev.ui.profile.CloudProfilesDialog
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.shaders.RetroArchShaderFeaturePanel
 import com.sbro.emucorev.ui.shaders.RetroArchShaderUiContext
+import com.sbro.emucorev.core.GpuMemoryMapping
+import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
 
 private val SettingsSectionContentPadding = 14.dp
@@ -293,7 +295,7 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
             Text(stringResource(R.string.settings_gpu_driver_manage))
         }
         SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), stringResource(R.string.settings_core_resolution_value, uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
-            SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = (value * 2).roundToInt() / 2f) } }, valueRange = 0.5f..8f, steps = 14)
+            SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = LiveGraphicsSettings.resolutionAtIndex(LiveGraphicsSettings.resolutionIndex(value))) } }, valueRange = LiveGraphicsSettings.resolutionRange, steps = LiveGraphicsSettings.RESOLUTION_SLIDER_STEPS)
         }
         Chips(stringResource(R.string.settings_core_msaa), stringResource(R.string.settings_help_msaa), {
             viewModel.updateCoreSettings { it.copy(msaaSamples = defaults.msaaSamples) }
@@ -305,19 +307,19 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
             }
         }
         Chips(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), { viewModel.updateCoreSettings { it.copy(screenFilter = defaults.screenFilter) } }) {
-            TextChip(
-                stringResource(R.string.settings_filter_bilinear),
-                uiState.coreConfig.screenFilter,
-                viewModel
-            ) { config, value -> config.copy(screenFilter = value) }
-            TextChip(
-                stringResource(R.string.settings_filter_nearest),
-                uiState.coreConfig.screenFilter,
-                viewModel
-            ) { config, value -> config.copy(screenFilter = value) }
+            for (filter in LiveGraphicsSettings.screenFilters) {
+                TextChip(filter, uiState.coreConfig.screenFilter, viewModel) { config, value -> config.copy(screenFilter = value) }
+            }
+        }
+        Chips(stringResource(R.string.settings_gpu_memory_mapping), stringResource(R.string.settings_help_gpu_memory_mapping), {
+            viewModel.updateCoreSettings { it.copy(memoryMapping = defaults.memoryMapping) }
+        }) {
+            for ((value, label) in GpuMemoryMapping.options) {
+                TextChip(value, label, uiState.coreConfig.memoryMapping, viewModel) { config, key -> config.copy(memoryMapping = key) }
+            }
         }
         SliderRow(stringResource(R.string.settings_core_anisotropic_label), stringResource(R.string.settings_help_anisotropic), stringResource(R.string.settings_core_anisotropic_value, uiState.coreConfig.anisotropicFiltering), { viewModel.updateCoreSettings { it.copy(anisotropicFiltering = defaults.anisotropicFiltering) } }) {
-            SyncedSlider(value = uiState.coreConfig.anisotropicFiltering.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { config -> config.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16).minByOrNull { kotlin.math.abs(it - value.roundToInt()) } ?: 1) } }, valueRange = 1f..16f, steps = 3)
+            SyncedSlider(value = listOf(1, 2, 4, 8, 16).indexOf(uiState.coreConfig.anisotropicFiltering).coerceAtLeast(0).toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { config -> config.copy(anisotropicFiltering = listOf(1, 2, 4, 8, 16)[value.roundToInt().coerceIn(0, 4)]) } }, valueRange = 0f..4f, steps = 3)
         }
         Toggle(stringResource(R.string.settings_core_async_pipeline), stringResource(R.string.settings_help_async_pipeline), uiState.coreConfig.asyncPipelineCompilation, { enabled -> viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = enabled) } }, { viewModel.updateCoreSettings { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } })
         Toggle(stringResource(R.string.settings_shader_cache), stringResource(R.string.settings_help_shader_cache), uiState.coreConfig.shaderCache, { enabled -> viewModel.updateCoreSettings { it.copy(shaderCache = enabled) } }, { viewModel.updateCoreSettings { it.copy(shaderCache = defaults.shaderCache) } })
@@ -909,7 +911,7 @@ private fun SystemTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMo
         }
         Toggle(stringResource(R.string.settings_psn_signed_in), stringResource(R.string.settings_help_psn_signed_in), uiState.coreConfig.psnSignedIn, { enabled -> viewModel.updateCoreSettings { it.copy(psnSignedIn = enabled) } }, { viewModel.updateCoreSettings { it.copy(psnSignedIn = defaults.psnSignedIn) } })
         SliderRow(stringResource(R.string.settings_file_loading_delay), stringResource(R.string.settings_help_file_loading_delay), stringResource(R.string.settings_file_loading_delay_value, uiState.coreConfig.fileLoadingDelay), { viewModel.updateCoreSettings { it.copy(fileLoadingDelay = defaults.fileLoadingDelay) } }) {
-            SyncedSlider(value = uiState.coreConfig.fileLoadingDelay.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(fileLoadingDelay = value.roundToInt().coerceIn(0, 500)) } }, valueRange = 0f..500f, steps = 24)
+            SyncedSlider(value = uiState.coreConfig.fileLoadingDelay.toFloat(), onValueChange = { value -> viewModel.updateCoreSettings { it.copy(fileLoadingDelay = value.roundToInt().coerceIn(0, 500)) } }, valueRange = 0f..500f, steps = 0)
         }
     }
 }

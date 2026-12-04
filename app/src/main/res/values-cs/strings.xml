@@ -355,8 +355,8 @@
     <string name="settings_core_overlay_opacity_label">Průhlednost overlaye</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filtr obrazovky</string>
-    <string name="settings_filter_bilinear">Bilineární</string>
-    <string name="settings_filter_nearest">Nejbližší</string>
+    <string name="settings_gpu_memory_mapping">Mapování paměti GPU</string>
+    <string name="settings_help_gpu_memory_mapping">Vyberte způsob, jakým GPU přistupuje k emulované paměti. Pokud režim není dostupný, vykreslovač použije kompatibilní náhradu. Změny se projeví po restartování hry.</string>
     <string name="settings_core_anisotropic_label">Anizotropní filtrování</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Asynchronní kompilace pipeline</string>

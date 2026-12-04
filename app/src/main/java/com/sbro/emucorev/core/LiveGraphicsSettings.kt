@@ -1,5 +1,7 @@
 package com.sbro.emucorev.core
 
+import kotlin.math.roundToInt
+
 /**
  * Which graphics and performance options the in-game menu offers, and the rules for switching
  * the internal resolution of a running session.
@@ -11,7 +13,20 @@ package com.sbro.emucorev.core
 object LiveGraphicsSettings {
     const val MIN_RESOLUTION = 0.5f
     const val MAX_RESOLUTION = 8f
-    const val RESOLUTION_STEP = 0.5f
+    const val RESOLUTION_STEP = 0.25f
+    const val RESOLUTION_SLIDER_STEPS = 29
+    val resolutionRange = MIN_RESOLUTION..MAX_RESOLUTION
+
+    fun resolutionIndex(multiplier: Float): Int = (multiplier / RESOLUTION_STEP).roundToInt()
+    fun resolutionAtIndex(index: Int): Float = index * RESOLUTION_STEP
+
+    // Indices follow renderer::Filter in renderer/state.h.
+    val screenFilters = listOf("Nearest", "Bilinear", "Bicubic", "FXAA", "FSR")
+    const val DEFAULT_SCREEN_FILTER = "Bilinear"
+    const val BASIC_FILTER_MASK = 0b01111
+
+    fun normalizeScreenFilter(value: String): String =
+        screenFilters.firstOrNull { it.equals(value, ignoreCase = true) } ?: DEFAULT_SCREEN_FILTER
 
     enum class Option {
         /** Internal resolution multiplier: surfaces, render targets and the surface cache are rebuilt on the render thread. */
@@ -32,6 +47,7 @@ object LiveGraphicsSettings {
     enum class SetupOnlyOption {
         GRAPHICS_DEVICE,
         CUSTOM_DRIVER,
+        MEMORY_MAPPING,
         CPU_OPT,
         AUDIO_BACKEND,
         VALIDATION_LAYER,
@@ -61,7 +77,7 @@ object LiveGraphicsSettings {
         add(Option.SHADER_NOTICE)
     }
 
-    /** Selectable multipliers, ascending, on the 0.5x grid and not above the session limit. */
+    /** Selectable multipliers, ascending, on the 0.25x grid and not above the session limit. */
     fun resolutionChoices(limit: Float): List<Float> {
         if (limit < MIN_RESOLUTION) return emptyList()
         val top = minOf(limit, MAX_RESOLUTION)

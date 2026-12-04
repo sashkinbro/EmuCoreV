@@ -192,6 +192,7 @@ struct State {
 
     // Non-owning pointer to the overlay display manager
     overlay::display_manager *overlay_manager = nullptr;
+    bool persist_shader_cache = true;
     bool show_compile_shaders = false;
 
     uint32_t m_shaders_compiled_count = 0;

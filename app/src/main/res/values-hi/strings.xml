@@ -155,8 +155,8 @@
     <string name="settings_core_overlay_opacity_label">ओवरले अपारदर्शिता</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">स्क्रीन फ़िल्टर</string>
-    <string name="settings_filter_bilinear">बायलिनियर</string>
-    <string name="settings_filter_nearest">निकटतम</string>
+    <string name="settings_gpu_memory_mapping">GPU मेमोरी मैपिंग</string>
+    <string name="settings_help_gpu_memory_mapping">चुनें कि GPU एमुलेट की गई मेमोरी का इस्तेमाल कैसे करे। चुना गया मोड उपलब्ध न होने पर रेंडरर संगत मोड इस्तेमाल करता है। बदलाव लागू करने के लिए गेम फिर से शुरू करें।</string>
     <string name="settings_core_anisotropic_label">अनिसोट्रोपिक फ़िल्टरिंग</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">एसिंक पाइपलाइन संकलन</string>

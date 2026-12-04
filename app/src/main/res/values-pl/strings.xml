@@ -355,8 +355,8 @@
     <string name="settings_core_overlay_opacity_label">Krycie nakładki</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Filtr ekranu</string>
-    <string name="settings_filter_bilinear">Dwuliniowy</string>
-    <string name="settings_filter_nearest">Najbliższy</string>
+    <string name="settings_gpu_memory_mapping">Mapowanie pamięci GPU</string>
+    <string name="settings_help_gpu_memory_mapping">Wybierz sposób dostępu GPU do emulowanej pamięci. Gdy wybrany tryb jest niedostępny, renderer użyje zgodnego trybu. Uruchom grę ponownie, aby zastosować zmiany.</string>
     <string name="settings_core_anisotropic_label">Filtrowanie anizotropowe</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Asynchroniczna kompilacja potoków</string>

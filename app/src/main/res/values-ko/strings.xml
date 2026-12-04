@@ -355,8 +355,8 @@
     <string name="settings_core_overlay_opacity_label">오버레이 불투명도</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">화면 필터</string>
-    <string name="settings_filter_bilinear">이중선형</string>
-    <string name="settings_filter_nearest">최근접</string>
+    <string name="settings_gpu_memory_mapping">GPU 메모리 매핑</string>
+    <string name="settings_help_gpu_memory_mapping">GPU가 에뮬레이션된 메모리에 접근하는 방식을 선택하세요. 선택한 모드를 사용할 수 없으면 렌더러가 호환 모드를 사용합니다. 변경 사항을 적용하려면 게임을 다시 시작하세요.</string>
     <string name="settings_core_anisotropic_label">비등방성 필터링</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">비동기 파이프라인 컴파일</string>

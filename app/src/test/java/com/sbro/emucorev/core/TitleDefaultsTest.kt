@@ -55,7 +55,9 @@ class TitleDefaultsTest {
     @Test
     fun aListedTitleIsOnByDefaultAndAnUnlistedOneFollowsGlobal() {
         val repository = VitaGameSettingsRepository(context)
-        assertFalse(VitaCoreConfigRepository(context).ensureDefaultsPersisted().highAccuracy)
+        val global = VitaCoreConfigRepository(context)
+        assertTrue(global.ensureDefaultsPersisted().highAccuracy)
+        global.save(global.load().copy(highAccuracy = false))
         assertTrue(repository.loadEffective(listed).highAccuracy)
         assertFalse(repository.loadEffective("PCSE00002").highAccuracy)
     }

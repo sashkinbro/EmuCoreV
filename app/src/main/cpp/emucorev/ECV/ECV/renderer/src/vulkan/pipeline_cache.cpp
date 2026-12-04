@@ -528,6 +528,8 @@ void PipelineCache::read_pipeline_cache() {
 }
 
 void PipelineCache::save_pipeline_cache() {
+    if (!state.persist_shader_cache)
+        return;
     using namespace renderer::vulkan;
     // first save the shader hashes
     // do a copy for thread safety
@@ -734,7 +736,8 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
     bool permanent_failure = false;
     try {
         // precompiled on disk?
-        module = load_cached_shader_module(variant_hash);
+        if (state.persist_shader_cache)
+            module = load_cached_shader_module(variant_hash);
 
         if (!module) {
             const std::string hash_text = hex_string(variant_hash);
@@ -742,7 +745,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
             LOG_INFO("Generating vulkan spv shader {}", hash_text);
             const std::string shader_version = fmt::format("vk{}", shader::CURRENT_VERSION);
 
-            shader::usse::SpirvCode source = load_spirv_shader(*program, state.features, hints, maskupdate, state.shaders_path, state.shaders_log_path, shader_version, false, renderer::shader_cache_key(state));
+            shader::usse::SpirvCode source = load_spirv_shader(*program, state.features, hints, maskupdate, state.shaders_path, state.shaders_log_path, shader_version, false, renderer::shader_cache_key(state), state.persist_shader_cache);
 
             if (source.empty()) {
                 LOG_ERROR("Vulkan shader {} generated no SPIR-V", hash_text);
@@ -1497,7 +1500,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // would have created.
     {
         PrewarmEntry entry;
-        if (make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
+        if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
             const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async, prewarm_lend_priority);
             if (claim.kind == PrewarmScheduler::Claim::Running) {
                 // skippable draw: like an async compile, it is drawn once the worker is done

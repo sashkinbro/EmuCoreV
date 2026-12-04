@@ -220,6 +220,7 @@ fun EmulationOverlayHost(
     }
     // Largest internal resolution the running session can switch to (0 = not switchable live).
     var liveResolutionLimit by remember { mutableFloatStateOf(0f) }
+    var screenFilterMask by remember { mutableIntStateOf(LiveGraphicsSettings.BASIC_FILTER_MASK) }
     var resolutionApplying by remember { mutableStateOf(false) }
     var liveResolution by remember { mutableFloatStateOf(0f) }
     val showQuickBar by appPreferences.showEmulationQuickBarFlow.collectAsState(
@@ -586,6 +587,7 @@ fun EmulationOverlayHost(
     // Read once at session start (so the row is ready when the menu opens) and again on every open.
     LaunchedEffect(menuOpen) {
         liveResolutionLimit = withContext(Dispatchers.Default) { activity.getLiveResolutionLimit() }
+        screenFilterMask = withContext(Dispatchers.Default) { activity.getLiveScreenFilterMask() }
         liveResolution = withContext(Dispatchers.Default) { activity.getLiveResolutionMultiplier() }
         if (menuOpen && BuildConfig.DEBUG) Log.d("EmulationMenu", "menu resolution live=$liveResolution profile=${config.resolutionMultiplier} limit=$liveResolutionLimit")
     }
@@ -916,6 +918,7 @@ fun EmulationOverlayHost(
                 persistConfig { it.copy(audioVolume = volume) }
                 activity.setAudioVolume(volume)
             },
+            screenFilterMask = screenFilterMask,
             liveResolutionLimit = liveResolutionLimit,
             resolutionApplying = resolutionApplying,
             liveResolution = liveResolution,

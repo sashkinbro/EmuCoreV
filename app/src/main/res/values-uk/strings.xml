@@ -155,8 +155,8 @@
     <string name="settings_core_overlay_opacity_label">Прозорість оверлея</string>
     <string name="settings_core_overlay_opacity_value">%1$d%%</string>
     <string name="settings_core_screen_filter_label">Екранний фільтр</string>
-    <string name="settings_filter_bilinear">Білінійний</string>
-    <string name="settings_filter_nearest">Найближчий</string>
+    <string name="settings_gpu_memory_mapping">Мапінг пам’яті GPU</string>
+    <string name="settings_help_gpu_memory_mapping">Виберіть, як GPU отримує доступ до пам’яті емулятора. Якщо режим недоступний, рендерер вибере сумісний варіант. Щоб застосувати зміни, перезапустіть гру.</string>
     <string name="settings_core_anisotropic_label">Анізотропна фільтрація</string>
     <string name="settings_core_anisotropic_value">%1$dx</string>
     <string name="settings_core_async_pipeline">Асинхронна компіляція конвеєра</string>
