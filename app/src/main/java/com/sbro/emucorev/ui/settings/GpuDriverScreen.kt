@@ -285,7 +285,7 @@ fun GpuDriverScreen(
             ActiveDriverCard(
                 selectedDriver = selectedDriver,
                 selection = selection,
-                loading = !uiState.gpuDriverPackagesLoaded || (isGameScoped && gameConfig == null),
+                loading = (isGameScoped && gameConfig == null) || selection.waitingForPackages(uiState.gpuDriverPackagesLoaded),
                 isGameScoped = isGameScoped,
                 gameDriverOverride = gameDriverOverride,
                 onUseGlobal = { applyGameDriverOverride(null) },
@@ -730,6 +730,9 @@ internal fun gpuDriverSelectionSummary(
     val title = text.titleArgument?.let { stringResource(text.titleRes, it) } ?: stringResource(text.titleRes)
     return title to (text.detailRes?.let { stringResource(it) } ?: "")
 }
+
+internal fun GpuDriverSelectionResult.waitingForPackages(packagesLoaded: Boolean): Boolean =
+    requestedName.isNotBlank() && !packagesLoaded
 
 @Composable
 private fun DriverStatusText(

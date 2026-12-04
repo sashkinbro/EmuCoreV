@@ -284,7 +284,7 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         }
         GpuDriverStatus(
             selection = selection,
-            loading = !uiState.gpuDriverPackagesLoaded,
+            loading = selection.waitingForPackages(uiState.gpuDriverPackagesLoaded),
             modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
         )
         Button(

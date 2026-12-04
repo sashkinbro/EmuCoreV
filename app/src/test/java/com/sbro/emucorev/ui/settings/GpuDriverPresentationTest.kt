@@ -13,6 +13,13 @@ class GpuDriverPresentationTest {
                           packages: List<GpuDriverPackageEvidence> = listOf(pkg)) =
         GpuDriverSelectionPolicy.resolve(global, game, device, packages)
 
+    @Test fun onlyCustomSelectionsWaitForTheLocalDriverList() {
+        assertFalse(selection(global = "").waitingForPackages(false))
+        assertFalse(selection(game = "").waitingForPackages(false))
+        assertTrue(selection().waitingForPackages(false))
+        assertFalse(selection().waitingForPackages(true))
+    }
+
     @Test fun removedGlobalSelectionRemainsNamedInsteadOfSystem() {
         val result = selection(packages = emptyList())
         val text = gpuDriverSelectionText(result, false)
