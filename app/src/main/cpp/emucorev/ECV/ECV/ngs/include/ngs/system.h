@@ -277,15 +277,25 @@ inline constexpr bool size_inputs_by_input_mixer_count = true;
 inline constexpr uint32_t input_mixer_module_id = 0x5CE0;
 
 struct VoiceInputManager {
-    using PCMInput = std::vector<uint8_t>;
-    using PCMInputs = std::vector<PCMInput>;
+private:
+    struct Input {
+        std::vector<uint8_t> pcm;
+        bool accessed = false;
+    };
+    std::vector<Input> inputs;
 
-    PCMInputs inputs;
-
+public:
     void init(const uint32_t granularity, const uint16_t total_input);
     void reset_inputs();
 
-    PCMInput *get_input_buffer_queue(const int32_t index);
+    size_t count() const { return inputs.size(); }
+    uint8_t *data(size_t index) {
+        if (index >= inputs.size())
+            return nullptr;
+        auto &input = inputs[index];
+        input.accessed = true;
+        return input.pcm.data();
+    }
     int32_t receive(const MemState &mem, Patch *patch, const VoiceProduct &data);
 };
 

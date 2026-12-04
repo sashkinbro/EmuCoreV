@@ -79,8 +79,8 @@ bool EnvelopeModule::process(KernelState &kern, const MemState &mem, const SceUI
     float *signal = nullptr;
     if (voice->products[0].data)
         signal = reinterpret_cast<float *>(voice->products[0].data);
-    else if (!voice->inputs.inputs.empty())
-        signal = reinterpret_cast<float *>(voice->inputs.inputs[0].data());
+    else
+        signal = reinterpret_cast<float *>(voice->inputs.data(0));
 
     EnvelopeLogicalState *logical = data.get_logical_state<EnvelopeLogicalState>();
     SceNgsEnvelopeStates *state = data.get_state<SceNgsEnvelopeStates>();

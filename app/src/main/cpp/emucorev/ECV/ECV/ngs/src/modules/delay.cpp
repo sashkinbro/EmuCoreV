@@ -31,9 +31,8 @@ void DelayModule::on_key_on(const MemState &mem, ModuleData &data) {
 
 bool DelayModule::process(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock) {
     Voice *voice = data.parent;
-    if (!voice->inputs.inputs.empty()) {
-        voice->products[0].data = voice->inputs.inputs[0].data();
-    }
+    if (voice->inputs.count() != 0)
+        voice->products[0].data = voice->inputs.data(0);
 
     DelayLogicalState *state = data.get_logical_state<DelayLogicalState>();
     const uint32_t frames = static_cast<uint32_t>(voice->rack->system->granularity);

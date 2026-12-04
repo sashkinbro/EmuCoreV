@@ -859,7 +859,7 @@ EXPORT(SceInt32, sceNgsVoiceGetInfo, ngs::Voice *voice, SceNgsVoiceInfo *info) {
 
     info->voice_state = ngsVoiceStateFromHLEState(voice);
     info->num_modules = static_cast<SceUInt32>(voice->datas.size());
-    info->num_inputs = static_cast<SceUInt32>(voice->inputs.inputs.size());
+    info->num_inputs = static_cast<SceUInt32>(voice->inputs.count());
     info->num_outputs = voice->rack->vdef->output_count;
     info->num_patches_per_output = static_cast<SceUInt32>(voice->rack->patches_per_output);
     info->update_passed = voice->frame_count;

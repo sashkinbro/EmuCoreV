@@ -34,11 +34,11 @@ uint32_t InputMixerModule::input_index_of(const ModuleData &data) {
 
 bool InputMixerModule::process(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock) {
     const uint32_t input_index = input_index_of(data);
-    if (input_index >= data.parent->inputs.inputs.size())
+    if (input_index >= data.parent->inputs.count())
         return false;
 
     if (input_index == 0)
-        data.parent->products[0].data = data.parent->inputs.inputs[0].data();
+        data.parent->products[0].data = data.parent->inputs.data(0);
 
     return false;
 }

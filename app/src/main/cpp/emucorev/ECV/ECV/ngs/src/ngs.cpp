@@ -96,8 +96,8 @@ void VoiceInputManager::init(const uint32_t granularity, const uint16_t total_in
     inputs.resize(std::max<uint16_t>(1, total_input));
 
     for (auto &input : inputs) {
-        // FLTP and maximum channel count
-        input.resize(granularity * 8);
+        // Stereo float samples, interleaved.
+        input.pcm.resize(granularity * 8);
     }
 
     reset_inputs();
@@ -105,16 +105,13 @@ void VoiceInputManager::init(const uint32_t granularity, const uint16_t total_in
 
 void VoiceInputManager::reset_inputs() {
     for (auto &input : inputs) {
-        std::fill(input.begin(), input.end(), 0);
+        // Source voices often never touch their input. Writes through data() or
+        // an aliased product can only affect a port marked as accessed.
+        if (input.accessed) {
+            std::fill(input.pcm.begin(), input.pcm.end(), 0);
+            input.accessed = false;
+        }
     }
-}
-
-VoiceInputManager::PCMInput *VoiceInputManager::get_input_buffer_queue(const int32_t index) {
-    if (index >= inputs.size()) {
-        return nullptr;
-    }
-
-    return &inputs[index];
 }
 
 int32_t VoiceInputManager::receive(const MemState &mem, ngs::Patch *patch, const VoiceProduct &product) {
@@ -124,13 +121,13 @@ int32_t VoiceInputManager::receive(const MemState &mem, ngs::Patch *patch, const
         return -1;
     }
 
-    PCMInput *input = get_input_buffer_queue(patch->dest_index);
+    uint8_t *input = data(patch->dest_index);
 
     if (!input) {
         return -1;
     }
 
-    float *dest_buffer = reinterpret_cast<float *>(input->data());
+    float *dest_buffer = reinterpret_cast<float *>(input);
     const float *data_to_mix_in = reinterpret_cast<const float *>(product.data);
 
     float volume_matrix[2][2];

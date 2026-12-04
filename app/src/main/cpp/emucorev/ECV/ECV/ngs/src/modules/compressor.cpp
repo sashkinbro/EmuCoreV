@@ -73,16 +73,16 @@ bool CompressorModule::process(KernelState &kern, const MemState &mem, const Sce
     Voice *voice = data.parent;
     const int32_t granularity = voice->rack->system->granularity;
     const int32_t sample_rate = voice->rack->system->sample_rate;
-    if (granularity <= 0 || voice->inputs.inputs.empty())
+    if (granularity <= 0)
         return false;
 
-    float *signal = reinterpret_cast<float *>(voice->inputs.inputs[0].data());
+    float *signal = reinterpret_cast<float *>(voice->inputs.data(0));
     if (!signal)
         return false;
 
-    const bool has_side_chain = voice->inputs.inputs.size() > 1;
+    const bool has_side_chain = voice->inputs.count() > 1;
     const float *key = has_side_chain
-        ? reinterpret_cast<const float *>(voice->inputs.inputs[1].data())
+        ? reinterpret_cast<const float *>(voice->inputs.data(1))
         : signal;
 
     float raw_ratio = std::isfinite(params->fRatio) ? params->fRatio : 1.0f;

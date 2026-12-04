@@ -28,21 +28,21 @@ void OutputModule::initialize_voice_data(ModuleData &data) const {
 }
 
 bool OutputModule::process(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock) {
-    // Merge all voices. This buss manually outputs 2 channels
-    std::fill(data.guest_state_data.begin(), data.guest_state_data.end(), 0);
-
-    if (data.parent->inputs.inputs.empty()) {
+    const float *source_data = reinterpret_cast<const float *>(data.parent->inputs.data(0));
+    if (!source_data) {
+        std::fill(data.guest_state_data.begin(), data.guest_state_data.end(), 0);
         return false;
     }
 
     int16_t *dest_data = reinterpret_cast<std::int16_t *>(data.guest_state_data.data());
-    float *source_data = reinterpret_cast<float *>(data.parent->inputs.inputs[0].data());
+    const size_t frames = std::max(data.parent->rack->system->granularity, 0);
+    const size_t samples = std::min(frames * 2, data.guest_state_data.size() / sizeof(int16_t));
 
-    // Convert FLTP to S16
-    for (int i = 0; i < data.parent->rack->system->granularity * 2; i++) {
+    // Convert each sample of the stereo mix to S16.
+    for (size_t i = 0; i < samples; i++) {
         dest_data[i] = static_cast<std::int16_t>(std::clamp(source_data[i] * 32768.0f, -32768.0f, 32767.0f));
     }
-
+    std::fill(data.guest_state_data.begin() + samples * sizeof(int16_t), data.guest_state_data.end(), 0);
 
     return false;
 }
