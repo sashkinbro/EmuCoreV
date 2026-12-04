@@ -131,6 +131,8 @@ struct DriverFacts {
     bool present_gui_in_own_pass = false;
     // Turnip: swapchain images are created without storage usage
     bool swapchain_storage_unsupported = false;
+    // Arm's stock Mali driver can lose the device during a burst of adaptive texture-decode submissions.
+    bool fixed_texture_decode_budget = false;
     // NVIDIA refuses a queue global priority above normal
     bool queue_global_priority_unsupported = false;
     // desktop NVIDIA: mprotect works on buffers imported with VK_EXT_external_memory_host
@@ -153,6 +155,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.stock_adreno = stock_adreno;
     f.present_gui_in_own_pass = stock_adreno;
     f.swapchain_storage_unsupported = turnip;
+    f.fixed_texture_decode_budget = family == DriverFamily::ArmProprietary;
     f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
