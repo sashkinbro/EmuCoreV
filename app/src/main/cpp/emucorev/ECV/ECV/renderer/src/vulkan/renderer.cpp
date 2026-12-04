@@ -1329,7 +1329,7 @@ static void select_mapping_method(VKState &s, const Config &cfg) {
         try {
             const auto chain = s.physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
             const auto &driver = chain.get<vk::PhysicalDeviceDriverProperties>();
-            driver_info = std::string(driver.driverName.data()) + "/" + driver.driverInfo.data();
+            driver_info = driver_probe_cache_key(std::string(driver.driverName.data()) + "/" + driver.driverInfo.data());
         } catch (...) {
         }
         std::string system_build;
@@ -1427,7 +1427,7 @@ static void verify_local_read_road(VKState &s) {
     try {
         const auto chain = s.physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
         const auto &driver = chain.get<vk::PhysicalDeviceDriverProperties>();
-        driver_info = std::string(driver.driverName.data()) + "/" + driver.driverInfo.data();
+        driver_info = driver_probe_cache_key(std::string(driver.driverName.data()) + "/" + driver.driverInfo.data());
     } catch (...) {
     }
     const std::string key = fmt::format("v{}|{}|{:x}:{:x}|{}|{}|roaa={}|ds={}", test_version, props.deviceName.data(), props.vendorID, props.deviceID, props.driverVersion,
@@ -1507,13 +1507,16 @@ static void select_fbfetch_split(VKState &s) {
     try {
         const auto chain = s.physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceDriverProperties>();
         const auto &driver = chain.get<vk::PhysicalDeviceDriverProperties>();
-        driver_info = std::string(driver.driverName.data()) + "/" + driver.driverInfo.data();
+        driver_info = driver_probe_cache_key(std::string(driver.driverName.data()) + "/" + driver.driverInfo.data());
     } catch (...) {
     }
     const auto &props = s.physical_device_properties;
     const std::string key = fmt::format("v{}|{}|{:x}:{:x}|{}|{}|roaa={}|raw={}", test_version, props.deviceName.data(), props.vendorID, props.deviceID, props.driverVersion, driver_info,
         s.pipeline_cache.uses_coherent_framebuffer_fetch() ? 1 : 0, s.features.preserve_f16_nan_as_u16 ? 1 : 0);
-    const fs::path cache_path = flag_dir / "fbfetch-selftest.cache";
+    // A failed ROAA probe retries with an input attachment. Keep both measurements.
+    const fs::path cache_path = flag_dir / (s.pipeline_cache.uses_coherent_framebuffer_fetch()
+        ? "fbfetch-roaa-selftest.cache"
+        : "fbfetch-selftest.cache");
 
     st::Result result = st::Result::NotRun;
     st::FbFetchReport report;
@@ -1535,7 +1538,8 @@ static void select_fbfetch_split(VKState &s) {
         try {
             std::ifstream in(cache_path.string());
             std::string cached_key, cached_result, cached_order;
-            if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && std::getline(in, cached_order) && cached_key == key) {
+            if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && std::getline(in, cached_order) && cached_key == key
+                && (cached_order == "order=ok" || cached_order == "order=broken")) {
                 result = cached_result == "pass" ? st::Result::Pass : (cached_result == "fail" ? st::Result::Fail : st::Result::NotRun);
                 if (result != st::Result::NotRun) {
                     source = "cache";

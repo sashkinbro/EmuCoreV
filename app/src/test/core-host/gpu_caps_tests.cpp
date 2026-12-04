@@ -31,6 +31,12 @@ GpuCaps render_pass_caps() {
 }
 } // namespace
 
+TEST(GpuCaps, DriverProbeCacheKeyKeepsMultilinePropertiesOnOneLine) {
+    EXPECT_EQ(driver_probe_cache_key("Adreno\nBuild\r\nVersion"), R"(Adreno\nBuild\r\nVersion)");
+    EXPECT_NE(driver_probe_cache_key("Adreno\nBuild"), driver_probe_cache_key(R"(Adreno\nBuild)"));
+    EXPECT_EQ(driver_probe_cache_key("Mali/G57"), "Mali/G57");
+}
+
 TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {
     constexpr int all_modes = 0b11111;
     const auto requested = configured_mapping_method("page-table");

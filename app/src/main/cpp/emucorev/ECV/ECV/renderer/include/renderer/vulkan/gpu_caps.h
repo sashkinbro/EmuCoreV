@@ -12,6 +12,23 @@
 
 namespace renderer::vulkan {
 
+// Driver properties are allowed to contain line breaks; the probe caches store one key per line.
+inline std::string driver_probe_cache_key(std::string_view identity) {
+    std::string key;
+    key.reserve(identity.size());
+    for (const char c : identity) {
+        if (c == '\\')
+            key += "\\\\";
+        else if (c == '\r')
+            key += "\\r";
+        else if (c == '\n')
+            key += "\\n";
+        else
+            key += c;
+    }
+    return key;
+}
+
 // ---- driver identity and named rules --------------------------------------------------------------------------------------------
 // Driver facts are keyed by vendorID + VkDriverId (+ driver version ranges), never by a model name. A driver we have no rule family for
 // falls back to the generic policy: only paths that are correct on every conforming driver are chosen automatically.
