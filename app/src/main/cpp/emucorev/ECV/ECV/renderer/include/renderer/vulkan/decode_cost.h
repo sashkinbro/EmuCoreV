@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 
 namespace renderer::vulkan {
 
@@ -35,12 +36,13 @@ public:
     static constexpr uint64_t initial_budget_bytes = 1ull << 20;
     static constexpr uint32_t slot_count = 64;
 
-    void init(vk::Device device, uint32_t timestamp_valid_bits, float timestamp_period_ns) {
-        if (timestamp_valid_bits == 0 || timestamp_period_ns <= 0.0f)
+    void init(vk::Device device, vk::Semaphore timeline, uint32_t timestamp_valid_bits, float timestamp_period_ns) {
+        if (!timeline || timestamp_valid_bits == 0 || timestamp_period_ns <= 0.0f)
             return;
         vk::QueryPoolCreateInfo info{ .queryType = vk::QueryType::eTimestamp, .queryCount = slot_count * 2 };
         pool_ = device.createQueryPool(info);
         device_ = device;
+        timeline_ = timeline;
         period_ns_ = timestamp_period_ns;
         mask_ = timestamp_valid_bits >= 64 ? ~0ull : ((1ull << timestamp_valid_bits) - 1);
     }
@@ -53,15 +55,15 @@ public:
 
     // Records the start timestamp of a decode of `bytes` output bytes; returns the slot to pass to end(), or ~0u when not measured.
     uint32_t begin(vk::CommandBuffer cmd, uint64_t bytes) {
-        if (!pool_)
+        if (!pool_ || bytes == 0)
             return ~0u;
-        harvest();
         Slot &slot = slots_[next_];
-        if (slot.pending)
+        if (slot.bytes != 0)
             return ~0u; // the oldest measurement is still in flight: this decode goes unmeasured
         const uint32_t index = next_;
         next_ = (next_ + 1) % slot_count;
-        slot = { true, bytes };
+        slot = { cmd, bytes };
+        ++active_slots_;
         cmd.resetQueryPool(pool_, index * 2, 2);
         cmd.writeTimestamp(vk::PipelineStageFlagBits::eTopOfPipe, pool_, index * 2);
         return index;
@@ -70,6 +72,33 @@ public:
     void end(vk::CommandBuffer cmd, uint32_t slot) {
         if (slot != ~0u)
             cmd.writeTimestamp(vk::PipelineStageFlagBits::eBottomOfPipe, pool_, slot * 2 + 1);
+    }
+
+    void on_submit(std::span<const vk::CommandBuffer> commands, uint64_t value, bool completed = false) {
+        if (active_slots_ == 0)
+            return;
+        for (Slot &slot : slots_) {
+            if (slot.recording && std::find(commands.begin(), commands.end(), slot.recording) != commands.end()) {
+                slot.recording = nullptr;
+                slot.submit_value = value;
+            }
+        }
+        // Until the queue executes the reset and writes, the queries are uninitialized or still hold old results.
+        uint64_t done = value;
+        if (!completed && device_.getSemaphoreCounterValueKHR(timeline_, &done) != vk::Result::eSuccess)
+            return;
+        harvest(done);
+    }
+
+    void discard(vk::CommandBuffer cmd) {
+        if (active_slots_ == 0)
+            return;
+        for (Slot &slot : slots_) {
+            if (slot.bytes != 0 && slot.recording == cmd) {
+                slot = {};
+                --active_slots_;
+            }
+        }
     }
 
     // Output bytes one submit of decodes may carry.
@@ -83,35 +112,40 @@ public:
 
 private:
     struct Slot {
-        bool pending = false;
+        vk::CommandBuffer recording{};
         uint64_t bytes = 0;
+        uint64_t submit_value = 0;
     };
 
-    void harvest() {
+    void harvest(uint64_t done) {
         for (uint32_t i = 0; i < slot_count; ++i) {
-            if (!slots_[i].pending)
+            Slot &slot = slots_[i];
+            if (slot.bytes == 0 || slot.recording || slot.submit_value > done)
                 continue;
-            std::array<uint64_t, 4> data{}; // [t0, avail0, t1, avail1]
-            const vk::Result result = device_.getQueryPoolResults(pool_, i * 2, 2, sizeof(data), data.data(), sizeof(uint64_t) * 2,
-                vk::QueryResultFlagBits::e64 | vk::QueryResultFlagBits::eWithAvailability);
-            if (result != vk::Result::eSuccess || !data[1] || !data[3])
-                continue;
-            slots_[i].pending = false;
-            const uint64_t ticks = ((data[2] - data[0]) & mask_);
-            const double ms = static_cast<double>(ticks) * period_ns_ * 1e-6;
-            if (ms <= 0.0 || slots_[i].bytes == 0)
-                continue;
-            const double rate = static_cast<double>(slots_[i].bytes) / ms;
-            bytes_per_ms_ = bytes_per_ms_ <= 0.0 ? rate : bytes_per_ms_ * 0.8 + rate * 0.2;
+            std::array<uint64_t, 2> timestamps{};
+            const vk::Result result = device_.getQueryPoolResults(pool_, i * 2, 2, sizeof(timestamps), timestamps.data(),
+                sizeof(uint64_t), vk::QueryResultFlagBits::e64);
+            if (result == vk::Result::eSuccess) {
+                const uint64_t ticks = (timestamps[1] - timestamps[0]) & mask_;
+                if (ticks != 0) {
+                    const double ms = static_cast<double>(ticks) * period_ns_ * 1e-6;
+                    const double rate = static_cast<double>(slot.bytes) / ms;
+                    bytes_per_ms_ = bytes_per_ms_ <= 0.0 ? rate : bytes_per_ms_ * 0.8 + rate * 0.2;
+                }
+            }
+            slot = {};
+            --active_slots_;
         }
     }
 
     vk::Device device_;
+    vk::Semaphore timeline_;
     vk::QueryPool pool_;
     float period_ns_ = 0.0f;
     uint64_t mask_ = 0;
     std::array<Slot, slot_count> slots_{};
     uint32_t next_ = 0;
+    uint32_t active_slots_ = 0;
     double bytes_per_ms_ = 0.0;
 };
 

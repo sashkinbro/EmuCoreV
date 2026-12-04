@@ -1159,7 +1159,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         std::fclose(off); // lab A/B switch: no decode timestamps
     } else
 #endif
-    decode_cost.init(device,
+    decode_cost.init(device, submit_timeline,
         general_family_index < physical_device_queue_families.size() ? physical_device_queue_families[general_family_index].timestampValidBits : 0,
         physical_device_properties.limits.timestampPeriod);
 

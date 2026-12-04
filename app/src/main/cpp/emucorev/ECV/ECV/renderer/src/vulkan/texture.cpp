@@ -614,9 +614,12 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
             vk::SubmitInfo submit_info{};
             submit_info.setCommandBuffers(context->cmdbuffers_to_submit);
             state.general_queue.submit(submit_info, current_fence);
+            const bool complete = wait_for_fence(current_fence);
+            if (complete)
+                state.decode_cost.on_submit(context->cmdbuffers_to_submit, state.submit_counter, true);
             context->cmdbuffers_to_submit.clear();
 
-            if (!wait_for_fence(current_fence))
+            if (!complete)
                 return;
             state.device.resetFences(current_fence);
 

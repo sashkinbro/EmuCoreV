@@ -659,8 +659,9 @@ void VKContext::split_prerender() {
         state.log_device_fault();
         throw;
     }
-    cmdbuffers_to_submit.clear();
     state.wait_submit_if_backpressure(timeline_value);
+    state.decode_cost.on_submit(cmdbuffers_to_submit, timeline_value);
+    cmdbuffers_to_submit.clear();
     if (timeline_value != 0)
         state.texture_cache.stamp_staging(timeline_value);
     prerender_decode_bytes = 0;
@@ -1355,6 +1356,7 @@ void VKContext::abandon_empty_recording() {
         return;
     if (in_renderpass)
         stop_render_pass();
+    state.decode_cost.discard(prerender_cmd);
     prerender_cmd.end();
     render_cmd.end();
     prerender_cmd = nullptr;
@@ -1489,8 +1491,9 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         state.log_device_fault();
         throw;
     }
-    cmdbuffers_to_submit.clear();
     state.wait_submit_if_backpressure(timeline_value);
+    state.decode_cost.on_submit(cmdbuffers_to_submit, timeline_value);
+    cmdbuffers_to_submit.clear();
     transfer_unsubmitted = false;
     state.frame().rendered_fences.push_back(fence);
     // texture images dropped since the previous submit are freed once this submit completed (texture_memory.h)
