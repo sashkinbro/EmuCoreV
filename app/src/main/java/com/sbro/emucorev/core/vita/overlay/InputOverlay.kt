@@ -13,7 +13,7 @@ import com.sbro.emucorev.core.vita.Emulator
 class InputOverlay(context: Context) {
     private val emulator = context as? Emulator
     private val repository = VitaGameSettingsRepository(context)
-    private var latestConfig: VitaCoreConfig = repository.loadEffective(emulator?.currentGameIdOrIntent().orEmpty())
+    private var latestConfig: VitaCoreConfig = repository.loadProfile(emulator?.currentGameIdOrIntent().orEmpty()).config
     private val controllerAttachment = ControllerAttachmentState()
     private var touchControlsRuntimeActive by mutableStateOf(true)
 

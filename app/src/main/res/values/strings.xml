@@ -2176,4 +2176,17 @@
     <string name="companion_speed_normal">1× Speed</string>
     <string name="companion_speed_fast">Uncapped</string>
     <string name="settings_dual_screen_gameplay">Show game on second display</string>
+    <string name="settings_gamepad_mapping_title">Gamepad Button Mapping</string>
+    <string name="settings_gamepad_mapping_connected">Connected controller: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Connect a physical gamepad to test and remap buttons.</string>
+    <string name="settings_gamepad_mapping_reset_title">Reset Gamepad Mapping</string>
+    <string name="settings_gamepad_mapping_reset_desc">Restore the default physical button layout.</string>
+    <string name="settings_gamepad_mapping_configure">Configure Mapping</string>
+    <string name="settings_gamepad_mapping_game_desc">Bindings changed here are saved for this game only. Buttons without an override keep the global layout.</string>
+    <string name="settings_gamepad_mapping_use_global">Use Global Mapping</string>
+    <string name="settings_gamepad_mapping_listening_title">Waiting For Button</string>
+    <string name="settings_gamepad_mapping_listening_desc">Press a button on the connected controller to bind it to %1$s.</string>
+    <string name="settings_core_msaa">MSAA</string>
+    <string name="settings_help_msaa">Multisample anti-aliasing smooths edges. Higher sample counts increase GPU load. Changes apply the next time you launch the game.</string>
+    <string name="settings_gamepad_mapping_port">Controller %1$d</string>
 </resources>

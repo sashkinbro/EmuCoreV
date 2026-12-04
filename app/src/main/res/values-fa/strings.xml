@@ -2174,4 +2174,17 @@
     <string name="companion_speed_normal">سرعت 1×</string>
     <string name="companion_speed_fast">نامحدود</string>
     <string name="settings_dual_screen_gameplay">نمایش بازی روی صفحه‌نمایش دوم</string>
+    <string name="settings_gamepad_mapping_title">نگاشت دکمه‌های گیم‌پد</string>
+    <string name="settings_gamepad_mapping_connected">کنترلر متصل: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">برای آزمایش و نگاشت مجدد دکمه‌ها، یک گیم‌پد فیزیکی را متصل کنید.</string>
+    <string name="settings_gamepad_mapping_reset_title">بازنشانی نگاشت گیم‌پد</string>
+    <string name="settings_gamepad_mapping_reset_desc">بازیابی طرح‌بندی دکمه فیزیکی پیش‌فرض.</string>
+    <string name="settings_gamepad_mapping_configure">پیکربندی نگاشت</string>
+    <string name="settings_gamepad_mapping_game_desc">تغییرات اینجا فقط برای این بازی ذخیره می‌شوند. دکمه‌هایی که بازنویسی نشده‌اند از چیدمان کلی استفاده می‌کنند.</string>
+    <string name="settings_gamepad_mapping_use_global">استفاده از نگاشت کلی</string>
+    <string name="settings_gamepad_mapping_listening_title">در انتظار دکمه</string>
+    <string name="settings_gamepad_mapping_listening_desc">برای اتصال به %1$s دکمه‌ای را روی کنترلر متصل فشار دهید.</string>
+    <string name="settings_core_msaa">هموارسازی لبه‌ها (MSAA)</string>
+    <string name="settings_help_msaa">هموارسازی چندنمونه‌ای لبه‌ها را نرم‌تر می‌کند. نمونه‌های بیشتر بار پردازندهٔ گرافیکی را افزایش می‌دهد. تغییرات در اجرای بعدی بازی اعمال می‌شوند.</string>
+    <string name="settings_gamepad_mapping_port">دستهٔ %1$d</string>
 </resources>

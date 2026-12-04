@@ -102,9 +102,6 @@ vk::SampleCountFlagBits choose_samples(const GpuCaps &caps, int requested) {
         return vk::SampleCountFlagBits::e4;
     if (requested >= 2 && (counts & 2))
         return vk::SampleCountFlagBits::e2;
-    // 2X asked but only 4 offered: more samples are never worse than the requested ones
-    if (requested == 2 && (counts & 4))
-        return vk::SampleCountFlagBits::e4;
     return vk::SampleCountFlagBits::e1;
 }
 
@@ -605,8 +602,10 @@ MsaaPlan plan(VKContext &context, const VKRenderTarget &target, bool restoring, 
 
     const int requested = forced > 0 ? forced : (target.multisample_mode == SCE_GXM_MULTISAMPLE_4X ? 4 : 2);
     const vk::SampleCountFlagBits samples = choose_samples(state.gpu_caps, requested);
-    if (samples == vk::SampleCountFlagBits::e1)
+    if (samples == vk::SampleCountFlagBits::e1) {
+        LOG_WARN_ONCE("MSAA scene stays at 1 sample: {}x is unsupported on this device", requested);
         return result;
+    }
     const bool with_raw = colour_has_raw_alias && state.features.preserve_f16_nan_as_u16 && colour_format == vk::Format::eR16G16B16A16Sfloat;
     const vk::Format ds_format = context.ds_host_format != vk::Format::eUndefined ? context.ds_host_format : state.deep_stencil_use;
     if (!format_supports_samples(state, colour_format, samples) || !format_supports_samples(state, ds_format, samples)

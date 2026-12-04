@@ -24,6 +24,7 @@ internal object NativeCoreConfigDefaults {
         "custom-driver-name" to "",
         "gpu-idx" to "0",
         "resolution-multiplier" to "1",
+        "msaa-samples" to "1",
         "high-accuracy" to "false",
         "screen-filter" to "Bilinear",
         "v-sync" to "true",

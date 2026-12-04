@@ -190,12 +190,7 @@ open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
         @JvmStatic
         fun handleKeyEvent(keyCode: Int, event: KeyEvent, ic: InputConnection?): Boolean {
             val deviceId = event.deviceId
-            if (HostGamepads.isGamepadSource(deviceId)) {
-                when (event.action) {
-                    KeyEvent.ACTION_DOWN -> if (HostGamepads.onKey(deviceId, keyCode, true)) return true
-                    KeyEvent.ACTION_UP -> if (HostGamepads.onKey(deviceId, keyCode, false)) return true
-                }
-            }
+            if (HostGamepads.onKey(event)) return true
 
             var source = event.source
             if (source == InputDevice.SOURCE_UNKNOWN) {

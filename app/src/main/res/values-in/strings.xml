@@ -2169,4 +2169,17 @@
     <string name="companion_speed_normal">Kecepatan 1×</string>
     <string name="companion_speed_fast">Tanpa batas</string>
     <string name="settings_dual_screen_gameplay">Tampilkan game di layar kedua</string>
+    <string name="settings_gamepad_mapping_title">Pemetaan Tombol Gamepad</string>
+    <string name="settings_gamepad_mapping_connected">Pengontrol terhubung: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Sambungkan gamepad fisik untuk menguji dan memetakan ulang tombol.</string>
+    <string name="settings_gamepad_mapping_reset_title">Reset Pemetaan Gamepad</string>
+    <string name="settings_gamepad_mapping_reset_desc">Kembalikan tata letak tombol fisik bawaan/default.</string>
+    <string name="settings_gamepad_mapping_configure">Konfigurasikan pemetaan</string>
+    <string name="settings_gamepad_mapping_game_desc">Perubahan di sini hanya disimpan untuk game ini. Tombol tanpa penimpaan menggunakan tata letak global.</string>
+    <string name="settings_gamepad_mapping_use_global">Gunakan pemetaan global</string>
+    <string name="settings_gamepad_mapping_listening_title">Menunggu Tombol</string>
+    <string name="settings_gamepad_mapping_listening_desc">Tekan tombol pada pengontrol yang tersambung untuk mengikatnya ke %1$s.</string>
+    <string name="settings_core_msaa">Penghalusan tepi (MSAA)</string>
+    <string name="settings_help_msaa">Antialiasing multisampel memperhalus tepi. Lebih banyak sampel menambah beban GPU. Perubahan berlaku saat game dijalankan lagi.</string>
+    <string name="settings_gamepad_mapping_port">Kontroler %1$d</string>
 </resources>

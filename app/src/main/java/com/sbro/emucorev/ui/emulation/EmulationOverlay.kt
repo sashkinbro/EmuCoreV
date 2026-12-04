@@ -115,6 +115,7 @@ import com.sbro.emucorev.core.CheatBridge
 import com.sbro.emucorev.core.CheatOperationQueue
 import com.sbro.emucorev.ui.cheats.cheatPackFingerprint
 import com.sbro.emucorev.core.KeyboardMouseManager
+import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.SaveStateResult
 import com.sbro.emucorev.core.ScreenshotPublisher
 import com.sbro.emucorev.core.VitaLaunchBridge
@@ -135,6 +136,7 @@ import com.sbro.emucorev.data.TouchControlVisualStyle
 import com.sbro.emucorev.ui.common.VectorAnalogStick
 import com.sbro.emucorev.ui.common.VectorOverlayButton
 import com.sbro.emucorev.ui.settings.KeyboardMouseSettingsDialog
+import com.sbro.emucorev.ui.settings.GamepadMappingDialog
 import java.io.File
 import com.sbro.emucorev.core.ConfigOverrides
 import com.sbro.emucorev.core.ProfileWriteQueue
@@ -203,6 +205,7 @@ fun EmulationOverlayHost(
     }
     val globalKeyboardMouseSettings by KeyboardMouseManager.globalSettings.collectAsState()
     var showKeyboardMouseSettings by remember(gameId) { mutableStateOf(false) }
+    var showGamepadMapping by remember(gameId) { mutableStateOf(false) }
     LaunchedEffect(keyboardMouseOverride) {
         KeyboardMouseManager.setPerGameOverride(keyboardMouseOverride)
     }
@@ -565,7 +568,9 @@ fun EmulationOverlayHost(
         val after = transform(before)
         config = after
         profileWriter.submit(after, ConfigOverrides.changed(before, after))
-        activity.updateGamepadRuntimeInputSettings(config)
+        activity.updateGamepadRuntimeInputSettings(after.copy(gamepadBindings = GamepadBindingRules.merge(
+            initialProfile.globalGamepadBindings, after.gamepadBindings
+        )))
     }
 
     fun applyRuntimeCoreSettings() {
@@ -886,6 +891,7 @@ fun EmulationOverlayHost(
                 }
             },
             onOpenKeyboardMouseSettings = { showKeyboardMouseSettings = true },
+            onOpenGamepadMapping = { showGamepadMapping = true },
             onResetOverlay = {
                 editorProfileRevision++
                 controlLayoutRepository.reset()
@@ -1148,6 +1154,16 @@ fun EmulationOverlayHost(
         NativeImeOverlay(activity)
 
         if (!menuOpen) ConfirmDialogs()
+
+        if (showGamepadMapping && menuOpen) {
+            GamepadMappingDialog(
+                config = config,
+                globalBindings = initialProfile.globalGamepadBindings,
+                onChange = { bindings -> persistConfig { it.copy(gamepadBindings = bindings) } },
+                inGame = true,
+                onDismiss = { showGamepadMapping = false }
+            )
+        }
 
         if (showKeyboardMouseSettings) {
             KeyboardMouseSettingsDialog(

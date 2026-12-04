@@ -19,7 +19,8 @@ data class VitaGameSettingsProfile(
     val customDriverOverride: String?,
     val keyboardMouse: KeyboardMouseSettings? = null,
     /** Field names the user changed for this game (ConfigOverrides.LEGACY_PINNED for a legacy profile); null = no profile. */
-    val overrides: Set<String>? = null
+    val overrides: Set<String>? = null,
+    val globalGamepadBindings: GamepadBindings = emptyMap()
 )
 
 class VitaGameSettingsRepository(private val context: Context) {
@@ -45,14 +46,20 @@ class VitaGameSettingsRepository(private val context: Context) {
     }
 
     fun loadEffective(titleId: String): VitaCoreConfig {
-        return loadProfile(titleId).config
+        val profile = loadProfile(titleId)
+        return profile.config.copy(gamepadBindings = GamepadBindingRules.merge(
+            profile.globalGamepadBindings, profile.config.gamepadBindings
+        ))
     }
 
     fun loadProfile(titleId: String): VitaGameSettingsProfile {
         val global = globalRepository.ensureDefaultsPersisted()
-        if (!isUsableTitleId(titleId)) return VitaGameSettingsProfile(global, null)
+        val baseConfig = global.copy(gamepadBindings = emptyMap())
+        if (!isUsableTitleId(titleId)) {
+            return VitaGameSettingsProfile(baseConfig, null, globalGamepadBindings = global.gamepadBindings)
+        }
         // Global -> built-in title default -> the user's override (same order as the native core).
-        val base = TitleDefaults.applyTo(titleId, global)
+        val base = TitleDefaults.applyTo(titleId, baseConfig)
         val file = customConfigFile(titleId)
         val profile = if (file.exists()) {
             runCatching { readCustomConfig(file, base) }.getOrDefault(VitaGameSettingsProfile(base, null))
@@ -62,7 +69,7 @@ class VitaGameSettingsRepository(private val context: Context) {
         // Same rule as the native core (profile_overrides::apply): only the pinned fields leave the global settings.
         val effective = ConfigOverrides.merge(base, profile.config, profile.overrides.orEmpty())
             .copy(customDriverName = profile.config.customDriverName)
-        return profile.copy(config = effective.clampedToUiRanges())
+        return profile.copy(config = effective.clampedToUiRanges(), globalGamepadBindings = global.gamepadBindings)
     }
 
     fun save(titleId: String, config: VitaCoreConfig) {
@@ -127,10 +134,11 @@ class VitaGameSettingsRepository(private val context: Context) {
             val file = customConfigFile(titleId)
             val stored = if (file.isFile) runCatching { readCustomConfig(file, base) }.getOrNull() else null
             val launchOnly = file.isFile && isLaunchOnlyConfig(file)
-            val existing = if (stored == null || launchOnly) null else stored.overrides
-            val overrides = existing.orEmpty() + changed
+            val existing = if (launchOnly) emptySet() else stored?.overrides.orEmpty()
+            val overrides = existing + changed
             val driverOverride = if (launchOnly) null else stored?.customDriverOverride
-            val effectiveConfig = config.copy(customDriverName = driverOverride ?: base.customDriverName).clampedToUiRanges()
+            val updated = if (stored != null) ConfigOverrides.merge(config, stored.config, existing - changed) else config
+            val effectiveConfig = updated.copy(customDriverName = driverOverride ?: base.customDriverName).clampedToUiRanges()
             configDirectory.mkdirs()
             writeCustomConfig(file, effectiveConfig, driverOverride.driverMode(),
                 if (launchOnly) null else stored?.keyboardMouse, overrides = overrides)
@@ -240,6 +248,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             config = config.copy(
                 customDriverName = gpu.stringAttr("custom-driver-name", config.customDriverName),
                 resolutionMultiplier = gpu.floatAttr("resolution-multiplier", config.resolutionMultiplier),
+                msaaSamples = gpu.intAttr("msaa-samples", config.msaaSamples),
                 highAccuracy = gpu.boolAttr("high-accuracy", config.highAccuracy),
                 screenFilter = gpu.stringAttr("screen-filter", config.screenFilter),
                 vSync = gpu.boolAttr("v-sync", config.vSync),
@@ -311,6 +320,7 @@ class VitaGameSettingsRepository(private val context: Context) {
                 gamepadDeadzone = own.floatAttr("gamepad-deadzone", config.gamepadDeadzone),
                 gamepadTriggerThreshold = own.floatAttr("gamepad-trigger-threshold", config.gamepadTriggerThreshold),
                 gamepadButtonProfile = own.stringAttr("gamepad-button-profile", config.gamepadButtonProfile),
+                gamepadBindings = GamepadBindingRules.decode(own.stringAttrOrNull("gamepad-bindings")),
                 gamepadVibration = own.boolAttr("gamepad-vibration", config.gamepadVibration),
                 gamepadVibrationStrength = own.intAttr("gamepad-vibration-strength", config.gamepadVibrationStrength),
                 deviceVibrationFallback = own.boolAttr("device-vibration-fallback", config.deviceVibrationFallback),
@@ -357,6 +367,7 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gpu-idx", "0")
             setAttribute("custom-driver-name", config.customDriverName)
             setAttribute("resolution-multiplier", config.resolutionMultiplier.toString())
+            setAttribute("msaa-samples", config.msaaSamples.toString())
             setAttribute("high-accuracy", config.highAccuracy.toString())
             setAttribute("screen-filter", config.screenFilter)
             setAttribute("v-sync", config.vSync.toString())
@@ -397,7 +408,8 @@ class VitaGameSettingsRepository(private val context: Context) {
             if (driverMode == DRIVER_MODE_CUSTOM) setAttribute(REQUESTED_DRIVER_ATTRIBUTE, config.customDriverName)
             if (launchOnly) setAttribute(LAUNCH_ONLY_ATTRIBUTE, "true")
             // always written: a profile without it is read as a legacy profile (ConfigOverrides.LEGACY_PINNED)
-            setAttribute(OVERRIDES_ATTRIBUTE, ConfigOverrides.encode(overrides))
+            val pinned = if (config.gamepadBindings.isEmpty()) overrides - "gamepadBindings" else overrides
+            setAttribute(OVERRIDES_ATTRIBUTE, ConfigOverrides.encode(pinned))
             setAttribute("enable-gamepad-overlay", config.enableGamepadOverlay.toString())
             setAttribute("overlay-show-touch-switch", config.overlayShowTouchSwitch.toString())
             setAttribute("overlay-scale", config.overlayScale.toString())
@@ -414,6 +426,9 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gamepad-deadzone", config.gamepadDeadzone.toString())
             setAttribute("gamepad-trigger-threshold", config.gamepadTriggerThreshold.toString())
             setAttribute("gamepad-button-profile", config.gamepadButtonProfile)
+            if (config.gamepadBindings.isNotEmpty()) {
+                setAttribute("gamepad-bindings", GamepadBindingRules.encode(config.gamepadBindings))
+            }
             setAttribute("gamepad-vibration", config.gamepadVibration.toString())
             setAttribute("gamepad-vibration-strength", config.gamepadVibrationStrength.toString())
             setAttribute("device-vibration-fallback", config.deviceVibrationFallback.toString())

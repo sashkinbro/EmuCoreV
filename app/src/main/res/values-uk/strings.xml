@@ -2183,4 +2183,17 @@
     <string name="companion_speed_normal">1× Швидкість</string>
     <string name="companion_speed_fast">Без ліміту</string>
     <string name="settings_dual_screen_gameplay">Показувати гру на другому екрані</string>
+    <string name="settings_gamepad_mapping_title">Переназначення кнопок геймпада</string>
+    <string name="settings_gamepad_mapping_connected">Підключений геймпад: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Підключіть фізичний геймпад, щоб перевірити й переназначити кнопки.</string>
+    <string name="settings_gamepad_mapping_reset_title">Скинути розкладку геймпада</string>
+    <string name="settings_gamepad_mapping_reset_desc">Відновити стандартне розташування фізичних кнопок.</string>
+    <string name="settings_gamepad_mapping_configure">Налаштувати мапінг</string>
+    <string name="settings_gamepad_mapping_game_desc">Зміни тут зберігаються лише для цієї гри. Кнопки без перевизначення використовують глобальну схему.</string>
+    <string name="settings_gamepad_mapping_use_global">Використовувати глобальний мапінг</string>
+    <string name="settings_gamepad_mapping_listening_title">Очікування кнопки</string>
+    <string name="settings_gamepad_mapping_listening_desc">Натисніть кнопку на підключеному геймпаді, щоб призначити її на %1$s.</string>
+    <string name="settings_core_msaa">Згладжування країв (MSAA)</string>
+    <string name="settings_help_msaa">Багатовибіркове згладжування зменшує зубчастість країв. Більша кількість семплів збільшує навантаження на GPU. Зміни діють із наступного запуску гри.</string>
+    <string name="settings_gamepad_mapping_port">Контролер %1$d</string>
 </resources>

@@ -2178,4 +2178,17 @@
     <string name="companion_speed_normal">Velocidade 1×</string>
     <string name="companion_speed_fast">Sem limite</string>
     <string name="settings_dual_screen_gameplay">Mostrar o jogo no segundo ecrã</string>
+    <string name="settings_gamepad_mapping_title">Mapeamento de Botões do Gamepad</string>
+    <string name="settings_gamepad_mapping_connected">Controle conectado: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Conecte um gamepad físico para testar e remapear os botões.</string>
+    <string name="settings_gamepad_mapping_reset_title">Redefinir Mapeamento do Gamepad</string>
+    <string name="settings_gamepad_mapping_reset_desc">Restaurar o layout padrão dos botões físicos.</string>
+    <string name="settings_gamepad_mapping_configure">Configurar mapeamento</string>
+    <string name="settings_gamepad_mapping_game_desc">As alterações aqui são salvas apenas para este jogo. Botões sem substituição usam o layout global.</string>
+    <string name="settings_gamepad_mapping_use_global">Usar mapeamento global</string>
+    <string name="settings_gamepad_mapping_listening_title">Aguardando Botão</string>
+    <string name="settings_gamepad_mapping_listening_desc">Pressione um botão no controle conectado para vinculá-lo a %1$s.</string>
+    <string name="settings_core_msaa">Suavização de bordas (MSAA)</string>
+    <string name="settings_help_msaa">A suavização por múltiplas amostras reduz bordas serrilhadas. Mais amostras aumentam a carga da GPU. As alterações são aplicadas na próxima vez que o jogo for iniciado.</string>
+    <string name="settings_gamepad_mapping_port">Controle %1$d</string>
 </resources>

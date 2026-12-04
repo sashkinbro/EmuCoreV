@@ -2169,4 +2169,17 @@
     <string name="companion_speed_normal">1× 速度</string>
     <string name="companion_speed_fast">無制限</string>
     <string name="settings_dual_screen_gameplay">ゲームをセカンドディスプレイに表示</string>
+    <string name="settings_gamepad_mapping_title">ゲームパッドのボタンマッピング</string>
+    <string name="settings_gamepad_mapping_connected">接続されているコントローラー: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">ボタンのテストと再マップを行うには、物理ゲームパッドを接続してください。</string>
+    <string name="settings_gamepad_mapping_reset_title">ゲームパッドマッピングのリセット</string>
+    <string name="settings_gamepad_mapping_reset_desc">デフォルトの物理ボタンレイアウトを復元します。</string>
+    <string name="settings_gamepad_mapping_configure">マッピングを設定</string>
+    <string name="settings_gamepad_mapping_game_desc">ここでの変更はこのゲームにのみ保存されます。上書きされていないボタンはグローバルレイアウトを使用します。</string>
+    <string name="settings_gamepad_mapping_use_global">グローバルマッピングを使用</string>
+    <string name="settings_gamepad_mapping_listening_title">ボタンを待機中</string>
+    <string name="settings_gamepad_mapping_listening_desc">接続されたコントローラーのボタンを押して、それを %1$s に割り当てます。</string>
+    <string name="settings_core_msaa">アンチエイリアス（MSAA）</string>
+    <string name="settings_help_msaa">マルチサンプル方式で輪郭のギザギザを抑えます。サンプル数を増やすと GPU の負荷が高くなります。変更は次回のゲーム起動時に適用されます。</string>
+    <string name="settings_gamepad_mapping_port">コントローラー %1$d</string>
 </resources>

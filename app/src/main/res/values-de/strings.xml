@@ -2173,4 +2173,17 @@
     <string name="companion_speed_normal">1× Tempo</string>
     <string name="companion_speed_fast">Unbegrenzt</string>
     <string name="settings_dual_screen_gameplay">Spiel auf dem zweiten Bildschirm anzeigen</string>
+    <string name="settings_gamepad_mapping_title">Gamepad-Tastenbelegung</string>
+    <string name="settings_gamepad_mapping_connected">Verbundener Controller: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Schließe ein physisches Gamepad an, um Tasten zu testen und neu zu belegen.</string>
+    <string name="settings_gamepad_mapping_reset_title">Gamepad-Belegung zurücksetzen</string>
+    <string name="settings_gamepad_mapping_reset_desc">Das standardmäßige physische Tastenlayout wiederherstellen.</string>
+    <string name="settings_gamepad_mapping_configure">Mapping konfigurieren</string>
+    <string name="settings_gamepad_mapping_game_desc">Änderungen hier gelten nur für dieses Spiel. Tasten ohne Überschreibung verwenden das globale Layout.</string>
+    <string name="settings_gamepad_mapping_use_global">Globales Mapping verwenden</string>
+    <string name="settings_gamepad_mapping_listening_title">Warten auf Taste</string>
+    <string name="settings_gamepad_mapping_listening_desc">Drücke eine Taste auf dem verbundenen Controller, um sie %1$s zuzuweisen.</string>
+    <string name="settings_core_msaa">Kantenglättung (MSAA)</string>
+    <string name="settings_help_msaa">Multisampling glättet Kanten. Mehr Abtastwerte erhöhen die GPU-Last. Änderungen gelten ab dem nächsten Spielstart.</string>
+    <string name="settings_gamepad_mapping_port">Controller %1$d</string>
 </resources>

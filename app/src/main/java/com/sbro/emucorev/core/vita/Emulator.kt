@@ -1475,6 +1475,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
         if (overlayMenuKeyHandler?.invoke(event) == true) return true
         if (rearTouchInput.key(event)) return true
+        if (event.keyCode != KeyEvent.KEYCODE_BACK && HostGamepads.onKey(event)) return true
         if (KeyboardMouseManager.handleKeyBindingCapture(event)) return true
         if (!nativeKeyboardRequested && KeyboardMouseManager.handleKeyEvent(event)) return true
         if (event.keyCode == KeyEvent.KEYCODE_BACK &&

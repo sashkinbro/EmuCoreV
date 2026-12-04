@@ -85,7 +85,7 @@ struct State {
     FeatureState features;
     float res_multiplier;
     // see CurrentConfig::msaa_samples_override
-    int msaa_samples_override = 0;
+    int msaa_samples_override = 1;
     bool stretch_the_display_area;
     bool fullscreen = false;
 

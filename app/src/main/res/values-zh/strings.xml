@@ -2167,4 +2167,17 @@
     <string name="companion_speed_normal">1× 速度</string>
     <string name="companion_speed_fast">不限速</string>
     <string name="settings_dual_screen_gameplay">在第二块屏幕上显示游戏</string>
+    <string name="settings_gamepad_mapping_title">遊戲手把按鈕對應</string>
+    <string name="settings_gamepad_mapping_connected">已連接的手把：%1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">連接實體遊戲手把以測試和重新對應按鈕。</string>
+    <string name="settings_gamepad_mapping_reset_title">重設遊戲手把對應</string>
+    <string name="settings_gamepad_mapping_reset_desc">還原預設的實體按鈕配置。</string>
+    <string name="settings_gamepad_mapping_configure">配置映射</string>
+    <string name="settings_gamepad_mapping_game_desc">此处的更改仅保存到本游戏。未覆盖的按键将使用全局布局。</string>
+    <string name="settings_gamepad_mapping_use_global">使用全局映射</string>
+    <string name="settings_gamepad_mapping_listening_title">等待按下按鈕</string>
+    <string name="settings_gamepad_mapping_listening_desc">按下連接的手把上的按鈕以綁定至 %1$s。</string>
+    <string name="settings_core_msaa">多重采样抗锯齿 (MSAA)</string>
+    <string name="settings_help_msaa">多重采样抗锯齿可使边缘更平滑。采样数越高，GPU 负载越大。更改将在下次启动游戏时生效。</string>
+    <string name="settings_gamepad_mapping_port">控制器 %1$d</string>
 </resources>

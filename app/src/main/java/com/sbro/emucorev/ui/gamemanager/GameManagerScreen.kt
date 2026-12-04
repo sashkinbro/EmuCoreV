@@ -58,6 +58,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
@@ -92,6 +93,8 @@ import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.common.SettingHelpButton
 import com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository
 import com.sbro.emucorev.ui.settings.PerGameKeyboardMouseSettingsSection
+import com.sbro.emucorev.ui.settings.PerGameGamepadMappingSection
+import com.sbro.emucorev.ui.settings.msaaOptions
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
@@ -214,6 +217,11 @@ fun GameManagerScreen(
                     GameManagerTab.Overlay -> OverlayProfileSection(uiState.selectedTitleId, uiState.config, uiState.defaults, viewModel::updateSelected)
                     GameManagerTab.Gamepad -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                         GamepadProfileSection(uiState.config, uiState.defaults, viewModel::updateSelected)
+                        key(uiState.selectedTitleId) {
+                            PerGameGamepadMappingSection(uiState.config, uiState.defaults.gamepadBindings) { bindings ->
+                                viewModel.updateSelected { it.copy(gamepadBindings = bindings) }
+                            }
+                        }
                         PerGameKeyboardMouseSettingsSection(
                             override = uiState.keyboardMouse,
                             globalSettings = uiState.globalKeyboardMouse,
@@ -504,6 +512,13 @@ private fun GraphicsProfileSection(
             onReset = { onUpdate { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } },
             onChange = { value -> onUpdate { it.copy(resolutionMultiplier = (value * 2).toInt() / 2f) } }
         )
+        IntChoiceRow(
+            title = stringResource(R.string.settings_core_msaa),
+            description = stringResource(R.string.settings_help_msaa),
+            selected = config.msaaSamples,
+            options = msaaOptions(),
+            onReset = { onUpdate { it.copy(msaaSamples = defaults.msaaSamples) } }
+        ) { samples -> onUpdate { it.copy(msaaSamples = samples) } }
         SliderRow(
             title = stringResource(R.string.settings_core_anisotropic_label),
             description = stringResource(R.string.settings_help_anisotropic),

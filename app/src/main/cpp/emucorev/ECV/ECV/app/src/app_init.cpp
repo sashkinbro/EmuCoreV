@@ -462,7 +462,7 @@ void apply_renderer_config(EmuEnvState &emuenv) {
     const auto &cc = emuenv.cfg.current_config;
 
     r.res_multiplier = cc.resolution_multiplier;
-    r.msaa_samples_override = cc.msaa_samples_override;
+    r.msaa_samples_override = (cc.msaa_samples_override == 2 || cc.msaa_samples_override == 4) ? cc.msaa_samples_override : 1;
     r.set_vsync_state(cc.v_sync);
     r.set_screen_filter(cc.screen_filter);
     r.set_anisotropic_filtering(cc.anisotropic_filtering);

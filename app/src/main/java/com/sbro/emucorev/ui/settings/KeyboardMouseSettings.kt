@@ -851,7 +851,7 @@ private fun KeyboardMouseSliderItem(
 private fun keyboardMouseChipColors() = com.sbro.emucorev.ui.common.premiumFilterChipColors()
 
 @Composable
-private fun keyboardMouseActionLabel(actionId: String): String = when (actionId) {
+internal fun keyboardMouseActionLabel(actionId: String): String = when (actionId) {
     "triangle" -> "\u25b3"
     "circle" -> "\u25cb"
     "cross" -> "\u2715"

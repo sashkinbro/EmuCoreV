@@ -20,6 +20,7 @@
 
 #include "jni_util.h"
 
+#include <ctrl/state.h>
 #include <hostio/hostio.h>
 #include <session/session.h>
 #include <util/android_jni.h>
@@ -100,6 +101,16 @@ Java_com_sbro_emucorev_core_vita_HostBridge_padAdded(JNIEnv *env, jclass, jint i
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_HostBridge_padRemoved(JNIEnv *, jclass, jint id) {
     hostio::pad_removed(id);
+}
+
+JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_padPort(JNIEnv *, jclass, jint id) {
+    auto *emuenv = ecv::session().emuenv();
+    if (!emuenv)
+        return -1;
+    const std::lock_guard lock(emuenv->ctrl.mutex);
+    const auto it = emuenv->ctrl.controllers.find(id);
+    return it == emuenv->ctrl.controllers.end() ? -1 : it->second.port;
 }
 
 JNIEXPORT void JNICALL

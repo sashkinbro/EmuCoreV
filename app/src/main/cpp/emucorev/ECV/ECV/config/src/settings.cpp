@@ -43,6 +43,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
     current.custom_driver_name = cfg.custom_driver_name;
 #endif
     current.resolution_multiplier = cfg.resolution_multiplier;
+    current.msaa_samples_override = cfg.msaa_samples_override;
     current.high_accuracy = cfg.high_accuracy;
     current.screen_filter = cfg.screen_filter;
     current.v_sync = cfg.v_sync;
@@ -78,6 +79,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
     cfg.custom_driver_name = current.custom_driver_name;
 #endif
     cfg.resolution_multiplier = current.resolution_multiplier;
+    cfg.msaa_samples_override = current.msaa_samples_override;
     cfg.high_accuracy = current.high_accuracy;
     cfg.screen_filter = current.screen_filter;
     cfg.v_sync = current.v_sync;

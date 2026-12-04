@@ -2193,4 +2193,17 @@
     <string name="companion_speed_normal">السرعة 1×</string>
     <string name="companion_speed_fast">بلا حد</string>
     <string name="settings_dual_screen_gameplay">عرض اللعبة على الشاشة الثانية</string>
+    <string name="settings_gamepad_mapping_title">تعيين أزرار وحدة التحكم</string>
+    <string name="settings_gamepad_mapping_connected">وحدة التحكم المتصلة: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">قم بتوصيل وحدة تحكم فعلية لاختبار الأزرار وتعيينها.</string>
+    <string name="settings_gamepad_mapping_reset_title">إعادة تعيين تعيين وحدة التحكم</string>
+    <string name="settings_gamepad_mapping_reset_desc">استعادة تخطيط الأزرار الفعلية الافتراضي.</string>
+    <string name="settings_gamepad_mapping_configure">تكوين التعيين</string>
+    <string name="settings_gamepad_mapping_game_desc">يتم حفظ التغييرات هنا لهذه اللعبة فقط. الأزرار التي لم يتم تجاوزها تستخدم التخطيط العام.</string>
+    <string name="settings_gamepad_mapping_use_global">استخدام التعيين العام</string>
+    <string name="settings_gamepad_mapping_listening_title">في انتظار الزر</string>
+    <string name="settings_gamepad_mapping_listening_desc">اضغط على زر في وحدة التحكم المتصلة لربطه بـ %1$s.</string>
+    <string name="settings_core_msaa">تنعيم الحواف (MSAA)</string>
+    <string name="settings_help_msaa">يقلل تنعيم الحواف متعدد العينات من تعرّج الحواف. يزيد عدد العينات الأعلى من حمل معالج الرسوميات. يسري التغيير عند تشغيل اللعبة مرة أخرى.</string>
+    <string name="settings_gamepad_mapping_port">وحدة التحكم %1$d</string>
 </resources>

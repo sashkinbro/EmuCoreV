@@ -29,6 +29,7 @@ object HostBridge {
 
     @JvmStatic external fun padAdded(id: Int, name: String, canRumble: Boolean, dualshock: Boolean)
     @JvmStatic external fun padRemoved(id: Int)
+    @JvmStatic external fun padPort(id: Int): Int
     @JvmStatic external fun padButton(id: Int, button: Int, down: Boolean)
     @JvmStatic external fun padAxis(id: Int, axis: Int, value: Int)
 

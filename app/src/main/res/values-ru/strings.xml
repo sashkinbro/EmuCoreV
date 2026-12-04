@@ -2183,4 +2183,17 @@
     <string name="companion_speed_normal">1× Скорость</string>
     <string name="companion_speed_fast">Без лимита</string>
     <string name="settings_dual_screen_gameplay">Показывать игру на втором экране</string>
+    <string name="settings_gamepad_mapping_title">Переназначение кнопок геймпада</string>
+    <string name="settings_gamepad_mapping_connected">Подключенный геймпад: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Подключите физический геймпад, чтобы проверить и переназначить кнопки.</string>
+    <string name="settings_gamepad_mapping_reset_title">Сбросить раскладку геймпада</string>
+    <string name="settings_gamepad_mapping_reset_desc">Восстановить стандартное расположение физических кнопок.</string>
+    <string name="settings_gamepad_mapping_configure">Настроить маппинг</string>
+    <string name="settings_gamepad_mapping_game_desc">Изменения здесь сохраняются только для этой игры. Кнопки без переопределения используют глобальную схему.</string>
+    <string name="settings_gamepad_mapping_use_global">Использовать глобальный маппинг</string>
+    <string name="settings_gamepad_mapping_listening_title">Ожидание кнопки</string>
+    <string name="settings_gamepad_mapping_listening_desc">Нажмите кнопку на подключенном геймпаде, чтобы назначить её на %1$s.</string>
+    <string name="settings_core_msaa">Сглаживание (MSAA)</string>
+    <string name="settings_help_msaa">Многовыборочное сглаживание делает края объектов менее резкими. Чем больше выборок, тем выше нагрузка на GPU. Изменения вступят в силу при следующем запуске игры.</string>
+    <string name="settings_gamepad_mapping_port">Контроллер %1$d</string>
 </resources>

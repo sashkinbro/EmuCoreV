@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.FileOpen
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Pause
@@ -1083,6 +1084,12 @@ private fun GamepadTab(
         },
         badge = null
     ) {
+        MenuActionRow(
+            icon = Icons.Rounded.Gamepad,
+            title = stringResource(R.string.settings_gamepad_mapping_title),
+            subtitle = stringResource(R.string.settings_gamepad_mapping_game_desc),
+            onClick = callbacks.onOpenGamepadMapping
+        )
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_deadzone),
             value = config.gamepadDeadzone,
@@ -1715,6 +1722,7 @@ data class EmulationMenuCallbacks(
     val onEditControls: () -> Unit,
     val onControlsVisibility: () -> Unit,
     val onOpenKeyboardMouseSettings: () -> Unit,
+    val onOpenGamepadMapping: () -> Unit,
     val onResetOverlay: () -> Unit,
     val onTouchSwitch: (Boolean) -> Unit,
     val onOverlayScale: (Float) -> Unit,

@@ -2178,4 +2178,17 @@
     <string name="companion_speed_normal">Velocità 1×</string>
     <string name="companion_speed_fast">Senza limiti</string>
     <string name="settings_dual_screen_gameplay">Mostra il gioco sul secondo schermo</string>
+    <string name="settings_gamepad_mapping_title">Mappatura pulsanti Gamepad</string>
+    <string name="settings_gamepad_mapping_connected">Controller collegato: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Collega un gamepad fisico per testare e rimappare i pulsanti.</string>
+    <string name="settings_gamepad_mapping_reset_title">Ripristina mappatura Gamepad</string>
+    <string name="settings_gamepad_mapping_reset_desc">Ripristina il layout predefinito dei pulsanti fisici.</string>
+    <string name="settings_gamepad_mapping_configure">Configura mappatura</string>
+    <string name="settings_gamepad_mapping_game_desc">Le modifiche qui vengono salvate solo per questo gioco. I pulsanti senza override usano la disposizione globale.</string>
+    <string name="settings_gamepad_mapping_use_global">Usa mappatura globale</string>
+    <string name="settings_gamepad_mapping_listening_title">In attesa del pulsante</string>
+    <string name="settings_gamepad_mapping_listening_desc">Premi un pulsante sul controller collegato per associarlo a %1$s.</string>
+    <string name="settings_core_msaa">Antialiasing (MSAA)</string>
+    <string name="settings_help_msaa">L’antialiasing multisample smussa i bordi. Un numero maggiore di campioni aumenta il carico della GPU. Le modifiche si applicano al prossimo avvio del gioco.</string>
+    <string name="settings_gamepad_mapping_port">Controller %1$d</string>
 </resources>

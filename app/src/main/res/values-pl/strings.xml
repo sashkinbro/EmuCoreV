@@ -2183,4 +2183,17 @@
     <string name="companion_speed_normal">Prędkość 1×</string>
     <string name="companion_speed_fast">Bez limitu</string>
     <string name="settings_dual_screen_gameplay">Wyświetl grę na drugim ekranie</string>
+    <string name="settings_gamepad_mapping_title">Mapowanie przycisków kontrolera</string>
+    <string name="settings_gamepad_mapping_connected">Podłączony kontroler: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Podłącz jakikolwiek fizyczny pad za pośrednictwem Bluetooth by móc zacząć edycję lub mapowanie kontrolera.</string>
+    <string name="settings_gamepad_mapping_reset_title">Zresetuj mapowanie kontrolera</string>
+    <string name="settings_gamepad_mapping_reset_desc">Przywraca domyślne funkcje z oryginalnej mapy przycisków fizycznych kontrolera wybranego jako źródłowe urządzenie dla powłoki systemowej.</string>
+    <string name="settings_gamepad_mapping_configure">Konfiguruj mapowanie</string>
+    <string name="settings_gamepad_mapping_game_desc">Zmiany tutaj są zapisywane tylko dla tej gry. Przyciski bez nadpisania używają układu globalnego.</string>
+    <string name="settings_gamepad_mapping_use_global">Użyj mapowania globalnego</string>
+    <string name="settings_gamepad_mapping_listening_title">Oczekiwanie na naciśnięcie</string>
+    <string name="settings_gamepad_mapping_listening_desc">Uderz w ten przycisk na padzie który dla portu przypisać by dla emulatora odpowiadał na funkcję dla przycisku: %1$s.</string>
+    <string name="settings_core_msaa">Wygładzanie krawędzi (MSAA)</string>
+    <string name="settings_help_msaa">Wielopróbkowe wygładzanie zmniejsza poszarpanie krawędzi. Więcej próbek zwiększa obciążenie GPU. Zmiany zaczną obowiązywać przy następnym uruchomieniu gry.</string>
+    <string name="settings_gamepad_mapping_port">Kontroler %1$d</string>
 </resources>

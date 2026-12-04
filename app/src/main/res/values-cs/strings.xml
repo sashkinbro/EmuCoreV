@@ -2184,4 +2184,17 @@
     <string name="companion_speed_normal">Rychlost 1×</string>
     <string name="companion_speed_fast">Bez limitu</string>
     <string name="settings_dual_screen_gameplay">Zobrazit hru na druhém displeji</string>
+    <string name="settings_gamepad_mapping_title">Mapování tlačítek gamepadu</string>
+    <string name="settings_gamepad_mapping_connected">Připojený ovladač: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Připojte fyzický gamepad pro testování a opětovné namapování tlačítek.</string>
+    <string name="settings_gamepad_mapping_reset_title">Resetovat mapování gamepadu</string>
+    <string name="settings_gamepad_mapping_reset_desc">Obnoví (Zresetuje) základní originální výchozí rozvržení fyzických (gamepadových) kláves/tlačítek.</string>
+    <string name="settings_gamepad_mapping_configure">Nastavit mapování</string>
+    <string name="settings_gamepad_mapping_game_desc">Změny zde se ukládají pouze pro tuto hru. Tlačítka bez přepsání používají globální rozložení.</string>
+    <string name="settings_gamepad_mapping_use_global">Použít globální mapování</string>
+    <string name="settings_gamepad_mapping_listening_title">Čeká se na stisknutí tlačítka</string>
+    <string name="settings_gamepad_mapping_listening_desc">Stiskněte tlačítko na připojeném ovladači pro jeho namapování k %1$s.</string>
+    <string name="settings_core_msaa">Vyhlazování hran (MSAA)</string>
+    <string name="settings_help_msaa">Vícevzorkové vyhlazování zjemňuje hrany. Více vzorků zvyšuje zátěž grafického procesoru. Změny se projeví při příštím spuštění hry.</string>
+    <string name="settings_gamepad_mapping_port">Ovladač %1$d</string>
 </resources>

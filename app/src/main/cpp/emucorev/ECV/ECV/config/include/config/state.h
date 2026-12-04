@@ -77,7 +77,7 @@ struct Config {
         const char *high_accuracy_source = "global";
         // 0 = follow the multisample mode the game asks for, 1/2/4 = force this sample count for every scene (clamped to the device);
         // runtime only, never read from or written to the config files
-        int msaa_samples_override = 0;
+        int msaa_samples_override = 1;
         std::string screen_filter = "Bilinear";
         // Memory mapping method a save state was recorded with (MappingMethod value), -1 = the renderer picks the method
         // from the GPU capabilities; runtime only, never read from or written to the config files

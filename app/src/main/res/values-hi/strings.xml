@@ -2173,4 +2173,17 @@
     <string name="companion_speed_normal">1× गति</string>
     <string name="companion_speed_fast">असीमित</string>
     <string name="settings_dual_screen_gameplay">गेम दूसरी स्क्रीन पर दिखाएँ</string>
+    <string name="settings_gamepad_mapping_title">गेमपैड बटन मैपिंग</string>
+    <string name="settings_gamepad_mapping_connected">कनेक्टेड नियंत्रक: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">बटनों का परीक्षण और रीमैप करने के लिए एक भौतिक गेमपैड कनेक्ट करें।</string>
+    <string name="settings_gamepad_mapping_reset_title">गेमपैड मैपिंग रीसेट करें</string>
+    <string name="settings_gamepad_mapping_reset_desc">डिफ़ॉल्ट भौतिक बटन लेआउट को पुनर्स्थापित करें।</string>
+    <string name="settings_gamepad_mapping_configure">मैपिंग कॉन्फ़िगर करें</string>
+    <string name="settings_gamepad_mapping_game_desc">यहाँ किए गए बदलाव केवल इस गेम के लिए सहेजे जाते हैं। बिना ओवरराइड वाले बटन ग्लोबल लेआउट का उपयोग करते हैं।</string>
+    <string name="settings_gamepad_mapping_use_global">ग्लोबल मैपिंग का उपयोग करें</string>
+    <string name="settings_gamepad_mapping_listening_title">बटन की प्रतीक्षा कर रहा है</string>
+    <string name="settings_gamepad_mapping_listening_desc">इसे %1$s से बांधने के लिए कनेक्टेड नियंत्रक पर एक बटन दबाएं।</string>
+    <string name="settings_core_msaa">एंटी-अलियासिंग (MSAA)</string>
+    <string name="settings_help_msaa">मल्टीसैंपल एंटी-अलियासिंग किनारों को चिकना करता है। अधिक सैंपल से GPU पर भार बढ़ता है। बदलाव अगली बार गेम शुरू करने पर लागू होंगे।</string>
+    <string name="settings_gamepad_mapping_port">कंट्रोलर %1$d</string>
 </resources>

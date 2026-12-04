@@ -2178,4 +2178,17 @@
     <string name="companion_speed_normal">Vitesse 1×</string>
     <string name="companion_speed_fast">Illimitée</string>
     <string name="settings_dual_screen_gameplay">Afficher le jeu sur le deuxième écran</string>
+    <string name="settings_gamepad_mapping_title">Configuration des boutons de la manette</string>
+    <string name="settings_gamepad_mapping_connected">Manette connectée : %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Connectez une manette physique pour tester et reconfigurer les boutons.</string>
+    <string name="settings_gamepad_mapping_reset_title">Réinitialiser la configuration de la manette</string>
+    <string name="settings_gamepad_mapping_reset_desc">Restaurer la disposition par défaut des boutons physiques.</string>
+    <string name="settings_gamepad_mapping_configure">Configurer le mappage</string>
+    <string name="settings_gamepad_mapping_game_desc">Les modifications ici sont enregistrées uniquement pour ce jeu. Les boutons sans remplacement utilisent la disposition globale.</string>
+    <string name="settings_gamepad_mapping_use_global">Utiliser le mappage global</string>
+    <string name="settings_gamepad_mapping_listening_title">En attente du bouton</string>
+    <string name="settings_gamepad_mapping_listening_desc">Appuyez sur un bouton de la manette connectée pour l\'associer à %1$s.</string>
+    <string name="settings_core_msaa">Anticrénelage (MSAA)</string>
+    <string name="settings_help_msaa">L’anticrénelage multisample lisse les contours. Un nombre plus élevé d’échantillons augmente la charge du GPU. Les changements s’appliquent au prochain lancement du jeu.</string>
+    <string name="settings_gamepad_mapping_port">Manette %1$d</string>
 </resources>

@@ -295,6 +295,15 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         SliderRow(stringResource(R.string.settings_core_resolution_label), stringResource(R.string.settings_help_resolution), stringResource(R.string.settings_core_resolution_value, uiState.coreConfig.resolutionMultiplier), { viewModel.updateCoreSettings { it.copy(resolutionMultiplier = defaults.resolutionMultiplier) } }) {
             SyncedSlider(value = uiState.coreConfig.resolutionMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(resolutionMultiplier = (value * 2).roundToInt() / 2f) } }, valueRange = 0.5f..8f, steps = 14)
         }
+        Chips(stringResource(R.string.settings_core_msaa), stringResource(R.string.settings_help_msaa), {
+            viewModel.updateCoreSettings { it.copy(msaaSamples = defaults.msaaSamples) }
+        }) {
+            for ((samples, label) in msaaOptions()) {
+                IntChip(samples, label, uiState.coreConfig.msaaSamples, viewModel) { config, value ->
+                    config.copy(msaaSamples = value)
+                }
+            }
+        }
         Chips(stringResource(R.string.settings_core_screen_filter_label), stringResource(R.string.settings_help_screen_filter), { viewModel.updateCoreSettings { it.copy(screenFilter = defaults.screenFilter) } }) {
             TextChip(
                 stringResource(R.string.settings_filter_bilinear),
@@ -566,6 +575,9 @@ private fun ControlsTab(
         Toggle(stringResource(R.string.settings_gamepad_swap_sticks), stringResource(R.string.settings_help_gamepad_swap_sticks), uiState.coreConfig.gamepadSwapSticks, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }, enabled = gamepadConnected)
         Toggle(stringResource(R.string.settings_gamepad_invert_left_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertLeftY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }, enabled = gamepadConnected)
         Toggle(stringResource(R.string.settings_gamepad_invert_right_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertRightY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }, enabled = gamepadConnected)
+    }
+    GlobalGamepadMappingSection(uiState.coreConfig) { bindings ->
+        viewModel.updateCoreSettings { it.copy(gamepadBindings = bindings) }
     }
     GlobalKeyboardMouseSettingsSection()
 }
@@ -1763,6 +1775,11 @@ private fun ButtonChip(
         colors = appFilterChipColors(),
         label = { Text(label) }
     )
+}
+
+@Composable
+internal fun msaaOptions(): List<Pair<Int, String>> = VitaCoreConfig.MSAA_SAMPLE_OPTIONS.map { samples ->
+    samples to if (samples == VitaCoreConfig.MSAA_OFF) stringResource(R.string.native_ui_set_off) else "${samples}×"
 }
 
 @Composable

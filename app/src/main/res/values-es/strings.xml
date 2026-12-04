@@ -2178,4 +2178,17 @@
     <string name="companion_speed_normal">Velocidad 1×</string>
     <string name="companion_speed_fast">Sin límite</string>
     <string name="settings_dual_screen_gameplay">Mostrar el juego en la segunda pantalla</string>
+    <string name="settings_gamepad_mapping_title">Asignación de botones del mando</string>
+    <string name="settings_gamepad_mapping_connected">Mando conectado: %1$s</string>
+    <string name="settings_gamepad_mapping_disconnected">Conecta un mando físico para probar y reasignar botones.</string>
+    <string name="settings_gamepad_mapping_reset_title">Restablecer asignación del mando</string>
+    <string name="settings_gamepad_mapping_reset_desc">Restaura la disposición predeterminada de los botones físicos.</string>
+    <string name="settings_gamepad_mapping_configure">Configurar asignación</string>
+    <string name="settings_gamepad_mapping_game_desc">Los cambios aquí se guardan solo para este juego. Los botones sin reasignación usan la distribución global.</string>
+    <string name="settings_gamepad_mapping_use_global">Usar asignación global</string>
+    <string name="settings_gamepad_mapping_listening_title">Esperando botón</string>
+    <string name="settings_gamepad_mapping_listening_desc">Pulsa un botón en el mando conectado para asignarlo a %1$s.</string>
+    <string name="settings_core_msaa">Suavizado de bordes (MSAA)</string>
+    <string name="settings_help_msaa">El suavizado por muestreo múltiple reduce los bordes dentados. Más muestras aumentan la carga de la GPU. Los cambios se aplican al volver a iniciar el juego.</string>
+    <string name="settings_gamepad_mapping_port">Mando %1$d</string>
 </resources>

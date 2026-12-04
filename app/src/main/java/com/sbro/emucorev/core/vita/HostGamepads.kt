@@ -7,7 +7,10 @@ import android.os.Vibrator
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import com.sbro.emucorev.core.GamepadBindingRules
+import com.sbro.emucorev.core.GamepadBindings
 import com.sbro.emucorev.core.VitaCoreConfig
+import com.sbro.emucorev.core.input.InputDeviceClassifier
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
@@ -42,12 +45,13 @@ object HostGamepads {
 
     private class Pad(
         val deviceId: Int,
-        /** Axes of the joystick source, sorted the way the roles below are assigned (index 0 = left stick X). */
         val axes: List<InputDevice.MotionRange>,
-        val hats: List<InputDevice.MotionRange>,
     ) {
-        var hatX = 0
-        var hatY = 0
+        val keysDown = mutableSetOf<Pair<Int, Int>>()
+        val motion = mutableMapOf<Int, Float>()
+        val axisButtonsDown = mutableSetOf<Int>()
+        var buttons = 0
+        val outputAxes = IntArray(6)
     }
 
     private val lock = Any()
@@ -70,44 +74,62 @@ object HostGamepads {
             (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
     }
 
+    private fun controllerIds(): List<Int> =
+        InputDevice.getDeviceIds().sorted().filter(InputDeviceClassifier::isPhysicalGameController)
+
+    fun connectedControllers(pstvMode: Boolean, inGame: Boolean): Map<Int, String> =
+        controllerIds().mapIndexedNotNull { index, id ->
+            val port = when {
+                !pstvMode -> index
+                inGame -> HostBridge.padPort(id)
+                else -> index
+            }
+            InputDevice.getDevice(id)?.name?.takeIf { port >= 0 }?.let { port to it }
+        }.toMap()
+
+    fun controllerPort(device: InputDevice?, pstvMode: Boolean, inGame: Boolean): Int? {
+        if (device == null || device.isVirtual) return null
+        val controllers = controllerIds()
+        val id = device.id.takeIf { it in controllers } ?: siblingController(device, controllers) ?: return null
+        val port = if (pstvMode && inGame) HostBridge.padPort(id) else controllers.indexOf(id)
+        return GamepadBindingRules.layoutPort(pstvMode, port).takeIf { it >= 0 }
+    }
+
+    private fun siblingController(device: InputDevice, controllers: Collection<Int>): Int? {
+        if (device.isVirtual || device.vendorId == 0 ||
+            device.sources and InputDevice.SOURCE_KEYBOARD != InputDevice.SOURCE_KEYBOARD
+        ) {
+            return null
+        }
+        val matches = controllers.mapNotNull(InputDevice::getDevice).filter {
+            it.vendorId == device.vendorId && it.productId == device.productId
+        }
+        return (matches.singleOrNull { it.descriptor == device.descriptor } ?: matches.singleOrNull())?.id
+    }
+
     /** Registers new gamepads with the core and drops the ones that went away. Safe from any thread. */
     fun poll() {
         synchronized(lock) {
+            val controllers = controllerIds()
             val ids = InputDevice.getDeviceIds().toSet()
-            for (id in ids) {
-                if (pads.containsKey(id) || !isGamepadSource(id)) continue
+            val gone = pads.keys.filter { it !in controllers }
+            for (id in gone) {
+                pads.remove(id)
+                HostBridge.padRemoved(id)
+            }
+            for (id in controllers) {
+                if (id in pads) continue
                 val device = InputDevice.getDevice(id) ?: continue
-                // Fingerprint sensors and similar uinput devices report as controllers.
-                if (device.name.startsWith("uinput-") || device.name.startsWith("gf_")) continue
-                val faceButtons = device.hasKeys(
-                    KeyEvent.KEYCODE_BUTTON_A,
-                    KeyEvent.KEYCODE_BUTTON_B,
-                    KeyEvent.KEYCODE_BUTTON_X,
-                    KeyEvent.KEYCODE_BUTTON_Y,
-                )
-                // Without a face button there is no way to tell what the device is (a remote, a sensor).
-                if (faceButtons.none { it }) continue
-
-                val ranges = device.motionRanges.toMutableList()
-                ranges.sortWith(RangeComparator)
-                val axes = ArrayList<InputDevice.MotionRange>()
-                val hats = ArrayList<InputDevice.MotionRange>()
-                for (range in ranges) {
-                    if ((range.source and InputDevice.SOURCE_CLASS_JOYSTICK) == 0) continue
-                    if (range.axis == MotionEvent.AXIS_HAT_X || range.axis == MotionEvent.AXIS_HAT_Y) hats.add(range) else axes.add(range)
-                }
                 var canRumble = false
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     canRumble = device.vibratorManager.vibratorIds.isNotEmpty()
                 }
                 val dualshock = device.vendorId == SONY_VENDOR_ID && device.productId in DUALSHOCK_PRODUCT_IDS
-                pads[id] = Pad(id, axes, hats)
+                pads[id] = Pad(id, stickRanges(device))
                 HostBridge.padAdded(id, device.name, canRumble, dualshock)
             }
-            val gone = pads.keys.filter { it !in ids || !isGamepadSource(it) }
-            for (id in gone) {
-                pads.remove(id)
-                HostBridge.padRemoved(id)
+            for (pad in pads.values) {
+                if (pad.keysDown.removeAll { it.first !in ids }) sendPadState(pad)
             }
         }
     }
@@ -121,22 +143,23 @@ object HostGamepads {
     }
 
     /** A key of a gamepad. Returns true when the key is a pad button (it is then not a keyboard key). */
-    fun onKey(deviceId: Int, keyCode: Int, down: Boolean): Boolean {
+    fun onKey(event: KeyEvent): Boolean {
         synchronized(lock) {
-            if (!pads.containsKey(deviceId)) return false
-            val mapped = RuntimeSettings.mapButton(keyCode)
-            when (mapped) {
-                KeyEvent.KEYCODE_BUTTON_L2 -> {
-                    HostBridge.padAxis(deviceId, AXIS_LEFT_TRIGGER, if (down) 32767 else 0)
-                    return true
-                }
-                KeyEvent.KEYCODE_BUTTON_R2 -> {
-                    HostBridge.padAxis(deviceId, AXIS_RIGHT_TRIGGER, if (down) 32767 else 0)
-                    return true
-                }
+            val source = event.device ?: return false
+            val pad = pads[source.id] ?: siblingController(source, pads.keys)?.let(pads::get) ?: return false
+            val key = GamepadBindingRules.physicalKey(event)
+            val bindings = RuntimeSettings.bindings(pad.deviceId)
+            val custom = key in bindings.values
+            if (source.id != pad.deviceId && !custom) return false
+            if (!custom && buttonOf(key) == null && key != KeyEvent.KEYCODE_BUTTON_L2 && key != KeyEvent.KEYCODE_BUTTON_R2) {
+                return false
             }
-            val button = buttonOf(mapped) ?: return false
-            HostBridge.padButton(deviceId, button, down)
+            when (event.action) {
+                KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) pad.keysDown.add(source.id to key)
+                KeyEvent.ACTION_UP -> pad.keysDown.remove(source.id to key)
+                else -> return false
+            }
+            sendPadState(pad, bindings)
             return true
         }
     }
@@ -146,39 +169,141 @@ object HostGamepads {
         synchronized(lock) {
             val pad = pads[event.deviceId] ?: return false
             if (event.actionMasked != MotionEvent.ACTION_MOVE) return true
-            val pointer = event.actionIndex
-            for (index in pad.axes.indices) {
-                val range = pad.axes[index]
-                val role = RuntimeSettings.targetAxisIndex(range.axis, pad.axes, index)
-                val raw = event.getAxisValue(range.axis, pointer)
-                val value = if (range.range > 0f) (raw - range.min) / range.range * 2.0f - 1.0f else raw
-                val mapped = RuntimeSettings.mapAxis(range.axis, value)
-                when (role) {
-                    0, 1, 2, 3 -> HostBridge.padAxis(pad.deviceId, role, (mapped.coerceIn(-1f, 1f) * 32767f).toInt())
-                    AXIS_LEFT_TRIGGER, AXIS_RIGHT_TRIGGER ->
-                        HostBridge.padAxis(pad.deviceId, role, (((mapped + 1f) / 2f).coerceIn(0f, 1f) * 32767f).toInt())
-                }
+            pad.motion.clear()
+            for ((axis, range) in pad.axes.take(4).withIndex()) {
+                val mapped = RuntimeSettings.mapStick(signedAxis(event, range))
+                if (mapped != 0f) pad.motion[GamepadBindingRules.stickCode(axis, mapped > 0)] = abs(mapped)
             }
-            if (pad.hats.size >= 2) {
-                val x = event.getAxisValue(pad.hats[0].axis, pointer).roundToInt().coerceIn(-1, 1)
-                val y = event.getAxisValue(pad.hats[1].axis, pointer).roundToInt().coerceIn(-1, 1)
-                if (x != pad.hatX) {
-                    HostBridge.padButton(pad.deviceId, BUTTON_DPAD_LEFT, x < 0)
-                    HostBridge.padButton(pad.deviceId, BUTTON_DPAD_RIGHT, x > 0)
-                    pad.hatX = x
-                }
-                if (y != pad.hatY) {
-                    HostBridge.padButton(pad.deviceId, BUTTON_DPAD_UP, y < 0)
-                    HostBridge.padButton(pad.deviceId, BUTTON_DPAD_DOWN, y > 0)
-                    pad.hatY = y
-                }
+            for ((code, amount) in triggerValues(event, pad.axes)) {
+                pad.motion[code] = if (amount >= RuntimeSettings.triggerThreshold()) amount else 0f
             }
+            hatKeys(event).forEach { pad.motion[it] = 1f }
+            val bindings = RuntimeSettings.bindings(pad.deviceId)
+            for (code in bindings.values) {
+                val axis = GamepadBindingRules.buttonAxis(code) ?: continue
+                val value = event.getAxisValue(axis)
+                val pressed = value > if (code in pad.axisButtonsDown) 0.35f else 0.65f
+                if (pressed) {
+                    pad.axisButtonsDown.add(code)
+                    pad.motion[code] = 1f
+                } else pad.axisButtonsDown.remove(code)
+            }
+            sendPadState(pad, bindings)
             return true
         }
     }
 
+    private fun sendPadState(pad: Pad, bindings: Map<String, Int> = RuntimeSettings.bindings(pad.deviceId)) {
+        val profile = RuntimeSettings.buttonProfile()
+        var buttons = 0
+        val positiveAxes = FloatArray(6)
+        val negativeAxes = FloatArray(4)
+        fun add(code: Int, value: Float) {
+            val target = GamepadBindingRules.targetForKey(code, bindings, profile) ?: return
+            when {
+                GamepadBindingRules.isStickCode(target) -> {
+                    val physicalAxis = GamepadBindingRules.stickAxis(target)
+                    val axis = if (target == code && code !in bindings.values && RuntimeSettings.swapSticks()) {
+                        physicalAxis xor 2
+                    } else physicalAxis
+                    val negative = (GamepadBindingRules.stickSign(target) < 0) xor RuntimeSettings.isInverted(axis)
+                    val direction = if (negative) negativeAxes else positiveAxes
+                    direction[axis] = maxOf(direction[axis], value)
+                }
+                target == KeyEvent.KEYCODE_BUTTON_L2 -> positiveAxes[AXIS_LEFT_TRIGGER] = maxOf(positiveAxes[AXIS_LEFT_TRIGGER], value)
+                target == KeyEvent.KEYCODE_BUTTON_R2 -> positiveAxes[AXIS_RIGHT_TRIGGER] = maxOf(positiveAxes[AXIS_RIGHT_TRIGGER], value)
+                value > 0.5f -> buttonOf(target)?.let { buttons = buttons or (1 shl it) }
+            }
+        }
+        pad.motion.forEach(::add)
+        pad.keysDown.forEach { (_, code) -> add(code, 1f) }
+        for (button in BUTTON_SOUTH..BUTTON_DPAD_RIGHT) {
+            val bit = 1 shl button
+            if ((pad.buttons xor buttons) and bit != 0) {
+                HostBridge.padButton(pad.deviceId, button, buttons and bit != 0)
+            }
+        }
+        pad.buttons = buttons
+        for (axis in positiveAxes.indices) {
+            val value = ((positiveAxes[axis] - negativeAxes.getOrElse(axis) { 0f }) * 32767f).toInt()
+            if (pad.outputAxes[axis] != value) {
+                pad.outputAxes[axis] = value
+                HostBridge.padAxis(pad.deviceId, axis, value)
+            }
+        }
+    }
+
     fun updateRuntimeInputSettings(config: VitaCoreConfig) {
-        RuntimeSettings.update(config)
+        synchronized(lock) {
+            if (RuntimeSettings.update(config)) {
+                for (pad in pads.values) {
+                    pad.keysDown.clear()
+                    pad.motion.clear()
+                    pad.axisButtonsDown.clear()
+                    sendPadState(pad)
+                }
+            }
+        }
+    }
+
+    class MotionBindingCapture {
+        private val baselines = mutableMapOf<Int, Float>()
+
+        fun key(event: MotionEvent): Int? {
+            val device = event.device ?: return null
+            if (event.actionMasked != MotionEvent.ACTION_MOVE || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+                return null
+            }
+            val ranges = stickRanges(device)
+            triggerValues(event, ranges).maxByOrNull { it.second }?.takeIf { it.second > 0.65f }?.let { return it.first }
+            hatKeys(event).firstOrNull()?.let { return it }
+            val sticks = ranges.take(4).map { signedAxis(event, it) }
+            sticks.indices.maxByOrNull { abs(sticks[it]) }?.let { index ->
+                if (abs(sticks[index]) > 0.65f) return GamepadBindingRules.stickCode(index, sticks[index] > 0)
+            }
+            for (axis in GamepadBindingRules.buttonAxes) {
+                val value = event.getAxisValue(axis)
+                val baseline = minOf(baselines[axis] ?: value, value)
+                baselines[axis] = baseline
+                if (baseline <= 0.35f && value > 0.65f && value - baseline > 0.5f) {
+                    return GamepadBindingRules.axisCode(axis)
+                }
+            }
+            return null
+        }
+    }
+
+    private val orderedStickAxes = listOf(
+        MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_RX, MotionEvent.AXIS_RY,
+        MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ
+    )
+
+    private fun stickRanges(device: InputDevice): List<InputDevice.MotionRange> =
+        orderedStickAxes.mapNotNull { axis -> device.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) }
+
+    private fun signedAxis(event: MotionEvent, range: InputDevice.MotionRange): Float {
+        val raw = event.getAxisValue(range.axis)
+        return if (range.range > 0f) ((raw - range.min) / range.range * 2f - 1f).coerceIn(-1f, 1f) else raw
+    }
+
+    private fun triggerValues(event: MotionEvent, ranges: List<InputDevice.MotionRange>): List<Pair<Int, Float>> {
+        fun amount(axis: Int, fallback: Int, rangeIndex: Int): Float? {
+            val device = event.device ?: return null
+            val range = device.getMotionRange(axis, event.source) ?: device.getMotionRange(fallback, event.source)
+                ?: ranges.getOrNull(rangeIndex) ?: return null
+            return ((signedAxis(event, range) + 1f) / 2f).coerceIn(0f, 1f)
+        }
+        return listOfNotNull(
+            amount(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE, 4)?.let { KeyEvent.KEYCODE_BUTTON_L2 to it },
+            amount(MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS, 5)?.let { KeyEvent.KEYCODE_BUTTON_R2 to it }
+        )
+    }
+
+    private fun hatKeys(event: MotionEvent): List<Int> = buildList(2) {
+        val x = event.getAxisValue(MotionEvent.AXIS_HAT_X).roundToInt()
+        val y = event.getAxisValue(MotionEvent.AXIS_HAT_Y).roundToInt()
+        if (x != 0) add(if (x < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT)
+        if (y != 0) add(if (y < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN)
     }
 
     // The guest's rumble for one pad (low = heavy motor, high = light motor), 0..1 each; both 0 stops.
@@ -259,8 +384,7 @@ object HostGamepads {
         KeyEvent.KEYCODE_BUTTON_X -> BUTTON_WEST
         KeyEvent.KEYCODE_BUTTON_Y -> BUTTON_NORTH
         KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_BUTTON_SELECT -> BUTTON_BACK
-        // The guide button is not reliable before Android 11.
-        KeyEvent.KEYCODE_BUTTON_MODE -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) BUTTON_GUIDE else null
+        KeyEvent.KEYCODE_BUTTON_MODE -> BUTTON_GUIDE
         KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_BUTTON_START -> BUTTON_START
         KeyEvent.KEYCODE_BUTTON_THUMBL -> BUTTON_LEFT_STICK
         KeyEvent.KEYCODE_BUTTON_THUMBR -> BUTTON_RIGHT_STICK
@@ -273,28 +397,6 @@ object HostGamepads {
         else -> null
     }
 
-    /**
-     * The order the axis roles are assigned in: X, Y, then the right stick, then the triggers. Z and RZ sort behind RX and
-     * RY (so a pad that reports its right stick as Z/RZ and its triggers as RX/RY lines up), and GAS/BRAKE swap.
-     */
-    private object RangeComparator : Comparator<InputDevice.MotionRange> {
-        override fun compare(arg0: InputDevice.MotionRange, arg1: InputDevice.MotionRange): Int = key(arg0.axis) - key(arg1.axis)
-
-        private fun key(axis: Int): Int {
-            var value = when (axis) {
-                MotionEvent.AXIS_GAS -> MotionEvent.AXIS_BRAKE
-                MotionEvent.AXIS_BRAKE -> MotionEvent.AXIS_GAS
-                else -> axis
-            }
-            if (value == MotionEvent.AXIS_Z) {
-                value = MotionEvent.AXIS_RZ - 1
-            } else if (value > MotionEvent.AXIS_Z && value < MotionEvent.AXIS_RZ) {
-                --value
-            }
-            return value
-        }
-    }
-
     /** The user's gamepad settings, applied before anything reaches the core. */
     private object RuntimeSettings {
         @Volatile
@@ -304,6 +406,8 @@ object HostGamepads {
             val deadzone: Float = 0.15f,
             val triggerThreshold: Float = 0.12f,
             val buttonProfile: String = VitaCoreConfig.GAMEPAD_PROFILE_STANDARD,
+            val pstvMode: Boolean = false,
+            val bindings: GamepadBindings = emptyMap(),
             val vibration: Boolean = true,
             val vibrationStrength: Int = 100,
             val deviceVibrationFallback: Boolean = true,
@@ -315,11 +419,14 @@ object HostGamepads {
             val analogMultiplier: Float = 1.0f,
         )
 
-        fun update(config: VitaCoreConfig) {
+        fun update(config: VitaCoreConfig): Boolean {
+            val before = cached
             cached = Values(
                 deadzone = config.gamepadDeadzone,
                 triggerThreshold = config.gamepadTriggerThreshold,
                 buttonProfile = config.gamepadButtonProfile,
+                pstvMode = config.pstvMode,
+                bindings = config.gamepadBindings,
                 vibration = config.gamepadVibration,
                 vibrationStrength = config.gamepadVibrationStrength,
                 deviceVibrationFallback = config.deviceVibrationFallback,
@@ -330,73 +437,35 @@ object HostGamepads {
                 invertRightY = config.gamepadInvertRightY,
                 analogMultiplier = config.analogMultiplier,
             )
+            return before.bindings != cached.bindings || before.buttonProfile != cached.buttonProfile ||
+                before.pstvMode != cached.pstvMode
         }
 
         fun vibrationEnabled(): Boolean = cached.vibration
         fun deviceVibrationFallbackEnabled(): Boolean = cached.deviceVibrationFallback
         fun scaleVibration(intensity: Float): Float = (intensity * (cached.vibrationStrength.coerceIn(0, 100) / 100f)).coerceIn(0f, 1f)
 
-        fun mapButton(keycode: Int): Int {
-            return when (cached.buttonProfile) {
-                VitaCoreConfig.GAMEPAD_PROFILE_SWAP_CROSS_CIRCLE -> when (keycode) {
-                    KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
-                    KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
-                    else -> keycode
-                }
-                VitaCoreConfig.GAMEPAD_PROFILE_NINTENDO_FACE -> when (keycode) {
-                    KeyEvent.KEYCODE_BUTTON_A -> KeyEvent.KEYCODE_BUTTON_B
-                    KeyEvent.KEYCODE_BUTTON_B -> KeyEvent.KEYCODE_BUTTON_A
-                    KeyEvent.KEYCODE_BUTTON_X -> KeyEvent.KEYCODE_BUTTON_Y
-                    KeyEvent.KEYCODE_BUTTON_Y -> KeyEvent.KEYCODE_BUTTON_X
-                    else -> keycode
-                }
-                else -> keycode
-            }
-        }
-
-        fun targetAxisIndex(axis: Int, axes: List<InputDevice.MotionRange>, fallback: Int): Int {
-            if (!cached.swapSticks) return fallback
-            val targetAxis = when (axis) {
-                MotionEvent.AXIS_X -> MotionEvent.AXIS_Z
-                MotionEvent.AXIS_Y -> MotionEvent.AXIS_RZ
-                MotionEvent.AXIS_Z -> MotionEvent.AXIS_X
-                MotionEvent.AXIS_RZ -> MotionEvent.AXIS_Y
-                else -> axis
-            }
-            for (i in axes.indices) {
-                if (axes[i].axis == targetAxis) return i
-            }
-            return fallback
-        }
-
-        fun mapAxis(axis: Int, value: Float): Float {
+        fun bindings(deviceId: Int): Map<String, Int> {
             val settings = cached
-            val isStick = axis == MotionEvent.AXIS_X ||
-                axis == MotionEvent.AXIS_Y ||
-                axis == MotionEvent.AXIS_Z ||
-                axis == MotionEvent.AXIS_RZ
-            val isTrigger = axis == MotionEvent.AXIS_LTRIGGER ||
-                axis == MotionEvent.AXIS_RTRIGGER ||
-                axis == MotionEvent.AXIS_GAS ||
-                axis == MotionEvent.AXIS_BRAKE
+            if (settings.bindings.isEmpty()) return emptyMap()
+            val port = if (settings.pstvMode) HostBridge.padPort(deviceId) else 0
+            return settings.bindings[port].orEmpty()
+        }
+        fun buttonProfile(): String = cached.buttonProfile
+        fun triggerThreshold(): Float = cached.triggerThreshold
+        fun swapSticks(): Boolean = cached.swapSticks
 
-            val thresholded = when {
-                isStick -> applyDeadzone(value, settings.deadzone) * settings.analogMultiplier
-                isTrigger -> {
-                    val amount = ((value + 1f) / 2f).coerceIn(0f, 1f)
-                    if (amount < settings.triggerThreshold) -1f else value
-                }
-                else -> value
-            }.coerceIn(-1f, 1f)
+        fun mapStick(value: Float): Float {
+            val settings = cached
+            return (applyDeadzone(value, settings.deadzone) * settings.analogMultiplier).coerceIn(-1f, 1f)
+        }
 
-            val invert = when (axis) {
-                MotionEvent.AXIS_X -> if (settings.swapSticks) settings.invertRightX else settings.invertLeftX
-                MotionEvent.AXIS_Y -> if (settings.swapSticks) settings.invertRightY else settings.invertLeftY
-                MotionEvent.AXIS_Z -> if (settings.swapSticks) settings.invertLeftX else settings.invertRightX
-                MotionEvent.AXIS_RZ -> if (settings.swapSticks) settings.invertLeftY else settings.invertRightY
-                else -> false
-            }
-            return if (invert) -thresholded else thresholded
+        fun isInverted(axis: Int): Boolean = when (axis) {
+            0 -> cached.invertLeftX
+            1 -> cached.invertLeftY
+            2 -> cached.invertRightX
+            3 -> cached.invertRightY
+            else -> false
         }
 
         private fun applyDeadzone(value: Float, deadzone: Float): Float {
