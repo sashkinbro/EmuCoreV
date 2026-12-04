@@ -2161,7 +2161,8 @@ struct Window {
         // 3a. Focus halo: the genuine shell draws title text above the cursor ring.
         if (!edit_visual.edit_mode && !edit_visual.folder_open && home_alpha > 0.85f) {
             const auto* focused = desktop.entry_at(home_focus_page, home_focus_slot);
-            if (focused && focused->catalog_index != exclude_catalog_idx
+            if (focused && !(focused->kind == emucorev::paf::HomeEntryKind::app
+                    && focused->catalog_index == exclude_catalog_idx)
                 && home_focus_page >= p_min && home_focus_page <= p_max) {
                 const auto fpos = entry_screen_position(
                     home_focus_page, home_focus_slot, focused->id, home_offset_x);
