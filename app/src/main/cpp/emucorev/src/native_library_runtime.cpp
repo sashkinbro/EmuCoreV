@@ -303,7 +303,6 @@ bool prepare_native_library(EmuEnvState &emuenv) {
     emuenv.cfg.current_config.resolution_multiplier = 2.0f;
     // the library renders with the accurate paths whatever the user chose for games
     emuenv.cfg.current_config.high_accuracy = true;
-    // MSAA 4x for every scene of the shell, clamped by the renderer to the device's supported sample counts (4 -> 2 -> 1).
     emuenv.cfg.current_config.msaa_samples_override = 1;
     emuenv.cfg.current_config.v_sync = false;
     emuenv.cfg.current_config.export_textures = false;
