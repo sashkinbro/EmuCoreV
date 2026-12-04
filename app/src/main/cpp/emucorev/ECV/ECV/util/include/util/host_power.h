@@ -34,4 +34,8 @@ struct Info {
 
 Info query();
 
+#ifdef __ANDROID__
+void set_android_battery(bool present, int plugged, int status, int level, int scale);
+#endif
+
 } // namespace host_power

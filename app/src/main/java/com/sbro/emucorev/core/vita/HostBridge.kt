@@ -23,6 +23,8 @@ object HostBridge {
     /** The app went to the background (true) or came back; the audio output follows. */
     @JvmStatic external fun setBackground(background: Boolean)
 
+    @JvmStatic external fun updateBattery(present: Boolean, plugged: Int, status: Int, level: Int, scale: Int)
+
     @JvmStatic external fun surfaceCreated(surface: Surface)
     @JvmStatic external fun surfaceChanged(width: Int, height: Int)
     @JvmStatic external fun surfaceDestroyed()

@@ -51,6 +51,7 @@ object NativeLibraryLoader {
                     // leave them calling methods on the Application (B007).
                     if (context is HostActivity) NativeLib.setContext(context)
                     else if (HostActivity.mSingleton == null) NativeLib.setContext(appContext)
+                    HostBatteryMonitor.start(appContext)
                     loaded = true
                 }
             }

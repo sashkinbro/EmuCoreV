@@ -17,95 +17,43 @@
 #include <util/host_power.h>
 
 #ifdef __ANDROID__
-#include <util/android_jni.h>
+#include <algorithm>
+#include <atomic>
+#include <cstdint>
 #endif
 
 namespace host_power {
 
 #ifdef __ANDROID__
-
 namespace {
-
-// Reads the sticky ACTION_BATTERY_CHANGED broadcast; every JNI failure leaves the Info unknown.
-Info query_android(JNIEnv *env) {
-    Info info;
-    jobject context = ecv::android_jni::context();
-    if (!context)
-        return info;
-
-    auto clear = [env]() {
-        if (env->ExceptionCheck())
-            env->ExceptionClear();
-    };
-
-    jclass filter_class = env->FindClass("android/content/IntentFilter");
-    jclass context_class = env->GetObjectClass(context);
-    jclass intent_class = env->FindClass("android/content/Intent");
-    clear();
-    if (filter_class && context_class && intent_class) {
-        jmethodID filter_init = env->GetMethodID(filter_class, "<init>", "(Ljava/lang/String;)V");
-        jmethodID register_receiver = env->GetMethodID(context_class, "registerReceiver",
-            "(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;");
-        jmethodID get_int = env->GetMethodID(intent_class, "getIntExtra", "(Ljava/lang/String;I)I");
-        jmethodID get_bool = env->GetMethodID(intent_class, "getBooleanExtra", "(Ljava/lang/String;Z)Z");
-        clear();
-        if (filter_init && register_receiver && get_int && get_bool) {
-            jstring action = env->NewStringUTF("android.intent.action.BATTERY_CHANGED");
-            jobject filter = env->NewObject(filter_class, filter_init, action);
-            jobject intent = filter ? env->CallObjectMethod(context, register_receiver, nullptr, filter) : nullptr;
-            clear();
-            if (intent) {
-                auto int_extra = [&](const char *name) {
-                    jstring key = env->NewStringUTF(name);
-                    const jint value = env->CallIntMethod(intent, get_int, key, static_cast<jint>(-1));
-                    env->DeleteLocalRef(key);
-                    return static_cast<int>(value);
-                };
-                jstring present_key = env->NewStringUTF("present");
-                const bool present = env->CallBooleanMethod(intent, get_bool, present_key, JNI_FALSE) == JNI_TRUE;
-                env->DeleteLocalRef(present_key);
-                const int plugged = int_extra("plugged");
-                const int status = int_extra("status");
-                const int level = int_extra("level");
-                const int scale = int_extra("scale");
-                clear();
-
-                constexpr int battery_status_full = 5;
-                if (!present)
-                    info.state = State::NoBattery;
-                else if (plugged > 0)
-                    info.state = status == battery_status_full ? State::Charged : State::Charging;
-                else if (plugged == 0)
-                    info.state = State::OnBattery;
-                if (present && level >= 0 && scale > 0)
-                    info.percent = level * 100 / scale;
-                env->DeleteLocalRef(intent);
-            }
-            if (filter)
-                env->DeleteLocalRef(filter);
-            env->DeleteLocalRef(action);
-        }
-    }
-    if (filter_class)
-        env->DeleteLocalRef(filter_class);
-    if (context_class)
-        env->DeleteLocalRef(context_class);
-    if (intent_class)
-        env->DeleteLocalRef(intent_class);
-    env->DeleteLocalRef(context);
-    return info;
+constexpr uint32_t percent_mask = 0xff;
+constexpr int state_shift = 8;
+// A single update keeps the charging state and charge level from the same Android broadcast together.
+std::atomic<uint32_t> battery{};
 }
 
-} // namespace
+void set_android_battery(bool present, int plugged, int status, int level, int scale) {
+    constexpr int battery_status_full = 5;
+    State state = State::Unknown;
+    if (!present)
+        state = State::NoBattery;
+    else if (plugged > 0)
+        state = status == battery_status_full ? State::Charged : State::Charging;
+    else if (plugged == 0)
+        state = State::OnBattery;
 
+    const auto percent = present && level >= 0 && scale > 0 ? std::min(level, scale) * int64_t{ 100 } / scale : -1;
+    battery.store((static_cast<uint32_t>(state) << state_shift) | static_cast<uint32_t>(percent + 1), std::memory_order_relaxed);
+}
 #endif
 
 Info query() {
 #ifdef __ANDROID__
-    if (JNIEnv *env = ecv::android_jni::env())
-        return query_android(env);
-#endif
+    const uint32_t snapshot = battery.load(std::memory_order_relaxed);
+    return { .state = static_cast<State>(snapshot >> state_shift), .percent = static_cast<int>(snapshot & percent_mask) - 1 };
+#else
     return {};
+#endif
 }
 
 } // namespace host_power

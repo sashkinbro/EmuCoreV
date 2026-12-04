@@ -24,6 +24,7 @@
 #include <hostio/hostio.h>
 #include <session/session.h>
 #include <util/android_jni.h>
+#include <util/host_power.h>
 
 #include <jni.h>
 
@@ -71,6 +72,13 @@ void install_host_outputs() {
 }
 
 extern "C" {
+
+JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_core_vita_HostBridge_updateBattery(JNIEnv *, jclass,
+    jboolean present, jint plugged, jint status, jint level, jint scale) {
+    host_power::set_android_battery(present == JNI_TRUE, plugged, status, level, scale);
+}
+
 
 JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_core_vita_HostBridge_surfaceCreated(JNIEnv *env, jclass, jobject surface) {
