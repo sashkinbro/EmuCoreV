@@ -13,7 +13,7 @@
     <string name="home_open_catalog">카탈로그 둘러보기</string>
     <string name="home_choose_packages">패키지 폴더 선택</string>
     <string name="home_empty_library_title">아직 설치된 게임이 없습니다</string>
-    <string name="home_empty_library_body">펌웨어를 설치하고, 펌웨어 업데이트 패키지를 설치한 뒤 게임 화면에서 게임을 추가하세요. 게임이 여기에 자동으로 표시됩니다.</string>
+    <string name="home_empty_library_body">기본 펌웨어와 시스템 글꼴 패키지를 설치한 다음 게임 화면에서 게임을 추가하세요. 추가한 게임이 여기에 자동으로 표시됩니다.</string>
     <string name="home_recent_titles_title">최근 플레이</string>
     <string name="home_disclaimer_title">EmuCoreV 정보</string>
     <string name="home_disclaimer_body">EmuCoreV는 ECV 코어를 사용하는 Android용 PS Vita 에뮬레이터입니다.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">내장 카탈로그</string>
     <string name="onboarding_page_3_body">커버, 스크린샷, 동영상, 게임 정보를 한곳에서 살펴보세요.</string>
     <string name="onboarding_page_4_title">거의 다 됐습니다</string>
-    <string name="onboarding_page_4_body">게임을 실행하기 전에 기본 펌웨어와 펌웨어 업데이트 패키지를 설치하세요.</string>
+    <string name="onboarding_page_4_body">게임을 실행하기 전에 기본 펌웨어와 시스템 글꼴 패키지를 설치하세요.</string>
     <string name="onboarding_firmware_title">기본 펌웨어</string>
     <string name="onboarding_firmware_desc">게임을 실행하기 전에 메인 PS Vita 펌웨어 패키지를 설치하세요.</string>
-    <string name="onboarding_firmware_update_title">펌웨어 업데이트 패키지</string>
-    <string name="onboarding_firmware_update_desc">에뮬레이터에 필요한 전체 시스템 파일을 갖추려면 두 번째 펌웨어 패키지를 설치하세요.</string>
+    <string name="onboarding_firmware_update_title">시스템 글꼴 패키지</string>
+    <string name="onboarding_firmware_update_desc">시스템 화면에 텍스트를 표시하려면 PS Vita 시스템 글꼴을 설치하세요.</string>
     <string name="onboarding_packages_title">패키지 폴더</string>
     <string name="onboarding_packages_desc">Vita 패키지 파일이 저장된 폴더를 선택하세요.</string>
     <string name="onboarding_storage_title">에뮬레이터 저장 공간</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">폴더 선택</string>
     <string name="onboarding_status_pick_folder">설정을 완료하려면 패키지 폴더를 선택하세요.</string>
     <string name="onboarding_status_install_firmware">기본 펌웨어 패키지를 설치하세요.</string>
-    <string name="onboarding_status_install_firmware_update">펌웨어 업데이트 패키지를 설치하세요.</string>
+    <string name="onboarding_status_install_firmware_update">시스템 글꼴 패키지를 설치하세요.</string>
     <string name="onboarding_status_ready">설정이 완료되었습니다.</string>
     <string name="onboarding_firmware_download">다운로드</string>
     <string name="onboarding_firmware_cancel_download">취소</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">PKG 파일을 선택하기 전에 zRIF 키를 입력하거나 일치하는 RIF/work.bin을 설치하세요.</string>
     <string name="core_install_pkg_unsupported">지원되는 PKG 파일을 선택하세요.</string>
     <string name="game_launch_requires_firmware">게임을 실행하기 전에 기본 펌웨어를 설치하세요.</string>
-    <string name="game_launch_requires_firmware_update">게임을 실행하기 전에 펌웨어 업데이트 패키지를 설치하세요.</string>
+    <string name="game_launch_requires_firmware_update">게임을 실행하기 전에 시스템 글꼴 패키지를 설치하세요.</string>
     <string name="install_dialog_title_generic">설치</string>
     <string name="install_dialog_title_firmware">펌웨어 설치 중</string>
     <string name="install_dialog_title_license">라이선스 설치 중</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">코어 상태</string>
     <string name="setup_runtime_bridge_ready">에뮬레이터가 준비되었습니다.</string>
     <string name="setup_firmware_title">펌웨어 설치</string>
-    <string name="setup_firmware_body">에뮬레이터 저장 공간을 변경했거나, 온보딩을 건너뛰었거나, 기본 또는 업데이트 펌웨어 패키지를 다시 설치해야 할 때 사용하세요.</string>
+    <string name="setup_firmware_body">에뮬레이터 저장 위치를 변경했거나 초기 설정을 건너뛰었거나 기본 펌웨어 또는 시스템 글꼴 패키지를 다시 설치해야 할 때 사용하세요.</string>
     <string name="setup_firmware_button">펌웨어 PUP 선택</string>
     <string name="setup_content_title">VPK 또는 ZIP 설치</string>
     <string name="setup_content_body">필요한 설치 데이터가 모두 포함된 게임 아카이브에 사용하세요. 아카이브 패킹 문제로 유효한 VPK 또는 ZIP이 실패하면 복구 옵션을 시도하세요.</string>

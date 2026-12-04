@@ -13,7 +13,7 @@
     <string name="home_open_catalog">Jelajahi katalog</string>
     <string name="home_choose_packages">Pilih folder paket</string>
     <string name="home_empty_library_title">Belum ada game terpasang</string>
-    <string name="home_empty_library_body">Pasang firmware, pasang paket pembaruan firmware, dan tambahkan game Anda di layar Game. Game akan muncul di sini secara otomatis.</string>
+    <string name="home_empty_library_body">Pasang firmware dasar dan paket font sistem, lalu tambahkan game Anda di layar Game. Game akan muncul di sini secara otomatis.</string>
     <string name="home_recent_titles_title">Terakhir dimainkan</string>
     <string name="home_disclaimer_title">Tentang EmuCoreV</string>
     <string name="home_disclaimer_body">EmuCoreV adalah emulator PS Vita untuk Android yang menggunakan inti ECV.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">Katalog bawaan</string>
     <string name="onboarding_page_3_body">Jelajahi sampul, tangkapan layar, video, dan detail game dalam satu tempat.</string>
     <string name="onboarding_page_4_title">Hampir siap</string>
-    <string name="onboarding_page_4_body">Pasang firmware dasar dan paket pembaruan firmware sebelum menjalankan game.</string>
+    <string name="onboarding_page_4_body">Pasang firmware dasar dan paket font sistem sebelum menjalankan game.</string>
     <string name="onboarding_firmware_title">Firmware dasar</string>
     <string name="onboarding_firmware_desc">Pasang paket firmware PS Vita utama sebelum menjalankan game apa pun.</string>
-    <string name="onboarding_firmware_update_title">Paket pembaruan firmware</string>
-    <string name="onboarding_firmware_update_desc">Pasang paket firmware kedua agar emulator memiliki semua file sistem yang diperlukan.</string>
+    <string name="onboarding_firmware_update_title">Paket font sistem</string>
+    <string name="onboarding_firmware_update_desc">Pasang font sistem PS Vita agar teks dapat ditampilkan di antarmuka sistem.</string>
     <string name="onboarding_packages_title">Folder paket</string>
     <string name="onboarding_packages_desc">Pilih folder tempat file paket Vita Anda disimpan.</string>
     <string name="onboarding_storage_title">Penyimpanan emulator</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">Pilih folder</string>
     <string name="onboarding_status_pick_folder">Pilih folder paket untuk menyelesaikan penyiapan.</string>
     <string name="onboarding_status_install_firmware">Pasang paket firmware dasar.</string>
-    <string name="onboarding_status_install_firmware_update">Pasang paket pembaruan firmware.</string>
+    <string name="onboarding_status_install_firmware_update">Pasang paket font sistem.</string>
     <string name="onboarding_status_ready">Penyiapan selesai.</string>
     <string name="onboarding_firmware_download">Unduh</string>
     <string name="onboarding_firmware_cancel_download">Batal</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">Masukkan kunci zRIF, atau pasang RIF/work.bin yang sesuai sebelum memilih file PKG.</string>
     <string name="core_install_pkg_unsupported">Pilih file PKG yang didukung.</string>
     <string name="game_launch_requires_firmware">Pasang firmware dasar sebelum meluncurkan game.</string>
-    <string name="game_launch_requires_firmware_update">Pasang paket pembaruan firmware sebelum meluncurkan game.</string>
+    <string name="game_launch_requires_firmware_update">Pasang paket font sistem sebelum menjalankan game.</string>
     <string name="install_dialog_title_generic">Pemasangan</string>
     <string name="install_dialog_title_firmware">Memasang firmware</string>
     <string name="install_dialog_title_license">Memasang lisensi</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">Status inti</string>
     <string name="setup_runtime_bridge_ready">Emulator siap.</string>
     <string name="setup_firmware_title">Pasang firmware</string>
-    <string name="setup_firmware_body">Gunakan ini jika Anda mengubah penyimpanan emulator, melewati orientasi, atau perlu memasang ulang paket firmware dasar atau pembaruan.</string>
+    <string name="setup_firmware_body">Gunakan opsi ini jika Anda mengubah lokasi penyimpanan emulator, melewati penyiapan awal, atau perlu memasang ulang firmware dasar atau paket font sistem.</string>
     <string name="setup_firmware_button">Pilih PUP firmware</string>
     <string name="setup_content_title">Pasang VPK atau ZIP</string>
     <string name="setup_content_body">Gunakan ini untuk arsip game yang sudah berisi semua data pemasangan yang diperlukan. Jika VPK atau ZIP yang valid gagal karena pengemasan arsip, coba opsi perbaikan.</string>

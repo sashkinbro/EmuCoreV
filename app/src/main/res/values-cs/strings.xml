@@ -13,7 +13,7 @@
     <string name="home_open_catalog">Procházet katalog</string>
     <string name="home_choose_packages">Vybrat složku balíčků</string>
     <string name="home_empty_library_title">Zatím nejsou nainstalované žádné hry</string>
-    <string name="home_empty_library_body">Nainstalujte firmware, nainstalujte balíček aktualizace firmwaru a přidejte své hry na obrazovce Hry. Zobrazí se zde automaticky.</string>
+    <string name="home_empty_library_body">Nainstalujte základní firmware a balíček systémových písem. Poté přidejte své hry na obrazovce Hry. Zobrazí se zde automaticky.</string>
     <string name="home_recent_titles_title">Naposledy hrané</string>
     <string name="home_disclaimer_title">O aplikaci EmuCoreV</string>
     <string name="home_disclaimer_body">EmuCoreV je emulátor PS Vita pro Android s jádrem ECV.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">Vestavěný katalog</string>
     <string name="onboarding_page_3_body">Procházejte obaly, snímky obrazovky, videa a podrobnosti o hrách na jednom místě.</string>
     <string name="onboarding_page_4_title">Téměř připraveno</string>
-    <string name="onboarding_page_4_body">Před spuštěním her nainstalujte základní firmware a balíček aktualizace firmwaru.</string>
+    <string name="onboarding_page_4_body">Před spuštěním her nainstalujte základní firmware a balíček systémových písem.</string>
     <string name="onboarding_firmware_title">Základní firmware</string>
     <string name="onboarding_firmware_desc">Před spuštěním jakékoli hry nainstalujte hlavní balíček firmwaru PS Vita.</string>
-    <string name="onboarding_firmware_update_title">Balíček aktualizace firmwaru</string>
-    <string name="onboarding_firmware_update_desc">Nainstalujte druhý balíček firmwaru, aby měl emulátor všechny potřebné systémové soubory.</string>
+    <string name="onboarding_firmware_update_title">Balíček systémových písem</string>
+    <string name="onboarding_firmware_update_desc">Nainstalujte systémová písma PS Vita, aby se v systémovém rozhraní mohl zobrazovat text.</string>
     <string name="onboarding_packages_title">Složka balíčků</string>
     <string name="onboarding_packages_desc">Vyberte složku, ve které jsou uloženy soubory balíčků pro Vita.</string>
     <string name="onboarding_storage_title">Úložiště emulátoru</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">Vybrat složku</string>
     <string name="onboarding_status_pick_folder">Pro dokončení nastavení vyberte složku balíčků.</string>
     <string name="onboarding_status_install_firmware">Nainstalujte základní balíček firmwaru.</string>
-    <string name="onboarding_status_install_firmware_update">Nainstalujte balíček aktualizace firmwaru.</string>
+    <string name="onboarding_status_install_firmware_update">Nainstalujte balíček systémových písem.</string>
     <string name="onboarding_status_ready">Nastavení dokončeno.</string>
     <string name="onboarding_firmware_download">Stáhnout</string>
     <string name="onboarding_firmware_cancel_download">Zrušit</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">Zadejte klíč zRIF nebo před výběrem souboru PKG nainstalujte odpovídající RIF/work.bin.</string>
     <string name="core_install_pkg_unsupported">Vyberte podporovaný soubor PKG.</string>
     <string name="game_launch_requires_firmware">Před spuštěním hry nainstalujte základní firmware.</string>
-    <string name="game_launch_requires_firmware_update">Před spuštěním hry nainstalujte balíček aktualizace firmwaru.</string>
+    <string name="game_launch_requires_firmware_update">Před spuštěním hry nainstalujte balíček systémových písem.</string>
     <string name="install_dialog_title_generic">Instalace</string>
     <string name="install_dialog_title_firmware">Instalace firmwaru</string>
     <string name="install_dialog_title_license">Instalace licence</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">Stav jádra</string>
     <string name="setup_runtime_bridge_ready">Emulátor je připraven.</string>
     <string name="setup_firmware_title">Nainstalovat firmware</string>
-    <string name="setup_firmware_body">Použijte, pokud jste změnili úložiště emulátoru, přeskočili úvodní nastavení nebo potřebujete přeinstalovat základní balíček firmwaru či balíček aktualizace.</string>
+    <string name="setup_firmware_body">Tuto možnost použijte, pokud jste změnili úložiště emulátoru, přeskočili úvodní nastavení nebo potřebujete přeinstalovat základní firmware či balíček systémových písem.</string>
     <string name="setup_firmware_button">Vybrat firmware PUP</string>
     <string name="setup_content_title">Instalovat VPK nebo ZIP</string>
     <string name="setup_content_body">Použijte pro archivy her, které už obsahují všechna potřebná data pro instalaci. Pokud platný VPK nebo ZIP selže kvůli zabalení archivu, zkuste možnost opravy.</string>

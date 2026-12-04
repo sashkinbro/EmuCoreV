@@ -13,7 +13,7 @@
     <string name="home_open_catalog">مرور فهرست</string>
     <string name="home_choose_packages">انتخاب پوشه بسته‌ها</string>
     <string name="home_empty_library_title">هنوز بازی‌ای نصب نشده است</string>
-    <string name="home_empty_library_body">فریمور را نصب کنید، بسته به‌روزرسانی فریمور را نصب کنید و بازی‌های خود را در صفحه بازی‌ها اضافه کنید. آن‌ها به‌طور خودکار اینجا نمایش داده می‌شوند.</string>
+    <string name="home_empty_library_body">فریمور پایه و بسته قلم‌های سیستم را نصب کنید و سپس بازی‌هایتان را در صفحه بازی‌ها اضافه کنید. بازی‌ها به‌طور خودکار در اینجا نمایش داده می‌شوند.</string>
     <string name="home_recent_titles_title">اخیراً بازی شده</string>
     <string name="home_disclaimer_title">درباره EmuCoreV</string>
     <string name="home_disclaimer_body">EmuCoreV یک شبیه‌ساز PS Vita برای Android با هسته ECV است.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">فهرست داخلی</string>
     <string name="onboarding_page_3_body">کاورها، تصاویر، ویدئوها و جزئیات بازی‌ها را در یک مکان مرور کنید.</string>
     <string name="onboarding_page_4_title">تقریباً آماده</string>
-    <string name="onboarding_page_4_body">پیش از اجرای بازی‌ها، فریمور پایه و بسته به‌روزرسانی فریمور را نصب کنید.</string>
+    <string name="onboarding_page_4_body">پیش از اجرای بازی‌ها، فریمور پایه و بسته قلم‌های سیستم را نصب کنید.</string>
     <string name="onboarding_firmware_title">فریمور پایه</string>
     <string name="onboarding_firmware_desc">پیش از اجرای هر بازی، بسته اصلی فریمور PS Vita را نصب کنید.</string>
-    <string name="onboarding_firmware_update_title">بسته به‌روزرسانی فریمور</string>
-    <string name="onboarding_firmware_update_desc">بسته دوم فریمور را نصب کنید تا شبیه‌ساز همه فایل‌های سیستمی موردنیاز را داشته باشد.</string>
+    <string name="onboarding_firmware_update_title">بسته قلم‌های سیستم</string>
+    <string name="onboarding_firmware_update_desc">برای نمایش متن در رابط کاربری سیستم، قلم‌های سیستم PS Vita را نصب کنید.</string>
     <string name="onboarding_packages_title">پوشه بسته‌ها</string>
     <string name="onboarding_packages_desc">پوشه‌ای را انتخاب کنید که فایل‌های بسته Vita شما در آن ذخیره شده‌اند.</string>
     <string name="onboarding_storage_title">حافظه شبیه‌ساز</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">انتخاب پوشه</string>
     <string name="onboarding_status_pick_folder">برای تکمیل راه‌اندازی، یک پوشه بسته‌ها انتخاب کنید.</string>
     <string name="onboarding_status_install_firmware">بسته فریمور پایه را نصب کنید.</string>
-    <string name="onboarding_status_install_firmware_update">بسته به‌روزرسانی فریمور را نصب کنید.</string>
+    <string name="onboarding_status_install_firmware_update">بسته قلم‌های سیستم را نصب کنید.</string>
     <string name="onboarding_status_ready">راه‌اندازی کامل شد.</string>
     <string name="onboarding_firmware_download">دانلود</string>
     <string name="onboarding_firmware_cancel_download">لغو</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">یک کلید zRIF وارد کنید، یا پیش از انتخاب فایل PKG فایل RIF/work.bin متناظر را نصب کنید.</string>
     <string name="core_install_pkg_unsupported">یک فایل PKG پشتیبانی‌شده انتخاب کنید.</string>
     <string name="game_launch_requires_firmware">پیش از اجرای بازی، فریمور پایه را نصب کنید.</string>
-    <string name="game_launch_requires_firmware_update">پیش از اجرای بازی، بسته به‌روزرسانی فریمور را نصب کنید.</string>
+    <string name="game_launch_requires_firmware_update">پیش از اجرای بازی، بسته قلم‌های سیستم را نصب کنید.</string>
     <string name="install_dialog_title_generic">نصب</string>
     <string name="install_dialog_title_firmware">در حال نصب فریمور</string>
     <string name="install_dialog_title_license">در حال نصب مجوز</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">وضعیت هسته</string>
     <string name="setup_runtime_bridge_ready">شبیه‌ساز آماده است.</string>
     <string name="setup_firmware_title">نصب فریمور</string>
-    <string name="setup_firmware_body">اگر حافظه شبیه‌ساز را تغییر داده‌اید، از راه‌اندازی اولیه عبور کرده‌اید یا باید بسته فریمور پایه یا به‌روزرسانی را دوباره نصب کنید، از این گزینه استفاده کنید.</string>
+    <string name="setup_firmware_body">اگر محل ذخیره‌سازی شبیه‌ساز را تغییر داده‌اید، راه‌اندازی اولیه را رد کرده‌اید یا باید فریمور پایه یا بسته قلم‌های سیستم را دوباره نصب کنید، از این گزینه استفاده کنید.</string>
     <string name="setup_firmware_button">انتخاب PUP فریمور</string>
     <string name="setup_content_title">نصب VPK یا ZIP</string>
     <string name="setup_content_body">از این گزینه برای آرشیوهای بازی‌ای استفاده کنید که همه داده‌های نصب موردنیاز را دارند. اگر یک VPK یا ZIP معتبر به‌دلیل بسته‌بندی آرشیو ناموفق بود، گزینه تعمیر را امتحان کنید.</string>

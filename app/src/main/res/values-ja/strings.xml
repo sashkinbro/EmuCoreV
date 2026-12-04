@@ -13,7 +13,7 @@
     <string name="home_open_catalog">カタログを見る</string>
     <string name="home_choose_packages">パッケージフォルダを選択</string>
     <string name="home_empty_library_title">インストール済みゲームがありません</string>
-    <string name="home_empty_library_body">ファームウェアとファームウェア更新パッケージをインストールし、ゲーム画面でゲームを追加してください。ここに自動的に表示されます。</string>
+    <string name="home_empty_library_body">ベースファームウェアとシステムフォントパッケージをインストールしてから、ゲーム画面でゲームを追加してください。追加したゲームはここに自動的に表示されます。</string>
     <string name="home_recent_titles_title">最近プレイしたゲーム</string>
     <string name="home_disclaimer_title">EmuCoreVについて</string>
     <string name="home_disclaimer_body">EmuCoreVはECVコアを使用するAndroid向けPS Vitaエミュレーターです。</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">内蔵カタログ</string>
     <string name="onboarding_page_3_body">カバー、スクリーンショット、動画、ゲームの詳細を1か所で閲覧できます。</string>
     <string name="onboarding_page_4_title">もうすぐ準備完了</string>
-    <string name="onboarding_page_4_body">ゲームを起動する前に、ベースファームウェアとファームウェア更新パッケージをインストールしてください。</string>
+    <string name="onboarding_page_4_body">ゲームを起動する前に、ベースファームウェアとシステムフォントパッケージをインストールしてください。</string>
     <string name="onboarding_firmware_title">ベースファームウェア</string>
     <string name="onboarding_firmware_desc">ゲームを起動する前に、メインのPS Vitaファームウェアパッケージをインストールしてください。</string>
-    <string name="onboarding_firmware_update_title">ファームウェア更新パッケージ</string>
-    <string name="onboarding_firmware_update_desc">エミュレーターに必要なシステムファイルがすべて揃うよう、2つ目のファームウェアパッケージをインストールしてください。</string>
+    <string name="onboarding_firmware_update_title">システムフォントパッケージ</string>
+    <string name="onboarding_firmware_update_desc">システム画面に文字を表示するために、PS Vita のシステムフォントをインストールしてください。</string>
     <string name="onboarding_packages_title">パッケージフォルダ</string>
     <string name="onboarding_packages_desc">Vitaパッケージファイルが保存されているフォルダを選択してください。</string>
     <string name="onboarding_storage_title">エミュレーターストレージ</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">フォルダを選択</string>
     <string name="onboarding_status_pick_folder">セットアップを完了するには、パッケージフォルダを選択してください。</string>
     <string name="onboarding_status_install_firmware">ベースファームウェアパッケージをインストールしてください。</string>
-    <string name="onboarding_status_install_firmware_update">ファームウェア更新パッケージをインストールしてください。</string>
+    <string name="onboarding_status_install_firmware_update">システムフォントパッケージをインストールしてください。</string>
     <string name="onboarding_status_ready">セットアップが完了しました。</string>
     <string name="onboarding_firmware_download">ダウンロード</string>
     <string name="onboarding_firmware_cancel_download">キャンセル</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">PKGファイルを選択する前に、zRIFキーを入力するか、対応するRIF/work.binをインストールしてください。</string>
     <string name="core_install_pkg_unsupported">対応したPKGファイルを選択してください。</string>
     <string name="game_launch_requires_firmware">ゲームを起動する前にベースファームウェアをインストールしてください。</string>
-    <string name="game_launch_requires_firmware_update">ゲームを起動する前にファームウェア更新パッケージをインストールしてください。</string>
+    <string name="game_launch_requires_firmware_update">ゲームを起動する前にシステムフォントパッケージをインストールしてください。</string>
     <string name="install_dialog_title_generic">インストール</string>
     <string name="install_dialog_title_firmware">ファームウェアをインストール中</string>
     <string name="install_dialog_title_license">ライセンスをインストール中</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">コアの状態</string>
     <string name="setup_runtime_bridge_ready">エミュレーターの準備ができました。</string>
     <string name="setup_firmware_title">ファームウェアをインストール</string>
-    <string name="setup_firmware_body">エミュレーターストレージを変更した場合、オンボーディングをスキップした場合、またはベースファームウェアや更新ファームウェアパッケージを再インストールする必要がある場合に使用します。</string>
+    <string name="setup_firmware_body">エミュレーターの保存先を変更した場合、初期設定をスキップした場合、またはベースファームウェアやシステムフォントパッケージを再インストールする必要がある場合に使用します。</string>
     <string name="setup_firmware_button">ファームウェアPUPを選択</string>
     <string name="setup_content_title">VPKまたはZIPをインストール</string>
     <string name="setup_content_body">必要なインストールデータがすべて含まれているゲームアーカイブに使用します。アーカイブのパッキングが原因で有効なVPKまたはZIPが失敗する場合は、修復オプションを試してください。</string>

@@ -13,7 +13,7 @@
     <string name="home_open_catalog">Przeglądaj katalog</string>
     <string name="home_choose_packages">Wybierz folder pakietów</string>
     <string name="home_empty_library_title">Brak zainstalowanych gier</string>
-    <string name="home_empty_library_body">Zainstaluj firmware, zainstaluj pakiet aktualizacji firmware i dodaj swoje gry na ekranie Gry. Pojawią się tu automatycznie.</string>
+    <string name="home_empty_library_body">Zainstaluj podstawowy firmware i pakiet czcionek systemowych, a następnie dodaj swoje gry na ekranie Gry. Pojawią się tutaj automatycznie.</string>
     <string name="home_recent_titles_title">Ostatnio grane</string>
     <string name="home_disclaimer_title">O EmuCoreV</string>
     <string name="home_disclaimer_body">EmuCoreV to emulator PS Vita na Androida korzystający z rdzenia ECV.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">Wbudowany katalog</string>
     <string name="onboarding_page_3_body">Przeglądaj okładki, zrzuty ekranu, filmy i szczegóły gier w jednym miejscu.</string>
     <string name="onboarding_page_4_title">Prawie gotowe</string>
-    <string name="onboarding_page_4_body">Przed uruchomieniem gier zainstaluj podstawowy firmware i pakiet aktualizacji firmware.</string>
+    <string name="onboarding_page_4_body">Przed uruchomieniem gier zainstaluj podstawowy firmware i pakiet czcionek systemowych.</string>
     <string name="onboarding_firmware_title">Podstawowy firmware</string>
     <string name="onboarding_firmware_desc">Zainstaluj główny pakiet firmware PS Vita przed uruchomieniem jakiejkolwiek gry.</string>
-    <string name="onboarding_firmware_update_title">Pakiet aktualizacji firmware</string>
-    <string name="onboarding_firmware_update_desc">Zainstaluj drugi pakiet firmware, aby emulator miał komplet wymaganych plików systemowych.</string>
+    <string name="onboarding_firmware_update_title">Pakiet czcionek systemowych</string>
+    <string name="onboarding_firmware_update_desc">Zainstaluj czcionki systemowe PS Vita, aby wyświetlać tekst w interfejsie systemowym.</string>
     <string name="onboarding_packages_title">Folder pakietów</string>
     <string name="onboarding_packages_desc">Wybierz folder, w którym są przechowywane pliki pakietów Vita.</string>
     <string name="onboarding_storage_title">Pamięć emulatora</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">Wybierz folder</string>
     <string name="onboarding_status_pick_folder">Wybierz folder pakietów, aby dokończyć konfigurację.</string>
     <string name="onboarding_status_install_firmware">Zainstaluj podstawowy pakiet firmware.</string>
-    <string name="onboarding_status_install_firmware_update">Zainstaluj pakiet aktualizacji firmware.</string>
+    <string name="onboarding_status_install_firmware_update">Zainstaluj pakiet czcionek systemowych.</string>
     <string name="onboarding_status_ready">Konfiguracja zakończona.</string>
     <string name="onboarding_firmware_download">Pobierz</string>
     <string name="onboarding_firmware_cancel_download">Anuluj</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">Wprowadź klucz zRIF lub zainstaluj pasujący plik RIF/work.bin przed wybraniem pliku PKG.</string>
     <string name="core_install_pkg_unsupported">Wybierz obsługiwany plik PKG.</string>
     <string name="game_launch_requires_firmware">Zainstaluj podstawowy firmware przed uruchomieniem gry.</string>
-    <string name="game_launch_requires_firmware_update">Zainstaluj pakiet aktualizacji firmware przed uruchomieniem gry.</string>
+    <string name="game_launch_requires_firmware_update">Zainstaluj pakiet czcionek systemowych przed uruchomieniem gry.</string>
     <string name="install_dialog_title_generic">Instalacja</string>
     <string name="install_dialog_title_firmware">Instalowanie firmware</string>
     <string name="install_dialog_title_license">Instalowanie licencji</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">Stan rdzenia</string>
     <string name="setup_runtime_bridge_ready">Emulator jest gotowy.</string>
     <string name="setup_firmware_title">Zainstaluj firmware</string>
-    <string name="setup_firmware_body">Użyj tej opcji, jeśli zmieniono pamięć emulatora, pominięto wprowadzenie lub trzeba ponownie zainstalować podstawowy pakiet firmware albo pakiet aktualizacji.</string>
+    <string name="setup_firmware_body">Użyj tej opcji, jeśli zmieniono lokalizację pamięci emulatora, pominięto konfigurację początkową lub trzeba ponownie zainstalować podstawowy firmware albo pakiet czcionek systemowych.</string>
     <string name="setup_firmware_button">Wybierz PUP firmware</string>
     <string name="setup_content_title">Zainstaluj VPK lub ZIP</string>
     <string name="setup_content_body">Użyj tej opcji w przypadku archiwów gier, które zawierają już wszystkie wymagane dane instalacyjne. Jeśli prawidłowy VPK lub ZIP nie działa z powodu sposobu pakowania archiwum, wypróbuj opcję naprawy.</string>

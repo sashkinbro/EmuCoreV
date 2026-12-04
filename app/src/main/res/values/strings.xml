@@ -13,7 +13,7 @@
     <string name="home_open_catalog">Browse catalog</string>
     <string name="home_choose_packages">Choose packages folder</string>
     <string name="home_empty_library_title">No games installed yet</string>
-    <string name="home_empty_library_body">Install the firmware, install the firmware update package, and add your games on the Games screen. They will appear here automatically.</string>
+    <string name="home_empty_library_body">Install the base firmware and the system font package, then add your games on the Games screen. They will appear here automatically.</string>
     <string name="home_recent_titles_title">Recently played</string>
     <string name="home_disclaimer_title">About EmuCoreV</string>
     <string name="home_disclaimer_body">EmuCoreV is a PS Vita emulator for Android powered by the ECV core.</string>
@@ -24,11 +24,11 @@
     <string name="onboarding_page_3_title">Built-in catalog</string>
     <string name="onboarding_page_3_body">Browse covers, screenshots, videos, and game details in one place.</string>
     <string name="onboarding_page_4_title">Almost ready</string>
-    <string name="onboarding_page_4_body">Install the base firmware and firmware update package before launching games.</string>
+    <string name="onboarding_page_4_body">Install the base firmware and the system font package before launching games.</string>
     <string name="onboarding_firmware_title">Base firmware</string>
     <string name="onboarding_firmware_desc">Install the main PS Vita firmware package before launching any game.</string>
-    <string name="onboarding_firmware_update_title">Firmware update package</string>
-    <string name="onboarding_firmware_update_desc">Install the second firmware package so the emulator has the full required system files.</string>
+    <string name="onboarding_firmware_update_title">System font package</string>
+    <string name="onboarding_firmware_update_desc">Install the PS Vita system fonts to display text in the system interface.</string>
     <string name="onboarding_packages_title">Packages folder</string>
     <string name="onboarding_packages_desc">Choose the folder where your Vita package files are stored.</string>
     <string name="onboarding_storage_title">Emulator storage</string>
@@ -37,7 +37,7 @@
     <string name="onboarding_choose_folder">Choose folder</string>
     <string name="onboarding_status_pick_folder">Choose a packages folder to finish setup.</string>
     <string name="onboarding_status_install_firmware">Install the base firmware package.</string>
-    <string name="onboarding_status_install_firmware_update">Install the firmware update package.</string>
+    <string name="onboarding_status_install_firmware_update">Install the system font package.</string>
     <string name="onboarding_status_ready">Setup complete.</string>
     <string name="onboarding_firmware_download">Download</string>
     <string name="onboarding_firmware_cancel_download">Cancel</string>
@@ -677,7 +677,7 @@
     <string name="core_install_pkg_missing_zrif">Enter a zRIF key, or install the matching RIF/work.bin before choosing a PKG file.</string>
     <string name="core_install_pkg_unsupported">Select a supported PKG file.</string>
     <string name="game_launch_requires_firmware">Install the base firmware before launching a game.</string>
-    <string name="game_launch_requires_firmware_update">Install the firmware update package before launching a game.</string>
+    <string name="game_launch_requires_firmware_update">Install the system font package before launching a game.</string>
     <string name="install_dialog_title_generic">Installation</string>
     <string name="install_dialog_title_firmware">Installing firmware</string>
     <string name="install_dialog_title_license">Installing license</string>
@@ -733,7 +733,7 @@
     <string name="setup_runtime_bridge">Core status</string>
     <string name="setup_runtime_bridge_ready">The emulator is ready.</string>
     <string name="setup_firmware_title">Install firmware</string>
-    <string name="setup_firmware_body">Use this if you changed emulator storage, skipped onboarding, or need to reinstall the base or update firmware package.</string>
+    <string name="setup_firmware_body">Use this if you changed emulator storage, skipped onboarding, or need to reinstall the base firmware or the system font package.</string>
     <string name="setup_firmware_button">Select firmware PUP</string>
     <string name="setup_content_title">Install VPK or ZIP</string>
     <string name="setup_content_body">Use this for game archives that already contain all required install data. If a valid VPK or ZIP fails because of archive packing, try the repair option.</string>
