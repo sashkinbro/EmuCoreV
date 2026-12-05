@@ -2703,10 +2703,9 @@ std::optional<uint64_t> VKState::next_mapping_start(const uint64_t address) cons
 
 uint64_t VKState::copy_mirrors_to_guest(const MemState &mem, const Address first, const uint32_t row_stride, const uint32_t row_bytes, const uint32_t row_count) {
     uint64_t copied = 0;
-    for (uint32_t row = 0; row < row_count; row++) {
-        const uint64_t row_start = static_cast<uint64_t>(first) + static_cast<uint64_t>(row) * row_stride;
+    const auto copy_range = [&](uint64_t start, uint64_t size) {
         for_each_mapped_part(
-            row_start, row_bytes, [this](uint64_t a) { return mapping_span_at(a); }, [this](uint64_t a) { return next_mapping_start(a); },
+            start, size, [this](uint64_t a) { return mapping_span_at(a); }, [this](uint64_t a) { return next_mapping_start(a); },
             [&](const GuestSpan &span, uint64_t part, uint64_t bytes) {
                 const auto it = mapped_memories.find(static_cast<Address>(span.start));
                 if (it == mapped_memories.end() || !std::holds_alternative<vkutil::Buffer>(it->second.buffer_impl))
@@ -2715,7 +2714,12 @@ uint64_t VKState::copy_mirrors_to_guest(const MemState &mem, const Address first
                 std::memcpy(Ptr<uint8_t>(static_cast<Address>(part)).get(mem), src, bytes);
                 copied += bytes;
             });
-    }
+    };
+    if (row_stride == row_bytes)
+        copy_range(first, static_cast<uint64_t>(row_count) * row_bytes);
+    else
+        for (uint32_t row = 0; row < row_count; row++)
+            copy_range(static_cast<uint64_t>(first) + static_cast<uint64_t>(row) * row_stride, row_bytes);
     return copied;
 }
 

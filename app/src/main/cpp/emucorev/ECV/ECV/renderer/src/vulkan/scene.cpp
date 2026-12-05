@@ -1329,7 +1329,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #else
     constexpr bool prof_reverse_fetch = false;
 #endif
-    const bool serialize_prims = (context.state.features.serialize_fbfetch_primitives || prof_reverse_fetch) && context.state.features.direct_fragcolor
+    // A draw that cannot modify either color attachment can still read the previous draw, but its
+    // own primitives cannot change each other's input. Keep the dependency before the draw.
+    const auto &fragment_blending = static_cast<const VKFragmentProgram &>(*frag_program->renderer_data).blending;
+    const bool writes_color = !draws_mask_update && !(fragment_program_gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED)
+        && (fragment_blending.colorWriteMask || context.current_color_raw_image || context.ms_scene.raw_ms);
+    const bool serialize_prims = ((context.state.features.serialize_fbfetch_primitives && writes_color) || prof_reverse_fetch) && context.state.features.direct_fragcolor
         && fragment_program_gxp.is_frag_color_used() && context.in_renderpass
         && !(context.shell_fetch_snapshot && !context.ms_scene.active); // a snapshot input holds the pre-draw pixels whatever the order
     bool prims_issued = false; // a serialised draw orders every sub-draw after the first one (also across facings, brush and clip repeats)
