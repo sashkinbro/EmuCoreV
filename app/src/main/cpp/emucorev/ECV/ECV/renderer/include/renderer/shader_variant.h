@@ -109,6 +109,9 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
         // only a multisampled fetch variant carries this byte: the identity of every other shader module is unchanged
         if (hints.ms_color_input)
             put(0x4D, 1);
+        // likewise the lifted fetch variant (fetch_lift.h)
+        if (hints.fetch_as_one)
+            put(0x4C, 1);
     }
     return bytes;
 }

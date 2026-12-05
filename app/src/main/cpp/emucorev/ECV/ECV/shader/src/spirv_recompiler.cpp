@@ -1136,8 +1136,10 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             // This is not supported on OpenGL with SpirV
             // B140: a multisampled colour attachment is read per sample (SampleId turns the shader into a per-sample one)
             const bool ms_input = translation_state.hints->ms_color_input;
+            // the lifted variant (fetch_lift.h) reads 1.0 instead of the colour and has no input attachment
+            const bool fetch_as_one = translation_state.hints->fetch_as_one;
             spv::Id sample_id = spv::NoResult;
-            if (ms_input) {
+            if (ms_input && !fetch_as_one) {
                 b.addCapability(spv::CapabilitySampleRateShading);
                 sample_id = b.createVariable(spv::NoPrecision, spv::StorageClassInput, b.makeIntType(32), "gl_SampleID");
                 b.addDecoration(sample_id, spv::DecorationBuiltIn, spv::BuiltInSampleId);
@@ -1146,17 +1148,26 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 translation_state.interfaces.push_back(sample_id);
                 sample_id = b.createLoad(sample_id, spv::NoPrecision);
             }
-            const spv::Id image_type = b.makeImageType(f32, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
-            const spv::Id last_frag_data = b.createVariable(precision, spv::StorageClassUniformConstant, image_type, "last_frag_data");
-            b.addDecoration(last_frag_data, spv::DecorationInputAttachmentIndex, 0);
-            b.addDecoration(last_frag_data, spv::DecorationBinding, 0);
-            b.addDecoration(last_frag_data, spv::DecorationDescriptorSet, 1);
+            spv::Id last_frag_data = spv::NoResult;
+            if (!fetch_as_one) {
+                const spv::Id image_type = b.makeImageType(f32, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
+                last_frag_data = b.createVariable(precision, spv::StorageClassUniformConstant, image_type, "last_frag_data");
+                b.addDecoration(last_frag_data, spv::DecorationInputAttachmentIndex, 0);
+                b.addDecoration(last_frag_data, spv::DecorationBinding, 0);
+                b.addDecoration(last_frag_data, spv::DecorationDescriptorSet, 1);
+            }
 
             // we must read from the image at coordinates (0,0) (offset from the current pixel) to get the last pixel value
             spv::Id coord_0 = b.makeIntConstant(0);
             const spv::Id ivec2 = b.makeVectorType(b.makeIntType(32), 2);
             coord_0 = b.makeCompositeConstant(ivec2, { coord_0, coord_0 });
             const auto read_subpass = [&](spv::Id result_type, spv::Id image_var) {
+                if (fetch_as_one) {
+                    // float colour: 1.0; the raw path is never taken by a lifted draw (use_raw_image is 0)
+                    const bool is_float = result_type == v4;
+                    const spv::Id one = is_float ? b.makeFloatConstant(1.0f) : b.makeUintConstant(0);
+                    return b.makeCompositeConstant(result_type, { one, one, one, one });
+                }
                 if (!ms_input)
                     return b.createOp(spv::OpImageRead, result_type, { b.createLoad(image_var, spv::NoPrecision), coord_0 });
                 const std::vector<spv::IdImmediate> operands = { { true, b.createLoad(image_var, spv::NoPrecision) }, { true, coord_0 },
@@ -1165,11 +1176,14 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
             };
             if (translation_state.hints->raw_color_attachment_input) {
                 const spv::Id raw_component_type = b.makeUintType(32);
-                const spv::Id raw_image_type = b.makeImageType(raw_component_type, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
-                const spv::Id last_frag_data_raw = b.createVariable(spv::NoPrecision, spv::StorageClassUniformConstant, raw_image_type, "last_frag_data_rawUI");
-                b.addDecoration(last_frag_data_raw, spv::DecorationInputAttachmentIndex, 1);
-                b.addDecoration(last_frag_data_raw, spv::DecorationBinding, 2);
-                b.addDecoration(last_frag_data_raw, spv::DecorationDescriptorSet, 1);
+                spv::Id last_frag_data_raw = spv::NoResult;
+                if (!fetch_as_one) {
+                    const spv::Id raw_image_type = b.makeImageType(raw_component_type, spv::DimSubpassData, false, false, ms_input, 2, spv::ImageFormatUnknown);
+                    last_frag_data_raw = b.createVariable(spv::NoPrecision, spv::StorageClassUniformConstant, raw_image_type, "last_frag_data_rawUI");
+                    b.addDecoration(last_frag_data_raw, spv::DecorationInputAttachmentIndex, 1);
+                    b.addDecoration(last_frag_data_raw, spv::DecorationBinding, 2);
+                    b.addDecoration(last_frag_data_raw, spv::DecorationDescriptorSet, 1);
+                }
 
                 const spv::Id use_raw_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_use_raw_image) });
                 const spv::Id read_float_input = b.createBinOp(spv::OpFOrdLessThan, b.makeBoolType(), b.createLoad(use_raw_ptr, spv::NoPrecision), b.makeFloatConstant(0.5f));

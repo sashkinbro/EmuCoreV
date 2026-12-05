@@ -26,6 +26,7 @@
 #include <functional>
 #include <limits>
 #include <span>
+#include <unordered_map>
 #include <vector>
 
 #include <gxm/functions.h>
@@ -34,6 +35,9 @@
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/uniform_slack.h>
 #include <renderer/vulkan/vertex_stream.h>
+#include <shader/fetch_lift.h>
+#include <shader/spirv_recompiler.h>
+#include <shader/uniform_block.h>
 #include <shader/vertex_pull.h>
 
 #include <config/state.h>
@@ -806,6 +810,185 @@ struct AssumeVisibleIfSkipped {
 };
 } // namespace
 
+// the renderer's fragment block of this draw (draw() fills it before the upload; the fetch lift reads it before the pipeline lookup)
+static void fill_frag_ublock(VKContext &context) {
+    auto &frag_ublock = context.curr_frag_ublock.base_block;
+    frag_ublock.writing_mask = context.record.writing_mask;
+    frag_ublock.res_multiplier = context.state.res_multiplier;
+    frag_ublock.dither_enabled = context.record.color_surface.dither ? 1.0f : 0.0f;
+    const raster::PointUvFlip point_flip = raster::point_uv_flip(context.record.front_polygon_mode);
+    frag_ublock.point_flip_u = point_flip.flip_u ? 1.0f : 0.0f;
+    frag_ublock.point_flip_v = point_flip.flip_v ? 1.0f : 0.0f;
+    frag_ublock.use_raw_image = (context.state.features.preserve_f16_nan_as_u16
+                                    && context.record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16
+                                    && context.state.surface_cache.current_surface_raw_is_valid())
+        ? 1.0f
+        : 0.0f;
+}
+
+// the part of the block filled after the debug overrides of fill_frag_ublock's values
+static void fill_frag_ublock_late(VKContext &context) {
+    auto &frag_ublock = context.curr_frag_ublock.base_block;
+    const bool has_msaa = context.render_target->multisample_mode;
+    const bool has_downscale = context.record.color_surface.downscale;
+    if (has_msaa && !has_downscale)
+        frag_ublock.res_multiplier *= 2;
+    else if (!has_msaa && has_downscale)
+        frag_ublock.res_multiplier /= 2;
+
+    // Cast-sampler UV re-anchor inputs
+    frag_ublock.cast_sampler_mask = static_cast<float>(context.curr_frag_ublock.cast_sampler_bits);
+    frag_ublock.cast_phase_mask = static_cast<float>(context.curr_frag_ublock.cast_phase_bits);
+    frag_ublock.raw_cast_mask = static_cast<float>(context.curr_frag_ublock.raw_cast_bits);
+    frag_ublock.inv_frag_width = 1.0f / static_cast<float>(context.render_target->width);
+    frag_ublock.inv_frag_height = 1.0f / static_cast<float>(context.render_target->height);
+}
+
+static bool is_unorm_colour(vk::Format format) {
+    switch (format) {
+    case vk::Format::eR8G8B8A8Unorm:
+    case vk::Format::eB8G8R8A8Unorm:
+    case vk::Format::eA8B8G8R8UnormPack32:
+    case vk::Format::eR8Unorm:
+    case vk::Format::eR8G8Unorm:
+    case vk::Format::eR5G6B5UnormPack16:
+    case vk::Format::eB5G6R5UnormPack16:
+    case vk::Format::eR4G4B4A4UnormPack16:
+    case vk::Format::eB4G4R4A4UnormPack16:
+    case vk::Format::eR5G5B5A1UnormPack16:
+    case vk::Format::eB5G5R5A1UnormPack16:
+    case vk::Format::eA1R5G5B5UnormPack16:
+    case vk::Format::eA2B10G10R10UnormPack32:
+    case vk::Format::eA2R10G10B10UnormPack32:
+    case vk::Format::eR16Unorm:
+    case vk::Format::eR16G16Unorm:
+    case vk::Format::eR16G16B16A16Unorm:
+        return true;
+    default:
+        return false;
+    }
+}
+
+// Fetch multiply lift (shader/fetch_lift.h): a fetching draw whose program only scales the colour by a value that is the same for the whole
+// draw (o = dst * F) is drawn with a variant that outputs F and blends dst * F. The blend unit orders overlapping primitives by itself, so the
+// draw needs no input attachment read, no self-dependency and no per-primitive split. Proven per draw from the translated program and the
+// draw's own uniform data; any doubt keeps the exact fetch path.
+static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const char *&why) {
+    VKState &state = context.state;
+    const GxmRecordState &record = context.record;
+    if (!state.features.direct_fragcolor || !state.features.enable_memory_mapping || !fragment_program_gxp.is_frag_color_used())
+        return (why = "path", false);
+    if (context.shell_fetch_snapshot || context.ms_scene.active || context.ms_scene.raw_ms || context.current_color_raw_image)
+        return (why = "pass", false);
+    // a masked scene keeps its mask test (the lifted variant discards the same fragments: the test does not read the colour)
+    if (gxm_fragment_program.is_maskupdate)
+        return (why = "mask update", false);
+    if (record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED || record.back_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED)
+        return (why = "disabled", false);
+    if ((fragment_program_gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED) || fragment_program_gxp.has_no_effect())
+        return (why = "no output", false);
+    const VKFragmentProgram &vk_fragment = *reinterpret_cast<const VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
+    if (vk_fragment.blending.blendEnable || !vk_fragment.blending.colorWriteMask)
+        return (why = "gxm blend", false);
+    if (record.color_surface.colorFormat == SCE_GXM_COLOR_FORMAT_U8_A
+        || (state.features.preserve_f16_nan_as_u16 && record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16))
+        return (why = "format", false);
+    // dst must lie in [0, 1], and the blend clamps F to [0, 1] like the attachment clamps the program's output
+    const auto colour_entry = state.colour_entry(record.color_base_format);
+    if (!colour_entry || !colour_entry->blend_ok || !is_unorm_colour(colour_entry->format))
+        return (why = "host format", false);
+    // a gamma corrected surface is the sRGB view of R8G8B8A8 (context.cpp): the fetch reads and the blend works on the same linear values.
+    // Any other gamma surface is not lifted.
+    if (record.is_gamma_corrected && colour_entry->format != vk::Format::eR8G8B8A8Unorm)
+        return (why = "gamma format", false);
+
+    const SceGxmVertexProgram &gxm_vertex_program = *record.vertex_program.get(mem);
+    shader::Hints hints = context.shader_hints;
+    hints.color_format = record.color_surface.colorFormat;
+    hints.vertex_output_mask = gxm_vertex_program.renderer_data->varying_location_mask;
+    hints.raw_color_attachment_input = false;
+    hints.ms_color_input = false;
+    hints.fetch_as_one = false;
+    std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment.hash, hints);
+    if (!slot)
+        return (why = "analysis", false);
+
+    // the data the GPU reads for this draw: the renderer's fragment block and the guest memory behind the buffer addresses in it
+    fill_frag_ublock(context);
+    fill_frag_ublock_late(context);
+    using Block = shader::RenderFragUniformBlockExtended;
+    alignas(8) uint8_t block[Block::get_max_size()] = {};
+    std::memcpy(block, &context.curr_frag_ublock.base_block, sizeof(context.curr_frag_ublock.base_block));
+    std::memcpy(block + Block::get_buffer_addresses_offset(0), context.curr_frag_ublock.buffer_addresses, sizeof(context.curr_frag_ublock.buffer_addresses));
+    shader::FetchLiftIo io;
+    io.block_decides_per_draw = false;
+    // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off
+    io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
+        if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID)
+            return false;
+        value = 0;
+        return true;
+    };
+    io.read_block = [&](uint32_t set, uint32_t binding, uint32_t offset, uint32_t size, void *out) {
+        if (set != 0 || binding != 1 || offset > sizeof(block) || size > sizeof(block) - offset)
+            return false;
+        std::memcpy(out, block + offset, size);
+        return true;
+    };
+    io.read_memory = [&](uint64_t address, uint32_t size, void *out) {
+        for (const auto &[guest, mapping] : state.mapped_memories) {
+            if (address < mapping.buffer_address || address - mapping.buffer_address >= mapping.size)
+                continue;
+            const uint64_t offset = address - mapping.buffer_address;
+            if (size > mapping.size - offset)
+                return false;
+            const vkutil::Buffer *mirror = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
+            const uint8_t *src = (mirror && mirror->mapped_data)
+                ? reinterpret_cast<const uint8_t *>(mirror->mapped_data) + offset
+                : Ptr<const uint8_t>(static_cast<Address>(guest + offset)).get(mem);
+            if (!src)
+                return false;
+            std::memcpy(out, src, size);
+            return true;
+        }
+        return false;
+    };
+    const uint32_t write_mask = static_cast<uint32_t>(vk_fragment.blending.colorWriteMask);
+    const shader::FetchLiftResult result = slot->evaluate(io, write_mask);
+    if (result.status == shader::FetchLiftStatus::Refused) {
+        slot.reset();
+        return (why = "refused", false);
+    }
+    if (result.status != shader::FetchLiftStatus::Lift)
+        return (why = "refused for draw", false);
+    for (uint32_t c = 0; c < 4; c++) {
+        // the attachment clamps dst * F to [0, 1]; the blend clamps F first: the same unless F > 1
+        if ((write_mask & (1u << c)) && !(result.factor[c] <= 1.0f))
+            return (why = "factor > 1", false);
+    }
+    return true;
+}
+
+static bool decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp) {
+    const char *why = "";
+    const bool lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, why);
+#if ECV_ORACLE
+    // debug builds: each program's first decision and every change of its reason
+    if (fragment_program_gxp.is_frag_color_used()) {
+        static std::unordered_map<uint64_t, const char *> last;
+        uint64_t key = 0;
+        std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
+        const char *now = lift ? "lifted" : why;
+        auto [it, fresh] = last.emplace(key, now);
+        if (fresh || it->second != now) {
+            it->second = now;
+            LOG_WARN("fetch lift {:016x}: {}", key, now);
+        }
+    }
+#endif
+    return lift;
+}
+
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
     const AssumeVisibleIfSkipped assume_visible_if_skipped{ context, context.visibility_activations_seen, count };
@@ -953,6 +1136,17 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
     const SceGxmFragmentProgram &gxm_fragment_program = *context.record.fragment_program.get(mem);
     const SceGxmProgram &fragment_program_gxp = *renderer::get_program(gxm_fragment_program, mem);
+    // a lifted fetching draw (decide_fetch_lift) blends instead of reading the framebuffer: it is not a fetching draw for the pass
+    const bool fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp);
+    if (fetch_lift != context.fetch_lift) {
+        context.fetch_lift = fetch_lift;
+        context.refresh_pipeline = true;
+    }
+    const bool fetches = fragment_program_gxp.is_frag_color_used() && !fetch_lift;
+#if ECV_LAB_PROF
+    if (fetch_lift)
+        prof::count(prof::C_fetch_lifted);
+#endif
 #if ECV_ORACLE
     if (fragment_program_gxp.is_frag_color_used()) {
         ecv::oracle::gpu::fbfetch_note(vert_program->renderer_data->hash.data(), frag_program->renderer_data->hash.data());
@@ -1005,7 +1199,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         if (vk_frag_program.blending.blendEnable)
             context.state.surface_cache.mark_current_surface_blended();
     }
-    if (context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used() && context.state.features.split_fbfetch_between_draws
+    if (context.state.features.direct_fragcolor && fetches && context.state.features.split_fbfetch_between_draws
         && context.in_renderpass && context.prev_draw_fbfetch) {
         // Two consecutive fetching draws inside ONE render pass instance read wrong tile data on some drivers (Adreno 840 stock, B025; proven
         // at start-up by gpu_caps_selftest.h, never guessed from a vendor name): restart the instance (attachments stored, then loaded again).
@@ -1020,7 +1214,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.start_render_pass();
         context.dyn_pass = scene_dyn_pass;
     }
-    context.prev_draw_fbfetch = context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used();
+    context.prev_draw_fbfetch = context.state.features.direct_fragcolor && fetches;
 #if ECV_ORACLE
     if (context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used()
         && ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_FB_RESTART) && context.in_renderpass) {
@@ -1032,7 +1226,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         context.start_render_pass();
     }
 #endif
-    if (context.state.features.direct_fragcolor && fragment_program_gxp.is_frag_color_used()) {
+    if (context.state.features.direct_fragcolor && fetches) {
         // the fragment shader is using programmable blending with a subpass input
         fbfetch_self_dependency(context);
     } else if (context.state.features.support_shader_interlock
@@ -1263,17 +1457,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 
     auto &frag_ublock = context.curr_frag_ublock.base_block;
-    frag_ublock.writing_mask = context.record.writing_mask;
-    frag_ublock.res_multiplier = context.state.res_multiplier;
-    frag_ublock.dither_enabled = context.record.color_surface.dither ? 1.0f : 0.0f;
-    const raster::PointUvFlip point_flip = raster::point_uv_flip(context.record.front_polygon_mode);
-    frag_ublock.point_flip_u = point_flip.flip_u ? 1.0f : 0.0f;
-    frag_ublock.point_flip_v = point_flip.flip_v ? 1.0f : 0.0f;
-    frag_ublock.use_raw_image = (context.state.features.preserve_f16_nan_as_u16
-                                    && context.record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16
-                                    && context.state.surface_cache.current_surface_raw_is_valid())
-        ? 1.0f
-        : 0.0f;
+    fill_frag_ublock(context);
 #if ECV_ORACLE
     if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_NO_RAW))
         frag_ublock.use_raw_image = 0.0f;
@@ -1282,19 +1466,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             reinterpret_cast<VKFragmentProgram *>(context.record.fragment_program.get(mem)->renderer_data.get())->blending.blendEnable,
             context.current_color_raw_view != nullptr);
 #endif
-    const bool has_msaa = context.render_target->multisample_mode;
-    const bool has_downscale = context.record.color_surface.downscale;
-    if (has_msaa && !has_downscale)
-        frag_ublock.res_multiplier *= 2;
-    else if (!has_msaa && has_downscale)
-        frag_ublock.res_multiplier /= 2;
-
-    // Cast-sampler UV re-anchor inputs
-    frag_ublock.cast_sampler_mask = static_cast<float>(context.curr_frag_ublock.cast_sampler_bits);
-    frag_ublock.cast_phase_mask = static_cast<float>(context.curr_frag_ublock.cast_phase_bits);
-    frag_ublock.raw_cast_mask = static_cast<float>(context.curr_frag_ublock.raw_cast_bits);
-    frag_ublock.inv_frag_width = 1.0f / static_cast<float>(context.render_target->width);
-    frag_ublock.inv_frag_height = 1.0f / static_cast<float>(context.render_target->height);
+    fill_frag_ublock_late(context);
     if (context.curr_frag_ublock.changed || memcmp(&context.prev_frag_ublock, &frag_ublock, sizeof(frag_ublock)) != 0) {
         // TODO: this intermediate step can be avoided
         context.curr_frag_ublock.copy_to(context.shader_info_temp);
@@ -1335,7 +1507,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const bool writes_color = !draws_mask_update && !(fragment_program_gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED)
         && (fragment_blending.colorWriteMask || context.current_color_raw_image || context.ms_scene.raw_ms);
     const bool serialize_prims = ((context.state.features.serialize_fbfetch_primitives && writes_color) || prof_reverse_fetch) && context.state.features.direct_fragcolor
-        && fragment_program_gxp.is_frag_color_used() && context.in_renderpass
+        && fetches && context.in_renderpass
         && !(context.shell_fetch_snapshot && !context.ms_scene.active); // a snapshot input holds the pre-draw pixels whatever the order
     bool prims_issued = false; // a serialised draw orders every sub-draw after the first one (also across facings, brush and clip repeats)
     const auto issue_draw = [&]() {

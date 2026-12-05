@@ -51,6 +51,10 @@ struct Hints {
     // read at gl_SampleID (Vulkan subpass fetch only)
     bool ms_color_input = false;
 
+    // Fetch multiply lift (shader/fetch_lift.h): the fetched colour reads as 1.0, so the program outputs the factor it would have scaled
+    // the colour by; the pipeline blends dst * src instead (Vulkan subpass fetch only). No input attachment is declared.
+    bool fetch_as_one = false;
+
     // Vulkan must not statically declare inputs absent from the paired vertex
     // shader, even when a runtime iterator mask selects their fallback value.
     uint32_t vertex_output_mask = 0xFFFFFFFFu;

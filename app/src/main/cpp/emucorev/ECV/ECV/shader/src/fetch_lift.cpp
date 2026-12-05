@@ -1,0 +1,1944 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+// See fetch_lift.h. The interpreter runs the program once per draw on "lanes" (one 32-bit scalar each):
+//  - Const: a known value (the draw's uniform data and the program's constants),
+//  - Scaled: dst[ch] * k (dst is the fetched colour, in [0, 1]),
+//  - Packed: two halves (packHalf2x16) of which each is a known half or a Scaled value,
+//  - Free: unknown, but independent of dst (varyings, textures, ...),
+//  - Poison: depends on dst in a way that is not modelled.
+// Anything the interpreter does not know refuses the lift: it is never needed for correctness.
+
+#define SPV_ENABLE_UTILITY_CODE
+#include <SPIRV/GLSL.std.450.h>
+#include <SPIRV/spirv.hpp>
+
+#include <shader/fetch_lift.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <unordered_map>
+
+namespace shader {
+
+namespace {
+
+enum LaneKind : uint8_t {
+    L_CONST,
+    L_SCALED,
+    L_PACKED,
+    L_FREE,
+    L_POISON,
+};
+
+struct Lane {
+    uint8_t kind = L_FREE;
+    uint8_t ext = 0; // a Const computed from the draw's data (a decision taken on it depends on the draw)
+    uint8_t ch[2] = {}; // Scaled: ch[0]; Packed: channel of the scaled lo / hi half
+    uint8_t scaled_half = 0; // Packed: bit 0 = lo half is Scaled, bit 1 = hi half is Scaled (else its bits are in `bits`)
+    uint32_t bits = 0;
+    float k[2] = {};
+};
+
+static_assert(sizeof(Lane) <= 20);
+
+uint32_t f2u(float f) {
+    uint32_t u;
+    std::memcpy(&u, &f, 4);
+    return u;
+}
+
+float u2f(uint32_t u) {
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
+uint16_t float_to_half(float f) {
+    const uint32_t x = f2u(f);
+    const uint32_t sign = (x >> 16) & 0x8000u;
+    const uint32_t exp = (x >> 23) & 0xFFu;
+    uint32_t man = x & 0x7FFFFFu;
+    if (exp == 0xFF)
+        return static_cast<uint16_t>(sign | 0x7C00u | (man ? 0x200u | (man >> 13) : 0u));
+    const int e = static_cast<int>(exp) - 127 + 15;
+    if (e >= 0x1F)
+        return static_cast<uint16_t>(sign | 0x7C00u);
+    if (e <= 0) {
+        if (e < -10)
+            return static_cast<uint16_t>(sign);
+        man |= 0x800000u;
+        const uint32_t shift = static_cast<uint32_t>(14 - e);
+        uint32_t h = man >> shift;
+        const uint32_t rem = man & ((1u << shift) - 1u);
+        const uint32_t half = 1u << (shift - 1u);
+        if (rem > half || (rem == half && (h & 1u)))
+            h++;
+        return static_cast<uint16_t>(sign | h);
+    }
+    uint32_t h = (static_cast<uint32_t>(e) << 10) | (man >> 13);
+    const uint32_t rem = man & 0x1FFFu;
+    if (rem > 0x1000u || (rem == 0x1000u && (h & 1u)))
+        h++;
+    return static_cast<uint16_t>(sign | h);
+}
+
+float half_to_float(uint16_t h) {
+    const uint32_t sign = static_cast<uint32_t>(h & 0x8000u) << 16;
+    uint32_t e = (h >> 10) & 0x1Fu;
+    uint32_t m = h & 0x3FFu;
+    uint32_t x;
+    if (e == 0) {
+        if (m == 0) {
+            x = sign;
+        } else {
+            e = 127 - 15 + 1;
+            while (!(m & 0x400u)) {
+                m <<= 1;
+                e--;
+            }
+            m &= 0x3FFu;
+            x = sign | (e << 23) | (m << 13);
+        }
+    } else if (e == 31) {
+        x = sign | 0x7F800000u | (m << 13);
+    } else {
+        x = sign | ((e + 112) << 23) | (m << 13);
+    }
+    return u2f(x);
+}
+
+Lane cst(uint32_t bits, uint8_t ext) {
+    Lane l;
+    l.kind = L_CONST;
+    l.bits = bits;
+    l.ext = ext;
+    return l;
+}
+
+Lane cstf(float f, uint8_t ext) {
+    return cst(f2u(f), ext);
+}
+
+Lane free_lane() {
+    return Lane{};
+}
+
+Lane poison() {
+    Lane l;
+    l.kind = L_POISON;
+    return l;
+}
+
+// dst[ch] * k; dst lies in [0, 1], so a finite k keeps it finite
+Lane scaled(uint8_t ch, float k) {
+    if (!std::isfinite(k))
+        return poison();
+    if (k == 0.0f)
+        return cstf(0.0f, 0);
+    Lane l;
+    l.kind = L_SCALED;
+    l.ch[0] = ch;
+    l.k[0] = k;
+    return l;
+}
+
+bool dd(const Lane &l) {
+    return l.kind == L_SCALED || l.kind == L_POISON || (l.kind == L_PACKED && l.scaled_half);
+}
+
+float fv(const Lane &l) {
+    return u2f(l.bits);
+}
+
+// an operation the algebra does not model
+Lane opaque(const Lane &a) {
+    return dd(a) ? poison() : free_lane();
+}
+
+Lane opaque(const Lane &a, const Lane &b) {
+    return (dd(a) || dd(b)) ? poison() : free_lane();
+}
+
+Lane opaque(const Lane &a, const Lane &b, const Lane &c) {
+    return (dd(a) || dd(b) || dd(c)) ? poison() : free_lane();
+}
+
+bool both_const(const Lane &a, const Lane &b) {
+    return a.kind == L_CONST && b.kind == L_CONST;
+}
+
+Lane fmul(const Lane &a, const Lane &b) {
+    if (both_const(a, b))
+        return cstf(fv(a) * fv(b), a.ext | b.ext);
+    if (a.kind == L_SCALED && b.kind == L_CONST)
+        return scaled(a.ch[0], a.k[0] * fv(b));
+    if (b.kind == L_SCALED && a.kind == L_CONST)
+        return scaled(b.ch[0], b.k[0] * fv(a));
+    return opaque(a, b);
+}
+
+bool is_zero(const Lane &l) {
+    return l.kind == L_CONST && (l.bits & 0x7FFFFFFFu) == 0;
+}
+
+Lane fadd(const Lane &a, const Lane &b) {
+    if (both_const(a, b))
+        return cstf(fv(a) + fv(b), a.ext | b.ext);
+    if (a.kind == L_SCALED && is_zero(b))
+        return a;
+    if (b.kind == L_SCALED && is_zero(a))
+        return b;
+    if (a.kind == L_SCALED && b.kind == L_SCALED && a.ch[0] == b.ch[0])
+        return scaled(a.ch[0], a.k[0] + b.k[0]);
+    return opaque(a, b);
+}
+
+Lane fneg(const Lane &a) {
+    if (a.kind == L_CONST)
+        return cst(a.bits ^ 0x80000000u, a.ext);
+    if (a.kind == L_SCALED)
+        return scaled(a.ch[0], -a.k[0]);
+    return opaque(a);
+}
+
+// range of a Scaled lane over dst in [0, 1]
+void scaled_range(const Lane &a, float &lo, float &hi) {
+    lo = std::min(0.0f, a.k[0]);
+    hi = std::max(0.0f, a.k[0]);
+}
+
+Lane fmax_lane(const Lane &a, const Lane &b) {
+    if (both_const(a, b)) {
+        const float x = fv(a), y = fv(b);
+        if (std::isnan(x) || std::isnan(y))
+            return free_lane();
+        return cstf(x < y ? y : x, a.ext | b.ext);
+    }
+    const Lane *s = a.kind == L_SCALED ? &a : (b.kind == L_SCALED ? &b : nullptr);
+    const Lane *c = s == &a ? &b : &a;
+    if (s && c->kind == L_CONST && !std::isnan(fv(*c))) {
+        float lo, hi;
+        scaled_range(*s, lo, hi);
+        if (fv(*c) <= lo)
+            return *s;
+        if (fv(*c) >= hi)
+            return *c;
+        return poison();
+    }
+    return opaque(a, b);
+}
+
+Lane fmin_lane(const Lane &a, const Lane &b) {
+    if (both_const(a, b)) {
+        const float x = fv(a), y = fv(b);
+        if (std::isnan(x) || std::isnan(y))
+            return free_lane();
+        return cstf(y < x ? y : x, a.ext | b.ext);
+    }
+    const Lane *s = a.kind == L_SCALED ? &a : (b.kind == L_SCALED ? &b : nullptr);
+    const Lane *c = s == &a ? &b : &a;
+    if (s && c->kind == L_CONST && !std::isnan(fv(*c))) {
+        float lo, hi;
+        scaled_range(*s, lo, hi);
+        if (fv(*c) >= hi)
+            return *s;
+        if (fv(*c) <= lo)
+            return *c;
+        return poison();
+    }
+    return opaque(a, b);
+}
+
+// a known half of a packHalf2x16 operand
+struct HalfLane {
+    uint8_t kind; // L_CONST (bits), L_SCALED (ch, k), L_FREE, L_POISON
+    uint16_t bits;
+    uint8_t ch;
+    float k;
+};
+
+HalfLane half_of(const Lane &l) {
+    if (l.kind == L_CONST)
+        return { L_CONST, float_to_half(fv(l)), 0, 0.0f };
+    if (l.kind == L_SCALED && std::fabs(l.k[0]) <= 65504.0f)
+        return { L_SCALED, 0, l.ch[0], l.k[0] };
+    if (l.kind == L_FREE)
+        return { L_FREE, 0, 0, 0.0f };
+    return { L_POISON, 0, 0, 0.0f };
+}
+
+Lane pack_half(const Lane &x, const Lane &y) {
+    const HalfLane lo = half_of(x), hi = half_of(y);
+    if (lo.kind == L_POISON || hi.kind == L_POISON)
+        return poison();
+    if (lo.kind == L_FREE || hi.kind == L_FREE)
+        return (lo.kind == L_SCALED || hi.kind == L_SCALED) ? poison() : free_lane();
+    if (lo.kind == L_CONST && hi.kind == L_CONST)
+        return cst(static_cast<uint32_t>(lo.bits) | (static_cast<uint32_t>(hi.bits) << 16), x.ext | y.ext);
+    Lane l;
+    l.kind = L_PACKED;
+    l.ext = x.ext | y.ext;
+    if (lo.kind == L_SCALED) {
+        l.scaled_half |= 1;
+        l.ch[0] = lo.ch;
+        l.k[0] = lo.k;
+    } else {
+        l.bits |= lo.bits;
+    }
+    if (hi.kind == L_SCALED) {
+        l.scaled_half |= 2;
+        l.ch[1] = hi.ch;
+        l.k[1] = hi.k;
+    } else {
+        l.bits |= static_cast<uint32_t>(hi.bits) << 16;
+    }
+    return l;
+}
+
+void unpack_half(const Lane &l, Lane out[2]) {
+    if (l.kind == L_CONST) {
+        out[0] = cstf(half_to_float(static_cast<uint16_t>(l.bits & 0xFFFFu)), l.ext);
+        out[1] = cstf(half_to_float(static_cast<uint16_t>(l.bits >> 16)), l.ext);
+        return;
+    }
+    if (l.kind == L_PACKED) {
+        out[0] = (l.scaled_half & 1) ? scaled(l.ch[0], l.k[0]) : cstf(half_to_float(static_cast<uint16_t>(l.bits & 0xFFFFu)), l.ext);
+        out[1] = (l.scaled_half & 2) ? scaled(l.ch[1], l.k[1]) : cstf(half_to_float(static_cast<uint16_t>(l.bits >> 16)), l.ext);
+        return;
+    }
+    out[0] = out[1] = opaque(l);
+}
+
+bool same_lane(const Lane &a, const Lane &b) {
+    if (a.kind != b.kind)
+        return false;
+    switch (a.kind) {
+    case L_CONST: return a.bits == b.bits;
+    case L_SCALED: return a.ch[0] == b.ch[0] && a.k[0] == b.k[0];
+    default: return false;
+    }
+}
+
+enum TypeKind : uint8_t {
+    T_OTHER,
+    T_VOID,
+    T_BOOL,
+    T_INT,
+    T_FLOAT,
+    T_VECTOR,
+    T_MATRIX,
+    T_ARRAY,
+    T_RUNTIME_ARRAY,
+    T_STRUCT,
+    T_POINTER,
+    T_IMAGE,
+    T_SAMPLED_IMAGE,
+    T_SAMPLER,
+    T_FUNCTION,
+};
+
+struct Type {
+    TypeKind kind = T_OTHER;
+    bool is_signed = false;
+    bool supported = false; // made of 32-bit scalars only
+    uint32_t width = 0;
+    uint32_t elem = 0; // vector/matrix/array element, pointer pointee, image sampled type
+    uint32_t count = 0; // vector/matrix/array length
+    uint32_t storage = 0; // pointer storage class
+    uint32_t dim = 0; // image dimension
+    uint32_t lanes = 0;
+    std::vector<uint32_t> members;
+    std::vector<uint32_t> member_lane_offset;
+};
+
+struct Decoration {
+    bool has_set = false, has_binding = false, has_location = false, has_builtin = false, has_stride = false, has_spec_id = false;
+    uint32_t set = 0, binding = 0, location = 0, builtin = 0, stride = 0, spec_id = 0;
+};
+
+enum ValTag : uint8_t {
+    V_NONE,
+    V_LANES,
+    V_PTR,
+    V_HANDLE,
+};
+
+struct ValRef {
+    ValTag tag = V_NONE;
+    uint32_t type = 0;
+    uint32_t a = 0; // lanes: arena offset; ptr: pointer index; handle: variable id
+    uint32_t n = 0; // lanes: count
+};
+
+enum PtrSpace : uint8_t {
+    P_MEM, // pool lanes (Private, Function, Output)
+    P_BLOCK, // uniform block (set, binding), byte offset
+    P_PSB, // physical storage buffer, address
+    P_INPUT, // loads are Free
+    P_OTHER, // loads are Free, stores refuse
+    P_HANDLE, // an image / sampler variable
+};
+
+struct PtrVal {
+    PtrSpace space = P_OTHER;
+    uint32_t type = 0; // pointee
+    uint32_t var = 0;
+    uint64_t pos = 0; // lane offset (P_MEM), byte offset (P_BLOCK), address (P_PSB)
+    uint32_t set = 0, binding = 0;
+};
+
+struct Function {
+    size_t body = 0; // word offset of the first instruction after the parameters
+    std::vector<uint32_t> params;
+};
+
+struct GlobalVar {
+    uint32_t id;
+    uint32_t ptr_type;
+    uint32_t storage;
+    uint32_t init;
+};
+
+constexpr uint32_t kArenaLanes = 1u << 16;
+constexpr uint32_t kPoolLanes = 1u << 16;
+constexpr uint32_t kStepLimit = 200000;
+constexpr int kCallDepth = 16;
+
+struct Fail {};
+
+class Module final : public FetchLiftModule {
+public:
+    std::vector<uint32_t> words;
+    uint32_t bound = 0;
+    uint32_t glsl_set = 0;
+    uint32_t entry = 0;
+    std::vector<Type> types;
+    std::vector<Decoration> decos;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> member_offsets; // struct id -> byte offset of each member
+    std::vector<size_t> label_pos;
+    std::unordered_map<uint32_t, Function> functions;
+    size_t globals_begin = 0, globals_end = 0; // types, constants and global variables
+    std::vector<GlobalVar> globals;
+    uint32_t fetch_var = 0; // the float subpass input
+    uint32_t color_var = 0; // Output at Location 0
+
+    // evaluation state
+    const FetchLiftIo *io = nullptr;
+    std::vector<ValRef> ids;
+    std::vector<Lane> arena;
+    uint32_t arena_used = 0;
+    std::vector<Lane> pool;
+    uint32_t pool_used = 0;
+    std::vector<PtrVal> ptrs;
+    uint32_t steps = 0;
+    bool decided_on_draw = false;
+
+    bool parse_module(const uint32_t *code, size_t count);
+    FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) override;
+
+    // --- helpers
+    [[noreturn]] static void fail() {
+        throw Fail{};
+    }
+
+    const Type &type(uint32_t id) const {
+        if (id >= types.size())
+            fail();
+        return types[id];
+    }
+
+    uint32_t alloc_lanes(uint32_t n) {
+        if (arena_used + n > kArenaLanes)
+            fail();
+        const uint32_t at = arena_used;
+        arena_used += n;
+        return at;
+    }
+
+    ValRef make_lanes(uint32_t type_id, uint32_t n) {
+        ValRef v;
+        v.tag = V_LANES;
+        v.type = type_id;
+        v.a = alloc_lanes(n);
+        v.n = n;
+        return v;
+    }
+
+    ValRef make_ptr(uint32_t ptr_type, const PtrVal &p) {
+        ValRef v;
+        v.tag = V_PTR;
+        v.type = ptr_type;
+        v.a = static_cast<uint32_t>(ptrs.size());
+        ptrs.push_back(p);
+        return v;
+    }
+
+    const ValRef &val(uint32_t id) const {
+        if (id >= ids.size() || ids[id].tag == V_NONE)
+            fail();
+        return ids[id];
+    }
+
+    const ValRef &lanes_val(uint32_t id) const {
+        const ValRef &v = val(id);
+        if (v.tag != V_LANES)
+            fail();
+        return v;
+    }
+
+    Lane *lanes(const ValRef &v) {
+        return &arena[v.a];
+    }
+
+    // a known integer (index, selector): a decision taken on the draw's data refuses only this draw
+    uint32_t const_u32(uint32_t id) {
+        const ValRef &v = lanes_val(id);
+        if (v.n != 1)
+            fail();
+        const Lane &l = arena[v.a];
+        if (l.kind != L_CONST)
+            fail();
+        if (l.ext)
+            decided_on_draw = true;
+        return l.bits;
+    }
+
+    void set_result(uint32_t id, const ValRef &v) {
+        if (id >= ids.size())
+            fail();
+        ids[id] = v;
+    }
+
+    bool read_external(const PtrVal &p, uint64_t byte_offset, uint32_t &out) {
+        if (p.space == P_BLOCK)
+            return io->read_block && io->read_block(p.set, p.binding, static_cast<uint32_t>(p.pos + byte_offset), 4, &out);
+        if (p.space == P_PSB)
+            return io->read_memory && io->read_memory(p.pos + byte_offset, 4, &out);
+        return false;
+    }
+
+    // the scalars of a value of type t laid out in a block / buffer from byte 0
+    void collect_offsets(uint32_t t, uint64_t base, std::vector<uint64_t> &out) {
+        const Type &ty = type(t);
+        switch (ty.kind) {
+        case T_BOOL:
+        case T_INT:
+        case T_FLOAT:
+            if (ty.width != 32 && ty.kind != T_BOOL)
+                fail();
+            out.push_back(base);
+            return;
+        case T_VECTOR:
+            for (uint32_t i = 0; i < ty.count; i++)
+                collect_offsets(ty.elem, base + 4ull * i, out);
+            return;
+        case T_ARRAY: {
+            if (!decos[t].has_stride)
+                fail();
+            for (uint32_t i = 0; i < ty.count; i++)
+                collect_offsets(ty.elem, base + static_cast<uint64_t>(decos[t].stride) * i, out);
+            return;
+        }
+        case T_STRUCT: {
+            const auto found = member_offsets.find(t);
+            if (found == member_offsets.end() || found->second.size() != ty.members.size())
+                fail();
+            for (size_t m = 0; m < ty.members.size(); m++)
+                collect_offsets(ty.members[m], base + found->second[m], out);
+            return;
+        }
+        default:
+            fail();
+        }
+    }
+
+    ValRef load(uint32_t result_type, const PtrVal &p) {
+        const Type &rt = type(result_type);
+        if (p.space == P_HANDLE) {
+            ValRef v;
+            v.tag = V_HANDLE;
+            v.type = result_type;
+            v.a = p.var;
+            return v;
+        }
+        if (rt.kind == T_POINTER)
+            fail(); // a loaded pointer (variable pointers) is not modelled
+        if (!rt.supported)
+            fail();
+        ValRef v = make_lanes(result_type, rt.lanes);
+        Lane *out = lanes(v);
+        switch (p.space) {
+        case P_MEM:
+            if (p.pos + rt.lanes > pool_used)
+                fail();
+            std::copy_n(&pool[p.pos], rt.lanes, out);
+            break;
+        case P_BLOCK:
+        case P_PSB: {
+            std::vector<uint64_t> offsets;
+            collect_offsets(result_type, 0, offsets);
+            if (offsets.size() != rt.lanes)
+                fail();
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                uint32_t word = 0;
+                if (!read_external(p, offsets[i], word))
+                    fail();
+                out[i] = cst(word, (p.space == P_PSB || io->block_decides_per_draw) ? 1 : 0);
+            }
+            break;
+        }
+        default:
+            for (uint32_t i = 0; i < rt.lanes; i++)
+                out[i] = free_lane();
+            break;
+        }
+        return v;
+    }
+
+    void store(const PtrVal &p, const ValRef &v) {
+        if (p.space != P_MEM)
+            fail(); // memory side effects are not modelled
+        if (v.tag != V_LANES)
+            fail();
+        const Type &pt = type(p.type);
+        if (pt.lanes != v.n || p.pos + v.n > pool_used)
+            fail();
+        // the fetched colour must not reach a built-in output (depth, sample mask)
+        if (p.var < decos.size() && decos[p.var].has_builtin) {
+            for (uint32_t i = 0; i < v.n; i++)
+                if (dd(arena[v.a + i]))
+                    fail();
+        }
+        std::copy_n(&arena[v.a], v.n, &pool[p.pos]);
+    }
+
+    PtrVal access_chain(const PtrVal &base, const uint32_t *indices, uint32_t index_count) {
+        PtrVal p = base;
+        uint32_t t = base.type;
+        for (uint32_t i = 0; i < index_count; i++) {
+            const Type &ty = type(t);
+            switch (ty.kind) {
+            case T_STRUCT: {
+                const uint32_t m = const_u32(indices[i]);
+                if (m >= ty.members.size())
+                    fail();
+                if (p.space == P_MEM)
+                    p.pos += ty.member_lane_offset[m];
+                else if (p.space == P_BLOCK || p.space == P_PSB) {
+                    const auto found = member_offsets.find(t);
+                    if (found == member_offsets.end() || m >= found->second.size())
+                        fail();
+                    p.pos += found->second[m];
+                }
+                t = ty.members[m];
+                break;
+            }
+            case T_ARRAY:
+            case T_RUNTIME_ARRAY:
+            case T_VECTOR:
+            case T_MATRIX: {
+                uint32_t idx;
+                if (p.space == P_INPUT || p.space == P_OTHER || p.space == P_HANDLE) {
+                    // nothing is read from these through the index
+                    idx = 0;
+                } else {
+                    idx = const_u32(indices[i]);
+                    if (ty.kind != T_RUNTIME_ARRAY && idx >= ty.count)
+                        fail();
+                }
+                const Type &et = type(ty.elem);
+                if (p.space == P_MEM) {
+                    if (ty.kind == T_RUNTIME_ARRAY)
+                        fail();
+                    p.pos += static_cast<uint64_t>(et.lanes) * idx;
+                } else if (p.space == P_BLOCK || p.space == P_PSB) {
+                    if (ty.kind == T_VECTOR)
+                        p.pos += 4ull * idx;
+                    else if (ty.kind == T_MATRIX)
+                        fail();
+                    else {
+                        if (!decos[t].has_stride)
+                            fail();
+                        p.pos += static_cast<uint64_t>(decos[t].stride) * idx;
+                    }
+                }
+                t = ty.elem;
+                break;
+            }
+            default:
+                fail();
+            }
+        }
+        p.type = t;
+        return p;
+    }
+
+    void init_globals();
+    ValRef call(uint32_t function, const std::vector<ValRef> &args, int depth);
+    void exec_ext(const uint32_t *w, uint32_t wc);
+    void exec_generic(const uint32_t *w, uint32_t wc, spv::Op op);
+};
+
+bool Module::parse_module(const uint32_t *code, size_t count) {
+    if (count < 5 || code[0] != spv::MagicNumber)
+        return false;
+    words.assign(code, code + count);
+    bound = words[3];
+    if (bound == 0 || bound > (1u << 22))
+        return false;
+    types.assign(bound, Type{});
+    decos.assign(bound, Decoration{});
+    label_pos.assign(bound, 0);
+    uint32_t fetch_uint_var = 0;
+    std::vector<uint32_t> fetch_candidates;
+
+    size_t pc = 5;
+    Function *current = nullptr;
+    bool in_function = false;
+    while (pc < words.size()) {
+        const uint32_t wc = words[pc] >> 16;
+        const auto op = static_cast<spv::Op>(words[pc] & 0xFFFFu);
+        if (wc == 0 || pc + wc > words.size())
+            return false;
+        const uint32_t *w = &words[pc];
+        if (op >= spv::OpTypeVoid && op <= spv::OpTypeForwardPointer && wc > 1 && w[1] >= bound)
+            return false;
+        if ((op == spv::OpConstant || op == spv::OpVariable || op == spv::OpFunction || op == spv::OpFunctionParameter) && (wc < 3 || w[2] >= bound || w[1] >= bound))
+            return false;
+        switch (op) {
+        case spv::OpExtInstImport: {
+            const char *name = reinterpret_cast<const char *>(&w[2]);
+            if (std::strncmp(name, "GLSL.std.450", (wc - 2) * 4) == 0)
+                glsl_set = w[1];
+            break;
+        }
+        case spv::OpEntryPoint:
+            if (w[1] == spv::ExecutionModelFragment)
+                entry = w[2];
+            break;
+        case spv::OpDecorate: {
+            if (w[1] >= bound)
+                return false;
+            Decoration &d = decos[w[1]];
+            switch (w[2]) {
+            case spv::DecorationDescriptorSet: d.has_set = true; d.set = w[3]; break;
+            case spv::DecorationBinding: d.has_binding = true; d.binding = w[3]; break;
+            case spv::DecorationLocation: d.has_location = true; d.location = w[3]; break;
+            case spv::DecorationBuiltIn: d.has_builtin = true; d.builtin = w[3]; break;
+            case spv::DecorationArrayStride: d.has_stride = true; d.stride = w[3]; break;
+            case spv::DecorationSpecId: d.has_spec_id = true; d.spec_id = w[3]; break;
+            default: break;
+            }
+            break;
+        }
+        case spv::OpMemberDecorate:
+            if (w[3] == spv::DecorationOffset) {
+                auto &offsets = member_offsets[w[1]];
+                if (offsets.size() <= w[2])
+                    offsets.resize(w[2] + 1, 0);
+                offsets[w[2]] = w[4];
+            }
+            break;
+        case spv::OpTypeVoid: types[w[1]].kind = T_VOID; break;
+        case spv::OpTypeBool:
+            types[w[1]] = Type{ .kind = T_BOOL, .supported = true, .width = 32, .lanes = 1 };
+            break;
+        case spv::OpTypeInt:
+            types[w[1]] = Type{ .kind = T_INT, .is_signed = w[3] != 0, .supported = w[2] == 32, .width = w[2], .lanes = 1 };
+            break;
+        case spv::OpTypeFloat:
+            types[w[1]] = Type{ .kind = T_FLOAT, .supported = w[2] == 32, .width = w[2], .lanes = 1 };
+            break;
+        case spv::OpTypeVector:
+        case spv::OpTypeMatrix: {
+            const Type &e = types[w[2]];
+            types[w[1]] = Type{ .kind = op == spv::OpTypeVector ? T_VECTOR : T_MATRIX, .supported = e.supported, .elem = w[2], .count = w[3], .lanes = e.lanes * w[3] };
+            break;
+        }
+        case spv::OpTypeArray: {
+            // the length is a constant defined before
+            const uint32_t length_id = w[3];
+            uint32_t length = 0;
+            if (length_id < ids.size() && ids[length_id].tag == V_LANES)
+                length = arena[ids[length_id].a].bits;
+            const Type &e = types[w[2]];
+            Type t{ .kind = T_ARRAY, .supported = e.supported && length > 0, .elem = w[2], .count = length };
+            t.lanes = e.lanes * length;
+            types[w[1]] = t;
+            break;
+        }
+        case spv::OpTypeRuntimeArray:
+            types[w[1]] = Type{ .kind = T_RUNTIME_ARRAY, .supported = false, .elem = w[2] };
+            break;
+        case spv::OpTypeStruct: {
+            Type t{ .kind = T_STRUCT, .supported = true };
+            for (uint32_t i = 2; i < wc; i++) {
+                const Type &m = types[w[i]];
+                t.members.push_back(w[i]);
+                t.member_lane_offset.push_back(t.lanes);
+                t.lanes += m.lanes;
+                t.supported = t.supported && m.supported;
+            }
+            types[w[1]] = t;
+            break;
+        }
+        case spv::OpTypePointer:
+        case spv::OpTypeForwardPointer:
+            if (op == spv::OpTypePointer)
+                types[w[1]] = Type{ .kind = T_POINTER, .elem = w[3], .storage = w[2] };
+            break;
+        case spv::OpTypeImage:
+            types[w[1]] = Type{ .kind = T_IMAGE, .elem = w[2], .dim = w[3] };
+            break;
+        case spv::OpTypeSampledImage:
+            types[w[1]] = Type{ .kind = T_SAMPLED_IMAGE, .elem = w[2] };
+            break;
+        case spv::OpTypeSampler: types[w[1]].kind = T_SAMPLER; break;
+        case spv::OpTypeFunction: types[w[1]].kind = T_FUNCTION; break;
+        case spv::OpConstant:
+            // array lengths need the value during parsing
+            if (ids.size() < bound) {
+                ids.assign(bound, ValRef{});
+                arena.assign(kArenaLanes, Lane{});
+                arena_used = 0;
+            }
+            if (types[w[1]].supported) {
+                ValRef v;
+                v.tag = V_LANES;
+                v.type = w[1];
+                v.a = arena_used++;
+                v.n = 1;
+                arena[v.a] = cst(w[3], 0);
+                ids[w[2]] = v;
+            }
+            break;
+        case spv::OpVariable:
+            if (!in_function) {
+                globals.push_back({ w[2], w[1], w[3], wc > 4 ? w[4] : 0 });
+                const Type &pt = types[w[1]];
+                if (w[3] == spv::StorageClassUniformConstant) {
+                    const Type &it = types[pt.elem];
+                    if (it.kind == T_IMAGE && it.dim == spv::DimSubpassData) {
+                        const Type &st = types[it.elem];
+                        if (st.kind == T_FLOAT)
+                            fetch_candidates.push_back(w[2]);
+                        else
+                            fetch_uint_var = w[2];
+                    }
+                } else if (w[3] == spv::StorageClassOutput && decos[w[2]].has_location && decos[w[2]].location == 0) {
+                    color_var = w[2];
+                }
+            }
+            break;
+        case spv::OpFunction:
+            if (in_function)
+                return false;
+            in_function = true;
+            current = &functions[w[2]];
+            current->body = pc + wc;
+            if (globals_end == 0)
+                globals_end = pc;
+            break;
+        case spv::OpFunctionParameter:
+            if (current) {
+                current->params.push_back(w[2]);
+                current->body = pc + wc;
+            }
+            break;
+        case spv::OpFunctionEnd:
+            in_function = false;
+            current = nullptr;
+            break;
+        case spv::OpLabel:
+            if (w[1] >= bound)
+                return false;
+            label_pos[w[1]] = pc;
+            break;
+        default:
+            break;
+        }
+        pc += wc;
+    }
+    (void)fetch_uint_var;
+    globals_begin = 5;
+    if (globals_end == 0)
+        globals_end = words.size();
+    if (!entry || fetch_candidates.size() != 1 || !color_var || !glsl_set)
+        return false;
+    fetch_var = fetch_candidates[0];
+    return true;
+}
+
+void Module::init_globals() {
+    arena_used = 0;
+    pool_used = 0;
+    ptrs.clear();
+    std::fill(ids.begin(), ids.end(), ValRef{});
+    size_t pc = globals_begin;
+    while (pc < globals_end) {
+        const uint32_t wc = words[pc] >> 16;
+        const auto op = static_cast<spv::Op>(words[pc] & 0xFFFFu);
+        const uint32_t *w = &words[pc];
+        switch (op) {
+        case spv::OpConstant:
+        case spv::OpSpecConstant: {
+            const Type &t = types[w[1]];
+            if (!t.supported)
+                break;
+            uint32_t bits = w[3];
+            if (op == spv::OpSpecConstant && decos[w[2]].has_spec_id && io->spec_constant) {
+                uint32_t value;
+                if (io->spec_constant(decos[w[2]].spec_id, value))
+                    bits = value;
+            }
+            ValRef v = make_lanes(w[1], 1);
+            arena[v.a] = cst(bits, 0);
+            ids[w[2]] = v;
+            break;
+        }
+        case spv::OpConstantTrue:
+        case spv::OpConstantFalse:
+        case spv::OpSpecConstantTrue:
+        case spv::OpSpecConstantFalse: {
+            bool value = op == spv::OpConstantTrue || op == spv::OpSpecConstantTrue;
+            if ((op == spv::OpSpecConstantTrue || op == spv::OpSpecConstantFalse) && decos[w[2]].has_spec_id && io->spec_constant) {
+                uint32_t spec;
+                if (io->spec_constant(decos[w[2]].spec_id, spec))
+                    value = spec != 0;
+            }
+            ValRef v = make_lanes(w[1], 1);
+            arena[v.a] = cst(value ? 1u : 0u, 0);
+            ids[w[2]] = v;
+            break;
+        }
+        case spv::OpConstantComposite:
+        case spv::OpSpecConstantComposite: {
+            const Type &t = types[w[1]];
+            if (!t.supported)
+                break;
+            ValRef v = make_lanes(w[1], t.lanes);
+            uint32_t at = 0;
+            bool ok = true;
+            for (uint32_t i = 3; i < wc && ok; i++) {
+                if (w[i] >= ids.size() || ids[w[i]].tag != V_LANES) {
+                    ok = false;
+                    break;
+                }
+                const ValRef &part = ids[w[i]];
+                if (at + part.n > t.lanes) {
+                    ok = false;
+                    break;
+                }
+                std::copy_n(&arena[part.a], part.n, &arena[v.a + at]);
+                at += part.n;
+            }
+            if (ok && at == t.lanes)
+                ids[w[2]] = v;
+            break;
+        }
+        case spv::OpConstantNull: {
+            const Type &t = types[w[1]];
+            if (!t.supported)
+                break;
+            ValRef v = make_lanes(w[1], t.lanes);
+            for (uint32_t i = 0; i < t.lanes; i++)
+                arena[v.a + i] = cst(0, 0);
+            ids[w[2]] = v;
+            break;
+        }
+        case spv::OpSpecConstantOp:
+        case spv::OpUndef: {
+            const Type &t = types[w[1]];
+            if (!t.supported)
+                break;
+            ValRef v = make_lanes(w[1], t.lanes);
+            for (uint32_t i = 0; i < t.lanes; i++)
+                arena[v.a + i] = free_lane();
+            ids[w[2]] = v;
+            break;
+        }
+        default:
+            break;
+        }
+        pc += wc;
+    }
+    for (const GlobalVar &g : globals) {
+        const Type &pt = type(g.ptr_type);
+        PtrVal p;
+        p.type = pt.elem;
+        p.var = g.id;
+        switch (g.storage) {
+        case spv::StorageClassPrivate:
+        case spv::StorageClassOutput: {
+            const Type &t = type(pt.elem);
+            if (!t.supported) {
+                p.space = P_OTHER;
+                break;
+            }
+            if (pool_used + t.lanes > kPoolLanes)
+                fail();
+            p.space = P_MEM;
+            p.pos = pool_used;
+            if (g.init && g.init < ids.size() && ids[g.init].tag == V_LANES && ids[g.init].n == t.lanes)
+                std::copy_n(&arena[ids[g.init].a], t.lanes, &pool[pool_used]);
+            else
+                std::fill_n(&pool[pool_used], t.lanes, free_lane());
+            pool_used += t.lanes;
+            break;
+        }
+        case spv::StorageClassUniform:
+            if (decos[g.id].has_set && decos[g.id].has_binding) {
+                p.space = P_BLOCK;
+                p.set = decos[g.id].set;
+                p.binding = decos[g.id].binding;
+            } else {
+                p.space = P_OTHER;
+            }
+            break;
+        case spv::StorageClassInput:
+            p.space = P_INPUT;
+            break;
+        case spv::StorageClassUniformConstant:
+            p.space = P_HANDLE;
+            break;
+        default:
+            p.space = P_OTHER;
+            break;
+        }
+        ids[g.id] = make_ptr(g.ptr_type, p);
+    }
+}
+
+void Module::exec_generic(const uint32_t *w, uint32_t wc, spv::Op op) {
+    // any instruction with a result that is not modelled: the result is unknown, and depends on dst when an operand does
+    bool has_result = false, has_type = false;
+    spv::HasResultAndType(op, &has_result, &has_type);
+    if (!has_result || !has_type)
+        fail();
+    const Type &rt = type(w[1]);
+    if (!rt.supported)
+        fail();
+    bool poisoned = false;
+    for (uint32_t i = 3; i < wc; i++) {
+        if (w[i] >= ids.size())
+            continue; // a literal
+        const ValRef &v = ids[w[i]];
+        if (v.tag == V_LANES) {
+            for (uint32_t j = 0; j < v.n; j++)
+                poisoned = poisoned || dd(arena[v.a + j]);
+        }
+    }
+    ValRef r = make_lanes(w[1], rt.lanes);
+    for (uint32_t i = 0; i < rt.lanes; i++)
+        arena[r.a + i] = poisoned ? poison() : free_lane();
+    set_result(w[2], r);
+}
+
+void Module::exec_ext(const uint32_t *w, uint32_t wc) {
+    const uint32_t result_type = w[1];
+    const uint32_t result = w[2];
+    if (w[3] != glsl_set) {
+        exec_generic(w, wc, spv::OpExtInst);
+        return;
+    }
+    const auto inst = static_cast<GLSLstd450>(w[4]);
+    const uint32_t argc = wc - 5;
+    const Type &rt = type(result_type);
+    if (!rt.supported) {
+        exec_generic(w, wc, spv::OpExtInst);
+        return;
+    }
+    auto arg = [&](uint32_t i) -> const ValRef & {
+        if (i >= argc)
+            fail();
+        return lanes_val(w[5 + i]);
+    };
+    // component i of an argument (a scalar argument of a vector operation is used for every component)
+    auto comp = [&](uint32_t a, uint32_t i) -> Lane {
+        const ValRef &v = arg(a);
+        return arena[v.a + (v.n == 1 ? 0 : i)];
+    };
+
+    switch (inst) {
+    case GLSLstd450PackHalf2x16: {
+        const ValRef &v = arg(0);
+        if (v.n != 2 || rt.lanes != 1)
+            fail();
+        ValRef r = make_lanes(result_type, 1);
+        arena[r.a] = pack_half(arena[v.a], arena[v.a + 1]);
+        set_result(result, r);
+        return;
+    }
+    case GLSLstd450UnpackHalf2x16: {
+        const ValRef &v = arg(0);
+        if (v.n != 1 || rt.lanes != 2)
+            fail();
+        ValRef r = make_lanes(result_type, 2);
+        Lane out[2];
+        unpack_half(arena[v.a], out);
+        arena[r.a] = out[0];
+        arena[r.a + 1] = out[1];
+        set_result(result, r);
+        return;
+    }
+    default:
+        break;
+    }
+
+    ValRef r = make_lanes(result_type, rt.lanes);
+    for (uint32_t i = 0; i < rt.lanes; i++) {
+        Lane out;
+        switch (inst) {
+        case GLSLstd450FAbs: {
+            const Lane a = comp(0, i);
+            if (a.kind == L_CONST)
+                out = cst(a.bits & 0x7FFFFFFFu, a.ext);
+            else if (a.kind == L_SCALED)
+                out = scaled(a.ch[0], std::fabs(a.k[0]));
+            else
+                out = opaque(a);
+            break;
+        }
+        case GLSLstd450FMin:
+        case GLSLstd450NMin:
+            out = fmin_lane(comp(0, i), comp(1, i));
+            break;
+        case GLSLstd450FMax:
+        case GLSLstd450NMax:
+            out = fmax_lane(comp(0, i), comp(1, i));
+            break;
+        case GLSLstd450FClamp:
+        case GLSLstd450NClamp:
+            out = fmin_lane(fmax_lane(comp(0, i), comp(1, i)), comp(2, i));
+            break;
+        case GLSLstd450Fma:
+            out = fadd(fmul(comp(0, i), comp(1, i)), comp(2, i));
+            break;
+        case GLSLstd450FMix: {
+            const Lane x = comp(0, i), y = comp(1, i), a = comp(2, i);
+            if (x.kind == L_CONST && y.kind == L_CONST && a.kind == L_CONST)
+                out = cstf(fv(x) * (1.0f - fv(a)) + fv(y) * fv(a), x.ext | y.ext | a.ext);
+            else if (a.kind == L_CONST)
+                out = fadd(fmul(x, cstf(1.0f - fv(a), a.ext)), fmul(y, a));
+            else
+                out = opaque(x, y, a);
+            break;
+        }
+        default: {
+            // every other function is computed for known values only
+            const uint32_t n = argc;
+            bool all_const = n > 0 && n <= 3;
+            Lane in[3];
+            uint8_t ext = 0;
+            for (uint32_t a = 0; a < n && a < 3; a++) {
+                in[a] = comp(a, i);
+                all_const = all_const && in[a].kind == L_CONST;
+                ext |= in[a].ext;
+            }
+            if (!all_const) {
+                bool p = false;
+                for (uint32_t a = 0; a < n && a < 3; a++)
+                    p = p || dd(in[a]);
+                out = p ? poison() : free_lane();
+                break;
+            }
+            const float x = fv(in[0]);
+            const float y = n > 1 ? fv(in[1]) : 0.0f;
+            const float z = n > 2 ? fv(in[2]) : 0.0f;
+            const int32_t sx = static_cast<int32_t>(in[0].bits), sy = n > 1 ? static_cast<int32_t>(in[1].bits) : 0, sz = n > 2 ? static_cast<int32_t>(in[2].bits) : 0;
+            const uint32_t ux = in[0].bits, uy = n > 1 ? in[1].bits : 0, uz = n > 2 ? in[2].bits : 0;
+            bool known = true;
+            float f = 0.0f;
+            uint32_t bits = 0;
+            bool is_int = false;
+            switch (inst) {
+            case GLSLstd450Round: f = std::round(x); break;
+            case GLSLstd450RoundEven: f = std::nearbyint(x); break;
+            case GLSLstd450Trunc: f = std::trunc(x); break;
+            case GLSLstd450FSign: f = x > 0.0f ? 1.0f : (x < 0.0f ? -1.0f : 0.0f); break;
+            case GLSLstd450Floor: f = std::floor(x); break;
+            case GLSLstd450Ceil: f = std::ceil(x); break;
+            case GLSLstd450Fract: f = x - std::floor(x); break;
+            case GLSLstd450Sqrt: f = std::sqrt(x); break;
+            case GLSLstd450InverseSqrt: f = 1.0f / std::sqrt(x); break;
+            case GLSLstd450Exp: f = std::exp(x); break;
+            case GLSLstd450Exp2: f = std::exp2(x); break;
+            case GLSLstd450Log: f = std::log(x); break;
+            case GLSLstd450Log2: f = std::log2(x); break;
+            case GLSLstd450Pow: f = std::pow(x, y); break;
+            case GLSLstd450Sin: f = std::sin(x); break;
+            case GLSLstd450Cos: f = std::cos(x); break;
+            case GLSLstd450Step: f = y < x ? 0.0f : 1.0f; break;
+            case GLSLstd450SmoothStep: {
+                const float t = std::clamp((z - x) / (y - x), 0.0f, 1.0f);
+                f = t * t * (3.0f - 2.0f * t);
+                break;
+            }
+            case GLSLstd450SAbs: is_int = true; bits = static_cast<uint32_t>(sx < 0 ? -static_cast<int64_t>(sx) : sx); break;
+            case GLSLstd450SSign: is_int = true; bits = static_cast<uint32_t>(sx > 0 ? 1 : (sx < 0 ? -1 : 0)); break;
+            case GLSLstd450UMin: is_int = true; bits = std::min(ux, uy); break;
+            case GLSLstd450UMax: is_int = true; bits = std::max(ux, uy); break;
+            case GLSLstd450SMin: is_int = true; bits = static_cast<uint32_t>(std::min(sx, sy)); break;
+            case GLSLstd450SMax: is_int = true; bits = static_cast<uint32_t>(std::max(sx, sy)); break;
+            case GLSLstd450UClamp: is_int = true; bits = std::min(std::max(ux, uy), uz); break;
+            case GLSLstd450SClamp: is_int = true; bits = static_cast<uint32_t>(std::min(std::max(sx, sy), sz)); break;
+            default: known = false; break;
+            }
+            if (!known)
+                out = free_lane();
+            else
+                out = is_int ? cst(bits, ext) : cstf(f, ext);
+            break;
+        }
+        }
+        arena[r.a + i] = out;
+    }
+    set_result(result, r);
+}
+
+int32_t float_to_int_sat(float f) {
+    if (std::isnan(f))
+        return 0;
+    if (f >= 2147483647.0f)
+        return std::numeric_limits<int32_t>::max();
+    if (f <= -2147483648.0f)
+        return std::numeric_limits<int32_t>::min();
+    return static_cast<int32_t>(f);
+}
+
+uint32_t float_to_uint_sat(float f) {
+    if (std::isnan(f) || f <= 0.0f)
+        return 0;
+    if (f >= 4294967295.0f)
+        return std::numeric_limits<uint32_t>::max();
+    return static_cast<uint32_t>(f);
+}
+
+ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int depth) {
+    if (depth > kCallDepth)
+        fail();
+    const auto found = functions.find(function);
+    if (found == functions.end())
+        fail();
+    const Function &fn = found->second;
+    if (fn.params.size() != args.size())
+        fail();
+    for (size_t i = 0; i < args.size(); i++)
+        set_result(fn.params[i], args[i]);
+
+    size_t pc = fn.body;
+    uint32_t prev_label = 0, cur_label = 0;
+    auto jump = [&](uint32_t label) {
+        if (label >= label_pos.size() || !label_pos[label])
+            fail();
+        pc = label_pos[label];
+    };
+
+    while (true) {
+        if (++steps > kStepLimit || pc >= words.size())
+            fail();
+        const uint32_t *w = &words[pc];
+        const uint32_t wc = w[0] >> 16;
+        const auto op = static_cast<spv::Op>(w[0] & 0xFFFFu);
+        size_t next = pc + wc;
+
+        // component-wise operations on lanes
+        const auto unary = [&](auto fn) {
+            const ValRef &a = lanes_val(w[3]);
+            const Type &rt = type(w[1]);
+            if (!rt.supported || rt.lanes != a.n)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++)
+                arena[r.a + i] = fn(arena[a.a + i]);
+            set_result(w[2], r);
+        };
+        const auto binary = [&](auto fn) {
+            const ValRef &a = lanes_val(w[3]);
+            const ValRef &b = lanes_val(w[4]);
+            const Type &rt = type(w[1]);
+            if (!rt.supported || rt.lanes != a.n || rt.lanes != b.n)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++)
+                arena[r.a + i] = fn(arena[a.a + i], arena[b.a + i]);
+            set_result(w[2], r);
+        };
+        // an operation computed on known values only
+        const auto int_unary = [&](auto fn) {
+            unary([&](const Lane &a) { return a.kind == L_CONST ? cst(fn(a.bits), a.ext) : opaque(a); });
+        };
+        const auto int_binary = [&](auto fn) {
+            binary([&](const Lane &a, const Lane &b) { return both_const(a, b) ? cst(fn(a.bits, b.bits), a.ext | b.ext) : opaque(a, b); });
+        };
+        const auto float_cmp = [&](auto fn) {
+            binary([&](const Lane &a, const Lane &b) { return both_const(a, b) ? cst(fn(fv(a), fv(b)) ? 1u : 0u, a.ext | b.ext) : opaque(a, b); });
+        };
+
+        switch (op) {
+        case spv::OpNop:
+        case spv::OpLine:
+        case spv::OpNoLine:
+        case spv::OpSelectionMerge:
+        case spv::OpLoopMerge:
+        case spv::OpMemoryBarrier:
+        case spv::OpControlBarrier:
+            break;
+        case spv::OpLabel:
+            prev_label = cur_label;
+            cur_label = w[1];
+            break;
+        case spv::OpBranch:
+            jump(w[1]);
+            continue;
+        case spv::OpBranchConditional: {
+            const ValRef &c = lanes_val(w[1]);
+            const Lane &l = arena[c.a];
+            if (l.kind != L_CONST)
+                fail();
+            if (l.ext)
+                decided_on_draw = true;
+            jump(l.bits ? w[2] : w[3]);
+            continue;
+        }
+        case spv::OpSwitch: {
+            const uint32_t selector = const_u32(w[1]);
+            uint32_t target = w[2];
+            for (uint32_t i = 3; i + 1 < wc; i += 2) {
+                if (w[i] == selector) {
+                    target = w[i + 1];
+                    break;
+                }
+            }
+            jump(target);
+            continue;
+        }
+        case spv::OpReturn:
+            return ValRef{};
+        case spv::OpReturnValue:
+            return val(w[1]);
+        case spv::OpPhi: {
+            bool done = false;
+            for (uint32_t i = 3; i + 1 < wc; i += 2) {
+                if (w[i + 1] == prev_label) {
+                    set_result(w[2], val(w[i]));
+                    done = true;
+                    break;
+                }
+            }
+            if (!done)
+                fail();
+            break;
+        }
+        case spv::OpFunctionCall: {
+            std::vector<ValRef> call_args;
+            for (uint32_t i = 4; i < wc; i++)
+                call_args.push_back(val(w[i]));
+            const ValRef r = call(w[3], call_args, depth + 1);
+            if (type(w[1]).kind != T_VOID)
+                set_result(w[2], r);
+            break;
+        }
+        case spv::OpVariable: {
+            const Type &pt = type(w[1]);
+            const Type &t = type(pt.elem);
+            PtrVal p;
+            p.type = pt.elem;
+            p.var = w[2];
+            if (!t.supported) {
+                p.space = P_OTHER;
+            } else {
+                if (pool_used + t.lanes > kPoolLanes)
+                    fail();
+                p.space = P_MEM;
+                p.pos = pool_used;
+                if (wc > 4) {
+                    const ValRef &init = lanes_val(w[4]);
+                    if (init.n != t.lanes)
+                        fail();
+                    std::copy_n(&arena[init.a], t.lanes, &pool[pool_used]);
+                } else {
+                    std::fill_n(&pool[pool_used], t.lanes, free_lane());
+                }
+                pool_used += t.lanes;
+            }
+            set_result(w[2], make_ptr(w[1], p));
+            break;
+        }
+        case spv::OpLoad: {
+            const ValRef &p = val(w[3]);
+            if (p.tag != V_PTR)
+                fail();
+            const PtrVal pv = ptrs[p.a];
+            set_result(w[2], load(w[1], pv));
+            break;
+        }
+        case spv::OpStore: {
+            const ValRef &p = val(w[1]);
+            if (p.tag != V_PTR)
+                fail();
+            const PtrVal pv = ptrs[p.a];
+            store(pv, val(w[2]));
+            break;
+        }
+        case spv::OpAccessChain:
+        case spv::OpInBoundsAccessChain: {
+            const ValRef &b = val(w[3]);
+            if (b.tag != V_PTR)
+                fail();
+            const PtrVal base = ptrs[b.a];
+            const PtrVal p = access_chain(base, &w[4], wc - 4);
+            if (type(type(w[1]).elem).kind != type(p.type).kind)
+                fail();
+            set_result(w[2], make_ptr(w[1], p));
+            break;
+        }
+        case spv::OpCopyObject:
+        case spv::OpCopyLogical:
+            set_result(w[2], val(w[3]));
+            break;
+        case spv::OpBitcast: {
+            const Type &rt = type(w[1]);
+            const ValRef &s = val(w[3]);
+            if (rt.kind == T_POINTER) {
+                // a buffer address (uvec2) becomes a physical storage buffer pointer
+                if (rt.storage != spv::StorageClassPhysicalStorageBuffer || s.tag != V_LANES || s.n != 2)
+                    fail();
+                const Lane &lo = arena[s.a], &hi = arena[s.a + 1];
+                if (lo.kind != L_CONST || hi.kind != L_CONST)
+                    fail();
+                if (lo.ext || hi.ext)
+                    decided_on_draw = true;
+                PtrVal p;
+                p.space = P_PSB;
+                p.type = rt.elem;
+                p.pos = static_cast<uint64_t>(lo.bits) | (static_cast<uint64_t>(hi.bits) << 32);
+                set_result(w[2], make_ptr(w[1], p));
+                break;
+            }
+            if (s.tag != V_LANES || !rt.supported || rt.lanes != s.n)
+                fail();
+            // the same 32-bit lanes seen as another type
+            ValRef r = s;
+            r.type = w[1];
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpUndef: {
+            const Type &rt = type(w[1]);
+            if (!rt.supported)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++)
+                arena[r.a + i] = free_lane();
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpCompositeConstruct: {
+            const Type &rt = type(w[1]);
+            if (!rt.supported)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            uint32_t at = 0;
+            for (uint32_t i = 3; i < wc; i++) {
+                const ValRef &part = lanes_val(w[i]);
+                if (at + part.n > rt.lanes)
+                    fail();
+                std::copy_n(&arena[part.a], part.n, &arena[r.a + at]);
+                at += part.n;
+            }
+            if (at != rt.lanes)
+                fail();
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpCompositeExtract:
+        case spv::OpCompositeInsert: {
+            const bool insert = op == spv::OpCompositeInsert;
+            const ValRef &object = insert ? lanes_val(w[3]) : ValRef{};
+            const ValRef &composite = lanes_val(insert ? w[4] : w[3]);
+            uint32_t t = composite.type, offset = 0;
+            for (uint32_t i = insert ? 5 : 4; i < wc; i++) {
+                const Type &ty = type(t);
+                const uint32_t index = w[i];
+                if (ty.kind == T_STRUCT) {
+                    if (index >= ty.members.size())
+                        fail();
+                    offset += ty.member_lane_offset[index];
+                    t = ty.members[index];
+                } else if (ty.kind == T_VECTOR || ty.kind == T_MATRIX || ty.kind == T_ARRAY) {
+                    if (index >= ty.count)
+                        fail();
+                    offset += type(ty.elem).lanes * index;
+                    t = ty.elem;
+                } else {
+                    fail();
+                }
+            }
+            const uint32_t n = type(t).lanes;
+            if (offset + n > composite.n)
+                fail();
+            if (insert) {
+                if (object.n != n)
+                    fail();
+                ValRef r = make_lanes(w[1], composite.n);
+                std::copy_n(&arena[composite.a], composite.n, &arena[r.a]);
+                std::copy_n(&arena[object.a], n, &arena[r.a + offset]);
+                set_result(w[2], r);
+            } else {
+                ValRef r = make_lanes(w[1], n);
+                std::copy_n(&arena[composite.a + offset], n, &arena[r.a]);
+                set_result(w[2], r);
+            }
+            break;
+        }
+        case spv::OpVectorShuffle: {
+            const ValRef &a = lanes_val(w[3]);
+            const ValRef &b = lanes_val(w[4]);
+            const Type &rt = type(w[1]);
+            if (rt.lanes != wc - 5)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                const uint32_t c = w[5 + i];
+                if (c == 0xFFFFFFFFu)
+                    arena[r.a + i] = free_lane();
+                else if (c < a.n)
+                    arena[r.a + i] = arena[a.a + c];
+                else if (c - a.n < b.n)
+                    arena[r.a + i] = arena[b.a + (c - a.n)];
+                else
+                    fail();
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpVectorExtractDynamic: {
+            const ValRef &v = lanes_val(w[3]);
+            const ValRef &idx = lanes_val(w[4]);
+            ValRef r = make_lanes(w[1], 1);
+            const Lane &il = arena[idx.a];
+            if (il.kind == L_CONST) {
+                if (il.ext)
+                    decided_on_draw = true;
+                arena[r.a] = il.bits < v.n ? arena[v.a + il.bits] : free_lane();
+            } else {
+                bool p = dd(il);
+                for (uint32_t i = 0; i < v.n; i++)
+                    p = p || dd(arena[v.a + i]);
+                arena[r.a] = p ? poison() : free_lane();
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpVectorInsertDynamic: {
+            const ValRef &v = lanes_val(w[3]);
+            const ValRef &c = lanes_val(w[4]);
+            const ValRef &idx = lanes_val(w[5]);
+            ValRef r = make_lanes(w[1], v.n);
+            std::copy_n(&arena[v.a], v.n, &arena[r.a]);
+            const Lane &il = arena[idx.a];
+            if (il.kind == L_CONST) {
+                if (il.ext)
+                    decided_on_draw = true;
+                if (il.bits < v.n)
+                    arena[r.a + il.bits] = arena[c.a];
+            } else {
+                const bool p = dd(il) || dd(arena[c.a]);
+                for (uint32_t i = 0; i < v.n; i++)
+                    arena[r.a + i] = (p || dd(arena[r.a + i])) ? poison() : free_lane();
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpSelect: {
+            const ValRef &c = lanes_val(w[3]);
+            const ValRef &a = lanes_val(w[4]);
+            const ValRef &b = lanes_val(w[5]);
+            const Type &rt = type(w[1]);
+            if (!rt.supported || a.n != rt.lanes || b.n != rt.lanes || (c.n != 1 && c.n != rt.lanes))
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                const Lane &cl = arena[c.a + (c.n == 1 ? 0 : i)];
+                const Lane &x = arena[a.a + i], &y = arena[b.a + i];
+                Lane out;
+                if (cl.kind == L_CONST) {
+                    if (cl.ext)
+                        decided_on_draw = true;
+                    out = cl.bits ? x : y;
+                } else if (dd(cl)) {
+                    out = poison();
+                } else if (same_lane(x, y)) {
+                    out = x;
+                } else {
+                    out = opaque(x, y);
+                }
+                arena[r.a + i] = out;
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpFAdd: binary(fadd); break;
+        case spv::OpFSub: binary([](const Lane &a, const Lane &b) { return fadd(a, fneg(b)); }); break;
+        case spv::OpFMul: binary(fmul); break;
+        case spv::OpFDiv:
+            binary([](const Lane &a, const Lane &b) {
+                if (both_const(a, b))
+                    return cstf(fv(a) / fv(b), a.ext | b.ext);
+                if (a.kind == L_SCALED && b.kind == L_CONST && fv(b) != 0.0f)
+                    return scaled(a.ch[0], a.k[0] / fv(b));
+                return opaque(a, b);
+            });
+            break;
+        case spv::OpFNegate: unary(fneg); break;
+        case spv::OpFRem:
+        case spv::OpFMod:
+            binary([&](const Lane &a, const Lane &b) {
+                if (!both_const(a, b))
+                    return opaque(a, b);
+                const float x = fv(a), y = fv(b);
+                const float res = op == spv::OpFRem ? std::fmod(x, y) : x - y * std::floor(x / y);
+                return cstf(res, a.ext | b.ext);
+            });
+            break;
+        case spv::OpVectorTimesScalar: {
+            const ValRef &v = lanes_val(w[3]);
+            const ValRef &s = lanes_val(w[4]);
+            if (s.n != 1)
+                fail();
+            ValRef r = make_lanes(w[1], v.n);
+            for (uint32_t i = 0; i < v.n; i++)
+                arena[r.a + i] = fmul(arena[v.a + i], arena[s.a]);
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpDot: {
+            const ValRef &a = lanes_val(w[3]);
+            const ValRef &b = lanes_val(w[4]);
+            if (a.n != b.n || a.n == 0)
+                fail();
+            Lane sum = fmul(arena[a.a], arena[b.a]);
+            for (uint32_t i = 1; i < a.n; i++)
+                sum = fadd(sum, fmul(arena[a.a + i], arena[b.a + i]));
+            ValRef r = make_lanes(w[1], 1);
+            arena[r.a] = sum;
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpIsNan:
+        case spv::OpIsInf:
+            unary([&](const Lane &a) {
+                if (a.kind == L_CONST)
+                    return cst((op == spv::OpIsNan ? std::isnan(fv(a)) : std::isinf(fv(a))) ? 1u : 0u, a.ext);
+                if (a.kind == L_SCALED)
+                    return cst(0, 0); // dst in [0, 1] times a finite factor
+                return opaque(a);
+            });
+            break;
+        case spv::OpFOrdEqual: float_cmp([](float a, float b) { return a == b; }); break;
+        case spv::OpFUnordEqual: float_cmp([](float a, float b) { return a == b || std::isnan(a) || std::isnan(b); }); break;
+        case spv::OpFOrdNotEqual: float_cmp([](float a, float b) { return a != b && !std::isnan(a) && !std::isnan(b); }); break;
+        case spv::OpFUnordNotEqual: float_cmp([](float a, float b) { return a != b; }); break;
+        case spv::OpFOrdLessThan: float_cmp([](float a, float b) { return a < b; }); break;
+        case spv::OpFUnordLessThan: float_cmp([](float a, float b) { return !(a >= b); }); break;
+        case spv::OpFOrdGreaterThan: float_cmp([](float a, float b) { return a > b; }); break;
+        case spv::OpFUnordGreaterThan: float_cmp([](float a, float b) { return !(a <= b); }); break;
+        case spv::OpFOrdLessThanEqual: float_cmp([](float a, float b) { return a <= b; }); break;
+        case spv::OpFUnordLessThanEqual: float_cmp([](float a, float b) { return !(a > b); }); break;
+        case spv::OpFOrdGreaterThanEqual: float_cmp([](float a, float b) { return a >= b; }); break;
+        case spv::OpFUnordGreaterThanEqual: float_cmp([](float a, float b) { return !(a < b); }); break;
+        case spv::OpIAdd: int_binary([](uint32_t a, uint32_t b) { return a + b; }); break;
+        case spv::OpISub: int_binary([](uint32_t a, uint32_t b) { return a - b; }); break;
+        case spv::OpIMul: int_binary([](uint32_t a, uint32_t b) { return a * b; }); break;
+        case spv::OpUDiv: int_binary([](uint32_t a, uint32_t b) { return b ? a / b : 0u; }); break;
+        case spv::OpUMod: int_binary([](uint32_t a, uint32_t b) { return b ? a % b : 0u; }); break;
+        case spv::OpSDiv:
+            int_binary([](uint32_t a, uint32_t b) {
+                const int32_t x = static_cast<int32_t>(a), y = static_cast<int32_t>(b);
+                return (y == 0 || (x == std::numeric_limits<int32_t>::min() && y == -1)) ? 0u : static_cast<uint32_t>(x / y);
+            });
+            break;
+        case spv::OpSRem:
+        case spv::OpSMod:
+            int_binary([&](uint32_t a, uint32_t b) {
+                const int32_t x = static_cast<int32_t>(a), y = static_cast<int32_t>(b);
+                if (y == 0 || (x == std::numeric_limits<int32_t>::min() && y == -1))
+                    return 0u;
+                int32_t r = x % y;
+                if (op == spv::OpSMod && r != 0 && ((r < 0) != (y < 0)))
+                    r += y;
+                return static_cast<uint32_t>(r);
+            });
+            break;
+        case spv::OpSNegate: int_unary([](uint32_t a) { return 0u - a; }); break;
+        case spv::OpNot: int_unary([](uint32_t a) { return ~a; }); break;
+        case spv::OpBitwiseAnd: int_binary([](uint32_t a, uint32_t b) { return a & b; }); break;
+        case spv::OpBitwiseOr: int_binary([](uint32_t a, uint32_t b) { return a | b; }); break;
+        case spv::OpBitwiseXor: int_binary([](uint32_t a, uint32_t b) { return a ^ b; }); break;
+        case spv::OpShiftLeftLogical: int_binary([](uint32_t a, uint32_t b) { return b < 32 ? a << b : 0u; }); break;
+        case spv::OpShiftRightLogical: int_binary([](uint32_t a, uint32_t b) { return b < 32 ? a >> b : 0u; }); break;
+        case spv::OpShiftRightArithmetic:
+            int_binary([](uint32_t a, uint32_t b) { return static_cast<uint32_t>(static_cast<int32_t>(a) >> std::min<uint32_t>(b, 31)); });
+            break;
+        case spv::OpBitReverse:
+            int_unary([](uint32_t a) {
+                uint32_t r = 0;
+                for (int i = 0; i < 32; i++)
+                    r |= ((a >> i) & 1u) << (31 - i);
+                return r;
+            });
+            break;
+        case spv::OpBitCount:
+            int_unary([](uint32_t a) {
+                uint32_t n = 0;
+                for (; a; a &= a - 1)
+                    n++;
+                return n;
+            });
+            break;
+        case spv::OpBitFieldInsert:
+        case spv::OpBitFieldSExtract:
+        case spv::OpBitFieldUExtract: {
+            const bool insert = op == spv::OpBitFieldInsert;
+            const ValRef &base = lanes_val(w[3]);
+            const ValRef &ins = insert ? lanes_val(w[4]) : base;
+            const uint32_t offset_id = insert ? w[5] : w[4];
+            const uint32_t count_id = insert ? w[6] : w[5];
+            const ValRef &ov = lanes_val(offset_id);
+            const ValRef &cv = lanes_val(count_id);
+            const Lane &ol = arena[ov.a], &cl = arena[cv.a];
+            ValRef r = make_lanes(w[1], base.n);
+            for (uint32_t i = 0; i < base.n; i++) {
+                const Lane &bl = arena[base.a + i];
+                const Lane &il = arena[ins.a + (ins.n == 1 ? 0 : i)];
+                if (bl.kind != L_CONST || il.kind != L_CONST || ol.kind != L_CONST || cl.kind != L_CONST) {
+                    const bool p = dd(bl) || dd(il) || dd(ol) || dd(cl);
+                    arena[r.a + i] = p ? poison() : free_lane();
+                    continue;
+                }
+                const uint32_t off = ol.bits & 31u, cnt = std::min<uint32_t>(cl.bits, 32u - off);
+                const uint32_t mask = cnt == 32 ? 0xFFFFFFFFu : ((1u << cnt) - 1u);
+                uint32_t res;
+                if (insert) {
+                    res = (bl.bits & ~(mask << off)) | ((il.bits & mask) << off);
+                } else {
+                    res = (bl.bits >> off) & mask;
+                    if (op == spv::OpBitFieldSExtract && cnt > 0 && cnt < 32 && (res >> (cnt - 1)) & 1u)
+                        res |= ~mask;
+                }
+                arena[r.a + i] = cst(res, bl.ext | il.ext | ol.ext | cl.ext);
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpIAddCarry:
+        case spv::OpISubBorrow:
+        case spv::OpUMulExtended:
+        case spv::OpSMulExtended: {
+            const ValRef &a = lanes_val(w[3]);
+            const ValRef &b = lanes_val(w[4]);
+            const Type &rt = type(w[1]);
+            if (rt.kind != T_STRUCT || rt.lanes != 2 * a.n || a.n != b.n)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < a.n; i++) {
+                const Lane &x = arena[a.a + i], &y = arena[b.a + i];
+                Lane lo, hi;
+                if (both_const(x, y)) {
+                    const uint8_t ext = x.ext | y.ext;
+                    uint64_t res;
+                    switch (op) {
+                    case spv::OpIAddCarry:
+                        res = static_cast<uint64_t>(x.bits) + y.bits;
+                        lo = cst(static_cast<uint32_t>(res), ext);
+                        hi = cst(static_cast<uint32_t>(res >> 32), ext);
+                        break;
+                    case spv::OpISubBorrow:
+                        lo = cst(x.bits - y.bits, ext);
+                        hi = cst(x.bits < y.bits ? 1u : 0u, ext);
+                        break;
+                    case spv::OpUMulExtended:
+                        res = static_cast<uint64_t>(x.bits) * y.bits;
+                        lo = cst(static_cast<uint32_t>(res), ext);
+                        hi = cst(static_cast<uint32_t>(res >> 32), ext);
+                        break;
+                    default: {
+                        const int64_t s = static_cast<int64_t>(static_cast<int32_t>(x.bits)) * static_cast<int32_t>(y.bits);
+                        lo = cst(static_cast<uint32_t>(s), ext);
+                        hi = cst(static_cast<uint32_t>(static_cast<uint64_t>(s) >> 32), ext);
+                        break;
+                    }
+                    }
+                } else {
+                    lo = hi = opaque(x, y);
+                }
+                // struct { result vector, carry vector }
+                arena[r.a + i] = lo;
+                arena[r.a + a.n + i] = hi;
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpIEqual: int_binary([](uint32_t a, uint32_t b) { return a == b ? 1u : 0u; }); break;
+        case spv::OpINotEqual: int_binary([](uint32_t a, uint32_t b) { return a != b ? 1u : 0u; }); break;
+        case spv::OpUGreaterThan: int_binary([](uint32_t a, uint32_t b) { return a > b ? 1u : 0u; }); break;
+        case spv::OpUGreaterThanEqual: int_binary([](uint32_t a, uint32_t b) { return a >= b ? 1u : 0u; }); break;
+        case spv::OpULessThan: int_binary([](uint32_t a, uint32_t b) { return a < b ? 1u : 0u; }); break;
+        case spv::OpULessThanEqual: int_binary([](uint32_t a, uint32_t b) { return a <= b ? 1u : 0u; }); break;
+        case spv::OpSGreaterThan: int_binary([](uint32_t a, uint32_t b) { return static_cast<int32_t>(a) > static_cast<int32_t>(b) ? 1u : 0u; }); break;
+        case spv::OpSGreaterThanEqual: int_binary([](uint32_t a, uint32_t b) { return static_cast<int32_t>(a) >= static_cast<int32_t>(b) ? 1u : 0u; }); break;
+        case spv::OpSLessThan: int_binary([](uint32_t a, uint32_t b) { return static_cast<int32_t>(a) < static_cast<int32_t>(b) ? 1u : 0u; }); break;
+        case spv::OpSLessThanEqual: int_binary([](uint32_t a, uint32_t b) { return static_cast<int32_t>(a) <= static_cast<int32_t>(b) ? 1u : 0u; }); break;
+        case spv::OpLogicalEqual: int_binary([](uint32_t a, uint32_t b) { return (a != 0) == (b != 0) ? 1u : 0u; }); break;
+        case spv::OpLogicalNotEqual: int_binary([](uint32_t a, uint32_t b) { return (a != 0) != (b != 0) ? 1u : 0u; }); break;
+        case spv::OpLogicalOr: int_binary([](uint32_t a, uint32_t b) { return (a || b) ? 1u : 0u; }); break;
+        case spv::OpLogicalAnd: int_binary([](uint32_t a, uint32_t b) { return (a && b) ? 1u : 0u; }); break;
+        case spv::OpLogicalNot: int_unary([](uint32_t a) { return a ? 0u : 1u; }); break;
+        case spv::OpAny:
+        case spv::OpAll: {
+            const ValRef &v = lanes_val(w[3]);
+            ValRef r = make_lanes(w[1], 1);
+            bool all_const = true, any = false, all = true, p = false;
+            uint8_t ext = 0;
+            for (uint32_t i = 0; i < v.n; i++) {
+                const Lane &l = arena[v.a + i];
+                all_const = all_const && l.kind == L_CONST;
+                p = p || dd(l);
+                ext |= l.ext;
+                any = any || (l.kind == L_CONST && l.bits);
+                all = all && (l.kind == L_CONST && l.bits);
+            }
+            arena[r.a] = all_const ? cst((op == spv::OpAny ? any : all) ? 1u : 0u, ext) : (p ? poison() : free_lane());
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpConvertFToU: unary([](const Lane &a) { return a.kind == L_CONST ? cst(float_to_uint_sat(fv(a)), a.ext) : opaque(a); }); break;
+        case spv::OpConvertFToS: unary([](const Lane &a) { return a.kind == L_CONST ? cst(static_cast<uint32_t>(float_to_int_sat(fv(a))), a.ext) : opaque(a); }); break;
+        case spv::OpConvertUToF: unary([](const Lane &a) { return a.kind == L_CONST ? cstf(static_cast<float>(a.bits), a.ext) : opaque(a); }); break;
+        case spv::OpConvertSToF: unary([](const Lane &a) { return a.kind == L_CONST ? cstf(static_cast<float>(static_cast<int32_t>(a.bits)), a.ext) : opaque(a); }); break;
+        case spv::OpUConvert:
+        case spv::OpSConvert:
+        case spv::OpFConvert:
+            // 32-bit to 32-bit only (other widths are refused by the type check)
+            unary([](const Lane &a) { return a; });
+            break;
+        case spv::OpExtInst:
+            exec_ext(w, wc);
+            break;
+        case spv::OpImage:
+        case spv::OpSampledImage: {
+            const ValRef &h = val(w[3]);
+            if (h.tag != V_HANDLE)
+                fail();
+            ValRef r = h;
+            r.type = w[1];
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpImageRead: {
+            const ValRef &h = val(w[3]);
+            const Type &rt = type(w[1]);
+            if (h.tag != V_HANDLE || !rt.supported)
+                fail();
+            ValRef r = make_lanes(w[1], rt.lanes);
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                if (h.a == fetch_var && rt.lanes == 4)
+                    arena[r.a + i] = scaled(static_cast<uint8_t>(i), 1.0f);
+                else if (type(type(ids[h.a].type).elem).dim == spv::DimSubpassData)
+                    arena[r.a + i] = poison(); // the raw colour
+                else
+                    arena[r.a + i] = free_lane();
+            }
+            set_result(w[2], r);
+            break;
+        }
+        case spv::OpKill:
+        case spv::OpTerminateInvocation:
+        case spv::OpDemoteToHelperInvocation:
+        case spv::OpUnreachable:
+        case spv::OpFunctionEnd:
+        case spv::OpFunction:
+        case spv::OpImageWrite:
+        case spv::OpPtrAccessChain:
+        case spv::OpConvertUToPtr:
+        case spv::OpConvertPtrToU:
+        case spv::OpCopyMemory:
+        case spv::OpCopyMemorySized:
+            fail();
+        default:
+            if (op >= spv::OpAtomicLoad && op <= spv::OpAtomicXor)
+                fail();
+            exec_generic(w, wc, op);
+            break;
+        }
+        pc = next;
+    }
+}
+
+FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
+    FetchLiftResult result;
+    io = &io_;
+    steps = 0;
+    decided_on_draw = false;
+    if (pool.size() < kPoolLanes)
+        pool.assign(kPoolLanes, Lane{});
+    if (arena.size() < kArenaLanes)
+        arena.assign(kArenaLanes, Lane{});
+    if (ids.size() < bound)
+        ids.assign(bound, ValRef{});
+    try {
+        init_globals();
+        call(entry, {}, 0);
+        const ValRef &color = val(color_var);
+        if (color.tag != V_PTR)
+            fail();
+        const PtrVal &p = ptrs[color.a];
+        if (p.space != P_MEM || type(p.type).lanes != 4)
+            fail();
+        for (uint32_t c = 0; c < 4; c++) {
+            if (!(write_mask & (1u << c)))
+                continue;
+            const Lane &l = pool[p.pos + c];
+            if (l.kind == L_SCALED && l.ch[0] == c)
+                result.factor[c] = l.k[0];
+            else if (l.kind == L_CONST && (l.bits & 0x7FFFFFFFu) == 0)
+                result.factor[c] = 0.0f; // dst * 0
+            else
+                fail();
+        }
+        result.status = FetchLiftStatus::Lift;
+    } catch (const Fail &) {
+        result.status = decided_on_draw ? FetchLiftStatus::RefusedForDraw : FetchLiftStatus::Refused;
+    }
+    io = nullptr;
+    return result;
+}
+
+} // namespace
+
+std::unique_ptr<FetchLiftModule> FetchLiftModule::parse(const uint32_t *words, size_t word_count) {
+    auto module = std::make_unique<Module>();
+    if (!module->parse_module(words, word_count))
+        return nullptr;
+    return module;
+}
+
+} // namespace shader

@@ -18,6 +18,7 @@ add_library(
 	src/usse_utilities.cpp
 	src/vertex_pull.cpp
 	src/spirv_recompiler.cpp
+	src/fetch_lift.cpp
 )
 
 target_include_directories(shader PUBLIC include)

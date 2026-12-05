@@ -36,6 +36,7 @@
 #include <gxm/types.h>
 #include <renderer/shaders.h>
 #include <renderer/shader_variant.h>
+#include <shader/fetch_lift.h>
 #include <shader/vertex_pull.h>
 #include <shader/spirv_recompiler.h>
 
@@ -1156,6 +1157,21 @@ vk::CullModeFlags PipelineCache::draw_cull_mode(SceGxmCullMode guest, dsmodel::P
     return cull_mode;
 }
 
+std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const Sha256Hash &hash, const shader::Hints &hints) {
+    const uint32_t used_textures_mask = static_cast<uint32_t>(gxp::get_textures_used(program).to_ulong());
+    const auto variant_hash = vulkan_shader_variant_hash(hash, false, hints, used_textures_mask, false);
+    const auto found = fetch_lift_modules.find(variant_hash);
+    if (found != fetch_lift_modules.end())
+        return found->second;
+    // the program as the pipeline runs it, with its fetch read from the subpass input (translated once, never written to the cache)
+    const std::string shader_version = fmt::format("vk{}", shader::CURRENT_VERSION);
+    const std::vector<uint32_t> spirv = load_spirv_shader(program, state.features, hints, false, state.shaders_path, state.shaders_log_path, shader_version, false, 0, false);
+    std::shared_ptr<shader::FetchLiftModule> module;
+    if (!spirv.empty())
+        module = shader::FetchLiftModule::parse(spirv.data(), spirv.size());
+    return fetch_lift_modules.emplace(variant_hash, std::move(module)).first->second;
+}
+
 // The fragment shader's hints of a pipeline (also used by the prewarm's early fragment translation, so both name the same variant)
 static shader::Hints derive_fragment_hints(const VKState &state, const shader::Hints &hints, const GxmRecordState &record, const SceGxmProgram &fragment_shader, uint32_t vertex_output_mask, vk::SampleCountFlagBits samples, bool &with_raw_attachment) {
     const bool use_shader_interlock = state.features.support_shader_interlock && fragment_shader.is_frag_color_used();
@@ -1169,6 +1185,9 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
     // B140: a fetching shader of a multisampled scene reads its (multisampled) input attachment at gl_SampleID
     const bool multisampled = samples != vk::SampleCountFlagBits::e1;
     fragment_hints.ms_color_input = multisampled && state.features.direct_fragcolor && fragment_shader.is_frag_color_used();
+    // the lifted fetch variant (fetch_lift.h): only a single-sampled subpass fetch without the raw attachment is lifted
+    fragment_hints.fetch_as_one = hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
+        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
     return fragment_hints;
 }
 
@@ -1286,6 +1305,16 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             LOG_WARN_ONCE("Blending on a {} surface is not supported by the device: drawn without blending", vk::to_string(colour_entry->format));
             blend_attachments[0].blendEnable = VK_FALSE;
         }
+        if (fragment_hints.fetch_as_one) {
+            // fetch_lift.h: the program outputs F (it read 1.0 for the colour) and the result is dst * F, done by the blend unit
+            blend_attachments[0].blendEnable = VK_TRUE;
+            blend_attachments[0].srcColorBlendFactor = vk::BlendFactor::eZero;
+            blend_attachments[0].dstColorBlendFactor = vk::BlendFactor::eSrcColor;
+            blend_attachments[0].colorBlendOp = vk::BlendOp::eAdd;
+            blend_attachments[0].srcAlphaBlendFactor = vk::BlendFactor::eZero;
+            blend_attachments[0].dstAlphaBlendFactor = vk::BlendFactor::eSrcAlpha;
+            blend_attachments[0].alphaBlendOp = vk::BlendOp::eAdd;
+        }
     }
     color_blending.attachmentCount = with_raw_attachment ? 2 : 1;
     color_blending.pAttachments = blend_attachments.data();
@@ -1396,7 +1425,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         .blending_hash = fragment_program.blending_hash,
         .key_hash = vertex_program_gxm.key_hash,
         .type = static_cast<uint64_t>(type),
-        .variant = static_cast<uint64_t>(variant),
+        .variant = static_cast<uint64_t>(variant) | (context.fetch_lift ? 0x100u : 0u),
         .color_format = static_cast<uint64_t>(record.color_surface.colorFormat),
         .ds_format = static_cast<uint64_t>(ds_info.format),
         .ds_tests = (ds_info.depth_test ? 1u : 0u) | (ds_info.stencil_test ? 2u : 0u),
@@ -1429,6 +1458,11 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         key = XXH3_64bits(parts, sizeof(parts));
         const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], static_cast<uint64_t>(record.color_surface.colorFormat) };
         check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
+        // the lifted fetch variant (fetch_lift.h) is another pipeline of the same state
+        if (context.fetch_lift) {
+            key = XXH3_64bits_withSeed(&key, sizeof(key), 0x4C1F7A3D9E2B5C47ull);
+            check ^= 0x9A3C5E7F1B2D4F61ull;
+        }
         for (int attempt = 0; attempt < 8; attempt++) {
             const auto found = pipeline_checks.find(key);
             if (found == pipeline_checks.end()) {
@@ -1487,6 +1521,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // update the shader hints
     context.shader_hints.color_format = record.color_surface.colorFormat;
     set_vertex_hints(context.shader_hints, vertex_program_gxm, state.features.enable_memory_mapping);
+    context.shader_hints.fetch_as_one = context.fetch_lift;
 
     // A draw skipped while its pipeline compiles is lost for good unless its target is drawn again: only a colour surface that is
     // redrawn continually (can_use_deferred_compilation, surface_cache.cpp) may skip it. A new or rarely rendered target (a one-shot
@@ -1500,7 +1535,9 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // would have created.
     {
         PrewarmEntry entry;
-        if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
+        // a lifted pipeline (fetch_lift.h) depends on the draw's uniform data: it is not listed for the next session's prewarm
+        if (context.fetch_lift) {
+        } else if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
             const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async, prewarm_lend_priority);
             if (claim.kind == PrewarmScheduler::Claim::Running) {
                 // skippable draw: like an async compile, it is drawn once the worker is done

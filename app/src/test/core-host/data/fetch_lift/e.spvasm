@@ -1,0 +1,57 @@
+               OpCapability Shader
+               OpCapability InputAttachment
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %out_color %v_in
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %blk Block
+               OpMemberDecorate %blk 0 Offset 0
+               OpMemberDecorate %blk 1 Offset 16
+               OpDecorate %ub DescriptorSet 0
+               OpDecorate %ub Binding 1
+               OpDecorate %fb DescriptorSet 1
+               OpDecorate %fb Binding 0
+               OpDecorate %fb InputAttachmentIndex 0
+               OpDecorate %out_color Location 0
+               OpDecorate %v_in Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+         %v2 = OpTypeVector %float 2
+         %v4 = OpTypeVector %float 4
+       %v2i = OpTypeVector %int 2
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %float_h = OpConstant %float 0.5
+    %float_0 = OpConstant %float 0
+    %float_1 = OpConstant %float 1
+     %coord0 = OpConstantComposite %v2i %int_0 %int_0
+        %blk = OpTypeStruct %v4 %v4
+     %ptr_ub = OpTypePointer Uniform %blk
+         %ub = OpVariable %ptr_ub Uniform
+   %ptr_u_v4 = OpTypePointer Uniform %v4
+       %imgT = OpTypeImage %float SubpassData 0 0 0 2 Unknown
+     %ptr_im = OpTypePointer UniformConstant %imgT
+         %fb = OpVariable %ptr_im UniformConstant
+     %ptr_o4 = OpTypePointer Output %v4
+  %out_color = OpVariable %ptr_o4 Output
+     %ptr_i4 = OpTypePointer Input %v4
+       %v_in = OpVariable %ptr_i4 Input
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+        %img = OpLoad %imgT %fb
+          %d = OpImageRead %v4 %img %coord0
+       %kptr = OpAccessChain %ptr_u_v4 %ub %int_1
+          %k = OpLoad %v4 %kptr
+        %vin = OpLoad %v4 %v_in
+          %p = OpFMul %v4 %d %k
+         %f0 = OpCompositeConstruct %v4 %float_0 %float_0 %float_0 %float_0
+         %f1 = OpCompositeConstruct %v4 %float_1 %float_1 %float_1 %float_1
+          %c = OpExtInst %v4 %1 FClamp %p %f0 %f1
+          %o = OpFMul %v4 %c %k
+               OpStore %out_color %o
+               OpReturn
+               OpFunctionEnd

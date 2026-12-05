@@ -1,0 +1,75 @@
+// EmuCoreV project
+// Copyright (C) 2026 EmuCoreV team
+//
+// This program is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation; either version 2 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License along
+// with this program; if not, write to the Free Software Foundation, Inc.,
+// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
+
+#pragma once
+
+// Fetch multiply lift (programmable blending turned into fixed-function blending).
+//
+// A fragment program that reads the colour it is about to overwrite (framebuffer fetch) needs, on a GPU without rasterization order
+// attachment access, a self-dependency between every pair of overlapping primitives: the renderer draws such a draw one primitive at a
+// time. Many fetching programs only scale the old colour by a value that is the same for every fragment of the draw (a fade: o = dst * k).
+// That is exactly the fixed-function blend  o = src * 0 + dst * src  with src = k, which the GPU orders by itself.
+//
+// FetchLiftModule proves that per draw by interpreting the translated SPIR-V of the program: values that come from the fetched colour are
+// tracked symbolically (dst channel c times a known factor), everything uniform for the draw (the renderer's block, the guest uniform
+// buffers, constants) is computed exactly, and everything else (varyings, textures, ...) is an unknown. The lift holds when every written
+// output channel c ends as  dst_c * F_c  with F_c known; any other use of the fetched colour (a branch on it, a store elsewhere, a product
+// with an unknown, ...) refuses it. The dst colour is assumed to lie in [0, 1] (unsigned normalised attachment), which the caller checks.
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace shader {
+
+// Where the interpreted program reads draw-uniform data from (what the GPU will read for this draw)
+struct FetchLiftIo {
+    // a uniform block (descriptor set, binding): size bytes at offset
+    std::function<bool(uint32_t set, uint32_t binding, uint32_t offset, uint32_t size, void *out)> read_block;
+    // a physical storage buffer address as the shader computes it
+    std::function<bool(uint64_t address, uint32_t size, void *out)> read_memory;
+    // a specialization constant: false keeps its default value
+    std::function<bool(uint32_t spec_id, uint32_t &value)> spec_constant;
+    // false: the block holds renderer state that is the same for most draws (a program refused because of a decision on it stays refused,
+    // which can only miss a lift); true: it is the draw's own data like the memory (the refusal is for this draw only)
+    bool block_decides_per_draw = true;
+};
+
+enum class FetchLiftStatus : uint8_t {
+    Lift, // factor[] holds F_c of every written channel
+    Refused, // this program never lifts (its fetched colour is used in another way)
+    RefusedForDraw, // the program lifts in general but not with the values of this draw
+};
+
+struct FetchLiftResult {
+    FetchLiftStatus status = FetchLiftStatus::Refused;
+    float factor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+};
+
+class FetchLiftModule {
+public:
+    // words: the translated fragment program (with its fetch read from the float subpass input). False: the module cannot be analysed.
+    static std::unique_ptr<FetchLiftModule> parse(const uint32_t *words, size_t word_count);
+    virtual ~FetchLiftModule() = default;
+
+    // write_mask: bit c = channel c of the colour attachment is written
+    virtual FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) = 0;
+};
+
+} // namespace shader

@@ -29,6 +29,7 @@ add_executable(core_host_tests
     async_io_tests.cpp
     stub_dialog_tests.cpp
     shader_variant_key_tests.cpp
+    fetch_lift_tests.cpp "${CORE_ROOT}/shader/src/fetch_lift.cpp"
     compile_gate_tests.cpp
     transfer_fill_tests.cpp
     rtc_text_tests.cpp
@@ -71,6 +72,8 @@ add_executable(core_host_tests
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/float_resampler.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash")
+# shader/src/fetch_lift.cpp reads the SPIR-V enums of the vendored glslang
+target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/glslang")
 # profile_overrides.h (per-game profile field table) needs pugixml
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/pugixml/src/pugixml.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/pugixml/src" "${CORE_ROOT}/config/include")
