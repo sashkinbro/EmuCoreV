@@ -71,22 +71,26 @@ fun Modifier.gamepadFocusableCard(
     interactionSource: MutableInteractionSource? = null,
     addFocusTarget: Boolean = true,
     showIdleBorder: Boolean = true,
-    focusBorderVerticalInsetFraction: Float = 0f
+    focusBorderVerticalInsetFraction: Float = 0f,
+    expandOnFocus: Boolean = true
 ): Modifier = composed {
     val effectiveShape = shape ?: neonShape(18.dp)
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val isFocused by source.collectIsFocusedAsState()
     val inputMode = LocalInputModeManager.current.inputMode
     val shouldHighlight = isFocused && enabled && inputMode == InputMode.Keyboard
-    val scale by animateFloatAsState(if (shouldHighlight) 1.02f else 1f, label = "gamepadFocusScale")
     val border = when {
         shouldHighlight -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.95f))
         showIdleBorder -> BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
         else -> null
     }
-    var result = this.graphicsLayer { scaleX = scale; scaleY = scale }
-        .shadow(if (shouldHighlight) 14.dp else 0.dp, effectiveShape, clip = false)
-        .clip(effectiveShape)
+    var result = this
+    if (expandOnFocus) {
+        val scale by animateFloatAsState(if (shouldHighlight) 1.02f else 1f, label = "gamepadFocusScale")
+        result = result.graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(if (shouldHighlight) 14.dp else 0.dp, effectiveShape, clip = false)
+    }
+    result = result.clip(effectiveShape)
     if (border != null) {
         val inset = if (shouldHighlight) focusBorderVerticalInsetFraction.coerceIn(0f, 0.45f) else 0f
         result = if (inset == 0f) result.border(border, effectiveShape) else result.drawWithCache {

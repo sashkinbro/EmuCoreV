@@ -507,7 +507,13 @@ fun LibraryScreen(
                             .fillMaxWidth()
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                             .clip(shape)
-                            .gamepadFocusableCard(shape = shape, interactionSource = cardInteraction, addFocusTarget = false, showIdleBorder = false)
+                            .gamepadFocusableCard(
+                                shape = shape,
+                                interactionSource = cardInteraction,
+                                addFocusTarget = false,
+                                showIdleBorder = false,
+                                expandOnFocus = false
+                            )
                             .combinedClickable(
                                 interactionSource = cardInteraction,
                                 indication = null,
