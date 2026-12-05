@@ -37,6 +37,18 @@ TEST(GpuCaps, DriverProbeCacheKeyKeepsMultilinePropertiesOnOneLine) {
     EXPECT_EQ(driver_probe_cache_key("Mali/G57"), "Mali/G57");
 }
 
+TEST(GpuCaps, FramebufferFetchPassSplitTargetsStockAdreno8xx) {
+    constexpr GpuIdentity stock{ vendor_id_qualcomm, 8, 0 };
+    constexpr GpuIdentity turnip{ vendor_id_qualcomm, 18, 0 };
+    constexpr GpuIdentity mali{ 0x13b5, 9, 0 };
+    for (const auto name : { "Adreno (TM) 840", "Adreno 830", "Adreno (TM) 825", "Adreno 810", "Adreno 850" })
+        EXPECT_TRUE(needs_adreno_fbfetch_pass_split(stock, name)) << name;
+    for (const auto name : { "Adreno (TM) 750", "Adreno 650", "Adreno (TM) 530", "Adreno 8400", "Adreno (TM)" })
+        EXPECT_FALSE(needs_adreno_fbfetch_pass_split(stock, name)) << name;
+    EXPECT_FALSE(needs_adreno_fbfetch_pass_split(turnip, "Adreno (TM) 840"));
+    EXPECT_FALSE(needs_adreno_fbfetch_pass_split(mali, "Mali-G57"));
+}
+
 TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {
     constexpr int all_modes = 0b11111;
     const auto requested = configured_mapping_method("page-table");

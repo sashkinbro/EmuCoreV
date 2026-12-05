@@ -5,6 +5,7 @@
 // branches on vendor id or device name. Every path has a correct fallback further down its ladder.
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <string>
@@ -159,6 +160,20 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
+}
+
+inline bool needs_adreno_fbfetch_pass_split(const GpuIdentity &id, std::string_view name) {
+    if (!driver_facts(id).stock_adreno || !name.starts_with("Adreno"))
+        return false;
+    name.remove_prefix(std::string_view("Adreno").size());
+    name.remove_prefix(std::min(name.find_first_not_of(" \t"), name.size()));
+    if (name.starts_with("(TM)")) {
+        name.remove_prefix(std::string_view("(TM)").size());
+        name.remove_prefix(std::min(name.find_first_not_of(" \t"), name.size()));
+    }
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    return name.size() >= 3 && name[0] == '8' && digit(name[1]) && digit(name[2])
+        && (name.size() == 3 || !digit(name[3]));
 }
 
 // Memory mapping method values (renderer MappingMethod) and their stable names (capture manifest, ECVLAB `paths` line).

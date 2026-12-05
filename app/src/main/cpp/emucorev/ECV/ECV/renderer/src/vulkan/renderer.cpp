@@ -1494,8 +1494,9 @@ static void verify_local_read_road(VKState &s) {
 
 // Decides features.split_fbfetch_between_draws (B025). The subpass-input fetch path is run once on the real driver (gpu_caps_selftest.h): two
 // consecutive fetching draws in one render pass instance against a CPU model. Pass = the split is not needed (it costs a store+load per
-// draw, Mali: Rayman 60 -> 31 fps); Fail or "could not run" = split (always correct). The result is cached per driver build in
-// <files dir>/fbfetch-selftest.cache so the test runs once per driver update. Never a vendor/device-name decision.
+// draw, Mali: Rayman 60 -> 31 fps); Fail or "could not run" = split. The result is cached per driver build in
+// <files dir>/fbfetch-selftest.cache so the test runs once per driver update. The Adreno 8xx render-pass workaround also covers
+// game passes that flicker after the startup probe passed.
 static void select_fbfetch_split(VKState &s) {
     namespace st = renderer::vulkan::selftest;
     constexpr int test_version = 5; // bump when the test or its shaders change (5: the overlap run; 3: the cache also keeps the one-draw order verdict; 4: the
@@ -1525,11 +1526,13 @@ static void select_fbfetch_split(VKState &s) {
     const char *source = "selftest";
     bool decided = false;
     bool order_broken = false; // the one-draw run (overlapping primitives inside a draw) disagreed with the model
+    bool force_no_split = false;
 #if ECV_ORACLE
     if (fs::exists(flag_dir / "dbg-no-fbsplit")) {
         result = st::Result::Pass;
         source = "dbg-no-fbsplit";
         decided = true;
+        force_no_split = true;
     } else if (fs::exists(flag_dir / "dbg-force-fbsplit")) {
         result = st::Result::Fail;
         source = "dbg-force-fbsplit";
@@ -1595,7 +1598,11 @@ static void select_fbfetch_split(VKState &s) {
         select_fbfetch_split(s); // the key now says roaa=0: the input-attachment rung gets its own measurement
         return;
     }
-    s.features.split_fbfetch_between_draws = result != st::Result::Pass;
+    const bool split_for_driver = !force_no_split && !s.use_dynamic_rendering
+        && needs_adreno_fbfetch_pass_split(s.gpu_caps.identity, props.deviceName.data());
+    s.features.split_fbfetch_between_draws = result != st::Result::Pass || split_for_driver;
+    if (split_for_driver)
+        LOG_INFO("Framebuffer fetch: splitting consecutive fetching draws on the Qualcomm Adreno 8xx Vulkan driver");
     // Overlapping primitives inside ONE fetching draw: without ROAA nothing orders their destination reads (Vulkan leaves it undefined; the Vita
     // reads the latest value). Where the one-draw run disagreed with the model, every fetching draw is issued one primitive at a time with the
     // in-pass self-dependency between them (scene.cpp draw), the barrier the draw-to-draw runs proved. The dynamic road only stands after its
