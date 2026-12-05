@@ -37,6 +37,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +62,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
+import com.sbro.emucorev.ui.common.roundedCornerVerticalInsets
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
 import androidx.compose.material.icons.Icons
@@ -96,6 +102,7 @@ import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
 import com.sbro.emucorev.ui.theme.style.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,6 +165,7 @@ fun LibraryScreen(
     val guestTransfers by rememberGuestTransfers(onInstalled = viewModel::refresh)
     val transferScope = rememberCoroutineScope()
     val context = LocalContext.current
+    val view = LocalView.current
     val windowInfo = LocalWindowInfo.current
     val density = LocalDensity.current
     val customization = LocalCustomizationSettings.current
@@ -170,6 +178,28 @@ fun LibraryScreen(
         .collectAsState(initial = preferences.libraryLayoutMode)
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     var deleteGameId by remember { mutableStateOf<String?>(null) }
+    var roundedCorners by remember(view) { mutableStateOf(roundedCornerVerticalInsets(view.rootWindowInsets)) }
+    val defaultFocusScroll = LocalBringIntoViewSpec.current
+    val topCorner = roundedCorners.getTop(density)
+    val bottomCorner = roundedCorners.getBottom(density)
+    val roundedCornerFocusScroll = remember(defaultFocusScroll, topCorner, bottomCorner) {
+        object : BringIntoViewSpec {
+            override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+                if (size + topCorner + bottomCorner > containerSize) {
+                    return defaultFocusScroll.calculateScrollDistance(offset, size, containerSize)
+                }
+                val end = containerSize - bottomCorner
+                return when {
+                    offset < topCorner -> offset - topCorner
+                    offset + size > end -> offset + size - end
+                    else -> 0f
+                }
+            }
+        }
+    }
+    val focusScroll = if (layoutMode == LibraryLayoutMode.LIST && (topCorner != 0 || bottomCorner != 0) &&
+        LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    ) roundedCornerFocusScroll else defaultFocusScroll
     val topInset = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding()
     val gameCountSubtitle = pluralStringResource(
         R.plurals.library_game_count,
@@ -268,7 +298,10 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .onSizeChanged { measuredContentWidthPx = it.width }
+            .onSizeChanged {
+                measuredContentWidthPx = it.width
+                roundedCorners = roundedCornerVerticalInsets(view.rootWindowInsets)
+            }
     ) {
         CustomizationBackground(
             path = customization.backgroundPath,
@@ -313,6 +346,7 @@ fun LibraryScreen(
                     contextMenu = gameContextMenu
                 )
             } else {
+        CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
         LazyColumn(
             state = libraryState,
             modifier = Modifier
@@ -481,13 +515,15 @@ fun LibraryScreen(
         } else {
             if (showRecentGames && uiState.recentItems.isNotEmpty()) {
                 item(key = "recent", contentType = "recent") {
-                    LibraryRecentRow(
-                        games = uiState.recentItems,
-                        artworkVersion = uiState.artworkVersion,
-                        coverScale = customization.coverSizePercent / 100f,
-                        onLaunchGame = onLaunchGame,
-                        contextMenu = gameContextMenu
-                    )
+                    CompositionLocalProvider(LocalBringIntoViewSpec provides defaultFocusScroll) {
+                        LibraryRecentRow(
+                            games = uiState.recentItems,
+                            artworkVersion = uiState.artworkVersion,
+                            coverScale = customization.coverSizePercent / 100f,
+                            onLaunchGame = onLaunchGame,
+                            contextMenu = gameContextMenu
+                        )
+                    }
                 }
             }
         }
@@ -621,6 +657,8 @@ fun LibraryScreen(
         }
     }
         }
+    }
+
     }
 
     if (deleteGameId != null) {
