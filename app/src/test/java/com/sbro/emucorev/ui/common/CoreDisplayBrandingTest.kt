@@ -4,14 +4,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CoreDisplayBrandingTest {
-    private val canonicalCore = "ECV 0.3 (based on Vita3K 0.2.1)"
+    private val canonicalCore = "ECV 0.4 (based on Vita3K 0.2.1)"
 
     @Test fun missingTelemetryStillIdentifiesTheModifiedCore() {
-        for (raw in listOf(null, "", " \n\t ")) assertEquals("ECV 0.3", formatCoreDisplayName(raw, canonicalCore))
+        for (raw in listOf(null, "", " \n\t ")) assertEquals("ECV 0.4", formatCoreDisplayName(raw, canonicalCore))
     }
 
     @Test fun legacyUpstreamVersionIsNeverMisreportedAsTheModifiedCoreVersion() {
-        assertEquals("ECV 0.3", formatCoreDisplayName("Vita3K 0.2.1 (9bd372fab)", canonicalCore))
+        assertEquals("ECV 0.4", formatCoreDisplayName("Vita3K 0.2.1 (9bd372fab)", canonicalCore))
     }
 
     @Test fun canonicalNativeForkVersionIsNeverReplacedByTheAppVersion() {
@@ -19,14 +19,14 @@ class CoreDisplayBrandingTest {
     }
 
     @Test fun bareLegacyBrandDoesNotProduceADuplicateBrand() {
-        assertEquals("ECV 0.3", formatCoreDisplayName("Vita3K", canonicalCore))
-        assertEquals("ECV 0.3", formatCoreDisplayName("ECV", canonicalCore))
-        assertEquals("ECV 0.3", formatCoreDisplayName("ECV (based on Vita3K 0.2.1)", canonicalCore))
+        assertEquals("ECV 0.4", formatCoreDisplayName("Vita3K", canonicalCore))
+        assertEquals("ECV 0.4", formatCoreDisplayName("ECV", canonicalCore))
+        assertEquals("ECV 0.4", formatCoreDisplayName("ECV (based on Vita3K 0.2.1)", canonicalCore))
     }
 
     @Test fun alreadyAdaptedAndPaddedSamplesAreIdempotent() {
-        val once = formatCoreDisplayName("  ecv  0.3  ", canonicalCore)
-        assertEquals("ECV 0.3", once)
+        val once = formatCoreDisplayName("  ecv  0.4  ", canonicalCore)
+        assertEquals("ECV 0.4", once)
         assertEquals(once, formatCoreDisplayName(once, canonicalCore))
     }
 
@@ -35,7 +35,7 @@ class CoreDisplayBrandingTest {
     }
 
     @Test fun upstreamAttributionIsSeparatedFromTheHudVersionWithoutLosingBuildDetails() {
-        assertEquals("ECV 0.3 +abc123", formatCoreDisplayName("ECV 0.3 (based on Vita3K 0.2.1) +abc123", canonicalCore))
+        assertEquals("ECV 0.4 +abc123", formatCoreDisplayName("ECV 0.4 (based on Vita3K 0.2.1) +abc123", canonicalCore))
         assertEquals("Vita3K 0.2.1", upstreamCoreDisplayName(canonicalCore))
     }
 
