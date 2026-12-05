@@ -60,7 +60,7 @@ std::vector<float> convert_all(ngs::StereoFloatResampler &r, const std::vector<f
     return out;
 }
 
-const std::pair<int, int> kRatios[] = { { 44100, 48000 }, { 48000, 44100 }, { 23456, 48000 }, { 32000, 48000 }, { 96000, 48000 }, { 47999, 48000 }, { 8000, 48000 } };
+const std::pair<int, int> kRatios[] = { { 44100, 48000 }, { 48000, 44100 }, { 23456, 48000 }, { 32000, 48000 }, { 96000, 48000 }, { 47999, 48000 }, { 8000, 48000 }, { 53017, 48000 } };
 
 } // namespace
 

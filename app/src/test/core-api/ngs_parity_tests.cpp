@@ -34,10 +34,12 @@ extern "C" {
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <numeric>
 #include <random>
 #include <vector>
 
@@ -209,6 +211,8 @@ struct SwrReference {
 
 enum class Signal { Noise, Tones, Impulses, Silence };
 
+float worst_rounded_diff = 0.0f; // printed by the Speed test
+
 std::vector<float> make_signal(std::mt19937 &rng, const Signal kind, const size_t frames, const size_t position) {
     std::vector<float> s(frames * 2);
     std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
@@ -234,6 +238,18 @@ std::vector<float> make_signal(std::mt19937 &rng, const Signal kind, const size_
     return s;
 }
 
+// A downsampling ratio that is not an exact fraction of at most 1024 phases: the resampler designs its filter for the cutoff
+// rounded to 1/256 (ngs/float_resampler.h), so its samples are compared with a tolerance; everything else stays exact.
+bool cutoff_rounded(const int source, const int dest) {
+    const int g = std::gcd(source, dest);
+    return dest * 0.97 / source < 1.0 && dest / g > 1024;
+}
+
+// Largest |sample| difference a rounded cutoff may make, relative to the largest reference sample of the chunk. White
+// noise is the worst case (full energy at the moved cutoff, near the top of the band): measured up to 6.95e-3 (about
+// -43 dB) on Adreno 750 and 840 devices; tones and impulses stay far below.
+constexpr float rounded_cutoff_tolerance = 1e-2f;
+
 // Feeds both converters the same chunks and compares everything observable.
 void expect_parity(const int source, const int dest, const std::vector<int> &chunks, const Signal kind, const uint32_t seed) {
     SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest) + " signal " + std::to_string(static_cast<int>(kind)));
@@ -256,7 +272,17 @@ void expect_parity(const int source, const int dest, const std::vector<int> &chu
         const int n_mine = mine->convert(out_mine.data(), cap_mine, in.data(), frames);
         ASSERT_EQ(n_mine, n_ref) << "output count of chunk " << c;
         ASSERT_GE(n_ref, 0);
-        ASSERT_EQ(0, std::memcmp(out_mine.data(), out_ref.data(), out_ref.size() * sizeof(float))) << "samples of chunk " << c;
+        if (cutoff_rounded(source, dest)) {
+            float peak = 0.0f, diff = 0.0f;
+            for (int i = 0; i < n_ref * 2; i++) {
+                peak = std::max(peak, std::fabs(out_ref[i]));
+                diff = std::max(diff, std::fabs(out_mine[i] - out_ref[i]));
+            }
+            worst_rounded_diff = std::max(worst_rounded_diff, peak > 0.0f ? diff / peak : diff);
+            ASSERT_LE(diff, rounded_cutoff_tolerance * std::max(peak, 1e-6f)) << "samples of chunk " << c;
+        } else {
+            ASSERT_EQ(0, std::memcmp(out_mine.data(), out_ref.data(), out_ref.size() * sizeof(float))) << "samples of chunk " << c;
+        }
         ASSERT_EQ(mine->get_delay(source), ref.delay(source)) << "delay after chunk " << c;
     }
 }
@@ -351,6 +377,26 @@ TEST(NgsFloatResamplerParity, Speed) {
         const double swr_us = std::chrono::duration<double, std::micro>(t1 - t0).count() / iterations;
         const double mine_us = std::chrono::duration<double, std::micro>(t2 - t1).count() / iterations;
         printf("[ speed ] %6d -> %5d : libswresample %7.2f us per 512 frames, StereoFloatResampler %7.2f us (x%.2f)\n", source, dest, swr_us, mine_us, swr_us / mine_us);
+    }
+    printf("[ rounded cutoff ] largest sample difference to libswresample: %.2e of the chunk peak\n", worst_rounded_diff);
+}
+
+TEST(NgsFloatResamplerParity, PitchSweepCreateCost) {
+    // A voice whose pitch moves every update (an engine) gets a new converter per update: the cost of that, per create.
+    using Clock = std::chrono::steady_clock;
+    for (const auto &[first, step] : { std::pair{ 50011, 37 }, std::pair{ 90007, 61 } }) {
+        constexpr int creates = 200;
+        const auto t0 = Clock::now();
+        for (int i = 0; i < creates; i++) {
+            SwrReference ref(first + i * step, 48000);
+            ASSERT_GE(ref.out_samples(512), 0);
+        }
+        const auto t1 = Clock::now();
+        for (int i = 0; i < creates; i++)
+            ASSERT_TRUE(ngs::StereoFloatResampler::create(first + i * step, 48000) != nullptr);
+        const auto t2 = Clock::now();
+        printf("[ pitch sweep ] %d.. step %d -> 48000 : libswresample %8.1f us per create, StereoFloatResampler %8.1f us\n", first, step,
+            std::chrono::duration<double, std::micro>(t1 - t0).count() / creates, std::chrono::duration<double, std::micro>(t2 - t1).count() / creates);
     }
 }
 

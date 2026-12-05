@@ -328,6 +328,20 @@ std::shared_ptr<const FloatFilterBank> get_filter_bank(const double factor, cons
     return bank;
 }
 
+// The cutoff the filter bank is designed for. A ratio that is an exact fraction (phase_count below 1 << phase_shift: the
+// rates a game plays at) keeps libswresample's cutoff to the bit. Any other downsampling ratio comes from a pitch
+// (playback_scalar), which games move a little on every update: designed exactly, every new pitch would build a new bank
+// (half a million Bessel and sine evaluations, most of the NGS time of a racing game). Its cutoff is rounded to 1/256
+// instead, so nearby pitches share one cached bank; the cutoff moves by at most 0.2 % of the band, far above hearing.
+// Filter length, phases and timing still follow the exact ratio.
+double bank_design_factor(const double factor, const int phase_count) {
+    constexpr double step = 256.0;
+    if (factor >= 1.0 || phase_count < (1 << phase_shift))
+        return factor;
+    const double rounded = std::round(factor * step) / step;
+    return (rounded > 0.0 && rounded < 1.0) ? rounded : factor;
+}
+
 // ---------------------------------------------------------------- kernels
 
 // (v2 - val) * inv_src_incr * frac + val, as libswresample's resample_linear_float computes it: the difference in
@@ -581,7 +595,7 @@ std::unique_ptr<StereoFloatResampler> StereoFloatResampler::create(const int sou
     r->phase_count_ = phase_count;
     r->filter_length_ = filter_length;
     r->filter_alloc_ = (filter_length + 7) & ~7;
-    r->bank_ = get_filter_bank(factor, filter_length, r->filter_alloc_, phase_count);
+    r->bank_ = get_filter_bank(bank_design_factor(factor, phase_count), filter_length, r->filter_alloc_, phase_count);
 
     if (!reduce(&r->src_incr_, &r->dst_incr_, dest_rate, static_cast<int64_t>(source_rate) * phase_count, INT_MAX / 2))
         return nullptr;

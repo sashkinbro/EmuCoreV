@@ -28,8 +28,13 @@
 // the input is not converted to planar and back, and the linear-interpolation loop runs four outputs and both
 // channels at once on NEON instead of one scalar chain at a time.
 //
+// One deliberate difference: a downsampling ratio that is not an exact fraction (a pitch-shifted voice) gets its filter
+// designed for the cutoff rounded to 1/256 (bank_design_factor in float_resampler.cpp), so a pitch that moves every
+// update reuses a cached bank instead of building a new one each time. Its output counts, delay and timing stay those of
+// libswresample; only the coefficients move by the rounding. Exact ratios and upsampling are unchanged.
+//
 // Filter design, sample flow and the arithmetic of the kernels follow libswresample (FFmpeg, LGPL 2.1+), which is
-// what this code has to stay bit-identical to. (On x86 libswresample holds a few more input frames back in resample();
+// what this code has to stay bit-identical to (apart from the rounded cutoff above). (On x86 libswresample holds a few more input frames back in resample();
 // this follows its AArch64 behaviour, which is what the app ships.) test/core-host/ngs_float_resampler_tests.cpp checks
 // the algorithm on the host and test/core-api/ngs_parity_tests.cpp compares it against the real library on a device.
 
