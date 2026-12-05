@@ -176,6 +176,16 @@ inline bool needs_adreno_fbfetch_pass_split(const GpuIdentity &id, std::string_v
         && (name.size() == 3 || !digit(name[3]));
 }
 
+inline bool needs_mali_fence_tracking(const GpuIdentity &id, std::string_view name) {
+    if (classify_driver(id) != DriverFamily::ArmProprietary)
+        return false;
+    // Killzone can lose the device on the G57 timeline path. Use fences there and on older Bifrost GPUs.
+    constexpr std::array<std::string_view, 7> models = {
+        "Mali-G31", "Mali-G51", "Mali-G52", "Mali-G57", "Mali-G71", "Mali-G72", "Mali-G76"
+    };
+    return std::ranges::find(models, name.substr(0, name.find(' '))) != models.end();
+}
+
 // Memory mapping method values (renderer MappingMethod) and their stable names (capture manifest, ECVLAB `paths` line).
 inline constexpr int mapping_method_auto = -1;
 inline constexpr int mapping_method_disabled = 0;
@@ -282,6 +292,7 @@ struct GpuCaps {
     // --- synchronisation ---
     bool sync2 = false; // VK_KHR_synchronization2 enabled + feature
     bool timeline_semaphore = false; // feature (core 1.2 / VK_KHR_timeline_semaphore) enabled
+    bool require_fence_tracking = false;
     // --- programmable blending / framebuffer fetch ---
     bool roaa_color = false; // VK_EXT/ARM_rasterization_order_attachment_access: rasterizationOrderColorAttachmentAccess
     bool shader_interlock = false; // VK_EXT_fragment_shader_interlock (fragmentShaderSampleInterlock) + fragmentStoresAndAtomics
@@ -470,7 +481,7 @@ inline Strategy choose_strategy(const GpuCaps &c, const ForcedPaths &f = {}) {
         if (rule_matches(r, c.identity))
             s.rule_effects |= 1u << static_cast<unsigned>(r.effect);
     s.barriers = (c.sync2 && !f.legacy_barriers) ? BarrierStyle::Sync2 : BarrierStyle::Legacy;
-    s.submit = (c.timeline_semaphore && !f.fences) ? SubmitTracking::TimelineSemaphore : SubmitTracking::Fences;
+    s.submit = (c.timeline_semaphore && !c.require_fence_tracking && !f.fences) ? SubmitTracking::TimelineSemaphore : SubmitTracking::Fences;
     s.transient = (c.lazily_allocated_memory && !f.normal_memory) ? TransientMemory::Lazy : TransientMemory::Normal;
     const bool dr = c.dynamic_rendering && c.dynamic_rendering_local_read && !f.render_pass;
     s.render_path = dr ? RenderPath::DynamicRendering : RenderPath::RenderPass;

@@ -49,6 +49,21 @@ TEST(GpuCaps, FramebufferFetchPassSplitTargetsStockAdreno8xx) {
     EXPECT_FALSE(needs_adreno_fbfetch_pass_split(mali, "Mali-G57"));
 }
 
+TEST(GpuCaps, SubmitTrackingUsesFencesOnStockBifrostAndMaliG57) {
+    constexpr GpuIdentity arm{ 0x13b5, 9, 0 };
+    constexpr GpuIdentity panvk{ 0x13b5, 20, 0 };
+    for (const auto name : { "Mali-G31", "Mali-G51", "Mali-G52", "Mali-G57", "Mali-G57 MC4", "Mali-G71", "Mali-G72", "Mali-G76" })
+        EXPECT_TRUE(needs_mali_fence_tracking(arm, name)) << name;
+    for (const auto name : { "Mali-G78", "Mali-G310", "Mali-G510", "Mali-G710" })
+        EXPECT_FALSE(needs_mali_fence_tracking(arm, name)) << name;
+    EXPECT_FALSE(needs_mali_fence_tracking(panvk, "Mali-G57"));
+
+    GpuCaps caps = tiler_caps();
+    ASSERT_EQ(choose_strategy(caps).submit, SubmitTracking::TimelineSemaphore);
+    caps.require_fence_tracking = needs_mali_fence_tracking(arm, "Mali-G57");
+    EXPECT_EQ(choose_strategy(caps).submit, SubmitTracking::Fences);
+}
+
 TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {
     constexpr int all_modes = 0b11111;
     const auto requested = configured_mapping_method("page-table");
