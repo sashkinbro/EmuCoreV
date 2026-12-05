@@ -1495,8 +1495,7 @@ static void verify_local_read_road(VKState &s) {
 // Decides features.split_fbfetch_between_draws (B025). The subpass-input fetch path is run once on the real driver (gpu_caps_selftest.h): two
 // consecutive fetching draws in one render pass instance against a CPU model. Pass = the split is not needed (it costs a store+load per
 // draw, Mali: Rayman 60 -> 31 fps); Fail or "could not run" = split. The result is cached per driver build in
-// <files dir>/fbfetch-selftest.cache so the test runs once per driver update. The Adreno 8xx render-pass workaround also covers
-// game passes that flicker after the startup probe passed.
+// <files dir>/fbfetch-selftest.cache so the test runs once per driver update.
 static void select_fbfetch_split(VKState &s) {
     namespace st = renderer::vulkan::selftest;
     constexpr int test_version = 5; // bump when the test or its shaders change (5: the overlap run; 3: the cache also keeps the one-draw order verdict; 4: the
@@ -1598,11 +1597,16 @@ static void select_fbfetch_split(VKState &s) {
         select_fbfetch_split(s); // the key now says roaa=0: the input-attachment rung gets its own measurement
         return;
     }
-    const bool split_for_driver = !force_no_split && !s.use_dynamic_rendering
+    // B025: Gravity Rush needs the split even when the startup probe passes. Forcing it on other games
+    // breaks Uncharted's lighting and can add a large black rectangle during gameplay.
+    const std::string_view title_id = s.current_title_id;
+    const bool gravity_rush = title_id == "PCSA00011" || title_id == "PCSC00002" || title_id == "PCSD00003"
+        || title_id == "PCSD00035" || title_id == "PCSF00024";
+    const bool split_for_gravity_rush = gravity_rush && !force_no_split && !s.use_dynamic_rendering
         && needs_adreno_fbfetch_pass_split(s.gpu_caps.identity, props.deviceName.data());
-    s.features.split_fbfetch_between_draws = result != st::Result::Pass || split_for_driver;
-    if (split_for_driver)
-        LOG_INFO("Framebuffer fetch: splitting consecutive fetching draws on the Qualcomm Adreno 8xx Vulkan driver");
+    s.features.split_fbfetch_between_draws = result != st::Result::Pass || split_for_gravity_rush;
+    if (split_for_gravity_rush)
+        LOG_INFO("Framebuffer fetch: splitting consecutive Gravity Rush draws on the Qualcomm Adreno 8xx Vulkan driver");
     // Overlapping primitives inside ONE fetching draw: without ROAA nothing orders their destination reads (Vulkan leaves it undefined; the Vita
     // reads the latest value). Where the one-draw run disagreed with the model, every fetching draw is issued one primitive at a time with the
     // in-pass self-dependency between them (scene.cpp draw), the barrier the draw-to-draw runs proved. The dynamic road only stands after its

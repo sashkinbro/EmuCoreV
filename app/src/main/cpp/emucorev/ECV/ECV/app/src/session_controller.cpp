@@ -110,6 +110,8 @@ bool AppSessionController::initialize_renderer(renderer::FrameHost &frame) {
         // metadata. Establish the isolated shell renderer profile beforehand.
         emuenv.renderer->set_app(is_native_library(active_launch_request) ? "SceShell" : "NPXS10008",
             is_native_library(active_launch_request) ? "shell.self" : "eboot.bin");
+    else
+        emuenv.renderer->current_title_id = emuenv.io.title_id;
     renderer_initialized = true;
     return true;
 }
