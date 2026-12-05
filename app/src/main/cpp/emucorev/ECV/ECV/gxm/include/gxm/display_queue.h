@@ -21,4 +21,6 @@ void register_display_queue_wait_handlers(EmuEnvState &, DisplaySubmissionCommit
 // One indivisible host phase; the worker only acknowledges snapshots between
 // these steps, including while a guest callback is blocked or UI-paused.
 bool process_display_queue_step(EmuEnvState &);
+// How many entries the display queue holds before sceGxmDisplayQueueAddEntry blocks.
+uint32_t display_queue_capacity(const SceGxmInitializeParams &params);
 }

@@ -1927,8 +1927,7 @@ bool restart_display_queue(EmuEnvState &emuenv, bool hold) {
         return false;
     }
 
-    emuenv.gxm.display_queue.maxPendingCount_ = std::max(
-        std::min(emuenv.gxm.params.displayQueueMaxPendingCount, 3U) - 1, 1U);
+    emuenv.gxm.display_queue.maxPendingCount_ = gxm::display_queue_capacity(emuenv.gxm.params);
 
     // Re-queue frames that were pending when the state was saved so the guest
     // display callbacks (and their completion signals) are not lost.
@@ -3407,10 +3406,15 @@ EXPORT(int, sceGxmDestroyRenderTarget, Ptr<SceGxmRenderTarget> renderTarget) {
     return destroy_gxm_render_target(emuenv, renderTarget, false);
 }
 
-#if ECV_LAB_PROF
-static bool g_exp_noempty = false; // experiment (flag file ecv-exp-noempty): a display queue of depth 1 does not hold the guest until its entry is shown
-#endif
 namespace gxm {
+uint32_t display_queue_capacity(const SceGxmInitializeParams &params) {
+    // libgxm: displayQueueMaxPendingCount swaps may wait for their flip at once, and
+    // sceGxmDisplayQueueAddEntry blocks only while that many are pending. The caller never
+    // waits for its own entry: the old/new buffer sync objects keep the GPU off a buffer
+    // that is still queued or shown.
+    return std::max(params.displayQueueMaxPendingCount, 1U);
+}
+
 namespace {
 void commit_display_frame(EmuEnvState &env, const PendingDisplaySubmission &submission) {
     renderer::Context *active_context = nullptr;
@@ -3503,12 +3507,8 @@ SceInt32 wait_display_queue(KernelState &kernel, GxmState &gxm, MemState &mem, T
                 phase = record.state.args[1] = 1;
                 record.object.reset();
             }
-            if (gxm.params.displayQueueMaxPendingCount != 1)
+            if (!finish)
                 return 0;
-#if ECV_LAB_PROF
-            if (g_exp_noempty)
-                return 0;
-#endif
             break;
         }
         const auto waited = thread.wait({SCE_KERNEL_WAITTYPE_EVENT, thread.id}, Deadline::max(), false);
@@ -3562,16 +3562,6 @@ EXPORT(int, sceGxmDisplayQueueAddEntry, Ptr<SceGxmSyncObject> oldBuffer, Ptr<Sce
     if (!thread)
         return RET_ERROR(SCE_GXM_ERROR_DRIVER);
 #if ECV_LAB_PROF
-    {
-        static const bool exp_noempty = ecv::oracle::prof::st::exp_flag(emuenv.vita_fs_path.string(), "noempty");
-        g_exp_noempty = exp_noempty;
-        static const bool exp_depth = ecv::oracle::prof::st::exp_flag(emuenv.vita_fs_path.string(), "depth");
-        static bool depth_applied = false;
-        if (exp_depth && !depth_applied) {
-            depth_applied = true;
-            emuenv.gxm.display_queue.maxPendingCount_ += 1;
-        }
-    }
     ecv::oracle::prof::st::ev(ecv::oracle::prof::st::GUEST_ADD_ENTER, emuenv.gxm.display_queue.size(), emuenv.gxm.params.displayQueueMaxPendingCount);
 #endif
     const Address address = alloc(emuenv.mem, emuenv.gxm.params.displayQueueCallbackDataSize, __FUNCTION__);
@@ -4628,11 +4618,7 @@ EXPORT(int, sceGxmInitialize, const SceGxmInitializeParams *params) {
     }
 
     emuenv.gxm.params = *params;
-    // hack, limit the number of frame rendering at the same time to at most 3
-    // also, the last frame won't be in the queue so decrease the count by 1
-    // the case where displayQueueMaxPendingCount is 1 handled in sceGxmDisplayQueueAddEntry
-    const uint32_t max_queue_size = std::max(std::min(params->displayQueueMaxPendingCount, 3U) - 1, 1U);
-    emuenv.gxm.display_queue.maxPendingCount_ = max_queue_size;
+    emuenv.gxm.display_queue.maxPendingCount_ = gxm::display_queue_capacity(emuenv.gxm.params);
 
     const ThreadStatePtr main_thread = emuenv.kernel.get_thread(thread_id);
     const ThreadStatePtr display_queue_thread = emuenv.kernel.create_thread(emuenv.mem, "SceGxmDisplayQueue", Ptr<void>(0), SCE_KERNEL_HIGHEST_PRIORITY_USER, SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT, SCE_KERNEL_STACK_SIZE_USER_DEFAULT, nullptr);
