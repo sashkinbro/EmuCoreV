@@ -12,7 +12,7 @@
 namespace Dynarmic {
 
 ExclusiveMonitor::ExclusiveMonitor(size_t processor_count)
-        : exclusive_addresses(processor_count, INVALID_EXCLUSIVE_ADDRESS), exclusive_values(processor_count) {}
+        : exclusive_addresses(processor_count, INVALID_EXCLUSIVE_ADDRESS), exclusive_values(processor_count), active_mask((processor_count + 63) / 64, 0) {}
 
 size_t ExclusiveMonitor::GetProcessorCount() const {
     return exclusive_addresses.size();
@@ -46,12 +46,14 @@ bool ExclusiveMonitor::CheckAndClear(size_t processor_id, VAddr address) {
 void ExclusiveMonitor::Clear() {
     Lock();
     std::fill(exclusive_addresses.begin(), exclusive_addresses.end(), INVALID_EXCLUSIVE_ADDRESS);
+    std::fill(active_mask.begin(), active_mask.end(), 0);
     Unlock();
 }
 
 void ExclusiveMonitor::ClearProcessor(size_t processor_id) {
     Lock();
     exclusive_addresses[processor_id] = INVALID_EXCLUSIVE_ADDRESS;
+    active_mask[processor_id >> 6] &= ~(std::uint64_t{1} << (processor_id & 63));
     Unlock();
 }
 

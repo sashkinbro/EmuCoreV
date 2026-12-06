@@ -524,8 +524,10 @@ static bool protect_surface(MemState &mem, ColorSurfaceCacheInfo &info) {
                 // else: a write to data sharing the page. It may still sweep into the surface; judged by hash
                 return true;
             }
-            if (need_sync)
+            if (need_sync) {
+                trap->read_fired.store(true);
                 *need_sync = true;
+            }
             return true;
         });
 }
@@ -537,6 +539,7 @@ bool VKSurfaceCache::arm_guest_trap(MemState &mem, ColorSurfaceCacheInfo &info) 
     info.guest_trap->write_inside.store(false);
     info.guest_trap->verify_by_hash.store(false);
     info.guest_trap->emulator_wrote.store(false);
+    info.guest_trap->read_fired.store(false);
 
     // Baseline first: while the surface is unarmed its bytes are readable without a trap (a linear
     // surface's trap also catches reads). A CPU write in the few instructions before add_protect is
@@ -561,6 +564,8 @@ void VKSurfaceCache::refresh_guest_trap(MemState &mem, ColorSurfaceCacheInfo &in
     // the fault handler flags the trap before it opens the pages: wait until it has finished
     { const std::lock_guard<std::mutex> handler_done(mem.protect_mutex); }
 
+    if (info.guest_trap->read_fired.load())
+        info.cpu_read_seen = true;
     surface_policy::TrapObservation observation;
     observation.fired = true;
     observation.write_inside_range = info.guest_trap->write_inside.load();
@@ -1556,6 +1561,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             }
             *info.dirty = false;
 
+            if (can_mprotect_mapped_memory && info.tiling == SurfaceTiling::Linear
+                && format_support_surface_sync(info.format)
+                && info.display_present_count.load(std::memory_order_relaxed) >= 3
+                && !info.cpu_read_seen && !info.gpu_read_sync_only
+                && info.need_surface_sync && *info.need_surface_sync) {
+                *info.need_surface_sync = false;
+                arm_guest_trap(mem, info);
+            }
+
             last_written_surface = &info;
 
 #if ECV_ORACLE
@@ -1717,6 +1731,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     info_added.dirty = std::make_shared<bool>(false);
     info_added.guest_trap = std::make_shared<GuestTrapState>();
     info_added.gpu_read_sync_only = false;
+    info_added.display_present_count.store(0, std::memory_order_relaxed);
+    info_added.cpu_read_seen = false;
     info_added.content_is_blended = false;
     info_added.reinterpret_view_is_raw = false;
 
@@ -4345,8 +4361,12 @@ vk::ImageView VKSurfaceCache::sourcing_color_surface_for_presentation(Ptr<const 
                 present_info->plain_rgba8 = (info.swizzle == vkutil::rgba_mapping && info.texture.format == vk::Format::eR8G8B8A8Unorm);
             }
 
-            if (info.swizzle == vkutil::rgba_mapping && info.texture.format == vk::Format::eR8G8B8A8Unorm)
+            if (info.swizzle == vkutil::rgba_mapping && info.texture.format == vk::Format::eR8G8B8A8Unorm) {
+                const uint8_t prev = info.display_present_count.load(std::memory_order_relaxed);
+                if (prev < 255)
+                    info.display_present_count.store(static_cast<uint8_t>(prev + 1), std::memory_order_relaxed);
                 return info.texture.view;
+            }
 
             if (!info.alternate_view) {
                 // create a view with the right swizzle and without gamma correction
@@ -4360,6 +4380,9 @@ vk::ImageView VKSurfaceCache::sourcing_color_surface_for_presentation(Ptr<const 
                 info.alternate_view = state.device.createImageView(view_info);
             }
 
+            const uint8_t prev = info.display_present_count.load(std::memory_order_relaxed);
+            if (prev < 255)
+                info.display_present_count.store(static_cast<uint8_t>(prev + 1), std::memory_order_relaxed);
             return info.alternate_view;
         }
     }

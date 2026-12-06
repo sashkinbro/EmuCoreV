@@ -102,6 +102,8 @@ struct GuestTrapState {
     std::atomic<bool> verify_by_hash{ false };
     // a write fault raised by the emulator's own surface write-back (not a guest write)
     std::atomic<bool> emulator_wrote{ false };
+    // a read fault fired while the surface had read-trapping armed
+    std::atomic<bool> read_fired{ false };
 };
 
 struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
@@ -185,6 +187,11 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     // GPU buffer but skip the write-back to guest RAM (a CPU-side write-back would trip the
     // surface's own dirty trap and force a full re-upload of the surface every frame)
     bool gpu_read_sync_only = false;
+    // number of times this surface has been presented directly from GPU memory via
+    // sourcing_color_surface_for_presentation (swapchain backbuffers)
+    std::atomic<uint8_t> display_present_count{ 0 };
+    // set permanently if the guest CPU ever triggers a read trap on this surface
+    bool cpu_read_seen = false;
     std::shared_ptr<bool> dirty = std::make_shared<bool>(false);
 
     // CPU-write tracking state shared with the memory trap callback (see GuestTrapState / B131)

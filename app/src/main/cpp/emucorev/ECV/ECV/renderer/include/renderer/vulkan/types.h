@@ -256,6 +256,8 @@ struct TrappedBuffer {
     uint32_t size = 0;
     // used by the index buffer to keep the max index
     uint32_t extra = ~0u;
+    uint64_t edge_hash = 0;
+    bool edge_hash_valid = false;
     // set by the write-protection callback (guest thread, fault handler) and read by the render thread. Shared with the
     // callback so that a protection outliving this entry (erased / cleared map) never writes freed memory.
     std::shared_ptr<std::atomic<bool>> dirty = std::make_shared<std::atomic<bool>>(false);

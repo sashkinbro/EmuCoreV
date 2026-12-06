@@ -127,8 +127,8 @@ android {
         applicationId = "com.sbro.emucorev"
         minSdk = 29
         targetSdk = 37
-        versionCode = 109
-        versionName = "0.3.1"
+        versionCode = 111
+        versionName = "0.3.2"
 
         buildConfigField("String", "FEEDBACK_ENDPOINT", buildConfigString(feedbackEndpoint))
         buildConfigField("String", "FEEDBACK_API_KEY", buildConfigString(feedbackApiKey))

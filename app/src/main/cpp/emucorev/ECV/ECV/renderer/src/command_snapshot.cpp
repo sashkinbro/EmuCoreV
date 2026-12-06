@@ -317,7 +317,7 @@ bool capture_command_snapshot(const Command &cmd, const SnapshotTargetAddress &t
     CommandSnapshot &out, std::string &error) {
     if (!is_generic_opcode(cmd.opcode))
         return capture_command_snapshot(cmd, target_address, out, error);
-    if (cmd.status || cmd.completion_id || (cmd.flags & ~(Command::FLAG_FROM_HOST | Command::FLAG_NO_FREE))) {
+    if (cmd.status || cmd.completion_id || (cmd.flags & ~(Command::FLAG_FROM_HOST | Command::FLAG_NO_FREE | Command::FLAG_FROM_POOL))) {
         error = "pending generic command has completion state or invalid allocation";
         return false;
     }
@@ -396,7 +396,7 @@ bool capture_command_snapshot(const Command &cmd, const SnapshotTargetAddress &t
         error = "generic command snapshot requires display and context resolvers";
         return false;
     }
-    if (cmd.status || (cmd.flags & ~(Command::FLAG_FROM_HOST | Command::FLAG_NO_FREE))) {
+    if (cmd.status || (cmd.flags & ~(Command::FLAG_FROM_HOST | Command::FLAG_NO_FREE | Command::FLAG_FROM_POOL))) {
         error = "pending GXM command has an external completion or invalid allocation";
         return false;
     }

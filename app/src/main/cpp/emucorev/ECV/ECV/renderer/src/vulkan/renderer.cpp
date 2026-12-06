@@ -61,6 +61,8 @@
 #include <mutex>
 #include <unordered_set>
 
+#include <xxhash.h>
+
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
 #include <ecv_nanbits.h>
@@ -3051,19 +3053,17 @@ BufferTrapping::BufferTrapping(VKState &state)
 TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemState &mem, bool always_trap, bool cover_everything) {
     // The declared size is an upper bound, not what the game allocated: copy the part that is
     // mapped rather than refusing the whole buffer
-    {
-        auto mem_it = state.mapped_memories.lower_bound(addr);
-        if (mem_it == state.mapped_memories.end() || mem_it->first + mem_it->second.size <= addr) {
-            LOG_ERROR("Buffer at address {} is not mapped", log_hex(addr));
-            temp_buffer.size = 0;
-            temp_buffer.extra = ~0;
-            return &temp_buffer;
-        }
-        const uint32_t available = mem_it->first + mem_it->second.size - addr;
-        if (size > available) {
-            LOG_WARN_ONCE("Buffer at address {} ({} bytes) runs past its mapped block, copying the {} bytes that are mapped", log_hex(addr), size, available);
-            size = available;
-        }
+    auto mem_it = state.mapped_memories.lower_bound(addr);
+    if (mem_it == state.mapped_memories.end() || mem_it->first + mem_it->second.size <= addr) {
+        LOG_ERROR("Buffer at address {} is not mapped", log_hex(addr));
+        temp_buffer.size = 0;
+        temp_buffer.extra = ~0;
+        return &temp_buffer;
+    }
+    const uint32_t available = mem_it->first + mem_it->second.size - addr;
+    if (size > available) {
+        LOG_WARN_ONCE("Buffer at address {} ({} bytes) runs past its mapped block, copying the {} bytes that are mapped", log_hex(addr), size, available);
+        size = available;
     }
 
     const bool is_buffer_small = (size < 3 * KiB(4));
@@ -3073,8 +3073,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         cover_everything = true;
     } else if (is_buffer_small) {
         // not big enough to apply buffer trapping
-        auto mem_it = state.mapped_memories.lower_bound(addr);
-        if (mem_it == state.mapped_memories.end() || mem_it->first + mem_it->second.size < addr + size) {
+        if (mem_it->first + mem_it->second.size < addr + size) {
             LOG_ERROR("Buffer at address {} is not completely mapped", log_hex(addr));
             return &temp_buffer;
         }
@@ -3095,30 +3094,55 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         TrappedBuffer &buffer = it->second;
         if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size >= size) {
             // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
-            // fault): bring them up to date in the mirror
+            // fault): bring them up to date in the mirror without reading back from uncached write-combined memory
             const Address end = addr + buffer.size;
-            bool edge_changed = false;
-            const auto refresh = [&](Address begin, Address finish) {
-                if (begin >= finish)
-                    return;
-                const uint8_t *guest = Ptr<uint8_t>(begin).get(mem);
-                uint8_t *mirror = buffer.mapped_location + (begin - addr);
-                if (memcmp(mirror, guest, finish - begin) != 0) {
-                    memcpy(mirror, guest, finish - begin);
-                    edge_changed = true;
-                }
-            };
+            Address r0_beg = 0, r0_end = 0, r1_beg = 0, r1_end = 0;
             if (buffer.mapped_location) {
                 if (buffer.protect_begin >= buffer.protect_end) {
-                    refresh(addr, end);
+                    r0_beg = addr;
+                    r0_end = end;
                 } else {
-                    refresh(addr, std::min(buffer.protect_begin, end));
-                    refresh(std::max(buffer.protect_end, addr), end);
+                    r0_beg = addr;
+                    r0_end = std::min(buffer.protect_begin, end);
+                    r1_beg = std::max(buffer.protect_end, addr);
+                    r1_end = end;
                 }
             }
-            if (edge_changed)
-                buffer.extra = ~0; // derived from the content (max index)
-            return &it->second;
+            const uint32_t len0 = (r0_beg < r0_end) ? (r0_end - r0_beg) : 0;
+            const uint32_t len1 = (r1_beg < r1_end) ? (r1_end - r1_beg) : 0;
+            if (len0 == 0 && len1 == 0)
+                return &buffer;
+
+            if (buffer.extra == ~0u) {
+                if (len0)
+                    memcpy(buffer.mapped_location + (r0_beg - addr), Ptr<uint8_t>(r0_beg).get(mem), len0);
+                if (len1)
+                    memcpy(buffer.mapped_location + (r1_beg - addr), Ptr<uint8_t>(r1_beg).get(mem), len1);
+                buffer.edge_hash_valid = false;
+                return &buffer;
+            }
+
+            const uint8_t *guest0 = len0 ? Ptr<uint8_t>(r0_beg).get(mem) : nullptr;
+            const uint8_t *guest1 = len1 ? Ptr<uint8_t>(r1_beg).get(mem) : nullptr;
+            uint64_t new_hash = 0;
+            if (len0 && len1) {
+                new_hash = XXH3_64bits(guest0, len0);
+                new_hash = XXH3_64bits_withSeed(guest1, len1, new_hash);
+            } else if (len0) {
+                new_hash = XXH3_64bits(guest0, len0);
+            } else {
+                new_hash = XXH3_64bits(guest1, len1);
+            }
+            if (!buffer.edge_hash_valid || new_hash != buffer.edge_hash) {
+                if (len0)
+                    memcpy(buffer.mapped_location + (r0_beg - addr), guest0, len0);
+                if (len1)
+                    memcpy(buffer.mapped_location + (r1_beg - addr), guest1, len1);
+                buffer.edge_hash = new_hash;
+                buffer.edge_hash_valid = true;
+                buffer.extra = ~0u; // derived from the content (max index)
+            }
+            return &buffer;
         }
     } else {
         it = trapped_buffers.emplace(std::piecewise_construct, std::forward_as_tuple(addr), std::forward_as_tuple()).first;
@@ -3139,11 +3163,10 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     it->second.size = size;
     it->second.dirty->store(false, std::memory_order_release);
     it->second.extra = ~0;
+    it->second.edge_hash_valid = false;
 
     if (is_new) {
-        // we must find the matching mapped buffer
-        auto mem_it = state.mapped_memories.lower_bound(addr);
-        if (mem_it == state.mapped_memories.end() || mem_it->first + mem_it->second.size < addr + size) {
+        if (mem_it->first + mem_it->second.size < addr + size) {
             LOG_ERROR("Buffer at address {} is not completely mapped", log_hex(addr));
             return &it->second;
         }

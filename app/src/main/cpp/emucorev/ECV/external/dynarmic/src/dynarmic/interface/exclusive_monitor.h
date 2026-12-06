@@ -25,6 +25,7 @@ public:
     ///                        exclusive monitor. Each processor must have a
     ///                        unique id.
     explicit ExclusiveMonitor(size_t processor_count);
+    ~ExclusiveMonitor() = default;
 
     size_t GetProcessorCount() const;
 
@@ -37,6 +38,7 @@ public:
 
         Lock();
         exclusive_addresses[processor_id] = masked_address;
+        active_mask[processor_id >> 6] |= (std::uint64_t{1} << (processor_id & 63));
         const T value = op();
         std::memcpy(exclusive_values[processor_id].data(), &value, sizeof(T));
         Unlock();
@@ -83,6 +85,7 @@ private:
     SpinLock lock;
     std::vector<VAddr> exclusive_addresses;
     std::vector<Vector> exclusive_values;
+    std::vector<std::uint64_t> active_mask;
 };
 
 }  // namespace Dynarmic

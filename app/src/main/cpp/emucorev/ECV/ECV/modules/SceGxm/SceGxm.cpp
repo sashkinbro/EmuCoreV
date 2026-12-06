@@ -1149,6 +1149,39 @@ static uint64_t allocate_command_list_identity() {
     }
 }
 
+struct DeferredCommandPool {
+    struct FreeNode {
+        FreeNode *next = nullptr;
+    };
+    static constexpr size_t BLOCK_SIZE = 256;
+    struct Block {
+        alignas(renderer::Command) unsigned char storage[BLOCK_SIZE][sizeof(renderer::Command)];
+        size_t used = 0;
+    };
+    static_assert(sizeof(renderer::Command) >= sizeof(FreeNode));
+    static_assert(alignof(renderer::Command) >= alignof(FreeNode));
+
+    std::vector<std::unique_ptr<Block>> blocks;
+    FreeNode *free_head = nullptr;
+
+    void *allocate() {
+        if (free_head) {
+            FreeNode *node = free_head;
+            free_head = node->next;
+            return node;
+        }
+        if (blocks.empty() || blocks.back()->used == BLOCK_SIZE)
+            blocks.push_back(std::make_unique<Block>());
+        auto &block = *blocks.back();
+        return block.storage[block.used++];
+    }
+
+    void release(renderer::Command *cmd) {
+        cmd->~Command();
+        free_head = new (cmd) FreeNode{ free_head };
+    }
+};
+
 struct SceGxmContext {
     GxmContextState state;
 
@@ -1175,6 +1208,7 @@ struct SceGxmContext {
     Ptr<uint8_t> alloc_space_start{};
     std::set<CommandListRange> command_list_ranges;
     SceGxmCommandList *curr_command_list = nullptr;
+    std::unique_ptr<DeferredCommandPool> deferred_pool;
 
     // tell if a call to set_texture must be made
     gxp::TextureInfo is_vert_texture_dirty;
@@ -1193,20 +1227,27 @@ struct SceGxmContext {
         last_precomputed = false;
     }
 
+    void free_deferred_command(renderer::Command *cmd) {
+        renderer::destroy_command_payload(*cmd);
+        if ((cmd->flags & renderer::Command::FLAG_FROM_POOL) && deferred_pool) {
+            deferred_pool->release(cmd);
+        } else {
+            cmd->~Command();
+            free(cmd);
+        }
+    }
+
     void free_command_list(SceGxmCommandList *command_list) {
         assert(command_list->list);
 
         // command list has been overwritten, free the memory
-        // everything except the command_list except was allocated using malloc
         renderer::Command *cmd = command_list->list->first;
         while (cmd != command_list->list->last) {
             renderer::Command *next = cmd->next;
-            renderer::destroy_command_payload(*cmd);
-            free(cmd);
+            free_deferred_command(cmd);
             cmd = next;
         }
-        renderer::destroy_command_payload(*cmd);
-        free(cmd);
+        free_deferred_command(cmd);
         free(command_list->list);
 
         // we also need to delete all ranges occupied by this list
@@ -1302,9 +1343,9 @@ struct SceGxmContext {
         return true;
     }
 
-    std::uint8_t *linearly_allocate(KernelState &kern, const MemState &mem, const SceUID thread_id, const std::uint32_t size) {
+    bool reserve_vdm_slot(KernelState &kern, const MemState &mem, const SceUID thread_id) {
         if (state.type != SCE_GXM_CONTEXT_TYPE_DEFERRED) {
-            return nullptr;
+            return false;
         }
 
         // allocate 4 bytes in the vdm memory to make it look like the vdm buffer is getting used
@@ -1313,11 +1354,18 @@ struct SceGxmContext {
 
         if (alloc_space.address() + allocated_on_vdm > alloc_space_end.address()) {
             if (!make_new_alloc_space(kern, mem, thread_id, true)) {
-                return nullptr;
+                return false;
             }
         }
 
         alloc_space = alloc_space + allocated_on_vdm;
+        return true;
+    }
+
+    std::uint8_t *linearly_allocate(KernelState &kern, const MemState &mem, const SceUID thread_id, const std::uint32_t size) {
+        if (!reserve_vdm_slot(kern, mem, thread_id)) {
+            return nullptr;
+        }
 
         // the data returned is not part of the vita memory (our commands are too big and do not fit)
         return static_cast<uint8_t *>(malloc(size));
@@ -1342,10 +1390,14 @@ struct SceGxmContext {
                 new_command->flags |= renderer::Command::FLAG_FROM_HOST;
             }
         } else {
-            new_command = linearly_allocate<renderer::Command>(kern, mem, current_thread_id);
-
-            new (new_command) renderer::Command;
-            new_command->flags |= renderer::Command::FLAG_NO_FREE;
+            if (!reserve_vdm_slot(kern, mem, current_thread_id)) {
+                return nullptr;
+            }
+            if (!deferred_pool) {
+                deferred_pool = std::make_unique<DeferredCommandPool>();
+            }
+            new_command = new (deferred_pool->allocate()) renderer::Command;
+            new_command->flags |= renderer::Command::FLAG_NO_FREE | renderer::Command::FLAG_FROM_POOL;
         }
 
         return new_command;
@@ -1378,12 +1430,11 @@ static void destroy_pending_immediate_commands(SceGxmContext *context) {
     renderer::reset_command_list(context->renderer->command_list);
 }
 
-static void destroy_pending_deferred_command_chain(renderer::CommandList &command_list) {
+static void destroy_pending_deferred_command_chain(SceGxmContext *context, renderer::CommandList &command_list) {
     renderer::Command *cmd = command_list.first;
     while (cmd) {
         renderer::Command *next = cmd == command_list.last ? nullptr : cmd->next;
-        renderer::destroy_command_payload(*cmd);
-        free(cmd);
+        context->free_deferred_command(cmd);
         cmd = next;
     }
 
@@ -1402,7 +1453,7 @@ static void destroy_pending_deferred_commands(SceGxmContext *context) {
         context->curr_command_list = nullptr;
     }
 
-    destroy_pending_deferred_command_chain(context->renderer->command_list);
+    destroy_pending_deferred_command_chain(context, context->renderer->command_list);
 
     while (!context->command_list_ranges.empty())
         context->free_command_list(context->command_list_ranges.begin()->command_list);
@@ -4231,16 +4282,17 @@ EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNo
     return 0;
 }
 
-static void destroy_copied_command_chain(renderer::Context &context, renderer::Command *first) {
+static void destroy_copied_command_chain(SceGxmContext &context, renderer::Command *first) {
     while (first) {
         auto *next = first->next;
         renderer::destroy_command_payload(*first);
-        context.free_func(first);
+        context.free_new_command(first);
         first = next;
     }
 }
 
-static bool append_deferred_command_list(renderer::Context &destination, const renderer::CommandList &source) {
+static bool append_deferred_command_list(SceGxmContext &dest_context, KernelState &kern, const MemState &mem, SceUID thread_id, const renderer::CommandList &source) {
+    renderer::Context &destination = *dest_context.renderer;
     if ((!source.first) != (!source.last) || (!destination.command_list.first) != (!destination.command_list.last))
         return false;
     if (!source.first)
@@ -4252,13 +4304,13 @@ static bool append_deferred_command_list(renderer::Context &destination, const r
     const renderer::Command *command = source.first;
     for (;;) {
         if (!command || copied++ >= 262144) {
-            destroy_copied_command_chain(destination, first_copy);
+            destroy_copied_command_chain(dest_context, first_copy);
             return false;
         }
 
-        renderer::Command *copy = destination.alloc_func ? destination.alloc_func() : nullptr;
+        renderer::Command *copy = dest_context.allocate_new_command(kern, mem, thread_id);
         if (!copy) {
-            destroy_copied_command_chain(destination, first_copy);
+            destroy_copied_command_chain(dest_context, first_copy);
             return false;
         }
 
@@ -4288,8 +4340,8 @@ static bool append_deferred_command_list(renderer::Context &destination, const r
             if ((source_color && !color_copy) || (source_depth && !depth_copy)) {
                 delete color_copy;
                 delete depth_copy;
-                destination.free_func(copy);
-                destroy_copied_command_chain(destination, first_copy);
+                dest_context.free_new_command(copy);
+                destroy_copied_command_chain(dest_context, first_copy);
                 return false;
             }
             std::memcpy(copy->data + color_offset, &color_copy, sizeof(color_copy));
@@ -4340,7 +4392,7 @@ EXPORT(int, sceGxmExecuteCommandList, SceGxmContext *context, SceGxmCommandList 
 
         // Deferred VDM storage can be reused before the renderer consumes the
         // immediate list, so execution must own copies of the deferred commands.
-        if (!context->renderer || !append_deferred_command_list(*context->renderer, *saved_list))
+        if (!context->renderer || !append_deferred_command_list(*context, emuenv.kernel, emuenv.mem, thread_id, *saved_list))
             return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);
     }
 

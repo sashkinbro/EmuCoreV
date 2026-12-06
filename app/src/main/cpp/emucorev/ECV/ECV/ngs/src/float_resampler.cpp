@@ -34,6 +34,7 @@
 #include <cstring>
 #include <list>
 #include <mutex>
+#include <unordered_map>
 
 #if defined(__aarch64__) && defined(__ARM_NEON)
 #include <arm_neon.h>
@@ -64,10 +65,11 @@ std::atomic<bool> g_scalar_only{ false };
 constexpr int filter_size = 32;
 constexpr double filter_cutoff = 0.97;
 constexpr int phase_shift = 10;
+constexpr int max_exact_phase_count = 160;
 constexpr double kaiser_beta = 9.0;
 constexpr int max_filter_length = 4096;
 constexpr size_t max_pair_table_bytes = 4u << 20;
-constexpr size_t bank_cache_budget_bytes = 24u << 20;
+constexpr size_t bank_cache_budget_bytes = 48u << 20;
 
 // ---------------------------------------------------------------- libavutil pieces
 
@@ -233,26 +235,47 @@ std::shared_ptr<const FloatFilterBank> build_filter_bank(const double factor_in,
     if (factor > 1.0)
         factor = 1.0;
 
+    double sin_dx = 0.0, cos_dx = 1.0;
     if (factor == 1.0) {
         for (int ph = 0; ph < ph_nb; ph++)
             sin_lut[ph] = std::sin(pi * ph / phase_count) * (center & 1 ? 1 : -1);
+    } else {
+        const double dx = pi * factor;
+        sin_dx = std::sin(dx);
+        cos_dx = std::cos(dx);
     }
     for (int ph = 0; ph < ph_nb; ph++) {
         double s = factor == 1.0 ? sin_lut[ph] : 0.0;
+        double c = 0.0;
         for (int i = 0; i < tap_count; i++) {
             double x = pi * (static_cast<double>(i - center) - static_cast<double>(ph) / phase_count) * factor;
             double y;
-            if (x == 0)
+            if (x == 0) {
                 y = 1.0;
-            else if (factor == 1.0)
+                if (factor != 1.0) {
+                    s = 0.0;
+                    c = 1.0;
+                }
+            } else if (factor == 1.0) {
                 y = s / x;
-            else
-                y = std::sin(x) / x;
+            } else {
+                if ((i & 63) == 0) {
+                    s = std::sin(x);
+                    c = std::cos(x);
+                } else {
+                    const double ns = s * cos_dx + c * sin_dx;
+                    const double nc = c * cos_dx - s * sin_dx;
+                    s = ns;
+                    c = nc;
+                }
+                y = s / x;
+            }
             const double w = 2.0 * x / (factor * tap_count * pi);
             const double radicand = std::fma(-w, w, 1.0);
             y *= bessel_i0(kaiser_beta * std::sqrt(radicand > 0 ? radicand : 0));
             tab[i] = y;
-            s = -s;
+            if (factor == 1.0)
+                s = -s;
             if (!ph)
                 norm += y;
         }
@@ -291,8 +314,23 @@ struct BankKey {
     bool operator==(const BankKey &o) const { return phase_count == o.phase_count && filter_length == o.filter_length && factor_bits == o.factor_bits; }
 };
 
+struct BankKeyHash {
+    size_t operator()(const BankKey &k) const noexcept {
+        uint64_t h = k.factor_bits * 0x9e3779b97f4a7c15ull;
+        h ^= (static_cast<uint64_t>(static_cast<uint32_t>(k.phase_count)) << 32)
+            | static_cast<uint64_t>(static_cast<uint32_t>(k.filter_length));
+        h ^= h >> 33;
+        h *= 0xff51afd7ed558ccdull;
+        h ^= h >> 33;
+        return static_cast<size_t>(h);
+    }
+};
+
+using BankCacheList = std::list<std::pair<BankKey, std::shared_ptr<const FloatFilterBank>>>;
 std::mutex g_bank_mutex;
-std::list<std::pair<BankKey, std::shared_ptr<const FloatFilterBank>>> g_bank_cache; // most recently used first
+BankCacheList g_bank_cache; // most recently used first
+std::unordered_map<BankKey, BankCacheList::iterator, BankKeyHash> g_bank_index;
+size_t g_bank_cache_bytes = 0;
 
 std::shared_ptr<const FloatFilterBank> get_filter_bank(const double factor, const int filter_length, const int alloc, const int phase_count) {
     BankKey key{ phase_count, filter_length, 0 };
@@ -300,29 +338,27 @@ std::shared_ptr<const FloatFilterBank> get_filter_bank(const double factor, cons
     std::memcpy(&key.factor_bits, &factor, sizeof(factor));
     {
         const std::lock_guard<std::mutex> lock(g_bank_mutex);
-        for (auto it = g_bank_cache.begin(); it != g_bank_cache.end(); ++it) {
-            if (it->first == key) {
-                g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, it);
-                return it->second;
-            }
+        const auto found = g_bank_index.find(key);
+        if (found != g_bank_index.end()) {
+            g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, found->second);
+            return found->second->second;
         }
     }
     // Built outside the lock (it takes a while); two threads racing build the same bank, which is harmless.
     std::shared_ptr<const FloatFilterBank> bank = build_filter_bank(factor, filter_length, alloc, phase_count);
     const std::lock_guard<std::mutex> lock(g_bank_mutex);
-    for (auto it = g_bank_cache.begin(); it != g_bank_cache.end(); ++it) {
-        if (it->first == key) {
-            g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, it);
-            return it->second;
-        }
+    if (const auto found = g_bank_index.find(key); found != g_bank_index.end()) {
+        g_bank_cache.splice(g_bank_cache.begin(), g_bank_cache, found->second);
+        return found->second->second;
     }
     g_bank_cache.emplace_front(key, bank);
-    size_t total = 0;
-    for (const auto &entry : g_bank_cache)
-        total += entry.second->bytes();
+    g_bank_index.emplace(key, g_bank_cache.begin());
+    g_bank_cache_bytes += bank->bytes();
     // Banks still used by a converter stay alive through their shared_ptr; the cache only forgets them.
-    while (total > bank_cache_budget_bytes && g_bank_cache.size() > 1) {
-        total -= g_bank_cache.back().second->bytes();
+    while (g_bank_cache_bytes > bank_cache_budget_bytes && g_bank_cache.size() > 1) {
+        const auto &victim = g_bank_cache.back();
+        g_bank_cache_bytes -= victim.second->bytes();
+        g_bank_index.erase(victim.first);
         g_bank_cache.pop_back();
     }
     return bank;
@@ -331,11 +367,11 @@ std::shared_ptr<const FloatFilterBank> get_filter_bank(const double factor, cons
 // The cutoff the filter bank is designed for. A ratio that is an exact fraction (phase_count below 1 << phase_shift: the
 // rates a game plays at) keeps libswresample's cutoff to the bit. Any other downsampling ratio comes from a pitch
 // (playback_scalar), which games move a little on every update: designed exactly, every new pitch would build a new bank
-// (half a million Bessel and sine evaluations, most of the NGS time of a racing game). Its cutoff is rounded to 1/256
-// instead, so nearby pitches share one cached bank; the cutoff moves by at most 0.2 % of the band, far above hearing.
+// (half a million Bessel and sine evaluations, most of the NGS time of a racing game). Its cutoff is rounded to 1/64
+// instead, so nearby pitches share one cached bank; the cutoff moves by at most 0.8 % of the band, far above hearing.
 // Filter length, phases and timing still follow the exact ratio.
 double bank_design_factor(const double factor, const int phase_count) {
-    constexpr double step = 256.0;
+    constexpr double step = 64.0;
     if (factor >= 1.0 || phase_count < (1 << phase_shift))
         return factor;
     const double rounded = std::round(factor * step) / step;
@@ -437,20 +473,28 @@ void linear_neon(const FloatFilterBank &bank, const double inv_src_incr, const f
         float32x4_t a0 = vdupq_n_f32(0.0f), a1 = a0, a2 = a0, a3 = a0;
         int i = 0;
         for (; i < n8; i++) {
-            const float32x4_t f0 = vcombine_f32(vld1_f32(fp[0] + 2 * i), vld1_f32(fp[0] + 2 * i));
-            const float32x4_t f1 = vcombine_f32(vld1_f32(fp[1] + 2 * i), vld1_f32(fp[1] + 2 * i));
-            const float32x4_t f2 = vcombine_f32(vld1_f32(fp[2] + 2 * i), vld1_f32(fp[2] + 2 * i));
-            const float32x4_t f3 = vcombine_f32(vld1_f32(fp[3] + 2 * i), vld1_f32(fp[3] + 2 * i));
+            const float32x2_t p0 = vld1_f32(fp[0] + 2 * i);
+            const float32x2_t p1 = vld1_f32(fp[1] + 2 * i);
+            const float32x2_t p2 = vld1_f32(fp[2] + 2 * i);
+            const float32x2_t p3 = vld1_f32(fp[3] + 2 * i);
+            const float32x4_t f0 = vcombine_f32(p0, p0);
+            const float32x4_t f1 = vcombine_f32(p1, p1);
+            const float32x4_t f2 = vcombine_f32(p2, p2);
+            const float32x4_t f3 = vcombine_f32(p3, p3);
             a0 = vaddq_f32(a0, vmulq_f32(vld1q_f32(sp[0] + 4 * i), f0));
             a1 = vaddq_f32(a1, vmulq_f32(vld1q_f32(sp[1] + 4 * i), f1));
             a2 = vaddq_f32(a2, vmulq_f32(vld1q_f32(sp[2] + 4 * i), f2));
             a3 = vaddq_f32(a3, vmulq_f32(vld1q_f32(sp[3] + 4 * i), f3));
         }
         for (; i < len; i++) {
-            const float32x4_t f0 = vcombine_f32(vld1_f32(fp[0] + 2 * i), vld1_f32(fp[0] + 2 * i));
-            const float32x4_t f1 = vcombine_f32(vld1_f32(fp[1] + 2 * i), vld1_f32(fp[1] + 2 * i));
-            const float32x4_t f2 = vcombine_f32(vld1_f32(fp[2] + 2 * i), vld1_f32(fp[2] + 2 * i));
-            const float32x4_t f3 = vcombine_f32(vld1_f32(fp[3] + 2 * i), vld1_f32(fp[3] + 2 * i));
+            const float32x2_t p0 = vld1_f32(fp[0] + 2 * i);
+            const float32x2_t p1 = vld1_f32(fp[1] + 2 * i);
+            const float32x2_t p2 = vld1_f32(fp[2] + 2 * i);
+            const float32x2_t p3 = vld1_f32(fp[3] + 2 * i);
+            const float32x4_t f0 = vcombine_f32(p0, p0);
+            const float32x4_t f1 = vcombine_f32(p1, p1);
+            const float32x4_t f2 = vcombine_f32(p2, p2);
+            const float32x4_t f3 = vcombine_f32(p3, p3);
             a0 = vfmaq_f32(a0, vld1q_f32(sp[0] + 4 * i), f0);
             a1 = vfmaq_f32(a1, vld1q_f32(sp[1] + 4 * i), f1);
             a2 = vfmaq_f32(a2, vld1q_f32(sp[2] + 4 * i), f2);
@@ -587,7 +631,7 @@ std::unique_ptr<StereoFloatResampler> StereoFloatResampler::create(const int sou
     {
         int exact = 0, exact_den = 0;
         reduce(&exact, &exact_den, dest_rate, source_rate, INT_MAX);
-        if (exact <= phase_count)
+        if (exact <= max_exact_phase_count)
             phase_count = exact;
     }
     if (filter_length > max_filter_length)

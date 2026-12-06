@@ -112,7 +112,8 @@ constexpr std::size_t MAX_COMMAND_DATA_SIZE = 0x20;
 struct Command {
     enum {
         FLAG_FROM_HOST = 1 << 0,
-        FLAG_NO_FREE = 1 << 1
+        FLAG_NO_FREE = 1 << 1,
+        FLAG_FROM_POOL = 1 << 2
     };
 
     CommandOpcode opcode;
