@@ -44,8 +44,10 @@
 // The state is kept per voice across buffers and cleared on key-on.
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 #if defined(__aarch64__) && defined(__ARM_NEON)
@@ -94,6 +96,26 @@ inline constexpr uint32_t reverb_allpass_base[reverb_allpasses] = { 556, 441, 34
 inline constexpr uint32_t reverb_stereo_spread = 23;
 inline constexpr double reverb_max_pre_seconds = 0.6; // reflectionsDelay (<= 0.3) + early tap (<= 0.16) / + reverbDelay (<= 0.1)
 
+inline bool reverb_params_bitwise_equal(const ReverbParams &a, const ReverbParams &b) {
+    return std::bit_cast<uint32_t>(a.room_mb) == std::bit_cast<uint32_t>(b.room_mb)
+        && std::bit_cast<uint32_t>(a.room_hf_mb) == std::bit_cast<uint32_t>(b.room_hf_mb)
+        && std::bit_cast<uint32_t>(a.decay_time) == std::bit_cast<uint32_t>(b.decay_time)
+        && std::bit_cast<uint32_t>(a.decay_hf_ratio) == std::bit_cast<uint32_t>(b.decay_hf_ratio)
+        && std::bit_cast<uint32_t>(a.reflections_mb) == std::bit_cast<uint32_t>(b.reflections_mb)
+        && std::bit_cast<uint32_t>(a.reflections_delay) == std::bit_cast<uint32_t>(b.reflections_delay)
+        && std::bit_cast<uint32_t>(a.reverb_mb) == std::bit_cast<uint32_t>(b.reverb_mb)
+        && std::bit_cast<uint32_t>(a.reverb_delay) == std::bit_cast<uint32_t>(b.reverb_delay)
+        && std::bit_cast<uint32_t>(a.diffusion) == std::bit_cast<uint32_t>(b.diffusion)
+        && std::bit_cast<uint32_t>(a.density) == std::bit_cast<uint32_t>(b.density)
+        && std::bit_cast<uint32_t>(a.hf_reference) == std::bit_cast<uint32_t>(b.hf_reference)
+        && a.pattern[0] == b.pattern[0]
+        && a.pattern[1] == b.pattern[1]
+        && std::bit_cast<uint32_t>(a.early_scalar) == std::bit_cast<uint32_t>(b.early_scalar)
+        && std::bit_cast<uint32_t>(a.lf_reference) == std::bit_cast<uint32_t>(b.lf_reference)
+        && std::bit_cast<uint32_t>(a.room_lf_mb) == std::bit_cast<uint32_t>(b.room_lf_mb)
+        && std::bit_cast<uint32_t>(a.dry_mb) == std::bit_cast<uint32_t>(b.dry_mb);
+}
+
 struct ReverbComb {
     std::vector<double> buf;
     uint32_t idx = 0;
@@ -106,6 +128,30 @@ struct ReverbAllpass {
 };
 
 struct ReverbState {
+    struct CachedCoeffs {
+        ReverbParams raw{};
+        double rate = 0.0;
+        uint32_t lanes = 0;
+        bool valid = false;
+
+        double room_gain = 0.0;
+        double low_gain = 0.0;
+        double hf_gain = 0.0;
+        double refl_gain = 0.0;
+        double rev_gain = 0.0;
+        double dry_gain = 0.0;
+        double lf_a = 0.0;
+        double hf_a = 0.0;
+        double ap_g = 0.0;
+        uint32_t n_comb = 0;
+        double comb_b[2][reverb_max_combs]{};
+        double comb_p[2][reverb_max_combs]{};
+        uint64_t late_delay = 0;
+        uint64_t early_delay[2][reverb_early_taps]{};
+        double early_gain[2][reverb_early_taps]{};
+        uint64_t max_back = 0;
+    };
+
     double rate = 0.0;
     std::vector<double> pre; // power of two, holds the room-filtered mono input
     uint64_t pre_write = 0;
@@ -113,6 +159,8 @@ struct ReverbState {
     double hf_lp = 0.0;
     ReverbComb comb[2][reverb_max_combs];
     ReverbAllpass allpass[2][reverb_allpasses];
+    bool is_silent = true;
+    CachedCoeffs coeffs;
 
     static uint32_t scaled(const uint32_t base, const double rate) {
         return std::max<uint32_t>(1, static_cast<uint32_t>(std::lround(static_cast<double>(base) * rate / 44100.0)));
@@ -135,10 +183,14 @@ struct ReverbState {
             for (uint32_t i = 0; i < reverb_allpasses; i++)
                 allpass[c][i].buf.assign(scaled(reverb_allpass_base[i] + (c ? reverb_stereo_spread : 0), rate), 0.0);
         }
+        coeffs.valid = false;
+        is_silent = false;
         reset();
     }
 
     void reset() {
+        if (is_silent && pre_write == 0)
+            return;
         std::fill(pre.begin(), pre.end(), 0.0);
         pre_write = 0;
         lf_lp = hf_lp = 0.0;
@@ -153,6 +205,7 @@ struct ReverbState {
                 std::fill(a.buf.begin(), a.buf.end(), 0.0);
                 a.idx = 0;
             }
+        is_silent = true;
     }
 };
 
@@ -250,48 +303,85 @@ inline void reverb_comb_pass(const double *late_in, V2 *sum, double *const *l, d
 inline void reverb_process(ReverbState &state, const ReverbParams &raw, const double rate, const uint32_t channels, const float *in, float *out, const uint32_t frames) {
     if (state.rate != rate || state.pre.empty())
         state.init(rate);
-    const ReverbParams p = reverb_sanitise(raw);
     const uint32_t lanes = channels == 1 ? 1 : 2;
-    constexpr double two_pi = 6.283185307179586476925286766559;
-
-    const double room_gain = reverb_mb_to_gain(p.room_mb);
-    const double low_gain = reverb_mb_to_gain(p.room_lf_mb);
-    const double hf_gain = reverb_mb_to_gain(p.room_hf_mb);
-    const double refl_gain = reverb_mb_to_gain(p.reflections_mb);
-    const double rev_gain = reverb_mb_to_gain(p.reverb_mb);
-    const double dry_gain = reverb_mb_to_gain(p.dry_mb);
-    const double lf_a = std::exp(-two_pi * std::min<double>(p.lf_reference, 0.45 * rate) / rate);
-    const double hf_a = std::exp(-two_pi * std::min<double>(p.hf_reference, 0.45 * rate) / rate);
-    const double ap_g = 0.7 * static_cast<double>(p.diffusion) / 100.0;
-    const uint32_t n_comb = reverb_active_combs(p.density);
-
-    double comb_b[2][reverb_max_combs], comb_p[2][reverb_max_combs];
-    for (uint32_t c = 0; c < lanes; c++) {
-        for (uint32_t i = 0; i < n_comb; i++) {
-            const double len = static_cast<double>(state.comb[c][i].buf.size());
-            const double g = std::pow(10.0, -3.0 * len / (rate * p.decay_time));
-            const double g_hf = std::pow(10.0, -3.0 * len / (rate * p.decay_time * p.decay_hf_ratio));
-            const double pole = (g - g_hf) / (g + g_hf);
-            comb_p[c][i] = pole;
-            comb_b[c][i] = g * (1.0 - pole);
+    if (state.is_silent) {
+        uint32_t bits = 0;
+        const uint32_t total = frames * 2;
+        for (uint32_t i = 0; i < total; ++i) {
+            uint32_t u;
+            std::memcpy(&u, &in[i], sizeof(u));
+            bits |= u;
         }
+        if (bits == 0) {
+            std::memset(out, 0, static_cast<size_t>(total) * sizeof(float));
+            return;
+        }
+        state.is_silent = false;
     }
 
+    ReverbState::CachedCoeffs &cc = state.coeffs;
+    if (!cc.valid || cc.rate != rate || cc.lanes != lanes || !reverb_params_bitwise_equal(cc.raw, raw)) {
+        const ReverbParams p = reverb_sanitise(raw);
+        constexpr double two_pi = 6.283185307179586476925286766559;
+
+        cc.room_gain = reverb_mb_to_gain(p.room_mb);
+        cc.low_gain = reverb_mb_to_gain(p.room_lf_mb);
+        cc.hf_gain = reverb_mb_to_gain(p.room_hf_mb);
+        cc.refl_gain = reverb_mb_to_gain(p.reflections_mb);
+        cc.rev_gain = reverb_mb_to_gain(p.reverb_mb);
+        cc.dry_gain = reverb_mb_to_gain(p.dry_mb);
+        cc.lf_a = std::exp(-two_pi * std::min<double>(p.lf_reference, 0.45 * rate) / rate);
+        cc.hf_a = std::exp(-two_pi * std::min<double>(p.hf_reference, 0.45 * rate) / rate);
+        cc.ap_g = 0.7 * static_cast<double>(p.diffusion) / 100.0;
+        cc.n_comb = reverb_active_combs(p.density);
+
+        for (uint32_t c = 0; c < lanes; c++) {
+            for (uint32_t i = 0; i < cc.n_comb; i++) {
+                const double len = static_cast<double>(state.comb[c][i].buf.size());
+                const double g = std::pow(10.0, -3.0 * len / (rate * p.decay_time));
+                const double g_hf = std::pow(10.0, -3.0 * len / (rate * p.decay_time * p.decay_hf_ratio));
+                const double pole = (g - g_hf) / (g + g_hf);
+                cc.comb_p[c][i] = pole;
+                cc.comb_b[c][i] = g * (1.0 - pole);
+            }
+        }
+
+        const auto delay_samples = [&](const double seconds) {
+            return static_cast<uint64_t>(std::min<double>(std::lround(seconds * rate), static_cast<double>(state.pre.size() - 2)));
+        };
+        cc.late_delay = delay_samples(static_cast<double>(p.reflections_delay) + static_cast<double>(p.reverb_delay));
+        uint64_t max_back = cc.late_delay;
+        for (uint32_t c = 0; c < lanes; c++) {
+            for (uint32_t k = 0; k < reverb_early_taps; k++) {
+                const double t = static_cast<double>(p.reflections_delay)
+                    + static_cast<double>(reverb_early_table[p.pattern[c]][k][0]) * 0.001 * static_cast<double>(p.early_scalar);
+                cc.early_delay[c][k] = delay_samples(t);
+                cc.early_gain[c][k] = static_cast<double>(reverb_early_table[p.pattern[c]][k][1]) * cc.refl_gain;
+                max_back = std::max(max_back, cc.early_delay[c][k]);
+            }
+        }
+        cc.max_back = max_back;
+        cc.raw = raw;
+        cc.rate = rate;
+        cc.lanes = lanes;
+        cc.valid = true;
+    }
+
+    const double room_gain = cc.room_gain;
+    const double low_gain = cc.low_gain;
+    const double hf_gain = cc.hf_gain;
+    const double rev_gain = cc.rev_gain;
+    const double dry_gain = cc.dry_gain;
+    const double lf_a = cc.lf_a;
+    const double hf_a = cc.hf_a;
+    const double ap_g = cc.ap_g;
+    const uint32_t n_comb = cc.n_comb;
+    const auto &comb_b = cc.comb_b;
+    const auto &comb_p = cc.comb_p;
     const uint64_t pre_mask = state.pre.size() - 1;
-    const auto delay_samples = [&](const double seconds) {
-        return static_cast<uint64_t>(std::min<double>(std::lround(seconds * rate), static_cast<double>(state.pre.size() - 2)));
-    };
-    const uint64_t late_delay = delay_samples(static_cast<double>(p.reflections_delay) + static_cast<double>(p.reverb_delay));
-    uint64_t early_delay[2][reverb_early_taps];
-    double early_gain[2][reverb_early_taps];
-    for (uint32_t c = 0; c < lanes; c++) {
-        for (uint32_t k = 0; k < reverb_early_taps; k++) {
-            const double t = static_cast<double>(p.reflections_delay)
-                + static_cast<double>(reverb_early_table[p.pattern[c]][k][0]) * 0.001 * static_cast<double>(p.early_scalar);
-            early_delay[c][k] = delay_samples(t);
-            early_gain[c][k] = static_cast<double>(reverb_early_table[p.pattern[c]][k][1]) * refl_gain;
-        }
-    }
+    const uint64_t late_delay = cc.late_delay;
+    const auto &early_delay = cc.early_delay;
+    const auto &early_gain = cc.early_gain;
 
     // The delay lines are walked through plain pointers and indices held in locals for the whole block (the state is written
     // back at the end); every arithmetic expression is the one of the per-sample reference, in the same order.
@@ -362,9 +452,7 @@ inline void reverb_process(ReverbState &state, const ReverbParams &raw, const do
         const V2 vn_comb = v2_make(static_cast<double>(n_comb), static_cast<double>(n_comb));
 
         uint32_t done = 0; // frames handled by the block path; the frame-by-frame loop below takes the rest
-        uint64_t max_back = late_delay;
-        for (uint32_t k = 0; k < reverb_early_taps; k++)
-            max_back = std::max({ max_back, early_delay[0][k], early_delay[1][k] });
+        const uint64_t max_back = cc.max_back;
         // Every tap of a block is read after the whole block has been written into the room-filtered line; that is the same
         // data as frame by frame as long as the line is longer than the longest tap plus the block.
         if (max_back + detail::reverb_block_frames <= pre_mask + 1) {

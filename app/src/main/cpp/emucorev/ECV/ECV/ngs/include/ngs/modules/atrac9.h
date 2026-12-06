@@ -105,6 +105,7 @@ struct Atrac9RuntimeState : public ModuleRuntimeState {
     StereoRateResamplerRuntimeState rate_resampler;
     std::vector<uint8_t> decoded_superframe_samples;
     std::vector<uint8_t> temporary_bytes;
+    bool decoder_synced = false;
 };
 
 class Atrac9Module : public Module {

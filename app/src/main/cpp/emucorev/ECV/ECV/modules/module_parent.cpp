@@ -178,8 +178,6 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
         auto lr = read_lr(cpu);
         log_import_call('H', nid, thread_id, hle_nid_blacklist, lr);
     }
-    if (spdlog::default_logger_raw()->should_log(spdlog::level::err))
-        set_last_import_call(nid, read_lr(cpu));
 #endif
 
     switch (nid) {
@@ -196,6 +194,10 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
         write_reg(cpu, 0, static_cast<uint32_t>(thread_id));
         break;
     default: {
+#ifndef NDEBUG
+        if (spdlog::default_logger_raw()->should_log(spdlog::level::err))
+            set_last_import_call(nid, read_lr(cpu));
+#endif
         const ImportFn *fn = resolve_import(nid);
         if (fn) {
             (*fn)(emuenv, cpu, thread_id);

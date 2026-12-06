@@ -28,7 +28,68 @@ extern "C" {
 #include <cmath>
 #include <cstring>
 
+#if defined(__aarch64__) && defined(__ARM_NEON)
+#include <arm_neon.h>
+#endif
+
 namespace ngs {
+
+namespace {
+// Direct S16 -> interleaved stereo F32 + fused peak computation, matching libswresample
+// (stereo: s * 2^-15; mono->stereo: s * 2^-15 * sqrt(1/2) on both channels).
+inline float convert_s16_to_stereo_f32_and_peak(const int16_t *src, float *dst, const uint32_t frames, const uint32_t channels) {
+    constexpr float scale = 1.0f / 32768.0f;
+    float peak = 0.0f;
+    uint32_t i = 0;
+
+    if (channels == 1) {
+        constexpr float center_gain = 0.70710678118654752440f;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+        const float32x4_t vscale = vdupq_n_f32(scale);
+        const float32x4_t vgain = vdupq_n_f32(center_gain);
+        float32x4_t vpeak = vdupq_n_f32(0.0f);
+        for (; i + 4 <= frames; i += 4) {
+            const int16x4_t s16 = vld1_s16(src + i);
+            const int32x4_t s32 = vmovl_s16(s16);
+            const float32x4_t vf = vmulq_f32(vmulq_f32(vcvtq_f32_s32(s32), vscale), vgain);
+            vpeak = vmaxq_f32(vpeak, vabsq_f32(vf));
+            const float32x4x2_t stereo{ vf, vf };
+            vst2q_f32(dst + static_cast<size_t>(i) * 2, stereo);
+        }
+        peak = vmaxvq_f32(vpeak);
+#endif
+        for (; i < frames; ++i) {
+            const float v = static_cast<float>(src[i]) * scale * center_gain;
+            peak = std::max(peak, std::abs(v));
+            dst[i * 2] = v;
+            dst[i * 2 + 1] = v;
+        }
+        return peak;
+    }
+
+    const uint32_t total_samples = frames * 2;
+#if defined(__aarch64__) && defined(__ARM_NEON)
+    const float32x4_t vscale = vdupq_n_f32(scale);
+    float32x4_t vpeak = vdupq_n_f32(0.0f);
+    for (; i + 8 <= total_samples; i += 8) {
+        const int16x8_t s16 = vld1q_s16(src + i);
+        const float32x4_t vf0 = vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(s16))), vscale);
+        const float32x4_t vf1 = vmulq_f32(vcvtq_f32_s32(vmovl_high_s16(s16)), vscale);
+        vpeak = vmaxq_f32(vpeak, vabsq_f32(vf0));
+        vpeak = vmaxq_f32(vpeak, vabsq_f32(vf1));
+        vst1q_f32(dst + i, vf0);
+        vst1q_f32(dst + i + 4, vf1);
+    }
+    peak = vmaxvq_f32(vpeak);
+#endif
+    for (; i < total_samples; ++i) {
+        const float v = static_cast<float>(src[i]) * scale;
+        peak = std::max(peak, std::abs(v));
+        dst[i] = v;
+    }
+    return peak;
+}
+} // namespace
 
 SwrContext *Atrac9Module::swr_mono_to_stereo = nullptr;
 SwrContext *Atrac9Module::swr_stereo = nullptr;
@@ -57,6 +118,8 @@ void Atrac9Module::on_state_change(const MemState &mem, ModuleData &data, const 
         logical->starved_ticks = 0;
         logical->in_underrun_wait = false;
         std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
+        if (auto *runtime = static_cast<Atrac9RuntimeState *>(data.runtime_state.get()))
+            runtime->decoder_synced = false;
     } else if (data.parent->is_keyed_off && data.parent->state == VOICE_STATE_AVAILABLE) {
         state->current_byte_position_in_buffer = 0;
         logical->current_loop_count = 0;
@@ -83,6 +146,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     // re-create the decoder if necessary
     if (!runtime->decoder || config_changed) {
         runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
+        runtime->decoder_synced = false;
         if (config_changed) {
             logical->decoder_config = params->config_data;
             std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
@@ -97,8 +161,11 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         return false;
     }
 
-    // re-apply the logical decoder state before we resume decoding
-    runtime->decoder->load_state(&logical->saved_state);
+    // re-apply the logical decoder state before we resume decoding (once per runtime decoder lifecycle)
+    if (!runtime->decoder_synced) {
+        runtime->decoder->load_state(&logical->saved_state);
+        runtime->decoder_synced = true;
+    }
 
     if (state->current_byte_position_in_buffer >= bufparam.bytes_count) {
         const int32_t prev_index = state->current_buffer;
@@ -155,6 +222,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
                 logical->superframe_staging.clear();
                 std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
                 runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
+                runtime->decoder_synced = false;
             }
             callback_requested_update_abort = data.invoke_callback(kern, mem, thread_id, SCE_NGS_AT9_LOOPED_BUFFER, logical->current_loop_count,
                 params->buffer_params[state->current_buffer].buffer.address());
@@ -233,6 +301,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
 
     runtime->decoded_superframe_samples.resize(static_cast<size_t>(runtime->decoder->get(DecoderQuery::AT9_SAMPLE_PER_SUPERFRAME)) * sizeof(float) * 2);
     uint32_t decoded_superframe_pos = 0;
+    float sf_peak = 0.0f;
     bool got_decode_error = false;
     const int32_t pos_after_this_superframe = state->current_byte_position_in_buffer + static_cast<int32_t>(superframe_size);
     // decode a whole superframe at a time
@@ -242,46 +311,17 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
             break;
         }
 
-        // convert from int16 to float
+        // convert from int16 to stereo float and compute peak in a single pass
         const uint32_t channel_count = runtime->decoder->get(DecoderQuery::CHANNELS);
         runtime->temporary_bytes.resize(static_cast<size_t>(samples_per_frame) * sizeof(int16_t) * channel_count);
         DecoderSize decoder_size;
         runtime->decoder->receive(runtime->temporary_bytes.data(), &decoder_size);
 
-        SwrContext *swr;
-        if (channel_count == 1) {
-            if (!swr_mono_to_stereo) {
-                AVChannelLayout layout_mono = AV_CHANNEL_LAYOUT_MONO;
-                AVChannelLayout layout_stereo = AV_CHANNEL_LAYOUT_STEREO;
-
-                int ret = swr_alloc_set_opts2(&swr_mono_to_stereo,
-                    &layout_stereo, AV_SAMPLE_FMT_FLT, 480000,
-                    &layout_mono, AV_SAMPLE_FMT_S16, 480000,
-                    0, nullptr);
-                assert(ret == 0);
-                ret = swr_init(swr_mono_to_stereo);
-                assert(ret == 0);
-            }
-
-            swr = swr_mono_to_stereo;
-        } else {
-            if (!swr_stereo) {
-                AVChannelLayout layout_stereo = AV_CHANNEL_LAYOUT_STEREO;
-                int ret = swr_alloc_set_opts2(&swr_stereo,
-                    &layout_stereo, AV_SAMPLE_FMT_FLT, 480000,
-                    &layout_stereo, AV_SAMPLE_FMT_S16, 480000,
-                    0, nullptr);
-                assert(ret == 0);
-                ret = swr_init(swr_stereo);
-                assert(ret == 0);
-            }
-
-            swr = swr_stereo;
-        }
-
-        const uint8_t *swr_data_in = runtime->temporary_bytes.data();
-        uint8_t *swr_data_out = runtime->decoded_superframe_samples.data() + decoded_superframe_pos;
-        swr_convert(swr, &swr_data_out, decoder_size.samples, &swr_data_in, decoder_size.samples);
+        const float frame_peak = convert_s16_to_stereo_f32_and_peak(
+            reinterpret_cast<const int16_t *>(runtime->temporary_bytes.data()),
+            reinterpret_cast<float *>(runtime->decoded_superframe_samples.data() + decoded_superframe_pos),
+            decoder_size.samples, channel_count);
+        sf_peak = std::max(sf_peak, frame_peak);
 
         decoded_superframe_pos += decoder_size.samples * sizeof(float) * 2;
         input += runtime->decoder->get_es_size();
@@ -289,10 +329,6 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     }
 
     {
-        float sf_peak = 0.0f;
-        const float *sf = reinterpret_cast<const float *>(runtime->decoded_superframe_samples.data());
-        for (uint32_t k = 0; k < decoded_superframe_pos / sizeof(float); k++)
-            sf_peak = std::max(sf_peak, std::abs(sf[k]));
         if (sf_peak <= 0.0001f)
             logical->diag_silent_streak++;
         else
@@ -302,6 +338,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
             std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
             logical->superframe_staging.clear();
             runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
+            runtime->decoder_synced = false;
         }
     }
 
@@ -341,6 +378,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         // flush or we'll get an error next time we want to decode
         runtime->decoder->flush();
         std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
+        runtime->decoder_synced = false;
     }
 
     logical->superframe_staging.clear();
