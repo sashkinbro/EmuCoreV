@@ -178,6 +178,12 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
     return (comp_type << 8) | comp_count;
 }
 
+inline uint32_t canonical_color_hint_key(SceGxmColorFormat format) {
+    if (format == SCE_GXM_COLOR_FORMAT_U8_A)
+        return static_cast<uint32_t>(SCE_GXM_COLOR_FORMAT_U8_A);
+    return static_cast<uint32_t>(format) & SCE_GXM_COLOR_BASE_FORMAT_MASK;
+}
+
 inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, const shader::Hints &hints, uint32_t used_textures_mask, bool maskupdate) {
     std::vector<uint8_t> bytes;
     bytes.reserve(64 + (is_vertex && hints.attributes ? hints.attributes->size() * 7 : 0));
@@ -226,7 +232,7 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
             put(0, 1);
         }
     } else {
-        put(static_cast<uint32_t>(hints.color_format), 4);
+        put(canonical_color_hint_key(hints.color_format), 4);
         put(hints.raw_color_attachment_input ? 1 : 0, 1);
         put(hints.vertex_output_mask, 4);
         // only a multisampled fetch variant carries this byte: the identity of every other shader module is unchanged

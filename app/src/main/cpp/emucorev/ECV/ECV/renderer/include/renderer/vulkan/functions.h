@@ -66,3 +66,10 @@ void sync_visibility_index_back(VKContext &context, bool enable, uint32_t index,
 void refresh_pipeline(VKContext &context);
 
 } // namespace renderer::vulkan
+
+namespace renderer {
+struct Command;
+namespace vulkan {
+void precompile_scene_pipelines(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem);
+} // namespace vulkan
+} // namespace renderer

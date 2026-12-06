@@ -16,6 +16,9 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <renderer/vulkan/pipeline_cache.h>
+
+#include <renderer/commands.h>
+#include <renderer/vulkan/functions.h>
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
 #endif
@@ -559,8 +562,11 @@ void PipelineCache::read_pipeline_cache() {
         .initialDataSize = blob.size(),
         .pInitialData = blob.data()
     };
-    state.device.destroyPipelineCache(pipeline_cache);
-    pipeline_cache = state.device.createPipelineCache(cache_info);
+    {
+        std::unique_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
+        state.device.destroyPipelineCache(pipeline_cache);
+        pipeline_cache = state.device.createPipelineCache(cache_info);
+    }
     // only now are the keys trusted: they describe pipelines this cache can serve quickly
     for (const uint64_t key : keys)
         pipelines[key] = nullptr;
@@ -582,7 +588,11 @@ void PipelineCache::save_pipeline_cache() {
     prewarm_save_list();
     prewarm_log();
 
-    const std::vector<uint8_t> pipeline_data = state.device.getPipelineCacheData(pipeline_cache);
+    std::vector<uint8_t> pipeline_data;
+    {
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
+        pipeline_data = state.device.getPipelineCacheData(pipeline_cache);
+    }
     if (pipeline_data.empty())
         // No pipeline was created
         return;
@@ -623,6 +633,23 @@ void PipelineCache::save_pipeline_cache() {
 }
 
 void PipelineCache::cleanup() {
+    // stop scene compile pool before touching pipeline_cache or shaders
+    {
+        std::unique_lock<std::mutex> lock(scene_compile_pool.mutex);
+        scene_compile_pool.stop = true;
+        scene_compile_pool.cv_work.notify_all();
+    }
+    for (std::thread &worker : scene_compile_pool.workers) {
+        if (worker.joinable())
+            worker.join();
+    }
+    scene_compile_pool.workers.clear();
+    for (vk::PipelineCache cache : scene_compile_pool.caches) {
+        if (cache)
+            state.device.destroyPipelineCache(cache);
+    }
+    scene_compile_pool.caches.clear();
+
     // stop threads
     prewarm_stop();
     if (use_async_compilation)
@@ -685,6 +712,7 @@ void PipelineCache::cleanup() {
     {
         std::lock_guard<std::mutex> guard(render_pass_mutex);
         render_pass_args.clear();
+        last_scene_rp_args = {};
     }
 
     {
@@ -908,6 +936,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
 void PipelineCache::drop_coherent_framebuffer_fetch() {
     std::lock_guard<std::mutex> guard(render_pass_mutex);
     render_pass_args.clear();
+    last_scene_rp_args = {};
     for (auto &a : render_passes)
         for (auto &b : a)
             for (auto &c : b)
@@ -1339,7 +1368,7 @@ static vk::StencilOpState convert_op_state(const GxmStencilStateOp &state) {
     };
 }
 
-static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], const GxmRecordState &record, uint32_t eds_mask, dsmodel::PassVariant variant) {
+static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], const GxmRecordState &record, uint32_t eds_mask, dsmodel::PassVariant variant, bool stencil_active) {
     std::memcpy(dst, &record, record_pipeline_len);
     const auto set_field = [&](size_t off, const auto &val) {
         std::memcpy(dst + off, &val, sizeof(val));
@@ -1358,15 +1387,24 @@ static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], co
         set_field(offsetof(GxmRecordState, cull_mode), SCE_GXM_CULL_NONE);
 
     const bool back_state = dsmodel::variant_uses_back_state(variant);
+    const bool two_sided = (record.two_sided == SCE_GXM_TWO_SIDED_ENABLED);
     if (eds_mask & EDS_DEPTH_STATE) {
         set_field(offsetof(GxmRecordState, front_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
         set_field(offsetof(GxmRecordState, back_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
         set_field(offsetof(GxmRecordState, front_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
         set_field(offsetof(GxmRecordState, back_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
+    } else if (!back_state) {
+        set_field(offsetof(GxmRecordState, back_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        set_field(offsetof(GxmRecordState, back_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
+    } else {
+        set_field(offsetof(GxmRecordState, front_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        set_field(offsetof(GxmRecordState, front_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
     }
-    if (eds_mask & EDS_STENCIL_STATE) {
-        const GxmStencilStateOp default_stencil{};
+    const GxmStencilStateOp default_stencil{};
+    if ((eds_mask & EDS_STENCIL_STATE) || !stencil_active) {
         set_field(offsetof(GxmRecordState, front_stencil_state_op), default_stencil);
+        set_field(offsetof(GxmRecordState, back_stencil_state_op), default_stencil);
+    } else if (!two_sided) {
         set_field(offsetof(GxmRecordState, back_stencil_state_op), default_stencil);
     }
     if ((eds_mask & (EDS_DEPTH_STATE | EDS_STENCIL_STATE)) == (EDS_DEPTH_STATE | EDS_STENCIL_STATE)) {
@@ -1377,6 +1415,12 @@ static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], co
         set_field(offsetof(GxmRecordState, back_polygon_mode), SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
         set_field(offsetof(GxmRecordState, front_side_fragment_program_mode), active_frag);
         set_field(offsetof(GxmRecordState, back_side_fragment_program_mode), SCE_GXM_FRAGMENT_PROGRAM_ENABLED);
+    } else if (!back_state) {
+        set_field(offsetof(GxmRecordState, back_polygon_mode), SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
+        set_field(offsetof(GxmRecordState, back_side_fragment_program_mode), SCE_GXM_FRAGMENT_PROGRAM_ENABLED);
+    } else {
+        set_field(offsetof(GxmRecordState, front_polygon_mode), SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
+        set_field(offsetof(GxmRecordState, front_side_fragment_program_mode), SCE_GXM_FRAGMENT_PROGRAM_ENABLED);
     }
 }
 
@@ -1461,6 +1505,7 @@ vk::Pipeline PipelineCache::gpl_get_vi_lib(vk::PrimitiveTopology topology) {
             .pInputAssemblyState = &input_assembly,
             .pDynamicState = &dynamic_info,
         };
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         const auto res = state.device.createGraphicsPipeline(pipeline_cache, ci);
         return res.result == vk::Result::eSuccess ? res.value : vk::Pipeline{};
     });
@@ -1517,6 +1562,7 @@ vk::Pipeline PipelineCache::gpl_get_vs_lib(const vk::PipelineShaderStageCreateIn
             .renderPass = compat_rp,
             .subpass = 0,
         };
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         const auto res = state.device.createGraphicsPipeline(pipeline_cache, ci);
         return res.result == vk::Result::eSuccess ? res.value : vk::Pipeline{};
     });
@@ -1583,6 +1629,7 @@ vk::Pipeline PipelineCache::gpl_get_fs_lib(const vk::PipelineShaderStageCreateIn
             .renderPass = compat_rp,
             .subpass = 0,
         };
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         const auto res = state.device.createGraphicsPipeline(pipeline_cache, ci);
         return res.result == vk::Result::eSuccess ? res.value : vk::Pipeline{};
     });
@@ -1622,6 +1669,7 @@ vk::Pipeline PipelineCache::gpl_get_fo_lib(const vk::PipelineColorBlendStateCrea
             .renderPass = compat_rp,
             .subpass = 0,
         };
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         const auto res = state.device.createGraphicsPipeline(pipeline_cache, ci);
         return res.result == vk::Result::eSuccess ? res.value : vk::Pipeline{};
     });
@@ -1646,10 +1694,11 @@ void PipelineCache::gpl_lto_worker() {
             };
             const vk::GraphicsPipelineCreateInfo lto_ci{
                 .pNext = &link_info,
-                .flags = vk::PipelineCreateFlagBits::eLinkTimeOptimizationEXT,
-                .layout = job.layout,
-            };
-            const auto res = state.device.createGraphicsPipeline(pipeline_cache, lto_ci);
+            .flags = vk::PipelineCreateFlagBits::eLinkTimeOptimizationEXT,
+            .layout = job.layout,
+        };
+        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
+        const auto res = state.device.createGraphicsPipeline(pipeline_cache, lto_ci);
             if (res.result == vk::Result::eSuccess && res.value) {
                 {
                     std::lock_guard<std::mutex> lock(gpl_lto_completed_mutex);
@@ -1712,7 +1761,7 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
     return fragment_hints;
 }
 
-vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples, bool fail_on_compile_required, uint64_t lto_pipeline_key) {
+vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples, bool fail_on_compile_required, uint64_t lto_pipeline_key, vk::PipelineCache override_cache) {
     const VertexProgram &vertex_program = *vertex_program_gxm.renderer_data;
     const SceGxmProgram *gxm_fragment_shader = fragment_source.get();
     VKFragmentProgram *mutable_fragment_program = reinterpret_cast<VKFragmentProgram *>(
@@ -1821,9 +1870,9 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         .depthWriteEnable = dyn_depth ? VK_TRUE : ((ds.depth_test && !mask_update && face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED) ? VK_TRUE : VK_FALSE),
         .depthCompareOp = dyn_depth ? vk::CompareOp::eLessOrEqual : (ds.depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways),
         .depthBoundsTestEnable = VK_FALSE,
-        .stencilTestEnable = dyn_stencil ? VK_FALSE : ((ds.stencil_test && !mask_update) ? VK_TRUE : VK_FALSE),
-        .front = dyn_stencil ? noop_stencil : convert_op_state(record.front_stencil_state_op),
-        .back = dyn_stencil ? noop_stencil : convert_op_state(two_sided ? record.back_stencil_state_op : record.front_stencil_state_op)
+        .stencilTestEnable = (!dyn_stencil && ds.stencil_test && !mask_update) ? VK_TRUE : VK_FALSE,
+        .front = (dyn_stencil || !ds.stencil_test || mask_update) ? noop_stencil : convert_op_state(record.front_stencil_state_op),
+        .back = (dyn_stencil || !ds.stencil_test || mask_update) ? noop_stencil : convert_op_state(two_sided ? record.back_stencil_state_op : record.front_stencil_state_op)
     };
 
     vk::PipelineColorBlendStateCreateInfo color_blending{};
@@ -1954,6 +2003,8 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             if (found != render_pass_args.end() && !found->second.no_color) {
                 rp_args = found->second;
                 have_rp_args = true;
+                if (rp_args.format != static_cast<uint32_t>(vk::Format::eR8G8B8A8Unorm))
+                    last_scene_rp_args = rp_args;
             }
         }
         if (have_rp_args) {
@@ -1979,7 +2030,14 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
                         .flags = link_flags,
                         .layout = pipeline_layout,
                     };
-                    const auto result = state.device.createGraphicsPipeline(pipeline_cache, link_ci);
+                    vk::ResultValue<vk::Pipeline> result(vk::Result::eErrorUnknown, nullptr);
+                    {
+                        const vk::PipelineCache active_cache = override_cache ? override_cache : pipeline_cache;
+                        std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex, std::defer_lock);
+                        if (!override_cache)
+                            cache_lock.lock();
+                        result = state.device.createGraphicsPipeline(active_cache, link_ci);
+                    }
                     if (result.result == vk::Result::eSuccess && result.value) {
                         uint8_t stages = 0;
                         if (!state.features.enable_memory_mapping) {
@@ -2007,7 +2065,14 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     }
 
     try {
-        const auto result = state.device.createGraphicsPipeline(pipeline_cache, pipeline_info);
+        vk::ResultValue<vk::Pipeline> result(vk::Result::eErrorUnknown, nullptr);
+        {
+            const vk::PipelineCache active_cache = override_cache ? override_cache : pipeline_cache;
+            std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex, std::defer_lock);
+            if (!override_cache)
+                cache_lock.lock();
+            result = state.device.createGraphicsPipeline(active_cache, pipeline_info);
+        }
         if (result.result != vk::Result::eSuccess) {
             if (!fail_on_compile_required)
                 LOG_CRITICAL("Failed to create pipeline: {}", vk::to_string(result.result));
@@ -2031,6 +2096,58 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     }
 }
 
+static std::pair<uint64_t, uint64_t> compute_pipeline_key(
+    const uint8_t (&prefix)[record_pipeline_len],
+    SceGxmColorFormat color_format,
+    uint64_t blending_hash,
+    uint64_t pipe_vertex_key,
+    SceGxmPrimitiveType pipe_type,
+    bool fetch_lift,
+    const PipelineDsInfo &ds_info,
+    bool pipe_depth_test,
+    bool pipe_stencil_test,
+    dsmodel::PassVariant pipe_variant,
+    vk::SampleCountFlagBits samples,
+    std::unordered_map<uint64_t, uint64_t> &pipeline_checks) {
+    const XXH128_hash_t record_hash = XXH3_128bits(prefix, record_pipeline_len);
+    uint64_t key = record_hash.low64;
+    key = alpha_surface_pipeline_key(key, color_format);
+
+    // the blending, vertex-layout and primitive-type parts are mixed in below with a real hash (P14: they used to be XORed in,
+    // so e.g. two different blending/layout pairs with the same XOR collided onto one pipeline)
+    const uint64_t parts[5] = { key, blending_hash, pipe_vertex_key, static_cast<uint64_t>(pipe_type), static_cast<uint64_t>(canonical_color_hint_key(color_format)) };
+    key = XXH3_64bits(parts, sizeof(parts));
+    const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], parts[4] };
+    uint64_t check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
+    // the lifted fetch variant (fetch_lift.h) is another pipeline of the same state
+    if (fetch_lift) {
+        key = XXH3_64bits_withSeed(&key, sizeof(key), 0x4C1F7A3D9E2B5C47ull);
+        check ^= 0x9A3C5E7F1B2D4F61ull;
+    }
+    for (int attempt = 0; attempt < 8; attempt++) {
+        const auto found = pipeline_checks.find(key);
+        if (found == pipeline_checks.end()) {
+            pipeline_checks.emplace(key, check);
+            break;
+        }
+        if (found->second == check)
+            break;
+        // same 64-bit key, different state: never hand out the other state's pipeline
+        LOG_ERROR_ONCE("Pipeline key collision detected, re-keying");
+        key = XXH3_64bits_withSeed(&key, sizeof(key), check);
+    }
+
+    // the render pass is chosen per scene from the depth/stencil surface: its format and which tests exist change the pipeline,
+    // and so does the facing variant of a draw split by facing
+    key ^= (static_cast<uint64_t>(ds_info.format) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(pipe_depth_test) << 1) ^ (static_cast<uint64_t>(pipe_stencil_test) << 2)
+        ^ (static_cast<uint64_t>(pipe_variant) * 0xC2B2AE3D27D4EB4Full);
+    // B140: the sample count of the render pass the pipeline is used in
+    if (samples != vk::SampleCountFlagBits::e1)
+        key ^= 0x9E3779B97F4A7C15ull * static_cast<uint64_t>(samples);
+
+    return { key, check };
+}
+
 vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiveType &type, bool consider_for_async, MemState &mem, dsmodel::PassVariant variant) {
     if (gpl_lto_has_completed.load(std::memory_order_acquire))
         gpl_drain_completed();
@@ -2052,10 +2169,11 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     const dsmodel::PassVariant pipe_variant = eds_ds_both ? dsmodel::PassVariant::Front : variant;
     const bool pipe_depth_test = eds_depth ? false : ds_info.depth_test;
     const bool pipe_stencil_test = eds_stencil ? false : ds_info.stencil_test;
+    const bool stencil_active = pipe_stencil_test && !(state.features.use_mask_bit && fragment_program_gxm.is_maskupdate);
     const uint64_t pipe_vertex_key = state.use_vertex_input_dynamic_state ? vertex_vids_key(vertex_program_gxm) : vertex_program_gxm.key_hash;
 
     alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
-    canonicalize_pipeline_record(prefix, record, eds_mask, variant);
+    canonicalize_pipeline_record(prefix, record, eds_mask, variant, stencil_active);
 
     PipelineFastKey<vk::Pipeline> &fast_key = last_pipeline_key[static_cast<size_t>(variant) & 3];
     const PipelineFastKey<vk::Pipeline>::Extra fast_extra{
@@ -2065,7 +2183,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         .key_hash = pipe_vertex_key,
         .type = static_cast<uint64_t>(pipe_type),
         .variant = static_cast<uint64_t>(pipe_variant) | (context.fetch_lift ? 0x100u : 0u),
-        .color_format = static_cast<uint64_t>(record.color_surface.colorFormat),
+        .color_format = static_cast<uint64_t>(canonical_color_hint_key(record.color_surface.colorFormat)),
         .ds_format = static_cast<uint64_t>(ds_info.format),
         .ds_tests = (pipe_depth_test ? 1u : 0u) | (pipe_stencil_test ? 2u : 0u),
         .samples = static_cast<uint64_t>(samples),
@@ -2075,44 +2193,9 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 
     // get the hash of the current context
     // the pipeline identity: the canonicalized record prefix plus non-dynamic state fields
-    const XXH128_hash_t record_hash = XXH3_128bits(prefix, record_pipeline_len);
-    uint64_t key = record_hash.low64;
-    key = alpha_surface_pipeline_key(key, record.color_surface.colorFormat);
-
-    // the blending, vertex-layout and primitive-type parts are mixed in below with a real hash (P14: they used to be XORed in,
-    // so e.g. two different blending/layout pairs with the same XOR collided onto one pipeline)
-    uint64_t check;
-    {
-        const uint64_t parts[5] = { key, fragment_program.blending_hash, pipe_vertex_key, static_cast<uint64_t>(pipe_type), static_cast<uint64_t>(record.color_surface.colorFormat) };
-        key = XXH3_64bits(parts, sizeof(parts));
-        const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], parts[4] };
-        check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
-        // the lifted fetch variant (fetch_lift.h) is another pipeline of the same state
-        if (context.fetch_lift) {
-            key = XXH3_64bits_withSeed(&key, sizeof(key), 0x4C1F7A3D9E2B5C47ull);
-            check ^= 0x9A3C5E7F1B2D4F61ull;
-        }
-        for (int attempt = 0; attempt < 8; attempt++) {
-            const auto found = pipeline_checks.find(key);
-            if (found == pipeline_checks.end()) {
-                pipeline_checks.emplace(key, check);
-                break;
-            }
-            if (found->second == check)
-                break;
-            // same 64-bit key, different state: never hand out the other state's pipeline
-            LOG_ERROR_ONCE("Pipeline key collision detected, re-keying");
-            key = XXH3_64bits_withSeed(&key, sizeof(key), check);
-        }
-    }
-
-    // the render pass is chosen per scene from the depth/stencil surface: its format and which tests exist change the pipeline,
-    // and so does the facing variant of a draw split by facing
-    key ^= (static_cast<uint64_t>(ds_info.format) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(pipe_depth_test) << 1) ^ (static_cast<uint64_t>(pipe_stencil_test) << 2)
-        ^ (static_cast<uint64_t>(pipe_variant) * 0xC2B2AE3D27D4EB4Full);
-    // B140: the sample count of the render pass the pipeline is used in
-    if (samples != vk::SampleCountFlagBits::e1)
-        key ^= 0x9E3779B97F4A7C15ull * static_cast<uint64_t>(samples);
+    const auto [key, check] = compute_pipeline_key(
+        prefix, record.color_surface.colorFormat, fragment_program.blending_hash, pipe_vertex_key,
+        pipe_type, context.fetch_lift, ds_info, pipe_depth_test, pipe_stencil_test, pipe_variant, samples, pipeline_checks);
 
     // if the pipeline is in the pipeline cache, we can expect its creation time to be almost instantaneous
     bool already_in_cache = false;
@@ -2503,6 +2586,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     const dsmodel::PassVariant pipe_variant = ((eds_mask & (EDS_DEPTH_STATE | EDS_STENCIL_STATE)) == (EDS_DEPTH_STATE | EDS_STENCIL_STATE)) ? dsmodel::PassVariant::Front : variant;
     const bool pipe_depth_test = (eds_mask & EDS_DEPTH_STATE) ? false : ds.depth_test;
     const bool pipe_stencil_test = (eds_mask & EDS_STENCIL_STATE) ? false : ds.stencil_test;
+    const bool stencil_active = pipe_stencil_test && !(state.features.use_mask_bit && fragment_program_gxm.is_maskupdate);
 
     entry.key = key;
     entry.check = check;
@@ -2513,9 +2597,9 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     out.reserve(prewarm_state_size);
     out.resize(record_pipeline_len);
     alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
-    canonicalize_pipeline_record(prefix, record, eds_mask, variant);
+    canonicalize_pipeline_record(prefix, record, eds_mask, variant, stencil_active);
     std::memcpy(out.data(), prefix, record_pipeline_len);
-    put_u32(out, static_cast<uint32_t>(record.color_surface.colorFormat));
+    put_u32(out, canonical_color_hint_key(record.color_surface.colorFormat));
     put_u32(out, record.color_surface.data ? 1 : 0);
     put_u32(out, static_cast<uint32_t>(pipe_type));
     put_u32(out, static_cast<uint32_t>(pipe_variant));
@@ -2532,7 +2616,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     put_u32(out, pass.is_color_transient);
     put_u32(out, pass.no_color);
     put_u32(out, pass.has_raw_attachment);
-    put_u32(out, static_cast<uint32_t>(hints.color_format));
+    put_u32(out, canonical_color_hint_key(hints.color_format));
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
         put_u32(out, vertex_program.textures_used[i] ? static_cast<uint32_t>(hints.vertex_textures[i]) : 0);
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
@@ -2558,7 +2642,7 @@ PrewarmListIdentity PipelineCache::prewarm_identity() {
     id.shader_key = renderer::shader_cache_key(state);
     // what decides how an entry's state turns into a pipeline, chosen at start-up (self-tests, probed capabilities)
     const uint64_t path[] = {
-        6ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
+        7ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
         static_cast<uint64_t>(state.gpu_strategy.depth_range), static_cast<uint64_t>(state.deep_stencil_use),
         state.gpu_caps.fill_mode_non_solid, static_cast<uint64_t>(state.physical_device_features.wideLines),
         state.features.support_shader_interlock, state.features.preserve_f16_nan_as_u16, state.features.direct_fragcolor,
@@ -2851,6 +2935,13 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                         .ds_format = static_cast<uint32_t>(state.deep_stencil_use),
                     };
                     gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, std_rp);
+                    RenderPassArgs extra_rp{};
+                    {
+                        std::lock_guard<std::mutex> guard(render_pass_mutex);
+                        extra_rp = last_scene_rp_args;
+                    }
+                    if (extra_rp.format != 0 && (extra_rp.format != std_rp.format || extra_rp.ds_format != std_rp.ds_format || extra_rp.has_raw_attachment != std_rp.has_raw_attachment))
+                        gpl_get_vs_lib(stage, vert_variant_hash, vertex_program->renderer_data->texture_count, vk::PolygonMode::eFill, extra_rp);
                 }
             }
         } else {
@@ -2901,6 +2992,13 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                             .back = noop_stencil
                         };
                         gpl_get_fs_lib(&stage, frag_variant_hash, false, false, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, std_rp, std_ds);
+                        RenderPassArgs extra_rp{};
+                        {
+                            std::lock_guard<std::mutex> guard(render_pass_mutex);
+                            extra_rp = last_scene_rp_args;
+                        }
+                        if (extra_rp.format != 0 && (extra_rp.format != std_rp.format || extra_rp.ds_format != std_rp.ds_format || extra_rp.has_raw_attachment != std_rp.has_raw_attachment))
+                            gpl_get_fs_lib(&stage, frag_variant_hash, false, false, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, extra_rp, std_ds);
                     }
                 }
             }
@@ -2915,5 +3013,512 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
         vertex_program->compile_threads_on.fetch_sub(1, std::memory_order_release);
     if (fragment_program)
         fragment_program->compile_threads_on.fetch_sub(1, std::memory_order_release);
+}
+
+void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_cmd_v, void *last_cmd_v, MemState &mem) {
+    if (!context.is_recording || !first_cmd_v || !last_cmd_v)
+        return;
+
+    auto *first_cmd = static_cast<Command *>(first_cmd_v);
+    auto *last_cmd = static_cast<Command *>(last_cmd_v);
+
+    GxmRecordState shadow_rec = context.record;
+    shader::Hints shadow_hints = context.shader_hints;
+    dsmodel::DepthBiasFaces shadow_bias = context.depth_bias;
+    bool shadow_mask_active = context.mask_active;
+    bool shadow_vis_buf = (context.current_visibility_buffer != nullptr);
+    visibility::Face shadow_query_front = shadow_vis_buf
+        ? visibility::Face{ context.current_query_idx, context.is_query_op_increment }
+        : visibility::Face{};
+    visibility::Face shadow_query_back = shadow_vis_buf
+        ? visibility::Face{ context.back_query_idx, context.back_query_op_increment }
+        : visibility::Face{};
+
+    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
+    const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
+    const uint32_t eds_mask = state.eds_dynamic_mask;
+    const bool eds_topo = (eds_mask & EDS_PRIMITIVE_TOPO) != 0;
+    const bool eds_depth = (eds_mask & EDS_DEPTH_STATE) != 0;
+    const bool eds_stencil = (eds_mask & EDS_STENCIL_STATE) != 0;
+    const bool eds_ds_both = eds_depth && eds_stencil;
+    const bool pipe_depth_test = eds_depth ? false : ds_info.depth_test;
+    const bool pipe_stencil_test = eds_stencil ? false : ds_info.stencil_test;
+
+    struct SceneCompileJob {
+        uint64_t key = 0;
+        uint64_t check = 0;
+        bool already_in_cache = false;
+        SceGxmPrimitiveType pipe_type = SCE_GXM_PRIMITIVE_TRIANGLES;
+        SceGxmPrimitiveType draw_type = SCE_GXM_PRIMITIVE_TRIANGLES;
+        dsmodel::PassVariant variant = dsmodel::PassVariant::Front;
+        vk::RenderPass render_pass{};
+        SceGxmVertexProgram *vertex_program_gxm = nullptr;
+        SceGxmFragmentProgram *fragment_program_gxm = nullptr;
+        ProgramSource vertex_source;
+        ProgramSource fragment_source;
+        GxmRecordState record;
+        shader::Hints hints;
+        vk::Pipeline result{};
+        PrewarmEntry prewarm_entry;
+        bool has_prewarm_entry = false;
+        bool prewarm_is_new = false;
+    };
+
+    std::vector<SceneCompileJob> candidates;
+    std::unordered_set<uint64_t> seen_keys;
+
+    bool stop_scan = false;
+    for (Command *cmd = first_cmd; cmd != nullptr && !stop_scan; cmd = (cmd == last_cmd) ? nullptr : cmd->next) {
+        switch (cmd->opcode) {
+        case CommandOpcode::SetContext:
+        case CommandOpcode::MidSceneFlush:
+        case CommandOpcode::SyncSurfaceData:
+        case CommandOpcode::DestroyContext:
+        case CommandOpcode::DestroyRenderTarget:
+        case CommandOpcode::MemoryUnmap:
+        case CommandOpcode::MemoryUnmapFlush:
+        case CommandOpcode::NewFrame:
+            stop_scan = true;
+            break;
+
+        case CommandOpcode::SetState: {
+            CommandHelper helper(cmd);
+            const GXMState state_id = helper.pop<GXMState>();
+            switch (state_id) {
+            case GXMState::Program: {
+                const Ptr<void> program = helper.pop<Ptr<void>>();
+                const bool is_fragment = helper.pop<bool>();
+                if (is_fragment) {
+                    const Ptr<SceGxmFragmentProgram> next_program = program.cast<SceGxmFragmentProgram>();
+                    const SceGxmFragmentProgram *gxm_program = next_program.get(mem);
+                    if (!gxm_program || !gxm_program->renderer_data) {
+                        shadow_rec.fragment_program = Ptr<SceGxmFragmentProgram>(0);
+                        break;
+                    }
+                    const auto *fp_data = reinterpret_cast<const VKFragmentProgram *>(gxm_program->renderer_data.get());
+                    shadow_rec.fragment_program = next_program;
+                    shadow_rec.fragment_program_hash = fp_data->hash;
+                    shadow_rec.is_maskupdate = gxm_program->is_maskupdate;
+                } else {
+                    const Ptr<SceGxmVertexProgram> next_program = program.cast<SceGxmVertexProgram>();
+                    const SceGxmVertexProgram *gxm_program = next_program.get(mem);
+                    if (!gxm_program || !gxm_program->renderer_data) {
+                        shadow_rec.vertex_program = Ptr<SceGxmVertexProgram>(0);
+                        break;
+                    }
+                    shadow_rec.vertex_program = next_program;
+                    shadow_rec.vertex_program_hash = gxm_program->renderer_data->hash;
+                }
+                break;
+            }
+            case GXMState::Texture: {
+                const uint32_t texture_index = helper.pop<uint32_t>();
+                const SceGxmTexture texture = helper.pop<SceGxmTexture>();
+                if (texture_index >= SCE_GXM_MAX_TEXTURE_UNITS) {
+                    const uint32_t vert_idx = texture_index - SCE_GXM_MAX_TEXTURE_UNITS;
+                    if (vert_idx < std::size(shadow_hints.vertex_textures))
+                        shadow_hints.vertex_textures[vert_idx] = gxm::get_format(texture);
+                } else if (texture_index < std::size(shadow_hints.fragment_textures)) {
+                    shadow_hints.fragment_textures[texture_index] = gxm::get_format(texture);
+                }
+                break;
+            }
+            case GXMState::CullMode:
+                shadow_rec.cull_mode = helper.pop<SceGxmCullMode>();
+                break;
+            case GXMState::TwoSided:
+                shadow_rec.two_sided = helper.pop<SceGxmTwoSidedMode>();
+                break;
+            case GXMState::PolygonMode: {
+                const bool is_front = helper.pop<bool>();
+                const SceGxmPolygonMode mode = helper.pop<SceGxmPolygonMode>();
+                if (is_front)
+                    shadow_rec.front_polygon_mode = mode;
+                else
+                    shadow_rec.back_polygon_mode = mode;
+                break;
+            }
+            case GXMState::DepthFunc: {
+                const bool is_front = helper.pop<bool>();
+                const SceGxmDepthFunc func = helper.pop<SceGxmDepthFunc>();
+                if (is_front)
+                    shadow_rec.front_depth_func = func;
+                else
+                    shadow_rec.back_depth_func = func;
+                break;
+            }
+            case GXMState::DepthWriteEnable: {
+                const bool is_front = helper.pop<bool>();
+                const SceGxmDepthWriteMode mode = helper.pop<SceGxmDepthWriteMode>();
+                if (is_front)
+                    shadow_rec.front_depth_write_mode = mode;
+                else
+                    shadow_rec.back_depth_write_mode = mode;
+                break;
+            }
+            case GXMState::DepthBias: {
+                const bool is_front = helper.pop<bool>();
+                const int factor = helper.pop<int>();
+                const int units = helper.pop<int>();
+                shadow_bias.set(is_front, factor, units);
+                if (is_front) {
+                    shadow_rec.depth_bias_slope = factor;
+                    shadow_rec.depth_bias_unit = units;
+                }
+                break;
+            }
+            case GXMState::StencilFunc: {
+                const bool is_front = helper.pop<bool>();
+                const SceGxmStencilFunc func = helper.pop<SceGxmStencilFunc>();
+                const SceGxmStencilOp sfail = helper.pop<SceGxmStencilOp>();
+                const SceGxmStencilOp dfail = helper.pop<SceGxmStencilOp>();
+                const SceGxmStencilOp dpass = helper.pop<SceGxmStencilOp>();
+                if (!shadow_rec.is_maskupdate) {
+                    GxmStencilStateOp &dst = is_front ? shadow_rec.front_stencil_state_op : shadow_rec.back_stencil_state_op;
+                    dst = GxmStencilStateOp{ func, sfail, dfail, dpass };
+                }
+                break;
+            }
+            case GXMState::FragmentProgramEnable: {
+                const bool is_front = helper.pop<bool>();
+                const SceGxmFragmentProgramMode mode = helper.pop<SceGxmFragmentProgramMode>();
+                if (is_front)
+                    shadow_rec.front_side_fragment_program_mode = mode;
+                else
+                    shadow_rec.back_side_fragment_program_mode = mode;
+                break;
+            }
+            case GXMState::VisibilityBuffer: {
+                const Ptr<uint32_t> addr = helper.pop<Ptr<uint32_t>>();
+                shadow_vis_buf = (addr.address() != 0);
+                break;
+            }
+            case GXMState::VisibilityIndex: {
+                const bool enable = helper.pop<bool>();
+                const uint32_t index = helper.pop<uint32_t>();
+                const bool is_increment = helper.pop<bool>();
+                shadow_query_front = { enable ? static_cast<int>(index) : -1, is_increment };
+                break;
+            }
+            case GXMState::VisibilityIndexBack: {
+                const bool enable = helper.pop<bool>();
+                const uint32_t index = helper.pop<uint32_t>();
+                const bool is_increment = helper.pop<bool>();
+                shadow_query_back = { enable ? static_cast<int>(index) : -1, is_increment };
+                break;
+            }
+            default:
+                break;
+            }
+            break;
+        }
+
+        case CommandOpcode::Draw: {
+            CommandHelper helper(cmd);
+            const SceGxmPrimitiveType draw_type = helper.pop<SceGxmPrimitiveType>();
+            if (!shadow_rec.vertex_program || !shadow_rec.fragment_program)
+                break;
+            SceGxmVertexProgram *vertex_program_gxm = shadow_rec.vertex_program.get(mem);
+            SceGxmFragmentProgram *fragment_program_gxm = shadow_rec.fragment_program.get(mem);
+            if (!vertex_program_gxm || !vertex_program_gxm->renderer_data || !fragment_program_gxm || !fragment_program_gxm->renderer_data)
+                break;
+            if (!state.features.use_mask_bit && fragment_program_gxm->is_maskupdate)
+                break;
+
+            const auto vertex_source = capture_program_source(*vertex_program_gxm, mem);
+            const auto fragment_source = capture_program_source(*fragment_program_gxm, mem);
+            const SceGxmProgram *gxm_fragment_shader = fragment_source.get();
+            if (!vertex_source.get() || !gxm_fragment_shader)
+                break;
+
+            // Skip only draws that can genuinely trigger fetch_lift (decide_fetch_lift_impl in scene.cpp);
+            // non-lifted frag_color_used draws (e.g. F16 HDR passes, blended draws, non-mapping paths)
+            // still use normal pipelines and benefit from parallel scene precompilation.
+            const auto &fragment_program = *reinterpret_cast<const VKFragmentProgram *>(fragment_program_gxm->renderer_data.get());
+            const bool may_fetch_lift =
+                !state.features.support_shader_interlock
+                && state.features.direct_fragcolor
+                && state.features.enable_memory_mapping
+                && gxm_fragment_shader->is_frag_color_used()
+                && !context.shell_fetch_snapshot
+                && !context.ms_scene.active
+                && !context.ms_scene.raw_ms
+                && !context.current_color_raw_image
+                && !fragment_program_gxm->is_maskupdate
+                && shadow_rec.front_side_fragment_program_mode != SCE_GXM_FRAGMENT_PROGRAM_DISABLED
+                && shadow_rec.back_side_fragment_program_mode != SCE_GXM_FRAGMENT_PROGRAM_DISABLED
+                && !(gxm_fragment_shader->program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED)
+                && !gxm_fragment_shader->has_no_effect()
+                && !fragment_program.blending.blendEnable
+                && fragment_program.blending.colorWriteMask
+                && shadow_rec.color_surface.colorFormat != SCE_GXM_COLOR_FORMAT_U8_A
+                && !(state.features.preserve_f16_nan_as_u16 && shadow_rec.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16);
+            if (may_fetch_lift)
+                break;
+
+            const bool draws_mask_update = state.features.use_mask_bit && context.mask_image && fragment_program_gxm->is_maskupdate;
+            shadow_rec.mask_test = shadow_mask_active && !draws_mask_update;
+            if (draws_mask_update)
+                shadow_mask_active = true;
+
+            const bool use_shader_interlock = state.features.support_shader_interlock && gxm_fragment_shader->is_frag_color_used();
+            const vk::RenderPass render_pass = use_shader_interlock ? context.current_shader_interlock_pass : context.current_render_pass;
+            if (!render_pass)
+                break;
+
+            const visibility::Face q_front = shadow_vis_buf ? shadow_query_front : visibility::Face{};
+            const visibility::Face q_back = shadow_vis_buf ? shadow_query_back : visibility::Face{};
+            const dsmodel::FaceState front_face{ shadow_rec.front_depth_func, shadow_rec.front_depth_write_mode, shadow_rec.front_polygon_mode,
+                shadow_rec.front_side_fragment_program_mode, dsmodel::DepthBias{ shadow_rec.depth_bias_slope, shadow_rec.depth_bias_unit }, q_front };
+            const dsmodel::FaceState back_face{ shadow_rec.back_depth_func, shadow_rec.back_depth_write_mode, shadow_rec.back_polygon_mode,
+                shadow_rec.back_side_fragment_program_mode, shadow_bias.back, q_back };
+            const dsmodel::FacePlan plan = dsmodel::plan_faces(shadow_rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED, shadow_rec.cull_mode, front_face, back_face);
+            const dsmodel::PassList passes = dsmodel::passes_for(plan);
+
+            const SceGxmPrimitiveType pipe_type = eds_topo ? eds_pipeline_primitive_type(draw_type) : draw_type;
+            const bool stencil_active = pipe_stencil_test && !(state.features.use_mask_bit && fragment_program_gxm->is_maskupdate);
+            const uint64_t pipe_vertex_key = state.use_vertex_input_dynamic_state ? vertex_vids_key(*vertex_program_gxm) : vertex_program_gxm->key_hash;
+
+            for (uint32_t i = 0; i < passes.count; i++) {
+                const dsmodel::PassVariant variant = passes.variant[i];
+                const dsmodel::PassVariant pipe_variant = eds_ds_both ? dsmodel::PassVariant::Front : variant;
+
+                alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
+                canonicalize_pipeline_record(prefix, shadow_rec, eds_mask, variant, stencil_active);
+
+                const auto [key, check] = compute_pipeline_key(
+                    prefix, shadow_rec.color_surface.colorFormat, fragment_program.blending_hash, pipe_vertex_key,
+                    pipe_type, false, ds_info, pipe_depth_test, pipe_stencil_test, pipe_variant, samples, pipeline_checks);
+
+                if (!seen_keys.insert(key).second)
+                    continue;
+
+                const auto it = pipelines.find(key);
+                if (it != pipelines.end() && it->second != nullptr)
+                    continue;
+
+                SceneCompileJob job;
+                job.key = key;
+                job.check = check;
+                job.already_in_cache = (it != pipelines.end() && it->second == nullptr);
+                job.pipe_type = pipe_type;
+                job.draw_type = draw_type;
+                job.variant = variant;
+                job.render_pass = render_pass;
+                job.vertex_program_gxm = vertex_program_gxm;
+                job.fragment_program_gxm = fragment_program_gxm;
+                job.vertex_source = vertex_source;
+                job.fragment_source = fragment_source;
+                job.record = shadow_rec;
+                job.hints = shadow_hints;
+                job.hints.color_format = shadow_rec.color_surface.colorFormat;
+                set_vertex_hints(job.hints, *vertex_program_gxm, state.features.enable_memory_mapping);
+                job.hints.fetch_as_one = false;
+                candidates.push_back(std::move(job));
+            }
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+
+    if (candidates.size() < 2)
+        return;
+
+    std::vector<SceneCompileJob> jobs;
+    jobs.reserve(candidates.size());
+
+    for (SceneCompileJob &cand : candidates) {
+        if (state.use_vertex_input_dynamic_state && state.use_graphics_pipeline_library)
+            (void)get_vertex_input_dynamic(*cand.vertex_program_gxm, mem);
+        if (cand.fragment_program_gxm->renderer_data->varying_input_mask == 0xFFFFFFFFu)
+            cand.fragment_program_gxm->renderer_data->varying_input_mask = fragment_varying_input_mask(*cand.fragment_source.get());
+
+        if (state.persist_shader_cache) {
+            if (make_prewarm_entry(cand.prewarm_entry, cand.key, cand.check, cand.draw_type, cand.render_pass,
+                    *cand.vertex_program_gxm, *cand.fragment_program_gxm, cand.record, cand.hints, ds_info, cand.variant, samples)) {
+                cand.has_prewarm_entry = true;
+                const auto claim = prewarm.claim(cand.key, cand.check, cand.prewarm_entry.state, false, prewarm_lend_priority);
+                if (claim.kind == PrewarmScheduler::Claim::Ready) {
+                    pipelines[cand.key] = std::bit_cast<vk::Pipeline>(claim.handle);
+                    prewarm_note_use(std::move(cand.prewarm_entry), false);
+                    continue;
+                }
+                if (claim.kind == PrewarmScheduler::Claim::Running)
+                    continue;
+                if (claim.kind == PrewarmScheduler::Claim::Mismatch && claim.handle)
+                    destroy_pipeline(std::bit_cast<vk::Pipeline>(claim.handle));
+                cand.prewarm_is_new = (claim.kind == PrewarmScheduler::Claim::NotListed);
+            } else {
+                std::lock_guard<std::mutex> guard(prewarm_list_mutex);
+                prewarm_unrecorded++;
+            }
+        }
+        jobs.push_back(std::move(cand));
+    }
+
+    if (jobs.size() < 2) {
+        for (SceneCompileJob &job : jobs) {
+            const vk::Pipeline compiled = compile_pipeline(
+                job.pipe_type, job.render_pass, *job.vertex_program_gxm, *job.fragment_program_gxm,
+                job.vertex_source, job.fragment_source, job.record, job.hints, mem, ds_info, job.variant,
+                samples, false, state.use_graphics_pipeline_library ? job.key : 0, vk::PipelineCache{});
+            if (compiled) {
+                pipelines[job.key] = compiled;
+                if (!job.already_in_cache)
+                    state.shaders_count_compiled++;
+                (job.already_in_cache ? renderer::shader_cache_stats().pipelines_cached : renderer::shader_cache_stats().pipelines_compiled)++;
+                if (job.has_prewarm_entry)
+                    prewarm_note_use(std::move(job.prewarm_entry), job.prewarm_is_new);
+                const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+                next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
+            }
+        }
+        return;
+    }
+
+    const uint32_t hw = std::thread::hardware_concurrency();
+    const size_t total_threads = static_cast<size_t>(std::clamp(hw > 2u ? hw - 2u : 2u, 2u, 6u));
+    if (scene_compile_pool.caches.empty()) {
+        scene_compile_pool.caches.resize(total_threads);
+        for (size_t i = 0; i < total_threads; i++)
+            scene_compile_pool.caches[i] = state.device.createPipelineCache({});
+        const size_t bg_workers = total_threads - 1;
+        scene_compile_pool.workers.reserve(bg_workers);
+        for (size_t wi = 1; wi < total_threads; wi++) {
+            scene_compile_pool.workers.emplace_back([this, wi] {
+                uint64_t seen_epoch = 0;
+                for (;;) {
+                    void (*fn)(PipelineCache *, void *, size_t, vk::PipelineCache) = nullptr;
+                    void *ctx_ptr = nullptr;
+                    size_t count = 0;
+                    {
+                        std::unique_lock<std::mutex> lock(scene_compile_pool.mutex);
+                        scene_compile_pool.cv_work.wait(lock, [&] {
+                            return scene_compile_pool.stop || scene_compile_pool.epoch != seen_epoch;
+                        });
+                        if (scene_compile_pool.stop)
+                            return;
+                        seen_epoch = scene_compile_pool.epoch;
+                        fn = scene_compile_pool.run_job;
+                        ctx_ptr = scene_compile_pool.job_ctx;
+                        count = scene_compile_pool.job_count;
+                    }
+                    const vk::PipelineCache worker_cache = scene_compile_pool.caches[wi];
+                    while (true) {
+                        const size_t idx = scene_compile_pool.next_index.fetch_add(1, std::memory_order_relaxed);
+                        if (idx >= count)
+                            break;
+                        fn(this, ctx_ptr, idx, worker_cache);
+                    }
+                    {
+                        std::lock_guard<std::mutex> lock(scene_compile_pool.mutex);
+                        if (--scene_compile_pool.active_workers == 0)
+                            scene_compile_pool.cv_done.notify_one();
+                    }
+                }
+            });
+        }
+    }
+
+    struct DispatchCtx {
+        std::vector<SceneCompileJob> *jobs;
+        MemState *mem;
+        PipelineDsInfo ds_info;
+        vk::SampleCountFlagBits samples;
+        bool use_gpl;
+        std::vector<std::atomic<bool>> dirty_caches;
+        vk::PipelineCache base_caches[6]{};
+    } dispatch{ &jobs, &mem, ds_info, samples, state.use_graphics_pipeline_library, std::vector<std::atomic<bool>>(total_threads) };
+    for (size_t i = 0; i < total_threads; i++) {
+        dispatch.dirty_caches[i].store(false, std::memory_order_relaxed);
+        dispatch.base_caches[i] = scene_compile_pool.caches[i];
+    }
+
+    const auto run_one = +[](PipelineCache *self, void *ctx_v, size_t idx, vk::PipelineCache worker_cache) {
+        auto *d = static_cast<DispatchCtx *>(ctx_v);
+        SceneCompileJob &job = (*d->jobs)[idx];
+        const vk::PipelineCache use_cache = job.already_in_cache ? vk::PipelineCache{} : worker_cache;
+        job.result = self->compile_pipeline(
+            job.pipe_type, job.render_pass, *job.vertex_program_gxm, *job.fragment_program_gxm,
+            job.vertex_source, job.fragment_source, job.record, job.hints, *d->mem, d->ds_info, job.variant,
+            d->samples, false, d->use_gpl ? job.key : 0, use_cache);
+        if (job.result && !job.already_in_cache) {
+            for (size_t i = 0; i < d->dirty_caches.size(); i++) {
+                if (d->base_caches[i] == worker_cache) {
+                    d->dirty_caches[i].store(true, std::memory_order_relaxed);
+                    break;
+                }
+            }
+        }
+    };
+
+    {
+        std::lock_guard<std::mutex> lock(scene_compile_pool.mutex);
+        scene_compile_pool.next_index.store(0, std::memory_order_release);
+        scene_compile_pool.job_count = jobs.size();
+        scene_compile_pool.run_job = run_one;
+        scene_compile_pool.job_ctx = &dispatch;
+        scene_compile_pool.active_workers = scene_compile_pool.workers.size();
+        scene_compile_pool.epoch++;
+    }
+    scene_compile_pool.cv_work.notify_all();
+
+    const vk::PipelineCache render_cache = scene_compile_pool.caches[0];
+    while (true) {
+        const size_t idx = scene_compile_pool.next_index.fetch_add(1, std::memory_order_relaxed);
+        if (idx >= jobs.size())
+            break;
+        run_one(this, &dispatch, idx, render_cache);
+    }
+
+    {
+        std::unique_lock<std::mutex> lock(scene_compile_pool.mutex);
+        scene_compile_pool.cv_done.wait(lock, [&] {
+            return scene_compile_pool.active_workers == 0;
+        });
+    }
+
+    std::vector<vk::PipelineCache> dirty;
+    dirty.reserve(total_threads);
+    for (size_t i = 0; i < total_threads; i++) {
+        if (dispatch.dirty_caches[i].load(std::memory_order_relaxed))
+            dirty.push_back(scene_compile_pool.caches[i]);
+    }
+    if (!dirty.empty()) {
+        {
+            std::unique_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
+            state.device.mergePipelineCaches(pipeline_cache, dirty);
+        }
+        for (size_t i = 0; i < total_threads; i++) {
+            if (dispatch.dirty_caches[i].load(std::memory_order_relaxed)) {
+                state.device.destroyPipelineCache(scene_compile_pool.caches[i]);
+                scene_compile_pool.caches[i] = state.device.createPipelineCache({});
+            }
+        }
+    }
+
+    bool any_compiled = false;
+    for (SceneCompileJob &job : jobs) {
+        if (job.result) {
+            pipelines[job.key] = job.result;
+            any_compiled = true;
+            if (!job.already_in_cache)
+                state.shaders_count_compiled++;
+            (job.already_in_cache ? renderer::shader_cache_stats().pipelines_cached : renderer::shader_cache_stats().pipelines_compiled)++;
+            if (job.has_prewarm_entry)
+                prewarm_note_use(std::move(job.prewarm_entry), job.prewarm_is_new);
+        }
+    }
+    if (any_compiled) {
+        const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
+    }
+}
+
+void precompile_scene_pipelines(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem) {
+    context.state.pipeline_cache.precompile_scene_pipelines(context, first_cmd, last_cmd, mem);
 }
 } // namespace renderer::vulkan

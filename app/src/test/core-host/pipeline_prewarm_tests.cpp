@@ -404,7 +404,7 @@ TEST(PrewarmWorkers, ThreadCountIsBounded) {
     EXPECT_EQ(PrewarmWorkers::default_thread_count(1), 1u);
     EXPECT_EQ(PrewarmWorkers::default_thread_count(4), 2u);
     EXPECT_EQ(PrewarmWorkers::default_thread_count(6), 3u);
-    EXPECT_EQ(PrewarmWorkers::default_thread_count(16), 3u);
+    EXPECT_EQ(PrewarmWorkers::default_thread_count(16), 4u);
 }
 
 TEST(PrewarmWorkers, EndToEndEveryEntryCreatedOnceAndClaimedOnce) {

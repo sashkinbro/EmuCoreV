@@ -24,6 +24,7 @@
 #include <renderer/types.h>
 #include <renderer/shaders.h>
 
+#include <renderer/vulkan/functions.h>
 #include <renderer/vulkan/types.h>
 
 #include <config/state.h>
@@ -130,6 +131,8 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
         state.context = command_list.context;
 
     Command *cmd = command_list.first;
+    if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context); vk_ctx && cmd && cmd->opcode != CommandOpcode::SetContext)
+        vulkan::precompile_scene_pipelines(*vk_ctx, cmd, command_list.last, mem);
 
     // Take a batch, and execute it. Hope it's not too large
     do {
@@ -190,6 +193,10 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
             }
 #endif
             handler_fn(state, mem, config, helper, features, command_list.context);
+            if (cmd->opcode == CommandOpcode::SetContext && cmd != command_list.last && cmd->next) {
+                if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context))
+                    vulkan::precompile_scene_pipelines(*vk_ctx, cmd->next, command_list.last, mem);
+            }
 #if ECV_LAB_PROF
             if (prof_t0) {
                 prof::g_ctr[prof_group].fetch_add(prof::now_ns() - prof_t0, std::memory_order_relaxed);

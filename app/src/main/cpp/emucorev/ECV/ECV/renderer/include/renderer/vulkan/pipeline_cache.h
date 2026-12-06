@@ -36,6 +36,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <set>
 #include <string>
 #include <thread>
@@ -143,6 +144,22 @@ private:
     static constexpr int pipeline_cache_save_delay = 15;
 
     vk::PipelineCache pipeline_cache;
+    std::shared_mutex pipeline_cache_mutex;
+
+    struct SceneCompilePool {
+        std::vector<std::thread> workers;
+        std::vector<vk::PipelineCache> caches;
+        std::mutex mutex;
+        std::condition_variable cv_work;
+        std::condition_variable cv_done;
+        std::atomic<size_t> next_index{ 0 };
+        size_t job_count = 0;
+        size_t active_workers = 0;
+        uint64_t epoch = 0;
+        bool stop = false;
+        void (*run_job)(PipelineCache *self, void *ctx, size_t job_idx, vk::PipelineCache cache) = nullptr;
+        void *job_ctx = nullptr;
+    } scene_compile_pool;
 
     // first index: 0 if color is backed by memory, 1 otherwise
     // second index: 1 if the depth aspect is loaded at scene start, 0 if cleared
@@ -185,6 +202,7 @@ private:
     // render passes are made on the render thread and by the prewarm workers
     std::mutex render_pass_mutex;
     std::unordered_map<VkRenderPass, RenderPassArgs> render_pass_args;
+    RenderPassArgs last_scene_rp_args{};
 
     // Per-title pipeline prewarm (pipeline_prewarm.h): the pipelines used in earlier sessions are re-created in the background as
     // soon as both their programs are registered, and a program's shaders are translated at registration
@@ -259,7 +277,7 @@ private:
     // each pipeline compiler thread uses this function as its entrypoint
     void compiler_thread(MemState &mem);
 
-    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0);
+    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0, vk::PipelineCache override_cache = nullptr);
 
 public:
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }
@@ -298,6 +316,10 @@ public:
     // stage bits (buffer_store::Stage) of the pipeline whose shader stores into the guest buffers (always 0 with memory mapping)
     uint8_t pipeline_buffer_stores(vk::Pipeline pipeline);
     vk::Pipeline retrieve_pipeline(VKContext &context, SceGxmPrimitiveType &type, bool consider_for_async, MemState &mem, dsmodel::PassVariant variant = dsmodel::PassVariant::Front);
+
+    // Pre-compile missing pipelines for draws in [first_cmd, last_cmd] across parallel worker threads
+    // using private per-worker VkPipelineCaches merged into pipeline_cache afterward.
+    void precompile_scene_pipelines(VKContext &context, void *first_cmd, void *last_cmd, MemState &mem);
 
     vk::ShaderModule precompile_shader(const Sha256Hash &hash, bool search_first = true);
 

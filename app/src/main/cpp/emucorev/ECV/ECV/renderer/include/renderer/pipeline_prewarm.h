@@ -491,9 +491,9 @@ public:
     using Run = std::function<void(const PrewarmJob &)>;
     using ThreadInit = std::function<void()>;
 
-    // hardware_concurrency / 2, at least 1, at most 3
+    // hardware_concurrency / 2, at least 1, at most 4
     static unsigned default_thread_count(unsigned hardware_threads) {
-        return std::clamp(hardware_threads / 2, 1u, 3u);
+        return std::clamp(hardware_threads / 2, 1u, 4u);
     }
 
     ~PrewarmWorkers() { shutdown(); }

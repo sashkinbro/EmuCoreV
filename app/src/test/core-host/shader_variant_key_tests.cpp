@@ -189,3 +189,29 @@ TEST(ShaderVariantKey, EquivalentTextureFormatsShareKey) {
     f2abgr.fragment_textures[0] = SCE_GXM_TEXTURE_FORMAT_F32F32_GRGR;
     EXPECT_NE(key(false, f2gr), key(false, f2abgr));
 }
+
+TEST(ShaderVariantKey, EquivalentColorSwizzlesShareFragmentKey) {
+    const auto attributes = make_attributes();
+    const auto base = make_hints(&attributes);
+    const auto ref = key(false, base);
+
+    for (SceGxmColorFormat eq : {
+             SCE_GXM_COLOR_FORMAT_U8U8U8U8_BGRA,
+             SCE_GXM_COLOR_FORMAT_U8U8U8U8_ARGB,
+             SCE_GXM_COLOR_FORMAT_U8U8U8U8_RGBA,
+         }) {
+        auto h = base;
+        h.color_format = eq;
+        EXPECT_EQ(key(false, h), ref);
+    }
+
+    for (SceGxmColorFormat diff : {
+             SCE_GXM_COLOR_FORMAT_U8_A,
+             SCE_GXM_COLOR_FORMAT_F16F16F16F16_ABGR,
+             SCE_GXM_COLOR_FORMAT_U5U6U5_RGB,
+         }) {
+        auto h = base;
+        h.color_format = diff;
+        EXPECT_NE(key(false, h), ref);
+    }
+}
