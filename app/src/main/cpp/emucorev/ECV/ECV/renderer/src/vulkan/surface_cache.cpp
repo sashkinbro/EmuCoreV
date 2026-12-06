@@ -57,6 +57,10 @@
 #include <util/log.h>
 #include <util/vector_utils.h>
 
+#if defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 extern "C" {
 #include <libswscale/swscale.h>
 }
@@ -4056,14 +4060,69 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
 
 template <typename T>
 static void swizzle_text_T_2(T *pixels, uint32_t nb_pixel) {
-    for (uint32_t i = 0; i < nb_pixel; i++) {
+    uint32_t i = 0;
+#if defined(__aarch64__)
+    if constexpr (sizeof(T) == 1) {
+        uint8_t *p = reinterpret_cast<uint8_t *>(pixels);
+        for (; i + 8 <= nb_pixel; i += 8)
+            vst1q_u8(p + 2 * i, vrev16q_u8(vld1q_u8(p + 2 * i)));
+    } else if constexpr (sizeof(T) == 2) {
+        uint16_t *p = reinterpret_cast<uint16_t *>(pixels);
+        for (; i + 4 <= nb_pixel; i += 4)
+            vst1q_u16(p + 2 * i, vrev32q_u16(vld1q_u16(p + 2 * i)));
+    } else if constexpr (sizeof(T) == 4) {
+        uint32_t *p = reinterpret_cast<uint32_t *>(pixels);
+        for (; i + 2 <= nb_pixel; i += 2)
+            vst1q_u32(p + 2 * i, vrev64q_u32(vld1q_u32(p + 2 * i)));
+    }
+#endif
+    for (; i < nb_pixel; i++) {
         std::swap(pixels[2 * i], pixels[2 * i + 1]);
     }
 }
 
 template <typename T, size_t type>
 static void swizzle_text_T_4(T *pixels, uint32_t nb_pixel) {
-    for (uint32_t i = 0; i < nb_pixel; i++) {
+    uint32_t i = 0;
+#if defined(__aarch64__)
+    auto permute_vec = [](auto &v) {
+        if constexpr (type == 0) {
+            std::swap(v.val[0], v.val[2]);
+        } else if constexpr (type == 1) {
+            std::swap(v.val[0], v.val[3]);
+            std::swap(v.val[1], v.val[2]);
+        } else {
+            const auto tmp = v.val[3];
+            v.val[3] = v.val[2];
+            v.val[2] = v.val[1];
+            v.val[1] = v.val[0];
+            v.val[0] = tmp;
+        }
+    };
+    if constexpr (sizeof(T) == 1) {
+        uint8_t *p = reinterpret_cast<uint8_t *>(pixels);
+        for (; i + 16 <= nb_pixel; i += 16) {
+            uint8x16x4_t v = vld4q_u8(p + 4 * i);
+            permute_vec(v);
+            vst4q_u8(p + 4 * i, v);
+        }
+    } else if constexpr (sizeof(T) == 2) {
+        uint16_t *p = reinterpret_cast<uint16_t *>(pixels);
+        for (; i + 8 <= nb_pixel; i += 8) {
+            uint16x8x4_t v = vld4q_u16(p + 4 * i);
+            permute_vec(v);
+            vst4q_u16(p + 4 * i, v);
+        }
+    } else if constexpr (sizeof(T) == 4) {
+        uint32_t *p = reinterpret_cast<uint32_t *>(pixels);
+        for (; i + 4 <= nb_pixel; i += 4) {
+            uint32x4x4_t v = vld4q_u32(p + 4 * i);
+            permute_vec(v);
+            vst4q_u32(p + 4 * i, v);
+        }
+    }
+#endif
+    for (; i < nb_pixel; i++) {
         if constexpr (type == 0) {
             // BGRA
             std::swap(pixels[4 * i], pixels[4 * i + 2]);
@@ -4111,7 +4170,7 @@ static void swizzle_text_T(T *pixels, uint32_t nb_pixel, const PostSurfaceSync &
 }
 
 void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSurfaceSync &job) {
-    if (!job.address || job.stride_bytes == 0)
+    if (!job.address || job.stride_bytes == 0 || job.height == 0)
         return;
 #if ECV_LAB_PROF
     // CPU time of the write-back conversions (repack / component swizzle / swscale) on the thread that runs them
@@ -4126,53 +4185,83 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
 #endif
 
     const uint32_t pixel_stride = (job.stride_bytes * 8) / gxm::bits_per_pixel(job.format);
-    const uint32_t nb_pixels = pixel_stride * job.height;
     uint8_t *pixels = Ptr<uint8_t>(job.address).get(mem);
     const uint8_t *readback = static_cast<const uint8_t *>(job.readback);
 
     const colourmodel::Repack fallback = surface_fallback_repack(job.format, job.host_format);
+    const bool needs_additional_mem = format_need_additional_memory(job.format);
     const bool needs_readback = surface_sync_needs_u4u4u4u4_repack(job.format, job.host_format)
         || surface_sync_needs_f10_repack(job.format, job.host_format) || surface_sync_needs_se5_repack(job.format, job.host_format)
-        || fallback != colourmodel::Repack::None || format_need_additional_memory(job.format);
+        || fallback != colourmodel::Repack::None || needs_additional_mem;
     if (needs_readback && readback == nullptr) {
         LOG_ERROR("Surface write-back at {} has no readback buffer", log_hex(job.address));
         return;
     }
 
+    uint32_t y0 = 0;
+    uint32_t rows = job.height;
+    if (!needs_additional_mem && job.rect_height > 0 && job.rect_y0 >= 0
+        && static_cast<uint32_t>(job.rect_y0) + job.rect_height <= job.height) {
+        y0 = static_cast<uint32_t>(job.rect_y0);
+        rows = job.rect_height;
+    }
+
+    const uint32_t slice_pixels = pixel_stride * rows;
+    uint8_t *dst_slice = pixels + static_cast<size_t>(y0) * job.stride_bytes;
+    const uint8_t *src_slice = readback;
+
+    if (needs_readback) {
+        const size_t host_row_bytes = static_cast<size_t>(pixel_stride) * vk::blockSize(job.host_format);
+        const size_t src_byte_offset = static_cast<size_t>(y0) * host_row_bytes;
+        const size_t src_byte_len = static_cast<size_t>(rows) * host_row_bytes;
+        if (job.readback_needs_invalidate && job.readback_allocation)
+            vkutil::invalidate_allocation(job.readback_allocation, 0, VK_WHOLE_SIZE);
+
+        if (job.readback_uncached && src_byte_len > 0) {
+            thread_local std::vector<uint8_t> cached_readback_scratch;
+            if (cached_readback_scratch.size() < src_byte_len)
+                cached_readback_scratch.resize(src_byte_len);
+            std::memcpy(cached_readback_scratch.data(), readback + src_byte_offset, src_byte_len);
+            src_slice = cached_readback_scratch.data();
+        } else {
+            src_slice = readback + src_byte_offset;
+        }
+    }
+
     if (surface_sync_needs_u4u4u4u4_repack(job.format, job.host_format)) {
-        pack_rgba8_to_r4g4b4a4(pixels, readback, pixel_stride, job.height);
+        pack_rgba8_to_r4g4b4a4(dst_slice, src_slice, pixel_stride, rows);
         return;
     }
 
     if (surface_sync_needs_f10_repack(job.format, job.host_format)) {
-        pack_rgba16f_to_u2f10f10f10(pixels, readback, pixel_stride, job.height);
+        pack_rgba16f_to_u2f10f10f10(dst_slice, src_slice, pixel_stride, rows);
 
         return;
     }
 
     if (surface_sync_needs_se5_repack(job.format, job.host_format)) {
-        pack_rgba16f_to_se5m9m9m9(pixels, readback, pixel_stride, job.height);
+        pack_rgba16f_to_se5m9m9m9(dst_slice, src_slice, pixel_stride, rows);
         return;
     }
 
     if (fallback != colourmodel::Repack::None) {
         const uint32_t guest_bpp = gxm::bits_per_pixel(job.format) / 8;
-        if (colourmodel::host_to_guest_extra(fallback, pixels, readback, pixel_stride * job.height, guest_bpp)) {
+        if (colourmodel::host_to_guest_extra(fallback, dst_slice, src_slice, slice_pixels, guest_bpp)) {
             // component swizzles of the plain component formats are applied on the guest data after the repack
             // (only two and four component surfaces have a component swizzle to apply)
             const uint32_t host_components = vk::componentCount(job.host_format);
             const bool identity = job.swizzle_r == vk::ComponentSwizzle::eR || (host_components != 2 && host_components != 4);
             if (!identity && (fallback == colourmodel::Repack::Unorm16_F32 || fallback == colourmodel::Repack::Snorm16_F32))
-                swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(pixels), nb_pixels, job);
+                swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(dst_slice), slice_pixels, job);
             else if (!identity && fallback == colourmodel::Repack::Snorm8_F16)
-                swizzle_text_T<uint8_t>(pixels, nb_pixels, job);
+                swizzle_text_T<uint8_t>(dst_slice, slice_pixels, job);
             else if (!identity && fallback == colourmodel::Repack::F32_F16)
-                swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(pixels), nb_pixels, job);
+                swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(dst_slice), slice_pixels, job);
         }
         return;
     }
 
-    if (format_need_additional_memory(job.format)) {
+    if (needs_additional_mem) {
         // special case, use a custom function. The converter is owned by the converting thread (the wait thread,
         // or the render thread for a synchronous write-back) and rebuilt only when the surface layout changes.
         struct SwsHolder {
@@ -4188,19 +4277,19 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
 
         int src_stride = pixel_stride * 4;
         int dst_stride = pixel_stride * 3;
-        sws_scale(sws.context, &readback, &src_stride, 0, job.height, &pixels, &dst_stride);
+        sws_scale(sws.context, &src_slice, &src_stride, 0, job.height, &dst_slice, &dst_stride);
         return;
     }
 
     switch (vk::componentBits(job.host_format, 0)) {
     case 8:
-        swizzle_text_T<uint8_t>(pixels, nb_pixels, job);
+        swizzle_text_T<uint8_t>(dst_slice, slice_pixels, job);
         break;
     case 16:
-        swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(pixels), nb_pixels, job);
+        swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(dst_slice), slice_pixels, job);
         break;
     case 32:
-        swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(pixels), nb_pixels, job);
+        swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(dst_slice), slice_pixels, job);
         break;
     }
 }

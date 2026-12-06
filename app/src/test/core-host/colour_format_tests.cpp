@@ -237,6 +237,43 @@ TEST(ColourConvert, SixteenBitPackedFormatsRoundTripThroughRgba8) {
     EXPECT_EQ(guest, back);
 }
 
+TEST(ColourConvert, SurfacePackOddLengthsAndHalfEdgesMatchScalarSpec) {
+    // Exercise non-multiple-of-8 widths (0..15) so SIMD + tail paths both stay exact.
+    for (uint32_t count = 1; count <= 15; count++) {
+        std::vector<uint8_t> rgba8(count * 4), out4444(count * 2, 0xAA);
+        for (uint32_t i = 0; i < count * 4; i++)
+            rgba8[i] = static_cast<uint8_t>((i * 53 + 17) & 0xFF);
+        pack_rgba8_to_r4g4b4a4(out4444.data(), rgba8.data(), count, 1);
+        for (uint32_t i = 0; i < count; i++) {
+            const uint16_t expected = static_cast<uint16_t>(
+                unorm8_to_unorm4(rgba8[i * 4 + 0])
+                | (unorm8_to_unorm4(rgba8[i * 4 + 1]) << 4)
+                | (unorm8_to_unorm4(rgba8[i * 4 + 2]) << 8)
+                | (unorm8_to_unorm4(rgba8[i * 4 + 3]) << 12));
+            EXPECT_EQ(get16(&out4444[i * 2]), expected) << count << ":" << i;
+        }
+    }
+
+    // Exercise negative halfs, +Inf, +NaN with low payload bits (0x7C01), and alpha thresholds.
+    const uint16_t edge_halves[] = { 0x0000, 0x8000, 0xBC00, 0x7C00, 0x7C01, 0xFC01, 0x3155, 0x3156, 0x37FF, 0x3800, 0x3AAA, 0x3AAB, 0x3C00 };
+    constexpr uint32_t n = sizeof(edge_halves) / sizeof(edge_halves[0]);
+    std::vector<uint8_t> f16(n * 8), out_f10(n * 4, 0);
+    for (uint32_t i = 0; i < n; i++) {
+        put16(&f16[i * 8 + 0], edge_halves[i]);
+        put16(&f16[i * 8 + 2], edge_halves[(i + 3) % n]);
+        put16(&f16[i * 8 + 4], edge_halves[(i + 7) % n]);
+        put16(&f16[i * 8 + 6], edge_halves[i]);
+    }
+    pack_rgba16f_to_u2f10f10f10(out_f10.data(), f16.data(), n, 1);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint32_t expected = half_to_f10(edge_halves[i])
+            | (half_to_f10(edge_halves[(i + 3) % n]) << 10)
+            | (half_to_f10(edge_halves[(i + 7) % n]) << 20)
+            | (half_to_unorm2(edge_halves[i]) << 30);
+        EXPECT_EQ(get32(&out_f10[i * 4]), expected) << i;
+    }
+}
+
 TEST(ColourConvert, DispatcherCoversEveryFallbackKind) {
     std::vector<uint8_t> a(64, 0), b(64, 0);
     for (const Repack r : { Repack::U4444_RGBA8, Repack::U2F10F10F10_F16, Repack::SE5M9M9M9_F16, Repack::U2U10U10U10_F16, Repack::F11F11F10_F16,

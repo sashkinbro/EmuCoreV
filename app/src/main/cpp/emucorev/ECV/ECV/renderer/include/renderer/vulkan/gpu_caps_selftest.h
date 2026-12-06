@@ -645,7 +645,7 @@ inline FbFetchReport run_fbfetch_selftest(const FbFetchInput &in) {
                         begin();
                     }
                     // the same per-draw barrier the renderer records before a fetching draw (scene.cpp)
-                    {
+                    if (!in.rasterization_order_access || in.dynamic_rendering) {
                         namespace sync = vkutil::sync;
                         const sync::Barrier self_dep{ sync::S::eColorAttachmentOutput, sync::S::eFragmentShader, sync::A::eColorAttachmentWrite, sync::A::eInputAttachmentRead,
                             vk::ImageLayout::eGeneral, vk::ImageLayout::eGeneral, true };

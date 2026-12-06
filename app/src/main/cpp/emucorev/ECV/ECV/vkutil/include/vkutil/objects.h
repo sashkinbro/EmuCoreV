@@ -28,6 +28,7 @@ namespace vkutil {
 
 void init(vma::Allocator vma_allocator);
 void deinit();
+void invalidate_allocation(vma::Allocation allocation, vk::DeviceSize offset = 0, vk::DeviceSize length = VK_WHOLE_SIZE);
 
 struct Image {
     vma::Allocation allocation;
@@ -88,6 +89,8 @@ struct Buffer {
     sync::State sync;
     // only useful is buffer is host visible
     void *mapped_data = nullptr;
+    bool is_coherent = true;
+    bool is_cached = true;
 
     bool destroy_on_deletion = true;
 
@@ -104,6 +107,7 @@ struct Buffer {
     Buffer &operator=(Buffer const &) = delete;
 
     void init_buffer(vk::BufferUsageFlags usage_flags, const vma::AllocationCreateInfo &alloc_create_info = vma_auto_alloc);
+    void invalidate(vk::DeviceSize offset = 0, vk::DeviceSize length = VK_WHOLE_SIZE) const;
     // tracked use of the whole buffer
     void use(sync::Batch &batch, sync::Stage stage, sync::Access access);
     // called by ~Image

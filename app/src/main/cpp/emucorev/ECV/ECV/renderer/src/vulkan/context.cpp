@@ -60,6 +60,7 @@ namespace renderer::vulkan {
 // The GPU has finished the scene: add the slot results up per entry and write the entries into the guest buffer.
 // The same path with and without memory mapping (no copy into mapped memory is needed).
 static void resolve_visibility(const MemState &mem, VisibilityResolve &resolve) {
+    resolve.staging.invalidate();
     const auto values = visibility::resolve(resolve.activations, static_cast<const uint32_t *>(resolve.staging.mapped_data), resolve.assumed_visible);
     {
         const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
@@ -731,6 +732,7 @@ void VKContext::start_recording(bool first_in_scene) {
     // a new command buffer has no bias or extended dynamic state set
     applied_bias_valid = false;
     applied_eds.valid = false;
+    bound_descriptors_valid = false;
     sync_depth_bias(*this);
     sync_point_line_width(*this, true);
     sync_stencil_func(*this, false);
@@ -995,6 +997,7 @@ void VKContext::begin_deferred_pass() {
     applied_eds.valid = false;
     // B140: the first draw of a multisampled instance copies the surface into every sample
     msaa::begin_instance(*this);
+    bound_descriptors_valid = false;
 }
 
 #if ECV_LAB_PROF
@@ -1350,6 +1353,7 @@ void VKContext::stop_render_pass(bool scene_end) {
     emit_pass(scene_end);
     prev_draw_fbfetch = false;
     in_renderpass = false;
+    bound_descriptors_valid = false;
 }
 
 void VKContext::abandon_empty_recording() {
@@ -1363,6 +1367,7 @@ void VKContext::abandon_empty_recording() {
     prerender_cmd = nullptr;
     render_cmd = nullptr;
     is_recording = false;
+    bound_descriptors_valid = false;
 }
 
 void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNotification &notif2, bool submit, bool scene_end) {

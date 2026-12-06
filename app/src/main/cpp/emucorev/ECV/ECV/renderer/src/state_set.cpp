@@ -93,29 +93,43 @@ COMMAND_SET_STATE(program) {
     TRACY_FUNC_COMMANDS_SET_STATE(program);
     const Ptr<void> program = helper.pop<Ptr<void>>();
     const bool is_fragment = helper.pop<bool>();
+    auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+    bool changed = false;
 
     if (is_fragment) {
-        const SceGxmFragmentProgram *gxm_program = program.cast<SceGxmFragmentProgram>().get(mem);
+        const Ptr<SceGxmFragmentProgram> next_program = program.cast<SceGxmFragmentProgram>();
+        const SceGxmFragmentProgram *gxm_program = next_program.get(mem);
         if (!is_sane_fragment_program(mem, gxm_program)) {
             LOG_CRITICAL_ONCE("Rejected invalid fragment program {:#x}", program.address());
             return;
         }
-        render_context->record.fragment_program = program.cast<SceGxmFragmentProgram>();
-        render_context->record.fragment_program_hash = gxm_program->renderer_data->hash;
-        render_context->record.is_maskupdate = gxm_program->is_maskupdate;
+        const Sha256Hash &next_hash = gxm_program->renderer_data->hash;
+        const bool next_maskupdate = gxm_program->is_maskupdate;
+        changed = (render_context->record.fragment_program != next_program)
+            || (render_context->record.fragment_program_hash != next_hash)
+            || (render_context->record.is_maskupdate != next_maskupdate);
+        render_context->record.fragment_program = next_program;
+        render_context->record.fragment_program_hash = next_hash;
+        render_context->record.is_maskupdate = next_maskupdate;
 
     } else {
-        const SceGxmVertexProgram *gxm_program = program.cast<SceGxmVertexProgram>().get(mem);
-        if (is_sane_vertex_program(mem, gxm_program))
-            render_context->record.vertex_program_hash = gxm_program->renderer_data->hash;
-        else {
+        const Ptr<SceGxmVertexProgram> next_program = program.cast<SceGxmVertexProgram>();
+        const SceGxmVertexProgram *gxm_program = next_program.get(mem);
+        if (!is_sane_vertex_program(mem, gxm_program)) {
             LOG_CRITICAL_ONCE("Rejected invalid vertex program {:#x}", program.address());
             return;
         }
-        render_context->record.vertex_program = program.cast<SceGxmVertexProgram>();
+        const Sha256Hash &next_hash = gxm_program->renderer_data->hash;
+        changed = (render_context->record.vertex_program != next_program)
+            || (render_context->record.vertex_program_hash != next_hash)
+            || (vk_context.last_vertex_program_key_hash != gxm_program->key_hash);
+        render_context->record.vertex_program = next_program;
+        render_context->record.vertex_program_hash = next_hash;
+        vk_context.last_vertex_program_key_hash = gxm_program->key_hash;
     }
 
-    vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (changed)
+        vulkan::refresh_pipeline(vk_context);
 }
 
 COMMAND_SET_STATE(uniform_buffer) {

@@ -219,6 +219,10 @@ struct PostSurfaceSync {
     uint32_t rect_width = 0;
     uint32_t rect_height = 0;
     const void *readback = nullptr;
+    vma::Allocation readback_allocation = nullptr;
+    vk::DeviceSize readback_size = 0;
+    bool readback_needs_invalidate = false;
+    bool readback_uncached = false;
 };
 
 inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surface) {
@@ -235,7 +239,13 @@ inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surfa
     job.rect_y0 = surface.post_sync_y0;
     job.rect_width = surface.post_sync_width;
     job.rect_height = surface.post_sync_height;
-    job.readback = surface.copy_buffer ? surface.copy_buffer->mapped_data : nullptr;
+    if (surface.copy_buffer) {
+        job.readback = surface.copy_buffer->mapped_data;
+        job.readback_allocation = surface.copy_buffer->allocation;
+        job.readback_size = surface.copy_buffer->size;
+        job.readback_needs_invalidate = !surface.copy_buffer->is_coherent;
+        job.readback_uncached = !surface.copy_buffer->is_cached;
+    }
     return job;
 }
 

@@ -383,8 +383,21 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
         context.fragment_uniform_stream_ring_buffer.data_offset
     };
 
+    if (context.bound_descriptors_valid
+        && context.bound_pipeline_layout == pipeline_layout
+        && context.bound_dynamic_count == dynamic_offset_count
+        && context.bound_descriptors == descriptors
+        && std::memcmp(context.bound_dynamic_offsets.data(), dynamic_offsets, dynamic_offset_count * sizeof(uint32_t)) == 0) {
+        return;
+    }
+
     context.render_cmd.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipeline_layout, 0,
         descriptors.size(), descriptors.data(), dynamic_offset_count, dynamic_offsets);
+    context.bound_descriptors_valid = true;
+    context.bound_pipeline_layout = pipeline_layout;
+    context.bound_descriptors = descriptors;
+    context.bound_dynamic_count = dynamic_offset_count;
+    std::memcpy(context.bound_dynamic_offsets.data(), dynamic_offsets, dynamic_offset_count * sizeof(uint32_t));
 #if ECV_LAB_PROF
     if (ecv::oracle::prof::on()) {
         uint64_t prof_sets[4];
@@ -1227,8 +1240,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 #endif
     if (context.state.features.direct_fragcolor && fetches) {
-        // the fragment shader is using programmable blending with a subpass input
-        fbfetch_self_dependency(context);
+        // When ROAA is active on subpass + pipeline and we're in a normal single-sample render pass,
+        // the hardware orders color attachment writes -> input attachment reads without a barrier.
+        const bool needs_self_dep = !context.state.pipeline_cache.uses_coherent_framebuffer_fetch()
+            || context.shell_fetch_snapshot || context.ms_scene.active || context.state.use_dynamic_rendering;
+        if (needs_self_dep)
+            fbfetch_self_dependency(context);
     } else if (context.state.features.support_shader_interlock
         && fragment_program_gxp.is_frag_color_used() != context.last_draw_was_framebuffer_fetch) {
         // restart the render pass to act as a barrier, in the other pass variant (the restarted instance loads the depth stencil)

@@ -1604,8 +1604,7 @@ static void verify_local_read_road(VKState &s) {
 // <files dir>/fbfetch-selftest.cache so the test runs once per driver update.
 static void select_fbfetch_split(VKState &s) {
     namespace st = renderer::vulkan::selftest;
-    constexpr int test_version = 5; // bump when the test or its shaders change (5: the overlap run; 3: the cache also keeps the one-draw order verdict; 4: the
-    // result line is the draw-to-draw verdict alone, the one-draw order verdict decides the per-primitive serialisation)
+    constexpr int test_version = 6; // bump when the test or its shaders change (6: elide in-pass self-dep on ROAA; 5: the overlap run)
     fs::path flag_dir = s.vita_fs_path;
     if (!flag_dir.has_filename())
         flag_dir = flag_dir.parent_path();

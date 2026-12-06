@@ -478,6 +478,12 @@ struct VKContext : public renderer::Context {
     uint32_t last_vert_textures_used = 0;
     uint32_t last_frag_textures_used = 0;
     vk::DescriptorSet last_frag_texture_descriptor;
+    bool bound_descriptors_valid = false;
+    vk::PipelineLayout bound_pipeline_layout = nullptr;
+    std::array<vk::DescriptorSet, 4> bound_descriptors{};
+    std::array<uint32_t, 4> bound_dynamic_offsets{};
+    uint32_t bound_dynamic_count = 0;
+    uint64_t last_vertex_program_key_hash = 0;
 
     VKRenderTarget *render_target = nullptr;
     vk::Viewport viewport;

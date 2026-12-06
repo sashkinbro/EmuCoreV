@@ -35,6 +35,11 @@ void deinit() {
     allocator = nullptr;
 }
 
+void invalidate_allocation(vma::Allocation allocation, vk::DeviceSize offset, vk::DeviceSize length) {
+    if (allocation && allocator)
+        allocator.invalidateAllocation(allocation, offset, length);
+}
+
 Image::Image() = default;
 
 Image::Image(Image &&other) noexcept {
@@ -279,6 +284,19 @@ void Buffer::init_buffer(vk::BufferUsageFlags usage_flags, const vma::Allocation
     vma::AllocationInfo alloc_info;
     std::tie(buffer, allocation) = allocator.createBuffer(buffer_info, alloc_create_info, alloc_info);
     mapped_data = alloc_info.pMappedData;
+    if (mapped_data != nullptr && allocation) {
+        const vk::MemoryPropertyFlags props = allocator.getAllocationMemoryProperties(allocation);
+        is_coherent = static_cast<bool>(props & vk::MemoryPropertyFlagBits::eHostCoherent);
+        is_cached = static_cast<bool>(props & vk::MemoryPropertyFlagBits::eHostCached);
+    } else {
+        is_coherent = true;
+        is_cached = true;
+    }
+}
+
+void Buffer::invalidate(vk::DeviceSize offset, vk::DeviceSize length) const {
+    if (!is_coherent && allocation && allocator)
+        allocator.invalidateAllocation(allocation, offset, length);
 }
 
 RingBuffer::RingBuffer(vk::BufferUsageFlags usage, const size_t capacity)

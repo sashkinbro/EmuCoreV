@@ -167,9 +167,9 @@ static constexpr vma::AllocationCreateInfo vma_mapped_alloc = {
 
 static constexpr vma::AllocationCreateInfo vma_readback_alloc = {
     .flags = vma::AllocationCreateFlagBits::eHostAccessRandom | vma::AllocationCreateFlagBits::eMapped,
-    .usage = vma::MemoryUsage::eAuto,
-    .requiredFlags = vk::MemoryPropertyFlagBits::eHostCoherent,
-    .preferredFlags = vk::MemoryPropertyFlagBits::eHostCached
+    .usage = vma::MemoryUsage::eAutoPreferHost,
+    .requiredFlags = vk::MemoryPropertyFlagBits::eHostVisible,
+    .preferredFlags = vk::MemoryPropertyFlagBits::eHostCached | vk::MemoryPropertyFlagBits::eHostCoherent
 };
 
 static constexpr vma::AllocationCreateInfo vma_host_visible = {
