@@ -97,6 +97,8 @@ struct VKState : public renderer::State {
     bool use_pipeline_cache_control = false;
     // VK_EXT_vertex_input_dynamic_state: bind vertex input state dynamically per draw, deduplicating vertex layout permutations
     bool use_vertex_input_dynamic_state = false;
+    // VK_EXT_graphics_pipeline_library: modular precompiled libraries + fast-link + async LTO
+    bool use_graphics_pipeline_library = false;
 
     bool eds_has_topo() const { return (eds_dynamic_mask & EDS_PRIMITIVE_TOPO) != 0; }
     bool eds_has_depth() const { return (eds_dynamic_mask & EDS_DEPTH_STATE) != 0; }

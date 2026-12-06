@@ -214,6 +214,8 @@ struct ShaderProgram {
 };
 
 struct FragmentProgram : ShaderProgram {
+    // Locations read by this fragment shader (bits 0..13), computed from vertex_varyings() once.
+    uint32_t varying_input_mask = 0xFFFFFFFFu;
 };
 
 namespace vulkan {

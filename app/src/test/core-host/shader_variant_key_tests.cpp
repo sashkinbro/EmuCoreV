@@ -157,3 +157,35 @@ TEST(ShaderVariantKey, UsedTextureMaskIsPartOfTheKey) {
     const auto hints = make_hints(&attributes);
     EXPECT_NE(key(false, hints, 0x1), key(false, hints, 0x3));
 }
+
+TEST(ShaderVariantKey, EquivalentTextureFormatsShareKey) {
+    const auto attributes = make_attributes();
+    const auto base = make_hints(&attributes);
+    const auto ref = key(false, base);
+
+    for (SceGxmTextureFormat eq : {
+             SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_RGBA,
+             SCE_GXM_TEXTURE_FORMAT_UBC1_ABGR,
+             SCE_GXM_TEXTURE_FORMAT_UBC3_ABGR,
+             SCE_GXM_TEXTURE_FORMAT_U4U4U4U4_ABGR,
+         }) {
+        auto h = base;
+        h.fragment_textures[0] = eq;
+        EXPECT_EQ(key(false, h), ref);
+    }
+
+    for (SceGxmTextureFormat diff : {
+             SCE_GXM_TEXTURE_FORMAT_U8_R,
+             SCE_GXM_TEXTURE_FORMAT_F16_R,
+         }) {
+        auto h = base;
+        h.fragment_textures[0] = diff;
+        EXPECT_NE(key(false, h), ref);
+    }
+
+    auto f2gr = base;
+    f2gr.fragment_textures[0] = SCE_GXM_TEXTURE_FORMAT_F32F32_GR;
+    auto f2abgr = base;
+    f2abgr.fragment_textures[0] = SCE_GXM_TEXTURE_FORMAT_F32F32_GRGR;
+    EXPECT_NE(key(false, f2gr), key(false, f2abgr));
+}

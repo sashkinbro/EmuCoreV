@@ -30,6 +30,8 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <limits>
 #include <map>
 #include <memory>
@@ -83,6 +85,8 @@ struct RenderPassArgs {
 
 // GXP vertex outputs -> varying locations written (bit = location), the vertex_output_mask of the paired fragment shader
 uint32_t vertex_varying_location_mask(const SceGxmProgram &vertex_program);
+// GXP fragment inputs -> varying locations read (bits 0..13); used to normalize vertex_output_mask
+uint32_t fragment_varying_input_mask(const SceGxmProgram &fragment_program);
 
 class PipelineCache {
     friend struct VKState;
@@ -174,8 +178,8 @@ private:
 
     // reads a precompiled module from the shader cache directory, does not touch the shaders map
     vk::ShaderModule load_cached_shader_module(const Sha256Hash &hash);
-    vk::PipelineShaderStageCreateInfo try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false);
-    vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false);
+    vk::PipelineShaderStageCreateInfo try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false, Sha256Hash *out_variant_hash = nullptr);
+    vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false, Sha256Hash *out_variant_hash = nullptr);
     vk::PipelineVertexInputStateCreateInfo get_vertex_input_state(const SceGxmVertexProgram &vertex_program, MemState &mem);
 
     // render passes are made on the render thread and by the prewarm workers
@@ -207,6 +211,46 @@ private:
     bool make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64_t check, SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const GxmRecordState &record, const shader::Hints &hints, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples);
     void prewarm_note_use(PrewarmEntry &&entry, bool is_new);
 
+    // Cold-cache per-session deduplication of background shader prewarm jobs
+    std::unordered_set<uint64_t> prewarm_cold_vs_enqueued;
+    std::unordered_set<uint64_t> prewarm_cold_fs_enqueued;
+
+    // VK_EXT_graphics_pipeline_library caches + independent descriptor set layouts + async LTO worker
+    vk::PipelineLayout gpl_vert_layouts[17]{};
+    vk::PipelineLayout gpl_frag_layouts[17]{};
+    std::mutex gpl_libs_mutex;
+    unordered_map_stable<uint64_t, CompileGate<vk::Pipeline>> gpl_vi_libs;
+    unordered_map_stable<uint64_t, CompileGate<vk::Pipeline>> gpl_vs_libs;
+    unordered_map_stable<uint64_t, CompileGate<vk::Pipeline>> gpl_fs_libs;
+    unordered_map_stable<uint64_t, CompileGate<vk::Pipeline>> gpl_fo_libs;
+    struct GplLtoJob {
+        uint64_t key = 0;
+        std::array<vk::Pipeline, 4> libs{};
+        vk::PipelineLayout layout = nullptr;
+        uint8_t store_stages = 0;
+    };
+    struct GplLtoResult {
+        uint64_t key = 0;
+        vk::Pipeline pipeline = nullptr;
+        uint8_t store_stages = 0;
+    };
+    std::mutex gpl_lto_mutex;
+    std::condition_variable gpl_lto_cv;
+    std::deque<GplLtoJob> gpl_lto_queue;
+    std::unordered_set<uint64_t> gpl_lto_enqueued;
+    bool gpl_lto_stop = false;
+    std::thread gpl_lto_thread;
+    std::atomic<bool> gpl_lto_has_completed{ false };
+    std::mutex gpl_lto_completed_mutex;
+    std::vector<GplLtoResult> gpl_lto_completed;
+    std::vector<vk::Pipeline> gpl_retired_pipelines;
+    void gpl_lto_worker();
+    void gpl_drain_completed();
+    vk::Pipeline gpl_get_vi_lib(vk::PrimitiveTopology topology);
+    vk::Pipeline gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, const RenderPassArgs &rp_args);
+    vk::Pipeline gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, bool is_srgb, bool mask_test, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info);
+    vk::Pipeline gpl_get_fo_lib(const vk::PipelineColorBlendStateCreateInfo &color_blending, vk::SampleCountFlagBits samples, const RenderPassArgs &rp_args);
+
     // queue containing request sent by the main thread to the compile threads
     PipelineCompileQueue pipeline_compile_queue;
     moodycamel::ProducerToken pipeline_compile_queue_token;
@@ -215,7 +259,7 @@ private:
     // each pipeline compiler thread uses this function as its entrypoint
     void compiler_thread(MemState &mem);
 
-    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false);
+    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0);
 
 public:
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }

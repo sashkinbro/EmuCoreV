@@ -738,6 +738,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         bool support_ext_dyn_state = false;
         bool support_pipeline_cache_control = false;
         bool support_vertex_input_dynamic_state = false;
+        bool support_pipeline_library = false;
+        bool support_gpl = false;
         bool support_local_read = false;
         bool support_float_controls = false;
         const std::map<std::string_view, bool *> optional_extensions = {
@@ -775,6 +777,9 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             { VK_EXT_PIPELINE_CREATION_CACHE_CONTROL_EXTENSION_NAME, &support_pipeline_cache_control },
             // dynamic vertex input state to eliminate stride/offset pipeline permutations
             { VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME, &support_vertex_input_dynamic_state },
+            // modular pipeline libraries for near-zero link hitches + async LTO (Adreno 840 etc.)
+            { VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME, &support_pipeline_library },
+            { VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME, &support_gpl },
             // dynamic rendering + local read (RenderPath::DynamicRendering) and the extensions they depend on on a Vulkan 1.1 instance
             { VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME, &support_dyn_rendering },
             { VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME, &support_local_read },
@@ -1032,6 +1037,27 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 #endif
             use_extended_dynamic_state = (eds_dynamic_mask & EDS_CULL_MODE) != 0;
             use_extended_dynamic_state_full = (eds_dynamic_mask == EDS_ALL_FULL);
+            bool gpl_feature = false;
+            bool gpl_fast_linking = false;
+            if (support_pipeline_library && support_gpl && has_features2_khr) {
+                const auto gpl_feats = physical_device.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>();
+                gpl_feature = static_cast<bool>(gpl_feats.get<vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>().graphicsPipelineLibrary);
+                const auto gpl_props = physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceGraphicsPipelineLibraryPropertiesEXT>();
+                gpl_fast_linking = static_cast<bool>(gpl_props.get<vk::PhysicalDeviceGraphicsPipelineLibraryPropertiesEXT>().graphicsPipelineLibraryFastLinking);
+            }
+            use_graphics_pipeline_library = support_pipeline_library && support_gpl && gpl_feature && gpl_fast_linking
+                && use_extended_dynamic_state_full && use_vertex_input_dynamic_state && !features.support_shader_interlock;
+#if ECV_ORACLE
+            {
+                fs::path gpl_root = vita_fs_path;
+                if (!gpl_root.has_filename())
+                    gpl_root = gpl_root.parent_path();
+                if (use_graphics_pipeline_library && fs::exists(gpl_root.parent_path() / "lab-no-gpl")) {
+                    use_graphics_pipeline_library = false;
+                    LOG_WARN("lab-no-gpl: forcing use_graphics_pipeline_library=false");
+                }
+            }
+#endif
             use_copy_snapshot = gpu_strategy.fbfetch == FbFetchPath::CopySnapshot;
             // the optional-extension map enables everything the driver lists; extensions of paths that were not selected stay off
             // multisampled GXM scenes (B140, msaa.cpp) need render pass 2 + depth/stencil resolve on the VkRenderPass path
@@ -1058,18 +1084,20 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                     return true;
                 if (!use_vertex_input_dynamic_state && n == VK_EXT_VERTEX_INPUT_DYNAMIC_STATE_EXTENSION_NAME)
                     return true;
+                if (!use_graphics_pipeline_library && (n == VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME || n == VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME))
+                    return true;
                 return !support_timeline && n == VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME;
             });
             vkutil::sync::config().use_sync2 = support_sync2;
             LOG_INFO("GPU paths: {}", describe(gpu_caps, gpu_strategy));
             publish_paths_line(describe(gpu_caps, gpu_strategy) + mapping_paths);
             LOG_INFO("GPU caps: sync2={} timeline={} roaa={} interlock={} dyn_rendering={} local_read={} tile_image={} ds_resolve={} (depth modes 0x{:X}) "
-                     "lazy_memory={} msaa_color=0x{:X} msaa_depth=0x{:X} host_coherent={} host_coherent_cached={} max_sets={} input_attachments={} pccc={} vids={} eds_mask=0x{:x}",
+                     "lazy_memory={} msaa_color=0x{:X} msaa_depth=0x{:X} host_coherent={} host_coherent_cached={} max_sets={} input_attachments={} pccc={} vids={} eds_mask=0x{:x} gpl={}",
                 gpu_caps.sync2, gpu_caps.timeline_semaphore, gpu_caps.roaa_color, gpu_caps.shader_interlock, gpu_caps.dynamic_rendering,
                 gpu_caps.dynamic_rendering_local_read, gpu_caps.shader_tile_image, gpu_caps.depth_stencil_resolve, gpu_caps.ds_resolve_depth_modes,
                 gpu_caps.lazily_allocated_memory, gpu_caps.framebuffer_color_sample_counts, gpu_caps.framebuffer_depth_sample_counts,
                 gpu_caps.host_visible_coherent, gpu_caps.host_visible_coherent_cached, gpu_caps.max_bound_descriptor_sets,
-                gpu_caps.max_per_stage_input_attachments, use_pipeline_cache_control, use_vertex_input_dynamic_state, eds_dynamic_mask);
+                gpu_caps.max_per_stage_input_attachments, use_pipeline_cache_control, use_vertex_input_dynamic_state, eds_dynamic_mask, use_graphics_pipeline_library);
             if (gpu_strategy.force_rejected)
                 LOG_WARN("A forced GPU path is not supported/implemented here; the table above is what actually runs");
         }
@@ -1117,6 +1145,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             vk::PhysicalDeviceExtendedDynamicStateFeaturesEXT,
             vk::PhysicalDevicePipelineCreationCacheControlFeatures,
             vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT,
+            vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT,
             vk::PhysicalDeviceDynamicRenderingFeatures,
             vk::PhysicalDeviceDynamicRenderingLocalReadFeatures>
             device_info{
@@ -1145,6 +1174,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                     .pipelineCreationCacheControl = VK_TRUE },
                 vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT{
                     .vertexInputDynamicState = VK_TRUE },
+                vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT{
+                    .graphicsPipelineLibrary = VK_TRUE },
                 vk::PhysicalDeviceDynamicRenderingFeatures{
                     .dynamicRendering = VK_TRUE },
                 vk::PhysicalDeviceDynamicRenderingLocalReadFeatures{
@@ -1184,6 +1215,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             device_info.unlink<vk::PhysicalDevicePipelineCreationCacheControlFeatures>();
         if (!use_vertex_input_dynamic_state)
             device_info.unlink<vk::PhysicalDeviceVertexInputDynamicStateFeaturesEXT>();
+        if (!use_graphics_pipeline_library)
+            device_info.unlink<vk::PhysicalDeviceGraphicsPipelineLibraryFeaturesEXT>();
         if (!support_dyn_rendering) {
             device_info.unlink<vk::PhysicalDeviceDynamicRenderingFeatures>();
             device_info.unlink<vk::PhysicalDeviceDynamicRenderingLocalReadFeatures>();
@@ -1209,6 +1242,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         if (use_vertex_input_dynamic_state && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetVertexInputEXT) {
             LOG_WARN("Disabling vertex_input_dynamic_state: vkCmdSetVertexInputEXT function pointer unavailable");
             use_vertex_input_dynamic_state = false;
+            use_graphics_pipeline_library = false;
         }
         sampler_support = make_sampler_support(physical_device_properties, enabled_features, sampler_device_support);
 #if ECV_LAB_PROF
@@ -1756,6 +1790,11 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
     surface_cache.can_mprotect_mapped_memory = mapping_method == MappingMethod::DoubleBuffer
         || driver_facts(gpu_caps.identity).mprotect_on_imported_host_memory;
 #endif
+
+    if (use_graphics_pipeline_library && use_dynamic_rendering)
+        use_graphics_pipeline_library = false;
+    if (use_graphics_pipeline_library)
+        LOG_WARN("GPU GPL: enabled (fast_linking=1)");
 
     pipeline_cache.init(support_rasterized_order_access);
 

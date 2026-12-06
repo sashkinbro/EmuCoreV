@@ -55,6 +55,129 @@ inline Sha256Hash fragment_shader_variant_hash(const Sha256Hash &hash, SceGxmCol
 //  - hints.color_format, raw_color_attachment_input, vertex_output_mask: fragment only
 //  - maskupdate: changes the generated entry point
 // used_textures_mask is gxp::get_textures_used() of the program (bit i = texture slot i).
+// Canonical texture format identity covering ONLY what shader::convert_gxp reads
+// (gxp_parser.cpp: get_texture_component_type + get_texture_component_count).
+// Equivalent layouts like U8U8U8U8_ABGR / RGBA / UBC1..3 / U4U4U4U4 share one SPIR-V module.
+inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
+    const auto base = static_cast<SceGxmTextureBaseFormat>(static_cast<uint32_t>(format) & SCE_GXM_TEXTURE_BASE_FORMAT_MASK);
+    const uint32_t swizzle = static_cast<uint32_t>(format) & SCE_GXM_TEXTURE_SWIZZLE_MASK;
+
+    uint32_t comp_type = 0; // UNK
+    uint32_t comp_count = 4;
+
+    switch (base) {
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U8:
+        comp_type = 1;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8:
+        comp_type = 1;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U4U4U4U4:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U3U3U2:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U5U6U5:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S5S5U6:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_P4:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_P8:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT4BPP:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII4BPP:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC1:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC2:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC3:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC4:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_SBC4:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC5:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_SBC5:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P2:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_YUV422:
+        comp_type = 1;
+        break;
+
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S8:
+        comp_type = 2;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S8S8:
+        comp_type = 2;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8S8:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_X8S8S8U8:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8:
+        comp_type = 2;
+        break;
+
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U16:
+        comp_type = 3;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U16U16:
+        comp_type = 3;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U2U10U10U10:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U16U16U16U16:
+        comp_type = 3;
+        break;
+
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S16:
+        comp_type = 4;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S16S16:
+        comp_type = 4;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S16S16S16S16:
+        comp_type = 4;
+        break;
+
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F16:
+        comp_type = 5;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F16F16:
+        comp_type = 5;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_SE5M9M9M9:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F11F11F10:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F16F16F16F16:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U2F10F10F10:
+        comp_type = 5;
+        break;
+
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F32:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F32M:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U32:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S32:
+        comp_type = 6;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE1_R) ? 1u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_F32F32:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U32U32:
+        comp_type = 6;
+        comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_X8U24:
+        comp_type = 6;
+        comp_count = 1u;
+        break;
+
+    default:
+        break;
+    }
+
+    return (comp_type << 8) | comp_count;
+}
+
 inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, const shader::Hints &hints, uint32_t used_textures_mask, bool maskupdate) {
     std::vector<uint8_t> bytes;
     bytes.reserve(64 + (is_vertex && hints.attributes ? hints.attributes->size() * 7 : 0));
@@ -63,7 +186,7 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
             bytes.push_back(static_cast<uint8_t>(value >> (i * 8)));
     };
 
-    put('V' | ('S' << 8) | ('V' << 16) | ('1' << 24), 4);
+    put('V' | ('S' << 8) | ('V' << 16) | ('2' << 24), 4);
     put(is_vertex ? 1 : 0, 1);
     put(maskupdate ? 1 : 0, 1);
     put(used_textures_mask, 4);
@@ -71,7 +194,7 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
     const SceGxmTextureFormat *textures = is_vertex ? hints.vertex_textures : hints.fragment_textures;
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; ++i) {
         if (used_textures_mask & (1u << i))
-            put(static_cast<uint32_t>(textures[i]), 4);
+            put(canonical_texture_hint_key(textures[i]), 4);
     }
 
     if (is_vertex) {
