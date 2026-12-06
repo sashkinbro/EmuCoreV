@@ -359,6 +359,10 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
     }
     auto next_presentation = std::chrono::steady_clock::now();
     int previous_frame_limit = 0;
+#if ECV_ORACLE
+    bool uncapped_presented_once = false;
+    auto next_uncapped_present = std::chrono::steady_clock::now();
+#endif
 #ifndef NDEBUG
     // debug builds only: present-to-present interval histogram, logged every 5 s (ECVPACE)
     frame_pacing::IntervalHistogram present_histogram;
@@ -413,13 +417,29 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             }
         }
 
-        const int frame_limit = state.frame_limit.load(std::memory_order_relaxed);
+        int frame_limit = state.frame_limit.load(std::memory_order_relaxed);
+#if ECV_ORACLE
+        const bool lab_uncapped = ecv::oracle::lab::uncapped_mode();
+        if (lab_uncapped)
+            frame_limit = 0;
+#endif
         const auto now = std::chrono::steady_clock::now();
         if (frame_limit != previous_frame_limit) {
             previous_frame_limit = frame_limit;
             next_presentation = now;
         }
-        const bool should_present = frame_limit <= 0 || now >= next_presentation;
+        bool should_present = frame_limit <= 0 || now >= next_presentation;
+#if ECV_ORACLE
+        if (lab_uncapped && state.is_present_blocking()) {
+            // SurfaceFlinger FIFO blocks at panel refresh when every guest flip presents; throttle display presents to ~30 Hz
+            // while letting every guest frame execute and count toward uncapped performance telemetry.
+            should_present = !uncapped_presented_once || now >= next_uncapped_present;
+            if (should_present) {
+                uncapped_presented_once = true;
+                next_uncapped_present = now + std::chrono::milliseconds(33);
+            }
+        }
+#endif
         if (should_present) {
 #if ECV_LAB_PROF
             {
@@ -460,6 +480,10 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             // Consume this Vita display tick without presenting it. This limits
             // output FPS without changing emulated vblank timing or game speed.
             state.should_display = false;
+#if ECV_ORACLE
+            if (lab_uncapped && uncapped_presented_once)
+                ecv::oracle::lab::frame_presented();
+#endif
         }
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
@@ -473,7 +497,12 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
                 std::lock_guard<std::mutex> guard(display.display_info_mutex);
                 prof_displayed = display.next_rendered_frame.base.address();
             }
-            ecv::oracle::prof::frame_end(prof_displayed, should_present);
+            bool prof_presented = should_present;
+#if ECV_ORACLE
+            if (lab_uncapped && uncapped_presented_once)
+                prof_presented = true;
+#endif
+            ecv::oracle::prof::frame_end(prof_displayed, prof_presented);
         }
 #endif
 

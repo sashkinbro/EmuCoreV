@@ -24,6 +24,9 @@
 #include "vkutil/vkutil.h"
 #include "emucorev/shaders/vulkan_shader_chain.h"
 #include "emucorev/shaders/shader_preset_bridge.h"
+#if ECV_ORACLE
+#include <ecv_lab.h>
+#endif
 
 #include <array>
 #include <cstdint>
@@ -262,7 +265,12 @@ void ScreenRenderer::select_present_mode() {
 #else
     constexpr bool allow_immediate = true;
 #endif
-    switch (frame_pacing::choose_present_mode(vsync_enabled, support, allow_immediate)) {
+    bool effective_vsync = vsync_enabled;
+#if ECV_ORACLE
+    if (ecv::oracle::lab::uncapped_mode(state.vita_fs_path.string().c_str()))
+        effective_vsync = false;
+#endif
+    switch (frame_pacing::choose_present_mode(effective_vsync, support, allow_immediate)) {
     case frame_pacing::PresentMode::Mailbox: present_mode = vk::PresentModeKHR::eMailbox; break;
     case frame_pacing::PresentMode::Immediate: present_mode = vk::PresentModeKHR::eImmediate; break;
     case frame_pacing::PresentMode::FifoRelaxed: present_mode = vk::PresentModeKHR::eFifoRelaxed; break;

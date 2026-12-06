@@ -245,6 +245,10 @@ struct VKState : public renderer::State {
 
     void render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) override;
     void swap_window() override;
+    bool is_present_blocking() const override {
+        return screen_renderer.present_mode == vk::PresentModeKHR::eFifo
+            || screen_renderer.present_mode == vk::PresentModeKHR::eFifoRelaxed;
+    }
     FirstPresentReadiness::Ticket restore_presentation_ticket;
     std::vector<uint32_t> dump_frame(DisplayState &display, uint32_t &width, uint32_t &height) override;
 

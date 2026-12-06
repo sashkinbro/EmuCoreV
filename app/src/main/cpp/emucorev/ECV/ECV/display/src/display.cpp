@@ -32,6 +32,9 @@
 #endif
 #include <display/functions.h>
 #include <util/frame_pacing.h>
+#if ECV_ORACLE
+#include <ecv_lab.h>
+#endif
 
 #include <cheat/functions.h>
 #include <config/state.h>
@@ -292,6 +295,12 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
 
 #ifndef NDEBUG
         pacing_trace_vblank();
+#endif
+#if ECV_ORACLE
+        if (ecv::oracle::lab::uncapped_mode(emuenv.vita_fs_path.string().c_str())) {
+            std::this_thread::sleep_for(std::chrono::microseconds(4000));
+            continue;
+        }
 #endif
         const auto time_ms = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const int64_t interval = 1000000LL / display.refresh_hz;

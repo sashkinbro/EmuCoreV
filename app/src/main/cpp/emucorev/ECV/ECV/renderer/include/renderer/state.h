@@ -230,6 +230,7 @@ struct State {
 
     virtual void render_frame(DisplayState &display, const GxmState &gxm, MemState &mem) = 0;
     virtual void swap_window() = 0;
+    virtual bool is_present_blocking() const { return false; }
     virtual bool set_current() { return true; }
     virtual void done_current() {}
     // perform a screenshot of the (upscaled) frame to be rendered and return it in a vector in its rgba8 format
