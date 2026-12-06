@@ -92,6 +92,10 @@ public:
     std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const Sha256Hash &hash, const shader::Hints &hints);
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);
+    // canonical primitive type for pipeline keys when VK_EXT_extended_dynamic_state makes topology dynamic within a topology class
+    static constexpr SceGxmPrimitiveType eds_pipeline_primitive_type(SceGxmPrimitiveType type) {
+        return renderer::vulkan::eds_pipeline_primitive_type(type);
+    }
     // Measurement switch (lab A/B, debug builds): in-place compiles for a fixed time, the behaviour before the load warm-up.
     void force_sync_compilation_for(std::chrono::milliseconds duration) {
         const auto until = std::chrono::steady_clock::now() + duration;

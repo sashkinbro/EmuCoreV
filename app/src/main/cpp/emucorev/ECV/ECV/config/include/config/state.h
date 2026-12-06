@@ -84,7 +84,7 @@ struct Config {
         std::string memory_mapping = "page-table";
         bool v_sync = true;
         int anisotropic_filtering = 1;
-        bool async_pipeline_compilation = false;
+        bool async_pipeline_compilation = true;
         bool show_compile_shaders = true;
         bool import_textures = false;
         bool export_textures = false;

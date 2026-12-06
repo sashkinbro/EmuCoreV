@@ -87,8 +87,10 @@ struct VKState : public renderer::State {
     std::string mapping_paths;
     // RenderPath::DynamicRendering: scenes use vkCmdBeginRendering (+ local read), no VkRenderPass/VkFramebuffer objects
     bool use_dynamic_rendering = false;
-    // StrategyL::extended_dynamic_state: the cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)
+    // Strategy::extended_dynamic_state: cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)
     bool use_extended_dynamic_state = false;
+    // Full EDS1 (topology class + depth/stencil dynamic state); disabled on Mali arm-blob where dynamic depth/stencil drops geometry
+    bool use_extended_dynamic_state_full = false;
     // FbFetchPath::CopySnapshot: framebuffer-fetch draws read a snapshot copy of the attachment (set from the strategy or the start-up self-test verdict)
     bool use_copy_snapshot = false;
     // SubmitTracking::TimelineSemaphore: every scene submit signals ++submit_counter (render thread only); null when fences are used

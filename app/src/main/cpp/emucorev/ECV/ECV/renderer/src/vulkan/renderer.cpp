@@ -993,6 +993,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             features.use_mask_bit = gpu_caps.fragment_stores_and_atomics;
             support_ext_dyn_state = gpu_strategy.extended_dynamic_state;
             use_extended_dynamic_state = support_ext_dyn_state;
+            use_extended_dynamic_state_full = support_ext_dyn_state && !is_arm_proprietary(gpu_caps.identity);
             use_copy_snapshot = gpu_strategy.fbfetch == FbFetchPath::CopySnapshot;
             // the optional-extension map enables everything the driver lists; extensions of paths that were not selected stay off
             // multisampled GXM scenes (B140, msaa.cpp) need render pass 2 + depth/stencil resolve on the VkRenderPass path

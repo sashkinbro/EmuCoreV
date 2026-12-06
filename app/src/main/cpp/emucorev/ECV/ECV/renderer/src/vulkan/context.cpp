@@ -728,8 +728,9 @@ void VKContext::start_recording(bool first_in_scene) {
     // set all the dynamic state here
     render_cmd.setViewport(0, viewport);
     render_cmd.setScissor(0, scissor);
-    // a new command buffer has no bias set
+    // a new command buffer has no bias or extended dynamic state set
     applied_bias_valid = false;
+    applied_eds.valid = false;
     sync_depth_bias(*this);
     sync_point_line_width(*this, true);
     sync_stencil_func(*this, false);
@@ -991,7 +992,7 @@ void VKContext::begin_deferred_pass() {
     refresh_pipeline = true;
     current_pipeline = nullptr;
     split_pipeline = nullptr;
-    applied_cull_valid = false;
+    applied_eds.valid = false;
     // B140: the first draw of a multisampled instance copies the surface into every sample
     msaa::begin_instance(*this);
 }

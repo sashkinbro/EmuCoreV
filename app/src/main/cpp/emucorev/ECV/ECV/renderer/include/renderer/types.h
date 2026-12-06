@@ -89,6 +89,7 @@ struct GxmStencilStateOp {
     SceGxmStencilOp stencil_fail = SCE_GXM_STENCIL_OP_KEEP;
     SceGxmStencilOp depth_fail = SCE_GXM_STENCIL_OP_KEEP;
     SceGxmStencilOp depth_pass = SCE_GXM_STENCIL_OP_KEEP;
+    bool operator==(const GxmStencilStateOp &) const = default;
 };
 
 struct GxmStencilStateValues {

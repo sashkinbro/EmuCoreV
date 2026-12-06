@@ -522,9 +522,19 @@ struct VKContext : public renderer::Context {
     vk::Rect2D pass_area{};
     vk::ClearDepthStencilValue pass_ds_clear{};
     bool interlock_pass_active = false;
-    // dynamic cull mode last set on the running secondary command buffer (extended dynamic state)
-    vk::CullModeFlags applied_cull{};
-    bool applied_cull_valid = false;
+    // extended dynamic state (EDS1) last set on the active command buffer
+    struct AppliedEdsState {
+        bool valid = false;
+        vk::CullModeFlags cull_mode{};
+        vk::PrimitiveTopology topology = vk::PrimitiveTopology::eTriangleList;
+        bool depth_test = false;
+        bool depth_write = false;
+        vk::CompareOp depth_compare = vk::CompareOp::eAlways;
+        bool stencil_test = false;
+        GxmStencilStateOp front_stencil{};
+        GxmStencilStateOp back_stencil{};
+    };
+    AppliedEdsState applied_eds;
     dsmodel::PassVariant draw_variant[2] = {};
     // dirty-rect coverage of the running instance: draws recorded so far, and whether a full-area clear came before the first draw (the loaded content is then dead)
     uint32_t instance_draws = 0;

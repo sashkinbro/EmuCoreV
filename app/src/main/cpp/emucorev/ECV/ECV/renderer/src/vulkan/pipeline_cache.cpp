@@ -146,6 +146,7 @@ struct CompileRequest {
     // Compilation also reads color_surface beyond the hashed fixed-state prefix.
     // Own the full value while the rendering thread advances its live record.
     GxmRecordState record;
+    bool already_in_cache = false;
 
     const GxmRecordState *get_record() {
         return &record;
@@ -342,6 +343,14 @@ void PipelineCache::init(bool support_rasterized_order_access) {
 #endif
 
     const int nb_logical_threads = static_cast<int>(std::thread::hardware_concurrency());
+#ifdef __ANDROID__
+    if (nb_logical_threads > 8)
+        nb_worker_threads = 3;
+    else if (nb_logical_threads >= 6)
+        nb_worker_threads = 2;
+    else
+        nb_worker_threads = 1;
+#else
     // took this from RPCS3 (slightly modified)
     if (nb_logical_threads > 12)
         nb_worker_threads = 6;
@@ -353,6 +362,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
         nb_worker_threads = 2;
     else
         nb_worker_threads = 1;
+#endif
 
     // pipeline prewarm: capped and low priority so it never competes with the render and guest threads
     prewarm_workers.configure(PrewarmWorkers::default_thread_count(std::thread::hardware_concurrency()),
@@ -1109,6 +1119,7 @@ vk::PipelineVertexInputStateCreateInfo PipelineCache::get_vertex_input_state(con
 }
 
 void PipelineCache::compiler_thread(MemState &mem) {
+    prewarm_set_nice(prewarm_thread_id(), 5);
     moodycamel::ConsumerToken consumer_token(pipeline_compile_queue);
 
     // just a single loop, waiting for a pipeline compile request and compiling it
@@ -1132,8 +1143,9 @@ void PipelineCache::compiler_thread(MemState &mem) {
         const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
 
-        renderer::shader_cache_stats().pipelines_compiled++;
-        state.shaders_count_compiled++;
+        (request->already_in_cache ? renderer::shader_cache_stats().pipelines_cached : renderer::shader_cache_stats().pipelines_compiled)++;
+        if (!request->already_in_cache)
+            state.shaders_count_compiled++;
 
         delete request;
     }
@@ -1146,6 +1158,43 @@ static vk::StencilOpState convert_op_state(const GxmStencilStateOp &state) {
         .depthFailOp = translate_stencil_op(state.depth_fail),
         .compareOp = translate_stencil_func(state.func)
     };
+}
+
+static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], const GxmRecordState &record, bool use_eds, bool use_eds_full, dsmodel::PassVariant variant) {
+    std::memcpy(dst, &record, record_pipeline_len);
+    const auto set_field = [&](size_t off, const auto &val) {
+        std::memcpy(dst + off, &val, sizeof(val));
+    };
+    // Fields inside the hashed prefix that compile_pipeline never consumes (always dynamic or uniform)
+    set_field(offsetof(GxmRecordState, region_clip_mode), SCE_GXM_REGION_CLIP_OUTSIDE);
+    const bool false_val = false;
+    set_field(offsetof(GxmRecordState, w_clamp_off), false_val);
+    set_field(offsetof(GxmRecordState, w_buffer), false_val);
+    set_field(offsetof(GxmRecordState, front_line_fill_last_pixel), false_val);
+    set_field(offsetof(GxmRecordState, back_line_fill_last_pixel), false_val);
+    const uint8_t zero_pad[1] = { 0 };
+    set_field(offsetof(GxmRecordState, _padding), zero_pad);
+
+    if (use_eds)
+        set_field(offsetof(GxmRecordState, cull_mode), SCE_GXM_CULL_NONE);
+
+    if (use_eds_full) {
+        const bool back_state = dsmodel::variant_uses_back_state(variant);
+        const SceGxmPolygonMode active_poly = back_state ? record.back_polygon_mode : record.front_polygon_mode;
+        const SceGxmFragmentProgramMode active_frag = back_state ? record.back_side_fragment_program_mode : record.front_side_fragment_program_mode;
+        set_field(offsetof(GxmRecordState, two_sided), SCE_GXM_TWO_SIDED_DISABLED);
+        set_field(offsetof(GxmRecordState, front_polygon_mode), active_poly);
+        set_field(offsetof(GxmRecordState, back_polygon_mode), SCE_GXM_POLYGON_MODE_TRIANGLE_FILL);
+        const GxmStencilStateOp default_stencil{};
+        set_field(offsetof(GxmRecordState, front_stencil_state_op), default_stencil);
+        set_field(offsetof(GxmRecordState, back_stencil_state_op), default_stencil);
+        set_field(offsetof(GxmRecordState, front_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        set_field(offsetof(GxmRecordState, back_depth_func), SCE_GXM_DEPTH_FUNC_LESS_EQUAL);
+        set_field(offsetof(GxmRecordState, front_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
+        set_field(offsetof(GxmRecordState, back_depth_write_mode), SCE_GXM_DEPTH_WRITE_ENABLED);
+        set_field(offsetof(GxmRecordState, front_side_fragment_program_mode), active_frag);
+        set_field(offsetof(GxmRecordState, back_side_fragment_program_mode), SCE_GXM_FRAGMENT_PROGRAM_ENABLED);
+    }
 }
 
 vk::CullModeFlags PipelineCache::draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant) {
@@ -1223,8 +1272,9 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         return nullptr;
     }
 
+    const SceGxmPrimitiveType pipe_type = state.use_extended_dynamic_state_full ? eds_pipeline_primitive_type(type) : type;
     const vk::PipelineInputAssemblyStateCreateInfo input_assembly{
-        .topology = translate_primitive(type)
+        .topology = translate_primitive(pipe_type)
     };
 
     const bool two_sided = (record.two_sided == SCE_GXM_TWO_SIDED_ENABLED);
@@ -1268,15 +1318,25 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     // a mask update draw writes only the mask: its stencil function selects the value written (renderer state_set.cpp), the depth
     // and stencil buffers are neither tested nor written
     const bool mask_update = state.features.use_mask_bit && fragment_program_gxm.is_maskupdate;
-    const vk::PipelineDepthStencilStateCreateInfo ds_info{
-        .depthTestEnable = (ds.depth_test && !mask_update) ? VK_TRUE : VK_FALSE,
-        .depthWriteEnable = (ds.depth_test && !mask_update && face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED) ? VK_TRUE : VK_FALSE,
-        .depthCompareOp = ds.depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways,
-        .depthBoundsTestEnable = VK_FALSE,
-        .stencilTestEnable = (ds.stencil_test && !mask_update) ? VK_TRUE : VK_FALSE,
-        .front = convert_op_state(record.front_stencil_state_op),
-        .back = convert_op_state(two_sided ? record.back_stencil_state_op : record.front_stencil_state_op)
-    };
+    const vk::PipelineDepthStencilStateCreateInfo ds_info = state.use_extended_dynamic_state_full
+        ? vk::PipelineDepthStencilStateCreateInfo{
+              .depthTestEnable = VK_FALSE,
+              .depthWriteEnable = VK_FALSE,
+              .depthCompareOp = vk::CompareOp::eAlways,
+              .depthBoundsTestEnable = VK_FALSE,
+              .stencilTestEnable = VK_FALSE,
+              .front = vk::StencilOpState{},
+              .back = vk::StencilOpState{},
+          }
+        : vk::PipelineDepthStencilStateCreateInfo{
+              .depthTestEnable = (ds.depth_test && !mask_update) ? VK_TRUE : VK_FALSE,
+              .depthWriteEnable = (ds.depth_test && !mask_update && face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED) ? VK_TRUE : VK_FALSE,
+              .depthCompareOp = ds.depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways,
+              .depthBoundsTestEnable = VK_FALSE,
+              .stencilTestEnable = (ds.stencil_test && !mask_update) ? VK_TRUE : VK_FALSE,
+              .front = convert_op_state(record.front_stencil_state_op),
+              .back = convert_op_state(two_sided ? record.back_stencil_state_op : record.front_stencil_state_op)
+          };
 
     vk::PipelineColorBlendStateCreateInfo color_blending{};
     if (support_coherent_framebuffer_fetch)
@@ -1333,6 +1393,14 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     };
     if (state.use_extended_dynamic_state)
         dynamic_states.push_back(vk::DynamicState::eCullModeEXT);
+    if (state.use_extended_dynamic_state_full) {
+        dynamic_states.push_back(vk::DynamicState::ePrimitiveTopologyEXT);
+        dynamic_states.push_back(vk::DynamicState::eDepthTestEnableEXT);
+        dynamic_states.push_back(vk::DynamicState::eDepthWriteEnableEXT);
+        dynamic_states.push_back(vk::DynamicState::eDepthCompareOpEXT);
+        dynamic_states.push_back(vk::DynamicState::eStencilTestEnableEXT);
+        dynamic_states.push_back(vk::DynamicState::eStencilOpEXT);
+    }
     if (state.physical_device_features.wideLines)
         dynamic_states.push_back(vk::DynamicState::eLineWidth);
     vk::PipelineDynamicStateCreateInfo dynamic_info{};
@@ -1416,37 +1484,35 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     SceGxmVertexProgram &vertex_program_gxm = *record.vertex_program.get(mem);
     const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
     const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
+    const bool use_eds = state.use_extended_dynamic_state;
+    const bool use_eds_full = state.use_extended_dynamic_state_full;
+    const SceGxmPrimitiveType pipe_type = use_eds_full ? eds_pipeline_primitive_type(type) : type;
+    const dsmodel::PassVariant pipe_variant = use_eds_full ? dsmodel::PassVariant::Front : variant;
+    const bool pipe_depth_test = use_eds_full ? false : ds_info.depth_test;
+    const bool pipe_stencil_test = use_eds_full ? false : ds_info.stencil_test;
+
+    alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
+    canonicalize_pipeline_record(prefix, record, use_eds, use_eds_full, variant);
+
     PipelineFastKey<vk::Pipeline> &fast_key = last_pipeline_key[static_cast<size_t>(variant) & 3];
-    const size_t fast_skip_offset = state.use_extended_dynamic_state ? offsetof(GxmRecordState, cull_mode) : 0;
-    const size_t fast_skip_size = state.use_extended_dynamic_state ? sizeof(GxmRecordState::cull_mode) : 0;
     const PipelineFastKey<vk::Pipeline>::Extra fast_extra{
         .fragment_program = record.fragment_program.address(),
         .vertex_program = record.vertex_program.address(),
         .blending_hash = fragment_program.blending_hash,
         .key_hash = vertex_program_gxm.key_hash,
-        .type = static_cast<uint64_t>(type),
-        .variant = static_cast<uint64_t>(variant) | (context.fetch_lift ? 0x100u : 0u),
+        .type = static_cast<uint64_t>(pipe_type),
+        .variant = static_cast<uint64_t>(pipe_variant) | (context.fetch_lift ? 0x100u : 0u),
         .color_format = static_cast<uint64_t>(record.color_surface.colorFormat),
         .ds_format = static_cast<uint64_t>(ds_info.format),
-        .ds_tests = (ds_info.depth_test ? 1u : 0u) | (ds_info.stencil_test ? 2u : 0u),
+        .ds_tests = (pipe_depth_test ? 1u : 0u) | (pipe_stencil_test ? 2u : 0u),
         .samples = static_cast<uint64_t>(samples),
     };
-    if (fast_key.matches(&record, record_pipeline_len, fast_skip_offset, fast_skip_size, fast_extra))
+    if (fast_key.matches(prefix, record_pipeline_len, 0, 0, fast_extra))
         return fast_key.pipeline();
 
     // get the hash of the current context
-    // the pipeline identity: the record up to the vertex streams; with extended dynamic state the cull mode is not part of it (set per draw)
-    static_assert(offsetof(GxmRecordState, cull_mode) + sizeof(GxmRecordState::cull_mode) <= record_pipeline_len, "cull_mode must be inside the hashed prefix");
-    XXH128_hash_t record_hash;
-    if (state.use_extended_dynamic_state) {
-        alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
-        std::memcpy(prefix, &record, record_pipeline_len);
-        const SceGxmCullMode none = SCE_GXM_CULL_NONE;
-        std::memcpy(prefix + offsetof(GxmRecordState, cull_mode), &none, sizeof(none));
-        record_hash = XXH3_128bits(prefix, record_pipeline_len);
-    } else {
-        record_hash = XXH3_128bits(&record, record_pipeline_len);
-    }
+    // the pipeline identity: the canonicalized record prefix plus non-dynamic state fields
+    const XXH128_hash_t record_hash = XXH3_128bits(prefix, record_pipeline_len);
     uint64_t key = record_hash.low64;
     key = alpha_surface_pipeline_key(key, record.color_surface.colorFormat);
 
@@ -1454,7 +1520,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // so e.g. two different blending/layout pairs with the same XOR collided onto one pipeline)
     uint64_t check;
     {
-        const uint64_t parts[4] = { key, fragment_program.blending_hash, vertex_program_gxm.key_hash, static_cast<uint64_t>(type) };
+        const uint64_t parts[4] = { key, fragment_program.blending_hash, vertex_program_gxm.key_hash, static_cast<uint64_t>(pipe_type) };
         key = XXH3_64bits(parts, sizeof(parts));
         const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], static_cast<uint64_t>(record.color_surface.colorFormat) };
         check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
@@ -1479,8 +1545,8 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 
     // the render pass is chosen per scene from the depth/stencil surface: its format and which tests exist change the pipeline,
     // and so does the facing variant of a draw split by facing
-    key ^= (static_cast<uint64_t>(ds_info.format) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(ds_info.depth_test) << 1) ^ (static_cast<uint64_t>(ds_info.stencil_test) << 2)
-        ^ (static_cast<uint64_t>(variant) * 0xC2B2AE3D27D4EB4Full);
+    key ^= (static_cast<uint64_t>(ds_info.format) * 0x9E3779B97F4A7C15ull) ^ (static_cast<uint64_t>(pipe_depth_test) << 1) ^ (static_cast<uint64_t>(pipe_stencil_test) << 2)
+        ^ (static_cast<uint64_t>(pipe_variant) * 0xC2B2AE3D27D4EB4Full);
     // B140: the sample count of the render pass the pipeline is used in
     if (samples != vk::SampleCountFlagBits::e1)
         key ^= 0x9E3779B97F4A7C15ull * static_cast<uint64_t>(samples);
@@ -1502,7 +1568,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
                 return nullptr;
             }
             else {
-                fast_key.store(&record, record_pipeline_len, fast_skip_offset, fast_skip_size, fast_extra, it->second);
+                fast_key.store(prefix, record_pipeline_len, 0, 0, fast_extra, it->second);
                 return it->second;
             }
         }
@@ -1528,16 +1594,14 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // render to texture: shadow / cube / UI atlas) compiles synchronously.
     const bool sync_window = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count()
         < sync_compile_until_ns.load(std::memory_order_acquire);
-    const bool compile_pipeline_async = !already_in_cache && consider_for_async && use_async_compilation && !sync_window && can_use_deferred_compilation;
+    const bool compile_pipeline_async = consider_for_async && use_async_compilation && !sync_window && can_use_deferred_compilation;
 
     // First use of this key in the session: the background prewarm may have created it already, or be creating it right now
     // (never twice). Its entry is used only when its state is byte-identical to this draw's, so it is the pipeline this draw
     // would have created.
     {
         PrewarmEntry entry;
-        // a lifted pipeline (fetch_lift.h) depends on the draw's uniform data: it is not listed for the next session's prewarm
-        if (context.fetch_lift) {
-        } else if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
+        if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
             const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async, prewarm_lend_priority);
             if (claim.kind == PrewarmScheduler::Claim::Running) {
                 // skippable draw: like an async compile, it is drawn once the worker is done
@@ -1550,6 +1614,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
             prewarm_note_use(std::move(entry), claim.kind == PrewarmScheduler::Claim::NotListed);
             if (claim.kind == PrewarmScheduler::Claim::Ready) {
                 it->second = std::bit_cast<vk::Pipeline>(claim.handle);
+                fast_key.store(prefix, record_pipeline_len, 0, 0, fast_extra, it->second);
                 return it->second;
             }
         } else {
@@ -1563,7 +1628,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         CompileRequest *request = new CompileRequest;
         *request = {
             .pipeline = &it->second,
-            .type = type,
+            .type = pipe_type,
             .render_pass = render_pass,
             .vertex_program_gxm = &vertex_program_gxm,
             .fragment_program_gxm = &fragment_program_gxm,
@@ -1573,7 +1638,8 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
             .ds = ds_info,
             .variant = variant,
             .samples = samples,
-            .record = record
+            .record = record,
+            .already_in_cache = already_in_cache
         };
         it->second = kPipelineCompiling;
 
@@ -1596,7 +1662,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         vk::Pipeline result;
         {
             prepared_work::Scope preparing(prepared_work::Kind::Pipeline);
-            result = compile_pipeline(type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples);
+            result = compile_pipeline(pipe_type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples);
         }
 #if ECV_LAB_PROF
         if (prof_t0)
@@ -1615,6 +1681,8 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
             ecv::oracle::gpu::pipe_note(3);
 #endif
         it->second = result ? result : kPipelineFailed;
+        if (result)
+            fast_key.store(prefix, record_pipeline_len, 0, 0, fast_extra, result);
 
         return result;
     }
@@ -1734,8 +1802,8 @@ uint64_t prewarm_fragment_id(const SceGxmFragmentProgram &program) {
 }
 
 // An entry's state: every input of compile_pipeline that is not one of the two program objects, in a fixed little-endian
-// layout (record prefix bytes, then 52 u32 fields). Unused texture slots are zeroed: the shaders do not read them.
-constexpr uint32_t prewarm_state_u32_count = 52;
+// layout (record prefix bytes, then 53 u32 fields). Unused texture slots are zeroed: the shaders do not read them.
+constexpr uint32_t prewarm_state_u32_count = 53;
 constexpr uint32_t prewarm_state_size = static_cast<uint32_t>(record_pipeline_len) + 4 * prewarm_state_u32_count;
 
 struct PrewarmRecipe {
@@ -1791,6 +1859,7 @@ bool parse_prewarm_recipe(const std::vector<uint8_t> &state, PrewarmRecipe &r) {
         t = static_cast<SceGxmTextureFormat>(u32());
     r.fragment_maskupdate = u32() != 0;
     r.vertex_output_mask = u32();
+    r.hints.fetch_as_one = u32() != 0;
     return p == state.data() + state.size();
 }
 
@@ -1825,6 +1894,13 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     const VertexProgram &vertex_program = *vertex_program_gxm.renderer_data;
     const FragmentProgram &fragment_program = *fragment_program_gxm.renderer_data;
 
+    const bool use_eds = state.use_extended_dynamic_state;
+    const bool use_eds_full = state.use_extended_dynamic_state_full;
+    const SceGxmPrimitiveType pipe_type = use_eds_full ? eds_pipeline_primitive_type(type) : type;
+    const dsmodel::PassVariant pipe_variant = use_eds_full ? dsmodel::PassVariant::Front : variant;
+    const bool pipe_depth_test = use_eds_full ? false : ds.depth_test;
+    const bool pipe_stencil_test = use_eds_full ? false : ds.stencil_test;
+
     entry.key = key;
     entry.check = check;
     entry.vertex_id = prewarm_vertex_id(vertex_program_gxm);
@@ -1833,20 +1909,17 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     out.clear();
     out.reserve(prewarm_state_size);
     out.resize(record_pipeline_len);
-    std::memcpy(out.data(), &record, record_pipeline_len);
-    if (state.use_extended_dynamic_state) {
-        // not part of the pipeline then (set per draw), nor of its key
-        const SceGxmCullMode none = SCE_GXM_CULL_NONE;
-        std::memcpy(out.data() + offsetof(GxmRecordState, cull_mode), &none, sizeof(none));
-    }
+    alignas(GxmRecordState) uint8_t prefix[record_pipeline_len];
+    canonicalize_pipeline_record(prefix, record, use_eds, use_eds_full, variant);
+    std::memcpy(out.data(), prefix, record_pipeline_len);
     put_u32(out, static_cast<uint32_t>(record.color_surface.colorFormat));
     put_u32(out, record.color_surface.data ? 1 : 0);
-    put_u32(out, static_cast<uint32_t>(type));
-    put_u32(out, static_cast<uint32_t>(variant));
+    put_u32(out, static_cast<uint32_t>(pipe_type));
+    put_u32(out, static_cast<uint32_t>(pipe_variant));
     put_u32(out, static_cast<uint32_t>(samples));
     put_u32(out, static_cast<uint32_t>(ds.format));
-    put_u32(out, ds.depth_test ? 1 : 0);
-    put_u32(out, ds.stencil_test ? 1 : 0);
+    put_u32(out, pipe_depth_test ? 1 : 0);
+    put_u32(out, pipe_stencil_test ? 1 : 0);
     put_u32(out, render_pass ? 1 : 0);
     put_u32(out, pass.format);
     put_u32(out, pass.ds_format);
@@ -1863,6 +1936,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
         put_u32(out, fragment_program.textures_used[i] ? static_cast<uint32_t>(hints.fragment_textures[i]) : 0);
     put_u32(out, fragment_program_gxm.is_maskupdate ? 1 : 0);
     put_u32(out, vertex_program.varying_location_mask);
+    put_u32(out, hints.fetch_as_one ? 1u : 0u);
     assert(out.size() == prewarm_state_size);
     return true;
 }
@@ -1881,7 +1955,7 @@ PrewarmListIdentity PipelineCache::prewarm_identity() {
     id.shader_key = renderer::shader_cache_key(state);
     // what decides how an entry's state turns into a pipeline, chosen at start-up (self-tests, probed capabilities)
     const uint64_t path[] = {
-        state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.use_extended_dynamic_state, state.use_copy_snapshot,
+        3ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.use_extended_dynamic_state, state.use_extended_dynamic_state_full, state.use_copy_snapshot,
         static_cast<uint64_t>(state.gpu_strategy.depth_range), static_cast<uint64_t>(state.deep_stencil_use),
         state.gpu_caps.fill_mode_non_solid, static_cast<uint64_t>(state.physical_device_features.wideLines),
         state.features.support_shader_interlock, state.features.preserve_f16_nan_as_u16, state.features.direct_fragcolor,

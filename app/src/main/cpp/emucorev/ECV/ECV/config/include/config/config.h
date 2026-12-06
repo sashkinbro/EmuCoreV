@@ -143,7 +143,7 @@ using PhysicalKeyCode = input::PhysicalKeyCode;
     code(std::string, "screen-filter", "Bilinear", screen_filter)                                       \
     code(bool, "v-sync", true, v_sync)                                                                  \
     code(int, "anisotropic-filtering", 1, anisotropic_filtering)                                        \
-    code(bool, "async-pipeline-compilation", false, async_pipeline_compilation)                           \
+    code(bool, "async-pipeline-compilation", true, async_pipeline_compilation)                            \
     code(bool, "show-compile-shaders", true, show_compile_shaders)                                     \
     code(bool, "import-textures", false, import_textures)                                               \
     code(bool, "export-textures", false, export_textures)                                               \

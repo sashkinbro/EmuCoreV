@@ -308,6 +308,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 
         const int total = static_cast<int>(state.precompile_queue.size());
         state.precompile_total = total;
+        auto last_overlay_present = std::chrono::steady_clock::now() - std::chrono::milliseconds(50);
 
         for (int i = 0; i < total && !state.render_abort.load(std::memory_order_relaxed); ++i) {
             if (!state.set_current())
@@ -317,9 +318,13 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             state.precompile_progress = i + 1;
 
             if (progress_overlay) {
-                progress_overlay->set_progress(i + 1, total);
-                state.render_frame(display, gxm, mem);
-                state.swap_window();
+                const auto now = std::chrono::steady_clock::now();
+                if (i + 1 == total || now - last_overlay_present >= std::chrono::milliseconds(50)) {
+                    progress_overlay->set_progress(i + 1, total);
+                    state.render_frame(display, gxm, mem);
+                    state.swap_window();
+                    last_overlay_present = now;
+                }
             }
         }
 

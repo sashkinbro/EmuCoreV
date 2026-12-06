@@ -229,8 +229,11 @@ COMMAND_SET_STATE(depth_func) {
     const bool is_front = helper.pop<bool>();
     const SceGxmDepthFunc depth_func = helper.pop<SceGxmDepthFunc>();
 
-    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_func : render_context->record.back_depth_func, depth_func))
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_func : render_context->record.back_depth_func, depth_func)) {
+        auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+        if (!vk_context.state.use_extended_dynamic_state_full || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+            vulkan::refresh_pipeline(vk_context);
+    }
 }
 
 COMMAND_SET_STATE(depth_write_enable) {
@@ -238,8 +241,11 @@ COMMAND_SET_STATE(depth_write_enable) {
     const bool is_front = helper.pop<bool>();
     const SceGxmDepthWriteMode mode = helper.pop<SceGxmDepthWriteMode>();
 
-    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_write_mode : render_context->record.back_depth_write_mode, mode))
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(is_front ? render_context->record.front_depth_write_mode : render_context->record.back_depth_write_mode, mode)) {
+        auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+        if (!vk_context.state.use_extended_dynamic_state_full || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+            vulkan::refresh_pipeline(vk_context);
+    }
 }
 
 COMMAND_SET_STATE(polygon_mode) {
@@ -285,9 +291,10 @@ COMMAND_SET_STATE(stencil_func) {
         return;
     }
 
-    if (op_changed)
-        vulkan::refresh_pipeline(dynamic_cast<vulkan::VKContext &>(*render_context));
-    vulkan::sync_stencil_func(dynamic_cast<vulkan::VKContext &>(*render_context), !is_front);
+    auto &vk_context = dynamic_cast<vulkan::VKContext &>(*render_context);
+    if (op_changed && !vk_context.state.use_extended_dynamic_state_full)
+        vulkan::refresh_pipeline(vk_context);
+    vulkan::sync_stencil_func(vk_context, !is_front);
 }
 
 COMMAND_SET_STATE(stencil_ref) {
@@ -335,8 +342,11 @@ COMMAND_SET_STATE(two_sided) {
 
 COMMAND_SET_STATE(cull_mode) {
     TRACY_FUNC_COMMANDS_SET_STATE(cull_mode);
-    if (vulkan::assign_changed(render_context->record.cull_mode, helper.pop<SceGxmCullMode>()))
-        vulkan::refresh_pipeline(*reinterpret_cast<vulkan::VKContext *>(render_context));
+    if (vulkan::assign_changed(render_context->record.cull_mode, helper.pop<SceGxmCullMode>())) {
+        auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
+        if (!vk_context.state.use_extended_dynamic_state || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+            vulkan::refresh_pipeline(vk_context);
+    }
 }
 
 COMMAND_SET_STATE(vertex_stream) {

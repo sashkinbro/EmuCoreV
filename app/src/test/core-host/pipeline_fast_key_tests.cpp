@@ -105,3 +105,12 @@ TEST(PipelineRefresh, AssignChangedReportsRealChangesOnly) {
     EXPECT_EQ(v, 4);
     EXPECT_FALSE(assign_changed(v, 4));
 }
+
+TEST(PipelineEdsPrimitive, GroupsTriangleTopologiesAndKeepsOtherClassesDistinct) {
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_TRIANGLES), SCE_GXM_PRIMITIVE_TRIANGLES);
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_TRIANGLE_STRIP), SCE_GXM_PRIMITIVE_TRIANGLES);
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_TRIANGLE_FAN), SCE_GXM_PRIMITIVE_TRIANGLES);
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_TRIANGLE_EDGES), SCE_GXM_PRIMITIVE_TRIANGLE_EDGES);
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_LINES), SCE_GXM_PRIMITIVE_LINES);
+    EXPECT_EQ(eds_pipeline_primitive_type(SCE_GXM_PRIMITIVE_POINTS), SCE_GXM_PRIMITIVE_POINTS);
+}

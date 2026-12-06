@@ -1245,7 +1245,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 
     // do we need to check for a pipeline change?
-    if (context.refresh_pipeline || type != context.last_primitive) {
+    const bool prim_changed = context.state.use_extended_dynamic_state_full
+        ? PipelineCache::eds_pipeline_primitive_type(type) != PipelineCache::eds_pipeline_primitive_type(context.last_primitive)
+        : type != context.last_primitive;
+    if (context.refresh_pipeline || prim_changed) {
         context.refresh_pipeline = false;
         context.last_primitive = type;
 
@@ -1477,18 +1480,109 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     // create, update and bind descriptors (uniforms and textures)
     draw_bind_descriptors(context, mem);
 
-    const auto set_cull = [&](dsmodel::PassVariant variant) {
+    const auto apply_eds_state = [&](dsmodel::PassVariant variant) {
         if (!context.state.use_extended_dynamic_state)
             return;
-        const vk::CullModeFlags mode = PipelineCache::draw_cull_mode(context.record.cull_mode, variant);
-        if (!context.applied_cull_valid || context.applied_cull != mode) {
+        const GxmRecordState &rec = context.record;
+        const vk::CullModeFlags cull_mode = PipelineCache::draw_cull_mode(rec.cull_mode, variant);
+
+        auto &eds = context.applied_eds;
+        const bool first = !eds.valid;
 #if ECV_LAB_PROF
-            prof::count(prof::C_dynamic_state_sets);
+        uint64_t sets = 0;
 #endif
-            context.render_cmd.setCullModeEXT(mode);
-            context.applied_cull = mode;
-            context.applied_cull_valid = true;
+        if (first || eds.cull_mode != cull_mode) {
+            context.render_cmd.setCullModeEXT(cull_mode);
+            eds.cull_mode = cull_mode;
+#if ECV_LAB_PROF
+            sets++;
+#endif
         }
+        if (context.state.use_extended_dynamic_state_full) {
+            const bool mask_update = context.state.features.use_mask_bit && frag_program->is_maskupdate;
+            const vk::PrimitiveTopology topology = translate_primitive(type);
+            const bool back_state = dsmodel::variant_uses_back_state(variant);
+            const bool depth_test = context.ds_depth_test && !mask_update;
+            const SceGxmDepthWriteMode face_depth_write = back_state ? rec.back_depth_write_mode : rec.front_depth_write_mode;
+            const bool depth_write = depth_test && (face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED);
+            const SceGxmDepthFunc face_depth_func = back_state ? rec.back_depth_func : rec.front_depth_func;
+            const vk::CompareOp depth_compare = context.ds_depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways;
+            const bool stencil_test = context.ds_stencil_test && !mask_update;
+            const GxmStencilStateOp front_op = rec.front_stencil_state_op;
+            const GxmStencilStateOp back_op = (rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED) ? rec.back_stencil_state_op : rec.front_stencil_state_op;
+
+            if (first || eds.topology != topology) {
+                context.render_cmd.setPrimitiveTopologyEXT(topology);
+                eds.topology = topology;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+            if (first || eds.depth_test != depth_test) {
+                context.render_cmd.setDepthTestEnableEXT(depth_test ? VK_TRUE : VK_FALSE);
+                eds.depth_test = depth_test;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+            if (first || eds.depth_write != depth_write) {
+                context.render_cmd.setDepthWriteEnableEXT(depth_write ? VK_TRUE : VK_FALSE);
+                eds.depth_write = depth_write;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+            if (first || eds.depth_compare != depth_compare) {
+                context.render_cmd.setDepthCompareOpEXT(depth_compare);
+                eds.depth_compare = depth_compare;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+            if (first || eds.stencil_test != stencil_test) {
+                context.render_cmd.setStencilTestEnableEXT(stencil_test ? VK_TRUE : VK_FALSE);
+                eds.stencil_test = stencil_test;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+            if (front_op == back_op) {
+                if (first || eds.front_stencil != front_op || eds.back_stencil != back_op) {
+                    context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eFrontAndBack,
+                        translate_stencil_op(front_op.stencil_fail), translate_stencil_op(front_op.depth_pass),
+                        translate_stencil_op(front_op.depth_fail), translate_stencil_func(front_op.func));
+                    eds.front_stencil = front_op;
+                    eds.back_stencil = back_op;
+#if ECV_LAB_PROF
+                    sets++;
+#endif
+                }
+            } else {
+                if (first || eds.front_stencil != front_op) {
+                    context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eFront,
+                        translate_stencil_op(front_op.stencil_fail), translate_stencil_op(front_op.depth_pass),
+                        translate_stencil_op(front_op.depth_fail), translate_stencil_func(front_op.func));
+                    eds.front_stencil = front_op;
+#if ECV_LAB_PROF
+                    sets++;
+#endif
+                }
+                if (first || eds.back_stencil != back_op) {
+                    context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eBack,
+                        translate_stencil_op(back_op.stencil_fail), translate_stencil_op(back_op.depth_pass),
+                        translate_stencil_op(back_op.depth_fail), translate_stencil_func(back_op.func));
+                    eds.back_stencil = back_op;
+#if ECV_LAB_PROF
+                    sets++;
+#endif
+                }
+            }
+        }
+#if ECV_LAB_PROF
+        if (sets)
+            prof::count(prof::C_dynamic_state_sets, sets);
+#endif
+        eds.valid = true;
     };
     // Overlapping primitives inside one fetching draw are ordered only by ROAA. Where the start-up self-test measured that order broken on the
     // input-attachment rung (features.serialize_fbfetch_primitives, renderer.cpp select_fbfetch_split), the draw is issued one primitive at a
@@ -1583,21 +1677,25 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         apply_depth_bias(context, context.face_plan == dsmodel::FacePlan::Back);
         activate_visibility(context, context.face_plan == dsmodel::FacePlan::Back);
         context.instance_draws++;
-        set_cull(context.draw_variant[0]);
+        apply_eds_state(context.draw_variant[0]);
         issue_draw();
 
         if (context.split_pipeline != nullptr) {
-            // second facing: its own pipeline and bias, then bind the first pipeline back (the draw loop assumes it is bound)
+            // second facing: its own pipeline (same handle when EDS1 covers the difference) and bias
             apply_depth_bias(context, true);
             activate_visibility(context, true);
-            context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.split_pipeline);
-            set_cull(context.draw_variant[1]);
+            const bool need_bind = context.split_pipeline != context.current_pipeline;
+            if (need_bind)
+                context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.split_pipeline);
+            apply_eds_state(context.draw_variant[1]);
             context.instance_draws++;
             issue_draw();
-            context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
+            if (need_bind) {
+                context.render_cmd.bindPipeline(vk::PipelineBindPoint::eGraphics, context.current_pipeline);
 #if ECV_LAB_PROF
-            prof::count(prof::C_pipeline_binds, 2);
+                prof::count(prof::C_pipeline_binds, 2);
 #endif
+            }
         }
     };
 

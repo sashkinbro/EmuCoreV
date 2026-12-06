@@ -5,6 +5,8 @@
 // without hashing the state or touching the pipeline maps. Header-only and free of Vulkan types so a host test covers it.
 #pragma once
 
+#include <gxm/types.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -80,6 +82,18 @@ inline bool assign_changed(T &dst, const T &value) {
         return false;
     dst = value;
     return true;
+}
+
+// Canonical primitive type for pipeline keys when VK_EXT_extended_dynamic_state makes topology dynamic within a topology class.
+constexpr SceGxmPrimitiveType eds_pipeline_primitive_type(SceGxmPrimitiveType type) {
+    switch (type) {
+    case SCE_GXM_PRIMITIVE_TRIANGLES:
+    case SCE_GXM_PRIMITIVE_TRIANGLE_STRIP:
+    case SCE_GXM_PRIMITIVE_TRIANGLE_FAN:
+        return SCE_GXM_PRIMITIVE_TRIANGLES;
+    default:
+        return type;
+    }
 }
 
 } // namespace renderer::vulkan
