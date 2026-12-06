@@ -985,20 +985,32 @@ void ScreenRenderer::create_render_pass() {
     };
     subpass.setColorAttachments(attachment_ref);
 
-    vk::SubpassDependency dependency{
-        .srcSubpass = VK_SUBPASS_EXTERNAL,
-        .dstSubpass = 0,
-        .srcStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eComputeShader,
-        .dstStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput,
-        .srcAccessMask = vk::AccessFlags(),
-        // don't forget blending
-        .dstAccessMask = vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite
-    };
+    std::array<vk::SubpassDependency, 2> dependencies{ {
+        vk::SubpassDependency{
+            .srcSubpass = VK_SUBPASS_EXTERNAL,
+            .dstSubpass = 0,
+            .srcStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput | vk::PipelineStageFlagBits::eComputeShader,
+            .dstStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            .srcAccessMask = vk::AccessFlags(),
+            // don't forget blending
+            .dstAccessMask = vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite
+        },
+        // Explicit outgoing tile-flush dependency: required on some Mali drivers (e.g., MediaTek Dimensity)
+        // when subsequent pre-rotation or transfer reads consume the pass output.
+        vk::SubpassDependency{
+            .srcSubpass = 0,
+            .dstSubpass = VK_SUBPASS_EXTERNAL,
+            .srcStageMask = vk::PipelineStageFlagBits::eColorAttachmentOutput,
+            .dstStageMask = vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eTransfer | vk::PipelineStageFlagBits::eBottomOfPipe,
+            .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite,
+            .dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eTransferRead
+        },
+    } };
 
     vk::RenderPassCreateInfo pass_info{};
     pass_info.setAttachments(color_attachment);
     pass_info.setSubpasses(subpass);
-    pass_info.setDependencies(dependency);
+    pass_info.setDependencies(dependencies);
 
     default_render_pass = state.device.createRenderPass(pass_info);
 
@@ -1356,8 +1368,8 @@ void ScreenRenderer::record_pre_rotation() {
     // every screen pass ends in the default render pass family (final layout PRESENT_SRC); FSR also writes by
     // transfer or compute before it
     sync::explicit_barrier(current_cmd_buffer, swapchain_images[index], vkutil::color_subresource_range,
-        // oldLayout PRESENT_SRC takes no source access: the writes reached that layout through the pass' final transition, whose
-        // (implicit) outgoing dependency already made them available; this barrier only orders after those stages
+        // oldLayout ePresentSrcKHR requires empty srcAccessMask per Vulkan validation; the explicit outgoing subpass
+        // dependency in create_render_pass() already makes tile color writes available before this barrier's stage order.
         { sync::S::eColorAttachmentOutput | sync::S::eComputeShader | sync::S::eTransfer, sync::S::eFragmentShader,
             sync::Access{}, sync::A::eShaderRead,
             vk::ImageLayout::ePresentSrcKHR, vk::ImageLayout::eShaderReadOnlyOptimal, true });

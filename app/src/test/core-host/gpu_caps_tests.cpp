@@ -64,6 +64,15 @@ TEST(GpuCaps, SubmitTrackingUsesFencesOnStockBifrostAndMaliG57) {
     EXPECT_EQ(choose_strategy(caps).submit, SubmitTracking::Fences);
 }
 
+TEST(GpuCaps, ArmUnknownDriverIdFallsBackToArmProprietary) {
+    constexpr GpuIdentity arm_unknown{ vendor_id_arm, 0, 0 };
+    constexpr GpuIdentity panvk{ vendor_id_arm, 20, 0 };
+    EXPECT_TRUE(driver_facts(arm_unknown).fixed_texture_decode_budget);
+    EXPECT_TRUE(needs_mali_fence_tracking(arm_unknown, "Mali-G57 MC2"));
+    EXPECT_FALSE(driver_facts(panvk).fixed_texture_decode_budget);
+    EXPECT_FALSE(needs_mali_fence_tracking(panvk, "Mali-G57 MC2"));
+}
+
 TEST(GpuCaps, ConfiguredMemoryMappingUsesPageTableOnlyWhenSafe) {
     constexpr int all_modes = 0b11111;
     const auto requested = configured_mapping_method("page-table");

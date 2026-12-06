@@ -123,6 +123,12 @@ inline bool rule_matches(const DriverRule &r, const GpuIdentity &id) {
 // vendorID, VkDriverId or the device name.
 inline constexpr uint32_t vendor_id_qualcomm = 0x5143;
 inline constexpr uint32_t vendor_id_nvidia = 0x10DE;
+inline constexpr uint32_t vendor_id_arm = 0x13B5;
+
+inline bool is_arm_proprietary(const GpuIdentity &id) {
+    const DriverFamily family = classify_driver(id);
+    return family == DriverFamily::ArmProprietary || (id.vendor_id == vendor_id_arm && family == DriverFamily::Unknown);
+}
 
 struct DriverFacts {
     // adrenotools can replace the system driver: any Qualcomm GPU, stock blob or Turnip
@@ -156,7 +162,7 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     f.stock_adreno = stock_adreno;
     f.present_gui_in_own_pass = stock_adreno;
     f.swapchain_storage_unsupported = turnip;
-    f.fixed_texture_decode_budget = family == DriverFamily::ArmProprietary;
+    f.fixed_texture_decode_budget = is_arm_proprietary(id);
     f.queue_global_priority_unsupported = id.vendor_id == vendor_id_nvidia;
     f.mprotect_on_imported_host_memory = id.vendor_id == vendor_id_nvidia || family == DriverFamily::NvidiaProprietary;
     return f;
@@ -177,7 +183,7 @@ inline bool needs_adreno_fbfetch_pass_split(const GpuIdentity &id, std::string_v
 }
 
 inline bool needs_mali_fence_tracking(const GpuIdentity &id, std::string_view name) {
-    if (classify_driver(id) != DriverFamily::ArmProprietary)
+    if (!is_arm_proprietary(id))
         return false;
     // Killzone can lose the device on the G57 timeline path. Use fences there and on older Bifrost GPUs.
     constexpr std::array<std::string_view, 7> models = {

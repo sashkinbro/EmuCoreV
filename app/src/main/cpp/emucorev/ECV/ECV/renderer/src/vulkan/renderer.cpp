@@ -997,6 +997,9 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             // the optional-extension map enables everything the driver lists; extensions of paths that were not selected stay off
             // multisampled GXM scenes (B140, msaa.cpp) need render pass 2 + depth/stencil resolve on the VkRenderPass path
             const bool msaa_wanted = gpu_caps.render_pass2 && gpu_strategy.msaa_resolve == MsaaResolvePath::ResolveAttachment && !use_dynamic_rendering;
+            const bool has_ext_roaa = std::any_of(device_extensions.begin(), device_extensions.end(), [](const char *e) {
+                return std::string_view(e) == VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME;
+            });
             std::erase_if(device_extensions, [&](const char *e) {
                 const std::string_view n(e);
                 if (!use_dynamic_rendering && (n == VK_KHR_DYNAMIC_RENDERING_EXTENSION_NAME || n == VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME))
@@ -1004,6 +1007,11 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 if (!use_dynamic_rendering && !msaa_wanted
                     && (n == VK_KHR_DEPTH_STENCIL_RESOLVE_EXTENSION_NAME || n == VK_KHR_CREATE_RENDERPASS_2_EXTENSION_NAME
                         || n == VK_KHR_MULTIVIEW_EXTENSION_NAME || n == VK_KHR_MAINTENANCE_2_EXTENSION_NAME))
+                    return true;
+                if ((n == VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME || n == VK_ARM_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME)
+                    && !support_rasterized_order_access)
+                    return true;
+                if (has_ext_roaa && n == VK_ARM_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME)
                     return true;
                 if (!support_ext_dyn_state && n == VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME)
                     return true;
@@ -1031,7 +1039,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             features.support_shader_interlock = support_shader_interlock;
         }
 
-        features.preserve_f16_nan_as_u16 = static_cast<bool>(physical_device_features.independentBlend);
+        const vk::FormatFeatureFlags raw_u16_feats = physical_device.getFormatProperties(vk::Format::eR16G16B16A16Uint).optimalTilingFeatures;
+        const bool raw_u16_supported = (raw_u16_feats & vk::FormatFeatureFlagBits::eStorageImage)
+            && (raw_u16_feats & vk::FormatFeatureFlagBits::eColorAttachment);
+        features.preserve_f16_nan_as_u16 = static_cast<bool>(physical_device_features.independentBlend) && raw_u16_supported;
+        if (physical_device_features.independentBlend && !raw_u16_supported)
+            LOG_WARN("Disabling preserve_f16_nan_as_u16: R16G16B16A16Uint lacks storage/color-attachment support (features 0x{:X})", static_cast<uint32_t>(raw_u16_feats));
 
         // Programs that test for NaN declare SignedZeroInfNanPreserve (shader/spirv_recompiler.cpp). Without it a driver may assume NaN
         // and Inf never occur and fold the test away (Adreno 840 stock: NaN from the Uncharted wall shader reached the HDR buffer).
@@ -1246,10 +1259,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         cmd_buffer.clearColorImage(default_image.image, vk::ImageLayout::eTransferDstOptimal, white, vkutil::color_subresource_range);
         default_image.transition_to(cmd_buffer, vkutil::ImageLayout::StorageImage);
 
-        // dummy raw u16 storage image, bound at the raw-color slot when the current surface has no raw alias
-        default_raw_image = vkutil::Image(1, 1, vk::Format::eR16G16B16A16Uint);
-        default_raw_image.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eInputAttachment | vk::ImageUsageFlagBits::eTransferDst);
-        default_raw_image.transition_to(cmd_buffer, vkutil::ImageLayout::StorageImage);
+        if (features.preserve_f16_nan_as_u16) {
+            // dummy raw u16 storage image, bound at the raw-color slot when the current surface has no raw alias
+            default_raw_image = vkutil::Image(1, 1, vk::Format::eR16G16B16A16Uint);
+            default_raw_image.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eInputAttachment | vk::ImageUsageFlagBits::eTransferDst);
+            default_raw_image.transition_to(cmd_buffer, vkutil::ImageLayout::StorageImage);
+        }
         vkutil::end_single_time_command(device, general_queue, general_command_pool, cmd_buffer);
 
         // create the default sampler
