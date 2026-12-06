@@ -21,7 +21,7 @@ data class VitaCoreConfig(
     val memoryMapping: String = GpuMemoryMapping.DEFAULT,
     val screenFilter: String = LiveGraphicsSettings.DEFAULT_SCREEN_FILTER,
     val anisotropicFiltering: Int = 1,
-    val asyncPipelineCompilation: Boolean = true,
+    val asyncPipelineCompilation: Boolean = false,
     val showCompileShaders: Boolean = true,
     val importTextures: Boolean = false,
     val exportTextures: Boolean = false,

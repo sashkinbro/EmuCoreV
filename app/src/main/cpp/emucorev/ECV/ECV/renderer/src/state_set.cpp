@@ -231,7 +231,7 @@ COMMAND_SET_STATE(depth_func) {
 
     if (vulkan::assign_changed(is_front ? render_context->record.front_depth_func : render_context->record.back_depth_func, depth_func)) {
         auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
-        if (!vk_context.state.use_extended_dynamic_state_full || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+        if (!vk_context.state.eds_has_depth() || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
             vulkan::refresh_pipeline(vk_context);
     }
 }
@@ -243,7 +243,7 @@ COMMAND_SET_STATE(depth_write_enable) {
 
     if (vulkan::assign_changed(is_front ? render_context->record.front_depth_write_mode : render_context->record.back_depth_write_mode, mode)) {
         auto &vk_context = *reinterpret_cast<vulkan::VKContext *>(render_context);
-        if (!vk_context.state.use_extended_dynamic_state_full || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
+        if (!vk_context.state.eds_has_depth() || render_context->record.two_sided == SCE_GXM_TWO_SIDED_ENABLED)
             vulkan::refresh_pipeline(vk_context);
     }
 }
@@ -292,7 +292,7 @@ COMMAND_SET_STATE(stencil_func) {
     }
 
     auto &vk_context = dynamic_cast<vulkan::VKContext &>(*render_context);
-    if (op_changed && !vk_context.state.use_extended_dynamic_state_full)
+    if (op_changed && !vk_context.state.eds_has_stencil())
         vulkan::refresh_pipeline(vk_context);
     vulkan::sync_stencil_func(vk_context, !is_front);
 }

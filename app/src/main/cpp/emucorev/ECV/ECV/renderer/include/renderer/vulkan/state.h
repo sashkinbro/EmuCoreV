@@ -91,6 +91,16 @@ struct VKState : public renderer::State {
     bool use_extended_dynamic_state = false;
     // Full EDS1 (topology class + depth/stencil dynamic state); disabled on Mali arm-blob where dynamic depth/stencil drops geometry
     bool use_extended_dynamic_state_full = false;
+    // Fine-grained EDS1 mask (EdsDynamicBits in pipeline_fast_key.h)
+    uint32_t eds_dynamic_mask = 0;
+    // VK_EXT_pipeline_creation_cache_control: non-blocking probe on async path when pipeline is already in VkPipelineCache
+    bool use_pipeline_cache_control = false;
+    // VK_EXT_vertex_input_dynamic_state: bind vertex input state dynamically per draw, deduplicating vertex layout permutations
+    bool use_vertex_input_dynamic_state = false;
+
+    bool eds_has_topo() const { return (eds_dynamic_mask & EDS_PRIMITIVE_TOPO) != 0; }
+    bool eds_has_depth() const { return (eds_dynamic_mask & EDS_DEPTH_STATE) != 0; }
+    bool eds_has_stencil() const { return (eds_dynamic_mask & EDS_STENCIL_STATE) != 0; }
     // FbFetchPath::CopySnapshot: framebuffer-fetch draws read a snapshot copy of the attachment (set from the strategy or the start-up self-test verdict)
     bool use_copy_snapshot = false;
     // SubmitTracking::TimelineSemaphore: every scene submit signals ++submit_counter (render thread only); null when fences are used

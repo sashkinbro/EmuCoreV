@@ -117,7 +117,7 @@ class GameProfileOverridesTest {
               <audio audio-volume="50"/>
               <emucorev gpu-driver-mode="global" gamepad-swap-sticks="true"/>
             </config>""".trimIndent())
-        global { it.copy(audioVolume = 70) }
+        global { it.copy(audioVolume = 70, asyncPipelineCompilation = true) }
 
         val profile = repository.loadProfile(titleId)
         assertEquals(ConfigOverrides.LEGACY_PINNED, profile.overrides)

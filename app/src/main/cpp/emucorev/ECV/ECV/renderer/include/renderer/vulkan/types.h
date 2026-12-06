@@ -42,6 +42,11 @@ struct MemState;
 
 namespace renderer::vulkan {
 
+struct VertexInputDynamicCache {
+    std::vector<vk::VertexInputBindingDescription2EXT> bindings;
+    std::vector<vk::VertexInputAttributeDescription2EXT> attributes;
+};
+
 struct VKState;
 struct VKRenderTarget;
 
@@ -533,6 +538,8 @@ struct VKContext : public renderer::Context {
         bool stencil_test = false;
         GxmStencilStateOp front_stencil{};
         GxmStencilStateOp back_stencil{};
+        uint64_t vids_program_addr = 0;
+        uint64_t vids_program_key = 0;
     };
     AppliedEdsState applied_eds;
     dsmodel::PassVariant draw_variant[2] = {};

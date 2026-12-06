@@ -30,7 +30,7 @@ internal object NativeCoreConfigDefaults {
         "screen-filter" to "Bilinear",
         "v-sync" to "true",
         "anisotropic-filtering" to "1",
-        "async-pipeline-compilation" to "true",
+        "async-pipeline-compilation" to "false",
         "show-compile-shaders" to "true",
         "import-textures" to "false",
         "export-textures" to "false",

@@ -82,11 +82,11 @@ class VitaCoreConfigRepositoryTest {
     @Test
     fun deletingConfigYmlReallyResetsCoreKeys() {
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig(resolutionMultiplier = 3f, asyncPipelineCompilation = false, gyroMode = VitaCoreConfig.GYRO_MODE_AIM))
+        repository.save(VitaCoreConfig(resolutionMultiplier = 3f, asyncPipelineCompilation = true, gyroMode = VitaCoreConfig.GYRO_MODE_AIM))
         configFile.delete()
         val config = repository.ensureDefaultsPersisted()
         assertEquals(1f, config.resolutionMultiplier)
-        assertTrue(config.asyncPipelineCompilation)
+        assertFalse(config.asyncPipelineCompilation)
         assertEquals(VitaCoreConfig.GYRO_MODE_AIM, config.gyroMode)
     }
 
@@ -118,7 +118,7 @@ class VitaCoreConfigRepositoryTest {
             .putString("gamepad-swap-sticks", "true").putString("audio-volume", "40").commit()
 
         val config = VitaCoreConfigRepository(context).ensureDefaultsPersisted()
-        assertTrue(config.asyncPipelineCompilation)
+        assertFalse(config.asyncPipelineCompilation)
         assertTrue(config.exportAsPng)
         assertEquals(2f, config.resolutionMultiplier)
         assertTrue(config.gamepadSwapSticks)
@@ -131,8 +131,8 @@ class VitaCoreConfigRepositoryTest {
         assertEquals("9", prefs.getString("config-schema-version", null))
 
         // the migration runs once: a later explicit choice survives
-        VitaCoreConfigRepository(context).save(config.copy(asyncPipelineCompilation = false))
-        assertFalse(VitaCoreConfigRepository(context).ensureDefaultsPersisted().asyncPipelineCompilation)
+        VitaCoreConfigRepository(context).save(config.copy(asyncPipelineCompilation = true))
+        assertTrue(VitaCoreConfigRepository(context).ensureDefaultsPersisted().asyncPipelineCompilation)
     }
 
     @Test
@@ -208,11 +208,11 @@ class VitaCoreConfigRepositoryTest {
     @Test
     fun coreUpdateKeepsDisplayAndInputChoicesButResetsRendererKeys() {
         val repository = VitaCoreConfigRepository(context)
-        repository.save(VitaCoreConfig(asyncPipelineCompilation = false, resolutionMultiplier = 2f, touchHaptics = false))
+        repository.save(VitaCoreConfig(asyncPipelineCompilation = true, resolutionMultiplier = 2f, touchHaptics = false))
         var cleared = false
         val config = repository.resetAfterCoreUpdate { cleared = configFile.delete() }
         assertTrue(cleared)
-        assertTrue(config.asyncPipelineCompilation)
+        assertFalse(config.asyncPipelineCompilation)
         assertEquals(2f, config.resolutionMultiplier)
         assertFalse(config.touchHaptics)
         assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
@@ -223,10 +223,10 @@ class VitaCoreConfigRepositoryTest {
         val backup = SettingsBackupRepository(context, AppPreferences(context), VitaCoreConfigRepository(context), CustomizationPreferences(context))
         // a backup written before the schema stamp: every field, including stale renderer and debug values
         val old = JSONObject().put("format", 1).put("core", JSONObject()
-            .put("backendRenderer", "OpenGL").put("asyncPipelineCompilation", false).put("resolutionMultiplier", 2.0)
+            .put("backendRenderer", "OpenGL").put("asyncPipelineCompilation", true).put("resolutionMultiplier", 2.0)
             .put("touchHaptics", false).put("screenFilter", "Bilinear").put("fpsHack", true).put("memoryMapping", "page-table"))
         val restored = backup.restoreJson(old, applyApp = false, applyCore = true, applyCustomization = false)
-        assertTrue(restored.asyncPipelineCompilation)
+        assertFalse(restored.asyncPipelineCompilation)
         assertEquals(2f, restored.resolutionMultiplier)
         assertFalse(restored.touchHaptics)
         assertEquals(setOf("resolution-multiplier", "touch-haptics", "config-schema-version"), fileKeys())
@@ -236,8 +236,8 @@ class VitaCoreConfigRepositoryTest {
         assertEquals(setOf("resolutionMultiplier", "touchHaptics"), exported.getJSONObject("core").keys().asSequence().toSet())
 
         // a current-schema backup keeps an explicit choice; the retired renderer keys are ignored
-        exported.getJSONObject("core").put("asyncPipelineCompilation", false).put("backendRenderer", "OpenGL").put("useAngle", true)
-        assertFalse(backup.restoreJson(exported, applyApp = false, applyCore = true, applyCustomization = false).asyncPipelineCompilation)
+        exported.getJSONObject("core").put("asyncPipelineCompilation", true).put("backendRenderer", "OpenGL").put("useAngle", true)
+        assertTrue(backup.restoreJson(exported, applyApp = false, applyCore = true, applyCustomization = false).asyncPipelineCompilation)
     }
 
     @Test

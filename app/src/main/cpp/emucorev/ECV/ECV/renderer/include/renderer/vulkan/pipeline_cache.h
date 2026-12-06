@@ -62,6 +62,7 @@ namespace vulkan {
 struct VKState;
 struct VKContext;
 struct CompileRequest;
+struct VertexInputDynamicCache;
 
 // What the pipeline needs to know about the depth/stencil attachment of the scene (the render pass handle alone does not tell)
 struct PipelineDsInfo {
@@ -96,6 +97,8 @@ public:
     static constexpr SceGxmPrimitiveType eds_pipeline_primitive_type(SceGxmPrimitiveType type) {
         return renderer::vulkan::eds_pipeline_primitive_type(type);
     }
+    uint64_t vertex_vids_key(const SceGxmVertexProgram &vertex_program);
+    const VertexInputDynamicCache &get_vertex_input_dynamic(const SceGxmVertexProgram &vertex_program, MemState &mem);
     // Measurement switch (lab A/B, debug builds): in-place compiles for a fixed time, the behaviour before the load warm-up.
     void force_sync_compilation_for(std::chrono::milliseconds duration) {
         const auto until = std::chrono::steady_clock::now() + duration;
@@ -171,6 +174,7 @@ private:
 
     // reads a precompiled module from the shader cache directory, does not touch the shaders map
     vk::ShaderModule load_cached_shader_module(const Sha256Hash &hash);
+    vk::PipelineShaderStageCreateInfo try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false);
     vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false);
     vk::PipelineVertexInputStateCreateInfo get_vertex_input_state(const SceGxmVertexProgram &vertex_program, MemState &mem);
 
@@ -211,7 +215,7 @@ private:
     // each pipeline compiler thread uses this function as its entrypoint
     void compiler_thread(MemState &mem);
 
-    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1);
+    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false);
 
 public:
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }

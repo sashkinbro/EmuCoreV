@@ -84,6 +84,16 @@ inline bool assign_changed(T &dst, const T &value) {
     return true;
 }
 
+// Fine-grained extended dynamic state (EDS1) capabilities enabled on the active device.
+enum EdsDynamicBits : uint32_t {
+    EDS_NONE = 0,
+    EDS_CULL_MODE = 1u << 0,
+    EDS_PRIMITIVE_TOPO = 1u << 1,
+    EDS_DEPTH_STATE = 1u << 2,
+    EDS_STENCIL_STATE = 1u << 3,
+    EDS_ALL_FULL = EDS_CULL_MODE | EDS_PRIMITIVE_TOPO | EDS_DEPTH_STATE | EDS_STENCIL_STATE,
+};
+
 // Canonical primitive type for pipeline keys when VK_EXT_extended_dynamic_state makes topology dynamic within a topology class.
 constexpr SceGxmPrimitiveType eds_pipeline_primitive_type(SceGxmPrimitiveType type) {
     switch (type) {

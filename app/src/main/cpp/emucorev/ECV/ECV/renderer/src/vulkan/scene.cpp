@@ -1245,7 +1245,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
 
     // do we need to check for a pipeline change?
-    const bool prim_changed = context.state.use_extended_dynamic_state_full
+    const bool prim_changed = context.state.eds_has_topo()
         ? PipelineCache::eds_pipeline_primitive_type(type) != PipelineCache::eds_pipeline_primitive_type(context.last_primitive)
         : type != context.last_primitive;
     if (context.refresh_pipeline || prim_changed) {
@@ -1481,7 +1481,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     draw_bind_descriptors(context, mem);
 
     const auto apply_eds_state = [&](dsmodel::PassVariant variant) {
-        if (!context.state.use_extended_dynamic_state)
+        if (!context.state.use_extended_dynamic_state && !context.state.use_vertex_input_dynamic_state)
             return;
         const GxmRecordState &rec = context.record;
         const vk::CullModeFlags cull_mode = PipelineCache::draw_cull_mode(rec.cull_mode, variant);
@@ -1491,26 +1491,29 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #if ECV_LAB_PROF
         uint64_t sets = 0;
 #endif
-        if (first || eds.cull_mode != cull_mode) {
+        if (context.state.use_extended_dynamic_state && (first || eds.cull_mode != cull_mode)) {
             context.render_cmd.setCullModeEXT(cull_mode);
             eds.cull_mode = cull_mode;
 #if ECV_LAB_PROF
             sets++;
 #endif
         }
-        if (context.state.use_extended_dynamic_state_full) {
-            const bool mask_update = context.state.features.use_mask_bit && frag_program->is_maskupdate;
+        if (context.state.use_vertex_input_dynamic_state) {
+            if (first || eds.vids_program_addr != rec.vertex_program.address() || eds.vids_program_key != vert_program->key_hash) {
+                const auto &vids = context.state.pipeline_cache.get_vertex_input_dynamic(*vert_program, mem);
+                context.render_cmd.setVertexInputEXT(vids.bindings, vids.attributes);
+                eds.vids_program_addr = rec.vertex_program.address();
+                eds.vids_program_key = vert_program->key_hash;
+#if ECV_LAB_PROF
+                sets++;
+#endif
+            }
+        }
+        const uint32_t eds_mask = context.state.eds_dynamic_mask;
+        const bool mask_update = context.state.features.use_mask_bit && frag_program->is_maskupdate;
+        const bool back_state = dsmodel::variant_uses_back_state(variant);
+        if (eds_mask & EDS_PRIMITIVE_TOPO) {
             const vk::PrimitiveTopology topology = translate_primitive(type);
-            const bool back_state = dsmodel::variant_uses_back_state(variant);
-            const bool depth_test = context.ds_depth_test && !mask_update;
-            const SceGxmDepthWriteMode face_depth_write = back_state ? rec.back_depth_write_mode : rec.front_depth_write_mode;
-            const bool depth_write = depth_test && (face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED);
-            const SceGxmDepthFunc face_depth_func = back_state ? rec.back_depth_func : rec.front_depth_func;
-            const vk::CompareOp depth_compare = context.ds_depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways;
-            const bool stencil_test = context.ds_stencil_test && !mask_update;
-            const GxmStencilStateOp front_op = rec.front_stencil_state_op;
-            const GxmStencilStateOp back_op = (rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED) ? rec.back_stencil_state_op : rec.front_stencil_state_op;
-
             if (first || eds.topology != topology) {
                 context.render_cmd.setPrimitiveTopologyEXT(topology);
                 eds.topology = topology;
@@ -1518,6 +1521,14 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                 sets++;
 #endif
             }
+        }
+        if (eds_mask & EDS_DEPTH_STATE) {
+            const bool depth_test = context.ds_depth_test && !mask_update;
+            const SceGxmDepthWriteMode face_depth_write = back_state ? rec.back_depth_write_mode : rec.front_depth_write_mode;
+            const bool depth_write = depth_test && (face_depth_write == SCE_GXM_DEPTH_WRITE_ENABLED);
+            const SceGxmDepthFunc face_depth_func = back_state ? rec.back_depth_func : rec.front_depth_func;
+            const vk::CompareOp depth_compare = context.ds_depth_test ? translate_depth_func(face_depth_func) : vk::CompareOp::eAlways;
+
             if (first || eds.depth_test != depth_test) {
                 context.render_cmd.setDepthTestEnableEXT(depth_test ? VK_TRUE : VK_FALSE);
                 eds.depth_test = depth_test;
@@ -1539,6 +1550,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                 sets++;
 #endif
             }
+        }
+        if (eds_mask & EDS_STENCIL_STATE) {
+            const bool stencil_test = context.ds_stencil_test && !mask_update;
+            const GxmStencilStateOp front_op = rec.front_stencil_state_op;
+            const GxmStencilStateOp back_op = (rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED) ? rec.back_stencil_state_op : rec.front_stencil_state_op;
+
             if (first || eds.stencil_test != stencil_test) {
                 context.render_cmd.setStencilTestEnableEXT(stencil_test ? VK_TRUE : VK_FALSE);
                 eds.stencil_test = stencil_test;

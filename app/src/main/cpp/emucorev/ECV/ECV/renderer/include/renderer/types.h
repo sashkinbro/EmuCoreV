@@ -218,6 +218,7 @@ struct FragmentProgram : ShaderProgram {
 
 namespace vulkan {
 struct VertexStreamLayout;
+struct VertexInputDynamicCache;
 } // namespace vulkan
 
 struct VertexProgram : ShaderProgram {
@@ -225,6 +226,10 @@ struct VertexProgram : ShaderProgram {
     uint32_t varying_location_mask = 0xFFFFFFFFu; // (0xFFFFFFFF = not yet computed)
     // Vulkan: per-program vertex stream layout (scene.cpp), built on the first draw instead of on every draw
     std::shared_ptr<const vulkan::VertexStreamLayout> stream_layout;
+    // Vulkan VK_EXT_vertex_input_dynamic_state: hash of SPIR-V-visible attributes only (ignores stride/offset permutations)
+    uint64_t vids_shader_key = 0;
+    bool vids_shader_key_ready = false;
+    std::shared_ptr<const vulkan::VertexInputDynamicCache> vids_cache;
 };
 
 struct ShadersHash {
