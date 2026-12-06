@@ -47,6 +47,7 @@ void ThreadState::exit(SceInt32 status) {
     std::lock_guard<std::mutex> guard(mutex);
     run_end_callback = true;
     exit_requested = true;
+    loop_sync_needed.store(true, std::memory_order_release);
     returned_value = static_cast<uint32_t>(status);
 }
 
@@ -65,6 +66,7 @@ void ThreadState::update_status(ThreadStatus status, std::optional<ThreadStatus>
         kernel.thread_wake_counter.fetch_add(1, std::memory_order_relaxed);
 
     this->status = status;
+    loop_sync_needed.store(true, std::memory_order_release);
     status_cond.notify_all();
 
     if (status == ThreadStatus::dormant) {
@@ -210,7 +212,7 @@ SceUInt32 ThreadState::process_callbacks() {
             dispatch->state.frame_sequence = next_continuation_sequence++;
             dispatch->state.operation = WaitOperation::callback_dispatch;
             dispatch->state.args[0] = last_import_nid;
-            dispatch->state.context = last_import_context;
+            dispatch->state.context = last_import_context_valid ? last_import_context : (cpu ? save_context(*cpu) : last_import_context);
             wait_continuations.push_back(dispatch);
         }
     }
@@ -296,6 +298,7 @@ void ThreadState::exit_delete(bool exit) {
 
     run_end_callback = exit;
     delete_requested = true;
+    loop_sync_needed.store(true, std::memory_order_release);
 
     if (status == ThreadStatus::running) {
         stop(*cpu);
@@ -312,6 +315,7 @@ void ThreadState::suspend_and_wait() {
     guest_sched_release_for_block();
     std::unique_lock<std::mutex> lock(mutex);
     vm_suspended = true;
+    loop_sync_needed.store(true, std::memory_order_release);
 
     if (status != ThreadStatus::running)
         return;
@@ -335,6 +339,7 @@ void ThreadState::resume_if_suspended() {
 void ThreadState::request_world_stop() {
     std::unique_lock<std::mutex> lock(mutex);
     world_stop_requested = true;
+    loop_sync_needed.store(true, std::memory_order_release);
 
     if (status != ThreadStatus::running)
         return;
@@ -371,6 +376,7 @@ void ThreadState::suspend() {
         const std::lock_guard<std::mutex> lock(mutex);
         suspend_requested = true;
         debugger_suspended = true;
+        loop_sync_needed.store(true, std::memory_order_release);
     }
     stop(*cpu);
 }
@@ -383,6 +389,7 @@ void ThreadState::resume(bool step) {
         single_stepping = step;
         suspend_requested = false;
         debugger_suspended = false;
+        loop_sync_needed.store(true, std::memory_order_release);
         if (!freeze_waiting && !world_stop_requested && !vm_suspended && !session_suspended)
             update_status(ThreadStatus::running);
         status_cond.notify_all();
@@ -393,6 +400,7 @@ ThreadStatus ThreadState::pause_for_session() {
     std::unique_lock lock(mutex);
     const auto previous_status = status;
     session_suspended = true;
+    loop_sync_needed.store(true, std::memory_order_release);
     if (status == ThreadStatus::running && cpu) {
         lock.unlock();
         stop(*cpu);
@@ -417,12 +425,13 @@ void ThreadState::park_creation_for_capture() {
     world_stop_requested = true;
     world_stopped = true;
     freeze_waiting = true;
+    loop_sync_needed.store(true, std::memory_order_release);
     if (!creation_wait) {
         creation_wait = std::make_shared<WaitContinuation>();
         creation_wait->state.frame_sequence = next_continuation_sequence++;
         creation_wait->state.operation = WaitOperation::creation_import;
         creation_wait->state.args[0] = last_import_nid;
-        creation_wait->state.context = last_import_context;
+        creation_wait->state.context = last_import_context_valid ? last_import_context : (cpu ? save_context(*cpu) : last_import_context);
         wait_continuations.push_back(creation_wait);
     }
     guest_sched_release_for_block();

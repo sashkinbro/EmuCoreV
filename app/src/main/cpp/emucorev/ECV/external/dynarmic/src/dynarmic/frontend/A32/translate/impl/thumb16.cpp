@@ -663,7 +663,7 @@ bool TranslatorVisitor::thumb16_WFE() {
 
 // WFI<c>
 bool TranslatorVisitor::thumb16_WFI() {
-    if (!options.hook_hint_instructions) {
+    if (!options.hook_hint_instructions && !options.hook_wfi_instruction) {
         return true;
     }
     return RaiseException(Exception::WaitForInterrupt);

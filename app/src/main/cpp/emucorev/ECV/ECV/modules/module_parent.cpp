@@ -182,29 +182,46 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
         set_last_import_call(nid, read_lr(cpu));
 #endif
 
-    const ImportFn *fn = resolve_import(nid);
-    if (fn) {
-        (*fn)(emuenv, cpu, thread_id);
-    } else {
-        const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-        // make the function return 0
-        write_reg(*thread->cpu, 0, 0);
+    switch (nid) {
+    case 0xB110C123: { // sceKernelGetProcessTimeWide
+        const uint64_t t = emuenv.kernel.process_time_us();
+        write_reg(cpu, 0, static_cast<uint32_t>(t));
+        write_reg(cpu, 1, static_cast<uint32_t>(t >> 32));
+        break;
+    }
+    case 0xE9F973B1: // sceKernelGetProcessTimeLow
+        write_reg(cpu, 0, static_cast<uint32_t>(emuenv.kernel.process_time_us()));
+        break;
+    case 0x0FB972F9: // sceKernelGetThreadId
+        write_reg(cpu, 0, static_cast<uint32_t>(thread_id));
+        break;
+    default: {
+        const ImportFn *fn = resolve_import(nid);
+        if (fn) {
+            (*fn)(emuenv, cpu, thread_id);
+        } else {
+            const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
+            // make the function return 0
+            write_reg(*thread->cpu, 0, 0);
 
 #ifndef NDEBUG
-        if (spdlog::default_logger_raw()->should_log(spdlog::level::err)
-            && (!emuenv.missing_nids.contains(nid) || LOG_UNK_NIDS_ALWAYS)) {
-            std::string lib_name = "unknown library";
-            {
-                const std::lock_guard<std::mutex> guard(emuenv.kernel.export_nids_mutex);
-                const auto lib_it = emuenv.kernel.nid_libraries.find(nid);
-                if (lib_it != emuenv.kernel.nid_libraries.end())
-                    lib_name = lib_it->second;
+            if (spdlog::default_logger_raw()->should_log(spdlog::level::err)
+                && (!emuenv.missing_nids.contains(nid) || LOG_UNK_NIDS_ALWAYS)) {
+                std::string lib_name = "unknown library";
+                {
+                    const std::lock_guard<std::mutex> guard(emuenv.kernel.export_nids_mutex);
+                    const auto lib_it = emuenv.kernel.nid_libraries.find(nid);
+                    if (lib_it != emuenv.kernel.nid_libraries.end())
+                        lib_name = lib_it->second;
+                }
+                LOG_ERROR("Import function for NID {} ({}) not found - RETURNING 0 (thread name: {}, thread ID: {}, LR: {})", log_hex(nid), lib_name, thread->name, thread_id, log_hex(read_lr(cpu)));
+                if (!LOG_UNK_NIDS_ALWAYS)
+                    emuenv.missing_nids.insert(nid);
             }
-            LOG_ERROR("Import function for NID {} ({}) not found - RETURNING 0 (thread name: {}, thread ID: {}, LR: {})", log_hex(nid), lib_name, thread->name, thread_id, log_hex(read_lr(cpu)));
-            if (!LOG_UNK_NIDS_ALWAYS)
-                emuenv.missing_nids.insert(nid);
-        }
 #endif
+        }
+        break;
+    }
     }
 #if ECV_ORACLE
     if (hle_traced)

@@ -47,9 +47,22 @@ struct BiquadLogicalState : public ModuleLogicalState {
     uint32_t first_send_data_index = 0;
     bool first_send_known = false;
 
+    // Cached biquad coefficients across frames when module parameters are unchanged.
+    bool coeff_cache_valid = false;
+    bool cached_bypassed = false;
+    uint32_t cached_desc_id = 0;
+    double cached_sample_rate = 0.0;
+    uint32_t cached_param_words[max_biquad_stages][5] = {};
+    dsp::BiquadCoeffs cached_coeffs[max_biquad_stages];
+    bool cached_any_stage_active = false;
+
     void reset_stage(const uint32_t index) {
         stage[index][0].reset();
         stage[index][1].reset();
+    }
+
+    void invalidate_coeff_cache() {
+        coeff_cache_valid = false;
     }
 };
 

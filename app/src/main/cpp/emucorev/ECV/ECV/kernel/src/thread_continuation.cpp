@@ -326,7 +326,9 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
             const std::lock_guard lock(mutex);
             skip_callback_dispatch_once = true;
             last_import_nid = state.args[0];
+            last_import_lr = state.context.cpu_registers[14];
             last_import_context = state.context;
+            last_import_context_valid = true;
         }
         kernel.call_import(*cpu, state.args[0], id);
         clear_exclusive(*cpu);
@@ -342,7 +344,9 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
             const std::lock_guard lock(mutex);
             restoring_wait.reset();
             last_import_nid = state.args[0];
+            last_import_lr = state.context.cpu_registers[14];
             last_import_context = state.context;
+            last_import_context_valid = true;
         }
         if (!cpu || !restartable_creation_import(state.args[0]))
             return SCE_KERNEL_ERROR_INVALID_ARGUMENT;

@@ -147,6 +147,46 @@ bool VoiceScheduler::off(const MemState &mem, Voice *voice) {
     return true;
 }
 
+namespace {
+struct UpdateScratch {
+    std::vector<ngs::Voice *> queue_copy;
+    std::vector<ngs::Voice *> members;
+    std::vector<ngs::Voice *> implicit_sources;
+    std::vector<uint32_t> incoming_count;
+    std::vector<uint8_t> has_outgoing;
+    std::vector<std::pair<ngs::Voice *, uint32_t>> candidates;
+    bool in_use = false;
+};
+
+struct UpdateScratchScope {
+    UpdateScratch fallback;
+    UpdateScratch &scratch;
+
+    static UpdateScratch &acquire(UpdateScratch &fb) {
+        thread_local UpdateScratch tls;
+        if (!tls.in_use) {
+            tls.in_use = true;
+            return tls;
+        }
+        fb.in_use = true;
+        return fb;
+    }
+
+    UpdateScratchScope()
+        : scratch(acquire(fallback)) {}
+
+    ~UpdateScratchScope() {
+        scratch.queue_copy.clear();
+        scratch.members.clear();
+        scratch.implicit_sources.clear();
+        scratch.incoming_count.clear();
+        scratch.has_outgoing.clear();
+        scratch.candidates.clear();
+        scratch.in_use = false;
+    }
+};
+} // namespace
+
 void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID thread_id) {
     std::unique_lock<std::recursive_mutex> scheduler_lock(mutex);
     // sceNgsSystemLock held by another guest thread: wait until it is released
@@ -157,9 +197,12 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
     set_callback_kind(UpdateCallbackKind::None);
     set_abort_update_after_callback(false);
 
+    UpdateScratchScope scratch_scope;
+    UpdateScratch &scratch = scratch_scope.scratch;
 
     // make a copy of the queue, this way we have no issue if it is modified in a callback
-    std::vector<ngs::Voice *> queue_copy = queue;
+    auto &queue_copy = scratch.queue_copy;
+    queue_copy = queue;
 
     // Do a first routine to clear inputs from previous update session
     for (ngs::Voice *voice : queue_copy) {
@@ -168,7 +211,8 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
 
     // the voices of this update sorted by address: membership tests and per-voice counters by binary search (the old code scanned the
     // queue per patch and built hash maps every update)
-    std::vector<ngs::Voice *> members = queue_copy;
+    auto &members = scratch.members;
+    members = queue_copy;
     std::ranges::sort(members);
     members.erase(std::unique(members.begin(), members.end()), members.end());
     const auto member_index = [&members](const ngs::Voice *voice) -> size_t {
@@ -210,11 +254,14 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
     }
 
     // Games mute voices by disconnecting them so only fed dead-end submixes fall back to the master
-    std::vector<ngs::Voice *> implicit_sources;
+    auto &implicit_sources = scratch.implicit_sources;
+    implicit_sources.clear();
     if (implicit_master) {
         // per member voice (index in `members`): patches that end at it, and whether it feeds anything audible
-        std::vector<uint32_t> incoming_count(members.size(), 0);
-        std::vector<uint8_t> has_outgoing(members.size(), 0);
+        auto &incoming_count = scratch.incoming_count;
+        auto &has_outgoing = scratch.has_outgoing;
+        incoming_count.assign(members.size(), 0);
+        has_outgoing.assign(members.size(), 0);
 
         for (ngs::Voice *voice : queue_copy) {
             const size_t voice_index = member_index(voice);
@@ -245,7 +292,8 @@ void VoiceScheduler::update(KernelState &kern, const MemState &mem, const SceUID
             }
         }
 
-        std::vector<std::pair<ngs::Voice *, uint32_t>> candidates;
+        auto &candidates = scratch.candidates;
+        candidates.clear();
         for (ngs::Voice *voice : queue_copy) {
             const size_t voice_index = member_index(voice);
             if (voice == implicit_master || has_outgoing[voice_index])

@@ -27,10 +27,19 @@ std::unique_ptr<ModuleLogicalState> EqualizerModule::create_logical_state() cons
     return std::make_unique<BiquadLogicalState>();
 }
 
+#include <cstring>
+
+static uint32_t float_bits(const float v) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
 void EqualizerModule::on_key_on(const MemState &mem, ModuleData &data) {
     if (auto *state = static_cast<BiquadLogicalState *>(data.logical_state.get())) {
         for (uint32_t i = 0; i < max_biquad_stages; i++)
             state->reset_stage(i);
+        state->invalidate_coeff_cache();
     }
 }
 
@@ -38,29 +47,65 @@ bool EqualizerModule::process(KernelState &kern, const MemState &mem, const SceU
     Voice *voice = data.parent;
     BiquadLogicalState *state = data.get_logical_state<BiquadLogicalState>();
 
-    dsp::BiquadCoeffs coeffs[max_biquad_stages];
-    if (!data.is_bypassed) {
-        const SceNgsParamsDescriptor *desc = data.get_parameters<SceNgsParamsDescriptor>(mem);
-        if (desc && desc->id == SCE_NGS_PARAM_EQ_STRUCT_ID) {
-            const SceNgsParamEqParams *params = data.get_parameters<SceNgsParamEqParams>(mem);
-            for (uint32_t i = 0; i < max_biquad_stages; i++) {
-                const SceNgsParamFilter &f = params->filter[i];
-                coeffs[i] = dsp::make_biquad(f.eFilterMode, f.fFrequency, f.fResonance, f.fGain, voice->rack->system->sample_rate);
-            }
-        } else if (desc && desc->id == SCE_NGS_PARAM_EQ_COEFF_STRUCT_ID) {
-            const SceNgsParamEqParamsCoEff *params = data.get_parameters<SceNgsParamEqParamsCoEff>(mem);
-            for (uint32_t i = 0; i < max_biquad_stages; i++) {
-                const SceNgsParamCoEff &c = params->filterCoEff[i];
-                coeffs[i] = dsp::make_biquad_from_coeffs(c.fB0, c.fB1, c.fB2, c.fA1, c.fA2);
-            }
+    const SceNgsParamsDescriptor *desc = !data.is_bypassed ? data.get_parameters<SceNgsParamsDescriptor>(mem) : nullptr;
+    const uint32_t desc_id = desc ? desc->id : 0;
+    const double sample_rate = voice->rack->system->sample_rate;
+    uint32_t param_words[max_biquad_stages][5] = {};
+    if (desc_id == SCE_NGS_PARAM_EQ_STRUCT_ID) {
+        const SceNgsParamEqParams *params = data.get_parameters<SceNgsParamEqParams>(mem);
+        for (uint32_t i = 0; i < max_biquad_stages; i++) {
+            const SceNgsParamFilter &f = params->filter[i];
+            param_words[i][0] = static_cast<uint32_t>(f.eFilterMode);
+            param_words[i][1] = float_bits(f.fFrequency);
+            param_words[i][2] = float_bits(f.fResonance);
+            param_words[i][3] = float_bits(f.fGain);
+        }
+    } else if (desc_id == SCE_NGS_PARAM_EQ_COEFF_STRUCT_ID) {
+        const SceNgsParamEqParamsCoEff *params = data.get_parameters<SceNgsParamEqParamsCoEff>(mem);
+        for (uint32_t i = 0; i < max_biquad_stages; i++) {
+            const SceNgsParamCoEff &c = params->filterCoEff[i];
+            param_words[i][0] = float_bits(c.fB0);
+            param_words[i][1] = float_bits(c.fB1);
+            param_words[i][2] = float_bits(c.fB2);
+            param_words[i][3] = float_bits(c.fA1);
+            param_words[i][4] = float_bits(c.fA2);
         }
     }
-    bool any_stage_active = false;
+
+    if (!state->coeff_cache_valid
+        || state->cached_bypassed != data.is_bypassed
+        || state->cached_desc_id != desc_id
+        || state->cached_sample_rate != sample_rate
+        || std::memcmp(state->cached_param_words, param_words, sizeof(param_words)) != 0) {
+        bool any_active = false;
+        for (uint32_t i = 0; i < max_biquad_stages; i++) {
+            dsp::BiquadCoeffs new_coeff;
+            if (desc_id == SCE_NGS_PARAM_EQ_STRUCT_ID) {
+                const SceNgsParamEqParams *params = data.get_parameters<SceNgsParamEqParams>(mem);
+                const SceNgsParamFilter &f = params->filter[i];
+                new_coeff = dsp::make_biquad(f.eFilterMode, f.fFrequency, f.fResonance, f.fGain, sample_rate);
+            } else if (desc_id == SCE_NGS_PARAM_EQ_COEFF_STRUCT_ID) {
+                const SceNgsParamEqParamsCoEff *params = data.get_parameters<SceNgsParamEqParamsCoEff>(mem);
+                const SceNgsParamCoEff &c = params->filterCoEff[i];
+                new_coeff = dsp::make_biquad_from_coeffs(c.fB0, c.fB1, c.fB2, c.fA1, c.fA2);
+            }
+            state->cached_coeffs[i] = new_coeff;
+            if (new_coeff.active)
+                any_active = true;
+        }
+        state->cached_bypassed = data.is_bypassed;
+        state->cached_desc_id = desc_id;
+        state->cached_sample_rate = sample_rate;
+        std::memcpy(state->cached_param_words, param_words, sizeof(param_words));
+        state->cached_any_stage_active = any_active;
+        state->coeff_cache_valid = true;
+    }
+
+    const dsp::BiquadCoeffs (&coeffs)[max_biquad_stages] = state->cached_coeffs;
+    const bool any_stage_active = state->cached_any_stage_active;
     for (uint32_t i = 0; i < max_biquad_stages; i++) {
         if (!coeffs[i].active)
             state->reset_stage(i);
-        else
-            any_stage_active = true;
     }
 
     const uint32_t channels = voice->rack->channels_per_voice == 1 ? 1 : 2;
@@ -77,7 +122,7 @@ bool EqualizerModule::process(KernelState &kern, const MemState &mem, const SceU
     }
 
     float *signal = reinterpret_cast<float *>(voice->products[0].data);
-    if (signal) {
+    if (signal && any_stage_active) {
         const uint32_t frames = static_cast<uint32_t>(voice->rack->system->granularity);
         dsp::biquad_process_stages(coeffs, state->stage, max_biquad_stages, channels, signal, signal, frames);
     }

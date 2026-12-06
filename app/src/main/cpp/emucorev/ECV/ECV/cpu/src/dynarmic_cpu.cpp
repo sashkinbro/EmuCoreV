@@ -748,7 +748,8 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     } else if (!log_mem && cpu_opt && !read_watch) {
         config.fastmem_pointer = std::bit_cast<uintptr_t>(parent->mem->memory.get());
     }
-    config.hook_hint_instructions = true;
+    config.hook_hint_instructions = false;
+    config.hook_wfi_instruction = true;
     config.global_monitor = &shared_monitor;
     config.coprocessors[15] = cp15;
     static const std::shared_ptr<ArmDynarmicNullCP> null_cp = std::make_shared<ArmDynarmicNullCP>();

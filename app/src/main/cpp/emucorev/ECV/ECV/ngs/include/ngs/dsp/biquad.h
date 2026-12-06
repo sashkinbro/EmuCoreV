@@ -84,10 +84,26 @@ inline BiquadCoeffs make_biquad(const uint32_t mode, const float frequency_hz, c
 
     const double pi = 3.14159265358979323846;
     const double w0 = 2.0 * pi * freq / sample_rate;
+
+    if (mode == FILTER_LOWPASS_ONEPOLE || mode == FILTER_HIGHPASS_ONEPOLE) {
+        // PROVISIONAL: first order sections through the bilinear transform, Q/gain ignored.
+        const double K = std::tan(w0 / 2.0);
+        const double a0 = 1.0 + K;
+        const double a1 = K - 1.0;
+        const double b0 = (mode == FILTER_LOWPASS_ONEPOLE) ? K : 1.0;
+        const double b1 = (mode == FILTER_LOWPASS_ONEPOLE) ? K : -1.0;
+        c.b0 = b0 / a0;
+        c.b1 = b1 / a0;
+        c.b2 = 0.0;
+        c.a1 = a1 / a0;
+        c.a2 = 0.0;
+        c.active = true;
+        return c;
+    }
+
     const double cs = std::cos(w0);
     const double sn = std::sin(w0);
     const double alpha = sn / (2.0 * q);
-    const double A = std::pow(10.0, gain_db / 40.0);
 
     double b0 = 1, b1 = 0, b2 = 0, a0 = 1, a1 = 0, a2 = 0;
     switch (mode) {
@@ -140,7 +156,8 @@ inline BiquadCoeffs make_biquad(const uint32_t mode, const float frequency_hz, c
         a1 = -2.0 * cs;
         a2 = 1.0 - alpha;
         break;
-    case FILTER_PEAK:
+    case FILTER_PEAK: {
+        const double A = std::pow(10.0, gain_db / 40.0);
         b0 = 1.0 + alpha * A;
         b1 = -2.0 * cs;
         b2 = 1.0 - alpha * A;
@@ -148,7 +165,9 @@ inline BiquadCoeffs make_biquad(const uint32_t mode, const float frequency_hz, c
         a1 = -2.0 * cs;
         a2 = 1.0 - alpha / A;
         break;
+    }
     case FILTER_LOWSHELF: {
+        const double A = std::pow(10.0, gain_db / 40.0);
         // PROVISIONAL: shelf alpha uses sin(w0)/(2Q) (cookbook Q form), not the slope form.
         const double sa = 2.0 * std::sqrt(A) * alpha;
         b0 = A * ((A + 1.0) - (A - 1.0) * cs + sa);
@@ -160,6 +179,7 @@ inline BiquadCoeffs make_biquad(const uint32_t mode, const float frequency_hz, c
         break;
     }
     case FILTER_HIGHSHELF: {
+        const double A = std::pow(10.0, gain_db / 40.0);
         const double sa = 2.0 * std::sqrt(A) * alpha;
         b0 = A * ((A + 1.0) + (A - 1.0) * cs + sa);
         b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cs);
@@ -177,23 +197,6 @@ inline BiquadCoeffs make_biquad(const uint32_t mode, const float frequency_hz, c
         a1 = -2.0 * cs;
         a2 = 1.0 - alpha;
         break;
-    case FILTER_LOWPASS_ONEPOLE:
-    case FILTER_HIGHPASS_ONEPOLE: {
-        // PROVISIONAL: first order sections through the bilinear transform, Q/gain ignored.
-        const double K = std::tan(w0 / 2.0);
-        a0 = 1.0 + K;
-        a1 = K - 1.0;
-        a2 = 0.0;
-        if (mode == FILTER_LOWPASS_ONEPOLE) {
-            b0 = K;
-            b1 = K;
-        } else {
-            b0 = 1.0;
-            b1 = -1.0;
-        }
-        b2 = 0.0;
-        break;
-    }
     default:
         return c;
     }

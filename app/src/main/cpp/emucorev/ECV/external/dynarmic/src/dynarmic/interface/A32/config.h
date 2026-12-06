@@ -210,6 +210,9 @@ struct UserConfig {
     /// argument.
     bool hook_hint_instructions = false;
 
+    /// Trap WFI specifically (e.g. halt sentinels) even when other hint instructions execute as NOPs.
+    bool hook_wfi_instruction = false;
+
     /// This option relates to translation. Generally when we run into an unpredictable
     /// instruction the ExceptionRaised callback is called. If this is true, we define
     /// definite behaviour for some unpredictable instructions.

@@ -63,9 +63,11 @@ bool deliver_data_impl(const MemState &mem, const IsQueued &is_queued, Voice *so
             || patch->volume_matrix[0][1] != 0.0f
             || patch->volume_matrix[1][0] != 0.0f
             || patch->volume_matrix[1][1] != 0.0f;
+        if (!carries_audio)
+            continue;
 
         const std::lock_guard<std::mutex> guard(*dest->voice_mutex);
-        if (dest->inputs.receive(mem, patch, data_to_deliver) == 0 && carries_audio)
+        if (dest->inputs.receive(mem, patch, data_to_deliver) == 0)
             delivered_to_anyone = true;
     }
 

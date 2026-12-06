@@ -29,6 +29,9 @@ struct TranslationOptions {
     /// If this is false, we treat the instruction as a NOP.
     /// If this is true, we emit an ExceptionRaised instruction.
     bool hook_hint_instructions = true;
+
+    /// Trap WFI specifically even when hook_hint_instructions is false.
+    bool hook_wfi_instruction = false;
 };
 
 /**

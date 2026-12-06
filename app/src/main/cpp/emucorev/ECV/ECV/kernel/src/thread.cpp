@@ -156,6 +156,7 @@ int ThreadState::start_locked(SceSize arglen, const Ptr<void> argp, bool run_ent
         debugger_suspended = false;
         status = ThreadStatus::running;
     }
+    loop_sync_needed.store(true, std::memory_order_release);
     status_cond.notify_one();
 
     return SCE_KERNEL_OK;
@@ -200,7 +201,7 @@ void sched_release(guest_sched::Requeue next) {
 }
 
 void sched_maybe_yield() {
-    if (tls_core < 0)
+    if (tls_core < 0 || !g_sched.has_waiter_for(tls_core_priority))
         return;
     guest_sched::Requeue where = guest_sched::Requeue::Back;
     if (g_sched.should_yield(tls_core, tls_core_priority, tls_slice_start, guest_sched::Clock::now(), where))
@@ -334,77 +335,84 @@ void ThreadState::run_loop() {
             if (do_step)
                 single_stepping = false;
 
+            loop_sync_needed.store(false, std::memory_order_release);
             lock.unlock();
 
-            // Take a user core before running any guest code
-            sched_acquire(priority, affinity_mask, cpu.get(), name, id);
-
-            // Single step or run
-            const int res = do_step ? step(*cpu) : run(*cpu);
-
-            // handle svc call if this was what stopped the cpu
-            if (cpu->svc_called) {
-                const uint32_t nid = *Ptr<uint32_t>(read_pc(*cpu) + 4).get(mem);
-                // Preserve the import entry context for wait continuation restore.
-                last_import_nid = nid;
-                last_import_context = save_context(*cpu);
-                kernel.call_import(*cpu, nid, id);
-                clear_exclusive(*cpu);
-            }
-
-            // hold the core across the HLE call; give it up on timeslice or preemption
-            sched_maybe_yield();
-
-            // handle pending abort (exception handler from page fault)
-            if (cpu->abort_pending.exchange(false))
-                dispatch_abort(*cpu);
-
-            // Cue Probe
+            int res = 0;
             bool probe_handled = false;
-#ifndef NDEBUG
-            bool probe_thumb = false;
-            if (!do_step && hit_breakpoint(*cpu) && kernel.debugger.is_probe(read_pc(*cpu) & ~1u, probe_thumb)) {
-                const uint32_t probe_pc = read_pc(*cpu) & ~1u;
-                bool probe_hooked = false;
-#if ECV_ORACLE
-                probe_hooked = ecv::oracle::on_probe(kernel, mem, *cpu, probe_pc);
-#endif
-                if (!probe_hooked && spdlog::default_logger_raw()->should_log(spdlog::level::err)) {
-                    std::string ctx = fmt::format("[CUEPROBE] pc=0x{:08X} thread='{}' ({})", probe_pc, name, id);
-                    for (int ri = 0; ri <= 12; ri++)
-                        ctx += fmt::format(" r{}=0x{:08X}", ri, read_reg(*cpu, ri));
-                    ctx += fmt::format(" sp=0x{:08X} lr=0x{:08X}", read_sp(*cpu), read_lr(*cpu));
-                    std::set<uint32_t> dump_bases;
-                    for (const int ri : { 0, 1, 4, 5, 6, 7 })
-                        dump_bases.insert(read_reg(*cpu, ri) & ~3u);
-                    dump_bases.insert(read_sp(*cpu) & ~3u);
-                    for (const uint32_t base : dump_bases) {
-                        // Bitmap validity != host accessibility
-                        uint32_t words[48];
-                        if (!debug_safe_copy_guest(mem, base, words, sizeof(words)))
-                            continue;
-                        ctx += fmt::format("\n[CUEPROBE] mem 0x{:08X}:", base);
-                        for (const uint32_t w : words)
-                            ctx += fmt::format(" {:08X}", w);
-                    }
-                    LOG_ERROR("{}\n{}", ctx, log_stack_traceback());
-                }
-                {
-                    const std::lock_guard<std::mutex> probe_guard(kernel.debugger.probe_step_mutex);
-                    kernel.debugger.remove_breakpoint(mem, probe_pc);
-                    step(*cpu);
-                    kernel.debugger.add_breakpoint(mem, probe_pc, probe_thumb);
-                }
+            do {
+                probe_handled = false;
+                // Take a user core before running any guest code
+                sched_acquire(priority, affinity_mask, cpu.get(), name, id);
+
+                // Single step or run
+                res = do_step ? step(*cpu) : run(*cpu);
+
+                // handle svc call if this was what stopped the cpu
                 if (cpu->svc_called) {
                     const uint32_t nid = *Ptr<uint32_t>(read_pc(*cpu) + 4).get(mem);
+                    // Preserve the import entry location lazily; snapshot registers only if a wait/freeze captures them.
                     last_import_nid = nid;
-                    last_import_context = save_context(*cpu);
+                    last_import_lr = read_lr(*cpu);
+                    last_import_context_valid = false;
                     kernel.call_import(*cpu, nid, id);
                     clear_exclusive(*cpu);
                 }
-                probe_handled = true;
-            }
+
+                // hold the core across the HLE call; give it up on timeslice or preemption
+                sched_maybe_yield();
+
+                // handle pending abort (exception handler from page fault)
+                if (cpu->abort_pending.load(std::memory_order_relaxed) && cpu->abort_pending.exchange(false))
+                    dispatch_abort(*cpu);
+
+                // Cue Probe
+#ifndef NDEBUG
+                bool probe_thumb = false;
+                if (!do_step && hit_breakpoint(*cpu) && kernel.debugger.is_probe(read_pc(*cpu) & ~1u, probe_thumb)) {
+                    const uint32_t probe_pc = read_pc(*cpu) & ~1u;
+                    bool probe_hooked = false;
+#if ECV_ORACLE
+                    probe_hooked = ecv::oracle::on_probe(kernel, mem, *cpu, probe_pc);
 #endif
+                    if (!probe_hooked && spdlog::default_logger_raw()->should_log(spdlog::level::err)) {
+                        std::string ctx = fmt::format("[CUEPROBE] pc=0x{:08X} thread='{}' ({})", probe_pc, name, id);
+                        for (int ri = 0; ri <= 12; ri++)
+                            ctx += fmt::format(" r{}=0x{:08X}", ri, read_reg(*cpu, ri));
+                        ctx += fmt::format(" sp=0x{:08X} lr=0x{:08X}", read_sp(*cpu), read_lr(*cpu));
+                        std::set<uint32_t> dump_bases;
+                        for (const int ri : { 0, 1, 4, 5, 6, 7 })
+                            dump_bases.insert(read_reg(*cpu, ri) & ~3u);
+                        dump_bases.insert(read_sp(*cpu) & ~3u);
+                        for (const uint32_t base : dump_bases) {
+                            // Bitmap validity != host accessibility
+                            uint32_t words[48];
+                            if (!debug_safe_copy_guest(mem, base, words, sizeof(words)))
+                                continue;
+                            ctx += fmt::format("\n[CUEPROBE] mem 0x{:08X}:", base);
+                            for (const uint32_t w : words)
+                                ctx += fmt::format(" {:08X}", w);
+                        }
+                        LOG_ERROR("{}\n{}", ctx, log_stack_traceback());
+                    }
+                    {
+                        const std::lock_guard<std::mutex> probe_guard(kernel.debugger.probe_step_mutex);
+                        kernel.debugger.remove_breakpoint(mem, probe_pc);
+                        step(*cpu);
+                        kernel.debugger.add_breakpoint(mem, probe_pc, probe_thumb);
+                    }
+                    if (cpu->svc_called) {
+                        const uint32_t nid = *Ptr<uint32_t>(read_pc(*cpu) + 4).get(mem);
+                        last_import_nid = nid;
+                        last_import_lr = read_lr(*cpu);
+                        last_import_context_valid = false;
+                        kernel.call_import(*cpu, nid, id);
+                        clear_exclusive(*cpu);
+                    }
+                    probe_handled = true;
+                }
+#endif
+            } while (!do_step && res == 0 && cpu->svc_called && !loop_sync_needed.load(std::memory_order_acquire) && (!hit_breakpoint(*cpu) || probe_handled));
 
             lock.lock();
 

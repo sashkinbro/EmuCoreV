@@ -5985,12 +5985,18 @@ EXPORT(void, sceGxmSetTwoSidedEnable, SceGxmContext *context, SceGxmTwoSidedMode
 }
 
 template <typename T>
-static void convert_uniform_data(std::vector<std::uint8_t> &converted_data, const float *sourceData, uint32_t componentCount) {
-    converted_data.resize(componentCount * sizeof(T));
-    for (std::uint32_t i = 0; i < componentCount; ++i) {
-        T converted = static_cast<T>(sourceData[i]);
-        std::memcpy(&converted_data[i * sizeof(T)], &converted, sizeof(T));
+static uint8_t *convert_uniform_data(uint8_t *stack_buf, size_t stack_cap, std::vector<std::uint8_t> &heap_buf, const float *sourceData, uint32_t componentCount) {
+    const size_t bytes = static_cast<size_t>(componentCount) * sizeof(T);
+    uint8_t *dst = stack_buf;
+    if (bytes > stack_cap) {
+        heap_buf.resize(bytes);
+        dst = heap_buf.data();
     }
+    for (std::uint32_t i = 0; i < componentCount; ++i) {
+        const T converted = static_cast<T>(sourceData[i]);
+        std::memcpy(dst + static_cast<size_t>(i) * sizeof(T), &converted, sizeof(T));
+    }
+    return dst;
 }
 
 EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParameter *parameter, uint32_t componentOffset, uint32_t componentCount, const float *sourceData) {
@@ -6012,50 +6018,50 @@ EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParam
     // Component size is in bytes
     int comp_size = gxp::get_parameter_type_size(static_cast<SceGxmParameterType>(param_type));
     const std::uint8_t *source = reinterpret_cast<const std::uint8_t *>(sourceData);
-    std::vector<std::uint8_t> converted_data;
+    alignas(16) std::uint8_t stack_buf[512];
+    std::vector<std::uint8_t> heap_buf;
 
     switch (parameter->type) {
     case SCE_GXM_PARAMETER_TYPE_S8: {
-        convert_uniform_data<int8_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<int8_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_U8: {
-        convert_uniform_data<uint8_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<uint8_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_U16: {
-        convert_uniform_data<uint16_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<uint16_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_S16: {
-        convert_uniform_data<int16_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<int16_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_U32: {
-        convert_uniform_data<uint32_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<uint32_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_S32: {
-        convert_uniform_data<int32_t>(converted_data, sourceData, componentCount);
-        source = converted_data.data();
+        source = convert_uniform_data<int32_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
         break;
     }
 
     case SCE_GXM_PARAMETER_TYPE_F16: {
-        converted_data.resize(((componentCount + 7) / 8) * 8 * 2);
-        float_to_half(sourceData, reinterpret_cast<std::uint16_t *>(converted_data.data()), componentCount);
+        const size_t bytes = ((static_cast<size_t>(componentCount) + 7) / 8) * 8 * 2;
+        std::uint8_t *dst = stack_buf;
+        if (bytes > sizeof(stack_buf)) {
+            heap_buf.resize(bytes);
+            dst = heap_buf.data();
+        }
+        float_to_half(sourceData, reinterpret_cast<std::uint16_t *>(dst), componentCount);
 
-        source = converted_data.data();
+        source = dst;
         is_float = true;
         break;
     }

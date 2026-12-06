@@ -24,6 +24,7 @@
 #include <mem/block.h>
 #include <mem/ptr.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <list>
@@ -64,6 +65,8 @@ struct ThreadState {
     SceUID id;
 
     uint32_t last_import_nid = 0;
+    uint32_t last_import_lr = 0;
+    bool last_import_context_valid = false;
     CPUContext last_import_context;
     Address entry_point = 0;
 
@@ -258,6 +261,8 @@ private:
     bool freeze_waiting = false;
     // Single stepping mode.
     bool single_stepping = false;
+    // Set under mutex whenever run_loop state flags change so consecutive non-blocking SVCs skip per-call mutex locking.
+    std::atomic<bool> loop_sync_needed{ true };
 
     // Number of active run_loop frames. The top-level host thread keeps one
     // frame alive (run_loop()) while parked dormant; callbacks add nested frames.

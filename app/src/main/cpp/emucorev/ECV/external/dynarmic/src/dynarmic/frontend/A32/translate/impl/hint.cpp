@@ -51,7 +51,7 @@ bool TranslatorVisitor::arm_WFE() {
 }
 
 bool TranslatorVisitor::arm_WFI() {
-    if (!options.hook_hint_instructions) {
+    if (!options.hook_hint_instructions && !options.hook_wfi_instruction) {
         return true;
     }
 

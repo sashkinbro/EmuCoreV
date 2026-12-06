@@ -38,9 +38,19 @@ std::unique_ptr<ModuleLogicalState> FilterModule::create_logical_state() const {
     return std::make_unique<BiquadLogicalState>();
 }
 
+#include <cstring>
+
+static uint32_t float_bits(const float v) {
+    uint32_t bits = 0;
+    std::memcpy(&bits, &v, sizeof(bits));
+    return bits;
+}
+
 void FilterModule::on_key_on(const MemState &mem, ModuleData &data) {
-    if (auto *state = static_cast<BiquadLogicalState *>(data.logical_state.get()))
+    if (auto *state = static_cast<BiquadLogicalState *>(data.logical_state.get())) {
         state->reset_stage(0);
+        state->invalidate_coeff_cache();
+    }
 }
 
 bool FilterModule::process(KernelState &kern, const MemState &mem, const SceUID thread_id, ModuleData &data, std::unique_lock<std::recursive_mutex> &scheduler_lock, std::unique_lock<std::mutex> &voice_lock) {
@@ -51,19 +61,49 @@ bool FilterModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
     BiquadLogicalState *state = data.get_logical_state<BiquadLogicalState>();
 
-    dsp::BiquadCoeffs coeffs;
-    if (!data.is_bypassed) {
-        const SceNgsParamsDescriptor *desc = data.get_parameters<SceNgsParamsDescriptor>(mem);
-        if (desc && desc->id == SCE_NGS_FILTER_PARAMS_STRUCT_ID) {
+    const SceNgsParamsDescriptor *desc = !data.is_bypassed ? data.get_parameters<SceNgsParamsDescriptor>(mem) : nullptr;
+    const uint32_t desc_id = desc ? desc->id : 0;
+    const double sample_rate = voice->rack->system->sample_rate;
+    uint32_t param_words[5] = {};
+    if (desc_id == SCE_NGS_FILTER_PARAMS_STRUCT_ID) {
+        const SceNgsFilterParams *params = data.get_parameters<SceNgsFilterParams>(mem);
+        param_words[0] = static_cast<uint32_t>(params->params.eFilterMode);
+        param_words[1] = float_bits(params->params.fFrequency);
+        param_words[2] = float_bits(params->params.fResonance);
+        param_words[3] = float_bits(params->params.fGain);
+    } else if (desc_id == SCE_NGS_FILTER_PARAMS_COEFF_STRUCT_ID) {
+        const SceNgsFilterParamsCoEff *params = data.get_parameters<SceNgsFilterParamsCoEff>(mem);
+        param_words[0] = float_bits(params->params.fB0);
+        param_words[1] = float_bits(params->params.fB1);
+        param_words[2] = float_bits(params->params.fB2);
+        param_words[3] = float_bits(params->params.fA1);
+        param_words[4] = float_bits(params->params.fA2);
+    }
+
+    if (!state->coeff_cache_valid
+        || state->cached_bypassed != data.is_bypassed
+        || state->cached_desc_id != desc_id
+        || state->cached_sample_rate != sample_rate
+        || std::memcmp(state->cached_param_words[0], param_words, sizeof(param_words)) != 0) {
+        dsp::BiquadCoeffs new_coeffs;
+        if (desc_id == SCE_NGS_FILTER_PARAMS_STRUCT_ID) {
             const SceNgsFilterParams *params = data.get_parameters<SceNgsFilterParams>(mem);
-            coeffs = dsp::make_biquad(params->params.eFilterMode, params->params.fFrequency, params->params.fResonance,
-                params->params.fGain, voice->rack->system->sample_rate);
-        } else if (desc && desc->id == SCE_NGS_FILTER_PARAMS_COEFF_STRUCT_ID) {
+            new_coeffs = dsp::make_biquad(params->params.eFilterMode, params->params.fFrequency, params->params.fResonance,
+                params->params.fGain, sample_rate);
+        } else if (desc_id == SCE_NGS_FILTER_PARAMS_COEFF_STRUCT_ID) {
             const SceNgsFilterParamsCoEff *params = data.get_parameters<SceNgsFilterParamsCoEff>(mem);
-            coeffs = dsp::make_biquad_from_coeffs(params->params.fB0, params->params.fB1, params->params.fB2,
+            new_coeffs = dsp::make_biquad_from_coeffs(params->params.fB0, params->params.fB1, params->params.fB2,
                 params->params.fA1, params->params.fA2);
         }
+        state->cached_bypassed = data.is_bypassed;
+        state->cached_desc_id = desc_id;
+        state->cached_sample_rate = sample_rate;
+        std::memcpy(state->cached_param_words[0], param_words, sizeof(param_words));
+        state->cached_coeffs[0] = new_coeffs;
+        state->coeff_cache_valid = true;
     }
+
+    const dsp::BiquadCoeffs &coeffs = state->cached_coeffs[0];
     // a stage that is switched off must not replay stale history when it is enabled again
     if (!coeffs.active)
         state->reset_stage(0);

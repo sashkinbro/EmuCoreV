@@ -99,6 +99,10 @@ public:
         dispatch_locked();
     }
 
+    bool has_waiter_for(int priority) const {
+        return best_waiter_.load(std::memory_order_relaxed) <= priority;
+    }
+
     // Called by the holder of `core` between guest runs. True when it has to give the core up: a ready
     // thread of higher priority may run there (where = Front), or its timeslice is over and a thread of
     // the same priority waits for that core (where = Back).
