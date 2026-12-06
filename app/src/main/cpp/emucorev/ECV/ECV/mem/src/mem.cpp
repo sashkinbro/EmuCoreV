@@ -228,7 +228,7 @@ static bool debug_pipe_copy(uint8_t *dst, const uint8_t *src, uint32_t run) {
 bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint32_t size) {
     if (!state.memory || !dst || !size || addr < state.host_page_size || addr + size < addr)
         return false;
-#ifdef _WIN32
+#if defined(_WIN32) && defined(_MSC_VER)
     __try {
         uint32_t done = 0;
         while (done < size) {
@@ -277,7 +277,7 @@ bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint3
 bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint32_t size) {
     if (!addr || addr + size < addr)
         return false;
-#ifdef _WIN32
+#if defined(_WIN32) && defined(_MSC_VER)
     __try {
         uint32_t done = 0;
         while (done < size) {
@@ -566,7 +566,9 @@ bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcep
     }
 
     Address previous_beg = it->first;
-    for (auto &[block_addr, block] : info.blocks) {
+    for (auto &block : info.blocks) {
+        if (block.has_owner && block.owner.expired())
+            continue;
         block.callback(vaddr, write);
     }
 
@@ -586,8 +588,11 @@ void notify_external_write(MemState &state, Address addr, uint32_t size) {
     while (it != state.protect_tree.end() && static_cast<uint64_t>(it->first) + it->second.size > addr) {
         // exactly what a CPU write fault on this segment does (handle_access_violation): every watcher is told, the segment opens
         const Address first = std::max(addr, it->first);
-        for (auto &[block_addr, block] : it->second.blocks)
+        for (auto &block : it->second.blocks) {
+            if (block.has_owner && block.owner.expired())
+                continue;
             block.callback(first, true);
+        }
         unprotect_inner(state, it->first, it->second.size);
         it = state.protect_tree.erase(it);
     }
@@ -616,7 +621,7 @@ Address host_to_guest(const MemState &state, const void *host) {
     return static_cast<Address>(host_val - memory_base);
 }
 
-bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback) {
+bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback, std::weak_ptr<void> owner) {
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_PROTECT_NOLOCK, "add_protect(no lock)");
 #endif
@@ -627,8 +632,10 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
     ProtectBlockInfo block;
     block.size = size;
     block.callback = callback;
+    block.has_owner = !owner.expired();
+    block.owner = std::move(owner);
 
-    protect.blocks.emplace(addr, std::move(block));
+    protect.blocks.push_back(std::move(block));
 
     auto it = state.protect_tree.lower_bound(addr);
     if (it == state.protect_tree.end() || it->first + it->second.size <= addr) {
@@ -638,11 +645,16 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
             --it;
     }
 
-    while (it != state.protect_tree.end() && it->first < addr + size) {
+    while (it != state.protect_tree.end() && static_cast<uint64_t>(it->first) < static_cast<uint64_t>(addr) + protect.size) {
         const Address start = std::min(it->first, addr);
         protect.size = std::max(it->first + it->second.size, addr + protect.size) - start;
         addr = start;
-        protect.blocks.merge(it->second.blocks); // transfer blocks to the new protect
+        if (it->second.blocks.size() > protect.blocks.size())
+            std::swap(protect.blocks, it->second.blocks);
+        protect.blocks.reserve(protect.blocks.size() + it->second.blocks.size());
+        for (auto &b : it->second.blocks)
+            protect.blocks.push_back(std::move(b));
+        protect.prune_threshold = std::max(protect.prune_threshold, it->second.prune_threshold);
         protect.perm = most_restrictive_perm(protect.perm, it->second.perm);
 
         if (it == state.protect_tree.begin()) {
@@ -652,6 +664,13 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
 
         // protect tree is in reverse order, so decrease it
         state.protect_tree.erase(it--);
+    }
+
+    if (protect.blocks.size() >= protect.prune_threshold) {
+        std::erase_if(protect.blocks, [](const ProtectBlockInfo &b) {
+            return b.has_owner && b.owner.expired();
+        });
+        protect.prune_threshold = std::max<size_t>(64, protect.blocks.size() * 2);
     }
 
 #if ECV_ORACLE

@@ -31,7 +31,7 @@ inline bool validate_gxm_display_continuations(const GxmSnapshot &gxm,
     } else {
         if (gxm.display_queue_thread < 0 || !display_thread)
             return fail("saved display worker guest thread is missing");
-        const uint32_t capacity = std::max(std::min(gxm.params.displayQueueMaxPendingCount, 3U) - 1, 1U);
+        const uint32_t capacity = std::max(gxm.params.displayQueueMaxPendingCount, 1U);
         if (gxm.display_entries.size() > capacity
             || (phase != DisplayWorkerPhase::Idle && gxm.display_entries.empty()))
             return fail("display worker phase disagrees with its queue front");

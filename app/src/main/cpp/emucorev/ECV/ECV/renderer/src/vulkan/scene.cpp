@@ -986,15 +986,14 @@ static bool decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFra
     const char *why = "";
     const bool lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, why);
 #if ECV_ORACLE
-    // debug builds: each program's first decision and every change of its reason
+    // debug builds: log each distinct (program, reason) decision at most once per session
     if (fragment_program_gxp.is_frag_color_used()) {
-        static std::unordered_map<uint64_t, const char *> last;
+        static std::unordered_set<uint64_t> logged;
         uint64_t key = 0;
         std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
         const char *now = lift ? "lifted" : why;
-        auto [it, fresh] = last.emplace(key, now);
-        if (fresh || it->second != now) {
-            it->second = now;
+        const uint64_t pair_key = key ^ (reinterpret_cast<uintptr_t>(now) * 0x9e3779b97f4a7c15ull);
+        if (logged.size() < 4096 && logged.insert(pair_key).second) {
             LOG_WARN("fetch lift {:016x}: {}", key, now);
         }
     }
@@ -1503,12 +1502,13 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         const GxmRecordState &rec = context.record;
         const vk::CullModeFlags cull_mode = PipelineCache::draw_cull_mode(rec.cull_mode, variant);
 
+        const uint32_t eds_mask = context.state.eds_dynamic_mask;
         auto &eds = context.applied_eds;
         const bool first = !eds.valid;
 #if ECV_LAB_PROF
         uint64_t sets = 0;
 #endif
-        if (context.state.use_extended_dynamic_state && (first || eds.cull_mode != cull_mode)) {
+        if ((eds_mask & EDS_CULL_MODE) && (first || eds.cull_mode != cull_mode)) {
             context.render_cmd.setCullModeEXT(cull_mode);
             eds.cull_mode = cull_mode;
 #if ECV_LAB_PROF
@@ -1526,7 +1526,6 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
             }
         }
-        const uint32_t eds_mask = context.state.eds_dynamic_mask;
         const bool mask_update = context.state.features.use_mask_bit && frag_program->is_maskupdate;
         const bool back_state = dsmodel::variant_uses_back_state(variant);
         if (eds_mask & EDS_PRIMITIVE_TOPO) {

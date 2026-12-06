@@ -2083,9 +2083,9 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // so e.g. two different blending/layout pairs with the same XOR collided onto one pipeline)
     uint64_t check;
     {
-        const uint64_t parts[4] = { key, fragment_program.blending_hash, pipe_vertex_key, static_cast<uint64_t>(pipe_type) };
+        const uint64_t parts[5] = { key, fragment_program.blending_hash, pipe_vertex_key, static_cast<uint64_t>(pipe_type), static_cast<uint64_t>(record.color_surface.colorFormat) };
         key = XXH3_64bits(parts, sizeof(parts));
-        const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], static_cast<uint64_t>(record.color_surface.colorFormat) };
+        const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], parts[4] };
         check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
         // the lifted fetch variant (fetch_lift.h) is another pipeline of the same state
         if (context.fetch_lift) {
@@ -2558,7 +2558,7 @@ PrewarmListIdentity PipelineCache::prewarm_identity() {
     id.shader_key = renderer::shader_cache_key(state);
     // what decides how an entry's state turns into a pipeline, chosen at start-up (self-tests, probed capabilities)
     const uint64_t path[] = {
-        5ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
+        6ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
         static_cast<uint64_t>(state.gpu_strategy.depth_range), static_cast<uint64_t>(state.deep_stencil_use),
         state.gpu_caps.fill_mode_non_solid, static_cast<uint64_t>(state.physical_device_features.wideLines),
         state.features.support_shader_interlock, state.features.preserve_f16_nan_as_u16, state.features.direct_fragcolor,

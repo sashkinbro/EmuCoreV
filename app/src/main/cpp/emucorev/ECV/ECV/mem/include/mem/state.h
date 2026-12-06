@@ -28,6 +28,7 @@
 #include <memory>
 #include <mutex>
 #include <shared_mutex>
+#include <vector>
 
 struct AllocMemPage {
     uint32_t allocated : 4;
@@ -45,12 +46,15 @@ typedef std::map<int, std::string> PageNameMap;
 struct ProtectBlockInfo {
     uint32_t size = 0;
     ProtectCallback callback;
+    std::weak_ptr<void> owner;
+    bool has_owner = false;
 };
 
 struct ProtectSegmentInfo {
-    std::multimap<Address, ProtectBlockInfo> blocks;
+    std::vector<ProtectBlockInfo> blocks;
     uint32_t size = 0;
     MemPerm perm = MemPerm::None;
+    size_t prune_threshold = 64;
 
     explicit ProtectSegmentInfo() = default;
     explicit ProtectSegmentInfo(uint32_t size, MemPerm perm)

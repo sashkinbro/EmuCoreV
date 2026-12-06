@@ -471,3 +471,20 @@ TEST(GxmDisplayQueuePreflight, worker_phase_requires_its_existing_guest_and_unco
     fixture.gxm.display_worker_phase = uint32_t(DisplayWorkerPhase::StartCallback);
     EXPECT_FALSE(fixture.valid()); // Unstarted callbacks cannot have a previous entry.
 }
+
+TEST(GxmDisplayQueuePreflight, queue_capacity_matches_display_queue_max_pending_count) {
+    DisplayProducerPreflight fixture;
+    fixture.gxm.params.displayQueueMaxPendingCount = 2;
+    fixture.gxm.params.displayQueueCallback = decltype(fixture.gxm.params.displayQueueCallback)(0x1234);
+    fixture.display_thread.entry_point = 0x1234;
+    fixture.display_thread.status = ThreadStatus::waiting;
+    fixture.gxm.display_worker_phase = uint32_t(DisplayWorkerPhase::WaitCallback);
+    fixture.gxm.display_entries.push_back({0x7000, {}, {}, 0, 0, false});
+    fixture.spans.push_back({0x7000, 1});
+    fixture.gxm.display_entries.push_back({0x8000, {}, {}, 0, 0, false});
+    fixture.spans.push_back({0x8000, 1});
+    EXPECT_TRUE(fixture.valid()) << fixture.error;
+    fixture.gxm.display_entries.push_back({0x9000, {}, {}, 0, 0, false});
+    fixture.spans.push_back({0x9000, 1});
+    EXPECT_FALSE(fixture.valid());
+}

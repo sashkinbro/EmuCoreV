@@ -105,12 +105,15 @@ COMMAND_SET_STATE(program) {
         }
         const Sha256Hash &next_hash = gxm_program->renderer_data->hash;
         const bool next_maskupdate = gxm_program->is_maskupdate;
+        const uint64_t next_blending_hash = reinterpret_cast<const vulkan::VKFragmentProgram *>(gxm_program->renderer_data.get())->blending_hash;
         changed = (render_context->record.fragment_program != next_program)
             || (render_context->record.fragment_program_hash != next_hash)
-            || (render_context->record.is_maskupdate != next_maskupdate);
+            || (render_context->record.is_maskupdate != next_maskupdate)
+            || (vk_context.last_fragment_blending_hash != next_blending_hash);
         render_context->record.fragment_program = next_program;
         render_context->record.fragment_program_hash = next_hash;
         render_context->record.is_maskupdate = next_maskupdate;
+        vk_context.last_fragment_blending_hash = next_blending_hash;
 
     } else {
         const Ptr<SceGxmVertexProgram> next_program = program.cast<SceGxmVertexProgram>();

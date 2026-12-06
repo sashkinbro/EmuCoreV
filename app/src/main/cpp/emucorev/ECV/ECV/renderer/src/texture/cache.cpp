@@ -728,10 +728,14 @@ static constexpr TextureGxmDataRepr strided_texture_mask = {
 static std::shared_ptr<TextureTrap> arm_write_trap(MemState &mem, Address address, uint32_t bytes) {
     const texture_policy::PageSpan span = texture_policy::trap_span(address, bytes, KiB(4));
     std::shared_ptr<TextureTrap> trap = std::make_shared<TextureTrap>();
-    add_protect(mem, span.begin, span.end - span.begin, MemPerm::ReadOnly, [trap](Address, bool) {
-        trap->fired.store(true);
-        return true;
-    });
+    std::weak_ptr<TextureTrap> weak = trap;
+    add_protect(
+        mem, span.begin, span.end - span.begin, MemPerm::ReadOnly, [weak](Address, bool) {
+            if (auto live = weak.lock())
+                live->fired.store(true);
+            return true;
+        },
+        std::weak_ptr<void>(trap));
     return trap;
 }
 
@@ -916,7 +920,10 @@ texture_policy::UploadKind TextureCache::revalidate_entry(TextureCacheInfo &info
 
     std::vector<uint64_t> new_hashes;
     if (need.hash_pixels) {
-        arm_and_hash_pixels(info, gxm_texture, mem, new_hashes);
+        if (state.pixels_armed && !state.pixels_fired && !state.memory_released)
+            hash_entry_chunks(info, gxm_texture, mem, new_hashes);
+        else
+            arm_and_hash_pixels(info, gxm_texture, mem, new_hashes);
         hashed = true;
         outcome.pixels_checked = true;
         if (outcome.partial_possible) {
@@ -930,7 +937,10 @@ texture_policy::UploadKind TextureCache::revalidate_entry(TextureCacheInfo &info
     }
     if (need.hash_palette) {
         uint64_t palette_hash = 0;
-        arm_and_hash_palette(info, gxm_texture, mem, palette_hash);
+        if (state.palette_armed && !state.palette_fired && !state.memory_released)
+            palette_hash = hash_texture_palette(gxm_texture, mem);
+        else
+            arm_and_hash_palette(info, gxm_texture, mem, palette_hash);
         hashed = true;
         outcome.palette_checked = true;
         outcome.palette_changed = palette_hash != info.palette_hash;

@@ -486,6 +486,7 @@ struct VKContext : public renderer::Context {
     std::array<uint32_t, 4> bound_dynamic_offsets{};
     uint32_t bound_dynamic_count = 0;
     uint64_t last_vertex_program_key_hash = 0;
+    uint64_t last_fragment_blending_hash = 0;
 
     VKRenderTarget *render_target = nullptr;
     vk::Viewport viewport;
