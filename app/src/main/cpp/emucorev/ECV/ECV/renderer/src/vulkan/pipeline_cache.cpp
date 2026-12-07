@@ -162,8 +162,15 @@ PipelineCache::PipelineCache(VKState &state)
 }
 
 PipelineCache::~PipelineCache() {
-    // before any member goes away: a running prewarm job uses them
+    // before any member goes away: prewarm workers and GPL LTO thread use them
     prewarm_workers.shutdown();
+    {
+        std::lock_guard<std::mutex> lock(gpl_lto_mutex);
+        gpl_lto_stop = true;
+    }
+    gpl_lto_cv.notify_all();
+    if (gpl_lto_thread.joinable())
+        gpl_lto_thread.join();
 }
 
 void PipelineCache::init(bool support_rasterized_order_access) {
@@ -1481,17 +1488,39 @@ static uint64_t gpl_rp_compat_key(const RenderPassArgs &args) {
     return XXH3_64bits(parts, sizeof(parts));
 }
 
-vk::Pipeline PipelineCache::gpl_get_vi_lib(vk::PrimitiveTopology topology) {
-    const uint64_t lib_key = static_cast<uint64_t>(topology);
+vk::Pipeline PipelineCache::gpl_get_vi_lib(vk::PrimitiveTopology topology, const vk::PipelineVertexInputStateCreateInfo *static_vertex_input) {
+    uint64_t lib_key = static_cast<uint64_t>(topology);
+    if (static_vertex_input) {
+        std::vector<uint32_t> words;
+        words.reserve(3 + static_vertex_input->vertexBindingDescriptionCount * 3 + static_vertex_input->vertexAttributeDescriptionCount * 4);
+        words.push_back(static_cast<uint32_t>(topology));
+        words.push_back(static_vertex_input->vertexBindingDescriptionCount);
+        words.push_back(static_vertex_input->vertexAttributeDescriptionCount);
+        for (uint32_t i = 0; i < static_vertex_input->vertexBindingDescriptionCount; i++) {
+            const auto &b = static_vertex_input->pVertexBindingDescriptions[i];
+            words.push_back(b.binding);
+            words.push_back(b.stride);
+            words.push_back(static_cast<uint32_t>(b.inputRate));
+        }
+        for (uint32_t i = 0; i < static_vertex_input->vertexAttributeDescriptionCount; i++) {
+            const auto &a = static_vertex_input->pVertexAttributeDescriptions[i];
+            words.push_back(a.location);
+            words.push_back(a.binding);
+            words.push_back(static_cast<uint32_t>(a.format));
+            words.push_back(a.offset);
+        }
+        lib_key = XXH3_64bits(words.data(), words.size() * sizeof(uint32_t));
+    }
     return acquire_or_build_gpl_lib(gpl_libs_mutex, gpl_vi_libs, lib_key, [&] {
-        const vk::PipelineVertexInputStateCreateInfo vertex_input{};
+        const vk::PipelineVertexInputStateCreateInfo empty_vertex_input{};
+        const vk::PipelineVertexInputStateCreateInfo *vi_ptr = static_vertex_input ? static_vertex_input : &empty_vertex_input;
         const vk::PipelineInputAssemblyStateCreateInfo input_assembly{
             .topology = topology
         };
-        const std::array<vk::DynamicState, 2> dyn_states = {
-            vk::DynamicState::eVertexInputEXT,
-            vk::DynamicState::ePrimitiveTopologyEXT,
-        };
+        std::vector<vk::DynamicState> dyn_states;
+        if (!static_vertex_input)
+            dyn_states.push_back(vk::DynamicState::eVertexInputEXT);
+        dyn_states.push_back(vk::DynamicState::ePrimitiveTopologyEXT);
         vk::PipelineDynamicStateCreateInfo dynamic_info{};
         dynamic_info.setDynamicStates(dyn_states);
 
@@ -1501,7 +1530,7 @@ vk::Pipeline PipelineCache::gpl_get_vi_lib(vk::PrimitiveTopology topology) {
         const vk::GraphicsPipelineCreateInfo ci{
             .pNext = &lib_type,
             .flags = vk::PipelineCreateFlagBits::eLibraryKHR | vk::PipelineCreateFlagBits::eRetainLinkTimeOptimizationInfoEXT,
-            .pVertexInputState = &vertex_input,
+            .pVertexInputState = vi_ptr,
             .pInputAssemblyState = &input_assembly,
             .pDynamicState = &dynamic_info,
         };
@@ -2008,7 +2037,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             }
         }
         if (have_rp_args) {
-            const vk::Pipeline vi_lib = gpl_get_vi_lib(input_assembly.topology);
+            const vk::Pipeline vi_lib = gpl_get_vi_lib(input_assembly.topology, use_vids ? nullptr : &vertex_input);
             const vk::Pipeline vs_lib = gpl_get_vs_lib(vertex_shader, vert_variant_hash, vertex_program.texture_count, polygon_mode, rp_args);
             const vk::Pipeline fs_lib = gpl_get_fs_lib(
                 is_fragment_disabled ? nullptr : &fragment_shader, frag_variant_hash,

@@ -356,3 +356,10 @@ TEST(GpuMemoryMapping, SaveStatesMoveBetweenTheMappedMethods) {
     EXPECT_STREQ(mapping_method_name(mapping_method_native_buffer), "native-buffer");
     EXPECT_STREQ(mapping_method_name(mapping_method_double_buffer), "double-buffer");
 }
+
+TEST(GpuDriverFacts, QualcommProprietaryHelperMatchesStockBlobOnly) {
+    EXPECT_TRUE(is_qualcomm_proprietary({ vendor_id_qualcomm, 8, 0 }));
+    EXPECT_TRUE(is_qualcomm_proprietary({ vendor_id_qualcomm, 0, 512u << 22 }));
+    EXPECT_FALSE(is_qualcomm_proprietary({ vendor_id_qualcomm, 18, 512u << 22 }));
+    EXPECT_FALSE(is_qualcomm_proprietary({ vendor_id_arm, 9, 0 }));
+}

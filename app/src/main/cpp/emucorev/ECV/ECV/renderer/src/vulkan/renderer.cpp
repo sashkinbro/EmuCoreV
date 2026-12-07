@@ -1018,7 +1018,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 support_vertex_input_dynamic_state = false;
             }
             use_pipeline_cache_control = support_pipeline_cache_control;
-            use_vertex_input_dynamic_state = support_vertex_input_dynamic_state && !is_arm_proprietary(gpu_caps.identity);
+            // Qualcomm proprietary drivers misconfigure integer vertex attribute formats
+            // (e.g. P4G 2D UI U16 texcoords emulated as R16G16Uint) under vkCmdSetVertexInputEXT.
+            // ARM proprietary drivers lack safe VIDS as well. Turnip / desktop keep dynamic VIDS.
+            use_vertex_input_dynamic_state = support_vertex_input_dynamic_state
+                && !is_arm_proprietary(gpu_caps.identity)
+                && !is_qualcomm_proprietary(gpu_caps.identity);
             // ARM Mali proprietary drivers miscompile or ignore dynamic stencil test/op under VK_EXT_extended_dynamic_state
             // when stencilTestEnable is baked false in the pipeline (breaks stencil-clipped UI such as FIFA 15 menus).
             eds_dynamic_mask = support_ext_dyn_state
@@ -1052,7 +1057,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 gpl_fast_linking = static_cast<bool>(gpl_props.get<vk::PhysicalDeviceGraphicsPipelineLibraryPropertiesEXT>().graphicsPipelineLibraryFastLinking);
             }
             use_graphics_pipeline_library = support_pipeline_library && support_gpl && gpl_feature && gpl_fast_linking
-                && use_extended_dynamic_state_full && use_vertex_input_dynamic_state && !features.support_shader_interlock;
+                && use_extended_dynamic_state_full && !features.support_shader_interlock;
 #if ECV_ORACLE
             {
                 fs::path gpl_root = vita_fs_path;
@@ -1248,7 +1253,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         if (use_vertex_input_dynamic_state && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetVertexInputEXT) {
             LOG_WARN("Disabling vertex_input_dynamic_state: vkCmdSetVertexInputEXT function pointer unavailable");
             use_vertex_input_dynamic_state = false;
-            use_graphics_pipeline_library = false;
         }
         sampler_support = make_sampler_support(physical_device_properties, enabled_features, sampler_device_support);
 #if ECV_LAB_PROF

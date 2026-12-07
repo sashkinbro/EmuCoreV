@@ -168,6 +168,10 @@ inline DriverFacts driver_facts(const GpuIdentity &id) {
     return f;
 }
 
+inline bool is_qualcomm_proprietary(const GpuIdentity &id) {
+    return driver_facts(id).stock_adreno;
+}
+
 inline bool needs_adreno_fbfetch_pass_split(const GpuIdentity &id, std::string_view name) {
     if (!driver_facts(id).stock_adreno || !name.starts_with("Adreno"))
         return false;

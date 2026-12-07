@@ -264,7 +264,7 @@ private:
     std::vector<vk::Pipeline> gpl_retired_pipelines;
     void gpl_lto_worker();
     void gpl_drain_completed();
-    vk::Pipeline gpl_get_vi_lib(vk::PrimitiveTopology topology);
+    vk::Pipeline gpl_get_vi_lib(vk::PrimitiveTopology topology, const vk::PipelineVertexInputStateCreateInfo *static_vertex_input);
     vk::Pipeline gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, const RenderPassArgs &rp_args);
     vk::Pipeline gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, bool is_srgb, bool mask_test, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info);
     vk::Pipeline gpl_get_fo_lib(const vk::PipelineColorBlendStateCreateInfo &color_blending, vk::SampleCountFlagBits samples, const RenderPassArgs &rp_args);

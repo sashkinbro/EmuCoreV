@@ -54,7 +54,7 @@ EmuCoreV currently targets Android with:
 - `targetSdk 37`
 - package id `com.sbro.emucorev`
 - app version and build number defined in `app/build.gradle.kts`
-- modified core `ECV 0.4`
+- modified core `ECV 0.5`
 - ABI `arm64-v8a`
 
 ## Building Locally
