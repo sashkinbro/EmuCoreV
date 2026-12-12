@@ -21,6 +21,29 @@ class GpuDriverLaunchPolicyTest {
         assertEquals("", resolveGpuDriverForLaunch("", adreno, listOf(valid)))
     }
 
+    @Test fun radvLaunchPreservesExactGlobalAndPerGameRequestsOrUsesSystem() {
+        val xclipse = DeviceGpuInfoResolver.resolve("Samsung Xclipse 950", null)
+        val global = pkg("Official RADV", GpuDriverVendor.XCLIPSE, GpuDriverFamily.RADV_XCLIPSE, "")
+        val local = global.copy(name = "Local RADV")
+        val both = listOf(global, local)
+
+        fun select(override: String?, installed: List<InstalledGpuDriver> = both) =
+            GpuDriverCompatibility.resolveSelection(global.name, override, xclipse, installed)
+
+        assertEquals(global.name, select(null).nextLaunchName)
+        assertEquals(local.name, resolveGpuDriverForLaunch(select(local.name).requestedName, xclipse, both))
+        assertEquals("", select("").nextLaunchName)
+        assertEquals("", select(local.name, listOf(global)).nextLaunchName)
+        for (unusable in listOf(
+            local.copy(fileState = GpuDriverFileState.INVALID),
+            local.copy(fileState = GpuDriverFileState.UNKNOWN),
+            local.copy(family = GpuDriverFamily.OTHER),
+            local.copy(nativeCapability = GpuDriverNativeCapability.UNSUPPORTED)
+        )) {
+            assertEquals("", resolveGpuDriverForLaunch(local.name, xclipse, listOf(global, unusable)))
+        }
+    }
+
     @Test fun validExactAdrenoPackageCanLaunchFromKnownSocFallbackWithoutGlOrNativeLoadedClaim() {
         val driver = pkg()
         assertEquals(GpuInfoSource.SOC_CATALOG, adreno.source)
