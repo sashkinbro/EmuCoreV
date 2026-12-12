@@ -33,7 +33,7 @@ val RemoteGpuDriver.vendor: GpuDriverVendor
     get() = when (family) {
         GpuDriverFamily.TURNIP -> GpuDriverVendor.ADRENO
         GpuDriverFamily.PANVK, GpuDriverFamily.MALI_SX2 -> GpuDriverVendor.MALI
-        GpuDriverFamily.VORTEK -> GpuDriverVendor.XCLIPSE
+        GpuDriverFamily.VORTEK, GpuDriverFamily.RADV_XCLIPSE -> GpuDriverVendor.XCLIPSE
         else -> GpuDriverCompatibility.vendorOfCatalogGpu(gpu)
     }
 
@@ -349,9 +349,14 @@ object GpuDriverCompatibility {
 
     internal fun familyOfDriverLibrary(file: File): GpuDriverFamily = when {
         file.name.equals(MALI_SX2_LIBRARY_NAME, true) -> GpuDriverFamily.MALI_SX2
-        file.containsAsciiMarker("vortek") -> GpuDriverFamily.VORTEK
+        file.containsAsciiMarker("vortek") -> {
+            if (file.containsAsciiMarker(RADV_XCLIPSE_MARKER)) GpuDriverFamily.OTHER else GpuDriverFamily.VORTEK
+        }
         file.containsAsciiMarker("panvk") || file.containsAsciiMarker("panfrost") -> GpuDriverFamily.PANVK
         file.containsAsciiMarker("turnip") || file.containsAsciiMarker("freedreno") -> GpuDriverFamily.TURNIP
+        // The Android property is retained in stripped RADV-Xclipse libraries.
+        // Its "xclipse" substring also supplies the existing vendor evidence.
+        file.containsAsciiMarker(RADV_XCLIPSE_MARKER) -> GpuDriverFamily.RADV_XCLIPSE
         else -> GpuDriverFamily.OTHER
     }
 
@@ -484,9 +489,10 @@ private fun ByteArray.containsAsciiMarker(needle: ByteArray): Boolean {
     var index = 0
     while (index <= last) {
         var matched = 0
-        while (matched < needle.size &&
-            ((this[index + matched].toInt() and 0xFF) or 0x20) == needle[matched].toInt()
-        ) {
+        while (matched < needle.size) {
+            val byte = this[index + matched].toInt() and 0xFF
+            val lower = if (byte in 'A'.code..'Z'.code) byte + 0x20 else byte
+            if (lower != needle[matched].toInt()) break
             matched++
         }
         if (matched == needle.size) return true
@@ -496,3 +502,4 @@ private fun ByteArray.containsAsciiMarker(needle: ByteArray): Boolean {
 }
 
 private const val MARKER_SCAN_CHUNK = 1 shl 20
+private const val RADV_XCLIPSE_MARKER = "\u0000debug.radv_xclipse_log\u0000"

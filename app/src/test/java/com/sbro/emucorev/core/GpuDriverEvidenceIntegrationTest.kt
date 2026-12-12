@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +20,10 @@ import org.robolectric.annotation.Config
 class GpuDriverEvidenceIntegrationTest {
     private val mali = DeviceGpuInfoResolver.resolve("Mali-G715 MC7", null)
     private val adreno = DeviceGpuInfoResolver.resolve("Adreno 740", null)
+    private val xclipse = DeviceGpuInfoResolver.resolve("Samsung Xclipse 950", null)
+    private val radvLibrary = "vulkan.radeon.so"
+    private val radvMeta = """{"libraryName":"vulkan.radeon.so","name":"RADV Xclipse","vendor":"Mesa","minApi":34}"""
+    private val radvElf = elf("debug.radv_xclipse_log")
     private fun driver(id: String = "panvk-1", family: GpuDriverFamily = GpuDriverFamily.PANVK,
         gpu: String = "Mali Bifrost/Valhall", models: List<String> = emptyList()) = RemoteGpuDriver(
         id, id, "", gpu, "", false, "https://example.test/$id.zip", "", "", null,
@@ -255,5 +260,61 @@ class GpuDriverEvidenceIntegrationTest {
         assertEquals(installed.mainLibraryPath, store.readMainLibraryPath(name))
         assertTrue(installed.mainLibraryPath.endsWith("libvulkan_malisx2.so"))
         assertEquals(meta, File(File(installed.mainLibraryPath).parentFile, "meta.json").readText())
+    }
+
+    @Test fun radvImportBindsTheSelectedLibraryAndRejectsTampering() = store(xclipse) { store, root ->
+        val archive = zip(radvLibrary to radvElf, "meta.json" to radvMeta.toByteArray())
+        val name = store.installFromArchive(ByteArrayInputStream(archive), "Custom build.zip")
+        val directory = File(root, name)
+        val library = File(directory, radvLibrary)
+        val relisted = GpuDriverStore(root) { xclipse }
+        val installed = relisted.listInstalledDrivers().single()
+        assertEquals(GpuDriverFamily.RADV_XCLIPSE, installed.family)
+        assertEquals(GpuDriverVendor.XCLIPSE, installed.vendor)
+        assertEquals(GpuDriverNativeCapability.UNKNOWN, installed.nativeCapability)
+        assertEquals(radvLibrary, installed.mainLibrary)
+        assertEquals(radvMeta, File(directory, "meta.json").readText())
+        assertEquals(radvLibrary, File(directory, "driver_name.txt").readText().trim())
+        val bound = JSONObject(File(directory, "driver_package.json").readText())
+        assertEquals("RADV_XCLIPSE", bound.getString("family"))
+        assertEquals("XCLIPSE", bound.getString("vendor"))
+        assertEquals(gpuDriverSha256(library), bound.getString("librarySha256"))
+        assertEquals(library.canonicalPath, relisted.readMainLibraryPath(name))
+        assertEquals(library.canonicalPath, relisted.resolveUsableDriverPath(library.path))
+
+        library.appendBytes(byteArrayOf(1))
+        assertEquals(GpuDriverFileState.UNKNOWN, relisted.listInstalledDrivers().single().fileState)
+        assertNull(relisted.resolveUsableDriverPath(library.path))
+    }
+
+    @Test fun radvClaimsAndNeighboringEvidenceCannotPromoteAnotherPackage() = store(xclipse) { store, root ->
+        store.installFromArchive(ByteArrayInputStream(zip(radvLibrary to radvElf)), "Local build.zip")
+        val spoofed = zip(radvLibrary to elf("RADV Xclipse"), "meta.json" to radvMeta.toByteArray(),
+            "driver_package.json" to File(root, "Local build/driver_package.json").readBytes())
+        val name = store.installFromArchive(ByteArrayInputStream(spoofed), "RADV Xclipse.zip")
+        val installed = store.listInstalledDrivers().single { it.name == name }
+        assertEquals(GpuDriverFamily.OTHER, installed.family)
+        assertNull(store.resolveUsableDriverPath(installed.mainLibraryPath))
+
+        val wrongAbi = radvElf.copyOf().also { it[18] = 62 }
+        assertThrows(IllegalStateException::class.java) {
+            store.installFromArchive(ByteArrayInputStream(zip(radvLibrary to wrongAbi)), "Invalid.zip")
+        }
+        assertEquals(2, store.listInstalledDrivers().size)
+    }
+
+    @Test fun hashBoundLegacyOtherRequiresReimportToEnableRadv() = store(xclipse) { store, root ->
+        val archive = zip(radvLibrary to radvElf)
+        val archiveName = "Existing build.zip"
+        val name = store.installFromArchive(ByteArrayInputStream(archive), archiveName)
+        val metadata = File(root, "$name/driver_package.json")
+        metadata.writeText(JSONObject(metadata.readText()).put("family", "OTHER").toString())
+        val old = store.listInstalledDrivers().single()
+        assertEquals(GpuDriverFamily.OTHER, old.family)
+        assertEquals(GpuDriverFileState.VALID, old.fileState)
+        assertFalse(old.isUsable)
+
+        assertEquals(name, store.installFromArchive(ByteArrayInputStream(archive), archiveName))
+        assertTrue(store.listInstalledDrivers().single().isUsable)
     }
 }
