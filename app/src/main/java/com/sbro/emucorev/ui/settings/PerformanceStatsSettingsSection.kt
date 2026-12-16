@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.background
@@ -11,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import com.sbro.emucorev.ui.theme.style.Switch
 import com.sbro.emucorev.ui.theme.neon.neonShape
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
@@ -148,7 +148,7 @@ fun PerformanceStatsSettingsSection(
 
 @Composable
 private fun StatsChipRow(bleed: Dp, extraRowPadding: Dp, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalBleed(bleed).horizontalScroll(rememberScrollState())
+    Row(Modifier.fillMaxWidth().horizontalBleed(bleed).fadingHorizontalScroll(rememberScrollState())
         .padding(horizontal = bleed + extraRowPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }

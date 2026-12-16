@@ -2206,4 +2206,5 @@
     <string name="settings_core_msaa">تنعيم الحواف (MSAA)</string>
     <string name="settings_help_msaa">يقلل تنعيم الحواف متعدد العينات من تعرّج الحواف. يزيد عدد العينات الأعلى من حمل معالج الرسوميات. يسري التغيير عند تشغيل اللعبة مرة أخرى.</string>
     <string name="settings_gamepad_mapping_port">وحدة التحكم %1$d</string>
+    <string name="picker_no_document_handler">تعذّر العثور على مدير ملفات لاختيار الملفات أو المجلدات. يُرجى تثبيت تطبيق مدير ملفات ثم إعادة المحاولة.</string>
 </resources>

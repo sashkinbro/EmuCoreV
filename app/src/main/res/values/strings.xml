@@ -2189,4 +2189,5 @@
     <string name="settings_core_msaa">MSAA</string>
     <string name="settings_help_msaa">Multisample anti-aliasing smooths edges. Higher sample counts increase GPU load. Changes apply the next time you launch the game.</string>
     <string name="settings_gamepad_mapping_port">Controller %1$d</string>
+    <string name="picker_no_document_handler">No file manager found to pick files or folders. Please install a file manager app and try again.</string>
 </resources>

@@ -1,6 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
-import androidx.compose.foundation.horizontalScroll
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,7 +42,7 @@ internal fun TrophySoundSettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(28.dp)
-                .horizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

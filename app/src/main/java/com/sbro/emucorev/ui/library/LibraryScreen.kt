@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.library
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -70,6 +71,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SortByAlpha
@@ -87,7 +89,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewModule
 import androidx.compose.material.icons.rounded.ViewCarousel
-import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
@@ -662,32 +663,23 @@ fun LibraryScreen(
     }
 
     if (deleteGameId != null) {
-        AlertDialog(
-            onDismissRequest = { deleteGameId = null },
-            title = { Text(deleteGameConfirmTitle) },
-            text = { Text(deleteGameConfirmBody) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val targetGameId = deleteGameId
-                        if (targetGameId != null) {
-                            viewModel.deleteInstalledGame(targetGameId) { deleted ->
-                                if (!deleted) {
-                                    Toast.makeText(context, deleteGameFailedMessage, Toast.LENGTH_SHORT).show()
-                                }
-                            }
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = deleteGameConfirmTitle,
+            message = deleteGameConfirmBody,
+            confirmLabel = deleteGameLabel,
+            onConfirm = {
+                val targetGameId = deleteGameId
+                if (targetGameId != null) {
+                    viewModel.deleteInstalledGame(targetGameId) { deleted ->
+                        if (!deleted) {
+                            Toast.makeText(context, deleteGameFailedMessage, Toast.LENGTH_SHORT).show()
                         }
-                        deleteGameId = null
                     }
-                ) {
-                    Text(deleteGameLabel)
                 }
+                deleteGameId = null
             },
-            dismissButton = {
-                TextButton(onClick = { deleteGameId = null }) {
-                    Text(stringResource(R.string.install_dialog_close))
-                }
-            }
+            onDismissRequest = { deleteGameId = null },
+            icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
         )
     }
 }
@@ -982,7 +974,7 @@ private fun LibraryRecentRow(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(vertical = 4.dp)
         )
-        androidx.compose.foundation.lazy.LazyRow(
+        FadingLazyRow(
             modifier = Modifier
                 .horizontalBleed(ScreenHorizontalPadding)
                 .padding(top = 8.dp),

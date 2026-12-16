@@ -2182,4 +2182,5 @@
     <string name="settings_core_msaa">アンチエイリアス（MSAA）</string>
     <string name="settings_help_msaa">マルチサンプル方式で輪郭のギザギザを抑えます。サンプル数を増やすと GPU の負荷が高くなります。変更は次回のゲーム起動時に適用されます。</string>
     <string name="settings_gamepad_mapping_port">コントローラー %1$d</string>
+    <string name="picker_no_document_handler">ファイルやフォルダーを選択するためのファイルマネージャーが見つかりません。ファイルマネージャーアプリをインストールして、もう一度お試しください。</string>
 </resources>

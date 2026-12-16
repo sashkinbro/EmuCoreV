@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,7 +16,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -197,7 +199,7 @@ fun CustomizationTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalBleed(14.dp)
-                    .horizontalScroll(rememberScrollState())
+                    .fadingHorizontalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -271,7 +273,7 @@ fun CustomizationTab(
                 subtitle = settings.backgroundPath?.let { File(it).name }
                     ?: stringResource(R.string.customization_background_default),
                 selected = settings.backgroundPath != null,
-                onClick = { backgroundPicker.launch(arrayOf("image/*", "video/*")) }
+                onClick = { backgroundPicker.safeLaunch(arrayOf("image/*", "video/*")) { context.showNoDocumentPickerMessage() } }
             )
             StoreEntryButton(tab = "wallpapers")
         }
@@ -305,7 +307,7 @@ fun CustomizationTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalBleed(14.dp)
-                    .horizontalScroll(rememberScrollState())
+                    .fadingHorizontalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -336,7 +338,7 @@ fun CustomizationTab(
                 icon = Icons.Rounded.Folder,
                 title = stringResource(R.string.customization_import_font),
                 subtitle = stringResource(R.string.customization_import_font_hint),
-                onClick = { fontPicker.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype")) }
+                onClick = { fontPicker.safeLaunch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype")) { context.showNoDocumentPickerMessage() } }
             )
             StoreEntryButton(tab = "fonts")
             CustomizationSlider(
@@ -403,26 +405,16 @@ fun CustomizationTab(
     }
 
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(R.string.customization_reset_confirm_title)) },
-            text = { Text(stringResource(R.string.customization_reset_confirm_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetCustomization()
-                        coverArt.setStyle(VitaCoverStyle.THREE_D)
-                        showResetDialog = false
-                    }
-                ) {
-                    Text(stringResource(R.string.customization_reset_action))
-                }
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = stringResource(R.string.customization_reset_confirm_title),
+            message = stringResource(R.string.customization_reset_confirm_body),
+            confirmLabel = stringResource(R.string.customization_reset_action),
+            onConfirm = {
+                viewModel.resetCustomization()
+                coverArt.setStyle(VitaCoverStyle.THREE_D)
+                showResetDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            onDismissRequest = { showResetDialog = false }
         )
     }
 }

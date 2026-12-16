@@ -2191,4 +2191,5 @@
     <string name="settings_core_msaa">Anticrénelage (MSAA)</string>
     <string name="settings_help_msaa">L’anticrénelage multisample lisse les contours. Un nombre plus élevé d’échantillons augmente la charge du GPU. Les changements s’appliquent au prochain lancement du jeu.</string>
     <string name="settings_gamepad_mapping_port">Manette %1$d</string>
+    <string name="picker_no_document_handler">Aucun gestionnaire de fichiers trouvé pour choisir des fichiers ou des dossiers. Veuillez installer une application de gestion de fichiers et réessayer.</string>
 </resources>

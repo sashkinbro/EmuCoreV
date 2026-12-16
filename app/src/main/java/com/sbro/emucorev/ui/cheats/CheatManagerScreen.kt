@@ -2,6 +2,9 @@
 
 package com.sbro.emucorev.ui.cheats
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.common.controllerFocus
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -38,7 +40,6 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
-import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -217,7 +218,7 @@ fun CheatManagerScreen(
                     }
                     OutlinedButton(
                         shape = neonShape(16.dp),
-                        onClick = { importLauncher.launch(arrayOf("*/*")) },
+                        onClick = { importLauncher.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() } },
                         enabled = !state.busy
                     ) {
                         Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -493,25 +494,16 @@ fun CheatManagerScreen(
     }
 
     if (deleteConfirmVisible) {
-        AlertDialog(
-            onDismissRequest = { deleteConfirmVisible = false },
-            title = { Text(stringResource(R.string.cheat_manager_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.cheat_manager_delete_confirm_body, state.selectedTitleId)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteConfirmVisible = false
-                        viewModel.deleteCheats()
-                    }
-                ) {
-                    Text(stringResource(R.string.cheat_manager_delete))
-                }
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = stringResource(R.string.cheat_manager_delete_confirm_title),
+            message = stringResource(R.string.cheat_manager_delete_confirm_body, state.selectedTitleId),
+            confirmLabel = stringResource(R.string.cheat_manager_delete),
+            onConfirm = {
+                deleteConfirmVisible = false
+                viewModel.deleteCheats()
             },
-            dismissButton = {
-                TextButton(onClick = { deleteConfirmVisible = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            }
+            onDismissRequest = { deleteConfirmVisible = false },
+            icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
         )
     }
 }
@@ -826,7 +818,7 @@ private fun CheatGamePicker(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        LazyRow(
+        FadingLazyRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = ScreenHorizontalPadding)
         ) {

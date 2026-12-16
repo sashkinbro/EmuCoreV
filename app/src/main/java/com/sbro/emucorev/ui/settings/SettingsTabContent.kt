@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.view.Display
 import com.sbro.emucorev.ui.emulation.SecondaryDisplaySettingsRows
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -668,7 +670,7 @@ private fun CameraSourceCard(
                 // Without a (still existing) picture the chip first asks for one; the source is only
                 // switched once an image was imported.
                 onClick = {
-                    if (imageUsable) onType(VitaCoreConfig.CAMERA_SOURCE_IMAGE) else picker.launch(arrayOf("image/*"))
+                    if (imageUsable) onType(VitaCoreConfig.CAMERA_SOURCE_IMAGE) else picker.safeLaunch(arrayOf("image/*")) { context.showNoDocumentPickerMessage() }
                 },
                 colors = appFilterChipColors(),
                 label = { Text(stringResource(R.string.settings_camera_source_image)) }
@@ -696,7 +698,7 @@ private fun CameraSourceCard(
                         else -> R.string.settings_camera_image_selected
                     }
                 ),
-                onClick = { picker.launch(arrayOf("image/*")) }
+                onClick = { picker.safeLaunch(arrayOf("image/*")) { context.showNoDocumentPickerMessage() } }
             )
             VitaCoreConfig.CAMERA_SOURCE_REAL -> if (cameras.isEmpty()) {
                 CameraHint(stringResource(R.string.settings_camera_none_hint))

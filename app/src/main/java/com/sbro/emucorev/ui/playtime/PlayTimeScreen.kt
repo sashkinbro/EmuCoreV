@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.playtime
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.NeonRed
 import com.sbro.emucorev.ui.theme.neon.NeonYellow
 import com.sbro.emucorev.ui.theme.neon.LocalNeonTheme
@@ -31,7 +32,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
@@ -246,7 +246,7 @@ private fun GameSelector(
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
         )
-        LazyRow(
+        FadingLazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = ScreenHorizontalPadding)

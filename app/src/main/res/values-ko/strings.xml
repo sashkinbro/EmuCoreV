@@ -2181,4 +2181,5 @@
     <string name="settings_core_msaa">안티앨리어싱(MSAA)</string>
     <string name="settings_help_msaa">멀티샘플 안티앨리어싱은 가장자리를 부드럽게 만듭니다. 샘플 수가 많을수록 GPU 부하가 커집니다. 변경 사항은 다음 게임 실행 시 적용됩니다.</string>
     <string name="settings_gamepad_mapping_port">컨트롤러 %1$d</string>
+    <string name="picker_no_document_handler">파일이나 폴더를 선택할 파일 관리자를 찾을 수 없습니다. 파일 관리자 앱을 설치한 뒤 다시 시도해 주세요.</string>
 </resources>

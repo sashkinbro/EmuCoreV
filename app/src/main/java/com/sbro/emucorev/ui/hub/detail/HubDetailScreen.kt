@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.hub.detail
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
 import android.app.Application
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -23,7 +24,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -206,8 +206,8 @@ private fun HubArticleContent(
                 onBackClick = onBackClick,
                 titleMaxLines = 1,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 920.dp)
+                    .fillMaxWidth()
                     .padding(bottom = 8.dp),
                 actions = {
                     IconButton(onClick = onToggleFavorite, enabled = !isUpdatingFavorite) {
@@ -564,7 +564,7 @@ private fun HubArticleBlock(
         "gallery" -> {
             val ids = block.array("assetIds").map { it.jsonPrimitive.content }
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FadingLazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(ids, key = { it }) { assetId ->
                         article.assets[assetId]?.let { asset ->
                             Surface(
@@ -712,7 +712,7 @@ private fun HubDetailStateScreen(
             ScreenTopBar(
                 title = stringResource(R.string.hub_title),
                 onBackClick = onBackClick,
-                modifier = Modifier.fillMaxWidth().widthIn(max = 920.dp).padding(bottom = 8.dp)
+                modifier = Modifier.widthIn(max = 920.dp).fillMaxWidth().padding(bottom = 8.dp)
             )
         }
         item(key = "state") {

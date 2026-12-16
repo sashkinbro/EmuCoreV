@@ -235,8 +235,8 @@ private fun ReleaseDetailsDialog(release: AppUpdateRelease, onDismiss: () -> Uni
             val scrollState = rememberScrollState()
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 620.dp)
+                    .fillMaxWidth()
                     .heightIn(max = maxHeight),
                 shape = neonShape(28.dp),
                 color = MaterialTheme.colorScheme.surface,

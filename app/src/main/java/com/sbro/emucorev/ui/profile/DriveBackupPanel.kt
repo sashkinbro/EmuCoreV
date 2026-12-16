@@ -1,6 +1,7 @@
 package com.sbro.emucorev.ui.profile
 
-import com.sbro.emucorev.ui.common.ImmersiveMaterialAlertDialog as AlertDialog
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
+import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.common.formatCoreDisplayName
 
 import android.app.Activity
@@ -11,7 +12,6 @@ import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -176,7 +176,7 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
             DriveSection {
                 Text(stringResource(R.string.drive_schedule), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleMedium)
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    modifier = Modifier.fadingHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(0, 6, 12, 24).forEach { hours ->
@@ -195,7 +195,7 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
             DriveSection {
                 Text(stringResource(R.string.drive_retention, settings.keepCopies), modifier = Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleSmall)
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                    modifier = Modifier.fadingHorizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     listOf(1, 3, 5, 10, 20).forEach { count ->
@@ -277,7 +277,8 @@ internal fun DriveBackupPanel(viewModel: DriveBackupViewModel = sharedDriveViewM
         var categories by remember(copy.id) { mutableStateOf(DriveBackupArchive.ALL_CATEGORIES) }
         AlertDialog(onDismissRequest = { restore = null }, title = { Text(stringResource(R.string.drive_restore)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                // The branded dialog scrolls its own content; a nested verticalScroll would get an unbounded height.
+                Column {
                     Text(stringResource(R.string.drive_restore_warning))
                     if (copy.coreVersion != ProfileDeviceInfoProvider.CORE_VERSION) Text(stringResource(R.string.drive_core_warning), color = MaterialTheme.colorScheme.error)
                     listOf("settings" to R.string.drive_category_settings, "customization" to R.string.drive_category_style,

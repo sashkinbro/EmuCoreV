@@ -4,7 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.displayCutout
+import com.sbro.emucorev.ui.theme.style.TextButton
+import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -218,6 +222,7 @@ fun AppAlertDialog(
     modifier: Modifier = Modifier,
     showEyebrow: Boolean = true,
     showIconContainer: Boolean = true,
+    iconContainerColor: Color? = null,
     dismissButton: (@Composable () -> Unit)? = null,
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
@@ -236,6 +241,7 @@ fun AppAlertDialog(
         eyebrow = stringResource(R.string.app_name_emucorev),
         showEyebrow = showEyebrow,
         showIconContainer = showIconContainer,
+        iconContainerColor = iconContainerColor,
         icon = icon ?: {
             Icon(
                 imageVector = Icons.Rounded.Info,
@@ -261,16 +267,51 @@ fun AppAlertDialog(
             }
         }
 
+        // Wraps instead of squeezing: long localized labels used to break mid-word on phones.
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
             dismissButton?.invoke()
             confirmButton()
         }
     }
+}
+
+/**
+ * Confirmation for an action that destroys or resets user data: error-tinted icon tile, and the
+ * confirm action as a filled error button so it never reads like a plain link next to "Cancel".
+ */
+@Composable
+fun DestructiveConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismissRequest: () -> Unit,
+    icon: ImageVector = Icons.Rounded.Restore
+) {
+    val scheme = MaterialTheme.colorScheme
+    AppAlertDialog(
+        onDismissRequest = onDismissRequest,
+        iconContainerColor = scheme.errorContainer,
+        icon = { Icon(icon, contentDescription = null, tint = scheme.onErrorContainer) },
+        title = { Text(title) },
+        text = { Text(message) },
+        dismissButton = {
+            TextButton(onClick = onDismissRequest) { Text(stringResource(R.string.cancel)) }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = neonButtonShape(),
+                colors = ButtonDefaults.buttonColors(containerColor = scheme.error, contentColor = scheme.onError)
+            ) { Text(confirmLabel) }
+        },
+        compact = true
+    )
 }
 
 /** Compact adaptive variant for short confirmations, with the same branded dialog styling. */
@@ -314,6 +355,7 @@ private fun StyledDialogScaffold(
     modifier: Modifier = Modifier,
     showEyebrow: Boolean = true,
     showIconContainer: Boolean = true,
+    iconContainerColor: Color? = null,
     shape: Shape = neonShape(30.dp),
     containerColor: Color = MaterialTheme.colorScheme.surface,
     properties: DialogProperties = DialogProperties(
@@ -343,6 +385,9 @@ private fun StyledDialogScaffold(
     val dialogMaxWidth = when {
         compact && isLandscape -> 600.dp
         compact -> 520.dp
+        // Phones in landscape are short, so dialogs go wide to avoid scrolling. Tablets have the
+        // height to spare: a 1600dp-wide confirmation there reads as a full-screen banner.
+        isLandscape && windowHeight >= 600.dp -> 840.dp
         isLandscape -> 1600.dp
         else -> 720.dp
     }
@@ -387,9 +432,12 @@ private fun StyledDialogScaffold(
         onDismissRequest = onDismissRequest,
         properties = properties
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                // Only the dialog card keeps clear of the camera cutout (in landscape it sits on a side
+                // edge and covered the text field); screens behind stay edge-to-edge.
+                .dialogCutoutPadding()
                 .padding(
                     start = if (isLandscape) 10.dp else 14.dp,
                     top = if (isLandscape) 10.dp else 14.dp,
@@ -399,9 +447,12 @@ private fun StyledDialogScaffold(
             contentAlignment = Alignment.Center
         ) {
             Surface(
+                // fillMaxWidth() fixes the width, so a widthIn(max) after it never applied and every
+                // dialog stretched to the window fraction. Resolve min(fraction of window, max) instead.
+                // The cap is taken from the space left after the cutout and the margins, not the whole
+                // window: in landscape the cutout inset would otherwise push the card off-centre.
                 modifier = modifier
-                    .fillMaxWidth(dialogWidthFraction)
-                    .widthIn(max = dialogMaxWidth),
+                    .width(minOf(maxWidth * dialogWidthFraction, dialogMaxWidth)),
                 shape = shape,
                 color = containerColor
             ) {
@@ -428,7 +479,7 @@ private fun StyledDialogScaffold(
                             Surface(
                                 modifier = Modifier.size(iconTileSize),
                                 shape = neonShape(18.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                                color = iconContainerColor ?: MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Box(
@@ -481,4 +532,21 @@ private fun StyledDialogScaffold(
             }
         }
     }
+}
+
+/**
+ * Keeps a dialog card clear of a side camera cutout. Dialog windows drawn edge-to-edge
+ * (decorFitsSystemWindows = false) otherwise let the card slide under the camera in landscape;
+ * screens behind stay edge-to-edge. Both sides get the larger cutout inset, so the card stays
+ * centred on screen instead of being pushed towards the edge opposite the camera.
+ */
+@Composable
+fun Modifier.dialogCutoutPadding(): Modifier {
+    val cutout = androidx.compose.foundation.layout.WindowInsets.displayCutout
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+    val side = with(density) {
+        maxOf(cutout.getLeft(density, direction), cutout.getRight(density, direction)).toDp()
+    }
+    return this.padding(horizontal = side)
 }

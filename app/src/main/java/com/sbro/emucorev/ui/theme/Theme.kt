@@ -49,7 +49,8 @@ private val DarkColorScheme = darkColorScheme(
     primaryContainer = AccentPrimaryContainer,
     onPrimaryContainer = AccentPrimaryLight,
     secondary = SecondaryAccent,
-    onSecondary = OnAccent,
+    // White on the blue accent was ~3.7:1; deep navy ink keeps secondary buttons readable (~5:1).
+    onSecondary = Color(0xFF061226),
     secondaryContainer = SecondaryContainer,
     onSecondaryContainer = SecondaryAccent,
     tertiary = TertiaryAccent,

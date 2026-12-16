@@ -2191,4 +2191,5 @@
     <string name="settings_core_msaa">Suavização de bordas (MSAA)</string>
     <string name="settings_help_msaa">A suavização por múltiplas amostras reduz bordas serrilhadas. Mais amostras aumentam a carga da GPU. As alterações são aplicadas na próxima vez que o jogo for iniciado.</string>
     <string name="settings_gamepad_mapping_port">Controle %1$d</string>
+    <string name="picker_no_document_handler">Nenhum gerenciador de arquivos encontrado para escolher arquivos ou pastas. Instale um aplicativo gerenciador de arquivos e tente novamente.</string>
 </resources>

@@ -1,5 +1,7 @@
 package com.sbro.emucorev.navigation
 
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.EnterTransition
@@ -245,7 +247,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    val openFirmwareInstall = { firmwarePicker.launch(arrayOf("*/*")) }
+    val openFirmwareInstall = { firmwarePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() } }
     val archiveMimeTypes = arrayOf(
         "application/zip",
         "application/x-7z-compressed",
@@ -256,21 +258,21 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     )
     val openContentInstall = {
         pendingContentRepair = false
-        contentPicker.launch(archiveMimeTypes)
+        contentPicker.safeLaunch(archiveMimeTypes) { context.showNoDocumentPickerMessage() }
     }
     val openRepairContentInstall = {
         pendingContentRepair = true
-        contentPicker.launch(archiveMimeTypes)
+        contentPicker.safeLaunch(archiveMimeTypes) { context.showNoDocumentPickerMessage() }
     }
-    val openLicenseInstall = { licensePicker.launch(arrayOf("*/*")) }
+    val openLicenseInstall = { licensePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() } }
     val openPkgInstall: (String) -> Unit = { zrif ->
         pendingPkgZrif = zrif
-        pkgPicker.launch(arrayOf("*/*"))
+        pkgPicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
     }
     val openDlcInstall: (String, String?) -> Unit = { zrif, titleId ->
         pendingDlcZrif = zrif
         pendingDlcTitleId = titleId.orEmpty()
-        dlcPicker.launch(arrayOf("*/*"))
+        dlcPicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
     }
     val openInstallChoiceDialog = {
         showInstallChoiceDialog = true

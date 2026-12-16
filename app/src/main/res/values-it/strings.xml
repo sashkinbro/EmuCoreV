@@ -2191,4 +2191,5 @@
     <string name="settings_core_msaa">Antialiasing (MSAA)</string>
     <string name="settings_help_msaa">L’antialiasing multisample smussa i bordi. Un numero maggiore di campioni aumenta il carico della GPU. Le modifiche si applicano al prossimo avvio del gioco.</string>
     <string name="settings_gamepad_mapping_port">Controller %1$d</string>
+    <string name="picker_no_document_handler">Nessun file manager trovato per selezionare file o cartelle. Installa un\'app di gestione file e riprova.</string>
 </resources>

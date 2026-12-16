@@ -2187,4 +2187,5 @@
     <string name="settings_core_msaa">هموارسازی لبه‌ها (MSAA)</string>
     <string name="settings_help_msaa">هموارسازی چندنمونه‌ای لبه‌ها را نرم‌تر می‌کند. نمونه‌های بیشتر بار پردازندهٔ گرافیکی را افزایش می‌دهد. تغییرات در اجرای بعدی بازی اعمال می‌شوند.</string>
     <string name="settings_gamepad_mapping_port">دستهٔ %1$d</string>
+    <string name="picker_no_document_handler">هیچ مدیر فایلی برای انتخاب فایل‌ها یا پوشه‌ها پیدا نشد. لطفاً یک برنامه مدیر فایل نصب کنید و دوباره تلاش کنید.</string>
 </resources>

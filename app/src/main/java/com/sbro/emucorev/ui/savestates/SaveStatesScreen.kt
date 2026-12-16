@@ -30,7 +30,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
-import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -209,34 +208,21 @@ fun SaveStatesScreen(
     }
 
     pendingDelete?.let { (game, slot) ->
-        AlertDialog(
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = stringResource(R.string.emulation_savestate_confirm_delete_title),
+            message = stringResource(
+                R.string.emulation_savestate_confirm_delete_body,
+                saveStateSlotName(slot)
+            ),
+            confirmLabel = stringResource(R.string.emulation_savestate_delete_action),
+            onConfirm = {
+                pendingDelete = null
+                viewModel.delete(game.titleId, slot.slot) { result ->
+                    Toast.makeText(context, describe(result, deletedMessage), Toast.LENGTH_LONG).show()
+                }
+            },
             onDismissRequest = { pendingDelete = null },
-            title = { Text(text = stringResource(R.string.emulation_savestate_confirm_delete_title)) },
-            text = {
-                Text(
-                    text = stringResource(
-                        R.string.emulation_savestate_confirm_delete_body,
-                        saveStateSlotName(slot)
-                    )
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingDelete = null
-                        viewModel.delete(game.titleId, slot.slot) { result ->
-                            Toast.makeText(context, describe(result, deletedMessage), Toast.LENGTH_LONG).show()
-                        }
-                    }
-                ) {
-                    Text(text = stringResource(R.string.emulation_savestate_delete_action))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) {
-                    Text(text = stringResource(R.string.common_cancel))
-                }
-            }
+            icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
         )
     }
 }

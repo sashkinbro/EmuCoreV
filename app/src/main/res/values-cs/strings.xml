@@ -2197,4 +2197,5 @@
     <string name="settings_core_msaa">Vyhlazování hran (MSAA)</string>
     <string name="settings_help_msaa">Vícevzorkové vyhlazování zjemňuje hrany. Více vzorků zvyšuje zátěž grafického procesoru. Změny se projeví při příštím spuštění hry.</string>
     <string name="settings_gamepad_mapping_port">Ovladač %1$d</string>
+    <string name="picker_no_document_handler">Nenalezen žádný správce souborů pro výběr souborů nebo složek. Nainstalujte si aplikaci správce souborů a zkuste to znovu.</string>
 </resources>

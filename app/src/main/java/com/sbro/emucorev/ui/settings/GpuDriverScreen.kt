@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
@@ -37,7 +40,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
@@ -290,7 +292,7 @@ fun GpuDriverScreen(
                 gameDriverOverride = gameDriverOverride,
                 onUseGlobal = { applyGameDriverOverride(null) },
                 onUseSystem = ::useSystemDriver,
-                onInstallFromFile = { localDriverPicker.launch(arrayOf("application/zip", "*/*")) },
+                onInstallFromFile = { localDriverPicker.safeLaunch(arrayOf("application/zip", "*/*")) { context.showNoDocumentPickerMessage() } },
                 onRemove = {
                     val driverName = selection.requestedName
                     if (driverName.isNotBlank()) {
@@ -495,7 +497,7 @@ private fun DriverFilterPanel(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = neonShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
     ) {
         Column(modifier = Modifier.padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -519,7 +521,7 @@ private fun FilterChipRow(
     selected: String,
     onSelected: (String) -> Unit
 ) {
-    LazyRow(
+    FadingLazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1131,7 +1133,7 @@ private fun LoadingCard(text: String) {
         modifier = Modifier.fillMaxWidth(),
         shape = neonShape(18.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(text = text, color = MaterialTheme.colorScheme.onSurface)

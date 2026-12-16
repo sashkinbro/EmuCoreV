@@ -2186,4 +2186,5 @@
     <string name="settings_core_msaa">Kenar yumuşatma (MSAA)</string>
     <string name="settings_help_msaa">Çok örnekli kenar yumuşatma, tırtıklı kenarları düzeltir. Daha fazla örnek GPU yükünü artırır. Değişiklikler oyun yeniden başlatıldığında uygulanır.</string>
     <string name="settings_gamepad_mapping_port">Kontrolcü %1$d</string>
+    <string name="picker_no_document_handler">Dosya veya klasör seçmek için dosya yöneticisi bulunamadı. Lütfen bir dosya yöneticisi uygulaması yükleyip tekrar deneyin.</string>
 </resources>

@@ -83,7 +83,10 @@ class MainActivity : ComponentActivity() {
                     color = androidx.compose.material3.MaterialTheme.colorScheme.background,
                     contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
                 ) {
-                    AppNavigation()
+                    // System back takes the same path (and pop animation) as the in-app back buttons.
+                    com.sbro.emucorev.navigation.UniformInAppBack(this@MainActivity) {
+                        AppNavigation()
+                    }
                 }
             }
         }

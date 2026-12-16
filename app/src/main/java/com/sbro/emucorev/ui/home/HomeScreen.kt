@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.home
 
+import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
@@ -28,7 +29,6 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
@@ -255,7 +255,7 @@ fun HomeScreen(
             if (uiState.featuredGames.isNotEmpty()) {
                 item {
                     SectionCard(title = stringResource(R.string.home_recent_titles_title)) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        FadingLazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             items(uiState.featuredGames, key = { it.titleId }) { game ->
                                 FeaturedGameCard(
                                     game = game,

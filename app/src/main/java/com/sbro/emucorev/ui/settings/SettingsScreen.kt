@@ -1,5 +1,9 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.emulation.rememberSecondaryDisplay
 import androidx.compose.material.icons.rounded.OndemandVideo
 import com.sbro.emucorev.ui.theme.style.HeaderSurface
@@ -38,7 +42,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +57,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -199,7 +201,7 @@ fun SettingsScreen(
     val trophySoundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let(viewModel::selectTrophyCustomSound)
     }
-    val createBackupClick = rememberDebouncedClick { backupPicker.launch("emucorev-settings-backup.json") }
+    val createBackupClick = rememberDebouncedClick { backupPicker.safeLaunch("emucorev-settings-backup.json") { context.showNoDocumentPickerMessage() } }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
     val resetSettingsClick = rememberDebouncedClick(onClick = viewModel::resetCoreSettingsToDefaults)
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
@@ -287,7 +289,7 @@ fun SettingsScreen(
                                 onOpenDiscord = onOpenDiscord,
                                 createBackupClick = createBackupClick,
                                 restoreBackupClick = { showRestoreBackupDialog = true },
-                                onOpenTrophySoundPicker = { trophySoundPicker.launch(arrayOf("audio/*")) },
+                                onOpenTrophySoundPicker = { trophySoundPicker.safeLaunch(arrayOf("audio/*")) { context.showNoDocumentPickerMessage() } },
                                 onOpenTouchLayoutEditor = onOpenTouchLayoutEditor,
                                 libraryContentWidthDp = libraryContentWidthDp,
                                 onOpenProTab = { selectedTab = SettingsTab.Pro }
@@ -299,32 +301,15 @@ fun SettingsScreen(
         }
 
         if (showResetDialog) {
-            AlertDialog(
-                onDismissRequest = { showResetDialog = false },
-                icon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Restore,
-                        contentDescription = null
-                    )
+            com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+                title = stringResource(R.string.settings_reset_defaults_title),
+                message = stringResource(R.string.settings_reset_defaults_message),
+                confirmLabel = stringResource(R.string.settings_reset_defaults_confirm),
+                onConfirm = {
+                    showResetDialog = false
+                    resetSettingsClick()
                 },
-                title = { Text(stringResource(R.string.settings_reset_defaults_title)) },
-                text = { Text(stringResource(R.string.settings_reset_defaults_message)) },
-                confirmButton = {
-                    Button(
-                        shape = neonButtonShape(),
-                        onClick = {
-                            showResetDialog = false
-                            resetSettingsClick()
-                        }
-                    ) {
-                        Text(stringResource(R.string.settings_reset_defaults_confirm))
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showResetDialog = false }) {
-                        Text(stringResource(R.string.settings_reset_defaults_cancel))
-                    }
-                }
+                onDismissRequest = { showResetDialog = false }
             )
         }
 
@@ -344,7 +329,7 @@ fun SettingsScreen(
                         shape = neonButtonShape(),
                         onClick = {
                             showRestoreBackupDialog = false
-                            restorePicker.launch(arrayOf("application/json", "text/json", "*/*"))
+                            restorePicker.safeLaunch(arrayOf("application/json", "text/json", "*/*")) { context.showNoDocumentPickerMessage() }
                         }
                     ) {
                         Text(stringResource(R.string.settings_backup_restore_confirm))
@@ -507,7 +492,7 @@ private fun SettingsTabRow(
             }
         }
     }
-    LazyRow(
+    FadingLazyRow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
@@ -676,7 +661,7 @@ fun SettingChoiceRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .horizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding + SettingsRowHorizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content

@@ -2182,4 +2182,5 @@
     <string name="settings_core_msaa">Penghalusan tepi (MSAA)</string>
     <string name="settings_help_msaa">Antialiasing multisampel memperhalus tepi. Lebih banyak sampel menambah beban GPU. Perubahan berlaku saat game dijalankan lagi.</string>
     <string name="settings_gamepad_mapping_port">Kontroler %1$d</string>
+    <string name="picker_no_document_handler">Tidak ditemukan pengelola file untuk memilih file atau folder. Silakan instal aplikasi pengelola file lalu coba lagi.</string>
 </resources>

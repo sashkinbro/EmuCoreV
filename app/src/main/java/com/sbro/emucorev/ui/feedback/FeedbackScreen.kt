@@ -2,6 +2,8 @@
 
 package com.sbro.emucorev.ui.feedback
 
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
@@ -235,8 +237,8 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                 subtitle = stringResource(R.string.feedback_subtitle),
                 onBackClick = requestBack,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 760.dp)
+                    .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 2.dp),
                 titleMaxLines = 2,
                 subtitleMaxLines = 2
@@ -248,8 +250,8 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
         item {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp),
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth(),
                 shape = neonShape(20.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.22f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -496,8 +498,8 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
         item {
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 760.dp),
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth(),
                 shape = neonShape(20.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.14f),
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -539,8 +541,8 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                 onClick = submitFeedback,
                 enabled = !isQueueing && !isInspectingAttachments && FeedbackUploadScheduler.isConfigured,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 760.dp)
+                    .fillMaxWidth()
                     .height(50.dp)
             ) {
                 if (isQueueing) {
@@ -568,9 +570,9 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                         shape = neonButtonShape(),
                         onClick = {
                             showAttachmentSourceDialog = false
-                            mediaPicker.launch(
+                            mediaPicker.safeLaunch(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                            )
+                            ) { context.showNoDocumentPickerMessage() }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -582,7 +584,7 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                         shape = neonButtonShape(),
                         onClick = {
                             showAttachmentSourceDialog = false
-                            filePicker.launch(arrayOf("*/*"))
+                            filePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {

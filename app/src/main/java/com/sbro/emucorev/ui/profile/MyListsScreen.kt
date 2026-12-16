@@ -557,8 +557,8 @@ private fun MyListsEmptyState() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 360.dp)
+                    .fillMaxWidth()
             )
         }
     }

@@ -2186,4 +2186,5 @@
     <string name="settings_core_msaa">Kantenglättung (MSAA)</string>
     <string name="settings_help_msaa">Multisampling glättet Kanten. Mehr Abtastwerte erhöhen die GPU-Last. Änderungen gelten ab dem nächsten Spielstart.</string>
     <string name="settings_gamepad_mapping_port">Controller %1$d</string>
+    <string name="picker_no_document_handler">Kein Dateimanager zum Auswählen von Dateien oder Ordnern gefunden. Bitte installiere eine Dateimanager-App und versuche es erneut.</string>
 </resources>

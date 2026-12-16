@@ -2191,4 +2191,5 @@
     <string name="settings_core_msaa">Suavizado de bordes (MSAA)</string>
     <string name="settings_help_msaa">El suavizado por muestreo múltiple reduce los bordes dentados. Más muestras aumentan la carga de la GPU. Los cambios se aplican al volver a iniciar el juego.</string>
     <string name="settings_gamepad_mapping_port">Mando %1$d</string>
+    <string name="picker_no_document_handler">No se encontró ningún explorador de archivos para elegir archivos o carpetas. Instala una aplicación de explorador de archivos e inténtalo de nuevo.</string>
 </resources>

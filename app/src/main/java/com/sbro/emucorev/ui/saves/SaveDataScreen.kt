@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.saves
 
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import android.net.Uri
 import android.widget.Toast
@@ -34,6 +36,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Refresh
@@ -201,7 +204,7 @@ fun SaveDataScreen(
                     onRefreshClick = { viewModel.refresh(focusTitleId) },
                     onImportClick = {
                         pendingImportSaveId = uiState.focusTarget?.saveId
-                        importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
                     }
                 )
                 AnimatedVisibility(
@@ -235,10 +238,10 @@ fun SaveDataScreen(
                 restoreEnabled = !uiState.bulkBusy,
                 onBackupAll = {
                     val timestamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                    bulkExportLauncher.launch("emucorev-saves-$timestamp.zip")
+                    bulkExportLauncher.safeLaunch("emucorev-saves-$timestamp.zip") { context.showNoDocumentPickerMessage() }
                 },
                 onRestoreAll = {
-                    bulkRestoreLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                    bulkRestoreLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
                 }
             )
         }
@@ -259,7 +262,7 @@ fun SaveDataScreen(
                     focusTitle = uiState.focusTarget?.title,
                     onImportClick = {
                         pendingImportSaveId = uiState.focusTarget?.saveId
-                        importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
                     }
                 )
             }
@@ -270,11 +273,11 @@ fun SaveDataScreen(
                     busy = uiState.busySaveId == save.saveId,
                     onExport = {
                         pendingExportSaveId = save.saveId
-                        exportLauncher.launch("${save.saveId}-save.zip")
+                        exportLauncher.safeLaunch("${save.saveId}-save.zip") { context.showNoDocumentPickerMessage() }
                     },
                     onImport = {
                         pendingImportSaveId = save.saveId
-                        importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                        importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream", "*/*")) { context.showNoDocumentPickerMessage() }
                     },
                     onDelete = { deleteSave = save }
                 )
@@ -302,29 +305,20 @@ fun SaveDataScreen(
 
     val targetDeleteSave = deleteSave
     if (targetDeleteSave != null) {
-        AlertDialog(
-            onDismissRequest = { deleteSave = null },
-            title = { Text(stringResource(R.string.save_manager_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.save_manager_delete_confirm_body, targetDeleteSave.title)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteSave = null
-                        viewModel.delete(targetDeleteSave.saveId) { deleted ->
-                            if (!deleted) {
-                                Toast.makeText(context, deleteFailed, Toast.LENGTH_SHORT).show()
-                            }
-                        }
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = stringResource(R.string.save_manager_delete_confirm_title),
+            message = stringResource(R.string.save_manager_delete_confirm_body, targetDeleteSave.title),
+            confirmLabel = stringResource(R.string.save_manager_delete),
+            onConfirm = {
+                deleteSave = null
+                viewModel.delete(targetDeleteSave.saveId) { deleted ->
+                    if (!deleted) {
+                        Toast.makeText(context, deleteFailed, Toast.LENGTH_SHORT).show()
                     }
-                ) {
-                    Text(stringResource(R.string.save_manager_delete))
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { deleteSave = null }) {
-                    Text(stringResource(R.string.install_dialog_close))
-                }
-            }
+            onDismissRequest = { deleteSave = null },
+            icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
         )
     }
 }

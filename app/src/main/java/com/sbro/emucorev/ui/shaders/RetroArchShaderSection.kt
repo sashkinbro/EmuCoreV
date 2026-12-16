@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.shaders
 
+import com.sbro.emucorev.ui.common.safeLaunch
+import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.key
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,7 +70,6 @@ import com.sbro.emucorev.data.RetroArchShaderSelectionRepository
 import com.sbro.emucorev.data.RetroArchShaderSessionController
 import com.sbro.emucorev.data.RetroArchShaderSelectionScope
 import com.sbro.emucorev.data.RetroArchShaderSelection
-import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonCornerAccent
@@ -399,20 +401,13 @@ fun RetroArchShaderSettingsSection(
         }
     }
     pendingRemovePath?.let { path ->
-        AlertDialog(
+        com.sbro.emucorev.ui.common.DestructiveConfirmDialog(
+            title = stringResource(R.string.controls_editor_delete),
+            message = currentPreset?.label?.substringAfterLast('/') ?: strings.noPreset,
+            confirmLabel = stringResource(R.string.controls_editor_delete),
+            onConfirm = { pendingRemovePath = null; onRemovePreset?.invoke(path) },
             onDismissRequest = { pendingRemovePath = null },
-            title = { Text(stringResource(R.string.controls_editor_delete)) },
-            text = { Text(currentPreset?.label?.substringAfterLast('/') ?: strings.noPreset) },
-            confirmButton = {
-                TextButton(onClick = { pendingRemovePath = null; onRemovePreset?.invoke(path) }, shape = neonButtonShape()) {
-                    Text(stringResource(R.string.controls_editor_delete))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingRemovePath = null }, shape = neonButtonShape()) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
+            icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
         )
     }
 }
@@ -673,7 +668,7 @@ fun RetroArchShaderFeaturePanel(
             onEnabledChange = { enabled -> persistSelection(enabled, selection.presetPath) },
             onPresetChange = { path -> persistSelection(path.isNotBlank(), path) },
             onDownloadPack = ::installOfficialPack,
-            onImportPack = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+            onImportPack = { importLauncher.safeLaunch(arrayOf("application/zip", "application/octet-stream")) { androidContext.showNoDocumentPickerMessage() } },
             onParameterChange = { id, value ->
                 presets.firstOrNull { it.absolutePath == selection.presetPath }?.let { preset ->
                     parameterValues[id] = value

@@ -2196,4 +2196,5 @@
     <string name="settings_core_msaa">Wygładzanie krawędzi (MSAA)</string>
     <string name="settings_help_msaa">Wielopróbkowe wygładzanie zmniejsza poszarpanie krawędzi. Więcej próbek zwiększa obciążenie GPU. Zmiany zaczną obowiązywać przy następnym uruchomieniu gry.</string>
     <string name="settings_gamepad_mapping_port">Kontroler %1$d</string>
+    <string name="picker_no_document_handler">Nie znaleziono menedżera plików do wyboru plików lub folderów. Zainstaluj aplikację menedżera plików i spróbuj ponownie.</string>
 </resources>

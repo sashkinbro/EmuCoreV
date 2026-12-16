@@ -99,8 +99,8 @@ fun DiscordScreen(onBackClick: () -> Unit) {
     ) {
         Column(
             modifier = Modifier
-                .fillMaxWidth()
                 .widthIn(max = 920.dp)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(
                     start = ScreenHorizontalPadding,

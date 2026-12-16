@@ -2180,4 +2180,5 @@
     <string name="settings_core_msaa">多重采样抗锯齿 (MSAA)</string>
     <string name="settings_help_msaa">多重采样抗锯齿可使边缘更平滑。采样数越高，GPU 负载越大。更改将在下次启动游戏时生效。</string>
     <string name="settings_gamepad_mapping_port">控制器 %1$d</string>
+    <string name="picker_no_document_handler">未找到可用于选择文件或文件夹的文件管理器。请安装文件管理器应用，然后重试。</string>
 </resources>

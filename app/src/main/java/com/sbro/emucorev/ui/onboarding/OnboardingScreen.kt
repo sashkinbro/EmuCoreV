@@ -44,6 +44,10 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -266,113 +270,118 @@ fun OnboardingScreen(
                     translationY = contentOffset
                 }
         ) {
-            HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize()
-            ) { page ->
-                val isSetupPage = page == uiState.totalPages - 1
-                Column(
+            // Pages take the space above the navigation, so long pages (setup) scroll and fade out
+            // above the buttons instead of sliding underneath them.
+            Column(modifier = Modifier.fillMaxSize()) {
+                HorizontalPager(
+                    state = pagerState,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                        .navigationBarsPadding()
-                        .padding(
-                            start = OnboardingHorizontalPadding,
-                            end = OnboardingHorizontalPadding,
-                            top = if (isSetupPage) 12.dp else 48.dp,
-                            bottom = if (isSetupPage) 144.dp else 160.dp
-                        ),
-                    verticalArrangement = if (isSetupPage) Arrangement.Top else Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    when (page) {
-                        0 -> OnboardingHero(
-                            icon = Icons.Rounded.Gamepad,
-                            title = stringResource(R.string.onboarding_page_1_title),
-                            subtitle = stringResource(R.string.onboarding_page_1_body)
-                        )
-                        1 -> OnboardingHero(
-                            icon = Icons.Rounded.SmartDisplay,
-                            title = stringResource(R.string.onboarding_page_2_title),
-                            subtitle = stringResource(R.string.onboarding_page_2_body)
-                        )
-                        2 -> OnboardingHero(
-                            icon = Icons.AutoMirrored.Rounded.LibraryBooks,
-                            title = stringResource(R.string.onboarding_page_3_title),
-                            subtitle = stringResource(R.string.onboarding_page_3_body)
-                        )
-                        3 -> OnboardingProContent()
-                        else -> OnboardingSetupContent(
-                            storagePath = uiState.storagePath,
-                            storageLocations = uiState.storageLocations,
-                            storageChangeInProgress = uiState.storageChangeInProgress,
-                            selectStorageLocation = viewModel::selectStorageLocation,
-                            firmwareInstalled = firmwareInstalled,
-                            firmwareUpdateInstalled = firmwareUpdateInstalled,
-                            installFirmware = installFirmwareClick,
-                            installFirmwareUpdate = installFirmwareUpdateClick,
-                            downloadState = downloadState,
-                            startFirmwareDownload = firmwareDownloadViewModel::start,
-                            cancelFirmwareDownload = firmwareDownloadViewModel::cancel
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = OnboardingHorizontalPadding, vertical = 20.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                OnboardingIndicator(
-                    currentPage = pagerState.currentPage,
-                    totalPages = uiState.totalPages
-                )
-                Spacer(modifier = Modifier.height(24.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (pagerState.currentPage > 0) {
-                            OutlinedButton(
-                                onClick = backClick,
-                                shape = neonShape(12.dp),
-                                contentPadding = OnboardingNavButtonPadding
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.onboarding_back))
-                            }
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) { page ->
+                    val isSetupPage = page == uiState.totalPages - 1
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .fadingVerticalScroll(rememberScrollState())
+                            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                            .padding(
+                                start = OnboardingHorizontalPadding,
+                                end = OnboardingHorizontalPadding,
+                                top = if (isSetupPage) 12.dp else 48.dp,
+                                bottom = 16.dp
+                            ),
+                        verticalArrangement = if (isSetupPage) Arrangement.Top else Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        when (page) {
+                            0 -> OnboardingHero(
+                                icon = Icons.Rounded.Gamepad,
+                                title = stringResource(R.string.onboarding_page_1_title),
+                                subtitle = stringResource(R.string.onboarding_page_1_body)
+                            )
+                            1 -> OnboardingHero(
+                                icon = Icons.Rounded.SmartDisplay,
+                                title = stringResource(R.string.onboarding_page_2_title),
+                                subtitle = stringResource(R.string.onboarding_page_2_body)
+                            )
+                            2 -> OnboardingHero(
+                                icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                                title = stringResource(R.string.onboarding_page_3_title),
+                                subtitle = stringResource(R.string.onboarding_page_3_body)
+                            )
+                            3 -> OnboardingProContent()
+                            else -> OnboardingSetupContent(
+                                storagePath = uiState.storagePath,
+                                storageLocations = uiState.storageLocations,
+                                storageChangeInProgress = uiState.storageChangeInProgress,
+                                selectStorageLocation = viewModel::selectStorageLocation,
+                                firmwareInstalled = firmwareInstalled,
+                                firmwareUpdateInstalled = firmwareUpdateInstalled,
+                                installFirmware = installFirmwareClick,
+                                installFirmwareUpdate = installFirmwareUpdateClick,
+                                downloadState = downloadState,
+                                startFirmwareDownload = firmwareDownloadViewModel::start,
+                                cancelFirmwareDownload = firmwareDownloadViewModel::cancel
+                            )
                         }
                     }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (pagerState.currentPage < uiState.totalPages - 1) {
-                            Button(
-                                onClick = nextClick,
-                                shape = neonShape(12.dp),
-                                contentPadding = OnboardingNavButtonPadding
-                            ) {
-                                Text(stringResource(R.string.onboarding_next))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = OnboardingHorizontalPadding, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    OnboardingIndicator(
+                        currentPage = pagerState.currentPage,
+                        totalPages = uiState.totalPages
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (pagerState.currentPage > 0) {
+                                OutlinedButton(
+                                    onClick = backClick,
+                                    shape = neonShape(12.dp),
+                                    contentPadding = OnboardingNavButtonPadding
+                                ) {
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.onboarding_back))
+                                }
                             }
-                        } else {
-                            Button(
-                                onClick = completeClick,
-                                enabled = canComplete,
-                                shape = neonShape(12.dp),
-                                contentPadding = OnboardingNavButtonPadding
-                            ) {
-                                Text(stringResource(R.string.onboarding_get_started))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                            if (pagerState.currentPage < uiState.totalPages - 1) {
+                                Button(
+                                    onClick = nextClick,
+                                    shape = neonShape(12.dp),
+                                    contentPadding = OnboardingNavButtonPadding
+                                ) {
+                                    Text(stringResource(R.string.onboarding_next))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                            } else {
+                                Button(
+                                    onClick = completeClick,
+                                    enabled = canComplete,
+                                    shape = neonShape(12.dp),
+                                    contentPadding = OnboardingNavButtonPadding
+                                ) {
+                                    Text(stringResource(R.string.onboarding_get_started))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
                             }
                         }
                     }
@@ -975,8 +984,8 @@ private fun FirmwareDownloadInfoDialog(
 
             Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .widthIn(max = 560.dp)
+                    .fillMaxWidth()
                     .heightIn(max = maxHeight),
                 shape = neonShape(28.dp),
                 // Same flat surface as every other app dialog (no tonal tint).

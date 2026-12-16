@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.data.theme.UiStyle
 import com.sbro.emucorev.ui.theme.LocalThemeExtras
@@ -125,6 +126,12 @@ private fun buttonLook(
     }
 }
 
+private fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.copy(alpha = 1f).luminance()
+    val lb = b.copy(alpha = 1f).luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
 /** Structural `components.button` variants; they replace the UI style's button painting. */
 @Composable
 private fun variantButtonLook(variant: ButtonVariant, base: ButtonColors, enabled: Boolean, shape: Shape): ButtonLook {
@@ -142,9 +149,16 @@ private fun variantButtonLook(variant: ButtonVariant, base: ButtonColors, enable
         solid -> base.contentColor
         else -> scheme.onPrimary
     }
+    // Line variants (outline/underline/bracket/soft) drop the fill and draw text in one ink colour on the
+    // page. Using the fill itself made tonal buttons (dark primaryContainer on a dark page) look disabled,
+    // so take whichever of fill / content colour reads better against the surface.
     val accent = when {
         !enabled -> scheme.onSurface.copy(alpha = 0.38f)
-        solid -> container
+        solid -> if (contrastRatio(container, scheme.surface) >= contrastRatio(base.contentColor, scheme.surface)) {
+            container
+        } else {
+            base.contentColor
+        }
         else -> base.contentColor
     }
     fun look(modifier: Modifier, content: Color, border: BorderStroke?) = ButtonLook(

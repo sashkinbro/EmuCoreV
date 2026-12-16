@@ -2186,4 +2186,5 @@
     <string name="settings_core_msaa">एंटी-अलियासिंग (MSAA)</string>
     <string name="settings_help_msaa">मल्टीसैंपल एंटी-अलियासिंग किनारों को चिकना करता है। अधिक सैंपल से GPU पर भार बढ़ता है। बदलाव अगली बार गेम शुरू करने पर लागू होंगे।</string>
     <string name="settings_gamepad_mapping_port">कंट्रोलर %1$d</string>
+    <string name="picker_no_document_handler">फ़ाइलें या फ़ोल्डर चुनने के लिए कोई फ़ाइल मैनेजर नहीं मिला। कृपया कोई फ़ाइल मैनेजर ऐप इंस्टॉल करें और फिर से प्रयास करें।</string>
 </resources>
