@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +58,7 @@ import com.sbro.emucorev.ui.theme.style.FilterChip
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.TextButton
 import kotlinx.coroutines.delay
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 
 @Composable
 internal fun GlobalGamepadMappingSection(config: VitaCoreConfig, onChange: (GamepadBindings) -> Unit) {
@@ -141,7 +141,7 @@ private fun GamepadMappingContent(
 
     if (config.pstvMode) {
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().fadingHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             repeat(GamepadBindingRules.PSTV_PORT_COUNT) { port ->

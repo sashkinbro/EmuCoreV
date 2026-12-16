@@ -13,7 +13,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import com.sbro.emucorev.ui.theme.neon.neonShape
@@ -103,6 +101,8 @@ import com.sbro.emucorev.ui.shaders.RetroArchShaderUiContext
 import com.sbro.emucorev.core.GpuMemoryMapping
 import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -275,7 +275,7 @@ private fun GameManagerTabs(
             if (kotlin.math.abs(delta) > 1f) listState.animateScrollBy(delta)
         }
     }
-    LazyRow(
+    FadingLazyRow(
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenHorizontalPadding)
@@ -426,7 +426,7 @@ private fun GamePicker(
                 )
             }
         }
-        LazyRow(
+        FadingLazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenHorizontalPadding)
@@ -910,7 +910,7 @@ internal fun ChoiceContainer(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .horizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content
@@ -938,7 +938,7 @@ private fun IntChoiceRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .horizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

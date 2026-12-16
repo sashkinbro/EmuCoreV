@@ -28,9 +28,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
@@ -141,6 +139,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 
 private val BrokenBadgeColor = Color(0xFFE0575B)
 private val LocalMenuScrollInset = compositionLocalOf { 7.dp }
@@ -1586,7 +1586,7 @@ private fun MenuTabs(
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        LazyRow(state = listState, modifier = Modifier.weight(1f),
+        FadingLazyRow(state = listState, modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(start = 12.dp, end = if (iconOnly) 8.dp else 12.dp,
                 top = 10.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2083,7 +2083,7 @@ private fun MenuChipRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(LocalMenuScrollInset.current)
-                .horizontalScroll(rememberScrollState())
+                .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = LocalMenuScrollInset.current),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Keyboard
@@ -61,6 +60,7 @@ import com.sbro.emucorev.ui.common.SectionCard
 import com.sbro.emucorev.ui.common.SettingHelpButton
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 
 private enum class KeyboardMouseMappingSource {
     KEYBOARD,
@@ -660,7 +660,7 @@ private fun KeyboardMouseChoiceSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .fadingHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             options.forEach { (value, label) ->
