@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -89,7 +90,8 @@ class HostNativeShutdownTest {
         activity.shutdown { completed = true }
         await { completed }
         assertTrue(guest.isAlive)
-        assertEquals(1, activity.requests.get())
+        // The shutdown asks the core again every QUIT_RETRY_MS until the thread ends or the deadline passes.
+        assertTrue(activity.requests.get() >= 1)
         assertEquals(0, activity.quits.get())
         val rejected = Robolectric.buildActivity(ShutdownActivity::class.java).create().get()
         assertTrue("A timed-out live session must still block a new session", rejected.isFinishing)
@@ -104,6 +106,8 @@ class HostNativeShutdownTest {
         assertFalse(HostActivity.mHasNativeShutdown)
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(HostActivity.mHasNativeShutdown)
+        // The shutdown asks for a quit only while the session thread is still running; let it ask first.
+        await { activity.requests.get() > 0 }
         release.countDown()
         await { completed }
         assertEquals(1, activity.quits.get())
@@ -124,7 +128,9 @@ class HostNativeShutdownTest {
     private fun await(condition: () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
         while (!condition() && System.nanoTime() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
+            // The shutdown deadline is measured with SystemClock, which a paused Robolectric looper only advances
+            // when told to: move it along with the real wait so a timeout can actually elapse.
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(5))
             Thread.sleep(5)
         }
         assertTrue("Shutdown did not reach the expected state", condition())

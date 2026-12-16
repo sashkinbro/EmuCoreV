@@ -33,6 +33,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -501,34 +502,34 @@ private fun CompanionDashboard(game: CompanionGame, actions: CompanionActions, s
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Button(onClick = actions.pause) {
+                    Button(shape = neonButtonShape(), onClick = actions.pause) {
                         Text(stringResource(if (game.paused) R.string.emulation_resume else R.string.emulation_pause))
                     }
-                    if (actions.save != null) Button(onClick = actions.save) { Text(stringResource(R.string.emulation_quickbar_quick_save)) }
-                    if (actions.load != null) Button(onClick = actions.load) { Text(stringResource(R.string.emulation_quickbar_quick_load)) }
-                    Button(onClick = actions.openMenu) { Text(stringResource(R.string.settings_game_menu_tab)) }
+                    if (actions.save != null) Button(shape = neonButtonShape(), onClick = actions.save) { Text(stringResource(R.string.emulation_quickbar_quick_save)) }
+                    if (actions.load != null) Button(shape = neonButtonShape(), onClick = actions.load) { Text(stringResource(R.string.emulation_quickbar_quick_load)) }
+                    Button(shape = neonButtonShape(), onClick = actions.openMenu) { Text(stringResource(R.string.settings_game_menu_tab)) }
                     if (actions.toggleControls != null) {
-                        Button(onClick = actions.toggleControls) {
+                        Button(shape = neonButtonShape(), onClick = actions.toggleControls) {
                             Text(stringResource(if (actions.controlsVisible) R.string.emulation_menu_hide_controls else R.string.emulation_menu_show_controls))
                         }
                     }
                     if (actions.toggleSound != null) {
-                        Button(onClick = actions.toggleSound) {
+                        Button(shape = neonButtonShape(), onClick = actions.toggleSound) {
                             Text(stringResource(if (actions.audioMuted) R.string.companion_sound_muted else R.string.companion_sound_on))
                         }
                     }
                     if (actions.toggleSpeed != null) {
-                        Button(onClick = actions.toggleSpeed) {
+                        Button(shape = neonButtonShape(), onClick = actions.toggleSpeed) {
                             Text(stringResource(if (actions.speedLimited) R.string.companion_speed_normal else R.string.companion_speed_fast))
                         }
                     }
-                    Button(onClick = actions.exit) { Text(stringResource(R.string.emulation_menu_exit_game)) }
+                    Button(shape = neonButtonShape(), onClick = actions.exit) { Text(stringResource(R.string.emulation_menu_exit_game)) }
                 }
                 if (game.slotLabel != null && actions.changeSlot != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { actions.changeSlot(-1) }) { Text("−") }
+                        Button(shape = neonButtonShape(), onClick = { actions.changeSlot(-1) }) { Text("−") }
                         Text(game.slotLabel, color = MaterialTheme.colorScheme.onBackground)
-                        Button(onClick = { actions.changeSlot(1) }) { Text("+") }
+                        Button(shape = neonButtonShape(), onClick = { actions.changeSlot(1) }) { Text("+") }
                     }
                 }
             }

@@ -33,7 +33,7 @@ class NeonThemeContractTest {
         }
         assertTrue("Theme enum must expose Neon", "SYSTEM, LIGHT, DARK, PRO, NEON" in theme)
         assertTrue("Neon must select its exact color scheme", "ThemeMode.NEON -> NeonColorScheme" in theme)
-        assertTrue("Neon must select cut-corner Material shapes", "ThemeMode.NEON) NeonShapes" in theme)
+        assertTrue("Neon must select cut-corner Material shapes", "ThemeMode.NEON -> NeonShapes" in theme)
         assertTrue("Neon must select monospace typography", "baseTypography.neonMonospace()" in theme)
         assertTrue("Neon activation must be available to every composable", "LocalNeonTheme provides" in theme)
         assertTrue("Non-Neon shape fallback must remain rounded", "RoundedCornerShape(size)" in neon)
@@ -98,7 +98,7 @@ class NeonThemeContractTest {
 
         assertTrue(
             "The full-screen emulator theme must disable its global CRT layer",
-            "EmuCoreVTheme(themeMode = themeMode, enableCrtOverlay = false)" in emulator
+            Regex("""EmuCoreVTheme\(themeMode = themeMode,[^)]*enableCrtOverlay = false\)""").containsMatchIn(emulator)
         )
         assertTrue(
             "CRT scanlines must be composed only inside game-menu surfaces",
@@ -118,11 +118,17 @@ class NeonThemeContractTest {
             root.resolve("ui/common/VectorTouchControls.kt")
         )
         val neonImplementation = root.resolve("ui/theme/neon")
+        // The theme engine builds the package and structural-variant shapes itself (square chips, cut corners, ...).
+        val styleImplementation = root.resolve("ui/theme/style")
+        val themeShapes = root.resolve("ui/theme/Theme.kt")
         val offenders = mutableListOf<String>()
         uiRoots.forEach { uiRoot ->
             Files.walk(uiRoot).use { paths ->
                 paths
-                    .filter { file -> file.toString().endsWith(".kt") && !file.startsWith(neonImplementation) }
+                    .filter { file ->
+                        file.toString().endsWith(".kt") && !file.startsWith(neonImplementation) &&
+                            !file.startsWith(styleImplementation) && file != themeShapes
+                    }
                     .forEach { file ->
                         file.readText().lineSequence()
                             .filter { line -> Regex("""RoundedCornerShape\([^)]*\.dp""").containsMatchIn(line) }
@@ -146,6 +152,8 @@ class NeonThemeContractTest {
     fun materialButtonsAndChipsAlwaysUseTheNeonShapeAdapters() {
         val root = sourceRoot()
         val neonImplementation = root.resolve("ui/theme/neon")
+        // ui/theme/style holds the styled Button/Chip adapters themselves (they forward the shape to Material).
+        val styleImplementation = root.resolve("ui/theme/style")
         val componentNames = listOf(
             "Button",
             "OutlinedButton",
@@ -160,7 +168,7 @@ class NeonThemeContractTest {
 
         Files.walk(root.resolve("ui")).use { paths ->
             paths
-                .filter { it.toString().endsWith(".kt") && !it.startsWith(neonImplementation) }
+                .filter { it.toString().endsWith(".kt") && !it.startsWith(neonImplementation) && !it.startsWith(styleImplementation) }
                 .forEach { file ->
                     val source = file.readText()
                     componentNames.forEach { component ->

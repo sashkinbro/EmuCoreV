@@ -87,7 +87,9 @@ class SettingsPersistenceContractTest {
         val appInit = cppSource("emucorev/ECV/ECV/app/src/app_init.cpp")
 
         assertTrue("show-compile-shaders must be a serialized global option", "\"show-compile-shaders\"" in configHeader)
-        assertTrue("Per-game compile notice must default off", "bool show_compile_shaders = false;" in stateHeader)
+        // the compile notice is on by default since the Vulkan defaults were aligned (config.h and state.h agree)
+        assertTrue("Per-game compile notice must default on", "bool show_compile_shaders = true;" in stateHeader)
+        assertTrue("Global compile notice must default on", "code(bool, \"show-compile-shaders\", true, show_compile_shaders)" in configHeader)
         assertTrue("Native custom config must read and write show-compile-shaders", "\"gpu\", \"show-compile-shaders\"" in profileTable)
         // the shader cache warning was drawn only by the desktop GUI, which the Android core does not build
         assertFalse("A per-game profile must not carry the retired cache warning", "show-shader-cache-warn" in profileTable)

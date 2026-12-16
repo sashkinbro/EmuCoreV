@@ -56,14 +56,16 @@ class UpstreamCoreRegressionContractTest {
         val data = native("shader/src/translator/data.cpp")
         assertTrue(data.contains("const std::vector<spv::Id> conditions(result_components, cond_result)"))
         val renderer = native("renderer/src/vulkan/renderer.cpp")
-        // the memory mapping method is chosen from the driver capabilities, never from a setting or a vendor id
-        assertFalse(native("config/include/config/config.h").contains("\"memory-mapping\""))
+        // the memory mapping method is a user setting again ("memory-mapping", page table by default); a save state's recorded
+        // method overrides it, the driver capabilities limit it, and a vendor id never picks it
+        assertTrue(native("config/include/config/config.h").contains("code(std::string, \"memory-mapping\", \"page-table\", memory_mapping)"))
         val selection = renderer.substringAfter("static void select_mapping_method(VKState &s, const Config &cfg) {")
             .substringBefore("// B168:")
-        assertTrue(selection.contains("const int requested = cfg.current_config.memory_mapping_override;"))
+        assertTrue(selection.contains("const int runtime_override = cfg.current_config.memory_mapping_override;"))
+        assertTrue(selection.contains("const int requested = runtime_override >= 0 ? runtime_override : configured_mapping_method(cfg.current_config.memory_mapping);"))
         val choice = selection.substringAfter("const int chosen = ").substringBefore("publish_gpu_paths(s);")
         assertTrue(selection.contains("s.zero_copy_verdict == ZeroCopyVerdict::Pass && (zero_copy_mapping_default || s.gpu_forced.zero_copy)"))
-        assertTrue(choice.contains("choose_mapping_method(s.supported_mapping_methods_mask, requested, zero_copy_selectable, s.gpu_forced)"))
+        assertTrue(choice.contains("choose_mapping_method(usable_mask, requested, zero_copy_selectable, s.gpu_forced)"))
         assertFalse(choice.contains("vendorID"))
         assertTrue(renderer.contains("select_mapping_method(*this, cfg);"))
     }

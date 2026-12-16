@@ -51,7 +51,11 @@ class CustomizationStyleContractTest {
         assertTrue("Settings preview must use the real vector buttons", "VectorOverlayButton(" in pickers)
         assertTrue("Runtime analog must use the shared vector renderer", "VectorAnalogStick(" in overlay)
         assertTrue("Runtime buttons must use the shared vector renderer", "VectorOverlayButton(" in overlay)
-        assertTrue("Vector profiles must provide distinct button brushes", "val styleBrush = when (visualStyle)" in vectorControls)
+        // a Hub skin image replaces the vector brush; every vector profile still has its own brush
+        assertTrue(
+            "Vector profiles must provide distinct button brushes",
+            Regex("""val styleBrush = (if \(skinImage != null\) null else )?when \(visualStyle\)""").containsMatchIn(vectorControls)
+        )
         assertTrue("Vector profiles must provide distinct analog rendering", "TouchControlVisualStyle.ARCADE ->" in vectorControls)
     }
 

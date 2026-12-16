@@ -13,7 +13,9 @@ class LiveResolutionBoundaryTest {
         assertEquals(2f, LiveGraphicsSettings.displayedResolution(1f, 2f, 4f))
         // live value unknown or not selectable here: fall back to the profile
         assertEquals(1f, LiveGraphicsSettings.displayedResolution(1f, 0f, 4f))
-        assertEquals(1f, LiveGraphicsSettings.displayedResolution(1f, 2.25f, 4f))
+        // the grid moves in 0.25x steps (2.25x is selectable), so an off-grid value stands for "not selectable"
+        assertEquals(2.25f, LiveGraphicsSettings.displayedResolution(1f, 2.25f, 4f))
+        assertEquals(1f, LiveGraphicsSettings.displayedResolution(1f, 2.3f, 4f))
         assertEquals(1f, LiveGraphicsSettings.displayedResolution(1f, 6f, 4f))
     }
 
