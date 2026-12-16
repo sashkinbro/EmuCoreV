@@ -9,7 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +30,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.sbro.emucorev.R
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
@@ -34,6 +44,8 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
  * (black screen / invisible dialog), so in-game confirmations use this scrim + card instead.
  * The confirm button takes initial focus so a controller can confirm; BACK is handled by the
  * overlay back handler (which must dismiss the owning state).
+ * It is drawn like the app's branded dialogs (icon tile, app name, divider) so in-game
+ * confirmations match the rest of the app.
  */
 @Composable
 fun OverlayConfirmDialog(
@@ -43,11 +55,14 @@ fun OverlayConfirmDialog(
     dismissText: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    destructive: Boolean = false
 ) {
     val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
-    val shape = neonShape(28.dp)
+    val shape = neonShape(30.dp)
+    val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -62,7 +77,7 @@ fun OverlayConfirmDialog(
         Surface(
             modifier = Modifier
                 .padding(24.dp)
-                .widthIn(max = 420.dp)
+                .widthIn(max = 520.dp)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -71,13 +86,45 @@ fun OverlayConfirmDialog(
             shape = shape,
             color = MaterialTheme.colorScheme.surface,
             contentColor = MaterialTheme.colorScheme.onSurface,
-            tonalElevation = 6.dp
+            tonalElevation = 0.dp
         ) {
             Column(
-                modifier = Modifier.padding(24.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(text = title, style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (icon != null) {
+                        Surface(
+                            modifier = Modifier.size(52.dp),
+                            shape = neonShape(18.dp),
+                            color = if (destructive) {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.78f)
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                            }
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(28.dp))
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.app_name_emucorev),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f))
                 Text(
                     text = body,
                     style = MaterialTheme.typography.bodyLarge,
@@ -97,7 +144,7 @@ fun OverlayConfirmDialog(
                         modifier = Modifier
                             .focusRequester(confirmFocus)
                             .controllerFocus(neonShape(16.dp))
-                    ) { Text(text = confirmText) }
+                    ) { Text(text = confirmText, color = accent) }
                 }
             }
         }

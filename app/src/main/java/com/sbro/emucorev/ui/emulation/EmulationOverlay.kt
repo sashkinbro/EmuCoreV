@@ -148,6 +148,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.automirrored.rounded.ExitToApp
 
 private sealed interface SaveStateAction {
     val slot: Int
@@ -759,6 +764,12 @@ fun EmulationOverlayHost(
                 body = stringResource(bodyRes, saveStateSlotName(action.slot)),
                 confirmText = stringResource(confirmRes),
                 dismissText = stringResource(R.string.common_cancel),
+                icon = when (action) {
+                    is SaveStateAction.Save -> Icons.Rounded.Save
+                    is SaveStateAction.Load -> Icons.Rounded.Restore
+                    is SaveStateAction.Delete -> Icons.Rounded.Delete
+                },
+                destructive = action is SaveStateAction.Delete,
                 onConfirm = {
                     pendingSaveStateAction = null
                     performSaveStateAction(action)
@@ -773,6 +784,8 @@ fun EmulationOverlayHost(
                 body = stringResource(failure.messageRes),
                 confirmText = stringResource(R.string.common_close),
                 dismissText = "",
+                icon = Icons.Rounded.ErrorOutline,
+                destructive = true,
                 onConfirm = { saveStateFailure = null },
                 onDismiss = { saveStateFailure = null }
             )
@@ -784,6 +797,8 @@ fun EmulationOverlayHost(
                 body = stringResource(R.string.emulation_exit_confirm_body),
                 confirmText = stringResource(R.string.emulation_exit_confirm_action),
                 dismissText = stringResource(R.string.emulation_exit_cancel_action),
+                icon = Icons.AutoMirrored.Rounded.ExitToApp,
+                destructive = true,
                 onConfirm = {
                     exitDialogVisible = false
                     activity.exitEmulation()
@@ -1122,7 +1137,14 @@ fun EmulationOverlayHost(
                     Box(
                         modifier = Modifier
                             .align(if (useSidePanel) Alignment.CenterEnd else Alignment.BottomCenter)
-                            .padding(start = if (useSidePanel) 0.dp else 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp)
+                            // Tablets get a wider top and bottom margin so the panel never looks like it
+                            // runs into the screen edge (or lines up with the game's letterbox bars).
+                            .padding(
+                                start = if (useSidePanel) 0.dp else 16.dp,
+                                top = if (LocalConfiguration.current.screenHeightDp >= 600) 28.dp else 16.dp,
+                                end = 16.dp,
+                                bottom = if (LocalConfiguration.current.screenHeightDp >= 600) 28.dp else 16.dp
+                            )
                     ) {
                         CompositionLocalProvider(LocalSecondaryDisplaySession provides secondDisplaySession) {
                             EmulationGameMenu(
