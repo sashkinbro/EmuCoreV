@@ -341,6 +341,8 @@ object GpuDriverCompatibility {
         return when {
             id.startsWith(MALI_SX2_CATALOG_ID_PREFIX, true) || "malisx2" in text -> GpuDriverFamily.MALI_SX2
             "vortek" in text -> GpuDriverFamily.VORTEK
+            // Only an explicit catalog family selects RADV-Xclipse; Xclipse labels alone never do.
+            raw.trim().replace('-', '_').replace(' ', '_').equals("RADV_XCLIPSE", true) -> GpuDriverFamily.RADV_XCLIPSE
             "panvk" in text || "panfrost" in text -> GpuDriverFamily.PANVK
             raw.equals("Turnip", true) || "turnip" in text -> GpuDriverFamily.TURNIP
             else -> GpuDriverFamily.OTHER

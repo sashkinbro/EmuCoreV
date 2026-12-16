@@ -48,6 +48,11 @@ class GpuDriverCompatibilityTest {
         assertEquals(GpuDriverFamily.OTHER, GpuDriverCompatibility.catalogFamily("Xclipse", catalog.id,
             catalog.name, catalog.gpu))
         assertEquals(GpuDriverVendor.XCLIPSE, catalog.copy(family = GpuDriverFamily.RADV_XCLIPSE).vendor)
+        for (raw in listOf("RADV-Xclipse", "radv_xclipse", "RADV Xclipse")) {
+            assertEquals(raw, GpuDriverFamily.RADV_XCLIPSE,
+                GpuDriverCompatibility.catalogFamily(raw, catalog.id, catalog.name, catalog.gpu))
+        }
+        assertEquals(GpuDriverFamily.OTHER, GpuDriverCompatibility.catalogFamily("RADV", catalog.id, catalog.name, catalog.gpu))
     }
 
     @Test
