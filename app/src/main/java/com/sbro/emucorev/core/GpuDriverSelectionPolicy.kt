@@ -2,7 +2,7 @@ package com.sbro.emucorev.core
 
 import java.util.Locale
 
-enum class GpuDriverFamily { TURNIP, PANVK, MALI_SX2, VORTEK, OTHER }
+enum class GpuDriverFamily { TURNIP, PANVK, MALI_SX2, VORTEK, OTHER, RADV_XCLIPSE }
 enum class GpuDriverFileState { VALID, INVALID, MISSING, UNKNOWN }
 enum class GpuDriverNativeCapability { SUPPORTED, UNSUPPORTED, UNKNOWN }
 enum class GpuDriverCompatibilityState { COMPATIBLE, INCOMPATIBLE, UNVERIFIED }
@@ -11,7 +11,7 @@ enum class GpuDriverCompatibilityReason {
     CROSS_VENDOR, FAMILY_VENDOR_MISMATCH, UNKNOWN_FAMILY,
     SX2_REQUIRES_MEASURED_MALI, SX2_DECLARATIONS_MISSING, SX2_DECLARATIONS_UNVERIFIED,
     SX2_MODEL_UNVERIFIED, SX2_MODEL_NOT_DECLARED,
-    PACKAGE_MODEL_NOT_DECLARED, PACKAGE_REQUIREMENTS_UNVERIFIED
+    PACKAGE_MODEL_NOT_DECLARED, PACKAGE_REQUIREMENTS_UNVERIFIED, RADV_XCLIPSE_MODEL_UNVERIFIED
 }
 
 /**
@@ -75,6 +75,10 @@ data class GpuDriverSelectionResult(
 
 /** Pure selection policy; does not probe hardware, load a driver, or persist settings. */
 internal object GpuDriverSelectionPolicy {
+    // Canonical model names from GpuModelParser and SocGpuCatalog.
+    private val RADV_XCLIPSE_MODELS = setOf(
+        "Xclipse 530", "Xclipse 540", "Xclipse 550", "Xclipse 920", "Xclipse 940", "Xclipse 950", "Xclipse 960"
+    )
     private val SX2_MODEL = Regex(
         """^(?:mali|immortalis)[\s-]*g\s*([1-9]\d{1,2}(?:ae)?)(?:[\s-]*(?:(?:mc|mp)\s*[1-9]\d?|\d{1,2}ee|r\d+(?:p\d+)?))*$""",
         RegexOption.IGNORE_CASE
@@ -100,7 +104,7 @@ internal object GpuDriverSelectionPolicy {
         val familyVendor = when (driver.family) {
             GpuDriverFamily.TURNIP -> GpuVendor.ADRENO
             GpuDriverFamily.PANVK, GpuDriverFamily.MALI_SX2 -> GpuVendor.MALI
-            GpuDriverFamily.VORTEK -> GpuVendor.XCLIPSE
+            GpuDriverFamily.VORTEK, GpuDriverFamily.RADV_XCLIPSE -> GpuVendor.XCLIPSE
             GpuDriverFamily.OTHER -> return unverified(GpuDriverCompatibilityReason.UNKNOWN_FAMILY)
         }
         if (driver.vendor != familyVendor) return incompatible(GpuDriverCompatibilityReason.FAMILY_VENDOR_MISMATCH)
@@ -128,6 +132,9 @@ internal object GpuDriverSelectionPolicy {
             if (token !in declared) return incompatible(GpuDriverCompatibilityReason.SX2_MODEL_NOT_DECLARED)
         } else if (device.source == GpuInfoSource.UNKNOWN) {
             return unverified(GpuDriverCompatibilityReason.UNKNOWN_DEVICE)
+        }
+        if (driver.family == GpuDriverFamily.RADV_XCLIPSE && model.displayName !in RADV_XCLIPSE_MODELS) {
+            return unverified(GpuDriverCompatibilityReason.RADV_XCLIPSE_MODEL_UNVERIFIED)
         }
         return GpuDriverSelectionCompatibility(GpuDriverCompatibilityState.COMPATIBLE, GpuDriverCompatibilityReason.MATCH)
     }

@@ -8,6 +8,8 @@ class GpuDriverSelectionPolicyTest {
     private val adreno = device(GpuVendor.ADRENO, "Adreno 740")
     private val panvk = driver("PanVK 25.1", GpuVendor.MALI, GpuDriverFamily.PANVK)
     private val turnip = driver("Turnip 25.1", GpuVendor.ADRENO, GpuDriverFamily.TURNIP)
+    private val radv = driver("Local RADV", GpuVendor.XCLIPSE, GpuDriverFamily.RADV_XCLIPSE,
+        native = GpuDriverNativeCapability.UNKNOWN)
 
     private fun device(vendor: GpuVendor, name: String, source: GpuInfoSource = GpuInfoSource.GL_RENDERER) =
         DeviceGpuSnapshot(GpuModelInfo(vendor, name), name, source)
@@ -101,6 +103,44 @@ class GpuDriverSelectionPolicyTest {
         assertEquals(GpuDriverSelectionDecision.UNVERIFIED_NATIVE, result.decision)
         assertTrue(result.requestable)
         assertEquals(GpuDriverRuntimeState.NO_SESSION, result.runtimeState)
+    }
+
+    @Test fun documentedRadvXclipseModelsAreRequestableWithUnverifiedNativeCapability() {
+        for (model in listOf(530, 540, 550, 920, 940, 950, 960)) {
+            val xclipse = DeviceGpuInfoResolver.resolve("Samsung Xclipse $model", null)
+            val result = resolve(radv.name, device = xclipse, packages = listOf(radv))
+            assertEquals(GpuDriverCompatibilityState.COMPATIBLE, result.compatibility?.state)
+            assertEquals(GpuDriverSelectionDecision.UNVERIFIED_NATIVE, result.decision)
+            assertTrue(result.requestable)
+            assertEquals(radv.name, result.nextLaunchName)
+            assertEquals(GpuDriverRuntimeState.NO_SESSION, result.runtimeState)
+            assertNull(result.activeCustomName)
+        }
+        val unsupported = radv.copy(nativeCapability = GpuDriverNativeCapability.UNSUPPORTED)
+        val xclipse = DeviceGpuInfoResolver.resolve(null, "Exynos 2500")
+        val result = resolve(radv.name, device = xclipse, packages = listOf(unsupported))
+        assertEquals(GpuDriverSelectionDecision.NATIVE_UNSUPPORTED, result.decision)
+        assertFalse(result.requestable)
+    }
+
+    @Test fun radvRejectsMismatchedVendorsAndUnverifiedModels() {
+        for (otherVendor in listOf(adreno, mali)) {
+            assertEquals(GpuDriverCompatibilityReason.CROSS_VENDOR, compatibility(otherVendor, radv).reason)
+            val forged = radv.copy(vendor = otherVendor.model!!.vendor)
+            assertEquals(GpuDriverCompatibilityReason.FAMILY_VENDOR_MISMATCH, compatibility(otherVendor, forged).reason)
+        }
+        val powerVr = device(GpuVendor.POWERVR, "PowerVR GE8320")
+        assertEquals(GpuDriverCompatibilityReason.UNSUPPORTED_DEVICE_VENDOR, compatibility(powerVr, radv).reason)
+        for (name in listOf("Xclipse", "Xclipse 970", "Xclipse 9500")) {
+            val unverified = device(GpuVendor.XCLIPSE, name)
+            val result = resolve(radv.name, device = unverified, packages = listOf(radv))
+            assertEquals(GpuDriverCompatibilityReason.RADV_XCLIPSE_MODEL_UNVERIFIED, result.compatibility?.reason)
+            assertEquals(GpuDriverSelectionDecision.UNVERIFIED_HARDWARE, result.decision)
+            assertFalse(result.requestable)
+        }
+        assertNull(GpuModelParser.parse("Samsung Xclipse 9500"))
+        assertFalse(resolve(radv.name, device = DeviceGpuInfoResolver.resolve(null, null),
+            packages = listOf(radv)).requestable)
     }
 
     @Test fun turnipOnMaliAndPanvkOnAdrenoRejectCrossVendor() {

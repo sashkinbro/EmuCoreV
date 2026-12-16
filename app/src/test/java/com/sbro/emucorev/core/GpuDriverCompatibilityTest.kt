@@ -2,9 +2,54 @@ package com.sbro.emucorev.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class GpuDriverCompatibilityTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun `detects the complete RADV Xclipse property across scan chunks regardless of filename`() {
+        val file = temp.newFile("independent-fork.so")
+        file.writeBytes(ByteArray((1 shl 20) - 5) + "\u0000DEBUG.RADV_XCLIPSE_LOG\u0000".toByteArray())
+        assertEquals(GpuDriverFamily.RADV_XCLIPSE, GpuDriverCompatibility.familyOfDriverLibrary(file))
+        assertEquals(GpuDriverVendor.XCLIPSE, GpuDriverCompatibility.vendorOfDriverLibrary(file))
+    }
+
+    @Test
+    fun `generic RADV and partial property matches do not establish the Xclipse family`() {
+        val file = temp.newFile("vulkan.radeon.so")
+        for (marker in listOf("RADV", "RADV_XCLIPSE_LOG", "RADV Xclipse", "predebug.radv_xclipse_log",
+            "debug.radv_xclipse_log_extra")) {
+            file.writeBytes("\u0000$marker\u0000".toByteArray())
+            assertEquals(marker, GpuDriverFamily.OTHER, GpuDriverCompatibility.familyOfDriverLibrary(file))
+        }
+    }
+
+    @Test
+    fun `recognizes existing families and treats competing Xclipse markers as unknown`() {
+        val file = temp.newFile("libvulkan.so")
+        for ((marker, family) in mapOf("vortek" to GpuDriverFamily.VORTEK,
+            "panfrost" to GpuDriverFamily.PANVK, "freedreno" to GpuDriverFamily.TURNIP)) {
+            file.writeText(marker)
+            assertEquals(family, GpuDriverCompatibility.familyOfDriverLibrary(file))
+        }
+        file.writeText("vortek\u0000debug.radv_xclipse_log\u0000")
+        assertEquals(GpuDriverFamily.OTHER, GpuDriverCompatibility.familyOfDriverLibrary(file))
+        file.writeText("panfrost\u0000debug.radv_xclipse_log\u0000")
+        assertEquals(GpuDriverFamily.PANVK, GpuDriverCompatibility.familyOfDriverLibrary(file))
+        assertEquals(GpuDriverVendor.XCLIPSE, GpuDriverCompatibility.vendorOfDriverLibrary(file))
+    }
+
+    @Test
+    fun `maps explicit RADV family vendor without inferring the family from Xclipse catalog labels`() {
+        val catalog = driver("Samsung Xclipse 950")
+        assertEquals(GpuDriverFamily.OTHER, GpuDriverCompatibility.catalogFamily("Xclipse", catalog.id,
+            catalog.name, catalog.gpu))
+        assertEquals(GpuDriverVendor.XCLIPSE, catalog.copy(family = GpuDriverFamily.RADV_XCLIPSE).vendor)
+    }
+
     @Test
     fun `maps current flagship Snapdragon generations to their Adreno families`() {
         assertEquals("Adreno 840", GpuDriverRecommendations.profileForSoc("Snapdragon 8 Elite Gen 5")?.adrenoName)
