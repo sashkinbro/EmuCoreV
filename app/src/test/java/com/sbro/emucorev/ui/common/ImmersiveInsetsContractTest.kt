@@ -43,11 +43,11 @@ class ImmersiveInsetsContractTest {
             .resolve("com/sbro/emucorev/ui/emulation/EmulationOverlay.kt")
             .readText()
         assertTrue(
-            "The game menu must keep fixed compact spacing from the top, right and bottom edges",
+            "The game menu must keep fixed spacing from the top, right and bottom edges (wider on tablets)",
             "start = if (useSidePanel) 0.dp else 16.dp" in emulationOverlay &&
-                "top = 16.dp" in emulationOverlay &&
+                "top = if (LocalConfiguration.current.screenHeightDp >= 600) 28.dp else 16.dp" in emulationOverlay &&
                 "end = 16.dp" in emulationOverlay &&
-                "bottom = 16.dp" in emulationOverlay
+                "bottom = if (LocalConfiguration.current.screenHeightDp >= 600) 28.dp else 16.dp" in emulationOverlay
         )
         assertTrue(
             "The game menu spacing must not expand with system safe-area insets",

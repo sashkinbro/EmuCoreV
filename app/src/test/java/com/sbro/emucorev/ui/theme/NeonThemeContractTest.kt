@@ -234,8 +234,7 @@ class NeonThemeContractTest {
             "Neon must use the dedicated responsive support dialog",
             "if (LocalNeonTheme.current)" in source &&
                 "NeonProSupportDialog(" in source &&
-                "widthIn(max = 560.dp)" in source &&
-                "heightIn(max = maxHeight)" in source
+                "SettingsStyledDialog(" in source.substringAfter("private fun NeonProSupportDialog(")
         )
         assertTrue(
             "Other themes must use the transferred X support-dialog scaffold",
