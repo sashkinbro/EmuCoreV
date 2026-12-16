@@ -49,7 +49,15 @@ class HubRepository private constructor(context: Context) {
 
     fun observeFavorites(): Flow<Set<String>> = dao.observeFavorites().combineWithIds()
 
-    suspend fun sync(languageTag: String?, forceRefresh: Boolean = false): HubSyncResult = withContext(Dispatchers.IO) {
+    /**
+     * [storeCatalogRevision] is the revision the Store already holds (-1 for none) when the Store asks;
+     * null when the caller does not need the Store catalog.
+     */
+    suspend fun sync(
+        languageTag: String?,
+        forceRefresh: Boolean = false,
+        storeCatalogRevision: Long? = null
+    ): HubSyncResult = withContext(Dispatchers.IO) {
         val requestedLocale = HubLocaleResolver.resolve(languageTag)
         val previousState = dao.catalogState()
         val now = System.currentTimeMillis()
@@ -59,10 +67,26 @@ class HubRepository private constructor(context: Context) {
             return@withContext HubSyncResult(changed = false, usedLocale = previousState.locale)
         }
 
-        val snapshot = remote.load(requestedLocale)
-        require(snapshot.channel.catalogRevision >= (previousState?.catalogRevision ?: 0L)) {
-            "Hub catalog rollback was rejected"
+        // The signed channel is tiny: check it first and skip the multi-megabyte catalog when nothing changed.
+        val channel = remote.loadChannel()
+        if (previousState != null && channel.catalogRevision < previousState.catalogRevision) {
+            // An older release (for example from a lagging mirror) is never applied; keep the newer cache.
+            dao.upsertCatalogState(previousState.copy(lastCheckedAtMillis = now))
+            return@withContext HubSyncResult(changed = false, usedLocale = previousState.locale)
         }
+        val themeRevision = _themes.value?.catalogRevision
+        val upToDate = previousState != null &&
+            previousState.locale == requestedLocale &&
+            previousState.catalogRevision == channel.catalogRevision &&
+            previousState.commit == channel.commit &&
+            (themeRevision == null || themeRevision == channel.catalogRevision) &&
+            (storeCatalogRevision == null || storeCatalogRevision == channel.catalogRevision)
+        if (upToDate) {
+            dao.upsertCatalogState(previousState.copy(lastCheckedAtMillis = now))
+            return@withContext HubSyncResult(changed = false, usedLocale = previousState.locale)
+        }
+
+        val snapshot = remote.load(requestedLocale, channel)
         val assetEntities = snapshot.assets.map { asset -> asset.toEntity(snapshot.baseUrl, snapshot.manifest.catalogRevision) }
         val assetsById = assetEntities.associateBy(HubAssetEntity::assetId)
         val itemEntities = snapshot.items.map { item ->

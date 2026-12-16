@@ -35,7 +35,11 @@ class StoreRepository private constructor(context: Context) {
     suspend fun refresh(languageTag: String?, forceRefresh: Boolean = false): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             // The Hub sync cooldown must not keep an empty Store empty: without a catalog, always fetch.
-            hub.sync(languageTag, forceRefresh || _catalog.value == null)
+            hub.sync(
+                languageTag,
+                forceRefresh || _catalog.value == null,
+                storeCatalogRevision = _catalog.value?.catalogRevision ?: -1L
+            )
             hub.storeSync.value?.let(::publish)
             Result.success(Unit)
         } catch (cancelled: CancellationException) {
