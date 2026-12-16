@@ -94,6 +94,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -289,7 +290,11 @@ fun OnboardingScreen(
                             .padding(
                                 start = OnboardingHorizontalPadding,
                                 end = OnboardingHorizontalPadding,
-                                top = if (isSetupPage) 12.dp else 48.dp,
+                                top = when {
+                                    isSetupPage -> 12.dp
+                                    LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp -> 16.dp
+                                    else -> 48.dp
+                                },
                                 bottom = 16.dp
                             ),
                         verticalArrangement = if (isSetupPage) Arrangement.Top else Arrangement.Center,
@@ -453,14 +458,16 @@ private fun OnboardingHero(
     title: String,
     subtitle: String
 ) {
+    // A phone in landscape is too short for the full hero: the body text ended up below the fold.
+    val compact = LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.widthIn(max = 480.dp)
+        modifier = Modifier.widthIn(max = if (compact) 640.dp else 480.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(112.dp)
-                .clip(neonShape(32.dp))
+                .size(if (compact) 64.dp else 112.dp)
+                .clip(neonShape(if (compact) 20.dp else 32.dp))
                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center
         ) {
@@ -468,20 +475,20 @@ private fun OnboardingHero(
                 imageVector = icon,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.size(if (compact) 32.dp else 56.dp)
             )
         }
-        Spacer(modifier = Modifier.height(36.dp))
+        Spacer(modifier = Modifier.height(if (compact) 14.dp else 36.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.displaySmall.copy(
+            style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall).copy(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.5).sp
             ),
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.Center
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(if (compact) 8.dp else 16.dp))
         Text(
             text = subtitle,
             style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
@@ -491,6 +498,9 @@ private fun OnboardingHero(
         )
     }
 }
+
+/** Below this screen height (a phone in landscape) the onboarding hero uses its compact layout. */
+private const val CompactHeroHeightDp = 480
 
 @Composable
 private fun OnboardingSetupContent(

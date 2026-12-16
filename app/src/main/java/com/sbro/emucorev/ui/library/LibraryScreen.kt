@@ -73,7 +73,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -119,6 +118,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.sbro.emucorev.core.downloads.GuestDownloads
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.pluralStringResource
@@ -483,7 +483,8 @@ fun LibraryScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 360.dp),
+                        // A phone in landscape has no room for the tall empty state: keep the refresh button on screen.
+                        .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 200.dp else 360.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -720,7 +721,7 @@ private fun LibraryHeaderActions(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Rounded.MoreVert,
+                            imageVector = Icons.Rounded.Tune,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )

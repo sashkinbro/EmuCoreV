@@ -72,6 +72,9 @@ import com.sbro.emucorev.core.ProProductOffer
 import com.sbro.emucorev.core.ProPurchaseManager
 import com.sbro.emucorev.core.ProPurchaseTier
 import com.sbro.emucorev.core.availableProSupportOffers
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 private val ProGold = Color(0xFFFFC857)
 
@@ -594,118 +597,78 @@ fun ProWelcomeDialog(
     val state by manager.state.collectAsState()
     var supportDialogVisible by remember { mutableStateOf(false) }
     val supportOffers = availableProSupportOffers(state.products, state.ownedProductIds)
-    // A custom dialog keeps the content scrollable and readable in landscape,
-    // where the platform AlertDialog can clip its text.
-    Dialog(
+    // Same look as the welcome dialog in the other EmuCore apps: the shared dialog scaffold
+    // scrolls its content and keeps the actions in one row, so it also fits a phone in landscape.
+    AlertDialog(
         onDismissRequest = onContinue,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = 560.dp)
-                    .fillMaxWidth()
-                    .heightIn(max = maxHeight),
-                shape = neonShape(28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+        showEyebrow = false,
+        showIconContainer = false,
+        icon = {
+            Image(
+                painter = painterResource(
+                    if (state.isProUnlocked) R.drawable.ic_drawer_app_pro else R.drawable.ic_drawer_app
                 ),
-                tonalElevation = 0.dp,
-                shadowElevation = 18.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Image(
-                        painter = painterResource(
-                            if (state.isProUnlocked) {
-                                R.drawable.ic_drawer_app_pro
-                            } else {
-                                R.drawable.ic_drawer_app
-                            }
-                        ),
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(72.dp)
-                            .clip(CircleShape)
-                    )
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                contentScale = ContentScale.Crop
+            )
+        },
+        title = { Text(text = stringResource(R.string.welcome_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.welcome_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!state.isProUnlocked) {
                     Text(
-                        text = stringResource(R.string.welcome_title),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
+                        text = when {
+                            state.productPrice != null -> state.productPrice.orEmpty()
+                            state.isProductLoading -> stringResource(R.string.pro_price_loading)
+                            else -> stringResource(R.string.pro_price_unavailable)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = stringResource(R.string.welcome_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
+                }
+                if (!state.isProUnlocked && supportOffers.isNotEmpty()) {
+                    TextButton(
+                        onClick = { supportDialogVisible = true },
+                        enabled = !state.isPurchaseInProgress,
                         modifier = Modifier.fillMaxWidth()
-                    )
-                    // Laid out as a single full-width column so "support more" sits
-                    // directly under the primary action instead of beside it.
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Button(
-                            shape = neonButtonShape(),
-                            onClick = {
-                                if (state.isProUnlocked) {
-                                    onContinue()
-                                } else if (activity != null) {
-                                    manager.purchase(activity, ProPurchaseTier.BASE, "welcome")
-                                }
-                            },
-                            enabled = state.isProUnlocked ||
-                                (activity != null && state.isBillingReady && state.isProductAvailable && !state.isPurchaseInProgress),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (state.isProUnlocked) R.string.welcome_primary else R.string.settings_pro_buy
-                                )
-                            )
-                        }
-                        if (!state.isProUnlocked && supportOffers.isNotEmpty()) {
-                            OutlinedButton(
-                                shape = neonButtonShape(),
-                                onClick = { supportDialogVisible = true },
-                                enabled = !state.isPurchaseInProgress,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_pro_support_more_short),
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = onContinue,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(stringResource(R.string.welcome_secondary))
-                        }
+                        Icon(Icons.Rounded.Star, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = stringResource(R.string.settings_pro_support_more))
                     }
                 }
             }
+        },
+        confirmButton = {
+            if (state.isProUnlocked) {
+                Button(shape = neonButtonShape(), onClick = onContinue) {
+                    Text(text = stringResource(R.string.welcome_secondary))
+                }
+            } else {
+                Button(
+                    shape = neonButtonShape(),
+                    onClick = { activity?.let { manager.purchase(it, ProPurchaseTier.BASE, "welcome") } },
+                    enabled = activity != null && state.isBillingReady && state.isProductAvailable &&
+                        !state.isPurchaseInProgress
+                ) {
+                    Text(text = stringResource(R.string.welcome_primary))
+                }
+            }
+        },
+        dismissButton = if (state.isProUnlocked) null else {
+            {
+                TextButton(onClick = onContinue) {
+                    Text(text = stringResource(R.string.welcome_secondary))
+                }
+            }
         }
-    }
+    )
 
     if (supportDialogVisible) {
         ProSupportDialog(
