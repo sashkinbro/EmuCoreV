@@ -182,6 +182,7 @@ fun GameDetailScreen(
     var selectedVideoIndex by rememberSaveable { mutableIntStateOf(-1) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showSignInDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(titleId, igdbId) {
         viewModel.load(titleId, igdbId)
@@ -577,6 +578,28 @@ fun GameDetailScreen(
                             }
                         }
                     }
+
+                    if (uiState.commentsGameId != null) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterHorizontally)
+                                .widthIn(max = contentMaxWidth)
+                                .padding(horizontal = horizontalInset)
+                        ) {
+                            GameCommentsSection(
+                                comments = uiState.comments,
+                                ratingSummary = uiState.ratingSummary,
+                                isLoading = uiState.isCommentsLoading,
+                                loadFailed = uiState.commentsLoadFailed,
+                                signedIn = uiState.account != null,
+                                isSubmitting = uiState.isCommentSubmitting,
+                                submitError = uiState.commentSubmitError,
+                                onSubmit = viewModel::submitComment,
+                                onClearSubmitError = viewModel::clearCommentSubmitError,
+                                onSignInClick = { showSignInDialog = true }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -608,6 +631,25 @@ fun GameDetailScreen(
             },
             onDismissRequest = { showDeleteDialog = false },
             icon = androidx.compose.material.icons.Icons.Rounded.DeleteOutline
+        )
+    }
+
+    LaunchedEffect(uiState.authMessageRes, uiState.authError) {
+        uiState.authMessageRes?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        uiState.authError?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        if (uiState.authMessageRes != null || uiState.authError != null) viewModel.clearAuthMessages()
+    }
+    LaunchedEffect(uiState.account) {
+        if (uiState.account != null) showSignInDialog = false
+    }
+    if (showSignInDialog && uiState.account == null) {
+        CommentSignInDialog(
+            isLoading = uiState.isAuthLoading,
+            onDismiss = { showSignInDialog = false },
+            onSignIn = viewModel::signIn,
+            onCreateAccount = viewModel::createAccount,
+            onResetPassword = viewModel::sendPasswordReset,
+            onGoogleSignIn = viewModel::signInWithGoogle
         )
     }
 
