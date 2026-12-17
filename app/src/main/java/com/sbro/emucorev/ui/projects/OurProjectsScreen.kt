@@ -61,8 +61,9 @@ import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 
 /** Patreon's brand coral: the support button stays recognisable and clearly active in every theme. */
 private val PatreonCoral = Color(0xFFFF424D)
-// GitHub's own purple: the GitHub buttons keep one colour that no theme can blend into its Play button.
-private val GitHubPurple = Color(0xFF8250DF)
+// GitHub's own dark button colours: neutral in every theme and never the same as the Play button.
+private val GitHubButtonColor = Color(0xFF2D333B)
+private val GitHubButtonBorder = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
 
 private fun openLink(context: Context, url: String, failedMessage: String) {
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -263,7 +264,7 @@ private fun ProjectCard(
                         Text(stringResource(R.string.projects_google_play))
                     }
                 }
-                Button(onClick = { openLink(context, project.githubUrl, failedMessage) }, shape = neonButtonShape(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = GitHubPurple, contentColor = Color.White)) {
+                Button(onClick = { openLink(context, project.githubUrl, failedMessage) }, shape = neonButtonShape(), colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = GitHubButtonColor, contentColor = Color.White), border = GitHubButtonBorder) {
                     Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text(stringResource(R.string.projects_github))
@@ -321,7 +322,7 @@ private fun ProjectsFooter(context: Context, failedMessage: String) {
                 Button(
                     onClick = { openLink(context, OUR_PROJECTS_GITHUB_PROFILE_URL, failedMessage) },
                     shape = neonButtonShape(),
-                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = GitHubPurple, contentColor = Color.White)
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = GitHubButtonColor, contentColor = Color.White), border = GitHubButtonBorder
                 ) {
                     Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))
