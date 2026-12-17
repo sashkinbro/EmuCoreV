@@ -831,6 +831,11 @@ fun VectorDpadCluster(
     }
 }
 
+/** How large the analog ring is drawn inside the stick's touch area. */
+internal const val STICK_VISUAL_SCALE = 0.86f
+/** The thumb keeps its size while the ring tightens around it (about a 0.6 thumb-to-ring ratio). */
+internal const val STICK_THUMB_SCALE = 1f
+
 @Composable
 fun VectorAnalogStick(
     analogSize: Dp,
@@ -855,6 +860,13 @@ fun VectorAnalogStick(
     var lastSentX by remember { mutableIntStateOf(0) }
     var lastSentY by remember { mutableIntStateOf(0) }
     var activePointerId by remember { mutableStateOf<Long?>(null) }
+    /**
+     * The ring is drawn a little inside the touch area: the whole panel still takes the touch, but
+     * full tilt needs a shorter thumb movement. Touchpad-style panels keep full size.
+     */
+    val stickVisualScale = if (surfaceOnly) 1f else STICK_VISUAL_SCALE
+    /** The thumb keeps its size; it already inherits stickVisualScale from the drawing. */
+    val thumbScale = if (surfaceOnly) 1f else STICK_THUMB_SCALE / STICK_VISUAL_SCALE
     val skin = LocalControlSkin.current
     val analogSkinBase = skin?.images?.get("analog_base")
     val analogSkinStick = skin?.images?.get("analog_stick")
@@ -871,7 +883,7 @@ fun VectorAnalogStick(
     fun updateStickFromPosition(position: Offset) {
         if (size.width == 0f || size.height == 0f) return
         val center = Offset(size.width / 2f, size.height / 2f)
-        val maxDistance = minOf(size.width, size.height) * 0.5f
+        val maxDistance = minOf(size.width, size.height) * 0.5f * stickVisualScale
         if (maxDistance <= 0f) return
 
         val deadZone = 0.12f
@@ -949,7 +961,7 @@ fun VectorAnalogStick(
         }
     }
 
-    val visualMaxDistance = minOf(size.width, size.height) * 0.5f
+    val visualMaxDistance = minOf(size.width, size.height) * 0.5f * stickVisualScale
     val visualThumbOffset = if (visualMaxDistance > 0f) {
         Offset(
             x = visualX.coerceIn(-1f, 1f) * visualMaxDistance,
@@ -968,11 +980,13 @@ fun VectorAnalogStick(
         animationSpec = tween(durationMillis = 90),
         label = "vector_analog_stick_visual_y"
     )
+    // The drawing below is scaled by stickVisualScale, so divide the offset back out: the thumb
+    // then sits exactly under the finger while the ring is drawn tighter.
     val displayedThumbOffset = when {
         activePointerId != null -> thumbOffset
         !interactive -> visualThumbOffset
         else -> Offset(animatedVisualThumbX, animatedVisualThumbY)
-    }
+    } / stickVisualScale
     val selectionShape = if (!surfaceOnly) {
         CircleShape
     } else {
@@ -1030,327 +1044,345 @@ fun VectorAnalogStick(
             .then(pointerModifier),
         contentAlignment = Alignment.Center
     ) {
-        if (surfaceOnly) {
-            val panelShape = when (visualStyle) {
-                TouchControlVisualStyle.CLASSIC -> RoundedCornerShape(22.dp)
-                TouchControlVisualStyle.LEGACY -> RoundedCornerShape(30.dp)
-                TouchControlVisualStyle.MODERN -> RoundedCornerShape(14.dp)
-                TouchControlVisualStyle.ARCADE -> RoundedCornerShape(32.dp)
-                TouchControlVisualStyle.MINIMAL -> RoundedCornerShape(20.dp)
-            }
-            val guideSize = minOf(analogWidth, analogHeight)
-            val guideColor = when (visualStyle) {
-                TouchControlVisualStyle.CLASSIC -> Color(0xFF7CC8FF).copy(alpha = 0.28f)
-                TouchControlVisualStyle.LEGACY -> Color.White.copy(alpha = 0.22f)
-                TouchControlVisualStyle.MODERN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
-                TouchControlVisualStyle.ARCADE -> Color(0xFFFFD166).copy(alpha = 0.72f)
-                TouchControlVisualStyle.MINIMAL -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-            }
-            val panelBrush = when (visualStyle) {
-                TouchControlVisualStyle.CLASSIC -> Brush.verticalGradient(
-                    listOf(Color(0xFF14213A).copy(alpha = 0.58f), Color(0xFF14213A).copy(alpha = 0.58f))
-                )
-                TouchControlVisualStyle.LEGACY -> Brush.verticalGradient(
-                    listOf(Color(0xFF565E6A).copy(alpha = 0.72f), Color(0xFF12151B).copy(alpha = 0.9f))
-                )
-                TouchControlVisualStyle.MODERN -> Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = stickVisualScale
+                    scaleY = stickVisualScale
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (surfaceOnly) {
+                val panelShape = when (visualStyle) {
+                    TouchControlVisualStyle.CLASSIC -> RoundedCornerShape(22.dp)
+                    TouchControlVisualStyle.LEGACY -> RoundedCornerShape(30.dp)
+                    TouchControlVisualStyle.MODERN -> RoundedCornerShape(14.dp)
+                    TouchControlVisualStyle.ARCADE -> RoundedCornerShape(32.dp)
+                    TouchControlVisualStyle.MINIMAL -> RoundedCornerShape(20.dp)
+                }
+                val guideSize = minOf(analogWidth, analogHeight)
+                val guideColor = when (visualStyle) {
+                    TouchControlVisualStyle.CLASSIC -> Color(0xFF7CC8FF).copy(alpha = 0.28f)
+                    TouchControlVisualStyle.LEGACY -> Color.White.copy(alpha = 0.22f)
+                    TouchControlVisualStyle.MODERN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.44f)
+                    TouchControlVisualStyle.ARCADE -> Color(0xFFFFD166).copy(alpha = 0.72f)
+                    TouchControlVisualStyle.MINIMAL -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                }
+                val panelBrush = when (visualStyle) {
+                    TouchControlVisualStyle.CLASSIC -> Brush.verticalGradient(
+                        listOf(Color(0xFF14213A).copy(alpha = 0.58f), Color(0xFF14213A).copy(alpha = 0.58f))
                     )
-                )
-                TouchControlVisualStyle.ARCADE -> Brush.radialGradient(
-                    listOf(Color(0xFF2F66BE).copy(alpha = 0.72f), Color(0xFF0A1728).copy(alpha = 0.94f))
-                )
-                TouchControlVisualStyle.MINIMAL -> Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.18f),
-                        MaterialTheme.colorScheme.surface.copy(alpha = 0.06f)
+                    TouchControlVisualStyle.LEGACY -> Brush.verticalGradient(
+                        listOf(Color(0xFF565E6A).copy(alpha = 0.72f), Color(0xFF12151B).copy(alpha = 0.9f))
                     )
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(panelShape)
-                    .background(panelBrush)
-                    .border(
-                        when (visualStyle) {
-                            TouchControlVisualStyle.ARCADE -> 2.dp
-                            TouchControlVisualStyle.MODERN -> 1.5.dp
-                            else -> 1.dp
-                        },
-                        when (visualStyle) {
-                            TouchControlVisualStyle.CLASSIC -> Color.White.copy(alpha = 0.16f)
-                            TouchControlVisualStyle.LEGACY -> Color.White.copy(alpha = 0.3f)
-                            TouchControlVisualStyle.MODERN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
-                            TouchControlVisualStyle.ARCADE -> Color(0xFFFFD166).copy(alpha = 0.84f)
-                            TouchControlVisualStyle.MINIMAL -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
-                        },
-                        panelShape
+                    TouchControlVisualStyle.MODERN -> Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.78f)
+                        )
                     )
-            )
-            Box(
-                modifier = Modifier
-                    .size(width = analogWidth * 0.58f, height = 1.5.dp)
-                    .background(guideColor)
-            )
-            Box(
-                modifier = Modifier
-                    .size(width = 1.5.dp, height = analogHeight * 0.54f)
-                    .background(guideColor)
-            )
-            Box(
-                modifier = Modifier
-                    .size(guideSize * 0.14f)
-                    .clip(
-                        when (visualStyle) {
-                            TouchControlVisualStyle.MODERN -> RoundedCornerShape(5.dp)
-                            else -> CircleShape
-                        }
+                    TouchControlVisualStyle.ARCADE -> Brush.radialGradient(
+                        listOf(Color(0xFF2F66BE).copy(alpha = 0.72f), Color(0xFF0A1728).copy(alpha = 0.94f))
                     )
-                    .background(guideColor.copy(alpha = 0.78f))
-                    .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
-            )
-        } else if (analogSkinBase != null || analogSkinStick != null) {
-            val skinStickShown = if (isActivelyPressed) {
-                skin.pressed.get("analog_stick") ?: analogSkinStick
-            } else {
-                analogSkinStick
-            }
-            val skinAlpha = skin.opacity
-            if (analogSkinBase != null) {
-                Image(
-                    bitmap = analogSkinBase,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_base),
-                    alpha = skinAlpha,
-                    colorFilter = skin.tintFilter,
-                    filterQuality = FilterQuality.Medium
-                )
-            } else {
-                Image(
-                    painter = painterResource(R.drawable.ic_controller_analog_base),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit,
-                    alpha = skinAlpha
-                )
-            }
-            if (skinStickShown != null) {
-                Image(
-                    bitmap = skinStickShown,
-                    contentDescription = null,
+                    TouchControlVisualStyle.MINIMAL -> Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.18f),
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.06f)
+                        )
+                    )
+                }
+                Box(
                     modifier = Modifier
-                        .size(analogSize * 0.52f)
-                        .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) },
-                    contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_stick),
-                    alpha = skinAlpha,
-                    colorFilter = skin.tintFilter,
-                    filterQuality = FilterQuality.Medium
+                        .fillMaxSize()
+                        .clip(panelShape)
+                        .background(panelBrush)
+                        .border(
+                            when (visualStyle) {
+                                TouchControlVisualStyle.ARCADE -> 2.dp
+                                TouchControlVisualStyle.MODERN -> 1.5.dp
+                                else -> 1.dp
+                            },
+                            when (visualStyle) {
+                                TouchControlVisualStyle.CLASSIC -> Color.White.copy(alpha = 0.16f)
+                                TouchControlVisualStyle.LEGACY -> Color.White.copy(alpha = 0.3f)
+                                TouchControlVisualStyle.MODERN -> MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
+                                TouchControlVisualStyle.ARCADE -> Color(0xFFFFD166).copy(alpha = 0.84f)
+                                TouchControlVisualStyle.MINIMAL -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                            },
+                            panelShape
+                        )
                 )
-            } else {
-                Image(
-                    painter = painterResource(R.drawable.ic_controller_analog_stick),
-                    contentDescription = null,
+                Box(
                     modifier = Modifier
-                        .size(analogSize * 0.52f)
-                        .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) },
-                    contentScale = ContentScale.Fit,
-                    alpha = skinAlpha
+                        .size(width = analogWidth * 0.58f, height = 1.5.dp)
+                        .background(guideColor)
                 )
-            }
-        } else {
-            when (visualStyle) {
-                TouchControlVisualStyle.CLASSIC -> {
+                Box(
+                    modifier = Modifier
+                        .size(width = 1.5.dp, height = analogHeight * 0.54f)
+                        .background(guideColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(guideSize * 0.14f)
+                        .clip(
+                            when (visualStyle) {
+                                TouchControlVisualStyle.MODERN -> RoundedCornerShape(5.dp)
+                                else -> CircleShape
+                            }
+                        )
+                        .background(guideColor.copy(alpha = 0.78f))
+                        .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                        .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                )
+            } else if (analogSkinBase != null || analogSkinStick != null) {
+                val skinStickShown = if (isActivelyPressed) {
+                    skin.pressed.get("analog_stick") ?: analogSkinStick
+                } else {
+                    analogSkinStick
+                }
+                val skinAlpha = skin.opacity
+                if (analogSkinBase != null) {
+                    Image(
+                        bitmap = analogSkinBase,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_base),
+                        alpha = skinAlpha,
+                        colorFilter = skin.tintFilter,
+                        filterQuality = FilterQuality.Medium
+                    )
+                } else {
                     Image(
                         painter = painterResource(R.drawable.ic_controller_analog_base),
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit
+                        contentScale = ContentScale.Fit,
+                        alpha = skinAlpha
                     )
+                }
+                if (skinStickShown != null) {
+                    Image(
+                        bitmap = skinStickShown,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(analogSize * 0.52f)
+                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                            .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale },
+                        contentScale = rememberSkinArtworkScale(R.drawable.ic_controller_analog_stick),
+                        alpha = skinAlpha,
+                        colorFilter = skin.tintFilter,
+                        filterQuality = FilterQuality.Medium
+                    )
+                } else {
                     Image(
                         painter = painterResource(R.drawable.ic_controller_analog_stick),
                         contentDescription = null,
                         modifier = Modifier
                             .size(analogSize * 0.52f)
-                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) },
-                        contentScale = ContentScale.Fit
+                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                            .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale },
+                        contentScale = ContentScale.Fit,
+                        alpha = skinAlpha
                     )
                 }
+            } else {
+                when (visualStyle) {
+                    TouchControlVisualStyle.CLASSIC -> {
+                        Image(
+                            painter = painterResource(R.drawable.ic_controller_analog_base),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        Image(
+                            painter = painterResource(R.drawable.ic_controller_analog_stick),
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(analogSize * 0.52f)
+                                .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                                .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale },
+                            contentScale = ContentScale.Fit
+                        )
+                    }
 
-                TouchControlVisualStyle.LEGACY -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.96f)
-                            .shadow(7.dp, CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0xFF626A76), Color(0xFF171A20), Color(0xFF080A0E))
+                    TouchControlVisualStyle.LEGACY -> {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize(0.96f)
+                                .shadow(7.dp, CircleShape, clip = false)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Color(0xFF626A76), Color(0xFF171A20), Color(0xFF080A0E))
+                                    )
                                 )
-                            )
-                            .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.72f)
-                            .clip(CircleShape)
-                            .border(1.dp, Color.Black.copy(alpha = 0.72f), CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(analogSize * 0.52f)
-                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
-                            .shadow(5.dp, CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFF707885), Color(0xFF242831))))
-                            .border(1.25.dp, Color.White.copy(alpha = 0.38f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize(0.62f)) {
-                            val dotRadius = size.minDimension * 0.055f
-                            val color = Color.Black.copy(alpha = 0.42f)
-                            listOf(0.28f, 0.5f, 0.72f).forEach { x ->
-                                listOf(0.28f, 0.5f, 0.72f).forEach { y ->
-                                    drawCircle(color, dotRadius, Offset(size.width * x, size.height * y))
+                                .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize(0.72f)
+                                .clip(CircleShape)
+                                .border(1.dp, Color.Black.copy(alpha = 0.72f), CircleShape)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(analogSize * 0.52f)
+                                .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                                .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                                .shadow(5.dp, CircleShape, clip = false)
+                                .clip(CircleShape)
+                                .background(Brush.verticalGradient(listOf(Color(0xFF707885), Color(0xFF242831))))
+                                .border(1.25.dp, Color.White.copy(alpha = 0.38f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Canvas(modifier = Modifier.fillMaxSize(0.62f)) {
+                                val dotRadius = size.minDimension * 0.055f
+                                val color = Color.Black.copy(alpha = 0.42f)
+                                listOf(0.28f, 0.5f, 0.72f).forEach { x ->
+                                    listOf(0.28f, 0.5f, 0.72f).forEach { y ->
+                                        drawCircle(color, dotRadius, Offset(size.width * x, size.height * y))
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                TouchControlVisualStyle.MODERN -> {
-                    val accent = MaterialTheme.colorScheme.primary
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.94f)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
-                                        Color(0xFF070B12).copy(alpha = 0.96f)
+                    TouchControlVisualStyle.MODERN -> {
+                        val accent = MaterialTheme.colorScheme.primary
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize(0.94f)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f),
+                                            Color(0xFF070B12).copy(alpha = 0.96f)
+                                        )
                                     )
                                 )
+                                .border(2.dp, accent.copy(alpha = 0.68f), CircleShape)
+                                .padding(4.dp)
+                                .border(1.dp, accent.copy(alpha = 0.22f), CircleShape)
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val radius = size.minDimension / 2f
+                            val outerTickRadius = radius * 0.90f
+                            val innerTickRadius = radius * 0.70f
+                            val stroke = size.minDimension * 0.018f
+                            val color = accent.copy(alpha = 0.82f)
+                            listOf(
+                                Offset(0f, -1f),
+                                Offset(1f, 0f),
+                                Offset(0f, 1f),
+                                Offset(-1f, 0f)
+                            ).forEach { direction ->
+                                drawLine(
+                                    color = color,
+                                    start = center + direction * outerTickRadius,
+                                    end = center + direction * innerTickRadius,
+                                    strokeWidth = stroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                        val thumbShape = RoundedCornerShape(34)
+                        Box(
+                            modifier = Modifier
+                                .size(analogSize * 0.48f)
+                                .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                                .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                                .shadow(6.dp, thumbShape, clip = false)
+                                .clip(thumbShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(accent.copy(alpha = 0.72f), MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
+                                    )
+                                )
+                                .border(1.5.dp, accent.copy(alpha = 0.94f), thumbShape)
+                                .padding(3.dp)
+                                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f), thumbShape)
+                        )
+                    }
+
+                    TouchControlVisualStyle.ARCADE -> {
+                        val gold = Color(0xFFFFD166)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize(0.96f)
+                                .shadow(8.dp, CircleShape, clip = false)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Color(0xFF4F84D8), Color(0xFF17345A), Color(0xFF080F19))
+                                    )
+                                )
+                                .border(2.5.dp, gold.copy(alpha = 0.92f), CircleShape)
+                                .padding(5.dp)
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                        )
+                        Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
+                            drawCircle(
+                                color = gold.copy(alpha = 0.28f),
+                                radius = size.minDimension * 0.47f,
+                                style = Stroke(width = size.minDimension * 0.035f)
                             )
-                            .border(2.dp, accent.copy(alpha = 0.68f), CircleShape)
-                            .padding(4.dp)
-                            .border(1.dp, accent.copy(alpha = 0.22f), CircleShape)
-                    )
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = Offset(size.width / 2f, size.height / 2f)
-                        val radius = size.minDimension / 2f
-                        val outerTickRadius = radius * 0.90f
-                        val innerTickRadius = radius * 0.70f
-                        val stroke = size.minDimension * 0.018f
-                        val color = accent.copy(alpha = 0.82f)
-                        listOf(
-                            Offset(0f, -1f),
-                            Offset(1f, 0f),
-                            Offset(0f, 1f),
-                            Offset(-1f, 0f)
-                        ).forEach { direction ->
-                            drawLine(
-                                color = color,
-                                start = center + direction * outerTickRadius,
-                                end = center + direction * innerTickRadius,
-                                strokeWidth = stroke,
-                                cap = StrokeCap.Round
+                            drawCircle(
+                                color = Color.Black.copy(alpha = 0.42f),
+                                radius = size.minDimension * 0.33f,
+                                style = Stroke(width = size.minDimension * 0.025f)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(analogSize * 0.5f)
+                                .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                                .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                                .shadow(7.dp, CircleShape, clip = false)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Color(0xFFFFE6A8), gold, Color(0xFF2F66BE))
+                                    )
+                                )
+                                .border(2.dp, Color.White.copy(alpha = 0.66f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize(0.68f)
+                                    .clip(CircleShape)
+                                    .border(1.dp, Color(0xFF1F4E99).copy(alpha = 0.78f), CircleShape)
                             )
                         }
                     }
-                    val thumbShape = RoundedCornerShape(34)
-                    Box(
-                        modifier = Modifier
-                            .size(analogSize * 0.48f)
-                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
-                            .shadow(6.dp, thumbShape, clip = false)
-                            .clip(thumbShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(accent.copy(alpha = 0.72f), MaterialTheme.colorScheme.surface.copy(alpha = 0.96f))
-                                )
-                            )
-                            .border(1.5.dp, accent.copy(alpha = 0.94f), thumbShape)
-                            .padding(3.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.26f), thumbShape)
-                    )
-                }
 
-                TouchControlVisualStyle.ARCADE -> {
-                    val gold = Color(0xFFFFD166)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.96f)
-                            .shadow(8.dp, CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0xFF4F84D8), Color(0xFF17345A), Color(0xFF080F19))
-                                )
-                            )
-                            .border(2.5.dp, gold.copy(alpha = 0.92f), CircleShape)
-                            .padding(5.dp)
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-                    )
-                    Canvas(modifier = Modifier.fillMaxSize(0.76f)) {
-                        drawCircle(
-                            color = gold.copy(alpha = 0.28f),
-                            radius = size.minDimension * 0.47f,
-                            style = Stroke(width = size.minDimension * 0.035f)
-                        )
-                        drawCircle(
-                            color = Color.Black.copy(alpha = 0.42f),
-                            radius = size.minDimension * 0.33f,
-                            style = Stroke(width = size.minDimension * 0.025f)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(analogSize * 0.5f)
-                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
-                            .shadow(7.dp, CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.radialGradient(
-                                    listOf(Color(0xFFFFE6A8), gold, Color(0xFF2F66BE))
-                                )
-                            )
-                            .border(2.dp, Color.White.copy(alpha = 0.66f), CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    TouchControlVisualStyle.MINIMAL -> {
+                        val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f)
                         Box(
                             modifier = Modifier
-                                .fillMaxSize(0.68f)
+                                .fillMaxSize(0.9f)
                                 .clip(CircleShape)
-                                .border(1.dp, Color(0xFF1F4E99).copy(alpha = 0.78f), CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.08f))
+                                .border(1.5.dp, lineColor, CircleShape)
+                                .padding(6.dp)
+                                .border(1.dp, lineColor.copy(alpha = 0.28f), CircleShape)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(analogSize * 0.38f)
+                                .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
+                                .graphicsLayer { scaleX = thumbScale; scaleY = thumbScale }
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.52f))
+                                .border(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f), CircleShape)
+                                .padding(4.dp)
+                                .border(1.dp, lineColor.copy(alpha = 0.24f), CircleShape)
                         )
                     }
-                }
-
-                TouchControlVisualStyle.MINIMAL -> {
-                    val lineColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize(0.9f)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.08f))
-                            .border(1.5.dp, lineColor, CircleShape)
-                            .padding(6.dp)
-                            .border(1.dp, lineColor.copy(alpha = 0.28f), CircleShape)
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(analogSize * 0.38f)
-                            .offset { IntOffset(displayedThumbOffset.x.roundToInt(), displayedThumbOffset.y.roundToInt()) }
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.52f))
-                            .border(1.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f), CircleShape)
-                            .padding(4.dp)
-                            .border(1.dp, lineColor.copy(alpha = 0.24f), CircleShape)
-                    )
                 }
             }
         }
