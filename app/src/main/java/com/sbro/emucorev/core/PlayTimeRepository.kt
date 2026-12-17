@@ -8,6 +8,9 @@ import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
+/** Closed sessions shorter than this are dropped when read; see readSessionsLocked. */
+private const val MIN_SESSION_MS = 1_000L
+
 data class PlayTimeSession(
     val id: String,
     val titleId: String,
@@ -146,6 +149,10 @@ class PlayTimeRepository(private val context: Context) {
                     val startedAt = item.optLong("startedAt", 0L)
                     if (titleId.isBlank() || startedAt <= 0L) continue
                     val endedAt = item.takeIf { it.has("endedAt") && !it.isNull("endedAt") }?.optLong("endedAt")
+                    val durationMs = max(0L, item.optLong("durationMs", endedAt?.minus(startedAt) ?: 0L))
+                    // A closed session under a second is a boot that never got going (the game failed to load
+                    // or the app was stopped right away): it would only show up as a "0s" row.
+                    if (endedAt != null && durationMs < MIN_SESSION_MS) continue
                     add(
                         PlayTimeSession(
                             id = item.optString("id").ifBlank { "${titleId}_${startedAt}_legacy" },
@@ -153,7 +160,7 @@ class PlayTimeRepository(private val context: Context) {
                             title = item.optString("title").ifBlank { titleId },
                             startedAt = startedAt,
                             endedAt = endedAt,
-                            durationMs = max(0L, item.optLong("durationMs", endedAt?.minus(startedAt) ?: 0L)),
+                            durationMs = durationMs,
                             lastSeenAt = item.optLong("lastSeenAt", startedAt).coerceAtLeast(startedAt)
                         )
                     )
