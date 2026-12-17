@@ -2353,4 +2353,21 @@
     <string name="controls_editor_global_scope">الافتراضي لجميع الألعاب</string>
     <string name="controls_editor_game_scope">فقط لـ %1$s</string>
     <string name="controls_editor_game_inherited">يستخدم %1$s التخطيط العام</string>
+    <string name="game_frame_rate">معدل إطارات اللعبة</string>
+    <string name="game_frame_rate_default">افتراضي اللعبة</string>
+    <string name="game_frame_rate_patch_badge">تصحيح</string>
+    <string name="game_frame_rate_applying">جارٍ تبديل معدل الإطارات…</string>
+    <string name="game_frame_rate_downloading">جارٍ تنزيل تصحيحات معدل الإطارات…</string>
+    <string name="game_frame_rate_download_failed">تعذّر تنزيل قائمة التصحيحات، وطُبّق التغيير دونها</string>
+    <string name="game_frame_rate_next_boot">يسري عند تشغيل اللعبة في المرة القادمة</string>
+    <string name="game_frame_rate_result_patch">طُبّق تصحيح VitaGrafix لهذا الإصدار من اللعبة</string>
+    <string name="game_frame_rate_result_hack">لا يوجد تصحيح لهذا الإصدار من اللعبة: 60 FPS عبر حيلة vblank — قد تعمل بعض الألعاب بسرعة زائدة</string>
+    <string name="game_frame_rate_result_limit">لا يوجد تصحيح لهذا الإصدار من اللعبة: تُحدّ الإطارات المعروضة فقط عند 30، وتحافظ اللعبة على إيقاعها</string>
+    <string name="game_frame_rate_help">تعمل اللعبة بمعدل إطاراتها الخاص أو بمعدل ثابت 30 أو 60 FPS. مع تصحيح VitaGrafix لهذا الإصدار من اللعبة، تغيّر اللعبة نفسها معدل إطاراتها فتبقى سرعتها صحيحة. من دون تصحيح، يستخدم 60 FPS حيلة تقصّر انتظار vblank وقد تجعل بعض الألعاب أسرع من اللازم، بينما يحدّ 30 FPS الإطارات المعروضة فقط وتحافظ اللعبة على إيقاعها. في قائمة اللعب يسري التغيير فورًا دون إعادة تشغيل.</string>
+    <string name="settings_frame_rate_patches">تصحيحات معدل الإطارات</string>
+    <string name="settings_frame_rate_patches_count">ألعاب لها تصحيح: %1$d</string>
+    <string name="settings_frame_rate_patches_none">لم تُنزَّل بعد: تُنزَّل أول مرة تختار فيها 30 أو 60 FPS للعبة</string>
+    <string name="settings_frame_rate_patches_update">تحديث</string>
+    <string name="settings_frame_rate_patches_failed">تعذّر تنزيل قائمة التصحيحات. تحقّق من الاتصال وحاول مجددًا.</string>
+    <string name="settings_frame_rate_patches_credit">التصحيحات: VitaGrafixPatchlist من Electry، تُنزَّل من مستودع مؤلفيها</string>
 </resources>

@@ -2327,4 +2327,21 @@
     <string name="controls_editor_global_scope">所有游戏的默认设置</string>
     <string name="controls_editor_game_scope">仅适用于 %1$s</string>
     <string name="controls_editor_game_inherited">%1$s 正在使用全局布局</string>
+    <string name="game_frame_rate">游戏帧率</string>
+    <string name="game_frame_rate_default">游戏默认</string>
+    <string name="game_frame_rate_patch_badge">补丁</string>
+    <string name="game_frame_rate_applying">正在切换帧率…</string>
+    <string name="game_frame_rate_downloading">正在下载帧率补丁…</string>
+    <string name="game_frame_rate_download_failed">无法下载补丁列表，已在没有补丁列表的情况下应用</string>
+    <string name="game_frame_rate_next_boot">将在下次启动游戏时生效</string>
+    <string name="game_frame_rate_result_patch">已为此游戏版本应用 VitaGrafix 补丁</string>
+    <string name="game_frame_rate_result_hack">此游戏版本没有补丁：通过 vblank 破解实现 60 FPS — 部分游戏可能运行过快</string>
+    <string name="game_frame_rate_result_limit">此游戏版本没有补丁：仅将显示的帧限制为 30，游戏保持原有节奏</string>
+    <string name="game_frame_rate_help">让游戏以自身帧率或固定的 30 / 60 FPS 运行。若有适用于此游戏版本的 VitaGrafix 补丁，游戏本身会改变帧率，速度保持正确。没有补丁时，60 FPS 使用缩短 vblank 等待的破解，部分游戏可能运行过快；30 FPS 仅限制显示的帧，游戏保持原有节奏。在游戏内菜单中更改会立即生效，无需重启。</string>
+    <string name="settings_frame_rate_patches">帧率补丁</string>
+    <string name="settings_frame_rate_patches_count">有补丁的游戏：%1$d</string>
+    <string name="settings_frame_rate_patches_none">尚未下载：首次为游戏选择 30 或 60 FPS 时会下载</string>
+    <string name="settings_frame_rate_patches_update">更新</string>
+    <string name="settings_frame_rate_patches_failed">无法下载补丁列表。请检查网络连接后重试。</string>
+    <string name="settings_frame_rate_patches_credit">补丁：Electry 的 VitaGrafixPatchlist，从作者的仓库下载</string>
 </resources>

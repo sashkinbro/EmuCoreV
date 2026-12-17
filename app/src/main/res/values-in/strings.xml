@@ -2329,4 +2329,21 @@
     <string name="controls_editor_global_scope">Default untuk semua game</string>
     <string name="controls_editor_game_scope">Hanya untuk %1$s</string>
     <string name="controls_editor_game_inherited">%1$s menggunakan tata letak global</string>
+    <string name="game_frame_rate">Frame rate game</string>
+    <string name="game_frame_rate_default">Bawaan game</string>
+    <string name="game_frame_rate_patch_badge">patch</string>
+    <string name="game_frame_rate_applying">Mengganti frame rate…</string>
+    <string name="game_frame_rate_downloading">Mengunduh patch frame rate…</string>
+    <string name="game_frame_rate_download_failed">Daftar patch gagal diunduh, diterapkan tanpanya</string>
+    <string name="game_frame_rate_next_boot">Berlaku saat game dimulai berikutnya</string>
+    <string name="game_frame_rate_result_patch">Patch VitaGrafix diterapkan untuk versi game ini</string>
+    <string name="game_frame_rate_result_hack">Tidak ada patch untuk versi game ini: 60 FPS lewat hack vblank — beberapa game bisa berjalan terlalu cepat</string>
+    <string name="game_frame_rate_result_limit">Tidak ada patch untuk versi game ini: hanya frame yang ditampilkan dibatasi ke 30, game tetap pada temponya</string>
+    <string name="game_frame_rate_help">Game berjalan pada frame rate-nya sendiri atau tetap di 30 atau 60 FPS. Dengan patch VitaGrafix untuk versi game ini, game itu sendiri yang mengubah frame rate-nya, sehingga kecepatannya tetap benar. Tanpa patch, 60 FPS memakai hack yang memperpendek penantian vblank dan bisa membuat beberapa game terlalu cepat, sedangkan 30 FPS hanya membatasi frame yang ditampilkan dan game tetap pada temponya. Di menu dalam game perubahan langsung berlaku, tanpa memulai ulang.</string>
+    <string name="settings_frame_rate_patches">Patch frame rate</string>
+    <string name="settings_frame_rate_patches_count">Game dengan patch: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Belum diunduh: akan diunduh saat pertama kali Anda memilih 30 atau 60 FPS untuk sebuah game</string>
+    <string name="settings_frame_rate_patches_update">Perbarui</string>
+    <string name="settings_frame_rate_patches_failed">Daftar patch gagal diunduh. Periksa koneksi lalu coba lagi.</string>
+    <string name="settings_frame_rate_patches_credit">Patch: VitaGrafixPatchlist oleh Electry, diunduh dari repositori para pembuatnya</string>
 </resources>

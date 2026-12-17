@@ -1,5 +1,14 @@
 package com.sbro.emucorev.ui.gamemanager
 
+import com.sbro.emucorev.core.GameFrameRate
+import com.sbro.emucorev.core.GameFrameRateMode
+import com.sbro.emucorev.ui.common.GameFrameRateChips
+import com.sbro.emucorev.ui.common.GameFrameRateMenuState
+import com.sbro.emucorev.ui.common.GameFrameRateUi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.controllerFocus
@@ -580,6 +589,7 @@ private fun GraphicsProfileSection(
             onReset = { onUpdate { it.copy(frameLimit = defaults.frameLimit) } },
             onChange = { value -> onUpdate { cfg -> cfg.copy(frameLimit = FrameLimit.fromSlider(value)) } }
         )
+        titleId?.takeIf(GameFrameRate::isValidTitleId)?.let { id -> key(id) { PerGameFrameRateItem(id) } }
         ToggleRow(stringResource(R.string.settings_core_async_pipeline), config.asyncPipelineCompilation, stringResource(R.string.settings_help_async_pipeline), { onUpdate { it.copy(asyncPipelineCompilation = defaults.asyncPipelineCompilation) } }) { onUpdate { cfg -> cfg.copy(asyncPipelineCompilation = it) } }
         ToggleRow(stringResource(R.string.settings_shader_cache), config.shaderCache, stringResource(R.string.settings_help_shader_cache), { onUpdate { it.copy(shaderCache = defaults.shaderCache) } }) { onUpdate { cfg -> cfg.copy(shaderCache = it) } }
         ToggleRow(stringResource(R.string.settings_core_shader_compilation_notice), config.showCompileShaders, stringResource(R.string.settings_help_shader_compilation_notice), { onUpdate { it.copy(showCompileShaders = defaults.showCompileShaders) } }) { onUpdate { cfg -> cfg.copy(showCompileShaders = it) } }
@@ -1087,3 +1097,73 @@ private fun SettingContainer(
         }
     }
 }
+
+/** The game's own frame rate or a fixed 30/60, read by the core at the next boot (the in-game menu switches it live). */
+@Composable
+private fun PerGameFrameRateItem(titleId: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var state by remember(titleId) { mutableStateOf(GameFrameRateMenuState()) }
+    LaunchedEffect(titleId) {
+        state = withContext(Dispatchers.IO) {
+            GameFrameRateMenuState(
+                available = true,
+                mode = GameFrameRate.mode(context, titleId),
+                patched = titleId in GameFrameRate.patchedTitles(context),
+                outcome = GameFrameRate.lastOutcome(context, titleId)
+            )
+        }
+    }
+    SettingContainer(
+        title = stringResource(R.string.game_frame_rate),
+        description = stringResource(R.string.game_frame_rate_help),
+        onReset = { if (state.available && !state.busy && state.mode != GameFrameRateMode.DEFAULT) {
+            state = state.copy(mode = GameFrameRateMode.DEFAULT, outcome = null)
+            scope.launch(Dispatchers.IO) { GameFrameRate.setMode(context, titleId, GameFrameRateMode.DEFAULT) }
+        } }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalBleed(CardContentPadding)
+                .fadingHorizontalScroll(rememberScrollState())
+                .padding(horizontal = CardContentPadding),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GameFrameRateChips(selected = state.mode, patched = state.patched, enabled = state.available && !state.busy) { mode ->
+                state = state.copy(mode = mode, outcome = null, busy = true, downloadFailed = false)
+                scope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { GameFrameRate.setMode(context, titleId, mode) }
+                        if (GameFrameRateUi.needsPatchlist(mode, withContext(Dispatchers.IO) { GameFrameRate.hasPatchlist(context) })) {
+                            state = state.copy(downloading = true)
+                            val failed = GameFrameRate.downloadPatchlist(context).isFailure
+                            val patched = withContext(Dispatchers.IO) { titleId in GameFrameRate.patchedTitles(context) }
+                            state = state.copy(downloadFailed = failed, patched = patched)
+                        }
+                    } finally {
+                        state = state.copy(busy = false, downloading = false)
+                    }
+                }
+            }
+        }
+        val outcome = GameFrameRateUi.visibleOutcome(state.mode, state.outcome)
+        val note = when {
+            state.busy && state.downloading -> stringResource(R.string.game_frame_rate_downloading)
+            outcome != null -> stringResource(GameFrameRateUi.outcomeText(outcome))
+            state.mode != GameFrameRateMode.DEFAULT -> stringResource(R.string.game_frame_rate_next_boot)
+            else -> null
+        }
+        if (state.downloadFailed) {
+            Text(
+                text = stringResource(R.string.game_frame_rate_download_failed),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
+        note?.let {
+            Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+

@@ -2344,4 +2344,21 @@
     <string name="controls_editor_global_scope">Výchozí pro všechny hry</string>
     <string name="controls_editor_game_scope">Pouze pro %1$s</string>
     <string name="controls_editor_game_inherited">%1$s používá globální rozložení</string>
+    <string name="game_frame_rate">Snímková frekvence hry</string>
+    <string name="game_frame_rate_default">Podle hry</string>
+    <string name="game_frame_rate_patch_badge">patch</string>
+    <string name="game_frame_rate_applying">Přepínání snímkové frekvence…</string>
+    <string name="game_frame_rate_downloading">Stahování patchů snímkové frekvence…</string>
+    <string name="game_frame_rate_download_failed">Seznam patchů se nepodařilo stáhnout, použito bez něj</string>
+    <string name="game_frame_rate_next_boot">Projeví se při příštím spuštění hry</string>
+    <string name="game_frame_rate_result_patch">Použit patch VitaGrafix pro tuto verzi hry</string>
+    <string name="game_frame_rate_result_hack">Pro tuto verzi hry patch není: 60 FPS přes hack vblank — některé hry mohou běžet příliš rychle</string>
+    <string name="game_frame_rate_result_limit">Pro tuto verzi hry patch není: na 30 jsou omezeny jen zobrazené snímky, hra si drží své tempo</string>
+    <string name="game_frame_rate_help">Hra běží se svou vlastní snímkovou frekvencí, nebo s pevnými 30 či 60 FPS. S patchem VitaGrafix pro tuto verzi hry mění snímkovou frekvenci sama hra, takže její rychlost zůstává správná. Bez patche 60 FPS používá hack, který zkracuje čekání na vblank a některé hry tak mohou běžet příliš rychle, a 30 FPS jen omezuje zobrazené snímky, zatímco hra si drží své tempo. V herní nabídce se změna projeví hned, bez restartu.</string>
+    <string name="settings_frame_rate_patches">Patche snímkové frekvence</string>
+    <string name="settings_frame_rate_patches_count">Her s patchem: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Zatím nestaženo: seznam se stáhne, až poprvé zvolíte 30 nebo 60 FPS pro hru</string>
+    <string name="settings_frame_rate_patches_update">Aktualizovat</string>
+    <string name="settings_frame_rate_patches_failed">Seznam patchů se nepodařilo stáhnout. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="settings_frame_rate_patches_credit">Patche: VitaGrafixPatchlist od Electry, stahované z repozitáře autorů</string>
 </resources>

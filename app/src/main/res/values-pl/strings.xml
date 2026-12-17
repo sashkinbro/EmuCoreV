@@ -2343,4 +2343,21 @@
     <string name="controls_editor_global_scope">Domyślny dla wszystkich gier</string>
     <string name="controls_editor_game_scope">Tylko dla %1$s</string>
     <string name="controls_editor_game_inherited">%1$s używa układu globalnego</string>
+    <string name="game_frame_rate">Liczba klatek gry</string>
+    <string name="game_frame_rate_default">Jak w grze</string>
+    <string name="game_frame_rate_patch_badge">łatka</string>
+    <string name="game_frame_rate_applying">Przełączanie liczby klatek…</string>
+    <string name="game_frame_rate_downloading">Pobieranie łatek liczby klatek…</string>
+    <string name="game_frame_rate_download_failed">Nie udało się pobrać listy łatek, zastosowano bez niej</string>
+    <string name="game_frame_rate_next_boot">Zacznie działać przy następnym uruchomieniu gry</string>
+    <string name="game_frame_rate_result_patch">Zastosowano łatkę VitaGrafix dla tej wersji gry</string>
+    <string name="game_frame_rate_result_hack">Brak łatki dla tej wersji gry: 60 FPS przez hack vblank — niektóre gry mogą działać za szybko</string>
+    <string name="game_frame_rate_result_limit">Brak łatki dla tej wersji gry: ograniczono do 30 tylko wyświetlane klatki, gra zachowuje swoje tempo</string>
+    <string name="game_frame_rate_help">Gra działa z własną liczbą klatek albo ze stałymi 30 lub 60 FPS. Z łatką VitaGrafix dla tej wersji gry sama gra zmienia liczbę klatek, więc jej szybkość pozostaje prawidłowa. Bez łatki 60 FPS używa hacka skracającego oczekiwanie na vblank, przez co niektóre gry mogą przyspieszyć, a 30 FPS ogranicza tylko wyświetlane klatki, gdy gra zachowuje swoje tempo. W menu w grze zmiana działa od razu, bez ponownego uruchomienia.</string>
+    <string name="settings_frame_rate_patches">Łatki liczby klatek</string>
+    <string name="settings_frame_rate_patches_count">Gier z łatką: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Jeszcze nie pobrano: lista zostanie pobrana, gdy pierwszy raz wybierzesz 30 lub 60 FPS dla gry</string>
+    <string name="settings_frame_rate_patches_update">Aktualizuj</string>
+    <string name="settings_frame_rate_patches_failed">Nie udało się pobrać listy łatek. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="settings_frame_rate_patches_credit">Łatki: VitaGrafixPatchlist autorstwa Electry, pobierane z repozytorium autorów</string>
 </resources>

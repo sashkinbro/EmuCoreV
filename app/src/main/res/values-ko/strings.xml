@@ -2328,4 +2328,21 @@
     <string name="controls_editor_global_scope">모든 게임의 기본값</string>
     <string name="controls_editor_game_scope">%1$s 전용</string>
     <string name="controls_editor_game_inherited">%1$s은(는) 전역 레이아웃을 사용 중입니다</string>
+    <string name="game_frame_rate">게임 프레임 레이트</string>
+    <string name="game_frame_rate_default">게임 기본값</string>
+    <string name="game_frame_rate_patch_badge">패치</string>
+    <string name="game_frame_rate_applying">프레임 레이트 전환 중…</string>
+    <string name="game_frame_rate_downloading">프레임 레이트 패치 다운로드 중…</string>
+    <string name="game_frame_rate_download_failed">패치 목록을 다운로드하지 못해 패치 없이 적용했습니다</string>
+    <string name="game_frame_rate_next_boot">다음에 게임을 시작할 때 적용됩니다</string>
+    <string name="game_frame_rate_result_patch">이 게임 버전에 VitaGrafix 패치를 적용했습니다</string>
+    <string name="game_frame_rate_result_hack">이 게임 버전용 패치가 없습니다: vblank 핵으로 60 FPS — 일부 게임은 너무 빨라질 수 있습니다</string>
+    <string name="game_frame_rate_result_limit">이 게임 버전용 패치가 없습니다: 표시되는 프레임만 30으로 제한되고 게임은 원래 속도를 유지합니다</string>
+    <string name="game_frame_rate_help">게임을 원래 프레임 레이트 또는 고정 30/60 FPS로 실행합니다. 이 게임 버전용 VitaGrafix 패치가 있으면 게임이 직접 프레임 레이트를 바꾸므로 속도가 올바르게 유지됩니다. 패치가 없으면 60 FPS는 vblank 대기를 줄이는 핵을 사용해 일부 게임이 너무 빨라질 수 있고, 30 FPS는 표시되는 프레임만 제한하며 게임은 원래 속도로 진행됩니다. 게임 내 메뉴에서는 재시작 없이 바로 적용됩니다.</string>
+    <string name="settings_frame_rate_patches">프레임 레이트 패치</string>
+    <string name="settings_frame_rate_patches_count">패치가 있는 게임: %1$d</string>
+    <string name="settings_frame_rate_patches_none">아직 다운로드하지 않음: 게임에서 처음 30 또는 60 FPS를 선택할 때 다운로드됩니다</string>
+    <string name="settings_frame_rate_patches_update">업데이트</string>
+    <string name="settings_frame_rate_patches_failed">패치 목록을 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
+    <string name="settings_frame_rate_patches_credit">패치: Electry의 VitaGrafixPatchlist, 제작자 저장소에서 다운로드</string>
 </resources>

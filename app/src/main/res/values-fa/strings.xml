@@ -2334,4 +2334,21 @@
     <string name="controls_editor_global_scope">پیش‌فرض برای همه بازی‌ها</string>
     <string name="controls_editor_game_scope">فقط برای %1$s</string>
     <string name="controls_editor_game_inherited">%1$s در حال استفاده از طرح‌بندی سراسری است</string>
+    <string name="game_frame_rate">نرخ فریم بازی</string>
+    <string name="game_frame_rate_default">پیش‌فرض بازی</string>
+    <string name="game_frame_rate_patch_badge">وصله</string>
+    <string name="game_frame_rate_applying">در حال تغییر نرخ فریم…</string>
+    <string name="game_frame_rate_downloading">در حال دانلود وصله‌های نرخ فریم…</string>
+    <string name="game_frame_rate_download_failed">فهرست وصله‌ها دانلود نشد، بدون آن اعمال شد</string>
+    <string name="game_frame_rate_next_boot">از اجرای بعدی بازی اعمال می‌شود</string>
+    <string name="game_frame_rate_result_patch">وصلهٔ VitaGrafix برای این نسخهٔ بازی اعمال شد</string>
+    <string name="game_frame_rate_result_hack">برای این نسخهٔ بازی وصله‌ای نیست: ۶۰ FPS با ترفند vblank — برخی بازی‌ها ممکن است خیلی سریع اجرا شوند</string>
+    <string name="game_frame_rate_result_limit">برای این نسخهٔ بازی وصله‌ای نیست: فقط فریم‌های نمایش‌داده‌شده به ۳۰ محدود می‌شوند و بازی سرعت خودش را حفظ می‌کند</string>
+    <string name="game_frame_rate_help">بازی با نرخ فریم خودش یا با ۳۰ یا ۶۰ FPS ثابت اجرا می‌شود. با وصلهٔ VitaGrafix برای این نسخهٔ بازی، خود بازی نرخ فریمش را تغییر می‌دهد و سرعتش درست می‌ماند. بدون وصله، ۶۰ FPS از ترفندی استفاده می‌کند که انتظار vblank را کوتاه می‌کند و ممکن است برخی بازی‌ها را بیش از حد سریع کند، و ۳۰ FPS فقط فریم‌های نمایش‌داده‌شده را محدود می‌کند و بازی سرعت خودش را حفظ می‌کند. در منوی داخل بازی تغییر بی‌درنگ و بدون اجرای دوباره اعمال می‌شود.</string>
+    <string name="settings_frame_rate_patches">وصله‌های نرخ فریم</string>
+    <string name="settings_frame_rate_patches_count">بازی‌های دارای وصله: %1$d</string>
+    <string name="settings_frame_rate_patches_none">هنوز دانلود نشده: اولین باری که برای یک بازی ۳۰ یا ۶۰ FPS را انتخاب کنید دانلود می‌شود</string>
+    <string name="settings_frame_rate_patches_update">به‌روزرسانی</string>
+    <string name="settings_frame_rate_patches_failed">فهرست وصله‌ها دانلود نشد. اتصال را بررسی کنید و دوباره امتحان کنید.</string>
+    <string name="settings_frame_rate_patches_credit">وصله‌ها: VitaGrafixPatchlist از Electry، دانلودشده از مخزن سازندگان</string>
 </resources>

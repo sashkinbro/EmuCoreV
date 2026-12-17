@@ -2329,4 +2329,21 @@
     <string name="controls_editor_global_scope">すべてのゲームのデフォルト</string>
     <string name="controls_editor_game_scope">%1$s 専用</string>
     <string name="controls_editor_game_inherited">%1$s はグローバルレイアウトを使用しています</string>
+    <string name="game_frame_rate">ゲームのフレームレート</string>
+    <string name="game_frame_rate_default">ゲーム既定</string>
+    <string name="game_frame_rate_patch_badge">パッチ</string>
+    <string name="game_frame_rate_applying">フレームレートを切り替えています…</string>
+    <string name="game_frame_rate_downloading">フレームレートパッチをダウンロードしています…</string>
+    <string name="game_frame_rate_download_failed">パッチリストをダウンロードできなかったため、なしで適用しました</string>
+    <string name="game_frame_rate_next_boot">次回ゲーム起動時に反映されます</string>
+    <string name="game_frame_rate_result_patch">このゲームバージョンに VitaGrafix パッチを適用しました</string>
+    <string name="game_frame_rate_result_hack">このゲームバージョンのパッチはありません：vblank ハックで 60 FPS — 速すぎるゲームもあります</string>
+    <string name="game_frame_rate_result_limit">このゲームバージョンのパッチはありません：表示フレームだけを 30 に制限し、ゲームは本来のペースで動きます</string>
+    <string name="game_frame_rate_help">ゲームを本来のフレームレート、または 30 / 60 FPS 固定で動かします。このゲームバージョン用の VitaGrafix パッチがあれば、ゲーム自体がフレームレートを変えるので速度は正しいままです。パッチがない場合、60 FPS は vblank 待ちを短くするハックを使い、速すぎるゲームもあります。30 FPS は表示フレームを制限するだけで、ゲームは本来のペースで進みます。ゲーム内メニューでは再起動なしですぐに反映されます。</string>
+    <string name="settings_frame_rate_patches">フレームレートパッチ</string>
+    <string name="settings_frame_rate_patches_count">パッチのあるゲーム：%1$d</string>
+    <string name="settings_frame_rate_patches_none">未ダウンロード：ゲームで初めて 30 / 60 FPS を選んだときにダウンロードされます</string>
+    <string name="settings_frame_rate_patches_update">更新</string>
+    <string name="settings_frame_rate_patches_failed">パッチリストをダウンロードできませんでした。接続を確認して再試行してください。</string>
+    <string name="settings_frame_rate_patches_credit">パッチ：Electry 作の VitaGrafixPatchlist、作者のリポジトリからダウンロード</string>
 </resources>

@@ -1,5 +1,9 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.core.GameFrameRate
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.clickable
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.view.Display
@@ -332,6 +336,7 @@ private fun GraphicsTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
         Toggle(stringResource(R.string.settings_import_textures), stringResource(R.string.settings_help_import_textures), uiState.coreConfig.importTextures, { enabled -> viewModel.updateCoreSettings { it.copy(importTextures = enabled) } }, { viewModel.updateCoreSettings { it.copy(importTextures = defaults.importTextures) } })
         Toggle(stringResource(R.string.settings_export_textures), stringResource(R.string.settings_help_export_textures), uiState.coreConfig.exportTextures, { enabled -> viewModel.updateCoreSettings { it.copy(exportTextures = enabled) } }, { viewModel.updateCoreSettings { it.copy(exportTextures = defaults.exportTextures) } })
         Toggle(stringResource(R.string.settings_export_as_png), stringResource(R.string.settings_help_export_as_png), uiState.coreConfig.exportAsPng, { enabled -> viewModel.updateCoreSettings { it.copy(exportAsPng = enabled) } }, { viewModel.updateCoreSettings { it.copy(exportAsPng = defaults.exportAsPng) } })
+        FrameRatePatchesRow()
         RetroArchShaderFeaturePanel(
             context = RetroArchShaderUiContext.GLOBAL,
             modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
@@ -1582,6 +1587,93 @@ private fun Chips(title: String, description: String, onResetDefault: () -> Unit
 @Composable
 private fun SliderRow(title: String, description: String, valueText: String, onResetDefault: () -> Unit, content: @Composable () -> Unit) =
     SettingSliderRow(title = title, description = description, valueText = valueText, onResetDefault = onResetDefault, slider = content)
+
+/** The VitaGrafix frame-rate patch list used by the per-game 30/60 FPS modes: how many games it covers, and an update. */
+@Composable
+private fun FrameRatePatchesRow() {
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scope = rememberCoroutineScope()
+    var count by remember { mutableStateOf<Int?>(null) }
+    var downloaded by remember { mutableStateOf(false) }
+    var updating by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            downloaded = GameFrameRate.hasPatchlist(context)
+            count = GameFrameRate.patchedTitles(context).size
+        }
+    }
+    val title = stringResource(R.string.settings_frame_rate_patches)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SettingsSectionRowPadding)
+            .neonCornerAccent(accent = neonAccentColor(title.hashCode().mod(3)), markSize = 9.dp),
+        shape = neonShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
+    ) {
+        Column(
+            modifier = Modifier.padding(SettingsCardInnerPadding),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        com.sbro.emucorev.ui.common.SettingHelpButton(title = title, description = stringResource(R.string.game_frame_rate_help))
+                    }
+                    Text(
+                        text = when {
+                            updating -> stringResource(R.string.game_frame_rate_downloading)
+                            failed -> stringResource(R.string.settings_frame_rate_patches_failed)
+                            !downloaded -> stringResource(R.string.settings_frame_rate_patches_none)
+                            else -> stringResource(R.string.settings_frame_rate_patches_count, count ?: 0)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (failed && !updating) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (updating) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                } else {
+                    Button(shape = neonButtonShape(), onClick = {
+                        updating = true
+                        failed = false
+                        scope.launch {
+                            val result = GameFrameRate.downloadPatchlist(context)
+                            failed = result.isFailure
+                            withContext(Dispatchers.IO) {
+                                downloaded = GameFrameRate.hasPatchlist(context)
+                                count = GameFrameRate.patchedTitles(context).size
+                            }
+                            updating = false
+                        }
+                    }) {
+                        Text(stringResource(R.string.settings_frame_rate_patches_update))
+                    }
+                }
+            }
+            Text(
+                text = stringResource(R.string.settings_frame_rate_patches_credit),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .clip(neonShape(8.dp))
+                    .clickable { runCatching { uriHandler.openUri(GameFrameRate.PATCHLIST_SOURCE) } }
+                    .padding(vertical = 2.dp)
+            )
+        }
+    }
+}
 
 @Composable
 private fun VibrationTestRow(

@@ -2,6 +2,10 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.GameFrameRateMode
+import com.sbro.emucorev.ui.common.GameFrameRateChips
+import com.sbro.emucorev.ui.common.GameFrameRateMenuState
+import com.sbro.emucorev.ui.common.GameFrameRateUi
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.common.GameCoverArt
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
@@ -784,6 +788,9 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
             steps = FrameLimit.SLIDER_STEPS,
             onValueChange = { callbacks.onFrameLimit(FrameLimit.fromSlider(it)) }
         )
+        if (callbacks.frameRate.available) {
+            MenuFrameRateRow(state = callbacks.frameRate, onSelected = callbacks.onFrameRateMode)
+        }
         MenuToggleRow(
             label = stringResource(R.string.settings_core_shader_compilation_notice),
             checked = config.showCompileShaders,
@@ -1738,6 +1745,9 @@ data class EmulationMenuCallbacks(
     val liveResolution: Float = 0f,
     val onStretchDisplay: (Boolean) -> Unit,
     val onFrameLimit: (Int) -> Unit,
+    /** The running game's frame-rate mode (game default / 30 / 60), switched live. */
+    val frameRate: GameFrameRateMenuState = GameFrameRateMenuState(),
+    val onFrameRateMode: (GameFrameRateMode) -> Unit = {},
     val onShowShaderNotice: (Boolean) -> Unit,
     val onPstvMode: (Boolean) -> Unit,
     val onGamepadDeadzone: (Float) -> Unit,
@@ -2059,6 +2069,55 @@ private fun RowBadge(badge: MenuBadge?) {
                     text = stringResource(R.string.emulation_cheats_broken),
                     color = BrokenBadgeColor
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuFrameRateRow(state: GameFrameRateMenuState, onSelected: (GameFrameRateMode) -> Unit) {
+    val palette = emulationMenuPalette()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            text = stringResource(R.string.game_frame_rate),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+            color = palette.textSecondary
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalBleed(LocalMenuScrollInset.current)
+                .fadingHorizontalScroll(rememberScrollState())
+                .padding(horizontal = LocalMenuScrollInset.current),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GameFrameRateChips(selected = state.mode, patched = state.patched, enabled = !state.busy, onSelected = onSelected)
+        }
+        val outcome = GameFrameRateUi.visibleOutcome(state.mode, state.outcome)
+        when {
+            state.busy -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    stringResource(if (state.downloading) R.string.game_frame_rate_downloading else R.string.game_frame_rate_applying),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
+            }
+            else -> {
+                if (state.downloadFailed) {
+                    Text(
+                        stringResource(R.string.game_frame_rate_download_failed),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+                if (outcome != null) {
+                    Text(
+                        stringResource(GameFrameRateUi.outcomeText(outcome)),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
             }
         }
     }

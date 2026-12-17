@@ -2343,4 +2343,21 @@
     <string name="controls_editor_global_scope">По умолчанию для всех игр</string>
     <string name="controls_editor_game_scope">Только для %1$s</string>
     <string name="controls_editor_game_inherited">%1$s использует глобальный макет</string>
+    <string name="game_frame_rate">Частота кадров игры</string>
+    <string name="game_frame_rate_default">Как в игре</string>
+    <string name="game_frame_rate_patch_badge">патч</string>
+    <string name="game_frame_rate_applying">Переключаем частоту кадров…</string>
+    <string name="game_frame_rate_downloading">Загружаем патчи частоты кадров…</string>
+    <string name="game_frame_rate_download_failed">Не удалось загрузить список патчей, применено без него</string>
+    <string name="game_frame_rate_next_boot">Начнёт действовать при следующем запуске игры</string>
+    <string name="game_frame_rate_result_patch">Применён патч VitaGrafix для этой версии игры</string>
+    <string name="game_frame_rate_result_hack">Для этой версии игры патча нет: 60 FPS через хак vblank — некоторые игры могут работать слишком быстро</string>
+    <string name="game_frame_rate_result_limit">Для этой версии игры патча нет: ограничены только показанные кадры до 30, игра сохраняет свой темп</string>
+    <string name="game_frame_rate_help">Игра работает со своей частотой кадров или с фиксированными 30 или 60 FPS. С патчем VitaGrafix для этой версии игры сама игра меняет частоту кадров, поэтому её скорость остаётся правильной. Без патча 60 FPS включает хак, сокращающий ожидание vblank, и некоторые игры могут ускориться, а 30 FPS лишь ограничивает показанные кадры, игра же идёт в своём темпе. В игровом меню изменение действует сразу, без перезапуска.</string>
+    <string name="settings_frame_rate_patches">Патчи частоты кадров</string>
+    <string name="settings_frame_rate_patches_count">Игр с патчем: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Ещё не загружено: список загрузится, когда вы впервые выберете 30 или 60 FPS для игры</string>
+    <string name="settings_frame_rate_patches_update">Обновить</string>
+    <string name="settings_frame_rate_patches_failed">Не удалось загрузить список патчей. Проверьте соединение и попробуйте ещё раз.</string>
+    <string name="settings_frame_rate_patches_credit">Патчи: VitaGrafixPatchlist от Electry, загружаются из репозитория авторов</string>
 </resources>

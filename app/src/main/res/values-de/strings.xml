@@ -2333,4 +2333,21 @@
     <string name="controls_editor_global_scope">Standard für alle Spiele</string>
     <string name="controls_editor_game_scope">Nur für %1$s</string>
     <string name="controls_editor_game_inherited">%1$s verwendet das globale Layout</string>
+    <string name="game_frame_rate">Bildrate des Spiels</string>
+    <string name="game_frame_rate_default">Wie im Spiel</string>
+    <string name="game_frame_rate_patch_badge">Patch</string>
+    <string name="game_frame_rate_applying">Bildrate wird umgestellt…</string>
+    <string name="game_frame_rate_downloading">Bildraten-Patches werden geladen…</string>
+    <string name="game_frame_rate_download_failed">Patchliste konnte nicht geladen werden, ohne sie angewendet</string>
+    <string name="game_frame_rate_next_boot">Gilt ab dem nächsten Start des Spiels</string>
+    <string name="game_frame_rate_result_patch">VitaGrafix-Patch für diese Spielversion angewendet</string>
+    <string name="game_frame_rate_result_hack">Kein Patch für diese Spielversion: 60 FPS über den VBlank-Hack — manche Spiele laufen dann zu schnell</string>
+    <string name="game_frame_rate_result_limit">Kein Patch für diese Spielversion: nur die angezeigten Bilder werden auf 30 begrenzt, das Spiel behält sein Tempo</string>
+    <string name="game_frame_rate_help">Das Spiel läuft mit seiner eigenen Bildrate oder fest mit 30 oder 60 FPS. Mit einem VitaGrafix-Patch für diese Spielversion ändert das Spiel selbst seine Bildrate, die Geschwindigkeit bleibt also richtig. Ohne Patch nutzt 60 FPS einen Hack, der die VBlank-Wartezeiten verkürzt und manche Spiele zu schnell laufen lässt, und 30 FPS begrenzt nur die angezeigten Bilder, während das Spiel sein Tempo behält. Im Spielmenü wirkt die Änderung sofort, ohne Neustart.</string>
+    <string name="settings_frame_rate_patches">Bildraten-Patches</string>
+    <string name="settings_frame_rate_patches_count">Spiele mit Patch: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Noch nicht geladen: wird geladen, wenn du zum ersten Mal 30 oder 60 FPS für ein Spiel wählst</string>
+    <string name="settings_frame_rate_patches_update">Aktualisieren</string>
+    <string name="settings_frame_rate_patches_failed">Patchliste konnte nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
+    <string name="settings_frame_rate_patches_credit">Patches: VitaGrafixPatchlist von Electry, geladen aus dem Repository der Autoren</string>
 </resources>

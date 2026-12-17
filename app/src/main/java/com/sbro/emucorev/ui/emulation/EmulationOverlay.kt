@@ -2,6 +2,9 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.GameFrameRate
+import com.sbro.emucorev.ui.common.GameFrameRateMenuState
+import com.sbro.emucorev.ui.common.GameFrameRateUi
 import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.core.PerformanceStatsBridge
 import com.sbro.emucorev.core.vita.HostActivity
@@ -262,6 +265,21 @@ fun EmulationOverlayHost(
     var controlsEditMode by remember { mutableStateOf(false) }
     var editorProfileRevision by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
+    // Per-game frame rate (game default / 30 / 60): read again whenever the menu opens, since the boot writes the
+    // outcome only once the game's executable has loaded.
+    var frameRateState by remember(gameId) { mutableStateOf(GameFrameRateMenuState()) }
+    LaunchedEffect(gameId, menuOpen) {
+        if (!menuOpen || frameRateState.busy || !GameFrameRate.isValidTitleId(gameId)) return@LaunchedEffect
+        frameRateState = withContext(Dispatchers.IO) {
+            val mode = GameFrameRate.mode(activity, gameId)
+            frameRateState.copy(
+                available = true,
+                mode = mode,
+                patched = gameId in GameFrameRate.patchedTitles(activity),
+                outcome = GameFrameRate.lastOutcome(activity, gameId)
+            )
+        }
+    }
     val secondDisplaySession = remember(activity, gameId) {
         SecondaryDisplaySession().apply {
             gameplaySurface = HostActivity.mSurface
@@ -1041,6 +1059,29 @@ fun EmulationOverlayHost(
             },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },
+            frameRate = frameRateState,
+            onFrameRateMode = { mode ->
+                if (frameRateState.available && !frameRateState.busy) {
+                    frameRateState = frameRateState.copy(mode = mode, busy = true, downloadFailed = false, outcome = null)
+                    overlayScope.launch {
+                        var failed = false
+                        var patched = frameRateState.patched
+                        try {
+                            withContext(Dispatchers.IO) { GameFrameRate.setMode(activity, gameId, mode) }
+                            if (GameFrameRateUi.needsPatchlist(mode, withContext(Dispatchers.IO) { GameFrameRate.hasPatchlist(activity) })) {
+                                frameRateState = frameRateState.copy(downloading = true)
+                                failed = GameFrameRate.downloadPatchlist(activity).isFailure
+                                patched = withContext(Dispatchers.IO) { gameId in GameFrameRate.patchedTitles(activity) }
+                            }
+                            val code = withContext(Dispatchers.Default) { activity.setFrameRateMode(GameFrameRateUi.fps(mode)) }
+                            frameRateState = frameRateState.copy(patched = patched, downloadFailed = failed,
+                                outcome = GameFrameRateUi.outcomeOfLiveResult(code))
+                        } finally {
+                            frameRateState = frameRateState.copy(busy = false, downloading = false)
+                        }
+                    }
+                }
+            },
             onShowShaderNotice = { enabled -> persistConfig { it.copy(showCompileShaders = enabled) } },
             onPstvMode = { enabled -> persistConfig { it.copy(pstvMode = enabled) } },
             onGamepadDeadzone = { value -> persistConfig { it.copy(gamepadDeadzone = value) } },

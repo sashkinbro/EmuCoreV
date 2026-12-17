@@ -2333,4 +2333,21 @@
     <string name="controls_editor_global_scope">Tüm oyunlar için varsayılan</string>
     <string name="controls_editor_game_scope">Sadece %1$s için</string>
     <string name="controls_editor_game_inherited">%1$s küresel düzeni kullanıyor</string>
+    <string name="game_frame_rate">Oyun kare hızı</string>
+    <string name="game_frame_rate_default">Oyunun varsayılanı</string>
+    <string name="game_frame_rate_patch_badge">yama</string>
+    <string name="game_frame_rate_applying">Kare hızı değiştiriliyor…</string>
+    <string name="game_frame_rate_downloading">Kare hızı yamaları indiriliyor…</string>
+    <string name="game_frame_rate_download_failed">Yama listesi indirilemedi, onsuz uygulandı</string>
+    <string name="game_frame_rate_next_boot">Oyun bir sonraki açılışta geçerli olur</string>
+    <string name="game_frame_rate_result_patch">Bu oyun sürümü için VitaGrafix yaması uygulandı</string>
+    <string name="game_frame_rate_result_hack">Bu oyun sürümü için yama yok: vblank hilesiyle 60 FPS — bazı oyunlar çok hızlı çalışabilir</string>
+    <string name="game_frame_rate_result_limit">Bu oyun sürümü için yama yok: yalnızca gösterilen kareler 30 ile sınırlandı, oyun kendi temposunu korur</string>
+    <string name="game_frame_rate_help">Oyun kendi kare hızında ya da sabit 30 veya 60 FPS\'de çalışır. Bu oyun sürümü için bir VitaGrafix yaması varsa kare hızını oyunun kendisi değiştirir, böylece hızı doğru kalır. Yama yoksa 60 FPS, vblank beklemelerini kısaltan bir hile kullanır ve bazı oyunlar çok hızlı çalışabilir; 30 FPS ise yalnızca gösterilen kareleri sınırlar, oyun kendi temposunu korur. Oyun içi menüde değişiklik yeniden başlatmadan hemen uygulanır.</string>
+    <string name="settings_frame_rate_patches">Kare hızı yamaları</string>
+    <string name="settings_frame_rate_patches_count">Yaması olan oyun: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Henüz indirilmedi: bir oyun için ilk kez 30 veya 60 FPS seçtiğinizde indirilir</string>
+    <string name="settings_frame_rate_patches_update">Güncelle</string>
+    <string name="settings_frame_rate_patches_failed">Yama listesi indirilemedi. Bağlantıyı kontrol edip yeniden deneyin.</string>
+    <string name="settings_frame_rate_patches_credit">Yamalar: Electry\'nin VitaGrafixPatchlist\'i, yazarların deposundan indirilir</string>
 </resources>

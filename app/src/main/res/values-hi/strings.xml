@@ -2333,4 +2333,21 @@
     <string name="controls_editor_global_scope">सभी गेम के लिए डिफ़ॉल्ट</string>
     <string name="controls_editor_game_scope">केवल %1$s के लिए</string>
     <string name="controls_editor_game_inherited">%1$s वैश्विक लेआउट का उपयोग कर रहा है</string>
+    <string name="game_frame_rate">गेम फ़्रेम रेट</string>
+    <string name="game_frame_rate_default">गेम डिफ़ॉल्ट</string>
+    <string name="game_frame_rate_patch_badge">पैच</string>
+    <string name="game_frame_rate_applying">फ़्रेम रेट बदला जा रहा है…</string>
+    <string name="game_frame_rate_downloading">फ़्रेम-रेट पैच डाउनलोड हो रहे हैं…</string>
+    <string name="game_frame_rate_download_failed">पैच सूची डाउनलोड नहीं हुई, उसके बिना लागू किया गया</string>
+    <string name="game_frame_rate_next_boot">गेम के अगली बार शुरू होने पर लागू होगा</string>
+    <string name="game_frame_rate_result_patch">इस गेम संस्करण के लिए VitaGrafix पैच लागू हुआ</string>
+    <string name="game_frame_rate_result_hack">इस गेम संस्करण के लिए कोई पैच नहीं: vblank हैक से 60 FPS — कुछ गेम बहुत तेज़ चल सकते हैं</string>
+    <string name="game_frame_rate_result_limit">इस गेम संस्करण के लिए कोई पैच नहीं: सिर्फ़ दिखाए गए फ़्रेम 30 पर सीमित हैं, गेम अपनी गति बनाए रखता है</string>
+    <string name="game_frame_rate_help">गेम अपने फ़्रेम रेट पर या तय 30 या 60 FPS पर चलता है। इस गेम संस्करण के लिए VitaGrafix पैच होने पर गेम खुद अपना फ़्रेम रेट बदलता है, इसलिए उसकी गति सही रहती है। पैच के बिना 60 FPS एक हैक इस्तेमाल करता है जो vblank इंतज़ार छोटा करता है और कुछ गेम बहुत तेज़ चल सकते हैं, और 30 FPS सिर्फ़ दिखाए गए फ़्रेम सीमित करता है जबकि गेम अपनी गति बनाए रखता है। गेम मेनू में बदलाव बिना रीस्टार्ट तुरंत लागू होता है।</string>
+    <string name="settings_frame_rate_patches">फ़्रेम-रेट पैच</string>
+    <string name="settings_frame_rate_patches_count">पैच वाले गेम: %1$d</string>
+    <string name="settings_frame_rate_patches_none">अभी डाउनलोड नहीं हुआ: किसी गेम के लिए पहली बार 30 या 60 FPS चुनने पर डाउनलोड होगा</string>
+    <string name="settings_frame_rate_patches_update">अपडेट करें</string>
+    <string name="settings_frame_rate_patches_failed">पैच सूची डाउनलोड नहीं हुई। कनेक्शन जाँचें और फिर कोशिश करें।</string>
+    <string name="settings_frame_rate_patches_credit">पैच: Electry का VitaGrafixPatchlist, लेखकों की रिपॉज़िटरी से डाउनलोड किया गया</string>
 </resources>

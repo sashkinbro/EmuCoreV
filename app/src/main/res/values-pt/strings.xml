@@ -2338,4 +2338,21 @@
     <string name="controls_editor_global_scope">Padrão para todos os jogos</string>
     <string name="controls_editor_game_scope">Apenas para %1$s</string>
     <string name="controls_editor_game_inherited">%1$s está usando o layout global</string>
+    <string name="game_frame_rate">Taxa de quadros do jogo</string>
+    <string name="game_frame_rate_default">Padrão do jogo</string>
+    <string name="game_frame_rate_patch_badge">patch</string>
+    <string name="game_frame_rate_applying">Alterando a taxa de quadros…</string>
+    <string name="game_frame_rate_downloading">Baixando patches de taxa de quadros…</string>
+    <string name="game_frame_rate_download_failed">Não foi possível baixar a lista de patches; aplicado sem ela</string>
+    <string name="game_frame_rate_next_boot">Entra em vigor na próxima vez que o jogo iniciar</string>
+    <string name="game_frame_rate_result_patch">Patch VitaGrafix aplicado para esta versão do jogo</string>
+    <string name="game_frame_rate_result_hack">Sem patch para esta versão do jogo: 60 FPS pelo hack de vblank — alguns jogos podem ficar rápidos demais</string>
+    <string name="game_frame_rate_result_limit">Sem patch para esta versão do jogo: só os quadros exibidos são limitados a 30, o jogo mantém seu ritmo</string>
+    <string name="game_frame_rate_help">O jogo roda na sua própria taxa de quadros ou em 30 ou 60 FPS fixos. Com um patch VitaGrafix para esta versão do jogo, o próprio jogo muda a taxa de quadros e a velocidade continua correta. Sem patch, 60 FPS usa um hack que encurta as esperas de vblank e pode deixar alguns jogos rápidos demais, e 30 FPS só limita os quadros exibidos enquanto o jogo mantém seu ritmo. No menu do jogo a mudança vale na hora, sem reiniciar.</string>
+    <string name="settings_frame_rate_patches">Patches de taxa de quadros</string>
+    <string name="settings_frame_rate_patches_count">Jogos com patch: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Ainda não baixada: será baixada na primeira vez que você escolher 30 ou 60 FPS para um jogo</string>
+    <string name="settings_frame_rate_patches_update">Atualizar</string>
+    <string name="settings_frame_rate_patches_failed">Não foi possível baixar a lista de patches. Verifique a conexão e tente novamente.</string>
+    <string name="settings_frame_rate_patches_credit">Patches: VitaGrafixPatchlist de Electry, baixados do repositório dos autores</string>
 </resources>

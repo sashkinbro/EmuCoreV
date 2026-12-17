@@ -2336,4 +2336,21 @@
     <string name="controls_editor_global_scope">Default for all games</string>
     <string name="controls_editor_game_scope">Only for %1$s</string>
     <string name="controls_editor_game_inherited">%1$s is using the global layout</string>
+    <string name="game_frame_rate">Game frame rate</string>
+    <string name="game_frame_rate_default">Game default</string>
+    <string name="game_frame_rate_patch_badge">patch</string>
+    <string name="game_frame_rate_applying">Switching the frame rate…</string>
+    <string name="game_frame_rate_downloading">Downloading frame-rate patches…</string>
+    <string name="game_frame_rate_download_failed">Couldn\'t download the patch list, applied without it</string>
+    <string name="game_frame_rate_next_boot">Takes effect the next time the game starts</string>
+    <string name="game_frame_rate_result_patch">VitaGrafix patch applied for this game version</string>
+    <string name="game_frame_rate_result_hack">No patch for this game version: 60 FPS via the vblank hack — some games may run too fast</string>
+    <string name="game_frame_rate_result_limit">No patch for this game version: only the shown frames are capped at 30, the game keeps its pace</string>
+    <string name="game_frame_rate_help">Runs the game at its own frame rate or at a fixed 30 or 60 FPS. With a VitaGrafix patch for this game version the game itself changes its frame rate, so its speed stays right. Without a patch, 60 FPS uses a hack that shortens the game\'s vblank waits and can make some games run too fast, and 30 FPS only caps the frames shown while the game keeps its own pace. In the in-game menu the change applies at once, without a restart.</string>
+    <string name="settings_frame_rate_patches">Frame-rate patches</string>
+    <string name="settings_frame_rate_patches_count">Games with a patch: %1$d</string>
+    <string name="settings_frame_rate_patches_none">Not downloaded yet: fetched the first time you choose 30 or 60 FPS for a game</string>
+    <string name="settings_frame_rate_patches_update">Update</string>
+    <string name="settings_frame_rate_patches_failed">Couldn\'t download the patch list. Check the connection and try again.</string>
+    <string name="settings_frame_rate_patches_credit">Patches: VitaGrafixPatchlist by Electry, downloaded from the authors\' repository</string>
 </resources>
