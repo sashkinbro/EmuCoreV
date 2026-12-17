@@ -38,6 +38,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 /** The same toolbar / Tune-card hierarchy as EmuCoreX's ControlsEditorScreen. */
 @Composable
 internal fun TouchControlEditorChrome(
+    subtitle: String? = null,
     selectedLabel: String, selectedVisible: Boolean, selectedScalePercent: Int,
     analogMode: TouchAnalogMode?, touchAreaWidthPercent: Int, touchAreaHeightPercent: Int,
     onReset: () -> Unit, onVisibilityToggle: () -> Unit,
@@ -92,6 +93,14 @@ internal fun TouchControlEditorChrome(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    subtitle?.let {
+                        Text(
+                            text = it,
+                            color = Color.White.copy(alpha = .84f),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1
+                        )
+                    }
                     Text(
                         text = selectedLabel,
                         color = Color.White.copy(alpha = .84f),

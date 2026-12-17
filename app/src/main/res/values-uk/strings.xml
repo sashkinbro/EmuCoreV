@@ -2340,4 +2340,7 @@
     <string name="controls_editor_layout_export">Експорт</string>
     <string name="controls_editor_layout_exported">Макет експортовано</string>
     <string name="controls_editor_layout_invalid">Цей файл не містить сенсорного макета</string>
+    <string name="controls_editor_global_scope">За замовчуванням для всіх ігор</string>
+    <string name="controls_editor_game_scope">Тільки для %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s використовує глобальний макет</string>
 </resources>

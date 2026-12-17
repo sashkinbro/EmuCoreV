@@ -2326,4 +2326,7 @@
     <string name="controls_editor_layout_export">Ekspor</string>
     <string name="controls_editor_layout_exported">Tata letak diekspor</string>
     <string name="controls_editor_layout_invalid">File ini tidak berisi tata letak sentuh</string>
+    <string name="controls_editor_global_scope">Default untuk semua game</string>
+    <string name="controls_editor_game_scope">Hanya untuk %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s menggunakan tata letak global</string>
 </resources>

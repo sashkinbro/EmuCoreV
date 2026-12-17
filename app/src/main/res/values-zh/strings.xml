@@ -2324,4 +2324,7 @@
     <string name="controls_editor_layout_export">导出</string>
     <string name="controls_editor_layout_exported">布局已导出</string>
     <string name="controls_editor_layout_invalid">此文件不包含触屏布局</string>
+    <string name="controls_editor_global_scope">所有游戏的默认设置</string>
+    <string name="controls_editor_game_scope">仅适用于 %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s 正在使用全局布局</string>
 </resources>

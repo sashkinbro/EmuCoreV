@@ -2335,4 +2335,7 @@
     <string name="controls_editor_layout_export">Exporter</string>
     <string name="controls_editor_layout_exported">Disposition exportée</string>
     <string name="controls_editor_layout_invalid">Ce fichier ne contient pas de disposition tactile</string>
+    <string name="controls_editor_global_scope">Par défaut pour tous les jeux</string>
+    <string name="controls_editor_game_scope">Uniquement pour %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s utilise la disposition globale</string>
 </resources>

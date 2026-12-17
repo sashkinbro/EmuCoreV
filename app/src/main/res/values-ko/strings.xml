@@ -2325,4 +2325,7 @@
     <string name="controls_editor_layout_export">내보내기</string>
     <string name="controls_editor_layout_exported">레이아웃을 내보냈습니다</string>
     <string name="controls_editor_layout_invalid">이 파일에는 터치 레이아웃이 없습니다</string>
+    <string name="controls_editor_global_scope">모든 게임의 기본값</string>
+    <string name="controls_editor_game_scope">%1$s 전용</string>
+    <string name="controls_editor_game_inherited">%1$s은(는) 전역 레이아웃을 사용 중입니다</string>
 </resources>

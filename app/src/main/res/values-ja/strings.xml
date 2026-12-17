@@ -2326,4 +2326,7 @@
     <string name="controls_editor_layout_export">エクスポート</string>
     <string name="controls_editor_layout_exported">レイアウトをエクスポートしました</string>
     <string name="controls_editor_layout_invalid">このファイルにはタッチレイアウトが含まれていません</string>
+    <string name="controls_editor_global_scope">すべてのゲームのデフォルト</string>
+    <string name="controls_editor_game_scope">%1$s 専用</string>
+    <string name="controls_editor_game_inherited">%1$s はグローバルレイアウトを使用しています</string>
 </resources>

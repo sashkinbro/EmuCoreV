@@ -2330,4 +2330,7 @@
     <string name="controls_editor_layout_export">Exportieren</string>
     <string name="controls_editor_layout_exported">Layout exportiert</string>
     <string name="controls_editor_layout_invalid">Diese Datei enthält kein Touch-Layout</string>
+    <string name="controls_editor_global_scope">Standard für alle Spiele</string>
+    <string name="controls_editor_game_scope">Nur für %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s verwendet das globale Layout</string>
 </resources>

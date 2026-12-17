@@ -2335,4 +2335,7 @@
     <string name="controls_editor_layout_export">Exportar</string>
     <string name="controls_editor_layout_exported">Diseño exportado</string>
     <string name="controls_editor_layout_invalid">Este archivo no contiene un diseño táctil</string>
+    <string name="controls_editor_global_scope">Predeterminado para todos los juegos</string>
+    <string name="controls_editor_game_scope">Solo para %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s está usando el diseño global</string>
 </resources>

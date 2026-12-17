@@ -2340,4 +2340,7 @@
     <string name="controls_editor_layout_export">Eksportuj</string>
     <string name="controls_editor_layout_exported">Układ wyeksportowany</string>
     <string name="controls_editor_layout_invalid">Ten plik nie zawiera układu dotykowego</string>
+    <string name="controls_editor_global_scope">Domyślny dla wszystkich gier</string>
+    <string name="controls_editor_game_scope">Tylko dla %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s używa układu globalnego</string>
 </resources>

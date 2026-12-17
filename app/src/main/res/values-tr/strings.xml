@@ -2330,4 +2330,7 @@
     <string name="controls_editor_layout_export">Dışa aktar</string>
     <string name="controls_editor_layout_exported">Düzen dışa aktarıldı</string>
     <string name="controls_editor_layout_invalid">Bu dosya bir dokunmatik düzen içermiyor</string>
+    <string name="controls_editor_global_scope">Tüm oyunlar için varsayılan</string>
+    <string name="controls_editor_game_scope">Sadece %1$s için</string>
+    <string name="controls_editor_game_inherited">%1$s küresel düzeni kullanıyor</string>
 </resources>

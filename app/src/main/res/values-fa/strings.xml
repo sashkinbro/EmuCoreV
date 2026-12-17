@@ -2331,4 +2331,7 @@
     <string name="controls_editor_layout_export">خروجی گرفتن</string>
     <string name="controls_editor_layout_exported">از چیدمان خروجی گرفته شد</string>
     <string name="controls_editor_layout_invalid">این فایل چیدمان لمسی ندارد</string>
+    <string name="controls_editor_global_scope">پیش‌فرض برای همه بازی‌ها</string>
+    <string name="controls_editor_game_scope">فقط برای %1$s</string>
+    <string name="controls_editor_game_inherited">%1$s در حال استفاده از طرح‌بندی سراسری است</string>
 </resources>

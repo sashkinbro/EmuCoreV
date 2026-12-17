@@ -10,6 +10,12 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.stringResource
+import com.sbro.emucorev.R
+import com.sbro.emucorev.data.InstalledGameRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -50,6 +56,13 @@ fun TouchLayoutEditorScreen(
         mutableStateOf(loadTouchLayoutProfile(layoutRepository, titleId))
     }
     var profileReloadKey by remember(titleId) { mutableIntStateOf(0) }
+    val gameTitle by produceState(initialValue = titleId.orEmpty(), context, titleId) {
+        if (titleId != null) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { InstalledGameRepository().findByTitleId(context, titleId)?.title }.getOrNull()
+            } ?: titleId
+        }
+    }
 
     OnScreenControls(
         modifier = Modifier.fillMaxSize(),
@@ -89,7 +102,12 @@ fun TouchLayoutEditorScreen(
         onBackTouchToggle = {},
         onButtonChange = { _, _ -> },
         onAxisChange = { _, _ -> },
-        editorProfileRevision = profileReloadKey
+        editorProfileRevision = profileReloadKey,
+        editorSubtitle = when {
+            titleId == null -> stringResource(R.string.controls_editor_global_scope)
+            layoutRepository.hasGameOverride(titleId) -> stringResource(R.string.controls_editor_game_scope, gameTitle)
+            else -> stringResource(R.string.controls_editor_game_inherited, gameTitle)
+        }
     )
 }
 

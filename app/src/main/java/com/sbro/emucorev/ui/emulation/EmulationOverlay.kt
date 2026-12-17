@@ -892,6 +892,11 @@ fun EmulationOverlayHost(
                 editorProfileRevision = editorProfileRevision,
                 titleId = gameId,
                 appName = gameTitle,
+                editorSubtitle = if (gameId.isNotBlank()) {
+                    stringResource(R.string.controls_editor_game_scope, gameTitle)
+                } else {
+                    stringResource(R.string.controls_editor_global_scope)
+                },
                 onLayoutChange = { updated ->
                     controlLayout = updated
                     controlLayoutRepository.save(updated)
@@ -1453,7 +1458,9 @@ internal fun OnScreenControls(
     modifier: Modifier = Modifier,
     editorProfileRevision: Int = 0,
     titleId: String? = null,
-    appName: String? = null
+    appName: String? = null,
+    /** Which profile the editor changes (all games, one game), shown under its title like in EmuCoreX. */
+    editorSubtitle: String? = null
 ) {
     val context = LocalContext.current
     val hapticView = LocalView.current
@@ -1867,6 +1874,7 @@ internal fun OnScreenControls(
             val groupActive = selectedGroupIds != null
             key(editorProfileRevision) {
                 TouchControlEditorChrome(
+                subtitle = editorSubtitle,
                 selectedLabel = if (groupActive) {
                     if (TouchControlIds.DPAD_UP in selectedGroupIds.orEmpty()) {
                         stringResource(R.string.controls_editor_group_dpad)

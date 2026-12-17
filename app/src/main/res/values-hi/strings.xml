@@ -2330,4 +2330,7 @@
     <string name="controls_editor_layout_export">निर्यात करें</string>
     <string name="controls_editor_layout_exported">लेआउट निर्यात किया गया</string>
     <string name="controls_editor_layout_invalid">इस फ़ाइल में कोई टच लेआउट नहीं है</string>
+    <string name="controls_editor_global_scope">सभी गेम के लिए डिफ़ॉल्ट</string>
+    <string name="controls_editor_game_scope">केवल %1$s के लिए</string>
+    <string name="controls_editor_game_inherited">%1$s वैश्विक लेआउट का उपयोग कर रहा है</string>
 </resources>

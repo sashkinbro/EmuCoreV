@@ -2350,4 +2350,7 @@
     <string name="controls_editor_layout_export">تصدير</string>
     <string name="controls_editor_layout_exported">تم تصدير التخطيط</string>
     <string name="controls_editor_layout_invalid">لا يحتوي هذا الملف على تخطيط لمسي</string>
+    <string name="controls_editor_global_scope">الافتراضي لجميع الألعاب</string>
+    <string name="controls_editor_game_scope">فقط لـ %1$s</string>
+    <string name="controls_editor_game_inherited">يستخدم %1$s التخطيط العام</string>
 </resources>
