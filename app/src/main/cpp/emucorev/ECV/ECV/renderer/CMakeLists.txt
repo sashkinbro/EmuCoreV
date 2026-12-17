@@ -31,6 +31,7 @@ add_library(
 	src/texture/replacement.cpp
 	src/texture/yuv.cpp
 
+	src/android_adpf.cpp
 	src/command_snapshot.cpp
 	src/finish.cpp
 	src/batch.cpp

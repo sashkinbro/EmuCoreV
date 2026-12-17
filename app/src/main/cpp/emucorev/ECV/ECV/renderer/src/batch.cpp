@@ -35,6 +35,7 @@
 #include <overlay/display_manager.h>
 #include <overlay/shader_precompile_progress.h>
 #include <util/frame_pacing.h>
+#include <renderer/android_adpf.h>
 #include <util/log.h>
 
 #if ECV_ORACLE
@@ -371,6 +372,8 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
     }
     auto next_presentation = std::chrono::steady_clock::now();
     int previous_frame_limit = 0;
+    // ADPF hint session for the render thread and the busiest guest threads; closed while paused.
+    adpf::RenderLoopHint performance_hint;
 #if ECV_ORACLE
     bool uncapped_presented_once = false;
     auto next_uncapped_present = std::chrono::steady_clock::now();
@@ -409,8 +412,10 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 
         process_batches(state, state.features, mem, config, 500);
 
-        if (state.shell_suspended.load(std::memory_order_relaxed))
+        if (state.shell_suspended.load(std::memory_order_relaxed)) {
+            performance_hint.Pause();
             continue;
+        }
 
         if (state.render_abort.load(std::memory_order_relaxed))
             break;
@@ -497,6 +502,10 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
                 ecv::oracle::lab::frame_presented();
 #endif
         }
+        if (state.android_menu_paused.load(std::memory_order_relaxed))
+            performance_hint.Pause();
+        else
+            performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit));
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);
@@ -523,6 +532,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 #endif
     }
 
+    performance_hint.Pause();
     state.done_current();
 }
 
