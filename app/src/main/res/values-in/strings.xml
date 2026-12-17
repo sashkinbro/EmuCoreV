@@ -2363,4 +2363,12 @@
     <string name="settings_live_theme_background_desc">Tema ini punya latar hidup di perpustakaan</string>
     <string name="settings_live_theme_background_help">Matikan agar latar diam. Latar juga diam saat penghemat baterai aktif atau animasi sistem mati.</string>
     <string name="play_time_device_sessions_note">Sesi di perangkat ini</string>
+    <string name="settings_help_theme_mode">Memilih warna seluruh aplikasi: ikuti pengaturan Android, Terang, Gelap, Neon, atau tema yang dipasang dari Hub. Tema hanya mengubah tampilan EmuCoreV, tidak pernah mengubah tampilan game.</string>
+    <string name="settings_help_app_font">Mengubah font di seluruh aplikasi. “Default sistem” memakai font ponsel Anda, Rubik dan Exo 2 sudah tersedia, dan font yang diimpor muncul sebagai “Kustom”.</string>
+    <string name="settings_help_text_size">Memperbesar atau memperkecil semua teks di aplikasi. Ini diterapkan di atas ukuran font Android, bukan menggantikannya.</string>
+    <string name="settings_help_cover_size">Sampul yang lebih kecil memuat lebih banyak game di layar; sampul yang lebih besar lebih mudah dibaca dan disentuh. Kisi menyesuaikan mode potret, lanskap, dan tablet.</string>
+    <string name="stats_help_enabled">Menampilkan penghitung kinerja kecil di atas game saat Anda bermain. Ia hanya membaca nilai dan tidak mengubah cara game berjalan.</string>
+    <string name="stats_help_mode">FPS hanya menampilkan frame rate saat ini. Terperinci menambahkan bacaan lain seperti waktu frame, CPU, GPU, memori, dan suhu.</string>
+    <string name="stats_help_position">Memindahkan penghitung ke sudut layar lain agar tidak menutupi hal yang Anda butuhkan, seperti bar nyawa atau peta.</string>
+    <string name="stats_help_size">Memperkecil atau memperbesar penghitung. Yang lebih besar mudah dibaca dari jauh, yang lebih kecil tidak terlalu mengganggu di ponsel.</string>
 </resources>

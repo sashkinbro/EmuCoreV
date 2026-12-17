@@ -175,16 +175,16 @@ private fun StatsScreenControls(
     gameManagerStyle: Boolean
 ) {
     val defaults = remember { PerformanceStatsSettings() }
-    val help = stringResource(R.string.stats_help)
+    val enabledHelp = stringResource(R.string.stats_help_enabled)
     val enabledTitle = stringResource(R.string.stats_enabled)
     if (gameManagerStyle) {
-        GameManagerToggleRow(enabledTitle, settings.enabled, help,
+        GameManagerToggleRow(enabledTitle, settings.enabled, enabledHelp,
             onReset = { preferences.setEnabled(defaults.enabled) }, onCheckedChange = preferences::setEnabled)
     } else {
-        SettingToggleRow(enabledTitle, help, settings.enabled, preferences::setEnabled,
+        SettingToggleRow(enabledTitle, enabledHelp, settings.enabled, preferences::setEnabled,
             onResetDefault = { preferences.setEnabled(defaults.enabled) })
     }
-    StatsScreenChoiceRow(stringResource(R.string.stats_mode), help, gameManagerStyle,
+    StatsScreenChoiceRow(stringResource(R.string.stats_mode), stringResource(R.string.stats_help_mode), gameManagerStyle,
         onReset = { preferences.selectMode(defaults.rememberedMode) }) {
         listOf(StatsMode.FPS, StatsMode.DETAILED).forEach { mode ->
             StatsScreenChip(settings.rememberedMode == mode, gameManagerStyle,
@@ -195,7 +195,7 @@ private fun StatsScreenControls(
         }
     }
     val positionTitle = stringResource(R.string.stats_position)
-    StatsScreenChoiceRow(positionTitle, positionTitle, gameManagerStyle,
+    StatsScreenChoiceRow(positionTitle, stringResource(R.string.stats_help_position), gameManagerStyle,
         onReset = { preferences.update { it.copy(position = defaults.position) } }) {
         StatsPosition.entries.forEach { position ->
             StatsScreenChip(settings.position == position, gameManagerStyle,
@@ -213,16 +213,16 @@ private fun StatsScreenControls(
     val resetSize = { preferences.update { it.copy(scalePercent = defaults.scalePercent) } }
     val changeSize: (Float) -> Unit = { value -> preferences.update { it.copy(scalePercent = value.roundToInt()) } }
     if (gameManagerStyle) {
-        GameManagerSliderRow(sizeTitle, sizeTitle, "${settings.scalePercent}%", settings.scalePercent.toFloat(),
+        GameManagerSliderRow(sizeTitle, stringResource(R.string.stats_help_size), "${settings.scalePercent}%", settings.scalePercent.toFloat(),
             75f..200f, onReset = resetSize, onChange = changeSize)
     } else {
-        SettingSliderRow(sizeTitle, sizeTitle, "${settings.scalePercent}%", resetSize) {
+        SettingSliderRow(sizeTitle, stringResource(R.string.stats_help_size), "${settings.scalePercent}%", resetSize) {
             SyncedSlider(settings.scalePercent.toFloat(), changeSize, valueRange = 75f..200f)
         }
     }
     if (settings.rememberedMode == StatsMode.DETAILED) {
         val metricsTitle = stringResource(R.string.stats_metrics)
-        StatsScreenChoiceRow(metricsTitle, metricsTitle, gameManagerStyle,
+        StatsScreenChoiceRow(metricsTitle, stringResource(R.string.stats_help), gameManagerStyle,
             onReset = { preferences.update { it.copy(metricMask = defaults.metricMask) } }) {
             StatsMetric.selectable.forEach { metric ->
                 StatsScreenChip(settings.shows(metric), gameManagerStyle,

@@ -1768,11 +1768,18 @@ private fun AppLanguageSettingRow(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_app_language),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_app_language),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    com.sbro.emucorev.ui.common.SettingHelpButton(
+                        title = stringResource(R.string.settings_app_language),
+                        description = stringResource(R.string.settings_help_app_language)
+                    )
+                }
                 Text(
                     text = appLanguageLabel(selectedLanguage),
                     style = MaterialTheme.typography.bodySmall,
@@ -1825,11 +1832,18 @@ private fun VitaLanguageSettingRow(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.settings_system_language),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.settings_system_language),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    com.sbro.emucorev.ui.common.SettingHelpButton(
+                        title = stringResource(R.string.settings_system_language),
+                        description = stringResource(R.string.settings_help_system_language)
+                    )
+                }
                 Text(
                     text = vitaLanguageLabel(selectedLanguage),
                     style = MaterialTheme.typography.bodySmall,

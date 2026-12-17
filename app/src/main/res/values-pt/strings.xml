@@ -2372,4 +2372,12 @@
     <string name="settings_live_theme_background_desc">Este tema tem um fundo vivo na biblioteca</string>
     <string name="settings_live_theme_background_help">Desative para deixar o fundo parado. Ele também fica parado com a economia de bateria ou sem animações do sistema.</string>
     <string name="play_time_device_sessions_note">Sessões neste dispositivo</string>
+    <string name="settings_help_theme_mode">Escolhe as cores de todo o app: seguir a configuração do Android, Claro, Escuro, Neon ou um tema instalado pelo Hub. Os temas mudam apenas a aparência do EmuCoreV, nunca a dos jogos.</string>
+    <string name="settings_help_app_font">Muda a fonte usada em todo o app. “Padrão do sistema” usa a fonte do celular, Rubik e Exo 2 já vêm incluídas e uma fonte importada aparece como “Personalizada”.</string>
+    <string name="settings_help_text_size">Aumenta ou diminui todos os textos do app. Vale em cima do tamanho de fonte do Android, não no lugar dele.</string>
+    <string name="settings_help_cover_size">Capas menores mostram mais jogos na tela; capas maiores são mais fáceis de ler e tocar. A grade se adapta ao modo retrato, paisagem e a tablets.</string>
+    <string name="stats_help_enabled">Mostra um pequeno contador de desempenho sobre o jogo enquanto você joga. Ele só lê valores e não muda o funcionamento do jogo.</string>
+    <string name="stats_help_mode">FPS mostra só a taxa de quadros atual. Detalhado acrescenta outras leituras, como tempo de quadro, CPU, GPU, memória e temperatura.</string>
+    <string name="stats_help_position">Move o contador para outro canto da tela para que ele não cubra nada de que você precisa, como uma barra de vida ou um mapa.</string>
+    <string name="stats_help_size">Deixa o contador menor ou maior. Maior é mais fácil de ler de longe; menor atrapalha menos no celular.</string>
 </resources>

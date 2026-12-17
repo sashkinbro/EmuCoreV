@@ -2362,4 +2362,12 @@
     <string name="settings_live_theme_background_desc">이 테마는 라이브러리에 움직이는 배경이 있습니다</string>
     <string name="settings_live_theme_background_help">끄면 배경이 멈춥니다. 절전 모드이거나 시스템 애니메이션이 꺼져 있을 때도 멈춥니다.</string>
     <string name="play_time_device_sessions_note">이 기기의 세션</string>
+    <string name="settings_help_theme_mode">앱 전체의 색상을 고릅니다. Android 설정 따르기, 라이트, 다크, 네온 또는 Hub에서 설치한 테마. 테마는 EmuCoreV의 모양만 바꾸며 게임의 화면은 바꾸지 않습니다.</string>
+    <string name="settings_help_app_font">앱 전체의 글꼴을 바꿉니다. “시스템 기본”은 휴대폰의 글꼴을 쓰고, Rubik과 Exo 2는 기본 내장이며, 가져온 글꼴은 “사용자 지정”으로 표시됩니다.</string>
+    <string name="settings_help_text_size">앱의 모든 글자를 더 크게 또는 작게 만듭니다. Android 자체 글꼴 크기 설정을 대체하지 않고 그 위에 더해 적용됩니다.</string>
+    <string name="settings_help_cover_size">커버가 작으면 화면에 더 많은 게임이 보이고, 크면 읽고 누르기가 더 쉽습니다. 그리드는 세로, 가로, 태블릿 화면에 맞게 조정됩니다.</string>
+    <string name="stats_help_enabled">플레이하는 동안 게임 위에 작은 성능 카운터를 표시합니다. 값을 읽기만 하며 게임의 동작 방식은 바꾸지 않습니다.</string>
+    <string name="stats_help_mode">FPS는 현재 프레임 속도만 보여 줍니다. 상세는 프레임 시간, CPU, GPU, 메모리, 온도 같은 값을 더 보여 줍니다.</string>
+    <string name="stats_help_position">카운터를 화면의 다른 모서리로 옮겨서 체력 바나 지도처럼 필요한 것을 가리지 않게 합니다.</string>
+    <string name="stats_help_size">카운터를 더 작게 또는 크게 만듭니다. 크면 멀리서도 읽기 쉽고, 작으면 휴대폰에서 방해가 덜 됩니다.</string>
 </resources>

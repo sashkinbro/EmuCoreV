@@ -2361,4 +2361,12 @@
     <string name="settings_live_theme_background_desc">此主题在游戏库中有动态背景</string>
     <string name="settings_live_theme_background_help">关闭后背景保持静止。开启省电模式或关闭系统动画时也会静止。</string>
     <string name="play_time_device_sessions_note">此设备上的会话</string>
+    <string name="settings_help_theme_mode">选择整个应用的配色：跟随 Android 设置、浅色、深色、霓虹，或从 Hub 安装的主题。主题只改变 EmuCoreV 的外观，不会改变游戏画面。</string>
+    <string name="settings_help_app_font">更改整个应用使用的字体。“系统默认”使用手机自带字体，Rubik 和 Exo 2 为内置字体，导入的字体会显示为“自定义”。</string>
+    <string name="settings_help_text_size">放大或缩小应用中的所有文字。它叠加在 Android 自身的字体大小设置之上，而不是取代它。</string>
+    <string name="settings_help_cover_size">封面越小，屏幕上能显示的游戏越多；封面越大，越容易阅读和点按。网格会自动适应竖屏、横屏和平板。</string>
+    <string name="stats_help_enabled">游戏时在画面上方显示一个小型性能计数器。它只读取数值，不会改变游戏的运行方式。</string>
+    <string name="stats_help_mode">FPS 仅显示当前帧率。详细模式还会加入帧时间、CPU、GPU、内存和温度等读数。</string>
+    <string name="stats_help_position">把计数器移到屏幕的另一个角落，避免遮住生命条或地图等你需要的内容。</string>
+    <string name="stats_help_size">缩小或放大计数器。大一些从远处更容易看清，小一些在手机上更不碍事。</string>
 </resources>

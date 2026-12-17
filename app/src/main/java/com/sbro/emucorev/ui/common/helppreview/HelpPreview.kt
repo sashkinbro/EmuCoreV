@@ -148,9 +148,11 @@ internal val CUSTOM_PREVIEWS: List<Pair<Int, CustomPreview>> by lazy { CUSTOM_PR
 fun rememberHelpPreview(description: String): HelpPreviewSpec? {
     val context = LocalContext.current
     return remember(description) {
-        PREVIEW_BY_HELP_TEXT.firstOrNull { context.getString(it.help) == description }
+        // Some rows show "short summary, blank line, help"; the help is the part a preview is filed under.
+        val tail = description.substringAfterLast("\n\n")
+        PREVIEW_BY_HELP_TEXT.firstOrNull { context.getString(it.help).let { text -> text == description || text == tail } }
             ?.let { HelpPreviewSpec(it.kind, null, it.labels, it.labelText) }
-            ?: CUSTOM_PREVIEWS.firstOrNull { (res, _) -> context.getString(res) == description }
+            ?: CUSTOM_PREVIEWS.firstOrNull { (res, _) -> context.getString(res).let { text -> text == description || text == tail } }
                 ?.let { HelpPreviewSpec(null, it.second) }
     }
 }

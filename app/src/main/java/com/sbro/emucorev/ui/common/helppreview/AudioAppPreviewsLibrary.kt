@@ -79,7 +79,7 @@ private fun aaPlus(c: Canvas, x: Float, y: Float, s: Float, color: Int) {
 // ---- Home screen options ------------------------------------------------------------------------
 
 /** Recent games: a quick-access row of the last played games appears above the library grid. */
-private val aaRecentGames = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaRecentGames = PreviewDrawer { c, w, h, t, after, _, d ->
     aaPortraitPhone(c, w, h, d)
     AudioAppKit.beginScreen(c)
     AudioAppKit.home(c, screen, t, recent = if (after) 1f else 0f)
@@ -97,7 +97,7 @@ private val aaHomeSearch = PreviewDrawer { c, w, h, t, after, _, d ->
 }
 
 /** Cover size: small covers fit more games; large ones show fewer, bigger covers. */
-private val aaGridSize = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaGridSize = PreviewDrawer { c, w, h, t, after, _, d ->
     aaPortraitPhone(c, w, h, d)
     AudioAppKit.beginScreen(c)
     val u = screen.width() / 20f
@@ -240,7 +240,7 @@ private fun aaSpecimen(c: Canvas, cx: Float, cy: Float, size: Float, face: Typef
 }
 
 /** App font: the same aaSpecimen in the system font, then in the bundled fonts one after another. */
-private val aaAppFont = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaAppFont = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
     rr(c, w * 0.12f, h * 0.12f, w * 0.88f, h * 0.88f, h * 0.08f, 0xCC131B26.toInt())
     if (after) {
@@ -301,7 +301,7 @@ private fun aaFontFile(c: Canvas, x: Float, y: Float, s: Float, a: Float) {
 private val aaPERSON_SCALE = "×1.2"
 
 /** Text size: the app scale multiplies Android's own font scale; the text grows or shrinks everywhere. */
-private val aaFontSize = PreviewDrawer { c, w, h, t, after, _, d ->
+internal val aaFontSize = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
     val scale = if (after) 1.35f else 0.8f
     // Android accessibility scale × app scale.

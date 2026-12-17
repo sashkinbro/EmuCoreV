@@ -384,7 +384,7 @@ private val aaConfirmSaveLoad = PreviewDrawer { c, w, h, t, after, scene, d ->
 private const val aaINFINITY = "∞"
 
 /** Cheats: a gameplay patch over the game: health stops draining and the coin counter is maxed out. */
-private val aaCheats = PreviewDrawer { c, w, h, t, after, scene, d ->
+internal val aaCheats = PreviewDrawer { c, w, h, t, after, scene, d ->
     aaLandscapePhone(c, w, h, d)
     AudioAppKit.beginScreen(c, BLACK)
     AudioAppKit.game(c, scene, screen, t)

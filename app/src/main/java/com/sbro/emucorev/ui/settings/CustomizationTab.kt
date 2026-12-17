@@ -176,6 +176,7 @@ fun CustomizationTab(
             )
             CustomizationSlider(
                 title = stringResource(R.string.customization_cover_size),
+                help = stringResource(R.string.settings_help_cover_size),
                 valueLabel = stringResource(
                     R.string.customization_percent_value,
                     settings.coverSizePercent
@@ -195,13 +196,10 @@ fun CustomizationTab(
             title = stringResource(R.string.settings_theme),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalBleed(14.dp)
-                    .fadingHorizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            SettingChoiceRow(
+                title = stringResource(R.string.settings_theme),
+                description = stringResource(R.string.settings_help_theme_mode),
+                onResetDefault = { preferences.themeMode = ThemeMode.SYSTEM }
             ) {
                 ThemeChip(
                     selected = themeMode == ThemeMode.SYSTEM,
@@ -300,17 +298,10 @@ fun CustomizationTab(
             title = stringResource(R.string.customization_text_and_fonts),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
         ) {
-            Text(
-                text = stringResource(R.string.customization_app_font),
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalBleed(14.dp)
-                    .fadingHorizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            SettingChoiceRow(
+                title = stringResource(R.string.customization_app_font),
+                description = stringResource(R.string.settings_help_app_font),
+                onResetDefault = { viewModel.updateAppFont(AppFont.SYSTEM) }
             ) {
                 FontChip(
                     selected = settings.appFont == AppFont.SYSTEM,
@@ -344,6 +335,7 @@ fun CustomizationTab(
             StoreEntryButton(tab = "fonts", horizontalPadding = 0.dp)
             CustomizationSlider(
                 title = stringResource(R.string.customization_text_size),
+                help = stringResource(R.string.settings_help_text_size),
                 valueLabel = stringResource(
                     R.string.customization_percent_value,
                     settings.textSizePercent
@@ -615,6 +607,7 @@ private fun CustomizationPreview(settings: CustomizationSettings, libraryContent
 @Composable
 private fun CustomizationSlider(
     title: String,
+    help: String,
     valueLabel: String,
     value: Int,
     range: IntRange,
@@ -623,11 +616,15 @@ private fun CustomizationSlider(
 ) {
     // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            com.sbro.emucorev.ui.common.SettingHelpButton(title = title, description = help)
+        }
         Text(
             text = valueLabel,
             style = MaterialTheme.typography.bodySmall,

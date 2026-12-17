@@ -75,7 +75,7 @@ private fun xuDayNight(c: Canvas, x: Float, y: Float, r: Float, k: Float) {
  * Theme. Left, System: the phone switches between day and night and the app follows, light to dark.
  * Right: the fixed themes one after another (Light, Dark, Neon, Crimson Pro), with a swatch for each.
  */
-private val xuTheme = PreviewDrawer { c, w, h, t, second, _, d ->
+internal val xuTheme = PreviewDrawer { c, w, h, t, second, _, d ->
     AudioAppKit.backdrop(c, w, h, d)
     val cx = w * 0.4f
     XaKit.closePhone(c, h, cx)

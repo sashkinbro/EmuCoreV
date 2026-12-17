@@ -2378,4 +2378,12 @@
     <string name="settings_live_theme_background_desc">Tento motiv má v knihovně živé pozadí</string>
     <string name="settings_live_theme_background_help">Vypnutím bude pozadí statické. Statické zůstane i při spořiči baterie nebo vypnutých systémových animacích.</string>
     <string name="play_time_device_sessions_note">Relace v tomto zařízení</string>
+    <string name="settings_help_theme_mode">Vybírá barvy celé aplikace: podle nastavení Androidu, světlý, tmavý, neonový nebo motiv nainstalovaný z Hubu. Motivy mění jen vzhled EmuCoreV, nikdy vzhled her.</string>
+    <string name="settings_help_app_font">Mění písmo v celé aplikaci. „Výchozí systémové“ používá písmo telefonu, Rubik a Exo 2 jsou vestavěné a importované písmo se zobrazí jako „Vlastní“.</string>
+    <string name="settings_help_text_size">Zvětšuje nebo zmenšuje všechny texty v aplikaci. Platí navíc k velikosti písma v Androidu, ne místo ní.</string>
+    <string name="settings_help_cover_size">Menší obaly se vejdou na obrazovku ve větším počtu, větší se lépe čtou a ťukají. Mřížka se přizpůsobí na výšku, na šířku i tabletům.</string>
+    <string name="stats_help_enabled">Při hraní zobrazí nad hrou malé počítadlo výkonu. Jen čte hodnoty a nemění, jak hra běží.</string>
+    <string name="stats_help_mode">FPS ukazuje jen aktuální snímkovou frekvenci. Podrobný přidává další údaje, například dobu snímku, CPU, GPU, paměť a teplotu.</string>
+    <string name="stats_help_position">Přesune počítadlo do jiného rohu obrazovky, aby nezakrývalo nic důležitého, třeba ukazatel životů nebo mapu.</string>
+    <string name="stats_help_size">Zmenší nebo zvětší počítadlo. Větší se lépe čte z dálky, menší na telefonu méně překáží.</string>
 </resources>

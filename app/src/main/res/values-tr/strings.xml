@@ -2367,4 +2367,12 @@
     <string name="settings_live_theme_background_desc">Bu temanın kitaplıkta hareketli bir arka planı var</string>
     <string name="settings_live_theme_background_help">Arka planı sabit tutmak için kapatın. Pil tasarrufu açıkken veya sistem animasyonları kapalıyken de sabit kalır.</string>
     <string name="play_time_device_sessions_note">Bu cihazdaki oturumlar</string>
+    <string name="settings_help_theme_mode">Uygulamanın tüm renklerini seçer: Android ayarını izle, Açık, Koyu, Neon veya Hub\'dan yüklediğin bir tema. Temalar yalnızca EmuCoreV\'nin görünümünü değiştirir, oyunların görünümünü asla.</string>
+    <string name="settings_help_app_font">Uygulamanın tamamında kullanılan yazı tipini değiştirir. “Sistem varsayılanı” telefonunun yazı tipini kullanır, Rubik ve Exo 2 yerleşiktir; içe aktarılan yazı tipi “Özel” olarak görünür.</string>
+    <string name="settings_help_text_size">Uygulamadaki tüm metinleri büyütür veya küçültür. Android\'in kendi yazı tipi boyutu ayarının yerine değil, üstüne uygulanır.</string>
+    <string name="settings_help_cover_size">Küçük kapaklar ekrana daha çok oyun sığdırır; büyük kapakları okumak ve dokunmak daha kolaydır. Izgara dikey, yatay ve tablet görünümüne uyum sağlar.</string>
+    <string name="stats_help_enabled">Oynarken oyunun üstünde küçük bir performans sayacı gösterir. Yalnızca değerleri okur, oyunun çalışma şeklini değiştirmez.</string>
+    <string name="stats_help_mode">FPS yalnızca geçerli kare hızını gösterir. Ayrıntılı mod kare süresi, CPU, GPU, bellek ve sıcaklık gibi başka değerler de ekler.</string>
+    <string name="stats_help_position">Sayacı ekranın başka bir köşesine taşır; böylece can çubuğu veya harita gibi ihtiyacın olan şeyleri kapatmaz.</string>
+    <string name="stats_help_size">Sayacı küçültür veya büyütür. Büyük olan uzaktan daha rahat okunur, küçük olan telefonda daha az yer kaplar.</string>
 </resources>

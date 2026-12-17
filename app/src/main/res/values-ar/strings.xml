@@ -2387,4 +2387,12 @@
     <string name="settings_live_theme_background_desc">لهذه السمة خلفية حية في المكتبة</string>
     <string name="settings_live_theme_background_help">أوقفه لإبقاء الخلفية ثابتة. تبقى ثابتة أيضًا عند تشغيل موفّر البطارية أو إيقاف حركات النظام.</string>
     <string name="play_time_device_sessions_note">الجلسات على هذا الجهاز</string>
+    <string name="settings_help_theme_mode">يختار ألوان التطبيق بالكامل: اتباع إعداد أندرويد، أو فاتح، أو داكن، أو نيون، أو سمة مثبتة من Hub. السمات تغيّر مظهر EmuCoreV فقط ولا تغيّر مظهر الألعاب أبدًا.</string>
+    <string name="settings_help_app_font">يغيّر الخط المستخدم في التطبيق كله. «افتراضي النظام» يستخدم خط هاتفك، وخطا Rubik وExo 2 مدمجان، والخط المستورد يظهر باسم «مخصص».</string>
+    <string name="settings_help_text_size">يكبّر كل النصوص في التطبيق أو يصغّرها. يُطبَّق فوق حجم الخط في أندرويد وليس بدلًا منه.</string>
+    <string name="settings_help_cover_size">الأغلفة الأصغر تعرض ألعابًا أكثر على الشاشة، والأكبر أسهل قراءةً ولمسًا. تتكيف الشبكة مع الوضع الرأسي والأفقي والأجهزة اللوحية.</string>
+    <string name="stats_help_enabled">يعرض عدّادًا صغيرًا للأداء فوق اللعبة أثناء اللعب. هو يقرأ القيم فقط ولا يغيّر طريقة عمل اللعبة.</string>
+    <string name="stats_help_mode">FPS يعرض معدل الإطارات الحالي فقط. المفصّل يضيف قراءات أخرى مثل زمن الإطار والمعالج والرسوميات والذاكرة ودرجة الحرارة.</string>
+    <string name="stats_help_position">ينقل العدّاد إلى زاوية أخرى من الشاشة كي لا يغطي ما تحتاجه، مثل شريط الصحة أو الخريطة.</string>
+    <string name="stats_help_size">يصغّر العدّاد أو يكبّره. الأكبر أسهل قراءةً من بعيد، والأصغر أقل إزعاجًا على الهاتف.</string>
 </resources>

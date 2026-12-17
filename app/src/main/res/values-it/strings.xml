@@ -2372,4 +2372,12 @@
     <string name="settings_live_theme_background_desc">Questo tema ha uno sfondo vivo nella libreria</string>
     <string name="settings_live_theme_background_help">Disattiva per uno sfondo fermo. Resta fermo anche con il risparmio batteria o senza animazioni di sistema.</string>
     <string name="play_time_device_sessions_note">Sessioni su questo dispositivo</string>
+    <string name="settings_help_theme_mode">Sceglie i colori di tutta l\'app: seguire l\'impostazione di Android, Chiaro, Scuro, Neon o un tema installato dall\'Hub. I temi cambiano solo l\'aspetto di EmuCoreV, mai quello dei giochi.</string>
+    <string name="settings_help_app_font">Cambia il carattere usato in tutta l\'app. «Predefinito di sistema» usa il carattere del telefono, Rubik ed Exo 2 sono incluse e un carattere importato compare come «Personalizzato».</string>
+    <string name="settings_help_text_size">Ingrandisce o riduce tutti i testi dell\'app. Si somma alla dimensione del carattere di Android, non la sostituisce.</string>
+    <string name="settings_help_cover_size">Copertine più piccole mostrano più giochi sullo schermo; quelle più grandi si leggono e si toccano meglio. La griglia si adatta a verticale, orizzontale e tablet.</string>
+    <string name="stats_help_enabled">Mostra un piccolo contatore delle prestazioni sopra il gioco mentre giochi. Legge soltanto dei valori e non cambia il funzionamento del gioco.</string>
+    <string name="stats_help_mode">FPS mostra solo il frame rate attuale. Dettagliato aggiunge altre misure come tempo di frame, CPU, GPU, memoria e temperatura.</string>
+    <string name="stats_help_position">Sposta il contatore in un altro angolo, così non copre ciò che ti serve, come una barra della salute o una mappa.</string>
+    <string name="stats_help_size">Rende il contatore più piccolo o più grande. Più grande si legge meglio da lontano; più piccolo dà meno fastidio sul telefono.</string>
 </resources>

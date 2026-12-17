@@ -528,20 +528,20 @@ internal fun CompanionMonitor(game: CompanionGame) {
         val wide = maxWidth > maxHeight
         val tiles: @Composable (Modifier) -> Unit = { mod ->
             Column(mod, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // The core reports no speed percentage, so there is no speed tile rather than a dash.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonitorTile("FPS", "%.1f".format(latestFps), Modifier.weight(1f))
-                    MonitorTile(stringResource(R.string.companion_monitor_speed), game.speedPercent?.let { "$it%" } ?: "—", Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonitorTile(stringResource(R.string.companion_monitor_session), game.timePlayed.substringAfterLast(' ').ifBlank { game.timePlayed }, Modifier.weight(1f))
-                    MonitorTile(stringResource(R.string.companion_monitor_clock), clock, Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MonitorTile(stringResource(R.string.companion_monitor_clock), clock, Modifier.weight(1f))
                     MonitorTile(
                         stringResource(R.string.companion_monitor_battery),
                         battery?.let { "${it.percent}%" + if (it.charging) " ⚡" else "" } ?: "—",
                         Modifier.weight(1f)
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MonitorTile(
                         stringResource(R.string.companion_monitor_temperature),
                         battery?.celsius?.let { "%.0f°C".format(it) } ?: "—",

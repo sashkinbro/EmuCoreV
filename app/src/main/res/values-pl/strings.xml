@@ -2377,4 +2377,12 @@
     <string name="settings_live_theme_background_desc">Ten motyw ma w bibliotece żywe tło</string>
     <string name="settings_live_theme_background_help">Wyłącz, aby tło było nieruchome. Pozostaje nieruchome także przy oszczędzaniu baterii lub wyłączonych animacjach systemu.</string>
     <string name="play_time_device_sessions_note">Sesje na tym urządzeniu</string>
+    <string name="settings_help_theme_mode">Wybiera kolory całej aplikacji: zgodnie z ustawieniem Androida, jasny, ciemny, neonowy albo motyw zainstalowany z Hubu. Motywy zmieniają tylko wygląd EmuCoreV, nigdy wygląd gier.</string>
+    <string name="settings_help_app_font">Zmienia czcionkę w całej aplikacji. „Domyślna systemowa” używa czcionki telefonu, Rubik i Exo 2 są wbudowane, a zaimportowana czcionka pojawia się jako „Własna”.</string>
+    <string name="settings_help_text_size">Powiększa lub zmniejsza wszystkie teksty w aplikacji. Działa razem z rozmiarem czcionki w Androidzie, a nie zamiast niego.</string>
+    <string name="settings_help_cover_size">Mniejsze okładki mieszczą więcej gier na ekranie, większe łatwiej odczytać i trafić palcem. Siatka dopasowuje się do trybu pionowego, poziomego i tabletów.</string>
+    <string name="stats_help_enabled">Pokazuje mały licznik wydajności nad grą podczas grania. Tylko odczytuje wartości i nie zmienia działania gry.</string>
+    <string name="stats_help_mode">FPS pokazuje tylko aktualną liczbę klatek na sekundę. Szczegółowy dodaje kolejne odczyty, takie jak czas klatki, CPU, GPU, pamięć i temperaturę.</string>
+    <string name="stats_help_position">Przenosi licznik do innego rogu ekranu, żeby nie zasłaniał tego, czego potrzebujesz, na przykład paska życia albo mapy.</string>
+    <string name="stats_help_size">Zmniejsza lub zwiększa licznik. Większy łatwiej odczytać z daleka, mniejszy mniej przeszkadza na telefonie.</string>
 </resources>

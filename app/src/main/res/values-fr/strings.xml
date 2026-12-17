@@ -2372,4 +2372,12 @@
     <string name="settings_live_theme_background_desc">Ce thème a un fond vivant dans la bibliothèque</string>
     <string name="settings_live_theme_background_help">Désactivez pour figer le fond. Il reste aussi figé avec l’économiseur de batterie ou sans animations système.</string>
     <string name="play_time_device_sessions_note">Sessions sur cet appareil</string>
+    <string name="settings_help_theme_mode">Choisit les couleurs de toute l\'application : suivre le réglage d\'Android, Clair, Sombre, Néon ou un thème installé depuis le Hub. Les thèmes ne changent que l\'apparence d\'EmuCoreV, jamais celle des jeux.</string>
+    <string name="settings_help_app_font">Change la police de toute l\'application. « Défaut du système » utilise la police de votre téléphone, Rubik et Exo 2 sont intégrées et une police importée apparaît comme « Personnalisée ».</string>
+    <string name="settings_help_text_size">Agrandit ou réduit tous les textes de l\'application. Cela s\'ajoute à la taille de police d\'Android au lieu de la remplacer.</string>
+    <string name="settings_help_cover_size">Des jaquettes plus petites montrent plus de jeux à l\'écran ; des jaquettes plus grandes se lisent et se touchent plus facilement. La grille s\'adapte au mode portrait, au paysage et aux tablettes.</string>
+    <string name="stats_help_enabled">Affiche un petit compteur de performances au-dessus du jeu pendant que vous jouez. Il ne fait que lire des valeurs et ne change pas le fonctionnement du jeu.</string>
+    <string name="stats_help_mode">FPS n\'affiche que la fréquence d\'images actuelle. Détaillé ajoute d\'autres mesures comme le temps de trame, le CPU, le GPU, la mémoire et la température.</string>
+    <string name="stats_help_position">Déplace le compteur dans un autre coin pour qu\'il ne cache rien d\'utile, comme une barre de vie ou une carte.</string>
+    <string name="stats_help_size">Rend le compteur plus petit ou plus grand. Plus grand, il se lit mieux de loin ; plus petit, il gêne moins sur un téléphone.</string>
 </resources>
