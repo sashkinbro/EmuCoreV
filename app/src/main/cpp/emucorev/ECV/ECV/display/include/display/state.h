@@ -106,6 +106,9 @@ struct DisplayState {
     // however this is not always the case, some games may not be affected (if they look at the Vcount)
     // or run twice as fast (if they only rely on these function calls for their timings)
     bool fps_hack = false;
+    // VitaGrafix ">sceDisplaySetFrameBuf_withWait()" hook of the running game's frame-rate patch:
+    // wait this many vblanks after each frame-buffer flip (0 = off). Set at every game boot.
+    int setbuf_wait_vblanks = 0;
 
     // should contain the list of sync objects / swapchain images (in the order they appear in the cycle)
     std::vector<PredictedDisplayFrame> predicted_frames;

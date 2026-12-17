@@ -1283,6 +1283,12 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         pstvMode: Boolean
     )
 
+    /**
+     * Switch the running game's frame rate without a restart: 0 = the game's own rate, 30 or 60.
+     * Returns 0 own rate, 1 frame-rate patch, 2 vblank hack, 3 presentation cap, -1 no game running.
+     */
+    external fun setFrameRateMode(fps: Int): Int
+
     /** Largest internal resolution multiplier the running session can switch to live; 0 if it cannot. */
     external fun getLiveResolutionLimit(): Float
 

@@ -616,6 +616,7 @@ void DisplayState::deinit() {
     last_setframe_vblank_count = 0;
 
     fps_hack = false;
+    setbuf_wait_vblanks = 0;
     shell_suspended = false;
     refresh_hz = 60;
     follow_panel_vsync = false;

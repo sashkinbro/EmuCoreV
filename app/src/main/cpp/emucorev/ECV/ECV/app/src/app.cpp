@@ -269,6 +269,8 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
         metrics.tracking_started = true;
         metrics.last_fps_time = std::chrono::steady_clock::now();
         emuenv.frame_count = 0;
+        if (emuenv.renderer)
+            emuenv.renderer->presented_frames.store(0, std::memory_order_relaxed);
         return false;
     }
 
@@ -286,6 +288,15 @@ bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) 
 
     emuenv.fps = (frame_count * 1000 + ms / 2) / ms;
     emuenv.ms_per_frame = (ms + frame_count / 2) / frame_count;
+    if (emuenv.renderer) {
+        // With a frame limit the screen shows fewer frames than the game draws: report what is shown,
+        // otherwise the counter never moves and the limit looks broken.
+        const uint32_t presented = emuenv.renderer->presented_frames.exchange(0, std::memory_order_relaxed);
+        if (emuenv.renderer->frame_limit.load(std::memory_order_relaxed) > 0 && presented < frame_count) {
+            emuenv.fps = (presented * 1000 + ms / 2) / ms;
+            emuenv.ms_per_frame = presented > 0 ? (ms + presented / 2) / presented : ms;
+        }
+    }
     metrics.last_fps_time = now;
     emuenv.frame_count = 0;
 

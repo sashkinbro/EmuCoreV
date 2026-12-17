@@ -105,6 +105,9 @@ bool AppSessionController::initialize_renderer(renderer::FrameHost &frame) {
     apply_renderer_config(emuenv);
     if (is_native_library(active_launch_request))
         emuenv.renderer->frame_limit.store(emuenv.display.refresh_hz / 2, std::memory_order_relaxed);
+    else
+        // The app may have sent its frame limit before this renderer existed.
+        emuenv.renderer->frame_limit.store(renderer::combined_frame_limit(), std::memory_order_relaxed);
     if (is_native_library(active_launch_request) || is_native_trophies(active_launch_request))
         // PAF can render from module_start, before load_and_run sets game
         // metadata. Establish the isolated shell renderer profile beforehand.

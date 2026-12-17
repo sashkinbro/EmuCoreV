@@ -57,8 +57,12 @@
 #include <stb_image_write.h>
 
 #include "patch/patch.h"
+#include "patch/vitagrafix.h"
 
 #include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <mutex>
 #include <cctype>
 #include <chrono>
 #include <iterator>
@@ -770,6 +774,161 @@ static void do_patches(MemState &mem, const Patches &patches, const SceKernelMod
 }
 
 // Registers the modules a `$B2` code can pick from along with the cheat file of the title.
+namespace {
+std::string read_text_file(const fs::path &path) {
+    std::ifstream file(fs_utils::path_to_utf8(path), std::ios::binary);
+    if (!file)
+        return {};
+    return std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+}
+
+void write_text_file(const fs::path &path, const std::string &text) {
+    try {
+        fs::create_directories(path.parent_path());
+    } catch (...) {
+    }
+    std::ofstream file(fs_utils::path_to_utf8(path), std::ios::binary | std::ios::trunc);
+    if (file)
+        file << text;
+}
+} // namespace
+
+// Per-game frame-rate mode, chosen in the app: patch/fps/<TITLEID>.txt holds "60" or "30" (no file = the game's own
+// rate) and is read at boot; while the game runs, set_frame_rate_mode() switches it live. A VitaGrafix @FPS patch from
+// patch/fps/patchlist.txt is used when one exists for this exact executable; otherwise 60 falls back to the
+// vblank-wait hack and 30 to a presentation cap. The outcome goes to patch/fps/<TITLEID>.status ("patch", "hack",
+// "limit", then the executable and its module NID) for the app to show.
+namespace {
+struct FrameRateSession {
+    std::mutex mutex;
+    bool game = false; // a game executable (not the shell or trophies) is loaded
+    SceKernelModuleInfo module_info{};
+    uint32_t module_nid = 0;
+    std::string self_name;
+    // Bytes the current patch overwrote, so switching modes in game can put the executable back as it was.
+    std::vector<std::pair<Address, std::vector<uint8_t>>> originals;
+};
+
+FrameRateSession &frame_rate_session() {
+    static FrameRateSession session;
+    return session;
+}
+
+void restore_frame_rate_patch(EmuEnvState &emuenv, FrameRateSession &session) {
+    for (auto it = session.originals.rbegin(); it != session.originals.rend(); ++it) {
+        std::memcpy(Ptr<uint8_t>(it->first).get(emuenv.mem), it->second.data(), it->second.size());
+        emuenv.kernel.invalidate_jit_cache(it->first, it->second.size());
+    }
+    session.originals.clear();
+}
+
+size_t write_frame_rate_patch(EmuEnvState &emuenv, FrameRateSession &session, const std::vector<Patch> &patches) {
+    size_t written = 0;
+    for (const auto &patch : patches) {
+        if (patch.seg >= MODULE_INFO_NUM_SEGMENTS)
+            continue;
+        const auto &seg = session.module_info.segments[patch.seg];
+        if (!seg.vaddr || patch.offset + patch.values.size() > seg.memsz) {
+            LOG_ERROR("Frame-rate patch out of bounds for segment {} at offset 0x{:X}", patch.seg, patch.offset);
+            continue;
+        }
+        const Address address = seg.vaddr.address() + patch.offset;
+        uint8_t *target = Ptr<uint8_t>(address).get(emuenv.mem);
+        session.originals.emplace_back(address, std::vector<uint8_t>(target, target + patch.values.size()));
+        std::memcpy(target, patch.values.data(), patch.values.size());
+        emuenv.kernel.invalidate_jit_cache(address, patch.values.size());
+        ++written;
+    }
+    return written;
+}
+
+int apply_frame_rate_target(EmuEnvState &emuenv, FrameRateSession &session, int target) {
+    restore_frame_rate_patch(emuenv, session);
+    emuenv.display.setbuf_wait_vblanks = 0;
+    emuenv.display.fps_hack = false;
+    emuenv.ctrl.read_as_peek = false;
+    renderer::mode_frame_limit().store(0, std::memory_order_relaxed);
+
+    const fs::path dir = emuenv.patch_path / "fps";
+    const fs::path status_path = dir / (emuenv.io.title_id + ".status");
+    try {
+        fs::remove(status_path);
+    } catch (...) {
+    }
+
+    int outcome = 0;
+    if (target == 60 || target == 30) {
+        const std::string patchlist = read_text_file(dir / "patchlist.txt");
+        vitagrafix::FpsPatchSet set;
+        std::string error;
+        const auto result = patchlist.empty() ? vitagrafix::LookupResult::NoPatch
+                                              : vitagrafix::find_fps_patches(patchlist, emuenv.io.title_id, session.self_name, session.module_nid, target == 60 ? 1 : 2, set, &error);
+        if (result == vitagrafix::LookupResult::Unsupported)
+            LOG_WARN("Frame-rate patch for {} not applied: {}", emuenv.io.title_id, error);
+        std::string status;
+        if (result == vitagrafix::LookupResult::Found) {
+            const size_t written = write_frame_rate_patch(emuenv, session, set.patches);
+            emuenv.display.setbuf_wait_vblanks = set.setbuf_wait_vblanks;
+            emuenv.ctrl.read_as_peek = set.ctrl_read_as_peek;
+            status = "patch";
+            outcome = 1;
+            LOG_INFO("Frame-rate patch for {} (NID {}): {} FPS, {} writes", emuenv.io.title_id, log_hex(session.module_nid), target, written);
+        } else if (target == 60) {
+            emuenv.display.fps_hack = true;
+            status = "hack";
+            outcome = 2;
+        } else {
+            renderer::mode_frame_limit().store(30, std::memory_order_relaxed);
+            status = "limit";
+            outcome = 3;
+        }
+        // Second line: which executable was checked, so a missing patch can be told apart from a wrong game version.
+        write_text_file(status_path, status + "\n" + session.self_name + " " + log_hex(session.module_nid) + "\n");
+    }
+    if (emuenv.renderer)
+        emuenv.renderer->frame_limit.store(renderer::combined_frame_limit(), std::memory_order_relaxed);
+    return outcome;
+}
+} // namespace
+
+static void apply_frame_rate_mode(EmuEnvState &emuenv, const SceKernelModuleInfo &module_info, SceUID module_id, bool is_game) {
+    auto &session = frame_rate_session();
+    std::lock_guard lock(session.mutex);
+    // A fresh executable: whatever an earlier boot patched is gone with its memory.
+    session.originals.clear();
+    session.game = is_game;
+    session.module_info = module_info;
+    session.module_nid = 0;
+    for (const auto &[nid, uid] : emuenv.kernel.module_uid_by_nid) {
+        if (uid == static_cast<uint32_t>(module_id)) {
+            session.module_nid = nid;
+            break;
+        }
+    }
+    session.self_name = fs_utils::path_to_utf8(fs::path(emuenv.self_path).filename());
+
+    if (!is_game) {
+        emuenv.display.setbuf_wait_vblanks = 0;
+        emuenv.ctrl.read_as_peek = false;
+        renderer::mode_frame_limit().store(0, std::memory_order_relaxed);
+        if (emuenv.renderer)
+            emuenv.renderer->frame_limit.store(renderer::combined_frame_limit(), std::memory_order_relaxed);
+        return;
+    }
+
+    std::string mode_text = read_text_file(emuenv.patch_path / "fps" / (emuenv.io.title_id + ".txt"));
+    mode_text.erase(std::remove_if(mode_text.begin(), mode_text.end(), [](unsigned char c) { return std::isspace(c); }), mode_text.end());
+    apply_frame_rate_target(emuenv, session, mode_text == "60" ? 60 : mode_text == "30" ? 30 : 0);
+}
+
+int set_frame_rate_mode(EmuEnvState &emuenv, int target) {
+    auto &session = frame_rate_session();
+    std::lock_guard lock(session.mutex);
+    if (!session.game)
+        return -1;
+    return apply_frame_rate_target(emuenv, session, target);
+}
+
 static void load_cheats(EmuEnvState &emuenv, const SceKernelModuleInfo &module_info) {
     cheat::unload(emuenv.cheat);
 
@@ -880,6 +1039,8 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
         const Patches patches = get_patches(emuenv.patch_path, emuenv.io.title_id, "app0:" + emuenv.self_path);
         if (!patches.empty())
             do_patches(emuenv.mem, patches, module->info);
+        apply_frame_rate_mode(emuenv, module->info, main_module_id,
+            !is_native_library(launch_request) && !is_native_trophies(launch_request));
         load_cheats(emuenv, module->info);
     } else
         return FileNotFound;

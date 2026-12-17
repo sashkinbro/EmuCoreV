@@ -171,6 +171,10 @@ EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *pFrameBuf, Sc
     emuenv.display.last_setframe_vblank_count = emuenv.display.vblank_count.load();
     emuenv.frame_count++;
 
+    // Frame-rate patch hook (VitaGrafix sceDisplaySetFrameBuf_withWait): hold the game to 60 / n FPS.
+    if (emuenv.display.setbuf_wait_vblanks > 0)
+        display_wait(emuenv, thread_id, emuenv.display.setbuf_wait_vblanks, false, false);
+
 
 #ifdef TRACY_ENABLE
     FrameMarkNamed("SCE frame buffer"); // Tracy - Secondary frame end mark for the emulated frame buffer

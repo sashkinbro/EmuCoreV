@@ -20,6 +20,7 @@
 #include <ime/functions.h>
 #include <dialog/state.h>
 #include <emucorev/live_resolution.h>
+#include <emucorev/savestate/operation_mutex.h>
 
 #include <android/log.h>
 #include <jni.h>
@@ -110,13 +111,29 @@ Java_com_sbro_emucorev_core_vita_Emulator_applyRuntimeCoreSettings(
         // 0 = Auto (no limit of ours); any other value is clamped to 10..60 FPS (matches FrameLimit.kt).
         // Only presentation is limited; the guest keeps its own pacing.
         const int normalized_frame_limit = frameLimit <= 0 ? 0 : std::clamp<int>(frameLimit, 10, 60);
+        renderer::app_frame_limit().store(normalized_frame_limit, std::memory_order_relaxed);
         if (emuenv->renderer)
-            emuenv->renderer->frame_limit.store(normalized_frame_limit, std::memory_order_relaxed);
+            emuenv->renderer->frame_limit.store(renderer::combined_frame_limit(), std::memory_order_relaxed);
         current.pstv_mode = pstvMode == JNI_TRUE;
         current.show_compile_shaders = showCompileShaders == JNI_TRUE;
 
         app::apply_runtime_settings(*emuenv);
     }
+}
+
+/**
+ * Switch the running game's frame-rate mode (0 = its own rate, 30 or 60) without a restart. Returns what the core
+ * used: 0 own rate, 1 VitaGrafix patch, 2 vblank hack, 3 presentation cap, -1 no game running.
+ */
+extern "C" JNIEXPORT jint JNICALL
+Java_com_sbro_emucorev_core_vita_Emulator_setFrameRateMode(JNIEnv * /*env*/, jobject /*thiz*/, jint fps) {
+    // Same boundary as Save/Load: never patch guest memory while a state is being written or read.
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
+    auto *controller = ecv::session().controller();
+    auto *emuenv = ecv::session().emuenv();
+    if (!controller || !controller->is_running() || !emuenv)
+        return -1;
+    return set_frame_rate_mode(*emuenv, fps == 30 || fps == 60 ? fps : 0);
 }
 
 /** Largest internal resolution multiplier the running session can switch to live; 0 if none. */

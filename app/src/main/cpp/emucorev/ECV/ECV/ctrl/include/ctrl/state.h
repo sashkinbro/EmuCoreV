@@ -62,6 +62,9 @@ struct CtrlState {
     int controllers_num = 0;
     float analog_multiplier = 1.0f;
     bool has_motion_support = false;
+    // VitaGrafix "*_peekPatched()" hooks of the running game's frame-rate patch: blocking positive
+    // reads return at once like peeks, so input is not tied to the old frame pace. Set at every game boot.
+    bool read_as_peek = false;
     bool free_ports[SCE_CTRL_MAX_WIRELESS_NUM] = { true, true, true, true };
     SceCtrlPadInputMode input_mode = SCE_CTRL_MODE_DIGITAL;
     SceCtrlPadInputMode input_mode_ext = SCE_CTRL_MODE_DIGITAL;

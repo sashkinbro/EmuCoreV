@@ -165,12 +165,12 @@ EXPORT(int, sceCtrlReadBufferNegative2, int port, SceCtrlData2 *pad_data, int co
 
 EXPORT(int, sceCtrlReadBufferPositive, int port, SceCtrlData *pad_data, int count) {
     TRACY_FUNC(sceCtrlReadBufferPositive, port, pad_data, count);
-    return ctrl_get(thread_id, emuenv, port, reinterpret_cast<SceCtrlData2 *>(pad_data), count, false, false, false, false);
+    return ctrl_get(thread_id, emuenv, port, reinterpret_cast<SceCtrlData2 *>(pad_data), count, false, emuenv.ctrl.read_as_peek, false, false);
 }
 
 EXPORT(int, sceCtrlReadBufferPositive2, int port, SceCtrlData2 *pad_data, int count) {
     TRACY_FUNC(sceCtrlReadBufferPositive2, port, pad_data, count);
-    return ctrl_get(thread_id, emuenv, port, pad_data, count, false, false, true, false);
+    return ctrl_get(thread_id, emuenv, port, pad_data, count, false, emuenv.ctrl.read_as_peek, true, false);
 }
 
 EXPORT(int, sceCtrlReadBufferPositiveExt, int port, SceCtrlData *pad_data, int count) {

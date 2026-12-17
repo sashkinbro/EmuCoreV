@@ -487,6 +487,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 #if ECV_ORACLE
             ecv::oracle::lab::frame_presented();
 #endif
+            state.presented_frames.fetch_add(1, std::memory_order_relaxed);
             if (frame_limit > 0) {
                 const auto interval = std::chrono::nanoseconds(1'000'000'000LL / frame_limit);
                 next_presentation += interval;

@@ -146,6 +146,8 @@ struct State {
     RenderTaskPhase render_task_phase = RenderTaskPhase::Idle;
     bool render_task_result = false;
     std::atomic<int> frame_limit{ 0 };
+    // Frames actually presented (the limiter skips the rest); read and reset by the FPS counter.
+    std::atomic<uint32_t> presented_frames{ 0 };
 
     // Run `task` on the render thread at its next boundary between batches and wait for the
     // result. The task may touch every renderer-owned object (surface cache, render targets,
@@ -296,4 +298,27 @@ struct State {
         shaders_log_path = log_path / "shaderlog" / title_id / self_name;
     }
 };
+
+// Presentation caps, kept outside any session so a renderer created later starts with them.
+// The app's frame limit (0 = none) and the cap of the game's frame-rate mode (0 = none); the
+// renderer's frame_limit is the lower of the two.
+inline std::atomic<int> &app_frame_limit() {
+    static std::atomic<int> value{ 0 };
+    return value;
+}
+
+inline std::atomic<int> &mode_frame_limit() {
+    static std::atomic<int> value{ 0 };
+    return value;
+}
+
+inline int combined_frame_limit() {
+    const int app = app_frame_limit().load(std::memory_order_relaxed);
+    const int mode = mode_frame_limit().load(std::memory_order_relaxed);
+    if (app <= 0)
+        return mode > 0 ? mode : 0;
+    if (mode <= 0)
+        return app;
+    return app < mode ? app : mode;
+}
 } // namespace renderer

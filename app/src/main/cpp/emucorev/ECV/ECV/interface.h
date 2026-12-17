@@ -28,6 +28,12 @@ struct EmuEnvState;
 
 ExitCode load_app(int32_t &main_module_id, EmuEnvState &emuenv);
 ExitCode load_app(int32_t &main_module_id, EmuEnvState &emuenv, const AppLaunchRequest &launch_request);
+
+/**
+ * Switch the running game's frame-rate mode live: 0 = its own rate, 30 or 60. Restores the bytes of the previous
+ * frame-rate patch first. Returns 0 (own rate), 1 (patch), 2 (vblank hack), 3 (presentation cap), -1 (no game).
+ */
+int set_frame_rate_mode(EmuEnvState &emuenv, int target);
 ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id);
 ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchRequest &launch_request);
 void toggle_texture_replacement(EmuEnvState &emuenv);
