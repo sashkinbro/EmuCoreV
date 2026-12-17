@@ -121,6 +121,7 @@ import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.SaveStateResult
 import com.sbro.emucorev.core.ScreenshotPublisher
 import com.sbro.emucorev.core.vita.HostGamepads
+import com.sbro.emucorev.data.CompanionDisplaySettings
 import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.InputRemapRepository
 import com.sbro.emucorev.data.QuickDockActionId
@@ -277,6 +278,27 @@ fun EmulationOverlayHost(
             gameplaySurface = HostActivity.mSurface
         }
     }
+    val companionSettings by appPreferences.companionDisplaySettings.collectAsState(initial = CompanionDisplaySettings())
+    val companionDisplay = rememberSecondaryDisplay()
+    // While the second display shows the touch gamepad, the main overlay steps aside unless kept.
+    val companionGamepadTakesOver = secondDisplaySession.gamepadShown && !companionSettings.keepMainOverlay
+    val swapScreens: (() -> Unit)? = companionDisplay?.let { display ->
+        {
+            secondDisplaySession.requestedDisplayId =
+                if (secondDisplaySession.requestedDisplayId == display.displayId) null else display.displayId
+        }
+    }
+    // "Start games on the second display": move the game over once, when its surface first exists.
+    var movedToSecondDisplay by remember(gameId) { mutableStateOf(false) }
+    LaunchedEffect(companionDisplay?.displayId, companionSettings.startOnSecondDisplay, secondDisplaySession.gameplaySurface, gameId) {
+        val display = companionDisplay ?: return@LaunchedEffect
+        if (!movedToSecondDisplay && companionSettings.startOnSecondDisplay && gameId.isNotBlank() &&
+            secondDisplaySession.gameplaySurface != null
+        ) {
+            movedToSecondDisplay = true
+            secondDisplaySession.requestedDisplayId = display.displayId
+        }
+    }
     // Largest internal resolution the running session can switch to (0 = not switchable live).
     var liveResolutionLimit by remember { mutableFloatStateOf(0f) }
     var screenFilterMask by remember { mutableIntStateOf(LiveGraphicsSettings.BASIC_FILTER_MASK) }
@@ -333,6 +355,7 @@ fun EmulationOverlayHost(
     val controlsVisible = config.enableGamepadOverlay && !controlsSuppressedByGamepad
     val touchControlsActive = !nativeImeActive && (controlsEditMode || (config.enableGamepadOverlay && !controlsSuppressedByGamepad))
     val showTouchControls = !activity.exitInProgress && !nativeImeActive && !menuOpen && !saveStateBusyLoading && !waitingForStateFrame &&
+        !companionGamepadTakesOver &&
         !saveStateBusySaving && pendingSaveStateAction == null && saveStateFailure == null &&
         (
             controlsEditMode ||
@@ -1154,6 +1177,7 @@ fun EmulationOverlayHost(
                 artwork = gameIconPath,
                 paused = effectivePaused,
                 timePlayed = stringResource(R.string.play_time_current_session, formatPlayDuration(sessionElapsedMs)),
+                slot = selectedSaveStateSlot.takeIf { companionSaveReady },
                 slotLabel = when {
                     !companionSaveReady -> null
                     selectedSaveStateSlot == SaveStateRepository.QUICK_SLOT -> stringResource(R.string.emulation_savestate_quick_label)
@@ -1177,8 +1201,60 @@ fun EmulationOverlayHost(
                     menuCallbacks.onSaveStateSlotSelected(slots[(index + offset).coerceIn(slots.indices)])
                 },
                 toggleControls = menuCallbacks.onControlsVisibility,
-                controlsVisible = controlsVisible
+                controlsVisible = controlsVisible,
+                swapScreens = swapScreens
             ),
+            input = CompanionInput(
+                rightStick = { x, y ->
+                    overlayBridge.sendAxis(InputOverlay.ControlId.axis_right_x, (x * Short.MAX_VALUE).roundToInt().coerceIn(-32767, 32767).toShort())
+                    overlayBridge.sendAxis(InputOverlay.ControlId.axis_right_y, (y * Short.MAX_VALUE).roundToInt().coerceIn(-32767, 32767).toShort())
+                },
+                padKey = { key, pressed -> overlayBridge.sendButton(key, pressed) },
+                loadSlots = {
+                    saveStateSlots.map { slot ->
+                        CompanionSaveSlot(
+                            slot = slot.slot,
+                            modified = if (slot.exists) slot.timestamp else 0L,
+                            previewPath = slot.thumbnailPath.takeIf { slot.exists },
+                            quick = slot.isQuick
+                        )
+                    }
+                },
+                selectSlot = menuCallbacks.onSaveStateSlotSelected,
+                save = { menuCallbacks.onSaveStateSave(selectedSaveStateSlot) }.takeIf { companionSaveReady },
+                load = { menuCallbacks.onSaveStateLoad(selectedSaveStateSlot) }.takeIf {
+                    companionSaveReady && saveStateSlots.any { it.slot == selectedSaveStateSlot && it.exists }
+                },
+                slotsRevision = saveStateSlots.sumOf { if (it.exists) it.timestamp else 0L } + saveStateSlots.size
+            ),
+            gamepad = {
+                CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
+                    com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin(),
+                    LocalTouchStickFeel provides touchStickFeel
+                ) {
+                    OnScreenControls(
+                        modifier = Modifier.fillMaxSize(),
+                        overlayScale = config.overlayScale,
+                        overlayOpacity = 100,
+                        showTouchSwitch = config.overlayShowTouchSwitch,
+                        touchMode = touchMode,
+                        visualStyle = customization.touchControlVisualStyle,
+                        pressEffect = customization.touchControlPressEffect,
+                        touchHaptics = false,
+                        touchHapticsPreset = config.touchHapticsPreset,
+                        touchHapticsStrength = config.touchHapticsStrength,
+                        editMode = false,
+                        savedLayout = controlLayout,
+                        onLayoutChange = {},
+                        onEditDone = {},
+                        onEditReset = {},
+                        onBackTouchToggle = { setTouchModePersisted((touchMode + 1) % 3) },
+                        onButtonChange = { button, pressed -> overlayBridge.sendButton(button, pressed) },
+                        onAxisChange = { axis, value -> overlayBridge.sendAxis(axis, value) }
+                    )
+                }
+            },
             sampleFps = { PerformanceStatsBridge.snapshot().fps?.toString() }
         )
 
@@ -1263,7 +1339,7 @@ fun EmulationOverlayHost(
         val quickDockActions = QuickDockConfig.visible(
             handleSettings.dock,
             menuReachableOtherwise = handleSettings.gestures != ControlPreferences.GAME_MENU_HANDLE_GESTURES_DOCK_ONLY
-        ).map { id ->
+        ).filter { it != QuickDockActionId.SWAP_SCREENS || swapScreens != null }.map { id ->
             val paused = effectivePaused
             QuickDockAction(
                 icon = quickDockIcon(id, paused),
@@ -1275,6 +1351,7 @@ fun EmulationOverlayHost(
                 active = when (id) {
                     QuickDockActionId.PAUSE -> paused
                     QuickDockActionId.CONTROLS -> !controlsVisible
+                    QuickDockActionId.SWAP_SCREENS -> secondDisplaySession.requestedDisplayId != null
                     else -> false
                 },
                 onClick = {
@@ -1285,6 +1362,7 @@ fun EmulationOverlayHost(
                         QuickDockActionId.PAUSE -> menuCallbacks.onPauseToggle()
                         QuickDockActionId.CONTROLS -> menuCallbacks.onControlsVisibility()
                         QuickDockActionId.MENU -> handleOpen(HandleTarget.MENU)
+                        QuickDockActionId.SWAP_SCREENS -> { quickDockOpen = false; swapScreens?.invoke() }
                     }
                 }
             )

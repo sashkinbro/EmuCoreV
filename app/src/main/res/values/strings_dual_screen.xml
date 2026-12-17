@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">Gamepad</string>
+    <string name="companion_mode_touchpad">Touchpad</string>
+    <string name="companion_mode_saves">Saves</string>
+    <string name="companion_mode_monitor">Monitor</string>
+    <string name="companion_mode_ambient">Ambient</string>
+    <string name="companion_mode_gamepad_note">A full touch controller on the second display. The game on the main screen stays clean.</string>
+    <string name="companion_mode_touchpad_note">Drag to look around like with the right stick.</string>
+    <string name="companion_mode_saves_note">Save slots with pictures and times: pick a slot, then save or load.</string>
+    <string name="companion_mode_monitor_note">Live FPS graph, speed, session time, clock, battery and temperature.</string>
+    <string name="companion_mode_ambient_note">Blurred cover art with a big clock and the battery level.</string>
+    <string name="dual_swap_screens">Swap screens</string>
+    <string name="dual_start_on_second">Start games on the second display</string>
+    <string name="dual_keep_main_overlay">Keep touch controls on the main screen</string>
+    <string name="dual_touchpad_sensitivity">Touchpad sensitivity</string>
+    <string name="dual_dim_after">Dim the second display</string>
+    <string name="dual_dim_never">Never</string>
+    <string name="help_dual_show_game">Moves the game picture to the second display. The main screen keeps the touch controls and the game menu. The Swap screens quick action does the same during play.</string>
+    <string name="help_dual_start_on_second">Every game starts on the second display. Useful when the second display is a TV or the larger screen.</string>
+    <string name="help_dual_mode">Choose what the second display shows while you play: quick actions, a touch gamepad, a touchpad, save slots, live stats or a calm cover screen. You can also switch with the tabs at the top of the second display.</string>
+    <string name="help_dual_keep_main_overlay">While the second display shows the gamepad, the touch controls on the main screen hide so the game stays clean. Turn this on to keep both.</string>
+    <string name="help_dual_touchpad_sensitivity">How far the camera turns for the same swipe on the touchpad. Raise it on small second screens.</string>
+    <string name="help_dual_dim_after">After this long without a touch the second display fades to near-black, which saves battery on OLED screens. Touch it once to wake it.</string>
+    <string name="companion_slot_empty">Empty</string>
+    <string name="companion_load_confirm">Load slot %1$s? Progress since that save will be lost.</string>
+    <string name="companion_monitor_speed">Speed</string>
+    <string name="companion_monitor_session">Session</string>
+    <string name="companion_monitor_clock">Time</string>
+    <string name="companion_monitor_battery">Battery</string>
+    <string name="companion_monitor_temperature">Temperature</string>
+    <string name="companion_touchpad_hint">Drag to look around</string>
+    <string name="settings_companion_show_performance_desc">Display live FPS, speed, and session timer on the second display.</string>
+</resources>

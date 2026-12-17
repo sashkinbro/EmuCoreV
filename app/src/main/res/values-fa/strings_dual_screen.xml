@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">دسته</string>
+    <string name="companion_mode_touchpad">تاچ‌پد</string>
+    <string name="companion_mode_saves">ذخیره‌ها</string>
+    <string name="companion_mode_monitor">پایش</string>
+    <string name="companion_mode_ambient">حالت آرام</string>
+    <string name="companion_mode_gamepad_note">یک دستهٔ لمسی کامل روی صفحهٔ دوم. بازی روی صفحهٔ اصلی خلوت می‌ماند.</string>
+    <string name="companion_mode_touchpad_note">بکشید تا مثل استیک راست به اطراف نگاه کنید.</string>
+    <string name="companion_mode_saves_note">اسلات‌های ذخیره با تصویر و زمان: اسلاتی را انتخاب کنید، سپس ذخیره یا بارگذاری کنید.</string>
+    <string name="companion_mode_monitor_note">نمودار زندهٔ FPS، سرعت، مدت جلسه، ساعت، باتری و دما.</string>
+    <string name="companion_mode_ambient_note">جلد محو با یک ساعت بزرگ و میزان باتری.</string>
+    <string name="dual_swap_screens">جابه‌جایی صفحه‌ها</string>
+    <string name="dual_start_on_second">شروع بازی‌ها روی صفحهٔ دوم</string>
+    <string name="dual_keep_main_overlay">نگه داشتن کنترل لمسی روی صفحهٔ اصلی</string>
+    <string name="dual_touchpad_sensitivity">حساسیت تاچ‌پد</string>
+    <string name="dual_dim_after">کم‌نور کردن صفحهٔ دوم</string>
+    <string name="dual_dim_never">هرگز</string>
+    <string name="help_dual_show_game">تصویر بازی را به صفحهٔ دوم می‌برد. صفحهٔ اصلی کنترل‌های لمسی و منوی بازی را نگه می‌دارد. اقدام سریع «جابه‌جایی صفحه‌ها» هنگام بازی همین کار را می‌کند.</string>
+    <string name="help_dual_start_on_second">هر بازی مستقیم روی صفحهٔ دوم شروع می‌شود. وقتی صفحهٔ دوم تلویزیون یا صفحهٔ بزرگ‌تر است مفید است.</string>
+    <string name="help_dual_mode">انتخاب کنید صفحهٔ دوم هنگام بازی چه نشان دهد: اقدامات سریع، دستهٔ لمسی، تاچ‌پد، اسلات‌های ذخیره، آمار زنده یا صفحه‌ای آرام با جلد بازی. با زبانه‌های بالای صفحهٔ دوم هم می‌توانید جابه‌جا شوید.</string>
+    <string name="help_dual_keep_main_overlay">وقتی صفحهٔ دوم دسته را نشان می‌دهد، کنترل‌های لمسی صفحهٔ اصلی پنهان می‌شوند تا بازی خلوت بماند. برای نگه داشتن هر دو روشن کنید.</string>
+    <string name="help_dual_touchpad_sensitivity">میزان چرخش دوربین با همان کشیدن روی تاچ‌پد. روی صفحه‌های دوم کوچک بیشترش کنید.</string>
+    <string name="help_dual_dim_after">پس از این مدت بدون لمس، صفحهٔ دوم تقریباً سیاه می‌شود که در صفحه‌های OLED باتری را ذخیره می‌کند. یک بار لمس کنید تا بیدار شود.</string>
+    <string name="companion_slot_empty">خالی</string>
+    <string name="companion_load_confirm">اسلات %1$s بارگذاری شود؟ پیشرفت پس از آن ذخیره از دست می‌رود.</string>
+    <string name="companion_monitor_speed">سرعت</string>
+    <string name="companion_monitor_session">جلسه</string>
+    <string name="companion_monitor_clock">زمان</string>
+    <string name="companion_monitor_battery">باتری</string>
+    <string name="companion_monitor_temperature">دما</string>
+    <string name="companion_touchpad_hint">برای نگاه به اطراف بکشید</string>
+    <string name="settings_companion_show_performance_desc">نمایش زنده FPS، سرعت و زمان بازی روی نمایشگر دوم.</string>
+</resources>

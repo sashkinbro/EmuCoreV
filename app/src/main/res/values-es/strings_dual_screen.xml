@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">Mando</string>
+    <string name="companion_mode_touchpad">Panel táctil</string>
+    <string name="companion_mode_saves">Partidas</string>
+    <string name="companion_mode_monitor">Monitor</string>
+    <string name="companion_mode_ambient">Ambiente</string>
+    <string name="companion_mode_gamepad_note">Un mando táctil completo en la segunda pantalla. El juego en la pantalla principal queda despejado.</string>
+    <string name="companion_mode_touchpad_note">Desliza para mirar alrededor como con el stick derecho.</string>
+    <string name="companion_mode_saves_note">Ranuras de guardado con imagen y hora: elige una ranura y guarda o carga.</string>
+    <string name="companion_mode_monitor_note">Gráfica de FPS en vivo, velocidad, tiempo de sesión, reloj, batería y temperatura.</string>
+    <string name="companion_mode_ambient_note">Portada difuminada con un reloj grande y el nivel de batería.</string>
+    <string name="dual_swap_screens">Intercambiar pantallas</string>
+    <string name="dual_start_on_second">Iniciar juegos en la segunda pantalla</string>
+    <string name="dual_keep_main_overlay">Mantener los controles táctiles en la pantalla principal</string>
+    <string name="dual_touchpad_sensitivity">Sensibilidad del panel táctil</string>
+    <string name="dual_dim_after">Atenuar la segunda pantalla</string>
+    <string name="dual_dim_never">Nunca</string>
+    <string name="help_dual_show_game">Mueve la imagen del juego a la segunda pantalla. La pantalla principal conserva los controles táctiles y el menú del juego. La acción rápida «Intercambiar pantallas» hace lo mismo durante la partida.</string>
+    <string name="help_dual_start_on_second">Cada juego se inicia directamente en la segunda pantalla. Útil cuando la segunda pantalla es un televisor o la más grande.</string>
+    <string name="help_dual_mode">Elige qué muestra la segunda pantalla mientras juegas: acciones rápidas, un mando táctil, un panel táctil, ranuras de guardado, estadísticas en vivo o una pantalla tranquila con la portada. También puedes cambiar con las pestañas de arriba de la segunda pantalla.</string>
+    <string name="help_dual_keep_main_overlay">Mientras la segunda pantalla muestra el mando, los controles táctiles de la pantalla principal se ocultan para dejar el juego despejado. Actívalo para mantener ambos.</string>
+    <string name="help_dual_touchpad_sensitivity">Cuánto gira la cámara con el mismo deslizamiento en el panel táctil. Súbelo en segundas pantallas pequeñas.</string>
+    <string name="help_dual_dim_after">Tras este tiempo sin tocarla, la segunda pantalla se oscurece casi a negro, lo que ahorra batería en pantallas OLED. Tócala una vez para despertarla.</string>
+    <string name="companion_slot_empty">Vacía</string>
+    <string name="companion_load_confirm">¿Cargar la ranura %1$s? Se perderá el progreso desde ese guardado.</string>
+    <string name="companion_monitor_speed">Velocidad</string>
+    <string name="companion_monitor_session">Sesión</string>
+    <string name="companion_monitor_clock">Hora</string>
+    <string name="companion_monitor_battery">Batería</string>
+    <string name="companion_monitor_temperature">Temperatura</string>
+    <string name="companion_touchpad_hint">Desliza para mirar alrededor</string>
+    <string name="settings_companion_show_performance_desc">Muestra FPS, velocidad y tiempo de sesión en la segunda pantalla.</string>
+</resources>

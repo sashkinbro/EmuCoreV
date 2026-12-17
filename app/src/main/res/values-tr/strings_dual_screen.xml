@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">Gamepad</string>
+    <string name="companion_mode_touchpad">Dokunmatik yüzey</string>
+    <string name="companion_mode_saves">Kayıtlar</string>
+    <string name="companion_mode_monitor">Monitör</string>
+    <string name="companion_mode_ambient">Ekran koruyucu</string>
+    <string name="companion_mode_gamepad_note">İkinci ekranda tam bir dokunmatik kumanda. Ana ekrandaki oyun temiz kalır.</string>
+    <string name="companion_mode_touchpad_note">Sağ analog çubukla olduğu gibi etrafa bakmak için sürükleyin.</string>
+    <string name="companion_mode_saves_note">Resimli ve saatli kayıt yuvaları: bir yuva seçin, sonra kaydedin veya yükleyin.</string>
+    <string name="companion_mode_monitor_note">Canlı FPS grafiği, hız, oturum süresi, saat, pil ve sıcaklık.</string>
+    <string name="companion_mode_ambient_note">Büyük bir saat ve pil seviyesiyle bulanık kapak görseli.</string>
+    <string name="dual_swap_screens">Ekranları değiştir</string>
+    <string name="dual_start_on_second">Oyunları ikinci ekranda başlat</string>
+    <string name="dual_keep_main_overlay">Ana ekranda dokunmatik kontrolleri koru</string>
+    <string name="dual_touchpad_sensitivity">Dokunmatik yüzey hassasiyeti</string>
+    <string name="dual_dim_after">İkinci ekranı karart</string>
+    <string name="dual_dim_never">Asla</string>
+    <string name="help_dual_show_game">Oyun görüntüsünü ikinci ekrana taşır. Ana ekranda dokunmatik kontroller ve oyun menüsü kalır. \"Ekranları değiştir\" hızlı eylemi oyun sırasında aynısını yapar.</string>
+    <string name="help_dual_start_on_second">Her oyun doğrudan ikinci ekranda başlar. İkinci ekran bir TV veya daha büyük ekran olduğunda kullanışlıdır.</string>
+    <string name="help_dual_mode">Oynarken ikinci ekranın ne göstereceğini seçin: hızlı eylemler, dokunmatik gamepad, dokunmatik yüzey, kayıt yuvaları, canlı istatistikler veya kapaklı sakin bir ekran. İkinci ekranın üstündeki sekmelerle de geçiş yapabilirsiniz.</string>
+    <string name="help_dual_keep_main_overlay">İkinci ekran gamepad\'i gösterirken ana ekrandaki dokunmatik kontroller oyunu temiz tutmak için gizlenir. İkisini de korumak için açın.</string>
+    <string name="help_dual_touchpad_sensitivity">Dokunmatik yüzeyde aynı kaydırmayla kameranın ne kadar döneceği. Küçük ikinci ekranlarda artırın.</string>
+    <string name="help_dual_dim_after">Bu süre boyunca dokunulmazsa ikinci ekran neredeyse siyaha kararır; bu da OLED ekranlarda pil tasarrufu sağlar. Uyandırmak için bir kez dokunun.</string>
+    <string name="companion_slot_empty">Boş</string>
+    <string name="companion_load_confirm">%1$s. yuva yüklensin mi? O kayıttan sonraki ilerleme kaybolacak.</string>
+    <string name="companion_monitor_speed">Hız</string>
+    <string name="companion_monitor_session">Oturum</string>
+    <string name="companion_monitor_clock">Saat</string>
+    <string name="companion_monitor_battery">Pil</string>
+    <string name="companion_monitor_temperature">Sıcaklık</string>
+    <string name="companion_touchpad_hint">Etrafa bakmak için sürükleyin</string>
+    <string name="settings_companion_show_performance_desc">İkinci ekranda canlı FPS, hız ve oturum süresini gösterir.</string>
+</resources>

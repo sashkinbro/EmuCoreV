@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">之前</string>
+    <string name="help_preview_after">之后</string>
+    <string name="help_preview_drag_hint">拖动分隔线进行比较</string>
+    <string name="help_preview_scene_race">竞速</string>
+    <string name="help_preview_scene_shooter">射击</string>
+    <string name="help_preview_scene_rpg">角色扮演</string>
+    <string name="help_preview_off">关</string>
+    <string name="help_preview_on">开</string>
+    <string name="help_preview_less">更少</string>
+    <string name="help_preview_more">更多</string>
+    <string name="help_preview_tap">轻点</string>
+    <string name="help_preview_pull">拉出</string>
+</resources>

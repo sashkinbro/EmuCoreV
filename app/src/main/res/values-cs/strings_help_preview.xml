@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">Před</string>
+    <string name="help_preview_after">Po</string>
+    <string name="help_preview_drag_hint">Přetažením předělu porovnáte</string>
+    <string name="help_preview_scene_race">Závody</string>
+    <string name="help_preview_scene_shooter">Střílečka</string>
+    <string name="help_preview_scene_rpg">RPG</string>
+    <string name="help_preview_off">Vyp.</string>
+    <string name="help_preview_on">Zap.</string>
+    <string name="help_preview_less">Méně</string>
+    <string name="help_preview_more">Více</string>
+    <string name="help_preview_tap">Klepnutí</string>
+    <string name="help_preview_pull">Tah</string>
+</resources>

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">Controle</string>
+    <string name="companion_mode_touchpad">Touchpad</string>
+    <string name="companion_mode_saves">Saves</string>
+    <string name="companion_mode_monitor">Monitor</string>
+    <string name="companion_mode_ambient">Ambiente</string>
+    <string name="companion_mode_gamepad_note">Um controle de toque completo na segunda tela. O jogo na tela principal fica limpo.</string>
+    <string name="companion_mode_touchpad_note">Arraste para olhar ao redor como com o analógico direito.</string>
+    <string name="companion_mode_saves_note">Slots de save com imagem e horário: escolha um slot e salve ou carregue.</string>
+    <string name="companion_mode_monitor_note">Gráfico de FPS ao vivo, velocidade, tempo da sessão, relógio, bateria e temperatura.</string>
+    <string name="companion_mode_ambient_note">Capa desfocada com um relógio grande e o nível da bateria.</string>
+    <string name="dual_swap_screens">Trocar telas</string>
+    <string name="dual_start_on_second">Iniciar jogos na segunda tela</string>
+    <string name="dual_keep_main_overlay">Manter os controles de toque na tela principal</string>
+    <string name="dual_touchpad_sensitivity">Sensibilidade do touchpad</string>
+    <string name="dual_dim_after">Escurecer a segunda tela</string>
+    <string name="dual_dim_never">Nunca</string>
+    <string name="help_dual_show_game">Move a imagem do jogo para a segunda tela. A tela principal mantém os controles de toque e o menu do jogo. A ação rápida \"Trocar telas\" faz o mesmo durante o jogo.</string>
+    <string name="help_dual_start_on_second">Todo jogo começa direto na segunda tela. Útil quando a segunda tela é uma TV ou a maior.</string>
+    <string name="help_dual_mode">Escolha o que a segunda tela mostra enquanto você joga: ações rápidas, um controle de toque, um touchpad, slots de save, estatísticas ao vivo ou uma tela calma com a capa. Também dá para trocar pelas abas no topo da segunda tela.</string>
+    <string name="help_dual_keep_main_overlay">Enquanto a segunda tela mostra o controle, os controles de toque da tela principal se escondem para deixar o jogo limpo. Ative para manter os dois.</string>
+    <string name="help_dual_touchpad_sensitivity">Quanto a câmera gira com o mesmo deslize no touchpad. Aumente em segundas telas pequenas.</string>
+    <string name="help_dual_dim_after">Depois desse tempo sem toque, a segunda tela escurece quase até o preto, economizando bateria em telas OLED. Toque uma vez para despertá-la.</string>
+    <string name="companion_slot_empty">Vazio</string>
+    <string name="companion_load_confirm">Carregar o slot %1$s? O progresso desde esse save será perdido.</string>
+    <string name="companion_monitor_speed">Velocidade</string>
+    <string name="companion_monitor_session">Sessão</string>
+    <string name="companion_monitor_clock">Hora</string>
+    <string name="companion_monitor_battery">Bateria</string>
+    <string name="companion_monitor_temperature">Temperatura</string>
+    <string name="companion_touchpad_hint">Arraste para olhar ao redor</string>
+    <string name="settings_companion_show_performance_desc">Exibe FPS, velocidade e tempo de sessão em tempo real na segunda tela.</string>
+</resources>

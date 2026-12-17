@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">Przed</string>
+    <string name="help_preview_after">Po</string>
+    <string name="help_preview_drag_hint">Przeciągnij separator, aby porównać</string>
+    <string name="help_preview_scene_race">Wyścigi</string>
+    <string name="help_preview_scene_shooter">Strzelanka</string>
+    <string name="help_preview_scene_rpg">RPG</string>
+    <string name="help_preview_off">Wył.</string>
+    <string name="help_preview_on">Wł.</string>
+    <string name="help_preview_less">Mniej</string>
+    <string name="help_preview_more">Więcej</string>
+    <string name="help_preview_tap">Dotyk</string>
+    <string name="help_preview_pull">Pociągnij</string>
+</resources>

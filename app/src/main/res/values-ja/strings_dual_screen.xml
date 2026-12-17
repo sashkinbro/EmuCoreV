@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="companion_mode_gamepad">ゲームパッド</string>
+    <string name="companion_mode_touchpad">タッチパッド</string>
+    <string name="companion_mode_saves">セーブ</string>
+    <string name="companion_mode_monitor">モニター</string>
+    <string name="companion_mode_ambient">アンビエント</string>
+    <string name="companion_mode_gamepad_note">サブディスプレイに本格的なタッチコントローラーを表示します。メイン画面のゲームはすっきりしたままです。</string>
+    <string name="companion_mode_touchpad_note">ドラッグすると右スティックのように視点を動かせます。</string>
+    <string name="companion_mode_saves_note">画像と日時付きのセーブスロット。スロットを選んでセーブまたはロードします。</string>
+    <string name="companion_mode_monitor_note">リアルタイムの FPS グラフ、速度、プレイ時間、時計、バッテリー、温度。</string>
+    <string name="companion_mode_ambient_note">ぼかしたカバーアートに大きな時計とバッテリー残量を表示します。</string>
+    <string name="dual_swap_screens">画面を入れ替え</string>
+    <string name="dual_start_on_second">ゲームをサブディスプレイで開始</string>
+    <string name="dual_keep_main_overlay">メイン画面のタッチ操作を残す</string>
+    <string name="dual_touchpad_sensitivity">タッチパッドの感度</string>
+    <string name="dual_dim_after">サブディスプレイを暗くする</string>
+    <string name="dual_dim_never">しない</string>
+    <string name="help_dual_show_game">ゲーム画面をサブディスプレイに移します。メイン画面にはタッチ操作とゲームメニューが残ります。クイックアクション「画面を入れ替え」でもプレイ中に同じことができます。</string>
+    <string name="help_dual_start_on_second">すべてのゲームを最初からサブディスプレイで起動します。サブディスプレイがテレビや大きい画面のときに便利です。</string>
+    <string name="help_dual_mode">プレイ中にサブディスプレイに表示する内容を選びます：クイックアクション、タッチゲームパッド、タッチパッド、セーブスロット、ライブ統計、カバーを表示する落ち着いた画面。サブディスプレイ上部のタブでも切り替えられます。</string>
+    <string name="help_dual_keep_main_overlay">サブディスプレイにゲームパッドを表示している間は、ゲームを見やすくするためメイン画面のタッチ操作を隠します。オンにすると両方を表示します。</string>
+    <string name="help_dual_touchpad_sensitivity">タッチパッドを同じだけなぞったときにカメラがどれだけ回るか。小さいサブ画面では上げてください。</string>
+    <string name="help_dual_dim_after">この時間タッチがないとサブディスプレイがほぼ黒まで暗くなり、OLED 画面のバッテリーを節約します。一度タッチすると復帰します。</string>
+    <string name="companion_slot_empty">空き</string>
+    <string name="companion_load_confirm">スロット %1$s をロードしますか？そのセーブ以降の進行は失われます。</string>
+    <string name="companion_monitor_speed">速度</string>
+    <string name="companion_monitor_session">セッション</string>
+    <string name="companion_monitor_clock">時刻</string>
+    <string name="companion_monitor_battery">バッテリー</string>
+    <string name="companion_monitor_temperature">温度</string>
+    <string name="companion_touchpad_hint">ドラッグで見回す</string>
+    <string name="settings_companion_show_performance_desc">サブディスプレイにFPS、動作速度、プレイ時間をリアルタイム表示します。</string>
+</resources>

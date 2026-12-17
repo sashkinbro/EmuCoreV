@@ -10,7 +10,9 @@ enum class QuickDockActionId(val key: String, val enabledByDefault: Boolean) {
     SCREENSHOT("screenshot", true),
     PAUSE("pause", false),
     CONTROLS("controls", false),
-    MENU("menu", true);
+    MENU("menu", true),
+    /** Moves the game to the second display and back; shown only while one is connected. */
+    SWAP_SCREENS("swap_screens", false);
 
     companion object {
         fun fromKey(key: String): QuickDockActionId? = entries.firstOrNull { it.key == key }

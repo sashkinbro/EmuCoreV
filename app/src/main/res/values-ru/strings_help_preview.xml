@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">До</string>
+    <string name="help_preview_after">После</string>
+    <string name="help_preview_drag_hint">Перетащите разделитель, чтобы сравнить</string>
+    <string name="help_preview_scene_race">Гонка</string>
+    <string name="help_preview_scene_shooter">Шутер</string>
+    <string name="help_preview_scene_rpg">RPG</string>
+    <string name="help_preview_off">Выкл.</string>
+    <string name="help_preview_on">Вкл.</string>
+    <string name="help_preview_less">Меньше</string>
+    <string name="help_preview_more">Больше</string>
+    <string name="help_preview_tap">Касание</string>
+    <string name="help_preview_pull">Потянуть</string>
+</resources>

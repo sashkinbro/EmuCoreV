@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">変更前</string>
+    <string name="help_preview_after">変更後</string>
+    <string name="help_preview_drag_hint">区切り線をドラッグして比較できます</string>
+    <string name="help_preview_scene_race">レース</string>
+    <string name="help_preview_scene_shooter">シューター</string>
+    <string name="help_preview_scene_rpg">RPG</string>
+    <string name="help_preview_off">オフ</string>
+    <string name="help_preview_on">オン</string>
+    <string name="help_preview_less">少なく</string>
+    <string name="help_preview_more">多く</string>
+    <string name="help_preview_tap">タップ</string>
+    <string name="help_preview_pull">引く</string>
+</resources>

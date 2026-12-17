@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Help previews are registered under these ids; each is the same text as the Vita option that uses it. -->
+    <string name="controls_remap_help" translatable="false">@string/controls_remap_help_v</string>
+    <string name="game_menu_handle_gestures_help" translatable="false">@string/game_menu_handle_gestures_help_v</string>
+    <string name="help_app_language" translatable="false">@string/settings_help_app_language</string>
+    <string name="help_input_digital_triggers" translatable="false">@string/controls_digital_triggers_desc</string>
+    <string name="help_input_dpad_as_stick" translatable="false">@string/controls_dpad_as_stick_desc</string>
+    <string name="help_input_feel_game_own" translatable="false">@string/controls_feel_game_own_toggle_desc</string>
+    <string name="help_input_remap_game_own" translatable="false">@string/controls_remap_game_own_toggle_desc</string>
+    <string name="help_input_stick_as_dpad" translatable="false">@string/controls_stick_as_dpad_desc</string>
+    <string name="help_input_swap_confirm" translatable="false">@string/controls_swap_confirm_desc</string>
+    <string name="help_input_swap_shoulders" translatable="false">@string/controls_swap_shoulders_desc</string>
+    <string name="help_input_swap_sticks" translatable="false">@string/controls_swap_sticks_desc</string>
+    <string name="help_input_toggle_buttons" translatable="false">@string/controls_toggle_buttons_desc</string>
+    <string name="help_input_touch_stick_snap8" translatable="false">@string/controls_touch_stick_snap8_desc</string>
+    <string name="help_input_turbo" translatable="false">@string/controls_turbo_desc</string>
+    <string name="help_input_mouse_sensitivity" translatable="false">@string/settings_mouse_sensitivity_desc</string>
+    <string name="help_input_mouse_invert_x" translatable="false">@string/settings_mouse_invert_x_desc</string>
+    <string name="help_input_mouse_invert_y" translatable="false">@string/settings_mouse_invert_y_desc</string>
+    <string name="help_input_mouse_left_handed" translatable="false">@string/settings_mouse_left_handed_desc</string>
+    <string name="help_input_mouse_capture" translatable="false">@string/settings_mouse_capture_desc</string>
+    <string name="help_input_mouse_smoothing" translatable="false">@string/settings_mouse_smoothing_desc</string>
+    <string name="help_input_mouse_input" translatable="false">@string/settings_mouse_input_desc</string>
+    <string name="help_input_keyboard_input" translatable="false">@string/settings_keyboard_input_desc</string>
+    <string name="settings_help_gamepad_external_player_one" translatable="false">@string/settings_help_gamepad_external_player_one_v</string>
+    <string name="settings_help_confirm_save_load_actions" translatable="false">@string/settings_help_savestate_confirmations</string>
+    <string name="settings_help_floating_quick_actions" translatable="false">@string/game_dock_actions_desc</string>
+    <string name="help_input_floating_left_stick" translatable="false">@string/controls_floating_stick_desc</string>
+    <string name="help_app_show_controls" translatable="false">@string/settings_help_gamepad_overlay</string>
+    <string name="settings_help_gamepad_stick_deadzone" translatable="false">@string/settings_help_gamepad_deadzone</string>
+    <string name="settings_help_gamepad_button_haptics" translatable="false">@string/settings_help_gamepad_vibration</string>
+    <string name="settings_help_invert_right_stick" translatable="false">@string/settings_help_gamepad_invert_y</string>
+    <string name="settings_help_gamepad_right_stick_sensitivity" translatable="false">@string/settings_help_analog_multiplier</string>
+</resources>

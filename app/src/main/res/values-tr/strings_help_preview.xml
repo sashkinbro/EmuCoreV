@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">Önce</string>
+    <string name="help_preview_after">Sonra</string>
+    <string name="help_preview_drag_hint">Karşılaştırmak için ayırıcıyı sürükleyin</string>
+    <string name="help_preview_scene_race">Yarış</string>
+    <string name="help_preview_scene_shooter">Nişancı</string>
+    <string name="help_preview_scene_rpg">RYO</string>
+    <string name="help_preview_off">Kapalı</string>
+    <string name="help_preview_on">Açık</string>
+    <string name="help_preview_less">Daha az</string>
+    <string name="help_preview_more">Daha çok</string>
+    <string name="help_preview_tap">Dokun</string>
+    <string name="help_preview_pull">Çek</string>
+</resources>

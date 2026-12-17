@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
@@ -87,6 +88,7 @@ internal fun quickDockIcon(id: QuickDockActionId, paused: Boolean = false): Imag
     QuickDockActionId.PAUSE -> if (paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause
     QuickDockActionId.CONTROLS -> Icons.Rounded.Gamepad
     QuickDockActionId.MENU -> Icons.Rounded.Menu
+    QuickDockActionId.SWAP_SCREENS -> Icons.Rounded.SwapVert
 }
 
 /** The label of a dock button. */
@@ -98,6 +100,7 @@ internal fun quickDockLabel(id: QuickDockActionId, paused: Boolean = false): Str
     QuickDockActionId.PAUSE -> stringResource(if (paused) R.string.emulation_resume else R.string.emulation_pause)
     QuickDockActionId.CONTROLS -> stringResource(R.string.game_dock_controls)
     QuickDockActionId.MENU -> stringResource(R.string.game_menu_title_short)
+    QuickDockActionId.SWAP_SCREENS -> stringResource(R.string.dual_swap_screens)
 }
 
 @Composable

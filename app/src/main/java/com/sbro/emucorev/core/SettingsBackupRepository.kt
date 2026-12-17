@@ -49,6 +49,7 @@ class SettingsBackupRepository(
             // whose Firestore map must not grow new nested shapes the rules do not know.
             .put(CONTROLS_JSON_FIELD, ControlPreferences(context).exportJson().toString())
             .put(INPUT_REMAP_JSON_FIELD, InputRemapRepository(context).exportJson().toString())
+            .put(COMPANION_JSON_FIELD, preferences.exportCompanionJson())
             .put(TOUCH_LAYOUTS_JSON_FIELD, com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.exportJson().toString())
             .put(
                 "customization",
@@ -116,6 +117,7 @@ class SettingsBackupRepository(
             (app.opt("liveThemeBackgrounds") as? Boolean)?.let { preferences.liveThemeBackgrounds = it }
         }
         if (applyApp) root.optJsonString(CONTROLS_JSON_FIELD)?.let { ControlPreferences(context).importJson(it) }
+        if (applyApp) root.optJsonString(COMPANION_JSON_FIELD)?.let { preferences.importCompanionJson(it.toString()) }
         if (applyApp) root.optJsonString(INPUT_REMAP_JSON_FIELD)?.let { InputRemapRepository(context).importJsonBlocking(it) }
         if (applyApp) root.optJsonString(TOUCH_LAYOUTS_JSON_FIELD)?.let {
             com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.importJson(it)
@@ -457,6 +459,7 @@ class SettingsBackupRepository(
         private const val CONFIG_SCHEMA_FIELD = "configSchemaVersion"
         internal const val CONTROLS_JSON_FIELD = "controlsJson"
         internal const val INPUT_REMAP_JSON_FIELD = "inputRemapJson"
+        internal const val COMPANION_JSON_FIELD = "companionDisplayJson"
         internal const val TOUCH_LAYOUTS_JSON_FIELD = "touchLayoutsJson"
 
         /** Config schema a backup was written with; backups from before the stamp count as 0. */

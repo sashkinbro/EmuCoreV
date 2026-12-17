@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_preview_before">До</string>
+    <string name="help_preview_after">Після</string>
+    <string name="help_preview_drag_hint">Перетягніть роздільник, щоб порівняти</string>
+    <string name="help_preview_scene_race">Гонка</string>
+    <string name="help_preview_scene_shooter">Шутер</string>
+    <string name="help_preview_scene_rpg">RPG</string>
+    <string name="help_preview_off">Вимк.</string>
+    <string name="help_preview_on">Увімк.</string>
+    <string name="help_preview_less">Менше</string>
+    <string name="help_preview_more">Більше</string>
+    <string name="help_preview_tap">Дотик</string>
+    <string name="help_preview_pull">Потягнути</string>
+</resources>

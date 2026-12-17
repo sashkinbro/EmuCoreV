@@ -122,6 +122,11 @@ fun SettingHelpButton(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
+            // A live before/after comparison of what the option changes, for options that have one.
+            com.sbro.emucorev.ui.common.helppreview.rememberHelpPreview(description)?.let { spec ->
+                com.sbro.emucorev.ui.common.helppreview.HelpPreviewPanel(spec)
+            }
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = neonShape(18.dp),

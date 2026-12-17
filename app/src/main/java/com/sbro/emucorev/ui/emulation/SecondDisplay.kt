@@ -13,6 +13,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.Display
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -69,6 +72,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DesktopAccessDisabled
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableFloatStateOf
+import com.sbro.emucorev.ui.common.SettingHelpButton
+import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.BuildConfig
 import com.sbro.emucorev.R
 import com.sbro.emucorev.data.AppPreferences
@@ -79,11 +94,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val CompanionDisplayMode.label: Int
+internal val CompanionDisplayMode.label: Int
     get() = when (this) {
         CompanionDisplayMode.Dashboard -> R.string.settings_companion_mode_dashboard
         CompanionDisplayMode.Info -> R.string.settings_companion_mode_info
         CompanionDisplayMode.Off -> R.string.settings_companion_mode_off
+        CompanionDisplayMode.Gamepad -> R.string.companion_mode_gamepad
+        CompanionDisplayMode.Touchpad -> R.string.companion_mode_touchpad
+        CompanionDisplayMode.Saves -> R.string.companion_mode_saves
+        CompanionDisplayMode.Monitor -> R.string.companion_mode_monitor
+        CompanionDisplayMode.Ambient -> R.string.companion_mode_ambient
     }
 
 private val CompanionDisplayMode.description: Int
@@ -91,6 +111,11 @@ private val CompanionDisplayMode.description: Int
         CompanionDisplayMode.Dashboard -> R.string.settings_companion_mode_dashboard_note
         CompanionDisplayMode.Info -> R.string.settings_companion_mode_info_note
         CompanionDisplayMode.Off -> R.string.settings_companion_mode_off_note
+        CompanionDisplayMode.Gamepad -> R.string.companion_mode_gamepad_note
+        CompanionDisplayMode.Touchpad -> R.string.companion_mode_touchpad_note
+        CompanionDisplayMode.Saves -> R.string.companion_mode_saves_note
+        CompanionDisplayMode.Monitor -> R.string.companion_mode_monitor_note
+        CompanionDisplayMode.Ambient -> R.string.companion_mode_ambient_note
     }
 
 private tailrec fun Context.hostActivity(): Activity? = when (this) {
@@ -153,6 +178,8 @@ internal fun rememberSecondaryDisplay(): Display? {
 internal class SecondaryDisplaySession {
     var requestedDisplayId by mutableStateOf<Int?>(null)
     var gameplaySurface by mutableStateOf<SurfaceView?>(null)
+    /** True while the second display shows the touch gamepad, so the main overlay can step aside. */
+    var gamepadShown by mutableStateOf(false)
 }
 
 internal val LocalSecondaryDisplaySession = compositionLocalOf<SecondaryDisplaySession?> { null }
@@ -170,6 +197,7 @@ internal fun SecondaryDisplaySettingsRows(
     val showGameHere = session?.requestedDisplayId == display.displayId
     val mode = display.mode
     val displaySummary = "${display.name} (${mode.physicalWidth}×${mode.physicalHeight} • ${mode.refreshRate.roundToInt()} Hz)"
+    val scheme = MaterialTheme.colorScheme
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             stringResource(R.string.settings_external_display_connected, displaySummary),
@@ -178,47 +206,124 @@ internal fun SecondaryDisplaySettingsRows(
         if (session != null) {
             DisplayToggle(
                 title = stringResource(R.string.settings_dual_screen_gameplay),
+                help = stringResource(R.string.help_dual_show_game),
                 checked = showGameHere,
                 enabled = session.gameplaySurface != null,
                 onChange = { session.requestedDisplayId = if (it) display.displayId else null }
             )
         }
-        Text(
+        DisplayToggle(
+            title = stringResource(R.string.dual_start_on_second),
+            help = stringResource(R.string.help_dual_start_on_second),
+            checked = settings.startOnSecondDisplay,
+            enabled = true,
+            onChange = { scope.launch { preferences.setCompanionStartOnSecondDisplay(it) } }
+        )
+        SettingTitle(
             stringResource(R.string.settings_companion_display_mode),
-            style = MaterialTheme.typography.titleMedium
+            stringResource(R.string.help_dual_mode)
         )
         Text(stringResource(R.string.settings_companion_display_mode_desc), style = MaterialTheme.typography.bodySmall)
-        Column(Modifier.selectableGroup()) {
-            for (option in CompanionDisplayMode.entries) {
-                Row(
-                    Modifier.fillMaxWidth()
-                        .selectable(
-                            selected = settings.mode == option,
-                            role = Role.RadioButton,
-                            onClick = { scope.launch { preferences.setCompanionDisplayMode(option) } }
-                        )
-                        .padding(vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        val pickerModes = CompanionTabs + listOf(CompanionDisplayMode.Info, CompanionDisplayMode.Off)
+        FlowRow(
+            Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            for (option in pickerModes) {
+                val selected = settings.mode == option
+                Surface(
+                    shape = neonShape(16.dp),
+                    color = if (selected) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.6f),
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outline.copy(alpha = 0.3f)),
+                    modifier = Modifier.widthIn(min = 132.dp).selectable(
+                        selected = selected,
+                        role = Role.RadioButton,
+                        onClick = { scope.launch { preferences.setCompanionDisplayMode(option) } }
+                    )
                 ) {
-                    RadioButton(selected = settings.mode == option, onClick = null)
-                    Text(stringResource(option.label))
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            if (option == CompanionDisplayMode.Off) Icons.Rounded.DesktopAccessDisabled
+                            else if (option == CompanionDisplayMode.Info) Icons.Rounded.Info else option.icon,
+                            contentDescription = null,
+                            tint = if (selected) scheme.primary else scheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            stringResource(option.label),
+                            color = if (selected) scheme.onPrimaryContainer else scheme.onSurface,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
                 }
             }
         }
         Text(stringResource(settings.mode.description), style = MaterialTheme.typography.bodySmall)
         DisplayToggle(
             title = stringResource(R.string.settings_companion_show_performance),
+            help = stringResource(R.string.settings_companion_show_performance_desc),
             checked = settings.showPerformance,
             enabled = settings.mode != CompanionDisplayMode.Off,
             onChange = { scope.launch { preferences.setCompanionShowPerformance(it) } }
         )
-
+        DisplayToggle(
+            title = stringResource(R.string.dual_keep_main_overlay),
+            help = stringResource(R.string.help_dual_keep_main_overlay),
+            checked = settings.keepMainOverlay,
+            enabled = true,
+            onChange = { scope.launch { preferences.setCompanionKeepMainOverlay(it) } }
+        )
+        SettingTitle(
+            stringResource(R.string.dual_touchpad_sensitivity) + "  ·  ${settings.touchpadSensitivity}%",
+            stringResource(R.string.help_dual_touchpad_sensitivity)
+        )
+        var sensitivity by remember(settings.touchpadSensitivity) { mutableFloatStateOf(settings.touchpadSensitivity.toFloat()) }
+        Slider(
+            value = sensitivity,
+            onValueChange = { sensitivity = it },
+            onValueChangeFinished = { scope.launch { preferences.setCompanionTouchpadSensitivity(sensitivity.roundToInt()) } },
+            valueRange = CompanionDisplaySettings.TOUCHPAD_MIN.toFloat()..CompanionDisplaySettings.TOUCHPAD_MAX.toFloat(),
+            steps = (CompanionDisplaySettings.TOUCHPAD_MAX - CompanionDisplaySettings.TOUCHPAD_MIN) / 25 - 1
+        )
+        SettingTitle(stringResource(R.string.dual_dim_after), stringResource(R.string.help_dual_dim_after))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (seconds in CompanionDisplaySettings.DIM_CHOICES) {
+                FilterChip(
+                    shape = com.sbro.emucorev.ui.theme.neon.neonChipShape(),
+                    colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
+                    selected = settings.dimAfterSeconds == seconds,
+                    onClick = { scope.launch { preferences.setCompanionDimAfterSeconds(seconds) } },
+                    label = {
+                        Text(
+                            if (seconds == 0) stringResource(R.string.dual_dim_never)
+                            else stringResource(R.string.controls_seconds_value, seconds)
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun DisplayToggle(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+private fun SettingTitle(title: String, help: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f, fill = false))
+        SettingHelpButton(title = title.substringBefore("  ·  "), description = help)
+    }
+}
+
+@Composable
+private fun DisplayToggle(title: String, help: String?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
@@ -226,7 +331,10 @@ private fun DisplayToggle(title: String, checked: Boolean, enabled: Boolean, onC
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, modifier = Modifier.weight(1f))
+        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, modifier = Modifier.weight(1f, fill = false))
+            if (help != null) SettingHelpButton(title = title, description = help)
+        }
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
@@ -238,7 +346,9 @@ internal data class CompanionGame(
     val timePlayed: String,
     val fps: String? = null,
     val speedPercent: Int? = null,
-    val slotLabel: String? = null
+    val slotLabel: String? = null,
+    /** The selected save slot number, for the gallery's highlight. */
+    val slot: Int? = null
 )
 
 internal data class CompanionActions(
@@ -253,7 +363,9 @@ internal data class CompanionActions(
     val toggleSound: (() -> Unit)? = null,
     val audioMuted: Boolean = false,
     val toggleSpeed: (() -> Unit)? = null,
-    val speedLimited: Boolean = true
+    val speedLimited: Boolean = true,
+    /** Moves the game to the second display; null when it cannot. */
+    val swapScreens: (() -> Unit)? = null
 )
 
 @Composable
@@ -263,6 +375,8 @@ internal fun SecondDisplayHost(
     game: CompanionGame,
     actions: CompanionActions,
     onPerformanceRequested: (Boolean) -> Unit = {},
+    input: CompanionInput? = null,
+    gamepad: (@Composable () -> Unit)? = null,
     sampleFps: (suspend () -> String?)? = null
 ) {
     val context = LocalContext.current
@@ -293,7 +407,14 @@ internal fun SecondDisplayHost(
 
     var failed by remember(display?.displayId, currentSettings?.mode, showingGame) { mutableStateOf(false) }
     val performanceRequested = active && started && display != null && !failed &&
-        showingCompanion && currentSettings.showPerformance
+        showingCompanion && (currentSettings.showPerformance || currentSettings.mode == CompanionDisplayMode.Monitor)
+    val gamepadShown = active && started && display != null && !failed && showingCompanion &&
+        currentSettings.mode == CompanionDisplayMode.Gamepad && gamepad != null
+    DisposableEffect(gamepadShown) {
+        session.gamepadShown = gamepadShown
+        onDispose { session.gamepadShown = false }
+    }
+    val scope = rememberCoroutineScope()
     DisposableEffect(performanceRequested, onPerformanceRequested) {
         onPerformanceRequested(performanceRequested)
         onDispose { onPerformanceRequested(false) }
@@ -315,7 +436,14 @@ internal fun SecondDisplayHost(
     val content by rememberUpdatedState<@Composable () -> Unit> {
         currentSettings?.let { config ->
             MaterialTheme(colorScheme = colors, typography = typography, shapes = shapes) {
-                CompanionDashboard(game.copy(fps = game.fps ?: sampledFps), actions, config)
+                CompanionScreen(
+                    game = game.copy(fps = game.fps ?: sampledFps),
+                    actions = actions,
+                    settings = config,
+                    input = input,
+                    gamepad = gamepad,
+                    onMode = { mode -> scope.launch { preferences.setCompanionDisplayMode(mode) } }
+                )
             }
         }
     }
@@ -336,6 +464,18 @@ internal fun SecondDisplayHost(
                 if (surface.parent === home) return
                 (surface.parent as? ViewGroup)?.removeView(surface)
                 home.addView(surface, position.coerceIn(0, home.childCount), homeLayout)
+                // Compose does not re-measure the unchanged host, so the view would keep the second
+                // display's size and sit hidden in a corner: lay it out over the host right away.
+                fun fitHome() {
+                    if (surface.parent !== home || home.width == 0 || home.height == 0) return
+                    surface.measure(
+                        View.MeasureSpec.makeMeasureSpec(home.width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(home.height, View.MeasureSpec.EXACTLY)
+                    )
+                    surface.layout(0, 0, home.width, home.height)
+                }
+                fitHome()
+                home.post { fitHome() }
                 if (surface.isFocusableInTouchMode) surface.requestFocus()
             }
 
@@ -464,74 +604,153 @@ private class SecondaryWindow(activity: Activity, display: Display) : Presentati
 }
 
 @Composable
+private fun CompanionScreen(
+    game: CompanionGame,
+    actions: CompanionActions,
+    settings: CompanionDisplaySettings,
+    input: CompanionInput?,
+    gamepad: (@Composable () -> Unit)?,
+    onMode: (CompanionDisplayMode) -> Unit
+) {
+    // Input-less hosts (no running game) fall back to the dashboard for input panels.
+    val mode = when (settings.mode) {
+        CompanionDisplayMode.Gamepad -> if (gamepad != null) settings.mode else CompanionDisplayMode.Dashboard
+        CompanionDisplayMode.Touchpad, CompanionDisplayMode.Saves -> if (input != null) settings.mode else CompanionDisplayMode.Dashboard
+        else -> settings.mode
+    }
+    if (input != null) {
+        DisposableEffect(mode) { onDispose { if (mode == CompanionDisplayMode.Touchpad) releaseCompanionInput(input) } }
+    }
+    CompanionDimmer(settings.dimAfterSeconds) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            CompanionModeTabs(
+                current = mode,
+                label = { stringResource(it.label) },
+                onSelect = onMode,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp)
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (mode) {
+                    CompanionDisplayMode.Gamepad -> gamepad?.invoke()
+                    CompanionDisplayMode.Touchpad -> CompanionTouchpad(
+                        input = input!!,
+                        sensitivityPercent = settings.touchpadSensitivity,
+                        hint = stringResource(R.string.companion_touchpad_hint)
+                    )
+                    CompanionDisplayMode.Saves -> CompanionSaves(input!!, game.slot)
+                    CompanionDisplayMode.Monitor -> CompanionMonitor(game)
+                    CompanionDisplayMode.Ambient -> CompanionAmbient(game)
+                    else -> CompanionDashboard(game, actions, settings.copy(mode = mode))
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun CompanionDashboard(game: CompanionGame, actions: CompanionActions, settings: CompanionDisplaySettings) {
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(
-            modifier = Modifier.align(Alignment.Center).widthIn(max = 680.dp)
-                .verticalScroll(rememberScrollState()).padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Wide second screens put the game card beside the buttons so nothing has to scroll.
+        val wide = maxWidth > maxHeight * 1.35f && maxWidth >= 560.dp
+        if (wide) {
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.42f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) { CompanionGameCard(game, settings) }
+                Column(
+                    modifier = Modifier.weight(0.58f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) { CompanionDashboardButtons(game, actions, settings) }
+            }
+        } else {
+            Column(
+                modifier = Modifier.align(Alignment.Center).widthIn(max = 680.dp)
+                    .verticalScroll(rememberScrollState()).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CompanionGameCard(game, settings)
+                CompanionDashboardButtons(game, actions, settings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompanionGameCard(game: CompanionGame, settings: CompanionDisplaySettings) {
+    if (!game.artwork.isNullOrBlank()) {
+        AsyncImage(
+            model = game.artwork,
+            contentDescription = null,
+            modifier = Modifier.widthIn(max = 260.dp).heightIn(max = 180.dp),
+            contentScale = ContentScale.Fit
+        )
+    }
+    Text(
+        game.title.ifBlank { stringResource(R.string.settings_game_menu_tab) },
+        style = MaterialTheme.typography.headlineSmall,
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    Text(
+        stringResource(if (game.paused) R.string.companion_status_paused else R.string.companion_status_running),
+        color = MaterialTheme.colorScheme.onBackground
+    )
+    if (settings.showPerformance) {
+        val metrics = listOfNotNull(
+            game.fps?.let { "$it FPS" },
+            game.speedPercent?.let { "$it%" },
+            game.timePlayed
+        )
+        Text(metrics.joinToString("  •  "), color = MaterialTheme.colorScheme.onBackground)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CompanionDashboardButtons(game: CompanionGame, actions: CompanionActions, settings: CompanionDisplaySettings) {
+    if (settings.mode == CompanionDisplayMode.Dashboard) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (!game.artwork.isNullOrBlank()) {
-                AsyncImage(
-                    model = game.artwork,
-                    contentDescription = null,
-                    modifier = Modifier.widthIn(max = 260.dp).heightIn(max = 180.dp),
-                    contentScale = ContentScale.Fit
-                )
+            Button(shape = neonButtonShape(), onClick = actions.pause) {
+                Text(stringResource(if (game.paused) R.string.emulation_resume else R.string.emulation_pause))
             }
-            Text(
-                game.title.ifBlank { stringResource(R.string.settings_game_menu_tab) },
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                stringResource(if (game.paused) R.string.companion_status_paused else R.string.companion_status_running),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            if (settings.showPerformance) {
-                val metrics = listOfNotNull(
-                    game.fps?.let { "$it FPS" },
-                    game.speedPercent?.let { "$it%" },
-                    game.timePlayed
-                )
-                Text(metrics.joinToString("  •  "), color = MaterialTheme.colorScheme.onBackground)
+            if (actions.save != null) Button(shape = neonButtonShape(), onClick = actions.save) { Text(stringResource(R.string.emulation_quickbar_quick_save)) }
+            if (actions.load != null) Button(shape = neonButtonShape(), onClick = actions.load) { Text(stringResource(R.string.emulation_quickbar_quick_load)) }
+            Button(shape = neonButtonShape(), onClick = actions.openMenu) { Text(stringResource(R.string.settings_game_menu_tab)) }
+            if (actions.toggleControls != null) {
+                Button(shape = neonButtonShape(), onClick = actions.toggleControls) {
+                    Text(stringResource(if (actions.controlsVisible) R.string.emulation_menu_hide_controls else R.string.emulation_menu_show_controls))
+                }
             }
-            if (settings.mode == CompanionDisplayMode.Dashboard) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Button(shape = neonButtonShape(), onClick = actions.pause) {
-                        Text(stringResource(if (game.paused) R.string.emulation_resume else R.string.emulation_pause))
-                    }
-                    if (actions.save != null) Button(shape = neonButtonShape(), onClick = actions.save) { Text(stringResource(R.string.emulation_quickbar_quick_save)) }
-                    if (actions.load != null) Button(shape = neonButtonShape(), onClick = actions.load) { Text(stringResource(R.string.emulation_quickbar_quick_load)) }
-                    Button(shape = neonButtonShape(), onClick = actions.openMenu) { Text(stringResource(R.string.settings_game_menu_tab)) }
-                    if (actions.toggleControls != null) {
-                        Button(shape = neonButtonShape(), onClick = actions.toggleControls) {
-                            Text(stringResource(if (actions.controlsVisible) R.string.emulation_menu_hide_controls else R.string.emulation_menu_show_controls))
-                        }
-                    }
-                    if (actions.toggleSound != null) {
-                        Button(shape = neonButtonShape(), onClick = actions.toggleSound) {
-                            Text(stringResource(if (actions.audioMuted) R.string.companion_sound_muted else R.string.companion_sound_on))
-                        }
-                    }
-                    if (actions.toggleSpeed != null) {
-                        Button(shape = neonButtonShape(), onClick = actions.toggleSpeed) {
-                            Text(stringResource(if (actions.speedLimited) R.string.companion_speed_normal else R.string.companion_speed_fast))
-                        }
-                    }
-                    Button(shape = neonButtonShape(), onClick = actions.exit) { Text(stringResource(R.string.emulation_menu_exit_game)) }
+            if (actions.toggleSound != null) {
+                Button(shape = neonButtonShape(), onClick = actions.toggleSound) {
+                    Text(stringResource(if (actions.audioMuted) R.string.companion_sound_muted else R.string.companion_sound_on))
                 }
-                if (game.slotLabel != null && actions.changeSlot != null) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(shape = neonButtonShape(), onClick = { actions.changeSlot(-1) }) { Text("−") }
-                        Text(game.slotLabel, color = MaterialTheme.colorScheme.onBackground)
-                        Button(shape = neonButtonShape(), onClick = { actions.changeSlot(1) }) { Text("+") }
-                    }
+            }
+            if (actions.toggleSpeed != null) {
+                Button(shape = neonButtonShape(), onClick = actions.toggleSpeed) {
+                    Text(stringResource(if (actions.speedLimited) R.string.companion_speed_normal else R.string.companion_speed_fast))
                 }
+            }
+            if (actions.swapScreens != null) {
+                Button(shape = neonButtonShape(), onClick = actions.swapScreens) { Text(stringResource(R.string.dual_swap_screens)) }
+            }
+            Button(shape = neonButtonShape(), onClick = actions.exit) { Text(stringResource(R.string.emulation_menu_exit_game)) }
+        }
+        if (game.slotLabel != null && actions.changeSlot != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(shape = neonButtonShape(), onClick = { actions.changeSlot(-1) }) { Text("−") }
+                Text(game.slotLabel, color = MaterialTheme.colorScheme.onBackground)
+                Button(shape = neonButtonShape(), onClick = { actions.changeSlot(1) }) { Text("+") }
             }
         }
     }
