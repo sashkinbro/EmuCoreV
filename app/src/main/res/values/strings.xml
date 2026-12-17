@@ -2366,4 +2366,7 @@
     <string name="game_menu_motion_spring">Spring</string>
     <string name="game_menu_motion_instant">Instant</string>
     <string name="game_menu_store_item">From Store</string>
+    <string name="settings_live_theme_background">Animated theme background</string>
+    <string name="settings_live_theme_background_desc">This theme has a living background in the library</string>
+    <string name="settings_live_theme_background_help">Turn off to keep the background still. It also stays still with battery saver on or when system animations are off.</string>
 </resources>

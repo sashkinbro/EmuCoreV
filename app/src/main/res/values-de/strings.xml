@@ -2363,4 +2363,7 @@
     <string name="game_menu_motion_spring">Feder</string>
     <string name="game_menu_motion_instant">Sofort</string>
     <string name="game_menu_store_item">Aus dem Store</string>
+    <string name="settings_live_theme_background">Animierter Theme-Hintergrund</string>
+    <string name="settings_live_theme_background_desc">Dieses Theme hat einen lebendigen Hintergrund in der Bibliothek</string>
+    <string name="settings_live_theme_background_help">Ausschalten, damit der Hintergrund stillsteht. Mit Energiesparmodus oder ausgeschalteten Systemanimationen steht er ebenfalls still.</string>
 </resources>

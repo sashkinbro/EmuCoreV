@@ -2358,4 +2358,7 @@
     <string name="game_menu_motion_spring">스프링</string>
     <string name="game_menu_motion_instant">즉시</string>
     <string name="game_menu_store_item">스토어에서</string>
+    <string name="settings_live_theme_background">테마 애니메이션 배경</string>
+    <string name="settings_live_theme_background_desc">이 테마는 라이브러리에 움직이는 배경이 있습니다</string>
+    <string name="settings_live_theme_background_help">끄면 배경이 멈춥니다. 절전 모드이거나 시스템 애니메이션이 꺼져 있을 때도 멈춥니다.</string>
 </resources>

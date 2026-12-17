@@ -2357,4 +2357,7 @@
     <string name="game_menu_motion_spring">弹簧</string>
     <string name="game_menu_motion_instant">即时</string>
     <string name="game_menu_store_item">来自商店</string>
+    <string name="settings_live_theme_background">主题动态背景</string>
+    <string name="settings_live_theme_background_desc">此主题在游戏库中有动态背景</string>
+    <string name="settings_live_theme_background_help">关闭后背景保持静止。开启省电模式或关闭系统动画时也会静止。</string>
 </resources>

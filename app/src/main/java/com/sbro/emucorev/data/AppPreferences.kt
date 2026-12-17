@@ -360,6 +360,21 @@ class AppPreferences(context: Context) {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
         }.distinctUntilChanged()
 
+    /** Whether themes with an animated background animate it (on by default). */
+    var liveThemeBackgrounds: Boolean
+        get() = prefs.getBoolean(KEY_LIVE_THEME_BACKGROUNDS, true)
+        set(value) = prefs.edit { putBoolean(KEY_LIVE_THEME_BACKGROUNDS, value) }
+
+    val liveThemeBackgroundsFlow: Flow<Boolean>
+        get() = callbackFlow {
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY_LIVE_THEME_BACKGROUNDS) trySend(liveThemeBackgrounds)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            trySend(liveThemeBackgrounds)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.distinctUntilChanged()
+
     var confirmSaveStateActions: Boolean
         get() = prefs.getBoolean(KEY_CONFIRM_SAVE_STATE_ACTIONS, true)
         set(value) = prefs.edit { putBoolean(KEY_CONFIRM_SAVE_STATE_ACTIONS, value) }
@@ -548,6 +563,7 @@ class AppPreferences(context: Context) {
         private const val MAX_RECENT_GAMES = 8
         private const val KEY_CONFIRM_SAVE_STATE_ACTIONS = "confirm_save_state_actions"
         private const val KEY_SHOW_EMULATION_QUICK_BAR = "show_emulation_quick_bar"
+        private const val KEY_LIVE_THEME_BACKGROUNDS = "live_theme_backgrounds"
         private const val KEY_LAST_CORE_BINARY_FINGERPRINT = "last_core_binary_fingerprint"
         private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_SKIPPED_UPDATE_TAG = "skipped_update_tag"

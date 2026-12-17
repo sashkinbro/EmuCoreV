@@ -2368,4 +2368,7 @@
     <string name="game_menu_motion_spring">Ressort</string>
     <string name="game_menu_motion_instant">Instantané</string>
     <string name="game_menu_store_item">De la Boutique</string>
+    <string name="settings_live_theme_background">Fond animé du thème</string>
+    <string name="settings_live_theme_background_desc">Ce thème a un fond vivant dans la bibliothèque</string>
+    <string name="settings_live_theme_background_help">Désactivez pour figer le fond. Il reste aussi figé avec l’économiseur de batterie ou sans animations système.</string>
 </resources>

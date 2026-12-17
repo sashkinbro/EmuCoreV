@@ -44,7 +44,21 @@ data class ThemePackageSpec(
     )
 
     @Serializable
-    data class BackgroundSpec(val dim: Float = 0.35f, val pattern: String = "none")
+    data class BackgroundSpec(
+        val dim: Float = 0.35f,
+        val pattern: String = "none",
+        /** Animated background drawn by the app on the library screen; older apps ignore it. */
+        val motion: MotionSpec? = null
+    )
+
+    /** `background.motion`: type (see [LiveBackgroundType]), speed 0.25..3, density and intensity 0..1. */
+    @Serializable
+    data class MotionSpec(
+        val type: String = "none",
+        val speed: Float = 1f,
+        val density: Float = 0.5f,
+        val intensity: Float = 0.6f
+    )
 
     /** Per-component structural variants; "default" keeps the UI style's own look. */
     @Serializable
@@ -127,6 +141,17 @@ enum class SwitchVariant { DEFAULT, TRACK, CHECKBOX, LED }
 enum class HeaderVariant { DEFAULT, SOLID, GRADIENT, UNDERLINE, OUTLINED, GLASS, LARGE_TITLE }
 enum class AccentEdge { NONE, LEFT, TOP, BOTTOM }
 enum class BackgroundPattern { NONE, DOTS, GRID, DIAGONAL, WAVES, NOISE, CIRCUIT, HEX }
+
+/** Animated theme backgrounds, all drawn in code from the theme's own colours. */
+enum class LiveBackgroundType { NONE, AURORA, STARFIELD, RAIN, SNOW, FIREFLIES, SYNTHGRID, WAVES, BOKEH, CODERAIN, EMBERS }
+
+/** A theme's animated background with its values already clamped. */
+data class LiveBackground(
+    val type: LiveBackgroundType,
+    val speed: Float = 1f,
+    val density: Float = 0.5f,
+    val intensity: Float = 0.6f
+)
 enum class IconContainer { DEFAULT, NONE, CIRCLE, SQUIRCLE, SQUARE }
 enum class TitleCase { NONE, UPPER }
 
@@ -161,7 +186,8 @@ data class ThemeStyleSpec(
     val pattern: BackgroundPattern = BackgroundPattern.NONE,
     val titleCase: TitleCase = TitleCase.NONE,
     val titleLetterSpacingSp: Float = 0f,
-    val iconContainer: IconContainer = IconContainer.DEFAULT
+    val iconContainer: IconContainer = IconContainer.DEFAULT,
+    val liveBackground: LiveBackground? = null
 )
 
 fun ThemePackageSpec.toCustomThemeConfig(locale: String): CustomThemeConfig {
@@ -249,5 +275,18 @@ fun ThemePackageSpec.toStyleSpec(): ThemeStyleSpec = ThemeStyleSpec(
     pattern = BackgroundPattern.entries.toTypedArray().byWire(background.pattern, BackgroundPattern.NONE),
     titleCase = TitleCase.entries.toTypedArray().byWire(typography.titleCase, TitleCase.NONE),
     titleLetterSpacingSp = typography.letterSpacing.takeIf { it.isFinite() }?.coerceIn(-1f, 6f) ?: 0f,
-    iconContainer = IconContainer.entries.toTypedArray().byWire(icons.container, IconContainer.DEFAULT)
+    iconContainer = IconContainer.entries.toTypedArray().byWire(icons.container, IconContainer.DEFAULT),
+    liveBackground = background.motion?.toLiveBackground()
 )
+
+internal fun ThemePackageSpec.MotionSpec.toLiveBackground(): LiveBackground? {
+    val kind = LiveBackgroundType.entries.toTypedArray().byWire(type, LiveBackgroundType.NONE)
+    if (kind == LiveBackgroundType.NONE) return null
+    fun Float.clamp(range: ClosedFloatingPointRange<Float>, fallback: Float) = takeIf { it.isFinite() }?.coerceIn(range) ?: fallback
+    return LiveBackground(
+        type = kind,
+        speed = speed.clamp(0.25f..3f, 1f),
+        density = density.clamp(0f..1f, 0.5f),
+        intensity = intensity.clamp(0f..1f, 0.6f)
+    )
+}

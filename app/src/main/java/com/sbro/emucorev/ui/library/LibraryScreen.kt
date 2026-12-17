@@ -316,6 +316,11 @@ fun LibraryScreen(
                     .background(MaterialTheme.colorScheme.background.copy(alpha = 0.72f))
             )
         }
+        // A theme's animated background, when the user has not picked a background of their own.
+        com.sbro.emucorev.ui.theme.ThemeLiveBackgroundLayer(
+            show = customization.backgroundPath == null && !shelfMode,
+            modifier = Modifier.matchParentSize()
+        )
         AnimatedContent(
             targetState = shelfMode,
             transitionSpec = {

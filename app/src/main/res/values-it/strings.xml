@@ -2368,4 +2368,7 @@
     <string name="game_menu_motion_spring">Molla</string>
     <string name="game_menu_motion_instant">Istantaneo</string>
     <string name="game_menu_store_item">Dallo Store</string>
+    <string name="settings_live_theme_background">Sfondo animato del tema</string>
+    <string name="settings_live_theme_background_desc">Questo tema ha uno sfondo vivo nella libreria</string>
+    <string name="settings_live_theme_background_help">Disattiva per uno sfondo fermo. Resta fermo anche con il risparmio batteria o senza animazioni di sistema.</string>
 </resources>

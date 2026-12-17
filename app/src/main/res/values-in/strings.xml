@@ -2359,4 +2359,7 @@
     <string name="game_menu_motion_spring">Pegas</string>
     <string name="game_menu_motion_instant">Instan</string>
     <string name="game_menu_store_item">Dari Toko</string>
+    <string name="settings_live_theme_background">Latar tema animasi</string>
+    <string name="settings_live_theme_background_desc">Tema ini punya latar hidup di perpustakaan</string>
+    <string name="settings_live_theme_background_help">Matikan agar latar diam. Latar juga diam saat penghemat baterai aktif atau animasi sistem mati.</string>
 </resources>

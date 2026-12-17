@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import com.sbro.emucorev.data.theme.AccentEdge
 import com.sbro.emucorev.data.theme.BackgroundPattern
+import com.sbro.emucorev.data.theme.LiveBackground
 import com.sbro.emucorev.data.theme.ButtonVariant
 import com.sbro.emucorev.data.theme.CardVariant
 import com.sbro.emucorev.data.theme.ChipVariant
@@ -52,7 +53,9 @@ data class ThemeExtras(
     val pattern: BackgroundPattern = BackgroundPattern.NONE,
     val titleCase: TitleCase = TitleCase.NONE,
     val titleLetterSpacingSp: Float = 0f,
-    val iconContainer: IconContainer = IconContainer.DEFAULT
+    val iconContainer: IconContainer = IconContainer.DEFAULT,
+    /** Animated background of a theme package, drawn on the library screen. */
+    val liveBackground: LiveBackground? = null
 ) {
     val neonDecor: Boolean get() = decor == ThemeDecor.NEON
 
@@ -102,5 +105,6 @@ internal fun ThemeStyleSpec.toThemeExtras(
     pattern = pattern,
     titleCase = titleCase,
     titleLetterSpacingSp = titleLetterSpacingSp,
-    iconContainer = iconContainer
+    iconContainer = iconContainer,
+    liveBackground = liveBackground
 )

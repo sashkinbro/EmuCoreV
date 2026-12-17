@@ -2374,4 +2374,7 @@
     <string name="game_menu_motion_spring">Pružina</string>
     <string name="game_menu_motion_instant">Okamžitě</string>
     <string name="game_menu_store_item">Z Obchodu</string>
+    <string name="settings_live_theme_background">Animované pozadí motivu</string>
+    <string name="settings_live_theme_background_desc">Tento motiv má v knihovně živé pozadí</string>
+    <string name="settings_live_theme_background_help">Vypnutím bude pozadí statické. Statické zůstane i při spořiči baterie nebo vypnutých systémových animacích.</string>
 </resources>

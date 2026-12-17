@@ -2383,4 +2383,7 @@
     <string name="game_menu_motion_spring">نابض</string>
     <string name="game_menu_motion_instant">فوري</string>
     <string name="game_menu_store_item">من المتجر</string>
+    <string name="settings_live_theme_background">خلفية سمة متحركة</string>
+    <string name="settings_live_theme_background_desc">لهذه السمة خلفية حية في المكتبة</string>
+    <string name="settings_live_theme_background_help">أوقفه لإبقاء الخلفية ثابتة. تبقى ثابتة أيضًا عند تشغيل موفّر البطارية أو إيقاف حركات النظام.</string>
 </resources>

@@ -2363,4 +2363,7 @@
     <string name="game_menu_motion_spring">स्प्रिंग</string>
     <string name="game_menu_motion_instant">तुरंत</string>
     <string name="game_menu_store_item">स्टोर से</string>
+    <string name="settings_live_theme_background">थीम का एनिमेटेड बैकग्राउंड</string>
+    <string name="settings_live_theme_background_desc">इस थीम की लाइब्रेरी में चलती हुई पृष्ठभूमि है</string>
+    <string name="settings_live_theme_background_help">बैकग्राउंड को स्थिर रखने के लिए बंद करें। बैटरी सेवर चालू होने या सिस्टम एनिमेशन बंद होने पर भी यह स्थिर रहता है।</string>
 </resources>

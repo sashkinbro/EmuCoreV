@@ -21,6 +21,7 @@ than `default` REPLACES the painting that the UiStyle would do for that componen
 | `borders.width` | number 0..3 (dp); absent = each style's own width, `0` removes card borders | absent |
 | `borders.accentEdge` | `none` `left` `top` `bottom` (3dp stripe in accent1 on cards) | `none` |
 | `background.pattern` | `none` `dots` `grid` `diagonal` `waves` `noise` `circuit` `hex` | `none` |
+| `background.motion` | object `{type, speed, density, intensity}`; `type`: `none` `aurora` `starfield` `rain` `snow` `fireflies` `synthgrid` `waves` `bokeh` `coderain` `embers`; `speed` 0.25..3, `density` 0..1, `intensity` 0..1 | absent |
 | `typography.font` | `system` `rubik` `exo2` `monospace` `serif` `package` plus bundled `pixel` `spacemono` `lora` `oswald` | none (app font) |
 | `typography.titleCase` | `none` `upper` (screen-header titles) | `none` |
 | `typography.letterSpacing` | number -1..6 (sp), added to title/headline styles | `0` |
@@ -43,6 +44,10 @@ Notes per field:
   transparent bar with an accent rule; `large-title` is a taller bar with bigger title text.
 * **background.pattern**: drawn once into a cached tile and tiled by a shader, above the screens at
   roughly 7-10% ink opacity, so it works with user backgrounds and `background.dim`.
+* **background.motion**: an animated background drawn in code from the theme's primary, secondary,
+  tertiary and onBackground colours, behind the library screen (over `background.webp` and its dim)
+  when the user has no background of their own. It stands still with battery saver, with system
+  animations off, or when the user turns it off in Settings. Older apps ignore the field.
 * **fonts** (SIL OFL, licenses in `assets/licenses`): `pixel` Press Start 2P (shrunk to 75%),
   `spacemono` Space Mono, `lora` Lora (serif), `oswald` Oswald (condensed).
 

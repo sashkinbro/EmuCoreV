@@ -2368,4 +2368,7 @@
     <string name="game_menu_motion_spring">Mola</string>
     <string name="game_menu_motion_instant">Instantâneo</string>
     <string name="game_menu_store_item">Da Loja</string>
+    <string name="settings_live_theme_background">Fundo animado do tema</string>
+    <string name="settings_live_theme_background_desc">Este tema tem um fundo vivo na biblioteca</string>
+    <string name="settings_live_theme_background_help">Desative para deixar o fundo parado. Ele também fica parado com a economia de bateria ou sem animações do sistema.</string>
 </resources>

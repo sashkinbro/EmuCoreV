@@ -2363,4 +2363,7 @@
     <string name="game_menu_motion_spring">Yay</string>
     <string name="game_menu_motion_instant">Anında</string>
     <string name="game_menu_store_item">Mağaza\'dan</string>
+    <string name="settings_live_theme_background">Animasyonlu tema arka planı</string>
+    <string name="settings_live_theme_background_desc">Bu temanın kitaplıkta hareketli bir arka planı var</string>
+    <string name="settings_live_theme_background_help">Arka planı sabit tutmak için kapatın. Pil tasarrufu açıkken veya sistem animasyonları kapalıyken de sabit kalır.</string>
 </resources>

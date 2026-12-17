@@ -2373,4 +2373,7 @@
     <string name="game_menu_motion_spring">Пружина</string>
     <string name="game_menu_motion_instant">Мгновенно</string>
     <string name="game_menu_store_item">Из Магазина</string>
+    <string name="settings_live_theme_background">Анимированный фон темы</string>
+    <string name="settings_live_theme_background_desc">У этой темы живой фон в библиотеке</string>
+    <string name="settings_live_theme_background_help">Выключите, чтобы фон стоял на месте. Он также не двигается при экономии заряда или выключенных системных анимациях.</string>
 </resources>

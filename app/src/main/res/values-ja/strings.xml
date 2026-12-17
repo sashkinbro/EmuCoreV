@@ -2359,4 +2359,7 @@
     <string name="game_menu_motion_spring">バネ</string>
     <string name="game_menu_motion_instant">即時</string>
     <string name="game_menu_store_item">ストアから</string>
+    <string name="settings_live_theme_background">テーマのアニメーション背景</string>
+    <string name="settings_live_theme_background_desc">このテーマはライブラリに動く背景があります</string>
+    <string name="settings_live_theme_background_help">オフにすると背景が止まります。バッテリーセーバー中やシステムのアニメーションがオフのときも止まります。</string>
 </resources>

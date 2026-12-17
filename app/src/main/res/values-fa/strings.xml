@@ -2364,4 +2364,7 @@
     <string name="game_menu_motion_spring">فنری</string>
     <string name="game_menu_motion_instant">فوری</string>
     <string name="game_menu_store_item">از فروشگاه</string>
+    <string name="settings_live_theme_background">پس‌زمینه متحرک پوسته</string>
+    <string name="settings_live_theme_background_desc">این پوسته در کتابخانه پس‌زمینه زنده دارد</string>
+    <string name="settings_live_theme_background_help">برای ثابت ماندن پس‌زمینه خاموشش کنید. با صرفه‌جویی باتری یا خاموش بودن انیمیشن‌های سیستم هم ثابت می‌ماند.</string>
 </resources>
