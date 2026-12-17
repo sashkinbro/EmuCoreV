@@ -171,7 +171,7 @@ fun StoreItemScreen(
                     locked = locked,
                     locale = locale,
                     categoryLabels = snapshot?.catalog?.categories.orEmpty()
-                        .filter { it.id in item.categories }
+                        .filter { it.kind == item.kind && it.id in item.categories }
                         .map { it.label(locale) },
                     preview = preview.takeIf { it.itemId == item.id } ?: SoundPreview(),
                     onPreview = { part -> viewModel.togglePreview(item, installedItem, part) },

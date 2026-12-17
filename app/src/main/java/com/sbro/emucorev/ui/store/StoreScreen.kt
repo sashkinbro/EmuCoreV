@@ -298,7 +298,7 @@ fun rememberStoreContentModel(
                 add(
                     StoreShelfData(
                         STORE_SHELF_CATEGORY_PREFIX + category.id,
-                        tabItems.filter { category.id in it.categories }.sortedWith(featuredFirst)
+                        tabItems.filter { it.kind == category.kind && category.id in it.categories }.sortedWith(featuredFirst)
                     )
                 )
             }
@@ -489,7 +489,9 @@ private fun StoreKindSwitch(selected: StoreTab, onSelected: (StoreTab) -> Unit) 
         count = StoreTab.entries.size,
         selectedIndex = selected.ordinal,
         onSelected = { onSelected(StoreTab.entries[it]) },
-        segmentHeight = 56.dp
+        segmentHeight = 56.dp,
+        // Six kinds no longer fit a phone at a readable size: scroll instead of squeezing labels and icons.
+        minSegmentWidth = 86.dp
     ) { index, isSelected ->
         val entry = StoreTab.entries[index]
         Column(

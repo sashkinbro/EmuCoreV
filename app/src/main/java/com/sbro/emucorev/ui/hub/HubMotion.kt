@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.hub
 
+import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -113,6 +114,8 @@ internal fun SegmentedSwitch(
     segmentHeight: Dp,
     modifier: Modifier = Modifier,
     selectedFocusRequester: FocusRequester? = null,
+    /** Narrowest a segment may get; below it the switch scrolls sideways (with edge fades) instead of squeezing. */
+    minSegmentWidth: Dp = 0.dp,
     segment: @Composable (index: Int, selected: Boolean) -> Unit
 ) {
     val motion = rememberMotionEnabled()
@@ -131,7 +134,26 @@ internal fun SegmentedSwitch(
         else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f))
     ) {
         BoxWithConstraints(modifier = Modifier.padding(4.dp)) {
-            val segmentWidth = (maxWidth - gap * (count - 1)) / count
+            val fitWidth = (maxWidth - gap * (count - 1)) / count
+            val scrollable = fitWidth < minSegmentWidth
+            val segmentWidth = if (scrollable) minSegmentWidth else fitWidth
+            val scroll = androidx.compose.foundation.rememberScrollState()
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            if (scrollable) {
+                // Keep the chosen segment in view, centred where the strip allows.
+                androidx.compose.runtime.LaunchedEffect(selectedIndex, maxWidth) {
+                    val target = with(density) {
+                        ((segmentWidth + gap) * selectedIndex + segmentWidth / 2 - maxWidth / 2).roundToPx()
+                    }.coerceIn(0, scroll.maxValue)
+                    if (motion) scroll.animateScrollTo(target) else scroll.scrollTo(target)
+                }
+            }
+            androidx.compose.foundation.layout.Box(
+                if (scrollable) Modifier.fillMaxWidth().fadingHorizontalScroll(scroll) else Modifier.fillMaxWidth()
+            ) {
+            androidx.compose.foundation.layout.Box(
+                if (scrollable) Modifier.width((segmentWidth + gap) * count - gap) else Modifier.fillMaxWidth()
+            ) {
             val x = animateDpAsState(
                 targetValue = (segmentWidth + gap) * selectedIndex,
                 animationSpec = if (motion) spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow) else snap(),
@@ -144,7 +166,7 @@ internal fun SegmentedSwitch(
                     .height(segmentHeight)
                     .background(MaterialTheme.colorScheme.primary, indicatorShape)
             )
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Row(modifier = if (scrollable) Modifier else Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                 repeat(count) { index ->
                     val selected = index == selectedIndex
                     val interactionSource = remember { MutableInteractionSource() }
@@ -161,7 +183,7 @@ internal fun SegmentedSwitch(
                     // separate cards (a Surface here picked up style fills and idle borders).
                     androidx.compose.foundation.layout.Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .width(segmentWidth)
                             .height(segmentHeight)
                             .then(if (selected && selectedFocusRequester != null) Modifier.focusRequester(selectedFocusRequester) else Modifier)
                             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false, showIdleBorder = false)
@@ -174,6 +196,8 @@ internal fun SegmentedSwitch(
                         }
                     }
                 }
+            }
+            }
             }
         }
     }
