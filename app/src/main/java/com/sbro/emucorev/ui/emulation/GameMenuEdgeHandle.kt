@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -203,6 +205,8 @@ internal fun GameMenuEdgeHandle(
     val haptics = LocalHapticFeedback.current
     val openDistancePx = with(LocalDensity.current) { GameMenuHandleOpenDistance.toPx() }
     var pulled by remember { mutableFloatStateOf(0f) }
+    // Held = a finger is down on the handle; Store skins play their press effect from it.
+    var held by remember { mutableStateOf(false) }
     val shown by animateFloatAsState(
         targetValue = pulled,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
@@ -217,7 +221,15 @@ internal fun GameMenuEdgeHandle(
             .size(width = HandleTouchWidth, height = handleTouchHeight(look))
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onPress = { currentOnInteraction() },
+                    onPress = {
+                        currentOnInteraction()
+                        held = true
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            held = false
+                        }
+                    },
                     onTap = { currentOnTap() }
                 )
             }
@@ -227,15 +239,18 @@ internal fun GameMenuEdgeHandle(
                 detectDragGestures(
                     onDragStart = {
                         mode = 0
+                        held = true
                         currentOnInteraction()
                     },
                     onDragEnd = {
+                        held = false
                         if (mode == 1 && gameMenuHandleShouldOpen(pulled, openDistancePx)) currentOnOpen()
                         if (mode == 2) currentOnMoveEnd()
                         pulled = 0f
                         mode = 0
                     },
                     onDragCancel = {
+                        held = false
                         if (mode == 2) currentOnMoveEnd()
                         pulled = 0f
                         mode = 0
@@ -264,6 +279,7 @@ internal fun GameMenuEdgeHandle(
         GameMenuHandleGlyph(
             look = look,
             progress = progress,
+            pressed = held,
             modifier = Modifier.graphicsLayer {
                 translationX = shown * inwardSign
                 alpha = (dimFactor + (1f - dimFactor) * progress).coerceIn(0f, 1f)
@@ -280,15 +296,37 @@ internal fun GameMenuEdgeHandle(
 internal fun GameMenuHandleGlyph(
     look: GameMenuHandleLook,
     progress: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pressed: Boolean = false
 ) {
     val accent = MaterialTheme.colorScheme.primary
     val scale = look.scale
+    val skin = look.skin
+    // Store skins react to a press as well as a pull, each with its own effect.
+    val pressEnergy by animateFloatAsState(
+        targetValue = if (pressed && skin != null) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 120 else 380),
+        label = "gameMenuHandlePress"
+    )
+    val energy = maxOf(progress, pressEnergy)
+    val animating = skin != null && skin.effect != HandleEffect.NONE && energy > 0.001f
+    val clock = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(animating) {
+        if (!animating) {
+            clock.floatValue = 0f
+            return@LaunchedEffect
+        }
+        val start = withFrameNanos { it }
+        while (true) withFrameNanos { clock.floatValue = (it - start) / 1_000_000_000f }
+    }
     Canvas(modifier.size(width = (22f * scale).dp, height = (70f * scale).dp)) {
-        val alpha = (look.opacity + (1f - look.opacity) * progress * 0.8f).coerceIn(0f, 1f)
-        val skin = look.skin
-        if (skin != null) drawHandleSkin(skin, look.left, alpha, progress, accent, scale)
-        else drawHandle(look.style, look.left, alpha, progress, accent, scale)
+        if (skin != null) {
+            val alpha = (look.opacity + (1f - look.opacity) * energy * 0.8f).coerceIn(0f, 1f)
+            drawHandleSkin(skin, look.left, alpha, energy, accent, scale, clock.floatValue)
+        } else {
+            val alpha = (look.opacity + (1f - look.opacity) * progress * 0.8f).coerceIn(0f, 1f)
+            drawHandle(look.style, look.left, alpha, progress, accent, scale)
+        }
     }
 }
 

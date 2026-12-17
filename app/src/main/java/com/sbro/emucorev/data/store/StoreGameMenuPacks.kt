@@ -19,7 +19,9 @@ internal data class HandleManifest(
     val active: String? = null,
     /** True = draw the images as a mask in the theme's accent colour. */
     val tint: Boolean = false,
-    val mirror: Boolean = true
+    val mirror: Boolean = true,
+    /** How the skin reacts when pressed or pulled ([com.sbro.emucorev.ui.emulation.HandleEffect] wire name); unknown = none. */
+    val effect: String? = null
 )
 
 /** `motion.json` of a `.ecxmotion` package: how the game menu opens and closes. */
@@ -37,7 +39,8 @@ data class HandleSkinFiles(
     val idle: File,
     val active: File?,
     val tint: Boolean,
-    val mirror: Boolean
+    val mirror: Boolean,
+    val effect: String? = null
 )
 
 object StoreHandleSkins {
@@ -48,7 +51,7 @@ object StoreHandleSkins {
             val manifest = StoreInstalls.JSON.decodeFromString<HandleManifest>(File(dir, StoreInstalls.HANDLE_JSON).readText())
             fun file(name: String?) = name?.let { File(dir, it) }?.takeIf { it.isFile && it.parentFile == dir }
             val idle = file(manifest.idle) ?: return null
-            HandleSkinFiles(id, idle, file(manifest.active), manifest.tint, manifest.mirror)
+            HandleSkinFiles(id, idle, file(manifest.active), manifest.tint, manifest.mirror, manifest.effect)
         }.getOrNull()
     }
 }
