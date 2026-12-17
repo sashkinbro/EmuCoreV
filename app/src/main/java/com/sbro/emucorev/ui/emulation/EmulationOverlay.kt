@@ -2,9 +2,7 @@
 
 package com.sbro.emucorev.ui.emulation
 
-import com.sbro.emucorev.core.GameFrameRate
-import com.sbro.emucorev.ui.common.GameFrameRateMenuState
-import com.sbro.emucorev.ui.common.GameFrameRateUi
+import androidx.compose.runtime.SideEffect
 import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.core.PerformanceStatsBridge
 import com.sbro.emucorev.core.vita.HostActivity
@@ -265,21 +263,9 @@ fun EmulationOverlayHost(
     var controlsEditMode by remember { mutableStateOf(false) }
     var editorProfileRevision by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
-    // Per-game frame rate (game default / 30 / 60): read again whenever the menu opens, since the boot writes the
-    // outcome only once the game's executable has loaded.
-    var frameRateState by remember(gameId) { mutableStateOf(GameFrameRateMenuState()) }
-    LaunchedEffect(gameId, menuOpen) {
-        if (!menuOpen || frameRateState.busy || !GameFrameRate.isValidTitleId(gameId)) return@LaunchedEffect
-        frameRateState = withContext(Dispatchers.IO) {
-            val mode = GameFrameRate.mode(activity, gameId)
-            frameRateState.copy(
-                available = true,
-                mode = mode,
-                patched = gameId in GameFrameRate.patchedTitles(activity),
-                outcome = GameFrameRate.lastOutcome(activity, gameId)
-            )
-        }
-    }
+    // Per-game frame rate (game default / 30 / 60). Kept in its own controller: this composable is already at the
+    // size where ART's verifier rejects it when more locals and lambdas are added here.
+    val frameRate = rememberGameFrameRateController(activity, gameId, menuOpen)
     val secondDisplaySession = remember(activity, gameId) {
         SecondaryDisplaySession().apply {
             gameplaySurface = HostActivity.mSurface
@@ -870,7 +856,8 @@ fun EmulationOverlayHost(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    val quickDockTapGuard = remember { QuickDockTapGuard() }
+    Box(modifier = modifier.fillMaxSize().closeQuickDockOnOutsideTap(quickDockTapGuard)) {
         PerformanceStatsOverlay(visible = inputResumed && !menuOpen && !controlsEditMode && !nativeImeActive &&
             !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active && pendingSaveStateAction == null &&
             LabSession.statsOverlayAllowed,
@@ -1059,29 +1046,8 @@ fun EmulationOverlayHost(
             },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },
-            frameRate = frameRateState,
-            onFrameRateMode = { mode ->
-                if (frameRateState.available && !frameRateState.busy) {
-                    frameRateState = frameRateState.copy(mode = mode, busy = true, downloadFailed = false, outcome = null)
-                    overlayScope.launch {
-                        var failed = false
-                        var patched = frameRateState.patched
-                        try {
-                            withContext(Dispatchers.IO) { GameFrameRate.setMode(activity, gameId, mode) }
-                            if (GameFrameRateUi.needsPatchlist(mode, withContext(Dispatchers.IO) { GameFrameRate.hasPatchlist(activity) })) {
-                                frameRateState = frameRateState.copy(downloading = true)
-                                failed = GameFrameRate.downloadPatchlist(activity).isFailure
-                                patched = withContext(Dispatchers.IO) { gameId in GameFrameRate.patchedTitles(activity) }
-                            }
-                            val code = withContext(Dispatchers.Default) { activity.setFrameRateMode(GameFrameRateUi.fps(mode)) }
-                            frameRateState = frameRateState.copy(patched = patched, downloadFailed = failed,
-                                outcome = GameFrameRateUi.outcomeOfLiveResult(code))
-                        } finally {
-                            frameRateState = frameRateState.copy(busy = false, downloading = false)
-                        }
-                    }
-                }
-            },
+            frameRate = frameRate.state,
+            onFrameRateMode = frameRate::select,
             onShowShaderNotice = { enabled -> persistConfig { it.copy(showCompileShaders = enabled) } },
             onPstvMode = { enabled -> persistConfig { it.copy(pstvMode = enabled) } },
             onGamepadDeadzone = { value -> persistConfig { it.copy(gamepadDeadzone = value) } },
@@ -1242,6 +1208,10 @@ fun EmulationOverlayHost(
 
         // The game-menu edge handle and its quick-actions dock (EmuCoreX); set up in Settings → Controls.
         var quickDockOpen by remember { mutableStateOf(false) }
+        SideEffect {
+            quickDockTapGuard.open = quickDockOpen
+            quickDockTapGuard.onClose = { quickDockOpen = false }
+        }
         var quickDockTouchNanos by remember { mutableLongStateOf(0L) }
         val handleAvailable = handleSettings.enabled && !menuOpen && !controlsEditMode && !activity.exitInProgress &&
             !nativeImeActive && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active &&
@@ -1334,6 +1304,7 @@ fun EmulationOverlayHost(
                 onOpen = { handleOpen(gameMenuHandlePullTarget(handleSettings.gestures)) },
                 onTap = { handleOpen(gameMenuHandleTapTarget(handleSettings.gestures)) },
                 dockVisible = quickDockOpen,
+                tapGuard = quickDockTapGuard,
                 dock = {
                     GameQuickDock(
                         actions = quickDockActions,

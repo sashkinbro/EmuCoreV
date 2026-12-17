@@ -1,5 +1,12 @@
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.runtime.Stable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.tween
@@ -105,6 +112,7 @@ internal fun GameMenuEdgeHandleHost(
     onOpen: () -> Unit,
     onTap: () -> Unit = onOpen,
     dockVisible: Boolean = false,
+    tapGuard: QuickDockTapGuard? = null,
     dock: @Composable () -> Unit = {}
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -133,6 +141,7 @@ internal fun GameMenuEdgeHandleHost(
             modifier = Modifier
                 .align(if (look.left) Alignment.TopStart else Alignment.TopEnd)
                 .offset { IntOffset(0, topPx.roundToInt()) }
+                .onGloballyPositioned { tapGuard?.handleBounds = it.boundsInWindow() }
         )
         val handleCentrePx = topPx + touchHeightPx / 2f
         val gapPx = with(density) { (HandleTouchWidth + 4.dp).roundToPx() }
@@ -153,6 +162,7 @@ internal fun GameMenuEdgeHandleHost(
                         placeable.place(if (look.left) gapPx else -gapPx, y.roundToInt())
                     }
                 }
+                .onGloballyPositioned { tapGuard?.dockBounds = it.boundsInWindow() }
         ) {
             dock()
         }
@@ -389,4 +399,37 @@ internal fun gameMenuHandlePullTarget(mode: Int): HandleTarget =
     when (mode) {
         ControlPreferences.GAME_MENU_HANDLE_GESTURES_PULL_DOCK, ControlPreferences.GAME_MENU_HANDLE_GESTURES_DOCK_ONLY -> HandleTarget.DOCK
         else -> HandleTarget.MENU
+    }
+
+/**
+ * Lets a tap anywhere outside the open quick dock close it. Put [closeQuickDockOnOutsideTap] on the screen's root
+ * and pass the same guard to [GameMenuEdgeHandleHost]: the tap is only observed, never consumed, so it still reaches
+ * the game's controls underneath. Taps on the dock or on the handle (which toggles the dock itself) are left alone.
+ */
+@Stable
+internal class QuickDockTapGuard {
+    var open = false
+    var onClose: () -> Unit = {}
+    var dockBounds: Rect? = null
+    var handleBounds: Rect? = null
+    internal var rootOffset = Offset.Zero
+}
+
+internal fun Modifier.closeQuickDockOnOutsideTap(guard: QuickDockTapGuard): Modifier = this
+    .onGloballyPositioned { guard.rootOffset = it.positionInWindow() }
+    .pointerInput(guard) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (!guard.open) continue
+                for (change in event.changes) {
+                    if (!change.changedToDownIgnoreConsumed()) continue
+                    val inWindow = change.position + guard.rootOffset
+                    if (guard.dockBounds?.contains(inWindow) != true && guard.handleBounds?.contains(inWindow) != true) {
+                        guard.onClose()
+                        break
+                    }
+                }
+            }
+        }
     }
