@@ -134,8 +134,8 @@ enum class UiStyle(val wire: String) {
 enum class ThemeFont { SYSTEM, RUBIK, EXO2, MONOSPACE, SERIF, PACKAGE, PIXEL, SPACE_MONO, LORA, OSWALD }
 
 /* Structural variants (see THEME_FORMAT.md). DEFAULT always means "what the UI style does today". */
-enum class CardVariant { DEFAULT, ELEVATED, OUTLINED, FLAT, GLASS, INSET, NOTCHED, DOUBLE }
-enum class ButtonVariant { DEFAULT, FILLED, OUTLINE, SOFT, GEL, RAISED3D, UNDERLINE, BRACKET }
+enum class CardVariant { DEFAULT, ELEVATED, OUTLINED, FLAT, GLASS, INSET, NOTCHED, DOUBLE, BRUTAL, HOLO, TICKET, BLUEPRINT, NEUMORPH, GRADIENT }
+enum class ButtonVariant { DEFAULT, FILLED, OUTLINE, SOFT, GEL, RAISED3D, UNDERLINE, BRACKET, BRUTAL, PIXEL, GLOW }
 enum class ChipVariant { DEFAULT, PILL, SQUARE, TAG }
 enum class SwitchVariant { DEFAULT, TRACK, CHECKBOX, LED }
 enum class HeaderVariant { DEFAULT, SOLID, GRADIENT, UNDERLINE, OUTLINED, GLASS, LARGE_TITLE }

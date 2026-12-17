@@ -205,6 +205,55 @@ private fun variantButtonLook(variant: ButtonVariant, base: ButtonColors, enable
                 onFill, null
             )
         }
+        ButtonVariant.BRUTAL -> {
+            // Flat slab, thick ink outline, hard shadow block; the shadow closes while pressed via the ripple only.
+            val ink = scheme.onSurface
+            val w = (widthDp ?: 2f).coerceAtLeast(1.5f)
+            look(
+                Modifier
+                    .drawBehind {
+                        val off = 3.dp.toPx()
+                        val outline = shape.createOutline(Size(size.width - off, size.height - off), layoutDirection, this)
+                        translate(off, off) { drawOutline(outline, ink) }
+                        drawOutline(outline, fill)
+                        drawOutline(outline, ink, style = Stroke(w.dp.toPx()))
+                    }
+                    .padding(end = 3.dp, bottom = 3.dp),
+                onFill, null
+            )
+        }
+        ButtonVariant.PIXEL -> look(
+            // Stepped 8-bit corners, whatever the theme's corner style.
+            Modifier.drawBehind {
+                val st = 3.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val path = Path().apply {
+                    moveTo(st * 2, 0f); lineTo(w - st * 2, 0f); lineTo(w - st * 2, st); lineTo(w - st, st); lineTo(w - st, st * 2); lineTo(w, st * 2)
+                    lineTo(w, h - st * 2); lineTo(w - st, h - st * 2); lineTo(w - st, h - st); lineTo(w - st * 2, h - st); lineTo(w - st * 2, h)
+                    lineTo(st * 2, h); lineTo(st * 2, h - st); lineTo(st, h - st); lineTo(st, h - st * 2); lineTo(0f, h - st * 2)
+                    lineTo(0f, st * 2); lineTo(st, st * 2); lineTo(st, st); lineTo(st * 2, st); close()
+                }
+                drawPath(path, fill)
+                drawRect(Color.White.copy(alpha = 0.18f), Offset(st * 2, st), Size(w - st * 4, st))
+                drawRect(Color.Black.copy(alpha = 0.22f), Offset(st * 2, h - st * 2), Size(w - st * 4, st))
+            },
+            onFill, null
+        )
+        ButtonVariant.GLOW -> look(
+            // Fill with a soft outer halo in its own colour.
+            Modifier.drawBehind {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                val step = 1.6.dp.toPx()
+                for (i in 4 downTo 1) {
+                    val grow = step * i
+                    val haloOutline = shape.createOutline(Size(size.width + grow * 2, size.height + grow * 2), layoutDirection, this)
+                    translate(-grow, -grow) { drawOutline(haloOutline, fill.copy(alpha = 0.05f + 0.05f * (4 - i))) }
+                }
+                drawOutline(outline, fill)
+            },
+            onFill, null
+        )
         ButtonVariant.UNDERLINE -> look(
             Modifier.drawBehind {
                 val t = (widthDp ?: 2f).coerceAtLeast(1f).dp.toPx()

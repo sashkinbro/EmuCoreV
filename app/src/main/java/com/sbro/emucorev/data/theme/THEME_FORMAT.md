@@ -13,8 +13,8 @@ than `default` REPLACES the painting that the UiStyle would do for that componen
 
 | Field | Values | Default |
 |---|---|---|
-| `components.card` | `default` `elevated` `outlined` `flat` `glass` `inset` `notched` `double` (alias `double-border`) | `default` |
-| `components.button` | `default` `filled` `outline` `soft` `gel` `raised3d` `underline` `bracket` | `default` |
+| `components.card` | `default` `elevated` `outlined` `flat` `glass` `inset` `notched` `double` (alias `double-border`) `brutal` `holo` `ticket` `blueprint` `neumorph` `gradient` | `default` |
+| `components.button` | `default` `filled` `outline` `soft` `gel` `raised3d` `underline` `bracket` `brutal` `pixel` `glow` | `default` |
 | `components.chip` | `default` `pill` `square` `tag` | `default` |
 | `components.switch` | `default` `track` `checkbox` `led` | `default` |
 | `components.header` | `default` `solid` `gradient` `underline` `outlined` `glass` `large-title` | `default` |
@@ -32,11 +32,18 @@ Notes per field:
 * **card**: `elevated` shadow (opaque panels only); `outlined` translucent body + outline;
   `flat` no border/shadow; `glass` translucent + light border + top highlight; `inset` darkened body
   with inner top/left shade; `notched` accent triangle in the top-end corner; `double` outline plus an
-  inner outline. Notch, inner outline and accent edge are drawn only on card-sized panels (at least
-  96x40dp), never on icon boxes or chips. Full-bleed rectangular containers stay undecorated.
+  inner outline; `brutal` opaque slab with a thick ink outline and a hard accent shadow block (2dp on
+  small panels); `holo` rim running through all three accents plus a faint diagonal sheen; `ticket`
+  half-circle punches on both sides and a dashed inner rule; `blueprint` see-through body, dashed
+  accent outline and corner registration ticks; `neumorph` soft extruded panel (light rim up-left, dark
+  rim down-right); `gradient` diagonal accent wash. Notch, inner outline, ticket punches, blueprint
+  ticks, gradient wash and accent edge are drawn only on card-sized panels (at least 96x40dp), never on
+  icon boxes or chips. Full-bleed rectangular containers stay undecorated.
 * **button**: applies to Button, FilledTonalButton and OutlinedButton; TextButton changes only for
   `underline` and `bracket`. `raised3d` adds a 3dp ledge below the button; `bracket` draws `[ ]`
-  corner brackets; `underline` draws a bar under the label. With no explicit `shape`, buttons follow the
+  corner brackets; `underline` draws a bar under the label; `brutal` is a flat slab with a thick ink
+  outline and a hard 3dp shadow; `pixel` has stepped 8-bit corners with a light top and dark bottom
+  bevel line; `glow` adds a soft halo in the button's own colour. With no explicit `shape`, buttons follow the
   theme's corner style (square in classic/pixel/terminal when `shape.style` is `rounded`).
 * **chip**: `tag` cuts the trailing corners. **switch**: `track` forces the Material switch even in
   styles that draw their own; `led` is a lit dot.

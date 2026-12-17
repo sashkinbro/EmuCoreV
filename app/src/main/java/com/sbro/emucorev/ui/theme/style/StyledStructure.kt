@@ -29,7 +29,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -109,6 +111,111 @@ internal fun structuredPanelLook(
                         moveTo(size.width - s, 0f); lineTo(size.width, 0f); lineTo(size.width, s); close()
                     }
                     drawPath(tri, accent)
+                }
+            }
+        }
+        CardVariant.BRUTAL -> {
+            // Solid slab with a thick ink outline and a hard, unblurred shadow block offset down-right.
+            val ink = scheme.onSurface
+            val shadow = extras.accent1
+            val solidBody = color.compositeOver(scheme.background)
+            val w = (widthDp ?: 2f).coerceAtLeast(1.5f)
+            look = PanelLook(
+                Modifier.drawBehind {
+                    val off = (if (cardSized()) 5 else 2).dp.toPx()
+                    val o = shape.createOutline(size, layoutDirection, this)
+                    translate(off, off) { drawOutline(o, shadow) }
+                    drawOutline(o, solidBody)
+                },
+                Color.Transparent, BorderStroke(w.dp, ink), 0.dp, 0.dp
+            )
+        }
+        CardVariant.HOLO -> {
+            // Iridescent rim that runs through all three accents, with a faint diagonal sheen.
+            val rim = Brush.sweepGradient(listOf(extras.accent1, extras.accent2, extras.accent3, extras.accent1))
+            look = PanelLook(Modifier, color, BorderStroke((widthDp ?: 1.5f).coerceAtLeast(1f).dp, rim), 0.dp, 0.dp)
+            val a2 = extras.accent2
+            val a3 = extras.accent3
+            overlays += {
+                drawRect(
+                    Brush.linearGradient(
+                        0f to Color.Transparent, 0.42f to a2.copy(alpha = 0.07f), 0.5f to a3.copy(alpha = 0.10f), 0.58f to Color.Transparent,
+                        start = Offset.Zero, end = Offset(size.width, size.height)
+                    )
+                )
+            }
+        }
+        CardVariant.TICKET -> {
+            // Ticket stub: half-circle punches on both sides and a dashed inner rule.
+            look = PanelLook(Modifier, color, null, 0.dp, 0.dp)
+            val page = scheme.background
+            val rule = outline.copy(alpha = 0.55f)
+            overlays += {
+                if (cardSized()) {
+                    val r = 9.dp.toPx()
+                    drawCircle(page, r, Offset(0f, size.height / 2f))
+                    drawCircle(page, r, Offset(size.width, size.height / 2f))
+                    val inset = 5.dp.toPx()
+                    drawRoundRect(
+                        rule, Offset(inset, inset), Size(size.width - 2 * inset, size.height - 2 * inset),
+                        androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()),
+                        style = Stroke(1.dp.toPx(), pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
+                    )
+                }
+            }
+        }
+        CardVariant.BLUEPRINT -> {
+            // Technical drawing: see-through body, dashed outline and corner registration ticks.
+            look = PanelLook(Modifier, color.copy(alpha = color.alpha * 0.45f), null, 0.dp, 0.dp)
+            val ink = extras.accent1
+            val w = (widthDp ?: 1.2f).coerceAtLeast(1f)
+            overlays += {
+                val px = w.dp.toPx()
+                val o = shape.createOutline(size, layoutDirection, this)
+                drawOutline(o, ink.copy(alpha = 0.75f), style = Stroke(px, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 3.dp.toPx()))))
+                if (cardSized()) {
+                    val t = 10.dp.toPx()
+                    val m = 3.dp.toPx()
+                    val sw = px * 1.6f
+                    fun tick(x: Float, y: Float, dx: Float, dy: Float) {
+                        drawLine(ink, Offset(x, y), Offset(x + dx * t, y), sw)
+                        drawLine(ink, Offset(x, y), Offset(x, y + dy * t), sw)
+                    }
+                    tick(m, m, 1f, 1f); tick(size.width - m, m, -1f, 1f)
+                    tick(m, size.height - m, 1f, -1f); tick(size.width - m, size.height - m, -1f, -1f)
+                }
+            }
+        }
+        CardVariant.NEUMORPH -> {
+            // Soft extruded panel in the page colour: a light rim up-left, a dark rim down-right.
+            val page = scheme.background
+            val lightPage = page.luminanceOf() > 0.5f
+            val light = lerp(page, Color.White, if (lightPage) 0.9f else 0.16f)
+            val dark = lerp(page, Color.Black, if (lightPage) 0.18f else 0.7f)
+            val body = color.compositeOver(page)
+            look = PanelLook(
+                Modifier.drawBehind {
+                    val o = shape.createOutline(size, layoutDirection, this)
+                    val step = 1.5.dp.toPx()
+                    for (i in 4 downTo 1) {
+                        val a = 0.10f + 0.06f * (4 - i)
+                        translate(-step * i, -step * i) { drawOutline(o, light.copy(alpha = a)) }
+                        translate(step * i, step * i) { drawOutline(o, dark.copy(alpha = a)) }
+                    }
+                    drawOutline(o, body)
+                },
+                Color.Transparent, null, 0.dp, 0.dp
+            )
+        }
+        CardVariant.GRADIENT -> {
+            // Surface washed with a diagonal accent gradient, drawn under the content.
+            // Only real cards get the wash: nested cards and chips would stack it into a solid accent block.
+            val a1 = extras.accent1
+            val a2 = extras.accent2
+            look = PanelLook(Modifier, color, rewidth(border), 0.dp, 0.dp)
+            overlays += {
+                if (cardSized()) {
+                    drawRect(Brush.linearGradient(listOf(a1.copy(alpha = 0.13f), Color.Transparent, a2.copy(alpha = 0.09f)), start = Offset.Zero, end = Offset(size.width, size.height)))
                 }
             }
         }
@@ -260,3 +367,5 @@ internal fun buildPatternTile(pattern: BackgroundPattern, ink: Color, density: D
 @Composable
 fun themedTitleCase(title: String): String =
     if (LocalThemeExtras.current.titleCase == com.sbro.emucorev.data.theme.TitleCase.UPPER) title.uppercase() else title
+
+private fun Color.luminanceOf(): Float = this.luminance()
