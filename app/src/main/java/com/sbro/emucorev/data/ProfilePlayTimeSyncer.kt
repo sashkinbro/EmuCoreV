@@ -1,6 +1,7 @@
 package com.sbro.emucorev.data
 
 import android.content.Context
+import com.sbro.emucorev.core.PlayTimeSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,14 +86,26 @@ class ProfilePlayTimeSyncer internal constructor(
         private const val MAX_BATCHES_PER_SYNC = 3
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-        /** Fire-and-forget entry point for emulation lifecycle callbacks. */
-        fun recordAndSync(context: Context, titleId: String, title: String, durationMs: Long) {
+        /**
+         * Fire-and-forget entry point for emulation lifecycle callbacks. A finished [session] is also kept
+         * in the signed-in profile's recent sessions (trimmed by the next upload).
+         */
+        fun recordAndSync(
+            context: Context,
+            titleId: String,
+            title: String,
+            durationMs: Long,
+            session: PlayTimeSession? = null
+        ) {
             val applicationContext = context.applicationContext
             scope.launch {
                 runCatchingCancellable {
                     val syncer = ProfilePlayTimeSyncer(applicationContext)
                     syncer.recordSession(titleId, title, durationMs)
                     syncer.syncPending()
+                }
+                if (session != null) {
+                    runCatchingCancellable { PlayerProfileRepository(applicationContext).recordRecentSession(session) }
                 }
             }
         }

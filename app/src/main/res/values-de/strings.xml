@@ -2366,4 +2366,5 @@
     <string name="settings_live_theme_background">Animierter Theme-Hintergrund</string>
     <string name="settings_live_theme_background_desc">Dieses Theme hat einen lebendigen Hintergrund in der Bibliothek</string>
     <string name="settings_live_theme_background_help">Ausschalten, damit der Hintergrund stillsteht. Mit Energiesparmodus oder ausgeschalteten Systemanimationen steht er ebenfalls still.</string>
+    <string name="play_time_device_sessions_note">Sitzungen auf diesem Gerät</string>
 </resources>

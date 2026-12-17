@@ -2367,4 +2367,5 @@
     <string name="settings_live_theme_background">پس‌زمینه متحرک پوسته</string>
     <string name="settings_live_theme_background_desc">این پوسته در کتابخانه پس‌زمینه زنده دارد</string>
     <string name="settings_live_theme_background_help">برای ثابت ماندن پس‌زمینه خاموشش کنید. با صرفه‌جویی باتری یا خاموش بودن انیمیشن‌های سیستم هم ثابت می‌ماند.</string>
+    <string name="play_time_device_sessions_note">نشست‌ها در این دستگاه</string>
 </resources>

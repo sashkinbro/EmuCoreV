@@ -40,7 +40,7 @@ class EmuCoreVApp : Application() {
             runCatching { AppIconManager.applyProIcon(app, AppPreferences(app).proUnlocked) }
             runCatching {
                 PlayTimeRepository(app).finishOpenSessions().forEach { session ->
-                    ProfilePlayTimeSyncer.recordAndSync(app, session.titleId, session.title, session.durationMs)
+                    ProfilePlayTimeSyncer.recordAndSync(app, session.titleId, session.title, session.durationMs, session)
                 }
             }
             runCatching { ProfilePlayTimeSyncer.syncPendingAsync(app) }

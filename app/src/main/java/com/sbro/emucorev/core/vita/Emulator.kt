@@ -1783,7 +1783,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     private fun finishPlayTimeSessionIfNeeded(scheduleBackup: Boolean = true) {
         val sessionId = playTimeSessionId ?: return
-        PlayTimeRepository(this).finishSession(sessionId)
+        val finishedSession = PlayTimeRepository(this).finishSession(sessionId)
         val durationMs = (System.currentTimeMillis() - playTimeSessionStartedAt).coerceAtLeast(0L)
         AppAnalytics.logEmulationEnded(durationMs, analyticsRenderer, analyticsAudioBackend)
         val titleId = playTimeSessionTitleId
@@ -1791,7 +1791,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             val title = runCatching {
                 InstalledGameRepository().findByTitleId(this, titleId)?.title
             }.getOrNull().orEmpty().ifBlank { titleId }
-            ProfilePlayTimeSyncer.recordAndSync(applicationContext, titleId, title, durationMs)
+            ProfilePlayTimeSyncer.recordAndSync(applicationContext, titleId, title, durationMs, finishedSession)
         }
         playTimeSessionId = null
         playTimeSessionTitleId = ""

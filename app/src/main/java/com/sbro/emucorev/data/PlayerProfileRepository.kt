@@ -24,6 +24,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.PlayTimeSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -62,7 +63,9 @@ data class PlayerProfile(
     val isProMember: Boolean = false,
     val publicDevice: PublicPlayerDevice? = null,
     val achievementCount: Int = 0,
-    val achievementPoints: Int = 0
+    val achievementPoints: Int = 0,
+    /** The account's last finished sessions from every device, oldest first; private to the owner. */
+    val recentSessions: List<PlayTimeSession> = emptyList()
 )
 
 data class PlayerGamePlayStat(
@@ -646,6 +649,13 @@ class PlayerProfileRepository(context: Context) {
                 put(FIELD_PROFILE_ACCENT, profileAccent)
                 put(FIELD_FAVORITE_GAME_KEYS, favoriteGameKeys)
                 put(FIELD_SYNCED_BATCH_IDS, ProfileDocLogic.rememberBatch(rememberedBatches, batchId))
+                // recordRecentSession only appends; keep the newest sessions here.
+                val sessions = snapshot.recentSessionList()
+                if (sessions.size > MAX_RECENT_SESSIONS) {
+                    put(FIELD_RECENT_SESSIONS, sessions
+                        .sortedBy { (it[SESSION_ENDED_AT] as? Number)?.toLong() ?: 0L }
+                        .takeLast(MAX_RECENT_SESSIONS))
+                }
                 put(FIELD_UPDATED_AT, FieldValue.serverTimestamp())
                 put(FIELD_CREATED_AT, snapshot.getTimestamp(FIELD_CREATED_AT) ?: FieldValue.serverTimestamp())
             }
@@ -783,7 +793,53 @@ class PlayerProfileRepository(context: Context) {
             isProMember = getBoolean(FIELD_PRO_MEMBER) == true,
             publicDevice = publicDevice(),
             achievementCount = (getLong(FIELD_ACHIEVEMENT_COUNT) ?: 0L).toInt(),
-            achievementPoints = (getLong(FIELD_ACHIEVEMENT_POINTS) ?: 0L).toInt()
+            achievementPoints = (getLong(FIELD_ACHIEVEMENT_POINTS) ?: 0L).toInt(),
+            recentSessions = recentSessionList().mapNotNull(::recentSessionFromMap)
+        )
+    }
+
+    private fun DocumentSnapshot.recentSessionList(): List<Map<*, *>> =
+        (get(FIELD_RECENT_SESSIONS) as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+
+    /**
+     * Keeps a finished session in the owner's profile, so the Play Time log comes back after signing in
+     * again or on another device. arrayUnion is queued offline and de-duplicates a retried write; the
+     * list is trimmed to [MAX_RECENT_SESSIONS] by the next play-time upload.
+     */
+    suspend fun recordRecentSession(session: PlayTimeSession) {
+        val user = auth.currentUser ?: return
+        val endedAt = session.endedAt ?: return
+        if (session.durationMs <= 0L || session.titleId.isBlank()) return
+        val entry = buildMap<String, Any> {
+            put(SESSION_ID, session.id.take(MAX_SESSION_ID_LENGTH))
+            put(SESSION_TITLE_ID, session.titleId.take(MAX_SERIAL_LENGTH))
+            put(SESSION_TITLE, session.title.take(MAX_GAME_TITLE_LENGTH))
+            put(SESSION_STARTED_AT, session.startedAt)
+            put(SESSION_ENDED_AT, endedAt)
+            put(SESSION_DURATION_MS, session.durationMs)
+        }
+        firestore.collection(USERS_COLLECTION).document(user.uid)
+            .set(
+                mapOf(FIELD_UID to user.uid, FIELD_RECENT_SESSIONS to FieldValue.arrayUnion(entry)),
+                SetOptions.merge()
+            )
+            .await()
+    }
+
+    private fun recentSessionFromMap(map: Map<*, *>): PlayTimeSession? {
+        val id = map[SESSION_ID] as? String ?: return null
+        val titleId = (map[SESSION_TITLE_ID] as? String)?.takeIf { it.isNotBlank() } ?: return null
+        val startedAt = (map[SESSION_STARTED_AT] as? Number)?.toLong() ?: return null
+        val endedAt = (map[SESSION_ENDED_AT] as? Number)?.toLong() ?: return null
+        val durationMs = (map[SESSION_DURATION_MS] as? Number)?.toLong()?.takeIf { it > 0L } ?: return null
+        return PlayTimeSession(
+            id = id,
+            titleId = titleId,
+            title = (map[SESSION_TITLE] as? String)?.takeIf { it.isNotBlank() } ?: titleId,
+            startedAt = startedAt,
+            endedAt = endedAt,
+            durationMs = durationMs,
+            lastSeenAt = endedAt
         )
     }
 
@@ -1015,6 +1071,15 @@ class PlayerProfileRepository(context: Context) {
         private const val FIELD_PRO_MEMBER = "proMember"
         private const val FIELD_ACHIEVEMENT_COUNT = "achievementCount"
         private const val FIELD_ACHIEVEMENT_POINTS = "achievementPoints"
+        private const val FIELD_RECENT_SESSIONS = "recentSessions"
+        private const val MAX_RECENT_SESSIONS = 50
+        private const val MAX_SESSION_ID_LENGTH = 160
+        private const val SESSION_ID = "id"
+        private const val SESSION_TITLE_ID = "k"
+        private const val SESSION_TITLE = "t"
+        private const val SESSION_STARTED_AT = "a"
+        private const val SESSION_ENDED_AT = "e"
+        private const val SESSION_DURATION_MS = "ms"
 
         private const val ACTIVITY_PLAY_TIME_MS = "playTimeMs"
         private const val ACTIVITY_SESSIONS = "sessions"

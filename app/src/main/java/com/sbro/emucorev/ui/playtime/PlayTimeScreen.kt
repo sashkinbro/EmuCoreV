@@ -141,7 +141,8 @@ fun PlayTimeScreen(
                 )
             }
 
-            if (uiState.visibleSessions.isEmpty()) {
+            // Signed in, the profile can hold play time from other devices without any session on this one.
+            if (uiState.visibleSessions.isEmpty() && (uiState.selectedTitleId != null || uiState.totalMs <= 0L)) {
                 item {
                     EmptyPlayTimeState(
                         body = stringResource(
@@ -173,12 +174,20 @@ fun PlayTimeScreen(
                         }
                     }
                 }
-                item {
+                if (uiState.visibleSessions.isNotEmpty()) item {
                     PlayTimeSection(
                         title = stringResource(R.string.play_time_recent_sessions),
                         modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            // Totals cover the whole account; only a device-only log needs this hint.
+                            if (uiState.source == PlayTimeSource.Profile && !uiState.hasProfileSessions) {
+                                Text(
+                                    text = stringResource(R.string.play_time_device_sessions_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             uiState.visibleSessions.take(18).forEach { session ->
                                 SessionRow(session = session)
                             }

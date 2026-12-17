@@ -2376,4 +2376,5 @@
     <string name="settings_live_theme_background">Animowane tło motywu</string>
     <string name="settings_live_theme_background_desc">Ten motyw ma w bibliotece żywe tło</string>
     <string name="settings_live_theme_background_help">Wyłącz, aby tło było nieruchome. Pozostaje nieruchome także przy oszczędzaniu baterii lub wyłączonych animacjach systemu.</string>
+    <string name="play_time_device_sessions_note">Sesje na tym urządzeniu</string>
 </resources>

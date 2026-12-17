@@ -2376,4 +2376,5 @@
     <string name="settings_live_theme_background">Анімований фон теми</string>
     <string name="settings_live_theme_background_desc">У цієї теми живий фон у бібліотеці</string>
     <string name="settings_live_theme_background_help">Вимкніть, щоб фон стояв на місці. Він також не рухається з економією заряду або вимкненими системними анімаціями.</string>
+    <string name="play_time_device_sessions_note">Сеанси на цьому пристрої</string>
 </resources>

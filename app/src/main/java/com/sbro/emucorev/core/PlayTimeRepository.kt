@@ -73,21 +73,24 @@ class PlayTimeRepository(private val context: Context) {
         return session
     }
 
+    /** Closes the open session [sessionId]; returns it as stored, or null when it was not open. */
     @Synchronized
-    fun finishSession(sessionId: String?, endedAt: Long = System.currentTimeMillis()) {
-        if (sessionId.isNullOrBlank()) return
+    fun finishSession(sessionId: String?, endedAt: Long = System.currentTimeMillis()): PlayTimeSession? {
+        if (sessionId.isNullOrBlank()) return null
         val sessions = readSessionsLocked()
+        var finished: PlayTimeSession? = null
         val updated = sessions.map { session ->
             if (session.id == sessionId && session.endedAt == null) {
                 session.copy(
                     endedAt = endedAt,
                     durationMs = max(0L, endedAt - session.startedAt)
-                )
+                ).also { finished = it }
             } else {
                 session
             }
         }
         writeSessionsLocked(updated)
+        return finished
     }
 
     @Synchronized

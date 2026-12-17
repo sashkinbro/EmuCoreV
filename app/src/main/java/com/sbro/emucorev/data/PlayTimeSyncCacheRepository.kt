@@ -69,6 +69,20 @@ class PlayTimeSyncCacheRepository(context: Context) {
         }
     }
 
+    /**
+     * Read-only view of [uid]'s play time the cloud has not confirmed yet: its sealed batches plus its open
+     * entries (and unowned ones it would adopt). Nothing is sealed, moved or removed.
+     */
+    suspend fun snapshotUnflushed(uid: String): List<PlayerPlayTimeDelta> {
+        if (uid.isBlank()) return emptyList()
+        return mutex.withLock {
+            withContext(Dispatchers.IO) {
+                readSealedLocked().filter { it.uid == uid }.flatMap { it.entries } +
+                    readOpenLocked().values.filter { it.uid == uid || it.uid.isBlank() }
+            }
+        }
+    }
+
     /** Removes a batch the server has confirmed. Unknown ids are ignored. */
     suspend fun removeBatch(batchId: String) {
         mutex.withLock {

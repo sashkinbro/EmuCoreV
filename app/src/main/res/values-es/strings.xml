@@ -2371,4 +2371,5 @@
     <string name="settings_live_theme_background">Fondo animado del tema</string>
     <string name="settings_live_theme_background_desc">Este tema tiene un fondo vivo en la biblioteca</string>
     <string name="settings_live_theme_background_help">Desactívalo para que el fondo quede fijo. También queda fijo con el ahorro de batería o sin animaciones del sistema.</string>
+    <string name="play_time_device_sessions_note">Sesiones en este dispositivo</string>
 </resources>
