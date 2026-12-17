@@ -135,6 +135,97 @@ class TouchControlLayoutRepository(
         preferences.edit { remove(KEY_LAYOUT) }
     }
 
+    /** "My layouts": named layouts the editor can save and apply in one tap. */
+    fun savedLayouts(): List<SavedTouchLayout> = runCatching {
+        val array = JSONArray(preferences.getString(KEY_SAVED_LAYOUTS, null) ?: return emptyList())
+        buildList {
+            for (index in 0 until array.length()) {
+                val item = array.optJSONObject(index) ?: continue
+                val layout = item.optJSONArray("layout")?.toString()?.let(::decode)?.takeIf { it.isNotEmpty() } ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                add(SavedTouchLayout(id, item.optString("name").take(MAX_LAYOUT_NAME), layout))
+            }
+        }.take(MAX_SAVED_LAYOUTS)
+    }.getOrDefault(emptyList())
+
+    /** Returns false when [MAX_SAVED_LAYOUTS] are already kept. */
+    fun saveNamedLayout(name: String, elements: List<TouchControlElement>): Boolean {
+        val current = savedLayouts()
+        if (current.size >= MAX_SAVED_LAYOUTS) return false
+        val entry = SavedTouchLayout(java.util.UUID.randomUUID().toString(), name.take(MAX_LAYOUT_NAME), elements)
+        writeSavedLayouts(current + entry)
+        return true
+    }
+
+    fun deleteNamedLayout(id: String) {
+        writeSavedLayouts(savedLayouts().filterNot { it.id == id })
+    }
+
+    private fun writeSavedLayouts(layouts: List<SavedTouchLayout>) {
+        val array = JSONArray()
+        layouts.take(MAX_SAVED_LAYOUTS).forEach { layout ->
+            array.put(
+                JSONObject()
+                    .put("id", layout.id)
+                    .put("name", layout.name)
+                    .put("layout", JSONArray(encode(layout.elements)))
+            )
+        }
+        preferences.edit { putString(KEY_SAVED_LAYOUTS, array.toString()) }
+    }
+
+    /** One layout as a shareable file, like EmuCoreX's layout export. */
+    fun encodeLayoutDocument(name: String, elements: List<TouchControlElement>): String =
+        JSONObject()
+            .put("format", LAYOUT_DOCUMENT_FORMAT)
+            .put("name", name.take(MAX_LAYOUT_NAME))
+            .put("layout", JSONArray(encode(elements)))
+            .toString(2)
+
+    /** A layout file's name and elements, or null when the text is not an EmuCoreV touch layout. */
+    fun decodeLayoutDocument(text: String): SavedTouchLayout? = runCatching {
+        val root = JSONObject(text)
+        if (root.optString("format") != LAYOUT_DOCUMENT_FORMAT) return null
+        val elements = root.optJSONArray("layout")?.toString()?.let(::decode)?.takeIf { it.isNotEmpty() } ?: return null
+        SavedTouchLayout(java.util.UUID.randomUUID().toString(), root.optString("name").trim().take(MAX_LAYOUT_NAME), elements)
+    }.getOrNull()
+
+    /** Every stored layout (global, per game, saved ones) for the settings backups. */
+    fun exportJson(): JSONObject {
+        val json = JSONObject()
+        preferences.all.forEach { (key, value) ->
+            when {
+                key == KEY_LAYOUT || key.startsWith(KEY_GAME_LAYOUT_PREFIX) || key == KEY_SAVED_LAYOUTS ->
+                    (value as? String)?.let { json.put(key, it) }
+                key == KEY_SHOULDER_VISIBILITY_MIGRATED -> (value as? Boolean)?.let { json.put(key, it) }
+            }
+        }
+        return json
+    }
+
+    /** Replaces the stored layouts with a backup's; entries that do not decode are dropped. */
+    fun importJson(json: JSONObject) {
+        preferences.edit {
+            preferences.all.keys.filter {
+                it == KEY_LAYOUT || it.startsWith(KEY_GAME_LAYOUT_PREFIX) || it == KEY_SAVED_LAYOUTS
+            }.forEach(::remove)
+            json.keys().forEach { key ->
+                when {
+                    key == KEY_LAYOUT || (key.startsWith(KEY_GAME_LAYOUT_PREFIX) &&
+                        normalizeTitleId(key.removePrefix(KEY_GAME_LAYOUT_PREFIX)) != null) -> {
+                        val raw = json.optString(key)
+                        if (decode(raw) != null) putString(key, raw)
+                    }
+                    key == KEY_SAVED_LAYOUTS -> {
+                        val raw = json.optString(key)
+                        if (runCatching { JSONArray(raw) }.isSuccess) putString(key, raw)
+                    }
+                    key == KEY_SHOULDER_VISIBILITY_MIGRATED -> putBoolean(key, json.optBoolean(key, true))
+                }
+            }
+        }
+    }
+
     private fun encode(elements: List<TouchControlElement>): String {
         val array = JSONArray()
         elements.distinctBy { it.id }.map { it.normalized() }.forEach { element ->
@@ -194,8 +285,17 @@ class TouchControlLayoutRepository(
         const val KEY_LAYOUT = "layout_v1"
         const val KEY_GAME_LAYOUT_PREFIX = "layout_v1_game_"
         const val KEY_SHOULDER_VISIBILITY_MIGRATED = "shoulder_visibility_migrated_v1"
+        const val KEY_SAVED_LAYOUTS = "saved_layouts_v1"
+        const val MAX_LAYOUT_NAME = 40
+        const val LAYOUT_DOCUMENT_FORMAT = "emucorev-touch-layout-v1"
     }
 }
+
+/** A named touch layout from the editor's "My layouts". */
+data class SavedTouchLayout(val id: String, val name: String, val elements: List<TouchControlElement>)
+
+/** How many named layouts the editor keeps. */
+internal const val MAX_SAVED_LAYOUTS = 10
 
 object TouchControlIds {
     const val L2 = "l2"

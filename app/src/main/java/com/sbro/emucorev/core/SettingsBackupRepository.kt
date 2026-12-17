@@ -3,6 +3,8 @@ package com.sbro.emucorev.core
 import android.content.Context
 import android.net.Uri
 import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.ControlPreferences
+import com.sbro.emucorev.data.InputRemapRepository
 import com.sbro.emucorev.data.CoverArtRepository
 import com.sbro.emucorev.data.AppFont
 import com.sbro.emucorev.data.CustomizationPreferences
@@ -36,10 +38,17 @@ class SettingsBackupRepository(
                     .put("themeMode", preferences.themeMode.name)
                     .put("appLanguage", preferences.appLanguage.name)
                     .putNullable("skippedUpdateTag", preferences.skippedUpdateTag)
+                    .put("showEmulationQuickBar", preferences.showEmulationQuickBar)
+                    .put("confirmSaveStateActions", preferences.confirmSaveStateActions)
             )
             .put("core", config.toUserSetJson())
             .put("keyboardMouse", KeyboardMouseSettingsCodec.encode(preferences.keyboardMouseSettings))
             .put("rearTouch", com.sbro.emucorev.core.input.RearTouchProfileRepository(context).exportAll())
+            // EmuCoreX's control extras ride as JSON strings: cloud profiles keep them inside portableSettings,
+            // whose Firestore map must not grow new nested shapes the rules do not know.
+            .put(CONTROLS_JSON_FIELD, ControlPreferences(context).exportJson().toString())
+            .put(INPUT_REMAP_JSON_FIELD, InputRemapRepository(context).exportJson().toString())
+            .put(TOUCH_LAYOUTS_JSON_FIELD, com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.exportJson().toString())
             .put(
                 "customization",
                 JSONObject()
@@ -101,6 +110,13 @@ class SettingsBackupRepository(
             preferences.themeMode = app.optEnum("themeMode", preferences.themeMode)
             preferences.appLanguage = app.optEnum("appLanguage", preferences.appLanguage)
             preferences.applyAppLanguage()
+            (app.opt("showEmulationQuickBar") as? Boolean)?.let { preferences.showEmulationQuickBar = it }
+            (app.opt("confirmSaveStateActions") as? Boolean)?.let { preferences.confirmSaveStateActions = it }
+        }
+        if (applyApp) root.optJsonString(CONTROLS_JSON_FIELD)?.let { ControlPreferences(context).importJson(it) }
+        if (applyApp) root.optJsonString(INPUT_REMAP_JSON_FIELD)?.let { InputRemapRepository(context).importJsonBlocking(it) }
+        if (applyApp) root.optJsonString(TOUCH_LAYOUTS_JSON_FIELD)?.let {
+            com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository(context) { null }.importJson(it)
         }
         if (applyApp) root.optJSONObject("keyboardMouse")?.let { saved ->
             preferences.keyboardMouseSettings = KeyboardMouseSettingsCodec.decode(saved)
@@ -281,6 +297,12 @@ class SettingsBackupRepository(
         .put("gamepadInvertLeftY", gamepadInvertLeftY)
         .put("gamepadInvertRightX", gamepadInvertRightX)
         .put("gamepadInvertRightY", gamepadInvertRightY)
+        .put("gamepadLeftStickNegativeDeadzone", gamepadLeftStickNegativeDeadzone)
+        .put("gamepadRightStickNegativeDeadzone", gamepadRightStickNegativeDeadzone)
+        .put("gamepadLeftStickAntiDeadzone", gamepadLeftStickAntiDeadzone)
+        .put("gamepadRightStickAntiDeadzone", gamepadRightStickAntiDeadzone)
+        .put("gamepadLeftStickCurve", gamepadLeftStickCurve)
+        .put("gamepadRightStickCurve", gamepadRightStickCurve)
         .put("stretchDisplayArea", stretchDisplayArea)
         .put("frameLimit", frameLimit)
         .put("vSync", vSync)
@@ -358,6 +380,12 @@ class SettingsBackupRepository(
         gamepadInvertLeftY = optBoolean("gamepadInvertLeftY", defaults.gamepadInvertLeftY),
         gamepadInvertRightX = optBoolean("gamepadInvertRightX", defaults.gamepadInvertRightX),
         gamepadInvertRightY = optBoolean("gamepadInvertRightY", defaults.gamepadInvertRightY),
+        gamepadLeftStickNegativeDeadzone = optInt("gamepadLeftStickNegativeDeadzone", defaults.gamepadLeftStickNegativeDeadzone).coerceIn(0, 30),
+        gamepadRightStickNegativeDeadzone = optInt("gamepadRightStickNegativeDeadzone", defaults.gamepadRightStickNegativeDeadzone).coerceIn(0, 30),
+        gamepadLeftStickAntiDeadzone = optInt("gamepadLeftStickAntiDeadzone", defaults.gamepadLeftStickAntiDeadzone).coerceIn(0, 50),
+        gamepadRightStickAntiDeadzone = optInt("gamepadRightStickAntiDeadzone", defaults.gamepadRightStickAntiDeadzone).coerceIn(0, 50),
+        gamepadLeftStickCurve = optInt("gamepadLeftStickCurve", defaults.gamepadLeftStickCurve).coerceIn(50, 200),
+        gamepadRightStickCurve = optInt("gamepadRightStickCurve", defaults.gamepadRightStickCurve).coerceIn(50, 200),
         stretchDisplayArea = optBoolean("stretchDisplayArea", defaults.stretchDisplayArea),
         frameLimit = FrameLimit.normalize(optInt("frameLimit", defaults.frameLimit)),
         vSync = optBoolean("vSync", defaults.vSync),
@@ -402,6 +430,13 @@ class SettingsBackupRepository(
         return if (has(name)) optLong(name, fallback) else fallback
     }
 
+    /** A nested JSON object stored as a string (or, from older writers, as an object). */
+    private fun JSONObject.optJsonString(name: String): JSONObject? = when (val value = opt(name)) {
+        is JSONObject -> value
+        is String -> runCatching { JSONObject(value) }.getOrNull()
+        else -> null
+    }
+
     private fun JSONObject.optNullableString(name: String): String? {
         return if (!has(name) || isNull(name)) null else optString(name).takeIf(String::isNotBlank)
     }
@@ -418,6 +453,9 @@ class SettingsBackupRepository(
     companion object {
         private const val BACKUP_FORMAT_VERSION = 1
         private const val CONFIG_SCHEMA_FIELD = "configSchemaVersion"
+        internal const val CONTROLS_JSON_FIELD = "controlsJson"
+        internal const val INPUT_REMAP_JSON_FIELD = "inputRemapJson"
+        internal const val TOUCH_LAYOUTS_JSON_FIELD = "touchLayoutsJson"
 
         /** Config schema a backup was written with; backups from before the stamp count as 0. */
         fun backupConfigSchema(root: JSONObject): Int = root.optInt(CONFIG_SCHEMA_FIELD, 0)

@@ -52,6 +52,13 @@ data class VitaCoreConfig(
     val gamepadInvertLeftY: Boolean = false,
     val gamepadInvertRightX: Boolean = false,
     val gamepadInvertRightY: Boolean = false,
+    // Gamepad stick tuning (EmuCoreX): negative dead zone, anti-dead zone and response curve, per stick.
+    val gamepadLeftStickNegativeDeadzone: Int = 0,
+    val gamepadRightStickNegativeDeadzone: Int = 0,
+    val gamepadLeftStickAntiDeadzone: Int = 0,
+    val gamepadRightStickAntiDeadzone: Int = 0,
+    val gamepadLeftStickCurve: Int = 100,
+    val gamepadRightStickCurve: Int = 100,
     val stretchDisplayArea: Boolean = false,
     val frameLimit: Int = FrameLimit.AUTO,
     val vSync: Boolean = true,
@@ -365,6 +372,12 @@ class VitaCoreConfigRepository(private val context: Context) {
             gamepadInvertLeftY = values["gamepad-invert-left-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertLeftY,
             gamepadInvertRightX = values["gamepad-invert-right-x"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightX,
             gamepadInvertRightY = values["gamepad-invert-right-y"]?.toBooleanStrictOrNull() ?: defaults.gamepadInvertRightY,
+            gamepadLeftStickNegativeDeadzone = (values["gamepad-left-stick-negative-deadzone"]?.toIntOrNull() ?: defaults.gamepadLeftStickNegativeDeadzone).coerceIn(0, 30),
+            gamepadRightStickNegativeDeadzone = (values["gamepad-right-stick-negative-deadzone"]?.toIntOrNull() ?: defaults.gamepadRightStickNegativeDeadzone).coerceIn(0, 30),
+            gamepadLeftStickAntiDeadzone = (values["gamepad-left-stick-anti-deadzone"]?.toIntOrNull() ?: defaults.gamepadLeftStickAntiDeadzone).coerceIn(0, 50),
+            gamepadRightStickAntiDeadzone = (values["gamepad-right-stick-anti-deadzone"]?.toIntOrNull() ?: defaults.gamepadRightStickAntiDeadzone).coerceIn(0, 50),
+            gamepadLeftStickCurve = (values["gamepad-left-stick-curve"]?.toIntOrNull() ?: defaults.gamepadLeftStickCurve).coerceIn(50, 200),
+            gamepadRightStickCurve = (values["gamepad-right-stick-curve"]?.toIntOrNull() ?: defaults.gamepadRightStickCurve).coerceIn(50, 200),
             stretchDisplayArea = values["stretch_the_display_area"]?.toBooleanStrictOrNull() ?: defaults.stretchDisplayArea,
             frameLimit = FrameLimit.normalize(values["frame-limit"]?.toIntOrNull() ?: defaults.frameLimit),
             vSync = values["v-sync"]?.toBooleanStrictOrNull() ?: defaults.vSync,
@@ -440,6 +453,12 @@ class VitaCoreConfigRepository(private val context: Context) {
         values["gamepad-invert-left-y"] = config.gamepadInvertLeftY.toString()
         values["gamepad-invert-right-x"] = config.gamepadInvertRightX.toString()
         values["gamepad-invert-right-y"] = config.gamepadInvertRightY.toString()
+        values["gamepad-left-stick-negative-deadzone"] = config.gamepadLeftStickNegativeDeadzone.toString()
+        values["gamepad-right-stick-negative-deadzone"] = config.gamepadRightStickNegativeDeadzone.toString()
+        values["gamepad-left-stick-anti-deadzone"] = config.gamepadLeftStickAntiDeadzone.toString()
+        values["gamepad-right-stick-anti-deadzone"] = config.gamepadRightStickAntiDeadzone.toString()
+        values["gamepad-left-stick-curve"] = config.gamepadLeftStickCurve.toString()
+        values["gamepad-right-stick-curve"] = config.gamepadRightStickCurve.toString()
         values["stretch_the_display_area"] = config.stretchDisplayArea.toString()
         values["frame-limit"] = FrameLimit.normalize(config.frameLimit).toString()
         values["v-sync"] = config.vSync.toString()
@@ -620,6 +639,7 @@ class VitaCoreConfigRepository(private val context: Context) {
             "gamepad-bindings",
             "gamepad-vibration", "gamepad-vibration-strength", "device-vibration-fallback", "gamepad-swap-sticks",
             "gamepad-invert-left-x", "gamepad-invert-left-y", "gamepad-invert-right-x", "gamepad-invert-right-y",
+            "gamepad-left-stick-negative-deadzone", "gamepad-right-stick-negative-deadzone", "gamepad-left-stick-anti-deadzone", "gamepad-right-stick-anti-deadzone", "gamepad-left-stick-curve", "gamepad-right-stick-curve",
             "stretch_the_display_area", "frame-limit", "v-sync", "audio-volume",
             "mic-enabled", "mic-gain", "mic-input-device", "ngs-enable",
             "sys-button", "sys-lang", "archive-log", "log-level",

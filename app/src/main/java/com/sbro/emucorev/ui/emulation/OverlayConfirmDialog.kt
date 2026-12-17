@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -57,7 +58,8 @@ fun OverlayConfirmDialog(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    destructive: Boolean = false
+    destructive: Boolean = false,
+    confirmTestTag: String? = null
 ) {
     val confirmFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
@@ -142,6 +144,7 @@ fun OverlayConfirmDialog(
                     TextButton(
                         onClick = onConfirm,
                         modifier = Modifier
+                            .then(if (confirmTestTag != null) Modifier.testTag(confirmTestTag) else Modifier)
                             .focusRequester(confirmFocus)
                             .controllerFocus(neonShape(16.dp))
                     ) { Text(text = confirmText, color = accent) }

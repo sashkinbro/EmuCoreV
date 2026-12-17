@@ -422,6 +422,12 @@ private fun ControlsTab(
             SyncedSlider(value = uiState.coreConfig.analogMultiplier, onValueChange = { value -> viewModel.updateCoreSettings { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }, valueRange = 0.5f..2f, steps = 14)
         }
     }
+    SectionCard(title = stringResource(R.string.controls_remap_section), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+        ControlsRemapSettingsContent()
+    }
+    SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+        GameMenuEdgeHandleSettingsContent()
+    }
     SectionCard(
         title = stringResource(R.string.touch_layout_settings_title),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)
@@ -579,6 +585,12 @@ private fun ControlsTab(
         Toggle(stringResource(R.string.settings_gamepad_swap_sticks), stringResource(R.string.settings_help_gamepad_swap_sticks), uiState.coreConfig.gamepadSwapSticks, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadSwapSticks = defaults.gamepadSwapSticks) } }, enabled = gamepadConnected)
         Toggle(stringResource(R.string.settings_gamepad_invert_left_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertLeftY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }, enabled = gamepadConnected)
         Toggle(stringResource(R.string.settings_gamepad_invert_right_y), stringResource(R.string.settings_help_gamepad_invert_y), uiState.coreConfig.gamepadInvertRightY, { enabled -> if (gamepadConnected) viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = enabled) } }, { viewModel.updateCoreSettings { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }, enabled = gamepadConnected)
+        GamepadStickTuningRows(
+            config = uiState.coreConfig,
+            defaults = defaults,
+            enabled = gamepadConnected,
+            onChange = { transform -> viewModel.updateCoreSettings(transform) }
+        )
     }
     GlobalGamepadMappingSection(uiState.coreConfig) { bindings ->
         viewModel.updateCoreSettings { it.copy(gamepadBindings = bindings) }

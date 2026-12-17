@@ -118,6 +118,11 @@ import com.sbro.emucorev.core.KeyboardMouseManager
 import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.SaveStateResult
 import com.sbro.emucorev.core.ScreenshotPublisher
+import com.sbro.emucorev.core.vita.HostGamepads
+import com.sbro.emucorev.data.ControlPreferences
+import com.sbro.emucorev.data.InputRemapRepository
+import com.sbro.emucorev.data.QuickDockActionId
+import com.sbro.emucorev.data.QuickDockConfig
 import com.sbro.emucorev.core.VitaLaunchBridge
 import com.sbro.emucorev.core.SaveStateRepository
 import com.sbro.emucorev.core.SaveStateSlot
@@ -185,6 +190,45 @@ fun EmulationOverlayHost(
         initial = appPreferences.confirmSaveStateActions
     )
     val controlLayoutRepository = remember(activity) { TouchControlLayoutRepository(activity) }
+    val controlPreferences = remember(activity) { ControlPreferences(activity) }
+    val inputRemapRepository = remember(activity) { InputRemapRepository(activity) }
+    // The button remap and a game's own stick feel follow the running title (Settings → Controls).
+    LaunchedEffect(gameId) { inputRemapRepository.activateGame(gameId.ifBlank { null }) }
+    DisposableEffect(activity) { onDispose { InputRemapRepository.deactivate() } }
+    val gameControlFeel by InputRemapRepository.activeFeel.collectAsState()
+    val globalControlFeel by controlPreferences.controlFeelFlow.collectAsState(initial = controlPreferences.controlFeel)
+    val controlFeel = gameControlFeel ?: globalControlFeel
+    val touchStickFeel = remember(controlFeel) { TouchStickFeel.from(controlFeel) }
+    val preferExternalPad by controlPreferences.preferExternalGamepadPlayerOne.collectAsState(
+        initial = controlPreferences.preferExternalGamepadPlayerOneValue
+    )
+    LaunchedEffect(preferExternalPad) { HostGamepads.preferExternalPlayerOne = preferExternalPad }
+    val gamepadHotkeysEnabled by controlPreferences.gamepadHotkeysEnabled.collectAsState(
+        initial = controlPreferences.gamepadHotkeysEnabledValue
+    )
+    val gamepadHotkeys by controlPreferences.gamepadHotkeys.collectAsState(initial = controlPreferences.gamepadHotkeysValue)
+    LaunchedEffect(gamepadHotkeysEnabled, gamepadHotkeys) {
+        HostGamepads.Hotkeys.configure(gamepadHotkeysEnabled, gamepadHotkeys)
+    }
+    DisposableEffect(activity) { onDispose { HostGamepads.Hotkeys.configure(false, emptyMap()) } }
+    val handleSettings by controlPreferences.gameMenuHandleSettings.collectAsState(
+        initial = controlPreferences.currentGameMenuHandleSettings
+    )
+    // Idle dimming is shared by the on-screen controls and the edge handle; touching either wakes both.
+    var lastOverlayTouchNanos by remember { mutableLongStateOf(0L) }
+    var overlayIdle by remember { mutableStateOf(false) }
+    LaunchedEffect(lastOverlayTouchNanos, controlFeel.autoDimSeconds) {
+        overlayIdle = false
+        if (controlFeel.autoDimSeconds > 0) {
+            kotlinx.coroutines.delay(controlFeel.autoDimSeconds * 1000L)
+            overlayIdle = true
+        }
+    }
+    val dimFactor by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (overlayIdle) controlFeel.dimOpacity / 100f else 1f,
+        animationSpec = tween(durationMillis = if (overlayIdle) 600 else 120),
+        label = "overlay_auto_dim"
+    )
     val rearTouchRepository = remember(activity) { com.sbro.emucorev.core.input.RearTouchProfileRepository(activity) }
     var rearTouchProfile by remember(activity, gameId) { mutableStateOf(rearTouchRepository.effective(gameId)) }
     var showRearTouchSettings by remember(gameId) { mutableStateOf(false) }
@@ -814,11 +858,26 @@ fun EmulationOverlayHost(
             LabSession.statsOverlayAllowed,
             titleId = gameId)
         if (showTouchControls && inputResumed) {
+            val autoDimSeconds = controlFeel.autoDimSeconds
+            // Observes touches on the overlay without consuming them, to wake it from idle dimming.
+            val overlayActivity = Modifier.pointerInput(autoDimSeconds) {
+                if (autoDimSeconds <= 0) return@pointerInput
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        lastOverlayTouchNanos = System.nanoTime()
+                    }
+                }
+            }
             androidx.compose.runtime.CompositionLocalProvider(
-                com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin()
+                com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin(),
+                LocalTouchStickFeel provides touchStickFeel
             ) {
             OnScreenControls(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (controlsEditMode) Modifier else overlayActivity)
+                    .graphicsLayer(alpha = if (controlsEditMode) 1f else dimFactor),
                 overlayScale = config.overlayScale,
                 overlayOpacity = config.overlayOpacity,
                 showTouchSwitch = config.overlayShowTouchSwitch,
@@ -1049,6 +1108,25 @@ fun EmulationOverlayHost(
             onQuickLoadState = { requestQuickLoad() }
         )
 
+        // Gamepad hotkeys (Select + button, Settings → Controls) run the same actions as the menu.
+        val currentPauseToggle by rememberUpdatedState(menuCallbacks.onPauseToggle)
+        LaunchedEffect(activity) {
+            HostGamepads.Hotkeys.actions.collect { action ->
+                val blocked = activity.exitInProgress || saveStateBusy || waitingForStateFrame ||
+                    launchStateLoading.active || nativeImeActive || pendingSaveStateAction != null
+                if (blocked) return@collect
+                when (action) {
+                    ControlPreferences.HOTKEY_QUICK_SAVE -> if (!menuOpen && !controlsEditMode) requestQuickSave()
+                    ControlPreferences.HOTKEY_QUICK_LOAD -> if (!menuOpen && !controlsEditMode) requestQuickLoad()
+                    ControlPreferences.HOTKEY_PAUSE -> currentPauseToggle()
+                    ControlPreferences.HOTKEY_OPEN_MENU -> if (!controlsEditMode) {
+                        menuOpen = !menuOpen
+                        menuButtonVisible = true
+                    }
+                }
+            }
+        }
+
         val companionSaveReady = gameId.isNotBlank() && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active
         SecondDisplayHost(
             session = secondDisplaySession,
@@ -1112,6 +1190,112 @@ fun EmulationOverlayHost(
                 onOpenMenu = {
                     menuOpen = !menuOpen
                     menuButtonVisible = true
+                }
+            )
+        }
+
+        // The game-menu edge handle and its quick-actions dock (EmuCoreX); set up in Settings → Controls.
+        var quickDockOpen by remember { mutableStateOf(false) }
+        var quickDockTouchNanos by remember { mutableLongStateOf(0L) }
+        val handleAvailable = handleSettings.enabled && !menuOpen && !controlsEditMode && !activity.exitInProgress &&
+            !nativeImeActive && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active &&
+            pendingSaveStateAction == null && saveStateFailure == null && inputResumed
+        // The dock closes by itself a few seconds after the last touch, and whenever the menu opens.
+        // While the game is paused it stays, so the Resume button is right where the player left it.
+        LaunchedEffect(quickDockOpen, quickDockTouchNanos, effectivePaused) {
+            if (quickDockOpen && !effectivePaused) {
+                kotlinx.coroutines.delay(QUICK_DOCK_AUTO_CLOSE_MILLIS)
+                quickDockOpen = false
+            }
+        }
+        LaunchedEffect(handleAvailable) {
+            if (!handleAvailable) quickDockOpen = false
+        }
+        val handleOpen: (HandleTarget) -> Unit = { target ->
+            when (target) {
+                HandleTarget.MENU -> {
+                    quickDockOpen = false
+                    menuOpen = true
+                    menuButtonVisible = true
+                }
+                HandleTarget.DOCK -> {
+                    quickDockTouchNanos = System.nanoTime()
+                    quickDockOpen = !quickDockOpen
+                }
+            }
+        }
+        val takeDockScreenshot: () -> Unit = {
+            val surface = HostActivity.mSurface
+            overlayScope.launch {
+                // Let the dock fade first; PixelCopy reads only the game surface, never the overlay.
+                kotlinx.coroutines.delay(160)
+                val saved = (surface != null && captureGameScreenshot(activity, surface, gameTitle)) ||
+                    withContext(Dispatchers.IO) { ScreenshotPublisher.capture(activity, activity) }
+                Toast.makeText(
+                    activity,
+                    if (saved) R.string.emulation_screenshot_saved else R.string.emulation_screenshot_failed,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+        val quickDockActions = QuickDockConfig.visible(
+            handleSettings.dock,
+            menuReachableOtherwise = handleSettings.gestures != ControlPreferences.GAME_MENU_HANDLE_GESTURES_DOCK_ONLY
+        ).map { id ->
+            val paused = effectivePaused
+            QuickDockAction(
+                icon = quickDockIcon(id, paused),
+                label = quickDockLabel(id, paused),
+                enabled = when (id) {
+                    QuickDockActionId.SAVE, QuickDockActionId.LOAD -> !saveStateBusy && gameId.isNotBlank()
+                    else -> true
+                },
+                active = when (id) {
+                    QuickDockActionId.PAUSE -> paused
+                    QuickDockActionId.CONTROLS -> !controlsVisible
+                    else -> false
+                },
+                onClick = {
+                    when (id) {
+                        QuickDockActionId.SAVE -> { quickDockOpen = false; requestQuickSave() }
+                        QuickDockActionId.LOAD -> { quickDockOpen = false; requestQuickLoad() }
+                        QuickDockActionId.SCREENSHOT -> { quickDockOpen = false; takeDockScreenshot() }
+                        QuickDockActionId.PAUSE -> menuCallbacks.onPauseToggle()
+                        QuickDockActionId.CONTROLS -> menuCallbacks.onControlsVisibility()
+                        QuickDockActionId.MENU -> handleOpen(HandleTarget.MENU)
+                    }
+                }
+            )
+        }
+        AnimatedVisibility(
+            visible = handleAvailable,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            GameMenuEdgeHandleHost(
+                look = GameMenuHandleLook(
+                    style = handleSettings.style,
+                    sizePercent = handleSettings.sizePercent,
+                    opacityPercent = handleSettings.opacityPercent,
+                    left = handleSettings.left
+                ),
+                position = handleSettings.position,
+                dimFactor = if (showTouchControls) dimFactor else 1f,
+                contentDescription = stringResource(R.string.game_menu_edge_handle_open),
+                onInteraction = { lastOverlayTouchNanos = System.nanoTime() },
+                onPositionCommit = { fraction -> controlPreferences.setGameMenuHandlePosition(fraction) },
+                onOpen = { handleOpen(gameMenuHandlePullTarget(handleSettings.gestures)) },
+                onTap = { handleOpen(gameMenuHandleTapTarget(handleSettings.gestures)) },
+                dockVisible = quickDockOpen,
+                dock = {
+                    GameQuickDock(
+                        actions = quickDockActions,
+                        onInteraction = {
+                            quickDockTouchNanos = System.nanoTime()
+                            lastOverlayTouchNanos = System.nanoTime()
+                        }
+                    )
                 }
             )
         }
@@ -1360,11 +1544,34 @@ internal fun OnScreenControls(
             100
         }
 
+        // Undo / redo of editor changes (a whole drag is one step); see TouchLayoutHistory.
+        val layoutHistory = remember(editMode, editorProfileRevision) { TouchLayoutHistory<List<TouchControlElement>>() }
+        var historyVersion by remember(editMode, editorProfileRevision) { mutableIntStateOf(0) }
+
         fun commitLayoutChange(transform: (List<TouchControlElement>) -> List<TouchControlElement>) {
-            val updated = transform(controls).map { it.coerceToCanvas() }
+            val before = controls
+            val updated = transform(before).map { it.coerceToCanvas() }
+            if (updated != before) {
+                layoutHistory.record(before)
+                historyVersion++
+            }
             controls = updated
             onLayoutChange(updated)
         }
+
+        fun applyHistoryState(target: List<TouchControlElement>?) {
+            target ?: return
+            controls = target
+            onLayoutChange(target)
+            selectedGroupIds = null
+            if (target.none { it.id == selectedId }) selectedId = null
+            historyVersion++
+        }
+
+        // "My layouts": saved named layouts, applied as one undoable change.
+        val savedLayoutRepository = remember(context) { TouchControlLayoutRepository(context) { null } }
+        var deleteCustomPending by remember(editMode) { mutableStateOf(false) }
+        var savedLayouts by remember(editMode) { mutableStateOf(if (editMode) savedLayoutRepository.savedLayouts() else emptyList()) }
 
         fun snapDrag(id: String, x: Float, y: Float, delta: Offset): Offset {
             val snapped = snapTouchDrag(dragResiduals, id, x * canvasWidth, y * canvasHeight,
@@ -1695,6 +1902,47 @@ internal fun OnScreenControls(
                 onTouchAreaHeightDecrease = { updateSelectedHeight(-10) },
                 onTouchAreaHeightIncrease = { updateSelectedHeight(10) },
                 onDone = onEditDone,
+                canUndo = historyVersion >= 0 && layoutHistory.canUndo,
+                canRedo = historyVersion >= 0 && layoutHistory.canRedo,
+                onUndo = { applyHistoryState(layoutHistory.undo(controls)) },
+                onRedo = { applyHistoryState(layoutHistory.redo(controls)) },
+                savedLayouts = savedLayouts,
+                onSaveLayout = { requested ->
+                    val name = requested.ifBlank { context.getString(R.string.controls_editor_layout_default_name, savedLayouts.size + 1) }
+                    val saved = savedLayoutRepository.saveNamedLayout(name, controls)
+                    savedLayouts = savedLayoutRepository.savedLayouts()
+                    android.widget.Toast.makeText(
+                        context,
+                        if (saved) context.getString(R.string.controls_editor_layout_saved)
+                        else context.getString(R.string.controls_editor_layouts_full, MAX_SAVED_LAYOUTS),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                },
+                onApplyLayout = { layout ->
+                    commitLayoutChange { filterTouchLayoutForTitle(mergeTouchLayout(defaultLayout, layout.elements), titleId, appName) }
+                    selectedId = null
+                    selectedGroupIds = null
+                    android.widget.Toast.makeText(context, R.string.controls_editor_layout_applied, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onDeleteLayout = { layout ->
+                    savedLayoutRepository.deleteNamedLayout(layout.id)
+                    savedLayouts = savedLayoutRepository.savedLayouts()
+                },
+                onImportLayout = { layout ->
+                    commitLayoutChange { filterTouchLayoutForTitle(mergeTouchLayout(defaultLayout, layout.elements), titleId, appName) }
+                    selectedId = null
+                    selectedGroupIds = null
+                    // Keep the imported layout as a slot too, while there is room for it (like EmuCoreX).
+                    if (savedLayouts.size < MAX_SAVED_LAYOUTS) {
+                        val importedName = layout.name.ifBlank { context.getString(R.string.controls_editor_layout_default_name, savedLayouts.size + 1) }
+                        savedLayoutRepository.saveNamedLayout(importedName, layout.elements)
+                        savedLayouts = savedLayoutRepository.savedLayouts()
+                    }
+                    android.widget.Toast.makeText(context, R.string.controls_editor_layout_applied, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                exportLayoutDocument = { name -> savedLayoutRepository.encodeLayoutDocument(name, controls) },
+                parseLayoutDocument = savedLayoutRepository::decodeLayoutDocument,
+                onDeleteRequest = { deleteCustomPending = true },
                 showDimensions = !groupActive && (!selectedIsAnalog || selectedAnalogMode == TouchAnalogMode.TouchArea),
                 canDuplicate = !groupActive && selectedDescriptor.type == TouchControlType.Button && controls.count { it.id.startsWith("custom_") } < 32,
                 canDelete = !groupActive && selected.id.startsWith("custom_"),
@@ -1719,9 +1967,31 @@ internal fun OnScreenControls(
                 onGroupScaleIncrease = { updateGroupScale(GROUP_SCALE_STEP_PERCENT) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .heightIn(max = maxHeight * 0.62f)
+                    .heightIn(max = maxHeight * 0.86f)
                 )
             }
+        }
+
+        if (editMode && deleteCustomPending) {
+            val pendingId = selected?.id
+            OverlayConfirmDialog(
+                title = stringResource(R.string.controls_editor_delete),
+                body = selected?.actionId?.let(::touchControlDescriptor)?.let { stringResource(it.labelRes) }.orEmpty(),
+                confirmText = stringResource(R.string.controls_editor_delete),
+                dismissText = stringResource(android.R.string.cancel),
+                onConfirm = {
+                    deleteCustomPending = false
+                    if (pendingId != null && pendingId.startsWith("custom_")) {
+                        commitLayoutChange { it.filterNot { element -> element.id == pendingId } }
+                        selectedId = null
+                        selectedGroupIds = null
+                    }
+                },
+                onDismiss = { deleteCustomPending = false },
+                icon = Icons.Rounded.Delete,
+                destructive = true,
+                confirmTestTag = "controls_editor_confirm_delete_custom"
+            )
         }
 
         if (editMode && comboEditorOpen) {
@@ -2136,8 +2406,15 @@ private fun TouchControlCanvasItem(
                         }
                     )
                 } else {
+                    val stickFeel = LocalTouchStickFeel.current
                     AnalogStick(
                         analogSize = with(density) { minOf(widthPx, heightPx).toDp() },
+                        feel = stickFeel,
+                        floating = if (descriptor.axisX == InputOverlay.ControlId.axis_right_x) {
+                            stickFeel.floatingRight
+                        } else {
+                            stickFeel.floatingLeft
+                        },
                         alpha = alpha,
                         visualStyle = visualStyle,
                         pressEffect = pressEffect,
@@ -2432,6 +2709,8 @@ private fun AnalogTouchArea(
 @Composable
 private fun AnalogStick(
     analogSize: Dp,
+    feel: TouchStickFeel,
+    floating: Boolean,
     alpha: Float,
     visualStyle: TouchControlVisualStyle,
     pressEffect: TouchControlPressEffect,
@@ -2445,6 +2724,10 @@ private fun AnalogStick(
     var lastX by remember { mutableIntStateOf(0) }
     var lastY by remember { mutableIntStateOf(0) }
     var activePointerId by remember { mutableIntStateOf(MotionEvent.INVALID_POINTER_ID) }
+    // Floating stick: the base centres where the finger lands (Settings → Controls → stick feel).
+    var floatingCenter by remember { mutableStateOf<Offset?>(null) }
+    val currentFeel by rememberUpdatedState(feel)
+    val currentFloating by rememberUpdatedState(floating)
 
     fun sendAxis(x: Float, y: Float) {
         val quantizedX = (x * Short.MAX_VALUE).roundToInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
@@ -2459,20 +2742,28 @@ private fun AnalogStick(
         pressed = false
         activePointerId = MotionEvent.INVALID_POINTER_ID
         thumbOffset = Offset.Zero
+        floatingCenter = null
         sendAxis(0f, 0f)
     }
 
     fun updateStick(position: Offset) {
         if (sizePx.width == 0f || sizePx.height == 0f) return
-        val center = Offset(sizePx.width / 2f, sizePx.height / 2f)
+        val center = floatingCenter ?: Offset(sizePx.width / 2f, sizePx.height / 2f)
         val maxDistance = minOf(sizePx.width, sizePx.height) * 0.48f
         val raw = position - center
         val distance = raw.getDistance()
         val clamped = if (distance > maxDistance && distance > 0f) raw * (maxDistance / distance) else raw
         thumbOffset = clamped
-        val nx = (clamped.x / maxDistance).coerceIn(-1f, 1f).let { if (abs(it) < 0.12f) 0f else it }
-        val ny = (clamped.y / maxDistance).coerceIn(-1f, 1f).let { if (abs(it) < 0.12f) 0f else it }
-        sendAxis(nx, ny)
+        val stickFeel = currentFeel
+        val deadZone = stickFeel.deadzone
+        val nx = (clamped.x / maxDistance).coerceIn(-1f, 1f).let { if (abs(it) < deadZone) 0f else it }
+        val ny = (clamped.y / maxDistance).coerceIn(-1f, 1f).let { if (abs(it) < deadZone) 0f else it }
+        if (stickFeel.isIdentity) {
+            sendAxis(nx, ny)
+        } else {
+            val (sx, sy) = stickFeel.shape(nx, ny)
+            sendAxis(sx, sy)
+        }
     }
 
     DisposableEffect(Unit) {
@@ -2495,7 +2786,9 @@ private fun AnalogStick(
                             val index = event.actionIndex
                             activePointerId = event.getPointerId(index)
                             pressed = true
-                            updateStick(Offset(event.getX(index), event.getY(index)))
+                            val down = Offset(event.getX(index), event.getY(index))
+                            if (currentFloating) floatingCenter = down
+                            updateStick(down)
                         }
                         true
                     }
@@ -2521,6 +2814,15 @@ private fun AnalogStick(
         contentAlignment = Alignment.Center
     ) {
         val maxDistance = minOf(sizePx.width, sizePx.height) * 0.48f
+        // The layer moves only the drawing to the floating centre, never the touch coordinates.
+        Box(
+            modifier = Modifier.graphicsLayer {
+                val origin = floatingCenter
+                translationX = if (origin != null) origin.x - sizePx.width / 2f else 0f
+                translationY = if (origin != null) origin.y - sizePx.height / 2f else 0f
+            },
+            contentAlignment = Alignment.Center
+        ) {
         VectorAnalogStick(
             analogSize = analogSize,
             analogWidth = analogSize,
@@ -2533,6 +2835,7 @@ private fun AnalogStick(
             pressEffect = pressEffect,
             pressed = pressed
         )
+        }
     }
 }
 
@@ -2607,3 +2910,6 @@ private fun TouchControlVisualLayer(
             )
     )
 }
+
+/** The quick-actions dock closes this long after its last touch while the game runs. */
+private const val QUICK_DOCK_AUTO_CLOSE_MILLIS = 5_000L

@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.sbro.emucorev.core.InputRemapper
 import com.sbro.emucorev.core.VitaCoreConfig
+import com.sbro.emucorev.data.PadKeys
 import com.sbro.emucorev.core.VitaGameSettingsRepository
 import com.sbro.emucorev.core.vita.Emulator
 
@@ -75,12 +77,73 @@ class InputOverlay(context: Context) {
         apply = { button, pressed -> if (ensureControllerAttached()) setButton(button, pressed) }
     )
 
+    // What the overlay (and the gyro) hold, before the button remap; see InputRemapper.
+    private val remapLock = Any()
+    private var rawPad = InputRemapper.PadState.NEUTRAL
+    private var emittedPad = InputRemapper.PadState.NEUTRAL
+
     fun sendButton(button: Int, pressed: Boolean) {
-        buttonHoldGuard.send(button, pressed)
+        val key = when (button) {
+            ControlId.l2 -> PadKeys.L2
+            ControlId.r2 -> PadKeys.R2
+            else -> button.takeIf { it in PadKeys.DIGITAL }
+        }
+        if (key == null) {
+            buttonHoldGuard.send(button, pressed)
+            return
+        }
+        submitRaw { raw ->
+            when (key) {
+                PadKeys.L2 -> raw.copy(l2 = if (pressed) 1f else 0f)
+                PadKeys.R2 -> raw.copy(r2 = if (pressed) 1f else 0f)
+                else -> raw.copy(buttons = if (pressed) raw.buttons + key else raw.buttons - key)
+            }
+        }
     }
 
     fun sendAxis(axis: Int, value: Short) {
-        if (ensureControllerAttached()) setAxis(axis, value)
+        val amount = (value / 32767f).coerceIn(-1f, 1f)
+        submitRaw { raw ->
+            when (axis) {
+                ControlId.axis_left_x -> raw.copy(leftX = amount)
+                ControlId.axis_left_y -> raw.copy(leftY = amount)
+                ControlId.axis_right_x -> raw.copy(rightX = amount)
+                ControlId.axis_right_y -> raw.copy(rightY = amount)
+                else -> raw
+            }
+        }
+    }
+
+    private fun submitRaw(transform: (InputRemapper.PadState) -> InputRemapper.PadState) {
+        synchronized(remapLock) {
+            rawPad = transform(rawPad)
+            emitMappedLocked()
+        }
+    }
+
+    /** Sends the remapped overlay state again (turbo phase or a changed profile). */
+    private fun refreshMapped() {
+        synchronized(remapLock) { emitMappedLocked() }
+    }
+
+    private fun emitMappedLocked() {
+        val next = InputRemapper.map(InputRemapper.CHANNEL_TOUCH, rawPad, ::refreshMapped)
+        val previous = emittedPad
+        emittedPad = next
+        (previous.buttons - next.buttons).forEach { buttonHoldGuard.send(it, false) }
+        (next.buttons - previous.buttons).forEach { buttonHoldGuard.send(it, true) }
+        val l2 = next.l2 >= 0.5f
+        if (l2 != previous.l2 >= 0.5f) buttonHoldGuard.send(ControlId.l2, l2)
+        val r2 = next.r2 >= 0.5f
+        if (r2 != previous.r2 >= 0.5f) buttonHoldGuard.send(ControlId.r2, r2)
+        fun axis(id: Int, before: Float, after: Float) {
+            if (before == after) return
+            if (ensureControllerAttached()) setAxis(id, (after * 32767f).toInt().coerceIn(-32767, 32767).toShort())
+        }
+        axis(ControlId.axis_left_x, previous.leftX, next.leftX)
+        axis(ControlId.axis_left_y, previous.leftY, next.leftY)
+        axis(ControlId.axis_right_x, previous.rightX, next.rightX)
+        axis(ControlId.axis_right_y, previous.rightY, next.rightY)
     }
 
     fun sendTouchState(mode: Int) {
@@ -118,6 +181,11 @@ class InputOverlay(context: Context) {
     }
 
     fun dispose() {
+        synchronized(remapLock) {
+            rawPad = InputRemapper.PadState.NEUTRAL
+            emittedPad = InputRemapper.PadState.NEUTRAL
+        }
+        InputRemapper.release(InputRemapper.CHANNEL_TOUCH)
         controllerAttachment.synchronize(
             shouldAttach = false,
             attach = ::attachController,

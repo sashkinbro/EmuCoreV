@@ -330,6 +330,12 @@ class VitaGameSettingsRepository(private val context: Context) {
                 gamepadInvertLeftY = own.boolAttr("gamepad-invert-left-y", config.gamepadInvertLeftY),
                 gamepadInvertRightX = own.boolAttr("gamepad-invert-right-x", config.gamepadInvertRightX),
                 gamepadInvertRightY = own.boolAttr("gamepad-invert-right-y", config.gamepadInvertRightY),
+                gamepadLeftStickNegativeDeadzone = own.intAttr("gamepad-left-stick-negative-deadzone", config.gamepadLeftStickNegativeDeadzone).coerceIn(0, 30),
+                gamepadRightStickNegativeDeadzone = own.intAttr("gamepad-right-stick-negative-deadzone", config.gamepadRightStickNegativeDeadzone).coerceIn(0, 30),
+                gamepadLeftStickAntiDeadzone = own.intAttr("gamepad-left-stick-anti-deadzone", config.gamepadLeftStickAntiDeadzone).coerceIn(0, 50),
+                gamepadRightStickAntiDeadzone = own.intAttr("gamepad-right-stick-anti-deadzone", config.gamepadRightStickAntiDeadzone).coerceIn(0, 50),
+                gamepadLeftStickCurve = own.intAttr("gamepad-left-stick-curve", config.gamepadLeftStickCurve).coerceIn(50, 200),
+                gamepadRightStickCurve = own.intAttr("gamepad-right-stick-curve", config.gamepadRightStickCurve).coerceIn(50, 200),
                 micEnabled = own.boolAttr("mic-enabled", config.micEnabled),
                 micGainPercent = own.intAttr("mic-gain", config.micGainPercent),
                 micInputDevice = own.stringAttr("mic-input-device", config.micInputDevice)
@@ -439,6 +445,12 @@ class VitaGameSettingsRepository(private val context: Context) {
             setAttribute("gamepad-invert-left-y", config.gamepadInvertLeftY.toString())
             setAttribute("gamepad-invert-right-x", config.gamepadInvertRightX.toString())
             setAttribute("gamepad-invert-right-y", config.gamepadInvertRightY.toString())
+            setAttribute("gamepad-left-stick-negative-deadzone", config.gamepadLeftStickNegativeDeadzone.toString())
+            setAttribute("gamepad-right-stick-negative-deadzone", config.gamepadRightStickNegativeDeadzone.toString())
+            setAttribute("gamepad-left-stick-anti-deadzone", config.gamepadLeftStickAntiDeadzone.toString())
+            setAttribute("gamepad-right-stick-anti-deadzone", config.gamepadRightStickAntiDeadzone.toString())
+            setAttribute("gamepad-left-stick-curve", config.gamepadLeftStickCurve.toString())
+            setAttribute("gamepad-right-stick-curve", config.gamepadRightStickCurve.toString())
             setAttribute("mic-enabled", config.micEnabled.toString())
             setAttribute("mic-gain", config.micGainPercent.toString())
             setAttribute("mic-input-device", config.micInputDevice)

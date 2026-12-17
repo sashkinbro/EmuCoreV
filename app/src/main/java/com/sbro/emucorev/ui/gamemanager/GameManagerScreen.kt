@@ -92,6 +92,9 @@ import com.sbro.emucorev.ui.common.SettingHelpButton
 import com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository
 import com.sbro.emucorev.ui.settings.PerGameKeyboardMouseSettingsSection
 import com.sbro.emucorev.ui.settings.PerGameGamepadMappingSection
+import com.sbro.emucorev.ui.settings.GamepadStickTuningRows
+import com.sbro.emucorev.ui.settings.PerGameControlFeelItem
+import com.sbro.emucorev.ui.settings.PerGameInputRemapItem
 import com.sbro.emucorev.ui.settings.msaaOptions
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
@@ -230,14 +233,25 @@ fun GameManagerScreen(
                             onOverrideChange = viewModel::updateSelectedKeyboardMouse
                         )
                     }
-                    GameManagerTab.Controls -> GameManagerTouchLayoutSection(
-                        hasOverride = hasTouchLayoutOverride,
-                        onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
-                        onUseGlobal = {
-                            uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
-                            hasTouchLayoutOverride = false
+                    GameManagerTab.Controls -> Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                        GameManagerTouchLayoutSection(
+                            hasOverride = hasTouchLayoutOverride,
+                            onEdit = { onOpenTouchLayoutEditor(uiState.selectedTitleId) },
+                            onUseGlobal = {
+                                uiState.selectedTitleId?.let(touchLayoutRepository::clearForGame)
+                                hasTouchLayoutOverride = false
+                            }
+                        )
+                        uiState.selectedTitleId?.takeIf { it.isNotBlank() }?.let { titleId ->
+                            // The game's own button remap and on-screen stick feel (input-remap.json).
+                            SectionCard(title = stringResource(R.string.controls_remap_section)) {
+                                key(titleId) {
+                                    PerGameInputRemapItem(titleId)
+                                    PerGameControlFeelItem(titleId)
+                                }
+                            }
                         }
-                    )
+                    }
                 }
             }
         }
@@ -873,6 +887,7 @@ private fun GamepadProfileSection(
         ToggleRow(stringResource(R.string.settings_gamepad_invert_left_y), config.gamepadInvertLeftY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertLeftY = defaults.gamepadInvertLeftY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertLeftY = it) } }
         ToggleRow(stringResource(R.string.game_manager_invert_right_x), config.gamepadInvertRightX, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertRightX = defaults.gamepadInvertRightX) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightX = it) } }
         ToggleRow(stringResource(R.string.settings_gamepad_invert_right_y), config.gamepadInvertRightY, stringResource(R.string.settings_help_gamepad_invert_y), { onUpdate { it.copy(gamepadInvertRightY = defaults.gamepadInvertRightY) } }) { onUpdate { cfg -> cfg.copy(gamepadInvertRightY = it) } }
+        GamepadStickTuningRows(config = config, defaults = defaults, enabled = true, onChange = onUpdate)
     }
 }
 

@@ -9,9 +9,11 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.GamepadBindings
+import com.sbro.emucorev.core.InputRemapper
 import com.sbro.emucorev.core.VitaCoreConfig
 import com.sbro.emucorev.core.input.InputDeviceClassifier
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sign
 
@@ -52,6 +54,8 @@ object HostGamepads {
         val axisButtonsDown = mutableSetOf<Int>()
         var buttons = 0
         val outputAxes = IntArray(6)
+        var lastRawButtons = 0
+        val hotkeyHeld = mutableSetOf<Int>()
     }
 
     private val lock = Any()
@@ -74,8 +78,62 @@ object HostGamepads {
             (sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
     }
 
-    private fun controllerIds(): List<Int> =
-        InputDevice.getDeviceIds().sorted().filter(InputDeviceClassifier::isPhysicalGameController)
+    /**
+     * Plugged-in or Bluetooth pads come before a handheld's built-in controls, so an external pad
+     * is player one (Settings → Controls; EmuCoreX's "prefer external gamepad as player one").
+     */
+    @Volatile
+    var preferExternalPlayerOne: Boolean = true
+        set(value) {
+            if (field == value) return
+            field = value
+            synchronized(lock) { reorderPadsLocked(force = true) }
+        }
+
+    private fun controllerIds(): List<Int> {
+        val ids = InputDevice.getDeviceIds().sorted().filter(InputDeviceClassifier::isPhysicalGameController)
+        if (!preferExternalPlayerOne) return ids
+        return orderExternalFirst(ids) { InputDevice.getDevice(it)?.isExternal == true }
+    }
+
+    /** Stable: external pads first, each group in device-id order. */
+    internal fun orderExternalFirst(ids: List<Int>, isExternal: (Int) -> Boolean): List<Int> {
+        val (external, builtIn) = ids.partition(isExternal)
+        return external + builtIn
+    }
+
+    /** The core hands out player ports in registration order (lowest free port first). */
+    private val registrationOrder = ArrayList<Int>()
+
+    /**
+     * When the registered pads no longer match the wanted player order (an external pad arrived
+     * after the built-in one), registers them again in that order. A no-op once the order is right.
+     */
+    private fun reorderPadsLocked(force: Boolean) {
+        if (pads.isEmpty()) return
+        val wanted = controllerIds().filter { it in pads }
+        if (!force && wanted == registrationOrder.filter { it in pads }) return
+        if (wanted == registrationOrder) return
+        val removed = wanted.mapNotNull { id -> pads.remove(id)?.let { id to it } }
+        removed.forEach { (id, _) ->
+            InputRemapper.release(id)
+            HostBridge.padRemoved(id)
+        }
+        registrationOrder.clear()
+        removed.forEach { (id, _) -> registerPadLocked(id) }
+    }
+
+    private fun registerPadLocked(id: Int) {
+        val device = InputDevice.getDevice(id) ?: return
+        var canRumble = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            canRumble = device.vibratorManager.vibratorIds.isNotEmpty()
+        }
+        val dualshock = device.vendorId == SONY_VENDOR_ID && device.productId in DUALSHOCK_PRODUCT_IDS
+        pads[id] = Pad(id, stickRanges(device))
+        registrationOrder += id
+        HostBridge.padAdded(id, device.name, canRumble, dualshock)
+    }
 
     fun connectedControllers(pstvMode: Boolean, inGame: Boolean): Map<Int, String> =
         controllerIds().mapIndexedNotNull { index, id ->
@@ -115,19 +173,17 @@ object HostGamepads {
             val gone = pads.keys.filter { it !in controllers }
             for (id in gone) {
                 pads.remove(id)
+                registrationOrder.remove(id)
+                InputRemapper.release(id)
                 HostBridge.padRemoved(id)
             }
+            var added = false
             for (id in controllers) {
                 if (id in pads) continue
-                val device = InputDevice.getDevice(id) ?: continue
-                var canRumble = false
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    canRumble = device.vibratorManager.vibratorIds.isNotEmpty()
-                }
-                val dualshock = device.vendorId == SONY_VENDOR_ID && device.productId in DUALSHOCK_PRODUCT_IDS
-                pads[id] = Pad(id, stickRanges(device))
-                HostBridge.padAdded(id, device.name, canRumble, dualshock)
+                registerPadLocked(id)
+                added = true
             }
+            if (added) reorderPadsLocked(force = false)
             for (pad in pads.values) {
                 if (pad.keysDown.removeAll { it.first !in ids }) sendPadState(pad)
             }
@@ -137,8 +193,12 @@ object HostGamepads {
     /** Releases every pad: the session ends and the next one registers them again. */
     fun clear() {
         synchronized(lock) {
-            for (id in pads.keys.toList()) HostBridge.padRemoved(id)
+            for (id in pads.keys.toList()) {
+                InputRemapper.release(id)
+                HostBridge.padRemoved(id)
+            }
             pads.clear()
+            registrationOrder.clear()
         }
     }
 
@@ -171,7 +231,7 @@ object HostGamepads {
             if (event.actionMasked != MotionEvent.ACTION_MOVE) return true
             pad.motion.clear()
             for ((axis, range) in pad.axes.take(4).withIndex()) {
-                val mapped = RuntimeSettings.mapStick(signedAxis(event, range))
+                val mapped = RuntimeSettings.mapStick(axis, signedAxis(event, range))
                 if (mapped != 0f) pad.motion[GamepadBindingRules.stickCode(axis, mapped > 0)] = abs(mapped)
             }
             for ((code, amount) in triggerValues(event, pad.axes)) {
@@ -217,19 +277,90 @@ object HostGamepads {
         }
         pad.motion.forEach(::add)
         pad.keysDown.forEach { (_, code) -> add(code, 1f) }
+        fun axis(index: Int) = (positiveAxes[index] - negativeAxes.getOrElse(index) { 0f }).coerceIn(-1f, 1f)
+        val raw = InputRemapper.PadState(
+            buttons = (BUTTON_SOUTH..BUTTON_DPAD_RIGHT).filterTo(HashSet()) { buttons and (1 shl it) != 0 },
+            leftX = axis(0),
+            leftY = axis(1),
+            rightX = axis(2),
+            rightY = axis(3),
+            l2 = positiveAxes[AXIS_LEFT_TRIGGER].coerceIn(0f, 1f),
+            r2 = positiveAxes[AXIS_RIGHT_TRIGGER].coerceIn(0f, 1f)
+        )
+        val mapped = InputRemapper.map(pad.deviceId, raw) { refreshPad(pad.deviceId) }
+        var out = 0
+        mapped.buttons.forEach { if (it in BUTTON_SOUTH..BUTTON_DPAD_RIGHT) out = out or (1 shl it) }
+        out = applyHotkeys(pad, out)
         for (button in BUTTON_SOUTH..BUTTON_DPAD_RIGHT) {
             val bit = 1 shl button
-            if ((pad.buttons xor buttons) and bit != 0) {
-                HostBridge.padButton(pad.deviceId, button, buttons and bit != 0)
+            if ((pad.buttons xor out) and bit != 0) {
+                HostBridge.padButton(pad.deviceId, button, out and bit != 0)
             }
         }
-        pad.buttons = buttons
-        for (axis in positiveAxes.indices) {
-            val value = ((positiveAxes[axis] - negativeAxes.getOrElse(axis) { 0f }) * 32767f).toInt()
+        pad.buttons = out
+        val outputs = floatArrayOf(mapped.leftX, mapped.leftY, mapped.rightX, mapped.rightY, mapped.l2, mapped.r2)
+        for (axis in outputs.indices) {
+            val value = (outputs[axis] * 32767f).toInt()
             if (pad.outputAxes[axis] != value) {
                 pad.outputAxes[axis] = value
                 HostBridge.padAxis(pad.deviceId, axis, value)
             }
+        }
+    }
+
+    /** Turbo phase or a new remap profile: the pad's current state goes out again. */
+    private fun refreshPad(deviceId: Int) {
+        synchronized(lock) { pads[deviceId]?.let { sendPadState(it) } }
+    }
+
+    /**
+     * Select + a partner button runs an app action instead of reaching the game (EmuCoreX's gamepad
+     * hotkeys). The game saw Select go down; it is released for it, and both buttons stay hidden from
+     * the game until they are let go, so the combination never also acts as Select.
+     */
+    private fun applyHotkeys(pad: Pad, buttons: Int): Int {
+        var out = buttons
+        // Buttons consumed by a combination stay hidden until released.
+        pad.hotkeyHeld.retainAll { buttons and (1 shl it) != 0 }
+        val hotkeys = Hotkeys.current
+        if (hotkeys.enabled) {
+            val selectBit = 1 shl BUTTON_BACK
+            if (buttons and selectBit != 0) {
+                for ((partner, action) in hotkeys.actionsByPartner) {
+                    val bit = 1 shl partner
+                    val newlyPressed = buttons and bit != 0 && pad.lastRawButtons and bit == 0
+                    if (newlyPressed && partner !in pad.hotkeyHeld) {
+                        pad.hotkeyHeld += partner
+                        pad.hotkeyHeld += BUTTON_BACK
+                        Hotkeys.fire(action)
+                    }
+                }
+            }
+        }
+        pad.lastRawButtons = buttons
+        pad.hotkeyHeld.forEach { out = out and (1 shl it).inv() }
+        return out
+    }
+
+    /** Select + button combinations, updated from Settings by the game screen. */
+    object Hotkeys {
+        data class Config(val enabled: Boolean = false, val actionsByPartner: Map<Int, String> = emptyMap())
+
+        @Volatile
+        var current = Config()
+            private set
+
+        private val mutableActions = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+        /** Hotkey actions (ControlPreferences.HOTKEY_*), collected by the game screen. */
+        val actions: kotlinx.coroutines.flow.SharedFlow<String> = mutableActions
+
+        fun configure(enabled: Boolean, hotkeys: Map<String, Int>) {
+            current = Config(enabled, hotkeys.entries.associate { it.value to it.key })
+        }
+
+        internal fun fire(action: String) {
+            mutableActions.tryEmit(action)
         }
     }
 
@@ -417,6 +548,12 @@ object HostGamepads {
             val invertRightX: Boolean = false,
             val invertRightY: Boolean = false,
             val analogMultiplier: Float = 1.0f,
+            val leftNegativeDeadzone: Int = 0,
+            val rightNegativeDeadzone: Int = 0,
+            val leftAntiDeadzone: Int = 0,
+            val rightAntiDeadzone: Int = 0,
+            val leftCurve: Int = 100,
+            val rightCurve: Int = 100,
         )
 
         fun update(config: VitaCoreConfig): Boolean {
@@ -436,6 +573,12 @@ object HostGamepads {
                 invertRightX = config.gamepadInvertRightX,
                 invertRightY = config.gamepadInvertRightY,
                 analogMultiplier = config.analogMultiplier,
+                leftNegativeDeadzone = config.gamepadLeftStickNegativeDeadzone,
+                rightNegativeDeadzone = config.gamepadRightStickNegativeDeadzone,
+                leftAntiDeadzone = config.gamepadLeftStickAntiDeadzone,
+                rightAntiDeadzone = config.gamepadRightStickAntiDeadzone,
+                leftCurve = config.gamepadLeftStickCurve,
+                rightCurve = config.gamepadRightStickCurve,
             )
             return before.bindings != cached.bindings || before.buttonProfile != cached.buttonProfile ||
                 before.pstvMode != cached.pstvMode
@@ -455,9 +598,18 @@ object HostGamepads {
         fun triggerThreshold(): Float = cached.triggerThreshold
         fun swapSticks(): Boolean = cached.swapSticks
 
-        fun mapStick(value: Float): Float {
+        /** Dead zones, response curve, sensitivity and anti-dead zone of one stick axis (0/1 left, 2/3 right). */
+        fun mapStick(axis: Int, value: Float): Float {
             val settings = cached
-            return (applyDeadzone(value, settings.deadzone) * settings.analogMultiplier).coerceIn(-1f, 1f)
+            val left = axis < 2
+            return shapeStickAxis(
+                value = value,
+                deadzone = settings.deadzone,
+                sensitivity = settings.analogMultiplier,
+                negativeDeadzone = (if (left) settings.leftNegativeDeadzone else settings.rightNegativeDeadzone) / 100f,
+                antiDeadzone = (if (left) settings.leftAntiDeadzone else settings.rightAntiDeadzone) / 100f,
+                curve = (if (left) settings.leftCurve else settings.rightCurve) / 100f
+            )
         }
 
         fun isInverted(axis: Int): Boolean = when (axis) {
@@ -468,10 +620,42 @@ object HostGamepads {
             else -> false
         }
 
-        private fun applyDeadzone(value: Float, deadzone: Float): Float {
-            val magnitude = abs(value)
-            if (magnitude <= deadzone) return 0f
-            return ((magnitude - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)) * value.sign
-        }
+    }
+
+    private fun applyDeadzone(value: Float, deadzone: Float): Float {
+        val magnitude = abs(value)
+        if (magnitude <= deadzone) return 0f
+        return ((magnitude - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)) * value.sign
+    }
+
+    /**
+     * Gamepad stick shaping, in EmuCoreX's order:
+     *  1. Negative dead zone: expands a worn stick that never reaches full tilt.
+     *  2. Inner dead zone: ignores centre noise.
+     *  3. Response curve: exponent on the post-dead-zone magnitude (1 linear, above 1 finer near
+     *     the centre, below 1 faster).
+     *  4. Sensitivity: linear output scale.
+     *  5. Anti-dead zone: lifts any non-zero output to a floor, so a game with its own large dead
+     *     zone reacts the instant the stick moves. True centre stays 0.
+     */
+    internal fun shapeStickAxis(
+        value: Float,
+        deadzone: Float,
+        sensitivity: Float,
+        negativeDeadzone: Float = 0f,
+        antiDeadzone: Float = 0f,
+        curve: Float = 1f
+    ): Float {
+        val raw = value.coerceIn(-1f, 1f)
+        val negative = negativeDeadzone.coerceIn(0f, 0.3f)
+        val expanded = if (negative > 0f) (raw / (1f - negative)).coerceIn(-1f, 1f) else raw
+        val deadzoned = applyDeadzone(expanded, deadzone)
+        if (deadzoned == 0f) return 0f
+        val exponent = curve.coerceIn(0.5f, 2f)
+        val curved = if (exponent != 1f) deadzoned.sign * abs(deadzoned).pow(exponent) else deadzoned
+        val scaled = (curved * sensitivity.coerceIn(0.5f, 2f)).coerceIn(-1f, 1f)
+        val anti = antiDeadzone.coerceIn(0f, 0.5f)
+        if (anti <= 0f || scaled == 0f) return scaled
+        return (scaled.sign * (anti + abs(scaled) * (1f - anti))).coerceIn(-1f, 1f)
     }
 }
