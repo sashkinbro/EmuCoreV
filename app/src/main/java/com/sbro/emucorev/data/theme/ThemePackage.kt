@@ -48,7 +48,28 @@ data class ThemePackageSpec(
         val dim: Float = 0.35f,
         val pattern: String = "none",
         /** Animated background drawn by the app on the library screen; older apps ignore it. */
-        val motion: MotionSpec? = null
+        val motion: MotionSpec? = null,
+        /**
+         * How background.webp fills a screen whose shape differs from the art: "crop" (default) keeps the
+         * proportions and trims the edges, "stretch" fills the screen exactly (right for plain gradients).
+         */
+        val fit: String = "crop",
+        /** A live AGSL background shader (Android 13+); older apps and older Android use [motion]. */
+        val shader: ShaderSpec? = null
+    )
+
+    /**
+     * `background.shader`: AGSL source in [code] plus how fast and how strong it runs. See THEME_FORMAT.md
+     * for the uniforms the app provides. [fps] caps the frame rate, [resolution] renders at a fraction of
+     * the screen size and scales up (cheaper on big screens).
+     */
+    @Serializable
+    data class ShaderSpec(
+        val code: String = "",
+        val speed: Float = 1f,
+        val intensity: Float = 0.8f,
+        val fps: Int = 30,
+        val resolution: Float = 0.5f
     )
 
     /** `background.motion`: type (see [LiveBackgroundType]), speed 0.25..3, density and intensity 0..1. */
@@ -152,6 +173,19 @@ data class LiveBackground(
     val density: Float = 0.5f,
     val intensity: Float = 0.6f
 )
+
+/** A theme's AGSL background shader with its values already clamped. */
+data class LiveShader(
+    val code: String,
+    val speed: Float = 1f,
+    val intensity: Float = 0.8f,
+    val fps: Int = 30,
+    val resolution: Float = 0.5f
+) {
+    companion object {
+        const val MAX_CODE_LENGTH = 24_000
+    }
+}
 enum class IconContainer { DEFAULT, NONE, CIRCLE, SQUIRCLE, SQUARE }
 enum class TitleCase { NONE, UPPER }
 
@@ -187,7 +221,10 @@ data class ThemeStyleSpec(
     val titleCase: TitleCase = TitleCase.NONE,
     val titleLetterSpacingSp: Float = 0f,
     val iconContainer: IconContainer = IconContainer.DEFAULT,
-    val liveBackground: LiveBackground? = null
+    val liveBackground: LiveBackground? = null,
+    /** True when background.webp should fill the screen exactly instead of being cropped. */
+    val backgroundStretch: Boolean = false,
+    val liveShader: LiveShader? = null
 )
 
 fun ThemePackageSpec.toCustomThemeConfig(locale: String): CustomThemeConfig {
@@ -276,8 +313,23 @@ fun ThemePackageSpec.toStyleSpec(): ThemeStyleSpec = ThemeStyleSpec(
     titleCase = TitleCase.entries.toTypedArray().byWire(typography.titleCase, TitleCase.NONE),
     titleLetterSpacingSp = typography.letterSpacing.takeIf { it.isFinite() }?.coerceIn(-1f, 6f) ?: 0f,
     iconContainer = IconContainer.entries.toTypedArray().byWire(icons.container, IconContainer.DEFAULT),
-    liveBackground = background.motion?.toLiveBackground()
+    liveBackground = background.motion?.toLiveBackground(),
+    backgroundStretch = background.fit.equals("stretch", ignoreCase = true),
+    liveShader = background.shader?.toLiveShader()
 )
+
+internal fun ThemePackageSpec.ShaderSpec.toLiveShader(): LiveShader? {
+    val source = code.trim()
+    if (source.isEmpty() || source.length > LiveShader.MAX_CODE_LENGTH) return null
+    fun Float.clamp(range: ClosedFloatingPointRange<Float>, fallback: Float) = takeIf { it.isFinite() }?.coerceIn(range) ?: fallback
+    return LiveShader(
+        code = source,
+        speed = speed.clamp(0f..3f, 1f),
+        intensity = intensity.clamp(0f..1f, 0.8f),
+        fps = fps.coerceIn(10, 60),
+        resolution = resolution.clamp(0.25f..1f, 0.5f)
+    )
+}
 
 internal fun ThemePackageSpec.MotionSpec.toLiveBackground(): LiveBackground? {
     val kind = LiveBackgroundType.entries.toTypedArray().byWire(type, LiveBackgroundType.NONE)

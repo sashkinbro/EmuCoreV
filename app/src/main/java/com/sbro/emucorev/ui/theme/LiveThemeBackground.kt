@@ -1,9 +1,24 @@
 package com.sbro.emucorev.ui.theme
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,23 +46,79 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * The applied theme's animated background behind the Home and Library screens: only when [show] (the
- * user has no background of their own) and the user has not turned animated backgrounds off.
+ * The applied theme's background behind the Home and Library screens: its image with the theme dim, then
+ * its live AGSL shader (Android 13+) or, when there is none or it fails, its code-drawn motion. Only when
+ * [show] (the user has no background of their own); with animated backgrounds off the shader shows a
+ * still frame and the motion is skipped.
  */
 @Composable
 fun ThemeLiveBackgroundLayer(show: Boolean, modifier: Modifier = Modifier) {
-    val liveBackground = LocalThemeExtras.current.liveBackground?.takeIf { show } ?: return
+    if (!show) return
+    val extras = LocalThemeExtras.current
+    val image = extras.backgroundFile
+    val shader = extras.liveShader?.takeIf { themeShadersSupported() }
+    val motion = extras.liveBackground
+    if (image == null && shader == null && motion == null) return
     val context = LocalContext.current
     val enabled by remember(context) { AppPreferences(context).liveThemeBackgroundsFlow }.collectAsState(initial = true)
-    if (!enabled) return
-    LiveThemeBackground(
-        background = liveBackground,
-        primary = MaterialTheme.colorScheme.primary,
-        secondary = MaterialTheme.colorScheme.secondary,
-        tertiary = MaterialTheme.colorScheme.tertiary,
-        ink = MaterialTheme.colorScheme.onBackground,
-        modifier = modifier
-    )
+    var shaderFailed by remember(shader) { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    Box(modifier) {
+        if (image != null) {
+            ThemeImageLayer(image, extras.backgroundStretch, scheme.background.copy(alpha = extras.backgroundDim))
+        }
+        if (shader != null && !shaderFailed && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ShaderThemeBackground(
+                shader = shader,
+                image = image,
+                stretchImage = extras.backgroundStretch,
+                primary = scheme.primary,
+                secondary = scheme.secondary,
+                tertiary = scheme.tertiary,
+                ink = scheme.onBackground,
+                background = scheme.background,
+                animate = enabled,
+                onFailure = { shaderFailed = true },
+                dim = extras.backgroundDim,
+                modifier = Modifier.matchParentSize()
+            )
+        } else if (motion != null && enabled) {
+            LiveThemeBackground(
+                background = motion,
+                primary = scheme.primary,
+                secondary = scheme.secondary,
+                tertiary = scheme.tertiary,
+                ink = scheme.onBackground,
+                modifier = Modifier.matchParentSize()
+            )
+        }
+    }
+}
+
+/** The theme image (cropped, or stretched with `background.fit: stretch`) under its dim. */
+@Composable
+private fun ThemeImageLayer(file: File, stretch: Boolean, dimColor: Color, modifier: Modifier = Modifier.fillMaxSize()) {
+    val bitmap by produceState<Bitmap?>(null, file) {
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.path, bounds)
+                var sample = 1
+                while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+                BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            }.getOrNull()
+        }
+    }
+    val image = bitmap ?: return
+    Box(modifier) {
+        Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = null,
+            contentScale = if (stretch) ContentScale.FillBounds else ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(Modifier.matchParentSize().background(dimColor))
+    }
 }
 
 /**

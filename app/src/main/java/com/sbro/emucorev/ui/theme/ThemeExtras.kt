@@ -55,7 +55,11 @@ data class ThemeExtras(
     val titleLetterSpacingSp: Float = 0f,
     val iconContainer: IconContainer = IconContainer.DEFAULT,
     /** Animated background of a theme package, drawn on the library screen. */
-    val liveBackground: LiveBackground? = null
+    val liveBackground: LiveBackground? = null,
+    /** True when the theme's background image fills the screen exactly instead of being cropped. */
+    val backgroundStretch: Boolean = false,
+    /** Live AGSL background of a theme package (Android 13+), drawn over its image on the library screen. */
+    val liveShader: com.sbro.emucorev.data.theme.LiveShader? = null
 ) {
     val neonDecor: Boolean get() = decor == ThemeDecor.NEON
 
@@ -106,5 +110,7 @@ internal fun ThemeStyleSpec.toThemeExtras(
     titleCase = titleCase,
     titleLetterSpacingSp = titleLetterSpacingSp,
     iconContainer = iconContainer,
-    liveBackground = liveBackground
+    liveBackground = liveBackground,
+    backgroundStretch = backgroundStretch,
+    liveShader = liveShader
 )

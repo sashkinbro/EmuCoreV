@@ -22,6 +22,8 @@ than `default` REPLACES the painting that the UiStyle would do for that componen
 | `borders.accentEdge` | `none` `left` `top` `bottom` (3dp stripe in accent1 on cards) | `none` |
 | `background.pattern` | `none` `dots` `grid` `diagonal` `waves` `noise` `circuit` `hex` | `none` |
 | `background.motion` | object `{type, speed, density, intensity}`; `type`: `none` `aurora` `starfield` `rain` `snow` `fireflies` `synthgrid` `waves` `bokeh` `coderain` `embers`; `speed` 0.25..3, `density` 0..1, `intensity` 0..1 | absent |
+| `background.fit` | `crop` (keep proportions, trim edges) `stretch` (fill the screen exactly; for plain gradients) | `crop` |
+| `background.shader` | object `{code, speed, intensity, fps, resolution}`: an AGSL live background (Android 13+); `speed` 0..3, `intensity` 0..1, `fps` 10..60, `resolution` 0.25..1 | absent |
 | `typography.font` | `system` `rubik` `exo2` `monospace` `serif` `package` plus bundled `pixel` `spacemono` `lora` `oswald` | none (app font) |
 | `typography.titleCase` | `none` `upper` (screen-header titles) | `none` |
 | `typography.letterSpacing` | number -1..6 (sp), added to title/headline styles | `0` |
@@ -55,6 +57,17 @@ Notes per field:
   tertiary and onBackground colours, behind the library screen (over `background.webp` and its dim)
   when the user has no background of their own. It stands still with battery saver, with system
   animations off, or when the user turns it off in Settings. Older apps ignore the field.
+* **background.shader**: an AGSL program (`half4 main(float2 fragCoord)`, y down, pixels) drawn over
+  `background.webp` and its dim on the library screen, in place of `background.motion`. Android 12 and
+  older, older apps, and a shader that fails to compile all use `background.motion` instead, so set both.
+  The app binds only the uniforms the code declares:
+  `float2 iResolution` (render size in px), `float iTime` (seconds x `speed`), `float iIntensity`,
+  `float iDim` (`background.dim`), `float iDensity` (render px per dp), `float2 iImageSize`,
+  `half4 cPrimary cSecondary cTertiary cInk cBackground` (theme colours, plain or `layout(color)`),
+  `shader image` (`background.webp` placed exactly like the image layer, or the background colour).
+  `resolution` renders at that fraction of the screen and scales up (default 0.5: four times cheaper);
+  `fps` caps the frame rate (default 30). The code is capped at 24 000 characters. With battery saver,
+  system animations off or live backgrounds off in Settings it shows the frame at 7.3 s.
 * **fonts** (SIL OFL, licenses in `assets/licenses`): `pixel` Press Start 2P (shrunk to 75%),
   `spacemono` Space Mono, `lora` Lora (serif), `oswald` Oswald (condensed).
 
