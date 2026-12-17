@@ -2122,6 +2122,7 @@
     <string name="store_sound_music">Muzyka</string>
     <string name="store_tab_controls">Sterowanie</string>
     <string name="store_tab_fonts">Czcionki</string>
+    <string name="store_tab_game_menu">Menu gry</string>
     <string name="store_tab_sounds">Dźwięki</string>
     <string name="store_tab_themes">Motywy</string>
     <string name="store_tab_wallpapers">Tapety</string>
@@ -2362,4 +2363,14 @@
     <string name="settings_frame_rate_patches_update">Aktualizuj</string>
     <string name="settings_frame_rate_patches_failed">Nie udało się pobrać listy łatek. Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="settings_frame_rate_patches_credit">Łatki: VitaGrafixPatchlist autorstwa Electry, pobierane z repozytorium autorów</string>
+    <string name="game_menu_motion">Animacja menu</string>
+    <string name="game_menu_motion_help">Jak menu gry pojawia się i znika. Więcej animacji znajdziesz w Sklepie, na karcie Menu gry.</string>
+    <string name="game_menu_motion_slide">Wysuń</string>
+    <string name="game_menu_motion_fade">Przenikanie</string>
+    <string name="game_menu_motion_zoom">Powiększenie</string>
+    <string name="game_menu_motion_rise">Z dołu</string>
+    <string name="game_menu_motion_drop">Z góry</string>
+    <string name="game_menu_motion_spring">Sprężyna</string>
+    <string name="game_menu_motion_instant">Natychmiast</string>
+    <string name="game_menu_store_item">Ze Sklepu</string>
 </resources>

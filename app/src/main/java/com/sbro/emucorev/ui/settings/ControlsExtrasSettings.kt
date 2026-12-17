@@ -65,6 +65,8 @@ import com.sbro.emucorev.ui.common.SyncedSlider
 import com.sbro.emucorev.ui.common.premiumFilterChipColors
 import com.sbro.emucorev.ui.emulation.GameMenuHandleGlyph
 import com.sbro.emucorev.ui.emulation.GameMenuHandleLook
+import com.sbro.emucorev.ui.emulation.rememberGameMenuHandleSkin
+import com.sbro.emucorev.ui.store.StoreEntryButton
 import com.sbro.emucorev.ui.emulation.quickDockIcon
 import com.sbro.emucorev.ui.emulation.quickDockLabel
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
@@ -716,6 +718,8 @@ internal fun GameMenuEdgeHandleSettingsContent() {
     val context = LocalContext.current
     val preferences = remember(context) { ControlPreferences(context) }
     val settings by preferences.gameMenuHandleSettings.collectAsState(initial = preferences.currentGameMenuHandleSettings)
+    val skinId by preferences.gameMenuHandleSkin.collectAsState(initial = preferences.gameMenuHandleSkinValue)
+    val storeSkin = rememberGameMenuHandleSkin(skinId)
 
     SettingToggleRow(
         title = stringResource(R.string.game_menu_edge_handle),
@@ -738,15 +742,36 @@ internal fun GameMenuEdgeHandleSettingsContent() {
             contentPadding = PaddingValues(horizontal = ItemInset),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // An applied Store skin replaces the built-in styles; picking a style switches back to it.
+            if (storeSkin != null) {
+                item(key = "store") {
+                    HandleStylePreview(
+                        look = GameMenuHandleLook(
+                            style = settings.style,
+                            sizePercent = settings.sizePercent,
+                            opacityPercent = settings.opacityPercent,
+                            left = settings.left,
+                            skin = storeSkin
+                        ),
+                        label = stringResource(R.string.game_menu_store_item),
+                        selected = true,
+                        onClick = {}
+                    )
+                }
+            }
             items(HandleStyleNames) { (value, label) ->
                 HandleStylePreview(
                     look = GameMenuHandleLook(style = value, sizePercent = settings.sizePercent, opacityPercent = settings.opacityPercent, left = settings.left),
                     label = stringResource(label),
-                    selected = value == settings.style,
-                    onClick = { preferences.setGameMenuHandleStyle(value) }
+                    selected = storeSkin == null && value == settings.style,
+                    onClick = {
+                        preferences.setGameMenuHandleStyle(value)
+                        preferences.setGameMenuHandleSkin(null)
+                    }
                 )
             }
         }
+        StoreEntryButton(tab = "gamemenu", horizontalPadding = ItemInset)
     }
     SettingChoiceRow(
         title = stringResource(R.string.game_menu_handle_gestures),

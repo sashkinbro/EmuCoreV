@@ -2112,6 +2112,7 @@
     <string name="store_sound_music">संगीत</string>
     <string name="store_tab_controls">कंट्रोल</string>
     <string name="store_tab_fonts">फ़ॉन्ट</string>
+    <string name="store_tab_game_menu">गेम मेनू</string>
     <string name="store_tab_sounds">ध्वनियाँ</string>
     <string name="store_tab_themes">थीम</string>
     <string name="store_tab_wallpapers">वॉलपेपर</string>
@@ -2352,4 +2353,14 @@
     <string name="settings_frame_rate_patches_update">अपडेट करें</string>
     <string name="settings_frame_rate_patches_failed">पैच सूची डाउनलोड नहीं हुई। कनेक्शन जाँचें और फिर कोशिश करें।</string>
     <string name="settings_frame_rate_patches_credit">पैच: Electry का VitaGrafixPatchlist, लेखकों की रिपॉज़िटरी से डाउनलोड किया गया</string>
+    <string name="game_menu_motion">मेनू एनिमेशन</string>
+    <string name="game_menu_motion_help">गेम मेनू कैसे दिखता और छिपता है। और एनिमेशन स्टोर के गेम मेनू टैब में हैं।</string>
+    <string name="game_menu_motion_slide">स्लाइड</string>
+    <string name="game_menu_motion_fade">फ़ेड</string>
+    <string name="game_menu_motion_zoom">ज़ूम</string>
+    <string name="game_menu_motion_rise">नीचे से</string>
+    <string name="game_menu_motion_drop">ऊपर से</string>
+    <string name="game_menu_motion_spring">स्प्रिंग</string>
+    <string name="game_menu_motion_instant">तुरंत</string>
+    <string name="game_menu_store_item">स्टोर से</string>
 </resources>

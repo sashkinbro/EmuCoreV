@@ -91,7 +91,7 @@ fun StoreInstalledScreen(
         val byId = catalogItems.associateBy { it.id }
         StoreTab.entries.mapNotNull { tab ->
             val entries = installed.values
-                .filter { it.kind == tab.kind }
+                .filter { it.kind in tab.kinds }
                 .map { InstalledEntry(it.id, it.kind, byId[it.id]?.takeIf { item -> item.kind == it.kind }) }
                 .sortedWith(compareBy<InstalledEntry, String>(String.CASE_INSENSITIVE_ORDER) { it.item?.displayName(locale) ?: it.id })
             if (entries.isEmpty()) null else tab to entries

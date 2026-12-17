@@ -2123,6 +2123,7 @@
     <string name="store_sound_music">Hudba</string>
     <string name="store_tab_controls">Ovládání</string>
     <string name="store_tab_fonts">Písma</string>
+    <string name="store_tab_game_menu">Herní menu</string>
     <string name="store_tab_sounds">Zvuky</string>
     <string name="store_tab_themes">Motivy</string>
     <string name="store_tab_wallpapers">Tapety</string>
@@ -2363,4 +2364,14 @@
     <string name="settings_frame_rate_patches_update">Aktualizovat</string>
     <string name="settings_frame_rate_patches_failed">Seznam patchů se nepodařilo stáhnout. Zkontrolujte připojení a zkuste to znovu.</string>
     <string name="settings_frame_rate_patches_credit">Patche: VitaGrafixPatchlist od Electry, stahované z repozitáře autorů</string>
+    <string name="game_menu_motion">Animace menu</string>
+    <string name="game_menu_motion_help">Jak se herní menu objevuje a skrývá. Další animace najdete v Obchodě na kartě Herní menu.</string>
+    <string name="game_menu_motion_slide">Posun</string>
+    <string name="game_menu_motion_fade">Prolnutí</string>
+    <string name="game_menu_motion_zoom">Přiblížení</string>
+    <string name="game_menu_motion_rise">Zdola</string>
+    <string name="game_menu_motion_drop">Shora</string>
+    <string name="game_menu_motion_spring">Pružina</string>
+    <string name="game_menu_motion_instant">Okamžitě</string>
+    <string name="game_menu_store_item">Z Obchodu</string>
 </resources>

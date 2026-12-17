@@ -47,6 +47,8 @@ class StoreInstalls private constructor(context: Context) {
         scan(StoreKind.SOUNDS, SOUNDS_JSON, found)
         scan(StoreKind.CONTROLS, CONTROLS_JSON, found)
         scan(StoreKind.FONT, FONT_JSON, found)
+        scan(StoreKind.HANDLE, HANDLE_JSON, found)
+        scan(StoreKind.MOTION, MOTION_JSON, found)
         _installed.value = found
     }
 
@@ -78,19 +80,23 @@ class StoreInstalls private constructor(context: Context) {
         internal const val SOUNDS_JSON = "sounds.json"
         internal const val CONTROLS_JSON = "controls.json"
         internal const val FONT_JSON = "font.json"
+        internal const val HANDLE_JSON = "handle.json"
+        internal const val MOTION_JSON = "motion.json"
         internal val ID_PATTERN = Regex("[a-z0-9-]{3,48}")
         internal val JSON = Json {
             ignoreUnknownKeys = true
             explicitNulls = false
         }
 
-        /** `filesDir/store/<wallpapers|sounds|controls|fonts>`; themes live in ThemePackageRepository's directory. */
+        /** `filesDir/store/<wallpapers|sounds|controls|fonts|handles|motions>`; themes live in ThemePackageRepository's directory. */
         internal fun kindDirectory(context: Context, kind: StoreKind): File {
             val name = when (kind) {
                 StoreKind.WALLPAPER -> "wallpapers"
                 StoreKind.SOUNDS -> "sounds"
                 StoreKind.CONTROLS -> "controls"
                 StoreKind.FONT -> "fonts"
+                StoreKind.HANDLE -> "handles"
+                StoreKind.MOTION -> "motions"
                 StoreKind.THEME -> "themes"
             }
             return File(File(context.applicationContext.filesDir, "store"), name)

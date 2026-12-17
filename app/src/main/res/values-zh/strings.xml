@@ -2106,6 +2106,7 @@
     <string name="store_sound_music">音乐</string>
     <string name="store_tab_controls">控制</string>
     <string name="store_tab_fonts">字体</string>
+    <string name="store_tab_game_menu">游戏菜单</string>
     <string name="store_tab_sounds">音效</string>
     <string name="store_tab_themes">主题</string>
     <string name="store_tab_wallpapers">壁纸</string>
@@ -2346,4 +2347,14 @@
     <string name="settings_frame_rate_patches_update">更新</string>
     <string name="settings_frame_rate_patches_failed">无法下载补丁列表。请检查网络连接后重试。</string>
     <string name="settings_frame_rate_patches_credit">补丁：Electry 的 VitaGrafixPatchlist，从作者的仓库下载</string>
+    <string name="game_menu_motion">菜单动画</string>
+    <string name="game_menu_motion_help">游戏菜单的出现和隐藏方式。更多动画在商店的“游戏菜单”标签中。</string>
+    <string name="game_menu_motion_slide">滑入</string>
+    <string name="game_menu_motion_fade">淡入</string>
+    <string name="game_menu_motion_zoom">缩放</string>
+    <string name="game_menu_motion_rise">从下方</string>
+    <string name="game_menu_motion_drop">从上方</string>
+    <string name="game_menu_motion_spring">弹簧</string>
+    <string name="game_menu_motion_instant">即时</string>
+    <string name="game_menu_store_item">来自商店</string>
 </resources>

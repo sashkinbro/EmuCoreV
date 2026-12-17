@@ -5,8 +5,10 @@ import android.graphics.Color
 import android.net.Uri
 import com.sbro.emucorev.data.AppFont
 import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.CustomizationFileStore
 import com.sbro.emucorev.data.CustomizationPreferences
+import com.sbro.emucorev.data.GameMenuMotions
 import com.sbro.emucorev.data.TouchControlPressEffect
 import com.sbro.emucorev.data.TrophySoundRepository
 import com.sbro.emucorev.data.theme.ThemePackageRepository
@@ -78,6 +80,7 @@ class StoreApplier(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = AppPreferences(appContext)
     private val installs = StoreInstalls.getInstance(appContext)
+    private val controlPreferences = ControlPreferences(appContext)
 
     suspend fun apply(item: StoreItem): StoreApplyResult = withContext(Dispatchers.IO) {
         try {
@@ -91,6 +94,8 @@ class StoreApplier(context: Context) {
                 StoreKind.SOUNDS -> applySounds(item, installed)
                 StoreKind.CONTROLS -> applyControls(installed)
                 StoreKind.FONT -> applyFont(installed)
+                StoreKind.HANDLE -> applyHandle(installed)
+                StoreKind.MOTION -> applyMotion(installed)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -105,10 +110,27 @@ class StoreApplier(context: Context) {
         when (installed.kind) {
             StoreKind.THEME -> preferences.clearThemePackage(id)
             StoreKind.CONTROLS -> if (preferences.touchControlSkinPack.first() == id) preferences.setTouchControlSkinPack(null)
+            StoreKind.HANDLE -> if (controlPreferences.gameMenuHandleSkinValue == id) controlPreferences.setGameMenuHandleSkin(null)
+            // The applied animation is a saved copy, but removing its package should not leave it silently in use.
+            StoreKind.MOTION -> if (GameMenuMotions.storeId(controlPreferences.gameMenuMotionChoiceValue) == id) {
+                controlPreferences.setGameMenuMotionBuiltIn(GameMenuMotions.DEFAULT)
+            }
             // The wallpaper, an applied font and an applied achievement sound are independent copies.
             StoreKind.SOUNDS, StoreKind.WALLPAPER, StoreKind.FONT -> Unit
         }
         return installs.remove(id)
+    }
+
+    private fun applyHandle(installed: InstalledStoreItem): StoreApplyResult {
+        StoreHandleSkins.load(appContext, installed.id) ?: return StoreApplyResult.NOT_INSTALLED
+        controlPreferences.setGameMenuHandleSkin(installed.id)
+        return StoreApplyResult.APPLIED
+    }
+
+    private fun applyMotion(installed: InstalledStoreItem): StoreApplyResult {
+        val spec = StoreMotions.load(appContext, installed.id) ?: return StoreApplyResult.NOT_INSTALLED
+        controlPreferences.setGameMenuMotionFromStore(installed.id, spec)
+        return StoreApplyResult.APPLIED
     }
 
     private fun applyTheme(item: StoreItem, installed: InstalledStoreItem): StoreApplyResult {

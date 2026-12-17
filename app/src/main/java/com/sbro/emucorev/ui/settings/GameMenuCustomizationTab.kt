@@ -57,6 +57,7 @@ internal fun GameMenuStyleSection(
                 }
             }
         }
+        GameMenuMotionPicker(horizontalPadding = 14.dp)
     }
 }
 

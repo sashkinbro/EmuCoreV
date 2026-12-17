@@ -124,6 +124,8 @@ class StorePackageInstaller private constructor(context: Context) {
             StoreKind.SOUNDS -> installSounds(item, file)
             StoreKind.CONTROLS -> installControls(item, file)
             StoreKind.FONT -> installFont(item, file)
+            StoreKind.HANDLE -> installHandle(item, file)
+            StoreKind.MOTION -> installMotion(item, file)
         }
         installs.refresh()
         return installs.find(item.id) ?: throw StorePackageException("Installed package is not readable")
@@ -367,6 +369,58 @@ class StorePackageInstaller private constructor(context: Context) {
 
     // endregion
 
+    // region Game menu: handle skins and animations
+
+    private fun installHandle(item: StoreItem, file: File) {
+        val entries = readArchive(file, maxEntries = 3, maxTotal = 1024L * 1024) { name ->
+            when {
+                name == StoreInstalls.HANDLE_JSON -> 16L * 1024
+                HANDLE_IMAGE_NAME.matches(name) -> 512L * 1024
+                else -> null
+            }
+        }
+        val manifest = decode<HandleManifest>(entries[StoreInstalls.HANDLE_JSON], "handle.json")
+        requireHeader(item, manifest.formatVersion, manifest.id, manifest.version)
+        val images = listOfNotNull(manifest.idle.takeIf(String::isNotBlank), manifest.active)
+        if (images.isEmpty()) throw StorePackageException("Handle package has no idle image")
+        if (images.size != images.toSet().size) throw StorePackageException("Duplicate handle image")
+        images.forEach { name ->
+            val bytes = entries[name] ?: throw StorePackageException("Missing handle image $name")
+            checkHandleBounds(bytes)
+        }
+        if (entries.keys.any { it != StoreInstalls.HANDLE_JSON && it !in images }) {
+            throw StorePackageException("Unreferenced file in handle package")
+        }
+        commit(StoreKind.HANDLE, item.id) { staging ->
+            entries.forEach { (name, bytes) -> File(staging, name).writeBytes(bytes) }
+        }
+    }
+
+    /** A handle image is a tall strip: 16..512 px wide, 48..1024 px high, 2..5 times taller than wide. */
+    private fun checkHandleBounds(bytes: ByteArray) {
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+        val w = options.outWidth
+        val h = options.outHeight
+        if (w !in 16..512 || h !in 48..1024) throw StorePackageException("Invalid handle image size")
+        val aspect = h.toFloat() / w
+        if (aspect < 2f || aspect > 5f) throw StorePackageException("Invalid handle image proportions")
+    }
+
+    private fun installMotion(item: StoreItem, file: File) {
+        val entries = readArchive(file, maxEntries = 1, maxTotal = 16L * 1024) { name ->
+            if (name == StoreInstalls.MOTION_JSON) 16L * 1024 else null
+        }
+        val manifest = decode<MotionManifest>(entries[StoreInstalls.MOTION_JSON], "motion.json")
+        requireHeader(item, manifest.formatVersion, manifest.id, manifest.version)
+        manifest.motion ?: throw StorePackageException("Animation package has no motion")
+        commit(StoreKind.MOTION, item.id) { staging ->
+            entries.forEach { (name, bytes) -> File(staging, name).writeBytes(bytes) }
+        }
+    }
+
+    // endregion
+
     // region Shared
 
     private fun requireHeader(item: StoreItem, formatVersion: Int, id: String, version: Int) {
@@ -470,6 +524,7 @@ class StorePackageInstaller private constructor(context: Context) {
         private val CONTROL_IMAGE_NAME = Regex("[a-z0-9_-]{1,48}\\.(png|webp)")
         internal val PRESS_EFFECTS = setOf("grow", "shrink", "spring", "glow")
         private const val MAX_CONTROL_IMAGES = 48
+        private val HANDLE_IMAGE_NAME = Regex("[a-z0-9_-]{1,48}\\.(png|webp)")
         private const val MAX_WALLPAPER_SIDE = 2560
         private const val MAX_SHORT_BYTES = 300L * 1024
         private const val MAX_MUSIC_BYTES = 6L * 1024 * 1024

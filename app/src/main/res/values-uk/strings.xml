@@ -2122,6 +2122,7 @@
     <string name="store_sound_music">Музика</string>
     <string name="store_tab_controls">Керування</string>
     <string name="store_tab_fonts">Шрифти</string>
+    <string name="store_tab_game_menu">Ігрове меню</string>
     <string name="store_tab_sounds">Звуки</string>
     <string name="store_tab_themes">Теми</string>
     <string name="store_tab_wallpapers">Шпалери</string>
@@ -2362,4 +2363,14 @@
     <string name="settings_frame_rate_patches_update">Оновити</string>
     <string name="settings_frame_rate_patches_failed">Не вдалося завантажити список патчів. Перевірте з\'єднання і спробуйте ще раз.</string>
     <string name="settings_frame_rate_patches_credit">Патчі: VitaGrafixPatchlist від Electry, завантажуються з репозиторію авторів</string>
+    <string name="game_menu_motion">Анімація меню</string>
+    <string name="game_menu_motion_help">Як ігрове меню з\'являється і ховається. Більше анімацій — у Магазині, на вкладці «Ігрове меню».</string>
+    <string name="game_menu_motion_slide">Ковзання</string>
+    <string name="game_menu_motion_fade">Згасання</string>
+    <string name="game_menu_motion_zoom">Зум</string>
+    <string name="game_menu_motion_rise">Знизу</string>
+    <string name="game_menu_motion_drop">Згори</string>
+    <string name="game_menu_motion_spring">Пружина</string>
+    <string name="game_menu_motion_instant">Миттєво</string>
+    <string name="game_menu_store_item">З Магазину</string>
 </resources>

@@ -2132,6 +2132,7 @@
     <string name="store_sound_music">الموسيقى</string>
     <string name="store_tab_controls">التحكم</string>
     <string name="store_tab_fonts">الخطوط</string>
+    <string name="store_tab_game_menu">قائمة اللعبة</string>
     <string name="store_tab_sounds">الأصوات</string>
     <string name="store_tab_themes">السمات</string>
     <string name="store_tab_wallpapers">الخلفيات</string>
@@ -2372,4 +2373,14 @@
     <string name="settings_frame_rate_patches_update">تحديث</string>
     <string name="settings_frame_rate_patches_failed">تعذّر تنزيل قائمة التصحيحات. تحقّق من الاتصال وحاول مجددًا.</string>
     <string name="settings_frame_rate_patches_credit">التصحيحات: VitaGrafixPatchlist من Electry، تُنزَّل من مستودع مؤلفيها</string>
+    <string name="game_menu_motion">حركة القائمة</string>
+    <string name="game_menu_motion_help">طريقة ظهور قائمة اللعبة واختفائها. توجد حركات أخرى في المتجر ضمن تبويب قائمة اللعبة.</string>
+    <string name="game_menu_motion_slide">انزلاق</string>
+    <string name="game_menu_motion_fade">تلاشٍ</string>
+    <string name="game_menu_motion_zoom">تكبير</string>
+    <string name="game_menu_motion_rise">صعود</string>
+    <string name="game_menu_motion_drop">هبوط</string>
+    <string name="game_menu_motion_spring">نابض</string>
+    <string name="game_menu_motion_instant">فوري</string>
+    <string name="game_menu_store_item">من المتجر</string>
 </resources>

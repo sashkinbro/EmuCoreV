@@ -2113,6 +2113,7 @@
     <string name="store_sound_music">موسیقی</string>
     <string name="store_tab_controls">کنترل‌ها</string>
     <string name="store_tab_fonts">فونت‌ها</string>
+    <string name="store_tab_game_menu">منوی بازی</string>
     <string name="store_tab_sounds">صداها</string>
     <string name="store_tab_themes">تم‌ها</string>
     <string name="store_tab_wallpapers">تصویر زمینه</string>
@@ -2353,4 +2354,14 @@
     <string name="settings_frame_rate_patches_update">به‌روزرسانی</string>
     <string name="settings_frame_rate_patches_failed">فهرست وصله‌ها دانلود نشد. اتصال را بررسی کنید و دوباره امتحان کنید.</string>
     <string name="settings_frame_rate_patches_credit">وصله‌ها: VitaGrafixPatchlist از Electry، دانلودشده از مخزن سازندگان</string>
+    <string name="game_menu_motion">انیمیشن منو</string>
+    <string name="game_menu_motion_help">نحوه نمایش و پنهان شدن منوی بازی. انیمیشن‌های بیشتر در فروشگاه، زبانه منوی بازی هستند.</string>
+    <string name="game_menu_motion_slide">لغزش</string>
+    <string name="game_menu_motion_fade">محو</string>
+    <string name="game_menu_motion_zoom">بزرگ‌نمایی</string>
+    <string name="game_menu_motion_rise">از پایین</string>
+    <string name="game_menu_motion_drop">از بالا</string>
+    <string name="game_menu_motion_spring">فنری</string>
+    <string name="game_menu_motion_instant">فوری</string>
+    <string name="game_menu_store_item">از فروشگاه</string>
 </resources>

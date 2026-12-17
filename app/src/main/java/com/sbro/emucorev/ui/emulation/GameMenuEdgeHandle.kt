@@ -68,7 +68,9 @@ internal data class GameMenuHandleLook(
     val style: Int = ControlPreferences.GAME_MENU_HANDLE_STYLE_PILL,
     val sizePercent: Int = ControlPreferences.DEFAULT_GAME_MENU_HANDLE_SIZE,
     val opacityPercent: Int = ControlPreferences.DEFAULT_GAME_MENU_HANDLE_OPACITY,
-    val left: Boolean = false
+    val left: Boolean = false,
+    /** A Store skin drawn instead of [style]; null = the built-in style. */
+    val skin: GameMenuHandleSkin? = null
 ) {
     val scale: Float get() = sizePercent / 100f
     val opacity: Float get() = opacityPercent / 100f
@@ -284,7 +286,9 @@ internal fun GameMenuHandleGlyph(
     val scale = look.scale
     Canvas(modifier.size(width = (22f * scale).dp, height = (70f * scale).dp)) {
         val alpha = (look.opacity + (1f - look.opacity) * progress * 0.8f).coerceIn(0f, 1f)
-        drawHandle(look.style, look.left, alpha, progress, accent, scale)
+        val skin = look.skin
+        if (skin != null) drawHandleSkin(skin, look.left, alpha, progress, accent, scale)
+        else drawHandle(look.style, look.left, alpha, progress, accent, scale)
     }
 }
 

@@ -2117,6 +2117,7 @@
     <string name="store_sound_music">Música</string>
     <string name="store_tab_controls">Controles</string>
     <string name="store_tab_fonts">Fuentes</string>
+    <string name="store_tab_game_menu">Menú del juego</string>
     <string name="store_tab_sounds">Sonidos</string>
     <string name="store_tab_themes">Temas</string>
     <string name="store_tab_wallpapers">Fondos</string>
@@ -2357,4 +2358,14 @@
     <string name="settings_frame_rate_patches_update">Actualizar</string>
     <string name="settings_frame_rate_patches_failed">No se pudo descargar la lista de parches. Comprueba la conexión e inténtalo de nuevo.</string>
     <string name="settings_frame_rate_patches_credit">Parches: VitaGrafixPatchlist de Electry, descargados del repositorio de sus autores</string>
+    <string name="game_menu_motion">Animación del menú</string>
+    <string name="game_menu_motion_help">Cómo aparece y se oculta el menú del juego. Hay más animaciones en la Tienda, en la pestaña Menú del juego.</string>
+    <string name="game_menu_motion_slide">Deslizar</string>
+    <string name="game_menu_motion_fade">Fundido</string>
+    <string name="game_menu_motion_zoom">Zoom</string>
+    <string name="game_menu_motion_rise">Desde abajo</string>
+    <string name="game_menu_motion_drop">Desde arriba</string>
+    <string name="game_menu_motion_spring">Resorte</string>
+    <string name="game_menu_motion_instant">Instantáneo</string>
+    <string name="game_menu_store_item">De la Tienda</string>
 </resources>

@@ -2108,6 +2108,7 @@
     <string name="store_sound_music">ミュージック</string>
     <string name="store_tab_controls">コントロール</string>
     <string name="store_tab_fonts">フォント</string>
+    <string name="store_tab_game_menu">ゲームメニュー</string>
     <string name="store_tab_sounds">サウンド</string>
     <string name="store_tab_themes">テーマ</string>
     <string name="store_tab_wallpapers">壁紙</string>
@@ -2348,4 +2349,14 @@
     <string name="settings_frame_rate_patches_update">更新</string>
     <string name="settings_frame_rate_patches_failed">パッチリストをダウンロードできませんでした。接続を確認して再試行してください。</string>
     <string name="settings_frame_rate_patches_credit">パッチ：Electry 作の VitaGrafixPatchlist、作者のリポジトリからダウンロード</string>
+    <string name="game_menu_motion">メニューのアニメーション</string>
+    <string name="game_menu_motion_help">ゲームメニューの表示と非表示の動き。ほかのアニメーションはストアの「ゲームメニュー」タブにあります。</string>
+    <string name="game_menu_motion_slide">スライド</string>
+    <string name="game_menu_motion_fade">フェード</string>
+    <string name="game_menu_motion_zoom">ズーム</string>
+    <string name="game_menu_motion_rise">下から</string>
+    <string name="game_menu_motion_drop">上から</string>
+    <string name="game_menu_motion_spring">バネ</string>
+    <string name="game_menu_motion_instant">即時</string>
+    <string name="game_menu_store_item">ストアから</string>
 </resources>

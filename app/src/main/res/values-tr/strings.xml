@@ -2112,6 +2112,7 @@
     <string name="store_sound_music">Müzik</string>
     <string name="store_tab_controls">Kontroller</string>
     <string name="store_tab_fonts">Fontlar</string>
+    <string name="store_tab_game_menu">Oyun menüsü</string>
     <string name="store_tab_sounds">Sesler</string>
     <string name="store_tab_themes">Temalar</string>
     <string name="store_tab_wallpapers">Duvar kağıdı</string>
@@ -2352,4 +2353,14 @@
     <string name="settings_frame_rate_patches_update">Güncelle</string>
     <string name="settings_frame_rate_patches_failed">Yama listesi indirilemedi. Bağlantıyı kontrol edip yeniden deneyin.</string>
     <string name="settings_frame_rate_patches_credit">Yamalar: Electry\'nin VitaGrafixPatchlist\'i, yazarların deposundan indirilir</string>
+    <string name="game_menu_motion">Menü animasyonu</string>
+    <string name="game_menu_motion_help">Oyun menüsünün nasıl açılıp kapandığı. Daha fazla animasyon Mağaza\'daki Oyun menüsü sekmesinde.</string>
+    <string name="game_menu_motion_slide">Kaydır</string>
+    <string name="game_menu_motion_fade">Solma</string>
+    <string name="game_menu_motion_zoom">Yakınlaştır</string>
+    <string name="game_menu_motion_rise">Aşağıdan</string>
+    <string name="game_menu_motion_drop">Yukarıdan</string>
+    <string name="game_menu_motion_spring">Yay</string>
+    <string name="game_menu_motion_instant">Anında</string>
+    <string name="game_menu_store_item">Mağaza\'dan</string>
 </resources>

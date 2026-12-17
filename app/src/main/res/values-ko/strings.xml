@@ -2107,6 +2107,7 @@
     <string name="store_sound_music">음악</string>
     <string name="store_tab_controls">컨트롤</string>
     <string name="store_tab_fonts">글꼴</string>
+    <string name="store_tab_game_menu">게임 메뉴</string>
     <string name="store_tab_sounds">사운드</string>
     <string name="store_tab_themes">테마</string>
     <string name="store_tab_wallpapers">배경화면</string>
@@ -2347,4 +2348,14 @@
     <string name="settings_frame_rate_patches_update">업데이트</string>
     <string name="settings_frame_rate_patches_failed">패치 목록을 다운로드하지 못했습니다. 연결을 확인하고 다시 시도하세요.</string>
     <string name="settings_frame_rate_patches_credit">패치: Electry의 VitaGrafixPatchlist, 제작자 저장소에서 다운로드</string>
+    <string name="game_menu_motion">메뉴 애니메이션</string>
+    <string name="game_menu_motion_help">게임 메뉴가 나타나고 사라지는 방식입니다. 더 많은 애니메이션은 스토어의 게임 메뉴 탭에 있습니다.</string>
+    <string name="game_menu_motion_slide">슬라이드</string>
+    <string name="game_menu_motion_fade">페이드</string>
+    <string name="game_menu_motion_zoom">확대</string>
+    <string name="game_menu_motion_rise">아래에서</string>
+    <string name="game_menu_motion_drop">위에서</string>
+    <string name="game_menu_motion_spring">스프링</string>
+    <string name="game_menu_motion_instant">즉시</string>
+    <string name="game_menu_store_item">스토어에서</string>
 </resources>

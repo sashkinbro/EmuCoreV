@@ -151,6 +151,33 @@ class ControlPreferences(context: Context) {
     fun setQuickDockActions(entries: List<QuickDockEntry>) =
         prefs.edit { putString(KEY_QUICK_DOCK_ACTIONS, QuickDockConfig.serialize(entries)) }
 
+    // Game-menu animation and Store handle skin.
+    /** Saved game-menu animation choice: a built-in key or `store:<id>` (see [GameMenuMotions]). */
+    val gameMenuMotionChoiceValue: String get() = prefs.getString(KEY_GAME_MENU_MOTION, null) ?: GameMenuMotions.DEFAULT
+    val gameMenuMotionChoice: Flow<String> get() = observe(MOTION_KEYS) { gameMenuMotionChoiceValue }
+    /** The animation the game menu opens and closes with. A Store animation is read from the copy saved when it was applied. */
+    val gameMenuMotionValue: GameMenuMotionSpec
+        get() = GameMenuMotions.resolve(prefs.getString(KEY_GAME_MENU_MOTION, null), prefs.getString(KEY_GAME_MENU_MOTION_JSON, null))
+    val gameMenuMotion: Flow<GameMenuMotionSpec> get() = observe(MOTION_KEYS) { gameMenuMotionValue }
+    /** Installed Store handle skin drawn instead of the built-in handle style, or null. */
+    val gameMenuHandleSkinValue: String? get() = prefs.getString(KEY_GAME_MENU_HANDLE_SKIN, null)?.takeIf(String::isNotBlank)
+    val gameMenuHandleSkin: Flow<String?> get() = observe(setOf(KEY_GAME_MENU_HANDLE_SKIN)) { gameMenuHandleSkinValue }
+
+    /** Selects a built-in game-menu animation; unknown keys fall back to the default. */
+    fun setGameMenuMotionBuiltIn(key: String) = prefs.edit {
+        putString(KEY_GAME_MENU_MOTION, key.takeIf(GameMenuMotions::isBuiltIn) ?: GameMenuMotions.DEFAULT)
+        remove(KEY_GAME_MENU_MOTION_JSON)
+    }
+    /** Applies a Store animation; its description is saved too, so it keeps working from a backup. */
+    fun setGameMenuMotionFromStore(id: String, spec: GameMenuMotionSpec) = prefs.edit {
+        putString(KEY_GAME_MENU_MOTION, GameMenuMotions.STORE_PREFIX + id)
+        putString(KEY_GAME_MENU_MOTION_JSON, GameMenuMotions.encode(spec))
+    }
+    /** Selects a Store handle skin, or null for the built-in style. */
+    fun setGameMenuHandleSkin(id: String?) = prefs.edit {
+        if (id.isNullOrBlank()) remove(KEY_GAME_MENU_HANDLE_SKIN) else putString(KEY_GAME_MENU_HANDLE_SKIN, id)
+    }
+
     // Gamepad player order.
     val preferExternalGamepadPlayerOneValue: Boolean
         get() = prefs.getBoolean(KEY_PREFER_EXTERNAL_GAMEPAD_PLAYER_ONE, DEFAULT_PREFER_EXTERNAL_GAMEPAD_PLAYER_ONE)
@@ -169,6 +196,9 @@ class ControlPreferences(context: Context) {
                 else -> Unit
             }
         }
+        prefs.getString(KEY_GAME_MENU_MOTION, null)?.let { json.put(KEY_GAME_MENU_MOTION, it) }
+        prefs.getString(KEY_GAME_MENU_MOTION_JSON, null)?.let { json.put(KEY_GAME_MENU_MOTION_JSON, it) }
+        gameMenuHandleSkinValue?.let { json.put(KEY_GAME_MENU_HANDLE_SKIN, it) }
         return json
     }
 
@@ -183,6 +213,21 @@ class ControlPreferences(context: Context) {
                     in FLOAT_KEYS -> (json.opt(key) as? Number)?.toFloat()?.takeIf { it.isFinite() }?.let { putFloat(key, it) }
                     in STRING_KEYS -> (json.opt(key) as? String)?.let { putString(key, it.take(512)) }
                 }
+            }
+            if (json.has(KEY_GAME_MENU_MOTION)) {
+                val motion = json.optString(KEY_GAME_MENU_MOTION, GameMenuMotions.DEFAULT)
+                val motionJson = (json.opt(KEY_GAME_MENU_MOTION_JSON) as? String)?.takeIf(String::isNotBlank)
+                if (GameMenuMotions.storeId(motion) != null && GameMenuMotions.parse(motionJson) != null) {
+                    putString(KEY_GAME_MENU_MOTION, motion)
+                    putString(KEY_GAME_MENU_MOTION_JSON, motionJson)
+                } else {
+                    putString(KEY_GAME_MENU_MOTION, motion.takeIf(GameMenuMotions::isBuiltIn) ?: GameMenuMotions.DEFAULT)
+                    remove(KEY_GAME_MENU_MOTION_JSON)
+                }
+            }
+            if (json.has(KEY_GAME_MENU_HANDLE_SKIN)) {
+                (json.opt(KEY_GAME_MENU_HANDLE_SKIN) as? String)?.takeIf { it.isNotBlank() && it.length <= 48 }
+                    ?.let { putString(KEY_GAME_MENU_HANDLE_SKIN, it) } ?: remove(KEY_GAME_MENU_HANDLE_SKIN)
             }
         }
     }
@@ -264,6 +309,9 @@ class ControlPreferences(context: Context) {
         private const val KEY_GAME_MENU_HANDLE_POSITION = "game_menu_handle_position"
         private const val KEY_GAME_MENU_HANDLE_GESTURES = "game_menu_handle_gestures"
         private const val KEY_QUICK_DOCK_ACTIONS = "quick_dock_actions"
+        private const val KEY_GAME_MENU_MOTION = "game_menu_motion"
+        private const val KEY_GAME_MENU_MOTION_JSON = "game_menu_motion_json"
+        private const val KEY_GAME_MENU_HANDLE_SKIN = "game_menu_handle_skin"
         private const val KEY_PREFER_EXTERNAL_GAMEPAD_PLAYER_ONE = "prefer_external_gamepad_player_one"
 
         private val FEEL_KEYS = setOf(
@@ -274,6 +322,7 @@ class ControlPreferences(context: Context) {
             KEY_GAME_MENU_EDGE_HANDLE, KEY_GAME_MENU_HANDLE_STYLE, KEY_GAME_MENU_HANDLE_SIZE, KEY_GAME_MENU_HANDLE_OPACITY,
             KEY_GAME_MENU_HANDLE_LEFT, KEY_GAME_MENU_HANDLE_POSITION, KEY_GAME_MENU_HANDLE_GESTURES, KEY_QUICK_DOCK_ACTIONS
         )
+        private val MOTION_KEYS = setOf(KEY_GAME_MENU_MOTION, KEY_GAME_MENU_MOTION_JSON)
         private val BOOLEAN_KEYS = setOf(
             KEY_TOUCH_STICK_FLOATING_LEFT, KEY_TOUCH_STICK_FLOATING_RIGHT, KEY_TOUCH_STICK_SNAP8,
             KEY_GAMEPAD_HOTKEYS_ENABLED, KEY_GAME_MENU_EDGE_HANDLE, KEY_GAME_MENU_HANDLE_LEFT,

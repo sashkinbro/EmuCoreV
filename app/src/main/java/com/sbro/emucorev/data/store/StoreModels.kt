@@ -59,7 +59,9 @@ enum class StoreKind {
     @SerialName("wallpaper") WALLPAPER,
     @SerialName("sounds") SOUNDS,
     @SerialName("controls") CONTROLS,
-    @SerialName("font") FONT
+    @SerialName("font") FONT,
+    @SerialName("handle") HANDLE,
+    @SerialName("motion") MOTION
 }
 
 @Serializable

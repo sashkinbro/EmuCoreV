@@ -15,6 +15,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -215,6 +216,11 @@ fun EmulationOverlayHost(
     val handleSettings by controlPreferences.gameMenuHandleSettings.collectAsState(
         initial = controlPreferences.currentGameMenuHandleSettings
     )
+    val gameMenuHandleSkin = rememberGameMenuHandleSkin(
+        controlPreferences.gameMenuHandleSkin.collectAsState(initial = controlPreferences.gameMenuHandleSkinValue).value
+    )
+    // How the menu opens and closes: Settings -> Customization, or an animation from the Store.
+    val gameMenuMotion by controlPreferences.gameMenuMotion.collectAsState(initial = controlPreferences.gameMenuMotionValue)
     // Idle dimming is shared by the on-screen controls and the edge handle; touching either wakes both.
     var lastOverlayTouchNanos by remember { mutableLongStateOf(0L) }
     var overlayIdle by remember { mutableStateOf(false) }
@@ -1294,7 +1300,8 @@ fun EmulationOverlayHost(
                     style = handleSettings.style,
                     sizePercent = handleSettings.sizePercent,
                     opacityPercent = handleSettings.opacityPercent,
-                    left = handleSettings.left
+                    left = handleSettings.left,
+                    skin = gameMenuHandleSkin
                 ),
                 position = handleSettings.position,
                 dimFactor = if (showTouchControls) dimFactor else 1f,
@@ -1317,7 +1324,10 @@ fun EmulationOverlayHost(
             )
         }
 
-        if (menuOpen) {
+        // The menu window stays up until the close animation has played.
+        val menuVisibleState = remember { MutableTransitionState(false) }
+        menuVisibleState.targetState = menuOpen
+        if (menuOpen || menuVisibleState.currentState || !menuVisibleState.isIdle) {
             EmulationMenuWindow(hidden = saveStateBusySaving || autoSaving, registerKeyDispatcher = { toMenu ->
                 activity.setOverlayMenuKeyHandler(toMenu?.let { send ->
                     { event: android.view.KeyEvent ->
@@ -1347,32 +1357,38 @@ fun EmulationOverlayHost(
                                 bottom = if (LocalConfiguration.current.screenHeightDp >= 600) 28.dp else 16.dp
                             )
                     ) {
-                        CompositionLocalProvider(LocalSecondaryDisplaySession provides secondDisplaySession) {
-                            EmulationGameMenu(
-                                gameTitle = gameTitle,
-                                gameId = gameId,
-                                gameIconPath = gameIconPath,
-                                config = config,
-                                cheats = cheatSnapshot,
-                                cheatsAvailable = CHEATS_ENABLED,
-                                saveStates = SaveStateMenuState(
-                                    slots = saveStateSlots,
-                                    selectedSlot = selectedSaveStateSlot,
-                                    busy = saveStateBusy,
-                                    busySaving = saveStateBusySaving || autoSaving,
-                                    canInteract = !activity.exitInProgress
-                                ),
-                                paused = effectivePaused,
-                                sessionElapsedMs = sessionElapsedMs,
-                                expandHorizontally = useSidePanel,
-                                layoutStyle = customization.gameMenuLayoutStyle,
-                                physicalGamepadConnected = hasPhysicalGamepad,
-                                controlsVisible = controlsVisible,
-                                callbacks = menuCallbacks
-                            )
+                        AnimatedVisibility(
+                            visibleState = menuVisibleState,
+                            enter = gameMenuMotion.enterTransition(),
+                            exit = gameMenuMotion.exitTransition()
+                        ) {
+                            CompositionLocalProvider(LocalSecondaryDisplaySession provides secondDisplaySession) {
+                                EmulationGameMenu(
+                                    gameTitle = gameTitle,
+                                    gameId = gameId,
+                                    gameIconPath = gameIconPath,
+                                    config = config,
+                                    cheats = cheatSnapshot,
+                                    cheatsAvailable = CHEATS_ENABLED,
+                                    saveStates = SaveStateMenuState(
+                                        slots = saveStateSlots,
+                                        selectedSlot = selectedSaveStateSlot,
+                                        busy = saveStateBusy,
+                                        busySaving = saveStateBusySaving || autoSaving,
+                                        canInteract = !activity.exitInProgress
+                                    ),
+                                    paused = effectivePaused,
+                                    sessionElapsedMs = sessionElapsedMs,
+                                    expandHorizontally = useSidePanel,
+                                    layoutStyle = customization.gameMenuLayoutStyle,
+                                    physicalGamepadConnected = hasPhysicalGamepad,
+                                    controlsVisible = controlsVisible,
+                                    callbacks = menuCallbacks
+                                )
+                            }
                         }
                     }
-                    ConfirmDialogs()
+                    if (menuOpen) ConfirmDialogs()
                 }
             }
         }

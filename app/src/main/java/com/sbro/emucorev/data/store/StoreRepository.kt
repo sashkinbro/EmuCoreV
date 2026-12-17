@@ -119,9 +119,10 @@ class StoreRepository private constructor(context: Context) {
         private const val PINNED_PREFIX = "https://raw.githubusercontent.com/"
         private val SAFE_PATH = Regex("[A-Za-z0-9._/-]+")
 
-        /** Download size cap per kind: themes, sounds, controls and fonts 4 MB, wallpapers 8 MB. */
+        /** Download size cap per kind: themes, sounds, controls and fonts 4 MB, wallpapers 8 MB, handles and animations 1 MB. */
         fun maxPackageBytes(kind: StoreKind): Long = when (kind) {
             StoreKind.WALLPAPER -> 8L * 1024L * 1024L
+            StoreKind.HANDLE, StoreKind.MOTION -> 1024L * 1024L
             StoreKind.THEME, StoreKind.SOUNDS, StoreKind.CONTROLS, StoreKind.FONT -> 4L * 1024L * 1024L
         }
 
@@ -131,6 +132,8 @@ class StoreRepository private constructor(context: Context) {
             StoreKind.SOUNDS -> "ecxsounds"
             StoreKind.CONTROLS -> "ecxcontrols"
             StoreKind.FONT -> "ecxfont"
+            StoreKind.HANDLE -> "ecxhandle"
+            StoreKind.MOTION -> "ecxmotion"
         }
 
         internal fun isSafePath(path: String): Boolean =

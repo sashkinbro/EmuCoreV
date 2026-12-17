@@ -1,7 +1,11 @@
 package com.sbro.emucorev.ui.store
 
-import com.sbro.emucorev.ui.common.FadingLazyRow
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -15,8 +19,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,19 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import com.sbro.emucorev.ui.hub.SegmentedSwitch
-import com.sbro.emucorev.ui.hub.ShelfHeader
-import com.sbro.emucorev.ui.hub.enterRise
-import com.sbro.emucorev.ui.hub.pressScale
-import com.sbro.emucorev.ui.hub.rememberMotionEnabled
-import com.sbro.emucorev.ui.hub.expandIntoHorizontalPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -50,22 +41,23 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.WorkspacePremium
-import androidx.compose.material.icons.rounded.Redeem
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.FilterList
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Redeem
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.TextFields
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,21 +65,23 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Stable
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +93,7 @@ import com.sbro.emucorev.data.store.InstalledStoreItem
 import com.sbro.emucorev.data.store.StoreCategory
 import com.sbro.emucorev.data.store.StoreItem
 import com.sbro.emucorev.data.store.StoreSnapshot
+import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
 import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.common.appScreenTopPadding
@@ -106,6 +101,12 @@ import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.navigationBarsHorizontalPaddingValues
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.hub.SegmentedSwitch
+import com.sbro.emucorev.ui.hub.ShelfHeader
+import com.sbro.emucorev.ui.hub.enterRise
+import com.sbro.emucorev.ui.hub.expandIntoHorizontalPadding
+import com.sbro.emucorev.ui.hub.pressScale
+import com.sbro.emucorev.ui.hub.rememberMotionEnabled
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
@@ -120,6 +121,7 @@ internal val StoreTab.icon: ImageVector
         StoreTab.WALLPAPERS -> Icons.Rounded.Wallpaper
         StoreTab.SOUNDS -> Icons.Rounded.GraphicEq
         StoreTab.CONTROLS -> Icons.Rounded.Gamepad
+        StoreTab.GAME_MENU -> Icons.Rounded.Menu
         StoreTab.FONTS -> Icons.Rounded.TextFields
     }
 
@@ -130,6 +132,7 @@ internal fun StoreTab.label(): String = stringResource(
         StoreTab.WALLPAPERS -> R.string.store_tab_wallpapers
         StoreTab.SOUNDS -> R.string.store_tab_sounds
         StoreTab.CONTROLS -> R.string.store_tab_controls
+        StoreTab.GAME_MENU -> R.string.store_tab_game_menu
         StoreTab.FONTS -> R.string.store_tab_fonts
     }
 )
@@ -274,13 +277,13 @@ fun rememberStoreContentModel(
     val categoryId = filters.categoryId
 
     val items = snapshot?.catalog?.items.orEmpty()
-    val tabItems = remember(items, tab) { items.filter { it.kind == tab.kind } }
+    val tabItems = remember(items, tab) { items.filter { it.kind in tab.kinds } }
     val visible = remember(items, tab, access, categoryId, query, sort, installed, locale) {
-        filterStoreItems(items, tab.kind, access, categoryId, query, sort, installed.keys, locale, viewModel.languageScript)
+        filterStoreItems(items, tab.kinds, access, categoryId, query, sort, installed.keys, locale, viewModel.languageScript)
     }
     val categories = remember(snapshot, tab) {
         val used = tabItems.flatMapTo(mutableSetOf()) { it.categories }
-        snapshot?.catalog?.categories.orEmpty().filter { it.kind == tab.kind && it.id in used }
+        snapshot?.catalog?.categories.orEmpty().filter { it.kind in tab.kinds && it.id in used }
     }
     val featured = remember(tabItems) { tabItems.filter { it.featured }.take(6) }
     val shelves = remember(tabItems, categories) {
