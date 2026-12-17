@@ -1450,6 +1450,8 @@
     <string name="emulation_savestate_load_needs_session">شغّل اللعبة لتحميل حفظ من هذه الشاشة.</string>
     <string name="emulation_quickbar_quick_save">حفظ سريع</string>
     <string name="emulation_quickbar_quick_load">تحميل سريع</string>
+    <string name="emulation_quick_save">حفظ</string>
+    <string name="emulation_quick_load">تحميل</string>
     <string name="savestate_manager_title">ملفات الحفظ</string>
     <string name="savestate_manager_subtitle">لقطات المحاكي، منفصلة عن حفظ اللعبة</string>
     <string name="savestate_manager_refresh">تحديث</string>

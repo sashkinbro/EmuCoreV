@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">Bu ekrandan kayıt yüklemek için oyunu başlatın.</string>
     <string name="emulation_quickbar_quick_save">Hızlı kaydet</string>
     <string name="emulation_quickbar_quick_load">Hızlı yükle</string>
+    <string name="emulation_quick_save">Kaydet</string>
+    <string name="emulation_quick_load">Yükle</string>
     <string name="savestate_manager_title">Kayıtlar</string>
     <string name="savestate_manager_subtitle">Emülatör anlık görüntüleri, oyun içi kayıtlardan ayrı</string>
     <string name="savestate_manager_refresh">Yenile</string>

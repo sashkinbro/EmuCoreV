@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">この画面からセーブデータを読み込むには、ゲームを起動してください。</string>
     <string name="emulation_quickbar_quick_save">クイックセーブ</string>
     <string name="emulation_quickbar_quick_load">クイックロード</string>
+    <string name="emulation_quick_save">セーブ</string>
+    <string name="emulation_quick_load">ロード</string>
     <string name="savestate_manager_title">セーブ</string>
     <string name="savestate_manager_subtitle">ゲーム内セーブとは別のエミュレータースナップショット</string>
     <string name="savestate_manager_refresh">更新</string>

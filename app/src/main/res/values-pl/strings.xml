@@ -1449,6 +1449,8 @@
     <string name="emulation_savestate_load_needs_session">Uruchom grę, aby wczytać zapis z tego ekranu.</string>
     <string name="emulation_quickbar_quick_save">Szybki zapis</string>
     <string name="emulation_quickbar_quick_load">Szybkie wczytanie</string>
+    <string name="emulation_quick_save">Zapisz</string>
+    <string name="emulation_quick_load">Wczytaj</string>
     <string name="savestate_manager_title">Zapisy</string>
     <string name="savestate_manager_subtitle">Migawki emulatora, oddzielne od zapisów w grze</string>
     <string name="savestate_manager_refresh">Odśwież</string>

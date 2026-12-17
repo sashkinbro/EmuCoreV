@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.profile
 
+import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.common.ProPromoCard
@@ -3933,12 +3934,9 @@ private fun playTimeWithinDays(activity: List<PlayerActivityDay>, days: Int): Lo
     }.sumOf { it.playTimeMs }
 }
 
-private fun formatDuration(durationMs: Long): String {
-    val totalMinutes = durationMs.coerceAtLeast(0L) / 60_000L
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return if (hours > 0L) "${hours}h ${minutes}m" else "${minutes}m"
-}
+// Localized units (г/хв in uk, ч/мин in ru, …) like the other play-time labels of the app.
+@Composable
+private fun formatDuration(durationMs: Long): String = formatPlayDuration(durationMs)
 
 private fun formatDate(timestampMs: Long): String {
     return DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(timestampMs))

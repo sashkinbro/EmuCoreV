@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.TextFields
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
 import com.sbro.emucorev.data.AppFont
@@ -250,7 +250,7 @@ fun CustomizationTab(
                     )
                 }
             }
-            StoreEntryButton(tab = "themes")
+            StoreEntryButton(tab = "themes", horizontalPadding = 0.dp)
         }
 
         SectionCard(
@@ -275,7 +275,7 @@ fun CustomizationTab(
                 selected = settings.backgroundPath != null,
                 onClick = { backgroundPicker.safeLaunch(arrayOf("image/*", "video/*")) { context.showNoDocumentPickerMessage() } }
             )
-            StoreEntryButton(tab = "wallpapers")
+            StoreEntryButton(tab = "wallpapers", horizontalPadding = 0.dp)
         }
 
         TouchControlStyleSection(
@@ -340,7 +340,7 @@ fun CustomizationTab(
                 subtitle = stringResource(R.string.customization_import_font_hint),
                 onClick = { fontPicker.safeLaunch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype")) { context.showNoDocumentPickerMessage() } }
             )
-            StoreEntryButton(tab = "fonts")
+            StoreEntryButton(tab = "fonts", horizontalPadding = 0.dp)
             CustomizationSlider(
                 title = stringResource(R.string.customization_text_size),
                 valueLabel = stringResource(
@@ -350,7 +350,9 @@ fun CustomizationTab(
                 value = settings.textSizePercent,
                 range = CustomizationSettings.MIN_TEXT_SIZE_PERCENT..
                     CustomizationSettings.MAX_TEXT_SIZE_PERCENT,
-                onValueChange = viewModel::updateTextSizePercent
+                onValueChange = viewModel::updateTextSizePercent,
+                // The font card lays its rows out at the card inset.
+                horizontalPadding = 0.dp
             )
         }
 
@@ -615,24 +617,23 @@ private fun CustomizationSlider(
     valueLabel: String,
     value: Int,
     range: IntRange,
-    onValueChange: (Int) -> Unit
+    onValueChange: (Int) -> Unit,
+    horizontalPadding: Dp = SettingsRowHorizontalPadding
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = Icons.Rounded.TextFields,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
-                )
-                Text(valueLabel, color = MaterialTheme.colorScheme.primary)
-            }
-        }
+    // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = valueLabel,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.height(4.dp))
         SyncedSlider(
             value = value.toFloat(),
             onValueChange = { raw ->

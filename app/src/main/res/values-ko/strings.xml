@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">이 화면에서 저장 데이터를 불러오려면 게임을 실행하세요.</string>
     <string name="emulation_quickbar_quick_save">빠른 저장</string>
     <string name="emulation_quickbar_quick_load">빠른 불러오기</string>
+    <string name="emulation_quick_save">저장</string>
+    <string name="emulation_quick_load">불러오기</string>
     <string name="savestate_manager_title">저장</string>
     <string name="savestate_manager_subtitle">게임 내 저장과 별개인 에뮬레이터 스냅샷</string>
     <string name="savestate_manager_refresh">새로 고침</string>

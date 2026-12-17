@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">Jalankan game untuk memuat simpanan dari layar ini.</string>
     <string name="emulation_quickbar_quick_save">Simpan cepat</string>
     <string name="emulation_quickbar_quick_load">Muat cepat</string>
+    <string name="emulation_quick_save">Simpan</string>
+    <string name="emulation_quick_load">Muat</string>
     <string name="savestate_manager_title">Simpanan</string>
     <string name="savestate_manager_subtitle">Snapshot emulator, terpisah dari simpanan dalam game</string>
     <string name="savestate_manager_refresh">Segarkan</string>

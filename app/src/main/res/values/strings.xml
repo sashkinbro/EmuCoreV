@@ -1447,6 +1447,8 @@
     <string name="emulation_savestate_load_needs_session">Launch the game to load a save from this screen.</string>
     <string name="emulation_quickbar_quick_save">Quick save</string>
     <string name="emulation_quickbar_quick_load">Quick load</string>
+    <string name="emulation_quick_save">Save</string>
+    <string name="emulation_quick_load">Load</string>
     <string name="savestate_manager_title">Saves</string>
     <string name="savestate_manager_subtitle">Emulator snapshots, separate from in-game saves</string>
     <string name="savestate_manager_refresh">Refresh</string>

@@ -1447,6 +1447,8 @@
     <string name="emulation_savestate_load_needs_session">Inicia el juego para cargar una partida guardada desde aquí.</string>
     <string name="emulation_quickbar_quick_save">Guardado rápido</string>
     <string name="emulation_quickbar_quick_load">Carga rápida</string>
+    <string name="emulation_quick_save">Guardar</string>
+    <string name="emulation_quick_load">Cargar</string>
     <string name="savestate_manager_title">Partidas guardadas</string>
     <string name="savestate_manager_subtitle">Instantáneas del emulador, separadas de las partidas</string>
     <string name="savestate_manager_refresh">Actualizar</string>

@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">इस स्क्रीन से सेव लोड करने के लिए गेम लॉन्च करें।</string>
     <string name="emulation_quickbar_quick_save">क्विक सेव</string>
     <string name="emulation_quickbar_quick_load">क्विक लोड</string>
+    <string name="emulation_quick_save">सेव करें</string>
+    <string name="emulation_quick_load">लोड करें</string>
     <string name="savestate_manager_title">सेव</string>
     <string name="savestate_manager_subtitle">एमुलेटर स्नैपशॉट, गेम सेव से अलग</string>
     <string name="savestate_manager_refresh">रीफ़्रेश करें</string>

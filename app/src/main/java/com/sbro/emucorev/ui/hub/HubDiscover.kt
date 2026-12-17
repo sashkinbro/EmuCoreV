@@ -493,8 +493,8 @@ internal fun LazyGridScope.discoverSkeleton(compact: Boolean, horizontalPadding:
     item(key = "discover-skeleton-hero", span = { GridItemSpan(maxLineSpan) }) {
         Box(
             Modifier
-                .fillMaxWidth()
                 .widthIn(max = 720.dp)
+                .fillMaxWidth()
                 .aspectRatio(if (compact) 16f / 10f else 16f / 8f)
                 .clip(neonShape(if (compact) 18.dp else 22.dp))
                 .shimmer()

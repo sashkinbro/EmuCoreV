@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -67,9 +68,9 @@ val LocalOpenStore = staticCompositionLocalOf<((String?) -> Unit)?> { null }
 
 /** Compact "Get more in Store" button used by the Settings sections; renders nothing without a Store host. */
 @Composable
-fun StoreEntryButton(tab: String, modifier: Modifier = Modifier) {
+fun StoreEntryButton(tab: String, modifier: Modifier = Modifier, horizontalPadding: Dp = 16.dp) {
     val open = LocalOpenStore.current ?: return
-    Row(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+    Row(modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 6.dp)) {
         FilledTonalButton(
             onClick = { open(tab) },
             shape = neonButtonShape(),

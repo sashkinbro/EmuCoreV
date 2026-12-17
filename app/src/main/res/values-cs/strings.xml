@@ -1449,6 +1449,8 @@
     <string name="emulation_savestate_load_needs_session">Spusťte hru, abyste mohli z této obrazovky načíst uložení.</string>
     <string name="emulation_quickbar_quick_save">Rychlé uložení</string>
     <string name="emulation_quickbar_quick_load">Rychlé načtení</string>
+    <string name="emulation_quick_save">Uložit</string>
+    <string name="emulation_quick_load">Načíst</string>
     <string name="savestate_manager_title">Uložené hry</string>
     <string name="savestate_manager_subtitle">Snímky emulátoru, oddělené od uložení ve hře</string>
     <string name="savestate_manager_refresh">Aktualizovat</string>

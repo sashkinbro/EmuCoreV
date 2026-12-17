@@ -1447,6 +1447,8 @@
     <string name="emulation_savestate_load_needs_session">Inicie o jogo para carregar um salvamento desta tela.</string>
     <string name="emulation_quickbar_quick_save">Salvamento rápido</string>
     <string name="emulation_quickbar_quick_load">Carregamento rápido</string>
+    <string name="emulation_quick_save">Salvar</string>
+    <string name="emulation_quick_load">Carregar</string>
     <string name="savestate_manager_title">Salvamentos</string>
     <string name="savestate_manager_subtitle">Snapshots do emulador, separados dos saves do jogo</string>
     <string name="savestate_manager_refresh">Atualizar</string>

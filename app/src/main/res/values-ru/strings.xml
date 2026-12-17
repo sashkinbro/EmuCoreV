@@ -1448,6 +1448,8 @@
     <string name="emulation_savestate_load_needs_session">Запустите игру, чтобы загрузить сохранение с этого экрана.</string>
     <string name="emulation_quickbar_quick_save">Быстрое сохранение</string>
     <string name="emulation_quickbar_quick_load">Быстрая загрузка</string>
+    <string name="emulation_quick_save">Сохранить</string>
+    <string name="emulation_quick_load">Загр.</string>
     <string name="savestate_manager_title">Сохранения</string>
     <string name="savestate_manager_subtitle">Снимки эмулятора, отдельно от внутриигровых сохранений</string>
     <string name="savestate_manager_refresh">Обновить</string>

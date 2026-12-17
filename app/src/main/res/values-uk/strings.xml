@@ -1448,6 +1448,8 @@
     <string name="emulation_savestate_load_needs_session">Запустіть гру, щоб завантажити збереження з цього екрана.</string>
     <string name="emulation_quickbar_quick_save">Швидке збереження</string>
     <string name="emulation_quickbar_quick_load">Швидке завантаження</string>
+    <string name="emulation_quick_save">Зберегти</string>
+    <string name="emulation_quick_load">Заван.</string>
     <string name="savestate_manager_title">Збереження</string>
     <string name="savestate_manager_subtitle">Знімки емулятора, окремо від внутрішньоігрових збережень</string>
     <string name="savestate_manager_refresh">Оновити</string>

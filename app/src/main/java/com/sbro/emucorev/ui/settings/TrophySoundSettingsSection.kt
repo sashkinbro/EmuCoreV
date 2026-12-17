@@ -33,7 +33,8 @@ internal fun TrophySoundSettingsSection(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+        // Row inset of the other Audio rows, so the title and chips line up with them.
+        modifier = modifier.fillMaxWidth().padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(stringResource(R.string.settings_trophy_sound_title), style = MaterialTheme.typography.titleSmall)
@@ -41,9 +42,9 @@ internal fun TrophySoundSettingsSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalBleed(28.dp)
+                .horizontalBleed(SettingsRowHorizontalPadding + 14.dp)
                 .fadingHorizontalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp),
+                .padding(horizontal = SettingsRowHorizontalPadding + 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             FilterChip(

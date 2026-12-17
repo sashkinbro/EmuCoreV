@@ -92,8 +92,8 @@ internal fun quickDockIcon(id: QuickDockActionId, paused: Boolean = false): Imag
 /** The label of a dock button. */
 @Composable
 internal fun quickDockLabel(id: QuickDockActionId, paused: Boolean = false): String = when (id) {
-    QuickDockActionId.SAVE -> stringResource(R.string.emulation_quickbar_quick_save)
-    QuickDockActionId.LOAD -> stringResource(R.string.emulation_quickbar_quick_load)
+    QuickDockActionId.SAVE -> stringResource(R.string.emulation_quick_save)
+    QuickDockActionId.LOAD -> stringResource(R.string.emulation_quick_load)
     QuickDockActionId.SCREENSHOT -> stringResource(R.string.game_screenshot)
     QuickDockActionId.PAUSE -> stringResource(if (paused) R.string.emulation_resume else R.string.emulation_pause)
     QuickDockActionId.CONTROLS -> stringResource(R.string.game_dock_controls)

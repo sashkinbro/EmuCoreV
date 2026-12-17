@@ -1446,6 +1446,8 @@
     <string name="emulation_savestate_load_needs_session">Starte das Spiel, um von hier einen Spielstand zu laden.</string>
     <string name="emulation_quickbar_quick_save">Schnellspeichern</string>
     <string name="emulation_quickbar_quick_load">Schnellladen</string>
+    <string name="emulation_quick_save">Speichern</string>
+    <string name="emulation_quick_load">Laden</string>
     <string name="savestate_manager_title">Spielstände</string>
     <string name="savestate_manager_subtitle">Emulator-Snapshots, getrennt von Spielspeicherungen</string>
     <string name="savestate_manager_refresh">Aktualisieren</string>

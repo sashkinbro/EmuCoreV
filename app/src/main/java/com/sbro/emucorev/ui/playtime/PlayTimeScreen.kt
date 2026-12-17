@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.playtime
 
+import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.NeonRed
 import com.sbro.emucorev.ui.theme.neon.NeonYellow
@@ -620,17 +621,9 @@ private fun EmptyPlayTimeState(
     }
 }
 
-private fun formatDuration(durationMs: Long): String {
-    val totalMinutes = (durationMs / 60_000L).coerceAtLeast(0L)
-    val hours = totalMinutes / 60L
-    val minutes = totalMinutes % 60L
-    return when {
-        hours > 0L -> "${hours}h ${minutes.toString().padStart(2, '0')}m"
-        minutes > 0L -> "${minutes}m"
-        durationMs > 0L -> "<1m"
-        else -> "0m"
-    }
-}
+// Localized units (г/хв in uk, ч/мин in ru, …) like the other play-time labels of the app.
+@Composable
+private fun formatDuration(durationMs: Long): String = formatPlayDuration(durationMs)
 
 @Composable
 private fun PlayTimeDayLabel.displayText(): String {

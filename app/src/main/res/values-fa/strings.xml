@@ -1447,6 +1447,8 @@
     <string name="emulation_savestate_load_needs_session">برای بارگذاری ذخیره از این صفحه، بازی را اجرا کنید.</string>
     <string name="emulation_quickbar_quick_save">ذخیره سریع</string>
     <string name="emulation_quickbar_quick_load">بارگذاری سریع</string>
+    <string name="emulation_quick_save">ذخیره</string>
+    <string name="emulation_quick_load">بارگذاری</string>
     <string name="savestate_manager_title">ذخیره‌ها</string>
     <string name="savestate_manager_subtitle">عکس‌های لحظه‌ای شبیه‌ساز، جدا از ذخیره‌های درون‌بازی</string>
     <string name="savestate_manager_refresh">بازخوانی</string>

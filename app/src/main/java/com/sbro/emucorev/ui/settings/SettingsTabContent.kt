@@ -392,7 +392,7 @@ private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMod
             onChooseAudio = onOpenTrophySoundPicker,
             onPreview = viewModel::previewTrophySound
         )
-        com.sbro.emucorev.ui.store.StoreEntryButton(tab = "sounds")
+        com.sbro.emucorev.ui.store.StoreEntryButton(tab = "sounds", horizontalPadding = SettingsRowHorizontalPadding)
     }
     MicrophoneSection(uiState, defaults, viewModel)
 }
