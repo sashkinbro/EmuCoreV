@@ -53,8 +53,30 @@ internal fun panelLook(
 ): PanelLook {
     val base = stylePanelLook(shape, color, border, tonalElevation, shadowElevation, pressed)
     // Full-bleed rectangular containers stay undecorated by the structural variants too.
-    if (shape == androidx.compose.ui.graphics.RectangleShape && LocalThemeExtras.current.uiStyle != UiStyle.CLASSIC) return base
-    return structuredPanelLook(base, shape, color, border, shadowElevation)
+    val look = if (shape == androidx.compose.ui.graphics.RectangleShape && LocalThemeExtras.current.uiStyle != UiStyle.CLASSIC) {
+        base
+    } else {
+        structuredPanelLook(base, shape, color, border, shadowElevation)
+    }
+    return look.backedInDialog(shape, color)
+}
+
+/**
+ * Glass-like styles thin an opaque panel so the page shows through. A dialog has no page behind it,
+ * only the dimmed app, so there such a panel gets a solid page-coloured backing and stays readable.
+ */
+@Composable
+private fun PanelLook.backedInDialog(shape: Shape, requested: Color): PanelLook {
+    if (requested.alpha <= 0.98f || color.alpha > 0.98f) return this
+    if (androidx.compose.ui.platform.LocalView.current !is androidx.compose.ui.window.DialogWindowProvider) return this
+    val page = MaterialTheme.colorScheme.background.copy(alpha = 1f)
+    return PanelLook(
+        modifier = Modifier.background(page, shape).then(modifier),
+        color = color,
+        border = border,
+        shadowElevation = shadowElevation,
+        tonalElevation = tonalElevation
+    )
 }
 
 @Composable
