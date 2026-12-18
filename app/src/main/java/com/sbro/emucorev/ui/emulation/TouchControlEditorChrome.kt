@@ -78,11 +78,15 @@ internal fun TouchControlEditorChrome(
     MaterialTheme(colorScheme = touchControlEditorColorScheme()) {
         Column(
             modifier.fillMaxWidth().testTag("controls_editor_panel")
-                .padding(start = 16.dp, end = 16.dp, top = 6.dp),
+                .padding(top = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Surface(color = Color(0xFF2B3F93).copy(alpha = .88f), shape = neonShape(16.dp)) {
+            Surface(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                color = Color(0xFF2B3F93).copy(alpha = .88f),
+                shape = neonShape(16.dp)
+            ) {
                 Column(
                     Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -111,11 +115,15 @@ internal fun TouchControlEditorChrome(
             }
             // EmuCoreX's toolbar: one row that scrolls (with faded edges) on screens too narrow for it.
             val toolbarScroll = rememberScrollState()
-            Row(
-                modifier = Modifier.testTag("controls_editor_toolbar").fadingHorizontalScroll(toolbarScroll),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The tools scroll right up to the screen edges (the side padding lives inside the scroll),
+                // while Done stays pinned so it never scrolls out of reach.
+                Row(
+                    modifier = Modifier.weight(1f, fill = false).testTag("controls_editor_toolbar")
+                        .fadingHorizontalScroll(toolbarScroll).padding(start = 16.dp, end = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 EditorTool(Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.controls_editor_undo), "undo", onUndo, canUndo)
                 EditorTool(Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.controls_editor_redo), "redo", onRedo, canRedo)
                 EditorTool(Icons.Rounded.RestartAlt, stringResource(R.string.controls_editor_reset_selected), "reset_selected", onResetSelected)
@@ -137,17 +145,18 @@ internal fun TouchControlEditorChrome(
                 EditorTool(Icons.Rounded.Grid4x4, stringResource(R.string.controls_editor_snap), "snap", onSnapToggle, active = snapToGrid)
                 EditorTool(Icons.Rounded.MoreVert, stringResource(R.string.controls_editor_more), "more",
                     { showMore = !showMore; if (showMore) { showAdjust = false; showLayouts = false } }, active = showMore)
-                Button(onClick = onDone, modifier = Modifier.testTag("controls_editor_done"), shape = neonShape(16.dp),
+                }
+                Button(onClick = onDone, modifier = Modifier.padding(end = 16.dp).testTag("controls_editor_done"), shape = neonShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3565FF), contentColor = Color.White)) {
-                    Text(stringResource(R.string.emulation_controls_editor_done))
+                    Text(stringResource(R.string.emulation_controls_editor_done), maxLines = 1)
                 }
             }
             if (showMore) {
                 // X's "More" menu, drawn in the overlay: a popup window over the game surface is
                 // unreliable on some OEM builds, like dialogs.
                 Surface(color = Color(0xFF111827).copy(alpha = .94f), shape = neonShape(16.dp),
-                    modifier = Modifier.testTag("controls_editor_more_menu")) {
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("controls_editor_more_menu")) {
                     Column(Modifier.widthIn(min = 220.dp, max = 320.dp).padding(vertical = 6.dp)) {
                         MoreMenuItem(Icons.Rounded.Bookmarks, stringResource(R.string.controls_editor_layouts)) {
                             showMore = false
@@ -164,6 +173,7 @@ internal fun TouchControlEditorChrome(
                 // The menu above is the only card while it is open.
             } else if (showLayouts) {
                 SavedLayoutsPanel(
+                    modifier = Modifier.padding(horizontal = 16.dp),
                     layouts = savedLayouts,
                     onClose = { showLayouts = false },
                     onSave = onSaveLayout,
@@ -174,7 +184,7 @@ internal fun TouchControlEditorChrome(
                     parseDocument = parseLayoutDocument
                 )
             } else if (showAdjust) {
-                Surface(color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
+                Surface(modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
                     Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +217,7 @@ internal fun TouchControlEditorChrome(
                     }
                 }
             } else if (canCombo) {
-                Surface(color = Color(0xFF111827).copy(alpha = .82f), shape = neonShape(16.dp)) {
+                Surface(modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFF111827).copy(alpha = .82f), shape = neonShape(16.dp)) {
                     Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = onCombo, modifier = Modifier.testTag("controls_editor_combo"), shape = neonShape(14.dp),
                             colors = editorButtonColors()) { Text(stringResource(R.string.controls_editor_combo)) }
@@ -250,6 +260,7 @@ private fun MoreMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) 
  */
 @Composable
 private fun SavedLayoutsPanel(
+    modifier: Modifier = Modifier,
     layouts: List<SavedTouchLayout>,
     onClose: () -> Unit,
     onSave: (String) -> Unit,
@@ -263,7 +274,7 @@ private fun SavedLayoutsPanel(
     var name by remember { mutableStateOf("") }
     val full = layouts.size >= MAX_SAVED_LAYOUTS
     val canUseFiles = LocalActivityResultRegistryOwner.current != null
-    Surface(color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
+    Surface(modifier = modifier, color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("controls_editor_layouts_panel"),
