@@ -299,17 +299,17 @@ fun OnboardingScreen(
                     ) {
                         when (page) {
                             0 -> OnboardingHero(
-                                scene = OnboardingScene.Welcome,
+                                scene = OnboardingScene.Vita,
                                 title = stringResource(R.string.onboarding_page_1_title),
                                 subtitle = stringResource(R.string.onboarding_page_1_body)
                             )
                             1 -> OnboardingHero(
-                                scene = OnboardingScene.Arcade,
+                                scene = OnboardingScene.Games,
                                 title = stringResource(R.string.onboarding_page_2_title),
                                 subtitle = stringResource(R.string.onboarding_page_2_body)
                             )
                             2 -> OnboardingHero(
-                                scene = OnboardingScene.Library,
+                                scene = OnboardingScene.Catalog,
                                 title = stringResource(R.string.onboarding_page_3_title),
                                 subtitle = stringResource(R.string.onboarding_page_3_body)
                             )
