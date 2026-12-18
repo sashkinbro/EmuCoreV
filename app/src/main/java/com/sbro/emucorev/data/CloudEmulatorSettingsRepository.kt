@@ -168,7 +168,7 @@ class CloudEmulatorSettingsRepository(context: Context) {
             if (!name.matches(Regex("config_[A-Za-z0-9_\\-]{1,40}\\.xml"))) return@forEach
             val content = files.optString(name)
             if (content.isNotBlank()) {
-                runCatching { File(directory, name).writeText(content, Charsets.UTF_8) }
+                val _ = runCatching { File(directory, name).writeText(content, Charsets.UTF_8) }
             }
         }
     }

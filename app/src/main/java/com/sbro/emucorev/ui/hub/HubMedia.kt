@@ -177,7 +177,7 @@ fun HubImageViewer(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         val keyFocus = remember { FocusRequester() }
-        LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+        LaunchedEffect(Unit) { val _ = runCatching { keyFocus.requestFocus() } }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -255,7 +255,7 @@ fun HubImageViewer(
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.62f))
                         .clickable(enabled = current.sourceUrl != null) {
-                            current.sourceUrl?.let { runCatching { uriHandler.openUri(it) } }
+                            current.sourceUrl?.let { val _ = runCatching { uriHandler.openUri(it) } }
                         }
                         .windowInsetsPadding(
                             WindowInsets.displayCutout.union(WindowInsets.systemBars)

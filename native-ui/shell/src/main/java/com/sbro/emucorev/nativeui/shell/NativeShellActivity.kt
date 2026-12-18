@@ -132,7 +132,7 @@ open class NativeShellActivity : NativeActivity() {
     private fun persistSession() {
         if (isFinishing || closed.get()) return
         // Nothing published yet (not unlocked / window not up) must not erase the stored session.
-        runCatching {
+        val _ = runCatching {
             nativeSessionState().takeIf { it.isNotBlank() }?.let { session ->
                 // The open application comes back too (B160); native ignores the line.
                 val app = activeApp?.let { id -> apps[id]?.let { ShellSessionStore.appLine(id, it.sessionState()) } }
@@ -315,7 +315,7 @@ open class NativeShellActivity : NativeActivity() {
                 }
                 "qm_music" -> value.toFloatOrNull()?.let { v ->
                     musicVolume = v.coerceIn(0f, 1f)
-                    music?.runCatching { setVolume(musicVolume, musicVolume) }
+                    val _ = music?.runCatching { setVolume(musicVolume, musicVolume) }
                     quickMenuPrefs.edit().putFloat("music_volume", musicVolume).apply()
                 }
                 "qm_mic" -> setQuickMenuMicDisabled(value == "1")
@@ -361,7 +361,7 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     private fun stopMusic() {
-        music?.runCatching { stop(); release() }
+        val _ = music?.runCatching { stop(); release() }
         music = null
         musicSource = null
     }
@@ -508,7 +508,7 @@ open class NativeShellActivity : NativeActivity() {
             // the firmware (FUN_810d58b4), a "Please wait..." dialog (paf common 632b6733) with
             // the busy indicator stays up meanwhile.
             Thread({
-                runCatching {
+                val _ = runCatching {
                     showHomeDialog("delete_wait", titleId, { it.message(getString(R.string.native_ui_please_wait)) },
                         emptyList())
                 }
@@ -1159,7 +1159,7 @@ open class NativeShellActivity : NativeActivity() {
     private fun runApp(block: () -> Unit) {
         // Native callbacks can still arrive while the Activity is being destroyed.
         if (closed.get()) return
-        runCatching {
+        val _ = runCatching {
             startupExecutor.execute {
                 runCatching(block).onFailure { Log.w(TAG, "Shell application failed", it) }
             }
@@ -1507,7 +1507,7 @@ open class NativeShellActivity : NativeActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
-        music?.runCatching { start() }
+        val _ = music?.runCatching { start() }
         soundBank?.onResume()
         startStatusIfResumed()
         publishQuickMenuValues()
@@ -1543,7 +1543,7 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     override fun onPause() {
-        music?.runCatching { if (isPlaying) pause() }
+        val _ = music?.runCatching { if (isPlaying) pause() }
         resumed = false
         mainHandler.removeCallbacks(screensaverTick)
         soundBank?.onPause()
@@ -1562,8 +1562,8 @@ open class NativeShellActivity : NativeActivity() {
     override fun onDestroy() {
         if (isFinishing) {
             // The user left on purpose (or the task was removed): the next entry starts locked again.
-            runCatching { sessionStore.clear() }
-            runCatching { nativeResetSession() }
+            val _ = runCatching { sessionStore.clear() }
+            val _ = runCatching { nativeResetSession() }
         }
         synchronized(nativeBridgeLock) { closed.set(true) }
         startupTask?.cancel(true)

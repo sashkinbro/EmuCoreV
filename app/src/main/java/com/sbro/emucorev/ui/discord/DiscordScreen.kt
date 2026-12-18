@@ -413,7 +413,7 @@ fun DiscordScreen(onBackClick: () -> Unit) {
             }
 
             OutlinedButton(
-                onClick = { runCatching { uriHandler.openUri(DISCORD_INVITE_URL) } },
+                onClick = { val _ = runCatching { uriHandler.openUri(DISCORD_INVITE_URL) } },
                 modifier = Modifier.fillMaxWidth(),
                 shape = neonShape(16.dp)
             ) {

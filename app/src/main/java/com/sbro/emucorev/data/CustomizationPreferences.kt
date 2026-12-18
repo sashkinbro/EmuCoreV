@@ -317,7 +317,7 @@ class CustomizationFileStore(private val context: Context) {
         require(extension == "ttf" || extension == "otf") { "Unsupported font format" }
         val temporaryPath = copyValidated(uri, "font", extension, MAX_FONT_BYTES, finalize = false)
         val temporary = File(temporaryPath)
-        runCatching { Typeface.createFromFile(temporary) }
+        val _ = runCatching { Typeface.createFromFile(temporary) }
             .getOrElse {
                 temporary.delete()
                 error("Invalid font file")

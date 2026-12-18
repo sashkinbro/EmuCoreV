@@ -62,7 +62,7 @@ fun OverlayConfirmDialog(
     confirmTestTag: String? = null
 ) {
     val confirmFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { confirmFocus.requestFocus() } }
+    LaunchedEffect(Unit) { val _ = runCatching { confirmFocus.requestFocus() } }
     val shape = neonShape(30.dp)
     val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Box(

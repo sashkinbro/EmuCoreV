@@ -216,7 +216,7 @@ class ProPurchaseManager private constructor(context: Context) : PurchasesUpdate
             if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
                 val active = purchases.filter(::isActiveProPurchase)
                 val owned = active
-                    .flatMap(Purchase::getProducts)
+                    .flatMap { @Suppress("DEPRECATION") it.products }
                     .filterTo(linkedSetOf(), ProPurchaseTier.productIds::contains)
                 _state.value = _state.value.copy(
                     isPurchaseStatusVerified = true,
@@ -247,7 +247,7 @@ class ProPurchaseManager private constructor(context: Context) : PurchasesUpdate
                     val hasActive = purchases.any(::isActiveProPurchase)
                     if (!hasActive && purchases.any {
                             it.purchaseState == Purchase.PurchaseState.PENDING &&
-                                it.products.any(ProPurchaseTier.productIds::contains)
+                                @Suppress("DEPRECATION") it.products.any(ProPurchaseTier.productIds::contains)
                         }
                     ) {
                         logPendingPurchaseResult("pending", keepPending = true)
@@ -339,7 +339,7 @@ class ProPurchaseManager private constructor(context: Context) : PurchasesUpdate
     ) {
         val active = purchases.filter(::isActiveProPurchase)
         val owned = active
-            .flatMap(Purchase::getProducts)
+            .flatMap { @Suppress("DEPRECATION") it.products }
             .filterTo(linkedSetOf(), ProPurchaseTier.productIds::contains)
         _state.value = _state.value.copy(ownedProductIds = owned)
         // A restore may deliver a purchase that was pending when purchase() started its flow.
@@ -421,7 +421,8 @@ class ProPurchaseManager private constructor(context: Context) : PurchasesUpdate
 
     private fun isActiveProPurchase(purchase: Purchase): Boolean =
         purchase.purchaseState == Purchase.PurchaseState.PURCHASED &&
-            purchase.products.any(ProPurchaseTier.productIds::contains)
+            // Purchase.products is deprecated; productsList returns a different type, so the id list is kept as-is.
+            @Suppress("DEPRECATION") purchase.products.any(ProPurchaseTier.productIds::contains)
 
     companion object {
         @Volatile

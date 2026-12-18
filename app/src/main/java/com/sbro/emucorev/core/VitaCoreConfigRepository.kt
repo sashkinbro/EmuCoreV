@@ -592,7 +592,7 @@ class VitaCoreConfigRepository(private val context: Context) {
         val legacy = File(EmulatorStorage.vitaRoot(context), "config.yml")
         val target = configFile
         if (legacy.exists() && !target.exists()) {
-            runCatching {
+            val _ = runCatching {
                 target.parentFile?.mkdirs()
                 legacy.copyTo(target, overwrite = false)
                 legacy.delete()

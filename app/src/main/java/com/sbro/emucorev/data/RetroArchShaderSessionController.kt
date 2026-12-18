@@ -65,7 +65,7 @@ class RetroArchShaderSessionController(context: Context) {
 
     /** Clears the process-wide pending selection when the emulator session ends. */
     fun stop() {
-        runCatching {
+        val _ = runCatching {
             if (NativeRetroArchShaderBridge.isSupported()) {
                 NativeRetroArchShaderBridge.setPreset(packRoot.canonicalPath, "")
                 NativeRetroArchShaderBridge.resetParameters()

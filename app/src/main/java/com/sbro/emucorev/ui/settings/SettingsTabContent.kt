@@ -1669,7 +1669,7 @@ private fun FrameRatePatchesRow() {
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
                     .clip(neonShape(8.dp))
-                    .clickable { runCatching { uriHandler.openUri(GameFrameRate.PATCHLIST_SOURCE) } }
+                    .clickable { val _ = runCatching { uriHandler.openUri(GameFrameRate.PATCHLIST_SOURCE) } }
                     .padding(vertical = 2.dp)
             )
         }

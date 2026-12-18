@@ -841,7 +841,7 @@ private fun SaveStatesTab(
                 // Empty slot: save right away (same path as the Save button). Filled slot: never overwrite or
                 // load implicitly, just move focus to the always-visible action bar.
                 if (!hasState) callbacks.onSaveStateSave(selected)
-                else runCatching { saveActionFocus.requestFocus() }
+                else { val _ = runCatching { saveActionFocus.requestFocus() } }
             }, shape = neonShape(16.dp), color = palette.panelSoft,
             border = runtimeMenuBorder(RuntimeMenuSurfaceRole.SaveSummary, MaterialTheme.colorScheme)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

@@ -79,7 +79,7 @@ object InputRemapper {
             channels.values.map { it.refresh }
         }
         // A changed mapping must not strand a held target: every source sends its state again.
-        refreshes.forEach { runCatching(it) }
+        refreshes.forEach { val _ = runCatching(it) }
     }
 
     /** Forgets a source (gamepad gone, overlay detached), with its latched buttons. */
@@ -211,7 +211,7 @@ object InputRemapper {
                 turboPhase = !turboPhase
                 channels.values.filter { it.turboHeld }.map { it.refresh }
             }
-            refreshes.forEach { runCatching(it) }
+            refreshes.forEach { val _ = runCatching(it) }
         }
     }
 

@@ -384,7 +384,7 @@ object DiscordIntegration {
         send(DiscordIpc.MSG_STOP)
         helper = null
         if (unbind && bindRequested) {
-            runCatching { appContext.unbindService(connection) }
+            val _ = runCatching { appContext.unbindService(connection) }
             bindRequested = false
         }
     }
@@ -404,7 +404,7 @@ object DiscordIntegration {
     }
 
     private fun rebindHelper() {
-        if (bindRequested) runCatching { appContext.unbindService(connection) }
+        if (bindRequested) { val _ = runCatching { appContext.unbindService(connection) } }
         bindRequested = false
         if (mutableState.value.enabled) bindHelper()
     }

@@ -289,7 +289,7 @@ class TrophyRepository {
             .forEach { name ->
                 val target = File(outputDir, name.uppercase())
                 if (!target.isFile) {
-                    runCatching { target.writeBytes(trp.readEntry(name)) }
+                    val _ = runCatching { target.writeBytes(trp.readEntry(name)) }
                 }
             }
         return outputDir.takeIf { it.listFiles().orEmpty().any(File::isFile) }

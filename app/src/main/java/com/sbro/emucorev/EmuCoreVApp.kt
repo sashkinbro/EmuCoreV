@@ -37,19 +37,19 @@ class EmuCoreVApp : Application() {
         val app = this
         val prewarmNative = AppPreferences(this).onboardingCompleted
         AppStartup.begin {
-            runCatching { AppIconManager.applyProIcon(app, AppPreferences(app).proUnlocked) }
-            runCatching {
+            val _ = runCatching { AppIconManager.applyProIcon(app, AppPreferences(app).proUnlocked) }
+            val _ = runCatching {
                 PlayTimeRepository(app).finishOpenSessions().forEach { session ->
                     ProfilePlayTimeSyncer.recordAndSync(app, session.titleId, session.title, session.durationMs, session)
                 }
             }
-            runCatching { ProfilePlayTimeSyncer.syncPendingAsync(app) }
-            runCatching {
+            val _ = runCatching { ProfilePlayTimeSyncer.syncPendingAsync(app) }
+            val _ = runCatching {
                 EmulatorStorage.prepareRuntime(app)
                 VitaCoreConfigRepository(app).ensureDefaultsPersisted()
             }
             // packages the guest's system downloader finished while the app was not running
-            runCatching { com.sbro.emucorev.core.downloads.GuestPackageInstaller.reconcile(app) }
+            val _ = runCatching { com.sbro.emucorev.core.downloads.GuestPackageInstaller.reconcile(app) }
             if (prewarmNative) {
                 // Native init (Vulkan enumeration, app-list scan, compat DB) blocks for
                 // seconds on low-end devices. Running it on the UI thread stalls
@@ -58,7 +58,7 @@ class EmuCoreVApp : Application() {
                 // ensureLoaded() is synchronized/idempotent so IO-thread callers
                 // (launch/install) safely join the same init.
                 Thread({
-                    runCatching { NativeLibraryLoader.ensureLoaded(app) }
+                    val _ = runCatching { NativeLibraryLoader.ensureLoaded(app) }
                 }, "EmuCoreV-Init").apply { isDaemon = true; start() }
             }
         }

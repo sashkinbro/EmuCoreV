@@ -615,7 +615,7 @@ fun RetroArchShaderFeaturePanel(
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    repository.removePresets(setOf(path)).getOrThrow()
+                    val _ = repository.removePresets(setOf(path)).getOrThrow()
                     selections.clearSelectionsForRemovedPresets(setOf(path))
                 }
                 refresh()

@@ -45,7 +45,7 @@ class DiscordService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(pump)
-        if (loaded && started) runCatching(DiscordNative::stop)
+        if (loaded && started) { val _ = runCatching(DiscordNative::stop) }
         super.onDestroy()
     }
 
@@ -85,7 +85,7 @@ class DiscordService : Service() {
             DiscordIpc.MSG_QUERY -> reply(message.replyTo)
 
             DiscordIpc.MSG_STOP -> {
-                if (loaded && started) runCatching(DiscordNative::stop)
+                if (loaded && started) { val _ = runCatching(DiscordNative::stop) }
                 started = false
             }
         }

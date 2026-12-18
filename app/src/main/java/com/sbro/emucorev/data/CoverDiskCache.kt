@@ -261,7 +261,7 @@ class CoverDiskCache(
                         failed++
                     } else if (entry.isDirectory) {
                         removeChildren(entry)
-                        runCatching { entry.delete() } // Empty directories carry no artwork bytes.
+                        val _ = runCatching { entry.delete() } // Empty directories carry no artwork bytes.
                     } else {
                         val size = entry.length()
                         if (runCatching { entry.delete() }.getOrDefault(false)) {

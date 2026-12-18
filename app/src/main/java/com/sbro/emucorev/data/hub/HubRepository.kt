@@ -256,7 +256,7 @@ class HubRepository private constructor(context: Context) {
     }.getOrNull()
 
     private fun writeThemeSnapshot(snapshot: HubThemeSnapshot) {
-        runCatching {
+        val _ = runCatching {
             val temporary = File(themeCatalogFile.parentFile, "${themeCatalogFile.name}.tmp")
             temporary.writeText(
                 json.encodeToString(

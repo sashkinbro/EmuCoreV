@@ -45,7 +45,7 @@ class VitaTrophyProfileRepository(private val context: Context) {
 
     suspend fun syncPublicSummary() {
         val summary = loadSummary()
-        runCatching {
+        val _ = runCatching {
             PlayerProfileRepository(context)
                 .updateAchievementSummary(summary.unlockedTrophies, summary.earnedPoints)
         }

@@ -71,7 +71,7 @@ class CheatCatalogRepository(private val context: Context) {
                 catch (_: Exception) { continue }
             val entries = parse(body)
             if (entries.isEmpty()) continue
-            runCatching {
+            val _ = runCatching {
                 file.parentFile?.mkdirs()
                 file.writeText(body)
             }

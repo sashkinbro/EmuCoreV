@@ -148,7 +148,7 @@ object VitaInstallBridge {
 
     /** Asks a running [installFirmware] to stop; it unwinds, removes its staging data and reports CANCELLED. */
     fun cancelFirmwareInstall() {
-        runCatching { nativeCancelFirmwareInstall() }
+        val _ = runCatching { nativeCancelFirmwareInstall() }
     }
 
     fun installContent(

@@ -327,7 +327,7 @@ private fun HubArticleContent(
                         viewerIndex = imageSpecs.indexOfFirst { it.url == assetUrl }.coerceAtLeast(0)
                     },
                     onOpenVideo = { videoId = it },
-                    onOpenLink = { url -> runCatching { uriHandler.openUri(url) } }
+                    onOpenLink = { url -> val _ = runCatching { uriHandler.openUri(url) } }
                 )
             }
         }
@@ -352,7 +352,7 @@ private fun HubArticleContent(
                     modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth().padding(vertical = 4.dp),
                     shape = neonShape(16.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    onClick = { runCatching { uriHandler.openUri(source.url) } }
+                    onClick = { val _ = runCatching { uriHandler.openUri(source.url) } }
                 ) {
                     Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

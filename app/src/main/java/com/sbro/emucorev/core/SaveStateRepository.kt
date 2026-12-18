@@ -121,12 +121,12 @@ class SaveStateRepository internal constructor(
     /** Written before a state is loaded at boot; a marker that is still there next launch means the load killed the process. */
     fun beginLoad(titleId: String, path: String) {
         if (titleId.isBlank()) return
-        runCatching { loadingMarker(titleId).writeText(path) }
+        val _ = runCatching { loadingMarker(titleId).writeText(path) }
     }
 
     fun finishLoad(titleId: String) {
         if (titleId.isBlank()) return
-        runCatching { loadingMarker(titleId).delete() }
+        val _ = runCatching { loadingMarker(titleId).delete() }
     }
 
     /** The state path whose load never completed, or null. Does not clear the marker. */

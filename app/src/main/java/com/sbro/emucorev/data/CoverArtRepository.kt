@@ -77,7 +77,7 @@ class CoverArtRepository private constructor(context: Context) {
     }
 
     private fun registerConnectivityRetry() {
-        runCatching {
+        val _ = runCatching {
             val manager = app.getSystemService(ConnectivityManager::class.java) ?: return
             val armed = java.util.concurrent.atomic.AtomicBoolean(manager.activeNetwork == null)
             manager.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {

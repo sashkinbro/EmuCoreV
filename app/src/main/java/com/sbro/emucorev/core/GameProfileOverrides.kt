@@ -87,7 +87,7 @@ class ProfileWriteQueue(
                 pendingConfig = null
                 pendingFields = linkedSetOf()
             }
-            runCatching { write(config, fields) }
+            val _ = runCatching { write(config, fields) }
         }
     }
 }

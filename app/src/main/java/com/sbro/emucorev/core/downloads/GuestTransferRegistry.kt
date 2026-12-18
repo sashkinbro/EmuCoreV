@@ -394,8 +394,8 @@ internal class GuestTransferStore(private val file: File) {
                 if (after != before) AtomicTextFile.write(file, GuestTransferLogic.encode(after))
                 result
             } finally {
-                runCatching { lock?.release() }
-                runCatching { raf?.close() }
+                val _ = runCatching { lock?.release() }
+                val _ = runCatching { raf?.close() }
             }
         }
 

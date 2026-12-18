@@ -118,7 +118,7 @@ object MicrophoneSupport {
                 emit(micLevel(samples, read, gainPercent()))
             }
         } finally {
-            runCatching { record.stop() }
+            val _ = runCatching { record.stop() }
             record.release()
         }
     }.flowOn(Dispatchers.IO)
@@ -130,7 +130,7 @@ object MicrophoneSupport {
     @Suppress("DEPRECATION")
     fun applyRouting(context: Context, device: AudioDeviceInfo?) {
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        runCatching {
+        val _ = runCatching {
             if (device != null && micDeviceKind(device.type) == MicDeviceKind.BLUETOOTH) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.setCommunicationDevice(device)
                 else manager.startBluetoothSco()
@@ -146,7 +146,7 @@ object MicrophoneSupport {
         if (!bluetoothRouted) return
         bluetoothRouted = false
         val manager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
-        runCatching {
+        val _ = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) manager.clearCommunicationDevice()
             else manager.stopBluetoothSco()
         }

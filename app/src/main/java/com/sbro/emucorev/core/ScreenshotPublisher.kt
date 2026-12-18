@@ -46,7 +46,7 @@ object ScreenshotPublisher {
             if (!file.isFile) return false
             val published = publish(context, file)
             // The MediaStore copy is the user-visible one; keep the app copy only if publishing failed.
-            if (published) runCatching { file.delete() }
+            if (published) { val _ = runCatching { file.delete() } }
             return published
         } catch (error: Exception) {
             Log.e(TAG, "Screenshot failed", error)
@@ -75,7 +75,7 @@ object ScreenshotPublisher {
             true
         } catch (error: Exception) {
             Log.e(TAG, "Failed to publish screenshot to MediaStore", error)
-            runCatching { resolver.delete(uri, null, null) }
+            val _ = runCatching { resolver.delete(uri, null, null) }
             false
         }
     }

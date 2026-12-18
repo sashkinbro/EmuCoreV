@@ -82,9 +82,9 @@ object AndroidTouchHaptics {
         }
 
         val hasAmplitudeControl = cachedAmplitudeControl
-        runCatching {
+        val _ = runCatching {
             hapticExecutor.execute {
-                runCatching {
+                val _ = runCatching {
                     vibrate(
                         vibrator,
                         createButtonEffect(hasAmplitudeControl, strengthPercent, preset, phase)
@@ -112,7 +112,7 @@ object AndroidTouchHaptics {
                 HapticFeedbackConstants.CLOCK_TICK
             }
         }
-        runCatching { view.performHapticFeedback(feedback, flags) }
+        val _ = runCatching { view.performHapticFeedback(feedback, flags) }
     }
 
     private fun createButtonEffect(

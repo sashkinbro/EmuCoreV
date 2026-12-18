@@ -126,7 +126,7 @@ internal class HostNetworkMonitor(context: Context, private val sink: (HostNetwo
     fun stop() {
         val registered = callback ?: return
         callback = null
-        runCatching { connectivity?.unregisterNetworkCallback(registered) }
+        val _ = runCatching { connectivity?.unregisterNetworkCallback(registered) }
     }
 
     private companion object {

@@ -75,9 +75,9 @@ private fun saveScreenshot(context: Context, bitmap: Bitmap, fileName: String): 
         resolver.openOutputStream(uri, "w")?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } == true
     }.getOrDefault(false)
     if (saved) {
-        runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) }
+        val _ = runCatching { resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null) }
     } else {
-        runCatching { resolver.delete(uri, null, null) }
+        val _ = runCatching { resolver.delete(uri, null, null) }
     }
     return saved
 }

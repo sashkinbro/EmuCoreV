@@ -718,7 +718,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             TrophySyncSessionGate.shared.gameStopped()
             // The exit path (rebirth or process kill) must not wait on the network: WorkManager
             // runs the sync with its own network constraint and survives this process.
-            runCatching { TrophySyncScheduler.schedule(applicationContext) }
+            val _ = runCatching { TrophySyncScheduler.schedule(applicationContext) }
         }
     }
 
@@ -1406,7 +1406,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
      */
     fun setPeripheralsSuspended(suspended: Boolean) {
         com.sbro.emucorev.core.input.RearTouchNative.setCamerasSuspended(suspended)
-        runCatching { setMicrophoneSuspended(suspended) }
+        val _ = runCatching { setMicrophoneSuspended(suspended) }
         if (suspended) com.sbro.emucorev.core.MicrophoneSupport.clearRouting(this)
     }
 
@@ -1728,7 +1728,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         playTimeSessionLastSeenAt = session.lastSeenAt
         BackupSessionGate.gameStarted()
         DiscordIntegration.setPlaying(title, gameId)
-        runCatching {
+        val _ = runCatching {
             val config = VitaGameSettingsRepository(this).loadEffective(gameId)
             analyticsRenderer = "Vulkan"
             analyticsAudioBackend = "AAudio"

@@ -42,7 +42,7 @@ internal class DeviceGpuSnapshotFile(
         if (snapshot.source != GpuInfoSource.GL_RENDERER) return
         val expected = key()?.takeIf(String::isNotBlank) ?: return
         val file = fileProvider() ?: return
-        runCatching {
+        val _ = runCatching {
             fun clean(value: String) = value.filterNot { it == '\n' || it == '\r' }
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(listOf(FORMAT, clean(expected), model.vendor.name, clean(model.displayName),
@@ -109,7 +109,7 @@ internal class DeviceGpuInfoLoader(
                 }
                 cache.publish(resolved)
                 if (renderer != null && resolved.source == GpuInfoSource.GL_RENDERER) {
-                    runCatching { persistence?.save(resolved) }
+                    val _ = runCatching { persistence?.save(resolved) }
                 }
                 resolved
             }.also { loading = it }

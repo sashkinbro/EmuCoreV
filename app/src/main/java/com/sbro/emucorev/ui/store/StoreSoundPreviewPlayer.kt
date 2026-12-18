@@ -77,7 +77,7 @@ internal class StoreSoundPreviewPlayer(private val onFinished: () -> Unit) {
         current.setOnPreparedListener(null)
         current.setOnCompletionListener(null)
         current.setOnErrorListener(null)
-        runCatching { current.stop() }
-        runCatching { current.release() }
+        val _ = runCatching { current.stop() }
+        val _ = runCatching { current.release() }
     }
 }

@@ -197,10 +197,10 @@ private class AndroidTrophySoundBackend(private val context: Context) : TrophySo
     override fun close() {
         if (released) return
         released = true
-        runCatching { player.setOnPreparedListener(null) }
-        runCatching { player.setOnCompletionListener(null) }
-        runCatching { player.setOnErrorListener(null) }
-        runCatching { player.reset() }
-        runCatching { player.release() }
+        val _ = runCatching { player.setOnPreparedListener(null) }
+        val _ = runCatching { player.setOnCompletionListener(null) }
+        val _ = runCatching { player.setOnErrorListener(null) }
+        val _ = runCatching { player.reset() }
+        val _ = runCatching { player.release() }
     }
 }

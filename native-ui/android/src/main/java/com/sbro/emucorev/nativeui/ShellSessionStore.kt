@@ -22,7 +22,7 @@ class ShellSessionStore(
     fun save(session: String) {
         if (session.isBlank()) { clear(); return }
         if (session == lastSaved && file.isFile) return
-        runCatching {
+        val _ = runCatching {
             val temp = File(file.parentFile, file.name + ".tmp")
             temp.writeText("${bootId()} ${now()}\n$session")
             if (!temp.renameTo(file)) {
@@ -50,8 +50,8 @@ class ShellSessionStore(
 
     fun clear() {
         lastSaved = null
-        runCatching { file.delete() }
-        runCatching { File(file.parentFile, file.name + ".tmp").delete() }
+        val _ = runCatching { file.delete() }
+        val _ = runCatching { File(file.parentFile, file.name + ".tmp").delete() }
     }
 
     companion object {

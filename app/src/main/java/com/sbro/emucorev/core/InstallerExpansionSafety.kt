@@ -324,7 +324,7 @@ internal class InstallerExpansionSession private constructor(
             // Installs run one at a time; a session left behind is from a killed or crashed
             // process and can hold a whole expanded game (GBs), so sweep it first.
             cacheRoot.listFiles { file -> file.isDirectory && file.name.startsWith(SESSION_PREFIX) }
-                ?.forEach { stale -> runCatching { stale.deleteRecursively() } }
+                ?.forEach { stale -> val _ = runCatching { stale.deleteRecursively() } }
             val root = File(cacheRoot, "$SESSION_PREFIX${UUID.randomUUID()}")
             if (!root.mkdir()) {
                 throw InstallerExpansionException(InstallerExpansionFailure.STAGING_IO, "Could not create isolated staging session")
@@ -366,7 +366,7 @@ internal class InstallerAtomicOutput internal constructor(
     @Synchronized
     private fun discard() {
         if (finished) return
-        runCatching { stream.close() }
+        val _ = runCatching { stream.close() }
         partial.delete()
         finished = true
     }

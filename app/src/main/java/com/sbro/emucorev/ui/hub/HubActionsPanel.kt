@@ -149,7 +149,7 @@ internal fun BoxScope.HubActionsPanel(
         val firstRow = remember { FocusRequester() }
         LaunchedEffect(Unit) {
             awaitFrame()
-            runCatching { firstRow.requestFocus() }
+            val _ = runCatching { firstRow.requestFocus() }
         }
         // The Hub's own card colours and outline, so the panel reads as part of the page.
         Surface(

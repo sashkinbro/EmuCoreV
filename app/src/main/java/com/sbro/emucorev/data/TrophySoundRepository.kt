@@ -117,7 +117,7 @@ class TrophySoundRepository(
                 return TrophySoundSelectionResult.REJECTED
             }
         }
-        if (old != null && old != uri) runCatching { uriAccess.releasePermission(old) }
+        if (old != null && old != uri) { val _ = runCatching { uriAccess.releasePermission(old) } }
         return TrophySoundSelectionResult.ACCEPTED
     }
 
@@ -144,7 +144,7 @@ class TrophySoundRepository(
             }
         }
         val old = before.customUri
-        if (old != null && old != uri && old.scheme != "file") runCatching { uriAccess.releasePermission(old) }
+        if (old != null && old != uri && old.scheme != "file") { val _ = runCatching { uriAccess.releasePermission(old) } }
         return true
     }
 
@@ -186,7 +186,7 @@ class TrophySoundRepository(
             }
         }
         if (oldSettings.customUri != null && oldSettings.customUri != uri) {
-            runCatching { uriAccess.releasePermission(oldSettings.customUri) }
+            val _ = runCatching { uriAccess.releasePermission(oldSettings.customUri) }
         }
         return true
     }
@@ -201,7 +201,7 @@ class TrophySoundRepository(
     }
 
     private fun releaseNewPermission(uri: Uri, oldUri: Uri?, wasAlreadyHeld: Boolean) {
-        if (uri != oldUri && !wasAlreadyHeld) runCatching { uriAccess.releasePermission(uri) }
+        if (uri != oldUri && !wasAlreadyHeld) { val _ = runCatching { uriAccess.releasePermission(uri) } }
     }
 
     companion object {

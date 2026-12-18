@@ -57,11 +57,11 @@ internal fun queryGpuRendererSession(backend: GpuRendererProbeBackend): String? 
     null
 } finally {
     // One failed cleanup call must not skip the remaining owned resources.
-    runCatching { backend.clearCurrent() }
-    runCatching { backend.destroySurface() }
-    runCatching { backend.destroyContext() }
-    runCatching { backend.terminate() }
-    runCatching { backend.releaseThread() }
+    val _ = runCatching { backend.clearCurrent() }
+    val _ = runCatching { backend.destroySurface() }
+    val _ = runCatching { backend.destroyContext() }
+    val _ = runCatching { backend.terminate() }
+    val _ = runCatching { backend.releaseThread() }
 }
 
 private class AndroidGpuRendererProbe : GpuRendererProbeBackend {

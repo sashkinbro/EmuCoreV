@@ -104,7 +104,7 @@ class FeedbackUploadWorker(
                 output.flush()
             }
             val code = connection.responseCode
-            runCatching {
+            val _ = runCatching {
                 val responseStream = if (code >= 400) connection.errorStream else connection.inputStream
                 responseStream?.use { it.read(ByteArray(4 * 1024)) }
             }

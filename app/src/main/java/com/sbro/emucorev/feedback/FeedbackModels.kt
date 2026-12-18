@@ -58,7 +58,7 @@ object FeedbackAttachmentInspector {
     private fun readMetadata(context: Context, uri: Uri): FeedbackAttachment? {
         var name: String? = null
         var size: Long? = null
-        runCatching {
+        val _ = runCatching {
             context.contentResolver.query(
                 uri,
                 arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),

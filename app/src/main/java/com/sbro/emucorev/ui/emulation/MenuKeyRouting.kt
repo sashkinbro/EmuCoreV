@@ -30,11 +30,11 @@ internal fun dispatchMenuKey(event: KeyEvent, toMenu: (KeyEvent) -> Boolean, bac
             val routed = if (action.keyCode == event.keyCode) event else KeyEvent(
                 event.downTime, event.eventTime, event.action, action.keyCode, event.repeatCount,
                 event.metaState, event.deviceId, event.scanCode, event.flags, event.source)
-            toMenu(routed)
+            val _ = toMenu(routed)
             true // keep menu navigation away from the paused game even when the menu ignores it
         }
         MenuKeyAction.Back -> {
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) back()
+            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) { val _ = back() }
             true
         }
         MenuKeyAction.Ignore -> false

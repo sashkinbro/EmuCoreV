@@ -150,7 +150,7 @@ class ProfileSocialRepository {
             mapOf("uid" to uid, "blockedUid" to otherUid, "createdAt" to FieldValue.serverTimestamp())
         ).await()
         // A relationship may not exist; blocking must still succeed in that case.
-        runCatching { firestore.collection(FRIENDSHIPS).document(friendshipId(uid, otherUid)).delete().await() }
+        val _ = runCatching { firestore.collection(FRIENDSHIPS).document(friendshipId(uid, otherUid)).delete().await() }
     }
 
     suspend fun unblock(otherUid: String) {

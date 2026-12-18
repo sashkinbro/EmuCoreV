@@ -209,7 +209,7 @@ object EmulatorStorage {
         }
 
         stagingDirs.forEach { dir ->
-            runCatching {
+            val _ = runCatching {
                 if (!dir.isDirectory) return@runCatching
                 dir.listFiles()?.forEach { staged ->
                     if (staged.isFile) staged.delete() else staged.deleteRecursively()
@@ -229,11 +229,11 @@ object EmulatorStorage {
 
     /** Marks an install as running (and refreshes the heartbeat); staging purges skip meanwhile. */
     fun touchInstallInProgress(context: Context) {
-        runCatching { installMarker(context).writeText(System.currentTimeMillis().toString()) }
+        val _ = runCatching { installMarker(context).writeText(System.currentTimeMillis().toString()) }
     }
 
     fun clearInstallInProgress(context: Context) {
-        runCatching { installMarker(context).delete() }
+        val _ = runCatching { installMarker(context).delete() }
     }
 
     fun ux0AppRoot(context: Context): File = ensureDirectory(context, File(vitaRoot(context), "ux0/app"))
@@ -267,7 +267,7 @@ object EmulatorStorage {
         var filesRemoved = 0
 
         clearableCacheDirs(context).forEach { dir ->
-            runCatching {
+            val _ = runCatching {
                 if (!dir.isDirectory) return@runCatching
                 dir.listFiles()?.forEach { entry ->
                     val size = if (entry.isFile) {

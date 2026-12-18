@@ -297,7 +297,7 @@ class SaveDataRepository {
                     target.deleteRecursively()
                 }
             }
-        runCatching { legacyRoot.delete() }
+        val _ = runCatching { legacyRoot.delete() }
     }
 
     private fun isSafeSaveId(value: String): Boolean {

@@ -81,7 +81,7 @@ class StoreRepository private constructor(context: Context) {
         val current = _catalog.value
         if (current != null && snapshot.catalogRevision < current.catalogRevision) return
         _catalog.value = snapshot.forThisApp()
-        runCatching {
+        val _ = runCatching {
             val temporary = File(catalogFile.parentFile, "${catalogFile.name}.tmp")
             temporary.writeText(
                 json.encodeToString(

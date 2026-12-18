@@ -28,7 +28,7 @@ class EcvCompatibilityRepository(context: Context) {
 /** Removes only six retired cache files. No directory traversal, recursion or symlink following. */
 internal fun cleanupObsoleteCompatibilityFiles(filesDir: File) {
     val ownedRoot = File(filesDir, "compatibility")
-    runCatching {
+    val _ = runCatching {
         val root = ownedRoot.absoluteFile.toPath()
         var ancestor: java.nio.file.Path? = root
         while (ancestor != null) {
@@ -42,7 +42,7 @@ internal fun cleanupObsoleteCompatibilityFiles(filesDir: File) {
             val path = target.toPath()
             if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(path) &&
                 target.canonicalFile.parentFile == ownedRoot.canonicalFile) {
-                runCatching { Files.deleteIfExists(path) }
+                val _ = runCatching { Files.deleteIfExists(path) }
             }
         }
     }

@@ -155,7 +155,7 @@ internal fun EmulationCheatPacksSection(
                                     modifier = Modifier
                                 )
                                 if (entry.sourceUrl.startsWith("https://")) TextButton(
-                                    onClick = { runCatching { uriHandler.openUri(entry.sourceUrl) } }
+                                    onClick = { val _ = runCatching { uriHandler.openUri(entry.sourceUrl) } }
                                 ) {
                                     Text(entry.authors.ifBlank { entry.sourceUrl }, maxLines = 1,
                                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))

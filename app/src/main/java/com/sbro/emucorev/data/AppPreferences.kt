@@ -561,7 +561,7 @@ class AppPreferences(context: Context) {
         if (previous != null && previous != uri) {
             releasePersistedPermission(resolver, previous)
         }
-        runCatching {
+        val _ = runCatching {
             resolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -586,7 +586,7 @@ class AppPreferences(context: Context) {
         resolver: android.content.ContentResolver,
         uri: Uri
     ) {
-        runCatching {
+        val _ = runCatching {
             resolver.releasePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

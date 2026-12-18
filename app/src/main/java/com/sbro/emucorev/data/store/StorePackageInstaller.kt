@@ -260,7 +260,7 @@ class StorePackageInstaller private constructor(context: Context) {
         } catch (error: Exception) {
             throw StorePackageException("Sound file cannot be decoded")
         } finally {
-            runCatching { retriever.release() }
+            val _ = runCatching { retriever.release() }
         }
     }
 
@@ -346,7 +346,7 @@ class StorePackageInstaller private constructor(context: Context) {
                 throw StorePackageException("Unreferenced file in controls package")
             }
             skin.tint?.let { tint ->
-                runCatching { Color.parseColor(tint) }.getOrNull() ?: throw StorePackageException("Invalid skin tint")
+                val _ = runCatching { Color.parseColor(tint) }.getOrNull() ?: throw StorePackageException("Invalid skin tint")
             }
             if (skin.opacity !in 0f..1f) throw StorePackageException("Invalid skin opacity")
             if (skin.pressEffect != null && skin.pressEffect.lowercase() !in PRESS_EFFECTS) {

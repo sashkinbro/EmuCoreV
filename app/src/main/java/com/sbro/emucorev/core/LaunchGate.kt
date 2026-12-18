@@ -30,7 +30,7 @@ internal class LaunchGate(
 
     @Synchronized
     fun release() {
-        runCatching { marker.delete() }
+        val _ = runCatching { marker.delete() }
     }
 
     @Synchronized
@@ -60,14 +60,14 @@ internal class GameSessionMarker(
     private val processAlive: (pid: Int, processName: String) -> Boolean = ::procAlive
 ) {
     fun markLive(pid: Int, processName: String) {
-        runCatching {
+        val _ = runCatching {
             marker.parentFile?.mkdirs()
             marker.writeText("$pid\n$processName")
         }
     }
 
     fun clear(pid: Int) {
-        runCatching {
+        val _ = runCatching {
             val owner = marker.takeIf(File::isFile)?.readLines()?.firstOrNull()?.trim()?.toIntOrNull()
             if (owner == null || owner == pid) marker.delete()
         }

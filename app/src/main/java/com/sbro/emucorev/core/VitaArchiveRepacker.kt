@@ -264,10 +264,10 @@ object VitaArchiveRepacker {
     }
 
     private fun logInfo(message: String) {
-        runCatching { Log.i(TAG, message) }
+        val _ = runCatching { Log.i(TAG, message) }
     }
 
     private fun logError(message: String, error: Throwable) {
-        runCatching { Log.e(TAG, message, error) }
+        val _ = runCatching { Log.e(TAG, message, error) }
     }
 }

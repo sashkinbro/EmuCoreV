@@ -86,7 +86,7 @@ object NativeLibraryLoader {
         // Silence verbose upstream spdlog (flush_on trace) in release. Debug
         // keeps full logs. Cheap + idempotent, safe to re-apply on every call.
         if (!BuildConfig.DEBUG) {
-            runCatching { NativeLib.applyReleaseLogging() }
+            val _ = runCatching { NativeLib.applyReleaseLogging() }
         }
     }
 }

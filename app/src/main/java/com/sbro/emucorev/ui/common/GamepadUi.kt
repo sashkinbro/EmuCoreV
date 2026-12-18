@@ -127,7 +127,7 @@ fun RequestFocusOnResume(focusRequester: FocusRequester, enabled: Boolean = true
     DisposableEffect(lifecycleOwner, focusRequester, enabled) {
         val observer = LifecycleEventObserver { _, event ->
             if (enabled && event == Lifecycle.Event.ON_RESUME) {
-                runCatching { focusRequester.requestFocus() }
+                val _ = runCatching { focusRequester.requestFocus() }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

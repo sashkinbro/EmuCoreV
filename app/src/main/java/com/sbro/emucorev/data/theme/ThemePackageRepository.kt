@@ -177,7 +177,7 @@ class ThemePackageRepository private constructor(context: Context) {
     }
 
     private fun validateFont(file: File) {
-        runCatching { Typeface.createFromFile(file) }
+        val _ = runCatching { Typeface.createFromFile(file) }
             .getOrNull()
             ?: throw ThemePackageException("Invalid theme font")
     }

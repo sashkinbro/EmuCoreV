@@ -592,7 +592,7 @@ private fun ShelfCoverCard(
 
     contextMenu(game, showMenu.value) {
         showMenu.value = false
-        runCatching { focusRequester.requestFocus() }
+        val _ = runCatching { focusRequester.requestFocus() }
     }
 }
 
