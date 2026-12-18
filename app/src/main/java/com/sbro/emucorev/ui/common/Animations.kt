@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
@@ -226,7 +227,7 @@ fun Modifier.shimmer(
     showShimmer: Boolean = true
 ): Modifier = composed {
     val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
-    val translateAnimation by infiniteTransition.animateFloat(
+    val translateAnimation = infiniteTransition.animateFloat(
         initialValue = -800f,
         targetValue = 1600f,
         animationSpec = infiniteRepeatable(
@@ -243,13 +244,19 @@ fun Modifier.shimmer(
             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         )
 
-        val brush = Brush.linearGradient(
-            colors = shimmerColors,
-            start = Offset(translateAnimation, translateAnimation),
-            end = Offset(translateAnimation + 400f, translateAnimation + 400f)
-        )
+        // The sweep is read while drawing, so each frame only redraws the gradient instead of recomposing this
+        // modifier (and rebuilding its colour list) for every frame the skeleton is on screen.
         this.background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-            .background(brush)
+            .drawBehind {
+                val shift = translateAnimation.value
+                drawRect(
+                    Brush.linearGradient(
+                        colors = shimmerColors,
+                        start = Offset(shift, shift),
+                        end = Offset(shift + 400f, shift + 400f)
+                    )
+                )
+            }
     } else {
         this
     }
