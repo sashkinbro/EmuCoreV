@@ -2376,4 +2376,7 @@
     <string name="stats_help_position">Verschiebt den Zähler in eine andere Ecke, damit er nichts verdeckt, was du brauchst, etwa eine Lebensleiste oder eine Karte.</string>
     <string name="stats_help_size">Macht den Zähler kleiner oder größer. Größer ist aus der Ferne besser lesbar, kleiner stört auf dem Handy weniger.</string>
     <string name="shell_app_section">Anwendung</string>
+    <string name="store_try_on">Anprobieren</string>
+    <string name="store_try_on_stop">Anprobe beenden</string>
+    <string name="store_try_on_hint">Das Theme bleibt aktiv, während du dich umsiehst; beim Verlassen dieser Seite kommt deins zurück.</string>
 </resources>

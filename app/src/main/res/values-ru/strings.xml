@@ -2386,4 +2386,7 @@
     <string name="stats_help_position">Переносит счётчик в другой угол экрана, чтобы он не закрывал нужное, например шкалу здоровья или карту.</string>
     <string name="stats_help_size">Уменьшает или увеличивает счётчик. Крупный легче читать издалека, мелкий меньше мешает на телефоне.</string>
     <string name="shell_app_section">Приложение</string>
+    <string name="store_try_on">Примерить</string>
+    <string name="store_try_on_stop">Закончить примерку</string>
+    <string name="store_try_on_hint">Тема остаётся, пока вы осматриваетесь; при выходе с этой страницы вернётся ваша.</string>
 </resources>

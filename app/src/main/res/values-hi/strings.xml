@@ -2376,4 +2376,7 @@
     <string name="stats_help_position">काउंटर को स्क्रीन के दूसरे कोने में ले जाता है ताकि वह आपकी ज़रूरत की चीज़ें, जैसे हेल्थ बार या नक्शा, न ढके।</string>
     <string name="stats_help_size">काउंटर को छोटा या बड़ा करता है। बड़ा दूर से पढ़ना आसान होता है, छोटा फ़ोन पर कम जगह घेरता है।</string>
     <string name="shell_app_section">एप्लीकेशन</string>
+    <string name="store_try_on">आज़माएँ</string>
+    <string name="store_try_on_stop">आज़माना बंद करें</string>
+    <string name="store_try_on_hint">थीम तब तक लगी रहती है जब तक आप देख रहे हैं; यह पेज छोड़ते ही आपकी थीम लौट आती है।</string>
 </resources>

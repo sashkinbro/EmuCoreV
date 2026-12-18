@@ -2377,4 +2377,7 @@
     <string name="stats_help_position">شمارنده را به گوشهٔ دیگری از صفحه می‌برد تا چیزی را که لازم دارید، مثل نوار جان یا نقشه، نپوشاند.</string>
     <string name="stats_help_size">شمارنده را کوچک‌تر یا بزرگ‌تر می‌کند. بزرگ‌تر از فاصلهٔ دور راحت‌تر خوانده می‌شود و کوچک‌تر در گوشی کمتر مزاحم است.</string>
     <string name="shell_app_section">برنامه</string>
+    <string name="store_try_on">امتحان کن</string>
+    <string name="store_try_on_stop">پایان امتحان</string>
+    <string name="store_try_on_hint">پوسته تا وقتی نگاه می‌کنید فعال می‌ماند؛ با ترک این صفحه پوستهٔ خودتان برمی‌گردد.</string>
 </resources>

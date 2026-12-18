@@ -2381,4 +2381,7 @@
     <string name="stats_help_position">Sposta il contatore in un altro angolo, così non copre ciò che ti serve, come una barra della salute o una mappa.</string>
     <string name="stats_help_size">Rende il contatore più piccolo o più grande. Più grande si legge meglio da lontano; più piccolo dà meno fastidio sul telefono.</string>
     <string name="shell_app_section">Applicazione</string>
+    <string name="store_try_on">Prova</string>
+    <string name="store_try_on_stop">Smetti di provare</string>
+    <string name="store_try_on_hint">Il tema resta attivo mentre dai un’occhiata; uscendo da questa pagina torna il tuo.</string>
 </resources>

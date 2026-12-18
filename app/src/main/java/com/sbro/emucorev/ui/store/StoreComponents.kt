@@ -35,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -125,7 +126,14 @@ internal fun StoreImage(
 ) {
     val colors = remember(swatch) { parseSwatch(swatch) }
     var loaded by remember(file.sha256) { mutableStateOf(false) }
-    Box(modifier = modifier.background(swatchBrush(colors))) {
+    // The swatch is a placeholder while the image loads; behind a fitted (letterboxed) image it would stay as
+    // bright bars at the sides, so a loaded fitted image sits on a plain surface instead.
+    val backdrop = if (loaded && contentScale == ContentScale.Fit) {
+        Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
+    } else {
+        Modifier.background(swatchBrush(colors))
+    }
+    Box(modifier = modifier.then(backdrop)) {
         if (snapshot != null) {
             val context = LocalContext.current
             val repository = remember(context) { HubRepository.get(context) }
@@ -146,13 +154,14 @@ internal fun StoreImage(
         }
         if (!loaded) {
             val transition = rememberInfiniteTransition(label = "store-shimmer")
-            val alpha by transition.animateFloat(
+            val alpha = transition.animateFloat(
                 initialValue = 0.04f,
                 targetValue = 0.2f,
                 animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
                 label = "store-shimmer-alpha"
             )
-            Box(Modifier.matchParentSize().background(Color.White.copy(alpha = alpha)))
+            // Read in the draw phase: the shimmer redraws only, without recomposing the card every frame.
+            Box(Modifier.matchParentSize().drawBehind { drawRect(Color.White.copy(alpha = alpha.value)) })
         }
     }
 }

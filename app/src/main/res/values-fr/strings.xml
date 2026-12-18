@@ -2381,4 +2381,7 @@
     <string name="stats_help_position">Déplace le compteur dans un autre coin pour qu\'il ne cache rien d\'utile, comme une barre de vie ou une carte.</string>
     <string name="stats_help_size">Rend le compteur plus petit ou plus grand. Plus grand, il se lit mieux de loin ; plus petit, il gêne moins sur un téléphone.</string>
     <string name="shell_app_section">Application</string>
+    <string name="store_try_on">Essayer</string>
+    <string name="store_try_on_stop">Arrêter l’essai</string>
+    <string name="store_try_on_hint">Le thème reste actif pendant que vous regardez ; en quittant cette page, le vôtre revient.</string>
 </resources>

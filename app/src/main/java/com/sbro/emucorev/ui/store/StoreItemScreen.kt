@@ -104,6 +104,7 @@ fun StoreItemScreen(
     val applied by viewModel.appliedIds.collectAsState()
     val actions by viewModel.actions.collectAsState()
     val isPro by viewModel.isPro.collectAsState()
+    val tryOnId by ThemeTryOn.packageId.collectAsState()
     val proPrice by viewModel.proPrice.collectAsState()
     val preview by viewModel.preview.collectAsState()
     val locale = viewModel.locale
@@ -123,12 +124,16 @@ fun StoreItemScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, itemId, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) viewModel.stopPreview()
+            if (event == Lifecycle.Event.ON_STOP) {
+                viewModel.stopPreview()
+                ThemeTryOn.stop(itemId)
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.stopPreview()
+            ThemeTryOn.stop(itemId)
         }
     }
 
@@ -176,8 +181,20 @@ fun StoreItemScreen(
                     preview = preview.takeIf { it.itemId == item.id } ?: SoundPreview(),
                     onPreview = { part -> viewModel.togglePreview(item, installedItem, part) },
                     onInstall = { viewModel.install(item) },
-                    onApply = { if (locked) showProSheet = true else viewModel.apply(item) },
-                    onRemove = { viewModel.remove(item) },
+                    onApply = {
+                        if (locked) {
+                            showProSheet = true
+                        } else {
+                            ThemeTryOn.stop(item.id)
+                            viewModel.apply(item)
+                        }
+                    },
+                    tryingOn = tryOnId == item.id,
+                    onTryOn = { if (tryOnId == item.id) ThemeTryOn.stop(item.id) else ThemeTryOn.start(item.id) },
+                    onRemove = {
+                        ThemeTryOn.stop(item.id)
+                        viewModel.remove(item)
+                    },
                     onGetPro = { showProSheet = true }
                 )
             }
@@ -335,6 +352,8 @@ private fun StoreDetails(
     onPreview: (String) -> Unit,
     onInstall: () -> Unit,
     onApply: () -> Unit,
+    tryingOn: Boolean,
+    onTryOn: () -> Unit,
     onRemove: () -> Unit,
     onGetPro: () -> Unit
 ) {
@@ -476,6 +495,20 @@ private fun StoreDetails(
                     stringResource(R.string.hub_theme_action_apply),
                     enabled = !busy, primary = true, onClick = onApply
                 )
+            }
+            // A theme can be tried on before it is applied (Pro themes too); the preview ends with the page.
+            if (item.kind == StoreKind.THEME && isInstalled && !needsNewer && status != StoreItemStatus.APPLIED) {
+                StoreActionButton(
+                    stringResource(if (tryingOn) R.string.store_try_on_stop else R.string.store_try_on),
+                    enabled = !busy, primary = false, onClick = onTryOn
+                )
+                if (tryingOn) {
+                    Text(
+                        stringResource(R.string.store_try_on_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (action != null) StoreActionProgress(action)
             if (isInstalled) {

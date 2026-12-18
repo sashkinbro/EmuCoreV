@@ -30,6 +30,7 @@ import com.sbro.emucorev.ui.theme.EmuCoreVTheme
 import com.sbro.emucorev.ui.theme.ThemeMode
 import com.sbro.emucorev.ui.theme.isDark
 import com.sbro.emucorev.ui.theme.rememberAppliedThemePackage
+import com.sbro.emucorev.ui.theme.rememberInstalledThemePackage
 import com.sbro.emucorev.data.theme.ThemePackageRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,9 +72,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val customization by customizationPreferences.settings.collectAsState()
             val themeMode by preferences.themeModeFlow.collectAsState(initial = preferences.themeMode)
-            val themePackage = rememberAppliedThemePackage(preferences)
+            val savedThemePackage = rememberAppliedThemePackage(preferences)
+            // A Store "Try on" shows an installed package for a moment without saving it.
+            val tryOnPackageId by com.sbro.emucorev.ui.store.ThemeTryOn.packageId.collectAsState()
+            val tryOnPackage = rememberInstalledThemePackage(tryOnPackageId)
+            val themePackage = tryOnPackage ?: savedThemePackage
+            val effectiveThemeMode = if (tryOnPackage != null) ThemeMode.PACKAGE else themeMode
             EmuCoreVTheme(
-                themeMode = themeMode,
+                themeMode = effectiveThemeMode,
                 customization = customization,
                 themePackage = themePackage
             ) {

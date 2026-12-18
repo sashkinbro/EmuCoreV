@@ -2371,4 +2371,7 @@
     <string name="stats_help_position">카운터를 화면의 다른 모서리로 옮겨서 체력 바나 지도처럼 필요한 것을 가리지 않게 합니다.</string>
     <string name="stats_help_size">카운터를 더 작게 또는 크게 만듭니다. 크면 멀리서도 읽기 쉽고, 작으면 휴대폰에서 방해가 덜 됩니다.</string>
     <string name="shell_app_section">애플리케이션</string>
+    <string name="store_try_on">체험하기</string>
+    <string name="store_try_on_stop">체험 중지</string>
+    <string name="store_try_on_hint">둘러보는 동안 테마가 유지되며, 이 페이지를 나가면 원래 테마로 돌아갑니다.</string>
 </resources>

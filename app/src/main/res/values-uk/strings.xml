@@ -2386,4 +2386,7 @@
     <string name="stats_help_position">Переносить лічильник в інший кут екрана, щоб він не затуляв потрібне, наприклад шкалу здоров\'я чи карту.</string>
     <string name="stats_help_size">Зменшує або збільшує лічильник. Більший легше читати здалеку, менший менше заважає на телефоні.</string>
     <string name="shell_app_section">Застосунок</string>
+    <string name="store_try_on">Приміряти</string>
+    <string name="store_try_on_stop">Завершити примірку</string>
+    <string name="store_try_on_hint">Тема діє, поки ви роздивляєтесь; коли вийдете з цієї сторінки, повернеться ваша.</string>
 </resources>

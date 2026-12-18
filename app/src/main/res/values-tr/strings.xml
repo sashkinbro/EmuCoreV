@@ -2376,4 +2376,7 @@
     <string name="stats_help_position">Sayacı ekranın başka bir köşesine taşır; böylece can çubuğu veya harita gibi ihtiyacın olan şeyleri kapatmaz.</string>
     <string name="stats_help_size">Sayacı küçültür veya büyütür. Büyük olan uzaktan daha rahat okunur, küçük olan telefonda daha az yer kaplar.</string>
     <string name="shell_app_section">Uygulama</string>
+    <string name="store_try_on">Dene</string>
+    <string name="store_try_on_stop">Denemeyi bitir</string>
+    <string name="store_try_on_hint">Siz göz atarken tema açık kalır; bu sayfadan çıkınca sizinki geri gelir.</string>
 </resources>

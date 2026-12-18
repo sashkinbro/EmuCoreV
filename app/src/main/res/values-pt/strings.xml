@@ -2381,4 +2381,7 @@
     <string name="stats_help_position">Move o contador para outro canto da tela para que ele não cubra nada de que você precisa, como uma barra de vida ou um mapa.</string>
     <string name="stats_help_size">Deixa o contador menor ou maior. Maior é mais fácil de ler de longe; menor atrapalha menos no celular.</string>
     <string name="shell_app_section">Aplicativo</string>
+    <string name="store_try_on">Experimentar</string>
+    <string name="store_try_on_stop">Parar de experimentar</string>
+    <string name="store_try_on_hint">O tema fica ativo enquanto você olha; ao sair desta página, o seu volta.</string>
 </resources>

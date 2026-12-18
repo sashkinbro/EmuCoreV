@@ -2386,4 +2386,7 @@
     <string name="stats_help_position">Przenosi licznik do innego rogu ekranu, żeby nie zasłaniał tego, czego potrzebujesz, na przykład paska życia albo mapy.</string>
     <string name="stats_help_size">Zmniejsza lub zwiększa licznik. Większy łatwiej odczytać z daleka, mniejszy mniej przeszkadza na telefonie.</string>
     <string name="shell_app_section">Aplikacja</string>
+    <string name="store_try_on">Przymierz</string>
+    <string name="store_try_on_stop">Zakończ przymiarkę</string>
+    <string name="store_try_on_hint">Motyw działa, gdy się rozglądasz; po opuszczeniu tej strony wraca Twój.</string>
 </resources>

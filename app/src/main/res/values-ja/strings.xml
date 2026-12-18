@@ -2372,4 +2372,7 @@
     <string name="stats_help_position">カウンターを画面の別の隅へ移動し、体力バーやマップなど必要なものを隠さないようにします。</string>
     <string name="stats_help_size">カウンターを小さく、または大きくします。大きいほど離れても読みやすく、小さいほどスマートフォンでは邪魔になりません。</string>
     <string name="shell_app_section">アプリケーション</string>
+    <string name="store_try_on">試す</string>
+    <string name="store_try_on_stop">試用をやめる</string>
+    <string name="store_try_on_hint">見て回る間はテーマが適用されたままです。このページを離れると元のテーマに戻ります。</string>
 </resources>

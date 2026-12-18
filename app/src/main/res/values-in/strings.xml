@@ -2372,4 +2372,7 @@
     <string name="stats_help_position">Memindahkan penghitung ke sudut layar lain agar tidak menutupi hal yang Anda butuhkan, seperti bar nyawa atau peta.</string>
     <string name="stats_help_size">Memperkecil atau memperbesar penghitung. Yang lebih besar mudah dibaca dari jauh, yang lebih kecil tidak terlalu mengganggu di ponsel.</string>
     <string name="shell_app_section">Aplikasi</string>
+    <string name="store_try_on">Coba</string>
+    <string name="store_try_on_stop">Berhenti mencoba</string>
+    <string name="store_try_on_hint">Tema tetap aktif selama kamu melihat-lihat; keluar dari halaman ini mengembalikan temamu.</string>
 </resources>

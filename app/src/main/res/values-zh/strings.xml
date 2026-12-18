@@ -2370,4 +2370,7 @@
     <string name="stats_help_position">把计数器移到屏幕的另一个角落，避免遮住生命条或地图等你需要的内容。</string>
     <string name="stats_help_size">缩小或放大计数器。大一些从远处更容易看清，小一些在手机上更不碍事。</string>
     <string name="shell_app_section">應用程式</string>
+    <string name="store_try_on">试用</string>
+    <string name="store_try_on_stop">停止试用</string>
+    <string name="store_try_on_hint">浏览时主题保持生效；离开此页面后会恢复你的主题。</string>
 </resources>
