@@ -2376,4 +2376,5 @@
     <string name="store_try_on_stop">Berhenti mencoba</string>
     <string name="store_try_on_hint">Tema tetap aktif selama kamu melihat-lihat; keluar dari halaman ini mengembalikan temamu.</string>
     <string name="store_update_all">Perbarui semua (%1$d)</string>
+    <string name="settings_more_options">Opsi lainnya</string>
 </resources>

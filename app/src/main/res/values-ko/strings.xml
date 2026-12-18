@@ -2375,4 +2375,5 @@
     <string name="store_try_on_stop">체험 중지</string>
     <string name="store_try_on_hint">둘러보는 동안 테마가 유지되며, 이 페이지를 나가면 원래 테마로 돌아갑니다.</string>
     <string name="store_update_all">모두 업데이트 (%1$d)</string>
+    <string name="settings_more_options">추가 옵션</string>
 </resources>

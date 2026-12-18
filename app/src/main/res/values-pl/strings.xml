@@ -2390,4 +2390,5 @@
     <string name="store_try_on_stop">Zakończ przymiarkę</string>
     <string name="store_try_on_hint">Motyw działa, gdy się rozglądasz; po opuszczeniu tej strony wraca Twój.</string>
     <string name="store_update_all">Zaktualizuj wszystko (%1$d)</string>
+    <string name="settings_more_options">Więcej opcji</string>
 </resources>

@@ -2383,4 +2383,5 @@
     <string name="store_try_on_stop">Stop trying on</string>
     <string name="store_try_on_hint">The theme stays on while you look around; leaving this page brings yours back.</string>
     <string name="store_update_all">Update all (%1$d)</string>
+    <string name="settings_more_options">More options</string>
 </resources>

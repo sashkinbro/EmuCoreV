@@ -2380,4 +2380,5 @@
     <string name="store_try_on_stop">Denemeyi bitir</string>
     <string name="store_try_on_hint">Siz göz atarken tema açık kalır; bu sayfadan çıkınca sizinki geri gelir.</string>
     <string name="store_update_all">Tümünü güncelle (%1$d)</string>
+    <string name="settings_more_options">Daha fazla seçenek</string>
 </resources>

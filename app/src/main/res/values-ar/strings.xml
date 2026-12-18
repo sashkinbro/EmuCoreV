@@ -2400,4 +2400,5 @@
     <string name="store_try_on_stop">إيقاف التجربة</string>
     <string name="store_try_on_hint">يبقى المظهر مفعّلًا أثناء تصفّحك، وعند مغادرة هذه الصفحة يعود مظهرك.</string>
     <string name="store_update_all">تحديث الكل (%1$d)</string>
+    <string name="settings_more_options">خيارات إضافية</string>
 </resources>

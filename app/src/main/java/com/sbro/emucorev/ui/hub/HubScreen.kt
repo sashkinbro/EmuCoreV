@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
 import com.sbro.emucorev.ui.theme.style.Button
@@ -178,6 +179,7 @@ fun HubScreen(
         storeModel.snapshot?.catalog?.items.orEmpty().sortedByDescending { it.publishedAt }.take(12)
     }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
+    var panelVisible by rememberSaveable { mutableStateOf(false) }
     var playingVideo by remember { mutableStateOf<HubItem?>(null) }
     var minimumSkeletonVisible by remember(viewModel) { mutableStateOf(!viewModel.hasShownInitialSkeleton) }
     val selectedTabFocusRequester = remember { FocusRequester() }
@@ -286,20 +288,8 @@ fun HubScreen(
                                 searchVisible = !searchVisible
                                 if (!searchVisible) viewModel.clearSearch()
                             },
-                            onSavedClick = { viewModel.openSection(HubSection.SAVED) },
-                            onInstalledClick = onOpenInstalled.takeIf { storeActive },
-                            savedActive = section == HubSection.SAVED,
-                            onRefresh = refreshAll,
-                            refreshing = uiState.isRefreshing || storeRefreshing,
-                            showFilters = listActive,
-                            sortOrder = uiState.sortOrder,
-                            productFilter = uiState.productFilter,
-                            featuredOnly = uiState.featuredOnly,
-                            hasActiveFilters = uiState.hasActiveFilters,
-                            onSortOrderSelected = viewModel::setSortOrder,
-                            onProductFilterSelected = viewModel::setProductFilter,
-                            onFeaturedOnlyChanged = viewModel::setFeaturedOnly,
-                            onClearFilters = viewModel::clearFilters
+                            onMoreClick = { panelVisible = true },
+                            moreBadge = listActive && uiState.hasActiveFilters
                         )
                         AnimatedVisibility(
                             visible = searchVisible,
@@ -462,6 +452,27 @@ fun HubScreen(
             )
         }
         }
+        HubActionsPanel(
+            visible = panelVisible,
+            topInset = topInset,
+            actions = HubPanelActions(
+                onInstalled = onOpenInstalled,
+                onSaved = { viewModel.openSection(HubSection.SAVED) },
+                savedActive = section == HubSection.SAVED,
+                onRefresh = refreshAll,
+                refreshing = uiState.isRefreshing || storeRefreshing,
+                showFilters = listActive,
+                sortOrder = uiState.sortOrder,
+                productFilter = uiState.productFilter,
+                featuredOnly = uiState.featuredOnly,
+                hasActiveFilters = uiState.hasActiveFilters,
+                onSortOrderSelected = viewModel::setSortOrder,
+                onProductFilterSelected = viewModel::setProductFilter,
+                onFeaturedOnlyChanged = viewModel::setFeaturedOnly,
+                onClearFilters = viewModel::clearFilters
+            ),
+            onDismiss = { panelVisible = false }
+        )
     }
 
     playingVideo?.let { video ->
@@ -479,20 +490,8 @@ private fun HubTopBar(
     topInset: androidx.compose.ui.unit.Dp,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
-    onSavedClick: () -> Unit,
-    onInstalledClick: (() -> Unit)?,
-    savedActive: Boolean,
-    onRefresh: () -> Unit,
-    refreshing: Boolean,
-    showFilters: Boolean,
-    sortOrder: HubSortOrder,
-    productFilter: HubProductFilter,
-    featuredOnly: Boolean,
-    hasActiveFilters: Boolean,
-    onSortOrderSelected: (HubSortOrder) -> Unit,
-    onProductFilterSelected: (HubProductFilter) -> Unit,
-    onFeaturedOnlyChanged: (Boolean) -> Unit,
-    onClearFilters: () -> Unit
+    onMoreClick: () -> Unit,
+    moreBadge: Boolean
 ) {
     com.sbro.emucorev.ui.common.ScreenTopBar(
         title = title,
@@ -511,147 +510,37 @@ private fun HubTopBar(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            if (onInstalledClick != null) {
-                IconButton(onClick = onInstalledClick) {
+            // Installed, Saved, Refresh and the list's sorting and filters live in the ⋮ panel.
+            IconButton(onClick = onMoreClick) {
+                Box {
                     Icon(
-                        Icons.Rounded.Inventory2,
-                        contentDescription = stringResource(R.string.store_installed_title),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.settings_more_options),
+                        tint = if (moreBadge) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    if (moreBadge) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(7.dp)
+                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                        )
+                    }
                 }
-            }
-            IconButton(onClick = onSavedClick) {
-                Icon(
-                    if (savedActive) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = stringResource(R.string.hub_tab_favorites),
-                    tint = if (savedActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (showFilters) HubFilterMenu(
-                sortOrder = sortOrder,
-                productFilter = productFilter,
-                featuredOnly = featuredOnly,
-                hasActiveFilters = hasActiveFilters,
-                onSortOrderSelected = onSortOrderSelected,
-                onProductFilterSelected = onProductFilterSelected,
-                onFeaturedOnlyChanged = onFeaturedOnlyChanged,
-                onClearFilters = onClearFilters
-            )
-            IconButton(onClick = onRefresh, enabled = !refreshing) {
-                Icon(
-                    Icons.Rounded.Refresh,
-                    contentDescription = stringResource(R.string.hub_refresh),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     )
 }
 
 @Composable
-private fun HubFilterMenu(
-    sortOrder: HubSortOrder,
-    productFilter: HubProductFilter,
-    featuredOnly: Boolean,
-    hasActiveFilters: Boolean,
-    onSortOrderSelected: (HubSortOrder) -> Unit,
-    onProductFilterSelected: (HubProductFilter) -> Unit,
-    onFeaturedOnlyChanged: (Boolean) -> Unit,
-    onClearFilters: () -> Unit
-) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { expanded = true }) {
-            Box {
-                Icon(
-                    imageVector = Icons.Rounded.FilterList,
-                    contentDescription = stringResource(R.string.hub_sort_and_filter),
-                    tint = if (hasActiveFilters) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (hasActiveFilters) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(7.dp)
-                            .background(MaterialTheme.colorScheme.primary, CircleShape)
-                    )
-                }
-            }
-        }
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-            modifier = Modifier.widthIn(min = 280.dp),
-            shape = neonShape(20.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.hub_sort_and_filter),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = stringResource(R.string.hub_sort_by),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            HubSortOrder.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label()) },
-                    leadingIcon = {
-                        RadioButton(selected = sortOrder == option, onClick = null)
-                    },
-                    onClick = { onSortOrderSelected(option) }
-                )
-            }
-            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            Text(
-                text = stringResource(R.string.hub_filter_by),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.hub_featured_only)) },
-                leadingIcon = { Checkbox(checked = featuredOnly, onCheckedChange = null) },
-                onClick = { onFeaturedOnlyChanged(!featuredOnly) }
-            )
-            HubProductFilter.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label()) },
-                    leadingIcon = {
-                        RadioButton(selected = productFilter == option, onClick = null)
-                    },
-                    onClick = { onProductFilterSelected(option) }
-                )
-            }
-            if (hasActiveFilters) {
-                HorizontalDivider(modifier = Modifier.padding(top = 4.dp))
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(R.string.hub_clear_filters),
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    },
-                    onClick = onClearFilters
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HubSortOrder.label(): String = when (this) {
+internal fun HubSortOrder.label(): String = when (this) {
     HubSortOrder.NEWEST_FIRST -> stringResource(R.string.hub_sort_newest)
     HubSortOrder.OLDEST_FIRST -> stringResource(R.string.hub_sort_oldest)
     HubSortOrder.TITLE_ASCENDING -> stringResource(R.string.hub_sort_title)
 }
 
 @Composable
-private fun HubProductFilter.label(): String = when (this) {
+internal fun HubProductFilter.label(): String = when (this) {
     HubProductFilter.ALL -> stringResource(R.string.hub_filter_all_topics)
     HubProductFilter.EMUCOREX -> stringResource(R.string.hub_filter_emucorex)
     HubProductFilter.EMUCOREV -> stringResource(R.string.hub_filter_emucorev)
