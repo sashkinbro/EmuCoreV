@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,6 +41,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -223,6 +224,102 @@ fun OnboardingScreen(
         label = "orb-two-offset-y"
     )
 
+    val pageContent: @Composable (Int) -> Unit = { page ->
+        when (page) {
+            0 -> OnboardingHero(
+                scene = OnboardingScene.Vita,
+                title = stringResource(R.string.onboarding_page_1_title),
+                subtitle = stringResource(R.string.onboarding_page_1_body)
+            )
+            1 -> OnboardingHero(
+                scene = OnboardingScene.Games,
+                title = stringResource(R.string.onboarding_page_2_title),
+                subtitle = stringResource(R.string.onboarding_page_2_body)
+            )
+            2 -> OnboardingHero(
+                scene = OnboardingScene.Catalog,
+                title = stringResource(R.string.onboarding_page_3_title),
+                subtitle = stringResource(R.string.onboarding_page_3_body)
+            )
+            3 -> OnboardingProContent()
+            else -> OnboardingSetupContent(
+                storagePath = uiState.storagePath,
+                storageLocations = uiState.storageLocations,
+                storageChangeInProgress = uiState.storageChangeInProgress,
+                selectStorageLocation = viewModel::selectStorageLocation,
+                firmwareInstalled = firmwareInstalled,
+                firmwareUpdateInstalled = firmwareUpdateInstalled,
+                installFirmware = installFirmwareClick,
+                installFirmwareUpdate = installFirmwareUpdateClick,
+                downloadState = downloadState,
+                startFirmwareDownload = firmwareDownloadViewModel::start,
+                cancelFirmwareDownload = firmwareDownloadViewModel::cancel
+            )
+        }
+    }
+    val navigation: @Composable (Modifier) -> Unit = { navigationModifier ->
+        Column(
+            modifier = navigationModifier,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            OnboardingIndicator(
+                currentPage = pagerState.currentPage,
+                totalPages = uiState.totalPages
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (pagerState.currentPage > 0) {
+                        OutlinedButton(
+                            onClick = backClick,
+                            shape = neonShape(12.dp),
+                            contentPadding = OnboardingNavButtonPadding
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.onboarding_back))
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                // No weight: the button takes the width its label needs, so a long one is never squeezed.
+                Box(contentAlignment = Alignment.CenterEnd) {
+                    if (pagerState.currentPage < uiState.totalPages - 1) {
+                        Button(
+                            onClick = nextClick,
+                            shape = neonShape(12.dp),
+                            contentPadding = OnboardingNavButtonPadding
+                        ) {
+                            Text(stringResource(R.string.onboarding_next))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Button(
+                            onClick = completeClick,
+                            enabled = canComplete,
+                            shape = neonShape(12.dp),
+                            contentPadding = OnboardingNavButtonPadding
+                        ) {
+                            Text(stringResource(R.string.onboarding_get_started))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // A phone on its side: the picture gets the left half at full height, like in EmuCoreX, and the text and the
+    // buttons the right one. Tablets have room for one tall column, so they keep it.
+    val configuration = LocalConfiguration.current
+    val phoneLandscape = configuration.smallestScreenWidthDp < TabletSmallestWidthDp &&
+        configuration.screenWidthDp > configuration.screenHeightDp
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -269,129 +366,145 @@ fun OnboardingScreen(
                     translationY = contentOffset
                 }
         ) {
-            // Pages take the space above the navigation, so long pages (setup) scroll and fade out
-            // above the buttons instead of sliding underneath them.
-            Column(modifier = Modifier.fillMaxSize()) {
-                HorizontalPager(
-                    state = pagerState,
+            if (phoneLandscape) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) { page ->
-                    val isSetupPage = page == uiState.totalPages - 1
-                    val isPhone = LocalConfiguration.current.smallestScreenWidthDp < TabletSmallestWidthDp
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            // The Pro page does not scroll: its picture gives way instead, so the buy button is
-                            // always on screen. Everyone else scrolls when it is longer than the screen.
-                            .then(if (page == ProPage && isPhone) Modifier else Modifier.fadingVerticalScroll(rememberScrollState(), edgeAlpha = 0f))
-                            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
-                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
-                            .padding(
-                                start = OnboardingHorizontalPadding,
-                                end = OnboardingHorizontalPadding,
-                                top = when {
-                                    isSetupPage -> 12.dp
-                                    LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp -> 16.dp
-                                    page == ProPage && isPhone -> 24.dp
-                                    else -> 48.dp
-                                },
-                                bottom = 16.dp
-                            ),
-                        verticalArrangement = if (isSetupPage) Arrangement.Top else Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        when (page) {
-                            0 -> OnboardingHero(
-                                scene = OnboardingScene.Vita,
-                                title = stringResource(R.string.onboarding_page_1_title),
-                                subtitle = stringResource(R.string.onboarding_page_1_body)
-                            )
-                            1 -> OnboardingHero(
-                                scene = OnboardingScene.Games,
-                                title = stringResource(R.string.onboarding_page_2_title),
-                                subtitle = stringResource(R.string.onboarding_page_2_body)
-                            )
-                            2 -> OnboardingHero(
-                                scene = OnboardingScene.Catalog,
-                                title = stringResource(R.string.onboarding_page_3_title),
-                                subtitle = stringResource(R.string.onboarding_page_3_body)
-                            )
-                            3 -> OnboardingProContent()
-                            else -> OnboardingSetupContent(
-                                storagePath = uiState.storagePath,
-                                storageLocations = uiState.storageLocations,
-                                storageChangeInProgress = uiState.storageChangeInProgress,
-                                selectStorageLocation = viewModel::selectStorageLocation,
-                                firmwareInstalled = firmwareInstalled,
-                                firmwareUpdateInstalled = firmwareUpdateInstalled,
-                                installFirmware = installFirmwareClick,
-                                installFirmwareUpdate = installFirmwareUpdateClick,
-                                downloadState = downloadState,
-                                startFirmwareDownload = firmwareDownloadViewModel::start,
-                                cancelFirmwareDownload = firmwareDownloadViewModel::cancel
-                            )
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal))
+                ) {
+                    HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
+                        val scene = when (page) {
+                            0 -> OnboardingScene.Vita
+                            1 -> OnboardingScene.Games
+                            2 -> OnboardingScene.Catalog
+                            ProPage -> OnboardingScene.Pro
+                            else -> null
                         }
+                        if (scene == null) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .navigationBarsPadding()
+                                    .padding(bottom = LandscapeNavigationHeight)
+                                    .fadingVerticalScroll(rememberScrollState(), edgeAlpha = 0f)
+                                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                                    .padding(start = OnboardingHorizontalPadding, end = OnboardingHorizontalPadding, top = 12.dp, bottom = 16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                pageContent(page)
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(24.dp)
+                            ) {
+                                OnboardingLandscapePicture(
+                                    scene = scene,
+                                    title = if (page == ProPage) stringResource(R.string.onboarding_pro_title) else null,
+                                    modifier = Modifier
+                                        .weight(1.25f)
+                                        .fillMaxSize()
+                                        .padding(start = 24.dp)
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .navigationBarsPadding()
+                                        .padding(bottom = LandscapeNavigationHeight)
+                                        .fadingVerticalScroll(rememberScrollState(), edgeAlpha = 0f)
+                                        .padding(horizontal = 24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    if (page == ProPage) {
+                                        ProPurchasePanel(
+                                            modifier = Modifier.padding(vertical = 16.dp),
+                                            showFeatures = false,
+                                            compact = true,
+                                            source = "onboarding"
+                                        )
+                                    } else {
+                                        OnboardingLandscapeText(
+                                            title = stringResource(
+                                                when (page) {
+                                                    0 -> R.string.onboarding_page_1_title
+                                                    1 -> R.string.onboarding_page_2_title
+                                                    else -> R.string.onboarding_page_3_title
+                                                }
+                                            ),
+                                            text = stringResource(
+                                                when (page) {
+                                                    0 -> R.string.onboarding_page_1_body
+                                                    1 -> R.string.onboarding_page_2_body
+                                                    else -> R.string.onboarding_page_3_body
+                                                }
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .navigationBarsPadding(),
+                        horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    ) {
+                        Spacer(modifier = Modifier.weight(1.25f))
+                        navigation(
+                            Modifier
+                                .weight(1f)
+                                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                        )
                     }
                 }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(horizontal = OnboardingHorizontalPadding, vertical = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    OnboardingIndicator(
-                        currentPage = pagerState.currentPage,
-                        totalPages = uiState.totalPages
-                    )
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (pagerState.currentPage > 0) {
-                                OutlinedButton(
-                                    onClick = backClick,
-                                    shape = neonShape(12.dp),
-                                    contentPadding = OnboardingNavButtonPadding
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.onboarding_back))
-                                }
-                            }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            if (pagerState.currentPage < uiState.totalPages - 1) {
-                                Button(
-                                    onClick = nextClick,
-                                    shape = neonShape(12.dp),
-                                    contentPadding = OnboardingNavButtonPadding
-                                ) {
-                                    Text(stringResource(R.string.onboarding_next))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            } else {
-                                Button(
-                                    onClick = completeClick,
-                                    enabled = canComplete,
-                                    shape = neonShape(12.dp),
-                                    contentPadding = OnboardingNavButtonPadding
-                                ) {
-                                    Text(stringResource(R.string.onboarding_get_started))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                            }
+            } else {
+                // Pages take the space above the navigation, so long pages (setup) scroll and fade out
+                // above the buttons instead of sliding underneath them.
+                Column(modifier = Modifier.fillMaxSize()) {
+                    HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                    ) { page ->
+                        val isSetupPage = page == uiState.totalPages - 1
+                        val isPhone = LocalConfiguration.current.smallestScreenWidthDp < TabletSmallestWidthDp
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                // The Pro page does not scroll: its picture gives way instead, so the buy button is
+                                // always on screen. Everyone else scrolls when it is longer than the screen.
+                                .then(if (page == ProPage && isPhone) Modifier else Modifier.fadingVerticalScroll(rememberScrollState(), edgeAlpha = 0f))
+                                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
+                                .padding(
+                                    start = OnboardingHorizontalPadding,
+                                    end = OnboardingHorizontalPadding,
+                                    top = when {
+                                        isSetupPage -> 12.dp
+                                        LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp -> 16.dp
+                                        page == ProPage && isPhone -> 24.dp
+                                        else -> 48.dp
+                                    },
+                                    bottom = 16.dp
+                                ),
+                            verticalArrangement = if (isSetupPage) Arrangement.Top else Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            pageContent(page)
                         }
                     }
+
+                    navigation(
+                        Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = OnboardingHorizontalPadding, vertical = 20.dp)
+                    )
                 }
             }
         }
@@ -466,9 +579,9 @@ private fun OnboardingProContentTablet() {
 
 /**
  * The Pro page on a phone: a picture, the title and a short offer with the buy button. It never scrolls, because
- * many people do not scroll, and the button is the point of the page: in portrait the picture takes whatever
- * height the title and the offer leave over, in landscape the picture and title sit beside the offer. The benefit
- * cards that used to sit between them are on the Pro screen in Settings.
+ * many people do not scroll, and the button is the point of the page: the picture takes whatever height the title
+ * and the offer leave over (a phone in landscape shows them side by side, see OnboardingScreen). The benefit cards
+ * that used to sit between them are on the Pro screen in Settings.
  */
 @Composable
 private fun OnboardingProContent() {
@@ -477,7 +590,6 @@ private fun OnboardingProContent() {
         OnboardingProContentTablet()
         return
     }
-    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     // At least the old 640dp column on a phone; on a tablet it follows the picture.
     val proWidth = maxOf(640.dp, onboardingContentMaxWidth())
     val title: @Composable () -> Unit = {
@@ -487,43 +599,20 @@ private fun OnboardingProContent() {
             textAlign = TextAlign.Center
         )
     }
-    if (landscape) {
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
-            ) {
-                OnboardingProPicture(modifier = Modifier.weight(1f, fill = false))
-                title()
-            }
-            ProPurchasePanel(
-                modifier = Modifier.weight(1f),
-                showFeatures = false,
-                compact = true,
-                source = "onboarding"
-            )
-        }
-    } else {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
-        ) {
-            // Not filling: the picture takes only the height it needs, so the whole page stays centred.
-            OnboardingProPicture(modifier = Modifier.weight(1f, fill = false))
-            title()
-            ProPurchasePanel(
-                modifier = Modifier.widthIn(max = proWidth),
-                showFeatures = false,
-                compact = true,
-                source = "onboarding"
-            )
-        }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+    ) {
+        // Not filling: the picture takes only the height it needs, so the whole page stays centred.
+        OnboardingProPicture(modifier = Modifier.weight(1f, fill = false))
+        title()
+        ProPurchasePanel(
+            modifier = Modifier.widthIn(max = proWidth),
+            showFeatures = false,
+            compact = true,
+            source = "onboarding"
+        )
     }
 }
 
@@ -535,6 +624,61 @@ private fun OnboardingProPicture(modifier: Modifier = Modifier) {
         if (width >= 100.dp) {
             OnboardingSceneCard(scene = OnboardingScene.Pro, exactWidth = width)
         }
+    }
+}
+
+/** Height of the page dots and the buttons at the bottom of a landscape page, with their padding. */
+private val LandscapeNavigationHeight = 104.dp
+
+/**
+ * The left half of a landscape page: the animated picture centred on the screen, as large as the height allows
+ * while leaving a band above and below it, with an optional title centred in the lower band.
+ * The band is kept on every page, so the picture has the same size and spot on all of them.
+ */
+@Composable
+private fun OnboardingLandscapePicture(scene: OnboardingScene, title: String?, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
+        val band = 88.dp
+        val pictureHeight = minOf(maxWidth / 1.6f, maxHeight - band * 2).coerceAtLeast(120.dp)
+        OnboardingSceneCard(scene = scene, exactWidth = pictureHeight * 1.6f)
+        if (title != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((maxHeight - pictureHeight) / 2),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    modifier = Modifier.padding(horizontal = 8.dp)
+                )
+            }
+        }
+    }
+}
+
+/** Title and text in the right half of a landscape page, beside its animated picture. */
+@Composable
+private fun OnboardingLandscapeText(title: String, text: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 24.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp),
+            color = MaterialTheme.colorScheme.onBackground,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 26.sp),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
