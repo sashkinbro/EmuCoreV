@@ -95,9 +95,11 @@ internal fun StoreItem.statusFor(installed: InstalledStoreItem?, applied: Boolea
     else -> StoreItemStatus.INSTALLED
 }
 
+private val storeSeparators = Regex("[\\p{Punct}\\s]+")
+
 private fun String.normalizedStoreText(): String = Normalizer.normalize(this, Normalizer.Form.NFKC)
     .lowercase(Locale.ROOT)
-    .replace(Regex("[\\p{Punct}\\s]+"), " ")
+    .replace(storeSeparators, " ")
     .trim()
 
 /** Applies tab kind, access filter, category, search and sort. */

@@ -249,9 +249,11 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     }
 }
 
+private val searchSeparators = Regex("[\\p{Punct}\\s]+")
+
 private fun String.normalizedSearchText(): String = Normalizer.normalize(this, Normalizer.Form.NFKC)
     .lowercase(Locale.ROOT)
-    .replace(Regex("[\\p{Punct}\\s]+"), " ")
+    .replace(searchSeparators, " ")
     .trim()
 
 private fun HubItem.matchesProductFilter(filter: HubProductFilter): Boolean {
