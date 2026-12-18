@@ -30,12 +30,16 @@ internal fun sortInstalledGames(
     sortOption: LibrarySortOption,
     metadata: Map<String, LibraryGameSortMetadata> = emptyMap()
 ): List<InstalledVitaGame> {
-    val titleOrder = compareBy<InstalledVitaGame> { sortToken(it.title) }
-        .thenBy { sortToken(it.titleId) }.thenBy { it.installPath }
+    // Normalising a title (NFD plus a regex) is the costly part of a comparison, so it is done once per game
+    // and not twice for every comparison the sort makes.
+    val tokens = java.util.IdentityHashMap<InstalledVitaGame, Pair<String, String>>(games.size * 2)
+    games.forEach { tokens[it] = sortToken(it.title) to sortToken(it.titleId) }
+    val titleOrder = compareBy<InstalledVitaGame> { tokens.getValue(it).first }
+        .thenBy { tokens.getValue(it).second }.thenBy { it.installPath }
     val comparator = when (sortOption) {
         LibrarySortOption.TITLE_ASC -> titleOrder
-        LibrarySortOption.TITLE_DESC -> compareByDescending<InstalledVitaGame> { sortToken(it.title) }
-            .thenByDescending { sortToken(it.titleId) }.thenBy { it.installPath }
+        LibrarySortOption.TITLE_DESC -> compareByDescending<InstalledVitaGame> { tokens.getValue(it).first }
+            .thenByDescending { tokens.getValue(it).second }.thenBy { it.installPath }
         LibrarySortOption.RECENT_DESC -> compareByDescending<InstalledVitaGame> { metadata[it.titleId]?.updatedAt ?: 0L }.then(titleOrder)
         LibrarySortOption.RECENT_ASC -> compareBy<InstalledVitaGame> { metadata[it.titleId]?.updatedAt ?: 0L }.then(titleOrder)
         LibrarySortOption.SIZE_DESC -> compareByDescending<InstalledVitaGame> { metadata[it.titleId]?.sizeBytes ?: 0L }.then(titleOrder)
