@@ -429,7 +429,7 @@ private fun OnboardingProContent() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        OnboardingSceneCard(scene = OnboardingScene.Pro, compact = true, modifier = Modifier.fillMaxWidth())
+        OnboardingSceneCard(scene = OnboardingScene.Pro, modifier = Modifier.fillMaxWidth())
         Text(
             text = stringResource(R.string.onboarding_pro_title),
             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
@@ -462,7 +462,7 @@ private fun OnboardingHero(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(max = if (compact) 640.dp else 480.dp)
     ) {
-        OnboardingSceneCard(scene = scene, compact = compact, modifier = Modifier.fillMaxWidth())
+        OnboardingSceneCard(scene = scene, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(if (compact) 14.dp else 28.dp))
         Text(
             text = title,

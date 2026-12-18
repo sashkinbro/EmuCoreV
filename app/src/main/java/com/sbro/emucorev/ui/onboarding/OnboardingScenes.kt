@@ -14,6 +14,7 @@ import androidx.compose.foundation.Canvas as ComposeCanvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import androidx.compose.material3.MaterialTheme
@@ -50,7 +51,8 @@ internal enum class OnboardingScene { Welcome, Emulation, Library, Cloud, Accoun
 
 /**
  * A small looping animation that shows what an onboarding page is about, drawn in code like the setting
- * help previews. [compact] is for pages that have cards under the picture, so it takes less height there.
+ * help previews. [compact] is for pages that have cards under the picture, so it takes less height there
+ * (portrait only: in landscape every page shows the same size).
  */
 @Composable
 internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Modifier, compact: Boolean = false) {
@@ -65,15 +67,19 @@ internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Mo
     val tertiary = MaterialTheme.colorScheme.tertiary.toArgb()
     val renderer = remember(scene) { OnboardingSceneRenderer(scene) }
     val configuration = LocalConfiguration.current
-    val aspect = if (compact) 2f else 16f / 10f
-    // Keep the picture inside a share of the screen height, so a short landscape window never loses the title.
-    // These pages are one column in both orientations, so the share does not depend on the orientation.
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val aspect = if (compact && !landscape) 2f else 16f / 10f
+    // Keep the picture inside a share of the screen height, so a short window never loses the title.
     val share = if (compact) 0.2f else 0.3f
     val maxWidth: Dp = min(if (compact) 320f else 380f, configuration.screenHeightDp * share * aspect).dp
+    // In landscape these one-column pages show the picture at one size on every animated page: the height left
+    // above the buttons once the title and text under it are counted (a fixed reserve, so it never varies by page).
+    val landscapeWidth: Dp = (((configuration.screenHeightDp - LandscapeButtonsReserveDp - LandscapeTextReserveDp)
+        .coerceIn(110, 300)) * aspect).dp
     val shape = neonShape(24.dp)
     Surface(
         // The cap goes first: a fillMaxWidth from the caller would otherwise pin the width and the cap would do nothing.
-        modifier = Modifier.widthIn(max = maxWidth).then(modifier),
+        modifier = (if (landscape) Modifier.width(landscapeWidth) else Modifier.widthIn(max = maxWidth)).then(modifier),
         shape = shape,
         color = Color.Black,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
@@ -91,6 +97,10 @@ internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Mo
         }
     }
 }
+
+/** Height of the page indicator and the Back/Next buttons under the pages, and of the title and text under a picture. */
+private const val LandscapeButtonsReserveDp = 150 + 32
+private const val LandscapeTextReserveDp = 132
 
 private class OnboardingSceneRenderer(private val scene: OnboardingScene) {
     private val mini = MiniScene()
