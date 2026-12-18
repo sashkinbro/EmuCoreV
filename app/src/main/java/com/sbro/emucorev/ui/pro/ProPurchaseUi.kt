@@ -150,10 +150,11 @@ fun ProPurchasePanel(
                         state.isBillingReady &&
                         state.isProductAvailable &&
                         !state.isPurchaseInProgress,
+                    // The compact offer (onboarding on phones) keeps a regular button size.
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 56.dp),
-                    shape = neonShape(18.dp),
+                        .heightIn(min = if (compact) ButtonDefaults.MinHeight else 56.dp),
+                    shape = if (compact) neonButtonShape() else neonShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ProGold,
                         contentColor = Color(0xFF291D00),
