@@ -892,23 +892,20 @@ fun EmulationOverlayHost(
     }
 
     val quickDockTapGuard = remember { QuickDockTapGuard() }
-    Box(modifier = modifier.fillMaxSize().closeQuickDockOnOutsideTap(quickDockTapGuard)) {
+    var quickDockOpen by remember { mutableStateOf(false) }
+    // A full-screen pointerInput node becomes the Android touch target and can keep raw Vita
+    // touchscreen gestures from reaching the SurfaceView. Only observe outside taps while the
+    // dock is actually open; leave the game surface unobstructed during play.
+    Box(
+        modifier = modifier.fillMaxSize().then(
+            if (quickDockOpen) Modifier.closeQuickDockOnOutsideTap(quickDockTapGuard) else Modifier
+        )
+    ) {
         PerformanceStatsOverlay(visible = inputResumed && !menuOpen && !controlsEditMode && !nativeImeActive &&
             !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active && pendingSaveStateAction == null &&
             LabSession.statsOverlayAllowed,
             titleId = gameId)
         if (showTouchControls && inputResumed) {
-            val autoDimSeconds = controlFeel.autoDimSeconds
-            // Observes touches on the overlay without consuming them, to wake it from idle dimming.
-            val overlayActivity = Modifier.pointerInput(autoDimSeconds) {
-                if (autoDimSeconds <= 0) return@pointerInput
-                awaitPointerEventScope {
-                    while (true) {
-                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        lastOverlayTouchNanos.longValue = System.nanoTime()
-                    }
-                }
-            }
             androidx.compose.runtime.CompositionLocalProvider(
                 com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin(),
                 LocalTouchStickFeel provides touchStickFeel
@@ -916,7 +913,6 @@ fun EmulationOverlayHost(
             OnScreenControls(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (controlsEditMode) Modifier else overlayActivity)
                     .graphicsLayer(alpha = if (controlsEditMode) 1f else dimFactor),
                 overlayScale = config.overlayScale,
                 overlayOpacity = config.overlayOpacity,
@@ -952,10 +948,17 @@ fun EmulationOverlayHost(
                     persistConfig { it.copy(overlayScale = 0.9f, overlayOpacity = 100) }
                 },
                 onBackTouchToggle = {
+                    lastOverlayTouchNanos.longValue = System.nanoTime()
                     setTouchModePersisted((touchMode + 1) % 3)
                 },
-                onButtonChange = { button, pressed -> overlayBridge.sendButton(button, pressed) },
-                onAxisChange = { axis, value -> overlayBridge.sendAxis(axis, value) }
+                onButtonChange = { button, pressed ->
+                    if (pressed) lastOverlayTouchNanos.longValue = System.nanoTime()
+                    overlayBridge.sendButton(button, pressed)
+                },
+                onAxisChange = { axis, value ->
+                    lastOverlayTouchNanos.longValue = System.nanoTime()
+                    overlayBridge.sendAxis(axis, value)
+                }
             )
             }
         }
@@ -1295,7 +1298,6 @@ fun EmulationOverlayHost(
         }
 
         // The game-menu edge handle and its quick-actions dock (EmuCoreX); set up in Settings → Controls.
-        var quickDockOpen by remember { mutableStateOf(false) }
         SideEffect {
             quickDockTapGuard.open = quickDockOpen
             quickDockTapGuard.onClose = { quickDockOpen = false }
