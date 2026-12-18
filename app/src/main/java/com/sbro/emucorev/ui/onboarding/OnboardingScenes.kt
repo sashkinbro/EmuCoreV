@@ -47,6 +47,16 @@ import kotlin.math.sin
 internal enum class OnboardingScene { Vita, Games, Catalog, Pro }
 
 /**
+ * How wide an onboarding page's content may grow: a phone column on phones, most of the screen on tablets, so
+ * the picture and texts scale with the screen instead of staying phone-sized in the middle of a tablet.
+ */
+@Composable
+internal fun onboardingContentMaxWidth(): Dp {
+    val width = LocalConfiguration.current.screenWidthDp
+    return if (width >= 600) min(width * 0.8f, 720f).dp else 480.dp
+}
+
+/**
  * A small looping animation that shows what an onboarding page is about, drawn in code like the setting
  * help previews. [compact] is for pages that have cards under the picture, so it takes less height there
  * (portrait only: in landscape every page shows the same size).
@@ -68,7 +78,8 @@ internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Mo
     val aspect = if (compact && !landscape) 2f else 16f / 10f
     // Keep the picture inside a share of the screen height, so a short window never loses the title.
     val share = if (compact) 0.2f else 0.3f
-    val maxWidth: Dp = min(if (compact) 320f else 380f, configuration.screenHeightDp * share * aspect).dp
+    // No fixed size: the picture follows the screen, so a tablet gets a big picture, not a phone-sized one.
+    val maxWidth: Dp = min(configuration.screenWidthDp - 48f, configuration.screenHeightDp * share * aspect).dp
     // In landscape these one-column pages show the picture at one size on every animated page: the height left
     // above the buttons once the title and text under it are counted (a fixed reserve, so it never varies by page).
     val landscapeWidth: Dp = (((configuration.screenHeightDp - LandscapeButtonsReserveDp - LandscapeTextReserveDp)

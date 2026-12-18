@@ -441,9 +441,11 @@ private fun OnboardingProContent() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        ProBenefitCards(modifier = Modifier.widthIn(max = 640.dp))
+        // At least the old 640dp column on a phone (landscape included); on a tablet it follows the picture.
+        val proWidth = maxOf(640.dp, onboardingContentMaxWidth())
+        ProBenefitCards(modifier = Modifier.widthIn(max = proWidth))
         ProPurchasePanel(
-            modifier = Modifier.widthIn(max = 640.dp),
+            modifier = Modifier.widthIn(max = proWidth),
             showFeatures = false,
             source = "onboarding"
         )
@@ -460,7 +462,7 @@ private fun OnboardingHero(
     val compact = LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier.widthIn(max = if (compact) 640.dp else 480.dp)
+        modifier = Modifier.widthIn(max = if (compact) 640.dp else onboardingContentMaxWidth())
     ) {
         OnboardingSceneCard(scene = scene, modifier = Modifier.fillMaxWidth())
         Spacer(modifier = Modifier.height(if (compact) 14.dp else 28.dp))
