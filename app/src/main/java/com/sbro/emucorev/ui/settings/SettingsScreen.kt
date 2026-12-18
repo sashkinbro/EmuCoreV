@@ -120,7 +120,9 @@ import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 
-internal val SettingsRowHorizontalPadding = ScreenHorizontalPadding
+// Follows the dialog: screen padding on screens, 0 inside AppAlertDialog (which already pads its content).
+internal val SettingsRowHorizontalPadding: androidx.compose.ui.unit.Dp
+    @Composable get() = com.sbro.emucorev.ui.common.LocalSettingItemInset.current
 internal val LocalSettingsItemIcon = staticCompositionLocalOf { Icons.Rounded.Tune }
 
 private val SettingsRowInnerHorizontalPadding = 14.dp

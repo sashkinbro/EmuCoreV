@@ -545,7 +545,8 @@ private fun RemapProfileEditor(profile: InputRemapProfile, onChange: (InputRemap
 }
 
 /** Free text and chip rows line up with the settings rows. */
-private val ItemInset = SettingsRowHorizontalPadding
+private val ItemInset: androidx.compose.ui.unit.Dp
+    @Composable get() = SettingsRowHorizontalPadding
 
 private fun Set<Int>.toggle(key: Int): Set<Int> = if (key in this) this - key else this + key
 
