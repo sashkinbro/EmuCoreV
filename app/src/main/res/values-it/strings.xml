@@ -2380,4 +2380,5 @@
     <string name="stats_help_mode">FPS mostra solo il frame rate attuale. Dettagliato aggiunge altre misure come tempo di frame, CPU, GPU, memoria e temperatura.</string>
     <string name="stats_help_position">Sposta il contatore in un altro angolo, così non copre ciò che ti serve, come una barra della salute o una mappa.</string>
     <string name="stats_help_size">Rende il contatore più piccolo o più grande. Più grande si legge meglio da lontano; più piccolo dà meno fastidio sul telefono.</string>
+    <string name="shell_app_section">Applicazione</string>
 </resources>

@@ -2375,4 +2375,5 @@
     <string name="stats_help_mode">FPS केवल मौजूदा फ़्रेम रेट दिखाता है। विस्तृत में फ़्रेम टाइम, CPU, GPU, मेमोरी और तापमान जैसे और मान जुड़ जाते हैं।</string>
     <string name="stats_help_position">काउंटर को स्क्रीन के दूसरे कोने में ले जाता है ताकि वह आपकी ज़रूरत की चीज़ें, जैसे हेल्थ बार या नक्शा, न ढके।</string>
     <string name="stats_help_size">काउंटर को छोटा या बड़ा करता है। बड़ा दूर से पढ़ना आसान होता है, छोटा फ़ोन पर कम जगह घेरता है।</string>
+    <string name="shell_app_section">एप्लीकेशन</string>
 </resources>

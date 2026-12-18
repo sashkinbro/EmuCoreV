@@ -2385,4 +2385,5 @@
     <string name="stats_help_mode">FPS pokazuje tylko aktualną liczbę klatek na sekundę. Szczegółowy dodaje kolejne odczyty, takie jak czas klatki, CPU, GPU, pamięć i temperaturę.</string>
     <string name="stats_help_position">Przenosi licznik do innego rogu ekranu, żeby nie zasłaniał tego, czego potrzebujesz, na przykład paska życia albo mapy.</string>
     <string name="stats_help_size">Zmniejsza lub zwiększa licznik. Większy łatwiej odczytać z daleka, mniejszy mniej przeszkadza na telefonie.</string>
+    <string name="shell_app_section">Aplikacja</string>
 </resources>

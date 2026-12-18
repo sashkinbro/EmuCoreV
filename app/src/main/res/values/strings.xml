@@ -2378,4 +2378,5 @@
     <string name="stats_help_mode">FPS shows only the current frame rate. Detailed adds more readings such as frame time, CPU, GPU, memory and temperature.</string>
     <string name="stats_help_position">Moves the counter to another corner of the screen so it never covers something you need, like a life bar or a map.</string>
     <string name="stats_help_size">Makes the counter smaller or larger. Bigger is easier to read from a distance; smaller stays out of the way on a phone.</string>
+    <string name="shell_app_section">Application</string>
 </resources>

@@ -2380,4 +2380,5 @@
     <string name="stats_help_mode">FPS mostra só a taxa de quadros atual. Detalhado acrescenta outras leituras, como tempo de quadro, CPU, GPU, memória e temperatura.</string>
     <string name="stats_help_position">Move o contador para outro canto da tela para que ele não cubra nada de que você precisa, como uma barra de vida ou um mapa.</string>
     <string name="stats_help_size">Deixa o contador menor ou maior. Maior é mais fácil de ler de longe; menor atrapalha menos no celular.</string>
+    <string name="shell_app_section">Aplicativo</string>
 </resources>

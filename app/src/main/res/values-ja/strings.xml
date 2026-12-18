@@ -2371,4 +2371,5 @@
     <string name="stats_help_mode">FPSは現在のフレームレートだけを表示します。詳細ではフレームタイム、CPU、GPU、メモリ、温度などの項目も加わります。</string>
     <string name="stats_help_position">カウンターを画面の別の隅へ移動し、体力バーやマップなど必要なものを隠さないようにします。</string>
     <string name="stats_help_size">カウンターを小さく、または大きくします。大きいほど離れても読みやすく、小さいほどスマートフォンでは邪魔になりません。</string>
+    <string name="shell_app_section">アプリケーション</string>
 </resources>

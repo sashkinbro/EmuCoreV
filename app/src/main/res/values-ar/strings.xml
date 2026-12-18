@@ -2395,4 +2395,5 @@
     <string name="stats_help_mode">FPS يعرض معدل الإطارات الحالي فقط. المفصّل يضيف قراءات أخرى مثل زمن الإطار والمعالج والرسوميات والذاكرة ودرجة الحرارة.</string>
     <string name="stats_help_position">ينقل العدّاد إلى زاوية أخرى من الشاشة كي لا يغطي ما تحتاجه، مثل شريط الصحة أو الخريطة.</string>
     <string name="stats_help_size">يصغّر العدّاد أو يكبّره. الأكبر أسهل قراءةً من بعيد، والأصغر أقل إزعاجًا على الهاتف.</string>
+    <string name="shell_app_section">التطبيق</string>
 </resources>

@@ -2375,4 +2375,5 @@
     <string name="stats_help_mode">FPS zeigt nur die aktuelle Bildrate. Detailliert ergänzt weitere Werte wie Frametime, CPU, GPU, Speicher und Temperatur.</string>
     <string name="stats_help_position">Verschiebt den Zähler in eine andere Ecke, damit er nichts verdeckt, was du brauchst, etwa eine Lebensleiste oder eine Karte.</string>
     <string name="stats_help_size">Macht den Zähler kleiner oder größer. Größer ist aus der Ferne besser lesbar, kleiner stört auf dem Handy weniger.</string>
+    <string name="shell_app_section">Anwendung</string>
 </resources>

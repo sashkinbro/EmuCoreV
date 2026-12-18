@@ -2380,4 +2380,5 @@
     <string name="stats_help_mode">FPS muestra solo la tasa de fotogramas actual. Detallado añade más datos, como el tiempo de fotograma, la CPU, la GPU, la memoria y la temperatura.</string>
     <string name="stats_help_position">Mueve el contador a otra esquina para que no tape nada que necesites, como una barra de vida o un mapa.</string>
     <string name="stats_help_size">Hace el contador más pequeño o más grande. Más grande se lee mejor de lejos; más pequeño estorba menos en el teléfono.</string>
+    <string name="shell_app_section">Aplicación</string>
 </resources>

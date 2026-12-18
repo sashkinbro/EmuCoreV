@@ -2375,4 +2375,5 @@
     <string name="stats_help_mode">FPS yalnızca geçerli kare hızını gösterir. Ayrıntılı mod kare süresi, CPU, GPU, bellek ve sıcaklık gibi başka değerler de ekler.</string>
     <string name="stats_help_position">Sayacı ekranın başka bir köşesine taşır; böylece can çubuğu veya harita gibi ihtiyacın olan şeyleri kapatmaz.</string>
     <string name="stats_help_size">Sayacı küçültür veya büyütür. Büyük olan uzaktan daha rahat okunur, küçük olan telefonda daha az yer kaplar.</string>
+    <string name="shell_app_section">Uygulama</string>
 </resources>

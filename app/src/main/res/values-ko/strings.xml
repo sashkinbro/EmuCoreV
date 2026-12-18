@@ -2370,4 +2370,5 @@
     <string name="stats_help_mode">FPS는 현재 프레임 속도만 보여 줍니다. 상세는 프레임 시간, CPU, GPU, 메모리, 온도 같은 값을 더 보여 줍니다.</string>
     <string name="stats_help_position">카운터를 화면의 다른 모서리로 옮겨서 체력 바나 지도처럼 필요한 것을 가리지 않게 합니다.</string>
     <string name="stats_help_size">카운터를 더 작게 또는 크게 만듭니다. 크면 멀리서도 읽기 쉽고, 작으면 휴대폰에서 방해가 덜 됩니다.</string>
+    <string name="shell_app_section">애플리케이션</string>
 </resources>

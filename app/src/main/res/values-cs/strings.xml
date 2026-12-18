@@ -2386,4 +2386,5 @@
     <string name="stats_help_mode">FPS ukazuje jen aktuální snímkovou frekvenci. Podrobný přidává další údaje, například dobu snímku, CPU, GPU, paměť a teplotu.</string>
     <string name="stats_help_position">Přesune počítadlo do jiného rohu obrazovky, aby nezakrývalo nic důležitého, třeba ukazatel životů nebo mapu.</string>
     <string name="stats_help_size">Zmenší nebo zvětší počítadlo. Větší se lépe čte z dálky, menší na telefonu méně překáží.</string>
+    <string name="shell_app_section">Aplikace</string>
 </resources>

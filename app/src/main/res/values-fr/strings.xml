@@ -2380,4 +2380,5 @@
     <string name="stats_help_mode">FPS n\'affiche que la fréquence d\'images actuelle. Détaillé ajoute d\'autres mesures comme le temps de trame, le CPU, le GPU, la mémoire et la température.</string>
     <string name="stats_help_position">Déplace le compteur dans un autre coin pour qu\'il ne cache rien d\'utile, comme une barre de vie ou une carte.</string>
     <string name="stats_help_size">Rend le compteur plus petit ou plus grand. Plus grand, il se lit mieux de loin ; plus petit, il gêne moins sur un téléphone.</string>
+    <string name="shell_app_section">Application</string>
 </resources>

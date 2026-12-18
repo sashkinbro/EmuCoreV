@@ -2369,4 +2369,5 @@
     <string name="stats_help_mode">FPS 仅显示当前帧率。详细模式还会加入帧时间、CPU、GPU、内存和温度等读数。</string>
     <string name="stats_help_position">把计数器移到屏幕的另一个角落，避免遮住生命条或地图等你需要的内容。</string>
     <string name="stats_help_size">缩小或放大计数器。大一些从远处更容易看清，小一些在手机上更不碍事。</string>
+    <string name="shell_app_section">應用程式</string>
 </resources>

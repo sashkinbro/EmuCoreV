@@ -2371,4 +2371,5 @@
     <string name="stats_help_mode">FPS hanya menampilkan frame rate saat ini. Terperinci menambahkan bacaan lain seperti waktu frame, CPU, GPU, memori, dan suhu.</string>
     <string name="stats_help_position">Memindahkan penghitung ke sudut layar lain agar tidak menutupi hal yang Anda butuhkan, seperti bar nyawa atau peta.</string>
     <string name="stats_help_size">Memperkecil atau memperbesar penghitung. Yang lebih besar mudah dibaca dari jauh, yang lebih kecil tidak terlalu mengganggu di ponsel.</string>
+    <string name="shell_app_section">Aplikasi</string>
 </resources>
