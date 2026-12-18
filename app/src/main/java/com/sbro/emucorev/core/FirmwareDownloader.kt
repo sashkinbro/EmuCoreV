@@ -53,6 +53,71 @@ class FirmwareDownloader(
     private val connectTimeoutMs: Int = 20_000,
     private val readTimeoutMs: Int = 30_000
 ) {
+    /**
+     * Try the official Sony URLs first, then use a separately configured relay only if that path fails.
+     * Both paths go through the same size, PUP magic and SHA-256 validation before a file is returned.
+     */
+    fun downloadWithFallback(
+        source: FirmwareSource,
+        directory: File,
+        fallbackUrls: List<String>,
+        urls: List<String> = source.candidateUrls,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
+    ): File = downloadWithFallbacks(
+        source = source,
+        directory = directory,
+        fallbackBranches = listOf(fallbackUrls),
+        urls = urls,
+        isCancelled = isCancelled,
+        onProgress = onProgress
+    )
+
+    /** Try fallback providers in order; a failed provider never weakens the pinned-file checks. */
+    fun downloadWithFallbacks(
+        source: FirmwareSource,
+        directory: File,
+        fallbackBranches: List<List<String>>,
+        urls: List<String> = source.candidateUrls,
+        isCancelled: () -> Boolean = { false },
+        onProgress: (downloaded: Long, total: Long) -> Unit = { _, _ -> }
+    ): File {
+        var lastError: FirmwareDownloadException
+        try {
+            return download(source, directory, urls, isCancelled, onProgress)
+        } catch (directError: FirmwareDownloadException) {
+            if (
+                directError.reason == FirmwareDownloadException.Reason.CANCELLED ||
+                directError.reason == FirmwareDownloadException.Reason.FINALIZE
+            ) {
+                throw directError
+            }
+            lastError = directError
+        }
+
+        for (branch in fallbackBranches) {
+            if (branch.isEmpty()) continue
+            if (isCancelled()) {
+                throw FirmwareDownloadException(FirmwareDownloadException.Reason.CANCELLED, "Cancelled").also {
+                    it.addSuppressed(lastError)
+                }
+            }
+            try {
+                return download(source, directory, branch, isCancelled, onProgress)
+            } catch (fallbackError: FirmwareDownloadException) {
+                fallbackError.addSuppressed(lastError)
+                if (
+                    fallbackError.reason == FirmwareDownloadException.Reason.CANCELLED ||
+                    fallbackError.reason == FirmwareDownloadException.Reason.FINALIZE
+                ) {
+                    throw fallbackError
+                }
+                lastError = fallbackError
+            }
+        }
+        throw lastError
+    }
+
     fun download(
         source: FirmwareSource,
         directory: File,

@@ -28,6 +28,9 @@ data class FirmwareSource(
 }
 
 object FirmwareSources {
+    private const val ORACLE_RELAY_BASE_URL = "https://92.5.95.135"
+    private const val CLOUDFLARE_RELAY_BASE_URL = "https://emucorev-psvita-firmware-relay.kyivstar19971502.workers.dev"
+
     val base: FirmwareSource = FirmwareSource(
         kind = FirmwareKind.Base,
         version = "3.74",
@@ -50,4 +53,11 @@ object FirmwareSources {
         FirmwareKind.Base -> base
         FirmwareKind.Update -> update
     }
+
+    fun oracleRelayUrl(kind: FirmwareKind): String = "$ORACLE_RELAY_BASE_URL/firmware/${kind.name.lowercase()}"
+
+    fun cloudflareRelayUrl(kind: FirmwareKind): String = "$CLOUDFLARE_RELAY_BASE_URL/firmware/${kind.name.lowercase()}"
+
+    /** Kept for existing callers: the original Cloudflare relay remains available. */
+    fun relayUrl(kind: FirmwareKind): String = cloudflareRelayUrl(kind)
 }

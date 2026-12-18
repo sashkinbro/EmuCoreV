@@ -102,9 +102,13 @@ class FirmwareDownloadViewModel(application: Application) : AndroidViewModel(app
         )
         val job = currentCoroutineContext()[Job]
         try {
-            FirmwareDownloader().download(
+            FirmwareDownloader().downloadWithFallbacks(
                 source = source,
                 directory = dir,
+                fallbackBranches = listOf(
+                    listOf(FirmwareSources.oracleRelayUrl(source.kind)),
+                    listOf(FirmwareSources.cloudflareRelayUrl(source.kind))
+                ),
                 isCancelled = { job?.isActive == false }
             ) { downloaded, total ->
                 _state.value = _state.value.copy(

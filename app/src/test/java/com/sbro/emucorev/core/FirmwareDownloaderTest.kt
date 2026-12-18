@@ -60,10 +60,10 @@ class FirmwareDownloaderTest {
 
     private fun sha256(data: ByteArray) = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
 
-    private fun sourceFor(data: ByteArray) = FirmwareSource(
+    private fun sourceFor(data: ByteArray, url: String = "http://unused.invalid/x.pup") = FirmwareSource(
         kind = FirmwareKind.Base,
         version = "test",
-        url = "http://unused.invalid/x.pup",
+        url = url,
         sizeBytes = data.size.toLong(),
         sha256 = sha256(data),
         fileName = "TEST.PUP"
@@ -214,6 +214,138 @@ class FirmwareDownloaderTest {
         val file = FirmwareDownloader().download(sourceFor(good), dir, listOf(first.url, second.url))
         assertTrue(good.contentEquals(file.readBytes()))
         assertEquals(1, second.requests.get())
+    }
+
+    @Test
+    fun directSonyUrlErrorUsesRelayAsSecondBranch() {
+        val good = fakePup(300_000)
+        val direct = serve { out ->
+            out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+        }
+        val relay = serve(ok(good))
+        val file = FirmwareDownloader().downloadWithFallback(
+            source = sourceFor(good, direct.url),
+            directory = dir,
+            urls = listOf(direct.url),
+            fallbackUrls = listOf(relay.url)
+        )
+
+        assertTrue(good.contentEquals(file.readBytes()))
+        assertEquals(1, direct.requests.get())
+        assertEquals(1, relay.requests.get())
+    }
+
+    @Test
+    fun failedOracleBranchFallsThroughToCloudflareWithoutChangingDirectFirstOrder() {
+        val good = fakePup(300_000)
+        val direct = serve { out -> out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()) }
+        val oracle = serve { out -> out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()) }
+        val cloudflare = serve(ok(good))
+
+        val file = FirmwareDownloader().downloadWithFallbacks(
+            source = sourceFor(good, direct.url),
+            directory = dir,
+            urls = listOf(direct.url),
+            fallbackBranches = listOf(listOf(oracle.url), listOf(cloudflare.url))
+        )
+
+        assertTrue(good.contentEquals(file.readBytes()))
+        assertEquals(1, direct.requests.get())
+        assertEquals(1, oracle.requests.get())
+        assertEquals(1, cloudflare.requests.get())
+    }
+
+    @Test
+    fun invalidOracleBytesAreRejectedBeforeTryingCloudflare() {
+        val good = fakePup(300_000)
+        val direct = serve { out -> out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray()) }
+        val oracle = serve(ok(good.copyOf().also { it[200_000] = 9 }))
+        val cloudflare = serve(ok(good))
+
+        val file = FirmwareDownloader().downloadWithFallbacks(
+            source = sourceFor(good, direct.url),
+            directory = dir,
+            urls = listOf(direct.url),
+            fallbackBranches = listOf(listOf(oracle.url), listOf(cloudflare.url))
+        )
+
+        assertTrue(good.contentEquals(file.readBytes()))
+        assertEquals(1, oracle.requests.get())
+        assertEquals(1, cloudflare.requests.get())
+    }
+
+    @Test
+    fun successfulDirectSonyDownloadNeverContactsRelay() {
+        val good = fakePup(300_000)
+        val direct = serve(ok(good))
+        val relay = serve(ok(good))
+        val file = FirmwareDownloader().downloadWithFallback(
+            source = sourceFor(good, direct.url),
+            directory = dir,
+            urls = listOf(direct.url),
+            fallbackUrls = listOf(relay.url)
+        )
+
+        assertTrue(good.contentEquals(file.readBytes()))
+        assertEquals(1, direct.requests.get())
+        assertEquals(0, relay.requests.get())
+    }
+
+    @Test
+    fun relayIsTriedAfterA200BlockPageButItsBytesStillMustMatchPinnedHash() {
+        val good = fakePup(300_000)
+        val blockPage = good.copyOf().also { "<html".toByteArray().copyInto(it) }
+        val direct = serve(ok(blockPage))
+        val relay = serve(ok(good))
+        val file = FirmwareDownloader().downloadWithFallback(
+            source = sourceFor(good, direct.url),
+            directory = dir,
+            urls = listOf(direct.url),
+            fallbackUrls = listOf(relay.url)
+        )
+        assertTrue(good.contentEquals(file.readBytes()))
+        assertEquals(1, relay.requests.get())
+
+        val tamperedRelay = serve(ok(good.copyOf().also { it[200_000] = 3 }))
+        expectFailure(FirmwareDownloadException.Reason.HASH_MISMATCH) {
+            FirmwareDownloader().downloadWithFallback(
+                source = sourceFor(good, direct.url),
+                directory = dir,
+                urls = listOf(direct.url),
+                fallbackUrls = listOf(tamperedRelay.url)
+            )
+        }
+        assertEquals(1, tamperedRelay.requests.get())
+        assertNoLeftovers()
+    }
+
+    @Test
+    fun cancelledDirectAttemptDoesNotStartRelay() {
+        val good = fakePup(300_000)
+        val direct = serve(ok(good))
+        val relay = serve(ok(good))
+        expectFailure(FirmwareDownloadException.Reason.CANCELLED) {
+            FirmwareDownloader().downloadWithFallback(
+                source = sourceFor(good, direct.url),
+                directory = dir,
+                urls = listOf(direct.url),
+                fallbackUrls = listOf(relay.url),
+                isCancelled = { true }
+            )
+        }
+        assertEquals(1, direct.requests.get())
+        assertEquals(0, relay.requests.get())
+        assertNoLeftovers()
+    }
+
+    @Test
+    fun relayUrlsUseDistinctOracleAndCloudflareBranches() {
+        assertEquals("https://92.5.95.135/firmware/base", FirmwareSources.oracleRelayUrl(FirmwareKind.Base))
+        assertEquals("https://92.5.95.135/firmware/update", FirmwareSources.oracleRelayUrl(FirmwareKind.Update))
+        assertEquals(
+            "https://emucorev-psvita-firmware-relay.kyivstar19971502.workers.dev/firmware/base",
+            FirmwareSources.cloudflareRelayUrl(FirmwareKind.Base)
+        )
     }
 
     @Test
