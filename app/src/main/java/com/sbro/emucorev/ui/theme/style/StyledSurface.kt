@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.theme.style
 
+import com.sbro.emucorev.ui.common.outsideShadow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -58,7 +59,22 @@ internal fun panelLook(
     } else {
         structuredPanelLook(base, shape, color, border, shadowElevation)
     }
-    return look.backedInDialog(shape, color)
+    return look.backedInDialog(shape, color).withOutsideShadowIfTranslucent(shape)
+}
+
+/**
+ * An elevation shadow under a translucent panel shows through it (a grey fill with a pale band across the
+ * middle), so such a panel gets the same depth as a shadow drawn only outside its shape.
+ */
+private fun PanelLook.withOutsideShadowIfTranslucent(shape: Shape): PanelLook {
+    if (shadowElevation <= 0.dp || color.alpha > 0.99f) return this
+    return PanelLook(
+        modifier = Modifier.outsideShadow(shape, shadowElevation).then(modifier),
+        color = color,
+        border = border,
+        shadowElevation = 0.dp,
+        tonalElevation = tonalElevation
+    )
 }
 
 /**
