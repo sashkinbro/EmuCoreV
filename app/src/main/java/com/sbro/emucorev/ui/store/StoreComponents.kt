@@ -126,6 +126,8 @@ internal fun StoreImage(
 ) {
     val colors = remember(swatch) { parseSwatch(swatch) }
     var loaded by remember(file.sha256) { mutableStateOf(false) }
+    // A failed image keeps its swatch but stops the shimmer, which would otherwise pulse forever.
+    var failed by remember(file.sha256) { mutableStateOf(false) }
     // The swatch is a placeholder while the image loads; behind a fitted (letterboxed) image it would stay as
     // bright bars at the sides, so a loaded fitted image sits on a plain surface instead.
     val backdrop = if (loaded && contentScale == ContentScale.Fit) {
@@ -148,11 +150,12 @@ internal fun StoreImage(
                     contentScale = contentScale,
                     alignment = alignment,
                     onSuccess = { loaded = true },
+                    onError = { failed = true },
                     modifier = Modifier.matchParentSize()
                 )
             }
         }
-        if (!loaded) {
+        if (!loaded && !failed) {
             val transition = rememberInfiniteTransition(label = "store-shimmer")
             val alpha = transition.animateFloat(
                 initialValue = 0.04f,
