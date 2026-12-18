@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">Deine installierten Spiele werden in einer Bibliothek gesammelt.</string>
     <string name="onboarding_page_3_title">Integrierter Katalog</string>
     <string name="onboarding_page_3_body">Durchsuche Cover, Screenshots, Videos und Spieldetails an einem Ort.</string>
+    <string name="onboarding_page_1_short">Deine PS Vita-Bibliothek und dein Launcher – auf jedem Bildschirm.</string>
+    <string name="onboarding_page_2_short">Alle installierten Spiele gesammelt in einer Bibliothek.</string>
+    <string name="onboarding_page_3_short">Cover, Screenshots und Details – alles an einem Ort.</string>
     <string name="onboarding_page_4_title">Fast fertig</string>
     <string name="onboarding_page_4_body">Installiere die Basis-Firmware und das Paket mit Systemschriften, bevor du Spiele startest.</string>
     <string name="onboarding_firmware_title">Basis-Firmware</string>

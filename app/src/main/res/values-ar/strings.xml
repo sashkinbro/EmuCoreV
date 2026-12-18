@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">يتم جمع ألعابك المثبتة في مكتبة واحدة.</string>
     <string name="onboarding_page_3_title">كتالوج مدمج</string>
     <string name="onboarding_page_3_body">تصفح الأغلفة، لقطات الشاشة، مقاطع الفيديو، وتفاصيل الألعاب في مكان واحد.</string>
+    <string name="onboarding_page_1_short">مكتبة ومشغّل ألعاب PS Vita الخاص بك، جاهزان على أي شاشة.</string>
+    <string name="onboarding_page_2_short">كل ألعابك المثبّتة مجمّعة في مكتبة واحدة.</string>
+    <string name="onboarding_page_3_short">الأغلفة ولقطات الشاشة والتفاصيل، كلها في مكان واحد.</string>
     <string name="onboarding_page_4_title">جاهز تقريباً</string>
     <string name="onboarding_page_4_body">ثبّت البرامج الثابتة الأساسية وحزمة خطوط النظام قبل تشغيل الألعاب.</string>
     <string name="onboarding_firmware_title">البرامج الثابتة الأساسية</string>

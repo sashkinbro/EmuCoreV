@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">Your installed games are collected in one library.</string>
     <string name="onboarding_page_3_title">Built-in catalog</string>
     <string name="onboarding_page_3_body">Browse covers, screenshots, videos, and game details in one place.</string>
+    <string name="onboarding_page_1_short">Your PS Vita library and launcher, ready on any screen.</string>
+    <string name="onboarding_page_2_short">All your installed games, gathered in one library.</string>
+    <string name="onboarding_page_3_short">Covers, screenshots and details, all in one place.</string>
     <string name="onboarding_page_4_title">Almost ready</string>
     <string name="onboarding_page_4_body">Install the base firmware and the system font package before launching games.</string>
     <string name="onboarding_firmware_title">Base firmware</string>

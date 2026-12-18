@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">आपके इंस्टॉल किए गए गेम एक लाइब्रेरी में एकत्र किए जाते हैं।</string>
     <string name="onboarding_page_3_title">इन-बिल्ट कैटलॉग</string>
     <string name="onboarding_page_3_body">कवर, स्क्रीनशॉट, वीडियो और गेम विवरण एक ही स्थान पर ब्राउज़ करें।</string>
+    <string name="onboarding_page_1_short">आपकी PS Vita लाइब्रेरी और लॉन्चर, हर स्क्रीन पर तैयार।</string>
+    <string name="onboarding_page_2_short">आपके सभी इंस्टॉल किए गए गेम, एक ही लाइब्रेरी में।</string>
+    <string name="onboarding_page_3_short">कवर, स्क्रीनशॉट और जानकारी, सब एक जगह।</string>
     <string name="onboarding_page_4_title">लगभग तैयार</string>
     <string name="onboarding_page_4_body">गेम शुरू करने से पहले बेस फ़र्मवेयर और सिस्टम फ़ॉन्ट पैकेज इंस्टॉल करें।</string>
     <string name="onboarding_firmware_title">बेस फ़र्मवेयर</string>

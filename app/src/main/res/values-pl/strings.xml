@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">Twoje zainstalowane gry są gromadzone w jednej bibliotece.</string>
     <string name="onboarding_page_3_title">Wbudowany katalog</string>
     <string name="onboarding_page_3_body">Przeglądaj okładki, zrzuty ekranu, filmy i szczegóły gier w jednym miejscu.</string>
+    <string name="onboarding_page_1_short">Twoja biblioteka i launcher PS Vita – gotowe na każdym ekranie.</string>
+    <string name="onboarding_page_2_short">Wszystkie zainstalowane gry zebrane w jednej bibliotece.</string>
+    <string name="onboarding_page_3_short">Okładki, zrzuty ekranu i szczegóły – wszystko w jednym miejscu.</string>
     <string name="onboarding_page_4_title">Prawie gotowe</string>
     <string name="onboarding_page_4_body">Przed uruchomieniem gier zainstaluj podstawowy firmware i pakiet czcionek systemowych.</string>
     <string name="onboarding_firmware_title">Podstawowy firmware</string>

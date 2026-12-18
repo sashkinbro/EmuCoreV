@@ -58,12 +58,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.ButtonDefaults
@@ -302,19 +299,19 @@ fun OnboardingScreen(
                     ) {
                         when (page) {
                             0 -> OnboardingHero(
-                                icon = Icons.Rounded.Gamepad,
+                                scene = OnboardingScene.Welcome,
                                 title = stringResource(R.string.onboarding_page_1_title),
-                                subtitle = stringResource(R.string.onboarding_page_1_body)
+                                subtitle = stringResource(R.string.onboarding_page_1_short)
                             )
                             1 -> OnboardingHero(
-                                icon = Icons.Rounded.SmartDisplay,
+                                scene = OnboardingScene.Arcade,
                                 title = stringResource(R.string.onboarding_page_2_title),
-                                subtitle = stringResource(R.string.onboarding_page_2_body)
+                                subtitle = stringResource(R.string.onboarding_page_2_short)
                             )
                             2 -> OnboardingHero(
-                                icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                                scene = OnboardingScene.Library,
                                 title = stringResource(R.string.onboarding_page_3_title),
-                                subtitle = stringResource(R.string.onboarding_page_3_body)
+                                subtitle = stringResource(R.string.onboarding_page_3_short)
                             )
                             3 -> OnboardingProContent()
                             else -> OnboardingSetupContent(
@@ -432,6 +429,7 @@ private fun OnboardingProContent() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        OnboardingSceneCard(scene = OnboardingScene.Pro, compact = true, modifier = Modifier.fillMaxWidth())
         Text(
             text = stringResource(R.string.onboarding_pro_title),
             style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
@@ -454,7 +452,7 @@ private fun OnboardingProContent() {
 
 @Composable
 private fun OnboardingHero(
-    icon: ImageVector,
+    scene: OnboardingScene,
     title: String,
     subtitle: String
 ) {
@@ -464,21 +462,8 @@ private fun OnboardingHero(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.widthIn(max = if (compact) 640.dp else 480.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(if (compact) 64.dp else 112.dp)
-                .clip(neonShape(if (compact) 20.dp else 32.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(if (compact) 32.dp else 56.dp)
-            )
-        }
-        Spacer(modifier = Modifier.height(if (compact) 14.dp else 36.dp))
+        OnboardingSceneCard(scene = scene, compact = compact, modifier = Modifier.fillMaxWidth())
+        Spacer(modifier = Modifier.height(if (compact) 14.dp else 28.dp))
         Text(
             text = title,
             style = (if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall).copy(

@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">Yüklü oyunlarınız tek bir kütüphanede toplanır.</string>
     <string name="onboarding_page_3_title">Yerleşik katalog</string>
     <string name="onboarding_page_3_body">Kapaklara, ekran görüntülerine, videolara ve oyun detaylarına tek bir yerden göz atın.</string>
+    <string name="onboarding_page_1_short">PS Vita kütüphaneniz ve başlatıcınız, her ekranda hazır.</string>
+    <string name="onboarding_page_2_short">Yüklü tüm oyunlarınız tek bir kütüphanede.</string>
+    <string name="onboarding_page_3_short">Kapaklar, ekran görüntüleri ve ayrıntılar, hepsi tek yerde.</string>
     <string name="onboarding_page_4_title">Neredeyse hazır</string>
     <string name="onboarding_page_4_body">Oyunları başlatmadan önce temel firmware ve sistem yazı tipi paketini yükleyin.</string>
     <string name="onboarding_firmware_title">Temel firmware</string>

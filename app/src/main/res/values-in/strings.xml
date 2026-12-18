@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">Game terpasang Anda dikumpulkan dalam satu pustaka.</string>
     <string name="onboarding_page_3_title">Katalog bawaan</string>
     <string name="onboarding_page_3_body">Jelajahi sampul, tangkapan layar, video, dan detail game dalam satu tempat.</string>
+    <string name="onboarding_page_1_short">Perpustakaan dan peluncur PS Vita Anda, siap di layar apa pun.</string>
+    <string name="onboarding_page_2_short">Semua game yang terpasang, terkumpul dalam satu perpustakaan.</string>
+    <string name="onboarding_page_3_short">Sampul, tangkapan layar, dan detail, semuanya di satu tempat.</string>
     <string name="onboarding_page_4_title">Hampir siap</string>
     <string name="onboarding_page_4_body">Pasang firmware dasar dan paket font sistem sebelum menjalankan game.</string>
     <string name="onboarding_firmware_title">Firmware dasar</string>

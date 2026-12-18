@@ -23,6 +23,9 @@
     <string name="onboarding_page_2_body">インストールしたゲームは1つのライブラリにまとめられます。</string>
     <string name="onboarding_page_3_title">内蔵カタログ</string>
     <string name="onboarding_page_3_body">カバー、スクリーンショット、動画、ゲームの詳細を1か所で閲覧できます。</string>
+    <string name="onboarding_page_1_short">あなたのPS Vitaライブラリとランチャーを、どの画面でも。</string>
+    <string name="onboarding_page_2_short">インストール済みのゲームをすべて、ひとつのライブラリに。</string>
+    <string name="onboarding_page_3_short">カバー、スクリーンショット、詳細をひとつの場所に。</string>
     <string name="onboarding_page_4_title">もうすぐ準備完了</string>
     <string name="onboarding_page_4_body">ゲームを起動する前に、ベースファームウェアとシステムフォントパッケージをインストールしてください。</string>
     <string name="onboarding_firmware_title">ベースファームウェア</string>
