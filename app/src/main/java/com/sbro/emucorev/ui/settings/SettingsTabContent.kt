@@ -1623,13 +1623,13 @@ private fun FrameRatePatchesRow() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
+                        com.sbro.emucorev.ui.common.TitleWithHelp(
                             text = title,
+                            helpText = stringResource(R.string.game_frame_rate_help),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f)
                         )
-                        com.sbro.emucorev.ui.common.SettingHelpButton(title = title, description = stringResource(R.string.game_frame_rate_help))
                     }
                     Text(
                         text = when {
@@ -1769,15 +1769,12 @@ private fun AppLanguageSettingRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    com.sbro.emucorev.ui.common.TitleWithHelp(
                         text = stringResource(R.string.settings_app_language),
+                        helpText = stringResource(R.string.settings_help_app_language),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    com.sbro.emucorev.ui.common.SettingHelpButton(
-                        title = stringResource(R.string.settings_app_language),
-                        description = stringResource(R.string.settings_help_app_language)
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Text(
@@ -1833,15 +1830,12 @@ private fun VitaLanguageSettingRow(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
+                    com.sbro.emucorev.ui.common.TitleWithHelp(
                         text = stringResource(R.string.settings_system_language),
+                        helpText = stringResource(R.string.settings_help_system_language),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    com.sbro.emucorev.ui.common.SettingHelpButton(
-                        title = stringResource(R.string.settings_system_language),
-                        description = stringResource(R.string.settings_help_system_language)
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Text(

@@ -617,13 +617,13 @@ private fun CustomizationSlider(
     // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
+            com.sbro.emucorev.ui.common.TitleWithHelp(
                 text = title,
+                helpText = help,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
-            com.sbro.emucorev.ui.common.SettingHelpButton(title = title, description = help)
         }
         Text(
             text = valueLabel,

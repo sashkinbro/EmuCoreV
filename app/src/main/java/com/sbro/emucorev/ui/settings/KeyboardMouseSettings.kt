@@ -57,7 +57,7 @@ import com.sbro.emucorev.core.KeyboardMouseManager
 import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.data.KeyboardMouseSettings
 import com.sbro.emucorev.ui.common.SectionCard
-import com.sbro.emucorev.ui.common.SettingHelpButton
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
@@ -650,12 +650,12 @@ private fun KeyboardMouseChoiceSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
+            TitleWithHelp(
                 text = title,
+                helpText = helpText,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            helpText?.let { SettingHelpButton(title = title, description = it) }
         }
         Row(
             modifier = Modifier

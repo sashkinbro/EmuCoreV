@@ -97,7 +97,7 @@ import com.sbro.emucorev.ui.common.PremiumLoadingAnimation
 import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.common.SectionCard
 import com.sbro.emucorev.ui.common.horizontalBleed
-import com.sbro.emucorev.ui.common.SettingHelpButton
+import com.sbro.emucorev.ui.common.TitleWithHelp
 import com.sbro.emucorev.ui.emulation.TouchControlLayoutRepository
 import com.sbro.emucorev.ui.settings.PerGameKeyboardMouseSettingsSection
 import com.sbro.emucorev.ui.settings.PerGameGamepadMappingSection
@@ -1012,13 +1012,13 @@ internal fun ToggleRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
+            TitleWithHelp(
                 text = title,
+                helpText = description,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f)
             )
-            SettingHelpButton(title = title, description = description)
             Switch(checked = checked, onCheckedChange = null, enabled = enabled)
         }
     }
@@ -1085,13 +1085,13 @@ private fun SettingContainer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
+                TitleWithHelp(
                     text = title,
+                    helpText = description,
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                 )
-                SettingHelpButton(title = title, description = description)
             }
             content()
         }

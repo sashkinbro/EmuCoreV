@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,69 @@ import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sbro.emucorev.R
 import com.sbro.emucorev.ui.theme.neon.neonShape
+
+/**
+ * A setting's title with its help dot. The dot always sits right after the title's last word, on the same line,
+ * on every screen: it no longer drifts to the far edge on some rows or floats beside a wrapped title on others.
+ * Without help text this is a plain title.
+ */
+@Composable
+fun TitleWithHelp(
+    text: String,
+    helpText: String?,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = androidx.compose.material3.LocalTextStyle.current,
+    color: Color = Color.Unspecified,
+    fontWeight: FontWeight? = null,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: androidx.compose.ui.text.style.TextOverflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+    helpTitle: String = text,
+    focusRequester: FocusRequester? = null,
+    returnFocusRequester: FocusRequester? = null
+) {
+    if (helpText == null) {
+        Text(text = text, modifier = modifier, style = style, color = color, fontWeight = fontWeight, maxLines = maxLines, overflow = overflow)
+        return
+    }
+    val dot = if (rememberControllerConnected()) 32.dp else 18.dp
+    val density = LocalDensity.current
+    // A no-break space ties the dot to the last word, so it wraps together with it.
+    val annotated = androidx.compose.ui.text.buildAnnotatedString {
+        append(text)
+        append(' ')
+        appendInlineContent(HELP_DOT_ID, "(?)")
+    }
+    val inline = mapOf(
+        HELP_DOT_ID to androidx.compose.foundation.text.InlineTextContent(
+            androidx.compose.ui.text.Placeholder(
+                width = with(density) { (dot + 2.dp).toSp() },
+                height = with(density) { dot.toSp() },
+                placeholderVerticalAlign = androidx.compose.ui.text.PlaceholderVerticalAlign.TextCenter
+            )
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+                SettingHelpButton(
+                    title = helpTitle,
+                    description = helpText,
+                    focusRequester = focusRequester,
+                    returnFocusRequester = returnFocusRequester
+                )
+            }
+        }
+    )
+    Text(
+        text = annotated,
+        modifier = modifier,
+        style = style,
+        color = color,
+        fontWeight = fontWeight,
+        maxLines = maxLines,
+        overflow = overflow,
+        inlineContent = inline
+    )
+}
+
+private const val HELP_DOT_ID = "settingHelpDot"
 
 @Composable
 fun SettingHelpButton(
