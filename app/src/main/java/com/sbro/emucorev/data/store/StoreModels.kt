@@ -99,7 +99,9 @@ data class StoreItem(
     val cover: StoreFile,
     val gallery: List<StoreFile> = emptyList(),
     val packageFile: StoreFile,
-    val sizeBytes: Long = 0
+    val sizeBytes: Long = 0,
+    /** Game genres the item suits (IGDB names, as in the Vita catalog); drives "For your games". */
+    val genres: List<String> = emptyList()
 ) {
     fun displayName(locale: String): String = name.localizedValue(locale) ?: id
     fun displayDescription(locale: String): String = description.localizedValue(locale).orEmpty()

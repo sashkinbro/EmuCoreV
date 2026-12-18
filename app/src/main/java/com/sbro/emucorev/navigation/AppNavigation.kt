@@ -1224,7 +1224,8 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             composable("$ROUTE_STORE_ITEM/{id}") { backStackEntry ->
                 com.sbro.emucorev.ui.store.StoreItemScreen(
                     itemId = backStackEntry.arguments?.getString("id").orEmpty(),
-                    onBackClick = { navController.popBackStack() }
+                    onBackClick = { navController.popBackStack() },
+                    onOpenItem = { id -> navController.navigate("$ROUTE_STORE_ITEM/${Uri.encode(id)}") }
                 )
             }
             composable(ROUTE_PROJECTS) {

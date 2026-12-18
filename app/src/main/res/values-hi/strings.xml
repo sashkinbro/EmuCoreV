@@ -2381,4 +2381,6 @@
     <string name="store_try_on_hint">थीम तब तक लगी रहती है जब तक आप देख रहे हैं; यह पेज छोड़ते ही आपकी थीम लौट आती है।</string>
     <string name="store_update_all">सभी अपडेट करें (%1$d)</string>
     <string name="settings_more_options">अधिक विकल्प</string>
+    <string name="store_similar">मिलते-जुलते</string>
+    <string name="store_shelf_for_games">आपके गेम्स के लिए</string>
 </resources>

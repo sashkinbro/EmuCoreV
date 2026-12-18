@@ -11,8 +11,28 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -156,7 +176,28 @@ fun HubImageViewer(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+        val keyFocus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                // A gamepad or keyboard turns the pages with left/right or the shoulders; B closes.
+                .focusRequester(keyFocus)
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    val step = when (event.key) {
+                        Key.DirectionLeft, Key.ButtonL1 -> -1
+                        Key.DirectionRight, Key.ButtonR1 -> 1
+                        Key.ButtonB -> { onDismiss(); return@onPreviewKeyEvent true }
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    val target = (pagerState.currentPage + step).coerceIn(0, images.lastIndex)
+                    scope.launch { pagerState.animateScrollToPage(target) }
+                    true
+                }
+                .focusable()
+        ) {
             HorizontalPager(state = pagerState, modifier = Modifier.fillMaxSize()) { page ->
                 ZoomableHubImage(images[page])
             }
@@ -231,22 +272,77 @@ fun HubImageViewer(
     }
 }
 
+/**
+ * One page of the viewer. Pinch zooms around the fingers, a double tap zooms in where it landed (or back out),
+ * and a zoomed image pans but never leaves the screen. Unzoomed, one finger is left to the pager, so a swipe
+ * turns the page.
+ */
 @Composable
 private fun ZoomableHubImage(spec: HubImageSpec) {
     var scale by remember(spec.url) { mutableFloatStateOf(1f) }
-    var offsetX by remember(spec.url) { mutableFloatStateOf(0f) }
-    var offsetY by remember(spec.url) { mutableFloatStateOf(0f) }
-    val transformState = rememberTransformableState { _, zoomChange, panChange, _ ->
-        scale = (scale * zoomChange).coerceIn(1f, 5f)
-        if (scale <= 1.01f) {
-            offsetX = 0f
-            offsetY = 0f
-        } else {
-            offsetX += panChange.x
-            offsetY += panChange.y
-        }
+    var offset by remember(spec.url) { mutableStateOf(Offset.Zero) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val scope = rememberCoroutineScope()
+    fun clamp(value: Offset, atScale: Float): Offset {
+        val maxX = (atScale - 1f) * size.width / 2f
+        val maxY = (atScale - 1f) * size.height / 2f
+        return Offset(value.x.coerceIn(-maxX, maxX), value.y.coerceIn(-maxY, maxY))
     }
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    // Keeps the image point under [focus] where it is while the scale changes.
+    fun zoomAround(focus: Offset, from: Float, fromOffset: Offset, to: Float): Offset {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val rel = focus - center
+        return clamp(rel - (rel - fromOffset) * (to / from), to)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .onSizeChanged { size = it }
+            .pointerInput(spec.url) {
+                detectTapGestures(onDoubleTap = { tap ->
+                    val startScale = scale
+                    val startOffset = offset
+                    val targetScale = if (startScale > 1.01f) 1f else DOUBLE_TAP_SCALE
+                    val targetOffset = if (targetScale == 1f) Offset.Zero else zoomAround(tap, 1f, Offset.Zero, targetScale)
+                    scope.launch {
+                        animate(0f, 1f, animationSpec = tween(260, easing = FastOutSlowInEasing)) { t, _ ->
+                            scale = startScale + (targetScale - startScale) * t
+                            offset = startOffset + (targetOffset - startOffset) * t
+                        }
+                    }
+                })
+            }
+            .pointerInput(spec.url) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    do {
+                        val event = awaitPointerEvent()
+                        val fingers = event.changes.count { it.pressed }
+                        // One finger on an unzoomed image belongs to the pager.
+                        if (fingers >= 2 || scale > 1.01f) {
+                            val zoom = event.calculateZoom()
+                            val pan = event.calculatePan()
+                            if (zoom != 1f || pan != Offset.Zero) {
+                                val newScale = (scale * zoom).coerceIn(1f, MAX_SCALE)
+                                val zoomed = if (fingers >= 2) {
+                                    zoomAround(event.calculateCentroid(useCurrent = false), scale, offset, newScale)
+                                } else {
+                                    offset
+                                }
+                                offset = clamp(zoomed + pan, newScale)
+                                scale = newScale
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (scale <= 1.01f) {
+                        scale = 1f
+                        offset = Offset.Zero
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
         HubImage(
             spec = spec,
             modifier = Modifier
@@ -254,14 +350,16 @@ private fun ZoomableHubImage(spec: HubImageSpec) {
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
-                    translationX = offsetX
-                    translationY = offsetY
-                }
-                .transformable(transformState),
+                    translationX = offset.x
+                    translationY = offset.y
+                },
             contentScale = ContentScale.Fit
         )
     }
 }
+
+private const val DOUBLE_TAP_SCALE = 2.5f
+private const val MAX_SCALE = 5f
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable

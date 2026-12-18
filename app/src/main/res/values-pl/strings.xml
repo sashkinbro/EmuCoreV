@@ -2391,4 +2391,6 @@
     <string name="store_try_on_hint">Motyw działa, gdy się rozglądasz; po opuszczeniu tej strony wraca Twój.</string>
     <string name="store_update_all">Zaktualizuj wszystko (%1$d)</string>
     <string name="settings_more_options">Więcej opcji</string>
+    <string name="store_similar">Podobne</string>
+    <string name="store_shelf_for_games">Do twoich gier</string>
 </resources>

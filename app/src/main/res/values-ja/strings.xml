@@ -2377,4 +2377,6 @@
     <string name="store_try_on_hint">見て回る間はテーマが適用されたままです。このページを離れると元のテーマに戻ります。</string>
     <string name="store_update_all">すべて更新 (%1$d)</string>
     <string name="settings_more_options">その他のオプション</string>
+    <string name="store_similar">似たアイテム</string>
+    <string name="store_shelf_for_games">あなたのゲーム向け</string>
 </resources>

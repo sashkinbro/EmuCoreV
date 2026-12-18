@@ -1,5 +1,13 @@
 package com.sbro.emucorev.ui.store
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.ui.unit.Dp
+import com.sbro.emucorev.ui.common.FadingLazyRow
+import com.sbro.emucorev.ui.hub.ShelfHeader
+import com.sbro.emucorev.ui.hub.expandIntoHorizontalPadding
 import android.app.Activity
 import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
@@ -98,6 +106,7 @@ import com.sbro.emucorev.ui.common.fadingVerticalScroll
 fun StoreItemScreen(
     itemId: String,
     onBackClick: () -> Unit,
+    onOpenItem: (String) -> Unit = {},
     viewModel: StoreViewModel = viewModel()
 ) {
     val snapshot by viewModel.catalog.collectAsState()
@@ -139,6 +148,9 @@ fun StoreItemScreen(
     }
 
     val item = snapshot?.catalog?.items?.firstOrNull { it.id == itemId }
+    val similar = remember(snapshot, itemId) {
+        item?.let { similarStoreItems(it, snapshot?.catalog?.items.orEmpty()) }.orEmpty()
+    }
 
     Box(
         modifier = Modifier
@@ -168,6 +180,19 @@ fun StoreItemScreen(
             val status = viewModel.status(item, installed, applied)
             val action = actions[item.id]
             val locked = item.requiresPro && !isPro
+            val similarRow: @Composable (Dp) -> Unit = { edge ->
+                if (similar.isNotEmpty()) {
+                    StoreSimilarRow(
+                        item = item,
+                        similar = similar,
+                        snapshot = snapshot,
+                        locale = locale,
+                        edge = edge,
+                        status = { viewModel.status(it, installed, applied) },
+                        onOpenItem = onOpenItem
+                    )
+                }
+            }
             val details: @Composable () -> Unit = {
                 StoreDetails(
                     item = item,
@@ -222,12 +247,15 @@ fun StoreItemScreen(
                             Box(Modifier.weight(1f).fadingVerticalScroll(rememberScrollState())) {
                                 gallery(Modifier.fillMaxWidth())
                             }
-                            Box(
+                            Column(
                                 Modifier
                                     .weight(1f)
                                     .fadingVerticalScroll(rememberScrollState())
                                     .padding(bottom = bottom + 24.dp)
-                            ) { details() }
+                            ) {
+                                details()
+                                similarRow(0.dp)
+                            }
                         }
                     }
                 } else {
@@ -245,6 +273,7 @@ fun StoreItemScreen(
                         )
                         gallery(Modifier.fillMaxWidth())
                         details()
+                        similarRow(12.dp)
                     }
                 }
             }
@@ -275,6 +304,71 @@ fun StoreItemScreen(
                 .navigationBarsPadding()
                 .padding(12.dp)
         )
+        }
+    }
+}
+
+/**
+ * Items like [item]: the same kind, ranked by shared categories, then shared tags, then the same Free/Pro
+ * access; featured and newer first among equals.
+ */
+internal fun similarStoreItems(item: StoreItem, all: List<StoreItem>, limit: Int = 12): List<StoreItem> {
+    val categories = item.categories.toSet()
+    val tags = item.tags.toSet()
+    return all.asSequence()
+        .filter { it.id != item.id && it.kind == item.kind }
+        .map { other ->
+            val score = other.categories.count { it in categories } * 3 +
+                other.tags.count { it in tags } +
+                (if (other.requiresPro == item.requiresPro) 1 else 0)
+            other to score
+        }
+        .sortedWith(
+            compareByDescending<Pair<StoreItem, Int>> { it.second }
+                .thenByDescending { it.first.featured }
+                .thenByDescending { it.first.publishedAt }
+                .thenBy { it.first.id }
+        )
+        .take(limit)
+        .map { it.first }
+        .toList()
+}
+
+/** "Similar" under an item's details: a row of cards shaped like the Store's own shelves for that kind. */
+@Composable
+private fun StoreSimilarRow(
+    item: StoreItem,
+    similar: List<StoreItem>,
+    snapshot: StoreSnapshot?,
+    locale: String,
+    edge: Dp,
+    status: (StoreItem) -> StoreItemStatus,
+    onOpenItem: (String) -> Unit
+) {
+    val tab = StoreTab.entries.firstOrNull { item.kind in it.kinds }
+    val tall = tab == StoreTab.THEMES || tab == StoreTab.WALLPAPERS
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ShelfHeader(
+            title = stringResource(R.string.store_similar),
+            onSeeAll = null,
+            icon = Icons.Rounded.AutoAwesome
+        )
+        FadingLazyRow(
+            modifier = Modifier.fillMaxWidth().expandIntoHorizontalPadding(edge),
+            contentPadding = PaddingValues(horizontal = edge),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(similar, key = { it.id }) { other ->
+                StoreShelfCard(
+                    item = other,
+                    snapshot = snapshot,
+                    locale = locale,
+                    onClick = { onOpenItem(other.id) },
+                    modifier = Modifier.width(if (tall) 130.dp else 200.dp),
+                    coverRatio = if (tall) 9f / 16f else 16f / 9f,
+                    status = status(other)
+                )
+            }
         }
     }
 }

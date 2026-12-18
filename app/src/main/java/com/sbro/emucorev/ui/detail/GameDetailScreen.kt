@@ -130,7 +130,7 @@ import com.sbro.emucorev.ui.common.EcvCompatibilityResults
 import com.sbro.emucorev.ui.common.GameCoverArt
 import com.sbro.emucorev.ui.common.GameCoverAspectRatio
 import com.sbro.emucorev.ui.common.ImmersiveMode
-import com.sbro.emucorev.ui.common.NavigationBackButton
+import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.common.SectionCard
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.CardContentPadding
@@ -205,19 +205,16 @@ fun GameDetailScreen(
             .fadingVerticalScroll(rememberScrollState())
     ) {
         Spacer(modifier = Modifier.height(topInset))
-        Row(
+        // The same top bar as every other screen, carrying the game's name once it has loaded.
+        ScreenTopBar(
+            title = if (uiState.isLoading) "" else (game?.title ?: catalog?.name).orEmpty(),
+            onBackClick = backClick,
             modifier = Modifier
                 .widthIn(max = contentMaxWidth)
                 .fillMaxWidth()
                 .align(Alignment.CenterHorizontally)
-                .padding(horizontal = horizontalInset, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(start = horizontalInset, end = horizontalInset, top = 12.dp, bottom = 12.dp)
         ) {
-            NavigationBackButton(
-                onClick = backClick,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            )
             Box {
                 if (game != null) {
                     IconButton(onClick = { showOverflowMenu = true }) {
@@ -284,8 +281,6 @@ fun GameDetailScreen(
                             }
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
                 }
             }
         }

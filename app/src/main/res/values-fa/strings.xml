@@ -2382,4 +2382,6 @@
     <string name="store_try_on_hint">پوسته تا وقتی نگاه می‌کنید فعال می‌ماند؛ با ترک این صفحه پوستهٔ خودتان برمی‌گردد.</string>
     <string name="store_update_all">به‌روزرسانی همه (%1$d)</string>
     <string name="settings_more_options">گزینه‌های بیشتر</string>
+    <string name="store_similar">مشابه</string>
+    <string name="store_shelf_for_games">برای بازی‌های شما</string>
 </resources>

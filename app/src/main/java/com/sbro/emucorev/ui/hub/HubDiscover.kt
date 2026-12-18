@@ -240,7 +240,8 @@ private fun LazyGridScope.shelf(
 @Composable
 internal fun ShelfHeader(
     title: String,
-    onSeeAll: () -> Unit,
+    /** Null hides the "See all" pill (a row with nothing more to show). */
+    onSeeAll: (() -> Unit)?,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     accent: Color? = null
 ) {
@@ -288,7 +289,7 @@ internal fun ShelfHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Row(
+        if (onSeeAll != null) Row(
             modifier = Modifier
                 .clip(neonShape(999.dp))
                 .background(tint.copy(alpha = 0.14f))

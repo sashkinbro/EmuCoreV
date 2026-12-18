@@ -2384,4 +2384,6 @@
     <string name="store_try_on_hint">The theme stays on while you look around; leaving this page brings yours back.</string>
     <string name="store_update_all">Update all (%1$d)</string>
     <string name="settings_more_options">More options</string>
+    <string name="store_similar">Similar</string>
+    <string name="store_shelf_for_games">For your games</string>
 </resources>

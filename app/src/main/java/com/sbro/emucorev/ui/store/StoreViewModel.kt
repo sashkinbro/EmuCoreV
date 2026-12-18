@@ -38,6 +38,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.sbro.emucorev.data.InstalledGameRepository
+import com.sbro.emucorev.data.VitaCatalogRepository
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -162,6 +166,21 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
     val locale: String = HubLocaleResolver.current() // the app language (AppLocaleManager sets the default), not the device one
 
     val catalog: StateFlow<StoreSnapshot?> = repository.catalog
+
+    /**
+     * How many installed games belong to each genre, for "For your games". Read from the installed titles and
+     * the bundled Vita catalog on an IO thread, once per Store visit.
+     */
+    val libraryGenres: StateFlow<Map<String, Int>> = kotlinx.coroutines.flow.flow {
+        emit(
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val games = InstalledGameRepository().loadInstalledGames(application)
+                    VitaCatalogRepository(application).libraryGenreCounts(games)
+                }.getOrDefault(emptyMap())
+            }
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val installed: StateFlow<Map<String, InstalledStoreItem>> = installs.installed
 
     /** The font script the current app language needs, matched by the Fonts "Supports my language" filter. */

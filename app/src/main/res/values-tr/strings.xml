@@ -2381,4 +2381,6 @@
     <string name="store_try_on_hint">Siz göz atarken tema açık kalır; bu sayfadan çıkınca sizinki geri gelir.</string>
     <string name="store_update_all">Tümünü güncelle (%1$d)</string>
     <string name="settings_more_options">Daha fazla seçenek</string>
+    <string name="store_similar">Benzerleri</string>
+    <string name="store_shelf_for_games">Oyunların için</string>
 </resources>

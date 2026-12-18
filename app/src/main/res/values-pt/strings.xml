@@ -2386,4 +2386,6 @@
     <string name="store_try_on_hint">O tema fica ativo enquanto você olha; ao sair desta página, o seu volta.</string>
     <string name="store_update_all">Atualizar tudo (%1$d)</string>
     <string name="settings_more_options">Mais opções</string>
+    <string name="store_similar">Semelhantes</string>
+    <string name="store_shelf_for_games">Para seus jogos</string>
 </resources>

@@ -59,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
+import com.sbro.emucorev.ui.common.appScreenTopPadding
 import androidx.compose.material3.OutlinedTextField
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
@@ -224,12 +225,12 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(
-            start = 8.dp,
-            top = WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),
-            end = 8.dp,
+            start = 12.dp,
+            top = appScreenTopPadding(),
+            end = 12.dp,
             bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 18.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         item {
@@ -253,16 +254,19 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                 modifier = Modifier
                     .widthIn(max = 760.dp)
                     .fillMaxWidth(),
+                // The same card as the other content screens.
                 shape = neonShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.22f),
+                color = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 1.dp,
+                shadowElevation = 3.dp,
                 border = BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     Text(
@@ -474,7 +478,8 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                         }
                     )
 
-                    Button(
+                    // Secondary to Send: an outlined button, not a second filled one.
+                    OutlinedButton(
                         shape = neonButtonShape(),
                         onClick = { showAttachmentSourceDialog = true },
                         enabled = !isInspectingAttachments && attachments.size < FeedbackLimits.MAX_ATTACHMENTS,
@@ -501,16 +506,19 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                 modifier = Modifier
                     .widthIn(max = 760.dp)
                     .fillMaxWidth(),
+                // The same card as the other content screens.
                 shape = neonShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.14f),
+                color = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 1.dp,
+                shadowElevation = 3.dp,
                 border = BorderStroke(
                     1.dp,
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.16f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
                 )
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
@@ -530,8 +538,7 @@ fun FeedbackScreen(onBackClick: () -> Unit) {
                             FeedbackLimits.MAX_ATTACHMENTS
                         ),
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

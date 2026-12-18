@@ -200,6 +200,37 @@ class VitaCatalogRepository(private val context: Context) {
         return name?.takeIf { it.isNotBlank() }?.let(::findBestMatch)
     }
 
+    /**
+     * How many of the given games belong to each catalog genre. A game is found by its title ID or, without a
+     * known one, by its exact title (never the fuzzy match); when a title names a few catalog entries
+     * (re-releases), their genres are taken together, once for that game. An unknown game counts for nothing.
+     */
+    fun libraryGenreCounts(games: List<InstalledVitaGame>): Map<String, Int> {
+        if (games.isEmpty()) return emptyMap()
+        val counts = HashMap<String, Int>()
+        openDatabase()?.use { database ->
+            games.forEach { game ->
+                val genres = HashSet<String>()
+                val bySerial = findBySerial(game.titleId)
+                if (bySerial != null) {
+                    genres += bySerial.genres
+                } else if (game.title != game.titleId) {
+                    val title = game.title.trim()
+                    if (title.isNotBlank()) {
+                        database.rawQuery(
+                            "SELECT DISTINCT igdb_id FROM games WHERE name = ? COLLATE NOCASE LIMIT 4",
+                            arrayOf(title)
+                        ).use { cursor ->
+                            while (cursor.moveToNext()) genres += loadGenres(database, cursor.getLong(0))
+                        }
+                    }
+                }
+                genres.forEach { counts.merge(it, 1, Int::plus) }
+            }
+        }
+        return counts
+    }
+
     fun findBestMatch(gameName: String): VitaCatalogEntry? {
         val query = gameName.trim()
         if (query.isBlank()) return null

@@ -2391,4 +2391,6 @@
     <string name="store_try_on_hint">Тема діє, поки ви роздивляєтесь; коли вийдете з цієї сторінки, повернеться ваша.</string>
     <string name="store_update_all">Оновити все (%1$d)</string>
     <string name="settings_more_options">Додаткові дії</string>
+    <string name="store_similar">Схожі</string>
+    <string name="store_shelf_for_games">Для ваших ігор</string>
 </resources>

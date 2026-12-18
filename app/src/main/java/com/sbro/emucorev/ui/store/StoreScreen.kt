@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
@@ -161,6 +162,7 @@ internal const val STORE_SHELF_NEW = "new"
 internal const val STORE_SHELF_PRO = "pro"
 internal const val STORE_SHELF_FREE = "free"
 internal const val STORE_SHELF_CATEGORY_PREFIX = "cat:"
+internal const val STORE_SHELF_FOR_GAMES = "for-games"
 
 @Stable
 class StoreFilters(initialTab: StoreTab) {
@@ -276,21 +278,32 @@ fun rememberStoreContentModel(
     val sort = filters.sort
     val categoryId = filters.categoryId
 
+    val genreCounts by viewModel.libraryGenres.collectAsState()
     val items = snapshot?.catalog?.items.orEmpty()
     val tabItems = remember(items, tab) { items.filter { it.kind in tab.kinds } }
-    val visible = remember(items, tab, access, categoryId, query, sort, installed, locale) {
-        filterStoreItems(items, tab.kinds, access, categoryId, query, sort, installed.keys, locale, viewModel.languageScript)
+    val forGames = remember(tabItems, genreCounts) { storeItemsForGames(tabItems, genreCounts) }
+    val forGamesShelfOpen = filters.shelf == STORE_SHELF_FOR_GAMES
+    val visible = remember(items, tab, access, categoryId, query, sort, installed, locale, forGamesShelfOpen, forGames) {
+        val filtered = filterStoreItems(items, tab.kinds, access, categoryId, query, sort, installed.keys, locale, viewModel.languageScript)
+        if (forGamesShelfOpen && query.isBlank()) {
+            val ids = forGames.mapTo(HashSet()) { it.id }
+            filtered.filter { it.id in ids }
+        } else {
+            filtered
+        }
     }
     val categories = remember(snapshot, tab) {
         val used = tabItems.flatMapTo(mutableSetOf()) { it.categories }
         snapshot?.catalog?.categories.orEmpty().filter { it.kind in tab.kinds && it.id in used }
     }
     val featured = remember(tabItems) { tabItems.filter { it.featured }.take(6) }
-    val shelves = remember(tabItems, categories) {
+    val shelves = remember(tabItems, categories, forGames) {
         val featuredFirst = compareByDescending<StoreItem> { it.featured }
             .thenByDescending { it.publishedAt }
             .thenBy { it.id }
         buildList {
+            // Matched to the genres of the games in the library: the most personal shelf goes first.
+            add(StoreShelfData(STORE_SHELF_FOR_GAMES, forGames))
             add(StoreShelfData(STORE_SHELF_NEW, tabItems.sortedWith(compareByDescending<StoreItem> { it.publishedAt }.thenBy { it.id })))
             add(StoreShelfData(STORE_SHELF_PRO, tabItems.filter { it.requiresPro }.sortedWith(featuredFirst)))
             add(StoreShelfData(STORE_SHELF_FREE, tabItems.filter { !it.requiresPro }.sortedWith(featuredFirst)))
@@ -310,7 +323,29 @@ fun rememberStoreContentModel(
     )
 }
 
+/**
+ * Items whose genres the library shares, best match first: an item scores the number of library games in
+ * each of its genres. Items without genres, or with none of the library's, are left out.
+ */
+internal fun storeItemsForGames(items: List<StoreItem>, genreCounts: Map<String, Int>): List<StoreItem> {
+    if (genreCounts.isEmpty()) return emptyList()
+    return items.asSequence()
+        .mapNotNull { item ->
+            val score = item.genres.sumOf { genreCounts[it] ?: 0 }
+            if (score > 0) item to score else null
+        }
+        .sortedWith(
+            compareByDescending<Pair<StoreItem, Int>> { it.second }
+                .thenByDescending { it.first.featured }
+                .thenByDescending { it.first.publishedAt }
+                .thenBy { it.first.id }
+        )
+        .map { it.first }
+        .toList()
+}
+
 private fun storeShelfIcon(key: String): androidx.compose.ui.graphics.vector.ImageVector = when (key) {
+    STORE_SHELF_FOR_GAMES -> Icons.Rounded.SportsEsports
     STORE_SHELF_NEW -> Icons.Rounded.AutoAwesome
     STORE_SHELF_PRO -> Icons.Rounded.WorkspacePremium
     STORE_SHELF_FREE -> Icons.Rounded.Redeem
@@ -321,13 +356,14 @@ private fun storeShelfIcon(key: String): androidx.compose.ui.graphics.vector.Ima
 private fun storeShelfAccent(key: String): Color? = when (key) {
     STORE_SHELF_PRO -> com.sbro.emucorev.ui.theme.LocalThemeExtras.current.gold
     STORE_SHELF_FREE -> com.sbro.emucorev.ui.theme.LocalThemeExtras.current.success
-    STORE_SHELF_NEW -> null
+    STORE_SHELF_NEW, STORE_SHELF_FOR_GAMES -> null
     else -> MaterialTheme.colorScheme.tertiary
 }
 
 @Composable
 private fun storeShelfTitle(key: String, categories: List<StoreCategory>, locale: String): String = when (key) {
     STORE_SHELF_NEW -> stringResource(R.string.store_shelf_new)
+    STORE_SHELF_FOR_GAMES -> stringResource(R.string.store_shelf_for_games)
     STORE_SHELF_PRO -> stringResource(R.string.store_shelf_pro_picks)
     STORE_SHELF_FREE -> stringResource(R.string.hub_theme_filter_free)
     else -> categories.firstOrNull { STORE_SHELF_CATEGORY_PREFIX + it.id == key }?.label(locale)
