@@ -90,6 +90,7 @@ import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import java.text.DateFormat
 import java.util.Date
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -111,7 +112,7 @@ fun AchievementsScreen(
         }
     }
 
-    LazyColumn(
+    FadingLazyColumn(
         state = screenListState,
         modifier = Modifier
             .fillMaxSize()

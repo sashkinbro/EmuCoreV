@@ -103,6 +103,8 @@ import com.sbro.emucorev.ui.theme.neon.neonPillShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.useMultiColumnLayout
 import java.util.Locale
+import com.sbro.emucorev.ui.common.FadingLazyColumn
+import com.sbro.emucorev.ui.common.FadingLazyVerticalGrid
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -144,7 +146,7 @@ fun MyListsScreen(
             }
 
             uiState.layoutMode == MyListsLayoutMode.LIST -> {
-                LazyColumn(
+                FadingLazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = ScreenHorizontalPadding,
@@ -229,7 +231,7 @@ fun MyListsScreen(
             }
 
             else -> {
-                LazyVerticalGrid(
+                FadingLazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = if (useDenseCards) 128.dp else 154.dp),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),

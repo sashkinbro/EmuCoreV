@@ -119,6 +119,7 @@ import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 // Follows the dialog: screen padding on screens, 0 inside AppAlertDialog (which already pads its content).
 internal val SettingsRowHorizontalPadding: androidx.compose.ui.unit.Dp
@@ -222,7 +223,7 @@ fun SettingsScreen(
             .onSizeChanged { measuredContentWidthPx = it.width }
             .background(MaterialTheme.colorScheme.background)
     ) {
-        LazyColumn(
+        FadingLazyColumn(
             state = screenListState,
             modifier = Modifier
                 .fillMaxSize()

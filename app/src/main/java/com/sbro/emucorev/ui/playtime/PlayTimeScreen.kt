@@ -78,6 +78,7 @@ import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import java.text.DateFormat
 import java.util.Date
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,7 +95,7 @@ fun PlayTimeScreen(
         viewModel.refresh(focusTitleId)
     }
 
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

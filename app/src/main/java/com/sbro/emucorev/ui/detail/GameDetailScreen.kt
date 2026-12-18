@@ -143,6 +143,7 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 @OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("SetJavaScriptEnabled", "ConfigurationScreenWidthHeight")
@@ -201,7 +202,7 @@ fun GameDetailScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
+            .fadingVerticalScroll(rememberScrollState())
     ) {
         Spacer(modifier = Modifier.height(topInset))
         Row(

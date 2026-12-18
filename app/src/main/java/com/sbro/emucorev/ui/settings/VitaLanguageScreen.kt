@@ -26,6 +26,7 @@ import com.sbro.emucorev.R
 import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 private data class VitaLangOption(
     val value: Int,
@@ -67,7 +68,7 @@ fun VitaLanguageScreen(
     val options = remember { VitaLangOptions }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
 
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

@@ -87,6 +87,7 @@ import java.text.SimpleDateFormat
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -177,7 +178,7 @@ fun SaveDataScreen(
         viewModel.refresh(focusTitleId)
     }
 
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

@@ -107,6 +107,7 @@ import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.useMultiColumnLayout
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.sbro.emucorev.ui.common.FadingLazyVerticalGrid
 
 @OptIn(ExperimentalLayoutApi::class)
 @SuppressLint("DefaultLocale", "FrequentlyChangingValue", "ConfigurationScreenWidthHeight")
@@ -173,7 +174,7 @@ fun CatalogScreen(
             }
 
             else -> {
-                LazyVerticalGrid(
+                FadingLazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = if (useDenseCards) 128.dp else 154.dp),
                     state = gridState,
                     modifier = Modifier.fillMaxSize(),

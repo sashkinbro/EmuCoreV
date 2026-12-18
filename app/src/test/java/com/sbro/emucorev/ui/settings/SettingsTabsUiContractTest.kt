@@ -87,7 +87,11 @@ class SettingsTabsUiContractTest {
             .resolve("ui/pro/ProPurchaseUi.kt")
             .readText()
 
-        assertTrue("Shared Pro purchase button must have a minimum touch height", ".heightIn(min = 56.dp)" in proUi)
+        // 56dp everywhere except the phone's compact onboarding offer, which keeps a regular-size button.
+        assertTrue(
+            "Shared Pro purchase button must have a minimum touch height",
+            Regex("""\.heightIn\(min = .*\b56\.dp\)""").containsMatchIn(proUi)
+        )
         assertTrue("Shared Pro purchase button must use the gold container", "containerColor = ProGold" in proUi)
         assertTrue(
             "Unavailable billing must still retain a visible Pro identity",

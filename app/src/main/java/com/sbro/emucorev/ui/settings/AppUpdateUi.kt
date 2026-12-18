@@ -61,6 +61,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 @Composable
 fun AppUpdateTab(
@@ -246,7 +247,7 @@ private fun ReleaseDetailsDialog(release: AppUpdateRelease, onDismiss: () -> Uni
             ) {
                 Column(
                     modifier = Modifier
-                        .verticalScroll(scrollState)
+                        .fadingVerticalScroll(scrollState)
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {

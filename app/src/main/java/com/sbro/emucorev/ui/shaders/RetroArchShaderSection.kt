@@ -75,6 +75,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonCornerAccent
 import com.sbro.emucorev.ui.theme.neon.neonAccentColor
 import kotlin.math.roundToInt
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 private data class ShaderPresetGroup(val key: String, val title: String, val presets: List<RetroArchShaderPreset>)
 
@@ -145,7 +146,7 @@ internal fun ShaderPresetPicker(
                     }
                 }
                 key(listKey) {
-                LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false).testTag("shader_picker_list"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                FadingLazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false).testTag("shader_picker_list"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     // Capture this page's immutable data: a disappearing lazy
                     // list must not see the next page and clamp its saved offset.
                     if (searching) {
@@ -366,7 +367,7 @@ fun RetroArchShaderSettingsSection(
                             modifier = Modifier.fillMaxWidth().testTag("shader_parameter_search"), singleLine = true,
                             placeholder = { Text(stringResource(R.string.shader_search_parameters)) }, shape = neonShape(14.dp))
                     }
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("shader_parameter_list")) {
+                    FadingLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("shader_parameter_list")) {
                         if (filteredParameters.isEmpty()) item {
                             Text(stringResource(R.string.shader_no_matching_parameters), style = MaterialTheme.typography.bodySmall)
                         }

@@ -87,6 +87,7 @@ import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.LocalCustomizationSettings
 import com.sbro.emucorev.ui.theme.shouldUseExpandedShell
 import kotlinx.coroutines.launch
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 enum class PrimaryDestination {
     Home, Setup, Library, MyLists, GameManager, PlayTime, Achievements, SaveData, SaveStates, CheatManager, Search, Settings, Profile, Discord, Feedback, Projects, Hub
@@ -472,7 +473,7 @@ private fun SideNavigation(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .verticalScroll(rememberScrollState())
+                .fadingVerticalScroll(rememberScrollState())
                 .padding(
                     start = drawerInset,
                     end = drawerInset,

@@ -121,8 +121,6 @@ import com.sbro.emucorev.core.VitaCoreConfig
 import com.sbro.emucorev.data.TrophyRepository
 import com.sbro.emucorev.data.SaveStateAutomationPreferences
 import com.sbro.emucorev.data.GameMenuLayoutStyle
-import com.sbro.emucorev.ui.theme.GradientStart
-import com.sbro.emucorev.ui.theme.GradientEnd
 import com.sbro.emucorev.data.VitaTrophy
 import com.sbro.emucorev.data.VitaTrophyGrade
 import com.sbro.emucorev.data.VitaTrophySet
@@ -1826,8 +1824,8 @@ private fun MenuHeader(
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            GradientStart.copy(alpha = 0.14f),
-                            GradientEnd.copy(alpha = 0.08f)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
                         )
                     )
                 )

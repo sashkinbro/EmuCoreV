@@ -118,6 +118,7 @@ import com.sbro.emucorev.ui.shaders.RetroArchShaderUiContext
 import com.sbro.emucorev.core.GpuMemoryMapping
 import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 private val SettingsSectionContentPadding = 14.dp
 private val SettingsSectionRowPadding = ScreenHorizontalPadding
@@ -1272,7 +1273,7 @@ private fun StorageMigrationDialog(
         ) {
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
+                    .fadingVerticalScroll(rememberScrollState())
                     .padding(22.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

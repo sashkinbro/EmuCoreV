@@ -58,6 +58,7 @@ import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.theme.style.Surface
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 /** One installed Store item; [item] is null once it has left the catalog, so it can be removed but not applied. */
 private class InstalledEntry(val id: String, val kind: StoreKind, val item: StoreItem?)
@@ -129,7 +130,7 @@ fun StoreInstalledScreen(
                         body = stringResource(R.string.store_installed_empty_body)
                     )
                 } else {
-                    LazyColumn(
+                    FadingLazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),

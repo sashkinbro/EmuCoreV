@@ -545,7 +545,7 @@ private fun StyledDialogScaffold(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = maxDialogHeight)
-                        .verticalScroll(rememberScrollState())
+                        .fadingVerticalScroll(rememberScrollState())
                         .padding(
                             start = if (edgeToEdgeContent) 0.dp else contentHorizontalPadding,
                             top = contentTopPadding,

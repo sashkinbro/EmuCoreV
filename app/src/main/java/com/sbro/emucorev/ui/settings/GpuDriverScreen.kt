@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,7 +35,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
@@ -108,6 +108,7 @@ import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -256,16 +257,19 @@ fun GpuDriverScreen(
         }
     }
 
-    LazyColumn(
+    // Edge to edge like the other screens: the list scrolls under the navigation bar and only its
+    // content keeps clear of it, instead of the bar getting a solid strip of its own.
+    val bottomBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .navigationBarsPadding(),
+            .padding(com.sbro.emucorev.ui.common.navigationBarsHorizontalPaddingValues()),
         contentPadding = PaddingValues(
             start = ScreenHorizontalPadding,
             top = topInset,
             end = ScreenHorizontalPadding,
-            bottom = 40.dp
+            bottom = 40.dp + bottomBarInset
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {

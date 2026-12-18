@@ -102,6 +102,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @Composable
 fun HubDetailScreen(
@@ -189,7 +190,7 @@ private fun HubArticleContent(
     var videoId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
+        FadingLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -703,7 +704,7 @@ private fun HubDetailStateScreen(
     loading: Boolean,
     onRetry: () -> Unit
 ) {
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(ScreenHorizontalPadding, topInset, ScreenHorizontalPadding, bottomInset + 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally

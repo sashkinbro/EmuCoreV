@@ -285,7 +285,7 @@ fun OnboardingScreen(
                             .fillMaxSize()
                             // The Pro page does not scroll: its picture gives way instead, so the buy button is
                             // always on screen. Everyone else scrolls when it is longer than the screen.
-                            .then(if (page == ProPage && isPhone) Modifier else Modifier.fadingVerticalScroll(rememberScrollState()))
+                            .then(if (page == ProPage && isPhone) Modifier else Modifier.fadingVerticalScroll(rememberScrollState(), edgeAlpha = 0f))
                             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                             .padding(
@@ -1082,7 +1082,7 @@ private fun FirmwareDownloadInfoDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(scrollState)
+                        .fadingVerticalScroll(scrollState)
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

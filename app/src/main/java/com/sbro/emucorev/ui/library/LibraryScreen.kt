@@ -146,6 +146,7 @@ import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.common.horizontalBleed
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.LocalNeonTheme
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -353,7 +354,7 @@ fun LibraryScreen(
                 )
             } else {
         CompositionLocalProvider(LocalBringIntoViewSpec provides focusScroll) {
-        LazyColumn(
+        FadingLazyColumn(
             state = libraryState,
             modifier = Modifier
                 .fillMaxSize()

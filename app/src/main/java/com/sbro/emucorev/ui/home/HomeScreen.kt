@@ -84,11 +84,10 @@ import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.theme.CardContentPadding
 import com.sbro.emucorev.ui.theme.CompactCardContentPadding
-import com.sbro.emucorev.ui.theme.GradientEnd
-import com.sbro.emucorev.ui.theme.GradientStart
 import com.sbro.emucorev.ui.theme.LocalCustomizationSettings
 import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -147,7 +146,7 @@ fun HomeScreen(
             return@Box
         }
 
-        LazyColumn(
+        FadingLazyColumn(
             modifier = Modifier.matchParentSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = ScreenHorizontalPadding,
@@ -197,8 +196,8 @@ fun HomeScreen(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        GradientStart.copy(alpha = 0.14f),
-                                        GradientEnd.copy(alpha = 0.08f)
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.05f)
                                     )
                                 )
                             )
@@ -236,19 +235,24 @@ fun HomeScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f)
                         )
+                        // The theme's own accent, as on the other setup screens (the tonal default was its secondary colour).
+                        val setupButtonColors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            FilledTonalButton(shape = neonButtonShape(), onClick = openSetupClick) {
+                            FilledTonalButton(shape = neonButtonShape(), colors = setupButtonColors, onClick = openSetupClick) {
                                 Icon(Icons.Rounded.Memory, contentDescription = null)
                                 Text(stringResource(R.string.home_open_setup))
                             }
-                            FilledTonalButton(shape = neonButtonShape(), onClick = openLibraryClick) {
+                            FilledTonalButton(shape = neonButtonShape(), colors = setupButtonColors, onClick = openLibraryClick) {
                                 Icon(Icons.Rounded.SportsEsports, contentDescription = null)
                                 Text(stringResource(R.string.home_open_library))
                             }
-                            FilledTonalButton(shape = neonButtonShape(), onClick = openCatalogClick) {
+                            FilledTonalButton(shape = neonButtonShape(), colors = setupButtonColors, onClick = openCatalogClick) {
                                 Icon(Icons.Rounded.AutoAwesomeMotion, contentDescription = null)
                                 Text(stringResource(R.string.home_open_catalog))
                             }

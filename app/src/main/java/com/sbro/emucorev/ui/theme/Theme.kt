@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontFamily
@@ -305,7 +306,11 @@ fun EmuCoreVTheme(
         CompositionLocalProvider(
             LocalCustomizationSettings provides customization,
             LocalThemeExtras provides extras,
-            LocalNeonTheme provides extras.neonDecor
+            LocalNeonTheme provides extras.neonDecor,
+            // Light schemes keep cards on their own surface colour: Material's tonal elevation greyed
+            // the elevated ones, so on the same page some cards were white and others darker.
+            androidx.compose.material3.LocalTonalElevationEnabled provides
+                (colorScheme.background.luminance() <= 0.5f)
         ) {
             WindowAwareRipple {
                 Box(modifier = Modifier.fillMaxSize()) {

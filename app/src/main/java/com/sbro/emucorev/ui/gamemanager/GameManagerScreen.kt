@@ -115,6 +115,7 @@ import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -160,7 +161,7 @@ fun GameManagerScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LazyColumn(
+    FadingLazyColumn(
         state = screenListState,
         modifier = Modifier
             .fillMaxSize()

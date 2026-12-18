@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -74,7 +79,10 @@ internal fun TouchControlEditorChrome(
     var showAdjust by remember { mutableStateOf(false) }
     var showLayouts by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
-    // Fixed dark scheme: the panels sit on a dark game overlay, whatever the app theme is.
+    // The tool panels keep a fixed dark scheme over the game, whatever the app theme is; the menu and
+    // My layouts use the app theme, and the accent (title, Done, active tools) is the theme's.
+    val appColorScheme = MaterialTheme.colorScheme
+    CompositionLocalProvider(LocalEditorAppColorScheme provides appColorScheme) {
     MaterialTheme(colorScheme = touchControlEditorColorScheme()) {
         Column(
             modifier.fillMaxWidth().testTag("controls_editor_panel")
@@ -84,7 +92,7 @@ internal fun TouchControlEditorChrome(
         ) {
             Surface(
                 modifier = Modifier.padding(horizontal = 16.dp),
-                color = Color(0xFF2B3F93).copy(alpha = .88f),
+                color = editorAccent().copy(alpha = .9f),
                 shape = neonShape(16.dp)
             ) {
                 Column(
@@ -93,21 +101,21 @@ internal fun TouchControlEditorChrome(
                 ) {
                     Text(
                         text = stringResource(R.string.emulation_controls_editor_title),
-                        color = Color.White,
+                        color = editorOnAccent(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     subtitle?.let {
                         Text(
                             text = it,
-                            color = Color.White.copy(alpha = .84f),
+                            color = editorOnAccent().copy(alpha = .84f),
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1
                         )
                     }
                     Text(
                         text = selectedLabel,
-                        color = Color.White.copy(alpha = .84f),
+                        color = editorOnAccent().copy(alpha = .84f),
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1
                     )
@@ -148,14 +156,16 @@ internal fun TouchControlEditorChrome(
                 }
                 Button(onClick = onDone, modifier = Modifier.padding(end = 16.dp).testTag("controls_editor_done"), shape = neonShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3565FF), contentColor = Color.White)) {
+                    colors = ButtonDefaults.buttonColors(containerColor = editorAccent(), contentColor = editorOnAccent())) {
                     Text(stringResource(R.string.emulation_controls_editor_done), maxLines = 1)
                 }
             }
             if (showMore) {
                 // X's "More" menu, drawn in the overlay: a popup window over the game surface is
                 // unreliable on some OEM builds, like dialogs.
-                Surface(color = Color(0xFF111827).copy(alpha = .94f), shape = neonShape(16.dp),
+                AppThemed {
+                Surface(color = MaterialTheme.colorScheme.surface, shape = neonShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier.padding(horizontal = 16.dp).testTag("controls_editor_more_menu")) {
                     Column(Modifier.widthIn(min = 220.dp, max = 320.dp).padding(vertical = 6.dp)) {
                         MoreMenuItem(Icons.Rounded.Bookmarks, stringResource(R.string.controls_editor_layouts)) {
@@ -168,11 +178,12 @@ internal fun TouchControlEditorChrome(
                         }
                     }
                 }
+                }
             }
             if (showMore) {
                 // The menu above is the only card while it is open.
             } else if (showLayouts) {
-                SavedLayoutsPanel(
+                AppThemed { SavedLayoutsPanel(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     layouts = savedLayouts,
                     onClose = { showLayouts = false },
@@ -182,7 +193,7 @@ internal fun TouchControlEditorChrome(
                     onImport = onImportLayout,
                     exportDocument = exportLayoutDocument,
                     parseDocument = parseLayoutDocument
-                )
+                ) }
             } else if (showAdjust) {
                 Surface(modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
                     Column(Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -229,13 +240,31 @@ internal fun TouchControlEditorChrome(
             }
         }
     }
+    }
 }
 
 @Composable
 private fun editorButtonColors(active: Boolean = false) = ButtonDefaults.outlinedButtonColors(
-    containerColor = if (active) Color(0xFF3565FF).copy(alpha = .78f) else Color.White.copy(alpha = .08f),
-    contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .38f)
+    containerColor = if (active) editorAccent() else Color.White.copy(alpha = .08f),
+    contentColor = if (active) editorOnAccent() else Color.White, disabledContentColor = Color.White.copy(alpha = .38f)
 )
+
+private val LocalEditorAppColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
+
+/** Menus and My layouts are app UI: they take the app theme, not the editor's fixed dark scheme. */
+@Composable
+private fun AppThemed(content: @Composable () -> Unit) {
+    val scheme = LocalEditorAppColorScheme.current ?: MaterialTheme.colorScheme
+    MaterialTheme(colorScheme = scheme, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
+    }
+}
+
+@Composable
+private fun editorAccent(): Color = LocalEditorAppColorScheme.current?.primary ?: Color(0xFF3565FF)
+
+@Composable
+private fun editorOnAccent(): Color = LocalEditorAppColorScheme.current?.onPrimary ?: Color.White
 
 @Composable
 private fun MoreMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) {
@@ -244,7 +273,7 @@ private fun MoreMenuItem(icon: ImageVector, label: String, onClick: () -> Unit) 
         modifier = Modifier.fillMaxWidth(),
         shape = neonShape(12.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
@@ -274,17 +303,18 @@ private fun SavedLayoutsPanel(
     var name by remember { mutableStateOf("") }
     val full = layouts.size >= MAX_SAVED_LAYOUTS
     val canUseFiles = LocalActivityResultRegistryOwner.current != null
-    Surface(modifier = modifier, color = Color(0xFF111827).copy(alpha = .92f), shape = neonShape(16.dp)) {
+    Surface(modifier = modifier, color = MaterialTheme.colorScheme.surface, shape = neonShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Column(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)
                 .testTag("controls_editor_layouts_panel"),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.controls_editor_layouts), Modifier.weight(1f), color = Color.White, maxLines = 1,
+                Text(stringResource(R.string.controls_editor_layouts), Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                     style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Rounded.Close, stringResource(R.string.emulation_controls_editor_done), tint = Color.White.copy(alpha = .86f))
+                    Icon(Icons.Rounded.Close, stringResource(R.string.emulation_controls_editor_done), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             // The name and Save stay at the top: on a short landscape phone the editor chrome is
@@ -303,7 +333,7 @@ private fun SavedLayoutsPanel(
                 Button(onClick = { onSave(name.trim()); name = "" }, enabled = !full, shape = neonShape(14.dp),
                     modifier = Modifier.testTag("controls_editor_layout_save"),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3565FF), contentColor = Color.White)) {
+                    colors = ButtonDefaults.buttonColors()) {
                     Text(stringResource(R.string.controls_editor_layout_save), maxLines = 1)
                 }
             }
@@ -311,26 +341,26 @@ private fun SavedLayoutsPanel(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(stringResource(R.string.controls_editor_layouts_hint), color = Color.White.copy(alpha = .72f),
+                Text(stringResource(R.string.controls_editor_layouts_hint), color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall)
                 if (full) {
-                    Text(stringResource(R.string.controls_editor_layouts_full, MAX_SAVED_LAYOUTS), color = Color.White.copy(alpha = .72f),
+                    Text(stringResource(R.string.controls_editor_layouts_full, MAX_SAVED_LAYOUTS), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (layouts.isEmpty()) {
-                    Text(stringResource(R.string.controls_editor_layouts_empty), color = Color.White.copy(alpha = .72f),
+                    Text(stringResource(R.string.controls_editor_layouts_empty), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall)
                 }
                 if (armedDelete != null) {
-                    Text(stringResource(R.string.controls_editor_layout_delete_confirm), color = Color(0xFFFF6B6B),
+                    Text(stringResource(R.string.controls_editor_layout_delete_confirm), color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.labelSmall)
                 }
                 layouts.forEach { layout ->
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(layout.name, Modifier.weight(1f), color = Color.White, maxLines = 1,
+                        Text(layout.name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                             style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = { armedDelete = null; onApply(layout) }, shape = neonShape(14.dp),
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), colors = editorButtonColors()) {
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp), colors = ButtonDefaults.outlinedButtonColors()) {
                             Text(stringResource(R.string.controls_editor_layout_apply), maxLines = 1)
                         }
                         val armed = armedDelete == layout.id
@@ -340,7 +370,7 @@ private fun SavedLayoutsPanel(
                         ) {
                             Icon(Icons.Rounded.Delete,
                                 stringResource(if (armed) R.string.controls_editor_layout_delete_confirm else R.string.controls_editor_layout_delete),
-                                tint = if (armed) Color(0xFFFF6B6B) else Color.White)
+                                tint = if (armed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -395,7 +425,7 @@ private fun LayoutFileActions(
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
         OutlinedButton(
             onClick = { importLauncher.safeLaunch(arrayOf("application/json", "application/octet-stream", "text/plain")) { context.showNoDocumentPickerMessage() } },
-            shape = neonShape(14.dp), colors = editorButtonColors(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            shape = neonShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Icon(Icons.Rounded.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
@@ -406,7 +436,7 @@ private fun LayoutFileActions(
                 val fileName = name.trim().ifBlank { "emucorev-touch-layout" }.replace(Regex("[^A-Za-z0-9._-]+"), "_")
                 exportLauncher.safeLaunch("$fileName.json") { context.showNoDocumentPickerMessage() }
             },
-            shape = neonShape(14.dp), colors = editorButtonColors(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            shape = neonShape(14.dp), colors = ButtonDefaults.outlinedButtonColors(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
         ) {
             Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

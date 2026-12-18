@@ -72,6 +72,7 @@ import com.sbro.emucorev.data.VitaCoverIndex
 import com.sbro.emucorev.ui.profile.profileCardBorder
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -101,7 +102,7 @@ fun DiscordScreen(onBackClick: () -> Unit) {
             modifier = Modifier
                 .widthIn(max = 920.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .fadingVerticalScroll(rememberScrollState())
                 .padding(
                     start = ScreenHorizontalPadding,
                     end = ScreenHorizontalPadding,

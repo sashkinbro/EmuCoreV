@@ -43,6 +43,7 @@ import com.sbro.emucorev.data.AppLanguage
 import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 private data class AppLanguageOption(
     val language: AppLanguage,
@@ -84,7 +85,7 @@ fun AppLanguageScreen(
     val options = remember { AppLanguageOptions }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
 
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)

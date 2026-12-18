@@ -51,6 +51,7 @@ import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sbro.emucorev.R
 import kotlin.math.roundToInt
+import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
 @Composable
 fun SetupInstallDialog(
@@ -132,7 +133,7 @@ fun SetupInstallDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .fadingVerticalScroll(rememberScrollState())
                         .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {

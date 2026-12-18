@@ -6,6 +6,12 @@ import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -74,29 +80,55 @@ fun Modifier.fadingHorizontalScroll(state: ScrollState, enabled: Boolean = true)
 }
 
 /** [verticalScroll] whose top and bottom edges fade while there is more to scroll that way. */
-@Composable
-fun Modifier.fadingVerticalScroll(state: ScrollState, enabled: Boolean = true, fadeHeight: Dp = 32.dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+fun Modifier.fadingVerticalScroll(
+    state: ScrollState,
+    enabled: Boolean = true,
+    fadeHeight: Dp = 32.dp,
+    edgeAlpha: Float = SoftEdgeAlpha
+): Modifier = this
+    .verticalScrollEdgeFade(
+        fadeTop = { state.canScrollBackward },
+        fadeBottom = { state.canScrollForward },
+        height = fadeHeight,
+        edgeAlpha = edgeAlpha
+    )
+    .verticalScroll(state, enabled)
+
+/**
+ * The vertical counterpart of the horizontal strips' edge fade: content fades out at the top and the
+ * bottom while there is more to scroll that way, over whatever is behind it (theme backgrounds included).
+ * The state is read only while drawing, so scrolling redraws the fade without recomposing, and the
+ * offscreen layer the mask needs exists only while an edge is actually fading. Screens use a soft
+ * fade ([SoftEdgeAlpha]): the edge only dims, it does not vanish; 0 fades fully out.
+ */
+fun Modifier.verticalScrollEdgeFade(
+    fadeTop: () -> Boolean,
+    fadeBottom: () -> Boolean,
+    height: Dp = 32.dp,
+    edgeAlpha: Float = SoftEdgeAlpha
+): Modifier = this
+    .graphicsLayer {
+        compositingStrategy = if (fadeTop() || fadeBottom()) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+    }
     .drawWithContent {
         drawContent()
-        val fade = fadeHeight.toPx().coerceAtMost(size.height / 3f)
-        if (state.canScrollBackward) {
+        val fade = height.toPx().coerceAtMost(size.height / 3f)
+        if (fadeTop()) {
             drawRect(
-                brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = 0f, endY = fade),
+                brush = Brush.verticalGradient(0f to Color.Black.copy(alpha = edgeAlpha), 1f to Color.Black, startY = 0f, endY = fade),
                 size = size.copy(height = fade),
                 blendMode = BlendMode.DstIn
             )
         }
-        if (state.canScrollForward) {
+        if (fadeBottom()) {
             drawRect(
-                brush = Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = size.height - fade, endY = size.height),
+                brush = Brush.verticalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = edgeAlpha), startY = size.height - fade, endY = size.height),
                 topLeft = Offset(0f, size.height - fade),
                 size = size.copy(height = fade),
                 blendMode = BlendMode.DstIn
             )
         }
     }
-    .verticalScroll(state, enabled)
 
 /**
  * Fades a horizontal strip's edges while more content is hidden past them, so an item cut by the
@@ -127,3 +159,66 @@ internal fun Modifier.scrollEdgeFade(
             )
         }
     }
+
+/** How much of the content stays visible at the very edge of a screen's soft vertical fade. */
+const val SoftEdgeAlpha = 0.5f
+
+/** Drop-in [LazyColumn] with the same top and bottom edge fade. Same parameters as [LazyColumn]. */
+@Composable
+fun FadingLazyColumn(
+    modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    reverseLayout: Boolean = false,
+    verticalArrangement: Arrangement.Vertical = if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    userScrollEnabled: Boolean = true,
+    content: LazyListScope.() -> Unit
+) {
+    LazyColumn(
+        modifier = modifier.verticalScrollEdgeFade(
+            fadeTop = { if (reverseLayout) state.canScrollForward else state.canScrollBackward },
+            fadeBottom = { if (reverseLayout) state.canScrollBackward else state.canScrollForward }
+        ),
+        state = state,
+        contentPadding = contentPadding,
+        reverseLayout = reverseLayout,
+        verticalArrangement = verticalArrangement,
+        horizontalAlignment = horizontalAlignment,
+        flingBehavior = flingBehavior,
+        userScrollEnabled = userScrollEnabled,
+        content = content
+    )
+}
+
+/** Drop-in [LazyVerticalGrid] with the same top and bottom edge fade. Same parameters as [LazyVerticalGrid]. */
+@Composable
+fun FadingLazyVerticalGrid(
+    columns: GridCells,
+    modifier: Modifier = Modifier,
+    state: LazyGridState = rememberLazyGridState(),
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+    reverseLayout: Boolean = false,
+    verticalArrangement: Arrangement.Vertical = if (!reverseLayout) Arrangement.Top else Arrangement.Bottom,
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.Start,
+    flingBehavior: FlingBehavior = ScrollableDefaults.flingBehavior(),
+    userScrollEnabled: Boolean = true,
+    content: LazyGridScope.() -> Unit
+) {
+    LazyVerticalGrid(
+        columns = columns,
+        modifier = modifier.verticalScrollEdgeFade(
+            fadeTop = { if (reverseLayout) state.canScrollForward else state.canScrollBackward },
+            fadeBottom = { if (reverseLayout) state.canScrollBackward else state.canScrollForward }
+        ),
+        state = state,
+        contentPadding = contentPadding,
+        reverseLayout = reverseLayout,
+        verticalArrangement = verticalArrangement,
+        horizontalArrangement = horizontalArrangement,
+        flingBehavior = flingBehavior,
+        userScrollEnabled = userScrollEnabled,
+        content = content
+    )
+}

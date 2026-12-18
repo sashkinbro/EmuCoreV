@@ -76,6 +76,7 @@ import com.sbro.emucorev.ui.theme.ScreenContentBottomPadding
 import com.sbro.emucorev.ui.theme.ScreenHorizontalPadding
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 @Composable
 fun CheatManagerScreen(
@@ -123,7 +124,7 @@ fun CheatManagerScreen(
         cheatVersionCompatibility(selectedGame?.version, it.version) == CheatVersionCompatibility.MISMATCH
     }
 
-    LazyColumn(
+    FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -178,7 +179,7 @@ fun CheatManagerScreen(
                     }
                 }
             }
-            return@LazyColumn
+            return@FadingLazyColumn
         }
 
         item {

@@ -58,6 +58,7 @@ import com.sbro.emucorev.R
 import com.sbro.emucorev.ui.common.ScreenTopBar
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
+import com.sbro.emucorev.ui.common.FadingLazyColumn
 
 /** Patreon's brand coral: the support button stays recognisable and clearly active in every theme. */
 private val PatreonCoral = Color(0xFFFF424D)
@@ -99,7 +100,7 @@ fun OurProjectsScreen(onBackClick: () -> Unit) {
         androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
         val columns = if (maxWidth >= 720.dp) 2 else 1
         val rows = remember(projects, columns) { projects.chunked(columns) }
-        LazyColumn(
+        FadingLazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 12.dp,
