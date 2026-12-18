@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.NonRestartableComposable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -22,6 +23,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import com.sbro.emucorev.data.theme.BackgroundPattern
 import com.sbro.emucorev.data.theme.UiStyle
 import com.sbro.emucorev.ui.theme.LocalThemeExtras
 import androidx.compose.material3.Surface as M3Surface
@@ -84,7 +87,9 @@ private fun PanelLook.withOutsideShadowIfTranslucent(shape: Shape): PanelLook {
 @Composable
 private fun PanelLook.backedInDialog(shape: Shape, requested: Color): PanelLook {
     if (requested.alpha <= 0.98f || color.alpha > 0.98f) return this
-    if (androidx.compose.ui.platform.LocalView.current !is androidx.compose.ui.window.DialogWindowProvider) return this
+    // The dialog's window provider is the parent of the view its content is composed in.
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view !is DialogWindowProvider && view.parent !is DialogWindowProvider) return this
     val page = MaterialTheme.colorScheme.background.copy(alpha = 1f)
     return PanelLook(
         modifier = Modifier.background(page, shape).then(modifier),
@@ -218,6 +223,25 @@ internal fun DrawScope.drawPixelFrame(color: Color) {
     }
 }
 
+/**
+ * Draws [panel] with the theme's pattern when it is the outermost panel of a dialog or menu window. See
+ * [LocalPatternView]; see-through containers pass the job on to the panels they hold.
+ */
+@Composable
+private fun WindowPattern(shape: Shape, color: Color, modifier: Modifier, panel: @Composable (Modifier) -> Unit) {
+    val covered = LocalPatternView.current
+    if (covered == null || color.alpha < 0.5f || LocalThemeExtras.current.pattern == BackgroundPattern.NONE) {
+        panel(modifier)
+        return
+    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    if (view === covered) {
+        panel(modifier)
+    } else {
+        CompositionLocalProvider(LocalPatternView provides view) { panel(modifier.themePattern(shape)) }
+    }
+}
+
 @Composable
 @NonRestartableComposable
 fun Surface(
@@ -231,16 +255,18 @@ fun Surface(
     content: @Composable () -> Unit
 ) {
     val look = panelLook(shape, color, border, tonalElevation, shadowElevation)
-    M3Surface(
-        modifier = modifier.then(look.modifier),
-        shape = shape,
-        color = look.color,
-        contentColor = contentColor,
-        tonalElevation = look.tonalElevation,
-        shadowElevation = look.shadowElevation,
-        border = look.border,
-        content = content
-    )
+    WindowPattern(shape, color, modifier) { panelModifier ->
+        M3Surface(
+            modifier = panelModifier.then(look.modifier),
+            shape = shape,
+            color = look.color,
+            contentColor = contentColor,
+            tonalElevation = look.tonalElevation,
+            shadowElevation = look.shadowElevation,
+            border = look.border,
+            content = content
+        )
+    }
 }
 
 @Composable

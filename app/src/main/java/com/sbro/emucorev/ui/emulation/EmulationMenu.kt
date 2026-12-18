@@ -76,6 +76,7 @@ import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.common.SyncedSlider
 import com.sbro.emucorev.ui.theme.style.Surface
 import com.sbro.emucorev.ui.theme.style.Switch
+import com.sbro.emucorev.ui.theme.style.themePattern
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -231,7 +232,7 @@ fun EmulationQuickBar(
 ) {
     val palette = emulationMenuPalette()
     Surface(
-        modifier = modifier.padding(top = 12.dp),
+        modifier = modifier.padding(top = 12.dp).themePattern(neonShape(28.dp)),
         shape = neonShape(28.dp),
         color = palette.panel,
         border = BorderStroke(1.dp, palette.border),

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -269,16 +270,45 @@ fun themedIconContainerShape(default: Shape): Shape? = when (LocalThemeExtras.cu
 /** Tag-with-notch chip outline: cut on the trailing corners. */
 internal val TagChipShape: Shape = CutCornerShape(topStart = 0.dp, topEnd = 10.dp, bottomEnd = 10.dp, bottomStart = 0.dp)
 
-/** Subtle repeating pattern drawn above the screens: one cached tile, tiled by a shader. */
+/**
+ * The view whose window already has the theme pattern, or must not get it by itself (a running game). Dialogs and
+ * menus live in windows of their own, where the app-wide overlay does not reach: there the outermost panel draws
+ * the pattern and puts its own view here, so the panels inside it do not draw it again. Null outside the app theme.
+ */
+internal val LocalPatternView = androidx.compose.runtime.staticCompositionLocalOf<android.view.View?> { null }
+
+/** One cached pattern tile, repeated by a shader; null when the theme has no pattern. */
 @Composable
-fun ThemePatternOverlay(pattern: BackgroundPattern) {
-    if (pattern == BackgroundPattern.NONE) return
+private fun rememberPatternBrush(pattern: BackgroundPattern): ShaderBrush? {
+    if (pattern == BackgroundPattern.NONE) return null
     val density = LocalDensity.current
     val ink = MaterialTheme.colorScheme.onBackground
-    val brush = remember(pattern, ink, density.density) {
+    return remember(pattern, ink, density.density) {
         ShaderBrush(ImageShader(buildPatternTile(pattern, ink, density), TileMode.Repeated, TileMode.Repeated))
     }
+}
+
+/** Subtle repeating pattern drawn above the screens. */
+@Composable
+fun ThemePatternOverlay(pattern: BackgroundPattern) {
+    val brush = rememberPatternBrush(pattern) ?: return
     Box(Modifier.fillMaxSize().drawBehind { drawRect(brush) })
+}
+
+/**
+ * The theme's pattern on one panel only, inside its [shape]. For panels the app-wide overlay does not cover:
+ * dialogs, menus, and the in-game menu, where the game's picture beside the panel has to stay clean.
+ */
+@Composable
+fun Modifier.themePattern(shape: Shape): Modifier {
+    val brush = rememberPatternBrush(LocalThemeExtras.current.pattern) ?: return this
+    return drawWithCache {
+        val outline = shape.createOutline(size, layoutDirection, this)
+        onDrawWithContent {
+            drawContent()
+            drawOutline(outline, brush)
+        }
+    }
 }
 
 internal fun buildPatternTile(pattern: BackgroundPattern, ink: Color, density: Density): ImageBitmap {

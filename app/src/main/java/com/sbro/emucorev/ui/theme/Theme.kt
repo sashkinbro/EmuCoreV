@@ -307,6 +307,8 @@ fun EmuCoreVTheme(
             LocalCustomizationSettings provides customization,
             LocalThemeExtras provides extras,
             LocalNeonTheme provides extras.neonDecor,
+            // This window gets the pattern from the overlay below (or none over a game); dialogs draw their own.
+            com.sbro.emucorev.ui.theme.style.LocalPatternView provides androidx.compose.ui.platform.LocalView.current,
             // Light schemes keep cards on their own surface colour: Material's tonal elevation greyed
             // the elevated ones, so on the same page some cards were white and others darker.
             androidx.compose.material3.LocalTonalElevationEnabled provides

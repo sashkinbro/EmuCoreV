@@ -195,14 +195,15 @@ fun DropdownMenu(
     val outer = LocalOuterColorScheme.current
     @Composable
     fun menu() {
+        val menuShape = shape ?: androidx.compose.material3.MenuDefaults.shape
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            modifier = Modifier.themePattern(menuShape).then(modifier),
             offset = offset,
             scrollState = scrollState,
             properties = properties,
-            shape = shape ?: androidx.compose.material3.MenuDefaults.shape,
+            shape = menuShape,
             containerColor = containerColor ?: androidx.compose.material3.MenuDefaults.containerColor,
             tonalElevation = tonalElevation ?: androidx.compose.material3.MenuDefaults.TonalElevation,
             shadowElevation = shadowElevation ?: androidx.compose.material3.MenuDefaults.ShadowElevation,

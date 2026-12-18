@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.sbro.emucorev.ui.theme.style.themePattern
 
 /** Keeps the platform Dialog and every caller's properties/layout/input contract intact. */
 @Composable
@@ -62,7 +63,7 @@ fun ImmersiveMaterialAlertDialog(
             BindImmersiveDialogWindow(parentView, holder)
             confirmButton()
         },
-        modifier = modifier,
+        modifier = modifier.themePattern(shape),
         dismissButton = dismissButton,
         icon = icon,
         title = title,
