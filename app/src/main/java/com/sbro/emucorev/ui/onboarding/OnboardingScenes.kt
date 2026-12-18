@@ -63,7 +63,13 @@ internal fun onboardingContentMaxWidth(): Dp {
  * (portrait only: in landscape every page shows the same size).
  */
 @Composable
-internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun OnboardingSceneCard(
+    scene: OnboardingScene,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    /** Fixes the picture's width (the caller measured the space it has); the usual caps do not apply then. */
+    exactWidth: Dp? = null
+) {
     var time by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(scene) {
         val start = withFrameNanos { it }
@@ -90,7 +96,11 @@ internal fun OnboardingSceneCard(scene: OnboardingScene, modifier: Modifier = Mo
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     Surface(
         // The cap goes first: a fillMaxWidth from the caller would otherwise pin the width and the cap would do nothing.
-        modifier = (if (landscape) Modifier.width(landscapeWidth) else Modifier.widthIn(max = maxWidth)).then(modifier),
+        modifier = (
+            if (exactWidth != null) Modifier.width(exactWidth)
+            else if (landscape) Modifier.width(landscapeWidth)
+            else Modifier.widthIn(max = maxWidth)
+        ).then(modifier),
         shape = shape,
         color = if (light) MaterialTheme.colorScheme.surface else Color.Black,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (light) 0.25f else 0.35f))

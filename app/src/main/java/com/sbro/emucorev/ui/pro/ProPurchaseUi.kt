@@ -83,6 +83,8 @@ fun ProPurchasePanel(
     modifier: Modifier = Modifier,
     showFeatures: Boolean = true,
     source: String = "other",
+    /** A shorter offer (no "support more" button, tighter spacing) for places that must fit the buy button on screen. */
+    compact: Boolean = false,
     manager: ProPurchaseManager = ProPurchaseManager.getInstance(LocalContext.current)
 ) {
     val context = LocalContext.current
@@ -103,8 +105,8 @@ fun ProPurchasePanel(
         )
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            modifier = Modifier.padding(if (compact) 14.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -181,7 +183,7 @@ fun ProPurchasePanel(
                 }
             }
 
-            if (supportOffers.isNotEmpty()) {
+            if (supportOffers.isNotEmpty() && !compact) {
                 OutlinedButton(
                     shape = neonButtonShape(),
                     onClick = { supportDialogVisible = true },

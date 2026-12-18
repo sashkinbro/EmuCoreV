@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -278,10 +279,13 @@ fun OnboardingScreen(
                         .weight(1f)
                 ) { page ->
                     val isSetupPage = page == uiState.totalPages - 1
+                    val isPhone = LocalConfiguration.current.smallestScreenWidthDp < TabletSmallestWidthDp
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .fadingVerticalScroll(rememberScrollState())
+                            // The Pro page does not scroll: its picture gives way instead, so the buy button is
+                            // always on screen. Everyone else scrolls when it is longer than the screen.
+                            .then(if (page == ProPage && isPhone) Modifier else Modifier.fadingVerticalScroll(rememberScrollState()))
                             .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
                             .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                             .padding(
@@ -290,6 +294,7 @@ fun OnboardingScreen(
                                 top = when {
                                     isSetupPage -> 12.dp
                                     LocalConfiguration.current.screenHeightDp < CompactHeroHeightDp -> 16.dp
+                                    page == ProPage && isPhone -> 24.dp
                                     else -> 48.dp
                                 },
                                 bottom = 16.dp
@@ -422,8 +427,15 @@ fun OnboardingScreen(
     }
 }
 
+/** The Pro page's index in the pager. */
+private const val ProPage = 3
+
+/** From this smallest width on, a device is a tablet: it keeps the full Pro page (benefit cards, scrolling). */
+private const val TabletSmallestWidthDp = 600
+
+/** The Pro page on a tablet: the picture, the texts, the benefit cards and the purchase panel. */
 @Composable
-private fun OnboardingProContent() {
+private fun OnboardingProContentTablet() {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -449,6 +461,80 @@ private fun OnboardingProContent() {
             showFeatures = false,
             source = "onboarding"
         )
+    }
+}
+
+/**
+ * The Pro page on a phone: a picture, the title and a short offer with the buy button. It never scrolls, because
+ * many people do not scroll, and the button is the point of the page: in portrait the picture takes whatever
+ * height the title and the offer leave over, in landscape the picture and title sit beside the offer. The benefit
+ * cards that used to sit between them are on the Pro screen in Settings.
+ */
+@Composable
+private fun OnboardingProContent() {
+    val configuration = LocalConfiguration.current
+    if (configuration.smallestScreenWidthDp >= TabletSmallestWidthDp) {
+        OnboardingProContentTablet()
+        return
+    }
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    // At least the old 640dp column on a phone; on a tablet it follows the picture.
+    val proWidth = maxOf(640.dp, onboardingContentMaxWidth())
+    val title: @Composable () -> Unit = {
+        Text(
+            text = stringResource(R.string.onboarding_pro_title),
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            textAlign = TextAlign.Center
+        )
+    }
+    if (landscape) {
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxHeight(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
+            ) {
+                OnboardingProPicture(modifier = Modifier.weight(1f, fill = false))
+                title()
+            }
+            ProPurchasePanel(
+                modifier = Modifier.weight(1f),
+                showFeatures = false,
+                compact = true,
+                source = "onboarding"
+            )
+        }
+    } else {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)
+        ) {
+            // Not filling: the picture takes only the height it needs, so the whole page stays centred.
+            OnboardingProPicture(modifier = Modifier.weight(1f, fill = false))
+            title()
+            ProPurchasePanel(
+                modifier = Modifier.widthIn(max = proWidth),
+                showFeatures = false,
+                compact = true,
+                source = "onboarding"
+            )
+        }
+    }
+}
+
+/** The Pro picture at the width the height left over allows, and not at all when that is too little to read. */
+@Composable
+private fun OnboardingProPicture(modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val width = minOf(maxWidth, maxHeight * 1.6f, onboardingContentMaxWidth())
+        if (width >= 100.dp) {
+            OnboardingSceneCard(scene = OnboardingScene.Pro, exactWidth = width)
+        }
     }
 }
 
