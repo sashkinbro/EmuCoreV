@@ -248,7 +248,9 @@ fun HubScreen(
                 androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
                     state = pullState,
                     isRefreshing = hubRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
+                    // Below the hub's top bar and tab switcher, which sit at the top of the list; at the top
+                    // edge the spinner was drawn over the bar's title and buttons.
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = topInset + 132.dp),
                     containerColor = MaterialTheme.colorScheme.surface,
                     color = MaterialTheme.colorScheme.primary
                 )
