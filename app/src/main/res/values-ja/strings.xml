@@ -2375,4 +2375,5 @@
     <string name="store_try_on">試す</string>
     <string name="store_try_on_stop">試用をやめる</string>
     <string name="store_try_on_hint">見て回る間はテーマが適用されたままです。このページを離れると元のテーマに戻ります。</string>
+    <string name="store_update_all">すべて更新 (%1$d)</string>
 </resources>

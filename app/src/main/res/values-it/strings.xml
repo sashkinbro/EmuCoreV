@@ -2384,4 +2384,5 @@
     <string name="store_try_on">Prova</string>
     <string name="store_try_on_stop">Smetti di provare</string>
     <string name="store_try_on_hint">Il tema resta attivo mentre dai un’occhiata; uscendo da questa pagina torna il tuo.</string>
+    <string name="store_update_all">Aggiorna tutto (%1$d)</string>
 </resources>

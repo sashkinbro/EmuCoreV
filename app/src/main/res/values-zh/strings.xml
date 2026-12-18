@@ -2373,4 +2373,5 @@
     <string name="store_try_on">试用</string>
     <string name="store_try_on_stop">停止试用</string>
     <string name="store_try_on_hint">浏览时主题保持生效；离开此页面后会恢复你的主题。</string>
+    <string name="store_update_all">全部更新 (%1$d)</string>
 </resources>

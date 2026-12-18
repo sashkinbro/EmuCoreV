@@ -2390,4 +2390,5 @@
     <string name="store_try_on">Vyzkoušet</string>
     <string name="store_try_on_stop">Ukončit zkoušení</string>
     <string name="store_try_on_hint">Motiv zůstane zapnutý, dokud se rozhlížíte; po opuštění stránky se vrátí váš.</string>
+    <string name="store_update_all">Aktualizovat vše (%1$d)</string>
 </resources>

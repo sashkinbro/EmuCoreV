@@ -97,6 +97,10 @@ fun StoreInstalledScreen(
             if (entries.isEmpty()) null else tab to entries
         }
     }
+    val updatable = remember(groups, installed, applied) {
+        groups.flatMap { (_, entries) -> entries.mapNotNull { it.item } }
+            .filter { viewModel.status(it, installed, applied) == StoreItemStatus.UPDATE }
+    }
 
     Box(
         modifier = Modifier
@@ -117,7 +121,9 @@ fun StoreInstalledScreen(
                     modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)
                 )
                 if (groups.isEmpty()) {
+                    // Centred and capped like the list, so a tablet does not stretch it edge to edge.
                     StoreMessageState(
+                        modifier = Modifier.align(Alignment.CenterHorizontally).widthIn(max = 720.dp),
                         icon = Icons.Rounded.Inventory2,
                         title = stringResource(R.string.store_installed_empty_title),
                         body = stringResource(R.string.store_installed_empty_body)
@@ -126,12 +132,26 @@ fun StoreInstalledScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        // Rows are capped at 720dp; on a tablet they sit in the middle, not against the left edge.
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (updatable.isNotEmpty()) {
+                            item(key = "update-all") {
+                                Button(
+                                    onClick = { updatable.forEach(viewModel::install) },
+                                    enabled = updatable.none { it.id in actions },
+                                    shape = neonButtonShape(),
+                                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.store_update_all, updatable.size))
+                                }
+                            }
+                        }
                         groups.forEach { (tab, entries) ->
                             item(key = "header-${tab.key}") {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(top = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
@@ -164,6 +184,7 @@ fun StoreInstalledScreen(
                                             if (locked) showProSheet = true else viewModel.apply(item)
                                         }
                                     },
+                                    onUpdate = { if (item != null) viewModel.install(item) },
                                     onRemove = { viewModel.remove(entry.id) },
                                     modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth()
                                 )
@@ -203,10 +224,12 @@ private fun InstalledRow(
     progress: Boolean,
     onOpen: () -> Unit,
     onApply: () -> Unit,
+    onUpdate: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val item = entry.item
+    val update = rememberDebouncedClick(onClick = onUpdate)
     val interactionSource = remember { MutableInteractionSource() }
     val shape = neonShape(16.dp)
     val open = rememberDebouncedClick(onClick = onOpen)
@@ -281,6 +304,11 @@ private fun InstalledRow(
                 if (progress) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val compact = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                    if (item != null && status == StoreItemStatus.UPDATE) {
+                        Button(onClick = update, enabled = !busy, shape = neonButtonShape(), contentPadding = compact) {
+                            Text(stringResource(R.string.hub_theme_action_update), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                     if (item != null) {
                         Button(
                             onClick = apply,

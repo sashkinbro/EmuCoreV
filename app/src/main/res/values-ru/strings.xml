@@ -2389,4 +2389,5 @@
     <string name="store_try_on">Примерить</string>
     <string name="store_try_on_stop">Закончить примерку</string>
     <string name="store_try_on_hint">Тема остаётся, пока вы осматриваетесь; при выходе с этой страницы вернётся ваша.</string>
+    <string name="store_update_all">Обновить всё (%1$d)</string>
 </resources>

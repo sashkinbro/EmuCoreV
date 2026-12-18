@@ -2379,4 +2379,5 @@
     <string name="store_try_on">Anprobieren</string>
     <string name="store_try_on_stop">Anprobe beenden</string>
     <string name="store_try_on_hint">Das Theme bleibt aktiv, während du dich umsiehst; beim Verlassen dieser Seite kommt deins zurück.</string>
+    <string name="store_update_all">Alle aktualisieren (%1$d)</string>
 </resources>

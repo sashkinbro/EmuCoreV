@@ -2389,4 +2389,5 @@
     <string name="store_try_on">Приміряти</string>
     <string name="store_try_on_stop">Завершити примірку</string>
     <string name="store_try_on_hint">Тема діє, поки ви роздивляєтесь; коли вийдете з цієї сторінки, повернеться ваша.</string>
+    <string name="store_update_all">Оновити все (%1$d)</string>
 </resources>
