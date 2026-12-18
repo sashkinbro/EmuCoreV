@@ -54,12 +54,22 @@ internal class HelpPreviewRenderer(private val kind: HelpPreviewKind?, private v
         divider.color = 0x66000000
         divider.strokeWidth = 4f * density
         c.drawLine(x, 0f, x, h, divider)
-        divider.color = 0xFFFFFFFF.toInt()
+        // On the light stage a white line would vanish, so it turns slate there; the grip stays white.
+        val light = PreviewTone.light
+        divider.color = if (light) 0xFF64748B.toInt() else 0xFFFFFFFF.toInt()
         divider.strokeWidth = 2f * density
         c.drawLine(x, 0f, x, h, divider)
         // Grip in the middle of the divider.
         divider.style = Paint.Style.FILL
+        divider.color = 0xFFFFFFFF.toInt()
         c.drawCircle(x, h / 2f, 11f * density, divider)
+        if (light) {
+            divider.style = Paint.Style.STROKE
+            divider.strokeWidth = 1.5f * density
+            divider.color = 0xFF64748B.toInt()
+            c.drawCircle(x, h / 2f, 11f * density, divider)
+            divider.style = Paint.Style.FILL
+        }
         divider.color = 0xFF1B2330.toInt()
         val a = 4f * density
         val gy = h / 2f

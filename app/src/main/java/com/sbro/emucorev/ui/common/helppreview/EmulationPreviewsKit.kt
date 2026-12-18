@@ -33,13 +33,13 @@ internal object EmuKit {
     private const val BG_TOP = 0xFF121D2B.toInt()
     private const val BG_BOTTOM = 0xFF070B11.toInt()
 
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fill = TonedPaint(Paint.ANTI_ALIAS_FLAG)
+    val stroke = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val text = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         fontFeatureSettings = "tnum"
     }
@@ -51,10 +51,15 @@ internal object EmuKit {
 
     /** The dark technical backdrop: a deep slate gradient, a soft cool spotlight and a faint dot grid. */
     fun backdrop(c: Canvas, w: Float, h: Float) {
-        val key = (w.toLong() shl 32) or h.toLong()
+        // The tone is part of the key: the stage is built from different colours in a light theme.
+        val key = ((w.toLong() shl 32) or h.toLong()) xor (if (PreviewTone.light) Long.MIN_VALUE else 0L)
         if (bgShader == null || key != bgKey) {
             bgKey = key
-            bgShader = LinearGradient(0f, 0f, 0f, h, BG_TOP, BG_BOTTOM, Shader.TileMode.CLAMP)
+            bgShader = if (PreviewTone.light) {
+                LinearGradient(0f, 0f, 0f, h, PreviewTone.STAGE_TOP, PreviewTone.STAGE_BOTTOM, Shader.TileMode.CLAMP)
+            } else {
+                LinearGradient(0f, 0f, 0f, h, BG_TOP, BG_BOTTOM, Shader.TileMode.CLAMP)
+            }
             spotShader = RadialGradient(
                 w * 0.5f, h * 0.4f, max(w, h) * 0.62f,
                 intArrayOf(0x2E3A8FD0, 0x103A8FD0, 0x003A8FD0), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP

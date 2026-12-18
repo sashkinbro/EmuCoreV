@@ -28,13 +28,13 @@ import kotlin.math.sin
  * help dialog is open at a time, so the paints, paths and offscreen pictures here are reused by all of them.
  */
 internal object GfxKit {
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fill = TonedPaint(Paint.ANTI_ALIAS_FLAG)
+    val stroke = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
+    val text = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD) }
     val smooth = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     val nearest = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
 

@@ -21,13 +21,19 @@ private var backdropKey = 0L
 private var dash: DashPathEffect? = null
 private var dashDensity = 0f
 
-/** Dark blue-grey backdrop with a faint dot grid. */
+/** Dark blue-grey backdrop with a faint dot grid (a soft light grey one in a light theme). */
 private fun drawBackdrop(c: Canvas, w: Float, h: Float, d: Float) {
-    val key = (w.toLong() shl 32) or h.toLong()
+    val key = ((w.toLong() shl 32) or h.toLong()) xor (if (PreviewTone.light) Long.MIN_VALUE else 0L)
     if (backdrop == null || key != backdropKey) {
         backdropKey = key
-        backdrop = LinearGradient(0f, 0f, 0f, h, 0xFF16212F.toInt(), 0xFF0A1018.toInt(), Shader.TileMode.CLAMP)
+        backdrop = if (PreviewTone.light) {
+            LinearGradient(0f, 0f, 0f, h, PreviewTone.STAGE_TOP, PreviewTone.STAGE_BOTTOM, Shader.TileMode.CLAMP)
+        } else {
+            LinearGradient(0f, 0f, 0f, h, 0xFF16212F.toInt(), 0xFF0A1018.toInt(), Shader.TileMode.CLAMP)
+        }
     }
+    // A shader is drawn with the paint's alpha, so start from an opaque colour.
+    GfxKit.fill.color = 0xFF000000.toInt()
     GfxKit.fill.shader = backdrop
     c.drawRect(0f, 0f, w, h, GfxKit.fill)
     GfxKit.fill.shader = null

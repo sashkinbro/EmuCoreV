@@ -61,13 +61,13 @@ internal object Ck {
 
     val NUM = arrayOf("0", "1", "2", "3", "4")
 
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fill = TonedPaint(Paint.ANTI_ALIAS_FLAG)
+    val stroke = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val text = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         textAlign = Paint.Align.CENTER
     }
@@ -130,12 +130,15 @@ internal object Ck {
 
     /** The dark panel the diagrams sit on: a soft navy vignette with a faint dot grid. */
     fun backdrop(c: Canvas, w: Float, h: Float) {
-        val key = (w.toLong() shl 32) or h.toLong()
+        // The tone is part of the key: the stage is built from different colours in a light theme.
+        val key = ((w.toLong() shl 32) or h.toLong()) xor (if (PreviewTone.light) Long.MIN_VALUE else 0L)
         if (bgShader == null || key != bgKey) {
             bgKey = key
             bgShader = RadialGradient(
                 w * 0.5f, h * 0.32f, max(w, h) * 0.85f,
-                intArrayOf(0xFF1D2939.toInt(), 0xFF121A26.toInt(), 0xFF080C13.toInt()), floatArrayOf(0f, 0.55f, 1f),
+                if (PreviewTone.light) intArrayOf(0xFFF6F8FB.toInt(), PreviewTone.STAGE_TOP, PreviewTone.STAGE_BOTTOM)
+                else intArrayOf(0xFF1D2939.toInt(), 0xFF121A26.toInt(), 0xFF080C13.toInt()),
+                floatArrayOf(0f, 0.55f, 1f),
                 Shader.TileMode.CLAMP
             )
         }

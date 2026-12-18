@@ -38,13 +38,13 @@ internal object AudioAppKit {
     const val WHITE = 0xFFFFFFFF.toInt()
     const val BLACK = 0xFF000000.toInt()
 
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val fill = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val stroke = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    val text = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
@@ -87,10 +87,15 @@ internal object AudioAppKit {
     /** A dark studio backdrop with a soft teal spotlight. */
     fun backdrop(c: Canvas, w: Float, h: Float, density: Float) {
         dp = density
-        val key = (w.toLong() shl 32) or h.toLong()
+        // The tone is part of the key: the stage is built from different colours in a light theme.
+        val key = ((w.toLong() shl 32) or h.toLong()) xor (if (PreviewTone.light) Long.MIN_VALUE else 0L)
         if (key != bgKey || bgShader == null) {
             bgKey = key
-            bgShader = LinearGradient(0f, 0f, 0f, h, 0xFF15202D.toInt(), 0xFF080C12.toInt(), Shader.TileMode.CLAMP)
+            bgShader = if (PreviewTone.light) {
+                LinearGradient(0f, 0f, 0f, h, PreviewTone.STAGE_TOP, PreviewTone.STAGE_BOTTOM, Shader.TileMode.CLAMP)
+            } else {
+                LinearGradient(0f, 0f, 0f, h, 0xFF15202D.toInt(), 0xFF080C12.toInt(), Shader.TileMode.CLAMP)
+            }
             spotShader = RadialGradient(
                 w * 0.5f, h * 0.42f, max(w, h) * 0.62f,
                 intArrayOf(0x245FD0C5, 0x0B5FD0C5, 0x00000000), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP

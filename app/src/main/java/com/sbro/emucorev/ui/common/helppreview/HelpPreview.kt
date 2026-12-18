@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -176,6 +177,10 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val shape = neonShape(16.dp)
     val outline = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    // Diagrams follow the theme: a light theme (custom ones too) gets the light stage. Previews of the game
+    // picture keep the game's own colours.
+    val lightTone = MaterialTheme.colorScheme.background.luminance() > 0.5f && !spec.usesScene
+    val panelColor = if (lightTone) Color(PreviewTone.STAGE_BOTTOM) else Color.Black
     val texts = spec.labelText?.resolve(context)
     val before = texts?.first ?: stringResource(spec.labels?.first ?: R.string.help_preview_before)
     val after = texts?.second ?: stringResource(spec.labels?.second ?: R.string.help_preview_after)
@@ -198,7 +203,7 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
                 Surface(
                     modifier = Modifier.widthIn(max = maxPictureWidth),
                     shape = shape,
-                    color = Color.Black,
+                    color = panelColor,
                     border = BorderStroke(1.dp, outline)
                 ) {
                     Box(
@@ -217,7 +222,9 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
                             val t = time
                             renderer.setStyle(style)
                             drawIntoCanvas { canvas ->
+                                PreviewTone.light = lightTone
                                 renderer.drawSplit(canvas.nativeCanvas, size.width, size.height, t, split, density)
+                                PreviewTone.light = false
                             }
                         }
                         // Each label keeps to its own half, so long option names wrap instead of meeting.
@@ -250,7 +257,7 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Surface(shape = shape, color = Color.Black, border = BorderStroke(1.dp, outline)) {
+                            Surface(shape = shape, color = panelColor, border = BorderStroke(1.dp, outline)) {
                                 Canvas(
                                     Modifier
                                         .fillMaxWidth()
@@ -260,7 +267,9 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
                                     val t = time
                                     renderer.setStyle(style)
                                     drawIntoCanvas { canvas ->
+                                        PreviewTone.light = lightTone
                                         renderer.drawSide(canvas.nativeCanvas, size.width, size.height, t, second, density)
+                                        PreviewTone.light = false
                                     }
                                 }
                             }

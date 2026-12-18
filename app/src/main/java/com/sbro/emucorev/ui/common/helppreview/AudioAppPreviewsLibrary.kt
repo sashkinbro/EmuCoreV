@@ -55,7 +55,7 @@ private fun aaPortraitPhone(c: Canvas, w: Float, h: Float, d: Float, cx: Float =
     AudioAppKit.phone(c, cx, h * 0.07f + long / 2f, long, false)
 }
 
-private val aaDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+private val aaDashPaint = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 private var aaDashDensity = -1f
 
 /** A aaDashed rounded outline: an empty slot waiting for something. */
@@ -219,7 +219,7 @@ private val aaTAPS = intArrayOf(0, 0, 2, 0, 1, 1, 0, 1)
 
 // ---- Typography -----------------------------------------------------------------------------------
 
-private val aaTypePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+private val aaTypePaint = TonedPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 private val aaFONTS = arrayOf(
     Typeface.create(Typeface.SERIF, Typeface.BOLD),
     Typeface.create("sans-serif-condensed", Typeface.BOLD),
