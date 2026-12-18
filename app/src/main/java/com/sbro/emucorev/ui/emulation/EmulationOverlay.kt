@@ -161,6 +161,7 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import kotlinx.coroutines.flow.collectLatest
 
 private sealed interface SaveStateAction {
     val slot: Int
@@ -223,13 +224,18 @@ fun EmulationOverlayHost(
     // How the menu opens and closes: Settings -> Customization, or an animation from the Store.
     val gameMenuMotion by controlPreferences.gameMenuMotion.collectAsState(initial = controlPreferences.gameMenuMotionValue)
     // Idle dimming is shared by the on-screen controls and the edge handle; touching either wakes both.
-    var lastOverlayTouchNanos by remember { mutableLongStateOf(0L) }
+    // Every pointer event on the overlay stamps this. It is read only inside the effect below (through a
+    // snapshot flow), never in composition: a keyed LaunchedEffect read it here and recomposed the whole
+    // game screen on every touch move while playing.
+    val lastOverlayTouchNanos = remember { mutableLongStateOf(0L) }
     var overlayIdle by remember { mutableStateOf(false) }
-    LaunchedEffect(lastOverlayTouchNanos, controlFeel.autoDimSeconds) {
-        overlayIdle = false
-        if (controlFeel.autoDimSeconds > 0) {
-            kotlinx.coroutines.delay(controlFeel.autoDimSeconds * 1000L)
-            overlayIdle = true
+    LaunchedEffect(controlFeel.autoDimSeconds) {
+        androidx.compose.runtime.snapshotFlow { lastOverlayTouchNanos.longValue }.collectLatest {
+            overlayIdle = false
+            if (controlFeel.autoDimSeconds > 0) {
+                kotlinx.coroutines.delay(controlFeel.autoDimSeconds * 1000L)
+                overlayIdle = true
+            }
         }
     }
     val dimFactor by androidx.compose.animation.core.animateFloatAsState(
@@ -899,7 +905,7 @@ fun EmulationOverlayHost(
                 awaitPointerEventScope {
                     while (true) {
                         awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        lastOverlayTouchNanos = System.nanoTime()
+                        lastOverlayTouchNanos.longValue = System.nanoTime()
                     }
                 }
             }
@@ -1384,7 +1390,7 @@ fun EmulationOverlayHost(
                 position = handleSettings.position,
                 dimFactor = if (showTouchControls) dimFactor else 1f,
                 contentDescription = stringResource(R.string.game_menu_edge_handle_open),
-                onInteraction = { lastOverlayTouchNanos = System.nanoTime() },
+                onInteraction = { lastOverlayTouchNanos.longValue = System.nanoTime() },
                 onPositionCommit = { fraction -> controlPreferences.setGameMenuHandlePosition(fraction) },
                 onOpen = { handleOpen(gameMenuHandlePullTarget(handleSettings.gestures)) },
                 onTap = { handleOpen(gameMenuHandleTapTarget(handleSettings.gestures)) },
@@ -1395,7 +1401,7 @@ fun EmulationOverlayHost(
                         actions = quickDockActions,
                         onInteraction = {
                             quickDockTouchNanos = System.nanoTime()
-                            lastOverlayTouchNanos = System.nanoTime()
+                            lastOverlayTouchNanos.longValue = System.nanoTime()
                         }
                     )
                 }
