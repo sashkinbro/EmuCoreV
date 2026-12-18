@@ -690,7 +690,7 @@ private class ProfileDrawer : PreviewDrawer {
             lc.restore()
             src.set(0, 0, bw, bh)
             dst.set(0f, 0f, w, h)
-            c.drawBitmap(bmp!!, src, dst, pixel)
+            c.drawBitmap(bmp, src, dst, pixel)
             // Speed hacks: once in a while a few polygons come out wrong for a moment.
             val beat = t / 1.9f
             val n = beat.toInt()

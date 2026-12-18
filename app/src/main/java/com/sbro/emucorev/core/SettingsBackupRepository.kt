@@ -435,10 +435,15 @@ class SettingsBackupRepository(
     }
 
     /** A nested JSON object stored as a string (or, from older writers, as an object). */
-    private fun JSONObject.optJsonString(name: String): JSONObject? = when (val value = opt(name)) {
-        is JSONObject -> value
-        is String -> runCatching { JSONObject(value) }.getOrNull()
-        else -> null
+    private fun JSONObject.optJsonString(name: String): JSONObject? {
+        val value = opt(name)
+        return if (value is JSONObject) {
+            value
+        } else if (value is String) {
+            runCatching { JSONObject(value) }.getOrNull()
+        } else {
+            null
+        }
     }
 
     private fun JSONObject.optNullableString(name: String): String? {

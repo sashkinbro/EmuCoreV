@@ -1495,6 +1495,8 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     @SuppressLint("GestureBackNavigation")
+    // NativeActivity needs this exact override to intercept Back before it finishes; no drop-in replacement.
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onBackPressed() {
         // NativeActivity otherwise finishes the Activity after the native input
         // callback returns, even when it handled Back to close LiveArea.

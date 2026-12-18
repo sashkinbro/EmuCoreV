@@ -283,6 +283,8 @@ internal fun SecondaryDisplaySettingsRows(
             stringResource(R.string.help_dual_touchpad_sensitivity)
         )
         var sensitivity by remember(settings.touchpadSensitivity) { mutableFloatStateOf(settings.touchpadSensitivity.toFloat()) }
+        // Deprecated overload kept: the SliderState replacement is not a verified drop-in for these value updates.
+        @Suppress("DEPRECATION")
         Slider(
             value = sensitivity,
             onValueChange = { sensitivity = it },
