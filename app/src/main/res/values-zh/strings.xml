@@ -23,9 +23,6 @@
     <string name="onboarding_page_2_body">您安裝的遊戲將集中於同一個收藏庫中。</string>
     <string name="onboarding_page_3_title">內建目錄</string>
     <string name="onboarding_page_3_body">在同一個地方瀏覽封面、螢幕截圖、影片與遊戲詳細資訊。</string>
-    <string name="onboarding_page_1_short">你的 PS Vita 游戏库和启动器，适配任何屏幕。</string>
-    <string name="onboarding_page_2_short">所有已安装的游戏，汇聚在同一个游戏库。</string>
-    <string name="onboarding_page_3_short">封面、截图和详情，尽在一处。</string>
     <string name="onboarding_page_4_title">快完成了</string>
     <string name="onboarding_page_4_body">啟動遊戲前，請先安裝基礎韌體和系統字型套件。</string>
     <string name="onboarding_firmware_title">基礎韌體</string>

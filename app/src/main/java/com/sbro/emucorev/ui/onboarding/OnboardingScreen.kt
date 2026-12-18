@@ -301,17 +301,17 @@ fun OnboardingScreen(
                             0 -> OnboardingHero(
                                 scene = OnboardingScene.Welcome,
                                 title = stringResource(R.string.onboarding_page_1_title),
-                                subtitle = stringResource(R.string.onboarding_page_1_short)
+                                subtitle = stringResource(R.string.onboarding_page_1_body)
                             )
                             1 -> OnboardingHero(
                                 scene = OnboardingScene.Arcade,
                                 title = stringResource(R.string.onboarding_page_2_title),
-                                subtitle = stringResource(R.string.onboarding_page_2_short)
+                                subtitle = stringResource(R.string.onboarding_page_2_body)
                             )
                             2 -> OnboardingHero(
                                 scene = OnboardingScene.Library,
                                 title = stringResource(R.string.onboarding_page_3_title),
-                                subtitle = stringResource(R.string.onboarding_page_3_short)
+                                subtitle = stringResource(R.string.onboarding_page_3_body)
                             )
                             3 -> OnboardingProContent()
                             else -> OnboardingSetupContent(

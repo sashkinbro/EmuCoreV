@@ -23,9 +23,6 @@
     <string name="onboarding_page_2_body">Ваші встановлені ігри зібрані в одній бібліотеці.</string>
     <string name="onboarding_page_3_title">Вбудований каталог</string>
     <string name="onboarding_page_3_body">Переглядайте обкладинки, скріншоти, відео та інформацію про ігри в одному місці.</string>
-    <string name="onboarding_page_1_short">Ваша бібліотека та лаунчер PS Vita — на будь-якому екрані.</string>
-    <string name="onboarding_page_2_short">Усі встановлені ігри — в одній бібліотеці.</string>
-    <string name="onboarding_page_3_short">Обкладинки, скриншоти й деталі — все в одному місці.</string>
     <string name="onboarding_page_4_title">Майже готово</string>
     <string name="onboarding_page_4_body">Встановіть базову прошивку та пакет системних шрифтів перед запуском ігор.</string>
     <string name="onboarding_firmware_title">Базова прошивка</string>

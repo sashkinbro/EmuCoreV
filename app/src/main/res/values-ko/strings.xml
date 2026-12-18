@@ -23,9 +23,6 @@
     <string name="onboarding_page_2_body">설치된 게임이 하나의 라이브러리에 모입니다.</string>
     <string name="onboarding_page_3_title">내장 카탈로그</string>
     <string name="onboarding_page_3_body">커버, 스크린샷, 동영상, 게임 정보를 한곳에서 살펴보세요.</string>
-    <string name="onboarding_page_1_short">나만의 PS Vita 라이브러리와 런처, 어떤 화면에서도.</string>
-    <string name="onboarding_page_2_short">설치한 모든 게임을 하나의 라이브러리에.</string>
-    <string name="onboarding_page_3_short">커버, 스크린샷, 상세 정보를 한곳에서.</string>
     <string name="onboarding_page_4_title">거의 다 됐습니다</string>
     <string name="onboarding_page_4_body">게임을 실행하기 전에 기본 펌웨어와 시스템 글꼴 패키지를 설치하세요.</string>
     <string name="onboarding_firmware_title">기본 펌웨어</string>
