@@ -194,7 +194,7 @@ void sched_acquire(int priority, SceInt32 affinity_mask, CPUState *cpu, const st
 void sched_release(guest_sched::Requeue next) {
     if (tls_core < 0)
         return;
-    g_sched.release(tls_core);
+    g_sched.release(tls_core, tls_core_cpu);
     tls_core = -1;
     tls_core_cpu = nullptr;
     tls_requeue = next;
@@ -220,6 +220,20 @@ void guest_sched_reset_process() {
 void guest_sched_release_for_block() {
     // a thread that blocks becomes ready again at the back of its priority
     sched_release(guest_sched::Requeue::Back);
+}
+
+GuestHostWork::GuestHostWork() {
+    if (tls_core >= 0)
+        g_sched.begin_host_work(tls_core, tls_core_cpu);
+}
+
+GuestHostWork::~GuestHostWork() {
+    if (tls_core < 0 || g_sched.end_host_work(tls_core, tls_core_cpu))
+        return;
+    // another thread took the core over: like after a block, ready again at the back of the priority
+    tls_core = -1;
+    tls_core_cpu = nullptr;
+    tls_requeue = guest_sched::Requeue::Back;
 }
 
 CPUState *guest_sched_token_cpu() {

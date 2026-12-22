@@ -43,6 +43,17 @@ void guest_sched_reset_process();
 void guest_sched_release_for_block();
 void guest_sched_forget_cpu(CPUState *cpu);
 CPUState *guest_sched_token_cpu();
+
+// Scope of host work in an HLE call that may block for long (file I/O): meanwhile a ready guest thread may
+// take over the caller's core, as on the Vita, where the caller waits in the kernel. No guest code and no
+// guest wait inside the scope. Does nothing on a thread that holds no core.
+struct GuestHostWork {
+    GuestHostWork();
+    ~GuestHostWork();
+    GuestHostWork(const GuestHostWork &) = delete;
+    GuestHostWork &operator=(const GuestHostWork &) = delete;
+};
+
 struct ThreadParams;
 struct KernelState;
 struct SyncPrimitive;

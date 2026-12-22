@@ -228,3 +228,139 @@ TEST(GuestScheduler, ResetAndForgetFreeCores) {
     EXPECT_EQ(sched.reset(), 2);
     EXPECT_EQ(sched.running(), 0);
 }
+
+namespace {
+Timing host_work_grace(std::chrono::microseconds grace) {
+    Timing t;
+    t.host_work_grace = grace;
+    return t;
+}
+} // namespace
+
+TEST(GuestScheduler, ThreadBlockedInHostWorkLosesItsCoreToAReadyThread) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(100)));
+    FullMachine machine(sched, 64);
+    sched.begin_host_work(machine.core[1], &machine.cpus[1]);
+    // lower priority than every holder: only the core of the blocked thread is available to it
+    FakeCpu other;
+    const int core = sched.acquire(&other, 160, ALL_USER_CORES, Requeue::Back);
+    EXPECT_EQ(core, machine.core[1]);
+    EXPECT_EQ(sched.running(), 3);
+    for (const FakeCpu &cpu : machine.cpus)
+        EXPECT_EQ(cpu.stops.load(), 0);
+
+    // the I/O ends: the thread learns that the core is gone, and cannot free the new owner's core
+    EXPECT_FALSE(sched.end_host_work(core, &machine.cpus[1]));
+    sched.release(core, &machine.cpus[1]);
+    EXPECT_EQ(sched.holder(core), &other);
+    // the new owner is not in host work: nobody takes the core from it
+    Recorder rec;
+    rec.queue(sched, 1, 160);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    EXPECT_EQ(sched.waiting(), 1);
+    sched.release(core, &other);
+    rec.join();
+    sched.release(machine.core[0]);
+    sched.release(machine.core[2]);
+}
+
+TEST(GuestScheduler, ShortHostWorkKeepsTheCore) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::seconds(60)));
+    FullMachine machine(sched, 100);
+    Recorder rec;
+    rec.queue(sched, 1, 100);
+    for (int i = 0; i < 20; i++) {
+        sched.begin_host_work(machine.core[0], &machine.cpus[0]);
+        std::this_thread::sleep_for(std::chrono::microseconds(200)); // the waiter rechecks meanwhile
+        ASSERT_TRUE(sched.end_host_work(machine.core[0], &machine.cpus[0]));
+    }
+    EXPECT_EQ(sched.holder(machine.core[0]), &machine.cpus[0]);
+    EXPECT_EQ(sched.waiting(), 1);
+    for (int i = 0; i < USER_CORES; i++)
+        sched.release(machine.core[i], &machine.cpus[i]);
+    rec.join();
+}
+
+TEST(GuestScheduler, FinishedHostWorkIsNotTakenOver) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(0)));
+    FullMachine machine(sched, 100);
+    sched.begin_host_work(machine.core[0], &machine.cpus[0]);
+    EXPECT_TRUE(sched.end_host_work(machine.core[0], &machine.cpus[0]));
+    Recorder rec;
+    rec.queue(sched, 1, 160);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    EXPECT_EQ(sched.waiting(), 1);
+    for (int i = 0; i < USER_CORES; i++)
+        sched.release(machine.core[i], &machine.cpus[i]);
+    rec.join();
+}
+
+TEST(GuestScheduler, HostWorkCoreGoesToTheBestReadyThreadAndRespectsAffinity) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::milliseconds(20)));
+    FullMachine machine(sched, 10);
+    Recorder rec;
+    rec.queue(sched, 1, 160);
+    rec.queue(sched, 2, 120);
+    rec.queue(sched, 3, 64, 1u << 2); // the most important one, but not allowed on core 0
+    ASSERT_EQ(machine.core[0], 0);
+    sched.begin_host_work(0, &machine.cpus[0]);
+    ASSERT_TRUE(wait_until([&] {
+        const std::lock_guard<std::mutex> lock(rec.mutex);
+        return rec.order.size() == 2;
+    }));
+    EXPECT_FALSE(sched.end_host_work(0, &machine.cpus[0]));
+    sched.release(machine.core[1], &machine.cpus[1]);
+    sched.release(machine.core[2], &machine.cpus[2]);
+    rec.join();
+    EXPECT_EQ(rec.order, (std::vector<int>{ 2, 1, 3 }));
+}
+
+TEST(GuestScheduler, OneReadyThreadTakesOnlyOneHostWorkCore) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(0)));
+    FullMachine machine(sched, 100);
+    for (int i = 0; i < USER_CORES; i++)
+        sched.begin_host_work(machine.core[i], &machine.cpus[i]);
+    FakeCpu other;
+    const int core = sched.acquire(&other, 100, ALL_USER_CORES, Requeue::Back);
+    int kept = 0;
+    for (int i = 0; i < USER_CORES; i++)
+        kept += sched.end_host_work(machine.core[i], &machine.cpus[i]);
+    EXPECT_EQ(kept, 2);
+    EXPECT_EQ(sched.holder(core), &other);
+    EXPECT_EQ(sched.running(), 3);
+    sched.reset();
+}
+
+TEST(GuestScheduler, HostWorkUnderContentionNeverLosesOrDuplicatesACore) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(20)));
+    std::array<std::atomic<int>, USER_CORES> owners{};
+    std::atomic<bool> overlap{ false };
+    std::atomic<int> taken_over{ 0 };
+    std::array<FakeCpu, 8> cpus;
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 8; t++) {
+        threads.emplace_back([&, t] {
+            for (int i = 0; i < 200; i++) {
+                int core = sched.acquire(&cpus[t], 100 + t % 3, ALL_USER_CORES, Requeue::Back);
+                overlap = overlap || owners[core].fetch_add(1) != 0;
+                owners[core].fetch_sub(1);
+                sched.begin_host_work(core, &cpus[t]);
+                if (i % 4 == 0)
+                    std::this_thread::sleep_for(std::chrono::microseconds(100));
+                if (!sched.end_host_work(core, &cpus[t])) {
+                    taken_over++;
+                    core = sched.acquire(&cpus[t], 100 + t % 3, ALL_USER_CORES, Requeue::Back);
+                }
+                overlap = overlap || owners[core].fetch_add(1) != 0;
+                owners[core].fetch_sub(1);
+                sched.release(core, &cpus[t]);
+            }
+        });
+    }
+    for (auto &thread : threads)
+        thread.join();
+    EXPECT_FALSE(overlap);
+    EXPECT_GT(taken_over.load(), 0);
+    EXPECT_EQ(sched.running(), 0);
+    EXPECT_EQ(sched.waiting(), 0);
+}

@@ -26,7 +26,8 @@
 //  - a free core always goes to the highest-priority ready thread allowed on it (lower value = higher
 //    priority), threads of equal priority in FIFO order;
 //  - a thread that becomes ready (start, wakeup, end of a wait or delay) joins the back of its priority;
-//  - a thread preempted by a higher-priority one keeps its place at the front of its priority.
+//  - a thread preempted by a higher-priority one keeps its place at the front of its priority;
+//  - a thread blocked in file I/O does not occupy its core.
 // Host-side values that are not Vita constants (how long a holder runs before it may be preempted, the
 // equal-priority rotation, the recheck period) live in Timing and are provisional.
 
@@ -68,6 +69,8 @@ struct Timing {
     Clock::duration timeslice = std::chrono::microseconds(250);
     // how often a waiter re-asks a holder that has not reached a yield point yet
     Clock::duration recheck = std::chrono::microseconds(50);
+    // provisional (host): blocking host work shorter than this keeps the core, see begin_host_work
+    Clock::duration host_work_grace = std::chrono::microseconds(50);
 };
 
 class Scheduler {
@@ -85,18 +88,52 @@ public:
         ready_.insert(std::upper_bound(ready_.begin(), ready_.end(), &self, ready_before), &self);
         dispatch_locked();
         while (self.granted < 0) {
-            preempt_for_locked(self, Clock::now());
+            const auto now = Clock::now();
+            if (reclaim_host_work_locked(self.cores, now)) {
+                dispatch_locked(); // to the best waiter of that core, not necessarily this one
+                continue;
+            }
+            preempt_for_locked(self, now);
             cv_.wait_for(lock, timing_.recheck);
         }
         return self.granted;
     }
 
-    void release(int core) {
+    // With `cpu`, only gives up the core when that thread still holds it.
+    void release(int core, const void *cpu = nullptr) {
         if (core < 0 || core >= USER_CORES)
             return;
         const std::lock_guard<std::mutex> lock(mutex_);
+        if (cpu && cores_[core].cpu != cpu)
+            return;
         cores_[core] = {};
         dispatch_locked();
+    }
+
+    // The holder of `core` starts host work that may block (file I/O). Most of it (a small read from the
+    // page cache) is over sooner than a core changes hands, so the thread keeps the core at first; a ready
+    // thread that finds the work older than host_work_grace takes the core over. This relies on the
+    // periodic recheck in acquire().
+    void begin_host_work(int core, const void *cpu) {
+        if (core < 0 || core >= USER_CORES)
+            return;
+        const std::lock_guard<std::mutex> lock(mutex_);
+        Holder &h = cores_[core];
+        if (h.cpu != cpu)
+            return;
+        h.in_host_work = true;
+        h.host_work_since = Clock::now();
+    }
+
+    // False when the core was taken over meanwhile: the thread has to acquire one again.
+    bool end_host_work(int core, const void *cpu) {
+        if (core < 0 || core >= USER_CORES)
+            return false;
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (cores_[core].cpu != cpu)
+            return false;
+        cores_[core].in_host_work = false;
+        return true;
     }
 
     bool has_waiter_for(int priority) const {
@@ -199,6 +236,8 @@ private:
         bool preempt_requested = false;
         const char *name = nullptr;
         int id = 0;
+        bool in_host_work = false;
+        Clock::time_point host_work_since{};
     };
 
     static bool ready_before(const Waiter *a, const Waiter *b) {
@@ -221,7 +260,7 @@ private:
                 ++it;
                 continue;
             }
-            cores_[core] = { w.cpu, w.priority, now, false, w.name, w.id };
+            cores_[core] = { w.cpu, w.priority, now, false, w.name, w.id, false, {} };
             w.granted = core;
             granted_any = true;
             it = ready_.erase(it);
@@ -229,6 +268,18 @@ private:
         best_waiter_.store(ready_.empty() ? NO_WAITER : ready_.front()->priority, std::memory_order_relaxed);
         if (granted_any)
             cv_.notify_all();
+    }
+
+    // Frees one of `cores` whose holder has been in blocking host work for longer than the grace period.
+    bool reclaim_host_work_locked(uint32_t cores, Clock::time_point now) {
+        for (int c = 0; c < USER_CORES; c++) {
+            Holder &h = cores_[c];
+            if ((cores & (1u << c)) && h.cpu && h.in_host_work && now - h.host_work_since >= timing_.host_work_grace) {
+                h = {};
+                return true;
+            }
+        }
+        return false;
     }
 
     // Asks the lowest-priority holder this waiter outranks (on a core it may use) to stop. Each waiter

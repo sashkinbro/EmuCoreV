@@ -700,6 +700,7 @@ EXPORT(int, sceIoGetstatAsync) {
 
 EXPORT(int, sceIoGetstatByFd, const SceUID fd, SceIoStat *stat) {
     TRACY_FUNC(sceIoGetstatByFd, fd, stat);
+    const GuestHostWork host_work;
     return stat_file_by_fd(emuenv.io, fd, stat, emuenv.vita_fs_path, export_name);
 }
 
@@ -752,6 +753,7 @@ EXPORT(SceUID, sceIoOpen, const char *file, const int flags, const SceMode mode)
         guest_sched_release_for_block();
     std::this_thread::sleep_for(std::chrono::milliseconds(emuenv.cfg.current_config.file_loading_delay));
 
+    const GuestHostWork host_work;
     const SceUID opened_fd = open_file(emuenv.io, file, flags, emuenv.vita_fs_path, export_name);
     LOG_INFO("Opening file: {} flags=0x{:X} -> {}", file, flags, opened_fd < 0 ? fmt::format("FAILED {}", log_hex(static_cast<uint32_t>(opened_fd))) : fmt::format("fd {}", opened_fd));
     return opened_fd;
@@ -778,6 +780,7 @@ EXPORT(SceSSize, sceIoPread, SceUID fd, void *buf, SceSize nbyte, SceOff offset)
         guest_sched_release_for_block();
         std::this_thread::sleep_for(std::chrono::microseconds(delay_us));
     }
+    const GuestHostWork host_work;
     return read_file_at(buf, emuenv.io, fd, nbyte, offset, export_name);
 }
 
@@ -792,6 +795,7 @@ EXPORT(int, sceIoPreadAsync, SceUID fd, void *buf, SceSize nbyte, SceOff offset)
 
 EXPORT(SceSSize, sceIoPwrite, SceUID fd, const void *buf, SceSize nbyte, SceOff offset) {
     TRACY_FUNC(sceIoPwrite, fd, buf, nbyte, offset);
+    const GuestHostWork host_work;
     return write_file_at(fd, buf, nbyte, offset, emuenv.io, export_name);
 }
 
@@ -814,6 +818,7 @@ EXPORT(int, sceIoRemove, const char *path) {
     if (path == nullptr) {
         return RET_ERROR(SCE_ERROR_ERRNO_EINVAL);
     }
+    const GuestHostWork host_work;
     return remove_file(emuenv.io, path, emuenv.vita_fs_path, export_name);
 }
 
@@ -828,6 +833,7 @@ EXPORT(int, sceIoRename, const char *oldname, const char *newname) {
         return RET_ERROR(SCE_ERROR_ERRNO_EINVAL);
 
     LOG_INFO("Renaming: {} to {}", oldname, newname);
+    const GuestHostWork host_work;
     return rename(emuenv.io, oldname, newname, emuenv.vita_fs_path, export_name);
 }
 
@@ -841,6 +847,7 @@ EXPORT(int, sceIoRmdir, const char *path) {
     if (path == nullptr) {
         return RET_ERROR(SCE_ERROR_ERRNO_EINVAL);
     }
+    const GuestHostWork host_work;
     return remove_dir(emuenv.io, path, emuenv.vita_fs_path, export_name);
 }
 
