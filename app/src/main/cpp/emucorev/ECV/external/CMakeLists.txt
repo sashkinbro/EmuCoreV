@@ -199,7 +199,7 @@ if(APPLE)
 	endif()
 	target_include_directories(vulkan INTERFACE "${CMAKE_BINARY_DIR}/external/MoltenVK/include")
 	set(MOLTENVK_DYLIB "${CMAKE_BINARY_DIR}/external/MoltenVK/dylib/macOS/libMoltenVK.dylib" PARENT_SCOPE)
-elseif(ANDROID AND NOT (CMAKE_BUILD_TYPE STREQUAL "Release"))
+elseif(ANDROID AND NOT (CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$"))
 	# add validation layer
 	if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../android/prebuilt/${ANDROID_ABI}/libVkLayer_khronos_validation.so")
 		set(VALIDATION_BINARY "android-binaries-1.4.341.0")

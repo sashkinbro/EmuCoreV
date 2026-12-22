@@ -182,7 +182,7 @@ if(ANDROID)
 	target_include_directories(ECV PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 	target_link_libraries(ECV PRIVATE pugixml::pugixml android)
 
-	if(CMAKE_BUILD_TYPE STREQUAL "Release")
+	if(CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo)$")
 		# the static libraries below must not export their symbols
 		set(LIBS_TO_EXCLUDE
 			"libboost_atomic.a"
