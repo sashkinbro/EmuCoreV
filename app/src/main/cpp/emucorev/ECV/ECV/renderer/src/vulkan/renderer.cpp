@@ -2265,6 +2265,7 @@ void VKState::swap_window() {
     const bool presented = screen_renderer.swap_window();
     restore_presentation.presented(restore_presentation_ticket, presented);
     restore_presentation_ticket = {};
+    pipeline_cache.last_present_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
 
     // Android asked us to give memory back!
     const int trim_level = mem_diag::pending_trim_level.exchange(-1, std::memory_order_relaxed);
@@ -2280,12 +2281,14 @@ void VKState::swap_window() {
 
     pipeline_cache.merge_pending_scene_caches(false);
 
+    const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    pipeline_cache.watch_foreign_blob(static_cast<uint64_t>(time_s));
+
     // the last save is still being written: whatever is due stays due
     if (pipeline_cache.save_in_progress())
         return;
 
     // look once a frame if we need to save the pipeline cache
-    const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 
     uint64_t save_due = pipeline_cache.next_pipeline_cache_save.load();
     if (static_cast<uint64_t>(time_s) >= save_due) {

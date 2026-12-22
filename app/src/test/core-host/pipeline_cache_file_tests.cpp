@@ -1,4 +1,4 @@
-// B148: the on-disk pipeline cache is only trusted when it was written by this build, translator, driver and GPU.
+// The on-disk pipeline cache is only trusted when it was written for this pipeline layout, driver and GPU (B148).
 #include <renderer/vulkan/pipeline_cache_file.h>
 
 #include <gtest/gtest.h>
@@ -9,6 +9,7 @@ namespace {
 PipelineCacheIdentity ident() {
     PipelineCacheIdentity id;
     id.binary_id = 0x1111;
+    id.translator_hash = 0x9999;
     id.translator_version = 7;
     id.driver_version = 0x80300;
     id.api_version = (1u << 22) | (3u << 12);
@@ -26,11 +27,24 @@ TEST(PipelineCacheFile, MatchingFileIsAccepted) {
     EXPECT_EQ(validate_header(header(), ident(), good_size()), CacheReject::None);
 }
 
-TEST(PipelineCacheFile, AnotherBuildOnTheSameDeviceIsDiscarded) {
-    // the Lenovo case: same GPU, same driver, a different app build wrote the file
+TEST(PipelineCacheFile, AnAppUpdateKeepsTheBlob) {
     PipelineCacheIdentity now = ident();
     now.binary_id = 0x2222;
-    EXPECT_EQ(validate_header(header(), now, good_size()), CacheReject::Build);
+    now.translator_hash = 0x8888;
+    EXPECT_EQ(validate_header(header(), now, good_size()), CacheReject::None);
+}
+
+TEST(PipelineCacheFile, AnotherPipelineLayoutOrAHugeStaleBlobIsDiscarded) {
+    PipelineCacheIdentity now = ident();
+    now.abi_version++;
+    EXPECT_EQ(validate_header(header(), now, good_size()), CacheReject::Abi);
+    now = ident();
+    now.translator_hash = 0x8888;
+    PipelineCacheFileHeader h = header();
+    h.blob_size = stale_blob_max_bytes + 1;
+    const uint64_t size = sizeof(h) + h.pipeline_count * 8 + h.blob_size;
+    EXPECT_EQ(validate_header(h, now, size), CacheReject::Translator);
+    EXPECT_EQ(validate_header(h, ident(), size), CacheReject::None);
 }
 
 TEST(PipelineCacheFile, TranslatorDriverAndDeviceChangesAreEachCaught) {
@@ -53,7 +67,7 @@ TEST(PipelineCacheFile, TranslatorDriverAndDeviceChangesAreEachCaught) {
 
 TEST(PipelineCacheFile, OldFormatsAndGarbageNeverReachTheDriver) {
     PipelineCacheFileHeader h = header();
-    h.magic = 0xBEEF4322; // the previous format
+    h.magic = 0xBEEF4323; // the previous format
     EXPECT_EQ(validate_header(h, ident(), good_size()), CacheReject::Format);
     h = header();
     h.header_size += 8;
@@ -75,7 +89,7 @@ TEST(PipelineCacheFile, TruncatedAndHostileSizesAreRejectedWithoutOverflow) {
 }
 
 TEST(PipelineCacheFile, ReasonTextsAreStableForTheLabLog) {
-    EXPECT_STREQ(to_string(CacheReject::Build), "app build changed");
+    EXPECT_STREQ(to_string(CacheReject::Abi), "pipeline layout changed");
     EXPECT_STREQ(to_string(CacheReject::Driver), "driver version changed");
     EXPECT_STREQ(to_string(CacheReject::Corrupt), "payload hash mismatch");
 }

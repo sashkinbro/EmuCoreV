@@ -46,6 +46,8 @@
 #include <shader/vertex_pull.h>
 #include <shader/spirv_recompiler.h>
 
+#include <pipeline_recipe_generated.h>
+
 #include <util/fs.h>
 #include <util/hash.h>
 #include <util/align.h>
@@ -76,6 +78,9 @@
 namespace {
 // Pipeline prewarm threads: nice 10 (background work), capped, so they never compete with the render and guest threads.
 constexpr int prewarm_worker_nice = 10;
+// ... except while no frame is shown: a loading screen is the time to get ahead of the first draws
+constexpr int prewarm_loading_nice = 0;
+constexpr int64_t prewarm_loading_after_ms = 250;
 constexpr int async_compile_nice = 5;
 
 uint64_t prewarm_thread_id() {
@@ -576,9 +581,11 @@ static uint64_t current_binary_id() {
     return XXH3_64bits(stamp, sizeof(stamp));
 }
 
-static renderer::vulkan::PipelineCacheIdentity pipeline_cache_identity(const vk::PhysicalDeviceProperties &props) {
+static renderer::vulkan::PipelineCacheIdentity pipeline_cache_identity(VKState &state) {
+    const vk::PhysicalDeviceProperties &props = state.physical_device_properties;
     renderer::vulkan::PipelineCacheIdentity id;
     id.binary_id = current_binary_id();
+    id.translator_hash = renderer::shader_cache_key(state); // translator sources and the shader-affecting configuration
     id.translator_version = static_cast<uint32_t>(shader::CURRENT_VERSION);
     id.driver_version = props.driverVersion;
     id.api_version = props.apiVersion;
@@ -589,15 +596,39 @@ static renderer::vulkan::PipelineCacheIdentity pipeline_cache_identity(const vk:
     return id;
 }
 
+// one file per driver: switching to a custom driver and back finds the cache of each
+static std::string pipeline_cache_prefix() {
+    return fmt::format("pipeline-cache-vk{}-", shader::CURRENT_VERSION);
+}
+
 static fs::path pipeline_cache_path(const VKState &state) {
-    return state.shaders_path / fmt::format("pipeline-cache-vk{}.dat", shader::CURRENT_VERSION);
+    const vk::PhysicalDeviceProperties &props = state.physical_device_properties;
+    std::array<uint32_t, 4 + VK_UUID_SIZE / 4> driver{ props.driverVersion, props.apiVersion, props.vendorID, props.deviceID };
+    std::memcpy(driver.data() + 4, props.pipelineCacheUUID.data(), VK_UUID_SIZE);
+    return state.shaders_path / fmt::format("{}{:016x}.dat", pipeline_cache_prefix(), XXH3_64bits(driver.data(), sizeof(driver)));
+}
+
+static std::filesystem::path foreign_blob_marker_path(const VKState &state) {
+    return std::filesystem::path((state.shaders_path / foreign_blob_marker_name).native());
+}
+
+void PipelineCache::watch_foreign_blob(uint64_t now_s, bool closing) {
+    if (foreign_blob_since_s == 0)
+        return;
+    const renderer::ShaderCacheStats &stats = renderer::shader_cache_stats();
+    const uint64_t made = stats.pipelines_compiled.load() + stats.pipelines_cached.load();
+    if (!closing && (made < foreign_blob_trusted_pipelines || now_s < foreign_blob_since_s + foreign_blob_trusted_seconds))
+        return;
+    foreign_blob_since_s = 0;
+    renderer::end_shader_cache_warmup(foreign_blob_marker_path(state));
 }
 
 void PipelineCache::read_pipeline_cache() {
     using namespace renderer::vulkan;
-    // the shader cache manifest was accepted: the prewarm list of the same directory is valid for it
     prewarm_load_list();
     const fs::path path = pipeline_cache_path(state);
+    foreign_blob_since_s = 0;
+    renderer::prune_cache_variants(std::filesystem::path(state.shaders_path.native()), "pipeline-cache-vk", pipeline_cache_prefix(), path.filename().string());
 
     fs::ifstream file(path, std::ios::in | std::ios::binary);
     if (!file.is_open())
@@ -607,7 +638,7 @@ void PipelineCache::read_pipeline_cache() {
     const uint64_t file_size = static_cast<uint64_t>(file.tellg());
     file.seekg(0);
 
-    // Never hand an unvalidated blob to the driver (B148: another build's blob crashed vkCreateGraphicsPipelines on Adreno at startup).
+    // Never hand an unvalidated blob to the driver (B148).
     auto discard = [&](CacheReject reason) {
         // lab-checkable: grep "pipeline cache: discarded"
         LOG_WARN("pipeline cache: discarded ({})", to_string(reason));
@@ -622,7 +653,8 @@ void PipelineCache::read_pipeline_cache() {
         return;
     }
     file.read(reinterpret_cast<char *>(&header), sizeof(header));
-    const CacheReject reject = validate_header(header, pipeline_cache_identity(state.physical_device_properties), file_size);
+    const PipelineCacheIdentity identity = pipeline_cache_identity(state);
+    const CacheReject reject = validate_header(header, identity, file_size);
     if (reject != CacheReject::None) {
         discard(reject);
         return;
@@ -638,6 +670,17 @@ void PipelineCache::read_pipeline_cache() {
     }
     file.close();
 
+    // a marker counts whoever wrote the file: the run that died may have saved the other build's entries as its own
+    const std::filesystem::path marker = foreign_blob_marker_path(state);
+    if (header.identity.binary_id != identity.binary_id || renderer::read_warmup_marker(marker) > 0) {
+        if (!renderer::begin_shader_cache_warmup(marker, nullptr, 1)) {
+            renderer::end_shader_cache_warmup(marker);
+            discard(CacheReject::Unsafe);
+            return;
+        }
+        foreign_blob_since_s = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    }
+
     vk::PipelineCacheCreateInfo cache_info{
         .initialDataSize = blob.size(),
         .pInitialData = blob.data()
@@ -647,10 +690,13 @@ void PipelineCache::read_pipeline_cache() {
         state.device.destroyPipelineCache(pipeline_cache);
         pipeline_cache = state.device.createPipelineCache(cache_info);
     }
-    // only now are the keys trusted: they describe pipelines this cache can serve quickly
+    // only now are the keys trusted: they describe pipelines this cache can serve quickly. Another translator may have made other
+    // SPIR-V for them
+    if (header.identity.translator_hash != identity.translator_hash)
+        keys.clear();
     for (const uint64_t key : keys)
         pipelines[key] = nullptr;
-    LOG_WARN("pipeline cache: loaded ({} pipelines, {} bytes)", keys.size(), blob.size()); // WARN: the lab log level hides INFO
+    LOG_WARN("pipeline cache: loaded ({} pipelines, {} bytes{})", keys.size(), blob.size(), foreign_blob_since_s ? ", written by another build" : ""); // WARN: the lab log level hides INFO
 }
 
 void PipelineCache::save_pipeline_cache() {
@@ -690,7 +736,7 @@ void PipelineCache::save_pipeline_cache() {
 
     cache_save_running.store(true, std::memory_order_release);
     const fs::path path = pipeline_cache_path(state);
-    renderer::write_shader_cache_file(path, [this, identity = pipeline_cache_identity(state.physical_device_properties), keys = std::move(keys), path]() -> std::vector<uint8_t> {
+    renderer::write_shader_cache_file(path, [this, identity = pipeline_cache_identity(state), keys = std::move(keys), path]() -> std::vector<uint8_t> {
         struct Done {
             std::atomic<bool> &running;
             ~Done() { running.store(false, std::memory_order_release); }
@@ -774,6 +820,7 @@ void PipelineCache::merge_pending_scene_caches(bool wait) {
 }
 
 void PipelineCache::cleanup() {
+    watch_foreign_blob(0, true);
     // stop scene compile pool before touching pipeline_cache or shaders
     {
         std::unique_lock<std::mutex> lock(scene_compile_pool.mutex);
@@ -2671,6 +2718,8 @@ uint64_t prewarm_fragment_id(const SceGxmFragmentProgram &program) {
 // An entry's state: every input of compile_pipeline that is not one of the two program objects, in a fixed little-endian
 // layout (record prefix bytes, then 53 u32 fields). Unused texture slots are zeroed: the shaders do not read them.
 constexpr uint32_t prewarm_state_u32_count = 53;
+// bump when the code below reads the same state differently (the layout itself is in ECV_PIPELINE_RECIPE_HASH)
+constexpr uint64_t prewarm_recipe_version = 8;
 constexpr uint32_t prewarm_state_size = static_cast<uint32_t>(record_pipeline_len) + 4 * prewarm_state_u32_count;
 
 struct PrewarmRecipe {
@@ -2818,11 +2867,11 @@ void PipelineCache::prewarm_note_use(PrewarmEntry &&entry, bool is_new) {
 
 PrewarmListIdentity PipelineCache::prewarm_identity() {
     PrewarmListIdentity id;
-    id.build_id = current_binary_id();
-    id.shader_key = renderer::shader_cache_key(state);
+    id.recipe_hash = ECV_PIPELINE_RECIPE_HASH;
+    id.shader_key = state.get_features_mask();
     // what decides how an entry's state turns into a pipeline, chosen at start-up (self-tests, probed capabilities)
     const uint64_t path[] = {
-        7ull, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
+        prewarm_recipe_version, state.use_dynamic_rendering, support_coherent_framebuffer_fetch, state.eds_dynamic_mask, state.use_vertex_input_dynamic_state, state.use_graphics_pipeline_library, state.use_copy_snapshot,
         static_cast<uint64_t>(state.gpu_strategy.depth_range), static_cast<uint64_t>(state.deep_stencil_use),
         state.gpu_caps.fill_mode_non_solid, static_cast<uint64_t>(state.physical_device_features.wideLines),
         state.features.support_shader_interlock, state.features.preserve_f16_nan_as_u16, state.features.direct_fragcolor,
@@ -2833,8 +2882,10 @@ PrewarmListIdentity PipelineCache::prewarm_identity() {
     return id;
 }
 
-static fs::path prewarm_list_path(const VKState &state) {
-    return state.shaders_path / fmt::format("pipeline-list-vk{}.dat", shader::CURRENT_VERSION);
+// one list per render path, like the pipeline caches: the path follows from the driver
+static fs::path prewarm_list_path(const VKState &state, const PrewarmListIdentity &id) {
+    const uint64_t parts[] = { id.path_key, id.shader_key };
+    return state.shaders_path / fmt::format("pipeline-list-vk{}-{:016x}.dat", shader::CURRENT_VERSION, XXH3_64bits(parts, sizeof(parts)));
 }
 
 void PipelineCache::prewarm_load_list(bool read_file) {
@@ -2853,10 +2904,13 @@ void PipelineCache::prewarm_load_list(bool read_file) {
     }
     std::vector<PrewarmEntry> entries;
     if (read_file && !state.shaders_path.empty()) {
-        const fs::path path = prewarm_list_path(state);
+        const PrewarmListIdentity identity = prewarm_identity();
+        const fs::path path = prewarm_list_path(state, identity);
+        renderer::prune_cache_variants(std::filesystem::path(state.shaders_path.native()), "pipeline-list-vk",
+            fmt::format("pipeline-list-vk{}-", shader::CURRENT_VERSION), path.filename().string());
         std::vector<uint8_t> bytes;
         if (renderer::read_shader_cache_file(path, bytes)) {
-            const PrewarmListReject reject = decode_prewarm_list(bytes.data(), bytes.size(), prewarm_identity(), entries);
+            const PrewarmListReject reject = decode_prewarm_list(bytes.data(), bytes.size(), identity, entries);
             if (reject != PrewarmListReject::None) {
                 LOG_WARN("prewarm: list discarded ({})", to_string(reject));
                 boost::system::error_code ignored;
@@ -2896,8 +2950,9 @@ void PipelineCache::prewarm_save_list() {
         loaded = prewarm_loaded;
     }
     fs::create_directories(state.shaders_path);
-    renderer::write_shader_cache_file(prewarm_list_path(state),
-        [id = prewarm_identity(), fresh = std::move(fresh), saved = std::move(saved), loaded = std::move(loaded)]() mutable {
+    const PrewarmListIdentity identity = prewarm_identity();
+    renderer::write_shader_cache_file(prewarm_list_path(state, identity),
+        [id = identity, fresh = std::move(fresh), saved = std::move(saved), loaded = std::move(loaded)]() mutable {
             saved->insert(saved->end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
             return encode_prewarm_list(id, merge_prewarm_list(*saved, *loaded));
         });
@@ -3035,7 +3090,10 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
     MemState &mem = *state.mem;
     const uint64_t thread_id = prewarm_thread_id();
     // back to background priority if a waiting draw lent this thread its own for the previous job
-    priority_lender().restore(thread_id, prewarm_worker_nice);
+    const int64_t now_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    const bool loading = now_ms - last_present_ms.load(std::memory_order_relaxed) > prewarm_loading_after_ms;
+    background_thread.nice = loading ? prewarm_loading_nice : prewarm_worker_nice;
+    priority_lender().restore(thread_id, background_thread.nice);
     const bool is_pipeline = job.kind == PrewarmJob::Kind::Pipeline;
     background_thread.keep_loan = is_pipeline;
     PrewarmEntry entry;

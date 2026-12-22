@@ -34,7 +34,7 @@ namespace {
 
 PrewarmListIdentity test_identity(uint32_t state_size = 8) {
     PrewarmListIdentity id;
-    id.build_id = 0x1111;
+    id.recipe_hash = 0x1111;
     id.shader_key = 0x2222;
     id.path_key = 0x3333;
     id.state_size = state_size;
@@ -89,9 +89,9 @@ TEST(PrewarmList, EveryIdentityFieldRejects) {
     const auto bytes = encode_prewarm_list(id, { make_entry(1, 1, 1) });
     PrewarmListReject reject;
     auto other = id;
-    other.build_id++;
+    other.recipe_hash++;
     EXPECT_TRUE(decode(bytes, other, reject).empty());
-    EXPECT_EQ(reject, PrewarmListReject::Build);
+    EXPECT_EQ(reject, PrewarmListReject::Recipe);
     other = id;
     other.shader_key++;
     decode(bytes, other, reject);

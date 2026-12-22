@@ -113,8 +113,8 @@ static void log_shader_cache_discard(ShaderCacheReject reason, const fs::path &f
 
 static void discard_shader_cache(State &renderer, ShaderCacheReject reason) {
     flush_shader_cache_writes();
+    remove_translated_shaders(to_std_path(renderer.shaders_path));
     boost::system::error_code ec;
-    fs::remove_all(renderer.shaders_path, ec);
     fs::remove_all(renderer.shaders_log_path, ec);
     LOG_WARN("shader cache: discarded ({})", to_string(reason));
 }
@@ -131,11 +131,16 @@ bool get_shaders_cache_hashs(State &renderer) {
     stats.pipelines_cached = 0;
 
     renderer.shaders_cache_hashs.clear();
-    // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)
-    dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.prewarm_load_list(false);
+    // a new game: nothing of the previous one is left, whatever happens to its files below
+    auto &pipeline_cache = dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache;
+    pipeline_cache.prewarm_load_list(false);
 
     // leftovers of writes interrupted by a crash
     remove_stale_shader_cache_temp_files(to_std_path(renderer.shaders_path));
+
+    // The pipeline cache and the prewarm list have identities of their own: without them the first session after a
+    // translator change would compile every pipeline on the render thread.
+    pipeline_cache.read_pipeline_cache();
 
     std::vector<uint8_t> file;
     if (!read_file_bytes(to_std_path(renderer.shaders_path / hash_file_name), file))
@@ -147,9 +152,6 @@ bool get_shaders_cache_hashs(State &renderer) {
         discard_shader_cache(renderer, reject);
         return false;
     }
-
-    // Read the pipeline cache
-    dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.read_pipeline_cache();
 
     renderer.shaders_cache_hashs.reserve(entries.size());
     for (const ShaderCacheManifestEntry &entry : entries)

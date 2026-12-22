@@ -464,7 +464,7 @@ vk::Pipeline retrieve_seed_pipeline(VKState &state, const MsaaScene &scene, vk::
 
     vk::Pipeline pipeline = nullptr;
     try {
-        const auto result = state.device.createGraphicsPipeline(nullptr, info);
+        const auto result = state.device.createGraphicsPipeline(state.pipeline_cache.driver_cache().handle, info);
         if (result.result == vk::Result::eSuccess)
             pipeline = result.value;
     } catch (const vk::SystemError &e) {

@@ -45,6 +45,30 @@ add_library(
 )
 
 target_include_directories(renderer PUBLIC include)
+
+# Identity of the recipes in the prewarm list (pipeline-list-*.dat): a hash of the sources that lay out the
+# recorded draw state and give its values their meaning. The recipes outlive an app update that touches none of
+# them; a change of how pipeline_cache.cpp reads a recipe is announced by prewarm_recipe_version there.
+get_filename_component(ECV_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+set(PIPELINE_RECIPE_INPUTS
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/types.h"
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/gxm_types.h"
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/pipeline_prewarm.h"
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/vulkan/depth_stencil_model.h"
+	"${CMAKE_CURRENT_SOURCE_DIR}/include/renderer/vulkan/gxm_to_vulkan.h"
+	"${CMAKE_CURRENT_SOURCE_DIR}/src/vulkan/gxm_to_vulkan.cpp"
+	"${ECV_CORE_DIR}/gxm/include/gxm/types.h")
+set(PIPELINE_RECIPE_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/pipeline_recipe_generated.h")
+string(REPLACE ";" "|" PIPELINE_RECIPE_INPUTS_ARG "${PIPELINE_RECIPE_INPUTS}")
+add_custom_command(
+	OUTPUT "${PIPELINE_RECIPE_HEADER}"
+	COMMAND ${CMAKE_COMMAND} "-DINPUTS=${PIPELINE_RECIPE_INPUTS_ARG}" "-DROOT=${ECV_CORE_DIR}" "-DNAME=ECV_PIPELINE_RECIPE_HASH" "-DOUT=${PIPELINE_RECIPE_HEADER}" -P "${ECV_CORE_DIR}/shader/cmake/translator_hash.cmake"
+	DEPENDS ${PIPELINE_RECIPE_INPUTS} "${ECV_CORE_DIR}/shader/cmake/translator_hash.cmake"
+	COMMENT "Hashing pipeline recipe sources"
+	VERBATIM)
+target_sources(renderer PRIVATE "${PIPELINE_RECIPE_HEADER}")
+set_source_files_properties(src/vulkan/pipeline_cache.cpp PROPERTIES OBJECT_DEPENDS "${PIPELINE_RECIPE_HEADER}")
+target_include_directories(renderer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(renderer PUBLIC display mem stb shader threads config util vkutil overlay)
 target_link_libraries(renderer PRIVATE dialog ddspp hostio stb ffmpeg xxHash::xxhash concurrentqueue)
 

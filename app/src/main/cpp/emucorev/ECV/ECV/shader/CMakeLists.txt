@@ -32,18 +32,21 @@ endif()
 
 
 # Identity of the translator for the on-disk shader cache: a hash of everything that decides what SPIR-V a
-# program is translated to (the shader library, the GXM program parser, the variant key and the cache loader,
-# and the vendored SPIR-V builder), computed at BUILD time so a translator change can never keep serving
-# stale SPIR-V because someone forgot to bump shader::CURRENT_VERSION.
+# program is translated to (the shader library, the GXM program parser and formats, the variant key and the
+# vendored SPIR-V builder), computed at BUILD time so a translator change can never keep serving stale SPIR-V
+# because someone forgot to bump shader::CURRENT_VERSION. Every player translates all shaders again when it
+# changes: list what the translator uses, not whole libraries (the rest of gxm does not decide any SPIR-V).
+# translator_inputs_tests.cpp checks that every gxm / features header the translator includes is here.
 get_filename_component(ECV_CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 file(GLOB_RECURSE TRANSLATOR_IDENTITY_INPUTS CONFIGURE_DEPENDS
 	"${CMAKE_CURRENT_SOURCE_DIR}/src/*" "${CMAKE_CURRENT_SOURCE_DIR}/include/*"
-	"${ECV_CORE_DIR}/gxm/src/*" "${ECV_CORE_DIR}/gxm/include/*"
 	"${ECV_CORE_DIR}/features/include/*"
 	"${ECV_CORE_DIR}/../external/glslang/SPIRV/*.cpp" "${ECV_CORE_DIR}/../external/glslang/SPIRV/*.h" "${ECV_CORE_DIR}/../external/glslang/SPIRV/*.hpp")
 list(APPEND TRANSLATOR_IDENTITY_INPUTS
-	"${ECV_CORE_DIR}/renderer/include/renderer/shader_variant.h"
-	"${ECV_CORE_DIR}/renderer/src/shaders.cpp")
+	"${ECV_CORE_DIR}/gxm/include/gxm/types.h" "${ECV_CORE_DIR}/gxm/include/gxm/functions.h"
+	"${ECV_CORE_DIR}/gxm/src/attributes.cpp" "${ECV_CORE_DIR}/gxm/src/color.cpp"
+	"${ECV_CORE_DIR}/gxm/src/gxp.cpp" "${ECV_CORE_DIR}/gxm/src/textures.cpp"
+	"${ECV_CORE_DIR}/renderer/include/renderer/shader_variant.h")
 list(SORT TRANSLATOR_IDENTITY_INPUTS)
 # The input list goes through a file: on Windows the full path list exceeds cmd.exe's 8191-character command line.
 string(REPLACE ";" "

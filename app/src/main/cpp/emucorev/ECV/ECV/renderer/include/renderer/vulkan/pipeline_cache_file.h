@@ -1,6 +1,7 @@
 // Identity + validation of the on-disk Vulkan pipeline cache (docs/bugs/B148-stale-pipeline-cache-crash.md).
-// A blob is handed to vkCreatePipelineCache ONLY if every field below matches the running build / driver and the payload hash
-// verifies. Pure logic, host-tested (app/src/test/core-host/pipeline_cache_file_tests.cpp).
+// A blob is handed to vkCreatePipelineCache ONLY if the driver fields below match the running driver and the payload hash
+// verifies. The driver finds its entries by the pipeline's contents, so a blob of another app build is as good; the first run
+// with one is watched all the same (foreign_blob_marker_name). Pure logic, host-tested (app/src/test/core-host/pipeline_cache_file_tests.cpp).
 #pragma once
 
 #include <array>
@@ -10,10 +11,24 @@
 
 namespace renderer::vulkan {
 
-inline constexpr uint32_t pipeline_cache_file_magic = 0xBEEF4323; // 4323: header carries the build/driver identity (B148)
+inline constexpr uint32_t pipeline_cache_file_magic = 0xBEEF4324; // 4324: outlives an app update
+
+// Bump when descriptor set layouts, push constants or render passes change in a way a driver may leave out of the key of its
+// cache entries: every blob is then discarded once.
+inline constexpr uint32_t pipeline_abi_version = 1;
+
+// Lives next to the blob while the first pipelines are made with a blob another build wrote. Still there at the next start: that
+// run died, and the blob is not used again (B148: such a run crashed in vkCreateGraphicsPipelines on Adreno).
+inline constexpr const char *foreign_blob_marker_name = "pipeline-cache.marker";
+inline constexpr uint64_t foreign_blob_trusted_pipelines = 32;
+inline constexpr uint64_t foreign_blob_trusted_seconds = 10;
+// A blob of another translator keeps entries for SPIR-V that no longer exists; past this size it is not worth carrying on.
+inline constexpr uint64_t stale_blob_max_bytes = 32ull << 20;
 
 struct PipelineCacheIdentity {
-    uint64_t binary_id = 0; // changes with every relink of the emulator library (ELF build id / file stamp)
+    uint64_t binary_id = 0; // who wrote it (ELF build id / file stamp); not a reason to reject
+    uint64_t translator_hash = 0; // shader_cache_key(): the pipeline keys are only trusted when this matches
+    uint32_t abi_version = pipeline_abi_version;
     uint32_t translator_version = 0; // shader::CURRENT_VERSION: SPIR-V generator / translator revision
     uint32_t driver_version = 0;
     uint32_t api_version = 0;
@@ -61,7 +76,8 @@ enum class CacheReject : uint8_t {
     None,
     TooSmall,
     Format, // other magic / header size (older build wrote it)
-    Build, // another build of the emulator library wrote it
+    Abi, // pipelines are laid out differently
+    Unsafe, // the last run died with this blob of another build
     Translator,
     Driver, // driver / api version
     Device, // vendor / device / pipelineCacheUUID
@@ -74,7 +90,8 @@ inline const char *to_string(CacheReject r) {
     case CacheReject::None: return "accepted";
     case CacheReject::TooSmall: return "file too small";
     case CacheReject::Format: return "other file format";
-    case CacheReject::Build: return "app build changed";
+    case CacheReject::Abi: return "pipeline layout changed";
+    case CacheReject::Unsafe: return "the last run with this blob of another build died";
     case CacheReject::Translator: return "shader translator changed";
     case CacheReject::Driver: return "driver version changed";
     case CacheReject::Device: return "other GPU or pipeline cache uuid";
@@ -91,9 +108,11 @@ inline CacheReject validate_header(const PipelineCacheFileHeader &h, const Pipel
     if (h.magic != pipeline_cache_file_magic || h.header_size != sizeof(PipelineCacheFileHeader))
         return CacheReject::Format;
     // order = what a developer wants to read first in the log
-    if (h.identity.binary_id != expected.binary_id)
-        return CacheReject::Build;
+    if (h.identity.abi_version != expected.abi_version)
+        return CacheReject::Abi;
     if (h.identity.translator_version != expected.translator_version)
+        return CacheReject::Translator;
+    if (h.identity.translator_hash != expected.translator_hash && h.blob_size > stale_blob_max_bytes)
         return CacheReject::Translator;
     if (h.identity.driver_version != expected.driver_version || h.identity.api_version != expected.api_version)
         return CacheReject::Driver;

@@ -156,7 +156,7 @@ bool TexDecoder::ensure_pipelines() {
                     .pName = "main" },
                 .layout = pipeline_layout
             };
-            const auto result = device.createComputePipeline(nullptr, pipeline_info);
+            const auto result = device.createComputePipeline(state.pipeline_cache.driver_cache().handle, pipeline_info);
             if (result.result != vk::Result::eSuccess)
                 throw std::runtime_error("compute pipeline");
             out = result.value;

@@ -51,11 +51,11 @@ inline constexpr size_t prewarm_list_max_entries = 4096;
 // an entry's opaque state is a fixed-size POD of the renderer; anything larger is not a list of this build
 inline constexpr uint32_t prewarm_list_max_state_bytes = 4096;
 
-// Everything that decides whether a remembered entry still describes the same pipeline. Invalidated with the shader cache
-// (shader_key: translator hash, version, features) and with the pipeline cache build identity (build_id, B148).
+// Everything that decides whether a remembered entry still describes the same pipeline. Neither the app build nor the
+// translator does: an entry is guest state and program ids, its shaders are translated again when they are missing.
 struct PrewarmListIdentity {
-    uint64_t build_id = 0; // pipeline cache identity of the build (ELF build id)
-    uint64_t shader_key = 0; // shader_cache_identity_key()
+    uint64_t recipe_hash = 0; // the sources that lay out and interpret an entry's state
+    uint64_t shader_key = 0; // shader-affecting configuration (features mask)
     uint64_t path_key = 0; // render path chosen at start-up (dynamic rendering, ROAA, extended dynamic state, ...)
     uint32_t state_size = 0; // size of one entry's opaque state
     uint32_t format_version = 1;
@@ -78,8 +78,8 @@ enum class PrewarmListReject : uint8_t {
     None,
     TooSmall,
     Format,
-    Build, // other build (pipeline cache build id)
-    Shader, // shader cache identity changed (translator / version / config)
+    Recipe, // entries are laid out or read differently
+    Shader, // shader-affecting configuration changed
     Path, // other render path chosen at start-up
     StateSize, // other entry layout
     Truncated,
@@ -92,8 +92,8 @@ inline const char *to_string(PrewarmListReject r) {
     case PrewarmListReject::None: return "accepted";
     case PrewarmListReject::TooSmall: return "file too small";
     case PrewarmListReject::Format: return "other file format";
-    case PrewarmListReject::Build: return "other build";
-    case PrewarmListReject::Shader: return "shader cache identity changed";
+    case PrewarmListReject::Recipe: return "recipe format changed";
+    case PrewarmListReject::Shader: return "shader config changed";
     case PrewarmListReject::Path: return "render path changed";
     case PrewarmListReject::StateSize: return "other entry layout";
     case PrewarmListReject::Truncated: return "file truncated";
@@ -148,8 +148,8 @@ inline PrewarmListReject decode_prewarm_list(const uint8_t *file, size_t file_si
     std::memcpy(&h, file, sizeof(h));
     if (h.magic != prewarm_list_magic || h.header_size != sizeof(PrewarmListHeader) || h.identity.format_version != expected.format_version)
         return PrewarmListReject::Format;
-    if (h.identity.build_id != expected.build_id)
-        return PrewarmListReject::Build;
+    if (h.identity.recipe_hash != expected.recipe_hash)
+        return PrewarmListReject::Recipe;
     if (h.identity.shader_key != expected.shader_key)
         return PrewarmListReject::Shader;
     if (h.identity.path_key != expected.path_key)

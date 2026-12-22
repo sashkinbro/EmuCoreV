@@ -386,3 +386,55 @@ TEST(ShaderCacheWriter, AProducerMayWriteItsOwnFileAndFlushWaitsForIt) {
     EXPECT_EQ(bytes, (std::vector<uint8_t>{ 2, 2 }));
     EXPECT_EQ(writer.failed_writes(), 1u);
 }
+
+TEST(ShaderCacheWarmupGuard, ABlobOfAnotherBuildGetsOneChance) {
+    TempDir dir;
+    const auto marker = dir.path / "pipeline-cache.marker";
+    EXPECT_TRUE(begin_shader_cache_warmup(marker, nullptr, 1));
+    EXPECT_FALSE(begin_shader_cache_warmup(marker, nullptr, 1)); // that run died
+    end_shader_cache_warmup(marker);
+    EXPECT_TRUE(begin_shader_cache_warmup(marker, nullptr, 1));
+}
+
+TEST(ShaderCacheFiles, ATranslatorChangeOnlyRemovesWhatTheTranslatorMade) {
+    TempDir dir;
+    const std::vector<uint8_t> bytes{ 1 };
+    for (const char *name : { "vk34-abc.spv", "hashs-vk.dat", "warmup.marker", "pipeline-cache-vk34-0123456789abcdef.dat", "pipeline-list-vk34-0123456789abcdef.dat", "pipeline-cache.marker" })
+        ASSERT_TRUE(write_file_atomic(dir.path / name, bytes));
+    remove_translated_shaders(dir.path);
+    EXPECT_FALSE(fsx::exists(dir.path / "vk34-abc.spv"));
+    EXPECT_FALSE(fsx::exists(dir.path / "hashs-vk.dat"));
+    EXPECT_FALSE(fsx::exists(dir.path / "warmup.marker"));
+    EXPECT_TRUE(fsx::exists(dir.path / "pipeline-cache-vk34-0123456789abcdef.dat"));
+    EXPECT_TRUE(fsx::exists(dir.path / "pipeline-list-vk34-0123456789abcdef.dat"));
+    EXPECT_TRUE(fsx::exists(dir.path / "pipeline-cache.marker"));
+    remove_translated_shaders(dir.path / "missing"); // the first start of a game
+}
+
+TEST(ShaderCacheFiles, OnlyTheNewestDriverVariantsStay) {
+    TempDir dir;
+    const std::vector<uint8_t> bytes{ 1 };
+    const std::string prefix = "pipeline-cache-vk34-";
+    const auto now = fsx::file_time_type::clock::now();
+    const auto put = [&](const std::string &name, int age) {
+        ASSERT_TRUE(write_file_atomic(dir.path / name, bytes));
+        fsx::last_write_time(dir.path / name, now - std::chrono::hours(age));
+    };
+    put(prefix + "0000000000000001.dat", 100); // the driver in use, not used for the longest time
+    put(prefix + "0000000000000002.dat", 1);
+    put(prefix + "0000000000000003.dat", 2);
+    put(prefix + "0000000000000004.dat", 3);
+    put("pipeline-cache-vk34.dat", 0); // before the names carried the driver
+    put("pipeline-cache-vk33-0000000000000002.dat", 0); // another translator version
+    put("pipeline-cache.marker", 0);
+    put("pipeline-list-vk34-0000000000000002.dat", 200);
+    EXPECT_EQ(prune_cache_variants(dir.path, "pipeline-cache-vk", prefix, prefix + "0000000000000001.dat"), 3u);
+    EXPECT_TRUE(fsx::exists(dir.path / (prefix + "0000000000000001.dat")));
+    EXPECT_TRUE(fsx::exists(dir.path / (prefix + "0000000000000002.dat")));
+    EXPECT_TRUE(fsx::exists(dir.path / (prefix + "0000000000000003.dat")));
+    EXPECT_FALSE(fsx::exists(dir.path / (prefix + "0000000000000004.dat")));
+    EXPECT_FALSE(fsx::exists(dir.path / "pipeline-cache-vk34.dat"));
+    EXPECT_FALSE(fsx::exists(dir.path / "pipeline-cache-vk33-0000000000000002.dat"));
+    EXPECT_TRUE(fsx::exists(dir.path / "pipeline-cache.marker"));
+    EXPECT_TRUE(fsx::exists(dir.path / "pipeline-list-vk34-0000000000000002.dat"));
+}

@@ -175,7 +175,7 @@ bool YuvConverter::ensure_pipelines() {
                 .pName = "main" },
             .layout = planar_pipeline_layout
         };
-        const auto result = device.createComputePipeline(nullptr, pipeline_info);
+        const auto result = device.createComputePipeline(state.pipeline_cache.driver_cache().handle, pipeline_info);
         if (result.result != vk::Result::eSuccess)
             throw std::runtime_error("compute pipeline");
         planar_pipeline = result.value;
@@ -276,7 +276,7 @@ const YcbcrObjects *YuvConverter::get_ycbcr_objects(yuv::Kind kind, uint8_t prof
                 .pName = "main" },
             .layout = objects->pipeline_layout
         };
-        const auto result = device.createComputePipeline(nullptr, pipeline_info);
+        const auto result = device.createComputePipeline(state.pipeline_cache.driver_cache().handle, pipeline_info);
         if (result.result != vk::Result::eSuccess)
             throw std::runtime_error("compute pipeline");
         objects->pipeline = result.value;

@@ -312,7 +312,7 @@ bool VKSurfaceCache::blit_draw(vk::CommandBuffer cmd, vk::Image src, vk::Format 
             .subpass = 0
         };
         pipeline_info.setStages(stages);
-        created.pipeline = state.device.createGraphicsPipeline(nullptr, pipeline_info).value;
+        created.pipeline = state.device.createGraphicsPipeline(state.pipeline_cache.driver_cache().handle, pipeline_info).value;
         pipeline_it = blit_draw_pipelines.emplace(key, created).first;
         LOG_WARN("{}: no blit support for {} -> {}, the blit is drawn", site, vk::to_string(src_format), vk::to_string(dst_format));
     }
@@ -4498,7 +4498,7 @@ void VKSurfaceCache::ensure_reinterpret_pipeline() {
         .stage = stage,
         .layout = reinterpret_pipeline_layout
     };
-    reinterpret_pipeline = state.device.createComputePipeline(nullptr, pipeline_info).value;
+    reinterpret_pipeline = state.device.createComputePipeline(state.pipeline_cache.driver_cache().handle, pipeline_info).value;
 
     constexpr uint32_t NB_SETS = 256;
     std::array<vk::DescriptorPoolSize, 2> pool_sizes{

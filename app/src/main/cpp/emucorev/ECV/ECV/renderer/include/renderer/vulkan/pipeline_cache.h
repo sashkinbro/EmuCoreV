@@ -303,6 +303,22 @@ public:
     // periodic save: a session that ends with a kill (lab runs, crashes) still leaves the cache of the last 30 s behind
     size_t last_saved_pipeline_count = 0;
     uint64_t last_save_time_s = 0;
+    // The driver's cache for the emulator's own pipelines (blits, texture decoding, video conversion): saved with the game's, or
+    // the first use of each in every session compiles on the render thread. Holds off a merge while the pipeline is made.
+    struct DriverCache {
+        std::shared_lock<std::shared_mutex> lock;
+        vk::PipelineCache handle;
+    };
+    DriverCache driver_cache() {
+        std::shared_lock<std::shared_mutex> lock(pipeline_cache_mutex);
+        return { std::move(lock), pipeline_cache };
+    }
+    // when the last frame was presented (steady clock, ms); nothing is drawn for a while: a loading screen
+    std::atomic<int64_t> last_present_ms{ 0 };
+    // a blob another build wrote is in use and has not proved itself yet (render thread; 0: no such blob)
+    uint64_t foreign_blob_since_s = 0;
+    // once a frame: the marker goes away after enough pipelines were made with that blob
+    void watch_foreign_blob(uint64_t now_s, bool closing = false);
 
     // modified by the surface cache, estimates if it is safe to use async pipeline compilation
     // (i.e that it does not causes permanent graphical issues)

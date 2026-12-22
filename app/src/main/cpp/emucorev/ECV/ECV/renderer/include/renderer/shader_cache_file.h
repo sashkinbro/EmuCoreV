@@ -12,6 +12,7 @@
 #include <xxhash.h>
 
 #include <array>
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -274,11 +275,11 @@ inline uint32_t read_warmup_marker(const std::filesystem::path &marker) {
 }
 
 // Returns false when the warm-up must be skipped. Otherwise the marker is (re)written with the count + 1.
-inline bool begin_shader_cache_warmup(const std::filesystem::path &marker, uint32_t *unclean_runs = nullptr) {
+inline bool begin_shader_cache_warmup(const std::filesystem::path &marker, uint32_t *unclean_runs = nullptr, uint32_t max_unclean = shader_cache_max_unclean_warmups) {
     const uint32_t previous = read_warmup_marker(marker);
     if (unclean_runs)
         *unclean_runs = previous;
-    if (previous >= shader_cache_max_unclean_warmups)
+    if (previous >= max_unclean)
         return false;
     const uint32_t v[2] = { previous + 1, (previous + 1) ^ 0xC0DE5CA5u };
     write_file_atomic(marker, v, sizeof(v));
@@ -288,6 +289,54 @@ inline bool begin_shader_cache_warmup(const std::filesystem::path &marker, uint3
 inline void end_shader_cache_warmup(const std::filesystem::path &marker) {
     std::error_code ec;
     std::filesystem::remove(marker, ec);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Files that exist once per driver or render path (<prefix><16 hex digits>.dat): the newest `keep` stay, the one in use
+// among them. Any other name that starts with `family` is of an older version. Returns how many were deleted.
+inline size_t prune_cache_variants(const std::filesystem::path &dir, const std::string &family, const std::string &prefix, const std::string &in_use, size_t keep = 3) {
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> others;
+    std::vector<std::filesystem::path> remove;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const std::string name = it->path().filename().string();
+        if (name.rfind(family, 0) != 0 || name == in_use)
+            continue;
+        std::error_code time_ec;
+        const auto time = std::filesystem::last_write_time(it->path(), time_ec);
+        if (name.rfind(prefix, 0) != 0 || name.size() != prefix.size() + 16 + 4 || time_ec)
+            remove.push_back(it->path());
+        else
+            others.emplace_back(time, it->path());
+    }
+    std::sort(others.begin(), others.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    for (size_t i = keep > 0 ? keep - 1 : 0; i < others.size(); i++)
+        remove.push_back(others[i].second);
+    size_t removed = 0;
+    for (const auto &path : remove) {
+        std::error_code rm_ec;
+        removed += std::filesystem::remove(path, rm_ec);
+    }
+    return removed;
+}
+
+// What the translator made: entries, manifest and markers. The driver's pipeline cache (keyed by the SPIR-V itself) and
+// the prewarm list (guest state and program ids) stay valid and rebuild the pipelines in the background.
+inline bool is_translated_shader_file(const std::string &name) {
+    return name.rfind("pipeline-", 0) != 0; // pipeline-cache-*, pipeline-list-* and the marker of the former
+}
+
+inline void remove_translated_shaders(const std::filesystem::path &dir) {
+    std::vector<std::filesystem::path> remove;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        if (is_translated_shader_file(it->path().filename().string()))
+            remove.push_back(it->path());
+    }
+    for (const auto &path : remove) {
+        std::error_code rm_ec;
+        std::filesystem::remove_all(path, rm_ec);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------

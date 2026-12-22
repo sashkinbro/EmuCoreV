@@ -64,6 +64,8 @@ add_executable(core_host_tests
     title_defaults_tests.cpp
     guest_scheduler_tests.cpp
     adpf_thread_scan_tests.cpp
+    flip_pace_tests.cpp
+    translator_inputs_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
     ring_reuse_tests.cpp
@@ -87,6 +89,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/ngs/include"
     "${CORE_ROOT}/io/include"
     "${CORE_ROOT}/dialog/include"
+    "${CORE_ROOT}/display/include"
     "${CORE_ROOT}/renderer/include"
     "${CORE_ROOT}/shader/include"
     "${CORE_ROOT}/gxm/include"
@@ -108,6 +111,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/modules/SceVideodec"
     "${CORE_ROOT}/codec/include"
     "${CORE_ROOT}/modules/SceLibKernel")
+target_compile_definitions(core_host_tests PRIVATE ECV_CORE_ROOT="${CORE_ROOT}")
 target_link_libraries(core_host_tests PRIVATE gtest_host)
 target_compile_options(core_host_tests PRIVATE -Wall -Wextra)
 
