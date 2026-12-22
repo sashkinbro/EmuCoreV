@@ -30,6 +30,7 @@
 
 #include <renderer/compile_stats.h>
 #include <renderer/functions.h>
+#include <renderer/priority_lend.h>
 #include <renderer/program_source.h>
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/state.h>
@@ -73,6 +74,7 @@
 namespace {
 // Pipeline prewarm threads: nice 10 (background work), capped, so they never compete with the render and guest threads.
 constexpr int prewarm_worker_nice = 10;
+constexpr int async_compile_nice = 5;
 
 uint64_t prewarm_thread_id() {
 #if defined(__ANDROID__) || defined(__linux__)
@@ -90,17 +92,63 @@ void prewarm_set_nice([[maybe_unused]] uint64_t thread_id, [[maybe_unused]] int 
 #endif
 }
 
+bool prewarm_get_nice([[maybe_unused]] uint64_t thread_id, [[maybe_unused]] int &nice) {
+#if defined(__ANDROID__) || defined(__linux__)
+    errno = 0;
+    nice = getpriority(PRIO_PROCESS, static_cast<id_t>(thread_id));
+    return errno == 0;
+#else
+    return false;
+#endif
+}
+
+renderer::PriorityLender &priority_lender() {
+    // never destroyed: worker threads may still use it while the process exits
+    static auto *lender = new renderer::PriorityLender(prewarm_get_nice, prewarm_set_nice);
+    return *lender;
+}
+
 // A draw that cannot be skipped waits for the background job of its pipeline: the worker gets the waiting thread's priority
 // until its next job (priority inheritance; otherwise the render thread waits on a nice-10 thread that every other thread
 // preempts). The worker is the one thread compiling that key, so lending it the priority is the shortest wait: compiling the
 // key again on the render thread would only race the worker for the same driver work.
-void prewarm_lend_priority([[maybe_unused]] uint64_t worker) {
-#if defined(__ANDROID__) || defined(__linux__)
-    errno = 0;
-    const int own = getpriority(PRIO_PROCESS, 0); // this thread's nice value (Linux: per thread)
-    if (errno == 0 && own < prewarm_worker_nice)
-        prewarm_set_nice(worker, own);
-#endif
+void prewarm_lend_priority(uint64_t worker) {
+    priority_lender().lend(prewarm_thread_id(), worker);
+}
+
+// The calling thread if it is a background worker others may lend their priority to (id 0: it is not).
+struct BackgroundThread {
+    uint64_t id = 0;
+    int nice = 0; // its own priority
+    bool keep_loan = false; // a draw may be waiting for the whole job (prewarm claim), not only for the gate released now
+};
+thread_local BackgroundThread background_thread;
+
+void start_background_thread(int nice) {
+    background_thread = { prewarm_thread_id(), nice, false };
+    prewarm_set_nice(background_thread.id, nice);
+}
+
+// Takes the gate or waits for the thread that owns it, at no lower priority than the caller's.
+template <typename T>
+typename renderer::CompileGate<T>::Acquired acquire_gate(renderer::CompileGate<T> &gate) {
+    COMPILE_TIMER(wait_timer);
+    uint64_t waiter = 0;
+    const auto acquired = gate.acquire(background_thread.id, [&](uint64_t owner) {
+        COMPILE_TIMER_BEGIN(wait_timer, renderer::gate_wait_event());
+        if (!waiter)
+            waiter = prewarm_thread_id();
+        priority_lender().block(waiter, owner);
+    });
+    if (waiter)
+        priority_lender().unblock(waiter);
+    return acquired;
+}
+
+// after finish() / fail() of a gate this thread owned: nobody waits for it any more
+void drop_gate_loan() {
+    if (background_thread.id && !background_thread.keep_loan)
+        priority_lender().restore(background_thread.id, background_thread.nice);
 }
 } // namespace
 
@@ -397,7 +445,7 @@ void PipelineCache::init(bool support_rasterized_order_access) {
     // pipeline prewarm: capped and low priority so it never competes with the render and guest threads
     prewarm_workers.configure(PrewarmWorkers::default_thread_count(std::thread::hardware_concurrency()),
         [this](const PrewarmJob &job) { prewarm_run(job); },
-        [] { prewarm_set_nice(prewarm_thread_id(), prewarm_worker_nice); });
+        [] { start_background_thread(prewarm_worker_nice); });
 
     if (state.use_graphics_pipeline_library) {
         {
@@ -939,11 +987,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
     }
     // another thread may be compiling the same exact shader at the same time
     // it's no use re-compiling it, so wait (blocking, not spinning) for the other thread being done
-    COMPILE_TIMER(wait_timer);
-    const auto acquired = gate->acquire([&] {
-        COMPILE_TIMER_BEGIN(wait_timer, gate_wait_event());
-    });
-    COMPILE_TIMER_END(wait_timer);
+    const auto acquired = acquire_gate(*gate);
     if (acquired.status == CompileGate<vk::ShaderModule>::Status::Failed)
         return make_stage(nullptr);
     if (acquired.status == CompileGate<vk::ShaderModule>::Status::Ready)
@@ -1003,6 +1047,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
         gate->finish(module);
     else
         gate->fail(permanent_failure);
+    drop_gate_loan();
 
     return make_stage(module);
 }
@@ -1401,7 +1446,7 @@ const VertexInputDynamicCache &PipelineCache::get_vertex_input_dynamic(const Sce
 }
 
 void PipelineCache::compiler_thread(MemState &mem) {
-    prewarm_set_nice(prewarm_thread_id(), 5);
+    start_background_thread(async_compile_nice);
     moodycamel::ConsumerToken consumer_token(pipeline_compile_queue);
 
     // just a single loop, waiting for a pipeline compile request and compiling it
@@ -1533,11 +1578,7 @@ static vk::Pipeline acquire_or_build_gpl_lib(std::mutex &mtx, unordered_map_stab
         std::lock_guard<std::mutex> lock(mtx);
         gate = &map.try_emplace(key).first->second;
     }
-    COMPILE_TIMER(wait_timer);
-    const auto acquired = gate->acquire([&] {
-        COMPILE_TIMER_BEGIN(wait_timer, gate_wait_event());
-    });
-    COMPILE_TIMER_END(wait_timer);
+    const auto acquired = acquire_gate(*gate);
     if (acquired.status == CompileGate<vk::Pipeline>::Status::Ready)
         return acquired.value;
     if (acquired.status == CompileGate<vk::Pipeline>::Status::Failed)
@@ -1551,12 +1592,12 @@ static vk::Pipeline acquire_or_build_gpl_lib(std::mutex &mtx, unordered_map_stab
         LOG_WARN("GPL library creation failed: {}", e.what());
         lib = nullptr;
     }
-    if (lib) {
+    if (lib)
         gate->finish(lib);
-        return lib;
-    }
-    gate->fail(false);
-    return nullptr;
+    else
+        gate->fail(false);
+    drop_gate_loan();
+    return lib;
 }
 
 static uint64_t gpl_rp_compat_key(const RenderPassArgs &args) {
@@ -2965,8 +3006,9 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
     MemState &mem = *state.mem;
     const uint64_t thread_id = prewarm_thread_id();
     // back to background priority if a waiting draw lent this thread its own for the previous job
-    prewarm_set_nice(thread_id, prewarm_worker_nice);
+    priority_lender().restore(thread_id, prewarm_worker_nice);
     const bool is_pipeline = job.kind == PrewarmJob::Kind::Pipeline;
+    background_thread.keep_loan = is_pipeline;
     PrewarmEntry entry;
     if (is_pipeline ? !prewarm.begin(job.key, entry, thread_id) : (job.from_list && !prewarm.peek(job.key, entry)))
         return;

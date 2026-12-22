@@ -109,15 +109,54 @@ TEST(CompileGate, TransientFailureLetsAWaiterRetry) {
 TEST(CompileGate, OnWaitRunsOnlyWhenTheCallerBlocks) {
     Gate gate;
     std::atomic<int> waits{ 0 };
-    const auto on_wait = [&] { ++waits; };
-    ASSERT_EQ(gate.acquire(on_wait).status, Gate::Status::Owner);
+    const auto on_wait = [&](uint64_t owner) {
+        EXPECT_EQ(owner, 11u);
+        ++waits;
+    };
+    ASSERT_EQ(gate.acquire(11, on_wait).status, Gate::Status::Owner);
     EXPECT_EQ(waits.load(), 0);
-    std::thread waiter([&] { EXPECT_EQ(gate.acquire(on_wait).value, 5); });
+    std::thread waiter([&] { EXPECT_EQ(gate.acquire(12, on_wait).value, 5); });
     wait_until(waits, 1);
     gate.finish(5);
     waiter.join();
     const int blocked = waits.load();
     EXPECT_GE(blocked, 1);
-    EXPECT_EQ(gate.acquire(on_wait).value, 5);
+    EXPECT_EQ(gate.acquire(12, on_wait).value, 5);
     EXPECT_EQ(waits.load(), blocked);
+}
+
+TEST(CompileGate, AWaiterLearnsTheNewOwnerAfterATransientFailure) {
+    Gate gate;
+    std::atomic<uint64_t> seen{ 0 };
+    std::atomic<int> blocked{ 0 }, retrying{ 0 };
+    ASSERT_EQ(gate.acquire(1, [](uint64_t) {}).status, Gate::Status::Owner);
+    std::atomic<bool> release{ false };
+    std::vector<std::thread> waiters;
+    for (uint64_t id : { 2, 3 }) {
+        waiters.emplace_back([&, id] {
+            const auto r = gate.acquire(id, [&](uint64_t owner) {
+                seen = owner;
+                ++blocked;
+            });
+            if (r.status == Gate::Status::Owner) {
+                ++retrying;
+                while (!release)
+                    std::this_thread::yield();
+                gate.finish(static_cast<int>(id));
+            }
+        });
+    }
+    wait_until(blocked, 2);
+    EXPECT_EQ(seen.load(), 1u);
+    gate.fail(false);
+    wait_until(retrying, 1);
+    wait_until(blocked, 3); // the other one goes back to waiting, now for the thread that retries
+    const uint64_t owner = seen.load();
+    EXPECT_TRUE(owner == 2 || owner == 3);
+    release = true;
+    for (auto &t : waiters)
+        t.join();
+    int value = 0;
+    EXPECT_TRUE(gate.try_get(value));
+    EXPECT_EQ(static_cast<uint64_t>(value), owner);
 }

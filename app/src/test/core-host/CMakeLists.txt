@@ -33,6 +33,7 @@ add_executable(core_host_tests
     compile_gate_tests.cpp
     compile_stats_tests.cpp
     pending_merge_tests.cpp
+    priority_lend_tests.cpp
     transfer_fill_tests.cpp
     rtc_text_tests.cpp
     ngs_dsp_tests.cpp

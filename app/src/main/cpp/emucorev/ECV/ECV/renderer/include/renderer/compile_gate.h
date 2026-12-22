@@ -23,6 +23,7 @@
 // receives the result, a failure included, so a failed compilation can never leave waiters hanging.
 
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 
 namespace renderer {
@@ -42,15 +43,17 @@ public:
     };
 
     Acquired acquire() {
-        return acquire([] {});
+        return acquire(0, [](uint64_t) {});
     }
 
-    // on_wait: called before each wait for another thread's compilation, with the slot locked (keep it short)
+    // self: identifies the caller to later waiters if it becomes the owner (0: nobody they can help).
+    // on_wait(owner): called before each wait for another thread's compilation, with the slot locked: the owner cannot finish
+    // during the call (keep it short)
     template <typename OnWait>
-    Acquired acquire(OnWait &&on_wait) {
+    Acquired acquire(uint64_t self, OnWait &&on_wait) {
         std::unique_lock<std::mutex> lock(mutex_);
         while (state_ == State::Compiling) {
-            on_wait();
+            on_wait(owner_);
             cv_.wait(lock);
         }
         switch (state_) {
@@ -60,6 +63,7 @@ public:
             return { Status::Failed, T() };
         default:
             state_ = State::Compiling;
+            owner_ = self;
             return { Status::Owner, T() };
         }
     }
@@ -105,6 +109,7 @@ private:
     std::mutex mutex_;
     std::condition_variable cv_;
     State state_ = State::Empty;
+    uint64_t owner_ = 0; // Compiling: the owner's `self`
     T value_ = T();
 };
 
