@@ -364,3 +364,25 @@ TEST(GuestScheduler, HostWorkUnderContentionNeverLosesOrDuplicatesACore) {
     EXPECT_EQ(sched.running(), 0);
     EXPECT_EQ(sched.waiting(), 0);
 }
+
+TEST(GuestScheduler, PreemptionRequestEndsWhenTheWaiterGetsAnotherCore) {
+    Scheduler sched(fake_stop, no_min_slice());
+    FullMachine machine(sched, 100);
+    const auto total_stops = [&] { return machine.cpus[0].stops + machine.cpus[1].stops + machine.cpus[2].stops; };
+    FakeCpu first, second;
+    std::atomic<int> first_core{ -1 }, second_core{ -1 };
+    std::thread waker([&] { first_core = sched.acquire(&first, 50, 1u | 2u, Requeue::Back); });
+    ASSERT_TRUE(wait_until([&] { return total_stops() > 0; }));
+    const int victim = machine.cpus[0].stops > 0 ? 0 : 1;
+    // the other core frees up first: the victim runs on, and is a candidate again for the next waiter
+    sched.release(1 - victim, &machine.cpus[1 - victim]);
+    waker.join();
+    EXPECT_EQ(first_core.load(), 1 - victim);
+    const int before = machine.cpus[victim].stops;
+    std::thread waker2([&] { second_core = sched.acquire(&second, 50, 1u << victim, Requeue::Back); });
+    EXPECT_TRUE(wait_until([&] { return machine.cpus[victim].stops > before; }));
+    sched.release(victim, &machine.cpus[victim]);
+    waker2.join();
+    EXPECT_EQ(second_core.load(), victim);
+    sched.reset();
+}

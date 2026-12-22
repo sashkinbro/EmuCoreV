@@ -96,6 +96,9 @@ public:
             preempt_for_locked(self, now);
             cv_.wait_for(lock, timing_.recheck);
         }
+        // got another core than the one it asked for: that holder runs on, a later waiter may preempt it
+        if (self.victim_core >= 0 && cores_[self.victim_core].cpu == self.victim_cpu)
+            cores_[self.victim_core].preempt_requested = false;
         return self.granted;
     }
 
