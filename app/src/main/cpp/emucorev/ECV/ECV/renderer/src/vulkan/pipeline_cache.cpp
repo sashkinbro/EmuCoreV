@@ -50,6 +50,7 @@
 #include <util/log.h>
 #include <util/prepared_work.h>
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <mutex>
@@ -606,9 +607,14 @@ void PipelineCache::save_pipeline_cache() {
     // saved without its key; the next session then only treats it as new.
     std::vector<uint64_t> keys;
     keys.reserve(pipelines.size());
-    for (const auto &[hash, _] : pipelines)
-        keys.push_back(hash);
-    last_saved_pipeline_count = keys.size();
+    {
+        // the blob does not have the pipelines whose worker cache is not merged yet (saved again after the merge)
+        const std::lock_guard<std::mutex> guard(scene_caches_mutex);
+        for (const auto &[hash, _] : pipelines)
+            if (!scene_merge.contains(hash))
+                keys.push_back(hash);
+    }
+    last_saved_pipeline_count = pipelines.size();
     last_save_time_s = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 
     cache_save_running.store(true, std::memory_order_release);
@@ -659,6 +665,40 @@ void PipelineCache::write_pipeline_cache(const PipelineCacheIdentity &identity, 
     LOG_WARN("pipeline cache: saved ({} pipelines, {} bytes)", keys.size(), file.size() - blob_offset);
 }
 
+bool PipelineCache::merge_scene_caches(bool wait) {
+    std::vector<vk::PipelineCache> &caches = scene_compile_pool.caches;
+    const bool merged = scene_merge.run(pipeline_cache_mutex, wait, [&](const std::vector<size_t> &slots) {
+        COMPILE_SCOPE(CacheMerge);
+        std::vector<vk::PipelineCache> dirty;
+        dirty.reserve(slots.size());
+        for (const size_t slot : slots)
+            if (caches[slot]) // null: already merged, its replacement could not be created (compiles then use the main cache)
+                dirty.push_back(caches[slot]);
+        if (!dirty.empty())
+            state.device.mergePipelineCaches(pipeline_cache, dirty);
+        for (const size_t slot : slots) {
+            state.device.destroyPipelineCache(caches[slot]);
+            caches[slot] = nullptr;
+            caches[slot] = state.device.createPipelineCache({});
+        }
+    });
+    scene_merge_pending.store(!merged, std::memory_order_relaxed);
+    return merged;
+}
+
+void PipelineCache::merge_pending_scene_caches(bool wait) {
+    // (without the lock the flag is only a hint for the frame poll; the final merge takes the lock and looks itself)
+    if (!wait && !scene_merge_pending.load(std::memory_order_relaxed))
+        return;
+    const std::lock_guard<std::mutex> guard(scene_caches_mutex);
+    if (scene_merge.empty() || !merge_scene_caches(wait))
+        return;
+    // a save that already ran did not have these: save again unless one is due anyway
+    uint64_t none = std::numeric_limits<uint64_t>::max();
+    const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    next_pipeline_cache_save.compare_exchange_strong(none, static_cast<uint64_t>(time_s) + pipeline_cache_save_delay);
+}
+
 void PipelineCache::cleanup() {
     // stop scene compile pool before touching pipeline_cache or shaders
     {
@@ -676,6 +716,8 @@ void PipelineCache::cleanup() {
             state.device.destroyPipelineCache(cache);
     }
     scene_compile_pool.caches.clear();
+    scene_merge.clear();
+    scene_merge_pending = false;
 
     // stop threads
     prewarm_stop();
@@ -3133,6 +3175,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         GxmRecordState record;
         shader::Hints hints;
         vk::Pipeline result{};
+        vk::PipelineCache result_cache{}; // the worker cache that holds its driver data (null: the main cache)
         PrewarmEntry prewarm_entry;
         bool has_prewarm_entry = false;
         bool prewarm_is_new = false;
@@ -3455,6 +3498,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
     }
 
     COMPILE_SCOPE(ScenePrecompile);
+    const std::lock_guard<std::mutex> scene_caches_guard(scene_caches_mutex);
     const uint32_t hw = std::thread::hardware_concurrency();
     const size_t total_threads = static_cast<size_t>(std::clamp(hw > 2u ? hw - 2u : 2u, 2u, 6u));
     if (scene_compile_pool.caches.empty()) {
@@ -3505,13 +3549,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         PipelineDsInfo ds_info;
         vk::SampleCountFlagBits samples;
         bool use_gpl;
-        std::vector<std::atomic<bool>> dirty_caches;
-        vk::PipelineCache base_caches[6]{};
-    } dispatch{ &jobs, &mem, ds_info, samples, state.use_graphics_pipeline_library, std::vector<std::atomic<bool>>(total_threads) };
-    for (size_t i = 0; i < total_threads; i++) {
-        dispatch.dirty_caches[i].store(false, std::memory_order_relaxed);
-        dispatch.base_caches[i] = scene_compile_pool.caches[i];
-    }
+    } dispatch{ &jobs, &mem, ds_info, samples, state.use_graphics_pipeline_library };
 
     const auto run_one = +[](PipelineCache *self, void *ctx_v, size_t idx, vk::PipelineCache worker_cache) {
         auto *d = static_cast<DispatchCtx *>(ctx_v);
@@ -3522,14 +3560,8 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
             job.pipe_type, job.render_pass, *job.vertex_program_gxm, *job.fragment_program_gxm,
             job.vertex_source, job.fragment_source, job.record, job.hints, *d->mem, d->ds_info, job.variant,
             d->samples, false, d->use_gpl ? job.key : 0, use_cache);
-        if (job.result && !job.already_in_cache) {
-            for (size_t i = 0; i < d->dirty_caches.size(); i++) {
-                if (d->base_caches[i] == worker_cache) {
-                    d->dirty_caches[i].store(true, std::memory_order_relaxed);
-                    break;
-                }
-            }
-        }
+        if (use_cache)
+            job.result_cache = use_cache;
     };
 
     {
@@ -3558,24 +3590,15 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         });
     }
 
-    std::vector<vk::PipelineCache> dirty;
-    dirty.reserve(total_threads);
-    for (size_t i = 0; i < total_threads; i++) {
-        if (dispatch.dirty_caches[i].load(std::memory_order_relaxed))
-            dirty.push_back(scene_compile_pool.caches[i]);
+    const std::vector<vk::PipelineCache> &worker_caches = scene_compile_pool.caches;
+    for (const SceneCompileJob &job : jobs) {
+        if (job.result && job.result_cache)
+            scene_merge.add(static_cast<size_t>(std::find(worker_caches.begin(), worker_caches.end(), job.result_cache) - worker_caches.begin()), job.key);
     }
-    if (!dirty.empty()) {
-        COMPILE_SCOPE(CacheMerge);
-        {
-            std::unique_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
-            state.device.mergePipelineCaches(pipeline_cache, dirty);
-        }
-        for (size_t i = 0; i < total_threads; i++) {
-            if (dispatch.dirty_caches[i].load(std::memory_order_relaxed)) {
-                state.device.destroyPipelineCache(scene_compile_pool.caches[i]);
-                scene_compile_pool.caches[i] = state.device.createPipelineCache({});
-            }
-        }
+    // The pipelines are usable already, the merge only matters for the saved cache. Every background compile holds the cache lock for
+    // its whole driver call, so never wait for them here: swap_window tries again each frame.
+    if (!merge_scene_caches(false)) {
+        COMPILE_SCOPE(MergeDeferred);
     }
 
     bool any_compiled = false;

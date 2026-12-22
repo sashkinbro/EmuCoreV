@@ -19,6 +19,7 @@
 
 #include <blockingconcurrentqueue.h>
 #include <renderer/compile_gate.h>
+#include <renderer/pending_merge.h>
 #include <renderer/pipeline_prewarm.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/depth_stencil_model.h>
@@ -166,6 +167,13 @@ private:
         void (*run_job)(PipelineCache *self, void *ctx, size_t job_idx, vk::PipelineCache cache) = nullptr;
         void *job_ctx = nullptr;
     } scene_compile_pool;
+    // The worker caches of the pool and what in them is not merged yet. Held by the render thread from the dispatch of a scene to its
+    // merge; the thread that closes the game takes it for the final merge. Taken before pipeline_cache_mutex.
+    std::mutex scene_caches_mutex;
+    PendingMerge scene_merge;
+    std::atomic<bool> scene_merge_pending{ false };
+    // scene_caches_mutex held. False: the main cache is in use and wait is not set, everything stays pending
+    bool merge_scene_caches(bool wait);
 
     // first index: 0 if color is backed by memory, 1 otherwise
     // second index: 1 if the depth aspect is loaded at scene start, 0 if cleared
@@ -318,6 +326,8 @@ public:
     void read_pipeline_cache();
     // Snapshots what to save and hands it to the cache writer thread (flush_shader_cache_writes waits for it).
     void save_pipeline_cache();
+    // Merges what precompile_scene_pipelines had to leave behind: once a frame without waiting, before the last save with wait.
+    void merge_pending_scene_caches(bool wait);
     // the previous save is not on disk yet: the periodic save waits for it instead of queueing another one
     bool save_in_progress() const { return cache_save_running.load(std::memory_order_acquire); }
 

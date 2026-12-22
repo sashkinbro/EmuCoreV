@@ -58,6 +58,7 @@ enum class CompileEvent : uint8_t {
     LtoLink, // link-time optimised relink of a fast-linked pipeline
     CacheSerialize, // vkGetPipelineCacheData
     CacheWrite, // pipeline cache file written
+    MergeDeferred, // the scene workers' caches could not be merged now (count only)
     Count
 };
 
@@ -85,6 +86,7 @@ constexpr const char *compile_event_name(CompileEvent event) {
     case CompileEvent::LtoLink: return "ECV LTO link";
     case CompileEvent::CacheSerialize: return "ECV cache serialize";
     case CompileEvent::CacheWrite: return "ECV cache write";
+    case CompileEvent::MergeDeferred: return "ECV merge deferred";
     case CompileEvent::Count: break;
     }
     return "ECV ?";
