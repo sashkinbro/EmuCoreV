@@ -183,16 +183,21 @@ void ThreadState::wake() {
 #if ECV_ORACLE
     ecv::oracle::hle::wake(g_tls_guest_thread ? g_tls_guest_thread->id : 0, id);
 #endif
-    const std::lock_guard<std::mutex> lock(mutex);
-    wake_pending = true;
+    // Notified without the lock, or the woken thread runs straight into it. Every caller keeps the thread
+    // alive with a reference of its own.
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        wake_pending = true;
+    }
     wait_cv.notify_all();
 }
 
 bool ThreadState::try_wake() {
-    const std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
+    std::unique_lock<std::mutex> lock(mutex, std::try_to_lock);
     if (!lock.owns_lock())
         return false;
     wake_pending = true;
+    lock.unlock();
     wait_cv.notify_all();
     return true;
 }
@@ -206,6 +211,9 @@ SceUInt32 ThreadState::process_callbacks() {
             return 0;
         }
         if (is_processing_callbacks)
+            return 0;
+        // the usual case, on every ...CB call of a game: nothing was notified, nothing to dispatch
+        if (!callbacks_pending)
             return 0;
         if (wait_continuations.empty()) {
             dispatch = std::make_shared<WaitContinuation>();
@@ -284,8 +292,10 @@ SceUInt32 ThreadState::continue_callbacks(bool fresh) {
 }
 
 void ThreadState::notify_callbacks() {
-    const std::lock_guard<std::mutex> lock(mutex);
-    callbacks_pending = true;
+    {
+        const std::lock_guard<std::mutex> lock(mutex);
+        callbacks_pending = true;
+    }
     wait_cv.notify_all();
 }
 

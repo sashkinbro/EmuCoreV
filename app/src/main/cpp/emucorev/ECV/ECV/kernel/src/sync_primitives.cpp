@@ -109,12 +109,10 @@ static typename Objects::mapped_type cached_wait_object(KernelState &kernel, Sce
     return nullptr;
 }
 
+// The side that signals, sets, clears or releases: the same cache, but never the object of a wait that is being
+// restored (that one is owned by the continuation and may already be deleted for everybody else).
 template <class Objects>
-static typename Objects::mapped_type find_wait_object(KernelState &kernel, SceUID uid, Objects &objects) {
-    if (g_tls_guest_thread) {
-        if (auto object = g_tls_guest_thread->restoring_wait_object(uid))
-            return std::static_pointer_cast<typename Objects::mapped_type::element_type>(object);
-    }
+static typename Objects::mapped_type find_sync_object(KernelState &kernel, SceUID uid, Objects &objects) {
     if (auto cached = cached_wait_object(kernel, uid, objects))
         return cached;
     auto object = lock_and_find(uid, objects, kernel.mutex);
@@ -123,6 +121,15 @@ static typename Objects::mapped_type find_wait_object(KernelState &kernel, SceUI
         g_mutex_cache[g_mutex_cache_next++ % g_mutex_cache.size()] = { uid, &objects, kernel.sync_cache_identity, generation, object };
     }
     return object;
+}
+
+template <class Objects>
+static typename Objects::mapped_type find_wait_object(KernelState &kernel, SceUID uid, Objects &objects) {
+    if (g_tls_guest_thread) {
+        if (auto object = g_tls_guest_thread->restoring_wait_object(uid))
+            return std::static_pointer_cast<typename Objects::mapped_type::element_type>(object);
+    }
+    return find_sync_object(kernel, uid, objects);
 }
 
 inline static MutexPtr find_mutex(KernelState &kernel, SceUID mutexid, SyncWeight weight) {
@@ -284,7 +291,7 @@ SceInt32 simple_event_waitorpoll(KernelState &kernel, const char *export_name, S
 }
 
 SceInt32 simple_event_setorpulse(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 pattern, SceUInt64 user_data, bool is_set) {
-    const SimpleEventPtr event = lock_and_find(event_id, kernel.simple_events, kernel.mutex);
+    const SimpleEventPtr event = find_sync_object(kernel, event_id, kernel.simple_events);
     if (!event) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID);
     }
@@ -334,7 +341,7 @@ SceInt32 simple_event_setorpulse(KernelState &kernel, const char *export_name, S
 }
 
 SceInt32 simple_event_clear(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 clear_pattern) {
-    const SimpleEventPtr event = lock_and_find(event_id, kernel.simple_events, kernel.mutex);
+    const SimpleEventPtr event = find_sync_object(kernel, event_id, kernel.simple_events);
     if (!event) {
         // this may also be a timer event
         return timer_clear(kernel, export_name, thread_id, event_id, clear_pattern);
@@ -420,7 +427,7 @@ static void timer_schedule_event(TimerPtr &timer) {
 }
 
 SceInt32 timer_set(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID timer_handle, SceUID type, SceKernelSysClock *interval, SceInt32 repeats) {
-    TimerPtr timer = lock_and_find(timer_handle, kernel.timers, kernel.mutex);
+    TimerPtr timer = find_sync_object(kernel, timer_handle, kernel.timers);
     if (!timer)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_TIMER_ID);
 
@@ -462,15 +469,12 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
             timer->waiters.size());
     }
 
-    if (timeout)
-        LOG_WARN_ONCE("Ignoring timeout");
-
     const ThreadStatePtr thread = kernel.get_thread(thread_id);
     if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
 
     WaitContinuationScope continuation(*thread, WaitOperation::timer,
-        { static_cast<uint32_t>(event_id), bit_pattern, thread->guest_address(result_pattern), thread->guest_address(user_data) }, timeout, callbacks, Deadline::max());
+        { static_cast<uint32_t>(event_id), bit_pattern, thread->guest_address(result_pattern), thread->guest_address(user_data) }, timeout, callbacks, deadline_from(timeout));
     continuation.record->object = timer;
     auto lock = continuation.resuming ? std::unique_lock(timer->mutex) : timer->lock();
     if (!lock)
@@ -515,15 +519,16 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
             timer->waiters.push(waiter);
         }
 
+        const Deadline timeout_deadline = continuation.deadline();
         while (true) {
             if (waiter.result)
                 return *waiter.result;
             // only the first waiter waits for the event, the others wait until they are first
             const bool is_first = timer->waiters.front() == &waiter;
-            Deadline deadline = Deadline::max();
+            Deadline deadline = timeout_deadline;
             if (is_first && timer->next_event != std::numeric_limits<uint64_t>::max()) {
                 const uint64_t wait_time = timer->next_event > current_time ? timer->next_event - current_time : 0;
-                deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(wait_time);
+                deadline = std::min(deadline, Deadline(std::chrono::steady_clock::now() + std::chrono::microseconds(wait_time)));
             }
 
             lock.unlock();
@@ -538,8 +543,17 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
             current_time = get_current_time();
             if (timer->waiters.front() == &waiter && (timer->event_set || current_time > timer->next_event))
                 break;
+
+            if (!waiter.result && std::chrono::steady_clock::now() >= timeout_deadline) {
+                timer->waiters.remove(waiter);
+                // another waiter may be the first now
+                timer->waiters.notify_all();
+                writeback_timeout(timeout, timeout_deadline);
+                return SCE_KERNEL_ERROR_WAIT_TIMEOUT;
+            }
         }
 
+        writeback_timeout(timeout, timeout_deadline);
         timer->waiters.remove(waiter);
 
         timer->event_set = !timer->is_pulse && !(timer->attr & SCE_KERNEL_EVENT_ATTR_AUTO_RESET);
@@ -555,7 +569,7 @@ SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID t
 
 // this function is actually only called by simple_event_clear
 SceInt32 timer_clear(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 clear_pattern) {
-    TimerPtr timer = lock_and_find(event_id, kernel.timers, kernel.mutex);
+    TimerPtr timer = find_sync_object(kernel, event_id, kernel.timers);
     if (!timer) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID);
     }
@@ -573,7 +587,7 @@ SceInt32 timer_clear(KernelState &kernel, const char *export_name, SceUID thread
 }
 
 SceInt32 timer_start(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID timer_handle) {
-    TimerPtr timer = lock_and_find(timer_handle, kernel.timers, kernel.mutex);
+    TimerPtr timer = find_sync_object(kernel, timer_handle, kernel.timers);
     if (!timer)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_TIMER_ID);
 
@@ -592,7 +606,7 @@ SceInt32 timer_start(KernelState &kernel, const char *export_name, SceUID thread
 }
 
 SceInt32 timer_stop(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID timer_handle) {
-    const TimerPtr timer = lock_and_find(timer_handle, kernel.timers, kernel.mutex);
+    const TimerPtr timer = find_sync_object(kernel, timer_handle, kernel.timers);
     if (!timer)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_TIMER_ID);
 
@@ -979,7 +993,7 @@ SceInt32 rwlock_unlock(KernelState &kernel, MemState &mem, const char *export_na
     const ThreadStatePtr current_thread = kernel.get_thread(thread_id);
     if (!current_thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
-    const RWLockPtr rwlock = lock_and_find(lock_id, kernel.rwlocks, kernel.mutex);
+    const RWLockPtr rwlock = find_sync_object(kernel, lock_id, kernel.rwlocks);
 
     if (!rwlock)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_RW_LOCK_ID);
@@ -1064,7 +1078,6 @@ SceUID semaphore_find(KernelState &kernel, const char *export_name, const char *
 SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaId, SceInt32 needCount, SceUInt32 *pTimeout, bool callbacks) {
     assert(semaId >= 0);
 
-    // TODO Don't lock twice.
     const SemaphorePtr semaphore = find_wait_object(kernel, semaId, kernel.semaphores);
     if (!semaphore) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID);
@@ -1102,8 +1115,7 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
 int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, int signal) {
     assert(semaid >= 0);
 
-    // TODO Don't lock twice.
-    const SemaphorePtr semaphore = lock_and_find(semaid, kernel.semaphores, kernel.mutex);
+    const SemaphorePtr semaphore = find_sync_object(kernel, semaid, kernel.semaphores);
     if (!semaphore) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID);
     }
@@ -1143,8 +1155,7 @@ int semaphore_delete(KernelState &kernel, const char *export_name, SceUID thread
 int semaphore_cancel(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, SceInt32 setCount, SceUInt32 *pNumWaitThreads) {
     assert(semaid >= 0);
 
-    // TODO: Don't lock twice
-    const SemaphorePtr semaphore = lock_and_find(semaid, kernel.semaphores, kernel.mutex);
+    const SemaphorePtr semaphore = find_sync_object(kernel, semaid, kernel.semaphores);
     if (!semaphore) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID);
     }
@@ -1309,7 +1320,7 @@ int condvar_delete(KernelState &kernel, const char *export_name, SceUID thread_i
 // **************
 
 SceUID eventflag_clear(KernelState &kernel, const char *export_name, SceUID evfId, SceUInt32 bitPattern) {
-    const EventFlagPtr event = lock_and_find(evfId, kernel.eventflags, kernel.mutex);
+    const EventFlagPtr event = find_sync_object(kernel, evfId, kernel.eventflags);
     if (!event) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVF_ID);
     }
@@ -1375,7 +1386,6 @@ SceUID eventflag_find(KernelState &kernel, const char *export_name, const char *
 static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, unsigned int flags, unsigned int wait, unsigned int *outBits, SceUInt *timeout, bool dowait, bool callbacks) {
     assert(event_id >= 0);
 
-    // TODO Don't lock twice.
     const EventFlagPtr event = find_wait_object(kernel, event_id, kernel.eventflags);
     if (!event) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVF_ID);
@@ -1540,8 +1550,7 @@ int KernelState::try_break_frame_sync_deadlock(std::vector<SceUID> &already_nudg
 SceInt32 eventflag_set(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID evfId, SceUInt32 bitPattern) {
     assert(evfId >= 0);
 
-    // TODO Don't lock twice.
-    const EventFlagPtr event = lock_and_find(evfId, kernel.eventflags, kernel.mutex);
+    const EventFlagPtr event = find_sync_object(kernel, evfId, kernel.eventflags);
     if (!event) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVF_ID);
     }
@@ -1593,7 +1602,7 @@ SceInt32 eventflag_set(KernelState &kernel, const char *export_name, SceUID thre
 SceInt32 eventflag_cancel(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 pattern, SceUInt32 *num_wait_threads) {
     assert(event_id >= 0);
 
-    const EventFlagPtr event = lock_and_find(event_id, kernel.eventflags, kernel.mutex);
+    const EventFlagPtr event = find_sync_object(kernel, event_id, kernel.eventflags);
     if (!event) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVF_ID);
     }

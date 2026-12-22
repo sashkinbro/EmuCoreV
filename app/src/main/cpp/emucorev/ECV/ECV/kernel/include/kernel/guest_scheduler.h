@@ -67,7 +67,8 @@ struct Timing {
     Clock::duration min_slice = std::chrono::microseconds(50);
     // provisional (host): equal-priority threads waiting for a core get it after this long
     Clock::duration timeslice = std::chrono::microseconds(250);
-    // how often a waiter re-asks a holder that has not reached a yield point yet
+    // how often a waiter re-asks a holder that has not reached a yield point yet; a waiter that asked
+    // nobody to stop sleeps until something changes
     Clock::duration recheck = std::chrono::microseconds(50);
     // provisional (host): blocking host work shorter than this keeps the core, see begin_host_work
     Clock::duration host_work_grace = std::chrono::microseconds(50);
@@ -84,21 +85,33 @@ public:
     // Blocks until the thread owns one of `cores`; returns that core.
     int acquire(void *cpu, int priority, uint32_t cores, Requeue where, const char *name = nullptr, int id = 0) {
         std::unique_lock<std::mutex> lock(mutex_);
-        Waiter self{ cpu, priority, cores, where == Requeue::Front ? --front_seq_ : ++back_seq_, -1, name, id };
+        Waiter self{ cpu, priority, cores, where == Requeue::Front ? --front_seq_ : ++back_seq_, name, id };
         ready_.insert(std::upper_bound(ready_.begin(), ready_.end(), &self, ready_before), &self);
         dispatch_locked();
+        if (self.granted >= 0)
+            return self.granted;
         while (self.granted < 0) {
             const auto now = Clock::now();
             if (reclaim_host_work_locked(self.cores, now)) {
                 dispatch_locked(); // to the best waiter of that core, not necessarily this one
                 continue;
             }
-            preempt_for_locked(self, now);
-            cv_.wait_for(lock, timing_.recheck);
+            self.wake_at = std::min(preempt_for_locked(self, now), host_work_deadline_locked(self.cores));
+            if (self.wake_at == Clock::time_point::max())
+                self.cv.wait(lock);
+            else
+                self.cv.wait_for(lock, self.wake_at - now);
         }
         // got another core than the one it asked for: that holder runs on, a later waiter may preempt it
-        if (self.victim_core >= 0 && cores_[self.victim_core].cpu == self.victim_cpu)
+        if (self.victim_core >= 0 && cores_[self.victim_core].cpu == self.victim_cpu) {
             cores_[self.victim_core].preempt_requested = false;
+            wake_outranking_locked(self.victim_core);
+        }
+        // it may have been the one watching over a core that is in host work
+        for (int c = 0; c < USER_CORES; c++) {
+            if (cores_[c].cpu && cores_[c].in_host_work)
+                wake_best_locked(c, cores_[c].host_work_since + timing_.host_work_grace);
+        }
         return self.granted;
     }
 
@@ -115,8 +128,8 @@ public:
 
     // The holder of `core` starts host work that may block (file I/O). Most of it (a small read from the
     // page cache) is over sooner than a core changes hands, so the thread keeps the core at first; a ready
-    // thread that finds the work older than host_work_grace takes the core over. This relies on the
-    // periodic recheck in acquire().
+    // thread that finds the work older than host_work_grace takes the core over: the best one waiting
+    // for this core is told to look again at that moment.
     void begin_host_work(int core, const void *cpu) {
         if (core < 0 || core >= USER_CORES)
             return;
@@ -126,6 +139,7 @@ public:
             return;
         h.in_host_work = true;
         h.host_work_since = Clock::now();
+        wake_best_locked(core, h.host_work_since + timing_.host_work_grace);
     }
 
     // False when the core was taken over meanwhile: the thread has to acquire one again.
@@ -225,11 +239,14 @@ private:
         int priority;
         uint32_t cores;
         int64_t order;
-        int granted;
         const char *name;
         int id;
+        int granted = -1;
         int victim_core = -1;
         void *victim_cpu = nullptr;
+        // when it looks again by itself; max: only when it is woken
+        Clock::time_point wake_at = Clock::time_point::max();
+        std::condition_variable cv;
     };
 
     struct Holder {
@@ -248,7 +265,6 @@ private:
     }
 
     void dispatch_locked() {
-        bool granted_any = false;
         const auto now = Clock::now();
         for (auto it = ready_.begin(); it != ready_.end();) {
             Waiter &w = **it;
@@ -265,12 +281,44 @@ private:
             }
             cores_[core] = { w.cpu, w.priority, now, false, w.name, w.id, false, {} };
             w.granted = core;
-            granted_any = true;
+            w.cv.notify_one(); // under the lock: the waiter lives on the stack of the thread that waits
             it = ready_.erase(it);
         }
         best_waiter_.store(ready_.empty() ? NO_WAITER : ready_.front()->priority, std::memory_order_relaxed);
-        if (granted_any)
-            cv_.notify_all();
+    }
+
+    // Lets the best thread waiting for `core` look at it again, unless it does so by `deadline` anyway.
+    void wake_best_locked(int core, Clock::time_point deadline) {
+        for (Waiter *w : ready_) {
+            if (!(w->cores & (1u << core)))
+                continue;
+            if (w->wake_at > deadline) {
+                w->wake_at = deadline;
+                w->cv.notify_one();
+            }
+            return;
+        }
+    }
+
+    // The holder of `core` can be preempted again: every thread it is in the way of looks at it once more.
+    void wake_outranking_locked(int core) {
+        for (Waiter *w : ready_) {
+            if (w->priority >= cores_[core].priority)
+                return;
+            if (w->cores & (1u << core))
+                w->cv.notify_one();
+        }
+    }
+
+    // When the first of `cores` that is in host work may be taken over.
+    Clock::time_point host_work_deadline_locked(uint32_t cores) const {
+        auto deadline = Clock::time_point::max();
+        for (int c = 0; c < USER_CORES; c++) {
+            const Holder &h = cores_[c];
+            if ((cores & (1u << c)) && h.cpu && h.in_host_work)
+                deadline = std::min(deadline, h.host_work_since + timing_.host_work_grace);
+        }
+        return deadline;
     }
 
     // Frees one of `cores` whose holder has been in blocking host work for longer than the grace period.
@@ -287,13 +335,14 @@ private:
 
     // Asks the lowest-priority holder this waiter outranks (on a core it may use) to stop. Each waiter
     // claims at most one holder, so two waiters preempt two holders and one waiter never more than one.
-    void preempt_for_locked(Waiter &w, Clock::time_point now) {
+    // Returns when to look again; max when there is nobody to ask, a freed core is handed over anyway.
+    Clock::time_point preempt_for_locked(Waiter &w, Clock::time_point now) {
         if (w.victim_core >= 0) {
             const Holder &h = cores_[w.victim_core];
             if (h.cpu == w.victim_cpu && h.preempt_requested) {
                 // still running: it may not have been in guest code when it was asked, ask again
                 stop_(h.cpu);
-                return;
+                return now + timing_.recheck;
             }
             w.victim_core = -1;
             w.victim_cpu = nullptr;
@@ -306,18 +355,20 @@ private:
             if (victim < 0 || h.priority > cores_[victim].priority)
                 victim = c;
         }
-        if (victim < 0 || now - cores_[victim].since < timing_.min_slice)
-            return;
+        if (victim < 0)
+            return Clock::time_point::max();
+        if (now - cores_[victim].since < timing_.min_slice)
+            return cores_[victim].since + timing_.min_slice;
         cores_[victim].preempt_requested = true;
         w.victim_core = victim;
         w.victim_cpu = cores_[victim].cpu;
         stop_(cores_[victim].cpu);
+        return now + timing_.recheck;
     }
 
     StopFn stop_;
     Timing timing_;
     mutable std::mutex mutex_;
-    std::condition_variable cv_;
     std::array<Holder, USER_CORES> cores_{};
     std::vector<Waiter *> ready_;
     int64_t back_seq_ = 0;

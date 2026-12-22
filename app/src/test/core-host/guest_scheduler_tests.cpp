@@ -386,3 +386,82 @@ TEST(GuestScheduler, PreemptionRequestEndsWhenTheWaiterGetsAnotherCore) {
     EXPECT_EQ(second_core.load(), victim);
     sched.reset();
 }
+
+TEST(GuestScheduler, SleepingWaiterIsWokenForHostWorkThatStartsLater) {
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::milliseconds(1)));
+    FullMachine machine(sched, 64);
+    Recorder rec;
+    rec.queue(sched, 1, 160); // outranks nobody: it sleeps without a timer
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    sched.begin_host_work(machine.core[1], &machine.cpus[1]);
+    ASSERT_TRUE(wait_until([&] { return sched.waiting() == 0; }));
+    rec.join();
+    EXPECT_FALSE(sched.end_host_work(machine.core[1], &machine.cpus[1]));
+    sched.release(machine.core[0]);
+    sched.release(machine.core[2]);
+}
+
+TEST(GuestScheduler, EveryWaiterForACoreInHostWorkGetsItsTurn) {
+    // the best waiter watches over the core; when it leaves with another one the next has to take over the watch
+    Scheduler sched(fake_stop, host_work_grace(std::chrono::milliseconds(30)));
+    FullMachine machine(sched, 10);
+    Recorder rec;
+    rec.queue(sched, 1, 100);
+    rec.queue(sched, 2, 150);
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    sched.begin_host_work(machine.core[0], &machine.cpus[0]);
+    FakeCpu keeper;
+    std::atomic<bool> kept{ false };
+    std::thread first([&] {
+        sched.acquire(&keeper, 5, ALL_USER_CORES, Requeue::Back);
+        kept = true; // holds it for good
+    });
+    ASSERT_TRUE(wait_until([&] { return sched.waiting() == 3 || kept.load(); }));
+    sched.release(machine.core[1], &machine.cpus[1]); // goes to the best one, which stops watching
+    ASSERT_TRUE(wait_until([&] { return sched.waiting() == 0; }));
+    first.join();
+    rec.join();
+    EXPECT_EQ(rec.order, (std::vector<int>{ 1, 2 }));
+    sched.reset();
+}
+
+TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
+    // a waiter without a timer that misses its wakeup would hang this test
+    Scheduler sched(fake_stop);
+    std::array<std::atomic<int>, USER_CORES> owners{};
+    std::atomic<int> errors{ 0 };
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 12; t++) {
+        threads.emplace_back([&, t] {
+            FakeCpu cpu;
+            const int priority = 64 + (t % 4) * 32;
+            const uint32_t cores = t % 5 == 0 ? 1u << (t % 3) : ALL_USER_CORES;
+            Requeue next = Requeue::Back;
+            for (int i = 0; i < 1500; i++) {
+                int core = sched.acquire(&cpu, priority, cores, next);
+                next = Requeue::Back;
+                if (owners[core].fetch_add(1) != 0)
+                    errors++;
+                const auto start = Clock::now();
+                for (int spin = 0; spin < (i * 7 + t) % 40; spin++) {
+                    if (sched.should_yield(core, priority, start, Clock::now(), next))
+                        break;
+                }
+                owners[core].fetch_sub(1);
+                if (i % 9 == t % 9) {
+                    sched.begin_host_work(core, &cpu);
+                    if (i % 18 == t % 9)
+                        std::this_thread::sleep_for(std::chrono::microseconds(80));
+                    if (!sched.end_host_work(core, &cpu))
+                        continue; // taken over
+                }
+                sched.release(core, &cpu);
+            }
+        });
+    }
+    for (auto &t : threads)
+        t.join();
+    EXPECT_EQ(errors.load(), 0);
+    EXPECT_EQ(sched.running(), 0);
+    EXPECT_EQ(sched.waiting(), 0);
+}
