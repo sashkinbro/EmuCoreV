@@ -91,6 +91,14 @@ void write_shader_cache_file(const fs::path &path, std::function<std::vector<uin
     shader_cache_writer().enqueue(to_std_path(path), std::move(make));
 }
 
+void post_shader_cache_task(std::function<void()> task) {
+    shader_cache_writer().post(std::move(task));
+}
+
+bool write_shader_cache_file_now(const fs::path &path, const std::vector<uint8_t> &bytes) {
+    return write_file_atomic(to_std_path(path), bytes);
+}
+
 void flush_shader_cache_writes() {
     shader_cache_writer().flush();
 }

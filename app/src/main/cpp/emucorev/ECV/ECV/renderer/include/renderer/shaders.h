@@ -54,6 +54,11 @@ void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &b
 // the bytes are made by `make` on the writer thread (empty: nothing is written)
 void write_shader_cache_file(const fs::path &path, std::function<std::vector<uint8_t>()> make);
 
+// Runs on the background writer thread, in order with the files queued there (flush_shader_cache_writes waits for it too).
+void post_shader_cache_task(std::function<void()> task);
+// The atomic write itself (temporary file + rename), for such a task. False: the previous file is still in place.
+bool write_shader_cache_file_now(const fs::path &path, const std::vector<uint8_t> &bytes);
+
 // Counters of the shader cache for the current game (reset by get_shaders_cache_hashs), logged as one line.
 struct ShaderCacheStats {
     std::atomic<uint32_t> loaded{ 0 }; // SPIR-V entries read from disk and verified

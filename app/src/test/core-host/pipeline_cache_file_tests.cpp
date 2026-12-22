@@ -79,3 +79,21 @@ TEST(PipelineCacheFile, ReasonTextsAreStableForTheLabLog) {
     EXPECT_STREQ(to_string(CacheReject::Driver), "driver version changed");
     EXPECT_STREQ(to_string(CacheReject::Corrupt), "payload hash mismatch");
 }
+
+TEST(PipelineCacheFile, SealedFileCarriesKeysAndBlobUnchanged) {
+    const std::vector<uint64_t> file_keys{ 7, 8, 9 };
+    const size_t offset = pipeline_cache_blob_offset(file_keys.size());
+    std::vector<uint8_t> file(offset + 100, 0xCD);
+    seal_pipeline_cache_file(file, ident(), file_keys, 0x1234);
+    PipelineCacheFileHeader h;
+    std::memcpy(&h, file.data(), sizeof(h));
+    EXPECT_EQ(validate_header(h, ident(), file.size()), CacheReject::None);
+    EXPECT_EQ(h.blob_size, 100u);
+    EXPECT_EQ(h.blob_hash, 0x1234u);
+    ASSERT_EQ(h.pipeline_count, 3u);
+    std::vector<uint64_t> read(3);
+    std::memcpy(read.data(), file.data() + sizeof(h), 3 * sizeof(uint64_t));
+    EXPECT_EQ(read, file_keys);
+    for (size_t i = offset; i < file.size(); i++)
+        ASSERT_EQ(file[i], 0xCD);
+}

@@ -366,3 +366,24 @@ TEST(ShaderCacheWriter, ProducedBytesAreMadeOnTheWriterThreadInQueueOrder) {
     EXPECT_FALSE(std::filesystem::exists(dir.path / "empty.dat")); // nothing to write
     EXPECT_EQ(writer.failed_writes(), 0u);
 }
+
+TEST(ShaderCacheWriter, PostedTasksRunInOrderAndFlushWaitsForThem) {
+    TempDir dir;
+    ShaderCacheWriter writer;
+    const auto path = dir.path / "pipeline-cache.dat";
+    const auto held = std::make_shared<int>(1);
+    writer.enqueue(path, std::vector<uint8_t>{ 1 });
+    writer.post([path, held] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        write_file_atomic(path, std::vector<uint8_t>{ 2, 2 });
+    });
+    writer.post([] { throw std::runtime_error("disk"); }); // counted, the writer goes on
+    writer.enqueue(dir.path / "after.dat", std::vector<uint8_t>{ 3 });
+    writer.flush();
+    EXPECT_EQ(held.use_count(), 1); // nothing a task captured outlives the flush
+    std::vector<uint8_t> bytes;
+    ASSERT_TRUE(read_file_bytes(path, bytes));
+    EXPECT_EQ(bytes, (std::vector<uint8_t>{ 2, 2 }));
+    EXPECT_TRUE(std::filesystem::exists(dir.path / "after.dat"));
+    EXPECT_EQ(writer.failed_writes(), 1u);
+}

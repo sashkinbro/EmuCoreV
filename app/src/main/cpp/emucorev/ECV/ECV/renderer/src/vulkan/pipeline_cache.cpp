@@ -598,50 +598,65 @@ void PipelineCache::save_pipeline_cache() {
     prewarm_log();
     COMPILE_STATS_LOG("so far");
 
-    std::vector<uint8_t> pipeline_data;
+    if (pipelines.empty())
+        return;
+
+    // Serialising the driver cache and writing the file take tens of milliseconds and grow with the cache: the writer thread does
+    // both. The keys are copied here, the map belongs to the render thread. A pipeline created after this copy may be
+    // saved without its key; the next session then only treats it as new.
+    std::vector<uint64_t> keys;
+    keys.reserve(pipelines.size());
+    for (const auto &[hash, _] : pipelines)
+        keys.push_back(hash);
+    last_saved_pipeline_count = keys.size();
+    last_save_time_s = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+
+    cache_save_running.store(true, std::memory_order_release);
+    renderer::post_shader_cache_task([this, identity = pipeline_cache_identity(state.physical_device_properties), keys = std::move(keys), path = pipeline_cache_path(state)] {
+        struct Done {
+            std::atomic<bool> &running;
+            ~Done() { running.store(false, std::memory_order_release); }
+        } done{ cache_save_running };
+        write_pipeline_cache(identity, keys, path);
+    });
+}
+
+void PipelineCache::write_pipeline_cache(const PipelineCacheIdentity &identity, const std::vector<uint64_t> &keys, const fs::path &path) {
+    // The driver may lock its cache for the whole serialisation, and a compile on the render thread then waits for this thread:
+    // normal priority for that part. The file is background work.
+    prewarm_set_nice(prewarm_thread_id(), 0);
+    const size_t blob_offset = pipeline_cache_blob_offset(keys.size());
+    std::vector<uint8_t> file;
+    vk::Result result = vk::Result::eIncomplete;
     {
         COMPILE_SCOPE(CacheSerialize);
+        // shared: other threads keep compiling into the cache, it only must not be merged into or replaced
         std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
-        pipeline_data = state.device.getPipelineCacheData(pipeline_cache);
+        // the cache can grow between the two calls. A blob cut short by that is still valid (the driver writes whole entries)
+        for (int attempt = 0; attempt < 4 && result == vk::Result::eIncomplete; attempt++) {
+            size_t blob_size = 0;
+            result = state.device.getPipelineCacheData(pipeline_cache, &blob_size, nullptr);
+            if (result != vk::Result::eSuccess || blob_size == 0)
+                break;
+            file.resize(blob_offset + blob_size);
+            result = state.device.getPipelineCacheData(pipeline_cache, &blob_size, file.data() + blob_offset);
+            file.resize(blob_offset + blob_size);
+        }
     }
-    if (pipeline_data.empty())
-        // No pipeline was created
-        return;
+    prewarm_set_nice(prewarm_thread_id(), prewarm_worker_nice);
 
-    const fs::path path = pipeline_cache_path(state);
-    // write next to the real file and rename, a crash or a full disk can no longer leave a truncated cache
-    const fs::path tmp_path = fs::path(path.string() + ".tmp");
-    fs::ofstream file(tmp_path, std::ios::out | std::ios::binary | std::ios::trunc);
-    if (!file.is_open())
-        return;
-
-    LOG_INFO("Saving pipeline cache...");
-    COMPILE_SCOPE(CacheWrite);
-
-    const PipelineCacheFileHeader header = make_header(pipeline_cache_identity(state.physical_device_properties), pipeline_data.size(),
-        XXH3_64bits(pipeline_data.data(), pipeline_data.size()), pipelines.size());
-    file.write(reinterpret_cast<const char *>(&header), sizeof(header));
-    for (auto &[hash, _] : pipelines) {
-        const uint64_t key = hash;
-        file.write(reinterpret_cast<const char *>(&key), sizeof(key));
+    bool written = false;
+    if ((result == vk::Result::eSuccess || result == vk::Result::eIncomplete) && file.size() > blob_offset) {
+        COMPILE_SCOPE(CacheWrite);
+        seal_pipeline_cache_file(file, identity, keys, XXH3_64bits(file.data() + blob_offset, file.size() - blob_offset));
+        written = renderer::write_shader_cache_file_now(path, file);
     }
-    file.write(reinterpret_cast<const char *>(pipeline_data.data()), static_cast<std::streamsize>(pipeline_data.size()));
-    file.close();
-    if (!file.good()) {
-        LOG_WARN("Could not write the pipeline cache, keeping the previous one.");
-        boost::system::error_code ignored;
-        fs::remove(tmp_path, ignored);
+    if (!written) {
+        LOG_WARN("pipeline cache: not saved ({}, {} bytes), keeping the previous file", vk::to_string(result), file.size());
+        next_pipeline_cache_save = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()) + 30;
         return;
     }
-    boost::system::error_code rename_ec;
-    fs::rename(tmp_path, path, rename_ec);
-    if (rename_ec) {
-        LOG_WARN("Could not replace the pipeline cache: {}", rename_ec.message());
-        return;
-    }
-    LOG_WARN("pipeline cache: saved ({} pipelines)", pipelines.size());
-    last_saved_pipeline_count = pipelines.size();
-    last_save_time_s = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+    LOG_WARN("pipeline cache: saved ({} pipelines, {} bytes)", keys.size(), file.size() - blob_offset);
 }
 
 void PipelineCache::cleanup() {

@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace renderer::vulkan {
 
@@ -40,6 +41,20 @@ inline PipelineCacheFileHeader make_header(const PipelineCacheIdentity &id, uint
     h.blob_hash = blob_hash;
     h.pipeline_count = pipeline_count;
     return h;
+}
+
+// File layout: header, pipeline keys, blob. A writer sizes the file for its keys, lets the driver put the blob at this offset and
+// then fills in the part before it, so the blob (tens of MB) is never copied.
+inline size_t pipeline_cache_blob_offset(size_t key_count) {
+    return sizeof(PipelineCacheFileHeader) + key_count * sizeof(uint64_t);
+}
+
+inline void seal_pipeline_cache_file(std::vector<uint8_t> &file, const PipelineCacheIdentity &id, const std::vector<uint64_t> &keys, uint64_t blob_hash) {
+    const size_t offset = pipeline_cache_blob_offset(keys.size());
+    const PipelineCacheFileHeader header = make_header(id, file.size() - offset, blob_hash, keys.size());
+    std::memcpy(file.data(), &header, sizeof(header));
+    if (!keys.empty())
+        std::memcpy(file.data() + sizeof(header), keys.data(), keys.size() * sizeof(uint64_t));
 }
 
 enum class CacheReject : uint8_t {

@@ -308,26 +308,17 @@ public:
     }
 
     void enqueue(std::filesystem::path path, std::vector<uint8_t> bytes) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (!thread_.joinable())
-                thread_ = std::thread(&ShaderCacheWriter::run, this);
-            queue_.push_back({ std::move(path), std::move(bytes), {} });
-            ++pending_;
-        }
-        cv_.notify_all();
+        push({ std::move(path), std::move(bytes), {}, {} });
     }
 
     // the file's bytes are made on the writer thread (work the caller's thread must not pay for); jobs run in queue order
     void enqueue(std::filesystem::path path, std::function<std::vector<uint8_t>()> make) {
-        {
-            std::lock_guard<std::mutex> lock(mutex_);
-            if (!thread_.joinable())
-                thread_ = std::thread(&ShaderCacheWriter::run, this);
-            queue_.push_back({ std::move(path), {}, std::move(make) });
-            ++pending_;
-        }
-        cv_.notify_all();
+        push({ std::move(path), {}, std::move(make), {} });
+    }
+
+    // a job that writes its own file (it wants to know the outcome); an exception counts as a failed write
+    void post(std::function<void()> task) {
+        push({ {}, {}, {}, std::move(task) });
     }
 
     void flush() {
@@ -342,7 +333,19 @@ private:
         std::filesystem::path path;
         std::vector<uint8_t> bytes;
         std::function<std::vector<uint8_t>()> make; // set: produces `bytes` on the writer thread (empty result: nothing written)
+        std::function<void()> task; // set: the whole job
     };
+
+    void push(Job job) {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!thread_.joinable())
+                thread_ = std::thread(&ShaderCacheWriter::run, this);
+            queue_.push_back(std::move(job));
+            ++pending_;
+        }
+        cv_.notify_all();
+    }
 
     void run() {
         std::unique_lock<std::mutex> lock(mutex_);
@@ -353,8 +356,15 @@ private:
             Job job = std::move(queue_.front());
             queue_.pop_front();
             lock.unlock();
-            bool write = true;
-            if (job.make) {
+            bool write = !job.task;
+            if (job.task) {
+                try {
+                    job.task();
+                } catch (const std::exception &) {
+                    ++failed_;
+                }
+                job.task = {}; // what it captured is gone before flush() returns
+            } else if (job.make) {
                 try {
                     job.bytes = job.make();
                     write = !job.bytes.empty();

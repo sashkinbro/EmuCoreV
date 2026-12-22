@@ -1961,6 +1961,9 @@ void VKState::cleanup() {
         return;
     }
 
+    // a cache save still being written reads the driver cache (the render thread is gone: no new one can start)
+    flush_shader_cache_writes();
+
     const auto release_descriptor_sets = [](FrameDescriptor &descriptor) {
         std::vector<vk::DescriptorSet>().swap(descriptor.sets);
         descriptor.descriptors_idx = 0;
@@ -2273,6 +2276,10 @@ void VKState::swap_window() {
     }
 
     if (!persist_shader_cache)
+        return;
+
+    // the last save is still being written: whatever is due stays due
+    if (pipeline_cache.save_in_progress())
         return;
 
     // look once a frame if we need to save the pipeline cache

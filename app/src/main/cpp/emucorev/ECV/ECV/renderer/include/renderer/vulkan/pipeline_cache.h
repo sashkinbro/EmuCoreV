@@ -25,6 +25,7 @@
 #include <renderer/vulkan/pipeline_fast_key.h>
 #include <shader/fetch_lift.h>
 #include <util/containers.h>
+#include <util/fs.h>
 #include <vkutil/vkutil.h>
 
 #include <array>
@@ -62,6 +63,7 @@ struct GxmRecordState;
 struct ProgramSource;
 
 namespace vulkan {
+struct PipelineCacheIdentity;
 struct VKState;
 struct VKContext;
 struct CompileRequest;
@@ -145,6 +147,10 @@ private:
 
     vk::PipelineCache pipeline_cache;
     std::shared_mutex pipeline_cache_mutex;
+    // a save is queued or being written by the cache writer thread
+    std::atomic<bool> cache_save_running{ false };
+    // writer thread: serialises the driver cache and replaces the file
+    void write_pipeline_cache(const PipelineCacheIdentity &identity, const std::vector<uint64_t> &keys, const fs::path &path);
 
     struct SceneCompilePool {
         std::vector<std::thread> workers;
@@ -310,7 +316,10 @@ public:
     void cleanup();
 
     void read_pipeline_cache();
+    // Snapshots what to save and hands it to the cache writer thread (flush_shader_cache_writes waits for it).
     void save_pipeline_cache();
+    // the previous save is not on disk yet: the periodic save waits for it instead of queueing another one
+    bool save_in_progress() const { return cache_save_running.load(std::memory_order_acquire); }
 
     vk::RenderPass retrieve_render_pass(vk::Format format, bool depth_load, bool stencil_load, bool force_store, bool is_color_transient, bool no_color = false, bool has_raw_attachment = false, vk::Format ds_format = vk::Format::eUndefined);
     // stage bits (buffer_store::Stage) of the pipeline whose shader stores into the guest buffers (always 0 with memory mapping)
