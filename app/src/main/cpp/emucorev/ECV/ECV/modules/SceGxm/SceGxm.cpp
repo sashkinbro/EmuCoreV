@@ -141,15 +141,18 @@ void release_tracked_program_sources(EmuEnvState &emuenv) {
 } // namespace
 
 // Waits for the background pipeline compiles of a program to finish: a few yields for the common
-// short wait, then 1 ms sleeps so a long compile does not burn a core.
+// short wait, then sleeps that grow to 1 ms, with the guest core left to the other threads.
 static void wait_compile_threads_done(const std::atomic<uint32_t> &compile_threads_on) {
     unsigned spins = 0;
+    std::chrono::microseconds nap{ 100 };
     while (compile_threads_on.load(std::memory_order_acquire) > 0) {
         if (spins < 32) {
             ++spins;
             std::this_thread::yield();
         } else {
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            guest_sched_release_for_block();
+            std::this_thread::sleep_for(nap);
+            nap = std::min(nap * 2, std::chrono::microseconds(1000));
         }
     }
 }
@@ -1007,7 +1010,8 @@ bool process_display_queue_step(EmuEnvState &emuenv) {
     auto &queue = gxm.display_queue;
     if (queue.is_aborted() || emuenv.display.abort.load())
         return false;
-    const auto entry = queue.top(1000);
+    // a new entry wakes it at once; the timeout is only how soon a snapshot or the end of the session is seen
+    const auto entry = queue.top(10'000);
     if (!entry)
         return !queue.is_aborted();
     if (gxm.display_phase == DisplayWorkerPhase::Idle) {
@@ -3895,12 +3899,12 @@ static size_t default_uniform_reserve_bytes(EmuEnvState &emuenv, Ptr<const Progr
 // (both rings) and in sceGxmVertexFence (vertex ring): the ring cursor becomes the reserved offset plus the default uniform size of
 // the CONTEXT's program at that moment. Nothing else moves the cursor, see gxm/default_uniform_reservation.h.
 static void consume_default_uniform_reservations(EmuEnvState &emuenv, SceGxmContext *context, bool vertex, bool fragment) {
-    if (vertex) {
+    if (vertex && context->vertex_reservation.pending()) {
         const size_t program_bytes = context->state.vertex_program ? default_uniform_reserve_bytes(emuenv, context->state.vertex_program) : 0;
         if (const auto cursor = context->vertex_reservation.consume(program_bytes))
             context->state.vertex_ring_buffer_used = *cursor;
     }
-    if (fragment) {
+    if (fragment && context->fragment_reservation.pending()) {
         const size_t program_bytes = context->state.fragment_program ? default_uniform_reserve_bytes(emuenv, context->state.fragment_program) : 0;
         if (const auto cursor = context->fragment_reservation.consume(program_bytes))
             context->state.fragment_ring_buffer_used = *cursor;

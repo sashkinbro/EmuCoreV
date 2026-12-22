@@ -85,3 +85,15 @@ TEST(DefaultUniformReservation, MixedProgramSizesPackTheRing) {
         expected += size;
     }
 }
+
+TEST(DefaultUniformReservation, TheProgramIsOnlyNeededWhileAReservationIsPending) {
+    gxm::DefaultUniformReservation r;
+    EXPECT_FALSE(r.pending());
+    r.reserve(64, 320);
+    EXPECT_TRUE(r.pending());
+    r.consume(320);
+    EXPECT_FALSE(r.pending()); // the game may release the program now
+    r.reserve(384, 320);
+    r.program_set();
+    EXPECT_FALSE(r.pending());
+}

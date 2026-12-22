@@ -65,9 +65,13 @@ struct DefaultUniformReservation {
         state = ReservationState::user_buffer;
     }
 
+    // Is there anything to consume? Only then is the context's program looked at: a game may release a program it drew with
+    // and end a later scene with that program still set (Mortal Kombat after its intro videos).
+    bool pending() const { return state == ReservationState::reserved; }
+
     // a draw / flush / scene end: the ring cursor to move to (reserved offset + `program_bytes`), when a reservation is pending
     std::optional<size_t> consume(size_t program_bytes) {
-        if (state != ReservationState::reserved)
+        if (!pending())
             return std::nullopt;
         state = ReservationState::consumed;
         return static_cast<size_t>(reserved_offset) + program_bytes;
