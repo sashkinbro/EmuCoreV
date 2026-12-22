@@ -42,8 +42,17 @@ public:
     };
 
     Acquired acquire() {
+        return acquire([] {});
+    }
+
+    // on_wait: called before each wait for another thread's compilation, with the slot locked (keep it short)
+    template <typename OnWait>
+    Acquired acquire(OnWait &&on_wait) {
         std::unique_lock<std::mutex> lock(mutex_);
-        cv_.wait(lock, [this]() { return state_ != State::Compiling; });
+        while (state_ == State::Compiling) {
+            on_wait();
+            cv_.wait(lock);
+        }
         switch (state_) {
         case State::Ready:
             return { Status::Ready, value_ };

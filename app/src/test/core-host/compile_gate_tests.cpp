@@ -105,3 +105,19 @@ TEST(CompileGate, TransientFailureLetsAWaiterRetry) {
     EXPECT_EQ(owners.load(), 1);
     EXPECT_EQ(ready.load(), 2);
 }
+
+TEST(CompileGate, OnWaitRunsOnlyWhenTheCallerBlocks) {
+    Gate gate;
+    std::atomic<int> waits{ 0 };
+    const auto on_wait = [&] { ++waits; };
+    ASSERT_EQ(gate.acquire(on_wait).status, Gate::Status::Owner);
+    EXPECT_EQ(waits.load(), 0);
+    std::thread waiter([&] { EXPECT_EQ(gate.acquire(on_wait).value, 5); });
+    wait_until(waits, 1);
+    gate.finish(5);
+    waiter.join();
+    const int blocked = waits.load();
+    EXPECT_GE(blocked, 1);
+    EXPECT_EQ(gate.acquire(on_wait).value, 5);
+    EXPECT_EQ(waits.load(), blocked);
+}

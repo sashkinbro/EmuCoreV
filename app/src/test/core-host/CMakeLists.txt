@@ -31,6 +31,7 @@ add_executable(core_host_tests
     shader_variant_key_tests.cpp
     fetch_lift_tests.cpp "${CORE_ROOT}/shader/src/fetch_lift.cpp"
     compile_gate_tests.cpp
+    compile_stats_tests.cpp
     transfer_fill_tests.cpp
     rtc_text_tests.cpp
     ngs_dsp_tests.cpp

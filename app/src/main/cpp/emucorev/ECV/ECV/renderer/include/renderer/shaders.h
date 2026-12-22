@@ -64,6 +64,8 @@ struct ShaderCacheStats {
 };
 ShaderCacheStats &shader_cache_stats();
 void log_shader_cache_summary(const char *phase);
+// one line of compile_stats.h (only the events that happened, only when it changed since the last call)
+void log_compile_stats(const char *phase);
 // Waits for the background writer (entries and manifest queued so far are on disk afterwards).
 void flush_shader_cache_writes();
 // Crash-loop guard of the start-of-game pre-warm (renderer/shader_cache_file.h). begin returns false when the
