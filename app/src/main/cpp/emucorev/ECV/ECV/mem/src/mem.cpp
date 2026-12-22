@@ -1258,19 +1258,19 @@ static void install_signal_handlers() {
     }
 }
 
-static std::atomic<bool> g_signal_handlers_installed{ false };
+// Once per process: dynarmic installs its own handler in front of this one with the first JIT and passes on what is not
+// a fastmem access. Installing again for a later session (LoadExec, another game in the same process) would drop
+// dynarmic's handler, and a guest access to a bad address would end the process instead of taking the JIT's callback.
+// The fault probes below may come first, before the guest memory exists (renderer start-up self-test); the signal handler
+// jumps back to a probe before it would look for an access violation handler.
+static void ensure_signal_handlers() {
+    static std::once_flag installed;
+    std::call_once(installed, install_signal_handlers);
+}
 
 static void register_access_violation_handler(const AccessViolationHandler &handler) {
     access_violation_handler = handler;
-    install_signal_handlers();
-    g_signal_handlers_installed.store(true);
-}
-
-// The fault probes below run before the guest memory exists (renderer start-up self-test): they need the signal handler, which
-// jumps back to the probe before it would look for an access violation handler.
-static void ensure_signal_handlers() {
-    if (!g_signal_handlers_installed.exchange(true))
-        install_signal_handlers();
+    ensure_signal_handlers();
 }
 
 bool probe_host_page_traps(uint8_t *page, size_t page_size, bool &read_trap, bool &write_trap) {
