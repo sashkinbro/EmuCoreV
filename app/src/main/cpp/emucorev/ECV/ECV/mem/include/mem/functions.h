@@ -77,6 +77,10 @@ bool is_valid_addr_range(const MemState &state, Address start, Address end);
 bool debug_safe_copy_guest(const MemState &state, Address addr, void *dst, uint32_t size);
 bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint32_t size);
 bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcept;
+#ifndef _WIN32
+// Dynarmic::FaultHook: a data access to a guest page that is only write/read-protected for the renderer. True: open now, retry.
+bool resolve_guest_access_fault(int sig, void *info, void *context) noexcept;
+#endif
 bool test_arm64_atomics_on(void *ptr);
 // Start-up probe of a host page (zero-copy mapping self-test): a read of a PROT_NONE page and a write to a read-only page fault at
 // the accessed address, the write does not land, and the page works again once unprotected. False when the probe could not run.

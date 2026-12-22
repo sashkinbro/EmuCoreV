@@ -143,6 +143,12 @@ void CallbackOnlyEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, I
         code.MOV(Q8.B16(), Q0.B16());
         ctx.reg_alloc.DefineAsRegister(inst, Q8);
     } else {
+        // AAPCS64 leaves the bits above an 8- or 16-bit result undefined
+        if constexpr (bitsize == 8) {
+            code.UXTB(W0, W0);
+        } else if constexpr (bitsize == 16) {
+            code.UXTH(W0, W0);
+        }
         ctx.reg_alloc.DefineAsRegister(inst, X0);
     }
 }
@@ -164,6 +170,12 @@ void CallbackOnlyEmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContex
         code.MOV(Q8.B16(), Q0.B16());
         ctx.reg_alloc.DefineAsRegister(inst, Q8);
     } else {
+        // AAPCS64 leaves the bits above an 8- or 16-bit result undefined
+        if constexpr (bitsize == 8) {
+            code.UXTB(W0, W0);
+        } else if constexpr (bitsize == 16) {
+            code.UXTH(W0, W0);
+        }
         ctx.reg_alloc.DefineAsRegister(inst, X0);
     }
 }

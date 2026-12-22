@@ -26,6 +26,8 @@
 #include <mcl/bit_cast.hpp>
 #include <mcl/stdint.hpp>
 
+#include "dynarmic/interface/fault_hook.h"
+
 #if defined(MCL_ARCHITECTURE_X86_64)
 #    include "dynarmic/backend/x64/block_of_code.h"
 #elif defined(MCL_ARCHITECTURE_ARM64)
@@ -142,6 +144,10 @@ void SigHandler::RemoveCodeBlock(u64 host_pc) {
 
 void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
     ASSERT(sig == SIGSEGV || sig == SIGBUS);
+
+    if (const auto hook = fault_hook.load(std::memory_order_acquire); hook && hook(sig, info, raw_context)) {
+        return;
+    }
 
 #ifndef MCL_ARCHITECTURE_RISCV
     ucontext_t* ucontext = reinterpret_cast<ucontext_t*>(raw_context);

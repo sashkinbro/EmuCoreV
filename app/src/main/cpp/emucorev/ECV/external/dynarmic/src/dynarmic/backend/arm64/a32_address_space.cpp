@@ -58,6 +58,13 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
     code.MOV(X1, Xscratch0);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
+    // AAPCS64 leaves the bits above an 8- or 16-bit result undefined
+    using Value = decltype((this_->*mfp)(A32::VAddr{}));
+    if constexpr (sizeof(Value) == 1) {
+        code.UXTB(W0, W0);
+    } else if constexpr (sizeof(Value) == 2) {
+        code.UXTH(W0, W0);
+    }
     code.MOV(Xscratch0, X0);
     ABI_PopRegisters(code, save_regs, 0);
     code.RET();

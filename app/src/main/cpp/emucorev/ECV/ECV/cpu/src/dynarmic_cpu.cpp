@@ -29,6 +29,7 @@
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
 #include <dynarmic/interface/A32/coprocessor.h>
 #include <dynarmic/interface/exclusive_monitor.h>
+#include <dynarmic/interface/fault_hook.h>
 
 #include <algorithm>
 #include <array>
@@ -630,7 +631,18 @@ public:
             return false;
         }
 
-        auto result = Ptr<T>(addr).atomic_compare_and_swap(*parent->mem, value, expected);
+        bool result;
+        if (addr % sizeof(T) == 0) {
+            result = ptr.atomic_compare_and_swap(*parent->mem, value, expected);
+        } else {
+            // The host's exclusive instructions fault on an unaligned address, over and over. The monitor
+            // holds its lock around this call, which is all the atomicity such a store can have.
+            T current;
+            std::memcpy(&current, ptr.get(*parent->mem), sizeof(T));
+            result = current == expected;
+            if (result)
+                std::memcpy(ptr.get(*parent->mem), &value, sizeof(T));
+        }
         if (cpu->log_mem) {
             LOG_TRACE("Write uint{}_t at addr: 0x{:x}, val = 0x{:x}, expected = 0x{:x}", sizeof(T) * 8, addr, value, expected);
         }
@@ -747,6 +759,9 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
         config.absolute_offset_page_table = true;
     } else if (!log_mem && cpu_opt && !read_watch) {
         config.fastmem_pointer = std::bit_cast<uintptr_t>(parent->mem->memory.get());
+#ifndef _WIN32
+        Dynarmic::fault_hook.store(&resolve_guest_access_fault, std::memory_order_release);
+#endif
     }
     config.hook_hint_instructions = false;
     config.hook_wfi_instruction = true;
@@ -773,7 +788,10 @@ DynarmicCPU::DynarmicCPU(CPUState *state, std::size_t processor_id, bool cpu_opt
     jit = make_jit();
 }
 
-DynarmicCPU::~DynarmicCPU() = default;
+DynarmicCPU::~DynarmicCPU() {
+    // the id goes to another thread later: leave no reservation behind
+    shared_monitor.ClearProcessor(core_id);
+}
 
 int DynarmicCPU::run() {
     // apply deferred logging changes now safely outside of jit->Run()
@@ -977,5 +995,7 @@ void DynarmicCPU::invalidate_jit_cache(Address start, size_t length) {
 }
 
 void DynarmicCPU::clear_exclusive() {
-    shared_monitor.ClearProcessor(core_id);
+    // Runs after every HLE call. The generated STREX looks at this flag before the global monitor, so an
+    // entry left there can not let it succeed; the monitor's lock is shared by every guest thread.
+    jit->ClearExclusiveState();
 }

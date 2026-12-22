@@ -899,6 +899,50 @@ bool TranslatorVisitor::v8_SHA256SU1(bool D, size_t Vn, size_t Vd, bool N, bool 
 
 // ASIMD Three registers of different length
 
+// VADDHN, VRADDHN, VSUBHN, VRSUBHN: the high half of each element of the sum or difference
+static bool HighNarrowInstruction(TranslatorVisitor& v, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm, bool subtract, bool round) {
+    if (sz == 0b11) {
+        return v.DecodeError();
+    }
+
+    if (mcl::bit::get_bit<0>(Vn) || mcl::bit::get_bit<0>(Vm)) {
+        return v.UndefinedInstruction();
+    }
+
+    const size_t esize = 8U << sz;
+    const auto d = ToVector(false, Vd, D);
+    const auto n = ToVector(true, Vn, N);
+    const auto m = ToVector(true, Vm, M);
+
+    const auto reg_n = v.ir.GetVector(n);
+    const auto reg_m = v.ir.GetVector(m);
+    IR::U128 wide = subtract ? v.ir.VectorSub(2 * esize, reg_n, reg_m)
+                             : v.ir.VectorAdd(2 * esize, reg_n, reg_m);
+    if (round) {
+        const u64 half = u64{1} << (esize - 1);
+        wide = v.ir.VectorAdd(2 * esize, wide, v.ir.VectorBroadcast(2 * esize, v.I(2 * esize, half)));
+    }
+
+    v.ir.SetVector(d, v.ir.VectorNarrow(2 * esize, v.ir.VectorLogicalShiftRight(2 * esize, wide, static_cast<u8>(esize))));
+    return true;
+}
+
+bool TranslatorVisitor::asimd_VADDHN(bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
+    return HighNarrowInstruction(*this, D, sz, Vn, Vd, N, M, Vm, false, false);
+}
+
+bool TranslatorVisitor::asimd_VRADDHN(bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
+    return HighNarrowInstruction(*this, D, sz, Vn, Vd, N, M, Vm, false, true);
+}
+
+bool TranslatorVisitor::asimd_VSUBHN(bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
+    return HighNarrowInstruction(*this, D, sz, Vn, Vd, N, M, Vm, true, false);
+}
+
+bool TranslatorVisitor::asimd_VRSUBHN(bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm) {
+    return HighNarrowInstruction(*this, D, sz, Vn, Vd, N, M, Vm, true, true);
+}
+
 bool TranslatorVisitor::asimd_VADDL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm) {
     return WideInstruction(*this, U, D, sz, Vn, Vd, N, M, Vm, op ? WidenBehaviour::Second : WidenBehaviour::Both, [this](size_t esize, const auto&, const auto& reg_n, const auto& reg_m) {
         return ir.VectorAdd(esize, reg_n, reg_m);
