@@ -30,7 +30,7 @@ class LiveAreaCorpusTest {
                 if (w <= 0 || h <= 0 || w > 4096 || h > 4096 || rgba.size.toLong() != w.toLong() * h * 4)
                     problems += "image $id ${w}x$h rejected by native"
             }
-            val entry = BundledImages.HomeCatalogEntry(dir.name, dir.name, "", 0, 0, dir)
+            val entry = BundledImages.HomeCatalogEntry(dir.name, dir.name, "", 0, 0, File(dir, "icon0.png"), dir)
             val snapshot = runCatching { images.loadHomeLiveArea(entry, index % 8, "Start") }
                 .onFailure { problems += "load failed: $it" }.getOrNull()
             if (snapshot == null && problems.isEmpty()) problems += "no snapshot"
