@@ -42,7 +42,7 @@ void boost_audio_producer_priority() {
 constexpr int32_t invalid_port = static_cast<int32_t>(0x80260003U);
 uint64_t wall_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
-        std::chrono::system_clock::now().time_since_epoch()).count();
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 AudioOutPortPtr find_port(AudioState &audio, int id) {
     const std::lock_guard lock(audio.mutex);

@@ -410,18 +410,13 @@ static bool load_var_exports(const uint32_t *nids, const Ptr<uint32_t> *entries,
                 }
             }
 
-            // Note: We make the assumption that variables are not imported into executable code (wouldn't make a lot of sense)
-            // If this is not the case, uncomment the following
-            /* if (!seg.empty()) {
-                for (const auto &[key, value] : seg) {
-                    kernel.invalidate_jit_cache(value.addr, value.size);
-                }
-            }*/
-
             if (!seg.empty()) {
                 if (!relocate(var_binding_info.entries, var_binding_info.size, seg, mem, true, entry.address())) {
                     LOG_ERROR("Failed to relocate late binding info");
                 }
+                // the address of a variable may sit in the code (MOVW/MOVT), which other threads may have run already
+                for (const auto &[_, segment] : seg)
+                    kernel.invalidate_jit_cache(segment.addr, segment.size);
             }
         }
         if (old_entry_address)
@@ -473,6 +468,9 @@ static bool unload_var_exports(const uint32_t *nids, size_t count, KernelState &
                 if (!relocate(var_binding_info.entries, var_binding_info.size, seg, mem, true, entry.address())) {
                     LOG_ERROR("Failed to relocate late binding info");
                 }
+                // the address of a variable may sit in the code (MOVW/MOVT), which other threads may have run already
+                for (const auto &[_, segment] : seg)
+                    kernel.invalidate_jit_cache(segment.addr, segment.size);
             }
         }
     }

@@ -81,6 +81,9 @@ struct SceAvPlayerEventManager {
 };
 
 struct PlayerInfoState {
+    // Games ask for video and audio from different threads; both share the demuxer and the packet queues.
+    // Never held while a guest callback runs.
+    std::mutex mutex;
     PlayerState player;
 
     // Framebuffer count is defined in info. I'm being safe now and forcing it to 4 (even though its usually 2).
@@ -202,6 +205,16 @@ static inline uint64_t current_time() {
         .count();
 }
 
+// The other thread may be decoding a whole video frame: let its core go to somebody else meanwhile.
+static std::unique_lock<std::mutex> lock_player(const PlayerPtr &player) {
+    std::unique_lock<std::mutex> lock(player->mutex, std::try_to_lock);
+    if (!lock) {
+        guest_sched_release_for_block();
+        lock.lock();
+    }
+    return lock;
+}
+
 static Ptr<uint8_t> get_buffer(const PlayerPtr &player, MediaType media_type,
     MemState &mem, uint32_t size, bool new_frame = true) {
     uint32_t &buffer_size = media_type == MediaType::VIDEO ? player->video_buffer_size : player->audio_buffer_size;
@@ -279,7 +292,10 @@ EXPORT(int32_t, sceAvPlayerAddSource, SceUID player_handle, Ptr<const char> path
         file_path = temp_file_path;
     }
 
-    player_info->player.queue(file_path.string());
+    {
+        const auto player_lock = lock_player(player_info);
+        player_info->player.queue(file_path.string());
+    }
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_BUFFERING, 0, Ptr<void>(0)); // may be important for sound
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_READY, 0, Ptr<void>(0));
     return 0;
@@ -338,6 +354,7 @@ EXPORT(bool, sceAvPlayerGetAudioData, SceUID player_handle, SceAvPlayerFrameInfo
         return false;
     }
     Ptr<uint8_t> buffer;
+    const auto player_lock = lock_player(player_info);
 
     if (player_info->paused) {
         if (REJECT_DATA_ON_PAUSE) {
@@ -381,6 +398,7 @@ EXPORT(uint32_t, sceAvPlayerGetStreamInfo, SceUID player_handle, SceUInt32 strea
     const PlayerPtr &player_info = lock_and_find(player_handle, state->players, state->mutex);
     if (!player_info)
         return SCE_AVPLAYER_ERROR_INVALID_ARGUMENT;
+    const auto player_lock = lock_player(player_info);
     if (stream_no == 0) { // suspect always two streams: audio and video //first is video
         DecoderSize size = player_info->player.get_size();
         stream_info->stream_type = MediaType::VIDEO;
@@ -411,6 +429,7 @@ EXPORT(bool, sceAvPlayerGetVideoData, SceUID player_handle, SceAvPlayerFrameInfo
     }
 
     Ptr<uint8_t> buffer;
+    const auto player_lock = lock_player(player_info);
 
     DecoderSize size = player_info->player.get_size();
 
@@ -547,8 +566,10 @@ EXPORT(int, sceAvPlayerStart, SceUID player_handle) {
     const PlayerPtr &player_info = lock_and_find(player_handle, state->players, state->mutex);
     if (!player_info)
         return RET_ERROR(SCE_AVPLAYER_ERROR_INVALID_ARGUMENT);
-    if (!player_info->player.videos_queue.empty()) {
-        player_info->player.pop_video();
+    {
+        const auto player_lock = lock_player(player_info);
+        if (!player_info->player.videos_queue.empty())
+            player_info->player.pop_video();
     }
     const auto thread = emuenv.kernel.get_thread(thread_id);
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_PLAY, 0, Ptr<void>(0));
@@ -562,7 +583,10 @@ EXPORT(int, sceAvPlayerStop, SceUID player_handle) {
     const PlayerPtr &player_info = lock_and_find(player_handle, state->players, state->mutex);
     if (!player_info)
         return RET_ERROR(SCE_AVPLAYER_ERROR_INVALID_ARGUMENT);
-    player_info->player.free_video();
+    {
+        const auto player_lock = lock_player(player_info);
+        player_info->player.free_video();
+    }
     const auto thread = emuenv.kernel.get_thread(thread_id);
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_STOP, 0, Ptr<void>(0));
     return 0;

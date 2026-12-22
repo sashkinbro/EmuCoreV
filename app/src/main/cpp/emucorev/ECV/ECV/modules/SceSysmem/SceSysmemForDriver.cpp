@@ -261,11 +261,15 @@ EXPORT(int, ksceKernelFreeMemBlock, SceUID uid) {
         renderer::send_single_command(*emuenv.renderer, nullptr, renderer::CommandOpcode::MemoryUnmapFlush, true, static_cast<uint32_t>(thread_id));
 
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
-    const auto guard = std::lock_guard<std::mutex>(state->mutex);
+    auto guard = std::unique_lock<std::mutex>(state->mutex);
 
     const Blocks::const_iterator block = state->blocks.find(uid);
     if (block == state->blocks.end())
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_BLOCK_ID);
+
+    const bool executable = block->second->type == SCE_KERNEL_MEMBLOCK_TYPE_USER_RX;
+    const Address base = block->second->mappedBase.address();
+    const uint32_t mapped_size = block->second->mappedSize;
 
     free(emuenv.mem, block->second->mappedBase.address());
 
@@ -288,6 +292,11 @@ EXPORT(int, ksceKernelFreeMemBlock, SceUID uid) {
     }
 
     state->blocks.erase(block);
+    guard.unlock();
+
+    // the next block at this address may hold other code (the kernel mutex is taken: not under the sysmem mutex)
+    if (executable)
+        emuenv.kernel.invalidate_jit_cache(base, mapped_size);
     return SCE_KERNEL_OK;
 }
 
