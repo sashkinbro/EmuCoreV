@@ -15,6 +15,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+// debug-only code: the host tests are a debug build of it
+#define ECV_LAB_PROF 1
 #include <renderer/compile_stats.h>
 
 #include <gtest/gtest.h>
@@ -71,4 +73,19 @@ TEST(CompileStats, GateWaitsAreSplitByWhoWaits) {
         std::thread([] { EXPECT_EQ(gate_wait_event(), CompileEvent::WorkerGateWait); }).join();
     }
     EXPECT_EQ(gate_wait_event(), CompileEvent::WorkerGateWait);
+}
+
+TEST(CompileStats, ALazyTimerRecordsOnlyWhenItBegan) {
+    CompileStats &s = compile_stats();
+    s.reset();
+    {
+        COMPILE_TIMER(never);
+        COMPILE_TIMER_END(never);
+    }
+    COMPILE_TIMER(wait);
+    COMPILE_TIMER_BEGIN(wait, CompileEvent::PrewarmWait);
+    COMPILE_TIMER_BEGIN(wait, CompileEvent::PrewarmWait); // already running
+    COMPILE_TIMER_END(wait);
+    COMPILE_TIMER_END(wait);
+    EXPECT_EQ(s[CompileEvent::PrewarmWait].count.load(), 1u);
 }

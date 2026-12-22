@@ -20,13 +20,18 @@
 // Where the time of shader and pipeline work goes: one counter triple per kind of work and, when a system trace is being
 // recorded, an ATrace section of the same name (Perfetto shows them on the thread that did the work or waited). The events
 // are rare (first uses, saves), so the timers are always on; without a trace they cost two clock reads.
+// Debug builds only, like the lab recorder (ECV_LAB_PROF, cmake/AttachToECV.cmake): in release the macros at the end expand to
+// nothing and nothing else here exists. Use the macros, never the classes, outside an #if ECV_LAB_PROF block.
 // No emulator dependencies, unit tested on the host (app/src/test/core-host/compile_stats_tests.cpp).
+
+#if ECV_LAB_PROF
 
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 #if defined(__ANDROID__)
 #include <android/trace.h>
@@ -191,8 +196,37 @@ private:
     std::chrono::steady_clock::time_point start;
 };
 
+// one line with the events that happened, only when it changed since the last call (shaders.cpp)
+void log_compile_stats(const char *phase);
+
 inline CompileEvent gate_wait_event() {
     return CompileTimer::blocking_render() ? CompileEvent::RenderGateWait : CompileEvent::WorkerGateWait;
 }
 
 } // namespace renderer
+
+// times the rest of the enclosing scope
+#define COMPILE_SCOPE(event) const ::renderer::CompileTimer compile_scope_##event(::renderer::CompileEvent::event)
+// a timer that starts later, and maybe never: declare, begin (again: no effect), end
+#define COMPILE_TIMER(name) std::optional<::renderer::CompileTimer> name
+#define COMPILE_TIMER_BEGIN(name, event) \
+    do { \
+        if (!name) \
+            name.emplace(event); \
+    } while (0)
+#define COMPILE_TIMER_END(name) name.reset()
+#define COMPILE_FRAME_END() ::renderer::compile_stats().end_frame()
+#define COMPILE_STATS_RESET() ::renderer::compile_stats().reset()
+#define COMPILE_STATS_LOG(phase) ::renderer::log_compile_stats(phase)
+
+#else
+
+#define COMPILE_SCOPE(event) static_assert(true)
+#define COMPILE_TIMER(name) static_assert(true)
+#define COMPILE_TIMER_BEGIN(name, event) static_cast<void>(0)
+#define COMPILE_TIMER_END(name) static_cast<void>(0)
+#define COMPILE_FRAME_END() static_cast<void>(0)
+#define COMPILE_STATS_RESET() static_cast<void>(0)
+#define COMPILE_STATS_LOG(phase) static_cast<void>(0)
+
+#endif

@@ -2258,7 +2258,7 @@ void VKState::render_frame(DisplayState &display, const GxmState &gxm, MemState 
 }
 
 void VKState::swap_window() {
-    compile_stats().end_frame();
+    COMPILE_FRAME_END();
     const bool presented = screen_renderer.swap_window();
     restore_presentation.presented(restore_presentation_ticket, presented);
     restore_presentation_ticket = {};
@@ -3055,7 +3055,7 @@ void VKState::preclose_action() {
     pipeline_cache.save_pipeline_cache();
     pipeline_cache.prewarm_stop();
     flush_shader_cache_writes();
-    log_compile_stats("session end");
+    COMPILE_STATS_LOG("session end");
 }
 
 BufferTrapping::BufferTrapping(VKState &state)

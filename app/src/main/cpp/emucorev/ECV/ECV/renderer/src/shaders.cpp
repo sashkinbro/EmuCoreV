@@ -49,6 +49,7 @@ void log_shader_cache_summary(const char *phase) {
     LOG_INFO("shader cache: {}: spirv {} loaded from disk, {} generated, {} discarded; pipelines {} compiled, {} from pipeline cache", phase, s.loaded.load(), s.generated.load(), s.discarded.load(), s.pipelines_compiled.load(), s.pipelines_cached.load());
 }
 
+#if ECV_LAB_PROF
 void log_compile_stats(const char *phase) {
     CompileStats &s = compile_stats();
     std::string line;
@@ -64,9 +65,10 @@ void log_compile_stats(const char *phase) {
     if (line.empty() || line == last_line)
         return;
     last_line = line;
-    LOG_WARN("compile stats: {}: {} frames, render thread blocked >8/33/100 ms in {}/{}/{}, worst {:.1f} ms{}", phase, s.frames.load(), // WARN: release builds hide INFO
+    LOG_WARN("compile stats: {}: {} frames, render thread blocked >8/33/100 ms in {}/{}/{}, worst {:.1f} ms{}", phase, s.frames.load(), // WARN: the lab log level hides INFO
         s.frames_over[0].load(), s.frames_over[1].load(), s.frames_over[2].load(), s.worst_frame_ns.load() / 1e6, line);
 }
+#endif
 
 static std::filesystem::path to_std_path(const fs::path &path) {
     return std::filesystem::path(path.native());
@@ -150,7 +152,7 @@ bool get_shaders_cache_hashs(State &renderer) {
     stats.discarded = 0;
     stats.pipelines_compiled = 0;
     stats.pipelines_cached = 0;
-    compile_stats().reset();
+    COMPILE_STATS_RESET();
 
     renderer.shaders_cache_hashs.clear();
     // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)

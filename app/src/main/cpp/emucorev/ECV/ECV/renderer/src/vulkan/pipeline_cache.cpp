@@ -53,7 +53,6 @@
 #include <array>
 #include <bit>
 #include <mutex>
-#include <optional>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -586,7 +585,7 @@ void PipelineCache::save_pipeline_cache() {
     if (!state.persist_shader_cache)
         return;
     using namespace renderer::vulkan;
-    const CompileTimer save_timer(CompileEvent::CacheSave);
+    COMPILE_SCOPE(CacheSave);
     // first save the shader hashes
     // do a copy for thread safety
     std::vector<ShadersHash> shader_cache_copy;
@@ -597,11 +596,11 @@ void PipelineCache::save_pipeline_cache() {
     renderer::save_shaders_cache_hashs(state, shader_cache_copy);
     prewarm_save_list();
     prewarm_log();
-    log_compile_stats("so far");
+    COMPILE_STATS_LOG("so far");
 
     std::vector<uint8_t> pipeline_data;
     {
-        const CompileTimer timer(CompileEvent::CacheSerialize);
+        COMPILE_SCOPE(CacheSerialize);
         std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         pipeline_data = state.device.getPipelineCacheData(pipeline_cache);
     }
@@ -617,7 +616,7 @@ void PipelineCache::save_pipeline_cache() {
         return;
 
     LOG_INFO("Saving pipeline cache...");
-    const CompileTimer write_timer(CompileEvent::CacheWrite);
+    COMPILE_SCOPE(CacheWrite);
 
     const PipelineCacheFileHeader header = make_header(pipeline_cache_identity(state.physical_device_properties), pipeline_data.size(),
         XXH3_64bits(pipeline_data.data(), pipeline_data.size()), pipelines.size());
@@ -883,12 +882,11 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
     }
     // another thread may be compiling the same exact shader at the same time
     // it's no use re-compiling it, so wait (blocking, not spinning) for the other thread being done
-    std::optional<CompileTimer> wait_timer;
+    COMPILE_TIMER(wait_timer);
     const auto acquired = gate->acquire([&] {
-        if (!wait_timer)
-            wait_timer.emplace(gate_wait_event());
+        COMPILE_TIMER_BEGIN(wait_timer, gate_wait_event());
     });
-    wait_timer.reset();
+    COMPILE_TIMER_END(wait_timer);
     if (acquired.status == CompileGate<vk::ShaderModule>::Status::Failed)
         return make_stage(nullptr);
     if (acquired.status == CompileGate<vk::ShaderModule>::Status::Ready)
@@ -903,7 +901,7 @@ vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmPro
             module = load_cached_shader_module(variant_hash);
 
         if (!module) {
-            const CompileTimer timer(CompileEvent::ShaderTranslate);
+            COMPILE_SCOPE(ShaderTranslate);
             const std::string hash_text = hex_string(variant_hash);
 
             LOG_INFO("Generating vulkan spv shader {}", hash_text);
@@ -1360,7 +1358,7 @@ void PipelineCache::compiler_thread(MemState &mem) {
 
         vk::Pipeline pipeline;
         {
-            const CompileTimer timer(CompileEvent::AsyncCompile);
+            COMPILE_SCOPE(AsyncCompile);
             pipeline = compile_pipeline(request->type, request->render_pass, *request->vertex_program_gxm, *request->fragment_program_gxm, request->vertex_source, request->fragment_source, *request->get_record(), request->hints, mem, request->ds, request->variant, request->samples);
         }
         // mark a refused pipeline as failed rather than leaving it null, which would make every
@@ -1478,12 +1476,11 @@ static vk::Pipeline acquire_or_build_gpl_lib(std::mutex &mtx, unordered_map_stab
         std::lock_guard<std::mutex> lock(mtx);
         gate = &map.try_emplace(key).first->second;
     }
-    std::optional<CompileTimer> wait_timer;
+    COMPILE_TIMER(wait_timer);
     const auto acquired = gate->acquire([&] {
-        if (!wait_timer)
-            wait_timer.emplace(gate_wait_event());
+        COMPILE_TIMER_BEGIN(wait_timer, gate_wait_event());
     });
-    wait_timer.reset();
+    COMPILE_TIMER_END(wait_timer);
     if (acquired.status == CompileGate<vk::Pipeline>::Status::Ready)
         return acquired.value;
     if (acquired.status == CompileGate<vk::Pipeline>::Status::Failed)
@@ -1491,7 +1488,7 @@ static vk::Pipeline acquire_or_build_gpl_lib(std::mutex &mtx, unordered_map_stab
 
     vk::Pipeline lib = nullptr;
     try {
-        const CompileTimer timer(CompileEvent::LibraryBuild);
+        COMPILE_SCOPE(LibraryBuild);
         lib = build_fn();
     } catch (const vk::SystemError &e) {
         LOG_WARN("GPL library creation failed: {}", e.what());
@@ -1748,7 +1745,7 @@ void PipelineCache::gpl_lto_worker() {
             .flags = vk::PipelineCreateFlagBits::eLinkTimeOptimizationEXT,
             .layout = job.layout,
         };
-        const CompileTimer timer(CompileEvent::LtoLink);
+        COMPILE_SCOPE(LtoLink);
         std::shared_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
         const auto res = state.device.createGraphicsPipeline(pipeline_cache, lto_ci);
             if (res.result == vk::Result::eSuccess && res.value) {
@@ -2300,12 +2297,12 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     {
         PrewarmEntry entry;
         if (state.persist_shader_cache && make_prewarm_entry(entry, key, check, type, render_pass, vertex_program_gxm, fragment_program_gxm, record, context.shader_hints, ds_info, variant, samples)) {
-            std::optional<CompileTimer> wait_timer;
+            COMPILE_TIMER(wait_timer);
             const auto claim = prewarm.claim(key, check, entry.state, !compile_pipeline_async, [&](uint64_t worker) {
                 prewarm_lend_priority(worker);
-                wait_timer.emplace(CompileEvent::PrewarmWait);
+                COMPILE_TIMER_BEGIN(wait_timer, CompileEvent::PrewarmWait);
             });
-            wait_timer.reset();
+            COMPILE_TIMER_END(wait_timer);
             if (claim.kind == PrewarmScheduler::Claim::Running) {
                 // skippable draw: like an async compile, it is drawn once the worker is done
                 if (!already_in_cache)
@@ -2327,7 +2324,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     }
 
     if (compile_pipeline_async && state.use_pipeline_cache_control) {
-        const CompileTimer timer(CompileEvent::CacheProbe);
+        COMPILE_SCOPE(CacheProbe);
         if (const vk::Pipeline fast_hit = compile_pipeline(pipe_type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples, true)) {
             renderer::shader_cache_stats().pipelines_cached++;
             it->second = fast_hit;
@@ -2374,7 +2371,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
 #endif
         vk::Pipeline result;
         {
-            const CompileTimer timer(CompileEvent::SyncCompile);
+            COMPILE_SCOPE(SyncCompile);
             prepared_work::Scope preparing(prepared_work::Kind::Pipeline);
             result = compile_pipeline(pipe_type, render_pass, vertex_program_gxm, fragment_program_gxm, vertex_source, fragment_source, record, context.shader_hints, mem, ds_info, variant, samples, false, key);
         }
@@ -2964,11 +2961,12 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             set_vertex_hints(hints, *vertex_program, state.features.enable_memory_mapping);
             const auto vertex_source = capture_program_source(*vertex_program, mem);
             const auto fragment_source = capture_program_source(*fragment_program, mem);
-            std::optional<CompileTimer> timer(std::in_place, CompileEvent::PrewarmCompile);
+            COMPILE_TIMER(timer);
+            COMPILE_TIMER_BEGIN(timer, CompileEvent::PrewarmCompile);
             const vk::Pipeline pipeline = (vertex_source.get() && fragment_source.get())
                 ? compile_pipeline(recipe.type, render_pass, *vertex_program, *fragment_program, vertex_source, fragment_source, recipe.record, hints, mem, recipe.ds, recipe.variant, recipe.samples)
                 : vk::Pipeline{};
-            timer.reset();
+            COMPILE_TIMER_END(timer);
             finished = true;
             if (!prewarm.finish(job.key, std::bit_cast<uint64_t>(pipeline)) && pipeline)
                 destroy_pipeline(pipeline); // a draw took the key with another state meanwhile
@@ -3422,7 +3420,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
     if (jobs.size() < 2) {
         for (SceneCompileJob &job : jobs) {
-            const CompileTimer timer(CompileEvent::SyncCompile);
+            COMPILE_SCOPE(SyncCompile);
             const vk::Pipeline compiled = compile_pipeline(
                 job.pipe_type, job.render_pass, *job.vertex_program_gxm, *job.fragment_program_gxm,
                 job.vertex_source, job.fragment_source, job.record, job.hints, mem, ds_info, job.variant,
@@ -3441,7 +3439,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         return;
     }
 
-    const CompileTimer precompile_timer(CompileEvent::ScenePrecompile);
+    COMPILE_SCOPE(ScenePrecompile);
     const uint32_t hw = std::thread::hardware_concurrency();
     const size_t total_threads = static_cast<size_t>(std::clamp(hw > 2u ? hw - 2u : 2u, 2u, 6u));
     if (scene_compile_pool.caches.empty()) {
@@ -3504,7 +3502,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         auto *d = static_cast<DispatchCtx *>(ctx_v);
         SceneCompileJob &job = (*d->jobs)[idx];
         const vk::PipelineCache use_cache = job.already_in_cache ? vk::PipelineCache{} : worker_cache;
-        const CompileTimer timer(CompileEvent::SceneCompile);
+        COMPILE_SCOPE(SceneCompile);
         job.result = self->compile_pipeline(
             job.pipe_type, job.render_pass, *job.vertex_program_gxm, *job.fragment_program_gxm,
             job.vertex_source, job.fragment_source, job.record, job.hints, *d->mem, d->ds_info, job.variant,
@@ -3552,7 +3550,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
             dirty.push_back(scene_compile_pool.caches[i]);
     }
     if (!dirty.empty()) {
-        const CompileTimer timer(CompileEvent::CacheMerge);
+        COMPILE_SCOPE(CacheMerge);
         {
             std::unique_lock<std::shared_mutex> cache_lock(pipeline_cache_mutex);
             state.device.mergePipelineCaches(pipeline_cache, dirty);
