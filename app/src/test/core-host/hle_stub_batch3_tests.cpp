@@ -344,3 +344,12 @@ TEST(PowerBattery, CallbackRegistry) {
     EXPECT_EQ(reg.size(), 1u);
     EXPECT_TRUE(reg.contains(11));
 }
+
+TEST(ThreadDelay, ShorterDelaysLast200Microseconds) {
+    EXPECT_EQ(kernel_arith::thread_delay_us(1), 200u);
+    EXPECT_EQ(kernel_arith::thread_delay_us(199), 200u);
+    EXPECT_EQ(kernel_arith::thread_delay_us(200), 200u);
+    EXPECT_EQ(kernel_arith::thread_delay_us(201), 201u);
+    EXPECT_EQ(kernel_arith::thread_delay_us(16666), 16666u);
+    EXPECT_EQ(kernel_arith::thread_delay_us(0xFFFFFFFFu), 0xFFFFFFFFu); // sceKernelDelayThread(-1) stays a long delay
+}

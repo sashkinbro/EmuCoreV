@@ -1098,13 +1098,16 @@ static int delay_thread(KernelState &kernel, SceUID thread_id, SceUInt delay_us)
         return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
 
     const ThreadStatePtr thread = kernel.get_thread(thread_id);
-    const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us);
+    const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(kernel_arith::thread_delay_us(delay_us));
     return guest_result(thread->delay_until(deadline, false));
 }
 
 static int delay_thread_cb(KernelState &kernel, SceUID thread_id, SceUInt delay_us) {
+    if (delay_us == 0)
+        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+
     // Time spent in callbacks counts toward the delay
-    const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(delay_us);
+    const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(kernel_arith::thread_delay_us(delay_us));
     const ThreadStatePtr thread = kernel.get_thread(thread_id);
     return guest_result(thread->delay_until(deadline, true));
 }

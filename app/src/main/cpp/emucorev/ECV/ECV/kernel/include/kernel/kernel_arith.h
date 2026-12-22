@@ -24,6 +24,14 @@
 
 namespace kernel_arith {
 
+// ---- Thread delay. Short delays have a floor: on a console (PS TV, 3.65, VitaAutotests delay_precision)
+// delays of 1, 50 and 100 us all take about 240 us at the shortest. 200 is the value Vita3K uses for it.
+constexpr std::uint32_t MIN_THREAD_DELAY_US = 200;
+
+constexpr std::uint32_t thread_delay_us(std::uint32_t requested) {
+    return requested < MIN_THREAD_DELAY_US ? MIN_THREAD_DELAY_US : requested;
+}
+
 // ---- Timer clock. A timer keeps `time` (the host clock value its counter started from) and a
 // `bias` used when restoring snapshots; the counter reads `now - bias - time` (wrapping).
 constexpr std::uint64_t timer_elapsed(std::uint64_t now, std::uint64_t time, std::uint64_t bias) { return now - bias - time; }
