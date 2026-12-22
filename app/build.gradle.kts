@@ -221,6 +221,26 @@ android {
         }
     }
 
+    // Lab only: the release's native optimisation with the lab hooks of the debug build, for measuring.
+    // It exists only with -PecvPerf=true, so no ordinary build can produce or ship it.
+    if (providers.gradleProperty("ecvPerf").orNull == "true") {
+        buildTypes.create("perf") {
+            initWith(buildTypes.getByName("release"))
+            matchingFallbacks += "release"
+            signingConfig = signingConfigs.getByName(
+                if (hasReleaseSigning && providers.gradleProperty("debugWithReleaseSigning").orNull == "true") "release" else "debug")
+            isMinifyEnabled = false
+            isShrinkResources = false
+            isProfileable = true
+            externalNativeBuild { cmake { arguments += listOf("-DECV_ORACLE=ON", "-DCMAKE_JOB_POOLS=compile=6;link=1", "-DCMAKE_JOB_POOL_COMPILE=compile", "-DCMAKE_JOB_POOL_LINK=link") } }
+        }
+        sourceSets.getByName("perf") {
+            java.srcDir("src/debug/java")
+            kotlin.srcDir("src/debug/java")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

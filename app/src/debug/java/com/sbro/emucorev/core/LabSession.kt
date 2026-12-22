@@ -48,6 +48,9 @@ internal data class LabConfig(
     }
 }
 
+/** This source set belongs to the debug build and to the measuring build (-PecvPerf=true). */
+private val LAB_BUILD = BuildConfig.DEBUG || BuildConfig.BUILD_TYPE == "perf"
+
 /**
  * Debug-only lab launch contract. Release builds carry the no-op twin in src/release.
  * Nothing here persists a setting; the session lives and dies with the process.
@@ -65,7 +68,7 @@ internal object LabSession {
     /** False only when this lab session asked for the stats overlay off. */
     val statsOverlayAllowed: Boolean get() = config?.statsOverlay ?: true
 
-    fun isLabIntent(intent: Intent?): Boolean = BuildConfig.DEBUG && LabConfig.fromIntent(intent) != null
+    fun isLabIntent(intent: Intent?): Boolean = LAB_BUILD && LabConfig.fromIntent(intent) != null
 
     /**
      * `am start ... -a com.sbro.emucorev.action.LAB_EXIT` with this session's lab extras: leave the game the way a
@@ -74,7 +77,7 @@ internal object LabSession {
      */
     fun isLabExitIntent(intent: Intent?): Boolean {
         val cfg = config ?: return false
-        if (!BuildConfig.DEBUG || intent?.action != ACTION_LAB_EXIT) return false
+        if (!LAB_BUILD || intent?.action != ACTION_LAB_EXIT) return false
         val requested = LabConfig.fromIntent(intent) ?: return false
         if (requested.runId != cfg.runId) return false
         Log.i(TAG, "exit_requested run=${cfg.runId} pid=${android.os.Process.myPid()}")
@@ -87,7 +90,7 @@ internal object LabSession {
     fun begin(intent: Intent?, restored: Boolean) {
         config = null
         firstFrameLogged = false
-        if (!BuildConfig.DEBUG || restored) return
+        if (!LAB_BUILD || restored) return
         if (intent != null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         config = LabConfig.fromIntent(intent)
         startedAtMs = SystemClock.elapsedRealtime()
