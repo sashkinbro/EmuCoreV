@@ -367,23 +367,22 @@ TEST(ShaderCacheWriter, ProducedBytesAreMadeOnTheWriterThreadInQueueOrder) {
     EXPECT_EQ(writer.failed_writes(), 0u);
 }
 
-TEST(ShaderCacheWriter, PostedTasksRunInOrderAndFlushWaitsForThem) {
+// how the pipeline cache is saved: the producer writes the file itself (to see the outcome) and leaves nothing for the writer
+TEST(ShaderCacheWriter, AProducerMayWriteItsOwnFileAndFlushWaitsForIt) {
     TempDir dir;
     ShaderCacheWriter writer;
     const auto path = dir.path / "pipeline-cache.dat";
-    const auto held = std::make_shared<int>(1);
+    using Make = std::function<std::vector<uint8_t>()>;
     writer.enqueue(path, std::vector<uint8_t>{ 1 });
-    writer.post([path, held] {
+    writer.enqueue(path, Make([path]() -> std::vector<uint8_t> {
         std::this_thread::sleep_for(std::chrono::milliseconds(30));
         write_file_atomic(path, std::vector<uint8_t>{ 2, 2 });
-    });
-    writer.post([] { throw std::runtime_error("disk"); }); // counted, the writer goes on
-    writer.enqueue(dir.path / "after.dat", std::vector<uint8_t>{ 3 });
+        return {};
+    }));
+    writer.enqueue(path, Make([]() -> std::vector<uint8_t> { throw std::bad_alloc(); })); // counted, the file stays
     writer.flush();
-    EXPECT_EQ(held.use_count(), 1); // nothing a task captured outlives the flush
     std::vector<uint8_t> bytes;
     ASSERT_TRUE(read_file_bytes(path, bytes));
     EXPECT_EQ(bytes, (std::vector<uint8_t>{ 2, 2 }));
-    EXPECT_TRUE(std::filesystem::exists(dir.path / "after.dat"));
     EXPECT_EQ(writer.failed_writes(), 1u);
 }

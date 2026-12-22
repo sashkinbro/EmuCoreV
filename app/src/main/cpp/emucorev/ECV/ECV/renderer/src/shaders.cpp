@@ -21,7 +21,6 @@
 
 #include <gxm/functions.h>
 #include <gxm/types.h>
-#include <renderer/compile_stats.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
 #include <shader/spirv_recompiler.h>
@@ -33,7 +32,6 @@
 
 #include <atomic>
 #include <filesystem>
-#include <mutex>
 #include <string>
 #include <vector>
 
@@ -48,27 +46,6 @@ void log_shader_cache_summary(const char *phase) {
     const ShaderCacheStats &s = shader_cache_stats();
     LOG_INFO("shader cache: {}: spirv {} loaded from disk, {} generated, {} discarded; pipelines {} compiled, {} from pipeline cache", phase, s.loaded.load(), s.generated.load(), s.discarded.load(), s.pipelines_compiled.load(), s.pipelines_cached.load());
 }
-
-#if ECV_LAB_PROF
-void log_compile_stats(const char *phase) {
-    CompileStats &s = compile_stats();
-    std::string line;
-    for (size_t i = 0; i < compile_event_count; i++) {
-        const CompileStats::Counter &c = s.events[i];
-        const uint32_t count = c.count.load();
-        if (count)
-            line += fmt::format("; {} {}x {:.1f} ms (max {:.1f})", compile_event_name(static_cast<CompileEvent>(i)) + 4, count, c.total_ns.load() / 1e6, c.max_ns.load() / 1e6);
-    }
-    static std::mutex mutex;
-    static std::string last_line;
-    const std::lock_guard<std::mutex> guard(mutex);
-    if (line.empty() || line == last_line)
-        return;
-    last_line = line;
-    LOG_WARN("compile stats: {}: {} frames, render thread blocked >8/33/100 ms in {}/{}/{}, worst {:.1f} ms{}", phase, s.frames.load(), // WARN: the lab log level hides INFO
-        s.frames_over[0].load(), s.frames_over[1].load(), s.frames_over[2].load(), s.worst_frame_ns.load() / 1e6, line);
-}
-#endif
 
 static std::filesystem::path to_std_path(const fs::path &path) {
     return std::filesystem::path(path.native());
@@ -89,14 +66,6 @@ void write_shader_cache_file(const fs::path &path, const std::vector<uint8_t> &b
 
 void write_shader_cache_file(const fs::path &path, std::function<std::vector<uint8_t>()> make) {
     shader_cache_writer().enqueue(to_std_path(path), std::move(make));
-}
-
-void post_shader_cache_task(std::function<void()> task) {
-    shader_cache_writer().post(std::move(task));
-}
-
-bool write_shader_cache_file_now(const fs::path &path, const std::vector<uint8_t> &bytes) {
-    return write_file_atomic(to_std_path(path), bytes);
 }
 
 void flush_shader_cache_writes() {
@@ -160,7 +129,6 @@ bool get_shaders_cache_hashs(State &renderer) {
     stats.discarded = 0;
     stats.pipelines_compiled = 0;
     stats.pipelines_cached = 0;
-    COMPILE_STATS_RESET();
 
     renderer.shaders_cache_hashs.clear();
     // a new game: no prewarm list until its manifest is accepted (read_pipeline_cache loads it)

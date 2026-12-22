@@ -39,6 +39,7 @@
 
 #include <gxm/functions.h>
 #include <gxm/types.h>
+#include <renderer/shader_cache_file.h>
 #include <renderer/shaders.h>
 #include <renderer/shader_variant.h>
 #include <shader/fetch_lift.h>
@@ -54,6 +55,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <type_traits>
@@ -165,6 +167,27 @@ void drop_gate_loan() {
 #include <xxhash.h>
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
+#endif
+
+#if ECV_LAB_PROF
+void renderer::log_compile_stats(const char *phase) {
+    CompileStats &s = compile_stats();
+    std::string line;
+    for (size_t i = 0; i < compile_event_count; i++) {
+        const CompileStats::Counter &c = s.events[i];
+        const uint32_t count = c.count.load();
+        if (count)
+            line += fmt::format("; {} {}x {:.1f} ms (max {:.1f})", compile_event_name(static_cast<CompileEvent>(i)) + 4, count, c.total_ns.load() / 1e6, c.max_ns.load() / 1e6);
+    }
+    static std::mutex mutex;
+    static std::string last_line;
+    const std::lock_guard<std::mutex> guard(mutex);
+    if (line.empty() || line == last_line)
+        return;
+    last_line = line;
+    LOG_WARN("compile stats: {}: {} frames, render thread blocked >8/33/100 ms in {}/{}/{}, worst {:.1f} ms{}", phase, s.frames.load(), // WARN: the lab log level hides INFO
+        s.frames_over[0].load(), s.frames_over[1].load(), s.frames_over[2].load(), s.worst_frame_ns.load() / 1e6, line);
+}
 #endif
 
 namespace renderer::vulkan {
@@ -666,12 +689,15 @@ void PipelineCache::save_pipeline_cache() {
     last_save_time_s = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
 
     cache_save_running.store(true, std::memory_order_release);
-    renderer::post_shader_cache_task([this, identity = pipeline_cache_identity(state.physical_device_properties), keys = std::move(keys), path = pipeline_cache_path(state)] {
+    const fs::path path = pipeline_cache_path(state);
+    renderer::write_shader_cache_file(path, [this, identity = pipeline_cache_identity(state.physical_device_properties), keys = std::move(keys), path]() -> std::vector<uint8_t> {
         struct Done {
             std::atomic<bool> &running;
             ~Done() { running.store(false, std::memory_order_release); }
         } done{ cache_save_running };
+        // writes the file itself, to know whether that worked: nothing left for the caller to write
         write_pipeline_cache(identity, keys, path);
+        return {};
     });
 }
 
@@ -703,7 +729,7 @@ void PipelineCache::write_pipeline_cache(const PipelineCacheIdentity &identity, 
     if ((result == vk::Result::eSuccess || result == vk::Result::eIncomplete) && file.size() > blob_offset) {
         COMPILE_SCOPE(CacheWrite);
         seal_pipeline_cache_file(file, identity, keys, XXH3_64bits(file.data() + blob_offset, file.size() - blob_offset));
-        written = renderer::write_shader_cache_file_now(path, file);
+        written = renderer::write_file_atomic(std::filesystem::path(path.native()), file);
     }
     if (!written) {
         LOG_WARN("pipeline cache: not saved ({}, {} bytes), keeping the previous file", vk::to_string(result), file.size());
@@ -2812,6 +2838,9 @@ static fs::path prewarm_list_path(const VKState &state) {
 }
 
 void PipelineCache::prewarm_load_list(bool read_file) {
+    if (!read_file) {
+        COMPILE_STATS_RESET(); // a new game (get_shaders_cache_hashs)
+    }
     // the previous game's jobs and programs are gone; a new game's jobs are accepted again
     prewarm_workers.stop();
     prewarm_workers.rearm();

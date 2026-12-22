@@ -198,7 +198,7 @@ private:
     std::chrono::steady_clock::time_point start;
 };
 
-// one line with the events that happened, only when it changed since the last call (shaders.cpp)
+// one line with the events that happened, only when it changed since the last call (pipeline_cache.cpp)
 void log_compile_stats(const char *phase);
 
 inline CompileEvent gate_wait_event() {
