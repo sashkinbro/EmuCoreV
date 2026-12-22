@@ -28,7 +28,8 @@ struct BubbleImage {
 struct BubbleShared;
 std::shared_ptr<const BubbleShared> make_bubble_shared(std::string_view vertex_shader,
     std::string_view fragment_shader, std::span<const BubbleVertex> vertices,
-    std::span<const std::uint16_t> indices, BubbleImage environment);
+    std::span<const std::uint16_t> indices, BubbleImage environment,
+    bool premultiplied = false); // the fragment shader's colours are multiplied by its alpha already
 
 class BubbleRenderer {
 public:

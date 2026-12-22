@@ -1,7 +1,6 @@
 package com.sbro.emucorev.core.vita
 
 import android.content.Intent
-import android.widget.Toast
 import com.sbro.emucorev.MainActivity
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.EmulatorStorage
@@ -247,27 +246,11 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     // Package Installer: the application's own installer, files picked through SAF.
     override fun shellApps() = super.shellApps() + ShellInstallerApp(application, object : ShellInstallerActions {
         override fun pick(onPicked: (android.net.Uri?) -> Unit) = pickDocument(arrayOf("*/*"), onPicked)
-        override fun askZrif(current: String, onResult: (String?) -> Unit) = runOnUiThread { showZrifDialog(current, onResult) }
+        override fun askZrif(current: String, onResult: (String?) -> Unit) = runOnUiThread {
+            if (!isFinishing && !isDestroyed) askText(getString(R.string.setup_pkg_zrif_placeholder), current, onResult)
+        }
         override fun installed() = refreshHomeCatalog()
     }).also { installerApp = it }
-
-    private var zrifDialog: android.app.AlertDialog? = null
-
-    private fun showZrifDialog(current: String, onResult: (String?) -> Unit) {
-        if (isFinishing || isDestroyed || zrifDialog?.isShowing == true) return
-        val input = android.widget.EditText(this).apply {
-            setText(current)
-            hint = getString(R.string.setup_pkg_zrif_placeholder)
-            isSingleLine = true
-        }
-        zrifDialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(R.string.setup_pkg_zrif_label)
-            .setView(input)
-            .setPositiveButton(android.R.string.ok) { _, _ -> onResult(input.text.toString()) }
-            .setNegativeButton(android.R.string.cancel) { _, _ -> onResult(null) }
-            .setOnCancelListener { onResult(null) }
-            .show()
-    }
 
     override fun onLiveAreaTarget(titleId: String, target: String) {
         // The gate (Start) target carries the title id; other live items are
@@ -317,11 +300,9 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         finish()
     }
 
-    private fun toast(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-
     /** A launch failed: shown now and kept in Settings > System > Error History. */
     private fun launchError(titleId: String, message: Int) {
-        toast(message)
+        showMessage(getString(message))
         val title = installedDirectory(titleId)?.let(::localizedTitle) ?: titleId
         recordError(titleId, title, getString(message))
     }
@@ -374,6 +355,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         iconPath = transfer.iconPath,
         etaSeconds = transfer.etaSeconds,
         unsupported = transfer.unsupported,
+        timeMs = transfer.updatedAtMs,
     )
 
     private companion object {
@@ -383,9 +365,6 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     }
 
     override fun onDestroy() {
-        // A dialog that outlives its Activity leaks its window.
-        zrifDialog?.dismiss()
-        zrifDialog = null
         scope.cancel()
         super.onDestroy()
     }

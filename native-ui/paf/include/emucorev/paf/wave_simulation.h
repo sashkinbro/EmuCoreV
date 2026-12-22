@@ -86,6 +86,10 @@ struct WaveHeightfield32 {
 // FP contraction.
 [[nodiscard]] bool wave_fft32(std::span<WaveComplex32> values) noexcept;
 
+// Heights (binary16) between two waves: a + (b - a) * t.
+void wave_blend_heights(std::span<const std::uint16_t> a, std::span<const std::uint16_t> b, float t,
+    std::span<std::uint16_t> out) noexcept;
+
 // Applies the 32x32 height output conversion from FUN_8109f8be after the
 // firmware's special FFT. The source multiplies by height_scale, adds 1, then
 // multiplies by 0.5 before converting each float to half precision.

@@ -1,4 +1,5 @@
 #include <emucorev/paf/home_layout.h>
+#include <emucorev/paf/animation_curve.h>
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,6 @@ constexpr std::array<HomeSlotOffset, kHomeSlotsPerPage> kFolderOffsets = {{
 }};
 
 constexpr float kSixtyHzStep = 1.0f / 60.0f;
-constexpr float kTwoPi = 6.28318530717958647692f;
 
 int slot_row(int slot) noexcept {
     if (slot < 3) return 0;
@@ -185,15 +185,7 @@ std::pair<int, int> home_dpad_neighbor(int page, int slot, int item_count, int p
 HomeBubbleFloatState make_bubble_float_state(int page, int slot, float initial_scroll_y) noexcept {
     HomeBubbleFloatState state;
     const std::uint32_t h0 = hash_slot(page, slot);
-    const std::uint32_t h1 = hash_slot(page + 7, slot + 19);
-    const std::uint32_t h2 = hash_slot(page + 23, slot + 41);
     state.seed = h0;
-    state.sway_phase_x = unit_hash(h0) * kTwoPi;
-    state.sway_phase_y = unit_hash(h1) * kTwoPi;
-    state.sway_freq_x = 0.16f + 0.10f * unit_hash(h2);
-    state.sway_freq_y = 0.13f + 0.08f * unit_hash(h1 ^ 0x5555u);
-    state.sway_amp_x = 5.5f + 2.5f * unit_hash(h0 ^ 0x3333u);
-    state.sway_amp_y = 1.6f + 1.2f * unit_hash(h2 ^ 0x7777u);
     state.prev_scroll_y = initial_scroll_y;
     return state;
 }
@@ -202,11 +194,6 @@ void step_bubble_float(HomeBubbleFloatState& state, float dt_seconds, float scro
     if (dt_seconds <= 0.0f || !std::isfinite(dt_seconds)) return;
     const float dt = std::min(dt_seconds, 0.1f);
     const float n60 = dt / kSixtyHzStep;
-
-    state.sway_phase_x += dt * state.sway_freq_x * kTwoPi;
-    if (state.sway_phase_x > kTwoPi) state.sway_phase_x -= kTwoPi;
-    state.sway_phase_y += dt * state.sway_freq_y * kTwoPi;
-    if (state.sway_phase_y > kTwoPi) state.sway_phase_y -= kTwoPi;
 
     // 60Hz-normalized spring/lag physics derived from shell.elf FUN_810ccdfe:
     // vertical scroll motion injects vertical drag lag (capped at +-40 px/s equivalent) and small horizontal sway.
@@ -233,10 +220,71 @@ void step_bubble_float(HomeBubbleFloatState& state, float dt_seconds, float scro
 }
 
 HomeScreenPoint bubble_float_offset(const HomeBubbleFloatState& state) noexcept {
-    return {
-        std::sin(state.sway_phase_x) * state.sway_amp_x + state.spring_x,
-        std::sin(state.sway_phase_y) * state.sway_amp_y + state.spring_y,
+    return {state.spring_x, state.spring_y};
+}
+
+HomeTiltedPoint tilt_home_point(HomeScreenPoint point, float page_center_y, const BubbleBasis& basis,
+    float depth) noexcept {
+    constexpr float kEyeDistance = 1000.0f;     // positions
+    constexpr float kSizeEyeDistance = 655.0f;  // the bubble's own size changes faster than the positions do
+    constexpr float kEyeY = 272.0f;
+    const float right = kHomeScrollCenterX - point.x, up = point.y - page_center_y;
+    const auto turned = [&](int axis) {
+        return basis[0][static_cast<std::size_t>(axis)] * right + basis[1][static_cast<std::size_t>(axis)] * up;
     };
+    // The bubble stays a little nearer to the page than its title and leaves the axis a third more than the page's own
+    // turn (fitted to 11 flying bubbles on 4 frames of a real Vita, 7 px rms; the size apart from that, within 4 %).
+    constexpr float kBubbleDepth = 0.97f, kBubbleSizeDepth = 0.9f, kBubbleSideways = 4.0f / 3.0f;
+    depth = std::min(depth, kEyeDistance * 0.9f);
+    const float size_depth = depth * kBubbleSizeDepth;
+    depth *= kBubbleDepth;
+    const float x = turned(0) + basis[2][0] * kBubbleSideways * depth;
+    const float y = turned(1) + basis[2][1] * kBubbleSideways * depth;
+    const float near = 1.0f / (1.0f - std::min(0.95f, (turned(2) + basis[2][2] * depth) / kEyeDistance));
+    return {kHomeScrollCenterX - x * near, kEyeY + (page_center_y + y - kEyeY) * near,
+        1.0f / ((1.0f - turned(2) / kSizeEyeDistance) * (1.0f - size_depth / kEyeDistance))};
+}
+
+HomeTiltedPoint raise_home_point(HomeTiltedPoint point, float depth) noexcept {
+    constexpr float kEyeDistance = 1000.0f, kEyeY = 272.0f;
+    const float near = 1.0f / (1.0f - std::min(depth, kEyeDistance * 0.9f) / kEyeDistance);
+    return {kHomeScrollCenterX + (point.x - kHomeScrollCenterX) * near, kEyeY + (point.y - kEyeY) * near,
+        point.scale * near};
+}
+
+HomeArrival home_arrival(float seconds) noexcept {
+    if (!(seconds > 0.0f)) return {0.0f, 0.0f};
+    if (seconds >= kHomeArrivalSeconds) return {0.0f, 1.0f};
+    constexpr float kFadeSeconds = 0.3f, kLeapDelay = 0.1f, kLeapDepth = 180.0f;
+    constexpr float kVelocityDecay = 3.0776f, kOffsetDecay = 6.3216f;  // -60 ln 0.95, -60 ln 0.90
+    constexpr float kPeak = 0.25922f;  // of the difference of the two exponentials
+    const float t = std::max(0.0f, seconds - kLeapDelay);
+    const float leap = (std::exp(-kVelocityDecay * t) - std::exp(-kOffsetDecay * t)) / kPeak;
+    // The tail is brought to zero at the end, so nothing jumps when the arrival is over.
+    const float tail = std::min(1.0f, (kHomeArrivalSeconds - seconds) / 0.4f);
+    return {kLeapDepth * leap * tail, evaluate_curve(AnimationCurve::quadratic_out, std::min(seconds / kFadeSeconds, 1.0f))};
+}
+
+float home_enter_depth(int slot, float seconds) noexcept {
+    constexpr std::array<float, kHomeSlotsPerPage> kDelays{6, 1, 7, 5, 0, 2, 8, 4, 3, 9};
+    constexpr float kDepth = 1000.0f * 1000.0f / 1075.0f;
+    if (slot < 0 || slot >= kHomeSlotsPerPage || seconds >= kHomeEnterSeconds) return 0.0f;
+    const float p = 1.0f - std::clamp((seconds - kDelays[static_cast<std::size_t>(slot)] * 0.025f) / 0.5f, 0.0f, 1.0f);
+    return kDepth * p * p * (p * 2.70158f - 1.70158f);
+}
+
+float home_enter_background(float seconds) noexcept {
+    return 0.5f - 0.5f * std::cos(3.14159265f * std::clamp(seconds / 0.5f, 0.0f, 1.0f));
+}
+
+float home_enter_status(float seconds) noexcept {
+    return evaluate_curve(AnimationCurve::quadratic_out, std::clamp(seconds / 0.2f, 0.0f, 1.0f));
+}
+
+LockExit lock_exit(float seconds) noexcept {
+    const float t = std::clamp(seconds / 0.54f, 0.0f, 1.0f);
+    const float dark = evaluate_curve(AnimationCurve::quadratic_out, std::clamp((seconds - 0.25f) / 0.3f, 0.0f, 1.0f));
+    return {1.0f / (1.0f - 0.93f * t * t * t), 1.0f - dark};
 }
 
 float HomeVerticalScroll::max_scroll_y() const noexcept {

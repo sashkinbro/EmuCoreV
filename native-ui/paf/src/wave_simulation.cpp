@@ -282,6 +282,21 @@ WaveSurfaceMesh make_wave_surface_mesh(std::uint16_t columns, std::uint16_t rows
     return mesh;
 }
 
+void wave_blend_heights(std::span<const std::uint16_t> a, std::span<const std::uint16_t> b, float t,
+    std::span<std::uint16_t> out) noexcept {
+    const auto value = [](std::uint16_t half) {
+        const int exponent = (half >> 10) & 31;
+        const float mantissa = static_cast<float>(half & 0x3ff);
+        const float magnitude = exponent == 0 ? std::ldexp(mantissa, -24) : std::ldexp(mantissa + 1024.f, exponent - 25);
+        return half & 0x8000 ? -magnitude : magnitude;
+    };
+    const std::size_t count = std::min({a.size(), b.size(), out.size()});
+    for (std::size_t i = 0; i < count; ++i) {
+        const float from = value(a[i]);
+        out[i] = float_to_half(from + (value(b[i]) - from) * t);
+    }
+}
+
 bool WaveHeightfield32::reset(const WaveSimPreset& sim, std::uint32_t seed) noexcept {
     std::uint32_t prng = seed;
     if (!wave_generate_noise32(prng, noise)) {

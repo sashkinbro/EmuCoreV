@@ -49,6 +49,13 @@ int main() {
         require(rf && rf->kind == HomeEntryKind::folder && rf->members.size() == 3
             && rf->title == "Games", "Restored folder contents");
 
+        restored.entry_at(0, 2)->title.clear();
+        HomeDesktopState unnamed;
+        unnamed.apply_serialized_layout(restored.serialize_layout(catalog), catalog);
+        const auto* uf = unnamed.entry_at(0, 2);
+        require(uf && uf->kind == HomeEntryKind::folder && uf->members.size() == 3 && uf->title.empty(),
+            "An erased folder name stays empty");
+
         require(restored.remove_from_folder(0, 2, 1), "Extract member from folder");
         require(restored.entry_at(0, 2)->members.size() == 2, "Folder now has 2 members");
 
@@ -59,14 +66,19 @@ int main() {
         require(restored.entry_at(next_right.first, next_right.second) != nullptr,
             "Sparse DPAD lands on occupied slot");
 
+        const int pages_before = restored.page_count();
+        const std::string first_id = restored.entry_at(0, 0)->id;
+        require(restored.insert_page(0) == 0 && restored.page_count() == pages_before + 1
+            && !restored.entry_at(0, 0) && restored.entry_at(1, 0) && restored.entry_at(1, 0)->id == first_id,
+            "An inserted page is empty and moves the later pages down");
+        while (restored.page_count() < kHomeMaxPages) restored.insert_page(1);
+        require(restored.insert_page(1) == kHomeMaxPages - 1 && restored.page_count() == kHomeMaxPages,
+            "No page is inserted past the limit");
+
         HomeEditVisualState vis;
         vis.set_edit_mode(true);
         for (int i = 0; i < 20; ++i) vis.step(1.0f / 60.0f);
         require(vis.edit_blend > 0.99f, "Edit mode blends to 1.0");
-        const float r0 = vis.edit_wiggle_roll_rad(0, 0);
-        vis.step(0.1f);
-        const float r1 = vis.edit_wiggle_roll_rad(0, 0);
-        require(std::abs(r1 - r0) > 0.001f, "Edit wiggle oscillates over time");
 
         vis.open_folder(0, 2, 251.0f, 130.0f);
         for (int i = 0; i < 20; ++i) vis.step(1.0f / 60.0f);
@@ -74,6 +86,12 @@ int main() {
         vis.close_folder();
         for (int i = 0; i < 20; ++i) vis.step(1.0f / 60.0f);
         require(!vis.is_folder_visible() && vis.folder_blend == 0.0f, "Folder overlay closes cleanly");
+
+        // A bubble put down 256 px from its place needs 240 ms; it leaves fast and arrives gently.
+        require(std::abs(home_move_seconds(256.f) - .24f) < 1e-5f && std::abs(home_move_seconds(0.f) - .06f) < 1e-6f,
+            "Travel time is 60 ms x the fourth root of the distance");
+        require(home_move_left(0.f, .24f) == 1.f && home_move_left(.24f, .24f) == 0.f && home_move_left(1.f, .24f) == 0.f
+            && std::abs(home_move_left(.12f, .24f) - .0625f) < 1e-6f, "Travel is quartic out");
 
         std::cout << "PASS home_edit_test\n";
         return 0;

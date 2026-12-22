@@ -2,7 +2,9 @@
 
 #include <emucorev/paf/home_layout.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -48,6 +50,8 @@ public:
     [[nodiscard]] HomeSlotEntry* entry_at(int page, int slot) noexcept;
 
     int add_page();
+    // An empty page before [index] (the later pages move down); its index, or the last page when full.
+    int insert_page(int index);
     void prune_trailing_empty_pages();
 
     bool move_or_swap_slot(int src_page, int src_slot, int dst_page, int dst_slot);
@@ -78,12 +82,11 @@ private:
     int next_folder_seq_ = 1;
 };
 
-// Smooth animation state for Home Edit Mode wiggle (shell.elf FUN_810cc946)
+// Smooth animation state for Home Edit Mode (the page shrinks, its bubbles stand still)
 // and translucent Folder overlay open/close transitions.
 struct HomeEditVisualState {
     bool edit_mode = false;
     float edit_blend = 0.0f;
-    float wiggle_time = 0.0f;
 
     bool folder_open = false;
     int open_folder_page = -1;
@@ -98,9 +101,19 @@ struct HomeEditVisualState {
 
     void step(float dt_seconds) noexcept;
 
-    [[nodiscard]] float edit_wiggle_roll_rad(int page, int slot) const noexcept;
-    [[nodiscard]] float edit_wiggle_lift_y(int page, int slot) const noexcept;
     [[nodiscard]] bool is_folder_visible() const noexcept { return folder_open || folder_blend > 0.005f; }
 };
+
+// A bubble put down in edit mode, and one that makes room for it, travels to its place in
+// 60 ms x the fourth root of the distance in px (at least 1), quartic out (shell.elf FUN_810b4da2,
+// FUN_810b6980: Timer curve 0x17).
+inline float home_move_seconds(float distance) {
+    return 0.06f * std::sqrt(std::sqrt(std::max(distance, 1.f)));
+}
+// The part of the way that is left after [t] seconds, 1 .. 0.
+inline float home_move_left(float t, float seconds) {
+    const float k = 1.f - std::clamp(t / seconds, 0.f, 1.f);
+    return k * k * k * k;
+}
 
 } // namespace emucorev::paf

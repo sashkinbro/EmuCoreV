@@ -2,6 +2,9 @@ package com.sbro.emucorev.nativeui.shell
 
 import android.annotation.SuppressLint
 import android.app.NativeActivity
+import android.app.SearchManager
+import android.content.Intent
+import android.media.AudioManager
 import android.os.Bundle
 import android.os.Build
 import android.os.Handler
@@ -15,14 +18,19 @@ import android.window.OnBackInvokedDispatcher
 import com.sbro.emucorev.nativeui.DeviceStatusSource
 import com.sbro.emucorev.nativeui.BundledImages
 import com.sbro.emucorev.nativeui.FirmwarePack
+import com.sbro.emucorev.nativeui.GameManual
 import com.sbro.emucorev.nativeui.NativeUiSoundBank
 import com.sbro.emucorev.nativeui.ShellSessionStore
+import com.sbro.emucorev.nativeui.pafBold
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.net.Uri
 import android.text.format.DateFormat
 import android.util.Log
 import android.widget.Toast
 import java.io.File
+import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executors
@@ -72,6 +80,13 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeEnterHomeEditMode()
     private external fun nativeSetNotificationAlerts(on: Boolean)
     private external fun nativeSetBatteryPercent(on: Boolean)
+    private external fun nativeShowVolume(level: Float)
+    private external fun nativeManual(pages: Int)
+    private external fun nativePasscode(kind: Int, width: Int, height: Int)
+    private external fun nativePasscodeLock(on: Boolean)
+    private external fun nativeRelock()
+    private external fun nativeManualPage(page: Int, width: Int, height: Int)
+    private external fun nativeManualLabel(width: Int, bubbleWidth: Int)
     private external fun nativeLastInputUptime(): Long
     private external fun nativeHomeLiveArea(
         titleId: String, backgroundId: Int, backgroundRect: FloatArray,
@@ -88,12 +103,15 @@ open class NativeShellActivity : NativeActivity() {
         app: String, key: Int, transition: Int, background: Int, header: Int, headerRect: FloatArray,
         listRect: FloatArray, rowImages: IntArray, rowPlates: IntArray, rowGlows: IntArray,
         rowGeometry: FloatArray, rowSelectable: BooleanArray, focus: Int, options: Boolean,
+        cornerColor: Int,
     )
     private external fun nativeAppPopup(labels: IntArray, row: Int, minWidth: Float, focus: Int)
     private external fun nativeAppClose()
     private external fun nativeWaveThemes(): Array<String>
+    private external fun nativeWaveTile(effect: String): Long
     private external fun nativeSetDisplayArea(mode: Int)
-    private external fun nativeSetHomeTheme(wallpapers: IntArray, barColor: Int)
+    private external fun nativeSetHomeTheme(wallpapers: IntArray, pageWaves: Array<String>, themeImages: IntArray,
+        barColor: Int)
     private external fun nativeSessionState(): String
     private external fun nativeRestoreSession(state: String)
     private external fun nativeResetSession()
@@ -195,6 +213,11 @@ open class NativeShellActivity : NativeActivity() {
      */
     protected open val exitConfirmation: Int? get() = null
 
+    /** A message in the shell's own dialog, closed with OK. Any thread. */
+    protected fun showMessage(message: String) = runApp {
+        showHomeDialog("message", "", { it.message(message) }, listOf(getString(R.string.native_ui_ok)))
+    }
+
     /** Leaving the shell, asking first when the host wants a confirmation. Any thread. */
     private fun requestExit() {
         val message = exitConfirmation
@@ -213,13 +236,21 @@ open class NativeShellActivity : NativeActivity() {
         // The edit-mode wallpaper tool of a Home page ("wallpaper:<page>"): choose that page's background.
         if (reason.startsWith("wallpaper")) {
             val page = reason.substringAfter(':', "0").toIntOrNull()?.coerceIn(0, MAX_HOME_PAGES - 1) ?: 0
-            // applauncher e1a6c0f1 "Choose the background for the page.": Default (the theme's) or an
-            // image (Select: the system image picker stands in for the Photos choice).
+            // applauncher e1a6c0f1 "Choose the background for the page.": native draws the list (an image, the
+            // theme's own image, the 32 waves) and reports "page_background:<choice>".
             runApp {
                 showHomeDialog(PAGE_BACKGROUND_ACTION, page.toString(),
-                    { it.message(getString(R.string.native_ui_page_background_prompt)) },
-                    listOf(getString(R.string.native_ui_set_default), getString(R.string.native_ui_set_select)))
+                    { it.pagePrompt(getString(R.string.native_ui_page_background_prompt)) }, emptyList())
             }
+            return
+        }
+        // Edit mode put an empty page before page <n>: the backgrounds of the later pages move with them. The layout
+        // that native saves right after this call writes the new numbers.
+        if (reason.startsWith("page_inserted:")) {
+            val inserted = reason.substringAfter(':').toIntOrNull() ?: return
+            pageBackgrounds = pageBackgrounds.mapKeys { (page, _) -> if (page >= inserted) page + 1 else page }
+                .filterKeys { it < MAX_HOME_PAGES }
+            runApp { applyTheme() }
             return
         }
         requestExit()
@@ -261,11 +292,19 @@ open class NativeShellActivity : NativeActivity() {
                 THEME_IMAGE_BASE + i
             } ?: 0
         }
-        val ids = if (backgrounds.isEmpty()) themeIds else List(MAX_HOME_PAGES) { page ->
-            backgrounds[page]?.let { name ->
+        // A page with a wave of its own (WAVE_BACKGROUND) has no image; an image that cannot be read falls back to the theme.
+        val pageWaves = Array(MAX_HOME_PAGES) { "" }
+        val ids = List(MAX_HOME_PAGES) { page ->
+            val own = backgrounds[page]
+            if (own != null && own.startsWith(WAVE_BACKGROUND)) {
+                pageWaves[page] = own.removePrefix(WAVE_BACKGROUND)
+                return@List 0
+            }
+            own?.let { name ->
                 ShellThemes.decode(shellThemes.pageBackground(name))?.let { bitmap ->
                     val id = THEME_IMAGE_BASE + MAX_HOME_PAGES + page
                     try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
+                    pageWaves[page] = PHOTO_BACKGROUND
                     id
                 }
             } ?: themeIds.getOrElse(page) { themeIds.lastOrNull() ?: 0 }
@@ -279,7 +318,8 @@ open class NativeShellActivity : NativeActivity() {
         lastStatus?.let(loader::updateLockClock)
         prepareMusic(theme?.bgm?.takeIf { shellSettings.systemMusic })
         synchronized(nativeBridgeLock) {
-            if (!closed.get()) nativeSetHomeTheme(ids.toIntArray(), theme?.barColor ?: 0)
+            if (!closed.get()) nativeSetHomeTheme(ids.toIntArray(), pageWaves, themeIds.toIntArray(),
+                theme?.barColor ?: 0)
         }
     }
 
@@ -305,6 +345,19 @@ open class NativeShellActivity : NativeActivity() {
     /** Disable Microphone toggled in the quick menu. Main thread. */
     protected open fun setQuickMenuMicDisabled(disabled: Boolean) = Unit
 
+    /** A volume key: the media volume moves without the system's own panel, the shell draws its bar. */
+    private fun stepVolume(step: Int) {
+        mainHandler.post {
+            val audio = getSystemService(AudioManager::class.java) ?: return@post
+            val stream = AudioManager.STREAM_MUSIC
+            runCatching {
+                audio.adjustStreamVolume(stream, if (step > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER, 0)
+            }.onFailure { Log.w(TAG, "Volume not changed", it) }
+            val level = audio.getStreamVolume(stream).toFloat() / audio.getStreamMaxVolume(stream).coerceAtLeast(1)
+            synchronized(nativeBridgeLock) { if (!closed.get()) nativeShowVolume(level) }
+        }
+    }
+
     private fun quickMenuAction(action: String, value: String) {
         mainHandler.post {
             if (closed.get() || isFinishing) return@post
@@ -319,6 +372,13 @@ open class NativeShellActivity : NativeActivity() {
                     quickMenuPrefs.edit().putFloat("music_volume", musicVolume).apply()
                 }
                 "qm_mic" -> setQuickMenuMicDisabled(value == "1")
+                // An application cannot switch the radios: the phone's own panel does.
+                "qm_flight" -> startOutside(Intent(android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS), Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS))
+                "qm_wifi" -> startOutside(Intent(android.provider.Settings.Panel.ACTION_WIFI), Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
+                "qm_bluetooth" -> startOutside(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                "qm_help" -> runApp {
+                    appHost.help(getString(R.string.native_ui_qm_party_audio), getString(R.string.native_ui_qm_party_audio_help))
+                }
                 // Power Off: leave the native library.
                 "qm_power_off" -> requestExit()
             }
@@ -407,6 +467,7 @@ open class NativeShellActivity : NativeActivity() {
     /** Reloads the Home bubbles (a title was installed while the shell runs). Any thread. */
     protected fun refreshHomeCatalog() = runApp {
         val loader = if (::images.isInitialized) images else return@runApp
+        val root = resourceRoot ?: return@runApp
         val resources = resourceRoot ?: return@runApp
         loader.loadHomeImages(catalogSources(resources)) { publishHomeCatalog(it, loader) }
     }
@@ -476,7 +537,20 @@ open class NativeShellActivity : NativeActivity() {
             mainHandler.post { if (!closed.get() && !isFinishing) onExitRequested() }
             return
         }
+        if (action == "volume") { titleId.toIntOrNull()?.let(::stepVolume); return }
+        if (action.startsWith("manual_")) { manualAction(action, titleId); return }
+        if (action.startsWith("passcode_")) { passcodeAction(action, titleId); return }
+        if (action == "app_left") { if (activeApp == titleId) activeApp = null; return }
+        if (action == "app_resumed") {
+            activeApp = titleId
+            apps[titleId]?.let { app -> runApp { app.onReturn(appHost) } }
+            return
+        }
         if (action.startsWith("qm_")) { quickMenuAction(action, titleId); return }
+        if (action.startsWith("text_entry_")) {
+            mainHandler.post { if (!closed.get() && !isFinishing) textEntryAction(action.substringAfterLast('_')) }
+            return
+        }
         if (action.startsWith("folder_label:")) {
             // "folder_label:<slot>:<title>": the title images of one folder (shell.cpp folder_label_images).
             val slot = action.substringAfter(':').substringBefore(':').toIntOrNull() ?: return
@@ -497,10 +571,13 @@ open class NativeShellActivity : NativeActivity() {
         }
         if (action.startsWith(PAGE_BACKGROUND_ACTION)) {
             val page = titleId.toIntOrNull() ?: return
-            if (action.endsWith("_1")) {
-                backgroundPage = page
-                pick(REQUEST_HOME_PHOTO, "image/*")
-            } else if (action.endsWith("_0")) runApp { clearPageBackground(page); applyTheme() }
+            when (val choice = action.substringAfter(':', "")) {
+                PHOTO_BACKGROUND -> {
+                    backgroundPage = page
+                    pick(REQUEST_HOME_PHOTO, "image/*")
+                }
+                else -> runApp { setPageWave(page, choice); applyTheme() }
+            }
             return
         }
         if (action == "delete_confirm") {
@@ -536,13 +613,20 @@ open class NativeShellActivity : NativeActivity() {
 
     private fun beginFolderEdit(folderId: String, current: String) {
         endFolderEdit()
+        folderEditor = hiddenInput(current, FOLDER_NAME_MAX_LENGTH, 476f) { endFolderEdit() }
+        folderEditId = folderId
+        folderEditOriginal = current
+    }
+
+    /** The system keyboard feeds this field, the shell draws its text ([maxWidth] of it) itself. */
+    private fun hiddenInput(current: String, maxLength: Int, maxWidth: Float, onDone: () -> Unit): android.widget.EditText {
         val input = android.widget.EditText(this).apply {
             alpha = 0f
             isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT
             imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE or
                 android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            filters = arrayOf(android.text.InputFilter.LengthFilter(FOLDER_NAME_MAX_LENGTH))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(maxLength))
             setText(current)
             setSelection(text.length)
             addTextChangedListener(object : android.text.TextWatcher {
@@ -550,20 +634,70 @@ open class NativeShellActivity : NativeActivity() {
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
                 override fun afterTextChanged(s: android.text.Editable?) {
                     val text = s?.toString().orEmpty()
-                    runApp { if (::images.isInitialized) images.uploadFolderEditText(text) }
+                    runApp { if (::images.isInitialized) images.uploadFolderEditText(text, maxWidth) }
                 }
             })
-            setOnEditorActionListener { _, _, _ -> endFolderEdit(); true }
+            setOnEditorActionListener { _, _, _ -> onDone(); true }
         }
-        folderEditor = input
-        folderEditId = folderId
-        folderEditOriginal = current
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
         addContentView(input, android.view.ViewGroup.LayoutParams(1, 1))
-        runApp { if (::images.isInitialized) images.uploadFolderEditText(current) }
+        runApp { if (::images.isInitialized) images.uploadFolderEditText(current, maxWidth) }
+        showKeyboard(input)
+        return input
+    }
+
+    private fun showKeyboard(input: android.widget.EditText) {
         input.requestFocus()
         (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
             .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun removeInput(input: android.widget.EditText) {
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .hideSoftInputFromWindow(input.windowToken, 0)
+        (input.parent as? android.view.ViewGroup)?.removeView(input)
+    }
+
+    private var textEntry: android.widget.EditText? = null
+    private var textEntryResult: ((String?) -> Unit)? = null
+
+    /** Asks for one line of text in the shell's own dialog (Cancel, Paste, OK); null when cancelled. Main thread. */
+    protected fun askText(prompt: String, current: String, onResult: (String?) -> Unit) {
+        endFolderEdit()
+        endTextEntry(null)
+        textEntryResult = onResult
+        textEntry = hiddenInput(current, TEXT_ENTRY_MAX_LENGTH, 616f) {
+            endTextEntry(textEntry?.text?.toString())
+            synchronized(nativeBridgeLock) { if (!closed.get()) nativeHomeDialogClose() }
+        }
+        runApp {
+            showHomeDialog(TEXT_ENTRY_ACTION, "", { it.textEntry(prompt) },
+                listOf(getString(R.string.native_ui_cancel), getString(android.R.string.paste), getString(R.string.native_ui_ok)))
+        }
+    }
+
+    private fun textEntryAction(action: String) {
+        val input = textEntry ?: return
+        when (action) {
+            "confirm" -> endTextEntry(input.text.toString())
+            "cancel" -> endTextEntry(null)
+            "focus" -> showKeyboard(input)
+            "paste" -> {
+                val clip = (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip
+                val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+                if (text.isNotEmpty()) {
+                    input.setText(text)
+                    input.setSelection(input.text.length)
+                }
+            }
+        }
+    }
+
+    private fun endTextEntry(result: String?) {
+        val input = textEntry ?: return
+        textEntry = null
+        removeInput(input)
+        textEntryResult.also { textEntryResult = null }?.invoke(result)
     }
 
     /** End of editing (Enter / Done, a tap outside the field): kept only when the text changed (FUN_810c5eaa). */
@@ -571,10 +705,8 @@ open class NativeShellActivity : NativeActivity() {
         val input = folderEditor ?: return
         folderEditor = null
         val name = input.text.toString().trim()
-        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-            .hideSoftInputFromWindow(input.windowToken, 0)
-        (input.parent as? android.view.ViewGroup)?.removeView(input)
-        if (name.isNotEmpty() && name != folderEditOriginal) synchronized(nativeBridgeLock) {
+        removeInput(input)
+        if (name != folderEditOriginal) synchronized(nativeBridgeLock) {
             if (!closed.get()) nativeFolderRenamed(folderEditId, name)
         }
         synchronized(nativeBridgeLock) { if (!closed.get()) nativeFolderEditEnded() }
@@ -596,8 +728,8 @@ open class NativeShellActivity : NativeActivity() {
                 // The Information page (applauncher template 6677a4d5): the title icon, the rows and a
                 // back button, no dialog buttons. Other than the user's games (their row kinds 0..5,
                 // shell.elf FUN_810e005c table 815443f0) the firmware lists Name, Parental Controls,
-                // Updated, Size and Version (table 81544434, kinds 0, 2..5); the built-in
-                // applications give the data they have.
+                // Updated, Size and Version (table 81544434, kinds 0, 2..5); a built-in application
+                // has its name only.
                 val info = titleInformation(titleId)
                 val rows = info?.rows ?: systemApplicationRows(name)
                 val iconFile = info?.icon ?: File(resourceRoot ?: return, "system-apps/$titleId/icon0.png")
@@ -617,24 +749,9 @@ open class NativeShellActivity : NativeActivity() {
         }
     }
 
-    /**
-     * Information rows of a built-in application (kinds 0, 2..5 of the firmware table): the name,
-     * Parental Controls and Updated / Size without data show the firmware's dash (FUN_810e0406);
-     * Updated and Version are this application's own (PROVISIONAL: the firmware reads them from
-     * app.db and the title's param.sfo).
-     */
-    private fun systemApplicationRows(name: String): List<Pair<String, String>> {
-        val pkg = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
-        val updated = pkg?.lastUpdateTime?.takeIf { it > 0L }
-            ?.let { android.text.format.DateFormat.getDateFormat(this).format(java.util.Date(it)) } ?: "-"
-        return listOf(
-            getString(R.string.native_ui_info_name) to name,
-            getString(R.string.native_ui_info_parental) to "-",
-            getString(R.string.native_ui_info_updated) to updated,
-            getString(R.string.native_ui_info_size) to "-",
-            getString(R.string.native_ui_info_version) to (pkg?.versionName ?: "-"),
-        )
-    }
+    /** Information rows of a built-in application: the real Vita shows its name only. */
+    private fun systemApplicationRows(name: String): List<Pair<String, String>> =
+        listOf(getString(R.string.native_ui_info_name) to name)
 
     /** Quick menu labels (shell.cpp qm_image_*): impose_plugin strings in its text styles. */
     private fun uploadQuickMenuLabels(loader: BundledImages, resources: File) {
@@ -650,16 +767,19 @@ open class NativeShellActivity : NativeActivity() {
             46008 to R.string.native_ui_qm_bluetooth)
         fun upload(id: Int, bitmap: Bitmap) = try { loader.uploadBitmap(id, bitmap) } finally { bitmap.recycle() }
         rows.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 24f, 560)) }
-        upload(46010, text.quickMenuLabel(getString(R.string.native_ui_qm_no_songs), 24f, 290, alpha = 0.85f))
         buttons.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 23f, 260)) }
-        switches.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 16f, 160)) }
+        switches.forEach { (id, res) -> upload(id, text.quickMenuLabel(getString(res), 16f, 190)) }
+        // The gate of a running application (shell.cpp gate_continue_label_id).
+        upload(46013, loader.rasterGateStartLabel(getString(R.string.native_ui_continue)))
     }
 
     /** Uploads the dialog content and button labels, then shows the dialog. Any worker thread. */
     private fun showHomeDialog(action: String, titleId: String, content: (ShellDialogText) -> Bitmap, buttons: List<String>,
-        icon: Bitmap? = null) {
+        icon: Bitmap? = null, heading: ((ShellDialogText) -> Bitmap)? = null) {
         val resources = resourceRoot ?: return
         val loader = if (::images.isInitialized) images else return
+        // Another dialog takes the place of the one that asks for a text.
+        if (action != TEXT_ENTRY_ACTION) mainHandler.post { endTextEntry(null) }
         val text = ShellDialogText(resources)
         val body = content(text)
         try {
@@ -668,9 +788,12 @@ open class NativeShellActivity : NativeActivity() {
                 val raster = text.informationIcon(icon)
                 try { loader.uploadBitmap(HOME_DIALOG_ICON_IMAGE, raster) } finally { raster.recycle() }
             }
+            heading?.invoke(text)?.let { raster ->
+                try { loader.uploadBitmap(HOME_DIALOG_ICON_IMAGE, raster) } finally { raster.recycle() }
+            }
             buttons.forEachIndexed { index, label ->
-                val bitmap = text.buttonLabel(label)
-                try { loader.uploadBitmap(HOME_DIALOG_BUTTON_IMAGE + index, bitmap) } finally { bitmap.recycle() }
+                val bitmap = if (buttons.size > 2) text.buttonLabel(label, 200) else text.buttonLabel(label)
+                try { loader.uploadBitmap(if (index < 2) HOME_DIALOG_BUTTON_IMAGE + index else HOME_DIALOG_THIRD_BUTTON_IMAGE, bitmap) } finally { bitmap.recycle() }
             }
             synchronized(nativeBridgeLock) {
                 if (!closed.get()) nativeHomeDialog(action, titleId, body.width, body.height, buttons.size)
@@ -699,6 +822,16 @@ open class NativeShellActivity : NativeActivity() {
         ShellTransfer.Phase.INSTALLING -> R.string.native_ui_notif_installing
         ShellTransfer.Phase.INSTALLED -> R.string.native_ui_notif_installed
         ShellTransfer.Phase.INSTALL_FAILED -> R.string.native_ui_notif_install_failed
+    }
+
+    /** The words of [ShellTransferText.agoText], or the date and time in the chosen format. */
+    private fun transferTime(timeMs: Long): String {
+        val text = ShellTransferText.agoText(System.currentTimeMillis(), timeMs) { getString(it) } ?: return ""
+        return text.ifEmpty {
+            java.text.SimpleDateFormat(
+                when (systemSettings.dateFormat) { 1 -> "dd/MM/yyyy"; 2 -> "MM/dd/yyyy"; else -> "yyyy/MM/dd" } +
+                    if (systemSettings.timeFormat == 0) " h:mm a" else " HH:mm", java.util.Locale.ROOT).format(java.util.Date(timeMs))
+        }
     }
 
     /** Rasters the entry texts, hands the list to native and keeps Home in step. Worker thread. */
@@ -735,7 +868,7 @@ open class NativeShellActivity : NativeActivity() {
             val timeLeft = left?.let { (value, minutes) ->
                 getString(if (minutes) R.string.native_ui_notif_minutes_left else R.string.native_ui_notif_seconds_left,
                     value.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
-            }.orEmpty()
+            } ?: if (transfer.active) "" else transferTime(transfer.timeMs)
             val signature = listOf(title, status, size, timeLeft).joinToString("\u0000")
             val id = TRANSFER_TEXT_IMAGE_BASE + index
             if (transferTextSignatures[index] != signature) {
@@ -786,6 +919,10 @@ open class NativeShellActivity : NativeActivity() {
     @Deprecated("NativeActivity has no activity result registry")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PASSCODE_RESET) {
+            if (resultCode == RESULT_OK) { shellSettings.passcode.clear(); applyPasscodeLock() }
+            return
+        }
         picking = false
         if (requestCode == REQUEST_DOCUMENT) {
             val callback = documentPicked
@@ -853,6 +990,36 @@ open class NativeShellActivity : NativeActivity() {
     // ---- Error History: launch errors, newest first (console_info id_error_history keeps ten).
     private val errorPrefs by lazy { getSharedPreferences("native_shell_errors", MODE_PRIVATE) }
 
+    /** What the device itself is connected with, for Settings > Network. */
+    private fun deviceConnection(): ShellConnection {
+        val manager = getSystemService(android.net.ConnectivityManager::class.java)
+        val network = manager?.activeNetwork
+        val abilities = network?.let(manager::getNetworkCapabilities)
+        val link = network?.let(manager::getLinkProperties)
+        if (abilities == null) return ShellConnection(ShellConnection.Kind.NONE, null, null, null, emptyList(), false)
+        val kind = when {
+            abilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> ShellConnection.Kind.WIFI
+            abilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> ShellConnection.Kind.MOBILE
+            else -> ShellConnection.Kind.LAN
+        }
+        // -100 dBm and less is nothing, -55 dBm and more is everything (the scale of Android's own Wi-Fi levels).
+        val signal = abilities.signalStrength.takeIf { kind == ShellConnection.Kind.WIFI && it in -127..0 }
+            ?.let { ((it + 100) * 100 / 45).coerceIn(0, 100) }
+        val address = link?.linkAddresses?.map { it.address }?.let { all ->
+            all.firstOrNull { it is java.net.Inet4Address } ?: all.firstOrNull { !it.isLinkLocalAddress }
+        }?.hostAddress
+        val gateway = link?.routes?.firstOrNull { it.isDefaultRoute && it.gateway is java.net.Inet4Address }?.gateway?.hostAddress
+        return ShellConnection(kind, signal, address, gateway,
+            link?.dnsServers.orEmpty().sortedBy { it !is java.net.Inet4Address }.mapNotNull { it.hostAddress },
+            abilities.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+    }
+
+    private fun errorSeen(error: ShellError) = synchronized(errorPrefs) {
+        val list = runCatching { org.json.JSONArray(errorPrefs.getString("errors", "[]")) }.getOrNull() ?: return@synchronized
+        for (i in 0 until list.length()) list.optJSONObject(i)?.takeIf { it.optLong("time") == error.epochMillis }?.put("seen", true)
+        errorPrefs.edit().putString("errors", list.toString()).apply()
+    }
+
     /** Records a launch error for Settings > System > Error History. Any thread. */
     protected fun recordError(titleId: String, title: String, message: String) = synchronized(errorPrefs) {
         val list = runCatching { org.json.JSONArray(errorPrefs.getString("errors", "[]")) }.getOrDefault(org.json.JSONArray())
@@ -866,7 +1033,7 @@ open class NativeShellActivity : NativeActivity() {
         val list = runCatching { org.json.JSONArray(errorPrefs.getString("errors", "[]")) }.getOrNull()
             ?: return emptyList()
         (0 until list.length()).mapNotNull { i -> list.optJSONObject(i) }.map {
-            ShellError(it.optLong("time"), it.optString("titleId"), it.optString("title"), it.optString("message"))
+            ShellError(it.optLong("time"), it.optString("titleId"), it.optString("title"), it.optString("message"), it.optBoolean("seen"))
         }
     }
 
@@ -969,16 +1136,23 @@ open class NativeShellActivity : NativeActivity() {
         val previous = pageBackgrounds[page]
         pageBackgrounds = pageBackgrounds + (page to name)
         writeLayout(storedLayout())
-        // A file no page uses any more goes (the migrated photo is shared by several pages).
-        if (previous != null && previous !in pageBackgrounds.values) shellThemes.pageBackground(previous).delete()
+        deleteUnusedBackground(previous)
     }
 
-    /** One page back to the theme's background. Worker thread. */
-    private fun clearPageBackground(page: Int) {
-        val name = pageBackgrounds[page] ?: return
-        pageBackgrounds = pageBackgrounds - page
+    /** A wave of the background list becomes the background of [page]; empty = the theme's own again. Worker thread. */
+    private fun setPageWave(page: Int, effect: String) {
+        val previous = pageBackgrounds[page]
+        val next = if (effect.isEmpty()) null else WAVE_BACKGROUND + effect
+        if (previous == next) return
+        pageBackgrounds = if (next == null) pageBackgrounds - page else pageBackgrounds + (page to next)
         writeLayout(storedLayout())
-        if (name !in pageBackgrounds.values) shellThemes.pageBackground(name).delete()
+        deleteUnusedBackground(previous)
+    }
+
+    /** A file no page uses any more goes (the migrated photo is shared by several pages). */
+    private fun deleteUnusedBackground(name: String?) {
+        if (name == null || name.startsWith(WAVE_BACKGROUND) || name in pageBackgrounds.values) return
+        shellThemes.pageBackground(name).delete()
     }
 
     /** Larger Text / Bold Text for the text the shell draws; titles and labels are drawn again. */
@@ -998,7 +1172,7 @@ open class NativeShellActivity : NativeActivity() {
         if (names.isEmpty()) return
         pageBackgrounds = emptyMap()
         writeLayout(storedLayout())
-        names.forEach { shellThemes.pageBackground(it).delete() }
+        names.forEach(::deleteUnusedBackground)
     }
 
     private val settingsActions = object : SettingsActions {
@@ -1022,6 +1196,11 @@ open class NativeShellActivity : NativeActivity() {
         }
         override fun installTheme() = pick(REQUEST_THEME, "application/zip")
         override fun deleteTheme(id: String) { stopMusic(); shellThemes.delete(id); applyTheme() }
+        override fun waveTile(name: String) = nativeWaveTile(name).takeIf { it >= 0 }
+            ?.let { (it shr 32).toInt() or OPAQUE to (it.toInt() or OPAQUE) }
+        override val defaultThemePicture get() =
+            firmwareRoot()?.let { File(it, "vs0/data/internal/theme/theme_defaultImage.png") }
+        override val startPhoto get() = shellThemes.startPhoto
         override val hasStartPhoto get() = shellThemes.startPhoto.isFile
         override fun pickStartPhoto() = pick(REQUEST_START_PHOTO, "image/*")
         override fun clearStartPhoto() { shellThemes.startPhoto.delete(); applyTheme() }
@@ -1042,6 +1221,8 @@ open class NativeShellActivity : NativeActivity() {
             android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) / 255f
         }.getOrDefault(0.5f)
         override fun applyNotifications() = applyNotificationAlerts()
+        // start() on a running source publishes its state again, with the new flight mode.
+        override fun applyFlightMode() { mainHandler.post { startStatusIfResumed() } }
         override fun applyBatteryPercent() { mainHandler.post { applyBatteryPercentText() } }
         override fun applyText() = applyTextOptions()
         override val systemSoftwareVersion get() = this@NativeShellActivity.systemSoftwareVersion
@@ -1049,11 +1230,20 @@ open class NativeShellActivity : NativeActivity() {
             runCatching { android.os.StatFs(root.path).let { it.availableBytes to it.totalBytes } }.getOrNull()
         }
         override val errorHistory get() = this@NativeShellActivity.errorHistory()
+        override fun errorSeen(error: ShellError) = this@NativeShellActivity.errorSeen(error)
+        override val connection get() = deviceConnection()
         override val notices get() = this@NativeShellActivity.notices()
         override val systemUpdateAvailable get() = this@NativeShellActivity.systemUpdateAvailable
         override fun systemUpdate() = this@NativeShellActivity.systemUpdate(appHost)
+        override fun askPasscode(change: Boolean, done: () -> Unit) = startPasscode(when {
+            change -> PasscodeFlow.Purpose.CHANGE
+            shellSettings.passcode.isSet -> PasscodeFlow.Purpose.ENTER
+            else -> PasscodeFlow.Purpose.SET
+        }, done)
+        override fun applyPasscode() = applyPasscodeLock()
         override fun restoreSettings() {
             shellSettings.restore()
+            applyPasscodeLock()
             shellThemes.activeTheme = null
             shellThemes.startPhoto.delete()
             clearPageBackgrounds()
@@ -1082,6 +1272,7 @@ open class NativeShellActivity : NativeActivity() {
         refreshHomeCatalog()
         runApp {
             val loader = if (::images.isInitialized) images else return@runApp
+        val root = resourceRoot ?: return@runApp
             open.forEach { title -> if (deliverLiveArea(loader, title)) requestedLiveAreas.add(title) }
         }
     }
@@ -1090,7 +1281,10 @@ open class NativeShellActivity : NativeActivity() {
     @Volatile private var resourceRoot: File? = null
     private val textureCache = HashMap<Int, Bitmap>()
     private val uploadedAppTextures = HashSet<Int>()
-    private var pageSerial = 0
+    /** Image banks of the application's page stack, the page in front last: the page behind it stays visible. */
+    private val pageBanks = ArrayList<Int>()
+    /** Bank of the page that was left or replaced last: it may still be fading out. */
+    private var retiredBank = -1
     /** Application currently shown full screen, if any. */
     @Volatile private var activeApp: String? = null
 
@@ -1111,6 +1305,8 @@ open class NativeShellActivity : NativeActivity() {
             activeApp = page.app
             publishAppPage(page, transition)
         }
+        override fun help(title: String, text: String) =
+            showHomeDialog("help", "", { it.helpText(text) }, emptyList(), heading = { it.helpTitle(title) })
         override fun popup(labels: List<String>, row: Int, minWidth: Float, focus: Int) {
             val loader = if (::images.isInitialized) images else return
             val ids = labels.take(APP_POPUP_MAX).mapIndexed { index, label ->
@@ -1129,22 +1325,26 @@ open class NativeShellActivity : NativeActivity() {
     /** Uploads a page's rasters into a rotating id bank and hands it to native. */
     private fun publishAppPage(page: ShellPage, transition: ShellTransition) {
         val loader = if (::images.isInitialized) images else return
-        // Three banks: the outgoing page keeps its images during the slide.
-        val base = APP_IMAGE_BASE + (pageSerial++ % 3) * APP_IMAGE_BANK
-        val textures = listOf(page.background) + page.rows.flatMap { listOf(it.plate, it.glow) }
+        val base = APP_IMAGE_BASE + pageBank(transition) * APP_IMAGE_BANK
+        val textures = listOf(page.background) + page.rows.flatMap { listOf(it.plate, it.glow) } +
+            if (page.rows.any { it.help > 0f }) listOf(SettingsApp.HELP_GLOW) else emptyList()
         textures.forEach { id ->
             if (id != 0 && uploadedAppTextures.add(id)) appTexturePath(id)?.let { loader.loadTexture(id, it) }
         }
         val headerId = page.header?.let { loader.uploadBitmap(base, it); base } ?: 0
         val n = page.rows.size.coerceAtMost(APP_IMAGE_BANK - 1)
         val imageIds = IntArray(n)
-        val geometry = FloatArray(n * 6)
+        val geometry = FloatArray(n * ROW_GEOMETRY)
         page.rows.take(n).forEachIndexed { i, row ->
             row.bitmap?.let { loader.uploadBitmap(base + 1 + i, it); imageIds[i] = base + 1 + i }
-            geometry[i * 6] = row.x; geometry[i * 6 + 1] = row.width; geometry[i * 6 + 2] = row.height
-            geometry[i * 6 + 3] = row.bitmap?.width?.toFloat() ?: 0f
-            geometry[i * 6 + 4] = row.bitmap?.height?.toFloat() ?: 0f
-            geometry[i * 6 + 5] = row.slider
+            geometry[i * ROW_GEOMETRY] = row.x; geometry[i * ROW_GEOMETRY + 1] = row.width; geometry[i * ROW_GEOMETRY + 2] = row.height
+            geometry[i * ROW_GEOMETRY + 3] = row.bitmap?.width?.toFloat() ?: 0f
+            geometry[i * ROW_GEOMETRY + 4] = row.bitmap?.height?.toFloat() ?: 0f
+            geometry[i * ROW_GEOMETRY + 5] = row.slider
+            geometry[i * ROW_GEOMETRY + 6] = row.help
+            geometry[i * ROW_GEOMETRY + 7] = if (row.sameLine) 1f else 0f
+            row.focusRect?.copyInto(geometry, i * ROW_GEOMETRY + 8)
+            geometry[i * ROW_GEOMETRY + 12] = if (row.checked) 1f else 0f
         }
         page.header?.recycle()
         page.rows.forEach { it.bitmap?.recycle() }
@@ -1152,8 +1352,24 @@ open class NativeShellActivity : NativeActivity() {
             if (closed.get()) return
             nativeAppPage(page.app, page.key, transition.code, page.background, headerId, page.headerRect,
                 page.listRect, imageIds, IntArray(n) { page.rows[it].plate }, IntArray(n) { page.rows[it].glow },
-                geometry, BooleanArray(n) { page.rows[it].selectable }, page.focus, page.options)
+                geometry, BooleanArray(n) { page.rows[it].selectable }, page.focus, page.options, page.cornerColor)
         }
+    }
+
+    /** A bank no visible page uses, recorded in [pageBanks] the way the native page stack takes the page. */
+    private fun pageBank(transition: ShellTransition): Int {
+        val bank = generateSequence(0) { it + 1 }.first { it !in pageBanks && it != retiredBank }
+        when (transition) {
+            ShellTransition.OPEN, ShellTransition.RESTORE -> { retiredBank = pageBanks.lastOrNull() ?: -1; pageBanks.clear() }
+            ShellTransition.PUSH -> Unit
+            ShellTransition.POP -> {
+                if (pageBanks.size > 1) retiredBank = pageBanks.removeAt(pageBanks.lastIndex)
+                pageBanks.removeLastOrNull()
+            }
+            else -> retiredBank = pageBanks.removeLastOrNull() ?: -1
+        }
+        pageBanks.add(bank)
+        return bank
     }
 
     private fun runApp(block: () -> Unit) {
@@ -1185,7 +1401,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeStatus(
         battery: Int, charging: Boolean, powerSource: Int,
         wifi: Int, connected: Boolean, rssi: Int, bluetooth: Int,
-        minute: Long, zone: String, clock24: Boolean,
+        minute: Long, zone: String, clock24: Boolean, muted: Boolean, flightMode: Boolean,
     )
 
     override fun onCreate(state: Bundle?) {
@@ -1213,6 +1429,7 @@ open class NativeShellActivity : NativeActivity() {
         pageBackgrounds = readPageBackgrounds(storedLayout())
         nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
         nativeSetBatteryPercent(shellSettings.showBatteryPercent)
+        applyPasscodeLock()
         ShellTextOptions.larger = shellSettings.largerText
         ShellTextOptions.bold = shellSettings.boldText
         nativeSetDefaultFolderTitle(getString(R.string.native_ui_new_folder))
@@ -1281,6 +1498,7 @@ open class NativeShellActivity : NativeActivity() {
             localLoader.liveAreaFallbackTexts = mapOf("User's Guide" to getString(R.string.native_ui_users_guide))
             localLoader.homeOptionLabels = mapOf(
                 BundledImages.FOLDER_LABEL_IMAGE to getString(R.string.native_ui_new_folder),
+                BundledImages.INDEX_HOME_TITLE_IMAGE to getString(R.string.native_ui_home_page),
                 BundledImages.EDIT_CREATE_FOLDER_LABEL to getString(R.string.native_ui_create_folder),
                 BundledImages.EDIT_DELETE_LABEL to getString(R.string.native_ui_set_delete),
                 BundledImages.EDIT_UPDATE_HISTORY_LABEL to getString(R.string.native_ui_update_history),
@@ -1465,8 +1683,144 @@ open class NativeShellActivity : NativeActivity() {
             runApp { app.open(appHost) }
             return
         }
+        when (target) {
+            BundledImages.TARGET_MANUAL -> { runApp { openManual(titleId) }; return }
+            BundledImages.TARGET_SEARCH -> { searchWeb(titleId); return }
+            // Settings: the button and the "User's Guide" item of its LiveArea are the same thing.
+            BundledImages.TARGET_HELP -> { openLink(USERS_GUIDE.format(guideLanguage())); return }
+        }
+        if (titleId == SettingsApp.TITLE_ID) { openLink(USERS_GUIDE.format(guideLanguage())); return }
+        if (target.startsWith("https://", true) || target.startsWith("http://", true)) { openLink(target); return }
         mainHandler.post { if (!closed.get() && !isFinishing) onLiveAreaTarget(titleId, target) }
     }
+
+    // The passcode dialog (startup executor only).
+    private var passcodeFlow: PasscodeFlow? = null
+    private val passcodeScreen = object : PasscodeFlow.Screen {
+        override fun ask(text: Int) = show(PASSCODE_ASK, getString(text))
+        override fun message(text: Int, vararg arguments: Any) = show(PASSCODE_MESSAGE, getString(text, *arguments))
+        override fun finish(accepted: Boolean) {
+            passcodeFlow = null
+            passcodeResult(if (accepted) PASSCODE_ACCEPTED else PASSCODE_CANCELED)
+        }
+        override val ownerKnown get() = getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true
+        override fun cleared() = applyPasscodeLock()
+        // The console asks for the account's password; here the phone's own lock proves the owner.
+        @Suppress("DEPRECATION")
+        override fun offerReset() {
+            val keyguard = getSystemService(android.app.KeyguardManager::class.java)
+            val intent = keyguard?.createConfirmDeviceCredentialIntent(getString(R.string.native_ui_set_screen_lock), null) ?: return
+            mainHandler.post {
+                if (!closed.get() && !isFinishing) runCatching { startActivityForResult(intent, REQUEST_PASSCODE_RESET) }
+            }
+        }
+        private fun show(kind: Int, text: String) {
+            val loader = if (::images.isInitialized) images else return
+            val draw = ShellDialogText(requireNotNull(resourceRoot))
+            val body = draw.passcodeText(text)
+            try {
+                loader.uploadBitmap(PASSCODE_TEXT_IMAGE, body)
+                if (kind == PASSCODE_MESSAGE) {
+                    val label = draw.buttonLabel(getString(R.string.native_ui_ok))
+                    try { loader.uploadBitmap(PASSCODE_TEXT_IMAGE + 1, label) } finally { label.recycle() }
+                }
+                synchronized(nativeBridgeLock) { if (!closed.get()) nativePasscode(kind, body.width, body.height) }
+            } finally { body.recycle() }
+        }
+    }
+
+    private fun passcodeResult(kind: Int) = synchronized(nativeBridgeLock) { if (!closed.get()) nativePasscode(kind, 0, 0) }
+
+    private fun startPasscode(purpose: PasscodeFlow.Purpose, done: () -> Unit) = runApp {
+        val flow = PasscodeFlow(purpose, shellSettings.passcode, passcodeScreen, done)
+        passcodeFlow = flow
+        // The lock screen must never stay closed because the dialog could not be drawn.
+        runCatching { flow.start() }.onFailure {
+            Log.w(TAG, "Cannot show the passcode dialog", it)
+            passcodeFlow = null
+            passcodeResult(if (purpose == PasscodeFlow.Purpose.UNLOCK) PASSCODE_ACCEPTED else PASSCODE_CANCELED)
+        }
+    }
+
+    private fun applyPasscodeLock() = synchronized(nativeBridgeLock) {
+        if (!closed.get()) nativePasscodeLock(shellSettings.requirePasscode && shellSettings.passcode.isSet)
+    }
+
+    /** The dialog (passcode_pad.h) has four digits, was answered, or the lock screen wants the passcode. */
+    private fun passcodeAction(action: String, argument: String) {
+        if (action == "passcode_unlock") return startPasscode(PasscodeFlow.Purpose.UNLOCK) {}
+        runApp {
+            val flow = passcodeFlow
+            when {
+                flow == null -> passcodeResult(PASSCODE_CANCELED)
+                action == "passcode_digits" -> flow.digits(argument)
+                action == "passcode_ok" -> flow.confirmed()
+                action == "passcode_cancel" -> flow.canceled()
+            }
+        }
+    }
+
+    // The manual that is open (startup executor only).
+    private var manualPages: List<File> = emptyList()
+
+    private fun openManual(titleId: String) {
+        manualPages = GameManual.pages(catalogEntries.firstOrNull { it.id == titleId }?.liveAreaRoot)
+        synchronized(nativeBridgeLock) { if (!closed.get()) nativeManual(manualPages.size) }
+    }
+
+    /** The viewer (manual_viewer.h) asks for a page, for "page / count", or was closed. */
+    private fun manualAction(action: String, argument: String) = runApp {
+        val index = argument.toIntOrNull() ?: 0
+        val loader = if (::images.isInitialized) images else return@runApp
+        val root = resourceRoot ?: return@runApp
+        when (action) {
+            "manual_page" -> {
+                val bitmap = manualPages.getOrNull(index)?.let(GameManual::decode) ?: return@runApp
+                try {
+                    loader.uploadBitmap(MANUAL_PAGE_IMAGE + index % MANUAL_SLOTS, bitmap)
+                    synchronized(nativeBridgeLock) {
+                        if (!closed.get()) nativeManualPage(index, bitmap.width, bitmap.height)
+                    }
+                } finally { bitmap.recycle() }
+            }
+            "manual_label" -> {
+                val label = "${index + 1} / ${manualPages.size}"
+                val widths = listOf(24f, 28f).mapIndexed { i, size ->
+                    val paint = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = android.graphics.Color.WHITE
+                        pafBold(root, size)
+                    }
+                    val width = kotlin.math.ceil(paint.measureText(label)).toInt() + 2
+                    val bitmap = Bitmap.createBitmap(width, 40, Bitmap.Config.ARGB_8888)
+                    try {
+                        Canvas(bitmap).drawText(label, 1f, 20f - (paint.ascent() + paint.descent()) * .5f, paint)
+                        loader.uploadBitmap(MANUAL_LABEL_IMAGE + i, bitmap)
+                    } finally { bitmap.recycle() }
+                    width
+                }
+                synchronized(nativeBridgeLock) { if (!closed.get()) nativeManualLabel(widths[0], widths[1]) }
+            }
+            "manual_closed" -> manualPages = emptyList()
+        }
+    }
+
+    /** Looks the title up with the phone's own search. */
+    private fun searchWeb(titleId: String) {
+        val name = catalogEntries.firstOrNull { it.id == titleId }?.title?.takeIf(String::isNotBlank) ?: titleId
+        val query = "$name PS Vita"
+        startOutside(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query),
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
+    }
+
+    private fun openLink(url: String) =
+        startOutside(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+
+    private fun startOutside(vararg intents: Intent) = mainHandler.post {
+        if (closed.get() || isFinishing) return@post
+        intents.any { runCatching { startActivity(it) }.isSuccess }
+    }
+
+    private fun guideLanguage(): String = Locale.getDefault().language.takeIf { it in GUIDE_LANGUAGES } ?: "en"
 
     @Suppress("unused")
     fun onNativeUiSound(soundId: Int) {
@@ -1530,6 +1884,8 @@ open class NativeShellActivity : NativeActivity() {
             // Date & Time > Time Format (shared with the games).
             val status = raw.copy(use24HourClock = systemSettings.timeFormat == 1)
             images.lockDateFormat = systemSettings.dateFormat
+            // "%1 Minutes Ago" of the notifications.
+            if (transfers.isNotEmpty() && status.epochMinute != lastStatus?.epochMinute) runApp { publishTransfers() }
             lastStatus = status
             images.updateClock(status)
             if (shellSettings.showBatteryPercent) images.updateBatteryPercent(status.batteryPercent)
@@ -1538,7 +1894,7 @@ open class NativeShellActivity : NativeActivity() {
             }
             nativeStatus(status.batteryPercent, status.charging, status.powerSource,
                 status.wifiEnabled, status.wifiConnected, status.wifiRssi, status.bluetoothEnabled,
-                status.epochMinute, status.timeZoneId, status.use24HourClock)
+                status.epochMinute, status.timeZoneId, status.use24HourClock, status.muted, shellSettings.flightMode)
         }
     }
 
@@ -1553,6 +1909,11 @@ open class NativeShellActivity : NativeActivity() {
     }
 
     override fun onStop() {
+        // The phone went to sleep over the shell: with a passcode the lock screen waits when it wakes up. Without one it
+        // stays where it was, the phone has a lock of its own.
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive == false
+            && shellSettings.requirePasscode && shellSettings.passcode.isSet)
+            synchronized(nativeBridgeLock) { if (!closed.get()) nativeRelock() }
         // The surface goes away after this; the native window publishes its final state first.
         persistSession()
         returnToApp = activeApp != null
@@ -1587,12 +1948,23 @@ open class NativeShellActivity : NativeActivity() {
     companion object {
         private const val TAG = "NativeShell"
         @JvmStatic private external fun nativeDecodeAt9(input: String, output: String): Boolean
-        private const val APP_IMAGE_BASE = 60000
+        /** One bank per page of an application's stack (see pageBank); nothing else lies above. */
+        private const val APP_IMAGE_BASE = 200000
         private const val THEME_IMAGE_BASE = 70000
         private const val REQUEST_THEME = 7101
         private const val REQUEST_HOME_PHOTO = 7102
-        /** Home dialog of the edit-mode wallpaper tool (shell.cpp: buttons report "<action>_<index>"). */
+        private const val REQUEST_PASSCODE_RESET = 7110
+        /** passcode_pad.h kTextImage (the button label follows it); PasscodeEvent::Kind. */
+        private const val PASSCODE_TEXT_IMAGE = 46040
+        private const val PASSCODE_ASK = 0
+        private const val PASSCODE_MESSAGE = 1
+        private const val PASSCODE_ACCEPTED = 2
+        private const val PASSCODE_CANCELED = 3
+        /** The page background list of the edit-mode wallpaper tool (shell.cpp: reports "<action>:<choice>"). */
         private const val PAGE_BACKGROUND_ACTION = "page_background"
+        /** shell.cpp kPagePhoto; a page background that is a wave is stored as WAVE_BACKGROUND + its effect. */
+        private const val PHOTO_BACKGROUND = "photo"
+        private const val WAVE_BACKGROUND = "wave:"
         private const val FOLDER_NAME_MAX_LENGTH = 51  // applauncher eed0f97e text_box db885465 max_length
         /** Leave-the-shell confirmation (shell.cpp: two buttons, OK reports "<action>_confirm"). */
         private const val EXIT_ACTION = "exit_library"
@@ -1608,6 +1980,9 @@ open class NativeShellActivity : NativeActivity() {
         private const val APP_IMAGE_BANK = 3000
         /** Popup list item labels of an application (shell.cpp app popup). */
         private const val APP_POPUP_IMAGE_BASE = 47000
+        /** Floats of a page row (shell.cpp nativeAppPage). */
+        private const val ROW_GEOMETRY = 13
+        private const val OPAQUE = 0xff000000.toInt()
         private const val APP_POPUP_MAX = 64
         /** [titleMenuFlags] bits (shell.cpp catalog_flag_deletable / catalog_flag_update_history). */
         const val TITLE_DELETABLE = 1
@@ -1616,6 +1991,16 @@ open class NativeShellActivity : NativeActivity() {
         private const val HOME_DIALOG_CONTENT_IMAGE = 45030
         private const val HOME_DIALOG_BUTTON_IMAGE = 45031
         private const val HOME_DIALOG_ICON_IMAGE = 45033
+        private const val HOME_DIALOG_THIRD_BUTTON_IMAGE = 45034
+        private const val TEXT_ENTRY_ACTION = "text_entry"
+        private const val TEXT_ENTRY_MAX_LENGTH = 4096
+        /** manual_viewer.h kPageImage, kSlots, kLabelImage. */
+        private const val MANUAL_PAGE_IMAGE = 46020
+        private const val MANUAL_SLOTS = 6
+        private const val MANUAL_LABEL_IMAGE = 46030
+        /** Sony's guide to the system and the languages it exists in. */
+        private const val USERS_GUIDE = "https://manuals.playstation.net/document/%s/psvita/index.html"
+        private val GUIDE_LANGUAGES = setOf("en", "fr", "es", "de", "it", "nl", "pt", "ru", "fi", "no", "pl", "tr", "cs")
         // Transfer rasters (shell.cpp transfer_confirm_text_id / transfer_yes_text_id / transfer_no_text_id).
         private const val TRANSFER_QUESTION_IMAGE = 45020
         private const val TRANSFER_YES_IMAGE = 45021

@@ -46,6 +46,7 @@ struct BubbleShared {
     std::array<GLuint, 2> state_buffers{};
     GLuint environment = 0;
     GLsizei count = 0;
+    bool premultiplied = false;
 
     ~BubbleShared() {
         if (environment) glDeleteTextures(1, &environment);
@@ -72,7 +73,7 @@ struct BubbleRenderer::Impl {
 
 std::shared_ptr<const BubbleShared> make_bubble_shared(std::string_view vertex_source,
     std::string_view fragment_source, std::span<const BubbleVertex> vertices,
-    std::span<const std::uint16_t> indices, BubbleImage environment) {
+    std::span<const std::uint16_t> indices, BubbleImage environment, bool premultiplied) {
     static_assert(sizeof(BubbleVertex) == 32);
     check_image(environment);
     if (vertices.empty() || vertices.size() > 65536 || indices.empty()
@@ -81,6 +82,7 @@ std::shared_ptr<const BubbleShared> make_bubble_shared(std::string_view vertex_s
         throw std::invalid_argument("Invalid bubble mesh");
     auto shared = std::make_shared<BubbleShared>();
     auto& p = *shared;
+    p.premultiplied = premultiplied;
     const auto vs = compile(GL_VERTEX_SHADER, vertex_source);
     GLuint fs = 0;
     try { fs = compile(GL_FRAGMENT_SHADER, fragment_source); }
@@ -197,7 +199,7 @@ void BubbleRenderer::draw(std::span<const float, 96> vertex, std::span<const flo
     glCullFace(GL_BACK);
     glEnable(GL_BLEND);
     glBlendEquation(GL_FUNC_ADD);
-    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glBlendFuncSeparate(shared.premultiplied ? GL_ONE : GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDrawElements(GL_TRIANGLE_STRIP, shared.count, GL_UNSIGNED_SHORT, nullptr);
 }
 } // namespace emucorev::paf

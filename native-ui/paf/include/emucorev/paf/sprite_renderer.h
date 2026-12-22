@@ -26,9 +26,11 @@ public:
         float u, float v, float uv_width, float uv_height,
         std::array<float, 4> tint = {1, 1, 1, 1});
     // One textured quad with arbitrary corners (canvas units), corner order of a triangle strip:
-    // (0,0), (1,0), (0,1), (1,1) of the rectangle form.
+    // (0,0), (1,0), (0,1), (1,1) of the rectangle form. distance: of each corner from the eye (1 = the screen, position is
+    // where it is seen), so a turned picture keeps its perspective; the part behind the eye is cut off.
     bool draw_quad(std::uint32_t id, const std::array<std::array<float, 2>, 4>& position,
-        const std::array<std::array<float, 2>, 4>& uv, std::array<float, 4> tint = {1, 1, 1, 1});
+        const std::array<std::array<float, 2>, 4>& uv, std::array<float, 4> tint = {1, 1, 1, 1},
+        std::array<float, 4> distance = {1, 1, 1, 1});
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;

@@ -30,7 +30,9 @@ layout(location = 0) out vec4 out_color;
 void main() {
     vec2 p = v_uv - vec2(0.5);
     float r = length(p);
-    float theta = clamp(r * 6.28318530718, 0.0, 3.14159265359);
+    // Only the outermost ring of a bubble looks behind the horizon: it keeps the horizon's light. Darker values there
+    // drew a thin dark line around every bubble, which a real Vita does not have.
+    float theta = min(r * 6.28318530718, 1.57079632679);
     vec2 dir2d = (r > 1e-5) ? (p / r) : vec2(0.0, 1.0);
     float sin_t = sin(theta);
     float cos_t = cos(theta);

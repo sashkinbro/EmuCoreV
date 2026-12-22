@@ -6,9 +6,12 @@
 #include <emucorev/paf/bubble_motion.h>
 #include <emucorev/paf/device_status.h>
 #include <emucorev/paf/focus_cursor_renderer.h>
+#include <emucorev/paf/wave_tiles.h>
+#include <emucorev/paf/folder_icon.h>
 #include <emucorev/paf/home_edit.h>
 #include <emucorev/paf/home_layout.h>
 #include <emucorev/paf/livearea_sheet.h>
+#include <emucorev/paf/page_index.h>
 #include <emucorev/paf/sprite_renderer.h>
 #include <emucorev/paf/busy_indicator.h>
 #include <emucorev/paf/charging_indicator.h>
@@ -19,6 +22,8 @@
 #include <emucorev/paf/wave_preset.h>
 #include <emucorev/paf/wave_renderer.h>
 #include "app_screen.h"
+#include "manual_viewer.h"
+#include "passcode_pad.h"
 #include "shell_session_state.h"
 #include "shell_transfers.h"
 #include <android/choreographer.h>
@@ -92,8 +97,8 @@ struct LiveAreaSnapshot {
     std::vector<LiveAreaTarget> targets;
     std::vector<emucorev::paf::PlaneDivScreenQuad> gate_frame_quads;
     std::vector<emucorev::paf::PlaneDivScreenQuad> gate_glow_quads;
-    std::vector<emucorev::paf::PlaneDivScreenQuad> gate_control_quads;
-    float gate_label_width = 136.f;
+    std::vector<emucorev::paf::PlaneDivScreenQuad> gate_control_quads, continue_control_quads;
+    float gate_label_width = 136.f, continue_label_width = 136.f;
 };
 struct LockPageConfig {
     emucorev::paf::PagePoint size{960.f, 512.f};
@@ -114,8 +119,12 @@ constexpr std::uint32_t raw_keylock_image_id = 103u;
 constexpr std::uint32_t status_bar_bg_id = 0xbef34d7fu;
 constexpr std::uint32_t status_home_icon_id = 0x56aebd5fu;
 constexpr std::uint32_t status_notif_orb_idle_id = 0x6821404au;
+// The side panel of a list: the pressed / focused row (240x70) and the tick (56x56).
+// The volume bar: plate (80x64), speaker (64x64), a filled step (16x32) and a free one (16x16).
+constexpr std::uint32_t volume_plate_id = 0xa662cfbbu, volume_speaker_id = 0xedd9d029u, volume_step_id = 0x1d5fa3cbu,
+    volume_dot_id = 0x7f0fbc22u;
+constexpr std::uint32_t panel_glow_id = 0x7c11e410u, panel_tick_id = 0x3e7e52e9u;
 constexpr std::uint32_t status_notif_orb_glow_id = 0x94de0b89u;
-constexpr std::uint32_t status_app_chip_mask_id = 0xfbc7297eu;
 constexpr std::uint32_t topmenu_arrow_left_id = 0x8ca9d181u;
 constexpr std::uint32_t topmenu_arrow_right_id = 0x168e9e6bu;
 constexpr std::uint32_t livearea_gate_frame_id = 0xca6a6db1u;
@@ -124,13 +133,18 @@ constexpr std::uint32_t livearea_start_control_id = 0x1e6a33deu;
 constexpr std::uint32_t edit_new_page_icon_id = 0x23ab06c5u;
 constexpr std::uint32_t edit_wallpaper_icon_id = 0x02024c2cu;
 constexpr std::uint32_t edit_dots_badge_id = 0xfede49bfu;
+constexpr std::uint32_t edit_badge_base_id = 0xb86fdfd9u;
+constexpr std::uint32_t edit_empty_slot_id = 0xa952ef1eu;
 constexpr std::uint32_t edit_back_icon_id = 0x352ffde1u;   // paf-common corner back arrow
 constexpr std::uint32_t edit_back_bg_id = 0xfb2979d5u;     // paf-common corner button quarter plane
+constexpr std::uint32_t corner_button_gloss_id = 0xc903feecu;  // its glass highlight, always shown
+constexpr std::uint32_t corner_button_press_id = 0x60a6dc16u;  // its glow while pressed
 constexpr std::uint32_t folder_panel_bg_id = 0xd8cdfae1u;
-constexpr std::uint32_t folder_icon_id = 0xe35fe13au;
-constexpr std::uint32_t folder_title_pill_id = 0xf1455f7eu;
 constexpr std::uint32_t folder_ring_id = 0xf9b2f483u;
 constexpr std::uint32_t home_chip_image_base = 40000u;
+// Index of open pages (BundledImages INDEX_*): icon and title of each title, the title of Home, the pale sheet.
+constexpr std::uint32_t index_image_base = 50000u, index_home_title_id = 45040u, index_sheet_image_id = 45041u,
+    index_ring_shade_id = 45042u, index_ring_light_id = 45043u;
 constexpr std::uint32_t folder_label_image_id = 45000u;
 constexpr std::uint32_t folder_pill_title_image_id = 45012u;
 constexpr std::uint32_t folder_edit_text_image_id = 45013u;
@@ -144,7 +158,7 @@ constexpr std::uint32_t edit_information_label_id = 45006u;
 // base_frame 60501e4b (3x3_border) and base_fill 65fe4933 (3x3_opaque, style bdb0eaff colour),
 // both 64x64, margins 12, div ratio 0.49 (paf common resource).
 constexpr std::uint32_t home_dialog_content_id = 45030u;
-constexpr std::uint32_t home_dialog_button_ids[2]{45031u, 45032u};
+constexpr std::uint32_t home_dialog_button_ids[3]{45031u, 45032u, 45034u};
 // The title icon of the Information page (host raster of its icon0).
 constexpr std::uint32_t home_dialog_icon_id = 45033u;
 constexpr std::uint32_t dialog_frame_id = 0x60501e4bu;
@@ -163,8 +177,10 @@ const float kDiv049 = std::bit_cast<float>(0x3efae148u);  // 0.49000001
 // Quick menu label rasters (impose_plugin strings, rasterized by the host).
 constexpr std::uint32_t qm_image_power = 46000u, qm_image_standby = 46001u, qm_image_power_off = 46002u;
 constexpr std::uint32_t qm_image_brightness = 46003u, qm_image_network = 46004u, qm_image_flight = 46005u;
-constexpr std::uint32_t qm_image_music = 46009u, qm_image_no_songs = 46010u, qm_image_disable_mic = 46011u;
+constexpr std::uint32_t qm_image_music = 46009u, qm_image_disable_mic = 46011u;
 constexpr std::uint32_t qm_image_party_audio = 46012u;
+// The gate of a running application: its "Continue" label and the picture of its screen.
+constexpr std::uint32_t gate_continue_label_id = 46013u, running_picture_id = 46014u;
 constexpr std::uint32_t busy_ball_image_id = 0x754463d1u;
 constexpr std::uint32_t notification_balloon_id = 0xfec9dfd8u; // indicator_plugin balloon with tail
 constexpr std::uint32_t notification_text_image_id = 45010u;
@@ -173,6 +189,9 @@ constexpr std::uint32_t notification_text_image_id = 45010u;
 constexpr std::uint32_t notif_orb_lit_id = 0xe062c41fu;
 constexpr std::uint32_t notif_entry_bg_id = 0xe1e2f764u;
 constexpr std::uint32_t notif_entry_glow_id = 0xa753c6d6u;
+// Entry plates [new][it does something when tapped] and the frame over the list.
+constexpr std::uint32_t notif_row_ids[2][2]{{0x21e6334fu, 0x0d60dc18u}, {0xfc9e90f4u, 0xb0b3f4adu}};
+constexpr std::uint32_t notif_list_frame_id = 0x5a6ce783u;
 constexpr std::uint32_t notif_icon_download_id = 0xbb2891acu;
 constexpr std::uint32_t notif_icon_application_id = 0x7fe74d8eu;
 constexpr std::uint32_t progress_base_id = 0x53e25bfau;
@@ -189,6 +208,8 @@ constexpr int sound_cancel = 2;
 constexpr int sound_focus = 3;
 constexpr int sound_page_scroll = 4;
 constexpr int sound_page_turn = 5;
+constexpr int sound_page_open = 6;  // a LiveArea opens (d74a54e5)
+constexpr int sound_back = 7;       // the corner button that leads back (style 7d112423)
 std::unordered_map<std::uint32_t, HostImage> host_images;
 std::vector<HomeCatalogItem> home_catalog;
 std::uint64_t home_catalog_revision = 0;
@@ -197,6 +218,15 @@ std::uint64_t livearea_catalog_revision = 0;
 std::string persisted_home_layout;
 std::uint64_t persisted_home_layout_revision = 0;
 std::atomic<bool> native_back_requested{false};
+// Android 16 reports one press of Back twice: as a key and through the activity's callback. What the shell already did
+// with the key must not happen again.
+struct BackKey {
+    bool handled = false;
+    std::chrono::steady_clock::time_point time{};
+    bool repeats_the_key() {
+        return std::exchange(handled, false) && std::chrono::steady_clock::now() - time < std::chrono::milliseconds(500);
+    }
+};
 // Guest transfers from the host (newest first), guarded by status_mutex.
 std::vector<shell_transfers::Entry> host_transfers;
 std::uint64_t host_transfers_revision = 0;
@@ -215,7 +245,12 @@ jmethodID exit_request_callback = nullptr;
 jmethodID app_row_callback = nullptr;
 jmethodID app_back_callback = nullptr;
 // Host-built application pages waiting for the render thread.
-struct PendingAppPage { shell_app::Page page; int transition = 0; };
+struct PendingAppPage {
+    shell_app::Page page;
+    int transition = 0;
+    bool refresh = false;  // the way back has begun with the pictures the page had, these replace them
+    int waited = 0;        // frames
+};
 std::vector<PendingAppPage> pending_app_pages;
 bool pending_app_close = false;
 jmethodID ui_sound_callback = nullptr;
@@ -231,6 +266,14 @@ struct PendingHomeDialog {
 };
 std::optional<PendingHomeDialog> pending_home_dialog;
 bool pending_home_dialog_close = false;
+// What the host says to the passcode dialog: a question, a message, or that it is over.
+struct PasscodeEvent {
+    enum Kind { ask, message, accepted, canceled } kind = ask;
+    float width = 0.f, height = 0.f;
+};
+std::vector<PasscodeEvent> pending_passcode;
+std::atomic<bool> passcode_locks{false};  // the lock screen asks for the passcode
+std::atomic<bool> relock_requested{false};  // the phone slept: back to the lock screen
 // Window brightness and shell music volume (0..1) the quick menu starts from (host, status_mutex).
 float host_quick_menu_brightness = 0.5f, host_quick_menu_music = 0.5f;
 bool host_quick_menu_mic_off = false;  // the emulator's microphone is disabled (core mic-enabled false)
@@ -248,10 +291,20 @@ std::atomic<int> display_area_mode{0};
 // Theme: Home page backgrounds (host image ids, page order; 0 = the wave on that page,
 // a page past the end repeats the last), and the information bar colour (ARGB, 0 = default).
 std::vector<std::uint32_t> home_wallpaper_ids;
+// The own background of each Home page: a wave effect, kPagePhoto, or empty = the theme's.
+std::vector<std::string> home_page_waves;
+// The theme's own page images (0: none), shown as a tile of the page background list.
+std::vector<std::uint32_t> home_theme_image_ids;
+constexpr std::string_view kPagePhoto = "photo";
 // Settings > Notifications: Enable Notification Alerts with Download Status > Show on Screen.
 // Off: the notification orb is never lit.
 std::atomic<bool> notification_alerts{true};
 std::atomic<bool> show_battery_percent{false};
+// The media volume (0..1) a volume key has just set; negative: nothing new.
+std::atomic<float> pending_volume{-1.f};
+// Answers of the host to the manual viewer, in the order they were given (status_mutex).
+struct ManualEvent { enum Kind { opened, page_ready, label_ready } kind; int page; float width, height; };
+std::vector<ManualEvent> pending_manual;
 // Settings > Theme & Background > Home Screen Backgrounds > Enter Edit Mode, consumed on the
 // render thread (guarded by status_mutex).
 bool pending_enter_home_edit = false;
@@ -691,6 +744,7 @@ struct Window {
     std::unique_ptr<emucorev::paf::PageTurnRenderer> livearea_pageturn;
     std::unique_ptr<emucorev::paf::WaveRenderer> wave;
     std::uint64_t applied_wave_theme_revision = 0;
+    int applied_wave_page = -1;
     std::size_t wave_theme_index = 0;
     GLuint livearea_fbo = 0, livearea_tex = 0;
 
@@ -701,6 +755,7 @@ struct Window {
     // corners and cutouts (logical units).
     float cw = 960.f, ch = 544.f, cx0 = 0.f, cy0 = 0.f, surf_scale = 1.f;
     float safe_l = 0.f, safe_r = 0.f, safe_t = 0.f, safe_b = 0.f;
+    float lock_bar_r = 0.f; // extra room right of the battery on the lock screen (rounded panel corner)
     // Notification orb enlargement on panels whose top-right corner is rounded,
     // so the part left visible stays comfortably tappable (1 = original size).
     float orb_scale = 1.f;
@@ -719,6 +774,9 @@ struct Window {
     float edge_right() const noexcept { return 960.f + cx0 - safe_r; }
     float edge_bottom() const noexcept { return 544.f + cy0 - safe_b; }
     float canvas_top() const noexcept { return -cy0; }
+    // The lock screen's picture ends at the bottom of the panel (its symbols are cut there), so on a taller canvas
+    // all the extra room is above it.
+    float lock_shift_y() const noexcept { return std::max(cy0, 0.f); }
     // The Vita LiveArea sheet is flush with the panel bottom (content y 44..544);
     // on taller canvases it is shifted down by cy0 so it stays anchored to the
     // bottom edge. Zero for the original 960x544 layout.
@@ -736,18 +794,25 @@ struct Window {
 
     struct BubbleVisualSlot {
         emucorev::paf::HomeBubbleFloatState float_state{};
-        float wobble_phase_offset = 0.f;
     };
     std::vector<HomeCatalogItem> home_catalog_items;
     std::vector<std::string> home_catalog_ids;
     std::shared_ptr<const emucorev::paf::BubbleShared> bubble_shared; // before the renderers: destroyed after them
     std::vector<std::unique_ptr<emucorev::paf::BubbleRenderer>> catalog_bubble_renderers;
+    // Folder bubbles (clear glass) by folder id; `icons` are the images on it, to see when they change.
+    struct FolderBubble {
+        std::vector<std::pair<std::uint32_t, std::uint64_t>> icons;  // image id, its revision (0: not there yet)
+        std::unique_ptr<emucorev::paf::BubbleRenderer> renderer;
+    };
+    std::shared_ptr<const emucorev::paf::BubbleShared> glass_bubble_shared;
+    std::unordered_map<std::string, FolderBubble> folder_bubbles;
     std::unordered_map<std::string, BubbleVisualSlot> bubble_slots;
     emucorev::paf::HomeDesktopState desktop;
     emucorev::paf::HomeEditVisualState edit_visual;
     std::uint64_t applied_home_layout_revision = 0;
 
     emucorev::paf::LiveAreaDeck livearea_deck;
+    emucorev::paf::PageIndex page_index;
     emucorev::paf::PageTurnMesh livearea_mesh;
     std::unordered_map<std::string, LiveAreaSnapshot> cached_livearea_snapshots;
 
@@ -758,9 +823,12 @@ struct Window {
     bool home_touch_down = false;
     float home_hold_elapsed = 0.f;
     float home_enter_elapsed = 1.f;
+    std::uint64_t prepared_home_catalog_revision = 0;  // prepare_home
     emucorev::paf::PagePoint home_touch_start{};
     emucorev::paf::HomeVerticalScroll home_scroll;
     float home_motion_phase = 0.f;
+    // The focus ring is shown while Home is driven by buttons; a touch hides it.
+    bool home_key_focus = false;
     float home_focus_pulse = 0.f;
     // Focus cursor travel between bubbles. PROVISIONAL: the firmware's cursor-move timing is not
     // recovered (no shell.elf evidence); 0.20 s quadratic_out slide is a plausible stand-in.
@@ -779,6 +847,7 @@ struct Window {
     bool edit_drag_active = false;
     int edit_drag_src_page = -1, edit_drag_src_slot = -1;
     float edit_drag_x = 0.f, edit_drag_y = 0.f;
+    static constexpr float kDraggedGrow = 0.12f;
     float edit_edge_scroll_cooldown = 0.f;
     int edit_edge_dir = 0;
     float edit_edge_dwell = 0.f;
@@ -805,6 +874,25 @@ struct Window {
     // DoFunc case 0x20).
     std::unordered_map<std::string, float> folder_pop;
     static constexpr float kFolderPopDelay = 0.2f, kFolderPopSeconds = 0.3f;
+    // Titles whose bubble is arriving after an install (seconds since they appeared, home_arrival).
+    std::unordered_map<std::string, float> arriving_bubbles;
+    // Bubbles on their way to a new place in edit mode: how far from it they started and how much larger.
+    struct BubbleMove { float dx = 0.f, dy = 0.f, grow = 0.f, t = 0.f, seconds = 0.f; };
+    std::unordered_map<std::string, BubbleMove> moving_bubbles;
+    void start_bubble_move(const std::string& id, float dx, float dy, float grow) {
+        const float seconds = emucorev::paf::home_move_seconds(std::hypot(dx, dy) / edit_view_scale());
+        moving_bubbles.insert_or_assign(id, BubbleMove{dx, dy, grow, 0.f, seconds});
+    }
+    // What is left of the way: x, y, and the growth.
+    std::array<float, 3> bubble_move_left(const std::string& id) const {
+        const auto it = moving_bubbles.find(id);
+        if (it == moving_bubbles.end()) return {0.f, 0.f, 0.f};
+        const auto& m = it->second;
+        const float way = emucorev::paf::home_move_left(m.t, m.seconds);
+        const float grow = 1.f - emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out,
+            std::min(m.t / m.seconds, 1.f));
+        return {m.dx * way, m.dy * way, m.grow * grow};
+    }
     bool peeker_peel_drag = false;
 
     // Options of the bubble under the callout, in the firmware order (see catalog_flag_*). Folders
@@ -869,7 +957,7 @@ struct Window {
     static constexpr float kOptionItemHeight = 60.f;
     // on_row code of an application popup choice: kAppPopupRowBase - index.
     static constexpr int kAppPopupRowBase = -3000;
-    static constexpr float kOptionMinWidth = 200.f, kOptionMaxWidth = 760.f, kOptionMargin = 20.f;
+    static constexpr float kOptionMinWidth = 200.f, kOptionMaxWidth = 678.f, kOptionMargin = 20.f;
     // The popup's balloon plane takes the pointer texture of the side the bubble is on
     // (FUN_813451da): with the bubble less than 100 px above/below the screen centre the
     // horizontal rows of table 8151eda4 (by the side of the centre), otherwise the first row of
@@ -895,6 +983,7 @@ struct Window {
             if (angle < row.angle_max) return row;
         return kPopupAngle[5];
     }
+    static constexpr float kPopupReach = 473.f;  // the list's sides stay on the screen with the balloon's 7 px border
     struct CalloutBox { float cx = 0.f, top = 0.f, h = 0.f, w = 0.f; };
     float option_list_width(const std::vector<HomeOption>& options) const {
         float label = 0.f;
@@ -911,7 +1000,7 @@ struct Window {
         const float px = callout_x - 480.f + row.off_x, py = 272.f - callout_y + row.off_y;  // PAF, +Y up
         float left = row.align_x == 1 ? px : row.align_x == 2 ? px - w : px - w * .5f;
         float top = row.align_y == 1 ? py + h : row.align_y == 2 ? py : py + h * .5f;
-        left = std::clamp(left, -480.f, std::max(-480.f, 480.f - w));
+        left = std::clamp(left, -kPopupReach, std::max(-kPopupReach, kPopupReach - w));
         top = std::clamp(top, std::min(240.f, -240.f + h), 240.f);
         return {480.f + left + w * .5f + offset_x, 272.f - top, h, w};
     }
@@ -921,16 +1010,18 @@ struct Window {
         const float px = anchor_x - 480.f + row.off_x, py = 272.f - anchor_y + row.off_y;  // PAF, +Y up
         float left = row.align_x == 1 ? px : row.align_x == 2 ? px - w : px - w * .5f;
         float top = row.align_y == 1 ? py + h : row.align_y == 2 ? py : py + h * .5f;
-        left = std::clamp(left, -480.f, std::max(-480.f, 480.f - w));
+        left = std::clamp(left, -kPopupReach, std::max(-kPopupReach, kPopupReach - w));
         top = std::clamp(top, std::min(240.f, -240.f + h), 240.f);
         return {480.f + left + w * .5f, 272.f - top, h, w};
     }
     // The balloon plane under the items, with its pointer (paf common texture divisions).
     void draw_popup_balloon(const CalloutBox& box, float alpha) { draw_popup_balloon(box, alpha, popup_row()); }
     void draw_popup_balloon(const CalloutBox& box, float alpha, const PopupRow& row) {
+        // The balloon's light border stands 7 px out of the list on every side (real Vita).
+        constexpr float kBorder = 7.f;
         emucorev::paf::PlaneDivSpec spec{};
-        spec.size_x = box.w;
-        spec.size_y = box.h;
+        spec.size_x = box.w + 2.f * kBorder;
+        spec.size_y = box.h + 2.f * kBorder;
         switch (row.tex) {
         case 0x8d37c3f6u:  // 128x90, 3x5, margin_h 10/32, margin_v 3/13, div_h .4/.57, div_v .23/.34, stretch .015
             spec.tex_width = 128; spec.tex_height = 90; spec.div_mode = emucorev::paf::PlaneDivMode::Grid3x5;
@@ -976,9 +1067,10 @@ struct Window {
         return index < static_cast<int>(options.size()) ? index : -1;
     }
 
-    // The same PAF popup list (type 3) over an open application: a Settings list's choices
-    // (system_settings_core page_popup_list_view) or a page's options (options corner button /
-    // triangle). Anchored at the row's value end or at the options button (PROVISIONAL anchors).
+    // A popup list over an open application. A page's options (options corner button / triangle) are the PAF popup
+    // list (type 3) anchored at the options button (PROVISIONAL anchor). The choices of a Settings list are the side
+    // panel of a real Vita (measured on its screenshots): dark, in from the right edge, 70 px rows around the middle of
+    // the screen, a tick at the current choice, the other rows of the page dimmed.
     struct AppPopup {
         bool open = false;
         std::vector<std::uint32_t> labels;
@@ -988,17 +1080,49 @@ struct Window {
         float scroll = 0.f, velocity = 0.f, down_y = 0.f, last_y = 0.f;
         bool dragging = false;
         std::int64_t last_ns = 0;
+        bool side = false, leaving = false;
+        int row = -1, selected = -1;
+        float time = 0.f;  // since the panel began to come or to leave
     } app_popup;
+    static constexpr float kPanelRowHeight = 70.f, kPanelLabelX = 70.f, kPanelMargins = 144.f;
+    static constexpr float kPanelComeSeconds = .27f, kPanelLeaveSeconds = .23f, kPanelDimSeconds = .2f;
+    bool app_panel_visible() const { return app_popup.side && (app_popup.open || app_popup.leaving); }
+    // Left edge of the panel at rest; it reaches to the edge of the display.
+    float app_panel_left() const { return 960.f + cx0 - safe_r - app_popup.width; }
+    float app_panel_top() const { return 32.f - cy0; }
+    float app_panel_view_h() const { return 480.f + 2.f * cy0; }
+    float app_popup_row_h() const { return app_popup.side ? kPanelRowHeight : kOptionItemHeight; }
+    // Top of the first row of the panel without scrolling.
+    float app_panel_rows_top() const {
+        return app_panel_top() + std::max(0.f, (app_panel_view_h() - app_popup_total()) * .5f);
+    }
+    // How far the panel is out of its place, its alpha and how much the page behind is dimmed.
+    struct PanelMotion { float shift, alpha, dim; };
+    PanelMotion app_panel_motion() const {
+        const float t = app_popup.time;
+        if (app_popup.leaving) {
+            const float u = std::min(1.f, t / kPanelLeaveSeconds);
+            return {app_popup.width * u * (.298f + .504f * u), 1.f - u, 1.f - std::min(1.f, t / kPanelDimSeconds)};
+        }
+        return {t < .38f ? app_popup.width * std::exp(-14.5f * t) : 0.f, std::min(1.f, t / kPanelComeSeconds),
+            std::min(1.f, t / kPanelDimSeconds)};
+    }
+    void close_app_popup() {
+        if (!app_popup.open) return;
+        app_popup.leaving = app_popup.side && app_popup.open;
+        app_popup.open = false;
+        app_popup.time = 0.f;
+    }
     // PROVISIONAL: the visible height of a long popup list (the firmware list is a scroll_view in the popup).
     static constexpr float kAppPopupMaxHeight = 420.f;
-    float app_popup_total() const { return kOptionItemHeight * static_cast<float>(app_popup.labels.size()); }
-    float app_popup_view_h() const { return std::min(app_popup_total(), kAppPopupMaxHeight); }
-    float app_popup_max_scroll() const { return std::max(0.f, app_popup_total() - kAppPopupMaxHeight); }
+    float app_popup_total() const { return app_popup_row_h() * static_cast<float>(app_popup.labels.size()); }
+    float app_popup_view_h() const { return std::min(app_popup_total(), app_popup.side ? app_panel_view_h() : kAppPopupMaxHeight); }
+    float app_popup_max_scroll() const { return std::max(0.f, app_popup_total() - app_popup_view_h()); }
     void app_popup_reveal(int index) {
-        const float top = kOptionItemHeight * static_cast<float>(index);
+        const float row = app_popup_row_h(), top = row * static_cast<float>(index);
         const float view = app_popup_view_h();
         if (top < app_popup.scroll) app_popup.scroll = top;
-        else if (top + kOptionItemHeight > app_popup.scroll + view) app_popup.scroll = top + kOptionItemHeight - view;
+        else if (top + row > app_popup.scroll + view) app_popup.scroll = top + row - view;
         app_popup.scroll = std::clamp(app_popup.scroll, 0.f, app_popup_max_scroll());
     }
     void open_app_popup(PendingAppPopup popup) {
@@ -1022,18 +1146,107 @@ struct Window {
         app_popup.velocity = 0.f;
         app_popup.dragging = false;
         app_popup.open = true;
-        if (app_popup.focus >= 0) app_popup_reveal(app_popup.focus);
+        app_popup.side = popup.row >= 0;
+        app_popup.leaving = false;
+        app_popup.time = 0.f;
+        app_popup.row = popup.row;
+        app_popup.selected = popup.focus;
+        if (app_popup.side) {
+            // The first key press only shows the focus, on the current choice.
+            app_popup.focus = -1;
+            app_popup.width = std::clamp(std::max(label + kPanelMargins, popup.min_width), 420.f, 820.f);
+            app_popup.scroll = std::clamp(kPanelRowHeight * (static_cast<float>(std::max(0, popup.focus)) + .5f)
+                - app_popup_view_h() * .5f, 0.f, app_popup_max_scroll());
+        } else if (app_popup.focus >= 0) app_popup_reveal(app_popup.focus);
     }
     CalloutBox app_popup_box() const {
         return popup_box_at(app_popup.anchor_x, app_popup.anchor_y, app_popup.width, app_popup_view_h());
     }
     int app_popup_item_at(float px, float py) const {
+        if (app_popup.side) {
+            if (px < app_panel_left() || py < app_panel_top() || py >= app_panel_top() + app_panel_view_h()) return -1;
+            const int i = static_cast<int>(std::floor((py - app_panel_rows_top() + app_popup.scroll) / kPanelRowHeight));
+            return i >= 0 && i < static_cast<int>(app_popup.labels.size()) ? i : -1;
+        }
         const auto box = app_popup_box();
         if (std::abs(px - box.cx) > box.w * .5f || py < box.top || py >= box.top + box.h) return -1;
         return std::min(static_cast<int>((py - box.top + app_popup.scroll) / kOptionItemHeight),
             static_cast<int>(app_popup.labels.size()) - 1);
     }
+    // The volume bar of a real Vita (its place and pictures are measured on a screenshot): 30 steps, a dot for each
+    // free one. PROVISIONAL: the times, no remote control presses the volume buttons of the console.
+    static constexpr float kVolumeSeconds = 2.f, kVolumeFadeSeconds = .2f;
+    float volume_level = 0.f;
+    float volume_left = 0.f;   // seconds the bar still shows
+    float volume_alpha = 0.f;
+    void step_volume(float elapsed) {
+        if (const float next = pending_volume.exchange(-1.f); next >= 0.f) {
+            volume_level = std::min(next, 1.f);
+            volume_left = kVolumeSeconds;
+        }
+        const float step = elapsed / kVolumeFadeSeconds;
+        volume_alpha = std::clamp(volume_alpha + (volume_left > 0.f ? step : -step), 0.f, 1.f);
+        volume_left = std::max(0.f, volume_left - elapsed);
+    }
+    void draw_volume() {
+        if (volume_alpha <= 0.f) return;
+        sprites_begin();
+        const std::array<float, 4> tint{1.f, 1.f, 1.f, volume_alpha};
+        const float y = 471.f + cy0 - safe_b;
+        sprites->draw_patch(volume_plate_id, 128.f, y, 40.f, 64.f, 0.f, 0.f, .5f, 1.f, tint);
+        sprites->draw_patch(volume_plate_id, 168.f, y, 560.f, 64.f, .5f, 0.f, 0.f, 1.f, tint);
+        sprites->draw_patch(volume_plate_id, 728.f, y, 40.f, 64.f, .5f, 0.f, .5f, 1.f, tint);
+        sprites->draw(volume_speaker_id, 150.f, y, 64.f, 64.f, tint);
+        const int filled = static_cast<int>(std::lround(volume_level * 30.f));
+        for (int i = 0; i < 30; ++i) {
+            const float x = 213.f + 18.f * static_cast<float>(i);
+            if (i < filled) sprites->draw(volume_step_id, x, y + 16.f, 16.f, 32.f, tint);
+            else sprites->draw(volume_dot_id, x, y + 25.f, 16.f, 16.f, tint);
+        }
+    }
+    void draw_app_panel() {
+        sprites_begin();
+        const auto m = app_panel_motion();
+        const float left = std::round(app_panel_left() + m.shift), top = app_panel_top(), right = 960.f + cx0;
+        const float a = m.alpha, width = app_popup.width, view = app_panel_view_h();
+        sprites->draw(0, left, top, right - left, 544.f + cy0 - top, {37.f / 255.f, 40.f / 255.f, 45.f / 255.f, a});
+        sprites->draw(0, left - 1.f, top, 1.f, 544.f + cy0 - top, {1.f, 1.f, 1.f, .09f * a});
+        glEnable(GL_SCISSOR_TEST);
+        scissor_rect(GLint(std::floor(cx0 + left)), GLint(std::floor(ch - (cy0 + top + view))),
+            GLsizei(std::ceil(std::max(0.f, right - left))), GLsizei(std::ceil(view)));
+        for (int i = 0; i < static_cast<int>(app_popup.labels.size()); ++i) {
+            const float y = std::round(app_panel_rows_top() - app_popup.scroll + kPanelRowHeight * static_cast<float>(i));
+            if (y + kPanelRowHeight < top || y > top + view) continue;
+            const auto glow = [&](std::array<float, 4> tint) { sprites->draw(panel_glow_id, left, y, width, kPanelRowHeight, tint); };
+            if (app_popup.press == i) {
+                sprites->set_additive_blend(true);
+                glow({1.f, 1.f, 1.f, .8f * a});
+                sprites->set_additive_blend(false);
+            } else if (app_popup.focus == i) {
+                const float k = a * shell_focus::pulse(home_focus_pulse / 4.71238898f);
+                glow({0.f, 0.f, 0.f, .8f * k});
+                sprites->set_additive_blend(true);
+                glow({0.f, .53f, 1.f, k});
+                glow({0.f, .53f, 1.f, k});
+                sprites->set_additive_blend(false);
+            }
+            if (app_popup.selected == i) sprites->draw(panel_tick_id, left + 8.f, y + 7.f, 56.f, 56.f, {1.f, 1.f, 1.f, a});
+            float lw = 0.f, lh = 0.f;
+            {
+                const std::lock_guard lock_guard(status_mutex);
+                if (const auto it = host_images.find(app_popup.labels[std::size_t(i)]); it != host_images.end()) {
+                    lw = float(it->second.width);
+                    lh = float(it->second.height);
+                }
+            }
+            sprites->draw(app_popup.labels[std::size_t(i)], left + kPanelLabelX,
+                std::round(y + (kPanelRowHeight - lh) * .5f), lw, lh, {1.f, 1.f, 1.f, a});
+        }
+        glDisable(GL_SCISSOR_TEST);
+        draw_scroll_bar(left + width - 16.f, top + 1.f, view - 2.f, view, app_popup_total(), app_popup.scroll, a);
+    }
     void draw_app_popup() {
+        if (app_panel_visible() && app_screen.active()) return draw_app_panel();
         if (!app_popup.open || !app_screen.active()) return;
         sprites_begin();
         const auto box = app_popup_box();
@@ -1080,6 +1293,9 @@ struct Window {
         }
     }
     void step_app_popup(float elapsed) {
+        app_popup.time += elapsed;
+        if (app_popup.leaving && app_popup.time >= std::max(kPanelLeaveSeconds, kPanelDimSeconds)) app_popup.leaving = false;
+        app_screen.set_dim(app_popup.row, app_panel_visible() ? app_panel_motion().dim : 0.f);
         if (!app_popup.open || app_popup.dragging || app_popup_max_scroll() <= 0.f) return;
         if (std::abs(app_popup.velocity) < 1.f) { app_popup.velocity = 0.f; return; }
         app_popup.scroll += app_popup.velocity * elapsed;
@@ -1090,7 +1306,7 @@ struct Window {
         app_popup.velocity *= std::pow(0.1f, elapsed);  // PROVISIONAL friction
     }
     void choose_app_popup(int index) {
-        app_popup.open = false;
+        close_app_popup();
         emit_ui_sound(index >= 0 ? sound_decide : sound_cancel);
         if (index >= 0) emit_app_event(&app_row_callback, app_screen.app(), app_screen.page_key(), kAppPopupRowBase - index, true);
     }
@@ -1100,7 +1316,11 @@ struct Window {
         if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
             if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 1;
             const int key = key_code(event);
-            if (key == AKEYCODE_DPAD_UP && n) {
+            if (app_popup.side && app_popup.focus < 0 && n && (key == AKEYCODE_DPAD_UP || key == AKEYCODE_DPAD_DOWN)) {
+                app_popup.focus = std::max(0, app_popup.selected);
+                app_popup_reveal(app_popup.focus);
+                emit_ui_sound(sound_focus);
+            } else if (key == AKEYCODE_DPAD_UP && n) {
                 app_popup.focus = app_popup.focus <= 0 ? n - 1 : app_popup.focus - 1;
                 app_popup_reveal(app_popup.focus);
                 emit_ui_sound(sound_focus);
@@ -1121,11 +1341,13 @@ struct Window {
         const std::int64_t now = AMotionEvent_getEventTime(event);
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             app_popup.press = app_popup_item_at(px, py);
+            if (app_popup.side) app_popup.focus = -1;
             app_popup.down_y = app_popup.last_y = py;
             app_popup.last_ns = now;
             app_popup.velocity = 0.f;
             app_popup.dragging = false;
-            if (app_popup.press < 0) choose_app_popup(-1);
+            // Beside the rows but still on the panel: nothing.
+            if (app_popup.press < 0 && !(app_popup.side && px >= app_panel_left())) choose_app_popup(-1);
         } else if (action == AMOTION_EVENT_ACTION_MOVE) {
             if (app_popup_max_scroll() > 0.f && (app_popup.dragging || std::abs(py - app_popup.down_y) > 10.f)) {
                 app_popup.dragging = true;
@@ -1153,6 +1375,9 @@ struct Window {
         std::string action, title_id;
         float content_w = 0.f, content_h = 0.f, scroll = 0.f, drag_y = 0.f;
         float anim_t = 1e3f;  // seconds since the dialog last opened (open) or started closing
+        float down_x = 0.f, down_y = 0.f, velocity = 0.f;  // of a scrolling list (px/s)
+        float bar_t = 0.f;    // seconds the scroll bar still shows
+        std::int64_t last_ns = 0;
         int buttons = 0, press = -1, focus = 0;
     } home_dialog;
     emucorev::paf::BusyIndicator dialog_busy{32.f, 8.f};
@@ -1180,20 +1405,83 @@ struct Window {
     // 46x46, anchor left/top, pos (39, -39): centre (39, 71)). The rows are the host raster 840
     // wide (40 px cells), scrolled inside the list. PROVISIONAL: the page's open/close motion
     // (not traced; a 250 ms linear fade here); the plane is stretched over the canvas width.
+    // The explanation behind the "?" of a Settings row, a light window (real Vita: 760 wide, 130 + 40 per line high): the
+    // title with its line and the X belong to the window, the text comes after it like the content of the others.
+    bool help_window() const noexcept { return home_dialog.action == "help"; }
+    // A line of text asked for in the dialog (Cancel, Paste, OK): the field of the folder name in the lower part of the
+    // content, the window at the top edge since the system keyboard takes the lower half of the screen.
+    bool text_entry() const noexcept { return home_dialog.action == "text_entry"; }
+    static constexpr float kEntryTop = 40.f, kEntryFieldW = 640.f, kEntryFieldH = 52.f, kEntryFieldEnd = 12.f;
+    shell_transfers::Rect text_entry_field() const {
+        const auto box = home_dialog_box();
+        return {480.f - kEntryFieldW * .5f, box.content_y + box.content_h - kEntryFieldEnd - kEntryFieldH, kEntryFieldW, kEntryFieldH};
+    }
+    static constexpr float kHelpTitleH = 76.f, kHelpW = 760.f;
     bool home_info_page() const noexcept { return home_dialog.action == "information"; }
     // The page covers the whole display: FUN_810d8fc8 resizes the template's plane (960x480 in the RCO)
     // to its parent's size, so nothing of Home (bubbles, icons) shows through; only the background
     // behind it (the wave / wallpaper) is dimmed by the plane's black 0.8. PROVISIONAL: the Home
     // layers go away when the page opens, not in the page's own open motion.
-    bool info_page_covers_home() const { return home_info_page() && home_dialog_visual().has_value(); }
     static constexpr float kInfoIconCentreY = 272.f - 188.f;
-    static constexpr float kInfoListX = 60.f, kInfoListY = 272.f + 70.f - 173.f, kInfoListW = 840.f, kInfoListH = 346.f;
-    static constexpr float kInfoBackX = 39.f - 23.f, kInfoBackY = 32.f + 39.f - 23.f, kInfoBackSize = 46.f;
+    static constexpr float kInfoListX = 60.f, kInfoListY = 170.f, kInfoListW = 840.f, kInfoListH = 346.f;
+    static constexpr float kInfoBackX = 39.f - 23.f, kInfoBackY = 39.f - 23.f, kInfoBackSize = 46.f;
     static constexpr float kInfoFadeSeconds = 0.25f;
-    shell_transfers::Rect home_info_back() const noexcept { return {kInfoBackX, kInfoBackY, kInfoBackSize, kInfoBackSize}; }
+    shell_transfers::Rect home_info_back() const noexcept {
+        if (help_window()) {
+            const auto box = home_dialog_box();
+            return {box.x + kInfoBackX, box.y + kInfoBackY, kInfoBackSize, kInfoBackSize};
+        }
+        // The background list has it 1 px left and 3 px up (real Vita).
+        const bool background = home_background_page();
+        return {kInfoBackX - (background ? 1.f : 0.f), kInfoBackY - (background ? 3.f : 0.f), kInfoBackSize, kInfoBackSize};
+    }
+    // The page background list, a whole page as well (real Vita): black 0.7 over Home, the prompt, a line, tiles
+    // 160x90 in four columns 188x112 apart, a scroll bar. The first tile picks an image; a theme with images of
+    // its own adds a tile for them (EmuCoreV). A choice applies at once and the page stays open.
+    bool home_background_page() const noexcept { return home_dialog.action == "page_background"; }
+    bool home_full_page() const noexcept { return home_info_page() || home_background_page(); }
+    static constexpr float kTileX = 118.f, kTileY = 139.f, kTileW = 160.f, kTileH = 90.f, kTileStepX = 188.f,
+        kTileStepY = 112.f, kTileListTop = 128.f, kTileListH = 384.f, kTileListEnd = 35.f;
+    static constexpr int kTileColumns = 4;
+    int background_home_page() const { return std::max(0, std::atoi(home_dialog.title_id.c_str())); }
+    std::uint32_t background_theme_image() const {  // under status_mutex
+        if (home_theme_image_ids.empty()) return 0u;
+        return home_theme_image_ids[std::min(static_cast<std::size_t>(background_home_page()), home_theme_image_ids.size() - 1)];
+    }
+    int background_extra_tiles() const {
+        const std::lock_guard lock_guard(status_mutex);
+        return background_theme_image() ? 2 : 1;
+    }
+    int background_tile_count() const { return background_extra_tiles() + static_cast<int>(emucorev::paf::kWaveTiles.size()); }
+    int background_selected_tile() const {
+        const std::lock_guard lock_guard(status_mutex);
+        const auto page = static_cast<std::size_t>(background_home_page());
+        const std::string own = page < home_page_waves.size() ? home_page_waves[page] : std::string{};
+        if (own == kPagePhoto) return 0;
+        const bool theme_image = background_theme_image() != 0u;
+        if (own.empty() && theme_image) return 1;
+        const int tile = emucorev::paf::find_wave_tile(own.empty() ? requested_wave_theme : own);
+        return tile < 0 ? -1 : tile + (theme_image ? 2 : 1);
+    }
+    shell_transfers::Rect background_tile_rect(int index) const {
+        return {kTileX + kTileStepX * static_cast<float>(index % kTileColumns),
+            kTileY + kTileStepY * static_cast<float>(index / kTileColumns) - home_dialog.scroll, kTileW, kTileH};
+    }
+    int background_tile_at(float px, float py) const {
+        if (py < kTileListTop || py >= kTileListTop + kTileListH) return -1;
+        for (int i = 0, n = background_tile_count(); i < n; ++i)
+            if (background_tile_rect(i).contains(px, py)) return i;
+        return -1;
+    }
     DialogBox home_dialog_box() const {
+        if (home_background_page())
+            return {kTileX, kTileListTop, kTileX * -2.f + 960.f, kTileListH, kTileListTop, kTileListH};
         if (home_info_page())
             return {kInfoListX, kInfoListY, kInfoListW, kInfoListH, kInfoListY, kInfoListH};
+        if (help_window()) {
+            const float h = std::min(kHelpTitleH + home_dialog.content_h, 544.f - 32.f), y = 272.f - h * .5f;
+            return {480.f - kHelpW * .5f, y, kHelpW, h, y + kHelpTitleH, h - kHelpTitleH};
+        }
         // No buttons: the waiting dialog's busy indicator (applauncher template d804efa3: box
         // margins 12, busyindicator 32x32).
         const float buttons_h = home_dialog.buttons > 0 ? kDialogButtonTop + kDialogButtonHeight : 12.f + 32.f + 12.f;
@@ -1203,15 +1491,17 @@ struct Window {
         // Information / Update History sit in applauncher dialog template e3650494 (min 760x440).
         const bool info = home_dialog.action == "information" || home_dialog.action == "update_history";
         const float h = std::max(info ? 440.f : 0.f, 2.f * kDialogMargin + content_h + buttons_h);
-        const float x = 480.f - w * .5f, y = 272.f - h * .5f;
+        const float x = 480.f - w * .5f, y = text_entry() ? kEntryTop : 272.f - h * .5f;
         return {x, y, w, h, y + kDialogMargin + std::max(0.f, (h - 2.f * kDialogMargin - content_h - buttons_h) * .5f), content_h};
     }
     shell_transfers::Rect home_dialog_button(int index) const {
         const auto box = home_dialog_box();
         const float n = static_cast<float>(home_dialog.buttons);
-        const float total = kDialogButtonWidth * n + kDialogButtonGap * (n - 1.f);
-        return {480.f - total * .5f + static_cast<float>(index) * (kDialogButtonWidth + kDialogButtonGap),
-            box.content_y + box.content_h + kDialogButtonTop, kDialogButtonWidth, kDialogButtonHeight};
+        // Three buttons (text_entry) are narrower to fit the window.
+        const float w = home_dialog.buttons > 2 ? 200.f : kDialogButtonWidth, gap = home_dialog.buttons > 2 ? 20.f : kDialogButtonGap;
+        const float total = w * n + gap * (n - 1.f);
+        return {480.f - total * .5f + static_cast<float>(index) * (w + gap),
+            box.content_y + box.content_h + kDialogButtonTop, w, kDialogButtonHeight};
     }
     static bool box_contains(const DialogBox& box, float px, float py) {
         return px >= box.x && px < box.x + box.w && py >= box.y && py < box.y + box.h;
@@ -1229,6 +1519,139 @@ struct Window {
     shell_app::Canvas app_canvas() const noexcept {
         return {cw, ch, cx0, cy0, edge_left(), edge_bottom(), float(ss)};
     }
+    shell_manual::Viewer manual;
+    void wire_manual() {
+        const auto ask = [](const char* action) {
+            return [action](int page) {
+                const std::string text = std::to_string(page);
+                emit_activity_strings(&home_action_callback, action, &text);
+            };
+        };
+        manual.on_page = ask("manual_page");
+        manual.on_label = ask("manual_label");
+        manual.on_sound = [](int id) { emit_ui_sound(id); };
+        manual.on_closed = [] { emit_activity_strings(&home_action_callback, "manual_closed", &kNoSecondArg); };
+    }
+    shell_passcode::Pad passcode;
+    void step_passcode(float elapsed) {
+        std::vector<PasscodeEvent> events;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            events.swap(pending_passcode);
+        }
+        if (relock_requested.exchange(false) && preview_scene.load() == 2 && home_visible) {
+            passcode.close();
+            relock_shell();
+        }
+        const bool asking = lock_anim_state == LockAnimState::asking;
+        for (const auto& e : events) {
+            if (!passcode.on_action) {
+                passcode.on_action = [](const char* action, const std::string& digits) {
+                    emit_activity_strings(&home_action_callback, action, &digits);
+                };
+                passcode.on_sound = [](int id) { emit_ui_sound(id); };
+                passcode.button_bg = dialog_button_bg_id;
+                passcode.button_glow = dialog_button_glow_id;
+            }
+            if (e.kind == PasscodeEvent::ask) passcode.ask(e.width, e.height, asking);
+            else if (e.kind == PasscodeEvent::message) passcode.message(e.width, e.height, asking);
+            else {
+                passcode.close();
+                if (asking && e.kind == PasscodeEvent::accepted) unlock_home();
+                else if (asking) relock_shell();
+            }
+        }
+        passcode.step(elapsed);
+    }
+    void draw_passcode() {
+        if (!passcode.active()) return;
+        const auto visual = dialog_visual(passcode.opening(), passcode.time());
+        if (!visual) return;
+        const float div = std::bit_cast<float>(0x3efae148u);  // 0.49000001
+        passcode.draw(*sprites, app_canvas(), {visual->dim, visual->alpha, visual->content, visual->scale},
+            [&](float x, float y, float w, float h, float a) {
+                draw_nine_slice(dialog_frame_id, x + w * .5f, y + h * .5f, w, h, 64, 64, 12, 12, {div, div}, {div, div},
+                    {1.f, 1.f, 1.f, a});
+                draw_nine_slice(dialog_fill_id, x + w * .5f, y + h * .5f, w, h, 64, 64, 12, 12, {div, div}, {div, div},
+                    {dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], a});
+            },
+            [&](std::uint32_t id, float x, float y, float w, float h, float a) {
+                draw_host_image_centered(id, x, y, w, h, {1.f, 1.f, 1.f, a});
+            });
+    }
+    int32_t handle_passcode_input(AInputEvent* event) {
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            const int key = key_code(event);
+            if (key == AKEYCODE_BUTTON_MODE) {
+                if (key_action(event) == AKEY_EVENT_ACTION_DOWN) { if (key_repeat(event) == 0) ps_down(); }
+                else if (key_action(event) == AKEY_EVENT_ACTION_UP && ps_up()) passcode.cancel();
+            } else if (key_action(event) == AKEY_EVENT_ACTION_DOWN && (key_repeat(event) == 0 || key == AKEYCODE_DEL)) {
+                passcode.key(key);
+            }
+            return 1;
+        }
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
+        const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        if (action == AMOTION_EVENT_ACTION_DOWN) passcode.touch_down(px, py, app_canvas());
+        else if (action == AMOTION_EVENT_ACTION_MOVE) passcode.touch_move(px, py, app_canvas());
+        else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL)
+            passcode.touch_up(action == AMOTION_EVENT_ACTION_CANCEL);
+        return 1;
+    }
+    void step_manual(float elapsed) {
+        std::vector<ManualEvent> events;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            events.swap(pending_manual);
+        }
+        for (const auto& e : events) {
+            if (e.kind == ManualEvent::opened) { if (!manual.on_page) wire_manual(); manual.open(e.page); }
+            else if (e.kind == ManualEvent::page_ready) manual.page_ready(e.page, e.width, e.height);
+            else manual.label_ready(e.width, e.height);
+        }
+        manual.step(elapsed);
+    }
+    int32_t handle_manual_input(AInputEvent* event) {
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
+            const int key = key_code(event);
+            if (key == AKEYCODE_BUTTON_MODE) {
+                if (key_action(event) == AKEY_EVENT_ACTION_DOWN) { if (key_repeat(event) == 0) ps_down(); }
+                else if (key_action(event) == AKEY_EVENT_ACTION_UP && ps_up()) manual.close();
+                return 1;
+            }
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 1;
+            // The Vita's viewer takes touches only; the buttons are ours.
+            if (key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_BUTTON_R1) manual.turn(1);
+            else if (key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_BUTTON_L1) manual.turn(-1);
+            else if (key_repeat(event) != 0) return 1;
+            else if (key == AKEYCODE_BUTTON_Y) manual.toggle_two_pages();
+            else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) manual.toggle_bars();
+            else if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
+                emit_ui_sound(sound_cancel);
+                manual.close();
+            }
+            return 1;
+        }
+        if (input_type(event) != AINPUT_EVENT_TYPE_MOTION || surface_w <= 0) return 0;
+        const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+        const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
+        const std::int64_t t = AMotionEvent_getEventTime(event);
+        const float dt = std::clamp(float(t - app_last_event_ns) * 1e-9f, 0.001f, 0.1f);
+        app_last_event_ns = t;
+        if (action != AMOTION_EVENT_ACTION_UP && action != AMOTION_EVENT_ACTION_CANCEL
+            && action != AMOTION_EVENT_ACTION_POINTER_UP && AMotionEvent_getPointerCount(event) >= 2) {
+            const auto [qx, qy] = to_content(AMotionEvent_getX(event, 1), AMotionEvent_getY(event, 1));
+            manual.pinch((px + qx) * .5f, (py + qy) * .5f, std::hypot(px - qx, py - qy),
+                action == AMOTION_EVENT_ACTION_POINTER_DOWN);
+        } else if (action == AMOTION_EVENT_ACTION_DOWN) manual.touch_down(px, py);
+        else if (action == AMOTION_EVENT_ACTION_MOVE) manual.touch_move(px, py, dt);
+        else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL)
+            manual.touch_up(px, py, action == AMOTION_EVENT_ACTION_CANCEL);
+        return 1;
+    }
+    bool manual_takes_input() const noexcept { return manual.active() && !home_dialog.open && !qm.open && !qm.closing; }
+
     void wire_app_screen() {
         app_screen.on_row = [](const std::string& app, int key, int row) {
             emit_app_event(&app_row_callback, app, key, row, true);
@@ -1237,14 +1660,43 @@ struct Window {
             emit_app_event(&app_back_callback, app, key, 0, false);
         };
         app_screen.on_sound = [](int id) { emit_ui_sound(id); };
+        app_screen.draw_scroll_bar = [this](float x, float top, float height, float view, float total, float scroll, float a) {
+            draw_scroll_bar(x, top, height, view, total, scroll, a);
+        };
         app_screen.back_icon = 0x352ffde1u;
         app_screen.back_bg = 0xfb2979d5u;
-        app_screen.back_highlight = 0xc903feecu;
+        app_screen.back_gloss = corner_button_gloss_id;
+        app_screen.back_highlight = corner_button_press_id;
         app_screen.options_icon = 0x4fdb2f08u;
+        app_screen.help_glow = 0xe4c0127du;
         app_screen.slider_base = progress_base_id;
-        app_screen.slider_knob = 0x375407d1u;
     }
-    void apply_pending_app_pages() {
+    // Application pages wait here until the GPU has their pictures, so none of their rows appears late.
+    std::deque<PendingAppPage> waiting_app_pages;
+    std::vector<PendingAppPopup> waiting_app_popups;
+    static constexpr int kPageWaitFrames = 12;
+    template <class F>
+    static void each_page_image(const shell_app::Page& page, F&& visit) {
+        visit(page.background);
+        visit(page.header);
+        for (const auto& row : page.rows) {
+            visit(row.image);
+            visit(row.plate);
+            visit(row.glow);
+        }
+    }
+    bool page_images_ready(const shell_app::Page& page) {
+        const std::lock_guard lock_guard(status_mutex);
+        bool ready = true;
+        each_page_image(page, [&](std::uint32_t id) {
+            const auto image = id ? host_images.find(id) : host_images.end();
+            if (image == host_images.end()) return;
+            const auto uploaded = uploaded_images.find(id);
+            if (uploaded == uploaded_images.end() || uploaded->second != image->second.revision) ready = false;
+        });
+        return ready;
+    }
+    void apply_pending_app_pages(bool at_once = false) {
         std::vector<PendingAppPage> pages;
         bool close = false;
         bool enter_edit = false;
@@ -1258,17 +1710,86 @@ struct Window {
             enter_edit = pending_enter_home_edit;
             pending_enter_home_edit = false;
         }
-        for (auto& p : pages)
-            app_screen.show(std::move(p.page), static_cast<shell_app::Transition>(p.transition));
-        if (close) { app_screen.close(); app_popup.open = false; }
-        if (!pages.empty()) app_popup.open = false;
-        for (auto& popup : popups) open_app_popup(std::move(popup));
+        std::move(pages.begin(), pages.end(), std::back_inserter(waiting_app_pages));
+        std::move(popups.begin(), popups.end(), std::back_inserter(waiting_app_popups));
+        while (!waiting_app_pages.empty()) {
+            auto& next = waiting_app_pages.front();
+            if (!next.refresh && next.transition == int(shell_app::Transition::pop)
+                && app_screen.return_to_previous(next.page.key)) {
+                next.refresh = true;
+                close_app_popup();
+            }
+            if (!at_once && !close && next.waited++ < kPageWaitFrames && !page_images_ready(next.page)) break;
+            app_screen.show(std::move(next.page), next.refresh ? shell_app::Transition::replace
+                : static_cast<shell_app::Transition>(next.transition));
+            close_app_popup();
+            waiting_app_pages.pop_front();
+        }
+        if (close) { app_leave_request = true; close_app_popup(); }
+        if (waiting_app_pages.empty()) {
+            for (auto& popup : waiting_app_popups) open_app_popup(std::move(popup));
+            waiting_app_popups.clear();
+        }
         if (enter_edit) {
             // The application leaves, Home comes forward (open LiveAreas stay) in edit mode.
             app_screen.close();
             livearea_deck.slide_to_home();
             edit_visual.set_edit_mode(true);
         }
+    }
+
+    // The PS button (or back on the first page) leaves an application running behind its LiveArea: the frame on the
+    // screen becomes the picture of its gate. Taking the LiveArea away ends it.
+    bool app_leave_request = false;
+    void leave_application() {
+        if (!std::exchange(app_leave_request, false) || !app_screen.active() || app_screen.suspended()) return;
+        close_app_popup();
+        const std::string app = app_screen.app();
+        const auto& tabs = livearea_deck.tabs();
+        if (std::none_of(tabs.begin(), tabs.end(), [&](const auto& tab) { return tab.title_id == app; })) {
+            app_screen.close();
+        } else {
+            constexpr int w = 560, h = 316;
+            GLuint picture = 0, buffer = 0;
+            glGenTextures(1, &picture);
+            glBindTexture(GL_TEXTURE_2D, picture);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glGenFramebuffers(1, &buffer);
+            glBindFramebuffer(GL_DRAW_FRAMEBUFFER, buffer);
+            glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture, 0);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
+            const float ss = float(target_w) / cw;
+            const GLint left = GLint(std::lround(cx0 * ss)), bottom = GLint(std::lround((ch - cy0 - 544.f) * ss));
+            glBlitFramebuffer(left, bottom, left + GLint(std::lround(960.f * ss)), bottom + GLint(std::lround(544.f * ss)),
+                0, h, w, 0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            std::vector<std::uint8_t> pixels(std::size_t(w) * h * 4);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, buffer);
+            glPixelStorei(GL_PACK_ALIGNMENT, 4);
+            glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+            for (std::size_t i = 3; i < pixels.size(); i += 4) pixels[i] = 255;
+            glDeleteFramebuffers(1, &buffer);
+            glDeleteTextures(1, &picture);
+            glBindFramebuffer(GL_FRAMEBUFFER, target);
+            sprites->upload(running_picture_id, w, h, pixels);
+            app_screen.suspend();
+        }
+        emit_activity_strings(&home_action_callback, "app_left", &app);
+    }
+    void step_running_application() {
+        if (!app_screen.suspended()) return;
+        const auto& tabs = livearea_deck.tabs();
+        if (std::none_of(tabs.begin(), tabs.end(), [&](const auto& tab) { return tab.title_id == app_screen.app(); }))
+            app_screen.close();
+    }
+    // The gate (or another target) of a LiveArea: a running application comes back as it was left.
+    void start_livearea_target(const std::string& title, const std::string& id) {
+        if (id == title && app_screen.suspended() && app_screen.app() == title) {
+            app_screen.resume();
+            emit_activity_strings(&home_action_callback, "app_resumed", &title);
+            return;
+        }
+        emit_livearea_target_request(title, id);
     }
 
     // Title launch transition: the shell fades out to black and the PAF busy indicator runs
@@ -1307,7 +1828,7 @@ struct Window {
     // Home bubbles of titles with an active transfer: title id -> bar fill (newest transfer wins).
     std::unordered_map<std::string, float> transfer_bubble_fraction;
     std::uint64_t applied_transfers_revision = 0;
-    std::unordered_set<std::string> transfers_seen;
+    std::unordered_set<std::string> transfers_seen, transfers_fresh;
     float transfer_clock = 0.f;
     float notif_scroll = 0.f;
     bool notif_touch = false, notif_touch_moved = false;
@@ -1396,7 +1917,7 @@ struct Window {
     emucorev::paf::PagePoint drag_offset{0.f, 0.f};
     bool is_dragging = false;
 
-    enum class LockAnimState { idle, returning, peeling, unlocked };
+    enum class LockAnimState { idle, returning, peeling, asking, unlocked };
     LockAnimState lock_anim_state = LockAnimState::idle;
     float anim_elapsed = 0.f;
     float anim_duration = 0.f;
@@ -1404,6 +1925,7 @@ struct Window {
     emucorev::paf::PagePoint anim_target_point{0.f, 0.f};
     float lock_page_alpha = 1.f;
     float lock_exit_z = 0.f;
+    float lock_light = 1.f;  // the lock screen goes black after the page was turned (lock_exit)
 
     std::unordered_map<std::uint32_t, std::uint64_t> uploaded_images;
     std::uint64_t uploaded_revision = 0;
@@ -1425,7 +1947,7 @@ struct Window {
             session.focus_page = home_focus_page;
             session.focus_slot = home_focus_slot;
             // Pages the host published but this surface never applied belong to the session too.
-            apply_pending_app_pages();
+            apply_pending_app_pages(true);
             session.app = app_screen;
             session.app.settle();
             shell_session = std::move(session);
@@ -1438,6 +1960,8 @@ struct Window {
         // originating context is current, before EGL teardown below.
         catalog_bubble_renderers.clear();
         bubble_shared.reset();
+        folder_bubbles.clear();
+        glass_bubble_shared.reset();
         bubble_env.reset();
         focus_cursor.reset();
         wave.reset();
@@ -1554,6 +2078,8 @@ struct Window {
             }
         }
         sprites = std::make_unique<emucorev::paf::SpriteRenderer>();
+        index_sheet_ready = index_ring_ready = false;
+        app_screen.upload_focus(*sprites);
         if (preview_scene.load() == 2 || preview_scene.load() == 3) {
             bubble_env = std::make_unique<emucorev::paf::BubbleEnvRenderer>();
             focus_cursor = std::make_unique<emucorev::paf::FocusCursorRenderer>();
@@ -1621,7 +2147,7 @@ struct Window {
             home_focus_slot = shell_session->focus_slot;
             app_screen = shell_session->app;
             wire_app_screen();
-            if (shell_session->unlocked) {
+            if (shell_session->unlocked && !(relock_requested.exchange(false) && preview_scene.load() == 2)) {
                 lock_anim_state = LockAnimState::unlocked;
                 home_visible = true;
                 home_enter_elapsed = 1.f;
@@ -1649,8 +2175,8 @@ struct Window {
             const float scale = std::min(float(width) / w, float(height) / h);
             // A rounded corner of radius R clips content at distance d from an
             // edge by R - sqrt(R^2 - (R - d)^2); probe the status bar centre line.
-            auto corner = [&](float radius_px) {
-                const float d = 16.f * scale;
+            auto corner = [&](float radius_px, float line = 16.f) {
+                const float d = line * scale;
                 if (radius_px <= d) return 0.f;
                 const float k = radius_px - d;
                 return (radius_px - std::sqrt(radius_px * radius_px - k * k)) / scale;
@@ -1661,6 +2187,9 @@ struct Window {
                 t = area[1] / scale;
                 b = area[3] / scale;
             }
+            // Without the orb the battery ends the bar: its upper edge (6 px down) meets the arc earlier than the centre line.
+            // 11: the gap the battery already has to safe_r, 12: air between it and the arc.
+            lock_bar_r = original_area || r <= 0.f ? 0.f : std::max(0.f, corner(area[5], 6.f) + 12.f - 11.f - r);
             surf_scale = scale;
             orb_scale = original_area ? 1.f : 1.f + std::clamp(area[5] / scale / 72.f, 0.f, 0.45f);
             surface_w = width;
@@ -1740,7 +2269,7 @@ struct Window {
 
     emucorev::paf::PageTurnPose lock_pose() const {
         emucorev::paf::PageTurnPose pose{};
-        pose.position = {lock_page_config.position.x, lock_page_config.position.y, 0.f};
+        pose.position = {lock_page_config.position.x, lock_page_config.position.y - lock_shift_y(), 0.f};
         return pose;
     }
 
@@ -1757,7 +2286,73 @@ struct Window {
         emit_save_home_layout(desktop.serialize_layout(home_catalog_ids));
     }
 
-    emucorev::paf::HomeScreenPoint entry_screen_position(
+    // Edit mode shows the pages smaller, the neighbours peeking in. Measured on a real Vita (960x544 frames):
+    // slots, titles, tools and the page pitch (429 px) are all 0.8377 of the normal view, and the centre of
+    // the page (y 288 under the information bar) moves to the centre of the screen (y 272).
+    static constexpr float kEditViewScale = 0.8377f;
+    float edit_view_amount() const {
+        return emucorev::paf::evaluate_curve(emucorev::paf::AnimationCurve::quadratic_out, edit_visual.edit_blend);
+    }
+    float edit_view_scale() const { return 1.f - (1.f - kEditViewScale) * edit_view_amount(); }
+    emucorev::paf::HomeScreenPoint edit_view(float x, float y) const {
+        const float scale = edit_view_scale();
+        return {480.f + (x - 480.f) * scale, 288.f - 16.f * edit_view_amount() + (y - 288.f) * scale};
+    }
+    // A point given from the centre of [page] (+x right, +y down), on the screen.
+    emucorev::paf::HomeScreenPoint page_point(int page, float dx, float dy) const {
+        return edit_view(480.f + dx, 288.f + dy + static_cast<float>(page) * emucorev::paf::kHomePageHeight
+            - home_scroll.scroll_y());
+    }
+    emucorev::paf::HomeScreenPoint slot_view_position(int page, int slot) const {
+        const auto p = emucorev::paf::home_slot_screen_position(page, slot, home_scroll.scroll_y());
+        return edit_view(p.x, p.y);
+    }
+    // The open folder (real Vita): its applications stand still on the folder grid around (480, 288); in edit mode the
+    // whole view shrinks like a Home page. The name is at y 67, the edit field at the height of y 44.
+    static constexpr float kFolderBubbleScale = 0.885f, kFolderNameY = 67.f, kFolderFieldY = 44.f, kFolderRadius = 409.f,
+        kFolderNamePad = 5.f;  // BundledImages.kt FOLDER_NAME_PAD
+    emucorev::paf::HomeScreenPoint folder_member_point(int member) const {
+        const auto p = emucorev::paf::home_slot_screen_position(0, member, 0.f, emucorev::paf::HomeGridLayout::folder);
+        return edit_view(p.x, p.y);
+    }
+    bool outside_folder(float px, float py) const {
+        const auto c = edit_view(480.f, 288.f);
+        return std::hypot(px - c.x, py - c.y) > kFolderRadius * edit_view_scale();
+    }
+    bool on_folder_name(float px, float py) const {
+        const auto c = edit_view(480.f, edit_visual.edit_mode ? kFolderFieldY : kFolderNameY);
+        return std::abs(px - 480.f) < 250.f * edit_view_scale() && std::abs(py - c.y) < 28.f;
+    }
+    // Where an option list points for the bubble on this slot (real Vita: three Home bubbles).
+    static emucorev::paf::HomeScreenPoint callout_anchor(const emucorev::paf::HomeScreenPoint& slot) {
+        return {480.f + (slot.x - 480.f) * .812f, 272.f + (slot.y - 288.f) * .79f};
+    }
+    // First and last page with any part on the screen.
+    std::pair<int, int> visible_home_pages() const {
+        constexpr float h = emucorev::paf::kHomePageHeight;
+        const float reach = std::max(h, (272.f + std::max(cy0, 0.f)) / edit_view_scale() + h * .5f);
+        const float view = edit_view_amount() > 0.f ? reach : h;
+        const float scroll_y = home_scroll.scroll_y();
+        const int last = desktop.page_count() - 1;
+        return {std::clamp(static_cast<int>(std::floor((scroll_y - view) / h)) + 1, 0, last),
+            std::clamp(static_cast<int>(std::ceil((scroll_y + view) / h)) - 1, 0, last)};
+    }
+    // The page tools of edit mode, from the page's centre: the background tool inside the page's frame, the
+    // "new page" pointer between this page and the next.
+    static constexpr float kPageBackgroundToolX = 410.f, kPageBackgroundToolY = 200.f;
+    static constexpr float kNewPageToolX = 506.f, kNewPageToolY = 256.f;
+    // The "..." button, from the centre of its bubble (least-squares fit to real Vita frames).
+    static constexpr float kEditBadgeX = 58.9f, kEditBadgeY = 4.f;
+    void draw_edit_badge(float cx, float cy, float scale, float alpha) {
+        const auto plane = [&](std::uint32_t id, float dx, float dy, float size, std::array<float, 4> tint) {
+            sprites->draw(id, cx + (dx - size * .5f) * scale, cy + (dy - size * .5f) * scale,
+                size * scale, size * scale, tint);
+        };
+        plane(edit_badge_base_id, 58.9f, 8.1f, 80.9f, {1.f, 1.f, 1.f, alpha});
+        plane(edit_dots_badge_id, 58.7f, -2.8f, 58.3f, {1.f, 1.f, 1.f, alpha});
+    }
+
+    emucorev::paf::HomeTiltedPoint entry_screen_position(
         int page, int slot, const std::string& entry_id, float offset_x = 0.f) const {
         const auto base = emucorev::paf::home_slot_screen_position(
             page, slot, home_scroll.scroll_y());
@@ -1766,8 +2361,16 @@ struct Window {
         if (it != bubble_slots.end()) {
             float_off = emucorev::paf::bubble_float_offset(it->second.float_state);
         }
-        const float lift_y = edit_visual.edit_wiggle_lift_y(page, slot);
-        return {base.x + float_off.x + offset_x, base.y + float_off.y + lift_y};
+        // The page turns with all its bubbles; in edit mode it stands still (Vita: no motion in frames 7 s apart).
+        const auto turned = emucorev::paf::tilt_home_point({base.x + float_off.x, base.y + float_off.y},
+            emucorev::paf::kHomeScrollCenterY + static_cast<float>(page) * emucorev::paf::kHomePageHeight
+                - home_scroll.scroll_y(),
+            emucorev::paf::bubble_wobble_basis(std::cos(home_motion_phase), std::sin(home_motion_phase),
+                1.f - edit_view_amount()),
+            std::max(-1000.f, emucorev::paf::home_enter_depth(slot, home_enter_elapsed)));
+        const auto view = edit_view(turned.x, turned.y);
+        const auto way = bubble_move_left(entry_id);
+        return {view.x + offset_x + way[0], view.y + way[1], turned.scale};
     }
 
     void ensure_focus_ring_texture() {
@@ -1806,8 +2409,6 @@ struct Window {
                     BubbleVisualSlot slot_vis{};
                     slot_vis.float_state = emucorev::paf::make_bubble_float_state(
                         p, s, home_scroll.scroll_y());
-                    slot_vis.wobble_phase_offset = static_cast<float>(s) * 0.73f
-                        + static_cast<float>(p) * 1.41f;
                     next.emplace(entry->id, slot_vis);
                 }
             }
@@ -1833,10 +2434,18 @@ struct Window {
             if (layout_rev != applied_home_layout_revision) layout_str = persisted_home_layout;
         }
         if (cat_rev != applied_home_catalog_revision) {
+            // A title the running shell did not list before was just installed: its bubble arrives. The first catalog
+            // is the list the shell starts with.
+            if (applied_home_catalog_revision) {
+                for (const auto& item : catalog)
+                    if (std::find(home_catalog_ids.begin(), home_catalog_ids.end(), item.id) == home_catalog_ids.end())
+                        arriving_bubbles.insert_or_assign(item.id, 0.f);
+            }
             home_catalog_items = std::move(catalog);
             home_catalog_ids.clear();
             home_catalog_ids.reserve(home_catalog_items.size());
             for (const auto& item : home_catalog_items) home_catalog_ids.push_back(item.id);
+            folder_bubbles.clear();
             catalog_bubble_renderers.clear();
             catalog_bubble_renderers.resize(home_catalog_items.size());
             desktop.sync_with_catalog(home_catalog_ids);
@@ -1893,12 +2502,43 @@ struct Window {
         return slot_ptr.get();
     }
 
+    // The glass bubble of a folder with its applications on it.
+    emucorev::paf::BubbleRenderer& ensure_folder_bubble_renderer(const emucorev::paf::HomeSlotEntry& folder) {
+        if (!glass_bubble_shared)
+            glass_bubble_shared = emucorev::paf::make_bubble_shared(
+                emucorev::paf::opaque_bubble_vertex_shader(), emucorev::paf::glass_bubble_fragment_shader(),
+                bubble_vertices, bubble_indices, emucorev::paf::BubbleImage{64, 64, bubble_environment}, true);
+        const std::size_t count = std::min<std::size_t>(folder.members.size(), emucorev::paf::kHomeSlotsPerPage);
+        const std::lock_guard lock_guard(status_mutex);
+        std::vector<std::pair<std::uint32_t, std::uint64_t>> icons;
+        std::array<emucorev::paf::FolderIconImage, emucorev::paf::kHomeSlotsPerPage> images{};
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto member = static_cast<std::size_t>(folder.members[i]);
+            const std::uint32_t id = member < home_catalog_items.size() ? home_catalog_items[member].icon_image_id : 0;
+            const auto image = host_images.find(id);
+            if (image != host_images.end()) images[i] = {image->second.width, image->second.height, image->second.rgba};
+            icons.emplace_back(id, image != host_images.end() ? image->second.revision + 1 : 0);
+        }
+        auto& bubble = folder_bubbles[folder.id];
+        if (!bubble.renderer || bubble.icons != icons) {
+            const auto picture = emucorev::paf::compose_folder_icon({images.data(), count});
+            bubble.renderer = std::make_unique<emucorev::paf::BubbleRenderer>(glass_bubble_shared,
+                emucorev::paf::BubbleImage{emucorev::paf::kFolderIconSize, emucorev::paf::kFolderIconSize, picture});
+            bubble.icons = std::move(icons);
+        }
+        return *bubble.renderer;
+    }
+
+    // The base transform was taken from a bubble on the far side of the turning page. At rest a real Vita shows
+    // 115.5..116 px in edit mode, where that base gives 111.5.
+    static constexpr float kBubbleSize = 1.037f;
     std::array<float, 96> home_bubble_transform(float phase, float phase_offset,
         float screen_x, float screen_y, float scale,
-        float spin_y_rad = 0.f, float roll_z_rad = 0.f) const {
+        float spin_y_rad = 0.f, float roll_z_rad = 0.f, bool upright = false) const {
         auto output = base_vertex;
         const float item_phase = phase + phase_offset;
-        const auto basis = emucorev::paf::bubble_wobble_basis(std::cos(item_phase), std::sin(item_phase), 1.f);
+        const auto basis = emucorev::paf::bubble_wobble_basis(std::cos(item_phase), std::sin(item_phase),
+            upright ? 0.f : 1.f - edit_view_amount());  // upright and still in edit mode
         std::array<std::array<float, 3>, 3> rot{};
         for (unsigned row = 0; row < 3; ++row)
             for (unsigned column = 0; column < 3; ++column)
@@ -1928,7 +2568,7 @@ struct Window {
                     float value = 0;
                     for (unsigned axis = 0; axis < 3; ++axis)
                         value += rot[row][axis] * base_vertex[column * 4 + axis];
-                    output[column * 4 + row] = (first == 4u) ? (value * scale) : value;
+                    output[column * 4 + row] = (first == 4u) ? (value * scale * kBubbleSize) : value;
                 }
 
         // Keep the bubble's original pixel size on the adaptive canvas.
@@ -1946,7 +2586,7 @@ struct Window {
     void draw_nine_slice(std::uint32_t tex_id, float cx, float cy, float w, float h,
         std::uint16_t tex_w, std::uint16_t tex_h, std::uint16_t mh, std::uint16_t mv,
         std::array<float, 2> div_h, std::array<float, 2> div_v,
-        std::array<float, 4> tint = {1.f, 1.f, 1.f, 1.f}) {
+        std::array<float, 4> tint = {1.f, 1.f, 1.f, 1.f}, float scale = 1.f) {
         emucorev::paf::PlaneDivSpec spec{};
         spec.size_x = w;
         spec.size_y = h;
@@ -1957,9 +2597,9 @@ struct Window {
         spec.div_ratio_v = div_v;
         spec.margin_left = spec.margin_right = mh;
         spec.margin_top = spec.margin_bottom = mv;
-        const auto quads = emucorev::paf::build_plane_div_screen_quads(spec, cx, cy);
+        const auto quads = emucorev::paf::build_plane_div_screen_quads(spec, 0.f, 0.f);
         for (const auto& q : quads) {
-            sprites->draw_patch(tex_id, q.x, q.y, q.width, q.height,
+            sprites->draw_patch(tex_id, cx + q.x * scale, cy + q.y * scale, q.width * scale, q.height * scale,
                 q.u, q.v, q.uv_width, q.uv_height, tint);
         }
     }
@@ -1989,6 +2629,7 @@ struct Window {
     static constexpr int kFolderLabelSlots = 64;
     static constexpr std::uint32_t kFolderTitleImageBase = 48000u;
     std::pair<std::uint32_t, std::uint32_t> folder_label_images(const emucorev::paf::HomeSlotEntry& entry) {
+        if (entry.title.empty()) return {0u, 0u};  // the firmware allows a folder without a name: no label, no pill
         const std::pair<std::uint32_t, std::uint32_t> fallback{folder_label_image_id, folder_pill_title_image_id};
         auto it = folder_labels.find(entry.id);
         if (it == folder_labels.end()) {
@@ -2047,34 +2688,16 @@ struct Window {
         }
     }
 
-    void draw_folder_bubble_badge(const emucorev::paf::HomeSlotEntry& entry,
-        float bx, float by, float scale, float alpha) {
-        const float d = emucorev::paf::kHomeBubbleSize * scale;
-        sprites->draw(status_app_chip_mask_id, bx - d * 0.5f, by - d * 0.5f, d, d,
-            {0.12f, 0.24f, 0.44f, 0.72f * alpha});
-        sprites->draw(folder_icon_id, bx - 38.f * scale, by - 28.f * scale,
-            76.f * scale, 57.f * scale, {0.88f, 0.94f, 1.f, 0.52f * alpha});
-        const int show_count = std::min(4, static_cast<int>(entry.members.size()));
-        for (int m = 0; m < show_count; ++m) {
-            const float mx = (m % 2 == 0) ? -19.f * scale : 19.f * scale;
-            const float my = (m < 2) ? -18.f * scale : 18.f * scale;
-            const std::uint32_t chip_id = home_chip_image_base
-                + static_cast<std::uint32_t>(entry.members[static_cast<std::size_t>(m)]);
-            const float chip_s = 34.f * scale;
-            sprites->draw(chip_id, bx + mx - chip_s * 0.5f, by + my - chip_s * 0.5f,
-                chip_s, chip_s, {1.f, 1.f, 1.f, alpha});
-        }
-    }
-
     void draw_home_bubbles(float home_offset_x = 0.f, float home_alpha = 1.f,
         int exclude_catalog_idx = -1) {
-        if (!ensure_home_initialized() || home_alpha <= 0.005f) return;
+        if (!ensure_home_initialized()) return;
+        // An open folder takes the place of the pages (bubbles, page dots and the edit tools).
+        home_alpha *= 1.f - edit_visual.folder_blend;
+        if (home_alpha <= 0.005f) return;
         const int pages = desktop.page_count();
         const float scroll_y = home_scroll.scroll_y();
-        const int p_min = std::clamp(
-            static_cast<int>(std::floor(scroll_y / emucorev::paf::kHomePageHeight)), 0, pages - 1);
-        const int p_max = std::clamp(
-            static_cast<int>(std::ceil(scroll_y / emucorev::paf::kHomePageHeight)), 0, pages - 1);
+        const auto [p_min, p_max] = visible_home_pages();
+        const float view_scale = edit_view_scale();
 
         ensure_focus_ring_texture();
         if (bubble_env) bubble_env->capture(color);
@@ -2085,34 +2708,24 @@ struct Window {
             sprites_begin();
             const float eb = edit_visual.edit_blend * home_alpha;
             for (int p = p_min; p <= p_max; ++p) {
-                const auto center = emucorev::paf::home_slot_screen_position(p, 5, scroll_y);
-                const float page_cy = center.y - 4.f;
-                draw_nine_slice(folder_panel_bg_id, 480.f + home_offset_x, page_cy, 888.f, 466.f,
-                    64, 64, 16, 16, {0.5f, 0.5f}, {0.5f, 0.5f},
-                    {0.85f, 0.92f, 1.f, 0.34f * eb});
+                const auto center = page_point(p, 0.f, 0.f);
+                draw_nine_slice(folder_panel_bg_id, center.x + home_offset_x, center.y,
+                    928.f * view_scale, (emucorev::paf::kHomePageHeight - 32.f) * view_scale,
+                    64, 64, 16, 16, {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, eb});
                 for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
                     if (desktop.entry_at(p, s)) continue;
-                    const auto sp = emucorev::paf::home_slot_screen_position(p, s, scroll_y);
-                    sprites->draw(home_page_dot_active_id, sp.x + home_offset_x - 6.f, sp.y - 6.f,
-                        12.f, 12.f, {1.f, 1.f, 1.f, 0.72f * eb});
+                    const auto sp = slot_view_position(p, s);
+                    const float d = 40.f * view_scale;
+                    sprites->draw(edit_empty_slot_id, sp.x + home_offset_x - d * .5f, sp.y - d * .5f,
+                        d, d, {1.f, 1.f, 1.f, eb});
                 }
             }
         }
 
-        // Helper computes entrance stagger slide/scale after lock unlock peel.
-        auto enter_params = [&](int slot, float& dx_out, float& s_out, float& a_out) {
-            dx_out = 0.f;
-            s_out = 1.f;
-            a_out = home_alpha;
-            if (home_enter_elapsed < 0.36f) {
-                const float t = std::clamp(
-                    (home_enter_elapsed - 0.12f - static_cast<float>(slot) * 0.016f) / 0.19f,
-                    0.f, 1.f);
-                const float e = 1.f - (1.f - t) * (1.f - t);
-                dx_out = -95.f * (1.f - e);
-                s_out = 0.72f + 0.28f * e;
-                a_out *= e;
-            }
+        // After the lock screen the bubbles fly in from the viewer (home_enter_depth); not seen before they start.
+        const auto enter_alpha = [&](int slot) {
+            return emucorev::paf::home_enter_depth(slot, home_enter_elapsed) < emucorev::paf::kHomeEnterHidden
+                ? home_alpha : 0.f;
         };
         // A deleted title's bubble shrinks to 0.1 and fades out (kBubbleRemoveSeconds).
         auto removal_params = [&](const std::string& id, float& s_out, float& a_out) {
@@ -2133,40 +2746,52 @@ struct Window {
             return 1.f - p * p * (p * 2.70158f - 1.70158f);
         };
 
+        const auto arrival = [&](const std::string& id) {
+            const auto it = arriving_bubbles.find(id);
+            return it == arriving_bubbles.end() ? emucorev::paf::HomeArrival{0.f, 1.f}
+                : emucorev::paf::home_arrival(it->second);
+        };
+
         // 2. Render opaque 3D app bubbles (excluding actively dragged or transitioning bubble).
         auto mat_copy = material;
         for (int p = p_min; p <= p_max; ++p) {
             for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
                 const auto* entry = desktop.entry_at(p, s);
-                if (!entry || entry->kind != emucorev::paf::HomeEntryKind::app) continue;
-                if (entry->catalog_index == exclude_catalog_idx) continue;
+                if (!entry) continue;
+                const bool is_folder = entry->kind == emucorev::paf::HomeEntryKind::folder;
+                if (!is_folder && entry->catalog_index == exclude_catalog_idx) continue;
                 if (edit_drag_active && p == edit_drag_src_page && s == edit_drag_src_slot) continue;
-                auto* renderer = ensure_catalog_bubble_renderer(entry->catalog_index);
+                auto* renderer = is_folder ? &ensure_folder_bubble_renderer(*entry)
+                    : ensure_catalog_bubble_renderer(entry->catalog_index);
                 if (!renderer) continue;
-                const auto pos = entry_screen_position(p, s, entry->id, home_offset_x);
-                float enter_dx = 0.f, enter_s = 1.f, enter_a = 1.f;
-                enter_params(s, enter_dx, enter_s, enter_a);
+                const auto arriving = arrival(entry->id);
+                const auto pos = emucorev::paf::raise_home_point(
+                    entry_screen_position(p, s, entry->id, home_offset_x), arriving.depth);
+                float enter_s = 1.f, enter_a = enter_alpha(s);
                 removal_params(entry->id, enter_s, enter_a);
+                enter_a *= arriving.alpha;
                 if (enter_a <= 0.01f) continue;
                 const auto& slot_vis = bubble_slots[entry->id];
-                const float roll = edit_visual.edit_wiggle_roll_rad(p, s);
                 const auto params = home_bubble_transform(home_motion_phase,
-                    slot_vis.wobble_phase_offset, pos.x + enter_dx, pos.y,
-                    slot_vis.float_state.press_scale * enter_s, 0.f, roll);
+                    0.f, pos.x, pos.y,
+                    slot_vis.float_state.press_scale * enter_s * view_scale * pos.scale
+                        * (1.f + bubble_move_left(entry->id)[2])
+                        * (is_folder ? pop_scale(entry->id) : 1.f));
                 mat_copy[0] = enter_a;
                 renderer->draw(params, mat_copy, env_tex);
             }
         }
 
         // 3a. Focus halo: the genuine shell draws title text above the cursor ring.
-        if (!edit_visual.edit_mode && !edit_visual.folder_open && home_alpha > 0.85f) {
+        if (home_key_focus && !edit_visual.edit_mode && !edit_visual.folder_open && home_alpha > 0.85f
+            && home_enter_elapsed >= emucorev::paf::kHomeEnterSeconds) {
             const auto* focused = desktop.entry_at(home_focus_page, home_focus_slot);
             if (focused && !(focused->kind == emucorev::paf::HomeEntryKind::app
                     && focused->catalog_index == exclude_catalog_idx)
                 && home_focus_page >= p_min && home_focus_page <= p_max) {
                 const auto fpos = entry_screen_position(
                     home_focus_page, home_focus_slot, focused->id, home_offset_x);
-                const float fscale = bubble_slots[focused->id].float_state.press_scale;
+                const float fscale = bubble_slots[focused->id].float_state.press_scale * fpos.scale;
                 const float fbx = fpos.x - home_offset_x, fby = fpos.y;
                 if (home_offset_x == 0.f) {
                     if (focus_drawn_page >= 0 && (focus_drawn_page != home_focus_page
@@ -2204,20 +2829,14 @@ struct Window {
             for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
                 const auto* entry = desktop.entry_at(p, s);
                 if (!entry) continue;
-                if (entry->kind == emucorev::paf::HomeEntryKind::app
-                    && entry->catalog_index == exclude_catalog_idx) continue;
                 if (edit_drag_active && p == edit_drag_src_page && s == edit_drag_src_slot) continue;
                 const auto pos = entry_screen_position(p, s, entry->id, home_offset_x);
-                float enter_dx = 0.f, enter_s = 1.f, enter_a = 1.f;
-                enter_params(s, enter_dx, enter_s, enter_a);
+                float enter_s = 1.f, enter_a = enter_alpha(s);
                 removal_params(entry->id, enter_s, enter_a);
+                enter_a *= arrival(entry->id).alpha;
                 if (enter_a <= 0.01f) continue;
-                const float bx = pos.x + enter_dx;
+                const float bx = pos.x;
                 const float by = pos.y;
-                if (entry->kind == emucorev::paf::HomeEntryKind::folder) {
-                    draw_folder_bubble_badge(*entry, bx, by,
-                        bubble_slots[entry->id].float_state.press_scale * enter_s * pop_scale(entry->id), enter_a);
-                }
                 const std::uint32_t label_id = (entry->kind == emucorev::paf::HomeEntryKind::folder)
                     ? folder_label_images(*entry).first
                     : home_catalog_items[static_cast<std::size_t>(entry->catalog_index)].label_image_id;
@@ -2226,32 +2845,33 @@ struct Window {
                     // SceShell frames show the label bbox pixel-identical with
                     // the bubble displaced. Following the sub-pixel sway made
                     // the upscaled 1x text shimmer.
-                    const auto slot = emucorev::paf::home_slot_screen_position(p, s, scroll_y);
-                    const float lx = std::round(slot.x + home_offset_x + enter_dx);
-                    const float ly = slot.y;
+                    const auto slot = slot_view_position(p, s);
+                    const auto near = emucorev::paf::raise_home_point({slot.x + home_offset_x, slot.y, 1.f},
+                        emucorev::paf::home_enter_depth(s, home_enter_elapsed));
+                    const float text_scale = view_scale * near.scale;
+                    const auto way = bubble_move_left(entry->id);
+                    const float lx = (text_scale == 1.f ? std::round(near.x) : near.x) + way[0];
+                    const float ly = near.y + way[1];
                     const std::lock_guard lock_guard(status_mutex);
                     const auto label = host_images.find(label_id);
                     if (label_id && label != host_images.end()) {
-                        sprites->draw(label_id, lx - float(label->second.width) * .5f,
-                            ly + 40.f, float(label->second.width), float(label->second.height),
+                        const float lw = float(label->second.width) * text_scale;
+                        sprites->draw(label_id, lx - lw * .5f,
+                            ly + 40.f * text_scale, lw, float(label->second.height) * text_scale,
                             {1.f, 1.f, 1.f, enter_a});
                     }
                 }
                 // A title being downloaded/installed carries the indicator progress bar over its bubble
                 // (PROVISIONAL placement, shell_transfers::bubble_bar_rect) until it is installed.
-                if (entry->kind == emucorev::paf::HomeEntryKind::app) {
+                if (entry->kind == emucorev::paf::HomeEntryKind::app && entry->catalog_index != exclude_catalog_idx) {
                     if (const auto it = transfer_bubble_fraction.find(entry->id); it != transfer_bubble_fraction.end())
                         draw_transfer_bar(shell_transfers::bubble_bar_rect(bx, by), it->second, enter_a);
                 }
-                if (edit_visual.edit_blend > 0.05f) {
+                // Applications only: a folder has no options on the Vita.
+                if (edit_visual.edit_blend > 0.05f && entry->kind == emucorev::paf::HomeEntryKind::app) {
                     float removal_s = 1.f, removal_a = 1.f;
                     removal_params(entry->id, removal_s, removal_a);
-                    const float ba = edit_visual.edit_blend * home_alpha * removal_a;
-                    const float badge_cx = bx + 46.f, badge_cy = by - 36.f;
-                    sprites->draw(status_app_chip_mask_id, badge_cx - 17.f, badge_cy - 17.f,
-                        34.f, 34.f, {0.95f, 0.96f, 0.98f, 0.94f * ba});
-                    sprites->draw(edit_dots_badge_id, badge_cx - 19.f, badge_cy - 19.f,
-                        38.f, 38.f, {0.2f, 0.2f, 0.25f, ba});
+                    draw_edit_badge(bx, by, view_scale, edit_visual.edit_blend * home_alpha * removal_a);
                 }
             }
         }
@@ -2260,17 +2880,13 @@ struct Window {
         if (edit_drag_active) {
             const auto* dragged = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
             if (dragged) {
-                if (dragged->kind == emucorev::paf::HomeEntryKind::app) {
-                    if (auto* r = ensure_catalog_bubble_renderer(dragged->catalog_index)) {
-                        const auto& slot_vis = bubble_slots[dragged->id];
-                        const auto params = home_bubble_transform(home_motion_phase,
-                            slot_vis.wobble_phase_offset, edit_drag_x, edit_drag_y, 1.12f, 0.f, 0.f);
-                        mat_copy[0] = 0.92f;
-                        r->draw(params, mat_copy, env_tex);
-                    }
-                } else {
-                    sprites_begin();
-                    draw_folder_bubble_badge(*dragged, edit_drag_x, edit_drag_y, 1.12f, 0.92f);
+                auto* r = dragged->kind == emucorev::paf::HomeEntryKind::folder ? &ensure_folder_bubble_renderer(*dragged)
+                    : ensure_catalog_bubble_renderer(dragged->catalog_index);
+                if (r) {
+                    const auto params = home_bubble_transform(home_motion_phase,
+                        0.f, edit_drag_x, edit_drag_y, (1.f + kDraggedGrow) * view_scale);
+                    mat_copy[0] = 0.92f;
+                    r->draw(params, mat_copy, env_tex);
                 }
             }
         }
@@ -2292,19 +2908,20 @@ struct Window {
 
         if (edit_visual.edit_blend > 0.01f) {
             const float eb = edit_visual.edit_blend * home_alpha;
-            const float er = edge_right() + home_offset_x;
-            const float eb_y = edge_bottom();
             // Back (Done): the same paf-common corner button as the other pages (app_screen.h): a 90x90
             // quarter plane flush with the bottom-left corner (tint 0.16, 0.15, 0.22, 0.8) and the
             // 64x64 arrow offset (-13, -11) from its centre.
-            const float bx = -cx0, by = 544.f + cy0 - 90.f;
-            sprites->draw(edit_back_bg_id, bx + home_offset_x, by, 90.f, 90.f, {0.16f, 0.15f, 0.22f, 0.8f * eb});
-            sprites->draw(edit_back_icon_id, bx + home_offset_x + 45.f - 13.f - 32.f, by + 45.f + 11.f - 32.f,
-                64.f, 64.f, {1.f, 1.f, 1.f, eb});
-            sprites->draw(edit_wallpaper_icon_id, er - 152.f, eb_y - 60.f, 64.f, 48.f,
-                {1.f, 1.f, 1.f, eb});
-            sprites->draw(edit_new_page_icon_id, er - 80.f, eb_y - 64.f, 70.f, 56.f,
-                {1.f, 1.f, 1.f, eb});
+            draw_corner_back(home_offset_x - cx0, eb);
+            for (int p = p_min; p <= p_max; ++p) {
+                const auto tool = [&](std::uint32_t id, float dx, float dy, float w, float h) {
+                    const auto c = page_point(p, dx, dy);
+                    sprites->draw(id, c.x + home_offset_x - w * .5f * view_scale, c.y - h * .5f * view_scale,
+                        w * view_scale, h * view_scale, {1.f, 1.f, 1.f, eb});
+                };
+                tool(edit_wallpaper_icon_id, kPageBackgroundToolX, kPageBackgroundToolY, 80.f, 60.f);
+                if (pages < emucorev::paf::kHomeMaxPages)
+                    tool(edit_new_page_icon_id, kNewPageToolX, kNewPageToolY, 100.f, 80.f);
+            }
 
             if (callout_open && callout_member < 0) draw_callout_box(callout_options(), eb, home_offset_x);
         }
@@ -2337,6 +2954,14 @@ struct Window {
         }
     }
 
+    void draw_corner_back(float x, float alpha) {
+        if (alpha <= 0.f) return;
+        const float y = 544.f + cy0 - 90.f;
+        sprites->draw(edit_back_bg_id, x, y, 90.f, 90.f, {0.16f, 0.15f, 0.22f, 0.8f * alpha});
+        sprites->draw(corner_button_gloss_id, x, y, 90.f, 90.f, {1.f, 1.f, 1.f, alpha});
+        sprites->draw(edit_back_icon_id, x + 45.f - 13.f - 32.f, y + 45.f + 11.f - 32.f, 64.f, 64.f, {1.f, 1.f, 1.f, alpha});
+    }
+
     void draw_folder_overlay() {
         if (!edit_visual.is_folder_visible()) return;
         const auto* folder = desktop.entry_at(
@@ -2344,65 +2969,48 @@ struct Window {
         if (!folder || folder->kind != emucorev::paf::HomeEntryKind::folder) return;
 
         const float t = edit_visual.folder_blend;
-        const float cx = edit_visual.folder_origin_x + (480.f - edit_visual.folder_origin_x) * t;
-        const float cy = edit_visual.folder_origin_y + (284.f - edit_visual.folder_origin_y) * t;
-        const float ph = 133.f + (454.f - 133.f) * t;
+        const float scale = edit_view_scale();
+        const auto middle = edit_view(480.f, 288.f);
+        const auto from_origin = [&](const emucorev::paf::HomeScreenPoint& p) {
+            return emucorev::paf::HomeScreenPoint{edit_visual.folder_origin_x + (p.x - edit_visual.folder_origin_x) * t,
+                edit_visual.folder_origin_y + (p.y - edit_visual.folder_origin_y) * t};
+        };
 
         sprites_begin();
-        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.38f * t});
-        draw_folder_ring(480.f, 272.f, 0.5f + 0.5f * t, t);
+        draw_folder_ring(middle.x, middle.y, (0.5f + 0.5f * t) * scale, t);
 
         if (t > 0.25f) {
             const float inner_a = std::clamp((t - 0.25f) / 0.75f, 0.f, 1.f);
-            const float top_y = cy - ph * 0.5f + 16.f;
-            // Title button (applauncher template 30b02ef8, style f5920bcf): the pill f1455f7e as the
-            // button background around the label (font 28.4, colour 0.9) with margins 40 left/right and
-            // 10 top/bottom, centred, its top at the panel's title line.
-            float lw = 0.f, lh = 0.f;
-            const std::uint32_t pill_title_id = folder_label_images(*folder).second;
+            draw_corner_back(-cx0, inner_a);
+            const std::uint32_t name_id = folder_editing ? folder_edit_text_image_id : folder_label_images(*folder).second;
+            float tw = 0.f, th = 0.f;
             {
                 const std::lock_guard lock_guard(status_mutex);
-                if (const auto it = host_images.find(pill_title_id); it != host_images.end()) {
-                    lw = float(it->second.width);
-                    lh = float(it->second.height);
+                if (const auto it = host_images.find(name_id); name_id && it != host_images.end()) {
+                    tw = float(it->second.width);
+                    th = float(it->second.height);
                 }
             }
-            if (folder_editing) {
-                // The text_box (style 2b95f04f): plate 35e0295d 500 wide with margins 12 / 9 around the 28 px
-                // line, focus glow 5cd8fdbb (additive); the text and the caret are drawn here. PROVISIONAL:
-                // the plate's nine-slice margins (16), the glow's size and the caret blink (0.5 s).
-                float tw = 0.f, th = 0.f;
-                {
-                    const std::lock_guard lock_guard(status_mutex);
-                    if (const auto it = host_images.find(folder_edit_text_image_id); it != host_images.end()) {
-                        tw = float(it->second.width);
-                        th = float(it->second.height);
-                    }
-                }
-                if (th <= 0.f) th = 34.f;
-                const float fh = th + 18.f;
-                draw_nine_slice(0x35e0295du, cx, top_y + fh * .5f, 500.f, fh, 56, 56, 16, 16,
-                    {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, inner_a});
-                sprites->set_additive_blend(true);
-                draw_nine_slice(0x5cd8fdbbu, cx, top_y + fh * .5f, 500.f + 16.f, fh + 16.f, 64, 64, 24, 24,
-                    {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, inner_a});
-                sprites->set_additive_blend(false);
+            if (edit_visual.edit_mode || folder_editing) {
+                // The text_box (style 2b95f04f): plate 35e0295d, 500 x 52, caret 2 x 35 (real Vita). PROVISIONAL: the
+                // caret blink (0.5 s).
+                const auto field = edit_view(480.f, kFolderFieldY);
+                const float field_a = inner_a * edit_visual.edit_blend;
+                draw_nine_slice(0x35e0295du, field.x, field.y, 500.f, 52.f, 56, 56, 0, 0,
+                    {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, field_a}, scale);
                 if (tw > 0.f)
-                    sprites->draw(folder_edit_text_image_id, std::round(cx - tw * .5f), std::round(top_y + 9.f), tw, th,
-                        {1.f, 1.f, 1.f, inner_a});
-                if (std::fmod(folder_caret_t, 1.f) < 0.5f)
-                    sprites->draw(0, std::round(cx + tw * .5f + 1.f), std::round(top_y + 9.f), 2.f, th,
-                        {1.f, 1.f, 1.f, inner_a});
-            } else if (lw > 0.f && lh > 0.f) {
-                const float bw = lw + 80.f, bh = lh + 20.f;
-                sprites->draw(folder_title_pill_id, std::round(cx - bw * .5f), top_y, bw, bh,
+                    sprites->draw(name_id, field.x - tw * .5f * scale, field.y - th * .5f * scale, tw * scale, th * scale,
+                        {1.f, 1.f, 1.f, field_a});
+                if (folder_editing && std::fmod(folder_caret_t, 1.f) < 0.5f)
+                    sprites->draw(0, std::round(field.x + std::max(0.f, tw * .5f - kFolderNamePad) * scale),
+                        field.y - 17.5f * scale, 2.f, 35.f * scale, {140.f / 255.f, 247.f / 255.f, 0.f, field_a});
+            } else if (tw > 0.f) {
+                sprites->draw(name_id, std::round(480.f - tw * .5f), std::round(kFolderNameY - th * .5f), tw, th,
                     {1.f, 1.f, 1.f, inner_a});
-                sprites->draw(pill_title_id, std::round(cx - lw * .5f), std::round(top_y + 10.f), lw, lh,
-                    {0.9f, 0.9f, 0.9f, inner_a});
             }
         }
 
-        if (t > 0.18f && !folder->members.empty()) {
+        if (t > 0.18f) {
             const std::uint32_t env_tex = bubble_env ? bubble_env->texture() : 0u;
             const float member_a = std::clamp((t - 0.18f) / 0.82f, 0.f, 1.f);
             auto mat_copy = material;
@@ -2413,53 +3021,44 @@ struct Window {
                 const int cat_idx = folder->members[static_cast<std::size_t>(m)];
                 auto* renderer = ensure_catalog_bubble_renderer(cat_idx);
                 if (!renderer) continue;
-                const auto sp = emucorev::paf::home_slot_screen_position(
-                    0, m, 0.f, emucorev::paf::HomeGridLayout::folder);
-                const float mx = edit_visual.folder_origin_x
-                    + (sp.x - edit_visual.folder_origin_x) * t;
-                const float my = edit_visual.folder_origin_y
-                    + ((sp.y + 18.f) - edit_visual.folder_origin_y) * t;
+                const auto [mx, my] = from_origin(folder_member_point(m));
                 const float press = (m == folder_touch_idx) ? 0.93f : 1.0f;
                 const bool lifted = folder_drag_active && m == folder_touch_idx;
                 const auto params = home_bubble_transform(home_motion_phase,
-                    static_cast<float>(m) * 0.73f, lifted ? folder_drag_x : mx, lifted ? folder_drag_y : my,
-                    lifted ? 1.12f : (0.4f + 0.52f * t) * press);
+                    0.f, lifted ? folder_drag_x : mx, lifted ? folder_drag_y : my,
+                    (lifted ? 1.12f : (0.4f + (kFolderBubbleScale - 0.4f) * t) * press) * scale, 0.f, 0.f, true);
                 renderer->draw(params, mat_copy, env_tex);
             }
-            if (t > 0.55f && folder_focus_idx >= 0 && folder_focus_idx < n) {
-                const auto sp = emucorev::paf::home_slot_screen_position(
-                    0, folder_focus_idx, 0.f, emucorev::paf::HomeGridLayout::folder);
+            if (home_key_focus && t > 0.55f && folder_focus_idx >= 0 && folder_focus_idx < n) {
+                const auto sp = folder_member_point(folder_focus_idx);
                 if (focus_cursor && focus_ring_tex) {
-                    focus_cursor->draw(focus_ring_tex, sp.x + cx0, sp.y + 18.f + cy0,
-                        emucorev::paf::kHomeFocusRingSize * 0.92f, home_focus_pulse,
+                    focus_cursor->draw(focus_ring_tex, sp.x + cx0, sp.y + cy0,
+                        emucorev::paf::kHomeFocusRingSize * kFolderBubbleScale * scale, home_focus_pulse,
                         std::uint32_t(cw), std::uint32_t(ch));
                 }
             }
             sprites_begin();
+            for (int m = n; m < emucorev::paf::kHomeSlotsPerPage && edit_visual.edit_blend > 0.01f; ++m) {
+                const auto sp = from_origin(folder_member_point(m));
+                const float d = 40.f * scale;
+                sprites->draw(edit_empty_slot_id, sp.x - d * .5f, sp.y - d * .5f, d, d,
+                    {1.f, 1.f, 1.f, member_a * edit_visual.edit_blend});
+            }
             for (int m = 0; m < n; ++m) {
                 const int cat_idx = folder->members[static_cast<std::size_t>(m)];
                 const std::uint32_t lid =
                     home_catalog_items[static_cast<std::size_t>(cat_idx)].label_image_id;
-                const auto sp = emucorev::paf::home_slot_screen_position(
-                    0, m, 0.f, emucorev::paf::HomeGridLayout::folder);
-                const float mx = edit_visual.folder_origin_x
-                    + (sp.x - edit_visual.folder_origin_x) * t;
-                const float my = edit_visual.folder_origin_y
-                    + ((sp.y + 18.f) - edit_visual.folder_origin_y) * t;
+                const auto [mx, my] = from_origin(folder_member_point(m));
                 const std::lock_guard lock_guard(status_mutex);
                 const auto label = host_images.find(lid);
                 if (lid && label != host_images.end()) {
-                    sprites->draw(lid, mx - float(label->second.width) * .5f,
-                        my + 35.f, float(label->second.width), float(label->second.height),
+                    const float lw = float(label->second.width) * scale;
+                    sprites->draw(lid, mx - lw * .5f, my + 35.f * scale, lw, float(label->second.height) * scale,
                         {1.f, 1.f, 1.f, member_a});
                 }
                 if (edit_visual.edit_blend > 0.05f && !(folder_drag_active && m == folder_touch_idx)) {
                     // The '...' badge of an application in edit mode, as on Home.
-                    const float ba = edit_visual.edit_blend * member_a;
-                    sprites->draw(status_app_chip_mask_id, mx + 46.f - 17.f, my - 36.f - 17.f, 34.f, 34.f,
-                        {0.95f, 0.96f, 0.98f, 0.94f * ba});
-                    sprites->draw(edit_dots_badge_id, mx + 46.f - 19.f, my - 36.f - 19.f, 38.f, 38.f,
-                        {0.2f, 0.2f, 0.25f, ba});
+                    draw_edit_badge(mx - 5.9f * scale, my, scale, edit_visual.edit_blend * member_a);
                 }
             }
             if (callout_open && callout_member >= 0)
@@ -2508,10 +3107,12 @@ struct Window {
 
             emucorev::paf::PlaneDivSpec control_spec{};
             // Widened with the localized label (host raster is 136..260 px wide).
-            control_spec.size_x = 136.f;
-            if (const auto label = host_images.find(copy.gate_start_label_id); label != host_images.end())
-                control_spec.size_x = std::clamp(float(label->second.width), 136.f, 260.f);
-            copy.gate_label_width = control_spec.size_x;
+            const auto label_width = [&](std::uint32_t id) {
+                const auto label = host_images.find(id);
+                return label == host_images.end() ? 136.f : std::clamp(float(label->second.width), 136.f, 260.f);
+            };
+            copy.continue_label_width = label_width(gate_continue_label_id);
+            copy.gate_label_width = control_spec.size_x = label_width(copy.gate_start_label_id);
             control_spec.size_y = 36.f;
             control_spec.tex_width = 40;
             control_spec.tex_height = 36;
@@ -2522,6 +3123,9 @@ struct Window {
                 emucorev::paf::PlaneDivRatioPreset::Third);
             copy.gate_control_quads = emucorev::paf::build_plane_div_screen_quads(
                 control_spec, gcx, gcy + 54.f);
+            control_spec.size_x = copy.continue_label_width;
+            copy.continue_control_quads = emucorev::paf::build_plane_div_screen_quads(
+                control_spec, gcx, gcy + 54.f);
 
             auto& slot = cached_livearea_snapshots[title_id];
             slot = std::move(copy);
@@ -2530,7 +3134,7 @@ struct Window {
     }
 
     void render_livearea_sheet_to_fbo(const emucorev::paf::LiveAreaTab& tab,
-        float gate_alpha, float glow_intro, float frames_alpha) {
+        float gate_alpha, float glow_intro, float frames_alpha, float frames_scale) {
         if (!livearea_fbo || !livearea_tex) return;
         const auto* page = ensure_livearea_snapshot(tab.title_id);
         glBindFramebuffer(GL_FRAMEBUFFER, livearea_fbo);
@@ -2549,9 +3153,19 @@ struct Window {
 
         if (page) {
             draw_layer(page->background_id, page->background_rect);
+            // The buttons along the top come in with the gate, the other pictures after them, each growing on its place.
+            for (const auto& frame : page->frames)
+                if (is_top_button(frame.rect)) draw_layer(frame.image_id, frame.rect, {1.f, 1.f, 1.f, gate_alpha});
             if (frames_alpha > 0.005f) {
+                const auto grown = [&](const ScreenRect& r, const ScreenRect& around) {
+                    const float mx = around[0] + around[2] * .5f, my = around[1] + around[3] * .5f;
+                    return ScreenRect{mx + (r[0] - mx) * frames_scale, my + (r[1] - my) * frames_scale,
+                        r[2] * frames_scale, r[3] * frames_scale};
+                };
                 for (const auto& frame : page->frames) {
-                    draw_layer(frame.image_id, frame.rect, {1.f, 1.f, 1.f, frames_alpha});
+                    if (is_top_button(frame.rect)) continue;
+                    draw_layer(frame.image_id, frames_scale == 1.f ? frame.rect : grown(frame.rect, frame.rect),
+                        {1.f, 1.f, 1.f, frames_alpha});
                 }
                 for (const auto& text : page->texts) {
                     const float inv = 1.f / 255.f;
@@ -2560,11 +3174,22 @@ struct Window {
                         float((text.color >> 8) & 0xff) * inv,
                         float(text.color & 0xff) * inv,
                         float((text.color >> 24) & 0xff) * inv * frames_alpha};
-                    draw_layer(text.image_id, text.rect, tint);
+                    if (frames_scale == 1.f) { draw_layer(text.image_id, text.rect, tint); continue; }
+                    // A text grows with the picture it lies on.
+                    const float tx = text.rect[0] + text.rect[2] * .5f, ty = text.rect[1] + text.rect[3] * .5f;
+                    const ScreenRect* around = &text.rect;
+                    for (const auto& frame : page->frames)
+                        if (const auto& r = frame.rect; tx >= r[0] && tx <= r[0] + r[2] && ty >= r[1] && ty <= r[1] + r[3])
+                            around = &r;
+                    draw_layer(text.image_id, grown(text.rect, *around), tint);
                 }
             }
             if (gate_alpha > 0.005f) {
-                if (page->gate_id) {
+                // A running application shows its own screen on the gate, and "Continue" (real Vita).
+                const bool running = app_screen.suspended() && app_screen.app() == tab.title_id;
+                if (running) {
+                    draw_layer(running_picture_id, page->gate_rect, {1.f, 1.f, 1.f, gate_alpha});
+                } else if (page->gate_id) {
                     draw_layer(page->gate_id, page->gate_rect, {1.f, 1.f, 1.f, gate_alpha});
                 } else if (tab.catalog_index >= 0
                     && static_cast<std::size_t>(tab.catalog_index) < home_catalog_items.size()) {
@@ -2580,16 +3205,16 @@ struct Window {
                 }
                 const std::uint32_t ctrl_id = page->gate_control_id
                     ? page->gate_control_id : livearea_start_control_id;
-                for (const auto& quad : page->gate_control_quads) {
+                for (const auto& quad : running ? page->continue_control_quads : page->gate_control_quads) {
                     sprites->draw_patch(ctrl_id, quad.x, quad.y, quad.width, quad.height,
                         quad.u, quad.v, quad.uv_width, quad.uv_height, {1.f, 1.f, 1.f, gate_alpha});
                 }
-                if (page->gate_start_label_id) {
+                if (const auto label_id = running ? gate_continue_label_id : page->gate_start_label_id) {
                     const auto& g = page->gate_rect;
-                    const float lw = page->gate_label_width;
+                    const float lw = running ? page->continue_label_width : page->gate_label_width;
                     const float lx = shift_x(g[0] + g[2] * 0.5f) - lw * .5f;
                     const float ly = shift_y(g[1] + g[3] * 0.5f) + 54.f - 18.f;
-                    sprites->draw(page->gate_start_label_id, lx, ly, lw, 36.f,
+                    sprites->draw(label_id, lx, ly, lw, 36.f,
                         {1.f, 1.f, 1.f, gate_alpha});
                 }
                 if (glow_intro > 0.005f) {
@@ -2605,22 +3230,93 @@ struct Window {
                 }
             }
         }
+        // What the finger or the keys are on, other than the gate.
+        if (page && frames_alpha > .99f) {
+            if (const int i = livearea_marked(tab.title_id, *page); i > 0) {
+                const auto& r = page->targets[std::size_t(i)].rect;
+                const bool key = livearea_pressed != i;
+                if (is_page_button(page->targets[std::size_t(i)])) {
+                    sprites->set_additive_blend(true);
+                    // PROVISIONAL: the colour of the key focus on a button.
+                    draw_layer(livearea_button_glow_id, r, key ? std::array<float, 4>{0.f, .75f, 1.f, focus_alpha()}
+                        : std::array<float, 4>{1.f, 1.f, 1.f, 1.f});
+                    sprites->set_additive_blend(false);
+                } else if (key) draw_tile_focus({shift_x(r[0]), shift_y(r[1]), r[2], r[3]}, focus_alpha());
+            }
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, target);
         glViewport(0, 0, target_w, target_h);
     }
 
-    void draw_livearea_tab(int tab_index) {
-        if (!livearea_pageturn || !livearea_deck.is_tab_visible(tab_index)) return;
+    // The targets of a page: 0 is the gate, the buttons at its upper edge (BundledImages TARGET_*) and the items follow.
+    static constexpr std::uint32_t livearea_button_glow_id = 0x1ed8a12du;
+    int livearea_pressed = 0, livearea_focus = 0;
+    float livearea_focus_time = 0.f;
+    std::string livearea_focus_title;
+    static bool is_page_button(const LiveAreaTarget& t) { return t.id.starts_with("shell:"); }
+    float focus_alpha() const noexcept { return shell_focus::pulse(livearea_focus_time); }
+    // The target to mark on the page of a title, 0 for none (the gate has its own glow).
+    int livearea_marked(const std::string& title, const LiveAreaSnapshot& page) const {
+        const int active = livearea_deck.active_tab_index();
+        if (active < 0 || livearea_deck.tabs()[std::size_t(active)].title_id != title) return 0;
+        const int i = livearea_pressed > 0 ? livearea_pressed
+            : home_key_focus && livearea_focus_title == title ? livearea_focus : 0;
+        return i < int(page.targets.size()) ? i : 0;
+    }
+    // Moves the key focus to the nearest target in a direction; false when there is none.
+    bool move_livearea_focus(const LiveAreaSnapshot& page, int dx, int dy) {
+        if (std::exchange(livearea_focus_title, page.title_id) != page.title_id) livearea_focus = 0;
+        if (livearea_focus >= int(page.targets.size())) livearea_focus = 0;
+        const auto middle = [&](int i) {
+            const auto& r = page.targets[std::size_t(i)].rect;
+            return std::array<float, 2>{r[0] + r[2] * .5f, r[1] + r[3] * .5f};
+        };
+        const auto from = middle(livearea_focus);
+        int best = -1;
+        float best_cost = 0.f;
+        for (int i = 0; i < int(page.targets.size()); ++i) {
+            const auto to = middle(i);
+            const float ahead = (to[0] - from[0]) * float(dx) + (to[1] - from[1]) * float(dy);
+            const float aside = std::abs((to[0] - from[0]) * float(dy) + (to[1] - from[1]) * float(dx));
+            if (i == livearea_focus || ahead < 20.f || (dx && aside > 60.f)) continue;
+            const float cost = ahead + aside * 2.f;
+            if (best < 0 || cost < best_cost) { best = i; best_cost = cost; }
+        }
+        if (best < 0) return false;
+        livearea_focus = best;
+        emit_ui_sound(sound_focus);
+        return true;
+    }
+    // The buttons begin a little above the page they hang from.
+    static bool is_top_button(const ScreenRect& r) { return r[1] >= 32.f && r[1] < emucorev::paf::kLiveAreaSheetTop; }
+    void draw_page_button_tops(const LiveAreaSnapshot& page, float alpha, float page_scale) {
+        sprites->begin(cw, ch);
+        sprites->set_origin(cx0, cy0);
+        for (std::size_t i = 0; i < page.frames.size(); ++i) {
+            const auto& r = page.frames[i].rect;
+            const float above = emucorev::paf::kLiveAreaSheetTop - r[1];
+            if (!is_top_button(r) || above >= r[3]) continue;
+            // With the page while it grows out of the middle (480, 294).
+            sprites->draw_patch(page.frames[i].image_id, 480.f + (r[0] - 480.f) * page_scale,
+                294.f + (r[1] - 294.f) * page_scale + livearea_shift_y(), r[2] * page_scale, above * page_scale,
+                0.f, 0.f, 1.f, above / r[3], {1.f, 1.f, 1.f, alpha});
+        }
+    }
+
+    // index: where the page stands in the index of open pages, null in the pager.
+    void draw_livearea_tab(int tab_index, const emucorev::paf::PageIndexPose* index = nullptr) {
+        if (!livearea_pageturn || (!index && !livearea_deck.is_tab_visible(tab_index))) return;
         const bool is_opening_tab = (tab_index == 0) && livearea_deck.is_open_anim_active();
         if (is_opening_tab && !livearea_deck.is_opening_sheet_visible()) return;
         ensure_exp_texture();
         if (!lock_exp) return;
 
         const auto& tab = livearea_deck.tabs()[static_cast<std::size_t>(tab_index)];
-        const float gate_a = is_opening_tab ? livearea_deck.sheet_gate_alpha() : 1.f;
+        const float content = index ? page_index.content_alpha() : 1.f;
+        const float gate_a = is_opening_tab ? livearea_deck.sheet_gate_alpha() : content;
         const float glow_a = is_opening_tab ? livearea_deck.sheet_gate_glow_intro() : 1.f;
-        const float frames_a = is_opening_tab ? livearea_deck.sheet_frames_alpha() : 1.f;
-        render_livearea_sheet_to_fbo(tab, gate_a, glow_a, frames_a);
+        const float frames_a = is_opening_tab ? livearea_deck.sheet_frames_alpha() : content;
+        render_livearea_sheet_to_fbo(tab, gate_a, glow_a, frames_a, is_opening_tab ? livearea_deck.sheet_frames_scale() : 1.f);
 
         const auto fold_pt = (tab.peel_state == emucorev::paf::LiveAreaPeelState::rest && !tab.is_dragging)
             ? livearea_deck.effective_fold_point(tab_index) : tab.fold_point;
@@ -2630,7 +3326,7 @@ struct Window {
         livearea_pageturn->upload_mesh(livearea_mesh);
 
         const float offset_x = livearea_deck.tab_offset_x(tab_index) * pager_scale();
-        const float yaw = livearea_deck.tab_yaw_rad(tab_index);
+        const float yaw = index ? index->yaw : livearea_deck.tab_yaw_rad(tab_index);
         const float slide_frac = std::min(std::abs(offset_x) / preview_width, 1.f);
         const float depth_arc = -85.f * std::sin(slide_frac * 1.5707963f);
 
@@ -2640,6 +3336,12 @@ struct Window {
             emucorev::paf::kLiveAreaSheetPosition.y - livearea_shift_y(),
             tab.exit_z + depth_arc,
         };
+        if (index) {
+            // The left edge is where the index wants it; the page turns away from there.
+            const float half = emucorev::paf::kLiveAreaSheetSize.x * .5f;
+            pose.position[0] = (index->left - 480.f) / index->scale + half * std::cos(yaw);
+            pose.position[2] = tab.exit_z + preview_width * (1.f - 1.f / index->scale) - half * std::sin(yaw);
+        }
         const float s = is_opening_tab ? livearea_deck.sheet_open_scale() : 1.f;
         pose.scale = {s, s, s};
         pose.rotation = {0.f, std::sin(yaw * 0.5f), 0.f, std::cos(yaw * 0.5f)};
@@ -2730,15 +3432,194 @@ struct Window {
 
         livearea_pageturn->draw(emucorev::paf::PageSurface::front, front_draw);
         livearea_pageturn->draw(emucorev::paf::PageSurface::folded, folded_draw);
+        if (!index && gate_a > .005f && std::abs(offset_x) < .5f && std::abs(yaw) < .001f && !tab.is_dragging
+            && tab.peel_state == emucorev::paf::LiveAreaPeelState::rest)
+            if (const auto* page = ensure_livearea_snapshot(tab.title_id)) draw_page_button_tops(*page, gate_a, s);
     }
 
+    // The pale sheet of a free place: brightest at its left edge, with a light line along the left and the upper edge.
+    void draw_index_sheet(const emucorev::paf::PageIndexPose& at) {
+        if (!index_sheet_ready) {
+            constexpr int w = 256;
+            std::vector<std::uint8_t> pixels(w * 4, 255);
+            for (int x = 0; x < w; ++x) {
+                const float px = (float(x) + .5f) * emucorev::paf::kLiveAreaSheetSize.x / float(w);
+                const float a = px < 47.f ? .60f - .25f * px / 47.f : .35f - .02f * (px - 47.f) / 100.f;
+                pixels[std::size_t(x) * 4 + 3] = std::uint8_t(a * 255.f + .5f);
+            }
+            sprites->upload(index_sheet_image_id, w, 1, pixels);
+            index_sheet_ready = true;
+        }
+        const float half = emucorev::paf::kLiveAreaSheetSize.y * .5f;
+        const float middle = 272.f - emucorev::paf::kLiveAreaSheetPosition.y;
+        const auto part = [&](std::uint32_t id, float x0, float y0, float x1, float y1, float alpha) {
+            std::array<std::array<float, 2>, 4> position{};
+            std::array<float, 4> distance{};
+            const float corner[4][2] = {{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}};
+            for (std::size_t i = 0; i < 4; ++i) {
+                const float z = preview_width * (1.f - 1.f / at.scale) - corner[i][0] * std::sin(at.yaw);
+                const float seen = preview_width / (preview_width - z);
+                const float x = (at.left - 480.f) / at.scale + corner[i][0] * std::cos(at.yaw);
+                position[i] = {480.f + x * seen, 272.f + (middle - 272.f - half + corner[i][1]) * seen + livearea_shift_y()};
+                distance[i] = 1.f / seen;
+            }
+            constexpr std::array<std::array<float, 2>, 4> uv{{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}, {1.f, 1.f}}};
+            sprites->draw_quad(id, position, uv, {1.f, 1.f, 1.f, alpha}, distance);
+        };
+        const float w = emucorev::paf::kLiveAreaSheetSize.x, h = half * 2.f;
+        part(index_sheet_image_id, 0.f, 0.f, w, h, 1.f);
+        part(0, 0.f, 0.f, w, 1.2f, .27f);
+        part(0, 0.f, 1.2f, 1.f, h, .27f);
+    }
+    bool index_sheet_ready = false;
+    std::uint32_t index_image(int tab_index) const {
+        const int item = livearea_deck.tabs()[std::size_t(tab_index)].catalog_index;
+        if (item < 0 || std::size_t(item) >= home_catalog_items.size()) return 0;
+        return index_image_base + 2u * (home_catalog_items[std::size_t(item)].icon_image_id - home_icon_image_min);
+    }
+    // Icon, vertical title and focus of a place; they stay flat and keep their size.
+    void draw_index_label(int slot, float left, std::uint32_t icon, float icon_size, std::uint32_t title) {
+        using emucorev::paf::PageIndex;
+        const float a = page_index.label_alpha();
+        const float x = left + PageIndex::kIconCentreX, y = PageIndex::kIconCentreY + livearea_shift_y();
+        if (a <= .005f || x < -cx0 - 80.f || x > 960.f + cx0 + 80.f) return;
+        sprites->draw(icon, x - icon_size * .5f, y - icon_size * .5f, icon_size, icon_size, {1.f, 1.f, 1.f, a});
+        // A quarter turn to the right: the first line stands at the right, both run downwards.
+        constexpr float w = 226.f, h = 84.f;
+        const float top = PageIndex::kTitleTop - 2.f + livearea_shift_y(), right = x + h * .5f;
+        sprites->draw_quad(title, {{{right, top}, {right, top + w}, {right - h, top}, {right - h, top + w}}},
+            {{{0.f, 0.f}, {1.f, 0.f}, {0.f, 1.f}, {1.f, 1.f}}}, {1.f, 1.f, 1.f, a});
+        if (page_index.is_open() && page_index.raised() == slot) {
+            draw_index_focus(x, y, .8f + .2f * std::sin(home_focus_pulse));
+        }
+    }
+    // Focus of a place: a cyan ring around the icon and a glow over it. The profile by the distance from the
+    // middle was measured on a PS Vita over a green, a red and a white icon: out = background * (1 - shade) + light.
+    void draw_index_focus(float x, float y, float strength) {
+        constexpr float reach = 54.f;
+        if (!index_ring_ready) {
+            struct Step { float at, shade, green, blue; };
+            constexpr Step steps[]{{0.f, 0.f, 40.f, 62.f}, {18.f, 0.f, 40.f, 62.f}, {20.f, 0.f, 41.f, 64.f}, {22.f, 0.f, 47.f, 70.f},
+                {24.f, 0.f, 53.f, 76.f}, {26.f, 0.f, 58.f, 81.f}, {28.f, 0.f, 65.f, 87.f}, {30.f, .01f, 69.f, 94.f},
+                {32.f, .02f, 78.f, 105.f}, {33.f, .04f, 84.f, 114.f}, {34.f, .08f, 95.f, 128.f}, {35.f, .14f, 113.f, 152.f},
+                {36.f, .24f, 146.f, 206.f}, {37.f, .38f, 205.f, 245.f}, {38.f, .47f, 210.f, 250.f}, {39.f, .48f, 192.f, 243.f},
+                {40.f, .49f, 184.f, 244.f}, {41.f, .49f, 201.f, 244.f}, {42.f, .47f, 205.f, 244.f}, {43.f, .35f, 150.f, 195.f},
+                {44.f, .20f, 62.f, 81.f}, {45.f, .11f, 28.f, 36.f}, {46.f, .06f, 16.f, 20.f}, {47.f, .04f, 10.f, 12.f},
+                {48.f, .02f, 6.f, 9.f}, {50.f, .01f, 2.f, 3.f}, {52.f, 0.f, 0.f, 0.f}, {90.f, 0.f, 0.f, 0.f}};
+            constexpr int size = 216;
+            std::vector<std::uint8_t> shade(size * size * 4, 0), light(size * size * 4, 255);
+            for (int py = 0; py < size; ++py) for (int px = 0; px < size; ++px) {
+                const float scale = 2.f * reach / float(size);
+                const float d = std::hypot((float(px) + .5f) * scale - reach, (float(py) + .5f) * scale - reach);
+                std::size_t i = 1;
+                while (i + 1 < std::size(steps) && steps[i].at < d) ++i;
+                const auto &a = steps[i - 1], &b = steps[i];
+                const float t = std::clamp((d - a.at) / (b.at - a.at), 0.f, 1.f);
+                const auto value = [t](float from, float to) { return std::uint8_t(from + (to - from) * t + .5f); };
+                const std::size_t at = std::size_t(py * size + px) * 4;
+                shade[at + 3] = value(a.shade * 255.f, b.shade * 255.f);
+                light[at] = 0;
+                light[at + 1] = value(a.green, b.green);
+                light[at + 2] = value(a.blue, b.blue);
+            }
+            sprites->upload(index_ring_shade_id, size, size, shade);
+            sprites->upload(index_ring_light_id, size, size, light);
+            index_ring_ready = true;
+        }
+        const float a = page_index.label_alpha() * strength;
+        sprites->draw(index_ring_shade_id, x - reach, y - reach, 2.f * reach, 2.f * reach, {1.f, 1.f, 1.f, a});
+        sprites->set_additive_blend(true);
+        sprites->draw(index_ring_light_id, x - reach, y - reach, 2.f * reach, 2.f * reach, {1.f, 1.f, 1.f, a});
+        sprites->set_additive_blend(false);
+    }
+    bool index_ring_ready = false;
+    void draw_page_index() {
+        using emucorev::paf::PageIndex;
+        const float pager = livearea_deck.pager_position();
+        if (pager < .5f) draw_home_bubbles(0.f, page_index.content_alpha());
+        sprites_begin();
+        draw_index_label(0, page_index.pose(0, pager).left, status_home_icon_id, 80.f, index_home_title_id);
+        for (int slot = 1; slot < PageIndex::kSlots; ++slot) {
+            const auto at = page_index.pose(slot, pager);
+            if (at.left > 960.f + cx0 || at.left < -cx0 - emucorev::paf::kLiveAreaSheetSize.x) continue;
+            if (slot > livearea_deck.tab_count()) {
+                sprites_begin();
+                draw_index_sheet(at);
+                continue;
+            }
+            draw_livearea_tab(slot - 1, &at);
+            sprites_begin();
+            const auto image = index_image(slot - 1);
+            // The disc fills 73.5 of the 78 px of the mask.
+            draw_index_label(slot, at.left, image, PageIndex::kIconSize * 78.f / 73.5f, image + 1u);
+        }
+    }
+    void open_page_index() {
+        page_index.open();
+        emit_ui_sound(sound_page_scroll);
+    }
+    // Turns to a page: 0 Home, n the n-th LiveArea.
+    void choose_index_page(int slot) {
+        if (slot < 0 || slot > livearea_deck.tab_count()) return;
+        page_index.raise(slot);
+        livearea_deck.jump_to(slot);
+        page_index.close();
+        emit_ui_sound(sound_page_scroll);
+    }
+    int32_t handle_index_key(int key) {
+        const int step = key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_BUTTON_R1 ? 1
+            : key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_BUTTON_L1 ? -1 : 0;
+        if (step) {
+            const int from = page_index.raised();
+            const int to = from < 0 ? livearea_deck.active_tab_index() + 1
+                : std::clamp(from + step, 0, livearea_deck.tab_count());
+            if (to != from) { page_index.raise(to); emit_ui_sound(sound_focus); }
+        } else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) {
+            choose_index_page(page_index.raised());
+        } else if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
+            // Nothing happens here on a Vita; ours goes back to the page it came from.
+            choose_index_page(livearea_deck.active_tab_index() + 1);
+        }
+        return 1;
+    }
+    int32_t handle_index_touch(int action, float px) {
+        if (!page_index.is_open()) return 1;
+        const int slot = page_index.slot_at(px, livearea_deck.tab_count() + 1);
+        if (action == AMOTION_EVENT_ACTION_DOWN) { index_touch = slot; page_index.raise(slot); }
+        else if (action == AMOTION_EVENT_ACTION_MOVE && index_touch >= 0 && slot != index_touch) {
+            index_touch = -1;
+            page_index.raise(-1);
+        } else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            const int chosen = std::exchange(index_touch, -1);
+            if (action == AMOTION_EVENT_ACTION_UP) choose_index_page(chosen);
+            else page_index.raise(-1);
+        }
+        return 1;
+    }
+    int index_touch = -1;
+
     void draw_livearea_and_home_composition() {
+        if (page_index.active()) { draw_page_index(); return; }
         const bool opening_bubble = livearea_deck.is_open_anim_active();
         const int exclude_cat = opening_bubble ? livearea_deck.open_bubble_catalog_index() : -1;
-        if (livearea_deck.is_home_visible()) {
-            const float hx = livearea_deck.home_offset_x() * pager_scale();
-            const float ha = opening_bubble ? livearea_deck.open_other_home_alpha() : 1.f;
-            draw_home_bubbles(hx, ha, exclude_cat);
+        // The pressed bubble turns and comes nearer: behind the leaving Home at first, over the growing page later.
+        const auto draw_opening_bubble = [&] {
+            if (!livearea_deck.is_open_bubble_visible()) return;
+            auto* renderer = ensure_catalog_bubble_renderer(livearea_deck.open_bubble_catalog_index());
+            if (!renderer) return;
+            if (bubble_env) bubble_env->capture(color);
+            const std::uint32_t env_tex = bubble_env ? bubble_env->texture() : 0u;
+            const auto bpos = livearea_deck.open_bubble_pos();
+            const auto params = home_bubble_transform(home_motion_phase, 0.f, bpos.x, bpos.y,
+                livearea_deck.open_bubble_scale(), livearea_deck.open_bubble_spin_y_rad(), 0.f);
+            auto mat_copy = material;
+            mat_copy[0] = livearea_deck.open_bubble_alpha();
+            renderer->draw(params, mat_copy, env_tex);
+        };
+        const bool home_leaves = livearea_deck.is_home_visible();
+        if (home_leaves) {
+            draw_opening_bubble();
+            draw_home_bubbles(livearea_deck.home_offset_x() * pager_scale(), 1.f, exclude_cat);
         }
         for (int i = livearea_deck.tab_count() - 1; i >= 0; --i) {
             if (i != livearea_deck.active_tab_index()) draw_livearea_tab(i);
@@ -2746,29 +3627,18 @@ struct Window {
         if (livearea_deck.active_tab_index() >= 0) {
             draw_livearea_tab(livearea_deck.active_tab_index());
         }
-        // Swelling/spinning bubble renders on top of emerging LiveArea sheet during 0..430ms!
-        if (livearea_deck.is_open_bubble_visible()) {
-            const int cat_idx = livearea_deck.open_bubble_catalog_index();
-            if (auto* renderer = ensure_catalog_bubble_renderer(cat_idx)) {
-                if (bubble_env) bubble_env->capture(color);
-                const std::uint32_t env_tex = bubble_env ? bubble_env->texture() : 0u;
-                const auto bpos = livearea_deck.open_bubble_pos();
-                const auto params = home_bubble_transform(home_motion_phase, 0.f, bpos.x, bpos.y,
-                    livearea_deck.open_bubble_scale(), livearea_deck.open_bubble_spin_y_rad(), 0.f);
-                auto mat_copy = material;
-                mat_copy[0] = livearea_deck.open_bubble_alpha();
-                renderer->draw(params, mat_copy, env_tex);
-            }
-        }
+        if (!home_leaves) draw_opening_bubble();
         draw_folder_overlay();
         if (!edit_visual.edit_mode && !edit_visual.is_folder_visible()) {
             sprites_begin();
             if (livearea_deck.pager_position() > 0.25f) {
-                sprites->draw(topmenu_arrow_left_id, edge_left(), 258.f + livearea_arrow_shift_y(), 60.f, 60.f);
+                sprites->draw(topmenu_arrow_left_id, edge_left(), 258.f + livearea_arrow_shift_y(), 60.f, 60.f,
+                    {1.f, 1.f, 1.f, livearea_deck.open_arrow_alpha()});
             }
             if (livearea_deck.tab_count() > 0
                 && livearea_deck.pager_position() < static_cast<float>(livearea_deck.tab_count()) - 0.25f) {
-                sprites->draw(topmenu_arrow_right_id, edge_right() - 60.f, 258.f + livearea_arrow_shift_y(), 60.f, 60.f);
+                sprites->draw(topmenu_arrow_right_id, edge_right() - 60.f, 258.f + livearea_arrow_shift_y(), 60.f, 60.f,
+                    {1.f, 1.f, 1.f, livearea_deck.open_arrow_alpha()});
             }
         }
     }
@@ -2778,15 +3648,15 @@ struct Window {
         return py - canvas_top() < 64.f * orb_scale && px > 960.f + cx0 - 84.f * orb_scale;
     }
 
-    // Geometry measured on the emulated SceShell frame (Lenovo, 3.333x):
-    // balloon body 85.5 px tall from y=57, text centred with 29 px padding,
-    // tail tip at (orb right edge - 59.4, 60). Texture fec9dfd8 is 90x94:
+    // Geometry measured on a real Vita frame: balloon body 85.5 px tall from y=57, text centred with
+    // 28 px padding, tail tip at (orb right edge - 55.7, 60). Texture fec9dfd8 is 90x94:
     // body columns 7..49, tail in columns 30..90 / rows 0..58.
     // Draws the balloon with its tail under the orb; returns its left edge. The body starts 7 px
     // right of it and 4 px below the top (57 on the canvas), tex_h includes the 10 px shadow.
+    static constexpr float kNotifTipInset = 55.7f;
     float draw_notification_balloon(float body_w, float tex_h, const std::array<float, 4>& tint) {
         const float tex_w = body_w + 48.f;
-        const float tip_x = 960.f + cx0 - 59.4f * orb_scale;
+        const float tip_x = 960.f + cx0 - kNotifTipInset * orb_scale;
         const float right = tip_x + 6.f, left = right - tex_w, top = canvas_top() + 53.f;
         constexpr float tw = 90.f, th = 94.f;
         const std::array<float, 4> xs{0.f, 20.f, 30.f, 90.f};
@@ -2800,15 +3670,17 @@ struct Window {
         return left;
     }
 
-    // Where the transfer list (or the cancel question) sits: the 398 px list_view inside the balloon
-    // body, kListPadding (provisional) around it.
-    struct NotifListGeometry { float list_x = 0.f, list_y = 0.f, content_h = 0.f; };
+    // Where the transfer list (or the cancel question) sits inside the balloon body.
+    struct NotifListGeometry { float list_x = 0.f, list_y = 0.f, content_h = 0.f, width = 0.f; };
+    float notif_reserved() const { return notif_clearable() ? shell_transfers::kClearAreaHeight : 0.f; }
     NotifListGeometry notif_list_geometry() const {
         using namespace shell_transfers;
-        const float content_h = notif_confirm_key.empty() ? viewport_height(transfers.size()) : confirm_height();
-        const float tex_w = kListWidth + 2.f * kListPadding + 48.f;
-        const float left = 960.f + cx0 - 59.4f * orb_scale + 6.f - tex_w;
-        return {left + 7.f + kListPadding, canvas_top() + 57.f + kListPadding, content_h};
+        const bool list = notif_confirm_key.empty();
+        const float content_h = list ? viewport_height(transfers.size(), notif_reserved()) : confirm_height();
+        const float width = list ? kListWidth : kConfirmWidth;
+        const float tex_w = width + 2.f * kListPadX + 48.f;
+        const float left = 960.f + cx0 - kNotifTipInset * orb_scale + 6.f - tex_w;
+        return {left + 7.f + kListPadX, canvas_top() + 57.f + kListPadY, content_h, width};
     }
 
     // indicator_plugin progressbar 2fd67bcb (style db7e2ecd): back, green fore, base frame, then the
@@ -2875,14 +3747,16 @@ struct Window {
         sprites->draw(id, std::round(x + (w - iw) * .5f), std::round(y + (h - ih) * .5f), iw, ih, tint);
     }
 
-    // List entry plate: button style a04d2130 (bg e1e2f764 3x3 div 0.48; glow a753c6d6 3x3 div 0.4,
-    // additive, while pressed). The 2 px gap between plates is PROVISIONAL.
+    // Button plate (Yes / No, Clear All): style a04d2130 (bg e1e2f764 3x3 div 0.48; glow a753c6d6 3x3 div 0.4,
+    // additive, while pressed).
     void draw_notif_plate(const shell_transfers::Rect& r, bool pressed, float b) {
         const float div_bg = std::bit_cast<float>(0x3ef5c28fu);   // 0.479999989
-        const float div_glow = std::bit_cast<float>(0x3ecccccdu); // 0.400000006
         draw_nine_slice(notif_entry_bg_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 32, 32, 0, 0,
             {div_bg, div_bg}, {div_bg, div_bg}, {1.f, 1.f, 1.f, b});
-        if (!pressed) return;
+        if (pressed) draw_notif_glow(r, b);
+    }
+    void draw_notif_glow(const shell_transfers::Rect& r, float b) {
+        const float div_glow = std::bit_cast<float>(0x3ecccccdu); // 0.400000006
         sprites->set_additive_blend(true);
         draw_nine_slice(notif_entry_glow_id, r.x + r.w * .5f, r.y + r.h * .5f, r.w, r.h, 64, 64, 0, 0,
             {div_glow, div_glow}, {div_glow, div_glow}, {1.f, 1.f, 1.f, b});
@@ -2894,10 +3768,10 @@ struct Window {
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
         const auto g = notif_list_geometry();
         const bool clear_visible = notif_clearable();
-        draw_notification_balloon(kListWidth + 2.f * kListPadding,
-            g.content_h + 2.f * kListPadding + 14.f + (clear_visible ? kClearAreaHeight : 0.f), tint);
+        draw_notification_balloon(g.width + 2.f * kListPadX,
+            g.content_h + 2.f * kListPadY + 18.f + (clear_visible ? kClearAreaHeight : 0.f), tint);
         if (!notif_confirm_key.empty()) {
-            draw_host_image_centered(transfer_confirm_text_id, g.list_x, g.list_y, kListWidth, kConfirmMessageHeight, tint);
+            draw_host_image_centered(transfer_confirm_text_id, g.list_x, g.list_y, kConfirmWidth, kConfirmMessageHeight, tint);
             const std::array<std::uint32_t, 2> labels{transfer_yes_text_id, transfer_no_text_id};
             for (int i = 0; i < 2; ++i) {
                 auto r = confirm_button(i);
@@ -2912,6 +3786,7 @@ struct Window {
         glEnable(GL_SCISSOR_TEST);
         scissor_rect(GLint(std::floor(g.list_x + cx0)), GLint(std::floor(ch - (g.list_y + g.content_h + cy0))),
             GLsizei(std::ceil(kListWidth)), GLsizei(std::ceil(g.content_h)));
+        sprites->draw(0, g.list_x, g.list_y, kListWidth, g.content_h, {.639f, .639f, .639f, b});
         float top = g.list_y - notif_scroll;  // the cards above this one, the leaving ones shrunk
         for (std::size_t i = 0; i < transfers.size(); ++i) {
             const auto& t = transfers[i];
@@ -2923,8 +3798,9 @@ struct Window {
             if (y + kEntryHeight < g.list_y || y > g.list_y + g.content_h) continue;
             const float x = g.list_x + slide;
             const std::array<float, 4> card_tint{1.f, 1.f, 1.f, b * alpha};
-            draw_notif_plate({x + 2.f, y + 2.f, kListWidth - 4.f, kEntryHeight - 4.f},
-                notif_press_entry == static_cast<int>(i), b * alpha);
+            const bool fresh = transfers_fresh.contains(t.key);
+            sprites->draw(notif_row_ids[fresh][select_action(t) != Action::none], x, y - 1.f, kListWidth, kEntryHeight + 2.f, card_tint);
+            if (notif_press_entry == static_cast<int>(i)) draw_notif_glow({x, y, kListWidth, kEntryHeight}, b * alpha);
             const auto icon = icon_rect(x, y);
             sprites->draw(transfer_icon(t), icon.x, icon.y, icon.w, icon.h, card_tint);
             const auto text = text_rect(x, y);
@@ -2932,6 +3808,9 @@ struct Window {
             if (shows_bar(t.phase)) draw_transfer_bar(bar_rect(x, y), t.fraction, b * alpha);
         }
         glDisable(GL_SCISSOR_TEST);
+        const float div_frame = std::bit_cast<float>(0x3ef5c28fu); // 0.479999989
+        draw_nine_slice(notif_list_frame_id, g.list_x + kListWidth * .5f, g.list_y + g.content_h * .5f, kListWidth + 2.f, g.content_h + 2.f,
+            30, 66, 0, 0, {div_frame, div_frame}, {div_frame, div_frame}, tint);
         if (clear_visible) {
             // Clear All (PROVISIONAL, beyond the firmware): a button plate like the cancel question's Yes / No.
             const auto r = clear_button(g.list_x, g.list_y, g.content_h);
@@ -2952,17 +3831,21 @@ struct Window {
     struct DialogVisual { float dim = 0.f, alpha = 0.f, content = 0.f, scale = 1.f; };
     static constexpr float kDialogCloseSeconds = 0.4f;
     std::optional<DialogVisual> home_dialog_visual() const {
-        using emucorev::paf::AnimationCurve;
-        using emucorev::paf::evaluate_curve;
         const float t = home_dialog.anim_t;
-        DialogVisual v;
-        if (home_info_page()) {
+        if (home_full_page()) {
+            DialogVisual v;
             const float k = std::clamp(t / kInfoFadeSeconds, 0.f, 1.f);
             if (!home_dialog.open && t >= kInfoFadeSeconds) return std::nullopt;
             v.alpha = v.content = home_dialog.open ? k : 1.f - k;
             return v;
         }
-        if (home_dialog.open) {
+        return dialog_visual(home_dialog.open, t);
+    }
+    static std::optional<DialogVisual> dialog_visual(bool open, float t) {
+        using emucorev::paf::AnimationCurve;
+        using emucorev::paf::evaluate_curve;
+        DialogVisual v;
+        if (open) {
             v.dim = paf_curve_1e(std::min(t / 0.35f, 1.f));
             const float x = 1.f - std::min(t / 0.45f, 1.f);  // curve 0x20 (libpaf Timer::DoFunc)
             v.scale = 1.f / (1.f + 0.16f * (x * x * (x * 2.70158f - 1.70158f)));
@@ -2988,8 +3871,9 @@ struct Window {
         const float b = visual->alpha, s = visual->scale;
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
         sprites_begin();
-        if (home_info_page()) {
-            draw_home_info_page(b * visual->content);
+        if (home_full_page()) {
+            if (home_info_page()) draw_home_info_page(b * visual->content);
+            else draw_home_background_page(b * visual->content);
             return;
         }
         sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.3f * visual->dim});
@@ -3001,7 +3885,12 @@ struct Window {
         draw_nine_slice(dialog_frame_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
             {div, div}, {div, div}, tint);
         draw_nine_slice(dialog_fill_id, 480.f, box.y + box.h * .5f, box.w, box.h, 64, 64, 12, 12,
-            {div, div}, {div, div}, {dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], b});
+            {div, div}, {div, div}, help_window() ? std::array<float, 4>{205.f / 255.f, 204.f / 255.f, 210.f / 255.f, b}
+                : std::array<float, 4>{dialog_fill_color[0], dialog_fill_color[1], dialog_fill_color[2], b});
+        if (help_window()) {
+            draw_host_image_centered(home_dialog_icon_id, box.x, box.y, box.w, kHelpTitleH, tint);
+            draw_home_page_back(b);
+        }
         if (home_dialog.content_h > 0.f) {
             // Scissor in framebuffer pixels (the canvas at 1x), scaled like the dialog.
             const float sx = cx0 + 480.f + (box.x - 480.f) * s;
@@ -3014,7 +3903,8 @@ struct Window {
                 {1.f, 1.f, 1.f, b * visual->content});
             glDisable(GL_SCISSOR_TEST);
         }
-        if (home_dialog.buttons == 0) {
+        if (text_entry()) draw_text_entry(b * visual->content);
+        if (home_dialog.buttons == 0 && !help_window()) {
             // Busy indicator style 7f5d82fb (ball 8) with texture ba195a37, under the message.
             const auto& dots = dialog_busy.snapshot();
             const float cy = box.content_y + box.content_h + 12.f + 16.f;
@@ -3041,6 +3931,25 @@ struct Window {
         }
     }
 
+    // The field of a text_entry dialog, drawn as the one of an open folder's name.
+    void draw_text_entry(float a) {
+        const auto field = text_entry_field();
+        const float cx = field.x + field.w * .5f, cy = field.y + field.h * .5f;
+        draw_nine_slice(0x35e0295du, cx, cy, field.w, field.h, 56, 56, 0, 0, {0.5f, 0.5f}, {0.5f, 0.5f}, {1.f, 1.f, 1.f, a});
+        float tw = 0.f, th = 0.f;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            if (const auto it = host_images.find(folder_edit_text_image_id); it != host_images.end()) {
+                tw = float(it->second.width);
+                th = float(it->second.height);
+            }
+        }
+        if (tw > 0.f) sprites->draw(folder_edit_text_image_id, std::round(cx - tw * .5f), std::round(cy - th * .5f), tw, th, {1.f, 1.f, 1.f, a});
+        if (std::fmod(folder_caret_t, 1.f) < 0.5f)
+            sprites->draw(0, std::round(cx + std::max(0.f, tw * .5f - kFolderNamePad)), cy - 17.5f, 2.f, 35.f,
+                {140.f / 255.f, 247.f / 255.f, 0.f, a});
+    }
+
     // Information page: plane, icon, rows in the list rectangle, back button (see home_info_page).
     void draw_home_info_page(float a) {
         sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, 0.8f * a});
@@ -3056,20 +3965,191 @@ struct Window {
                 {1.f, 1.f, 1.f, a});
             glDisable(GL_SCISSOR_TEST);
         }
+        draw_home_page_back(a);
+    }
+
+    // The X of a whole page: texture 60x60 at its own size around the 46x46 widget (real Vita).
+    void draw_home_page_back(float a) {
         const auto back = home_info_back();
-        sprites->draw(0x11c027f5u, back.x, back.y, back.w, back.h, {1.f, 1.f, 1.f, a});
-        if (home_dialog.press == 0 || (home_dialog.key_focus && home_dialog.focus == 0)) {
+        const float x = back.x + (back.w - 60.f) * .5f, y = back.y + (back.h - 60.f) * .5f;
+        sprites->draw(0x11c027f5u, x, y, 60.f, 60.f, {1.f, 1.f, 1.f, a});
+        if (home_dialog.press == 0 || (home_info_page() && home_dialog.key_focus && home_dialog.focus == 0)) {
             sprites->set_additive_blend(true);
-            sprites->draw(0xf5b88e4au, back.x, back.y, back.w, back.h, {1.f, 1.f, 1.f, a});
+            sprites->draw(0xf5b88e4au, x, y, 60.f, 60.f, {1.f, 1.f, 1.f, a});
             sprites->set_additive_blend(false);
         }
+    }
+
+    // paf vertical scroll bar: base 6ec95ce2 and knob 447350aa (8x14, round caps of 7 px).
+    void draw_scroll_bar(float x, float top, float height, float view, float total, float scroll, float a) {
+        if (a <= 0.f || total <= view) return;
+        const auto part = [&](std::uint32_t id, float y, float h) {
+            sprites->draw_patch(id, x, y, 8.f, 7.f, 0.f, 0.f, 1.f, .49f, {1.f, 1.f, 1.f, a});
+            sprites->draw_patch(id, x, y + 7.f, 8.f, h - 14.f, 0.f, .49f, 1.f, .02f, {1.f, 1.f, 1.f, a});
+            sprites->draw_patch(id, x, y + h - 7.f, 8.f, 7.f, 0.f, .51f, 1.f, .49f, {1.f, 1.f, 1.f, a});
+        };
+        part(0x6ec95ce2u, top, height);
+        const float knob = std::max(28.f, std::round(height * view / total));
+        part(0x447350aau, top + (height - knob) * std::clamp(scroll / (total - view), 0.f, 1.f), knob);
+    }
+
+    void draw_home_background_page(float a) {
+        const auto rgb = [a](std::uint32_t c) {
+            return std::array<float, 4>{float(c >> 16 & 255u) / 255.f, float(c >> 8 & 255u) / 255.f, float(c & 255u) / 255.f, a};
+        };
+        const std::array<float, 4> white{1.f, 1.f, 1.f, a};
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, .7f * a});
+        draw_host_image_centered(home_dialog_content_id, 110.f, 60.f, 740.f, 40.f, white);
+        sprites->draw(0, 110.f, 111.f, 740.f, 1.f, {1.f, 1.f, 1.f, .36f * a});
+        std::uint32_t theme_image = 0;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            theme_image = background_theme_image();
+        }
+        const int extra = theme_image ? 2 : 1, count = background_tile_count(), selected = background_selected_tile();
+        const float sy = cy0 + kTileListTop + kTileListH;
+        glEnable(GL_SCISSOR_TEST);
+        scissor_rect(GLint(std::floor(cx0 + kTileX - 12.f)), GLint(std::floor(ch - sy)),
+            GLsizei(std::ceil(960.f - 2.f * kTileX + 24.f)), GLsizei(std::ceil(kTileListH)));
+        for (int i = 0; i < count; ++i) {
+            const auto r = background_tile_rect(i);
+            if (r.y + r.h + 8.f < kTileListTop || r.y - 8.f > kTileListTop + kTileListH) continue;
+            if (i == 0) {
+                sprites->draw(0, r.x, r.y, r.w, r.h, rgb(0x999999u));
+                draw_host_image_centered(0xbce44a5cu, r.x, r.y, r.w, r.h, white);
+            } else if (i < extra) {
+                sprites->draw(theme_image, r.x, r.y, r.w, r.h, white);
+            } else {
+                const auto& tile = emucorev::paf::kWaveTiles[static_cast<std::size_t>(i - extra)];
+                sprites->draw(0, r.x, r.y, r.w, r.h, rgb(tile.top));
+                sprites->draw(0xe3d268a9u, r.x, r.y, r.w, r.h, rgb(tile.wave));
+            }
+            if (i == selected) draw_host_image_centered(0x3e7e52e9u, r.x, r.y, r.w, r.h, white);
+            const bool pressed = home_dialog.press == i + 1;
+            if (pressed || (home_dialog.key_focus && home_dialog.focus == i)) draw_tile_focus(r, a);
+        }
+        glDisable(GL_SCISSOR_TEST);
+        draw_scroll_bar(872.f, 133.f, 350.f, kTileListH, home_dialog.content_h, home_dialog.scroll,
+            a * std::clamp(home_dialog.bar_t / kScrollBarFade, 0.f, 1.f));
+        draw_home_page_back(a);
+    }
+
+    // The focus frame of a picture (paf dbc4fa78, cyan, additive) with the frame itself darkened first (real Vita).
+    void draw_tile_focus(const shell_transfers::Rect& r, float a) {
+        const std::array<float, 4> shade{0.f, 0.f, 0.f, .36f * a};
+        constexpr float b = 5.f;
+        sprites->draw(0, r.x, r.y, r.w, b, shade);
+        sprites->draw(0, r.x, r.y + r.h - b, r.w, b, shade);
+        sprites->draw(0, r.x, r.y + b, b, r.h - 2.f * b, shade);
+        sprites->draw(0, r.x + r.w - b, r.y + b, b, r.h - 2.f * b, shade);
+        const float div = std::bit_cast<float>(0x3efae148u);  // 0.49000001
+        sprites->set_additive_blend(true);
+        draw_nine_slice(0xdbc4fa78u, r.x + r.w * .5f, r.y + r.h * .5f, r.w + 12.f, r.h + 12.f, 36, 36, 0, 0,
+            {div, div}, {div, div}, {0.f, .75f, 1.f, .56f * a});
+        sprites->draw(0, r.x + b, r.y + b, r.w - 2.f * b, r.h - 2.f * b, {0.f, .75f, 1.f, .08f * a});
+        sprites->set_additive_blend(false);
+    }
+
+    // PROVISIONAL: how long the scroll bar stays after the list came to rest, and its fade.
+    static constexpr float kScrollBarSeconds = 2.f, kScrollBarFade = .3f;
+
+    void choose_background_tile(int tile) {
+        const int extra = background_extra_tiles();
+        if (!home_dialog.open || tile < 0 || tile >= background_tile_count()) return;
+        emit_ui_sound(sound_decide);
+        std::string choice;
+        if (tile == 0) choice = kPagePhoto;
+        else if (tile >= extra) choice = emucorev::paf::kWaveTiles[static_cast<std::size_t>(tile - extra)].effect;
+        if (tile != 0) {
+            // Seen at once; the host stores it and publishes the same values.
+            const std::lock_guard lock_guard(status_mutex);
+            const auto page = static_cast<std::size_t>(background_home_page());
+            if (home_page_waves.size() <= page) home_page_waves.resize(page + 1);
+            home_page_waves[page] = choice;
+            ++wave_theme_revision;
+        }
+        emit_activity_strings(&home_action_callback, "page_background:" + choice, &home_dialog.title_id);
+    }
+
+    void reveal_background_tile(int tile) {
+        const float top = kTileStepY * static_cast<float>(tile / kTileColumns);
+        const float before = home_dialog.scroll;
+        home_dialog.scroll = std::clamp(std::clamp(home_dialog.scroll, top + kTileY + kTileH + 12.f - (kTileListTop + kTileListH), top),
+            0.f, home_dialog_max_scroll());
+        home_dialog.velocity = 0.f;
+        if (home_dialog.scroll != before) home_dialog.bar_t = kScrollBarSeconds;
+    }
+
+    // D-pad, cross and circle on the background list.
+    void handle_background_key(int key) {
+        if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
+            close_home_info_page();
+            return;
+        }
+        const int count = background_tile_count();
+        const bool enter = key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER;
+        const int step = key == AKEYCODE_DPAD_LEFT ? -1 : key == AKEYCODE_DPAD_RIGHT ? 1
+            : key == AKEYCODE_DPAD_UP ? -kTileColumns : key == AKEYCODE_DPAD_DOWN ? kTileColumns : 0;
+        if (!enter && step == 0) return;
+        if (!home_dialog.key_focus) {
+            // The first key only shows the focus, on the first tile in view.
+            home_dialog.key_focus = true;
+            home_dialog.focus = std::min(count - 1, kTileColumns * static_cast<int>(std::ceil(home_dialog.scroll / kTileStepY)));
+        } else if (enter) {
+            choose_background_tile(home_dialog.focus);
+            return;
+        } else {
+            const int column = home_dialog.focus % kTileColumns;
+            if ((step == -1 && column == 0) || (step == 1 && column == kTileColumns - 1)) return;
+            const int next = home_dialog.focus + step;
+            if (next < 0 || (next >= count && (step == 1 || home_dialog.focus / kTileColumns == (count - 1) / kTileColumns))) return;
+            home_dialog.focus = std::min(next, count - 1);
+        }
+        emit_ui_sound(sound_focus);
+        reveal_background_tile(home_dialog.focus);
+    }
+
+    int32_t handle_background_touch(int action, float px, float py, std::int64_t now_ns) {
+        auto& d = home_dialog;
+        const auto target = [&] { return home_info_back().contains(px, py) ? 0 : background_tile_at(px, py) + 1; };
+        const bool on_back = home_info_back().contains(px, py);
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            const bool was_moving = std::abs(d.velocity) > 30.f;
+            const int hit = target();
+            d.press = was_moving || (hit == 0 && !on_back) ? -1 : hit;
+            d.dragging = false;
+            d.down_x = px; d.down_y = d.drag_y = py;
+            d.last_ns = now_ns;
+            d.velocity = 0.f;
+            d.key_focus = false;
+        } else if (action == AMOTION_EVENT_ACTION_MOVE) {
+            if (!d.dragging && std::abs(py - d.down_y) > 10.f) { d.dragging = true; d.press = -1; d.drag_y = py; }
+            if (d.dragging) {
+                const float dy = d.drag_y - py, dt = std::max(1e-3f, static_cast<float>(now_ns - d.last_ns) * 1e-9f);
+                d.scroll = std::clamp(d.scroll + dy, 0.f, home_dialog_max_scroll());
+                d.velocity = d.velocity * .4f + dy / dt * .6f;
+                d.drag_y = py;
+                d.bar_t = kScrollBarSeconds;
+            }
+            d.last_ns = now_ns;
+        } else if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            const int pressed = std::exchange(d.press, -1);
+            const bool dragged = std::exchange(d.dragging, false);
+            // A finger that rested before it was lifted does not throw the list.
+            if (!dragged || now_ns - d.last_ns > 80'000'000) d.velocity = 0.f;
+            if (action == AMOTION_EVENT_ACTION_UP && !dragged && pressed >= 0 && target() == pressed) {
+                if (pressed > 0) choose_background_tile(pressed - 1);
+                else if (on_back) close_home_info_page();
+            }
+        }
+        return 1;
     }
 
     void close_home_info_page() {
         if (!home_dialog.open) return;
         home_dialog.open = false;
         home_dialog.anim_t = 0.f;
-        emit_ui_sound(sound_cancel);
+        emit_ui_sound(sound_back);
     }
 
     void apply_home_dialog_requests() {
@@ -3109,10 +4189,16 @@ struct Window {
             home_dialog.title_id = request->title_id;
             home_dialog.content_w = request->content_w;
             home_dialog.content_h = request->content_h;
-            home_dialog.buttons = std::clamp(request->buttons, 0, 2);
-            if (home_dialog.buttons == 0) dialog_busy.start(); else dialog_busy.stop();
+            home_dialog.buttons = std::clamp(request->buttons, 0, 3);
+            if (home_dialog.buttons == 0 && !help_window()) dialog_busy.start(); else dialog_busy.stop();
             home_dialog.press = -1;
             home_dialog.scroll = 0.f;
+            home_dialog.velocity = 0.f;
+            if (home_background_page()) {
+                const int rows = (background_tile_count() + kTileColumns - 1) / kTileColumns;
+                home_dialog.content_h = kTileY - kTileListTop + kTileStepY * static_cast<float>(rows - 1) + kTileH + kTileListEnd;
+                home_dialog.bar_t = kScrollBarSeconds + 1.f;
+            }
             // Keys start on the first button: Cancel of a confirmation, the only one otherwise.
             home_dialog.focus = 0;
             home_dialog.key_focus = false;
@@ -3124,11 +4210,31 @@ struct Window {
         apply_home_dialog_requests();
         dialog_busy.tick(elapsed);
         home_dialog.anim_t = std::min(home_dialog.anim_t + elapsed, 1e3f);
+        home_dialog.bar_t = std::max(0.f, home_dialog.bar_t - elapsed);
+        if (!home_dialog.dragging && std::abs(home_dialog.velocity) > 1.f) {
+            const float max_scroll = home_dialog_max_scroll();
+            home_dialog.scroll = std::clamp(home_dialog.scroll + home_dialog.velocity * elapsed, 0.f, max_scroll);
+            home_dialog.velocity *= std::exp(-3.2f * elapsed);
+            if (home_dialog.scroll <= 0.f || home_dialog.scroll >= max_scroll || std::abs(home_dialog.velocity) < 8.f)
+                home_dialog.velocity = 0.f;
+            home_dialog.bar_t = kScrollBarSeconds;
+        }
         folder_caret_t += elapsed;
         if (!edit_visual.folder_open) folder_editing = false;
+        for (auto it = moving_bubbles.begin(); it != moving_bubbles.end();) {
+            it->second.t += elapsed;
+            it = it->second.t >= it->second.seconds ? moving_bubbles.erase(it) : std::next(it);
+        }
         for (auto it = folder_pop.begin(); it != folder_pop.end();) {
             it->second += elapsed;
             it = it->second >= kFolderPopDelay + kFolderPopSeconds ? folder_pop.erase(it) : std::next(it);
+        }
+        // The arrival waits until Home is on the screen: an install usually ends in another application or view.
+        if (home_visible && livearea_deck.is_home_active() && !app_screen.active()) {
+            for (auto it = arriving_bubbles.begin(); it != arriving_bubbles.end();) {
+                it->second += elapsed;
+                it = it->second >= emucorev::paf::kHomeArrivalSeconds ? arriving_bubbles.erase(it) : std::next(it);
+            }
         }
         for (auto& [id, t] : removing_bubbles) {
             if (t >= kBubbleRemoveSeconds) continue;
@@ -3142,12 +4248,15 @@ struct Window {
     // (action "<dialog action>_confirm") and waits for it; any other button closes the dialog.
     void activate_home_dialog_button(int index) {
         if (!home_dialog.open || home_dialog.busy || index < 0 || index >= home_dialog.buttons) return;
-        if (home_dialog.action == "page_background") {
-            // The edit-mode wallpaper tool's choice (Default / Select): each button reports itself.
-            home_dialog.open = false;
-            emit_ui_sound(sound_decide);
-            emit_activity_strings(&home_action_callback, home_dialog.action + "_" + std::to_string(index),
-                &home_dialog.title_id);
+        if (text_entry()) {
+            // The host owns the text: Paste changes it, the other two end the dialog.
+            emit_activity_strings(&home_action_callback, index == 0 ? "text_entry_cancel" : index == 1 ? "text_entry_paste"
+                : "text_entry_confirm", &home_dialog.title_id);
+            emit_ui_sound(index == 0 ? sound_cancel : sound_decide);
+            if (index != 1) {
+                home_dialog.open = false;
+                home_dialog.anim_t = 0.f;
+            }
             return;
         }
         if (home_dialog.buttons == 2 && index == 1) {
@@ -3162,9 +4271,10 @@ struct Window {
         emit_ui_sound(home_dialog.buttons == 2 ? sound_cancel : sound_decide);
     }
 
-    int32_t handle_home_dialog_touch(int action, float px, float py) {
+    int32_t handle_home_dialog_touch(int action, float px, float py, std::int64_t now_ns) {
+        if (home_background_page()) return handle_background_touch(action, px, py, now_ns);
         const auto box = home_dialog_box();
-        if (home_info_page()) {
+        if (home_info_page() || help_window()) {
             // The page has the back button and the scrolling list, no dialog buttons.
             if (action == AMOTION_EVENT_ACTION_DOWN) {
                 home_dialog.press = home_info_back().contains(px, py) ? 0 : -1;
@@ -3199,6 +4309,8 @@ struct Window {
             home_dialog.dragging = false;
             if (action == AMOTION_EVENT_ACTION_UP && pressed >= 0 && home_dialog_button_at(px, py) == pressed)
                 activate_home_dialog_button(pressed);
+            else if (action == AMOTION_EVENT_ACTION_UP && home_dialog.open && text_entry() && text_entry_field().contains(px, py))
+                emit_activity_strings(&home_action_callback, "text_entry_focus", &home_dialog.title_id);  // the keyboard again
         }
         return 1;
     }
@@ -3267,81 +4379,104 @@ struct Window {
     // out over 150 ms (quad-in). Sounds as the paf common sound styles: buttons 20413274 and
     // composite 4ecae460 = decide, close 20ef7a84 = cancel, check box 3245a8d0 = decide when
     // checked, cancel when unchecked. PROVISIONAL: the PS hold time (the hold is detected outside
-    // shell.self) and that the network radios cannot be switched here (shown disabled).
-    enum class QmKind { label, icon, disabled_icon, button_green, button_red, slider, checkbox, composite, separator };
-    enum class QmAction { none, standby, power_off, brightness, music, mic, party };
+    // shell.self).
+    // Compared with a PS Vita: Network comes first there, the separator picture keeps its own 4 px of height, the close
+    // button and the check boxes keep their pictures' size (60, 64), a lamp stands before a switch's name, the title
+    // icons and the notification orb are gone, the keys reach everything, the disabled transport buttons too. The
+    // console has no Power section; ours stays on top, a phone has no other way to put the shell to sleep. An
+    // application cannot switch the phone's radios: the switches show their state and open the phone's own panel.
+    enum class QmKind { label, icon, button_green, button_red, slider, checkbox, composite, separator, transport, help, close };
+    enum class QmAction { none, standby, power_off, brightness, music, mic, party, flight, wifi, bluetooth, help, close };
     struct QmItem {
         QmKind kind; QmAction action; std::uint32_t tex; std::uint32_t image; float x, y, w, h;  // y: content
         std::uint32_t tex2 = 0, tex3 = 0;
+        int row = -1;  // row of the key focus, -1: not reached by the keys
     };
     struct QuickMenu {
         bool open = false, closing = false, dragging = false;
         float anim_t = 0.f, scroll = 0.f, drag_y = 0.f, down_y = 0.f, velocity = 0.f;
         float brightness = 0.5f, music = 0.5f;
         bool mic_off = false, party = false;
-        int press = -1, slide = -1;
+        int press = -1, slide = -1, focus = -1;
         bool close_press = false;
+        bool help = false;       // the help window was opened from here and lies over the menu
+        float bar_t = 0.f;       // how long the scroll bar is still seen
+        float scroll_to = -1.f;  // where the key focus takes the list, -1: nowhere
     } qm;
-    // The scroll view (impose template eadff4f2) is adjust-fit to its 960x544 parent in height (paf
-    // Widget::UpdateAdjustChildSize: mode 2 takes the parent's size) at pos y -16: PAF y 256..-288, so
-    // the clip starts 16 px below the screen top; the box inside has a top margin of 18.
-    static constexpr float kQmTop = 16.f + 18.f, kQmViewTop = 16.f, kQmViewHeight = 544.f,
+    // The list lies below the information bar (960 x 512, scrolled to its end the last row keeps the bottom margin of 30);
+    // the box inside has a top margin of 18.
+    static constexpr float kQmViewTop = 32.f, kQmViewHeight = 512.f, kQmTop = kQmViewTop + 18.f,
         kQmContent = 18.f + 830.f + 30.f;
+    static constexpr float kQmTextDown = 2.f;  // the console's text stands this much below the middle of ours
+    static constexpr float kQmCloseX = 480.f - 449.f, kQmCloseY = 272.f - 209.f;
+    float host_image_width(std::uint32_t id) const {
+        const std::lock_guard lock_guard(status_mutex);
+        const auto it = host_images.find(id);
+        return it == host_images.end() ? 0.f : float(it->second.width);
+    }
     std::vector<QmItem> qm_items() const {
         std::vector<QmItem> items;
         const float gl = 480.f - 364.f, gr = 480.f + 364.f;  // 728 wide groups
+        int row = 0;
+        const auto key = [&](QmItem item, int at) { item.row = at; items.push_back(item); };
         auto row_label = [&](std::uint32_t image, std::uint32_t icon, float y) {
             items.push_back({QmKind::icon, QmAction::none, icon, 0, gl - 40.f, y + 35.f - 40.f, 80.f, 80.f});
             items.push_back({QmKind::label, QmAction::none, 0, image, gl + 44.f, y + 35.f, 0.f, 0.f});
         };
         auto separator = [&](float y) {
-            items.push_back({QmKind::separator, QmAction::none, 0x0a829e02u, 0, 480.f - 417.5f, y, 835.f, 20.f});
+            items.push_back({QmKind::separator, QmAction::none, 0x0a829e02u, 0, 480.f - 417.5f, y + 8.f, 835.f, 4.f});
         };
         auto slider = [&](QmAction action, float y, std::uint32_t min_icon, std::uint32_t max_icon, float min_m, float max_m) {
-            QmItem s{QmKind::slider, action, 0, 0, 660.f - 190.f, y + 35.f - 7.f, 380.f, 14.f};
-            s.tex2 = min_icon; s.tex3 = max_icon;
-            items.push_back(s);
+            key({QmKind::slider, action, 0, 0, 660.f - 190.f, y + 35.f - 7.f, 380.f, 14.f, min_icon, max_icon}, row++);
             items.push_back({QmKind::icon, QmAction::none, min_icon, 0, 470.f - min_m - 50.f, y + 10.f, 50.f, 50.f});
             items.push_back({QmKind::icon, QmAction::none, max_icon, 0, 850.f + max_m, y + 10.f, 50.f, 50.f});
         };
         auto checkbox = [&](QmAction action, float y) {
-            items.push_back({QmKind::checkbox, action, 0x23f741a2u, 0, gr + 7.f - 46.f, y + 12.f, 46.f, 46.f});
+            key({QmKind::checkbox, action, 0x23f741a2u, 0, gr + 7.f - 46.f, y + 12.f, 46.f, 46.f}, row++);
         };
+        // The close button does not scroll with the list.
+        key({QmKind::close, QmAction::close, 0x11c027f5u, 0, kQmCloseX - 23.f, 0.f, 46.f, 46.f}, row++);
         float y = 0.f;
         // Power: Standby, then Power Off on its own row.
         row_label(qm_image_power, 0x407d36feu, y);
-        items.push_back({QmKind::button_green, QmAction::standby, 0, qm_image_standby, gr + 12.f - 300.f, y + 8.f, 300.f, 54.f});
-        items.push_back({QmKind::button_red, QmAction::power_off, 0, qm_image_power_off, gr + 12.f - 300.f, y + 78.f, 300.f, 54.f});
+        key({QmKind::button_green, QmAction::standby, 0, qm_image_standby, gr + 12.f - 300.f, y + 8.f, 300.f, 54.f}, row++);
+        key({QmKind::button_red, QmAction::power_off, 0, qm_image_power_off, gr + 12.f - 300.f, y + 78.f, 300.f, 54.f}, row++);
         y += 140.f; separator(y); y += 20.f;
-        row_label(qm_image_brightness, 0x48bebf9fu, y);
-        slider(QmAction::brightness, y, 0x9684c4d6u, 0x54db00a6u, 20.f, 18.f);
-        y += 70.f; separator(y); y += 20.f;
         // Network: a 240 tall group, title 85 above its centre, the switches 68 below.
         items.push_back({QmKind::icon, QmAction::none, 0x68744fc2u, 0, gl - 40.f, y + 120.f - 85.f - 40.f, 80.f, 80.f});
         items.push_back({QmKind::label, QmAction::none, 0, qm_image_network, gl + 44.f, y + 120.f - 85.f, 0.f, 0.f});
         // Flight Mode, Wi-Fi, Bluetooth (no mobile modem: Mobile Network removed, the rest 256 wide).
         const std::uint32_t net_icons[3]{0x84aeb193u, 0x5dd183bfu, 0x7937bed4u};
         const std::uint32_t net_labels[3]{qm_image_flight, qm_image_flight + 1u, qm_image_flight + 3u};
+        const QmAction net_actions[3]{QmAction::flight, QmAction::wifi, QmAction::bluetooth};
         for (int i = 0; i < 3; ++i)
-            items.push_back({QmKind::composite, QmAction::none, net_icons[i], net_labels[i],
-                90.f + static_cast<float>(i) * 262.f, y + 120.f + 68.f - 40.f, 256.f, 80.f});
+            key({QmKind::composite, net_actions[i], net_icons[i], net_labels[i],
+                90.f + static_cast<float>(i) * 262.f, y + 120.f + 68.f - 40.f, 256.f, 80.f}, row);
+        ++row;
         y += 240.f; separator(y); y += 20.f;
+        row_label(qm_image_brightness, 0x48bebf9fu, y);
+        slider(QmAction::brightness, y, 0x9684c4d6u, 0x54db00a6u, 20.f, 18.f);
+        y += 70.f; separator(y); y += 20.f;
         row_label(qm_image_music, 0x3464cf21u, y);
         slider(QmAction::music, y, 0x1c76b622u, 0xffdd8dc3u, 16.f, 22.f);
-        items.push_back({QmKind::label, QmAction::none, 0, qm_image_no_songs, gl + 44.f, y + 70.f + 35.f, 0.f, 0.f});
         // Previous / play / next: disabled plane_buttons (enable 0) at the group centre + 43/180/317.
         const std::uint32_t transport[3]{0xcc20a8b7u, 0x5407d026u, 0xc6573aa8u};
         for (int i = 0; i < 3; ++i)
-            items.push_back({QmKind::disabled_icon, QmAction::none, transport[i], 0,
-                480.f + (i == 0 ? 43.f : i == 1 ? 180.f : 317.f) - 32.f, y + 70.f + 35.f - 8.f - 32.f, 64.f, 64.f});
+            key({QmKind::transport, QmAction::none, transport[i], 0,
+                480.f + (i == 0 ? 43.f : i == 1 ? 180.f : 317.f) - 53.f, y + 70.f + 35.f - 8.f - 23.f, 106.f, 46.f}, row);
+        ++row;
         y += 140.f; separator(y); y += 20.f;
         row_label(qm_image_disable_mic, 0x9aa5cd22u, y);
         checkbox(QmAction::mic, y);
         y += 70.f; separator(y); y += 20.f;
         row_label(qm_image_party_audio, 0x03e9e310u, y);
+        key({QmKind::help, QmAction::help, 0x71933f72u, 0, gl + 44.f + host_image_width(qm_image_party_audio) + 6.f, y + 3.f,
+            64.f, 64.f}, row);
         checkbox(QmAction::party, y);
         return items;
     }
+    // Top edge of an item on the screen while the menu rests.
+    float qm_item_top(const QmItem& it) const { return it.kind == QmKind::close ? kQmCloseY - 23.f : kQmTop + it.y - qm.scroll; }
     float qm_max_scroll() const { return std::max(0.f, kQmContent - kQmViewHeight); }
     float qm_value(QmAction a) const { return a == QmAction::brightness ? qm.brightness : qm.music; }
     bool qm_checked(QmAction a) const { return a == QmAction::mic ? qm.mic_off : qm.party; }
@@ -3395,7 +4530,10 @@ struct Window {
         qm.closing = false;
         qm.anim_t = 0.f;
         qm.scroll = 0.f;
-        qm.press = qm.slide = -1;
+        qm.press = qm.slide = qm.focus = -1;
+        qm.help = false;
+        qm.bar_t = 3.f;
+        qm.scroll_to = -1.f;
         callout_open = false;
         {
             const std::lock_guard lock_guard(status_mutex);
@@ -3410,17 +4548,28 @@ struct Window {
         qm.closing = true;
         qm.anim_t = 0.f;
         qm.press = qm.slide = -1;
+        if (qm_help_open()) close_home_info_page();
         emit_ui_sound(sound_cancel);
     }
+    // The help window over the menu has the input.
+    bool qm_help_open() const noexcept { return qm.help && home_dialog.open; }
 
     void step_quick_menu(float elapsed) {
         qm.anim_t += elapsed;
         if (qm.closing && qm.anim_t >= 0.25f) qm.closing = false;
+        const float before = qm.scroll;
         if (!qm.dragging && qm.velocity != 0.f) {
             qm.scroll = std::clamp(qm.scroll + qm.velocity * elapsed, 0.f, qm_max_scroll());
             qm.velocity *= std::pow(0.02f, elapsed);
             if (std::abs(qm.velocity) < 5.f) qm.velocity = 0.f;
         }
+        if (qm.scroll_to >= 0.f) {
+            qm.scroll += (qm.scroll_to - qm.scroll) * (1.f - std::exp(-12.f * elapsed));
+            if (std::abs(qm.scroll_to - qm.scroll) < .5f) qm.scroll = std::exchange(qm.scroll_to, -1.f);
+        }
+        // Seen for a while after the menu opened, later only while the list moves (real Vita).
+        if (qm.scroll != before || qm.dragging) qm.bar_t = std::max(qm.bar_t, kScrollBarFade);
+        qm.bar_t = std::max(0.f, qm.bar_t - elapsed);
         if (ps_hold_active) {
             ps_hold_elapsed += elapsed;
             if (ps_hold_elapsed >= kPsHoldSeconds) {
@@ -3443,12 +4592,23 @@ struct Window {
         sprites->draw_patch(0x8c2e658du, -cx0, 272.f + dy, cw, 288.f + cy0, 0.f, 1.f, 1.f, -1.f,
             {0.5f, 0.5f, 0.5f, b});
         glEnable(GL_SCISSOR_TEST);
+        emucorev::paf::RadioState wifi, bluetooth;
+        bool flight;
+        {
+            const std::lock_guard lock_guard(status_mutex);
+            wifi = device_status.wifi_enabled;
+            bluetooth = device_status.bluetooth_enabled;
+            flight = device_status.flight_mode;
+        }
+        const auto key_focus = [&](std::size_t i) { return home_key_focus && qm.focus == static_cast<int>(i) && !qm_help_open(); };
+        const float focus = b * shell_focus::pulse(home_focus_pulse / 4.71238898f);
         // scrolled rows run up to the top edge of the screen (user check on the device: no cut line below the top)
         const GLint qm_clip_bottom = GLint(std::floor(ch - (kQmViewTop + kQmViewHeight + cy0 + dy)));
         scissor_rect(0, qm_clip_bottom, GLsizei(cw), std::max<GLsizei>(0, GLsizei(ch) - qm_clip_bottom));
         const auto items = qm_items();
         for (std::size_t i = 0; i < items.size(); ++i) {
             const auto& it = items[i];
+            if (it.kind == QmKind::close) continue;
             const float y = kQmTop + it.y - qm.scroll + dy;
             if (y > 560.f || y + std::max(it.h, 40.f) < 0.f) continue;
             const bool pressed = qm.press == static_cast<int>(i);
@@ -3460,11 +4620,8 @@ struct Window {
             case QmKind::icon:
                 sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
                 break;
-            case QmKind::disabled_icon:  // plane_button with enable 0: disabled ButtonBase alpha 0.3
-                sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b * .3f});
-                break;
             case QmKind::label:
-                draw_host_label_left(it.image, it.x, y, b);
+                draw_host_label_left(it.image, it.x, y + kQmTextDown, b);
                 break;
             case QmKind::button_green:
             case QmKind::button_red: {
@@ -3472,58 +4629,95 @@ struct Window {
                     ? std::array<float, 4>{0.f, 0.6f, 0.1f, b} : std::array<float, 4>{0.78f, 0.f, 0.12f, b};
                 draw_plane_div(0x3d132ed4u, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
                     emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, colour);
+                // The style's highlight: the gloss of every button.
+                draw_plane_div(dialog_button_bg_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, b});
                 if (pressed) {
                     sprites->set_additive_blend(true);
                     draw_plane_div(dialog_button_glow_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
                         emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, b});
                     sprites->set_additive_blend(false);
                 }
-                draw_host_image_centered(it.image, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                draw_host_image_centered(it.image, it.x, y + kQmTextDown, it.w, it.h, {1.f, 1.f, 1.f, b});
+                if (key_focus(i)) shell_focus::draw_frame(*sprites, it.x, y, it.w, it.h, focus);
                 break;
             }
             case QmKind::slider: {
                 draw_plane_div(progress_base_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h,
                     static_cast<std::uint16_t>(shell_transfers::kBarTexWidth), static_cast<std::uint16_t>(shell_transfers::kBarTexHeight),
-                    emucorev::paf::PlaneDivMode::Grid3x1, 1, 1, {.5f, .5f}, {0.f, 0.f}, {0.8f, 0.8f, 0.8f, 0.3f * b});
+                    emucorev::paf::PlaneDivMode::Grid3x1, 1, 1, {.5f, .5f}, {0.f, 0.f}, {1.f, 1.f, 1.f, b});
                 const float knob_x = it.x + it.w * qm_value(it.action);
                 sprites->draw(0x375407d1u, knob_x - 32.f, y + it.h * .5f - 32.f, 64.f, 64.f, {1.f, 1.f, 1.f, b});
+                if (key_focus(i)) shell_focus::draw_ring(*sprites, knob_x, y + it.h * .5f, 64.f, focus);
                 break;
             }
             case QmKind::checkbox: {
+                // The 64 x 64 picture around a box of 46.
                 const float v = qm_checked(it.action) ? .5f : 0.f;
-                sprites->draw_patch(it.tex, it.x, y, it.w, it.h, 0.f, v, 1.f, .5f, {1.f, 1.f, 1.f, b});
+                sprites->draw_patch(it.tex, it.x - 9.f, y - 9.f, 64.f, 64.f, 0.f, v, 1.f, .5f, {1.f, 1.f, 1.f, b});
                 if (pressed) {
                     sprites->set_additive_blend(true);
-                    sprites->draw(0xad721c77u, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                    sprites->draw(0xad721c77u, it.x - 9.f, y - 9.f, 64.f, 64.f, {1.f, 1.f, 1.f, b});
                     sprites->set_additive_blend(false);
                 }
+                if (key_focus(i)) shell_focus::draw_frame(*sprites, it.x, y, it.w, it.h, focus);
                 break;
             }
             case QmKind::composite: {
                 // Style 65e10055 parts: bg 74319925 at the button size, the 80x80 image 90 above the
-                // centre, the label (16 px bold, 160 wide) centred; the on-lamp dc08d24d is not lit.
-                // The radios cannot be switched from here: drawn as a disabled PAF ButtonBase
-                // (libpaf 0x810e203a: colour (1, 1, 1, 0.3), text objects at 2/3 of that alpha and
-                // 0xe6/0x100 brightness).
-                const float a = b * .3f;
-                const float cx = it.x + it.w * .5f, cy = y + it.h * .5f;
+                // centre, the 27 x 27 lamp (dc08d24d off, 932502a0 on) and the label (16 px bold) side by side.
+                // A radio the phone does not have is a disabled PAF ButtonBase (libpaf 0x810e203a: alpha 0.3).
+                using emucorev::paf::RadioState;
+                const RadioState radio = it.action == QmAction::wifi ? wifi : it.action == QmAction::bluetooth ? bluetooth
+                    : flight ? RadioState::on : RadioState::off;
+                const bool on = radio == RadioState::on;
+                const float a = radio == RadioState::unavailable ? b * .3f : b;
+                const float cx = it.x + it.w * .5f, cy = y + it.h * .5f, shade = on ? 1.f : .5f;
                 draw_plane_div(dialog_button_bg_id, cx, cy, it.w, it.h, 100, 60,
                     emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, a});
-                sprites->draw(it.tex, cx - 40.f, cy - 90.f - 40.f, 80.f, 80.f, {1.f, 1.f, 1.f, a});
-                draw_host_image_centered(it.image, it.x, y, it.w, it.h, {0.898f, 0.898f, 0.898f, a * 2.f / 3.f});
+                sprites->draw(it.tex, cx - 40.f, cy - 90.f - 40.f, 80.f, 80.f, {shade, shade, shade, a});
+                draw_host_image_centered(it.image, it.x + 12.5f, y + kQmTextDown, it.w, it.h, {1.f, 1.f, 1.f, a});
+                sprites->draw(on ? 0x932502a0u : 0xdc08d24du, cx + 12.5f - host_image_width(it.image) * .5f - 17.f - 13.5f,
+                    cy - 13.5f, 27.f, 27.f, {1.f, 1.f, 1.f, a});
+                if (pressed) {
+                    sprites->set_additive_blend(true);
+                    draw_plane_div(dialog_button_glow_id, cx, cy, it.w, it.h, 100, 60,
+                        emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, a});
+                    sprites->set_additive_blend(false);
+                }
+                if (key_focus(i)) shell_focus::draw_frame(*sprites, it.x, y, it.w, it.h, focus);
                 break;
             }
+            case QmKind::transport:  // a disabled plane_button (alpha 0.3) under its picture
+                draw_plane_div(dialog_button_bg_id, it.x + it.w * .5f, y + it.h * .5f, it.w, it.h, 100, 60,
+                    emucorev::paf::PlaneDivMode::Grid3x3, 7, 7, {kDiv049, kDiv049}, {kDiv049, kDiv049}, {1.f, 1.f, 1.f, b * .3f});
+                sprites->draw(it.tex, it.x + it.w * .5f - 32.f, y + it.h * .5f - 32.f, 64.f, 64.f, {1.f, 1.f, 1.f, b * .3f});
+                if (key_focus(i)) shell_focus::draw_frame(*sprites, it.x, y, it.w, it.h, focus);
+                break;
+            case QmKind::help:
+                sprites->draw(it.tex, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                if (pressed) {
+                    sprites->set_additive_blend(true);
+                    sprites->draw(0x72eba1cbu, it.x, y, it.w, it.h, {1.f, 1.f, 1.f, b});
+                    sprites->set_additive_blend(false);
+                }
+                if (key_focus(i)) shell_focus::draw_ring(*sprites, it.x + it.w * .5f, y + it.h * .5f, 57.f, focus);
+                break;
+            case QmKind::close: break;
             }
         }
         glDisable(GL_SCISSOR_TEST);
         // Close button (fixed, outside the scroll view).
-        const float bx = 480.f - 449.f - 23.f, by = 272.f - 209.f - 23.f + dy;
-        sprites->draw(0x11c027f5u, bx, by, 46.f, 46.f, {1.f, 1.f, 1.f, b});
+        const float bx = kQmCloseX - 30.f, by = kQmCloseY - 30.f + dy;
+        sprites->draw(0x11c027f5u, bx, by, 60.f, 60.f, {1.f, 1.f, 1.f, b});
         if (qm.close_press) {
             sprites->set_additive_blend(true);
-            sprites->draw(0xf5b88e4au, bx, by, 46.f, 46.f, {1.f, 1.f, 1.f, b});
+            sprites->draw(0xf5b88e4au, bx, by, 60.f, 60.f, {1.f, 1.f, 1.f, b});
             sprites->set_additive_blend(false);
         }
+        if (key_focus(0)) shell_focus::draw_frame(*sprites, bx + 7.f, by + 7.f, 46.f, 46.f, focus);
+        draw_scroll_bar(944.f, 37.f + dy, 500.f, kQmViewHeight, kQmContent, qm.scroll,
+            b * std::clamp(qm.bar_t / kScrollBarFade, 0.f, 1.f));
     }
 
     // A host label raster with its left edge at x, vertically centred on cy (start side mirrored
@@ -3540,25 +4734,104 @@ struct Window {
         sprites->draw(id, std::round(x), std::round(cy - h * .5f), w, h, {1.f, 1.f, 1.f, alpha});
     }
 
-    void qm_apply(const QmItem& it, float px) {
-        if (it.kind == QmKind::slider) {
-            const float v = std::clamp((px - it.x) / it.w, 0.f, 1.f);
-            (it.action == QmAction::brightness ? qm.brightness : qm.music) = v;
-            const std::string value = std::to_string(v);
-            emit_activity_strings(&home_action_callback,
-                it.action == QmAction::brightness ? "qm_brightness" : "qm_music", &value);
+    void qm_apply(const QmItem& it, float px) { if (it.kind == QmKind::slider) qm_slide(it.action, (px - it.x) / it.w); }
+    void qm_slide(QmAction action, float value) {
+        value = std::clamp(value, 0.f, 1.f);
+        (action == QmAction::brightness ? qm.brightness : qm.music) = value;
+        const std::string text = std::to_string(value);
+        emit_activity_strings(&home_action_callback, action == QmAction::brightness ? "qm_brightness" : "qm_music", &text);
+    }
+
+    void qm_activate(const QmItem& it) {
+        if (it.action == QmAction::none || it.kind == QmKind::slider) return;
+        if (it.action == QmAction::close) { close_quick_menu(); return; }
+        emit_ui_sound(it.kind != QmKind::checkbox || !qm_checked(it.action) ? sound_decide : sound_cancel);
+        const std::string none;
+        switch (it.action) {
+        case QmAction::standby:
+            qm.open = false;
+            relock_shell();
+            break;
+        case QmAction::power_off:
+            qm.open = false;
+            emit_activity_strings(&home_action_callback, "qm_power_off", &none);
+            break;
+        case QmAction::mic: {
+            qm.mic_off = !qm.mic_off;
+            const std::string value = qm.mic_off ? "1" : "0";
+            emit_activity_strings(&home_action_callback, "qm_mic", &value);
+            break;
         }
+        case QmAction::party: qm.party = !qm.party; break;
+        case QmAction::flight: emit_activity_strings(&home_action_callback, "qm_flight", &none); break;
+        case QmAction::wifi: emit_activity_strings(&home_action_callback, "qm_wifi", &none); break;
+        case QmAction::bluetooth: emit_activity_strings(&home_action_callback, "qm_bluetooth", &none); break;
+        case QmAction::help:
+            qm.help = true;
+            emit_activity_strings(&home_action_callback, "qm_help", &none);
+            break;
+        default: break;
+        }
+    }
+
+    // Where an item is for the next row of the key focus: a slider is where its knob is.
+    float qm_focus_x(const QmItem& it) const {
+        return it.kind == QmKind::slider ? it.x + it.w * qm_value(it.action) : it.x + it.w * .5f;
+    }
+    void handle_quick_menu_key(int key, bool focus_was_hidden) {
+        if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) { close_quick_menu(); return; }
+        const bool enter = key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER;
+        const int across = key == AKEYCODE_DPAD_LEFT ? -1 : key == AKEYCODE_DPAD_RIGHT ? 1 : 0;
+        const int down = key == AKEYCODE_DPAD_UP ? -1 : key == AKEYCODE_DPAD_DOWN ? 1 : 0;
+        if (!enter && !across && !down) return;
+        const auto items = qm_items();
+        const auto show = [&](int next) {
+            qm.focus = next;
+            emit_ui_sound(sound_focus);
+            const auto& it = items[static_cast<std::size_t>(next)];
+            const float top = qm_item_top(it);
+            // Only a row that is cut off moves the list, to its middle (real Vita).
+            if (it.kind != QmKind::close && (top < kQmViewTop || top + it.h > kQmViewTop + kQmViewHeight)) {
+                qm.velocity = 0.f;
+                qm.scroll_to = std::clamp(kQmTop + it.y + it.h * .5f - (kQmViewTop + kQmViewHeight * .5f), 0.f, qm_max_scroll());
+            }
+        };
+        if (qm.focus < 0 || qm.focus >= static_cast<int>(items.size())) {
+            // The first key only shows the focus, on the first item in view below the close button.
+            for (std::size_t i = 1; i < items.size(); ++i)
+                if (items[i].row > 0 && qm_item_top(items[i]) >= kQmViewTop) { show(static_cast<int>(i)); return; }
+            return;
+        }
+        if (focus_was_hidden) return;
+        const auto& from = items[static_cast<std::size_t>(qm.focus)];
+        if (enter) { qm_activate(from); return; }
+        if (across && from.kind == QmKind::slider) {
+            qm_slide(from.action, qm_value(from.action) + .1f * static_cast<float>(across));
+            return;
+        }
+        const float x = qm_focus_x(from);
+        int next = -1;
+        float best = 0.f;
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const auto& it = items[i];
+            if (it.row < 0 || it.row != from.row + down) continue;
+            const float far = qm_focus_x(it) - x;
+            if (across && far * static_cast<float>(across) <= 0.f) continue;
+            if (next < 0 || std::abs(far) < best) { next = static_cast<int>(i); best = std::abs(far); }
+        }
+        if (next >= 0) show(next);
     }
 
     int32_t handle_quick_menu_touch(int action, float px, float py) {
         const auto items = qm_items();
-        const float bx = 480.f - 449.f, by = 272.f - 209.f;
+        constexpr float bx = kQmCloseX, by = kQmCloseY;
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             qm.press = qm.slide = -1;
             qm.close_press = std::hypot(px - bx, py - by) <= 30.f;
             qm.down_y = qm.drag_y = py;
             qm.dragging = false;
             qm.velocity = 0.f;
+            qm.scroll_to = -1.f;
             if (qm.close_press || py < kQmViewTop) return 1;
             for (std::size_t i = 0; i < items.size(); ++i) {
                 const auto& it = items[i];
@@ -3568,7 +4841,7 @@ struct Window {
                     : (px >= it.x && px < it.x + it.w && py >= y && py < y + it.h);
                 if (!hit) continue;
                 if (it.kind == QmKind::slider) { qm.slide = static_cast<int>(i); qm_apply(it, px); return 1; }
-                if (it.kind == QmKind::button_green || it.kind == QmKind::button_red || it.kind == QmKind::checkbox) {
+                if (it.action != QmAction::none && it.kind != QmKind::close) {
                     qm.press = static_cast<int>(i);
                     return 1;
                 }
@@ -3599,27 +4872,7 @@ struct Window {
             const auto& it = items[static_cast<std::size_t>(pressed)];
             const float y = kQmTop + it.y - qm.scroll;
             if (!(px >= it.x && px < it.x + it.w && py >= y && py < y + it.h)) return 1;
-            emit_ui_sound(it.kind != QmKind::checkbox || !qm_checked(it.action) ? sound_decide : sound_cancel);
-            switch (it.action) {
-            case QmAction::standby:
-                qm.open = false;
-                relock_shell();
-                break;
-            case QmAction::power_off: {
-                qm.open = false;
-                const std::string none;
-                emit_activity_strings(&home_action_callback, "qm_power_off", &none);
-                break;
-            }
-            case QmAction::mic: {
-                qm.mic_off = !qm.mic_off;
-                const std::string value = qm.mic_off ? "1" : "0";
-                emit_activity_strings(&home_action_callback, "qm_mic", &value);
-                break;
-            }
-            case QmAction::party: qm.party = !qm.party; break;
-            default: break;
-            }
+            qm_activate(it);
         }
         return 1;
     }
@@ -3665,13 +4918,13 @@ struct Window {
                 text_h = float(it->second.height);
             }
         }
-        const float body_w = std::max(text_w - 8.f + 58.f, 120.f);
+        const float body_w = std::max(text_w - 8.f + 56.f, 120.f);
         const std::array<float, 4> tint{1.f, 1.f, 1.f, b};
-        const float left = draw_notification_balloon(body_w, 99.5f, tint);
+        const float left = draw_notification_balloon(body_w, 103.5f, tint);
         if (text_w > 0.f) {
             const float body_left = left + 7.f;
-            sprites->draw(notification_text_image_id, body_left + (body_w - (text_w - 8.f)) * .5f - 4.f,
-                canvas_top() + 110.f - 32.f, text_w, text_h, tint);
+            sprites->draw(notification_text_image_id, body_left + (body_w - (text_w - 8.f)) * .5f - 3.f,
+                canvas_top() + 111.f - 32.f, text_w, text_h, tint);
         }
     }
 
@@ -3694,13 +4947,16 @@ struct Window {
         for (const auto& t : transfers)
             if (!t.title_id.empty() && shell_transfers::is_active(t.phase))
                 transfer_bubble_fraction.try_emplace(t.title_id, t.fraction);
-        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size()));
+        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size(), notif_reserved()));
         if (!notif_confirm_key.empty() && std::none_of(transfers.begin(), transfers.end(), [&](const auto& t) {
                 return t.key == notif_confirm_key && shell_transfers::can_cancel(t.phase); }))
             notif_confirm_key.clear();
         if (notif_press_entry >= static_cast<int>(transfers.size())) notif_press_entry = -1;
         // What changes while the list is open is seen.
-        if (notif_open) shell_transfers::mark_seen(transfers, transfers_seen);
+        if (notif_open) {
+            shell_transfers::collect_new(transfers, transfers_seen, transfers_fresh);
+            shell_transfers::mark_seen(transfers, transfers_seen);
+        }
     }
 
     void open_notifications() {
@@ -3709,6 +4965,8 @@ struct Window {
         notif_scroll = 0.f;
         notif_touch = false;
         notif_press_entry = notif_press_button = -1;
+        transfers_fresh.clear();
+        shell_transfers::collect_new(transfers, transfers_seen, transfers_fresh);
         shell_transfers::mark_seen(transfers, transfers_seen);
         emit_ui_sound(sound_decide);
     }
@@ -3736,7 +4994,7 @@ struct Window {
         finished_transfer_keys.insert(key);
         transfers.erase(std::remove_if(transfers.begin(), transfers.end(),
             [&](const auto& t) { return t.key == key; }), transfers.end());
-        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size()));
+        notif_scroll = std::clamp(notif_scroll, 0.f, shell_transfers::max_scroll(transfers.size(), notif_reserved()));
     }
 
     // Selecting an entry: downloads ask to cancel, a failed install with its package kept installs
@@ -3785,7 +5043,7 @@ struct Window {
             notif_press_clear = clear_visible && clear_button(g.list_x, g.list_y, g.content_h).contains(px, py);
             // The cards stay still while others leave.
             notif_press_entry = notif_confirm_key.empty() && notif_removals.empty() && !notif_press_clear
-                ? entry_at(lx, ly, notif_scroll, transfers.size()) : -1;
+                ? entry_at(lx, ly, notif_scroll, transfers.size(), notif_reserved()) : -1;
             notif_press_button = notif_confirm_key.empty() ? -1 : confirm_button_at(lx, ly);
             // A finished or failed card can be swiped away.
             if (notif_press_entry >= 0 && can_dismiss(transfers[static_cast<std::size_t>(notif_press_entry)].phase))
@@ -3805,7 +5063,7 @@ struct Window {
             if (notif_swipe_idx >= 0)
                 notif_swipe_dx = px - notif_touch_x;
             else if (notif_touch_moved && notif_confirm_key.empty())
-                notif_scroll = std::clamp(notif_scroll - (py - notif_touch_last_y), 0.f, max_scroll(transfers.size()));
+                notif_scroll = std::clamp(notif_scroll - (py - notif_touch_last_y), 0.f, max_scroll(transfers.size(), notif_reserved()));
             notif_touch_last_y = py;
             return;
         }
@@ -3831,8 +5089,8 @@ struct Window {
             clear_all_notifications();
             return;
         }
-        const bool in_body = lx >= -kListPadding && lx < kListWidth + kListPadding
-            && ly >= -kListPadding && ly < body_h + kListPadding;
+        const bool in_body = lx >= -kListPadX && lx < g.width + kListPadX
+            && ly >= -kListPadY && ly < body_h + kListPadY;
         if (!notif_confirm_key.empty()) {
             if (button >= 0 && confirm_button_at(lx, ly) == button) {
                 if (button == 0) {
@@ -3847,7 +5105,7 @@ struct Window {
             }
             return;
         }
-        if (entry >= 0 && entry == entry_at(lx, ly, notif_scroll, transfers.size())) {
+        if (entry >= 0 && entry == entry_at(lx, ly, notif_scroll, transfers.size(), notif_reserved())) {
             activate_transfer(static_cast<std::size_t>(entry));
             return;
         }
@@ -3857,13 +5115,22 @@ struct Window {
     // Returns whether Back was consumed by an open shell surface.
     bool close_livearea() {
         if (launching()) return true;
-        if (qm.open) {
+        if (passcode.active()) {
+            passcode.cancel();
+            return true;
+        }
+        if (qm.open && !qm_help_open()) {
             close_quick_menu();
             return true;
         }
         if (home_dialog.open) {
-            // Back is the negative button (Cancel of a confirmation, the only button otherwise).
-            activate_home_dialog_button(0);
+            // Back is the negative button (Cancel of a confirmation, the only button otherwise); a page has none.
+            if (home_info_page() || help_window() || home_background_page()) close_home_info_page();
+            else activate_home_dialog_button(0);
+            return true;
+        }
+        if (manual.active()) {
+            manual.close();
             return true;
         }
         if (app_screen.active()) {
@@ -3882,6 +5149,10 @@ struct Window {
             } else {
                 close_notifications();
             }
+            return true;
+        }
+        if (page_index.active()) {
+            if (page_index.is_open()) handle_index_key(AKEYCODE_BACK);
             return true;
         }
         if (!livearea_deck.is_home_active()) {
@@ -3945,11 +5216,14 @@ struct Window {
             open_notifications();
             return;
         }
-        emit_ui_sound(sound_decide);
+        emit_ui_sound(sound_page_open);
         open_livearea_tab(entry->id, entry->catalog_index, screen_x, screen_y);
     }
 
     void tick_home(float elapsed) {
+        // Also while an application or a LiveArea covers Home: the open titles follow an install or a removal at once
+        // (their icon in the status bar goes by the catalogue index).
+        ensure_home_initialized();
         constexpr float kTwoPi = 6.28318530717958647692f;
         home_motion_phase = emucorev::paf::advance_bubble_phase(home_motion_phase, elapsed, 1.f);
         home_focus_pulse += elapsed * 4.71238898f;
@@ -3987,11 +5261,16 @@ struct Window {
         step_pad_repeat(elapsed);
         step_notif(elapsed);
         livearea_deck.step(elapsed);
+        page_index.layout(edge_left(), cw - safe_l, cw);
+        page_index.step(elapsed);
         edit_visual.step(elapsed);
         step_home_dialog(elapsed);
         step_quick_menu(elapsed);
         apply_pending_app_pages();
         app_screen.step(elapsed);
+        step_running_application();
+        step_manual(elapsed);
+        livearea_focus_time = std::fmod(livearea_focus_time + elapsed, 4.f / 3.f);
         step_launch(elapsed);
         // Provisional 200 ms linear fade: the emulated reference confirms the
         // end states (dimmed Home, opaque balloon) but not the exact curve.
@@ -4041,17 +5320,12 @@ struct Window {
     }
 
     std::pair<int, int> hit_test_home_slot(float px, float py, float max_dist) const {
-        const float scroll_y = home_scroll.scroll_y();
-        const int pages = desktop.page_count();
-        const int p_min = std::clamp(
-            static_cast<int>(std::floor(scroll_y / emucorev::paf::kHomePageHeight)), 0, pages - 1);
-        const int p_max = std::clamp(
-            static_cast<int>(std::ceil(scroll_y / emucorev::paf::kHomePageHeight)), 0, pages - 1);
+        const auto [p_min, p_max] = visible_home_pages();
         float best = max_dist * max_dist;
         int bp = -1, bs = -1;
         for (int p = p_min; p <= p_max; ++p) {
             for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
-                const auto sp = emucorev::paf::home_slot_screen_position(p, s, scroll_y);
+                const auto sp = slot_view_position(p, s);
                 const float dx = px - sp.x, dy = py - sp.y;
                 const float d2 = dx * dx + dy * dy;
                 if (d2 <= best) {
@@ -4065,10 +5339,20 @@ struct Window {
     }
 
     int32_t handle_app_input(AInputEvent* event) {
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY && key_code(event) == AKEYCODE_BUTTON_MODE) {
+            // PS button: a short press leaves to the LiveArea, holding it opens the quick menu.
+            if (key_action(event) == AKEY_EVENT_ACTION_DOWN) {
+                if (key_repeat(event) == 0) ps_down();
+            } else if (key_action(event) == AKEY_EVENT_ACTION_UP && ps_up()) app_leave_request = true;
+            return 1;
+        }
         if (app_popup.open) return handle_app_popup_input(event);
         if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
             if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 1;
             int key = key_code(event);
+            const bool steers = key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_DPAD_UP
+                || key == AKEYCODE_DPAD_DOWN || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER;
+            if (steers && app_screen.reveal_focus()) return 1;
             if (app_screen.extra_key(key == AKEYCODE_DPAD_LEFT, key == AKEYCODE_DPAD_RIGHT, key == AKEYCODE_BUTTON_Y))
                 return 1;
             if (key == AKEYCODE_ENTER || key == AKEYCODE_DPAD_CENTER) key = AKEYCODE_BUTTON_A;
@@ -4080,6 +5364,17 @@ struct Window {
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t t = AMotionEvent_getEventTime(event);
+        // Holding the information bar opens the quick menu here, too.
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            app_bar_touch = py - canvas_top() < 32.f;
+            home_touch_start = {px, py};
+            if (app_bar_touch) ps_down();
+        }
+        if (app_bar_touch) {
+            if (std::hypot(px - home_touch_start.x, py - home_touch_start.y) > 28.f) ps_hold_active = false;
+            if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) ps_up();
+            return 1;
+        }
         if (action == AMOTION_EVENT_ACTION_DOWN) { app_last_event_ns = t; app_screen.touch_down(px, py); }
         else if (action == AMOTION_EVENT_ACTION_MOVE) {
             const float dt = std::clamp(float(t - app_last_event_ns) * 1e-9f, 0.001f, 0.1f);
@@ -4090,12 +5385,14 @@ struct Window {
         return 1;
     }
     std::int64_t app_last_event_ns = 0;
+    bool app_bar_touch = false;
 
     int32_t handle_shell_input(AInputEvent* event) {
         if (!ensure_home_initialized()) return 0;
         if (launching()) return 1;  // a title is starting: the shell takes no more input
         // A shell dialog or the quick menu over an application page is modal: no touch or key reaches the page
         // below while it is open (the dialog's own handling follows).
+        if (manual_takes_input()) return handle_manual_input(event);
         if (app_screen.active() && !home_dialog.open && !qm.open && !qm.closing) return handle_app_input(event);
 
         if (input_type(event) == AINPUT_EVENT_TYPE_KEY) {
@@ -4106,18 +5403,38 @@ struct Window {
                     if (key_repeat(event) == 0) ps_down();
                 } else if (key_action(event) == AKEY_EVENT_ACTION_UP && ps_up()) {
                     if (qm.open) close_quick_menu();
-                    else if (!livearea_deck.is_home_active() && livearea_deck.slide_to_home()) emit_ui_sound(sound_page_scroll);
+                    // A LiveArea: every open page side by side (real Vita). Once more: Home.
+                    else if (page_index.is_open()) choose_index_page(0);
+                    else if (!livearea_deck.is_home_active()) open_page_index();
+                }
+                return 1;
+            }
+            // While a folder name is edited the keys belong to the host's EditText (this window's input queue sees them
+            // first, the keyboard's Backspace included); only back / circle ends the edit.
+            if (folder_editing) {
+                if (key != AKEYCODE_BACK && key != AKEYCODE_BUTTON_B && key != AKEYCODE_ESCAPE) return 0;
+                if (key_action(event) == AKEY_EVENT_ACTION_DOWN && key_repeat(event) == 0) {
+                    folder_editing = false;
+                    emit_activity_strings(&home_action_callback, "folder_edit_end", &kNoSecondArg);
                 }
                 return 1;
             }
             if (key_action(event) != AKEY_EVENT_ACTION_DOWN || key_repeat(event) != 0)
                 return 0;
-            if (qm.open) {
-                if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) close_quick_menu();
+            const bool steers = key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_DPAD_UP
+                || key == AKEYCODE_DPAD_DOWN || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER;
+            // The first button after a touch only brings the focus ring back: nothing unseen is moved or opened.
+            const bool focus_was_hidden = steers && !std::exchange(home_key_focus, home_key_focus || steers);
+            if (qm.open && !qm_help_open()) {
+                handle_quick_menu_key(key, focus_was_hidden);
                 return 1;
             }
             if (home_dialog.open) {
-                if (home_info_page()) {
+                if (home_background_page()) {
+                    handle_background_key(key);
+                    return 1;
+                }
+                if (home_info_page() || help_window()) {
                     // Circle / back leaves the page (the back button's direct key), up / down scroll.
                     if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) close_home_info_page();
                     else if (key == AKEYCODE_DPAD_UP || key == AKEYCODE_DPAD_DOWN)
@@ -4127,6 +5444,8 @@ struct Window {
                 }
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
                     activate_home_dialog_button(0);
+                } else if (text_entry() && key != AKEYCODE_BUTTON_A && key != AKEYCODE_DPAD_LEFT && key != AKEYCODE_DPAD_RIGHT) {
+                    return 0;  // typed on a keyboard: for the text field (its Enter ends the entry)
                 } else if (key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
                     if (home_dialog.key_focus) activate_home_dialog_button(home_dialog.focus);
                     else home_dialog.key_focus = true;
@@ -4155,12 +5474,17 @@ struct Window {
                 }
                 return 1;
             }
+            if (page_index.active()) return handle_index_key(key);
             if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE) {
                 if (!livearea_deck.is_home_active() || edit_visual.folder_open || edit_visual.edit_mode) {
                     close_livearea();
                     return 1;
                 }
                 return 0;
+            }
+            if (focus_was_hidden && livearea_deck.is_home_active() && !edit_visual.edit_mode) {
+                emit_ui_sound(sound_focus);
+                return 1;
             }
             if (edit_visual.folder_open) {
                 const auto* f = desktop.entry_at(edit_visual.open_folder_page, edit_visual.open_folder_slot);
@@ -4175,18 +5499,25 @@ struct Window {
                     if ((key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER)
                         && folder_focus_idx >= 0 && folder_focus_idx < n) {
                         const int cat_idx = f->members[static_cast<std::size_t>(folder_focus_idx)];
-                        const auto sp = emucorev::paf::home_slot_screen_position(
-                            0, folder_focus_idx, 0.f, emucorev::paf::HomeGridLayout::folder);
+                        const auto sp = folder_member_point(folder_focus_idx);
                         edit_visual.close_folder();
-                        emit_ui_sound(sound_decide);
+                        emit_ui_sound(sound_page_open);
                         open_livearea_tab(
-                            home_catalog_items[static_cast<std::size_t>(cat_idx)].id, cat_idx, sp.x, sp.y + 18.f);
+                            home_catalog_items[static_cast<std::size_t>(cat_idx)].id, cat_idx, sp.x, sp.y);
                         return 1;
                     }
                 }
                 return 1;
             }
             if (!livearea_deck.is_home_active()) {
+                const int dx = key == AKEYCODE_DPAD_RIGHT ? 1 : key == AKEYCODE_DPAD_LEFT ? -1 : 0;
+                const int dy = key == AKEYCODE_DPAD_DOWN ? 1 : key == AKEYCODE_DPAD_UP ? -1 : 0;
+                if (dx || dy) {
+                    const auto* page = ensure_livearea_snapshot(
+                        livearea_deck.tabs()[std::size_t(livearea_deck.active_tab_index())].title_id);
+                    if (page && !page->targets.empty() && move_livearea_focus(*page, dx, dy)) return 1;
+                    if (dy) return 1;
+                }
                 if (key == AKEYCODE_BUTTON_L1 || key == AKEYCODE_DPAD_LEFT) {
                     if (livearea_deck.slide_left()) { emit_ui_sound(sound_page_scroll); return 1; }
                 } else if (key == AKEYCODE_BUTTON_R1 || key == AKEYCODE_DPAD_RIGHT) {
@@ -4198,9 +5529,9 @@ struct Window {
                             livearea_deck.tabs()[static_cast<std::size_t>(idx)].title_id);
                         if (snap && !snap->targets.empty()) {
                             emit_ui_sound(sound_decide);
-                            emit_livearea_target_request(
+                            start_livearea_target(
                                 livearea_deck.tabs()[static_cast<std::size_t>(idx)].title_id,
-                                snap->targets.front().id);
+                                snap->targets[std::size_t(std::max(0, livearea_marked(snap->title_id, *snap)))].id);
                         }
                     }
                     return 1;
@@ -4248,9 +5579,15 @@ struct Window {
         if (surface_w <= 0 || surface_h <= 0) return 0;
         const auto [px, py] = to_content(AMotionEvent_getX(event, 0), AMotionEvent_getY(event, 0));
         const std::int64_t event_ns = AMotionEvent_getEventTime(event);
+        if (action == AMOTION_EVENT_ACTION_DOWN) {
+            home_key_focus = false;
+            // The quick menu took the end of the touch that opened it: a new touch starts clean, or its end would be
+            // dropped (a tap lost, and the press left behind turned into the hold that starts the edit mode).
+            ps_hold_fired = false;
+        }
 
         // Quick menu: modal while shown.
-        if (qm.open) return handle_quick_menu_touch(action, px, py);
+        if (qm.open && !qm_help_open()) return handle_quick_menu_touch(action, px, py);
         if (qm.closing) return 1;
         // Holding the information bar opens the quick menu (the touch PS button, see ps_down).
         if (action == AMOTION_EVENT_ACTION_DOWN && py - canvas_top() < 36.f && !edit_visual.edit_mode) ps_down();
@@ -4261,7 +5598,7 @@ struct Window {
             if (ps_hold_fired) { ps_hold_fired = false; topbar_drag = false; return 1; }
         }
         // Home dialog: modal while shown.
-        if (home_dialog.open) return handle_home_dialog_touch(action, px, py);
+        if (home_dialog.open) return handle_home_dialog_touch(action, px, py, AMotionEvent_getEventTime(event));
         // A pressed option item: chosen when the touch ends on it.
         if (callout_open && callout_press >= 0 && action != AMOTION_EVENT_ACTION_DOWN) {
             if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
@@ -4312,13 +5649,14 @@ struct Window {
                     // The '...' badge of a member opens its option list.
                     const int count = std::min(static_cast<int>(folder->members.size()), emucorev::paf::kHomeSlotsPerPage);
                     for (int m = 0; m < count; ++m) {
-                        const auto sp = emucorev::paf::home_slot_screen_position(
-                            0, m, 0.f, emucorev::paf::HomeGridLayout::folder);
-                        if (std::hypot(px - (sp.x + 46.f), py - (sp.y + 18.f - 36.f)) <= 24.f) {
+                        const auto sp = folder_member_point(m);
+                        if (std::hypot(px - (sp.x + 44.4f), py - sp.y) <= 26.f) {
                             callout_open = true;
                             callout_member = m;
-                            callout_x = sp.x;
-                            callout_y = sp.y + 18.f;
+                            const auto anchor = callout_anchor(emucorev::paf::home_slot_screen_position(
+                                0, m, 0.f, emucorev::paf::HomeGridLayout::folder));
+                            callout_x = anchor.x;
+                            callout_y = anchor.y;
                             emit_ui_sound(sound_focus);
                             return 1;
                         }
@@ -4328,9 +5666,8 @@ struct Window {
                     const int n = std::min(static_cast<int>(folder->members.size()),
                         emucorev::paf::kHomeSlotsPerPage);
                     for (int m = 0; m < n; ++m) {
-                        const auto sp = emucorev::paf::home_slot_screen_position(
-                            0, m, 0.f, emucorev::paf::HomeGridLayout::folder);
-                        if (std::hypot(px - sp.x, py - (sp.y + 18.f)) <= 66.f) {
+                        const auto sp = folder_member_point(m);
+                        if (std::hypot(px - sp.x, py - sp.y) <= 66.f * edit_view_scale()) {
                             folder_touch_idx = m;
                             break;
                         }
@@ -4338,7 +5675,7 @@ struct Window {
                 }
                 // A hold on a member or on the name enters edit mode (shell.elf: the Home page widget events
                 // 0x2000d/e/f feed the same drag/hold handler; the 0.55 s hold is the Home value).
-                const bool on_name = std::abs(px - 480.f) < 250.f && py > 60.f && py < 135.f;
+                const bool on_name = on_folder_name(px, py);
                 folder_hold_active = !edit_visual.edit_mode && (folder_touch_idx >= 0 || on_name);
                 return 1;
             }
@@ -4356,7 +5693,7 @@ struct Window {
                     folder_touch_idx = -1;
                     return 1;
                 }
-                const bool outside = px < 62.f || px > 898.f || py < 56.f || py > 512.f;
+                const bool outside = outside_folder(px, py) || py < 40.f || py > 512.f;
                 const bool was_dragging = std::exchange(folder_drag_active, false);
                 if (was_dragging && !outside) {
                     // Released inside the panel: the application goes back to its place.
@@ -4378,6 +5715,14 @@ struct Window {
                         edit_visual.close_folder();
                         home_scroll.set_page_count(desktop.page_count());
                         sync_visual_slots_with_desktop();
+                        for (int p = 0; p < desktop.page_count(); ++p) {
+                            for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
+                                const auto* e = desktop.entry_at(p, s);
+                                if (!e || e->kind != emucorev::paf::HomeEntryKind::app || e->catalog_index != cat_idx) continue;
+                                const auto to = slot_view_position(p, s);
+                                start_bubble_move(e->id, px - to.x, py - to.y, 0.f);
+                            }
+                        }
                         persist_home_layout();
                         emit_ui_sound(sound_decide);
                     }
@@ -4387,14 +5732,13 @@ struct Window {
                     && folder_touch_idx < static_cast<int>(folder->members.size())
                     && std::hypot(px - home_touch_start.x, py - home_touch_start.y) < 30.f) {
                     const int cat_idx = folder->members[static_cast<std::size_t>(folder_touch_idx)];
-                    const auto sp = emucorev::paf::home_slot_screen_position(
-                        0, folder_touch_idx, 0.f, emucorev::paf::HomeGridLayout::folder);
+                    const auto sp = folder_member_point(folder_touch_idx);
                     edit_visual.close_folder();
                     folder_touch_idx = -1;
-                    emit_ui_sound(sound_decide);
+                    emit_ui_sound(sound_page_open);
                     open_livearea_tab(
                         home_catalog_items[static_cast<std::size_t>(cat_idx)].id, cat_idx,
-                        sp.x, sp.y + 18.f);
+                        sp.x, sp.y);
                     return 1;
                 }
                 if (edit_visual.edit_mode && folder && folder_touch_idx < 0 && edit_visual.folder_blend > 0.9f
@@ -4402,7 +5746,7 @@ struct Window {
                     // The name field (template eed0f97e text_box db885465): a tap on it gives it the keyboard
                     // (the host's hidden EditText, 51 characters), a tap elsewhere ends the edit
                     // (FUN_810c5eaa). PROVISIONAL: the field's touch area.
-                    const bool on_field = std::abs(px - 480.f) < 250.f && py > 60.f && py < 135.f;
+                    const bool on_field = on_folder_name(px, py);
                     if (on_field && !folder_editing) {
                         folder_editing = true;
                         folder_caret_t = 0.f;
@@ -4419,7 +5763,7 @@ struct Window {
                     }
                 }
                 folder_touch_idx = -1;
-                if (px < 62.f || px > 898.f || py < 56.f || py > 512.f) {
+                if (outside) {
                     edit_visual.close_folder();
                     emit_ui_sound(sound_cancel);
                 }
@@ -4439,6 +5783,8 @@ struct Window {
             return 1;
         }
 
+        if (page_index.active()) return handle_index_touch(action, px);
+
         if (action == AMOTION_EVENT_ACTION_DOWN) {
             home_touch_start = {px, py};
             home_drag_last_x = px;
@@ -4454,8 +5800,9 @@ struct Window {
             home_touch_slot = -1;
 
             // Top bar Home/App chip strip tap (only when Edit Mode inactive).
-            if (py - canvas_top() < 36.f && !edit_visual.edit_mode && livearea_deck.tab_count() > 0) {
-                topbar_drag = true;
+            // Without open pages the bar still keeps the touch: holding it opens the quick menu, never the edit mode.
+            if (py - canvas_top() < 36.f && !edit_visual.edit_mode) {
+                topbar_drag = livearea_deck.tab_count() > 0;
                 return 1;
             }
             // Active LiveArea top-right peel corner hit-test.
@@ -4482,49 +5829,58 @@ struct Window {
                     home_scroll.set_page_count(desktop.page_count());
                     home_page = home_scroll.current_page();
                     persist_home_layout();
-                    emit_ui_sound(sound_cancel);
+                    emit_ui_sound(sound_back);
                     return 1;
                 }
-                if (px >= edge_right() - 156.f && px <= edge_right() - 84.f && py > edge_bottom() - 68.f) {
-                    // As on the Vita: the wallpaper tool chooses the background of this page.
-                    emit_ui_sound(sound_decide);
-                    emit_activity_strings(&exit_request_callback,
-                        "wallpaper:" + std::to_string(home_scroll.current_page()), nullptr);
-                    return 1;
-                }
-                if (px > edge_right() - 84.f && py > edge_bottom() - 68.f) {
-                    const int new_p = desktop.add_page();
-                    home_scroll.set_page_count(desktop.page_count());
-                    home_scroll.snap_to_page(new_p);
-                    home_page = new_p;
-                    persist_home_layout();
-                    emit_ui_sound(sound_page_scroll);
-                    return 1;
+                const auto [tool_first, tool_last] = visible_home_pages();
+                for (int p = tool_first; p <= tool_last; ++p) {
+                    const auto over = [&](float dx, float dy, float half_w, float half_h) {
+                        const auto c = page_point(p, dx, dy);
+                        return std::abs(px - c.x) <= half_w && std::abs(py - c.y) <= half_h;
+                    };
+                    if (over(kPageBackgroundToolX, kPageBackgroundToolY, 38.f, 30.f)) {
+                        // Every page has its own background tool.
+                        emit_ui_sound(sound_decide);
+                        emit_activity_strings(&exit_request_callback, "wallpaper:" + std::to_string(p), nullptr);
+                        return 1;
+                    }
+                    if (desktop.page_count() < emucorev::paf::kHomeMaxPages
+                        && over(kNewPageToolX, kNewPageToolY, 46.f, 34.f)) {
+                        // The new page goes between this page and the next; what is on the screen stays put.
+                        const int new_p = desktop.insert_page(p + 1);
+                        emit_activity_strings(&exit_request_callback, "page_inserted:" + std::to_string(new_p), nullptr);
+                        home_scroll.set_page_count(desktop.page_count());
+                        if (new_p <= home_scroll.current_page()) home_scroll.jump_to_page(home_scroll.current_page() + 1);
+                        if (home_focus_page >= new_p) ++home_focus_page;
+                        home_scroll.snap_to_page(new_p);
+                        home_page = new_p;
+                        persist_home_layout();
+                        emit_ui_sound(sound_page_scroll);
+                        return 1;
+                    }
                 }
                 // Hit-test '...' badge first, then occupied bubble to drag-reorder.
-                const float sy = home_scroll.scroll_y();
-                const int p_min = std::clamp(
-                    static_cast<int>(std::floor(sy / emucorev::paf::kHomePageHeight)),
-                    0, desktop.page_count() - 1);
-                const int p_max = std::clamp(
-                    static_cast<int>(std::ceil(sy / emucorev::paf::kHomePageHeight)),
-                    0, desktop.page_count() - 1);
-                for (int p = p_min; p <= p_max; ++p) {
+                const float view_scale = edit_view_scale();
+                for (int p = tool_first; p <= tool_last; ++p) {
                     for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
                         const auto* entry = desktop.entry_at(p, s);
                         if (!entry || removing_bubbles.contains(entry->id)) continue;
                         const auto pos = entry_screen_position(p, s, entry->id);
                         if (entry->kind == emucorev::paf::HomeEntryKind::app
-                            && std::hypot(px - (pos.x + 46.f), py - (pos.y - 36.f)) <= 24.f) {
+                            && std::hypot(px - (pos.x + kEditBadgeX * view_scale),
+                                py - (pos.y + kEditBadgeY * view_scale)) <= 26.f) {
                             callout_open = true;
                             callout_page = p;
                             callout_slot = s;
-                            callout_x = pos.x;
-                            callout_y = pos.y;
+                            // The list points at the bubble (anchor measured on three real Vita frames).
+                            const auto slot = emucorev::paf::home_slot_screen_position(p, s, home_scroll.scroll_y());
+                            const auto anchor = callout_anchor(slot);
+                            callout_x = anchor.x;
+                            callout_y = anchor.y;
                             emit_ui_sound(sound_focus);
                             return 1;
                         }
-                        if (std::hypot(px - pos.x, py - pos.y) <= emucorev::paf::kHomeBubbleSize * 0.5f) {
+                        if (std::hypot(px - pos.x, py - pos.y) <= emucorev::paf::kHomeBubbleSize * 0.5f * view_scale) {
                             edit_drag_active = true;
                             edit_drag_src_page = p;
                             edit_drag_src_slot = s;
@@ -4535,6 +5891,14 @@ struct Window {
                     }
                 }
                 return 1;
+            }
+            livearea_pressed = 0;
+            if (!livearea_deck.is_home_active()) {
+                std::string id;
+                const auto* page = livearea_target_at(px, py, id) ? ensure_livearea_snapshot(
+                    livearea_deck.tabs()[std::size_t(livearea_deck.active_tab_index())].title_id) : nullptr;
+                if (page) livearea_pressed = int(std::find_if(page->targets.begin(), page->targets.end(),
+                    [&](const auto& t) { return t.id == id; }) - page->targets.begin());
             }
             // Normal Home hit test
             if (livearea_deck.is_home_active()) {
@@ -4565,6 +5929,7 @@ struct Window {
             const float dt = std::clamp(
                 float(event_ns - home_drag_last_event_ns) * 1.0e-9f, 0.001f, 0.1f);
             if (!home_drag_moved && !home_horiz_drag && std::hypot(dx_total, dy_total) > 14.f) {
+                livearea_pressed = 0;
                 home_touch_down = false;
                 home_touch_page = -1;
                 home_touch_slot = -1;
@@ -4580,7 +5945,7 @@ struct Window {
             if (home_horiz_drag) {
                 livearea_deck.update_horizontal_drag(px / pager_scale(), dt);
             } else if (home_drag_moved) {
-                home_scroll.drag_by(py - home_drag_last_y, dt);
+                home_scroll.drag_by((py - home_drag_last_y) / edit_view_scale(), dt);
             }
             home_drag_last_x = px;
             home_drag_last_y = py;
@@ -4589,6 +5954,7 @@ struct Window {
         }
 
         if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+            livearea_pressed = 0;
             if (peeker_peel_drag) {
                 peeker_peel_drag = false;
                 const auto res = livearea_deck.end_peel_drag(action == AMOTION_EVENT_ACTION_CANCEL);
@@ -4600,7 +5966,14 @@ struct Window {
             if (edit_drag_active) {
                 edit_drag_active = false;
                 if (action == AMOTION_EVENT_ACTION_UP) {
-                    const auto [dp, ds] = hit_test_home_slot(px, py, 76.f);
+                    const auto [dp, ds] = hit_test_home_slot(px, py, 76.f * edit_view_scale());
+                    // Where every bubble stands before the change; the ones with a new place travel to it.
+                    std::unordered_map<std::string, emucorev::paf::HomeScreenPoint> stood;
+                    for (int p = 0; p < desktop.page_count(); ++p)
+                        for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s)
+                            if (const auto* e = desktop.entry_at(p, s)) stood[e->id] = slot_view_position(p, s);
+                    const auto* carried = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
+                    const std::string carried_id = carried ? carried->id : std::string();
                     const auto* tapped = desktop.entry_at(edit_drag_src_page, edit_drag_src_slot);
                     if (tapped && tapped->kind == emucorev::paf::HomeEntryKind::folder
                         && dp == edit_drag_src_page && ds == edit_drag_src_slot
@@ -4631,6 +6004,19 @@ struct Window {
                             emit_ui_sound(sound_decide);
                         }
                     }
+                    for (int p = 0; p < desktop.page_count(); ++p) {
+                        for (int s = 0; s < emucorev::paf::kHomeSlotsPerPage; ++s) {
+                            const auto* e = desktop.entry_at(p, s);
+                            if (!e) continue;
+                            const auto to = slot_view_position(p, s);
+                            if (e->id == carried_id) {
+                                start_bubble_move(e->id, edit_drag_x - to.x, edit_drag_y - to.y, kDraggedGrow);
+                            } else if (const auto it = stood.find(e->id); it != stood.end()
+                                    && (it->second.x != to.x || it->second.y != to.y)) {
+                                start_bubble_move(e->id, it->second.x - to.x, it->second.y - to.y, 0.f);
+                            }
+                        }
+                    }
                 }
                 edit_drag_src_page = -1;
                 edit_drag_src_slot = -1;
@@ -4646,6 +6032,8 @@ struct Window {
                     const int idx = static_cast<int>(std::floor((px - start_x) / pitch));
                     if (idx == 0) {
                         if (livearea_deck.slide_to_home()) emit_ui_sound(sound_page_scroll);
+                    } else if (idx > 0 && idx - 1 == livearea_deck.active_tab_index()) {
+                        open_page_index();  // the page that is shown already: the touch way to the index
                     } else if (idx > 0 && idx - 1 < livearea_deck.tab_count()) {
                         if (livearea_deck.slide_to_tab(idx - 1)) emit_ui_sound(sound_page_scroll);
                     }
@@ -4691,7 +6079,7 @@ struct Window {
                     std::string target;
                     if (livearea_target_at(px, py, target)) {
                         emit_ui_sound(sound_decide);
-                        emit_livearea_target_request(
+                        start_livearea_target(
                             livearea_deck.tabs()[static_cast<std::size_t>(livearea_deck.active_tab_index())].title_id,
                             target);
                     }
@@ -4802,20 +6190,18 @@ struct Window {
             tick_home(elapsed);
             return;
         }
-        if (lock_anim_state == LockAnimState::idle)
+        if (lock_anim_state == LockAnimState::idle || lock_anim_state == LockAnimState::asking)
             return;
-        if (lock_anim_state == LockAnimState::peeling) tick_home(elapsed);
         anim_elapsed += elapsed;
         const float t = anim_duration > 0.f ? std::clamp(anim_elapsed / anim_duration, 0.f, 1.f) : 1.f;
         if (lock_anim_state == LockAnimState::peeling) {
-            const float alpha_t = std::clamp(anim_elapsed / 0.300f, 0.f, 1.f);
-            const float alpha_eased = 1.f - (1.f - alpha_t) * (1.f - alpha_t);
-            lock_page_alpha = 1.f - alpha_eased;
-            lock_exit_z = 200.f * alpha_eased;
+            const auto exit = emucorev::paf::lock_exit(anim_elapsed);
+            lock_light = exit.light;
+            lock_exit_z = 960.f * (1.f - 1.f / exit.scale);
         } else {
             lock_exit_z = 0.f;
         }
-        // PAF curve 0x19 is sine-in for the exit peel. Curve 0x15 is
+        // The page turns over on a sine (fitted to the fold of 5 frames of a real Vita, within 2 %). Curve 0x15 is
         // quadratic-out for a return to the resting fold point.
         const float factor = lock_anim_state == LockAnimState::peeling
             ? std::sin(t * 1.5707963267948966f)
@@ -4825,54 +6211,64 @@ struct Window {
             anim_start_point.y + (anim_target_point.y - anim_start_point.y) * factor
         };
         update_lock_fold(next_point);
-        if (t >= 1.f) {
+        if (lock_anim_state == LockAnimState::peeling ? anim_elapsed >= emucorev::paf::kLockExitSeconds : t >= 1.f) {
             if (lock_anim_state == LockAnimState::peeling) {
-                lock_anim_state = LockAnimState::unlocked;
                 lock_exit_z = 0.f;
-                home_visible = true;
+                lock_light = 1.f;
+                if (passcode_locks.load()) {
+                    lock_anim_state = LockAnimState::asking;
+                    emit_activity_strings(&home_action_callback, "passcode_unlock", &kNoSecondArg);
+                } else unlock_home();
             } else {
                 lock_anim_state = LockAnimState::idle;
             }
         }
     }
 
+    // Home comes up out of black.
+    void unlock_home() {
+        lock_anim_state = LockAnimState::unlocked;
+        home_visible = true;
+        home_enter_elapsed = 0.f;
+    }
+
     bool lock_needs_background() const noexcept {
-        return home_visible || lock_anim_state == LockAnimState::peeling;
+        return home_visible;
     }
 
     bool is_livearea_visible() const noexcept { return livearea_deck.is_livearea_visible(); }
 
+    // Real Vita: while the pages scroll the wave of the page left behind stays, then it flows into the new page's one.
+    // PROVISIONAL: the length of that change (between 0.7 and 1.5 s on the console's frames).
+    static constexpr float kWaveFadeSeconds = 1.f;
+    int wave_page() const {
+        if (applied_wave_page >= 0 && (home_scroll.is_dragging() || home_scroll.is_settling())) return applied_wave_page;
+        return home_scroll.current_page();
+    }
+
     void ensure_wave() {
-        // Called every frame (tick and draw): the theme name is only copied when the theme changed.
+        // Called every frame (tick and draw): the theme name is only copied when the theme or the page changed.
         std::uint64_t rev = 0;
-        {
-            const std::lock_guard lock_guard(status_mutex);
-            rev = wave_theme_revision;
-        }
-        if (wave && rev == applied_wave_theme_revision) return;
+        const int page = wave_page();
         std::string theme_name;
         {
             const std::lock_guard lock_guard(status_mutex);
+            rev = wave_theme_revision;
+            if (wave && rev == applied_wave_theme_revision && page == applied_wave_page) return;
             theme_name = requested_wave_theme;
-        }
-        auto sync_index = [&](const emucorev::paf::WaveThemePreset& active) {
-            const auto presets = emucorev::paf::wave_theme_presets();
-            for (std::size_t i = 0; i < presets.size(); ++i) {
-                if (presets[i].name == active.name) {
-                    wave_theme_index = i;
-                    break;
-                }
+            if (static_cast<std::size_t>(page) < home_page_waves.size()) {
+                const auto& own = home_page_waves[static_cast<std::size_t>(page)];
+                if (!own.empty() && own != kPagePhoto) theme_name = own;
             }
-        };
-        if (!wave) {
-            wave = std::make_unique<emucorev::paf::WaveRenderer>(theme_name);
-            sync_index(wave->theme());
-            applied_wave_theme_revision = rev;
-        } else if (rev != applied_wave_theme_revision) {
-            wave->set_theme(theme_name);
-            sync_index(wave->theme());
-            applied_wave_theme_revision = rev;
         }
+        const auto& target = emucorev::paf::wave_theme_preset_or_default(theme_name);
+        if (!wave) wave = std::make_unique<emucorev::paf::WaveRenderer>(target.name);
+        else if (target.name != wave->theme().name) wave->fade_to_theme(target, kWaveFadeSeconds);
+        const auto presets = emucorev::paf::wave_theme_presets();
+        for (std::size_t i = 0; i < presets.size(); ++i)
+            if (presets[i].name == target.name) wave_theme_index = i;
+        applied_wave_theme_revision = rev;
+        applied_wave_page = page;
     }
 
     void tick_wave(float elapsed) {
@@ -4889,6 +6285,30 @@ struct Window {
 
     // Home background: theme/photo page images when set (cover-scaled,
     // cross-faded while scrolling between pages), otherwise the wave.
+    // Home comes up at once after the lock screen: its wave, bubbles and titles (shaders, meshes, textures) are made
+    // while the lock screen rests, the wave before that screen is first shown. The lock screen covers what this draws.
+    void prepare_home() {
+        if (home_visible || lock_anim_state != LockAnimState::idle) return;
+        if (!wave) {
+            draw_wave();
+        } else if (ensure_home_initialized() && prepared_home_catalog_revision != applied_home_catalog_revision) {
+            draw_livearea_and_home_composition();
+            prepared_home_catalog_revision = applied_home_catalog_revision;
+        } else {
+            return;
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glViewport(0, 0, target_w, target_h);
+        glClear(GL_COLOR_BUFFER_BIT);
+    }
+
+    // Black over the whole canvas.
+    void draw_shade(float alpha) {
+        if (alpha <= 0.f) return;
+        sprites_begin();
+        sprites->draw(0, -cx0, -cy0, cw, ch, {0.f, 0.f, 0.f, alpha});
+    }
+
     void draw_wave() {
         std::vector<std::uint32_t> wallpapers;
         {
@@ -5017,6 +6437,15 @@ struct Window {
         }
         return 1;
     }
+    float key_idle = 0.f;
+    void step_key_idle(float elapsed) {
+        if (key_idle > shell_focus::kIdleSeconds) return;
+        key_idle += elapsed;
+        if (key_idle <= shell_focus::kIdleSeconds) return;
+        home_key_focus = home_dialog.key_focus = false;
+        app_screen.hide_focus();
+        passcode.hide_focus();
+    }
     // Auto-repeat of a held direction: 0.45 s, then every 0.12 s (PROVISIONAL, the firmware's repeat is not decoded).
     void step_pad_repeat(float elapsed) {
         if (pad_held < 0) return;
@@ -5028,13 +6457,22 @@ struct Window {
     }
 
     int32_t handle_input(AInputEvent* event) {
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY) key_idle = 0.f;
         if (!injected_key.active && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
             && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_JOYSTICK) == AINPUT_SOURCE_CLASS_JOYSTICK
             && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_POINTER) == 0)
             return handle_pad_axes(event);
+        if (input_type(event) == AINPUT_EVENT_TYPE_KEY
+            && (key_code(event) == AKEYCODE_VOLUME_UP || key_code(event) == AKEYCODE_VOLUME_DOWN)) {
+            // The shell shows its own volume bar in place of the system's.
+            const std::string step = key_code(event) == AKEYCODE_VOLUME_UP ? "1" : "-1";
+            if (key_action(event) == AKEY_EVENT_ACTION_DOWN) emit_activity_strings(&home_action_callback, "volume", &step);
+            return 1;
+        }
         if (preview_scene.load() == 4) return handle_wave_input(event);
+        if (passcode.active()) return handle_passcode_input(event);
         if (home_visible) return handle_shell_input(event);
-        if (lock_anim_state == LockAnimState::peeling) return 1;
+        if (lock_anim_state == LockAnimState::peeling || lock_anim_state == LockAnimState::asking) return 1;
         if (input_type(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         if (surface_w <= 0 || surface_h <= 0) return 0;
@@ -5043,7 +6481,7 @@ struct Window {
         // Convert to the PageTurn widget's centered, Y-up local coordinates.
         const emucorev::paf::PagePoint widget_point{
             px - preview_width * .5f - lock_page_config.position.x,
-            preview_height * .5f - py - lock_page_config.position.y};
+            preview_height * .5f - py - lock_page_config.position.y + lock_shift_y()};
         const auto rest_point = lock_fold_point(lock_layout.rest);
 
         if (action == AMOTION_EVENT_ACTION_DOWN) {
@@ -5076,11 +6514,11 @@ struct Window {
                     : emucorev::paf::page_turn_release({dx, dy}, 280.f, false, false);
                 if (release == emucorev::paf::PageTurnRelease::beyond_threshold) {
                     lock_anim_state = LockAnimState::peeling;
-                    home_enter_elapsed = 0.f;
+                    lock_light = 1.f;
                     lock_page_alpha = 1.f;
                     lock_exit_z = 0.f;
                     anim_elapsed = 0.f;
-                    anim_duration = 0.500f;
+                    anim_duration = emucorev::paf::kLockExitSeconds;
                     anim_start_point = lock_point;
                     anim_target_point = lock_fold_point({
                         -2.f * lock_page_config.size.y, -2.f * lock_page_config.size.x});
@@ -5115,6 +6553,18 @@ struct Window {
         const bool unlimited = frames_drawn < 3;
         const auto started = std::chrono::steady_clock::now();
         unsigned uploaded = 0, pending = 0;
+        // The pictures of the application page that is about to come first; nothing moves until they are there.
+        if (!waiting_app_pages.empty()) {
+            const auto& next = waiting_app_pages.front();
+            each_page_image(next.page, [&](std::uint32_t id) {
+                const auto image = id ? host_images.find(id) : host_images.end();
+                if (image == host_images.end() || uploaded_images[id] == image->second.revision) return;
+                if (next.refresh && uploaded > 0 && std::chrono::steady_clock::now() - started > budget) return;
+                sprites->upload(id, image->second.width, image->second.height, image->second.rgba);
+                uploaded_images[id] = image->second.revision;
+                ++uploaded;
+            });
+        }
         for (const auto& [id, image] : host_images) {
             // BubbleRenderer owns icon textures on demand for the active
             // 10-item page; never mirror the full catalog into sprites.
@@ -5132,8 +6582,11 @@ struct Window {
     void draw_status(std::uint32_t charging_texture) {
         const std::lock_guard lock(status_mutex);
         const int scene = preview_scene.load();
+        float menu = 0.f, menu_dy = 0.f;
+        if (!qm_visual(menu, menu_dy)) menu = 0.f;
+        // Edit mode has no bar, the quick menu over it does.
         const float bar_y = (scene == 3 || home_visible)
-            ? (-32.f * edit_visual.edit_blend) : 0.f;
+            ? (-32.f * edit_visual.edit_blend * (1.f - menu)) : 0.f;
         if (bar_y <= -31.5f) return;
 
         // Canvas coordinates: the bar spans the whole display width.
@@ -5145,63 +6598,84 @@ struct Window {
         } else if (!sprites->draw(status_bar_bg_id, 0, bar_y, cw, 32)) {
             sprites->draw(0, 0, bar_y, cw, 32, {0, 0, 0, 0.5f});
         }
-        const float right_edge = cw - safe_r;
+        // Home takes the lock screen's extra room back while its bar comes in.
+        const float lock_room = scene == 3 ? 0.f
+            : home_visible ? 1.f - emucorev::paf::home_enter_status(home_enter_elapsed) : 1.f;
+        const float right_edge = cw - safe_r - lock_bar_r * lock_room;
         const bool show_home_chrome = (scene == 3)
-            || (scene == 2 && (home_visible || lock_anim_state == LockAnimState::peeling));
+            || (scene == 2 && home_visible);
+        // Home just came up: the clock and the battery make room for the orb.
+        // An application and the quick menu have the bar for themselves: no title icons and no orb (real Vita).
+        const float uncovered = (1.f - app_screen.cover()) * (1.f - menu);
+        const float chrome = show_home_chrome ? emucorev::paf::home_enter_status(home_enter_elapsed) * uncovered : 0.f;
+        const auto beside_orb = [&](float plain, float home) { return plain + (home - plain) * chrome; };
 
-        if (show_home_chrome) {
+        if (show_home_chrome && uncovered > 0.f) {
             const int open_tabs = livearea_deck.tab_count();
-            const int total_items = 1 + open_tabs;
             constexpr float strip_pitch = 32.f;
-            const float strip_start = cw * .5f - static_cast<float>(total_items) * strip_pitch * 0.5f;
-            const float home_alpha = livearea_deck.is_home_active() ? 1.f : 0.45f;
+            // The chip of a page that is being opened grows, that of a closed one shrinks; both move the others aside.
+            const float newest = livearea_deck.open_chip_scale(), closed = livearea_deck.closed_chip_scale();
+            float chips = float(open_tabs) + closed;
+            if (open_tabs > 0) chips -= 1.f - newest;
+            const float strip_start = cw * .5f - (1.f + chips) * strip_pitch * .5f;
+            // The index of open pages counts as Home.
+            const int current = page_index.progress() > .93f ? -1 : livearea_deck.active_tab_index();
+            const float home_alpha = (current < 0 ? 1.f : 0.45f) * uncovered;
             sprites->draw(status_home_icon_id, strip_start + 2.f, bar_y + 3.f, 28.f, 26.f,
                 {1.f, 1.f, 1.f, home_alpha});
-            for (int i = 0; i < open_tabs; ++i) {
+            float chip_x = strip_start + strip_pitch;
+            const auto draw_chip = [&](int catalog_index, const std::string* title, float grown, float alpha) {
+                const float cx = chip_x + 3.f * grown;
+                chip_x += strip_pitch * grown;
+                if (catalog_index < 0 || grown <= .01f) return;
+                const std::uint32_t chip_id = home_chip_image_base + static_cast<std::uint32_t>(catalog_index);
+                if (sprites->draw(chip_id, cx, bar_y + 16.f - 13.f * grown, 26.f * grown, 26.f * grown,
+                        {1.f, 1.f, 1.f, alpha}) || !title) return;
+                const auto snap_it = livearea_catalog.find(*title);
+                if (snap_it != livearea_catalog.end() && snap_it->second.gate_id)
+                    sprites->draw(snap_it->second.gate_id, cx, bar_y + 16.f - 12.f * grown, 24.f * grown, 24.f * grown,
+                        {1.f, 1.f, 1.f, alpha});
+            };
+            for (int i = 0; i <= open_tabs; ++i) {
+                if (closed > 0.f && i == std::min(livearea_deck.closed_chip_index(), open_tabs))
+                    draw_chip(livearea_deck.closed_chip_catalog_index(), nullptr, closed, uncovered);
+                if (i == open_tabs) break;
                 const auto& tab = livearea_deck.tabs()[static_cast<std::size_t>(i)];
-                if (tab.catalog_index < 0) continue;
-                const float chip_alpha = (livearea_deck.active_tab_index() == i) ? 1.f : 0.55f;
-                const float cx = strip_start + static_cast<float>(1 + i) * strip_pitch + 3.f;
-                const std::uint32_t chip_id = home_chip_image_base
-                    + static_cast<std::uint32_t>(tab.catalog_index);
-                if (!sprites->draw(chip_id, cx, bar_y + 3.f, 26.f, 26.f,
-                        {1.f, 1.f, 1.f, chip_alpha})) {
-                    const auto snap_it = livearea_catalog.find(tab.title_id);
-                    if (snap_it != livearea_catalog.end() && snap_it->second.gate_id) {
-                        sprites->draw(snap_it->second.gate_id, cx, bar_y + 4.f, 24.f, 24.f,
-                            {1.f, 1.f, 1.f, chip_alpha});
-                    }
-                }
+                draw_chip(tab.catalog_index, &tab.title_id, i == 0 ? newest : 1.f, (current == i ? 1.f : 0.55f) * uncovered);
             }
             // The orb is a corner element: it stays flush with the physical
             // corner (a rounded panel corner trims it like the Vita bezel).
             // Lit orb (e062c41f) while a transfer entry has news the list has not shown yet.
+            // The 120x110 images at 3/4 size, 1 px past the right edge and 2.3 px above the top (fitted to a Vita frame).
+            const float orb_w = 90.f * orb_scale, orb_h = 82.5f * orb_scale;
+            const float orb_x = cw + 1.f - orb_w, orb_y = bar_y - 2.3f * orb_scale;
             sprites->draw(notification_alerts.load() && shell_transfers::needs_attention(transfers, transfers_seen)
                     ? notif_orb_lit_id : status_notif_orb_idle_id,
-                cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale);
-            const float glow_alpha = 0.03f + 0.08f * (0.5f + 0.5f * std::sin(status_orb_phase));
+                orb_x, orb_y, orb_w, orb_h, {1.f, 1.f, 1.f, uncovered});
+            const float glow_alpha = (0.03f + 0.08f * (0.5f + 0.5f * std::sin(status_orb_phase))) * uncovered;
             sprites->set_additive_blend(true);
-            sprites->draw(status_notif_orb_glow_id, cw - 72.f * orb_scale, bar_y, 72.f * orb_scale, 70.f * orb_scale,
+            sprites->draw(status_notif_orb_glow_id, orb_x, orb_y, orb_w, orb_h,
                 {1.f, 1.f, 1.f, glow_alpha});
             sprites->set_additive_blend(false);
         }
 
         // The five images fill ~15% (red), 25%, 50%, 75% and 100% of the body (measured on the textures);
-        // the level picks the nearest one. The thresholds are PROVISIONAL (the shell's own are not recovered).
+        // the level picks the nearest one, the full one from 70 (a real Vita shows it at 71 %). The other thresholds are
+        // PROVISIONAL (the shell's own are not recovered).
         constexpr std::array<std::uint32_t, 5> battery{
             0x78600544, 0x4a8ae255, 0x9e9cfcab, 0xf85f0b80, 0x56e72f16};
         const auto& status = device_status;
         const int level = std::clamp(status.battery_percent, 0, 100);
-        const int battery_step = level < 13 ? 0 : level < 38 ? 1 : level < 63 ? 2 : level < 88 ? 3 : 4;
+        const int battery_step = level < 13 ? 0 : level < 38 ? 1 : level < 55 ? 2 : level < 70 ? 3 : 4;
         auto battery_id = status.battery_percent < 0 ? 0xa5aafd9bu : battery[battery_step];
-        const float bat_x = show_home_chrome ? cw - 62.f - 72.f * orb_scale : right_edge - 56.f;
-        const std::array<float, 4> bat_tint = status.charging
-            ? std::array<float, 4>{0.72f, 1.f, 0.72f, 1.f}
-            : std::array<float, 4>{1.f, 1.f, 1.f, 1.f};
-        sprites->draw(battery_id, bat_x, bar_y + 2.f, 48, 28, bat_tint);
+        const float bat_x = beside_orb(right_edge - 56.f, cw - 62.f - 72.f * orb_scale);
+        sprites->draw(battery_id, bat_x, bar_y + 2.f, 48, 28);
+        // Over the level: the glass, or the glass with the sparks while it charges (real Vita).
         if (charging_texture && status.charging && status.battery_percent >= 0 && status.battery_percent < 100)
-            sprites->draw(charging_texture, bat_x, bar_y + 2.f, 48, 28, bat_tint);
-        float clock_right = show_home_chrome ? cw - 64.f - 72.f * orb_scale : right_edge - 58.f;
+            sprites->draw(charging_texture, bat_x, bar_y + 2.f, 48, 28);
+        else if (status.battery_percent >= 0)
+            sprites->draw(0xa5aafd9bu, bat_x, bar_y + 2.f, 48, 28);
+        float clock_right = std::round(beside_orb(right_edge - 58.f, cw - 64.f - 72.f * orb_scale));
         // Show battery percentage (PROVISIONAL option): the level text sits between the clock and the icon.
         if (show_battery_percent.load() && status.battery_percent >= 0) {
             if (const auto text = host_images.find(2); text != host_images.end() && text->second.width > 1) {
@@ -5211,10 +6685,15 @@ struct Window {
             }
         }
         if (const auto clock = host_images.find(1); clock != host_images.end()) {
-            sprites->draw(1, clock_right - float(clock->second.width), bar_y,
-                float(clock->second.width), float(clock->second.height));
+            clock_right -= float(clock->second.width);
+            sprites->draw(1, clock_right, bar_y, float(clock->second.width), float(clock->second.height));
         }
+        if (status.muted) sprites->draw(0x4c4c733au, clock_right - 22.f, bar_y + 4.f, 22.f, 24.f);
         float left = 8 + safe_l;
+        if (status.flight_mode) {
+            sprites->draw(0xd9984a1cu, left, bar_y + 1.f, 28.f, 30.f);
+            return;
+        }
         if (status.wifi_enabled == emucorev::paf::RadioState::on && status.wifi_connected) {
             constexpr std::array<std::uint32_t, 4> wifi{0x89dc8410, 0x2278fb2a, 0xee958f99, 0xa13376bc};
             const int level = status.wifi_rssi == INT32_MIN ? 0
@@ -5268,43 +6747,46 @@ struct Window {
 
     // Extends the lock bezel image to the adaptive canvas edges by repeating
     // its outermost texel row/column (a uniform dark bezel), never scaling it.
-    void draw_keylock_bleed(float alpha) {
+    void draw_keylock_bleed(float alpha, float zoom = 1.f) {
         const std::array<float, 4> tint{1.f, 1.f, 1.f, alpha};
+        // On its way out the picture comes nearer; so do its edges.
+        const auto patch = [&](std::uint32_t id, float x, float y, float w, float h, float u, float v, float uw, float vh,
+                const std::array<float, 4>& color) {
+            sprites->draw_patch(id, preview_width * .5f + (x - preview_width * .5f) * zoom,
+                preview_height * .5f + (y + lock_shift_y() - preview_height * .5f) * zoom, w * zoom, h * zoom, u, v, uw, vh, color);
+        };
         const float eu = 0.5f / preview_width, ev = 0.5f / preview_height;
-        if (cx0 > 0.f) {
-            sprites->draw_patch(raw_keylock_image_id, -cx0, 0.f, cx0, preview_height, 0.f, 0.f, eu, 1.f, tint);
-            // The right bezel edge carries the PS symbol watermark near the
-            // bottom; continue that band with the plain left-edge column.
-            constexpr float split = 440.f;
-            sprites->draw_patch(raw_keylock_image_id, preview_width, 0.f, cx0, split,
-                1.f - eu, 0.f, eu, split / preview_height, tint);
-            sprites->draw_patch(raw_keylock_image_id, preview_width, split, cx0, preview_height - split,
-                0.f, split / preview_height, eu, 1.f - split / preview_height, tint);
+        if (cx0 > 3.f) {
+            patch(raw_keylock_image_id, -cx0, 0.f, cx0, preview_height, 0.f, 0.f, eu, 1.f, tint);
+            // The right edge crosses the square of the PS symbol watermark: its bar is completed (3 px), then the plain
+            // column between the cross and the square goes on, which has the brightness of this side.
+            constexpr float split = 436.f, bar = 3.f, plain = 848.5f / preview_width;
+            const float v = split / preview_height, h = preview_height - split;
+            patch(raw_keylock_image_id, preview_width, 0.f, cx0, split, 1.f - eu, 0.f, eu, v, tint);
+            patch(raw_keylock_image_id, preview_width, split, bar, h, 1.f - eu, v, eu, 1.f - v, tint);
+            patch(raw_keylock_image_id, preview_width + bar, split, cx0 - bar, h, plain, v, 0.f, 1.f - v, tint);
         }
         if (cy0 > 0.f) {
-            sprites->draw_patch(raw_keylock_image_id, -cx0, -cy0, cw, cy0, 0.f, 0.f, 1.f, ev, tint);
-            // The bottom bezel row carries the PS symbol watermark: continue it
-            // with the plain dark bottom-left texel instead of streaking it.
-            sprites->draw_patch(raw_keylock_image_id, -cx0, preview_height, cw, cy0, 0.f, 1.f - ev, eu, ev, tint);
+            patch(raw_keylock_image_id, -cx0, -2.f * cy0, cw, 2.f * cy0, 0.f, 0.f, 1.f, ev, tint);
         }
     }
 
     void draw_lock() {
         ensure_lock_textures();
         if (!lock || !lock_ready || !lock_mesh.vertex_count) return;
-        if (lock_anim_state == LockAnimState::unlocked) return;
+        if (lock_anim_state == LockAnimState::unlocked || lock_anim_state == LockAnimState::asking) return;
 
         sprites_begin();
-        if (!lock_needs_background()) {
+        if (lock_anim_state != LockAnimState::peeling) {
             // Draw full pristine bezel wallpaper behind PageTurn at rest so rounded corners show cleanly.
-            sprites->draw(raw_keylock_image_id, 0.f, 0.f, preview_width, preview_height,
+            sprites->draw(raw_keylock_image_id, 0.f, lock_shift_y(), preview_width, preview_height,
                 {1.f, 1.f, 1.f, lock_page_alpha});
             draw_keylock_bleed(lock_page_alpha);
         } else {
             // Draw the 4 non-overlapping outer border strips around [32..928, 64..512] during peel.
             const float zoom = 1.f / std::max(0.25f, 1.f - lock_exit_z / 960.f);
             auto sx = [&](float x) { return preview_width * .5f + (x - preview_width * .5f) * zoom; };
-            auto sy = [&](float y) { return preview_height * .5f + (y - preview_height * .5f) * zoom; };
+            auto sy = [&](float y) { return preview_height * .5f + (y + lock_shift_y() - preview_height * .5f) * zoom; };
             auto draw_border = [&](float x0, float y0, float x1, float y1) {
                 const float dx0 = sx(x0), dy0 = sy(y0), dx1 = sx(x1), dy1 = sy(y1);
                 sprites->draw_patch(raw_keylock_image_id, dx0, dy0, dx1 - dx0, dy1 - dy0,
@@ -5316,7 +6798,7 @@ struct Window {
             draw_border(0.f, 512.f, 960.f, 544.f);
             draw_border(0.f, 64.f, 32.f, 512.f);
             draw_border(928.f, 64.f, 960.f, 512.f);
-            draw_keylock_bleed(lock_page_alpha);
+            draw_keylock_bleed(lock_page_alpha, zoom);
         }
 
         // PAF's 0.08 corner inset is scaled by the inverse frame aspect before
@@ -5418,33 +6900,53 @@ struct Window {
         glClear(GL_COLOR_BUFFER_BIT);
         upload_images();
         if (preview_scene.load() == 2) {
+            prepare_home();
             if (lock_needs_background()) {
                 // An opened application owns the display: the LiveArea it was started from
                 // (and the wave behind it) is only drawn while the application opens/closes (B159).
-                if (!app_screen.covers_display()) {
+                // Home comes up after the lock screen: only its wave rises out of black, the bubbles and the bars are
+                // there in full (real Vita). A LiveArea or an application rises as a whole.
+                const float dark = 1.f - emucorev::paf::home_enter_background(home_enter_elapsed);
+                const bool home_in_front = livearea_deck.is_home_active() && !app_screen.active();
+                if (!app_screen.covers_display() && !manual.covers_display()) {
                     draw_wave();
-                    if (!info_page_covers_home()) draw_livearea_and_home_composition();
+                    if (home_in_front) draw_shade(dark);
+                    draw_livearea_and_home_composition();
                 }
                 app_screen.draw(*sprites, app_canvas());
                 draw_app_popup();
-                draw_home_dialog();
+                if (!home_in_front) draw_shade(dark);
+                manual.draw(*sprites, app_canvas());
+                if (!qm.help) draw_home_dialog();
                 draw_notification_overlay();
                 draw_quick_menu();
+                if (qm.help) draw_home_dialog();
             }
             draw_lock();
-            draw_status(charging_texture);
+            if (!home_visible) draw_shade(1.f - lock_light);
+            draw_passcode();
+            // The manual has the whole screen; the quick menu may still come over it.
+            if (!manual.active() || qm.open || qm.closing) draw_status(charging_texture);
+            leave_application();
+            draw_volume();
             draw_launch_overlay();
         } else if (preview_scene.load() == 3) {
-            if (!app_screen.covers_display()) {
+            if (!app_screen.covers_display() && !manual.covers_display()) {
                 draw_wave();
-                if (!info_page_covers_home()) draw_livearea_and_home_composition();
+                draw_livearea_and_home_composition();
             }
             app_screen.draw(*sprites, app_canvas());
             draw_app_popup();
-            draw_home_dialog();
+            manual.draw(*sprites, app_canvas());
+            if (!qm.help) draw_home_dialog();
             draw_notification_overlay();
             draw_quick_menu();
-            draw_status(charging_texture);
+            if (qm.help) draw_home_dialog();
+            draw_passcode();
+            // The manual has the whole screen; the quick menu may still come over it.
+            if (!manual.active() || qm.open || qm.closing) draw_status(charging_texture);
+            leave_application();
+            draw_volume();
             draw_launch_overlay();
         } else if (preview_scene.load() == 4) {
             draw_wave();
@@ -5460,7 +6962,8 @@ struct Window {
                                 float(dot.alpha) * (1.f / 255.f)});
         } else {
             bubble->draw(vertex, material);
-            draw_status(charging_texture);
+            // The manual has the whole screen; the quick menu may still come over it.
+            if (!manual.active() || qm.open || qm.closing) draw_status(charging_texture);
         }
 
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -5493,6 +6996,7 @@ struct Preview {
     Preview() { busy.start(); }
     void render() { window->draw(preview_scene.load() == 1 ? &busy.snapshot() : nullptr, charging.texture()); }
 
+    BackKey back_key;
     bool active() const { return window && resumed && focused; }
     void schedule() {
         if (!active() || callback_pending) return;
@@ -5509,7 +7013,7 @@ struct Preview {
                     // JNI can run on Android's UI thread. It only sets this
                     // atomic request; native scene state is changed here on
                     // the render/looper thread.
-                    if (native_back_requested.exchange(false) && preview.window
+                    if (native_back_requested.exchange(false) && !preview.back_key.repeats_the_key() && preview.window
                         && !preview.window->close_livearea())
                         emit_exit_request();
                     if (native_preview_failed.exchange(false)) {
@@ -5570,6 +7074,9 @@ struct Preview {
                     }
                     const float elapsed = preview.last_draw ? float(time - preview.last_draw) * 1e-9f : 0;
                     if (elapsed > 0 && elapsed <= 1) {
+                        if (preview.window) preview.window->step_volume(elapsed);
+                        if (preview.window) preview.window->step_passcode(elapsed);
+                        if (preview.window) preview.window->step_key_idle(elapsed);
                         if (preview_scene.load() == 1) preview.busy.tick(elapsed);
                         else if (preview_scene.load() == 0) {
                             preview.phase = emucorev::paf::advance_bubble_phase(preview.phase, elapsed, 1);
@@ -5677,12 +7184,12 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetDefaultFolder
 }
 
 // Shows a Home dialog. The host uploaded its content (home_dialog_content_id) and button labels
-// (home_dialog_button_ids) first; buttons: 0 (a waiting dialog with the busy indicator), 1, or 2
-// (Cancel, OK).
+// (home_dialog_button_ids) first; buttons: 0 (a waiting dialog with the busy indicator), 1, 2
+// (Cancel, OK) or 3 (text_entry: Cancel, Paste, OK).
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeHomeDialog(JNIEnv* env, jobject,
     jstring action, jstring title_id, jint content_w, jint content_h, jint buttons) {
-    if (!action || !title_id || content_w < 0 || content_h < 0 || buttons < 0 || buttons > 2) return;
+    if (!action || !title_id || content_w < 0 || content_h < 0 || buttons < 0 || buttons > 3) return;
     auto read = [&](jstring value) {
         const char* chars = env->GetStringUTFChars(value, nullptr);
         std::string result = chars ? chars : "";
@@ -5778,12 +7285,12 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* env, jobject,
     jstring app, jint key, jint transition, jint background, jint header, jfloatArray header_rect,
     jfloatArray list_rect, jintArray row_images, jintArray row_plates, jintArray row_glows,
-    jfloatArray row_geometry, jbooleanArray row_selectable, jint focus, jboolean options) {
+    jfloatArray row_geometry, jbooleanArray row_selectable, jint focus, jboolean options, jint corner_color) {
     if (!app || !header_rect || !list_rect || !row_images || !row_plates || !row_glows || !row_geometry
         || !row_selectable || env->GetArrayLength(header_rect) != 4 || env->GetArrayLength(list_rect) != 4) return;
     const jsize n = env->GetArrayLength(row_images);
     if (n > 4096 || env->GetArrayLength(row_plates) != n || env->GetArrayLength(row_glows) != n
-        || env->GetArrayLength(row_selectable) != n || env->GetArrayLength(row_geometry) != n * 6) return;
+        || env->GetArrayLength(row_selectable) != n || env->GetArrayLength(row_geometry) != n * 13) return;
     shell_app::Page page;
     const char* app_text = env->GetStringUTFChars(app, nullptr);
     if (!app_text) return;
@@ -5796,18 +7303,18 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* 
     env->GetFloatArrayRegion(list_rect, 0, 4, page.list_rect.data());
     const auto count = static_cast<std::size_t>(n);
     std::vector<jint> images(count), plates(count), glows(count);
-    std::vector<jfloat> geometry(count * 6);
+    std::vector<jfloat> geometry(count * 13);
     std::vector<jboolean> selectable(count);
     if (n) {
         env->GetIntArrayRegion(row_images, 0, n, images.data());
         env->GetIntArrayRegion(row_plates, 0, n, plates.data());
         env->GetIntArrayRegion(row_glows, 0, n, glows.data());
-        env->GetFloatArrayRegion(row_geometry, 0, n * 6, geometry.data());
+        env->GetFloatArrayRegion(row_geometry, 0, n * 13, geometry.data());
         env->GetBooleanArrayRegion(row_selectable, 0, n, selectable.data());
     }
     page.rows.reserve(std::size_t(n));
     for (jsize i = 0; i < n; ++i) {
-        const auto g = geometry.data() + std::size_t(i) * 6;
+        const auto g = geometry.data() + std::size_t(i) * 13;
         shell_app::Row row;
         row.image = std::uint32_t(images[std::size_t(i)]);
         row.plate = std::uint32_t(plates[std::size_t(i)]);
@@ -5816,13 +7323,31 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeAppPage(JNIEnv* 
         row.image_width = g[3]; row.image_height = g[4];
         row.selectable = selectable[std::size_t(i)] == JNI_TRUE;
         row.slider = g[5];
+        row.help = g[6];
+        row.same_line = i > 0 && g[7] > 0.f;
+        std::copy(g + 8, g + 12, row.focus.begin());
+        row.checked = g[12] > 0.f;
         page.rows.push_back(row);
     }
     page.focus = (focus >= 0 && focus < n) ? focus : -1;
     page.options = options == JNI_TRUE;
+    for (int i = 0; i < 4; ++i)  // ARGB -> RGBA
+        page.corner_color[std::size_t(i)] = float(std::uint32_t(corner_color) >> (i == 3 ? 24 : 16 - 8 * i) & 255u) / 255.f;
     const std::lock_guard lock(status_mutex);
     pending_app_pages.push_back({std::move(page), transition});
     if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+
+// The two colours of a wave's tile (wave_tiles.h): (background << 32) | wave, -1 for an unknown effect.
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeWaveTile(JNIEnv* env, jobject, jstring effect) {
+    const char* text = effect ? env->GetStringUTFChars(effect, nullptr) : nullptr;
+    if (!text) return -1;
+    const int index = emucorev::paf::find_wave_tile(text);
+    env->ReleaseStringUTFChars(effect, text);
+    if (index < 0) return -1;
+    const auto& tile = emucorev::paf::kWaveTiles[std::size_t(index)];
+    return jlong(tile.top) << 32 | jlong(tile.wave);
 }
 
 extern "C" JNIEXPORT jobjectArray JNICALL
@@ -5842,8 +7367,23 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeWaveThemes(JNIEn
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetHomeTheme(JNIEnv* env, jobject,
-    jintArray wallpapers, jint bar_color) {
-    std::vector<std::uint32_t> ids;
+    jintArray wallpapers, jobjectArray page_waves, jintArray theme_images, jint bar_color) {
+    std::vector<std::uint32_t> ids, images;
+    std::vector<std::string> waves;
+    if (page_waves) {
+        for (jsize i = 0, n = std::min<jsize>(env->GetArrayLength(page_waves), 10); i < n; ++i) {
+            const auto value = static_cast<jstring>(env->GetObjectArrayElement(page_waves, i));
+            const char* text = value ? env->GetStringUTFChars(value, nullptr) : nullptr;
+            waves.emplace_back(text ? text : "");
+            if (text) env->ReleaseStringUTFChars(value, text);
+            if (value) env->DeleteLocalRef(value);
+        }
+    }
+    if (theme_images) {
+        std::vector<jint> values(static_cast<std::size_t>(std::min<jsize>(env->GetArrayLength(theme_images), 10)));
+        if (!values.empty()) env->GetIntArrayRegion(theme_images, 0, static_cast<jsize>(values.size()), values.data());
+        for (const auto v : values) images.push_back(std::uint32_t(v));
+    }
     if (wallpapers) {
         const jsize n = std::min<jsize>(env->GetArrayLength(wallpapers), 10);
         std::vector<jint> values(static_cast<std::size_t>(n));
@@ -5853,7 +7393,11 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetHomeTheme(JNI
         if (std::find_if(ids.begin(), ids.end(), [](std::uint32_t id) { return id != 0; }) == ids.end()) ids.clear();
     }
     const std::lock_guard lock(status_mutex);
+    if (std::find_if(images.begin(), images.end(), [](std::uint32_t id) { return id != 0; }) == images.end()) images.clear();
     home_wallpaper_ids = std::move(ids);
+    home_page_waves = std::move(waves);
+    home_theme_image_ids = std::move(images);
+    ++wave_theme_revision;
     theme_bar_color = std::uint32_t(bar_color);
 }
 
@@ -5896,6 +7440,44 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeEnterHomeEditMod
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetNotificationAlerts(JNIEnv*, jobject, jboolean on) {
     notification_alerts.store(on);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeShowVolume(JNIEnv*, jobject, jfloat level) {
+    pending_volume.store(std::max(0.f, level));
+}
+
+static void add_manual_event(ManualEvent event) {
+    const std::lock_guard lock(status_mutex);
+    pending_manual.push_back(event);
+    if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativePasscode(JNIEnv*, jobject, jint kind, jint width, jint height) {
+    if (kind < 0 || kind > PasscodeEvent::canceled) return;
+    const std::lock_guard lock(status_mutex);
+    pending_passcode.push_back({PasscodeEvent::Kind(kind), float(width), float(height)});
+    if (native_preview_looper) ALooper_wake(native_preview_looper);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeRelock(JNIEnv*, jobject) {
+    relock_requested.store(true);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativePasscodeLock(JNIEnv*, jobject, jboolean on) {
+    passcode_locks.store(on);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeManual(JNIEnv*, jobject, jint pages) {
+    add_manual_event({ManualEvent::opened, pages, 0.f, 0.f});
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeManualPage(JNIEnv*, jobject, jint page, jint width, jint height) {
+    add_manual_event({ManualEvent::page_ready, page, float(width), float(height)});
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeManualLabel(JNIEnv*, jobject, jint width, jint bubble) {
+    add_manual_event({ManualEvent::label_ready, 0, float(width), float(bubble)});
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -5983,7 +7565,7 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeImage(JNIEnv* en
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeStatus(JNIEnv* env, jobject,
     jint battery, jboolean charging, jint power, jint wifi, jboolean connected, jint rssi,
-    jint bluetooth, jlong minute, jstring zone, jboolean clock24) {
+    jint bluetooth, jlong minute, jstring zone, jboolean clock24, jboolean muted, jboolean flight_mode) {
     const char* text = zone ? env->GetStringUTFChars(zone, nullptr) : nullptr;
     if (zone && !text) return;
     {
@@ -5998,6 +7580,8 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeStatus(JNIEnv* e
         device_status.epoch_minute = minute;
         device_status.time_zone = text ? text : "";
         device_status.use_24_hour_clock = clock24;
+        device_status.muted = muted;
+        device_status.flight_mode = flight_mode;
     }
     if (text) env->ReleaseStringUTFChars(zone, text);
 }
@@ -6035,6 +7619,11 @@ void android_main(android_app* app) {
             return 1;
         } else if ((scene == 2 || scene == 3 || scene == 4) && preview.window) {
             const int handled = preview.window->handle_input(event);
+            if (AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY && AKeyEvent_getKeyCode(event) == AKEYCODE_BACK) {
+                if (AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN && AKeyEvent_getRepeatCount(event) == 0)
+                    preview.back_key.handled = handled != 0;
+                preview.back_key.time = std::chrono::steady_clock::now();
+            }
             if (handled) {
                 // Draw the response on the next vsync, but keep the clock:
                 // resetting last_draw made every frame during a touch tick

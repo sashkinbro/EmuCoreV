@@ -122,15 +122,30 @@ internal class ShellDialogText(resources: File) {
     }
 
     /** A common dialog button label (style 41b7f005). */
-    fun buttonLabel(label: String): Bitmap {
+    fun buttonLabel(label: String, buttonWidth: Int = BUTTON_WIDTH): Bitmap {
         val paint = text.paint(28f, bold = true, shadow = true)
-        val width = BUTTON_WIDTH - 2 * BUTTON_MARGIN
+        val width = buttonWidth - (if (buttonWidth < BUTTON_WIDTH) 24 else 2 * BUTTON_MARGIN)
         val fitted = android.text.TextUtils.ellipsize(label, paint, width.toFloat(), android.text.TextUtils.TruncateAt.END).toString()
         val height = paint.fontMetrics.let { kotlin.math.ceil(it.descent - it.ascent).toInt() + 4 }
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         paint.textAlign = Paint.Align.CENTER
         Canvas(bitmap).drawText(fitted, width * .5f, height * .5f - (paint.descent() + paint.ascent()) * .5f, paint)
         return bitmap
+    }
+
+    /** A line over the room for the text field (shell.cpp draw_text_entry: 52 high, 12 under it). */
+    fun textEntry(prompt: String): Bitmap {
+        val line = layout(prompt, paint(26f), TEXT_WIDTH, 40f, Layout.Alignment.ALIGN_NORMAL)
+        return compose(listOf(textPart(line), 52 + 12 to { _: Canvas, _: Float -> }), gap = 14)
+    }
+
+    /** The text of the passcode dialog: lines start together, the longest one stands in the middle. */
+    fun passcodeText(value: String): Bitmap {
+        val body = layout(value, paint(26f), TEXT_WIDTH, 40f, Layout.Alignment.ALIGN_NORMAL)
+        val lines = 0 until body.lineCount
+        val left = lines.minOf(body::getLineLeft)
+        val width = kotlin.math.ceil(lines.maxOf(body::getLineRight) - left).toInt().coerceAtLeast(1)
+        return compose(listOf(textPart(body, -left)), width = width)
     }
 
     /** A message alone (e.g. the deletion failed). */
@@ -141,34 +156,89 @@ internal class ShellDialogText(resources: File) {
      * 6677a4d5, 840x346; shell.elf FUN_810d8fc8 / FUN_810da82c) filled with list_item template
      * 0c3f5ebd: label text style 6520f7e3 (28 px, white, text_align 2 = right, word wrap) 370 wide,
      * its right edge 20 px left of the row centre; value style cc1fa90c (28 px, white, left) 390
-     * wide from the row centre. Cells are 40 px high (ListView::SetCellSizeDefault, FUN_810da82c:
-     * 380 x 40); both texts sit vertically centred in their row, a row whose wrapped text is taller
-     * grows (PROVISIONAL: the growth rule and the line pitch, natural font metrics here).
+     * wide from the row centre. Real Vita: rows of one line follow each other every 34 px, the lines
+     * of a wrapped value every 35 px, both texts start on the row's first line.
      * The bitmap is the list's 840 px width; shell.cpp places it in the list rectangle.
      */
     fun information(rows: List<Pair<String, String>>): Bitmap {
         val paint = paint(28f)
         val centre = INFO_WIDTH / 2f
         return compose(rows.map { (name, content) ->
-            val labelLayout = layout(name, paint, INFO_LABEL_WIDTH, 0f, Layout.Alignment.ALIGN_OPPOSITE)
-            val valueLayout = layout(content, paint, INFO_VALUE_WIDTH, 0f, Layout.Alignment.ALIGN_NORMAL)
-            val height = maxOf(INFO_CELL_HEIGHT, labelLayout.height, valueLayout.height)
+            val labelLayout = layout(name, paint, INFO_LABEL_WIDTH, INFO_LINE_PITCH, Layout.Alignment.ALIGN_OPPOSITE)
+            val valueLayout = layout(content, paint, INFO_VALUE_WIDTH, INFO_LINE_PITCH, Layout.Alignment.ALIGN_NORMAL)
+            val lines = maxOf(labelLayout.lineCount, valueLayout.lineCount)
+            val height = if (lines == 1) INFO_CELL_HEIGHT else (lines * INFO_LINE_PITCH).toInt()
             height to { canvas: Canvas, y: Float ->
-                canvas.save()
-                canvas.translate(centre - INFO_LABEL_GAP - INFO_LABEL_WIDTH, y + (height - labelLayout.height) * .5f)
-                labelLayout.draw(canvas)
-                canvas.restore()
-                canvas.save()
-                canvas.translate(centre, y + (height - valueLayout.height) * .5f)
-                valueLayout.draw(canvas)
-                canvas.restore()
+                for ((text, x) in listOf(labelLayout to centre - INFO_LABEL_GAP - INFO_LABEL_WIDTH, valueLayout to centre)) {
+                    canvas.save()
+                    canvas.translate(x, y + INFO_CELL_HEIGHT * .5f - (text.getLineBaseline(0) + (paint.ascent() + paint.descent()) * .5f))
+                    text.draw(canvas)
+                    canvas.restore()
+                }
             }
         }, gap = 0, width = INFO_WIDTH)
     }
 
-    /** The title icon of the Information page, as is (the page sizes the plane to the texture). */
-    fun informationIcon(icon: Bitmap?): Bitmap =
-        icon?.copy(Bitmap.Config.ARGB_8888, false) ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    /** Title and line of the explanation window (real Vita, light): 760 x 76, the X at its left is drawn by the shell. */
+    fun helpTitle(title: String): Bitmap {
+        val bitmap = Bitmap.createBitmap(HELP_WIDTH, 76, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // A long title is cut, not squeezed (real Vita).
+        val shown = android.text.TextUtils.ellipsize(title, paint(32f, bold = true), 588f, android.text.TextUtils.TruncateAt.END)
+            .toString().replace("\u2026", "...")
+        // Pressed-in letters: a dark upper edge under the text itself.
+        for ((color, y) in listOf(0xff3a393e.toInt() to 42f, HELP_TEXT to 43f))
+            text.line(canvas, shown, HELP_WIDTH * .5f, y, 600f,
+                paint(32f, bold = true, color = color).apply { strokeWidth *= .5f }, Paint.Align.CENTER)  // stems of 3.5 px
+        val clear = HELP_TEXT and 0xffffff
+        val line = 0xff858488.toInt()
+        canvas.drawRect(0f, 74f, HELP_WIDTH.toFloat(), 75f, Paint().apply {
+            shader = android.graphics.LinearGradient(20f, 0f, 740f, 0f, intArrayOf(clear, line, line, clear),
+                floatArrayOf(0f, .19f, .81f, 1f), android.graphics.Shader.TileMode.CLAMP)
+        })
+        return bitmap
+    }
+
+    /** Text of the explanation window: 26 px, lines 40 px apart up to 660 wide, the block centred, a soft shadow. */
+    fun helpText(value: String): Bitmap {
+        val paint = paint(26f, color = HELP_TEXT).apply { setShadowLayer(1.5f, 2f, 2f, 0x38000000) }
+        val body = layout(value, paint, TEXT_WIDTH, 40f, Layout.Alignment.ALIGN_NORMAL)
+        val bitmap = Bitmap.createBitmap(HELP_WIDTH, 54 + 40 * body.lineCount, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val used = (0 until body.lineCount).maxOf(body::getLineMax)
+        val left = if (body.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT) (HELP_WIDTH + used) * .5f - TEXT_WIDTH
+            else (HELP_WIDTH - used) * .5f
+        canvas.translate(left, 50f - body.getLineBaseline(0))
+        body.draw(canvas)
+        return bitmap
+    }
+
+    /** The prompt over the page background list: one line, regular. */
+    fun pagePrompt(value: String): Bitmap {
+        val paint = paint(22f)
+        val text = com.sbro.emucorev.nativeui.ShellTextDirection.bidi(value)
+        val natural = paint.measureText(text)
+        if (natural > PROMPT_WIDTH) paint.textScaleX = PROMPT_WIDTH / natural
+        val bitmap = Bitmap.createBitmap(minOf(natural, PROMPT_WIDTH).toInt() + 2, 40, Bitmap.Config.ARGB_8888)
+        Canvas(bitmap).drawText(text, 1f, 20f - (paint.ascent() + paint.descent()) * .5f, paint)
+        return bitmap
+    }
+
+    /** The title icon of the Information page: a disc 124 px across, as on the real Vita. */
+    fun informationIcon(icon: Bitmap?): Bitmap {
+        if (icon == null) return Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val size = INFO_ICON_SIZE
+        val disc = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.shader = android.graphics.BitmapShader(icon, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP)
+            .apply { setLocalMatrix(android.graphics.Matrix().apply {
+                // The picture is 128 px across behind the 124 px disc.
+                setScale((size + 4) / icon.width.toFloat(), (size + 4) / icon.height.toFloat())
+                postTranslate(-2f, -2f)
+            }) }
+        Canvas(disc).drawCircle(size * .5f, size * .5f, size * .5f, paint)
+        return disc
+    }
 
     /**
      * Update History: applauncher template 8ff899e7 (736 wide box; rich_text 700x290 on the style
@@ -209,6 +279,8 @@ internal class ShellDialogText(resources: File) {
     private companion object {
         const val WIDTH = 736
         const val TEXT_WIDTH = 660
+        const val HELP_WIDTH = 760
+        const val HELP_TEXT = 0xff6d6b75.toInt()
         const val MESSAGE_MARGIN = 26
         const val BUTTON_WIDTH = 310
         const val BUTTON_MARGIN = 27
@@ -216,7 +288,10 @@ internal class ShellDialogText(resources: File) {
         const val GAP = 16
         const val MAX_HEIGHT = 4096
         const val INFO_WIDTH = 840
-        const val INFO_CELL_HEIGHT = 40
+        const val INFO_CELL_HEIGHT = 34
+        private const val INFO_LINE_PITCH = 35f
+        private const val INFO_ICON_SIZE = 124
+        private const val PROMPT_WIDTH = 740f
         const val INFO_LABEL_WIDTH = 370
         const val INFO_LABEL_GAP = 20
         const val INFO_VALUE_WIDTH = 390

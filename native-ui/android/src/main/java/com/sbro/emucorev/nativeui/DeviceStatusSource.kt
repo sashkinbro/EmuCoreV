@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.database.ContentObserver
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -37,6 +38,8 @@ class DeviceStatusSource(context: Context) {
         val epochMinute: Long,
         val timeZoneId: String,
         val use24HourClock: Boolean,
+        /** The media volume is at zero. */
+        val muted: Boolean = false,
     )
 
     private val context = context.applicationContext
@@ -44,6 +47,7 @@ class DeviceStatusSource(context: Context) {
     private val wifi = this.context.getSystemService(WifiManager::class.java)
     private val connectivity = this.context.getSystemService(ConnectivityManager::class.java)
     private val bluetooth = this.context.getSystemService(BluetoothManager::class.java)?.adapter
+    private val audio = this.context.getSystemService(AudioManager::class.java)
     private val wifiNetworks = mutableMapOf<Network, NetworkCapabilities>()
     private var listener: ((Snapshot) -> Unit)? = null
     private var previous: Snapshot? = null
@@ -110,6 +114,7 @@ class DeviceStatusSource(context: Context) {
             batteryPercent, charging, powerSource, wifiEnabled, connected,
             if (connected) wifiRssi else Int.MIN_VALUE, bluetoothEnabled,
             System.currentTimeMillis() / 60000, timeZoneId, DateFormat.is24HourFormat(context),
+            muted = audio?.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
         )
         if (next != previous) {
             previous = next
@@ -160,6 +165,7 @@ class DeviceStatusSource(context: Context) {
                 addAction(WifiManager.RSSI_CHANGED_ACTION)
                 addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
                 addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                addAction(VOLUME_CHANGED)
             }
             // Protected system actions; Bluetooth may send from a privileged
             // UID distinct from the main system UID, requiring EXPORTED.
@@ -234,6 +240,8 @@ class DeviceStatusSource(context: Context) {
 
     companion object {
         const val UNAVAILABLE = -2
+        /** AudioManager.VOLUME_CHANGED_ACTION, hidden in the SDK. */
+        private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
         const val UNKNOWN = -1
         const val OFF = 0
         const val ON = 1

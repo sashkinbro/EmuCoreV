@@ -11,6 +11,8 @@ import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
 import com.sbro.emucorev.nativeui.ShellTextDirection
+import com.sbro.emucorev.nativeui.pafBold
+import com.sbro.emucorev.nativeui.pafTextSize
 import com.sbro.emucorev.nativeui.shellTypeface
 import java.io.File
 
@@ -25,6 +27,14 @@ class ShellRow(
     val selectable: Boolean = true,
     /** A PAF slidebar row with this value (0..1); negative = none. */
     val slider: Float = -1f,
+    /** Centre of the "?" button from the row's left end; 0 = none. Its press is [HELP_ROW_BASE] - row. */
+    val help: Float = 0f,
+    /** Stands beside the previous row (picture tiles). */
+    val sameLine: Boolean = false,
+    /** What the key focus and the press glow mark (x, y, w, h in the row): a check box, a tile, a button; null = the row. */
+    val focusRect: FloatArray? = null,
+    /** Pressing it takes its tick away (another sound). */
+    val checked: Boolean = false,
 )
 
 class ShellPage(
@@ -38,6 +48,8 @@ class ShellPage(
     val focus: Int = -1,
     /** The page has the options corner button (triangle): [ShellApp.onRow] gets [OPTIONS_ROW]. */
     val options: Boolean = false,
+    /** ARGB of the corner buttons; the default is paf-common's own (style 35ca8ee7). */
+    val cornerColor: Int = 0xcc292638.toInt(),
 )
 
 /** [ShellApp.onRow] codes besides row indices (app_screen.h kOptionsRow / kSliderRowBase, shell.cpp kAppPopupRowBase). */
@@ -46,6 +58,8 @@ const val OPTIONS_ROW = -2
 const val SLIDER_ROW_BASE = -1000
 /** A popup list item was chosen: POPUP_ROW_BASE - item index. */
 const val POPUP_ROW_BASE = -3000
+/** The "?" of a row: HELP_ROW_BASE - row (app_screen.h kHelpRowBase). */
+const val HELP_ROW_BASE = -5000
 
 enum class ShellTransition(val code: Int) { NONE(0), PUSH(1), POP(2), REPLACE(3), OPEN(4), RESTORE(5) }
 
@@ -53,6 +67,7 @@ enum class ShellTransition(val code: Int) { NONE(0), PUSH(1), POP(2), REPLACE(3)
 interface ShellAppHost {
     val resources: File
     fun show(page: ShellPage, transition: ShellTransition)
+    /** Leaves to the LiveArea; the application stays running there ("Continue" on its gate). */
     fun close()
     fun string(id: Int): String
     /** Locale-aware, localized file size ("1.5 MB"). */
@@ -64,6 +79,8 @@ interface ShellAppHost {
      * options button ([OPTIONS_ROW]); a choice comes back as [ShellApp.onRow] with [POPUP_ROW_BASE] - index.
      */
     fun popup(labels: List<String>, row: Int, minWidth: Float = 0f, focus: Int = -1)
+    /** Opens the explanation of a row in the system's light window. */
+    fun help(title: String, text: String)
 }
 
 /** A full-screen application started from its LiveArea gate (Start). */
@@ -88,19 +105,18 @@ abstract class ShellApp(val titleId: String) {
 }
 
 /**
- * PAF text styles. The firmware font sizes are scaled by 19/18, the factor
- * measured for the Home title against emulated SceShell frames; bold=1 uses
- * Rodin Bold (ltn4), otherwise Rodin Regular (ltn0).
+ * PAF text styles in Rodin Regular (ltn0) at [pafTextSize]; bold=1 thickens it ([pafBold]).
  */
 class PafText(resources: File) {
     private val regular = shellTypeface(resources, "ltn0", bold = false)
-    private val bold = shellTypeface(resources, "ltn4", bold = true)
 
     fun paint(size: Float, bold: Boolean = false, color: Int = Color.WHITE, shadow: Boolean = false) =
-        TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
             this.color = color
-            textSize = size * SIZE_SCALE * (if (ShellTextOptions.larger) ShellTextOptions.LARGER_SCALE else 1f)
-            typeface = if (bold || ShellTextOptions.bold) this@PafText.bold else regular
+            val pixels = pafTextSize(size) * (if (ShellTextOptions.larger) ShellTextOptions.LARGER_SCALE else 1f)
+            textSize = pixels
+            typeface = regular
+            if (bold || ShellTextOptions.bold) pafBold(regular, pixels)
             if (shadow) setShadowLayer(1.6f, 0f, 1.2f, 0xC0000000.toInt())
         }
 
@@ -122,8 +138,6 @@ class PafText(resources: File) {
         val baseline = centerY - (paint.descent() + paint.ascent()) * .5f
         canvas.drawText(fitted, left, baseline, paint)
     }
-
-    companion object { const val SIZE_SCALE = 19f / 18f }
 }
 
 /**
@@ -142,6 +156,18 @@ fun Canvas.drawTexture(texture: Bitmap?, dst: RectF, alpha: Int = 255) {
     texture ?: return
     val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { this.alpha = alpha }
     drawBitmap(texture, Rect(0, 0, texture.width, texture.height), dst, paint)
+}
+
+/** Draws a texture into [dst] as a PAF planeobj with div 3x3: corners of [corner] px keep their size. */
+fun Canvas.drawNinePatch(texture: Bitmap?, dst: RectF, corner: Int) {
+    texture ?: return
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    val sx = intArrayOf(0, corner, texture.width - corner, texture.width)
+    val sy = intArrayOf(0, corner, texture.height - corner, texture.height)
+    val dx = floatArrayOf(dst.left, dst.left + corner, dst.right - corner, dst.right)
+    val dy = floatArrayOf(dst.top, dst.top + corner, dst.bottom - corner, dst.bottom)
+    for (i in 0..2) for (j in 0..2) if (dx[i + 1] > dx[i] && dy[j + 1] > dy[j])
+        drawBitmap(texture, Rect(sx[i], sy[j], sx[i + 1], sy[j + 1]), RectF(dx[i], dy[j], dx[i + 1], dy[j + 1]), paint)
 }
 
 fun decodeFile(file: File?): Bitmap? =

@@ -24,10 +24,19 @@
 // artifacts/rco-dump):
 // - Notification list, template 7b4f51c1: 30% black dim plane (style 9e4c88b9), the callout plane
 //   80a00d66 with texture fec9dfd8 (the balloon with the tail, the same as the "There are no
-//   notifications." balloon) holding list_view bcae5ee5, 398 px wide.
-// - List entry, template 7678de85: list_item with a button (bg e1e2f764, glow a753c6d6, both 3x3
-//   div); texts c225a584 (font 24, word wrap, ellipsis) and 863b712c (font 16, 2 lines, pitch 19);
-//   progressbar 2fd67bcb, 314 x 12, style db7e2ecd: base 53e25bfa, bar_back 3315b17b, bar_fore
+//   notifications." balloon) holding list_view bcae5ee5. It has two cell sizes (shell.elf
+//   FUN_81171074): 766 x 90 for a notification, 398 x 70 for the "There are no notifications." line.
+//   Its height ends at five rows less 4 px (FUN_8116fab6), behind the rows it is 0.639 grey, over
+//   them lies the rounded frame 5a6ce783, 2 px taller (FUN_8116fbe8).
+// - List entry, template 7678de85 (glow a753c6d6 while pressed), set up by the class 81531394: the
+//   plate is a 1 x 92 gradient, blue while the notification is new (b0b3f4ad, fc9e90f4 when it does
+//   nothing), grey afterwards (0d60dc18, 21e6334f) (FUN_81178074); the icon is 64 x 64 with its centre
+//   44 px from the left and 46 px from the top (FUN_8117c9aa); the title is 24 px (pitch 26), 588 px wide from
+//   x 85 (FUN_8117cf64), the status 16 px (pitch 19, two lines, one above
+//   a bar), 590 px wide from there, 59 px down (FUN_81178dfa), both 0.98. The time of the notification
+//   (FUN_8134386e) stands to the right, ending 24 px before the edge and 80 px down (FUN_8117d448).
+// - Progressbar 2fd67bcb, 606 x 12 from x 85, 51 px down (FUN_81178074), style db7e2ecd: base 53e25bfa,
+//   bar_back 3315b17b, bar_fore
 //   301ef5d2 tinted (0.6, 1, 0, 1), signal a9315c75 (signal_anim=1), glow e3367205 tinted
 //   (0.8, 1, 0.5, 1), additive, scale 2.5. The bar textures live in the PAF common resource:
 //   36x14 (signal 64x14, glow 64x32), div_mode 3x1, margin_h = margin_v = 1.
@@ -45,10 +54,9 @@
 // - No firmware string formats a download speed or a byte count (none in any of the 18 RCOs'
 //   string tables): the entry shows no speed; the "done / total" size line is PROVISIONAL.
 //
-// Not in the RCO (placed by indicator_plugin / SceShell code that is not traced yet) and therefore
-// PROVISIONAL: the entry height and the icon/text/bar placement inside an entry, the number of
-// entries shown before the list scrolls, the bar's default 3x1 div ratio, the signal sweep period,
-// the cancel confirmation layout and the bar drawn over a Home bubble.
+// PROVISIONAL: that 45 px is the lower edge of the title and 59 px the upper edge of the status, the
+// bar's default 3x1 div ratio, the signal sweep period, the cancel confirmation layout and the bar
+// drawn over a Home bubble.
 
 #include <algorithm>
 #include <cmath>
@@ -151,42 +159,35 @@ struct Rect {
     bool contains(float px, float py) const { return px >= x && py >= y && px < x + w && py < y + h; }
 };
 
-// Firmware sizes.
-inline constexpr float kListWidth = 398.f;  // list_view bcae5ee5
-inline constexpr float kBarWidth = 314.f;   // progressbar 2fd67bcb
-inline constexpr float kBarHeight = 12.f;
+// Firmware sizes (see above).
+inline constexpr float kListWidth = 766.f, kEntryHeight = 90.f;
+inline constexpr float kListMaxHeight = 5.f * kEntryHeight - 4.f;
+inline constexpr float kBarWidth = 606.f, kBarHeight = 12.f;
 inline constexpr float kIconSize = 64.f;    // bb2891ac / 7fe74d8e
+inline constexpr float kIconX = 44.f - kIconSize * .5f, kIconY = 46.f - kIconSize * .5f;
+inline constexpr float kTextX = 85.f;
+inline constexpr float kTextWidth = kListWidth - 24.f - kTextX, kTextHeight = kEntryHeight;  // the host raster of the texts
+inline constexpr float kBarY = 51.f - kBarHeight * .5f;
 inline constexpr float kBarTexWidth = 36.f, kBarTexHeight = 14.f;
-
-// PROVISIONAL entry layout: the text column and the bar share the 314 px column at the list's right
-// edge, the icon is centred in the 84 px left of it.
-inline constexpr float kEntryHeight = 96.f;
-inline constexpr float kTextX = kListWidth - kBarWidth;
-inline constexpr float kIconX = (kTextX - kIconSize) * .5f;
-inline constexpr float kIconY = (kEntryHeight - kIconSize) * .5f;
-// The text raster is narrower than the bar so that the numbers (size, time left) stay inside the card.
-inline constexpr float kTextWidth = kBarWidth - 16.f;
-inline constexpr float kTextY = 6.f;   // title centred 14 px into the raster, status lines (pitch 19) at 37 and 56
-inline constexpr float kTextHeight = 64.f;
-inline constexpr float kBarY = 74.f;
-inline constexpr std::size_t kVisibleEntries = 4;
-inline constexpr float kListPadding = 14.f;     // inside the balloon body, above and below the list
+// The balloon body around its list (real Vita: 442 x 85.5 around the 398 x 70 line).
+inline constexpr float kListPadX = 22.f, kListPadY = 7.75f;
 inline constexpr float kSignalPeriod = 1.5f;    // seconds per signal sweep
 
-inline float viewport_height(std::size_t count) {
-    return static_cast<float>(std::min(count, kVisibleEntries)) * kEntryHeight;
+// [reserved]: height the list leaves free under itself (the Clear All button).
+inline float viewport_height(std::size_t count, float reserved = 0.f) {
+    return std::min(static_cast<float>(count) * kEntryHeight, kListMaxHeight - reserved);
 }
-inline float max_scroll(std::size_t count) {
-    return std::max(0.f, static_cast<float>(count) * kEntryHeight - viewport_height(count));
+inline float max_scroll(std::size_t count, float reserved = 0.f) {
+    return std::max(0.f, static_cast<float>(count) * kEntryHeight - viewport_height(count, reserved));
 }
 // Entry under a point given relative to the list viewport's top-left corner; -1 for none.
-inline int entry_at(float local_x, float local_y, float scroll, std::size_t count) {
-    if (local_x < 0.f || local_x >= kListWidth || local_y < 0.f || local_y >= viewport_height(count)) return -1;
+inline int entry_at(float local_x, float local_y, float scroll, std::size_t count, float reserved = 0.f) {
+    if (local_x < 0.f || local_x >= kListWidth || local_y < 0.f || local_y >= viewport_height(count, reserved)) return -1;
     const int index = static_cast<int>(std::floor((local_y + scroll) / kEntryHeight));
     return index >= 0 && static_cast<std::size_t>(index) < count ? index : -1;
 }
 inline Rect icon_rect(float entry_x, float entry_y) { return {entry_x + kIconX, entry_y + kIconY, kIconSize, kIconSize}; }
-inline Rect text_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y + kTextY, kTextWidth, kTextHeight}; }
+inline Rect text_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y, kTextWidth, kTextHeight}; }
 inline Rect bar_rect(float entry_x, float entry_y) { return {entry_x + kTextX, entry_y + kBarY, kBarWidth, kBarHeight}; }
 
 // The fore plane never gets narrower than its two caps (3x1 div), and is absent at zero.
@@ -209,12 +210,12 @@ inline Rect bubble_bar_rect(float bubble_cx, float bubble_cy) {
 }
 
 // PROVISIONAL cancel confirmation inside the balloon: message, then No / Yes side by side.
-inline constexpr float kConfirmMessageHeight = 72.f;
+inline constexpr float kConfirmWidth = 398.f, kConfirmMessageHeight = 72.f;
 inline constexpr float kConfirmButtonWidth = 170.f, kConfirmButtonHeight = 48.f, kConfirmGap = 18.f;
 inline float confirm_height() { return kConfirmMessageHeight + kConfirmButtonHeight + 10.f; }
 inline Rect confirm_button(int index) {   // 0 = Yes (left), 1 = No (right)
     const float total = kConfirmButtonWidth * 2.f + kConfirmGap;
-    const float x0 = (kListWidth - total) * .5f;
+    const float x0 = (kConfirmWidth - total) * .5f;
     return {x0 + static_cast<float>(index) * (kConfirmButtonWidth + kConfirmGap), kConfirmMessageHeight,
         kConfirmButtonWidth, kConfirmButtonHeight};
 }
@@ -236,6 +237,11 @@ inline std::string seen_token(const Entry& e) { return e.key + '#' + std::to_str
 inline bool needs_attention(const std::vector<Entry>& entries, const std::unordered_set<std::string>& seen) {
     return std::any_of(entries.begin(), entries.end(),
         [&](const Entry& e) { return !seen.contains(seen_token(e)); });
+}
+// The entries drawn as new while the list is open: what was not seen when it opened or came since.
+inline void collect_new(const std::vector<Entry>& entries, const std::unordered_set<std::string>& seen,
+    std::unordered_set<std::string>& fresh) {
+    for (const auto& e : entries) if (!seen.contains(seen_token(e))) fresh.insert(e.key);
 }
 inline void mark_seen(const std::vector<Entry>& entries, std::unordered_set<std::string>& seen) {
     seen.clear(); // entries that left the list are forgotten

@@ -82,6 +82,11 @@ struct WaveRenderer::Impl {
     std::array<std::uint16_t, kWaveFftCellCount> height_half{};
     float sim_accum = 0.0f;
     bool height_dirty = true;
+    // A running change of theme: `theme` is the look shown now, `fade_to` the one it ends in.
+    WaveThemePreset fade_from{}, fade_to{};
+    WaveHeightfield32 fade_sim{};
+    std::array<std::uint16_t, kWaveFftCellCount> fade_height{}, fade_height_from{};
+    float fade_t = 0.0f, fade_seconds = 0.0f;  // fade_seconds 0: no change is running
 
     WaveSurfaceMesh surface_mesh;
     WavePositionPassRenderer position;
@@ -146,7 +151,8 @@ void WaveRenderer::set_theme(std::string_view theme_name) {
 }
 
 void WaveRenderer::set_theme(const WaveThemePreset& theme) {
-    const bool sim_changed = !sim_presets_equal(impl_->theme.sim, theme.sim);
+    const bool sim_changed = impl_->fade_seconds > 0.0f || !sim_presets_equal(impl_->theme.sim, theme.sim);
+    impl_->fade_seconds = 0.0f;
     impl_->theme = theme;
     if (sim_changed) {
         if (!impl_->sim.reset(theme.sim, 1u) || !impl_->sim.step(impl_->height_half, false)) {
@@ -157,19 +163,50 @@ void WaveRenderer::set_theme(const WaveThemePreset& theme) {
     }
 }
 
+void WaveRenderer::fade_to_theme(const WaveThemePreset& theme, float seconds) {
+    auto& p = *impl_;
+    if (!(seconds > 0.0f)) { set_theme(theme); return; }
+    // A change during a change starts from the look on the screen; the surface nearer to it goes on.
+    if (p.fade_seconds > 0.0f && p.fade_t > p.fade_seconds * 0.5f) p.sim = p.fade_sim;
+    p.fade_from = p.theme;
+    p.fade_to = theme;
+    if (!p.fade_sim.reset(theme.sim, 1u) || !p.fade_sim.step(p.fade_height, false))
+        throw std::runtime_error("Failed to start WaveHeightfield32 for theme");
+    p.fade_t = 0.0f;
+    p.fade_seconds = seconds;
+}
+
 const WaveThemePreset& WaveRenderer::theme() const noexcept {
     return impl_->theme;
 }
 
 void WaveRenderer::step(float elapsed_seconds) {
     if (elapsed_seconds <= 0.0f) return;
-    impl_->sim_accum += std::min(elapsed_seconds, 0.1f);
-    while (impl_->sim_accum >= kWaveSimTickSeconds) {
-        impl_->sim_accum -= kWaveSimTickSeconds;
-        if (!impl_->sim.step(impl_->height_half, true)) {
+    auto& p = *impl_;
+    const float elapsed = std::min(elapsed_seconds, 0.1f);
+    const bool fading = p.fade_seconds > 0.0f;
+    float blend = 0.0f;
+    if (fading) {
+        p.fade_t += elapsed;
+        blend = std::min(p.fade_t / p.fade_seconds, 1.0f);
+        p.theme = blend_wave_themes(p.fade_from, p.fade_to, blend);
+    }
+    p.sim_accum += elapsed;
+    while (p.sim_accum >= kWaveSimTickSeconds) {
+        p.sim_accum -= kWaveSimTickSeconds;
+        if (!p.sim.step(fading ? p.fade_height_from : p.height_half, true)
+            || (fading && !p.fade_sim.step(p.fade_height, true))) {
             throw std::runtime_error("WaveHeightfield32 step failed");
         }
-        impl_->height_dirty = true;
+        if (fading) wave_blend_heights(p.fade_height_from, p.fade_height, blend, p.height_half);
+        p.height_dirty = true;
+    }
+    if (fading && blend >= 1.0f) {
+        p.theme = p.fade_to;
+        p.sim = p.fade_sim;
+        p.height_half = p.fade_height;
+        p.height_dirty = true;
+        p.fade_seconds = 0.0f;
     }
 }
 

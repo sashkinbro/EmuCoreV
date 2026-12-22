@@ -9,5 +9,8 @@ namespace emucorev::paf {
 // material, without an instruction interpreter or translated register arrays.
 std::string_view opaque_bubble_fragment_shader() noexcept;
 std::string_view opaque_bubble_vertex_shader() noexcept;
+// A clear glass bubble (a Home folder): the icon where its image is opaque, else only the reflections, added to what is
+// behind the bubble. Premultiplied output, same inputs as the opaque material.
+std::string_view glass_bubble_fragment_shader() noexcept;
 
 } // namespace emucorev::paf

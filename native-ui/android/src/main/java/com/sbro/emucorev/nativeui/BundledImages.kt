@@ -10,6 +10,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Rect
 import android.text.TextPaint
+import android.text.TextUtils
 import android.text.Layout
 import android.text.StaticLayout
 import android.graphics.Typeface
@@ -54,24 +55,21 @@ class BundledImages(
     private val clockPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 22f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 22f)
         }
     }
-    // PROVISIONAL size: between the clock (22) and its AM/PM (15).
+    // Size measured on a real Vita (firmware 3.65).
     private val batteryPercentPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 18f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 20f)
         }
     }
     private var previousBatteryPercent = Int.MIN_VALUE
     private val clockAmPmPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 15f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 15f)
         }
     }
     private val lockClockPaint by lazy {
@@ -87,8 +85,7 @@ class BundledImages(
     private val lockAmPmPaint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xfff2f2f2.toInt()
-            textSize = 52f // RCO textobj 6552, bold=true
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 52f) // RCO textobj 6552, bold=true
             setShadowLayer(1f, 0f, 1f, Color.argb(128, 0, 0, 0))
         }
     }
@@ -146,29 +143,34 @@ class BundledImages(
     fun uploadBitmap(id: Int, bitmap: Bitmap) = send(id, bitmap)
 
     /** The text of the folder name field being edited (style 2b95f04f: 28 bold white), image [FOLDER_EDIT_TEXT_IMAGE]. */
-    fun uploadFolderEditText(text: String) {
-        val bitmap = rasterFolderEditText(text)
+    fun uploadFolderEditText(text: String, maxWidth: Float = 476f) {
+        val bitmap = rasterFolderName(text, maxWidth)
         try { send(FOLDER_EDIT_TEXT_IMAGE, bitmap) } finally { bitmap.recycle() }
     }
 
-    private fun rasterFolderEditText(label: String): Bitmap {
+    /**
+     * The name of an open folder, in the title and in its edit field (real Vita: bold 28 with a soft shadow down and to
+     * the right). A name too long for the field is shown with its end, the caret side.
+     */
+    private fun rasterFolderName(label: String, maxWidth: Float): Bitmap {
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 28f * 19f / 18f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
-            setShadowLayer(1.5f, 0f, 1f, 0xB0000000.toInt())
+            pafBold(resources, 28f)
+            setShadowLayer(1.5f, 2.5f, 2.5f, 0x70000000)
         }
         val shown = ShellTextDirection.bidi(label)
-        val width = ceil(paint.measureText(shown)).toInt().coerceIn(1, 476)
-        val height = ceil(paint.descent() - paint.ascent()).toInt()
+        var start = 0
+        while (start < shown.length - 1 && paint.measureText(shown, start, shown.length) > maxWidth) {
+            start = shown.offsetByCodePoints(start, 1)
+        }
+        val text = shown.substring(start)
+        // The same room on every side keeps the text centred and leaves space for the shadow.
+        val pad = FOLDER_NAME_PAD
+        val width = ceil(paint.measureText(text)).toInt() + 2 * pad
+        val height = ceil(paint.descent() - paint.ascent()).toInt() + 2 * pad
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        // A long name is shown with its end (the caret side), the field is 500 wide with 12 px margins.
-        val text = if (paint.measureText(shown) > 476f) {
-            var start = 0
-            while (start < shown.length - 1 && paint.measureText(shown, start, shown.length) > 476f) start++
-            shown.substring(start)
-        } else shown
-        Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
+        // An empty name draws nothing (the stroke would leave a dot for the invisible direction marks).
+        if (label.isNotEmpty()) Canvas(bitmap).drawText(text, pad.toFloat(), pad + 1f - paint.ascent(), paint)
         return bitmap
     }
 
@@ -176,13 +178,16 @@ class BundledImages(
     fun uploadFolderTitle(slot: Int, title: String) {
         val bubble = rasterHomeTitle(title)
         try { send(FOLDER_TITLE_IMAGE_BASE + slot * 2, bubble) } finally { bubble.recycle() }
-        val pill = rasterFolderPillTitle(title)
+        val pill = rasterFolderName(title, 760f)
         try { send(FOLDER_TITLE_IMAGE_BASE + slot * 2 + 1, pill) } finally { pill.recycle() }
     }
 
     private fun loadPngResource(id: Int, relativePath: String) {
+        // Straight alpha, as in the firmware texture: a premultiplied bitmap turns its transparent texels black, which
+        // the linear filter then draws as a dark line along the edges.
+        val straight = BitmapFactory.Options().apply { inPremultiplied = false }
         val bitmap = runCatching {
-            File(resources, relativePath).inputStream().use { BitmapFactory.decodeStream(it) }
+            File(resources, relativePath).inputStream().use { BitmapFactory.decodeStream(it, null, straight) }
         }.getOrNull()
         if (bitmap == null) {
             // Absent or unreadable firmware image: a neutral transparent texel, never a crash.
@@ -195,13 +200,14 @@ class BundledImages(
 
     fun loadShellImages() {
         // Resource hashes from the reviewed indicator document, not guessed names.
-        listOf("ca76be07", "78600544", "4a8ae255", "9e9cfcab", "f85f0b80",
+        listOf("ca76be07", "4c4c733a", "d9984a1c", "78600544", "4a8ae255", "9e9cfcab", "f85f0b80",
             "56e72f16", "a5aafd9b", "32465c57", "00ea236e", "89dc8410",
             "2278fb2a", "ee958f99", "a13376bc",
             "bef34d7f", "6821404a", "94de0b89", "fbc7297e",
             "e062c41f", "fede49bf", "d29cb815", "fec9dfd8",
-            // Notification list entries: download / application icons, entry button bg and glow.
-            "bb2891ac", "7fe74d8e", "e1e2f764", "a753c6d6").forEach { id ->
+            // Notification list: download / application icons, button bg and glow, entry plates, frame.
+            "bb2891ac", "7fe74d8e", "e1e2f764", "a753c6d6",
+            "21e6334f", "0d60dc18", "fc9e90f4", "b0b3f4ad", "5a6ce783").forEach { id ->
             loadPngResource(id.toLong(16).toInt(), "images/indicator_plugin/$id.png")
         }
         // indicator_plugin progressbar style db7e2ecd: base, fore, back and signal planes.
@@ -218,10 +224,14 @@ class BundledImages(
             "97764502", "8d37c3f6", "a4e24c7b", "581892ba", "4eb6e6dc",
             // Quick menu (impose_plugin styles): button bg, close button + glow, check box + glow.
             "3d132ed4", "11c027f5", "f5b88e4a", "23f741a2", "ad721c77",
+            // The round button plate under the "..." of a bubble in edit mode.
+            "b86fdfd9",
             // Busy indicator ball of the waiting dialog (applauncher busyindicator texture).
             "ba195a37",
             // Folder name text_box (applauncher style 2b95f04f): plate and focus glow.
-            "35e0295d", "5cd8fdbb").forEach { id ->
+            "35e0295d", "5cd8fdbb",
+            // Page background list: tick, focus frame, scroll bar base and knob.
+            "3e7e52e9", "dbc4fa78", "6ec95ce2", "447350aa", "7c11e410").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         loadPngResource(STATUS_HOME_ICON, "images/applauncher_plugin/56aebd5f.png")
@@ -229,12 +239,16 @@ class BundledImages(
         // gradient, network switch icons, music transport.
         listOf("8c2e658d", "0a829e02", "375407d1", "407d36fe", "48bebf9f", "9684c4d6", "54db00a6",
             "68744fc2", "84aeb193", "5dd183bf", "5c34680b", "7937bed4", "3464cf21", "1c76b622", "ffdd8dc3",
-            "cc20a8b7", "5407d026", "c6573aa8", "9aa5cd22", "03e9e310").forEach { id ->
+            "cc20a8b7", "5407d026", "c6573aa8", "9aa5cd22", "03e9e310",
+            // Network lamps (off, on), the "?" button and its glow.
+            "dc08d24d", "932502a0", "71933f72", "72eba1cb",
+            // Volume bar.
+            "a662cfbb", "edd9d029", "1d5fa3cb", "7f0fbc22").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/impose_plugin/$id.png")
         }
         // Application corner button (paf-common corner_button style 35ca8ee7).
         // Options corner button (style d7220c5c) icon 4fdb2f08.
-        listOf("fb2979d5", "352ffde1", "c903feec", "4fdb2f08").forEach { id ->
+        listOf("fb2979d5", "352ffde1", "c903feec", "60a6dc16", "4fdb2f08").forEach { id ->
             loadTexture(id.toLong(16).toInt(), "images/paf-common-resource/$id.png")
         }
         listOf(
@@ -286,6 +300,7 @@ class BundledImages(
         val contentId: String,
         val iconImageId: Int,
         val labelImageId: Int,
+        val icon: File,
         val liveAreaRoot: File?,
     )
 
@@ -351,6 +366,7 @@ class BundledImages(
                     contentId = game.contentId,
                     iconImageId = iconImageId,
                     labelImageId = labelImageId,
+                    icon = game.icon,
                     liveAreaRoot = game.liveAreaRoot,
                 )
             }
@@ -367,9 +383,11 @@ class BundledImages(
             EDIT_NEW_PAGE_ICON to "images/applauncher_plugin/23ab06c5.png",
             EDIT_WALLPAPER_ICON to "images/applauncher_plugin/02024c2c.png",
             FOLDER_PANEL_BG to "images/applauncher_plugin/d8cdfae1.png",
-            FOLDER_ICON to "images/applauncher_plugin/e35fe13a.png",
             FOLDER_TITLE_PILL to "images/applauncher_plugin/f1455f7e.png",
             FOLDER_RING to "images/applauncher_plugin/f9b2f483.png",
+            // Page background list: the image tile's folder and the wave mask of the colour tiles.
+            0xbce44a5c.toInt() to "images/applauncher_plugin/bce44a5c.png",
+            0xe3d268a9.toInt() to "images/applauncher_plugin/e3d268a9.png",
         ).forEach { (id, relPath) ->
             if (File(resources, relPath).isFile) loadPngResource(id, relPath)
         }
@@ -409,6 +427,41 @@ class BundledImages(
             0x1e6a33de to "images/livearea_plugin/1e6a33de.png",
             LIVEAREA_GATE_GLOW_IMAGE to "images/livearea_plugin/d5dd35e7.png",
             EDIT_BACK_ICON to "images/livearea_plugin/2cac72e8.png",
+            BUTTON_MANUAL to "images/livearea_plugin/2f88f589.png",
+            BUTTON_SEARCH to "images/livearea_plugin/6df5c7c2.png",
+            BUTTON_HELP to "images/livearea_plugin/e766f27f.png",
+            0x1ed8a12d to "images/livearea_plugin/1ed8a12d.png",
+            // The viewer of the games' manuals (manual_viewer.h).
+            0x37a70a94 to "images/game_manual_plugin/37a70a94.png",
+            0xb8fceba3.toInt() to "images/game_manual_plugin/b8fceba3.png",
+            0x3afadf3a to "images/game_manual_plugin/3afadf3a.png",
+            0x88312add.toInt() to "images/game_manual_plugin/88312add.png",
+            0x9800b842.toInt() to "images/game_manual_plugin/9800b842.png",
+            0xe1377ed4.toInt() to "images/game_manual_plugin/e1377ed4.png",
+            0x7faeb297 to "images/game_manual_plugin/7faeb297.png",
+            0xfa867cf0.toInt() to "images/game_manual_plugin/fa867cf0.png",
+            // The passcode dialog and its number pad (passcode_pad.h).
+            0xb9529baf.toInt() to "images/auth_plugin/b9529baf.png",
+            0xc0375024.toInt() to "images/auth_plugin/c0375024.png",
+            0xd155cab6.toInt() to "images/auth_plugin/d155cab6.png",
+            0x4bdaa672 to "images/ime_plugin/4bdaa672.png",
+            0x1cebb6f5 to "images/ime_plugin/1cebb6f5.png",
+            0xa5e52b9c.toInt() to "images/ime_plugin/a5e52b9c.png",
+            0x26ab1f0d to "images/ime_plugin/26ab1f0d.png",
+            0xc4c098e0.toInt() to "images/ime_plugin/c4c098e0.png",
+            0x1583cfc3 to "images/ime_plugin/1583cfc3.png",
+            0xb1b8e234.toInt() to "images/ime_plugin/b1b8e234.png",
+            0xffa22400.toInt() to "images/ime_plugin/ffa22400.png",
+            0x2bec6256 to "images/ime_plugin/2bec6256.png",
+            0x9f349c1a.toInt() to "images/ime_plugin/9f349c1a.png",
+            0xc7fe4d54.toInt() to "images/ime_plugin/c7fe4d54.png",
+            0xf43ea615.toInt() to "images/ime_plugin/f43ea615.png",
+            0xd56c716a.toInt() to "images/ime_plugin/d56c716a.png",
+            0xa6caecc6.toInt() to "images/ime_plugin/a6caecc6.png",
+            0x4c875163 to "images/ime_plugin/4c875163.png",
+            0x968627a0.toInt() to "images/ime_plugin/968627a0.png",
+            0x505fe64e to "images/ime_plugin/505fe64e.png",
+            0x3ace341c to "images/ime_plugin/3ace341c.png",
             EXP_MINUS_IMAGE to "effects/lookups/exp-minus.png",
         ).forEach { (imageId, path) ->
             if (File(resources, path).isFile) loadPngResource(imageId, path)
@@ -492,7 +545,9 @@ class BundledImages(
         }
 
         val backgroundRect = styleSpec.backgroundRect
-        val language = VitaLanguage.current()
+        // The shell's own applications speak its UI language, as their names do; games follow the system language.
+        val systemApp = liveAreaRoot.startsWith(File(resources, "system-apps").canonicalFile)
+        val language = if (systemApp) VitaLanguage.forLocale(Locale.getDefault()) else VitaLanguage.current()
         val selectedBackground = LiveAreaItemSelection.chosenImage(
             root.children("livearea-background").firstOrNull()?.children("image").orEmpty(), language)
             ?.directText().orEmpty()
@@ -531,12 +586,26 @@ class BundledImages(
         val targetRects = ArrayList<Float>()
         targetIds += entry.id
         targetRects += styleSpec.gateRect.toList()
+        // The buttons hanging from the upper edge of the page (template f88dee04), 112 px apart around its middle. Only
+        // those that do something here: the store, the update and the PlayStation Plus buttons are left out.
+        val buttons = when {
+            systemApp -> if (entry.id == SETTINGS_ID) listOf(BUTTON_HELP to TARGET_HELP) else emptyList()
+            else -> listOfNotNull(BUTTON_SEARCH to TARGET_SEARCH,
+                (BUTTON_MANUAL to TARGET_MANUAL).takeIf { GameManual.pages(entry.liveAreaRoot).isNotEmpty() })
+        }
+        buttons.forEachIndexed { index, (image, target) ->
+            val rect = listOf(440f + 112f * (index - (buttons.size - 1) * .5f), 39f, 80f, 77.5f)
+            frameImageIds += image
+            frameRects += rect
+            targetIds += target
+            targetRects += rect
+        }
 
         for (frame in root.children("frame")) {
             val frameId = frame.getAttribute("id")
             val frameRect = styleSpec.frameRects[frameId] ?: continue
             // One liveitem per frame, chosen as the firmware does (LiveAreaItemSelection).
-            for (liveItem in listOfNotNull(LiveAreaItemSelection.shownItem(frame, VitaLanguage.current()))) {
+            for (liveItem in listOfNotNull(LiveAreaItemSelection.shownItem(frame, language))) {
                 var itemImageRect: FloatArray? = null
                 val imageElement = liveItem.children("image").firstOrNull()
                 if (imageElement != null) {
@@ -559,8 +628,7 @@ class BundledImages(
                     val yOffset = textElement.getAttribute("y").toFloatOrNull() ?: 0f
                     // System applications' firmware texts (their templates have one item per Vita
                     // language) in the UI language when the Vita has no such language.
-                    val translate = !VitaLanguage.isVitaLanguage(Locale.getDefault()) &&
-                        liveAreaRoot.startsWith(File(resources, "system-apps").canonicalFile)
+                    val translate = systemApp && !VitaLanguage.isVitaLanguage(Locale.getDefault())
                     val runs = textElement.children("str").mapNotNull { str ->
                         val content = str.textContent.orEmpty().let { text ->
                             if (translate) liveAreaFallbackTexts[text.trim()] ?: text else text
@@ -570,7 +638,7 @@ class BundledImages(
                             text = content,
                             size = str.getAttribute("size").toFloatOrNull() ?: 19.2f,
                             color = str.getAttribute("color").let {
-                                if (it.isBlank()) Color.WHITE else Color.parseColor(it)
+                                liveAreaColor(it)
                             },
                         )
                     }
@@ -632,6 +700,20 @@ class BundledImages(
                 }
             }
         }
+        // <title color>: the name of the application in the top left corner of the page (real Vita, system applications).
+        root.children("title").firstOrNull()?.takeIf { it.getAttribute("hidden") != "on" && entry.title.isNotBlank() }?.let {
+            val bitmap = rasterLiveAreaText(entry.title, 28f, 320f, 40f)
+            try {
+                val imageId = nextImageId++
+                send(imageId, bitmap)
+                textImageIds += imageId
+                textRects += listOf(TITLE_X, TITLE_CENTER_Y - bitmap.height * .5f, bitmap.width.toFloat(), bitmap.height.toFloat())
+                textColors += liveAreaColor(it.getAttribute("color"))
+            } finally {
+                bitmap.recycle()
+            }
+        }
+        sendIndexImages(entry)
         val snapshot = HomeLiveAreaSnapshot(
             titleId = entry.id,
             backgroundImageId = backgroundId,
@@ -651,15 +733,64 @@ class BundledImages(
         return snapshot
     }
 
+    /** Icon and vertical title of a page in the index of open pages (paf/page_index). */
+    private fun sendIndexImages(entry: HomeCatalogEntry) {
+        val base = INDEX_IMAGE_BASE + 2 * (entry.iconImageId - HOME_ICON_IMAGE_BASE)
+        runCatching { entry.icon.inputStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()?.let { icon ->
+            val mask = File(resources, "images/indicator_plugin/fbc7297e.png").takeIf { it.isFile }
+                ?.inputStream()?.use { BitmapFactory.decodeStream(it) }
+            val chip = rasterCircularChip(icon, mask, 156)
+            try { send(base, chip) } finally { chip.recycle(); icon.recycle(); mask?.recycle() }
+        }
+        val title = rasterIndexTitle(entry.title)
+        try { send(base + 1, title) } finally { title.recycle() }
+    }
+
+    /** At most two lines of 29 px, drawn at twice that size: the shell turns the picture a quarter to the right. */
+    private fun rasterIndexTitle(title: String): Bitmap {
+        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = 58f
+            typeface = homeTitleTypeface
+            style = Paint.Style.FILL_AND_STROKE
+            strokeWidth = 2.4f
+            strokeJoin = Paint.Join.ROUND
+            setShadowLayer(4f, 2f, 4f, 0xB0000000.toInt())
+        }
+        val pitch = 69f
+        val layout = StaticLayout.Builder.obtain(title, 0, title.length, paint, INDEX_TITLE_WIDTH - 12)
+            .setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).setIncludePad(false)
+            .setLineSpacing(pitch - (paint.descent() - paint.ascent()), 1f).build()
+        val bitmap = Bitmap.createBitmap(INDEX_TITLE_WIDTH, INDEX_TITLE_HEIGHT, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // The middle of the capitals of all lines together stands on the middle of the picture.
+        val capital = Rect().also { paint.getTextBounds("H", 0, 1, it) }.height()
+        val first = layout.getLineBaseline(0) - capital * .5f
+        canvas.translate(4f, INDEX_TITLE_HEIGHT * .5f - first - (layout.lineCount - 1) * pitch * .5f)
+        layout.draw(canvas)
+        return bitmap
+    }
+
+    /** A template colour: "#rrggbb" or "#rrggbbaa" (alpha last, unlike Android). */
+    private fun liveAreaColor(value: String): Int {
+        val digits = value.trim().removePrefix("#")
+        val number = digits.toLongOrNull(16) ?: return Color.WHITE
+        return when (digits.length) {
+            6 -> (0xff000000L or number).toInt()
+            8 -> ((number ushr 8) or ((number and 0xff) shl 24)).toInt()
+            else -> Color.WHITE
+        }
+    }
+
     private class LiveAreaTextRun(val text: String, val size: Float, val color: Int)
 
     /** Several <str> runs of one <text>, side by side on a shared baseline, in their own colours. */
     private fun rasterLiveAreaRuns(runs: List<LiveAreaTextRun>): Bitmap {
         val typeface = shellTypeface(resources, "ltn0", bold = false)
         val paints = runs.map { run ->
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            TextPaint(LIVEAREA_TEXT_FLAGS).apply {
                 color = run.color
-                textSize = run.size
+                textSize = pafTextSize(run.size)
                 this.typeface = typeface
             }
         }
@@ -670,16 +801,16 @@ class BundledImages(
         val canvas = Canvas(bitmap)
         var x = 0f
         runs.forEachIndexed { index, run ->
-            canvas.drawText(run.text, x, ascent, paints[index])
+            canvas.drawText(run.text, x, ascent + run.size * TEXT_DROP, paints[index])
             x += paints[index].measureText(run.text)
         }
         return bitmap
     }
 
     private fun rasterLiveAreaText(text: String, size: Float, maxWidth: Float, maxHeight: Float): Bitmap {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        val paint = TextPaint(LIVEAREA_TEXT_FLAGS).apply {
             color = Color.WHITE
-            textSize = size
+            textSize = pafTextSize(size)
             typeface = shellTypeface(resources, "ltn0", bold = false)
         }
         val single = text.trim()
@@ -699,16 +830,15 @@ class BundledImages(
         val width = ceil(paint.measureText(text)).toInt().coerceAtLeast(1)
         val height = ceil(paint.descent() - paint.ascent()).toInt().coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
+        Canvas(bitmap).drawText(text, 0f, -paint.ascent() + size * TEXT_DROP, paint)
         return bitmap
     }
 
-    private fun rasterGateStartLabel(label: String): Bitmap {
+    fun rasterGateStartLabel(label: String): Bitmap {
         val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 24f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 24f)
         }
         // The original control is 136 px wide; longer translations widen it
         // (16 px side padding inside the 3x1 slices) up to 260 px, beyond which
@@ -723,8 +853,7 @@ class BundledImages(
         return bitmap
     }
 
-    private fun rasterCircularChip(icon: Bitmap, mask: Bitmap?): Bitmap {
-        val size = 48
+    private fun rasterCircularChip(icon: Bitmap, mask: Bitmap?, size: Int = 48): Bitmap {
         val out = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -745,32 +874,17 @@ class BundledImages(
      * 0x3156), alpha = C.a, times the text colour. PROVISIONAL: the offset uniform is taken as one
      * texel down-positive (its value is set by code not traced).
      */
-    /**
-     * Title of the open folder's pill (applauncher template 30b02ef8, button style f5920bcf: label
-     * font 28.4, colour 0.9 grey applied by the shell): the text alone, sized to its line box.
-     */
-    private fun rasterFolderPillTitle(label: String): Bitmap {
-        val text = ShellTextDirection.bidi(label)
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 28.4f * 19f / 18f
-            typeface = homeTitleTypeface
-        }
-        val width = ceil(paint.measureText(text)).toInt().coerceIn(1, 760)
-        val height = ceil(paint.descent() - paint.ascent()).toInt()
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
-        return bitmap
-    }
-
     fun rasterOptionLabel(label: String): Bitmap {
         val text = ShellTextDirection.bidi(label)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 28f * 19f / 18f
-            typeface = shellTypeface(resources, "ltn4", bold = true)
+            pafBold(resources, 28f)
         }
-        val width = ceil(paint.measureText(text)).toInt().coerceIn(1, 760)
+        // A label wider than the longest list row gets a smaller font (real Vita: 636 px for "Intellectual Property
+        // Notices" in Russian, which is 733 px at the full size).
+        val full = paint.measureText(text)
+        if (full > OPTION_LABEL_MAX) paint.pafBold(paint.typeface, paint.textSize * OPTION_LABEL_MAX / full)
+        val width = ceil(paint.measureText(text)).toInt().coerceIn(1, OPTION_LABEL_MAX.toInt() + 2)
         val height = ceil(paint.descent() - paint.ascent()).toInt() + 2
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).drawText(text, 0f, -paint.ascent(), paint)
@@ -778,8 +892,8 @@ class BundledImages(
         return bitmap
     }
 
-    // basic_emboss.fp on a white glyph image (premultiplied white = alpha), in place.
-    private fun emboss(bitmap: Bitmap) {
+    // basic_emboss.fp on a glyph image of one grey [level] (premultiplied white = alpha), in place.
+    private fun emboss(bitmap: Bitmap, level: Int = 255) {
         val w = bitmap.width
         val h = bitmap.height
         val src = IntArray(w * h)
@@ -791,29 +905,27 @@ class BundledImages(
             if (alpha == 0) continue
             val edge = (a(x - 1, y - 1) + a(x, y - 1) + a(x + 1, y - 1) -
                 a(x - 1, y + 1) - a(x, y + 1) - a(x + 1, y + 1)) / 6f
-            val c = (255f + edge).coerceIn(0f, 255f).toInt()
+            val c = (level + edge).coerceIn(0f, 255f).toInt()
             out[y * w + x] = (alpha shl 24) or (c shl 16) or (c shl 8) or c
         }
         bitmap.setPixels(out, 0, w, 0, 0, w, h)
     }
 
     /**
-     * Notification balloon message (indicator_plugin string 187da0f4), matched
-     * against the emulated SceShell frame: ltn0 29 px, grey 0x50 on the 0xE3
-     * balloon, baseline 32 px into a 44 px tall image.
+     * Notification balloon message (indicator_plugin string 187da0f4), matched on a real Vita frame: bold 28, grey
+     * 0x6E, embossed; baseline 32 px into a 44 px tall image.
      */
     fun loadNotificationText(message: String) {
         val text = ShellTextDirection.bidi(message)
         val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF505050.toInt()
-            textSize = 29f
-            typeface = homeTitleTypeface
-            setShadowLayer(1.2f, 0f, 1f, 0x40000000)
+            color = Color.WHITE
+            pafBold(resources, 28f)
         }
         val width = ceil(paint.measureText(text)).toInt() + 8
         val bitmap = Bitmap.createBitmap(width.coerceIn(8, 900), 44, Bitmap.Config.ARGB_8888)
         try {
             Canvas(bitmap).drawText(text, 4f, 32f, paint)
+            emboss(bitmap, 0x6E)
             send(NOTIFICATION_TEXT_IMAGE, bitmap)
         } finally { bitmap.recycle() }
     }
@@ -824,8 +936,13 @@ class BundledImages(
         homeOptionLabels[FOLDER_LABEL_IMAGE]?.let { text ->
             val folderTitle = rasterHomeTitle(text)
             try { send(FOLDER_LABEL_IMAGE, folderTitle) } finally { folderTitle.recycle() }
-            val pillTitle = rasterFolderPillTitle(text)
+            val pillTitle = rasterFolderName(text, 760f)
             try { send(FOLDER_PILL_TITLE_IMAGE, pillTitle) } finally { pillTitle.recycle() }
+        }
+
+        homeOptionLabels[INDEX_HOME_TITLE_IMAGE]?.let { text ->
+            val title = rasterIndexTitle(text)
+            try { send(INDEX_HOME_TITLE_IMAGE, title) } finally { title.recycle() }
         }
 
         // Title options (shell.cpp edit_*_label_id): localized firmware strings in the popup list
@@ -1190,10 +1307,16 @@ class BundledImages(
             return
         }
         val paint = batteryPercentPaint
-        val text = "$percent%"
-        val bitmap = Bitmap.createBitmap(ceil(paint.measureText(text)).toInt() + 6, 32, Bitmap.Config.ARGB_8888)
+        // As on a real Vita: the digits, then a smaller percent sign on the same baseline.
+        val digits = percent.toString()
+        val sign = clockAmPmPaint
+        val digitsWidth = paint.measureText(digits)
+        val bitmap = Bitmap.createBitmap(ceil(digitsWidth + 1f + sign.measureText("%")).toInt() + 6, 32, Bitmap.Config.ARGB_8888)
         try {
-            Canvas(bitmap).drawText(text, 3f, (32f - paint.ascent() - paint.descent()) * .5f, paint)
+            val baseline = (32f - paint.ascent() - paint.descent()) * .5f
+            val canvas = Canvas(bitmap)
+            canvas.drawText(digits, 3f, baseline, paint)
+            canvas.drawText("%", 3f + digitsWidth + 1f, baseline, sign)
             send(BATTERY_PERCENT_IMAGE, bitmap)
             previousBatteryPercent = percent
         } finally { bitmap.recycle() }
@@ -1225,6 +1348,9 @@ class BundledImages(
     }
 
     companion object {
+        private const val OPTION_LABEL_MAX = 636f
+        private const val FOLDER_NAME_PAD = 5  // shell.cpp kFolderNamePad
+
         /**
          * Generated stand-in for the shell's busy dot (a 16x16 anti-aliased light disc),
          * used while the firmware pack is not available; the firmware image replaces it.
@@ -1267,7 +1393,6 @@ class BundledImages(
         const val EDIT_CALLOUT_BG = 0xd29cb815.toInt()
         const val EDIT_BACK_ICON = 0x2cac72e8
         const val FOLDER_PANEL_BG = 0xd8cdfae1.toInt()
-        const val FOLDER_ICON = 0xe35fe13a.toInt()
         const val FOLDER_TITLE_PILL = 0xf1455f7e.toInt()
         const val FOLDER_RING = 0xf9b2f483.toInt()
         const val LIVEAREA_GATE_GLOW_IMAGE = 0xd5dd35e7.toInt()
@@ -1276,6 +1401,11 @@ class BundledImages(
         const val FOLDER_LABEL_IMAGE = 45000
         const val FOLDER_PILL_TITLE_IMAGE = 45012
         const val FOLDER_TITLE_IMAGE_BASE = 48000
+        /** Index of open pages: icon and title of each title, + 2 * its place among the icons. */
+        private const val INDEX_IMAGE_BASE = 50000
+        const val INDEX_HOME_TITLE_IMAGE = 45040
+        private const val INDEX_TITLE_WIDTH = 452
+        private const val INDEX_TITLE_HEIGHT = 168
         /** Largest side native accepts for a host image (shell.cpp nativeImage). */
         const val MAX_NATIVE_IMAGE = 4096
         const val FOLDER_EDIT_TEXT_IMAGE = 45013
@@ -1285,6 +1415,20 @@ class BundledImages(
         const val EDIT_INFORMATION_LABEL = 45006
         const val NOTIFICATION_TEXT_IMAGE = 45010
         private const val LIVEAREA_IMAGE_BASE = 3000
+        // Name of the application on its LiveArea.
+        private const val TITLE_X = 70f
+        private const val SETTINGS_ID = "NPXS10015"
+        private const val BUTTON_MANUAL = 0x2f88f589
+        private const val BUTTON_SEARCH = 0x6df5c7c2
+        private const val BUTTON_HELP = 0xe766f27f.toInt()
+        /** Targets of the buttons over a LiveArea page; no template can name these. */
+        const val TARGET_MANUAL = "shell:manual"
+        const val TARGET_SEARCH = "shell:search"
+        const val TARGET_HELP = "shell:help"
+        private const val LIVEAREA_TEXT_FLAGS = Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+        /** LiveArea texts sit this part of their size lower in their line than Android puts them (real Vita). */
+        private const val TEXT_DROP = 0.09f
+        private const val TITLE_CENTER_Y = 63f
         private const val LIVEAREA_IMAGE_SLOTS_PER_GAME = 64
         private const val HOME_CATALOG_MAX_GAMES = 512
         private const val MAX_LIVEAREA_TEMPLATE_BYTES = 1024L * 1024L

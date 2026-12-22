@@ -1,5 +1,6 @@
 #include <emucorev/paf/home_layout.h>
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <stdexcept>
@@ -67,14 +68,26 @@ int main() {
         require(home_dpad_neighbor(1, 1, 14, 2, HomeDpadDirection::down) == std::pair{1, 3},
             "Down on sparse 4-item page lands on row 1 slot 3 without stepping out of range");
 
-        // Per-bubble ambient sway + 60Hz spring impulse damping.
-        auto float_state = make_bubble_float_state(0, 4, 0.0f);
-        const auto o0 = bubble_float_offset(float_state);
-        for (int i = 0; i < 60; ++i) {
-            step_bubble_float(float_state, 1.0f / 60.0f, 0.0f, false);
+        // The page's slow turn, against bubbles measured on a real Vita (slot, phase, x, y, diameter; 135.4 px at rest). The heights read
+        // from the frames scatter by up to 3.5 px here, the other values by less.
+        struct Seen { int slot; float phase_deg, x, y, d; };
+        for (const auto& v : {Seen{3, 12, 163.2f, 281.1f, 125.7f}, Seen{9, 12, 714.2f, 442.2f, 141.5f},
+                 Seen{3, 201, 131.8f, 282.8f, 146.5f}, Seen{8, 75, 479.3f, 432.9f, 133.5f},
+                 Seen{6, 136, 803.5f, 276.5f, 127.0f}, Seen{6, 32, 827.5f, 287.5f, 144.0f}}) {
+            const float phase = v.phase_deg * 0.01745329252f;
+            const auto p = tilt_home_point(home_slot_screen_position(0, v.slot, 0.0f), kHomeScrollCenterY,
+                bubble_wobble_basis(std::cos(phase), std::sin(phase), 1.0f));
+            require(std::abs(p.x - v.x) < 2.5f && std::abs(p.y - v.y) < 4.0f
+                && std::abs(p.scale * 135.4f - v.d) < 3.0f, "The page turns as on the Vita");
         }
-        const auto o1 = bubble_float_offset(float_state);
-        require(std::abs(o1.x - o0.x) > 0.5f, "Bubble should sway horizontally over 1s at rest");
+        const auto still = tilt_home_point({709.0f, 438.0f}, kHomeScrollCenterY, bubble_wobble_basis(1.0f, 0.0f, 0.0f));
+        require(std::abs(still.x - 709.0f) < 0.01f && std::abs(still.y - 438.0f) < 0.01f && still.scale == 1.0f,
+            "Without the turn a bubble is on its slot");
+
+        // 60Hz spring impulse damping; at rest the spring does not move the bubble.
+        auto float_state = make_bubble_float_state(0, 4, 0.0f);
+        for (int i = 0; i < 60; ++i) step_bubble_float(float_state, 1.0f / 60.0f, 0.0f, false);
+        require(bubble_float_offset(float_state).x == 0.0f, "A bubble at rest has no spring offset");
 
         step_bubble_float(float_state, 1.0f / 60.0f, 20.0f, false);
         require(std::abs(float_state.vel_y) > 0.1f, "Scroll motion should inject vertical bubble spring velocity");
@@ -82,6 +95,48 @@ int main() {
             step_bubble_float(float_state, 1.0f / 60.0f, 20.0f, false);
         }
         require(std::abs(float_state.spring_y) < 0.25f, "Bubble spring offset must settle smoothly back to rest");
+
+        // A new title's bubble: in from nothing on its slot, a leap towards the viewer, back to rest without a jump.
+        require(home_arrival(0.0f).alpha == 0.0f && home_arrival(0.0f).depth == 0.0f, "The arrival starts invisible");
+        require(home_arrival(0.05f).depth == 0.0f, "The bubble fades in on its slot first");
+        float highest = 0.0f, last = 0.0f;
+        for (int i = 0; i <= 120; ++i) {
+            const auto a = home_arrival(static_cast<float>(i) / 60.0f);
+            require(a.alpha >= 0.0f && a.alpha <= 1.0f && a.depth >= 0.0f, "Arrival values out of range");
+            require(std::abs(a.depth - last) < 40.0f, "The arrival must not jump between frames");
+            highest = std::max(highest, last = a.depth);
+        }
+        require_near(highest, 180.0f, 1.0f, "Height of the leap");
+        require(last == 0.0f && home_arrival(2.0f).alpha == 1.0f, "The arrival ends at rest");
+        // Real Vita, frame at 150 ms: slot 9 at rest (712, 440), seen at (745.5, 464.5) with 158 px instead of 140.
+        const auto raised = raise_home_point({712.0f, 440.0f, 1.0f}, 126.0f);
+        require_near(raised.x, 745.5f, 1.5f, "Raised bubble x");
+        require_near(raised.y, 464.5f, 1.5f, "Raised bubble y");
+        require_near(raised.scale * 140.0f, 158.0f, 3.0f, "Raised bubble size");
+
+        // Home after the lock screen, against the title sizes of a real Vita (Home came up 0.61 s after the release).
+        require_near(raise_home_point({0.f, 0.f, 1.f}, home_enter_depth(4, 0.09f)).scale, 1.459f, 0.03f, "Title at 700 ms");
+        require_near(raise_home_point({0.f, 0.f, 1.f}, home_enter_depth(4, 0.14f)).scale, 1.105f, 0.03f, "Title at 750 ms");
+        require_near(raise_home_point({0.f, 0.f, 1.f}, home_enter_depth(4, 0.29f)).scale, 0.916f, 0.01f, "Title at 900 ms");
+        require_near(raise_home_point({0.f, 0.f, 1.f}, home_enter_depth(6, 0.49f)).scale, 0.914f, 0.01f, "Late title");
+        for (int slot = 0; slot < kHomeSlotsPerPage; ++slot) {
+            require(home_enter_depth(slot, 0.0f) > kHomeEnterHidden, "A bubble starts at the viewer");
+            require(home_enter_depth(slot, kHomeEnterSeconds) == 0.0f, "A bubble ends on its slot");
+            require(std::abs(home_enter_depth(slot, kHomeEnterSeconds - 0.001f)) < 1.0f, "The end does not jump");
+        }
+        require_near(home_enter_background(0.18f), 0.289f, 0.03f, "Wave at 800 ms");
+        require_near(home_enter_status(0.09f), 0.72f, 0.05f, "Status bar at 700 ms");
+        require_near(lock_exit(0.2f).scale, 1.048f, 0.01f, "Lock screen at 200 ms");
+        require_near(lock_exit(0.35f).light, 0.52f, 0.09f, "Lock screen light at 350 ms");
+        require(lock_exit(0.0f).scale == 1.0f && lock_exit(0.0f).light == 1.0f, "The exit starts at rest");
+        require(lock_exit(kLockExitSeconds).light == 0.0f, "The exit ends in black");
+        // Real Vita at 700 ms: the bubbles leave their titles sideways, along the axis of the turned page.
+        const auto basis = bubble_wobble_basis(std::cos(0.733f), std::sin(0.733f), 1.0f);
+        const auto slot = home_slot_screen_position(0, 4, 0.0f);
+        const auto flying = tilt_home_point(slot, kHomeScrollCenterY, basis, home_enter_depth(4, 0.09f));
+        require_near(flying.x, 254.4f, 8.0f, "Flying bubble x");
+        require_near(flying.y, 344.6f, 8.0f, "Flying bubble y");
+        require_near(flying.scale, 1.338f, 0.08f, "Flying bubble size");
 
         // HomeVerticalScroll drag flick & rubber-band snap.
         HomeVerticalScroll scroll;

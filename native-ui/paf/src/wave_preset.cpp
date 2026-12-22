@@ -3,6 +3,10 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <type_traits>
 
 namespace emucorev::paf {
 namespace {
@@ -2964,10 +2968,11 @@ constexpr std::array<WaveThemePreset, kWaveThemeCount> kThemePresets{{
             .camera_chase = from_bits(0x3dda5c1c),
         },
     },
+    // Type 31 is the custom wave the system reads from pd0:wave/waveparam.bin (read on a real console, 2026-12-22).
     WaveThemePreset{
         .name = "effects_original_01",
         .material = {
-            .color = {from_bits(0x3ea49214), from_bits(0x3ec49214), from_bits(0x3ee49214), from_bits(0x3f800000)},
+            .color = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000), from_bits(0x3f800000)},
             .diffuse_coeff = from_bits(0x3efb6da8),
             .specular_coeff = from_bits(0x3fc34ff0),
             .specular_power = from_bits(0x42898000),
@@ -2982,16 +2987,16 @@ constexpr std::array<WaveThemePreset, kWaveThemeCount> kThemePresets{{
             .theta_phi = {from_bits(0x3fb71c22), from_bits(0xbeac56b4)},
             .distance = from_bits(0x3f8caef3),
             .attn = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000)},
-            .ambient_color = {from_bits(0x3f26db51), from_bits(0x3f300000), from_bits(0x3f3b6da8)},
-            .diffuse_color = {from_bits(0x3f16db40), from_bits(0x3e000000), from_bits(0x3f300000)},
+            .ambient_color = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000)},
+            .diffuse_color = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000)},
             .fade = from_bits(0x3f6b6da8),
         },
         .fog0 = {
-            .color = {from_bits(0x3ee49214), from_bits(0x3f0248f9), from_bits(0x3f100000)},
-            .density = {from_bits(0x3e8546f6), from_bits(0x3e8546f6), from_bits(0x3e8546f6), from_bits(0x41200000)},
-            .light_color = {from_bits(0x3f0db6d4), from_bits(0x3f0db6d4), from_bits(0x3f149247), from_bits(0x3f1b6da8)},
+            .color = {from_bits(0x3f749247), from_bits(0x3e1b6d87), from_bits(0x00000000)},
+            .density = {from_bits(0x3d9349bf), from_bits(0x3d9349bf), from_bits(0x3d9349bf), from_bits(0x41200000)},
+            .light_color = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000), from_bits(0x00000000)},
             .d_scale = from_bits(0x40207725),
-            .d_offset = from_bits(0xbf2cba52),
+            .d_offset = from_bits(0x405a9bd0),
         },
         .fog1 = {
             .color = {from_bits(0x3f3b6da8), from_bits(0x3f49248d), from_bits(0x3f500000)},
@@ -3003,20 +3008,20 @@ constexpr std::array<WaveThemePreset, kWaveThemeCount> kThemePresets{{
         .sky = {
             .theta_phi = {from_bits(0x401c2e8c), from_bits(0xbeac56b4)},
             .distance = from_bits(0x4220dd93),
-            .sun_color = {from_bits(0x00000000), from_bits(0x00000000), from_bits(0x00000000)},
-            .sun_power = from_bits(0x41ac83c9),
+            .sun_color = {from_bits(0x3f800000), from_bits(0x00000000), from_bits(0x00000000)},
+            .sun_power = from_bits(0x00000000),
             .sun_control = from_bits(0x3d1248d8),
-            .zenith_color = {from_bits(0x3ea9248d), from_bits(0x3ea9248d), from_bits(0x3ec00000)},
-            .horizon_color = {from_bits(0x3e76db51), from_bits(0x3e96db51), from_bits(0x3ec9248d)},
+            .zenith_color = {from_bits(0x3f800000), from_bits(0x3e2491b0), from_bits(0x00000000)},
+            .horizon_color = {from_bits(0x3f800000), from_bits(0x3ebb6da8), from_bits(0x3e52491b)},
             .wave_fog_alpha = from_bits(0x00000000),
             .radius = from_bits(0x4105d1df),
-            .xscale = from_bits(0x3f8db6cc),
+            .xscale = from_bits(0x3f249247),
             .side_angle = from_bits(0x3f55f267),
-            .horizon_angle = from_bits(0x3def5ba3),
-            .horizon_blend_range = from_bits(0x3db43526),
-            .horizon_curvature = from_bits(0x3ea5286b),
-            .sky_blend_start = from_bits(0x00000000),
-            .sky_blend_range = from_bits(0x3e58b32d),
+            .horizon_angle = from_bits(0x3e490fb6),
+            .horizon_blend_range = from_bits(0x3e13825e),
+            .horizon_curvature = from_bits(0x3f060a85),
+            .sky_blend_start = from_bits(0x3ec90fd8),
+            .sky_blend_range = from_bits(0x3f160978),
             .pos_distortion_scale = from_bits(0x3ba89fc7),
             .grad_distortion_scale = from_bits(0x3ba89fc7),
             .horizon_distortion_scale = from_bits(0x3b0a265f),
@@ -3028,7 +3033,7 @@ constexpr std::array<WaveThemePreset, kWaveThemeCount> kThemePresets{{
             .patch_size = from_bits(0x42c46db7),
             .wind_speed = from_bits(0x41240000),
             .wind_dir = from_bits(0xc0490fd8),
-            .time_step = from_bits(0x3b700ef1),
+            .time_step = from_bits(0x3b4b3a26),
         },
         .wave = {
             .distortion_scale = from_bits(0x3df6f651),
@@ -3036,23 +3041,23 @@ constexpr std::array<WaveThemePreset, kWaveThemeCount> kThemePresets{{
             .rotation = {from_bits(0xbee11a97), from_bits(0x00000000), from_bits(0x00000000), from_bits(0x3f65ee35)},
             .scale = {from_bits(0x3f0a2e90), from_bits(0x3ee6dbf9), from_bits(0x3edf21d5)},
             .global_scale = from_bits(0x409d831d),
-            .uv_scale = from_bits(0x3f3d70a4),
+            .uv_scale = from_bits(0x3f200000),
             .uv_rotate = from_bits(0x435dc925),
-            .center_color = {from_bits(0x3f449247), from_bits(0x3f449247), from_bits(0x3f449247)},
-            .center_power = from_bits(0x3defffbd),
-            .edge_color = {from_bits(0x3f800000), from_bits(0x3f800000), from_bits(0x3f4db6d4)},
-            .edge_power = from_bits(0x3f5a88df),
+            .center_color = {from_bits(0x3f4db6d4), from_bits(0x3ec00000), from_bits(0x3e6db6a2)},
+            .center_power = from_bits(0x3ccb89d7),
+            .edge_color = {from_bits(0x3f800000), from_bits(0x3f800000), from_bits(0x00000000)},
+            .edge_power = from_bits(0x40eda225),
             .cross_section = {from_bits(0x3e4cc576), from_bits(0x3e81e3eb), from_bits(0xbe774257), from_bits(0x4003a594)},
             .cross_section_flat = {from_bits(0x3e2d2780), from_bits(0x3ddfeb8e), from_bits(0xbe9d336e), from_bits(0x3f86e832)},
             .decay = from_bits(0x3eedb6a2),
             .shadow_nor_blend = from_bits(0x3ecccccd),
         },
         .camera = {
-            .edge_fog = {from_bits(0x3ebe147b), from_bits(0x3f3080b6)},
-            .pitch_max = from_bits(0xbfbab346),
+            .edge_fog = {from_bits(0x3ecdb6a2), from_bits(0x3f5b6da8)},
+            .pitch_max = from_bits(0xbf503e21),
             .pitch_rest = from_bits(0xbf32b8b7),
-            .pitch_min = from_bits(0xbe490fb6),
-            .pitch_debug = from_bits(0xbf32b8b7),
+            .pitch_min = from_bits(0xbf3e4a6b),
+            .pitch_debug = from_bits(0xbf3e4a6b),
             .roll_max = from_bits(0x3e391ab9),
             .roll_max_zone = from_bits(0x3dfa35d6),
             .zoom = from_bits(0x3f09248d),
@@ -3089,6 +3094,30 @@ const WaveThemePreset& wave_theme_preset_or_default(std::string_view name) noexc
         return *found;
     }
     return default_wave_theme_preset();
+}
+
+WaveThemePreset blend_wave_themes(const WaveThemePreset& from, const WaveThemePreset& to, float t) noexcept {
+    // Everything behind the name is floats.
+    static_assert(std::is_trivially_copyable_v<WaveThemePreset>);
+    constexpr std::size_t start = offsetof(WaveThemePreset, material);
+    constexpr std::size_t count = (offsetof(WaveThemePreset, camera) + sizeof(WaveCameraPreset) - start) / sizeof(float);
+    std::array<float, count> a{}, b{};
+    std::memcpy(a.data(), reinterpret_cast<const char*>(&from) + start, sizeof(a));
+    std::memcpy(b.data(), reinterpret_cast<const char*>(&to) + start, sizeof(b));
+    for (std::size_t i = 0; i < count; ++i) a[i] += (b[i] - a[i]) * t;
+    WaveThemePreset out = to;
+    std::memcpy(reinterpret_cast<char*>(&out) + start, a.data(), sizeof(a));
+    // The rotation is a quaternion: the shorter way round, unit length.
+    const auto& q0 = from.wave.rotation;
+    const auto& q1 = to.wave.rotation;
+    float dot = 0.f, length = 0.f;
+    for (std::size_t i = 0; i < 4; ++i) dot += q0[i] * q1[i];
+    for (std::size_t i = 0; i < 4; ++i) {
+        out.wave.rotation[i] = q0[i] * (1.f - t) + (dot < 0.f ? -q1[i] : q1[i]) * t;
+        length += out.wave.rotation[i] * out.wave.rotation[i];
+    }
+    if (length > 1e-8f) for (auto& q : out.wave.rotation) q /= std::sqrt(length);
+    return out;
 }
 
 const WaveSkyPreset& effects_default_0512_01_sky_preset() noexcept {

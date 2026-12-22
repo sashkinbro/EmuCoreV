@@ -10,8 +10,10 @@ constexpr float kPreviewWidth = 960.0f;
 constexpr float kPreviewHeight = 544.0f;
 constexpr float kPagerSnapRate = 11.0f;
 constexpr float kPagerSnapThreshold = 0.0045f;
-constexpr float kOpenTotalDurationSeconds = 0.66f;
+constexpr float kOpenTotalDurationSeconds = 1.35f;
 constexpr float kPeelCloseDurationSeconds = 0.50f;
+constexpr float kPeelReturnAfterSeconds = 0.43f;  // the page is long out of sight, the next one starts to come in
+constexpr float kPeelReturnSeconds = 0.35f;
 constexpr float kPeelExitZDurationSeconds = 0.30f;
 constexpr float kPeelFadeStartSeconds = 0.24f;
 constexpr float kPeelReleaseThreshold = 220.0f;
@@ -27,6 +29,55 @@ float smoothstep(float t) noexcept {
     const float c = std::clamp(t, 0.0f, 1.0f);
     return c * c * (3.0f - 2.0f * c);
 }
+
+// The opening of a page, measured frame by frame on a real Vita (seconds after the finger is up).
+struct OpenKey { float time, value; };
+
+// A smooth curve through the keys that never swings past them.
+template <std::size_t N>
+float along(const OpenKey (&keys)[N], float t) noexcept {
+    if (t <= keys[0].time) return keys[0].value;
+    if (t >= keys[N - 1].time) return keys[N - 1].value;
+    std::size_t i = 0;
+    while (t >= keys[i + 1].time) ++i;
+    const auto slope = [&](std::size_t k) {
+        return (keys[k + 1].value - keys[k].value) / (keys[k + 1].time - keys[k].time);
+    };
+    const auto tangent = [&](std::size_t k) {
+        if (k == 0 || k == N - 1) return 0.0f;
+        const float before = slope(k - 1), after = slope(k);
+        return before * after <= 0.0f ? 0.0f : 2.0f * before * after / (before + after);
+    };
+    const float h = keys[i + 1].time - keys[i].time, u = (t - keys[i].time) / h;
+    const float u2 = u * u, u3 = u2 * u;
+    return (2.0f * u3 - 3.0f * u2 + 1.0f) * keys[i].value + (u3 - 2.0f * u2 + u) * h * tangent(i)
+        + (3.0f * u2 - 2.0f * u3) * keys[i + 1].value + (u3 - u2) * h * tangent(i + 1);
+}
+
+// How far the bubble still is from the middle of the screen (1 at its place on Home).
+constexpr OpenKey kOpenAway[] = {{0.0f, 1.0f}, {0.06f, 0.97f}, {0.09f, 0.93f}, {0.12f, 0.885f}, {0.15f, 0.81f},
+    {0.18f, 0.70f}, {0.21f, 0.59f}, {0.24f, 0.505f}, {0.27f, 0.45f}, {0.30f, 0.39f}, {0.33f, 0.34f}, {0.36f, 0.285f},
+    {0.39f, 0.235f}, {0.42f, 0.185f}, {0.46f, 0.135f}, {0.50f, 0.105f}, {0.55f, 0.08f}, {0.70f, 0.03f}, {0.82f, 0.02f}};
+// It comes towards the viewer.
+constexpr OpenKey kOpenNear[] = {{0.0f, 1.0f}, {0.06f, 1.07f}, {0.09f, 1.16f}, {0.12f, 1.30f}, {0.15f, 1.58f},
+    {0.18f, 1.87f}, {0.21f, 2.20f}, {0.24f, 2.42f}, {0.27f, 2.52f}, {0.30f, 2.62f}, {0.33f, 2.68f}, {0.37f, 2.72f},
+    {0.42f, 2.70f}, {0.46f, 2.65f}, {0.50f, 2.60f}, {0.55f, 2.54f}, {0.70f, 2.45f}, {0.82f, 2.42f}};
+// Its turn around the vertical axis, degrees.
+constexpr OpenKey kOpenTurn[] = {{0.03f, 0.0f}, {0.06f, 8.0f}, {0.09f, 40.0f}, {0.12f, 68.0f}, {0.15f, 115.0f},
+    {0.18f, 162.0f}, {0.21f, 197.0f}, {0.24f, 228.0f}, {0.27f, 249.0f}, {0.30f, 271.0f}, {0.33f, 297.0f},
+    {0.36f, 329.0f}, {0.39f, 360.0f}, {0.42f, 385.0f}, {0.46f, 400.0f}, {0.50f, 394.0f}, {0.55f, 391.0f}, {0.70f, 387.0f}};
+constexpr OpenKey kOpenBubbleAlpha[] = {{0.42f, 1.0f}, {0.46f, 0.93f}, {0.50f, 0.74f}, {0.55f, 0.42f}, {0.60f, 0.25f},
+    {0.65f, 0.17f}, {0.70f, 0.11f}, {0.75f, 0.05f}, {0.80f, 0.0f}};
+constexpr float kOpenHomeSeconds = 0.15f;      // Home leaves to the left at a constant speed
+constexpr float kOpenSheetStart = 0.41f;       // the page grows from a point in the middle ...
+constexpr float kOpenSheetPeak = 0.75f;        // ... a little past its size ...
+constexpr float kOpenSheetRest = 1.02f;        // ... and settles
+constexpr float kOpenSheetOvershoot = 1.10f;
+constexpr float kOpenFramesStart = 0.915f;     // the pictures of the page come last, also a little past their size
+constexpr OpenKey kOpenFramesSize[] = {{0.915f, 0.60f}, {0.95f, 0.74f}, {1.0f, 0.90f}, {1.05f, 0.99f}, {1.13f, 1.045f},
+    {1.20f, 1.037f}, {1.35f, 1.0f}};
+
+float ramp(float t, float from, float to) noexcept { return std::clamp((t - from) / (to - from), 0.0f, 1.0f); }
 
 } // namespace
 
@@ -184,6 +235,17 @@ bool LiveAreaDeck::slide_to_tab(int tab_index) {
     return true;
 }
 
+void LiveAreaDeck::jump_to(int page) {
+    page = std::clamp(page, 0, static_cast<int>(tabs_.size()));
+    post_peel_gap_active_ = false;
+    post_peel_gap_idx_ = -1;
+    pager_dragging_ = false;
+    open_anim_active_ = false;
+    active_tab_ = page - 1;
+    pager_x_ = pager_target_ = static_cast<float>(page);
+    pager_velocity_ = 0.0f;
+}
+
 bool LiveAreaDeck::slide_left() {
     if (active_tab_ < 0) return false;
     if (active_tab_ == 0) return slide_to_home();
@@ -255,7 +317,7 @@ bool LiveAreaDeck::trigger_peel_close() {
 
 bool LiveAreaDeck::begin_peel_drag(float screen_x, float screen_y) {
     if (active_tab_ < 0 || active_tab_ >= static_cast<int>(tabs_.size())) return false;
-    if (open_anim_active_ && open_anim_time_ < 0.44f) return false;
+    if (open_anim_active_ && open_anim_time_ < kOpenSheetPeak) return false;
     auto& tab = tabs_[static_cast<std::size_t>(active_tab_)];
     if (tab.peel_state == LiveAreaPeelState::peeling_close) return false;
     const float sheet_x = tab_offset_x(active_tab_);
@@ -330,7 +392,14 @@ void LiveAreaDeck::step(float dt_seconds) {
     }
 
     const float prev_pager_x = pager_x_;
-    if (!pager_dragging_) {
+    if (return_time_ >= 0.0f && (pager_dragging_ || pager_target_ != return_to_)) return_time_ = -1.0f;
+    if (return_time_ >= 0.0f) {
+        return_time_ += dt;
+        const float u = return_time_ / kPeelReturnSeconds;
+        pager_x_ = return_from_ + (return_to_ - return_from_) * ease_out_quad(u);
+        pager_velocity_ = (pager_x_ - prev_pager_x) / dt;
+        if (u >= 1.0f) return_time_ = -1.0f;
+    } else if (!pager_dragging_) {
         const float diff = pager_target_ - pager_x_;
         if (std::abs(diff) <= kPagerSnapThreshold) {
             pager_x_ = pager_target_;
@@ -376,13 +445,19 @@ void LiveAreaDeck::step(float dt_seconds) {
             tab.peel_start.x + (tab.peel_target.x - tab.peel_start.x) * factor,
             tab.peel_start.y + (tab.peel_target.y - tab.peel_start.y) * factor,
         };
-        if (t >= 1.0f) {
-            if (tab.peel_state == LiveAreaPeelState::peeling_close) {
+        const bool closing = tab.peel_state == LiveAreaPeelState::peeling_close;
+        if (t >= 1.0f || (closing && tab.peel_elapsed >= kPeelReturnAfterSeconds)) {
+            if (closing) {
                 const int closed_idx = i;
+                closed_index_ = closed_idx;
+                closed_catalog_index_ = tab.catalog_index;
                 tabs_.erase(tabs_.begin() + closed_idx);
                 active_tab_ = closed_idx - 1;
                 pager_target_ = static_cast<float>(active_tab_ + 1);
                 pager_x_ = static_cast<float>(closed_idx + 1);
+                return_from_ = pager_x_;
+                return_to_ = pager_target_;
+                return_time_ = 0.0f;
                 if (closed_idx < static_cast<int>(tabs_.size())) {
                     post_peel_gap_idx_ = closed_idx;
                     post_peel_gap_active_ = true;
@@ -413,7 +488,7 @@ bool LiveAreaDeck::is_tab_visible(int tab_index) const noexcept {
 }
 
 bool LiveAreaDeck::is_home_visible() const noexcept {
-    if (open_anim_active_) return open_other_home_alpha() > 0.005f;
+    if (open_anim_active_) return open_anim_time_ < kOpenHomeSeconds;
     return std::abs(home_offset_x()) <= (kPreviewWidth + 60.0f);
 }
 
@@ -471,87 +546,72 @@ PagePoint LiveAreaDeck::effective_fold_point(int tab_index) const noexcept {
 }
 
 bool LiveAreaDeck::is_open_bubble_visible() const noexcept {
-    return open_anim_active_ && open_anim_time_ < 0.43f;
+    return open_anim_active_ && open_bubble_alpha() > 0.004f;
 }
 
 PagePoint LiveAreaDeck::open_bubble_pos() const noexcept {
-    if (!open_anim_active_) return {480.0f, 294.0f};
-    const float u = ease_out_quad(std::clamp(open_anim_time_ / 0.42f, 0.0f, 1.0f));
-    // Swelling bubble drifts inward/downward smoothly over the LiveArea gate region.
-    const float target_x = origin_x_ * 0.45f + 480.0f * 0.55f;
-    const float target_y = origin_y_ * 0.20f + 235.0f * 0.80f;
-    return {
-        origin_x_ + (target_x - origin_x_) * u,
-        origin_y_ + (target_y - origin_y_) * u,
-    };
+    constexpr PagePoint middle{480.0f, 272.0f};
+    if (!open_anim_active_) return middle;
+    // The nearer it is, the wider its way from the middle looks.
+    const float way = along(kOpenAway, open_anim_time_) * open_bubble_scale();
+    return {middle.x + (origin_x_ - middle.x) * way, middle.y + (origin_y_ - middle.y) * way};
 }
 
 float LiveAreaDeck::open_bubble_scale() const noexcept {
-    if (!open_anim_active_) return 1.0f;
-    const float u = std::clamp(open_anim_time_ / 0.42f, 0.0f, 1.0f);
-    return 1.0f + 2.15f * std::pow(u, 0.85f);
+    return open_anim_active_ ? along(kOpenNear, open_anim_time_) : 1.0f;
 }
 
 float LiveAreaDeck::open_bubble_spin_y_rad() const noexcept {
-    if (!open_anim_active_) return 0.0f;
-    const float u = std::clamp(open_anim_time_ / 0.42f, 0.0f, 1.0f);
-    // ~387 deg spin across 0..420ms: mirrors Vita's metallic silver backside (~170ms) -> front dissolve.
-    return u * 6.75f;
+    return open_anim_active_ ? along(kOpenTurn, open_anim_time_) * (kHalfPi / 90.0f) : 0.0f;
 }
 
 float LiveAreaDeck::open_bubble_alpha() const noexcept {
-    if (!open_anim_active_) return 0.0f;
-    if (open_anim_time_ <= 0.19f) return 1.0f;
-    const float u = std::clamp((open_anim_time_ - 0.19f) / (0.42f - 0.19f), 0.0f, 1.0f);
-    return 1.0f - smoothstep(u);
-}
-
-float LiveAreaDeck::open_other_home_alpha() const noexcept {
-    if (!open_anim_active_) return 0.0f;
-    const float u = std::clamp(open_anim_time_ / 0.07f, 0.0f, 1.0f);
-    return 1.0f - ease_out_quad(u);
+    return open_anim_active_ ? along(kOpenBubbleAlpha, open_anim_time_) : 0.0f;
 }
 
 float LiveAreaDeck::open_other_home_offset_x() const noexcept {
-    if (!open_anim_active_) return 0.0f;
-    const float u = std::clamp(open_anim_time_ / 0.07f, 0.0f, 1.0f);
-    return -220.0f * ease_out_quad(u);
+    return open_anim_active_ ? -kPreviewWidth * ramp(open_anim_time_, 0.0f, kOpenHomeSeconds) : 0.0f;
+}
+
+float LiveAreaDeck::open_chip_scale() const noexcept {
+    return open_anim_active_ ? ramp(open_anim_time_, 0.09f, 0.18f) : 1.0f;
+}
+
+float LiveAreaDeck::closed_chip_scale() const noexcept {
+    return return_time_ >= 0.0f ? 1.0f - ramp(return_time_, 0.0f, 0.09f) : 0.0f;
+}
+
+float LiveAreaDeck::open_arrow_alpha() const noexcept {
+    if (return_time_ >= 0.0f && return_to_ == 0.0f) return closed_chip_scale();  // Home comes back: no arrow to it
+    return open_anim_active_ ? ramp(open_anim_time_, 0.31f, 0.39f) : 1.0f;
 }
 
 bool LiveAreaDeck::is_opening_sheet_visible() const noexcept {
-    return !open_anim_active_ || open_anim_time_ >= 0.195f;
+    return !open_anim_active_ || open_anim_time_ > kOpenSheetStart;
 }
 
 float LiveAreaDeck::sheet_open_scale() const noexcept {
     if (!open_anim_active_) return 1.0f;
-    if (open_anim_time_ <= 0.195f) return 0.08f;
-    if (open_anim_time_ <= 0.440f) {
-        const float u = std::clamp((open_anim_time_ - 0.195f) / (0.440f - 0.195f), 0.0f, 1.0f);
-        return 0.08f + (1.076f - 0.08f) * ease_out_quad(u);
-    }
-    const float u = std::clamp((open_anim_time_ - 0.440f) / (kOpenTotalDurationSeconds - 0.440f), 0.0f, 1.0f);
-    return 1.076f - 0.076f * smoothstep(u);
+    if (open_anim_time_ < kOpenSheetPeak)
+        return std::max(0.01f, kOpenSheetOvershoot * std::sin(kHalfPi * ramp(open_anim_time_, kOpenSheetStart, kOpenSheetPeak)));
+    return kOpenSheetOvershoot
+        - (kOpenSheetOvershoot - 1.0f) * smoothstep(ramp(open_anim_time_, kOpenSheetPeak, kOpenSheetRest));
 }
 
 float LiveAreaDeck::sheet_gate_alpha() const noexcept {
-    if (!open_anim_active_) return 1.0f;
-    if (open_anim_time_ <= 0.28f) return 0.0f;
-    const float u = std::clamp((open_anim_time_ - 0.28f) / (0.42f - 0.28f), 0.0f, 1.0f);
-    return smoothstep(u);
+    return open_anim_active_ ? ramp(open_anim_time_, 0.54f, 0.88f) : 1.0f;
 }
 
 float LiveAreaDeck::sheet_gate_glow_intro() const noexcept {
-    if (!open_anim_active_) return 1.0f;
-    if (open_anim_time_ <= 0.47f) return 0.0f;
-    const float u = std::clamp((open_anim_time_ - 0.47f) / (0.62f - 0.47f), 0.0f, 1.0f);
-    return smoothstep(u);
+    return open_anim_active_ ? smoothstep(ramp(open_anim_time_, 0.88f, 1.05f)) : 1.0f;
 }
 
 float LiveAreaDeck::sheet_frames_alpha() const noexcept {
-    if (!open_anim_active_) return 1.0f;
-    if (open_anim_time_ <= 0.48f) return 0.0f;
-    const float u = std::clamp((open_anim_time_ - 0.48f) / (0.64f - 0.48f), 0.0f, 1.0f);
-    return smoothstep(u);
+    return open_anim_active_ ? ramp(open_anim_time_, kOpenFramesStart, 1.145f) : 1.0f;
+}
+
+float LiveAreaDeck::sheet_frames_scale() const noexcept {
+    return open_anim_active_ ? along(kOpenFramesSize, open_anim_time_) : 1.0f;
 }
 
 } // namespace emucorev::paf

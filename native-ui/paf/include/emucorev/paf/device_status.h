@@ -21,6 +21,8 @@ struct DeviceStatus {
     std::int64_t epoch_minute = 0;
     std::string time_zone;
     bool use_24_hour_clock = true;
+    bool muted = false;
+    bool flight_mode = false;
 };
 
 } // namespace emucorev::paf

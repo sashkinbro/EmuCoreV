@@ -41,8 +41,20 @@ constexpr const char* kSystemApps[] = {"NPXS10008", "NPXS10015"};
 constexpr std::pair<const char*, const char*> kAppResources[] = {
     {"system_settings_main", "app/NPXS10015/system_settings_main.rco"},
     {"system_settings_plugin", "app/NPXS10015/system_settings_plugin.rco"},
+    {"console_info_plugin", "app/NPXS10015/console_info_plugin.rco"},
+    {"psn_settings_plugin", "app/NPXS10015/psn_settings_plugin.rco"},
+    {"sound_settings_plugin", "app/NPXS10015/sound_settings_plugin.rco"},
+    {"notification_settings_plugin", "app/NPXS10015/notification_settings_plugin.rco"},
+    {"theme_settings_plugin", "app/NPXS10015/theme_settings_plugin.rco"},
     {"trophy_local_plugin", "app/NPXS10008/trophy_local_plugin.rco"},
-    {"trophy_plugin", "app/NPXS10008/trophy_plugin.rco"}};
+    {"trophy_plugin", "app/NPXS10008/trophy_plugin.rco"},
+    {"game_manual_plugin", "app/NPXS10027/game_manual_plugin.rco"},
+    {"auth_plugin", "vsh/common/auth_plugin.rco"},
+    {"ime_plugin", "vsh/shell/ime_plugin.rco"}};
+// The number pad of the system keyboard; its other 590 pictures are not used.
+constexpr std::uint32_t kKeyboardImages[] = {0x4bdaa672, 0x1cebb6f5, 0xa5e52b9c, 0x26ab1f0d, 0xc4c098e0, 0x1583cfc3,
+    0xb1b8e234, 0xffa22400, 0x2bec6256, 0x9f349c1a, 0xc7fe4d54, 0xf43ea615, 0xd56c716a, 0xa6caecc6, 0x4c875163, 0x968627a0,
+    0x505fe64e, 0x3ace341c};
 constexpr std::size_t kMaxFileBytes = 64u * 1024 * 1024;
 
 std::string quote(const std::string& text) {
@@ -224,6 +236,7 @@ private:
         }
         if (!source || !id) { result_.warnings.push_back(group + ": texture without image or id"); return false; }
         const std::uint32_t hash = document.reference_value(*id).hash;
+        if (group == "ime_plugin" && std::ranges::find(kKeyboardImages, hash) == std::end(kKeyboardImages)) return false;
         if (!ids.insert(hash).second) { result_.warnings.push_back(group + ": duplicate texture " + hex8(hash)); return false; }
         const Bytes bytes = document.decoded_file(element, *source, kMaxFileBytes);
         static const std::uint8_t png_magic[8] = {137, 80, 78, 71, 13, 10, 26, 10};

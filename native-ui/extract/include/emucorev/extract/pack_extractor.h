@@ -12,7 +12,7 @@ namespace emucorev::extract {
 
 // Bump whenever the extractor output (layout, conversion) changes.
 // 2: images of the built-in applications' own RCOs (Trophy Collection, Settings).
-inline constexpr int kExtractorRevision = 2;
+inline constexpr int kExtractorRevision = 8;
 
 struct Result {
     bool ok = false;

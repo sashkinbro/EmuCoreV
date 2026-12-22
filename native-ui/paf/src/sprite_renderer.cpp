@@ -27,7 +27,7 @@ GLuint shader(GLenum kind, const char* source) {
 struct SpriteRenderer::Impl {
     GLuint program = 0, vao = 0, quad_program = 0;
     GLint canvas = -1, rectangle = -1, uv_rectangle = -1, tint = -1;
-    GLint quad_canvas = -1, quad_position = -1, quad_uv = -1, quad_tint = -1;
+    GLint quad_canvas = -1, quad_position = -1, quad_uv = -1, quad_tint = -1, quad_distance = -1;
     float canvas_w = 1.f, canvas_h = 1.f;
     float origin_x = 0.f, origin_y = 0.f;
     std::unordered_map<std::uint32_t, GLuint> textures;
@@ -86,13 +86,15 @@ void main() { color = texture(image, uv) * tint; }
 precision highp float;
 uniform vec2 canvas;
 uniform vec2 position[4];
+uniform vec4 distance_to;
 uniform vec2 quad_uv[4];
 out vec2 uv;
 void main() {
     uv = quad_uv[gl_VertexID];
     vec2 pixel = position[gl_VertexID];
-    gl_Position = vec4(pixel.x / canvas.x * 2.0 - 1.0,
-                       1.0 - pixel.y / canvas.y * 2.0, 0.0, 1.0);
+    float w = distance_to[gl_VertexID];
+    gl_Position = vec4((pixel.x / canvas.x * 2.0 - 1.0) * w,
+                       (1.0 - pixel.y / canvas.y * 2.0) * w, 0.0, w);
 })";
     const auto qvs = shader(GL_VERTEX_SHADER, quad_vertex);
     GLuint qfs = 0;
@@ -109,6 +111,7 @@ void main() {
     p.quad_canvas = glGetUniformLocation(p.quad_program, "canvas");
     p.quad_position = glGetUniformLocation(p.quad_program, "position");
     p.quad_uv = glGetUniformLocation(p.quad_program, "quad_uv");
+    p.quad_distance = glGetUniformLocation(p.quad_program, "distance_to");
     p.quad_tint = glGetUniformLocation(p.quad_program, "tint");
     glUseProgram(p.quad_program);
     glUniform1i(glGetUniformLocation(p.quad_program, "image"), 0);
@@ -170,7 +173,7 @@ bool SpriteRenderer::draw(std::uint32_t id, float x, float y, float width, float
 }
 
 bool SpriteRenderer::draw_quad(std::uint32_t id, const std::array<std::array<float, 2>, 4>& position,
-    const std::array<std::array<float, 2>, 4>& uv, std::array<float, 4> tint) {
+    const std::array<std::array<float, 2>, 4>& uv, std::array<float, 4> tint, std::array<float, 4> distance) {
     const auto& p = *impl_;
     const auto image = p.textures.find(id);
     if (image == p.textures.end()) return false;
@@ -185,6 +188,7 @@ bool SpriteRenderer::draw_quad(std::uint32_t id, const std::array<std::array<flo
     glUniform2f(p.quad_canvas, p.canvas_w, p.canvas_h);
     glUniform2fv(p.quad_position, 4, pos.data());
     glUniform2fv(p.quad_uv, 4, tex.data());
+    glUniform4fv(p.quad_distance, 1, distance.data());
     glUniform4fv(p.quad_tint, 1, tint.data());
     glBindTexture(GL_TEXTURE_2D, image->second);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

@@ -1,5 +1,6 @@
 package com.sbro.emucorev.nativeui
 
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
@@ -10,8 +11,28 @@ import java.util.concurrent.ConcurrentHashMap
 
 private val typefaceCache = ConcurrentHashMap<String, Typeface>()
 
+/** Pixel size of a PAF text of [size]: matched on real Vita frames (20 -> 20.9, 28 -> 28.9, 32 -> 32.9). */
+fun pafTextSize(size: Float): Float = size + 0.9f
+
 /**
- * A pack font (extracted from the installed firmware: ltn0 regular, ltn4 bold) followed by the
+ * A PAF text with bold=1 of [size]. The shell does not use the bold font file (ltn4): it thickens Rodin Regular (ltn0)
+ * by 1/24 em without widening the advances. Matched on real Vita frames: Settings title and rows, option list, clock.
+ */
+fun Paint.pafBold(resources: File, size: Float) = pafBold(shellTypeface(resources, "ltn0", bold = false), pafTextSize(size))
+
+/** [pafBold] with the regular typeface at hand and [pixels] already scaled. */
+fun Paint.pafBold(regular: Typeface, pixels: Float) {
+    typeface = regular
+    textSize = pixels
+    // The Vita places letters at fractions of a pixel; rounded advances made our lines 2..3 % narrower.
+    flags = flags or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    style = Paint.Style.FILL_AND_STROKE
+    strokeJoin = Paint.Join.ROUND
+    strokeWidth = pixels / 24f
+}
+
+/**
+ * A pack font (extracted from the installed firmware) followed by the
  * firmware font of the UI language's script, as the Vita picks its font by language (jpn0 for
  * Japanese, kr0 for Korean, cn0 for Chinese), then the platform fonts for the scripts the firmware
  * has no font for (Arabic, Persian, Devanagari). The platform font when the pack lacks the font.

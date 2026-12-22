@@ -30,7 +30,7 @@ class NativeUiSoundBank(resources: File) {
 
     init {
         val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_GAME) // media volume: the shell's volume bar moves it, as on the console
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         pool = SoundPool.Builder()
@@ -98,6 +98,8 @@ class NativeUiSoundBank(resources: File) {
         const val SOUND_FOCUS = 3
         const val SOUND_PAGE_SCROLL = 4
         const val SOUND_PAGE_TURN = 5
+        const val SOUND_PAGE_OPEN = 6
+        const val SOUND_BACK = 7
         private const val FALLBACK_DURATION_MS = 120
         private val FILES = listOf(
             SOUND_DECIDE to "audio/paf-common-resource/48d64cf1.wav",
@@ -105,6 +107,8 @@ class NativeUiSoundBank(resources: File) {
             SOUND_FOCUS to "audio/paf-common-resource/672a5e85.wav",
             SOUND_PAGE_SCROLL to "audio/paf-common-resource/857299df.wav",
             SOUND_PAGE_TURN to "audio/paf-common-resource/e0d9f918.wav",
+            SOUND_PAGE_OPEN to "audio/paf-common-resource/d74a54e5.wav",
+            SOUND_BACK to "audio/paf-common-resource/e8b9a154.wav",
         )
 
         /** Length of a canonical RIFF/WAVE file from its header, or a short default. */

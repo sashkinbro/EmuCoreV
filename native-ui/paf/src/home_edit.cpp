@@ -11,7 +11,6 @@
 namespace emucorev::paf {
 namespace {
 
-constexpr float kTwoPi = 6.28318530717958647692f;
 constexpr float kEditTransitionSeconds = 0.20f;
 constexpr float kFolderTransitionSeconds = 0.24f;
 
@@ -25,14 +24,6 @@ std::pair<int, int> row_bounds(int row) noexcept {
     if (row == 0) return {0, 3};
     if (row == 1) return {3, 7};
     return {7, 10};
-}
-
-std::uint32_t hash_pair(int a, int b) noexcept {
-    std::uint32_t h = static_cast<std::uint32_t>(a * 73 + b * 29 + 0x9e3779b9u);
-    h ^= h >> 16;
-    h *= 0x85ebca6bu;
-    h ^= h >> 13;
-    return h;
 }
 
 std::string sanitize_token(std::string_view input) {
@@ -81,6 +72,13 @@ int HomeDesktopState::add_page() {
     if (page_count() >= kHomeMaxPages) return page_count() - 1;
     pages_.emplace_back();
     return page_count() - 1;
+}
+
+int HomeDesktopState::insert_page(int index) {
+    if (page_count() >= kHomeMaxPages) return page_count() - 1;
+    const int at = std::clamp(index, 0, page_count());
+    pages_.emplace(pages_.begin() + at);
+    return at;
 }
 
 void HomeDesktopState::prune_trailing_empty_pages() {
@@ -239,7 +237,7 @@ void HomeDesktopState::apply_serialized_layout(std::string_view text,
             HomeSlotEntry entry{};
             entry.kind = HomeEntryKind::folder;
             entry.id = folder_id;
-            entry.title = title.empty() ? "Folder" : title;
+            entry.title = title;  // may be empty: the firmware allows a folder without a name
             entry.members = std::move(members);
             cell = std::move(entry);
             if (folder_id.rfind("folder_", 0) == 0) {
@@ -487,11 +485,6 @@ void HomeEditVisualState::step(float dt_seconds) noexcept {
     if (edit_blend < edit_target) edit_blend = std::min(1.0f, edit_blend + edit_delta);
     else if (edit_blend > edit_target) edit_blend = std::max(0.0f, edit_blend - edit_delta);
 
-    if (edit_blend > 0.0f) {
-        wiggle_time += dt;
-        if (wiggle_time > 1000.0f) wiggle_time -= 1000.0f;
-    }
-
     const float folder_target = folder_open ? 1.0f : 0.0f;
     const float folder_delta = dt / kFolderTransitionSeconds;
     if (folder_blend < folder_target) folder_blend = std::min(1.0f, folder_blend + folder_delta);
@@ -501,19 +494,6 @@ void HomeEditVisualState::step(float dt_seconds) noexcept {
         open_folder_page = -1;
         open_folder_slot = -1;
     }
-}
-
-float HomeEditVisualState::edit_wiggle_roll_rad(int page, int slot) const noexcept {
-    if (edit_blend <= 0.0f) return 0.0f;
-    const float phase = static_cast<float>(hash_pair(page, slot) & 0xFFFFu) / 65535.0f * kTwoPi;
-    const float freq = 2.35f + 0.25f * static_cast<float>((slot * 3) % 5) / 4.0f;
-    return std::sin(wiggle_time * freq * kTwoPi + phase) * 0.056f * edit_blend;
-}
-
-float HomeEditVisualState::edit_wiggle_lift_y(int page, int slot) const noexcept {
-    if (edit_blend <= 0.0f) return 0.0f;
-    const float phase = static_cast<float>(hash_pair(page + 13, slot + 5) & 0xFFFFu) / 65535.0f * kTwoPi;
-    return (-1.5f + std::sin(wiggle_time * 3.4f + phase) * 1.8f) * edit_blend;
 }
 
 } // namespace emucorev::paf

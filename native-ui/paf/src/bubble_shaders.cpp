@@ -159,4 +159,30 @@ void main() {
 )glsl";
 }
 
+std::string_view glass_bubble_fragment_shader() noexcept {
+    return R"glsl(#version 320 es
+precision highp float;
+precision highp int;
+
+layout(binding = 1, std140) uniform BubbleMaterial {
+    vec4 parameters[3];
+};
+layout(binding = 0) uniform highp sampler2D icon_map;
+layout(binding = 1) uniform highp sampler2D environment_map;
+layout(location = 4) in highp vec4 diffuse;
+layout(location = 5) in highp vec4 reflection;
+layout(location = 6) in highp vec4 texture_and_light;
+layout(location = 0) out mediump vec4 color;
+
+void main() {
+    vec4 icon = texture(icon_map, texture_and_light.xy);
+    vec3 environment = texture(environment_map, reflection.xy).rgb;
+    vec3 specular = vec3(parameters[1].zw, parameters[2].x);
+    vec3 light = texture_and_light.w * environment + texture_and_light.z * specular;
+    light += icon.rgb * diffuse.rgb * (reflection.w * icon.a);
+    color = vec4(light, icon.a) * parameters[0].x;
+}
+)glsl";
+}
+
 } // namespace emucorev::paf

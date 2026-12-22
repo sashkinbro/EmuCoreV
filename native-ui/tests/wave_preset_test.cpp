@@ -1,4 +1,8 @@
 #include "emucorev/paf/wave_preset.h"
+#include "emucorev/paf/wave_simulation.h"
+#include "emucorev/paf/wave_tiles.h"
+
+#include <cmath>
 
 #include <bit>
 #include <cstdint>
@@ -62,6 +66,42 @@ int main() {
 
     const auto& fallback = wave_theme_preset_or_default("nonexistent_theme");
     ok &= (fallback.name == "effects_default_0512_01");
+
+    // The page background list has every theme once.
+    for (const auto& preset : presets) {
+        const int tile = find_wave_tile(preset.name);
+        int seen = 0;
+        for (const auto& t : kWaveTiles) seen += t.effect == preset.name;
+        if (tile < 0 || seen != 1) {
+            std::fprintf(stderr, "FAIL tile of %.*s (%d)\n", int(preset.name.size()), preset.name.data(), seen);
+            ok = false;
+        }
+    }
+    ok &= find_wave_tile("nonexistent_theme") == -1;
+
+    // A change of theme starts and ends in the exact presets and keeps the rotation a unit quaternion.
+    if (ruby != nullptr) {
+        const auto start = blend_wave_themes(def, *ruby, 0.0f), end = blend_wave_themes(def, *ruby, 1.0f);
+        const auto mid = blend_wave_themes(def, *ruby, 0.5f);
+        const auto close = [](float a, float b) { return std::abs(a - b) < 1e-4f * (1.0f + std::abs(b)); };
+        ok &= mid.name == ruby->name && close(start.sky.zenith_color[2], def.sky.zenith_color[2])
+            && close(end.camera.camera_chase, ruby->camera.camera_chase) && close(end.material.color[0], ruby->material.color[0])
+            && close(mid.fog0.color[1], (def.fog0.color[1] + ruby->fog0.color[1]) * 0.5f);
+        float length = 0.0f;
+        for (const float q : mid.wave.rotation) length += q * q;
+        ok &= close(length, 1.0f);
+        if (!ok) std::fprintf(stderr, "FAIL theme change\n");
+    }
+    // Heights (binary16): 1, -2, 2^-24, 0 against 3, 2, 0, 0.5.
+    const std::array<std::uint16_t, 4> low{0x3c00, 0xc000, 0x0001, 0x0000}, high{0x4200, 0x4000, 0x0000, 0x3800};
+    std::array<std::uint16_t, 4> out{};
+    wave_blend_heights(low, high, 0.0f, out);
+    ok &= out == low;
+    wave_blend_heights(low, high, 1.0f, out);
+    ok &= out == high;
+    wave_blend_heights(low, high, 0.5f, out);
+    ok &= out[0] == 0x4000 && out[1] == 0x0000 && out[3] == 0x3400;
+    if (!ok) std::fprintf(stderr, "FAIL (see above)\n");
 
     if (!ok) {
         return 1;

@@ -75,6 +75,9 @@ public:
     // Glides horizontally to an already-open tab index (0..tab_count()-1).
     bool slide_to_tab(int tab_index);
 
+    // Stands on a page (0 Home, n = tab n-1) without a glide: the index turns to it.
+    void jump_to(int page);
+
     // Navigates one page left (-1) or right (+1) in [Home, tab0, ..., tabN-1].
     bool slide_left();
     bool slide_right();
@@ -119,7 +122,7 @@ public:
     // Effective fold point including swipe-induced corner wind flutter.
     [[nodiscard]] PagePoint effective_fold_point(int tab_index) const noexcept;
 
-    // 1:1 Bubble-tap -> LiveArea open transition getters (0..660ms).
+    // 1:1 Bubble-tap -> LiveArea open transition getters.
     [[nodiscard]] bool is_open_anim_active() const noexcept { return open_anim_active_; }
     [[nodiscard]] int open_bubble_catalog_index() const noexcept { return open_catalog_index_; }
     [[nodiscard]] bool is_open_bubble_visible() const noexcept;
@@ -127,13 +130,20 @@ public:
     [[nodiscard]] float open_bubble_scale() const noexcept;
     [[nodiscard]] float open_bubble_spin_y_rad() const noexcept;
     [[nodiscard]] float open_bubble_alpha() const noexcept;
-    [[nodiscard]] float open_other_home_alpha() const noexcept;
     [[nodiscard]] float open_other_home_offset_x() const noexcept;
+    // The new page's chip on the information bar and the arrow to Home come in on the way.
+    [[nodiscard]] float open_chip_scale() const noexcept;
+    [[nodiscard]] float open_arrow_alpha() const noexcept;
+    // The chip of a page that was just closed shrinks away on its place (scale 0: nothing to draw).
+    [[nodiscard]] float closed_chip_scale() const noexcept;
+    [[nodiscard]] int closed_chip_index() const noexcept { return closed_index_; }
+    [[nodiscard]] int closed_chip_catalog_index() const noexcept { return closed_catalog_index_; }
     [[nodiscard]] bool is_opening_sheet_visible() const noexcept;
     [[nodiscard]] float sheet_open_scale() const noexcept;
     [[nodiscard]] float sheet_gate_alpha() const noexcept;
     [[nodiscard]] float sheet_gate_glow_intro() const noexcept;
     [[nodiscard]] float sheet_frames_alpha() const noexcept;
+    [[nodiscard]] float sheet_frames_scale() const noexcept;
     [[nodiscard]] float gate_focus_pulse() const noexcept { return gate_focus_pulse_; }
 
     // Converts a PageTurn widget local point to normalized fold space for 840x500.
@@ -159,7 +169,14 @@ private:
     int post_peel_gap_idx_ = -1;
     bool post_peel_gap_active_ = false;
 
-    // 1:1 Bubble-tap -> LiveArea open transition state (660ms).
+    // The page to the left comes in after a closed one; negative while it does not.
+    float return_time_ = -1.0f;
+    float return_from_ = 0.0f;
+    float return_to_ = 0.0f;
+    int closed_index_ = -1;
+    int closed_catalog_index_ = -1;
+
+    // Bubble-tap -> LiveArea open transition state.
     bool open_anim_active_ = false;
     float open_anim_time_ = 0.0f;
     int open_catalog_index_ = -1;

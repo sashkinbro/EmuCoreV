@@ -26,6 +26,8 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.sbro.emucorev.nativeui.ShellTextDirection
+import com.sbro.emucorev.nativeui.pafBold
+import com.sbro.emucorev.nativeui.pafTextSize
 import com.sbro.emucorev.nativeui.shellTypeface
 import java.io.File
 
@@ -57,6 +59,8 @@ data class ShellTransfer(
     val etaSeconds: Long = -1L,
     /** Refused before downloading: not PS Vita content (shown instead of the failure text). */
     val unsupported: Boolean = false,
+    /** When the entry last changed its state (wall clock), 0 when unknown. */
+    val timeMs: Long = 0L,
 ) {
     /** Same order as native shell_transfers::Phase. */
     enum class Phase { QUEUED, DOWNLOADING, PAUSED, DOWNLOAD_FAILED, DOWNLOADED, INSTALLING, INSTALLED, INSTALL_FAILED }
@@ -71,54 +75,36 @@ data class ShellTransfer(
 
 /**
  * Host rasters of the notification list (indicator_plugin, see shell_transfers.h): per entry the
- * title (text template c225a584, font 24) over the status line (863b712c, font 16) in a 314 x 64
- * image, the cancel question and its Yes / No labels. PAF sizes are scaled like every shell text
- * ([PafText.SIZE_SCALE]). PROVISIONAL: the dark grey on the light balloon is the colour measured for
- * the "There are no notifications." balloon text, single-line titles, line positions.
+ * title (font 24, its lower edge 45 px down) and the status line (font 16 from 59 px down), 590 px
+ * wide, and to the right the time (font 16, ending 80 px down) in a 657 x 90 image, the cancel question and its Yes / No labels. PAF sizes are scaled like every shell text
+ * ([pafTextSize]). The question and the button labels are on the light balloon: dark grey as
+ * measured for the "There are no notifications." text. PROVISIONAL: size and time left in the status line.
  */
 internal class ShellTransferText(resources: File) {
     private val regular = shellTypeface(resources, "ltn0", bold = false)
-    private val bold = shellTypeface(resources, "ltn4", bold = true)
 
-    private fun paint(size: Float, bold: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = TEXT_COLOR
-        textSize = size * PafText.SIZE_SCALE
-        typeface = if (bold) this@ShellTransferText.bold else regular
+    private fun paint(size: Float, bold: Boolean, ink: Int = TEXT_COLOR) = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
+        color = ink
+        textSize = pafTextSize(size)
+        typeface = regular
+        if (bold) pafBold(regular, textSize)
     }
 
-    /**
-     * Title, the status line and an optional detail line (both in the two-line status text of
-     * template 863b712c, pitch 19): the size on the left, the time left on the right.
-     */
+    /** The title, and the status line with the size after it; [timeLeft] (or the time of the notification) stands at the end side. */
     fun entry(title: String, status: String, size: String = "", timeLeft: String = ""): Bitmap {
         val bitmap = Bitmap.createBitmap(ENTRY_WIDTH, ENTRY_HEIGHT, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val titlePaint = paint(24f, bold = false)
-        val statusPaint = paint(16f, bold = false)
-        val detail = size.isNotBlank() || timeLeft.isNotBlank()
-        when {
-            title.isBlank() && !detail -> line(canvas, status, ENTRY_HEIGHT * .5f, titlePaint)
-            !detail -> {
-                line(canvas, title, 20f, titlePaint)
-                line(canvas, status, 48f, statusPaint)
-            }
-            else -> {
-                line(canvas, title.ifBlank { status }, 14f, titlePaint)
-                if (title.isNotBlank()) line(canvas, status, 37f, statusPaint)
-                // Time left at the end side, the size at the start side (mirrored right-to-left).
-                val timeText = ShellTextDirection.bidi(timeLeft)
-                val right = if (timeLeft.isBlank()) 0f else statusPaint.measureText(timeText)
-                val baseline = 56f - (statusPaint.descent() + statusPaint.ascent()) * .5f
-                val rtl = ShellTextDirection.isRtl()
-                if (right > 0f) canvas.drawText(timeText, if (rtl) 0f else ENTRY_WIDTH - right, baseline, statusPaint)
-                if (size.isNotBlank()) {
-                    val fitted = ShellTextDirection.bidi(
-                        TextUtils.ellipsize(size, statusPaint, ENTRY_WIDTH - right - 12f, TextUtils.TruncateAt.END).toString())
-                    canvas.drawText(fitted, ShellTextDirection.startX(0f, ENTRY_WIDTH.toFloat(), statusPaint.measureText(fitted)),
-                        baseline, statusPaint)
-                }
-            }
-        }
+        val statusPaint = paint(16f, bold = false, ink = ENTRY_TEXT_COLOR)
+        line(canvas, title.ifBlank { status }, 30f, paint(24f, bold = false, ink = ENTRY_TEXT_COLOR))
+        val statusLine = listOf(if (title.isBlank()) "" else status, size).filter { it.isNotBlank() }.joinToString("  ")
+        val timeText = ShellTextDirection.bidi(timeLeft)
+        val right = if (timeLeft.isBlank()) 0f else statusPaint.measureText(timeText)
+        val baseline = 69f - (statusPaint.descent() + statusPaint.ascent()) * .5f
+        // Mirrored right-to-left.
+        if (right > 0f) canvas.drawText(timeText, if (ShellTextDirection.isRtl()) 0f else ENTRY_WIDTH - right, baseline, statusPaint)
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(statusLine, statusPaint,
+            (if (right > 0f) ENTRY_WIDTH - right - 12f else TEXT_WIDTH).coerceAtMost(TEXT_WIDTH), TextUtils.TruncateAt.END).toString())
+        canvas.drawText(fitted, ShellTextDirection.startX(0f, ENTRY_WIDTH.toFloat(), statusPaint.measureText(fitted)), baseline, statusPaint)
         return bitmap
     }
 
@@ -148,7 +134,7 @@ internal class ShellTransferText(resources: File) {
     }
 
     private fun line(canvas: Canvas, text: String, centerY: Float, paint: TextPaint) {
-        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, paint, ENTRY_WIDTH.toFloat(), TextUtils.TruncateAt.END).toString())
+        val fitted = ShellTextDirection.bidi(TextUtils.ellipsize(text, paint, TEXT_WIDTH, TextUtils.TruncateAt.END).toString())
         canvas.drawText(fitted, ShellTextDirection.startX(0f, ENTRY_WIDTH.toFloat(), paint.measureText(fitted)),
             centerY - (paint.descent() + paint.ascent()) * .5f, paint)
     }
@@ -164,15 +150,51 @@ internal class ShellTransferText(resources: File) {
             else -> (etaSeconds + 59) / 60 to true
         }
 
-        /** shell_transfers.h kTextWidth x kTextHeight (the bar's 314 px less 16 px kept free at the card edge). */
-        const val ENTRY_WIDTH = 298
+        /** Which words [ago] needs. */
+        enum class Ago { MINUTE, MINUTES, HOUR, HOURS, DATE }
+
+        /**
+         * The time of a notification like shell.elf FUN_8134386e: whole minutes below an hour ("1 Minute
+         * Ago" also for less than one), whole hours below a day, then date and time; null when unknown or
+         * in the future.
+         */
+        fun ago(nowMs: Long, timeMs: Long): Pair<Ago, Int>? {
+            if (timeMs <= 0L || nowMs < timeMs) return null
+            val minutes = (nowMs - timeMs) / 60_000L
+            val hours = minutes / 60
+            return when {
+                minutes < 2 -> Ago.MINUTE to 1
+                minutes < 60 -> Ago.MINUTES to minutes.toInt()
+                hours < 2 -> Ago.HOUR to 1
+                hours < 24 -> Ago.HOURS to hours.toInt()
+                else -> Ago.DATE to 0
+            }
+        }
+
+        /** The words of [ago]; "" for a date, null when there is no time to tell. */
+        fun agoText(nowMs: Long, timeMs: Long, string: (Int) -> String): String? {
+            val (ago, value) = ago(nowMs, timeMs) ?: return null
+            return when (ago) {
+                Ago.MINUTE -> string(R.string.native_ui_notif_minute_ago)
+                Ago.MINUTES -> string(R.string.native_ui_notif_minutes_ago).format(value)
+                Ago.HOUR -> string(R.string.native_ui_notif_hour_ago)
+                Ago.HOURS -> string(R.string.native_ui_notif_hours_ago).format(value)
+                Ago.DATE -> ""
+            }
+        }
+
+        /** shell_transfers.h kTextWidth x kTextHeight. */
+        const val ENTRY_WIDTH = 657
+        /** Title and status line. */
+        private const val TEXT_WIDTH = 590f
         /** shell_transfers.h kClearButtonWidth. */
         const val CLEAR_BUTTON_WIDTH = 250
-        const val ENTRY_HEIGHT = 64
-        /** list_view bcae5ee5 width; kConfirmButtonWidth. */
+        const val ENTRY_HEIGHT = 90
+        /** shell_transfers.h kConfirmWidth; kConfirmButtonWidth. */
         const val LIST_WIDTH = 398
         const val BUTTON_WIDTH = 170
         const val LABEL_HEIGHT = 40
         private val TEXT_COLOR = Color.rgb(0x50, 0x50, 0x50)
+        private val ENTRY_TEXT_COLOR = Color.rgb(250, 250, 250)
     }
 }

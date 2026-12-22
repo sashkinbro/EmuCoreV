@@ -26,6 +26,8 @@ public:
 
     void set_theme(std::string_view theme_name);
     void set_theme(const WaveThemePreset& theme);
+    // Changes to `theme` over `seconds` (driven by step()): the look and the surface flow into the new ones.
+    void fade_to_theme(const WaveThemePreset& theme, float seconds);
     [[nodiscard]] const WaveThemePreset& theme() const noexcept;
 
     // Advances the 32x32 CPU wave heightfield simulation in firmware 60Hz ticks.

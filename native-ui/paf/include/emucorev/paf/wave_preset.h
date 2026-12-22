@@ -123,6 +123,8 @@ inline constexpr std::size_t kWaveThemeCount = 32;
 [[nodiscard]] std::span<const WaveThemePreset> wave_theme_presets() noexcept;
 [[nodiscard]] const WaveThemePreset* find_wave_theme_preset(std::string_view name) noexcept;
 [[nodiscard]] const WaveThemePreset& wave_theme_preset_or_default(std::string_view name) noexcept;
+// The look between two themes (t 0..1): colours, light, camera and geometry move together; the name is that of `to`.
+[[nodiscard]] WaveThemePreset blend_wave_themes(const WaveThemePreset& from, const WaveThemePreset& to, float t) noexcept;
 [[nodiscard]] const WaveThemePreset& default_wave_theme_preset() noexcept;
 [[nodiscard]] const WaveSkyPreset& effects_default_0512_01_sky_preset() noexcept;
 

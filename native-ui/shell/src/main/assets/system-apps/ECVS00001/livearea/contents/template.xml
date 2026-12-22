@@ -6,4 +6,5 @@
 	<gate>
 		<startup-image>default_gate.png</startup-image>
 	</gate>
+	<title color="#8fb4ffff"/>
 </livearea>
