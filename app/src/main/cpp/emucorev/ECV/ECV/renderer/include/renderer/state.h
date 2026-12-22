@@ -133,6 +133,11 @@ struct State {
     const uint64_t identity = next_identity.fetch_add(1, std::memory_order_relaxed);
 
     bool should_display;
+    // From threads other than the render thread: also ends its wait for the next batch.
+    void request_display() {
+        should_display = true;
+        command_buffer_queue.wake();
+    }
     // render thread only: a transfer command was processed and its sync object signal (if any) has not come yet; such a signal means "the transfer is done"
     // and is always sent from GPU completion, whatever the high accuracy option says (scene syncs are the fast ones)
     bool transfer_signal_pending = false;

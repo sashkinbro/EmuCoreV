@@ -238,12 +238,12 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
         if (state.async_flip_requested.load(std::memory_order_relaxed))
             return;
 
-        // Try to wait for a batch (about 2 or 3ms, game should be fast for this)
+        // Wait up to 1 ms for a batch. A new batch, request_display() and an overlay flip end the wait early.
 #if ECV_LAB_PROF
         const uint64_t prof_wait_t0 = !state.active_batch && ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
 #endif
         auto cmd_list = state.active_batch ? std::make_unique<CommandList>(*state.active_batch)
-                                           : state.command_buffer_queue.top(3);
+                                           : state.command_buffer_queue.top(1000);
 #if ECV_LAB_PROF
         if (prof_wait_t0)
             ecv::oracle::prof::g_ctr[ecv::oracle::prof::C_batch_wait_ns].fetch_add(ecv::oracle::prof::now_ns() - prof_wait_t0, std::memory_order_relaxed);
