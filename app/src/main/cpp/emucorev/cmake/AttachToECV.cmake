@@ -38,6 +38,7 @@ if(ECV_ORACLE AND EXISTS "${ECV_ORACLE_HOOKS_DIR}/ecv_oracle.h")
         # lab recorder (tools/oracles/core-hooks/ecv_prof.h): flicker provenance + wasted-work profiling, same debug-only condition
         target_compile_definitions(${oracle_target} PRIVATE ECV_LAB_PROF=1)
     endforeach()
+    target_compile_definitions(dynarmic PRIVATE ECV_ORACLE=1)
 endif()
 
 # Core static libraries that merge the EmuCoreV keyboard/mouse source state.

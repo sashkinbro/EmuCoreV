@@ -22,11 +22,28 @@ namespace Dynarmic::Backend::Arm64 {
 
 using namespace oaknut::util;
 
-oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext&, IR::Cond cond) {
+static constexpr u32 host_flags_nz = 0xC000'0000;
+static constexpr u32 host_flags_nzcv = 0xF000'0000;
+
+static u32 FlagsReadByCond(IR::Cond cond) {
+    switch (cond) {
+    case IR::Cond::EQ:
+    case IR::Cond::NE:
+    case IR::Cond::MI:
+    case IR::Cond::PL:
+        return host_flags_nz;
+    default:
+        return host_flags_nzcv;
+    }
+}
+
+oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond) {
     oaknut::Label pass;
-    // TODO: Flags in host flags
-    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-    code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
+    if ((FlagsReadByCond(cond) & ~ctx.host_flags_valid) != 0) {
+        code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+        code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
+        ctx.host_flags_valid = host_flags_nzcv;
+    }
     code.B(static_cast<oaknut::Cond>(cond), pass);
     return pass;
 }
@@ -69,7 +86,9 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Li
             code.B(LE, fail);
             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
         } else {
-            code.LDAR(Wscratch0, Xhalt);
+            // Only has to see a halt soon: an acquire here would hold back the loads of the next block, on every block.
+            // The way out of the JIT (return_from_run_code) takes the halt reason with acquire semantics.
+            code.LDR(Wscratch0, Xhalt);
             code.CBNZ(Wscratch0, fail);
             EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
         }
@@ -142,7 +161,7 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Ch
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
     oaknut::Label fail;
-    code.LDAR(Wscratch0, Xhalt);
+    code.LDR(Wscratch0, Xhalt);
     code.CBNZ(Wscratch0, fail);
     EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
     code.l(fail);
@@ -399,6 +418,7 @@ void EmitIR<IR::Opcode::A32SetCpsr>(oaknut::CodeGenerator& code, EmitContext& ct
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZCV>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nzcv : 0;
     auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnzcv);
 
@@ -408,6 +428,7 @@ void EmitIR<IR::Opcode::A32SetCpsrNZCV>(oaknut::CodeGenerator& code, EmitContext
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZCVRaw>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nzcv : 0;
     auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnzcv);
 
@@ -431,6 +452,7 @@ template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZ>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
+    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nz : 0;
     auto Wnz = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnz);
 
@@ -448,6 +470,7 @@ void EmitIR<IR::Opcode::A32SetCpsrNZC>(oaknut::CodeGenerator& code, EmitContext&
 
     // TODO: Track latent value
 
+    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nz : 0;
     if (args[0].IsImmediate()) {
         if (args[1].IsImmediate()) {
             const u32 carry = args[1].GetImmediateU1() ? 0x2000'0000 : 0;

@@ -64,6 +64,7 @@ public:
     HostLoc::Kind CurrentLocationKind() const;
     bool IsInGpr() const { return !IsImmediate() && CurrentLocationKind() == HostLoc::Kind::Gpr; }
     bool IsInFpr() const { return !IsImmediate() && CurrentLocationKind() == HostLoc::Kind::Fpr; }
+    bool IsInFlags() const { return !IsImmediate() && CurrentLocationKind() == HostLoc::Kind::Flags; }
 
 private:
     friend class RegAlloc;

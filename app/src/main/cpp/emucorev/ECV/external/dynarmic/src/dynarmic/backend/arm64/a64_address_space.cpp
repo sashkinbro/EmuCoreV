@@ -52,13 +52,15 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
     constexpr u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Xscratch0);
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
+    ABI_RestoreFpsr(code);
     code.MOV(Xscratch0, X0);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -107,13 +109,15 @@ static void* EmitWrappedWriteCallTrampoline(oaknut::CodeGenerator& code, T* this
     constexpr u64 save_regs = ABI_CALLER_SAVE;
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
     code.MOV(X2, Xscratch1);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_RestoreFpsr(code);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -190,14 +194,16 @@ static void* EmitWrappedRead128CallTrampoline(oaknut::CodeGenerator& code, A64::
     constexpr u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Q0);
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
+    ABI_RestoreFpsr(code);
     code.FMOV(D0, X0);
     code.FMOV(V0.D()[1], X1);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -272,14 +278,16 @@ static void* EmitWrappedWrite128CallTrampoline(oaknut::CodeGenerator& code, A64:
     constexpr u64 save_regs = ABI_CALLER_SAVE;
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
     code.FMOV(X2, D0);
     code.FMOV(X3, V0.D()[1]);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_RestoreFpsr(code);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -538,7 +546,9 @@ void A64AddressSpace::EmitPrelude() {
 
     prelude_info.end_of_prelude = code.offset();
 
-    mem.invalidate_all();
+    // Only the prelude has been written: maintaining the caches over the whole code cache (128 MiB) costs about 10 ms
+    // for every guest thread that is created.
+    mem.invalidate(mem.ptr(), static_cast<std::size_t>(code.offset()));
     ProtectCodeMemory();
 }
 

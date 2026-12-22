@@ -12,13 +12,27 @@
 #include <cstring>
 #include <vector>
 
-#include <dynarmic/common/spin_lock.h>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#    include <dynarmic/interface/versioned_monitor.h>
+#else
+#    include <dynarmic/common/spin_lock.h>
+#endif
 
 namespace Dynarmic {
 
 using VAddr = std::uint64_t;
 using Vector = std::array<std::uint64_t, 2>;
 
+#if defined(__aarch64__) || defined(_M_ARM64)
+
+class ExclusiveMonitor final : public VersionedMonitor {
+public:
+    using VersionedMonitor::VersionedMonitor;
+};
+
+#else
+
+// The x64 back end emits code that works on the fields of this class.
 class ExclusiveMonitor {
 public:
     /// @param processor_count Maximum number of processors using this global
@@ -87,5 +101,7 @@ private:
     std::vector<Vector> exclusive_values;
     std::vector<std::uint64_t> active_mask;
 };
+
+#endif
 
 }  // namespace Dynarmic

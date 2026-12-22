@@ -147,6 +147,7 @@ static void EmitFromFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Ins
     const bool fpcr_controlled = args[3].GetImmediateU1();
     ASSERT(rounding_mode == ctx.FPCR(fpcr_controlled).RMode());
     RegAlloc::Realize(Qto, Qfrom);
+    ctx.fpsr.Load();
 
     MaybeStandardFPSCRValue(code, ctx, fpcr_controlled, [&] {
         if constexpr (size == 32) {

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <algorithm>
 #include <cstdio>
 
 #include <mcl/bit_cast.hpp>
@@ -82,6 +83,7 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
         // Unlink before removal because InvalidateBasicBlocks can be called within a fastmem callback,
         // and the currently executing block may have references to itself which need to be unlinked.
         RelinkForDescriptor(descriptor, nullptr);
+        RemoveFastDispatchEntry(descriptor);
 
         block_entries.erase(iter);
     }
@@ -89,7 +91,25 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
     ProtectCodeMemory();
 }
 
+void AddressSpace::AllocateFastDispatchTable() {
+    fast_dispatch_table.reset(static_cast<FastDispatchEntry*>(std::calloc(size_t{1} << fast_dispatch_bits, sizeof(FastDispatchEntry))));
+    ASSERT(fast_dispatch_table);
+}
+
+void AddressSpace::RemoveFastDispatchEntry(IR::LocationDescriptor descriptor) {
+    if (!fast_dispatch_table) {
+        return;
+    }
+    FastDispatchEntry& entry = fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+    if (entry.inverted_location == ~descriptor.Value()) {
+        entry = {};
+    }
+}
+
 void AddressSpace::ClearCache() {
+    if (fast_dispatch_table) {
+        std::fill_n(fast_dispatch_table.get(), size_t{1} << fast_dispatch_bits, FastDispatchEntry{});
+    }
     block_entries.clear();
     reverse_block_entries.clear();
     block_infos.clear();

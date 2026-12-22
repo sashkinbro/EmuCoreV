@@ -42,6 +42,10 @@ struct EmitContext {
 
     std::vector<std::function<void()>> deferred_emits;
 
+    // The flags of the host (a mask of NZCV bits) that hold the same as the guest's flags in the state right now. Lets the end of a
+    // block branch on them without reading the state. EmitArm64 forgets them after every instruction that could change the host's flags.
+    u32 host_flags_valid = 0;
+
     FP::FPCR FPCR(bool fpcr_controlled = true) const {
         const FP::FPCR fpcr = conf.descriptor_to_fpcr(block.Location());
         return fpcr_controlled ? fpcr : fpcr.ASIMDStandardValue();

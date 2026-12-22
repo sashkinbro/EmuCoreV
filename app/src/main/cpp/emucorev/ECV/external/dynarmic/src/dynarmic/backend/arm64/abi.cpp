@@ -88,4 +88,14 @@ void ABI_PopRegisters(oaknut::CodeGenerator& code, RegisterList rl, size_t frame
     code.ADD(SP, SP, frame_info.gprs_size + frame_info.fprs_size);
 }
 
+void ABI_SaveFpsr(oaknut::CodeGenerator& code) {
+    code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
+    code.STR(Xscratch1, SP);
+}
+
+void ABI_RestoreFpsr(oaknut::CodeGenerator& code) {
+    code.LDR(Xscratch1, SP);
+    code.MSR(oaknut::SystemReg::FPSR, Xscratch1);
+}
+
 }  // namespace Dynarmic::Backend::Arm64

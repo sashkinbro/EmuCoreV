@@ -18,6 +18,13 @@
 #include "dynarmic/interface/exclusive_monitor.h"
 #include "dynarmic/ir/opt/passes.h"
 
+#if ECV_ORACLE
+// lab builds only, see tools/oracles/core-hooks/jit_map.cpp
+#    include <vector>
+extern "C" bool ecv_jit_map_enabled();
+extern "C" void ecv_jit_map_block(uint32_t pc, uint32_t guest_size, const uint32_t* guest_words, uint64_t location, const void* host, uint32_t host_size);
+#endif
+
 namespace Dynarmic::Backend::Arm64 {
 
 template<auto mfp, typename T>
@@ -53,11 +60,13 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
     constexpr u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Xscratch0);
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
+    ABI_RestoreFpsr(code);
     // AAPCS64 leaves the bits above an 8- or 16-bit result undefined
     using Value = decltype((this_->*mfp)(A32::VAddr{}));
     if constexpr (sizeof(Value) == 1) {
@@ -66,7 +75,7 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
         code.UXTH(W0, W0);
     }
     code.MOV(Xscratch0, X0);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -115,13 +124,15 @@ static void* EmitWrappedWriteCallTrampoline(oaknut::CodeGenerator& code, T* this
     constexpr u64 save_regs = ABI_CALLER_SAVE;
 
     void* target = code.xptr<void*>();
-    ABI_PushRegisters(code, save_regs, 0);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.LDR(X0, l_this);
     code.MOV(X1, Xscratch0);
     code.MOV(X2, Xscratch1);
+    ABI_SaveFpsr(code);
     code.LDR(Xscratch0, l_addr);
     code.BLR(Xscratch0);
-    ABI_PopRegisters(code, save_regs, 0);
+    ABI_RestoreFpsr(code);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
     code.RET();
 
     code.align(8);
@@ -165,6 +176,9 @@ static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const
 A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
         : AddressSpace(conf.code_cache_size)
         , conf(conf) {
+    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+        AllocateFastDispatchTable();
+    }
     EmitPrelude();
 }
 
@@ -313,14 +327,31 @@ void A32AddressSpace::EmitPrelude() {
 
     prelude_info.return_to_dispatcher = code.xptr<void*>();
     {
-        oaknut::Label l_this, l_addr;
+        oaknut::Label l_this, l_addr, l_table, table_miss;
 
-        code.LDAR(Wscratch0, Xhalt);
+        code.LDR(Wscratch0, Xhalt);
         code.CBNZ(Wscratch0, return_from_run_code);
 
         if (conf.enable_cycle_counting) {
             code.CMP(Xticks, 0);
             code.B(LE, return_from_run_code);
+        }
+
+        if (fast_dispatch_table) {
+            // the index has to match FastDispatchIndex
+            static_assert(sizeof(FastDispatchEntry) == 16 && offsetof(FastDispatchEntry, code_ptr) == 8);
+            static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+            code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+            code.LDR(X2, l_table);
+            code.EOR(W1, W0, W0, LSR, fast_dispatch_bits);
+            code.UBFX(W1, W1, 1, fast_dispatch_bits);
+            code.ADD(X1, X2, X1, LSL, 4);
+            code.LDP(X2, X3, X1);
+            code.MVN(X0, X0);
+            code.CMP(X2, X0);
+            code.B(NE, table_miss);
+            code.BR(X3);
+            code.l(table_miss);
         }
 
         code.LDR(X0, l_this);
@@ -330,7 +361,12 @@ void A32AddressSpace::EmitPrelude() {
         code.BR(X0);
 
         const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
-            return self.GetOrEmit(context.GetLocationDescriptor());
+            const IR::LocationDescriptor location = context.GetLocationDescriptor();
+            const CodePtr code_ptr = self.GetOrEmit(location);
+            if (self.fast_dispatch_table) {
+                self.fast_dispatch_table[FastDispatchIndex(location.Value())] = {~location.Value(), code_ptr};
+            }
+            return code_ptr;
         };
 
         code.align(8);
@@ -338,6 +374,8 @@ void A32AddressSpace::EmitPrelude() {
         code.dx(mcl::bit_cast<u64>(this));
         code.l(l_addr);
         code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
+        code.l(l_table);
+        code.dx(mcl::bit_cast<u64>(fast_dispatch_table.get()));
     }
 
     prelude_info.return_from_run_code = code.xptr<void*>();
@@ -369,7 +407,9 @@ void A32AddressSpace::EmitPrelude() {
 
     prelude_info.end_of_prelude = code.offset();
 
-    mem.invalidate_all();
+    // Only the prelude has been written: maintaining the caches over the whole code cache (128 MiB) costs about 10 ms
+    // for every guest thread that is created.
+    mem.invalidate(mem.ptr(), static_cast<std::size_t>(code.offset()));
     ProtectCodeMemory();
 }
 
@@ -421,11 +461,21 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
     };
 }
 
-void A32AddressSpace::RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo&) {
+void A32AddressSpace::RegisterNewBasicBlock(const IR::Block& block, [[maybe_unused]] const EmittedBlockInfo& block_info) {
     const A32::LocationDescriptor descriptor{block.Location()};
     const A32::LocationDescriptor end_location{block.EndLocation()};
     const auto range = boost::icl::discrete_interval<u32>::closed(descriptor.PC(), end_location.PC() - 1);
     block_ranges.AddRange(range, descriptor);
+
+#if ECV_ORACLE
+    if (ecv_jit_map_enabled()) {
+        std::vector<u32> words;
+        for (u32 pc = descriptor.PC() & ~u32(3); pc < end_location.PC(); pc += 4) {
+            words.push_back(conf.callbacks->MemoryReadCode(pc).value_or(0));
+        }
+        ecv_jit_map_block(descriptor.PC(), static_cast<u32>(words.size() * 4), words.data(), block.Location().Value(), block_info.entry_point, static_cast<u32>(block_info.size));
+    }
+#endif
 }
 
 }  // namespace Dynarmic::Backend::Arm64

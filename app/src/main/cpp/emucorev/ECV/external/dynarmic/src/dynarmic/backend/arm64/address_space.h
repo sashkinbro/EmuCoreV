@@ -5,7 +5,9 @@
 
 #pragma once
 
+#include <cstdlib>
 #include <map>
+#include <memory>
 #include <optional>
 
 #include <mcl/stdint.hpp>
@@ -68,6 +70,25 @@ protected:
     void RelinkForDescriptor(IR::LocationDescriptor target_descriptor, CodePtr target_ptr);
 
     FakeCall FastmemCallback(u64 host_pc);
+
+    // Guest location -> code, looked up by the emitted dispatcher itself. A copy of what block_entries holds: an entry leaves
+    // together with its block. Zero pages mean "empty", so a thread only pays for the part it uses.
+    struct FastDispatchEntry {
+        u64 inverted_location;
+        CodePtr code_ptr;
+    };
+    static constexpr size_t fast_dispatch_bits = 13;
+    static size_t FastDispatchIndex(u64 location) {
+        const u32 pc = static_cast<u32>(location);
+        return ((pc ^ (pc >> fast_dispatch_bits)) >> 1) & ((size_t{1} << fast_dispatch_bits) - 1);
+    }
+    void AllocateFastDispatchTable();
+    void RemoveFastDispatchEntry(IR::LocationDescriptor descriptor);
+
+    struct FreeDeleter {
+        void operator()(void* p) const { std::free(p); }
+    };
+    std::unique_ptr<FastDispatchEntry[], FreeDeleter> fast_dispatch_table;  // null: not used by this frontend
 
     const size_t code_cache_size;
     oaknut::CodeBlock mem;

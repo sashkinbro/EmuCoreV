@@ -73,6 +73,11 @@ constexpr RegisterList ABI_CALLEE_SAVE = 0x0000ff00'7ff80000;
 constexpr RegisterList ABI_CALLER_SAVE = 0xffffffff'4000ffff;
 
 void ABI_PushRegisters(oaknut::CodeGenerator& code, RegisterList rl, size_t stack_space);
+// FPSR around a call out of a block that does not end the block's use of it. The slot is the one ABI_PushRegisters makes with this frame size.
+constexpr size_t ABI_FPSR_SLOT_SIZE = 16;
+void ABI_SaveFpsr(oaknut::CodeGenerator& code);
+void ABI_RestoreFpsr(oaknut::CodeGenerator& code);
+
 void ABI_PopRegisters(oaknut::CodeGenerator& code, RegisterList rl, size_t stack_space);
 
 }  // namespace Dynarmic::Backend::Arm64

@@ -191,6 +191,30 @@ static void EmitAddCycles(oaknut::CodeGenerator& code, EmitContext& ctx, size_t 
     }
 }
 
+// Instructions whose host code (with everything the register allocator may add to it) is loads, stores, moves and plain logic only.
+static bool KeepsHostFlags(IR::Opcode opcode) {
+    switch (opcode) {
+    case IR::Opcode::Void:
+    case IR::Opcode::Identity:
+    case IR::Opcode::A32GetRegister:
+    case IR::Opcode::A32SetRegister:
+    case IR::Opcode::A32GetExtendedRegister32:
+    case IR::Opcode::A32SetExtendedRegister32:
+    case IR::Opcode::A32GetExtendedRegister64:
+    case IR::Opcode::A32SetExtendedRegister64:
+    case IR::Opcode::A32GetVector:
+    case IR::Opcode::A32SetVector:
+    // these set EmitContext::host_flags_valid themselves
+    case IR::Opcode::A32SetCpsrNZCV:
+    case IR::Opcode::A32SetCpsrNZCVRaw:
+    case IR::Opcode::A32SetCpsrNZ:
+    case IR::Opcode::A32SetCpsrNZC:
+        return true;
+    default:
+        return false;
+    }
+}
+
 EmittedBlockInfo EmitArm64(oaknut::CodeGenerator& code, IR::Block block, const EmitConfig& conf, FastmemManager& fastmem_manager) {
     if (conf.very_verbose_debugging_output) {
         std::puts(IR::DumpBlock(block).c_str());
@@ -240,6 +264,10 @@ EmittedBlockInfo EmitArm64(oaknut::CodeGenerator& code, IR::Block block, const E
         default:
             ASSERT_FALSE("Invalid opcode: {}", inst->GetOpcode());
             break;
+        }
+
+        if (!KeepsHostFlags(inst->GetOpcode())) {
+            ctx.host_flags_valid = 0;
         }
 
         reg_alloc.UpdateAllUses();

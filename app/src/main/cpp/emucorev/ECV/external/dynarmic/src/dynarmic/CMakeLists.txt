@@ -70,6 +70,7 @@ add_library(dynarmic
     frontend/imm.cpp
     frontend/imm.h
     interface/exclusive_monitor.h
+    interface/versioned_monitor.h
     interface/optimization_flags.h
     ir/acc_type.h
     ir/basic_block.cpp
@@ -367,7 +368,6 @@ if ("arm64" IN_LIST ARCHITECTURE)
         backend/arm64/emit_arm64_vector_floating_point.cpp
         backend/arm64/emit_arm64_vector_saturation.cpp
         backend/arm64/emit_context.h
-        backend/arm64/exclusive_monitor.cpp
         backend/arm64/fastmem.h
         backend/arm64/fpsr_manager.cpp
         backend/arm64/fpsr_manager.h
