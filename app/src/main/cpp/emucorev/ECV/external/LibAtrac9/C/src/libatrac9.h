@@ -20,7 +20,7 @@ void* Atrac9GetHandle(void);
 void Atrac9ReleaseHandle(void* handle);
 
 int Atrac9InitDecoder(void* handle, unsigned char *pConfigData);
-int Atrac9Decode(void* handle, const unsigned char *pAtrac9Buffer, short *pPcmBuffer, int *pNBytesUsed);
+int Atrac9Decode(void* handle, const unsigned char *pAtrac9Buffer, int bufferSize, short *pPcmBuffer, int *pNBytesUsed);
 
 int Atrac9GetCodecInfo(void* handle, Atrac9CodecInfo *pCodecInfo);
 

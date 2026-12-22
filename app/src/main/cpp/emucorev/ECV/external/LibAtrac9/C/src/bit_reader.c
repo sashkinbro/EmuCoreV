@@ -3,9 +3,10 @@
 
 static int PeekIntFallback(BitReaderCxt* br, int bitCount);
 
-void InitBitReaderCxt(BitReaderCxt* br, const void * buffer)
+void InitBitReaderCxt(BitReaderCxt* br, const void * buffer, int size)
 {
 	br->Buffer = buffer;
+	br->Size = size;
 	br->Position = 0;
 }
 
@@ -37,6 +38,10 @@ int PeekInt(BitReaderCxt* br, const int bits)
 	const int bitIndex = br->Position % 8;
 	const unsigned char* buffer = br->Buffer;
 
+	// the reads below look up to 4 bytes ahead
+	if (byteIndex > br->Size - 4)
+		return PeekIntFallback(br, bits);
+
 	if (bits <= 9)
 	{
 		int value = buffer[byteIndex] << 8 | buffer[byteIndex + 1];
@@ -55,14 +60,15 @@ int PeekInt(BitReaderCxt* br, const int bits)
 
 	if (bits <= 25)
 	{
-		int value = buffer[byteIndex] << 24
+		// unsigned: a set top bit must not be shifted in from the left
+		unsigned int value = (unsigned int)buffer[byteIndex] << 24
 			| buffer[byteIndex + 1] << 16
 			| buffer[byteIndex + 2] << 8
 			| buffer[byteIndex + 3];
 
-		value &= (int)(0xFFFFFFFF >> bitIndex);
+		value &= 0xFFFFFFFF >> bitIndex;
 		value >>= 32 - bits - bitIndex;
-		return value;
+		return (int)value;
 	}
 	return PeekIntFallback(br, bits);
 }
@@ -100,7 +106,8 @@ static int PeekIntFallback(BitReaderCxt* br, int bitCount)
 		}
 
 		const int mask = 0xFF >> bitIndex;
-		const int currentByte = (mask & buffer[byteIndex]) >> (8 - bitIndex - bitsToRead);
+		const int byte = byteIndex < br->Size ? buffer[byteIndex] : 0;
+		const int currentByte = (mask & byte) >> (8 - bitIndex - bitsToRead);
 
 		value = (value << bitsToRead) | currentByte;
 		bitIndex += bitsToRead;

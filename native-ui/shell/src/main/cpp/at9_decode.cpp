@@ -74,7 +74,8 @@ bool decode(const std::string& in_path, const std::string& out_path) {
             const std::uint8_t* sf = p;
             for (int f = 0; f < info.framesInSuperframe; ++f) {
                 int used = 0;
-                if (Atrac9Decode(handle, sf, frame.data(), &used) != 0 || used <= 0) { ok = false; break; }
+                const int left = static_cast<int>(p + info.superframeSize - sf);
+                if (left <= 0 || Atrac9Decode(handle, sf, left, frame.data(), &used) != 0 || used <= 0) { ok = false; break; }
                 sf += used;
                 pcm.insert(pcm.end(), frame.begin(), frame.end());
             }

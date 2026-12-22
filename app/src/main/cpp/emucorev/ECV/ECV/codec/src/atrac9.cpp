@@ -161,7 +161,8 @@ bool Atrac9DecoderState::send(const uint8_t *data, uint32_t size) {
 
     int decode_used = 0;
 
-    const int res = Atrac9Decode(decoder_handle, data, reinterpret_cast<short *>(result.data()), &decode_used);
+    // Bounded by the superframe, not by `size`: some callers do not know it (0). A corrupt frame may ask for more.
+    const int res = Atrac9Decode(decoder_handle, data, superframe_data_left, reinterpret_cast<short *>(result.data()), &decode_used);
     if (res != At9Status::ERR_SUCCESS) {
         static uint64_t failure_count = 0;
         ++failure_count;

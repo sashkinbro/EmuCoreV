@@ -8,6 +8,7 @@
 #include <ngs/modules/atrac9_input.h>
 
 extern "C" {
+#include <bit_reader.h>
 #include <huffCodes.h>
 #include <structures.h>
 }
@@ -175,6 +176,49 @@ TEST(Atrac9Decoder, RandomInputNeverCrashes) {
 }
 
 // ---- NGS voice input validation --------------------------------------------------------------
+
+// The reader takes up to four bytes at once: behind the end it must see zeros, before the end the very same bits.
+TEST(Atrac9BitReader, BitsBehindTheEndAreZero) {
+    const uint8_t data[8] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+    for (int size = 0; size <= 5; size++) {
+        for (int bits = 1; bits <= 25; bits++) {
+            for (int position = 0; position <= 32; position++) {
+                BitReaderCxt br;
+                InitBitReaderCxt(&br, data, size);
+                br.Position = position;
+                int expected = 0;
+                for (int i = position; i < position + bits; i++)
+                    expected = expected << 1 | (i < size * 8);
+                ASSERT_EQ(PeekInt(&br, bits), expected) << size << " bytes, " << bits << " bits at " << position;
+            }
+        }
+    }
+}
+
+// A heap block of exactly one superframe: what lies behind it must not decide anything (and is not ours to read).
+TEST(Atrac9Decoder, BytesBehindTheSuperframeAreNeverUsed) {
+    uint32_t seed = 0x1234567;
+    const auto next = [&seed] {
+        seed = seed * 1664525u + 1013904223u;
+        return static_cast<uint8_t>(seed >> 24);
+    };
+    int rejected = 0;
+    for (int round = 0; round < 4000; round++) {
+        std::vector<uint8_t> zeros(80 + 64, 0x00), ones(80 + 64, 0xFF);
+        for (size_t i = 0; i < 80; i++)
+            zeros[i] = ones[i] = next();
+        Atrac9DecoderState a(NFS_CONFIG), b(NFS_CONFIG);
+        const bool sent_a = a.send(zeros.data(), 80);
+        const bool sent_b = b.send(ones.data(), 80);
+        ASSERT_EQ(sent_a, sent_b) << "round " << round;
+        rejected += !sent_a;
+        if (sent_a) {
+            ASSERT_EQ(a.get_es_size(), b.get_es_size());
+            ASSERT_EQ(a.result, b.result) << "round " << round;
+        }
+    }
+    EXPECT_GT(rejected, 0);
+}
 
 TEST(NgsAt9Input, BufferChainIndexOutsideTheTableEndsTheStream) {
     EXPECT_EQ(ngs::at9_valid_buffer_index(0, 4), 0);

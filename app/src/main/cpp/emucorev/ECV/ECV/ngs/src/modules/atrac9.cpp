@@ -24,6 +24,7 @@ extern "C" {
 #include <libswresample/swresample.h>
 }
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -327,6 +328,8 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
         input += runtime->decoder->get_es_size();
         state->current_byte_position_in_buffer += runtime->decoder->get_es_size();
     }
+    // the frames behind a bad one were not decoded: silence, not the samples of the superframe before
+    std::fill(runtime->decoded_superframe_samples.begin() + decoded_superframe_pos, runtime->decoded_superframe_samples.end(), uint8_t{ 0 });
 
     {
         if (sf_peak <= 0.0001f)
