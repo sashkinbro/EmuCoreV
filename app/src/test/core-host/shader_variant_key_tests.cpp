@@ -215,3 +215,37 @@ TEST(ShaderVariantKey, EquivalentColorSwizzlesShareFragmentKey) {
         EXPECT_NE(key(false, h), ref);
     }
 }
+
+// the key of the per-draw lookup must split the variants exactly where the bytes of the shader identity do
+TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
+    std::vector<shader::Hints> variants;
+    const auto base = make_hints(nullptr);
+    for (const auto texture : { SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_RGBA, SCE_GXM_TEXTURE_FORMAT_U8_R, SCE_GXM_TEXTURE_FORMAT_F16_R }) {
+        for (const auto color : { SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR, SCE_GXM_COLOR_FORMAT_U8U8U8U8_BGRA, SCE_GXM_COLOR_FORMAT_U8_A, SCE_GXM_COLOR_FORMAT_U5U6U5_RGB }) {
+            for (uint32_t bits = 0; bits < 16; ++bits) {
+                auto h = base;
+                h.fragment_textures[0] = texture;
+                h.color_format = color;
+                h.raw_color_attachment_input = bits & 1;
+                h.ms_color_input = bits & 2;
+                h.fetch_as_one = bits & 4;
+                h.vertex_output_mask = (bits & 8) ? 0x3u : 0xFFFFFFFFu;
+                variants.push_back(h);
+            }
+        }
+    }
+    const Sha256Hash program{ 1, 2, 3 };
+    for (const uint32_t mask : { 0u, 1u }) {
+        for (const auto &a : variants) {
+            for (const auto &b : variants) {
+                const renderer::FragmentVariantKey first(program, a, mask), second(program, b, mask);
+                const bool same = renderer::vulkan_shader_variant_key_bytes(false, a, mask, false) == renderer::vulkan_shader_variant_key_bytes(false, b, mask, false);
+                ASSERT_EQ(first == second, same);
+                if (same)
+                    ASSERT_EQ(renderer::FragmentVariantKey::Hash{}(first), renderer::FragmentVariantKey::Hash{}(second));
+            }
+        }
+    }
+    EXPECT_FALSE(renderer::FragmentVariantKey(program, base, 1) == renderer::FragmentVariantKey(program, base, 3));
+    EXPECT_FALSE(renderer::FragmentVariantKey(program, base, 1) == renderer::FragmentVariantKey(Sha256Hash{ 9 }, base, 1));
+}

@@ -1629,10 +1629,9 @@ vk::CullModeFlags PipelineCache::draw_cull_mode(SceGxmCullMode guest, dsmodel::P
     return cull_mode;
 }
 
-std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const Sha256Hash &hash, const shader::Hints &hints) {
-    const uint32_t used_textures_mask = static_cast<uint32_t>(gxp::get_textures_used(program).to_ulong());
-    const auto variant_hash = vulkan_shader_variant_hash(hash, false, hints, used_textures_mask, false);
-    const auto found = fetch_lift_modules.find(variant_hash);
+std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints) {
+    const FragmentVariantKey key(fragment_program.hash, hints, static_cast<uint32_t>(fragment_program.textures_used.to_ulong()));
+    const auto found = fetch_lift_modules.find(key);
     if (found != fetch_lift_modules.end())
         return found->second;
     // the program as the pipeline runs it, with its fetch read from the subpass input (translated once, never written to the cache)
@@ -1641,7 +1640,7 @@ std::shared_ptr<shader::FetchLiftModule> &PipelineCache::fetch_lift_slot(const S
     std::shared_ptr<shader::FetchLiftModule> module;
     if (!spirv.empty())
         module = shader::FetchLiftModule::parse(spirv.data(), spirv.size());
-    return fetch_lift_modules.emplace(variant_hash, std::move(module)).first->second;
+    return fetch_lift_modules.emplace(key, std::move(module)).first->second;
 }
 
 template <typename Builder>
@@ -3312,6 +3311,8 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
     std::vector<SceneCompileJob> candidates;
     std::unordered_set<uint64_t> seen_keys;
+    bool state_changed = true; // since the last draw, anything the pipelines depend on
+    SceGxmPrimitiveType last_draw_type = SCE_GXM_PRIMITIVE_TRIANGLES;
 
     bool stop_scan = false;
     for (Command *cmd = first_cmd; cmd != nullptr && !stop_scan; cmd = (cmd == last_cmd) ? nullptr : cmd->next) {
@@ -3330,6 +3331,10 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         case CommandOpcode::SetState: {
             CommandHelper helper(cmd);
             const GXMState state_id = helper.pop<GXMState>();
+            // draws mostly differ only in these, and no pipeline depends on them
+            if (state_id != GXMState::UniformBuffer && state_id != GXMState::VertexStream && state_id != GXMState::Texture
+                && state_id != GXMState::Viewport && state_id != GXMState::RegionClip)
+                state_changed = true;
             switch (state_id) {
             case GXMState::Program: {
                 const Ptr<void> program = helper.pop<Ptr<void>>();
@@ -3471,10 +3476,14 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
             if (!state.features.use_mask_bit && fragment_program_gxm->is_maskupdate)
                 break;
 
-            const auto vertex_source = capture_program_source(*vertex_program_gxm, mem);
-            const auto fragment_source = capture_program_source(*fragment_program_gxm, mem);
-            const SceGxmProgram *gxm_fragment_shader = fragment_source.get();
-            if (!vertex_source.get() || !gxm_fragment_shader)
+            // the same state as the draw before it: the same pipelines, already looked at
+            if (!state_changed && draw_type == last_draw_type)
+                break;
+            state_changed = false;
+            last_draw_type = draw_type;
+
+            const SceGxmProgram *gxm_fragment_shader = get_program(*fragment_program_gxm, mem);
+            if (!get_program(*vertex_program_gxm, mem) || !gxm_fragment_shader)
                 break;
 
             // Skip only draws that can genuinely trigger fetch_lift (decide_fetch_lift_impl in scene.cpp);
@@ -3504,8 +3513,10 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
             const bool draws_mask_update = state.features.use_mask_bit && context.mask_image && fragment_program_gxm->is_maskupdate;
             shadow_rec.mask_test = shadow_mask_active && !draws_mask_update;
-            if (draws_mask_update)
+            if (draws_mask_update && !shadow_mask_active) {
                 shadow_mask_active = true;
+                state_changed = true; // the next draw is tested against the mask
+            }
 
             const bool use_shader_interlock = state.features.support_shader_interlock && gxm_fragment_shader->is_frag_color_used();
             const vk::RenderPass render_pass = use_shader_interlock ? context.current_shader_interlock_pass : context.current_render_pass;
@@ -3536,11 +3547,10 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                     prefix, shadow_rec.color_surface.colorFormat, fragment_program.blending_hash, pipe_vertex_key,
                     pipe_type, false, ds_info, pipe_depth_test, pipe_stencil_test, pipe_variant, samples, pipeline_checks);
 
-                if (!seen_keys.insert(key).second)
-                    continue;
-
                 const auto it = pipelines.find(key);
                 if (it != pipelines.end() && it->second != nullptr)
+                    continue;
+                if (!seen_keys.insert(key).second)
                     continue;
 
                 SceneCompileJob job;
@@ -3553,8 +3563,8 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 job.render_pass = render_pass;
                 job.vertex_program_gxm = vertex_program_gxm;
                 job.fragment_program_gxm = fragment_program_gxm;
-                job.vertex_source = vertex_source;
-                job.fragment_source = fragment_source;
+                job.vertex_source = capture_program_source(*vertex_program_gxm, mem);
+                job.fragment_source = capture_program_source(*fragment_program_gxm, mem);
                 job.record = shadow_rec;
                 job.hints = shadow_hints;
                 job.hints.color_format = shadow_rec.color_surface.colorFormat;

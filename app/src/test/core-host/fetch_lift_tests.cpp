@@ -129,6 +129,24 @@ TEST(FetchLift, MissingDrawDataRefusesForTheDraw) {
     EXPECT_NE(module->evaluate(io, 0xF).status, FetchLiftStatus::Lift);
 }
 
+TEST(FetchLift, EveryEvaluationStartsClean) {
+    // a module is evaluated for every draw: refused and lifted draws in any order must not change each other's result
+    auto module = parse(kClampThenScale);
+    ASSERT_TRUE(module);
+    for (int i = 0; i < 2000; i++) {
+        const float k[4] = { 0.5f, 0.25f, 1.0f, 0.75f };
+        if (i % 3 == 1) {
+            FetchLiftIo no_data;
+            ASSERT_NE(module->evaluate(no_data, 0xF).status, FetchLiftStatus::Lift);
+            continue;
+        }
+        const FetchLiftResult r = run(*module, k);
+        ASSERT_EQ(r.status, FetchLiftStatus::Lift) << i;
+        for (int c = 0; c < 4; c++)
+            ASSERT_FLOAT_EQ(r.factor[c], k[c] * k[c]) << i;
+    }
+}
+
 TEST(FetchLift, GarbageIsNotParsed) {
     const uint32_t junk[8] = { 0x07230203u, 0x00010000u, 0, 16, 0, 0xFFFFFFFFu, 1, 2 };
     EXPECT_FALSE(FetchLiftModule::parse(junk, 8));

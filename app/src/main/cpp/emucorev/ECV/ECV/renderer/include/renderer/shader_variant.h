@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstring>
 #include <vector>
 
 namespace renderer {
@@ -251,6 +252,47 @@ inline Sha256Hash vulkan_shader_variant_hash(const Sha256Hash &program_hash, boo
     data.insert(data.end(), key.begin(), key.end());
     return sha256(data.data(), data.size());
 }
+
+// What tells two fragment variants without maskupdate apart, as plain words: equal keys <=> equal bytes of vulkan_shader_variant_key_bytes
+// and the same program. For lookups made per draw, where building the bytes and their SHA-256 costs more than the draw's other state.
+struct FragmentVariantKey {
+    Sha256Hash program{};
+    uint32_t used_textures_mask = 0;
+    std::array<uint32_t, SCE_GXM_MAX_TEXTURE_UNITS> textures{};
+    uint32_t color = 0;
+    uint32_t vertex_output_mask = 0;
+    uint32_t flags = 0;
+
+    FragmentVariantKey() = default;
+    FragmentVariantKey(const Sha256Hash &program_hash, const shader::Hints &hints, uint32_t textures_mask)
+        : program(program_hash)
+        , used_textures_mask(textures_mask)
+        , color(canonical_color_hint_key(hints.color_format))
+        , vertex_output_mask(hints.vertex_output_mask)
+        , flags((hints.raw_color_attachment_input ? 1u : 0u) | (hints.ms_color_input ? 2u : 0u) | (hints.fetch_as_one ? 4u : 0u)) {
+        for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; ++i) {
+            if (textures_mask & (1u << i))
+                textures[i] = canonical_texture_hint_key(hints.fragment_textures[i]);
+        }
+    }
+
+    bool operator==(const FragmentVariantKey &) const = default;
+
+    struct Hash {
+        size_t operator()(const FragmentVariantKey &key) const {
+            // the program hash is uniform already, the variants of one program are few
+            uint64_t value;
+            std::memcpy(&value, key.program.data(), sizeof(value));
+            const auto mix = [&value](uint32_t word) { value = (value ^ word) * 0x9E3779B97F4A7C15ull; value ^= value >> 32; };
+            for (const uint32_t texture : key.textures)
+                mix(texture);
+            mix(key.color);
+            mix(key.vertex_output_mask);
+            mix(key.flags);
+            return static_cast<size_t>(value);
+        }
+    };
+};
 
 inline uint64_t alpha_surface_pipeline_key(uint64_t key, SceGxmColorFormat format) {
     return format == SCE_GXM_COLOR_FORMAT_U8_A ? key ^ 0x41d9a8e527c6b30fULL : key;

@@ -30,9 +30,11 @@
 #include <shader/fetch_lift.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <span>
 #include <unordered_map>
 
 namespace shader {
@@ -385,7 +387,11 @@ struct ValRef {
     uint32_t type = 0;
     uint32_t a = 0; // lanes: arena offset; ptr: pointer index; handle: variable id
     uint32_t n = 0; // lanes: count
+    uint32_t epoch = 0; // the evaluation that made it; 0: a constant or a global variable, valid in every evaluation
 };
+
+const ValRef kNoVal;
+const Type kNoType;
 
 enum PtrSpace : uint8_t {
     P_MEM, // pool lanes (Private, Function, Output)
@@ -420,8 +426,9 @@ constexpr uint32_t kArenaLanes = 1u << 16;
 constexpr uint32_t kPoolLanes = 1u << 16;
 constexpr uint32_t kStepLimit = 200000;
 constexpr int kCallDepth = 16;
-
-struct Fail {};
+constexpr uint32_t kCallArgs = 32;
+constexpr size_t kPaths = 4;
+constexpr size_t kAnswers = 512; // per path
 
 class Module final : public FetchLiftModule {
 public:
@@ -449,24 +456,104 @@ public:
     std::vector<PtrVal> ptrs;
     uint32_t steps = 0;
     bool decided_on_draw = false;
+    // a refusal is an ordinary result (a program can refuse every draw of a frame): it is flagged, never thrown. Whoever sets it returns an
+    // empty value, and the instruction loop stops before the next instruction.
+    mutable bool failed = false;
+    mutable bool failed_on_draw = false; // decided_on_draw at the first failure
+    uint32_t epoch = 0;
+
+    // the constants and the global variables as init_globals leaves them: computed once for the same specialization values
+    struct SpecValue {
+        uint32_t id;
+        bool given;
+        uint32_t value;
+    };
+    bool base_ready = false;
+    std::vector<SpecValue> base_specs;
+    std::vector<Lane> base_pool;
+    uint32_t base_arena = 0;
+    size_t base_ptrs = 0;
+    std::vector<uint64_t> offset_scratch;
+
+    // Answers already found. The program is deterministic, so an evaluation is fully described by the data it read: a path is the list of
+    // places one evaluation read, an answer belongs to the exact values found there. The next draw reads the same places and compares.
+    struct ReadSpan {
+        PtrSpace space;
+        uint32_t set, binding;
+        uint64_t address;
+        uint32_t first, count; // words in the value list
+    };
+    struct Answer {
+        uint32_t write_mask;
+        bool block_decides;
+        uint32_t values; // position in answer_values
+        FetchLiftResult result;
+    };
+    struct ReadPath {
+        std::vector<ReadSpan> spans;
+        uint32_t words = 0;
+        std::vector<Answer> answers;
+        std::vector<uint32_t> answer_values;
+        std::unordered_multimap<uint64_t, uint32_t> by_hash;
+    };
+    std::vector<ReadPath> paths;
+    size_t recent_path = 0;
+    std::vector<ReadSpan> read_spans; // of the running evaluation
+    std::vector<uint32_t> read_values;
+    bool read_failed = false;
+    std::vector<uint32_t> value_scratch;
+
+    void note_read(const PtrVal &p, uint64_t address, uint32_t value);
+    bool find_answer(ReadPath &path, uint32_t write_mask, FetchLiftResult &result);
+    void keep_answer(uint32_t write_mask, const FetchLiftResult &result);
 
     bool parse_module(const uint32_t *code, size_t count);
     FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) override;
 
     // --- helpers
-    [[noreturn]] static void fail() {
-        throw Fail{};
+    void fail() const {
+        if (failed)
+            return;
+        failed = true;
+        failed_on_draw = decided_on_draw;
+    }
+
+    bool live(const ValRef &v) const {
+        return v.tag != V_NONE && (v.epoch == 0 || v.epoch == epoch);
+    }
+
+    bool spec_value(uint32_t spec_id, uint32_t &value) {
+        const bool given = io->spec_constant && io->spec_constant(spec_id, value);
+        base_specs.push_back({ spec_id, given, given ? value : 0u });
+        return given;
+    }
+
+    bool base_still_valid() const {
+        for (const SpecValue &spec : base_specs) {
+            uint32_t value = 0;
+            const bool given = io->spec_constant && io->spec_constant(spec.id, value);
+            if (given != spec.given || (given && value != spec.value))
+                return false;
+        }
+        return true;
     }
 
     const Type &type(uint32_t id) const {
-        if (id >= types.size())
+        if (id >= types.size()) {
             fail();
+            return kNoType;
+        }
         return types[id];
     }
 
     uint32_t alloc_lanes(uint32_t n) {
-        if (arena_used + n > kArenaLanes)
+        if (arena_used + n > kArenaLanes) {
+            // the caller still writes its n lanes (a type never has more than the arena, see parse_module) before the loop stops: they land
+            // on the constants, which are computed again
             fail();
+            base_ready = false;
+            return 0;
+        }
         const uint32_t at = arena_used;
         arena_used += n;
         return at;
@@ -491,15 +578,19 @@ public:
     }
 
     const ValRef &val(uint32_t id) const {
-        if (id >= ids.size() || ids[id].tag == V_NONE)
+        if (id >= ids.size() || !live(ids[id])) {
             fail();
+            return kNoVal;
+        }
         return ids[id];
     }
 
     const ValRef &lanes_val(uint32_t id) const {
         const ValRef &v = val(id);
-        if (v.tag != V_LANES)
+        if (v.tag != V_LANES) {
             fail();
+            return kNoVal;
+        }
         return v;
     }
 
@@ -510,28 +601,45 @@ public:
     // a known integer (index, selector): a decision taken on the draw's data refuses only this draw
     uint32_t const_u32(uint32_t id) {
         const ValRef &v = lanes_val(id);
-        if (v.n != 1)
+        if (v.n != 1) {
             fail();
+            return {};
+        }
         const Lane &l = arena[v.a];
-        if (l.kind != L_CONST)
+        if (l.kind != L_CONST) {
             fail();
+            return {};
+        }
         if (l.ext)
             decided_on_draw = true;
         return l.bits;
     }
 
     void set_result(uint32_t id, const ValRef &v) {
-        if (id >= ids.size())
+        if (id >= ids.size()) {
             fail();
+            return;
+        }
         ids[id] = v;
+        ids[id].epoch = epoch;
+    }
+
+    bool read_words(PtrSpace space, uint32_t set, uint32_t binding, uint64_t address, uint32_t count, uint32_t *out) const {
+        if (space == P_BLOCK)
+            return io->read_block && io->read_block(set, binding, static_cast<uint32_t>(address), count * 4, out);
+        if (space == P_PSB)
+            return io->read_memory && io->read_memory(address, count * 4, out);
+        return false;
     }
 
     bool read_external(const PtrVal &p, uint64_t byte_offset, uint32_t &out) {
-        if (p.space == P_BLOCK)
-            return io->read_block && io->read_block(p.set, p.binding, static_cast<uint32_t>(p.pos + byte_offset), 4, &out);
-        if (p.space == P_PSB)
-            return io->read_memory && io->read_memory(p.pos + byte_offset, 4, &out);
-        return false;
+        const uint64_t address = p.space == P_BLOCK ? static_cast<uint32_t>(p.pos + byte_offset) : p.pos + byte_offset;
+        if (!read_words(p.space, p.set, p.binding, address, 1, &out)) {
+            read_failed = true;
+            return false;
+        }
+        note_read(p, address, out);
+        return true;
     }
 
     // the scalars of a value of type t laid out in a block / buffer from byte 0
@@ -541,8 +649,10 @@ public:
         case T_BOOL:
         case T_INT:
         case T_FLOAT:
-            if (ty.width != 32 && ty.kind != T_BOOL)
+            if (ty.width != 32 && ty.kind != T_BOOL) {
                 fail();
+                return;
+            }
             out.push_back(base);
             return;
         case T_VECTOR:
@@ -550,22 +660,27 @@ public:
                 collect_offsets(ty.elem, base + 4ull * i, out);
             return;
         case T_ARRAY: {
-            if (!decos[t].has_stride)
+            if (!decos[t].has_stride) {
                 fail();
+                return;
+            }
             for (uint32_t i = 0; i < ty.count; i++)
                 collect_offsets(ty.elem, base + static_cast<uint64_t>(decos[t].stride) * i, out);
             return;
         }
         case T_STRUCT: {
             const auto found = member_offsets.find(t);
-            if (found == member_offsets.end() || found->second.size() != ty.members.size())
+            if (found == member_offsets.end() || found->second.size() != ty.members.size()) {
                 fail();
+                return;
+            }
             for (size_t m = 0; m < ty.members.size(); m++)
                 collect_offsets(ty.members[m], base + found->second[m], out);
             return;
         }
         default:
             fail();
+            return;
         }
     }
 
@@ -578,28 +693,39 @@ public:
             v.a = p.var;
             return v;
         }
-        if (rt.kind == T_POINTER)
+        if (rt.kind == T_POINTER) {
             fail(); // a loaded pointer (variable pointers) is not modelled
-        if (!rt.supported)
+            return {};
+        }
+        if (!rt.supported) {
             fail();
+            return {};
+        }
         ValRef v = make_lanes(result_type, rt.lanes);
         Lane *out = lanes(v);
         switch (p.space) {
         case P_MEM:
-            if (p.pos + rt.lanes > pool_used)
+            if (p.pos + rt.lanes > pool_used) {
                 fail();
+                return {};
+            }
             std::copy_n(&pool[p.pos], rt.lanes, out);
             break;
         case P_BLOCK:
         case P_PSB: {
-            std::vector<uint64_t> offsets;
+            std::vector<uint64_t> &offsets = offset_scratch;
+            offsets.clear();
             collect_offsets(result_type, 0, offsets);
-            if (offsets.size() != rt.lanes)
+            if (offsets.size() != rt.lanes) {
                 fail();
+                return {};
+            }
             for (uint32_t i = 0; i < rt.lanes; i++) {
                 uint32_t word = 0;
-                if (!read_external(p, offsets[i], word))
+                if (!read_external(p, offsets[i], word)) {
                     fail();
+                    return {};
+                }
                 out[i] = cst(word, (p.space == P_PSB || io->block_decides_per_draw) ? 1 : 0);
             }
             break;
@@ -613,18 +739,26 @@ public:
     }
 
     void store(const PtrVal &p, const ValRef &v) {
-        if (p.space != P_MEM)
+        if (p.space != P_MEM) {
             fail(); // memory side effects are not modelled
-        if (v.tag != V_LANES)
+            return;
+        }
+        if (v.tag != V_LANES) {
             fail();
+            return;
+        }
         const Type &pt = type(p.type);
-        if (pt.lanes != v.n || p.pos + v.n > pool_used)
+        if (pt.lanes != v.n || p.pos + v.n > pool_used) {
             fail();
+            return;
+        }
         // the fetched colour must not reach a built-in output (depth, sample mask)
         if (p.var < decos.size() && decos[p.var].has_builtin) {
             for (uint32_t i = 0; i < v.n; i++)
-                if (dd(arena[v.a + i]))
+                if (dd(arena[v.a + i])) {
                     fail();
+                    return;
+                }
         }
         std::copy_n(&arena[v.a], v.n, &pool[p.pos]);
     }
@@ -637,14 +771,18 @@ public:
             switch (ty.kind) {
             case T_STRUCT: {
                 const uint32_t m = const_u32(indices[i]);
-                if (m >= ty.members.size())
+                if (m >= ty.members.size()) {
                     fail();
+                    return {};
+                }
                 if (p.space == P_MEM)
                     p.pos += ty.member_lane_offset[m];
                 else if (p.space == P_BLOCK || p.space == P_PSB) {
                     const auto found = member_offsets.find(t);
-                    if (found == member_offsets.end() || m >= found->second.size())
+                    if (found == member_offsets.end() || m >= found->second.size()) {
                         fail();
+                        return {};
+                    }
                     p.pos += found->second[m];
                 }
                 t = ty.members[m];
@@ -660,22 +798,29 @@ public:
                     idx = 0;
                 } else {
                     idx = const_u32(indices[i]);
-                    if (ty.kind != T_RUNTIME_ARRAY && idx >= ty.count)
+                    if (ty.kind != T_RUNTIME_ARRAY && idx >= ty.count) {
                         fail();
+                        return {};
+                    }
                 }
                 const Type &et = type(ty.elem);
                 if (p.space == P_MEM) {
-                    if (ty.kind == T_RUNTIME_ARRAY)
+                    if (ty.kind == T_RUNTIME_ARRAY) {
                         fail();
+                        return {};
+                    }
                     p.pos += static_cast<uint64_t>(et.lanes) * idx;
                 } else if (p.space == P_BLOCK || p.space == P_PSB) {
                     if (ty.kind == T_VECTOR)
                         p.pos += 4ull * idx;
-                    else if (ty.kind == T_MATRIX)
+                    else if (ty.kind == T_MATRIX) {
                         fail();
-                    else {
-                        if (!decos[t].has_stride)
+                        return {};
+                    } else {
+                        if (!decos[t].has_stride) {
                             fail();
+                            return {};
+                        }
                         p.pos += static_cast<uint64_t>(decos[t].stride) * idx;
                     }
                 }
@@ -684,6 +829,7 @@ public:
             }
             default:
                 fail();
+                return {};
             }
         }
         p.type = t;
@@ -691,7 +837,8 @@ public:
     }
 
     void init_globals();
-    ValRef call(uint32_t function, const std::vector<ValRef> &args, int depth);
+    void read_factors(uint32_t write_mask, FetchLiftResult &result);
+    ValRef call(uint32_t function, std::span<const ValRef> args, int depth);
     void exec_ext(const uint32_t *w, uint32_t wc);
     void exec_generic(const uint32_t *w, uint32_t wc, spv::Op op);
 };
@@ -883,6 +1030,9 @@ bool Module::parse_module(const uint32_t *code, size_t count) {
     if (!entry || fetch_candidates.size() != 1 || !color_var || !glsl_set)
         return false;
     fetch_var = fetch_candidates[0];
+    for (Type &t : types)
+        if (t.lanes > kArenaLanes)
+            t.supported = false;
     return true;
 }
 
@@ -903,9 +1053,9 @@ void Module::init_globals() {
             if (!t.supported)
                 break;
             uint32_t bits = w[3];
-            if (op == spv::OpSpecConstant && decos[w[2]].has_spec_id && io->spec_constant) {
-                uint32_t value;
-                if (io->spec_constant(decos[w[2]].spec_id, value))
+            if (op == spv::OpSpecConstant && decos[w[2]].has_spec_id) {
+                uint32_t value = 0;
+                if (spec_value(decos[w[2]].spec_id, value))
                     bits = value;
             }
             ValRef v = make_lanes(w[1], 1);
@@ -918,9 +1068,9 @@ void Module::init_globals() {
         case spv::OpSpecConstantTrue:
         case spv::OpSpecConstantFalse: {
             bool value = op == spv::OpConstantTrue || op == spv::OpSpecConstantTrue;
-            if ((op == spv::OpSpecConstantTrue || op == spv::OpSpecConstantFalse) && decos[w[2]].has_spec_id && io->spec_constant) {
-                uint32_t spec;
-                if (io->spec_constant(decos[w[2]].spec_id, spec))
+            if ((op == spv::OpSpecConstantTrue || op == spv::OpSpecConstantFalse) && decos[w[2]].has_spec_id) {
+                uint32_t spec = 0;
+                if (spec_value(decos[w[2]].spec_id, spec))
                     value = spec != 0;
             }
             ValRef v = make_lanes(w[1], 1);
@@ -992,8 +1142,10 @@ void Module::init_globals() {
                 p.space = P_OTHER;
                 break;
             }
-            if (pool_used + t.lanes > kPoolLanes)
+            if (pool_used + t.lanes > kPoolLanes) {
                 fail();
+                return;
+            }
             p.space = P_MEM;
             p.pos = pool_used;
             if (g.init && g.init < ids.size() && ids[g.init].tag == V_LANES && ids[g.init].n == t.lanes)
@@ -1030,17 +1182,21 @@ void Module::exec_generic(const uint32_t *w, uint32_t wc, spv::Op op) {
     // any instruction with a result that is not modelled: the result is unknown, and depends on dst when an operand does
     bool has_result = false, has_type = false;
     spv::HasResultAndType(op, &has_result, &has_type);
-    if (!has_result || !has_type)
+    if (!has_result || !has_type) {
         fail();
+        return;
+    }
     const Type &rt = type(w[1]);
-    if (!rt.supported)
+    if (!rt.supported) {
         fail();
+        return;
+    }
     bool poisoned = false;
     for (uint32_t i = 3; i < wc; i++) {
         if (w[i] >= ids.size())
             continue; // a literal
         const ValRef &v = ids[w[i]];
-        if (v.tag == V_LANES) {
+        if (v.tag == V_LANES && live(v)) {
             for (uint32_t j = 0; j < v.n; j++)
                 poisoned = poisoned || dd(arena[v.a + j]);
         }
@@ -1066,8 +1222,10 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
         return;
     }
     auto arg = [&](uint32_t i) -> const ValRef & {
-        if (i >= argc)
+        if (i >= argc) {
             fail();
+            return kNoVal;
+        }
         return lanes_val(w[5 + i]);
     };
     // component i of an argument (a scalar argument of a vector operation is used for every component)
@@ -1079,8 +1237,10 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
     switch (inst) {
     case GLSLstd450PackHalf2x16: {
         const ValRef &v = arg(0);
-        if (v.n != 2 || rt.lanes != 1)
+        if (v.n != 2 || rt.lanes != 1) {
             fail();
+            return;
+        }
         ValRef r = make_lanes(result_type, 1);
         arena[r.a] = pack_half(arena[v.a], arena[v.a + 1]);
         set_result(result, r);
@@ -1088,8 +1248,10 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
     }
     case GLSLstd450UnpackHalf2x16: {
         const ValRef &v = arg(0);
-        if (v.n != 1 || rt.lanes != 2)
+        if (v.n != 1 || rt.lanes != 2) {
             fail();
+            return;
+        }
         ValRef r = make_lanes(result_type, 2);
         Lane out[2];
         unpack_half(arena[v.a], out);
@@ -1231,29 +1393,41 @@ uint32_t float_to_uint_sat(float f) {
     return static_cast<uint32_t>(f);
 }
 
-ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int depth) {
-    if (depth > kCallDepth)
+ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) {
+    if (depth > kCallDepth) {
         fail();
+        return {};
+    }
     const auto found = functions.find(function);
-    if (found == functions.end())
+    if (found == functions.end()) {
         fail();
+        return {};
+    }
     const Function &fn = found->second;
-    if (fn.params.size() != args.size())
+    if (fn.params.size() != args.size()) {
         fail();
+        return {};
+    }
     for (size_t i = 0; i < args.size(); i++)
         set_result(fn.params[i], args[i]);
 
     size_t pc = fn.body;
     uint32_t prev_label = 0, cur_label = 0;
     auto jump = [&](uint32_t label) {
-        if (label >= label_pos.size() || !label_pos[label])
+        if (label >= label_pos.size() || !label_pos[label]) {
             fail();
+            return;
+        }
         pc = label_pos[label];
     };
 
     while (true) {
-        if (++steps > kStepLimit || pc >= words.size())
+        if (failed)
+            return {};
+        if (++steps > kStepLimit || pc >= words.size()) {
             fail();
+            return {};
+        }
         const uint32_t *w = &words[pc];
         const uint32_t wc = w[0] >> 16;
         const auto op = static_cast<spv::Op>(w[0] & 0xFFFFu);
@@ -1263,8 +1437,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         const auto unary = [&](auto fn) {
             const ValRef &a = lanes_val(w[3]);
             const Type &rt = type(w[1]);
-            if (!rt.supported || rt.lanes != a.n)
+            if (!rt.supported || rt.lanes != a.n) {
                 fail();
+                return;
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++)
                 arena[r.a + i] = fn(arena[a.a + i]);
@@ -1274,8 +1450,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             const ValRef &a = lanes_val(w[3]);
             const ValRef &b = lanes_val(w[4]);
             const Type &rt = type(w[1]);
-            if (!rt.supported || rt.lanes != a.n || rt.lanes != b.n)
+            if (!rt.supported || rt.lanes != a.n || rt.lanes != b.n) {
                 fail();
+                return;
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++)
                 arena[r.a + i] = fn(arena[a.a + i], arena[b.a + i]);
@@ -1311,8 +1489,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpBranchConditional: {
             const ValRef &c = lanes_val(w[1]);
             const Lane &l = arena[c.a];
-            if (l.kind != L_CONST)
+            if (l.kind != L_CONST) {
                 fail();
+                return {};
+            }
             if (l.ext)
                 decided_on_draw = true;
             jump(l.bits ? w[2] : w[3]);
@@ -1343,15 +1523,25 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
                     break;
                 }
             }
-            if (!done)
+            if (!done) {
                 fail();
+                return {};
+            }
             break;
         }
         case spv::OpFunctionCall: {
-            std::vector<ValRef> call_args;
+            std::array<ValRef, kCallArgs> call_args;
+            if (wc - 4 > kCallArgs) {
+                fail();
+                return {};
+            }
             for (uint32_t i = 4; i < wc; i++)
-                call_args.push_back(val(w[i]));
-            const ValRef r = call(w[3], call_args, depth + 1);
+                call_args[i - 4] = val(w[i]);
+            if (failed)
+                return {};
+            const ValRef r = call(w[3], std::span(call_args).first(wc - 4), depth + 1);
+            if (failed)
+                return {};
             if (type(w[1]).kind != T_VOID)
                 set_result(w[2], r);
             break;
@@ -1365,14 +1555,18 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             if (!t.supported) {
                 p.space = P_OTHER;
             } else {
-                if (pool_used + t.lanes > kPoolLanes)
+                if (pool_used + t.lanes > kPoolLanes) {
                     fail();
+                    return {};
+                }
                 p.space = P_MEM;
                 p.pos = pool_used;
                 if (wc > 4) {
                     const ValRef &init = lanes_val(w[4]);
-                    if (init.n != t.lanes)
+                    if (init.n != t.lanes) {
                         fail();
+                        return {};
+                    }
                     std::copy_n(&arena[init.a], t.lanes, &pool[pool_used]);
                 } else {
                     std::fill_n(&pool[pool_used], t.lanes, free_lane());
@@ -1384,16 +1578,20 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         }
         case spv::OpLoad: {
             const ValRef &p = val(w[3]);
-            if (p.tag != V_PTR)
+            if (p.tag != V_PTR) {
                 fail();
+                return {};
+            }
             const PtrVal pv = ptrs[p.a];
             set_result(w[2], load(w[1], pv));
             break;
         }
         case spv::OpStore: {
             const ValRef &p = val(w[1]);
-            if (p.tag != V_PTR)
+            if (p.tag != V_PTR) {
                 fail();
+                return {};
+            }
             const PtrVal pv = ptrs[p.a];
             store(pv, val(w[2]));
             break;
@@ -1401,12 +1599,16 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpAccessChain:
         case spv::OpInBoundsAccessChain: {
             const ValRef &b = val(w[3]);
-            if (b.tag != V_PTR)
+            if (b.tag != V_PTR) {
                 fail();
+                return {};
+            }
             const PtrVal base = ptrs[b.a];
             const PtrVal p = access_chain(base, &w[4], wc - 4);
-            if (type(type(w[1]).elem).kind != type(p.type).kind)
+            if (type(type(w[1]).elem).kind != type(p.type).kind) {
                 fail();
+                return {};
+            }
             set_result(w[2], make_ptr(w[1], p));
             break;
         }
@@ -1419,11 +1621,15 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             const ValRef &s = val(w[3]);
             if (rt.kind == T_POINTER) {
                 // a buffer address (uvec2) becomes a physical storage buffer pointer
-                if (rt.storage != spv::StorageClassPhysicalStorageBuffer || s.tag != V_LANES || s.n != 2)
+                if (rt.storage != spv::StorageClassPhysicalStorageBuffer || s.tag != V_LANES || s.n != 2) {
                     fail();
+                    return {};
+                }
                 const Lane &lo = arena[s.a], &hi = arena[s.a + 1];
-                if (lo.kind != L_CONST || hi.kind != L_CONST)
+                if (lo.kind != L_CONST || hi.kind != L_CONST) {
                     fail();
+                    return {};
+                }
                 if (lo.ext || hi.ext)
                     decided_on_draw = true;
                 PtrVal p;
@@ -1433,8 +1639,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
                 set_result(w[2], make_ptr(w[1], p));
                 break;
             }
-            if (s.tag != V_LANES || !rt.supported || rt.lanes != s.n)
+            if (s.tag != V_LANES || !rt.supported || rt.lanes != s.n) {
                 fail();
+                return {};
+            }
             // the same 32-bit lanes seen as another type
             ValRef r = s;
             r.type = w[1];
@@ -1443,8 +1651,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         }
         case spv::OpUndef: {
             const Type &rt = type(w[1]);
-            if (!rt.supported)
+            if (!rt.supported) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++)
                 arena[r.a + i] = free_lane();
@@ -1453,19 +1663,25 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         }
         case spv::OpCompositeConstruct: {
             const Type &rt = type(w[1]);
-            if (!rt.supported)
+            if (!rt.supported) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             uint32_t at = 0;
             for (uint32_t i = 3; i < wc; i++) {
                 const ValRef &part = lanes_val(w[i]);
-                if (at + part.n > rt.lanes)
+                if (at + part.n > rt.lanes) {
                     fail();
+                    return {};
+                }
                 std::copy_n(&arena[part.a], part.n, &arena[r.a + at]);
                 at += part.n;
             }
-            if (at != rt.lanes)
+            if (at != rt.lanes) {
                 fail();
+                return {};
+            }
             set_result(w[2], r);
             break;
         }
@@ -1479,25 +1695,34 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
                 const Type &ty = type(t);
                 const uint32_t index = w[i];
                 if (ty.kind == T_STRUCT) {
-                    if (index >= ty.members.size())
+                    if (index >= ty.members.size()) {
                         fail();
+                        return {};
+                    }
                     offset += ty.member_lane_offset[index];
                     t = ty.members[index];
                 } else if (ty.kind == T_VECTOR || ty.kind == T_MATRIX || ty.kind == T_ARRAY) {
-                    if (index >= ty.count)
+                    if (index >= ty.count) {
                         fail();
+                        return {};
+                    }
                     offset += type(ty.elem).lanes * index;
                     t = ty.elem;
                 } else {
                     fail();
+                    return {};
                 }
             }
             const uint32_t n = type(t).lanes;
-            if (offset + n > composite.n)
+            if (offset + n > composite.n) {
                 fail();
+                return {};
+            }
             if (insert) {
-                if (object.n != n)
+                if (object.n != n) {
                     fail();
+                    return {};
+                }
                 ValRef r = make_lanes(w[1], composite.n);
                 std::copy_n(&arena[composite.a], composite.n, &arena[r.a]);
                 std::copy_n(&arena[object.a], n, &arena[r.a + offset]);
@@ -1513,8 +1738,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             const ValRef &a = lanes_val(w[3]);
             const ValRef &b = lanes_val(w[4]);
             const Type &rt = type(w[1]);
-            if (rt.lanes != wc - 5)
+            if (rt.lanes != wc - 5) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++) {
                 const uint32_t c = w[5 + i];
@@ -1524,8 +1751,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
                     arena[r.a + i] = arena[a.a + c];
                 else if (c - a.n < b.n)
                     arena[r.a + i] = arena[b.a + (c - a.n)];
-                else
+                else {
                     fail();
+                    return {};
+                }
             }
             set_result(w[2], r);
             break;
@@ -1573,8 +1802,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             const ValRef &a = lanes_val(w[4]);
             const ValRef &b = lanes_val(w[5]);
             const Type &rt = type(w[1]);
-            if (!rt.supported || a.n != rt.lanes || b.n != rt.lanes || (c.n != 1 && c.n != rt.lanes))
+            if (!rt.supported || a.n != rt.lanes || b.n != rt.lanes || (c.n != 1 && c.n != rt.lanes)) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++) {
                 const Lane &cl = arena[c.a + (c.n == 1 ? 0 : i)];
@@ -1622,8 +1853,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpVectorTimesScalar: {
             const ValRef &v = lanes_val(w[3]);
             const ValRef &s = lanes_val(w[4]);
-            if (s.n != 1)
+            if (s.n != 1) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], v.n);
             for (uint32_t i = 0; i < v.n; i++)
                 arena[r.a + i] = fmul(arena[v.a + i], arena[s.a]);
@@ -1633,8 +1866,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpDot: {
             const ValRef &a = lanes_val(w[3]);
             const ValRef &b = lanes_val(w[4]);
-            if (a.n != b.n || a.n == 0)
+            if (a.n != b.n || a.n == 0) {
                 fail();
+                return {};
+            }
             Lane sum = fmul(arena[a.a], arena[b.a]);
             for (uint32_t i = 1; i < a.n; i++)
                 sum = fadd(sum, fmul(arena[a.a + i], arena[b.a + i]));
@@ -1756,8 +1991,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
             const ValRef &a = lanes_val(w[3]);
             const ValRef &b = lanes_val(w[4]);
             const Type &rt = type(w[1]);
-            if (rt.kind != T_STRUCT || rt.lanes != 2 * a.n || a.n != b.n)
+            if (rt.kind != T_STRUCT || rt.lanes != 2 * a.n || a.n != b.n) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < a.n; i++) {
                 const Lane &x = arena[a.a + i], &y = arena[b.a + i];
@@ -1846,8 +2083,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpImage:
         case spv::OpSampledImage: {
             const ValRef &h = val(w[3]);
-            if (h.tag != V_HANDLE)
+            if (h.tag != V_HANDLE) {
                 fail();
+                return {};
+            }
             ValRef r = h;
             r.type = w[1];
             set_result(w[2], r);
@@ -1856,8 +2095,10 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpImageRead: {
             const ValRef &h = val(w[3]);
             const Type &rt = type(w[1]);
-            if (h.tag != V_HANDLE || !rt.supported)
+            if (h.tag != V_HANDLE || !rt.supported) {
                 fail();
+                return {};
+            }
             ValRef r = make_lanes(w[1], rt.lanes);
             for (uint32_t i = 0; i < rt.lanes; i++) {
                 if (h.a == fetch_var && rt.lanes == 4)
@@ -1883,9 +2124,12 @@ ValRef Module::call(uint32_t function, const std::vector<ValRef> &args, int dept
         case spv::OpCopyMemory:
         case spv::OpCopyMemorySized:
             fail();
+            return {};
         default:
-            if (op >= spv::OpAtomicLoad && op <= spv::OpAtomicXor)
+            if (op >= spv::OpAtomicLoad && op <= spv::OpAtomicXor) {
                 fail();
+                return {};
+            }
             exec_generic(w, wc, op);
             break;
         }
@@ -1898,38 +2142,152 @@ FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
     io = &io_;
     steps = 0;
     decided_on_draw = false;
+    failed = false;
+    failed_on_draw = false;
+    if (++epoch == 0) {
+        epoch = 1;
+        base_ready = false;
+    }
     if (pool.size() < kPoolLanes)
         pool.assign(kPoolLanes, Lane{});
     if (arena.size() < kArenaLanes)
         arena.assign(kArenaLanes, Lane{});
-    if (ids.size() < bound)
-        ids.assign(bound, ValRef{});
-    try {
-        init_globals();
-        call(entry, {}, 0);
-        const ValRef &color = val(color_var);
-        if (color.tag != V_PTR)
-            fail();
-        const PtrVal &p = ptrs[color.a];
-        if (p.space != P_MEM || type(p.type).lanes != 4)
-            fail();
-        for (uint32_t c = 0; c < 4; c++) {
-            if (!(write_mask & (1u << c)))
-                continue;
-            const Lane &l = pool[p.pos + c];
-            if (l.kind == L_SCALED && l.ch[0] == c)
-                result.factor[c] = l.k[0];
-            else if (l.kind == L_CONST && (l.bits & 0x7FFFFFFFu) == 0)
-                result.factor[c] = 0.0f; // dst * 0
-            else
-                fail();
+
+    if (base_ready && base_still_valid()) {
+        for (size_t i = 0; i < paths.size(); i++) {
+            const size_t at = (recent_path + i) % paths.size();
+            if (find_answer(paths[at], write_mask, result)) {
+                recent_path = at;
+                io = nullptr;
+                return result;
+            }
         }
-        result.status = FetchLiftStatus::Lift;
-    } catch (const Fail &) {
-        result.status = decided_on_draw ? FetchLiftStatus::RefusedForDraw : FetchLiftStatus::Refused;
+        arena_used = base_arena;
+        ptrs.resize(base_ptrs);
+        std::copy(base_pool.begin(), base_pool.end(), pool.begin());
+        pool_used = static_cast<uint32_t>(base_pool.size());
+    } else {
+        paths.clear();
+        recent_path = 0;
+        ids.assign(bound, ValRef{});
+        base_specs.clear();
+        base_ready = true;
+        init_globals();
+        base_arena = arena_used;
+        base_ptrs = ptrs.size();
+        base_pool.assign(pool.begin(), pool.begin() + pool_used);
+        if (failed)
+            base_ready = false;
     }
+
+    read_spans.clear();
+    read_values.clear();
+    read_failed = false;
+    if (!failed)
+        call(entry, {}, 0);
+    if (!failed)
+        read_factors(write_mask, result);
+    if (failed)
+        result.status = failed_on_draw ? FetchLiftStatus::RefusedForDraw : FetchLiftStatus::Refused;
+    else
+        result.status = FetchLiftStatus::Lift;
+    if (base_ready && !read_failed)
+        keep_answer(write_mask, result);
     io = nullptr;
     return result;
+}
+
+static uint64_t hash_words(const std::vector<uint32_t> &words) {
+    uint64_t h = 0x9E3779B97F4A7C15ull ^ words.size();
+    for (const uint32_t w : words) {
+        h = (h ^ w) * 0xD6E8FEB86659FD93ull;
+        h ^= h >> 32;
+    }
+    return h;
+}
+
+void Module::note_read(const PtrVal &p, uint64_t address, uint32_t value) {
+    if (!read_spans.empty()) {
+        ReadSpan &last = read_spans.back();
+        if (last.space == p.space && last.set == p.set && last.binding == p.binding && last.address + 4ull * last.count == address) {
+            last.count++;
+            read_values.push_back(value);
+            return;
+        }
+    }
+    read_spans.push_back({ p.space, p.set, p.binding, address, static_cast<uint32_t>(read_values.size()), 1 });
+    read_values.push_back(value);
+}
+
+bool Module::find_answer(ReadPath &path, uint32_t write_mask, FetchLiftResult &result) {
+    value_scratch.resize(path.words);
+    for (const ReadSpan &span : path.spans) {
+        if (!read_words(span.space, span.set, span.binding, span.address, span.count, value_scratch.data() + span.first))
+            return false;
+    }
+    const auto [first, last] = path.by_hash.equal_range(hash_words(value_scratch));
+    for (auto it = first; it != last; ++it) {
+        const Answer &answer = path.answers[it->second];
+        if (answer.write_mask == write_mask && answer.block_decides == io->block_decides_per_draw
+            && std::equal(value_scratch.begin(), value_scratch.end(), path.answer_values.begin() + answer.values)) {
+            result = answer.result;
+            return true;
+        }
+    }
+    return false;
+}
+
+void Module::keep_answer(uint32_t write_mask, const FetchLiftResult &result) {
+    const auto same_span = [](const ReadSpan &a, const ReadSpan &b) {
+        return a.space == b.space && a.set == b.set && a.binding == b.binding && a.address == b.address && a.first == b.first && a.count == b.count;
+    };
+    size_t at = 0;
+    while (at < paths.size() && !std::equal(paths[at].spans.begin(), paths[at].spans.end(), read_spans.begin(), read_spans.end(), same_span))
+        at++;
+    if (at == paths.size()) {
+        if (paths.size() < kPaths) {
+            paths.emplace_back();
+        } else {
+            at = (recent_path + 1) % kPaths;
+            paths[at] = ReadPath{};
+        }
+        paths[at].spans = read_spans;
+        paths[at].words = static_cast<uint32_t>(read_values.size());
+    }
+    ReadPath &path = paths[at];
+    recent_path = at;
+    if (path.answers.size() >= kAnswers) {
+        path.answers.clear();
+        path.answer_values.clear();
+        path.by_hash.clear();
+    }
+    path.by_hash.emplace(hash_words(read_values), static_cast<uint32_t>(path.answers.size()));
+    path.answers.push_back({ write_mask, io->block_decides_per_draw, static_cast<uint32_t>(path.answer_values.size()), result });
+    path.answer_values.insert(path.answer_values.end(), read_values.begin(), read_values.end());
+}
+
+void Module::read_factors(uint32_t write_mask, FetchLiftResult &result) {
+    const ValRef &color = val(color_var);
+    if (color.tag != V_PTR) {
+        fail();
+        return;
+    }
+    const PtrVal &p = ptrs[color.a];
+    if (p.space != P_MEM || type(p.type).lanes != 4) {
+        fail();
+        return;
+    }
+    for (uint32_t c = 0; c < 4; c++) {
+        if (!(write_mask & (1u << c)))
+            continue;
+        const Lane &l = pool[p.pos + c];
+        if (l.kind == L_SCALED && l.ch[0] == c)
+            result.factor[c] = l.k[0];
+        else if (is_zero(l))
+            result.factor[c] = 0.0f; // dst * 0
+        else
+            fail();
+    }
 }
 
 } // namespace

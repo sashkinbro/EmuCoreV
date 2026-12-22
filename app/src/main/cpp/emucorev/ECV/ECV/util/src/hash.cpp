@@ -23,7 +23,9 @@ Sha256Hash sha256(const void *data, size_t size) {
     Sha256Hash hash;
 
     EVP_MD_CTX *ctx = EVP_MD_CTX_new();
-    EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr);
+    // EVP_sha256() makes the library look its implementation up again on every call
+    static const EVP_MD *const algorithm = EVP_MD_fetch(nullptr, "SHA256", nullptr);
+    EVP_DigestInit_ex(ctx, algorithm, nullptr);
     EVP_DigestUpdate(ctx, data, size);
     unsigned int len;
     EVP_DigestFinal(ctx, hash.data(), &len);

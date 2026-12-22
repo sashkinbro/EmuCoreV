@@ -24,6 +24,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <span>
 #include <unordered_map>
@@ -922,7 +923,7 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
     hints.raw_color_attachment_input = false;
     hints.ms_color_input = false;
     hints.fetch_as_one = false;
-    std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment.hash, hints);
+    std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints);
     if (!slot)
         return (why = "analysis", false);
 
@@ -932,7 +933,16 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
     using Block = shader::RenderFragUniformBlockExtended;
     alignas(8) uint8_t block[Block::get_max_size()] = {};
     std::memcpy(block, &context.curr_frag_ublock.base_block, sizeof(context.curr_frag_ublock.base_block));
-    std::memcpy(block + Block::get_buffer_addresses_offset(0), context.curr_frag_ublock.buffer_addresses, sizeof(context.curr_frag_ublock.buffer_addresses));
+    // The guest rotates its uniform buffers: the program is shown a fixed address per buffer slot instead (only the two low bits of the real
+    // one, which the translated program looks at), so draws with the same data read the same places and share the module's answer.
+    constexpr uint32_t slot_shift = 40;
+    constexpr uint64_t slot_middle = 1ull << (slot_shift - 1); // offsets are signed 32-bit values
+    const auto &real_addresses = context.curr_frag_ublock.buffer_addresses;
+    uint64_t shown_addresses[std::size(real_addresses)];
+    static_assert(sizeof(shown_addresses) == sizeof(real_addresses));
+    for (size_t i = 0; i < std::size(real_addresses); i++)
+        shown_addresses[i] = real_addresses[i] ? ((i + 1) << slot_shift) + slot_middle + (real_addresses[i] & 3) : 0;
+    std::memcpy(block + Block::get_buffer_addresses_offset(0), shown_addresses, sizeof(shown_addresses));
     shader::FetchLiftIo io;
     io.block_decides_per_draw = false;
     // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off
@@ -948,24 +958,37 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
         std::memcpy(out, block + offset, size);
         return true;
     };
-    io.read_memory = [&](uint64_t address, uint32_t size, void *out) {
-        for (const auto &[guest, mapping] : state.mapped_memories) {
-            if (address < mapping.buffer_address || address - mapping.buffer_address >= mapping.size)
-                continue;
-            const uint64_t offset = address - mapping.buffer_address;
-            if (size > mapping.size - offset)
+    // the reads of one draw mostly stay in one mapping: the last one is tried first
+    struct {
+        uint64_t begin = 0, size = 0;
+        const uint8_t *bytes = nullptr;
+    } last;
+    const auto read_mapped = [&](uint64_t shown, uint32_t size, void *out) {
+        const uint64_t slot = shown >> slot_shift;
+        if (slot == 0 || slot > std::size(real_addresses) || !real_addresses[slot - 1])
+            return false;
+        const uint64_t address = real_addresses[slot - 1] + (shown - shown_addresses[slot - 1]);
+        if (address - last.begin >= last.size) {
+            const auto found = std::find_if(state.mapped_memories.begin(), state.mapped_memories.end(), [&](const auto &entry) {
+                return address >= entry.second.buffer_address && address - entry.second.buffer_address < entry.second.size;
+            });
+            if (found == state.mapped_memories.end())
                 return false;
+            const auto &[guest, mapping] = *found;
             const vkutil::Buffer *mirror = std::get_if<vkutil::Buffer>(&mapping.buffer_impl);
-            const uint8_t *src = (mirror && mirror->mapped_data)
-                ? reinterpret_cast<const uint8_t *>(mirror->mapped_data) + offset
-                : Ptr<const uint8_t>(static_cast<Address>(guest + offset)).get(mem);
-            if (!src)
+            const uint8_t *bytes = (mirror && mirror->mapped_data) ? reinterpret_cast<const uint8_t *>(mirror->mapped_data)
+                                                                   : Ptr<const uint8_t>(static_cast<Address>(guest)).get(mem);
+            if (!bytes)
                 return false;
-            std::memcpy(out, src, size);
-            return true;
+            last = { mapping.buffer_address, mapping.size, bytes };
         }
-        return false;
+        const uint64_t offset = address - last.begin;
+        if (size > last.size - offset)
+            return false;
+        std::memcpy(out, last.bytes + offset, size);
+        return true;
     };
+    io.read_memory = std::cref(read_mapped);
     const uint32_t write_mask = static_cast<uint32_t>(vk_fragment.blending.colorWriteMask);
     const shader::FetchLiftResult result = slot->evaluate(io, write_mask);
     if (result.status == shader::FetchLiftStatus::Refused) {

@@ -38,7 +38,9 @@
 
 namespace shader {
 
-// Where the interpreted program reads draw-uniform data from (what the GPU will read for this draw)
+// Where the interpreted program reads draw-uniform data from (what the GPU will read for this draw). A module remembers its answers by the
+// exact data read, so the caller should give a buffer the same address in every draw (the program only adds an offset to it and looks at its
+// two low bits).
 struct FetchLiftIo {
     // a uniform block (descriptor set, binding): size bytes at offset
     std::function<bool(uint32_t set, uint32_t binding, uint32_t offset, uint32_t size, void *out)> read_block;

@@ -21,6 +21,7 @@
 #include <renderer/compile_gate.h>
 #include <renderer/pending_merge.h>
 #include <renderer/pipeline_prewarm.h>
+#include <renderer/shader_variant.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/depth_stencil_model.h>
 #include <renderer/vulkan/pipeline_fast_key.h>
@@ -60,6 +61,7 @@ struct Hints;
 
 namespace renderer {
 
+struct FragmentProgram;
 struct GxmRecordState;
 struct ProgramSource;
 
@@ -98,7 +100,7 @@ class PipelineCache {
 public:
     // fetch_lift.h: the analysis of a fetching fragment program variant (render thread only), translated on first use. A null slot never
     // lifts; the caller empties the slot when the analysis refuses the program for good.
-    std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const Sha256Hash &hash, const shader::Hints &hints);
+    std::shared_ptr<::shader::FetchLiftModule> &fetch_lift_slot(const SceGxmProgram &program, const FragmentProgram &fragment_program, const shader::Hints &hints);
     // cull mode of a draw of this variant (a split draw culls the other facing on top of the guest mode)
     static vk::CullModeFlags draw_cull_mode(SceGxmCullMode guest, dsmodel::PassVariant variant);
     // canonical primitive type for pipeline keys when VK_EXT_extended_dynamic_state makes topology dynamic within a topology class
@@ -192,7 +194,7 @@ private:
     // each entry is compiled by one thread, the others wait on its gate (never touch it without the gate)
     unordered_map_stable<Sha256Hash, CompileGate<vk::ShaderModule>> shaders;
     unordered_map_stable<uint64_t, vk::Pipeline> pipelines;
-    std::map<Sha256Hash, std::shared_ptr<::shader::FetchLiftModule>> fetch_lift_modules;
+    std::unordered_map<FragmentVariantKey, std::shared_ptr<::shader::FetchLiftModule>, FragmentVariantKey::Hash> fetch_lift_modules;
     // P14: a second, independently seeded 64-bit hash of the same state per pipeline key. Together they make the identity 128 bits wide;
     // a key whose check differs is a collision between two different states and is re-keyed instead of reusing the wrong pipeline.
     std::unordered_map<uint64_t, uint64_t> pipeline_checks;
