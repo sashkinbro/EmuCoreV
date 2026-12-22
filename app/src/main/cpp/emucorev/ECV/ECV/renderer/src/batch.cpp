@@ -506,7 +506,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
         if (state.android_menu_paused.load(std::memory_order_relaxed))
             performance_hint.Pause();
         else
-            performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit));
+            performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()));
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);

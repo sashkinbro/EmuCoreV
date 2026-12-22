@@ -302,9 +302,10 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             continue;
         }
 #endif
-        const auto time_ms = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        // steady: a change of the wall clock must not stretch or shorten a vblank
+        const auto time_us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
         const int64_t interval = 1000000LL / display.refresh_hz;
-        const auto time_left = interval - (time_ms % interval);
+        const auto time_left = interval - (time_us % interval);
 
         // Guest vblank follows the panel: the next tick is the panel vsync on which the 60 Hz accumulator
         // overflows, so a flip made after a tick is always presented on the same refresh cadence.

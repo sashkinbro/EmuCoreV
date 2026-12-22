@@ -38,10 +38,18 @@ constexpr int64_t kThreadScanIntervalNs = 5'000'000'000;
 // A refused session is asked for again only after this long, never in a tight loop.
 constexpr int64_t kRetryBackoffNs = 30'000'000'000;
 
-/** Target frame time for a display refresh rate and frame limit; the frame limit wins when set. */
-inline int64_t TargetFrameNs(int refresh_hz, int frame_limit) {
-    const int hz = frame_limit > 0 ? frame_limit : ((refresh_hz > 1 && refresh_hz < 1000) ? refresh_hz : 60);
-    return std::clamp<int64_t>(1'000'000'000LL / hz, kMinTargetNs, kMaxTargetNs);
+/**
+ * Target frame time for a display refresh rate and frame limit; the frame limit wins when set.
+ * [vblanks_per_flip] is what the game waits for around each flip: a 30 fps title that is on time
+ * must not be reported as late, that keeps the clocks at maximum until the device throttles.
+ */
+inline int64_t TargetFrameNs(int refresh_hz, int frame_limit, int vblanks_per_flip = 1) {
+    const int display_hz = (refresh_hz > 1 && refresh_hz < 1000) ? refresh_hz : 60;
+    const int hz = frame_limit > 0 ? frame_limit : display_hz;
+    int64_t target = 1'000'000'000LL / hz;
+    if (vblanks_per_flip > 1)
+        target = std::max<int64_t>(target, 1'000'000'000LL * vblanks_per_flip / display_hz);
+    return std::clamp<int64_t>(target, kMinTargetNs, kMaxTargetNs);
 }
 
 /** Positive, sorted and unique thread ids. */
