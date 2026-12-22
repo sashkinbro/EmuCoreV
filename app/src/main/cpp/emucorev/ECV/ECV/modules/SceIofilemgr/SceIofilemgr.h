@@ -20,6 +20,12 @@
 #include <io/types.h>
 #include <module/module.h>
 
+#include <functional>
+
+// Runs a file read of the calling guest thread. With `caller_waits` the thread then stays blocked for as long as the
+// console's storage would need, within the bounds of io/storage_pace.h; an asynchronous read does not hold its caller.
+int guest_read(EmuEnvState &emuenv, SceSize size, bool caller_waits, const std::function<int()> &read);
+
 typedef struct _sceIoLseekOpt {
     SceOff offset;
     SceIoSeekMode whence;
