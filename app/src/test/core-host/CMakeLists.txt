@@ -27,6 +27,8 @@ add_executable(core_host_tests
     clib_chk_tests.cpp
     rwlock_policy_tests.cpp
     async_io_tests.cpp
+    storage_pace_tests.cpp
+    versioned_monitor_tests.cpp
     stub_dialog_tests.cpp
     shader_variant_key_tests.cpp
     fetch_lift_tests.cpp "${CORE_ROOT}/shader/src/fetch_lift.cpp"
@@ -84,6 +86,7 @@ target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/glslang
 target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/pugixml/src/pugixml.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/pugixml/src" "${CORE_ROOT}/config/include")
 target_include_directories(core_host_tests PRIVATE
+    "${ECV_ROOT}/external/dynarmic/src"
     "${CORE_ROOT}/kernel/include"
     "${CORE_ROOT}/cpu/include"
     "${CORE_ROOT}/ngs/include"

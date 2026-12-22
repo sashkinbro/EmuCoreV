@@ -233,6 +233,7 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
         if (!wait_for_guest_resume(lock))
             return SCE_KERNEL_OK;
         restoring_wait = record;
+        restoring_wait_pending.store(true, std::memory_order_release);
         if (cpu)
             load_context(*cpu, record->state.context);
     }
@@ -359,6 +360,7 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
     {
         const std::lock_guard lock(mutex);
         restoring_wait.reset();
+        restoring_wait_pending.store(false, std::memory_order_release);
     }
     end_wait_continuation(record);
     return result;

@@ -635,8 +635,8 @@ public:
         if (addr % sizeof(T) == 0) {
             result = ptr.atomic_compare_and_swap(*parent->mem, value, expected);
         } else {
-            // The host's exclusive instructions fault on an unaligned address, over and over. The monitor
-            // holds its lock around this call, which is all the atomicity such a store can have.
+            // The host's exclusive instructions fault on an unaligned address, over and over. The monitor lets
+            // one exclusive store at a time into this granule, which is all the atomicity such a store can have.
             T current;
             std::memcpy(&current, ptr.get(*parent->mem), sizeof(T));
             result = current == expected;
@@ -726,6 +726,9 @@ public:
     }
 
     void CallSVC(uint32_t svc) override {
+        // the guest registers are in the JIT state here, and the next block starts from that state
+        if (parent->svc_in_place && parent->svc_in_place(parent->svc_owner))
+            return;
         parent->svc_called = true;
         parent->svc = svc;
         cpu->jit->HaltExecution(Dynarmic::HaltReason::UserDefined8);

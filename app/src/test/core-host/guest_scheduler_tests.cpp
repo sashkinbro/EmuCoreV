@@ -180,6 +180,8 @@ TEST(GuestScheduler, EqualPriorityRotatesOnlyAfterTheTimeslice) {
     Requeue where = Requeue::Front;
     const auto start = Clock::now();
     EXPECT_FALSE(sched.should_yield(machine.core[0], 100, start, start, where));
+    EXPECT_FALSE(sched.may_have_to_yield(machine.core[0], 100, Clock::now() + std::chrono::seconds(1)));
+    EXPECT_TRUE(sched.may_have_to_yield(machine.core[0], 100, start - timing.timeslice));
     EXPECT_TRUE(sched.should_yield(machine.core[0], 100, start, start + timing.timeslice, where));
     EXPECT_EQ(where, Requeue::Back);
     // equal priority never preempts
@@ -203,6 +205,10 @@ TEST(GuestScheduler, AffinityRestrictsCoresAndPreemption) {
     Requeue where = Requeue::Back;
     const auto now = Clock::now();
     EXPECT_FALSE(sched.should_yield(machine.core[0], 100, now, now, where));
+    // the holders of the other cores do not even look at the queue
+    EXPECT_FALSE(sched.may_have_to_yield(machine.core[0], 100, now - std::chrono::seconds(1)));
+    EXPECT_FALSE(sched.may_have_to_yield(machine.core[1], 100, now - std::chrono::seconds(1)));
+    EXPECT_TRUE(sched.may_have_to_yield(machine.core[2], 100, now));
     // freeing another core does not let it run
     sched.release(machine.core[0]);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));

@@ -775,20 +775,14 @@ EXPORT(SceUID, sceIoOpenAsync, const char *file, const int flags, const SceMode 
 EXPORT(SceSSize, sceIoPread, SceUID fd, void *buf, SceSize nbyte, SceOff offset) {
     TRACY_FUNC(sceIoPread, fd, buf, nbyte, offset);
 
-    if (emuenv.cfg.current_config.file_loading_delay > 0) {
-        const uint32_t delay_us = emuenv.cfg.current_config.file_loading_delay * 1000 + nbyte / 20;
-        guest_sched_release_for_block();
-        std::this_thread::sleep_for(std::chrono::microseconds(delay_us));
-    }
-    const GuestHostWork host_work;
-    return read_file_at(buf, emuenv.io, fd, nbyte, offset, export_name);
+    return guest_read(emuenv, nbyte, true, [&] { return read_file_at(buf, emuenv.io, fd, nbyte, offset, export_name); });
 }
 
 EXPORT(int, sceIoPreadAsync, SceUID fd, void *buf, SceSize nbyte, SceOff offset) {
     TRACY_FUNC(sceIoPreadAsync, fd, buf, nbyte, offset);
     if (!buf)
         return RET_ERROR(SCE_ERROR_ERRNO_EINVAL);
-    const SceSSize res = CALL_EXPORT(sceIoPread, fd, buf, nbyte, offset);
+    const SceSSize res = guest_read(emuenv, nbyte, false, [&] { return read_file_at(buf, emuenv.io, fd, nbyte, offset, export_name); });
     emuenv.io.async_ops.push(fd, res);
     return 0;
 }

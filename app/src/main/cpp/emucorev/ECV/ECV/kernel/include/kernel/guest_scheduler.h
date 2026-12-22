@@ -153,15 +153,18 @@ public:
         return true;
     }
 
-    bool has_waiter_for(int priority) const {
-        return best_waiter_.load(std::memory_order_relaxed) <= priority;
+    // Without a lock: could should_yield say yes? The holder of `core` asks after every guest call, so a thread that
+    // waits for another core, or whose turn has not come yet, must not cost it anything.
+    bool may_have_to_yield(int core, int priority, Clock::time_point slice_start) const {
+        const int best = best_waiter_[core].load(std::memory_order_relaxed);
+        return best < priority || (best == priority && Clock::now() - slice_start >= timing_.timeslice);
     }
 
     // Called by the holder of `core` between guest runs. True when it has to give the core up: a ready
     // thread of higher priority may run there (where = Front), or its timeslice is over and a thread of
     // the same priority waits for that core (where = Back).
     bool should_yield(int core, int priority, Clock::time_point slice_start, Clock::time_point now, Requeue &where) const {
-        if (best_waiter_.load(std::memory_order_relaxed) > priority)
+        if (best_waiter_[core].load(std::memory_order_relaxed) > priority)
             return false;
         const std::lock_guard<std::mutex> lock(mutex_);
         bool equal_waiting = false;
@@ -284,7 +287,10 @@ private:
             w.cv.notify_one(); // under the lock: the waiter lives on the stack of the thread that waits
             it = ready_.erase(it);
         }
-        best_waiter_.store(ready_.empty() ? NO_WAITER : ready_.front()->priority, std::memory_order_relaxed);
+        for (int c = 0; c < USER_CORES; c++) {
+            const auto best = std::find_if(ready_.begin(), ready_.end(), [c](const Waiter *w) { return (w->cores & (1u << c)) != 0; });
+            best_waiter_[c].store(best == ready_.end() ? NO_WAITER : (*best)->priority, std::memory_order_relaxed);
+        }
     }
 
     // Lets the best thread waiting for `core` look at it again, unless it does so by `deadline` anyway.
@@ -373,7 +379,8 @@ private:
     std::vector<Waiter *> ready_;
     int64_t back_seq_ = 0;
     int64_t front_seq_ = 0;
-    std::atomic<int> best_waiter_{ NO_WAITER };
+    // priority of the best thread waiting for each core
+    std::array<std::atomic<int>, USER_CORES> best_waiter_{ NO_WAITER, NO_WAITER, NO_WAITER };
 };
 
 } // namespace guest_sched

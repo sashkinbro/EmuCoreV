@@ -955,6 +955,14 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
     const auto call_import = [&emuenv](CPUState &cpu, uint32_t nid, SceUID thread_id) {
         ::call_import(emuenv, cpu, nid, thread_id);
     };
+    emuenv.kernel.call_leaf_import = [&emuenv](CPUState &cpu, uint32_t nid, SceUID thread_id) {
+        return ::call_leaf_import(emuenv, cpu, nid, thread_id);
+    };
+#if ECV_ORACLE
+    // lab: measures the same scene with every import going through the run loop
+    if (fs::exists(emuenv.log_path / "lab-no-leaf"))
+        emuenv.kernel.call_leaf_import = nullptr;
+#endif
     emuenv.kernel.process_exit_callback = [&emuenv](int res, std::optional<AppLaunchRequest> relaunch) {
         emuenv.post_app_launch_request(relaunch.value_or(AppLaunchRequest{ .reason = AppLaunchReason::ProcessExit }));
     };

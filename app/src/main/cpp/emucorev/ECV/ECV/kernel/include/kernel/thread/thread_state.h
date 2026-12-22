@@ -248,6 +248,8 @@ private:
 
     void push_arguments(const std::vector<uint32_t> &args);
     void dispatch_abort(CPUState &cpu);
+    // The import the guest is calling, run inside the JIT's system call; false: run_loop has to do it.
+    bool run_leaf_import();
 
     KernelState &kernel;
 
@@ -286,6 +288,9 @@ private:
 
     std::vector<std::shared_ptr<WaitContinuation>> wait_continuations;
     std::shared_ptr<WaitContinuation> restoring_wait;
+    // restoring_wait is (or may still be) set: the next wait call has to go through its continuation record. Without it
+    // a call that does not have to wait finishes without one.
+    std::atomic<bool> restoring_wait_pending = false;
     std::shared_ptr<WaitContinuation> creation_wait;
     bool restored_continuations_pending = false;
     uint64_t next_continuation_sequence = 1;
@@ -324,6 +329,8 @@ private:
     WaitQueue<EndWaitEntry> end_waiters;
 
 public:
+    // A wait call of a restored state may still have to continue in its continuation record (see restoring_wait)
+    bool may_continue_restored_wait() const { return restoring_wait_pending.load(std::memory_order_acquire); }
     MemState &get_mem() { return mem; }
 };
 

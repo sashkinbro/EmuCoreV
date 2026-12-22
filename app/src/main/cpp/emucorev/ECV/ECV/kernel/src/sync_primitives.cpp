@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <array>
 #include <kernel/types.h>
+#include <optional>
 #include <set>
 #include <util/lock_and_find.h>
 #include <util/log.h>
@@ -704,8 +705,59 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
     if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
 
-    const auto outer = thread->current_wait_continuation();
+    // Everything the call can finish without waiting. Runs under the lock of the mutex.
+    const auto finish_now = [&]() -> std::optional<int> {
+        const bool is_recursive = (mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE);
+        if (lock_count <= 0 || (!is_recursive && lock_count > 1))
+            return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
+
+        // Not owned: take ownership
+        if (mutex->lock_count <= 0) {
+            mutex->lock_count += lock_count;
+            mutex->owner = thread;
+            if (weight == SyncWeight::Light) {
+                mutex->workarea.get(mem)->lockCount = mutex->lock_count;
+                mutex->workarea.get(mem)->owner = thread_id;
+            }
+            return SCE_KERNEL_OK;
+        }
+
+        // Owned by ourselves
+        if (mutex->owner == thread) {
+            if (is_recursive) {
+                mutex->lock_count += lock_count;
+                if (weight == SyncWeight::Light)
+                    mutex->workarea.get(mem)->lockCount += lock_count;
+
+                return SCE_KERNEL_OK;
+            }
+            if (weight == SyncWeight::Light)
+                return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_RECURSIVE);
+
+            return RET_ERROR(SCE_KERNEL_ERROR_MUTEX_RECURSIVE);
+        }
+
+        // Owned by someone else: don't sleep if only_try is set
+        if (only_try) {
+            if (weight == SyncWeight::Light)
+                return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_FAILED_TO_OWN);
+
+            return RET_ERROR(SCE_KERNEL_ERROR_MUTEX_FAILED_TO_OWN);
+        }
+        return std::nullopt;
+    };
+
     const bool condition_phase = target.type == SCE_KERNEL_WAITTYPE_COND_MUTEX || target.type == SCE_KERNEL_WAITTYPE_LW_COND_LW_MUTEX;
+    if (!condition_phase && !thread->may_continue_restored_wait()) {
+        const auto mutex_lock = mutex->lock();
+        if (!mutex_lock)
+            return unknown_mutex_id(export_name, weight);
+        if (const auto result = finish_now())
+            return *result;
+    }
+
+    // The call has to wait: from here on it can be captured in a save state.
+    const auto outer = thread->current_wait_continuation();
     std::unique_ptr<WaitContinuationScope> own_continuation;
     if (!condition_phase)
         own_continuation = std::make_unique<WaitContinuationScope>(*thread,
@@ -719,63 +771,23 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
     if (!mutex_lock)
         return unknown_mutex_id(export_name, weight);
 
-    bool is_recursive = (mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE);
-    if (lock_count <= 0 || (!is_recursive && lock_count > 1))
-        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
-
-    // Already owned
-    if (mutex->lock_count > 0 || resumed_queue) {
-        // Owned by ourselves
-        if (!resumed_queue && mutex->owner == thread) {
-            if (is_recursive) {
-                mutex->lock_count += lock_count;
-                if (weight == SyncWeight::Light)
-                    mutex->workarea.get(mem)->lockCount += lock_count;
-
-                return SCE_KERNEL_OK;
-            }
-            if (weight == SyncWeight::Light)
-                return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_RECURSIVE);
-
-            return RET_ERROR(SCE_KERNEL_ERROR_MUTEX_RECURSIVE);
-        }
-        // Owned by someone else
-
-        // Don't sleep if only_try is set
-        if (only_try) {
-            if (weight == SyncWeight::Light)
-                return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_FAILED_TO_OWN);
-
-            return RET_ERROR(SCE_KERNEL_ERROR_MUTEX_FAILED_TO_OWN);
-        }
-
-        // Sleep thread!
-        const Deadline deadline = condition_phase ? Deadline::max() : own_continuation->deadline();
-        const WaitResult r = mutex->waiters.wait(mutex_lock, thread, target, { lock_count }, deadline, callbacks);
-        writeback_timeout(timeout, deadline);
-
-        // A deleted mutex has no owner and its work area may already be freed.
-        if (weight == SyncWeight::Light && mutex->owner == thread) {
-            mutex->workarea.get(mem)->lockCount = mutex->lock_count;
-            mutex->workarea.get(mem)->owner = thread_id;
-        }
-
-        return guest_result(r);
+    if (!resumed_queue) {
+        if (const auto result = finish_now())
+            return *result;
     }
-    // Not owned
-    // Take ownership!
 
-    mutex->lock_count += lock_count;
-    mutex->owner = thread;
+    // Sleep thread!
+    const Deadline deadline = condition_phase ? Deadline::max() : own_continuation->deadline();
+    const WaitResult r = mutex->waiters.wait(mutex_lock, thread, target, { lock_count }, deadline, callbacks);
+    writeback_timeout(timeout, deadline);
 
-    if (weight == SyncWeight::Light) {
+    // A deleted mutex has no owner and its work area may already be freed.
+    if (weight == SyncWeight::Light && mutex->owner == thread) {
         mutex->workarea.get(mem)->lockCount = mutex->lock_count;
-        if (mutex->owner == thread) {
-            mutex->workarea.get(mem)->owner = thread_id;
-        }
+        mutex->workarea.get(mem)->owner = thread_id;
     }
 
-    return SCE_KERNEL_OK;
+    return guest_result(r);
 }
 
 int mutex_lock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int lock_count, unsigned int *timeout, SyncWeight weight, bool callbacks) {
@@ -1093,6 +1105,17 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
     if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
 
+    if (!thread->may_continue_restored_wait()) {
+        const auto semaphore_lock = semaphore->lock();
+        if (!semaphore_lock)
+            return SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID;
+        if (semaphore->val >= needCount) {
+            semaphore->val -= needCount;
+            return SCE_KERNEL_OK;
+        }
+    }
+
+    // The call has to wait: from here on it can be captured in a save state.
     WaitContinuationScope continuation(*thread, WaitOperation::semaphore,
         { static_cast<uint32_t>(semaId), static_cast<uint32_t>(needCount) }, pTimeout, callbacks, deadline_from(pTimeout));
     continuation.record->object = semaphore;
@@ -1402,6 +1425,36 @@ static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, Sc
     if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
 
+    // Everything the call can finish without waiting. Runs under the lock of the event flag.
+    const auto finish_now = [&]() -> std::optional<int> {
+        if ((event->attr & 0x1000) == 0 && !event->waiters.empty()) {
+            return RET_ERROR(SCE_KERNEL_ERROR_EVF_MULTI);
+        }
+
+        const bool condition = (wait & SCE_EVENT_WAITOR) ? (event->flags & flags) != 0 : (event->flags & flags) == flags;
+        if (outBits) {
+            *outBits = event->flags;
+        }
+        if (!condition)
+            return dowait ? std::nullopt : std::optional<int>(SCE_KERNEL_ERROR_EVF_COND);
+
+        if (wait & SCE_EVENT_WAITCLEAR) {
+            event->flags = 0;
+        }
+        if (wait & SCE_EVENT_WAITCLEAR_PAT) {
+            event->flags &= ~flags;
+        }
+        return SCE_KERNEL_OK;
+    };
+    if (!thread->may_continue_restored_wait()) {
+        const auto event_lock = event->lock();
+        if (!event_lock)
+            return SCE_KERNEL_ERROR_UNKNOWN_EVF_ID;
+        if (const auto result = finish_now())
+            return *result;
+    }
+
+    // The call has to wait: from here on it can be captured in a save state.
     WaitContinuationScope continuation(*thread, WaitOperation::event_flag,
         { static_cast<uint32_t>(event_id), flags, wait, thread->guest_address(outBits) }, timeout, callbacks, deadline_from(timeout));
     continuation.record->object = event;
@@ -1409,32 +1462,12 @@ static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, Sc
     if (!event_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_EVF_ID;
 
-    if (!continuation.resuming && (event->attr & 0x1000) == 0 && !event->waiters.empty()) {
-        return RET_ERROR(SCE_KERNEL_ERROR_EVF_MULTI);
+    if (!continuation.resuming) {
+        if (const auto result = finish_now())
+            return *result;
     }
 
-    bool condition;
-    if (wait & SCE_EVENT_WAITOR) {
-        condition = event->flags & flags;
-    } else {
-        condition = (event->flags & flags) == flags;
-    }
-
-    if (!continuation.resuming && outBits) {
-        *outBits = event->flags;
-    }
-
-    if (!continuation.resuming && condition) {
-        if (wait & SCE_EVENT_WAITCLEAR) {
-            event->flags = 0;
-        }
-
-        if (wait & SCE_EVENT_WAITCLEAR_PAT) {
-            event->flags &= ~flags;
-        }
-
-        return SCE_KERNEL_OK;
-    } else if (dowait) {
+    if (dowait) {
         const Deadline deadline = continuation.deadline();
         const WaitResult r = event->waiters.wait(event_lock, thread, { SCE_KERNEL_WAITTYPE_EVENTFLAG, event_id }, { wait, flags, outBits }, deadline, callbacks);
         writeback_timeout(timeout, deadline);

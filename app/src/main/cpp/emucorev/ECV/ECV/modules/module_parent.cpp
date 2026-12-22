@@ -235,6 +235,82 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 #endif
 }
 
+// The imports that may run inside the JIT's system call: they read or write registers and memory and return. Never add
+// one that waits, runs guest code, sends renderer commands or changes the thread: those need the run loop.
+static const ImportFn *resolve_leaf_import(uint32_t nid) {
+    switch (nid) {
+#define LEAF(name, nid) \
+    case nid:           \
+        return &import_##name;
+        LEAF(sceKernelGetProcessTime, 0x4C4672BF)
+        LEAF(sceKernelGetProcessTimeLow, 0xE9F973B1)
+        LEAF(sceKernelGetProcessTimeWide, 0xB110C123)
+        LEAF(sceKernelGetThreadId, 0x0FB972F9)
+        LEAF(sceKernelGetTLSAddr, 0xB295EB61)
+        LEAF(sceGxmSetUniformDataF, 0x65DD0C84)
+        LEAF(sceGxmSetFragmentTexture, 0x29C34DF5)
+        LEAF(sceGxmSetFragmentUniformBuffer, 0xEA0FC310)
+        LEAF(sceGxmSetVertexStream, 0x895DF2E9)
+        LEAF(sceGxmSetVertexTexture, 0x9EB4380F)
+        LEAF(sceGxmSetVertexUniformBuffer, 0xC68015E4)
+        LEAF(sceGxmPrecomputedFragmentStateSetAllTextures, 0xC383DE39)
+        LEAF(sceGxmPrecomputedFragmentStateSetAllUniformBuffers, 0x5A783DC3)
+        LEAF(sceGxmPrecomputedFragmentStateSetDefaultUniformBuffer, 0x91236858)
+        LEAF(sceGxmPrecomputedFragmentStateSetTexture, 0x29118BF1)
+        LEAF(sceGxmPrecomputedFragmentStateSetUniformBuffer, 0xB452F1FB)
+        LEAF(sceGxmPrecomputedVertexStateSetAllUniformBuffers, 0x0389861D)
+        LEAF(sceGxmPrecomputedVertexStateSetDefaultUniformBuffer, 0x34BF64E3)
+        LEAF(sceGxmPrecomputedVertexStateSetTexture, 0x6A29EB06)
+        LEAF(sceGxmPrecomputedVertexStateSetUniformBuffer, 0xDBF97ED6)
+#undef LEAF
+    default:
+        return nullptr;
+    }
+}
+
+namespace {
+// The JIT runs with the guest's rounding and flush modes; imports always computed with the host's.
+struct HostFloatMode {
+#if defined(__aarch64__)
+    uint64_t guest;
+    HostFloatMode() {
+        __asm__ __volatile__("mrs %0, fpcr" : "=r"(guest));
+        if (guest != 0)
+            __asm__ __volatile__("msr fpcr, xzr");
+    }
+    ~HostFloatMode() {
+        if (guest != 0)
+            __asm__ __volatile__("msr fpcr, %0" : : "r"(guest));
+    }
+#endif
+};
+} // namespace
+
+bool call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread_id) {
+    const ImportFn *fn = resolve_leaf_import(nid);
+    if (!fn)
+        return false;
+#if ECV_ORACLE
+    const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, nid, thread_id);
+#endif
+#if ECV_LAB_PROF
+    const uint64_t prof_t0 = ecv::oracle::prof::hle_enter();
+#endif
+    {
+        const HostFloatMode host_float_mode;
+        (*fn)(emuenv, cpu, thread_id);
+    }
+#if ECV_ORACLE
+    if (hle_traced)
+        ecv::oracle::hle::leave(cpu, nid, thread_id);
+#endif
+#if ECV_LAB_PROF
+    if (prof_t0)
+        ecv::oracle::prof::hle_leave(nid, prof_t0);
+#endif
+    return true;
+}
+
 struct SceKernelBootimageModules {
     Ptr<const char> path;
     Ptr<const void> data;

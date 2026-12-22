@@ -462,8 +462,10 @@ void ThreadState::resume_creation_after_capture() {
 std::shared_ptr<WaitContinuation> ThreadState::begin_wait_continuation(WaitOperation operation,
     std::array<uint32_t, 8> args, SceUInt32 *timeout, bool callbacks, Deadline deadline) {
     const std::lock_guard lock(mutex);
-    if (restoring_wait && restoring_wait->state.operation == operation)
+    if (restoring_wait && restoring_wait->state.operation == operation) {
+        restoring_wait_pending.store(false, std::memory_order_release);
         return std::exchange(restoring_wait, {});
+    }
     auto record = std::make_shared<WaitContinuation>();
     record->state.frame_sequence = next_continuation_sequence++;
     record->state.operation = operation;
@@ -493,6 +495,7 @@ void ThreadState::clear_wait_continuations() {
         const std::lock_guard lock(mutex);
         retired.swap(wait_continuations);
         restoring_wait.reset();
+        restoring_wait_pending.store(false, std::memory_order_release);
         creation_wait.reset();
         callback_frames.clear();
     }

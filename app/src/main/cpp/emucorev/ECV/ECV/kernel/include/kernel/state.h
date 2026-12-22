@@ -75,6 +75,8 @@ constexpr uint64_t lib_export_key(uint32_t library_nid, uint32_t nid) {
 
 typedef std::map<Address, uint32_t> NotFoundVars;
 typedef std::function<void(CPUState &cpu, uint32_t nid, SceUID thread_id)> CallImportFunc;
+// False when the import is not one of those that only compute or touch memory; nothing has happened then.
+typedef std::function<bool(CPUState &cpu, uint32_t nid, SceUID thread_id)> CallLeafImportFunc;
 
 struct CodecEngineBlock {
     uint32_t size;
@@ -208,6 +210,7 @@ struct KernelState {
     bool cpu_opt;
     CorenumAllocator corenum_allocator;
     CallImportFunc call_import;
+    CallLeafImportFunc call_leaf_import;
 
     // Shared NOP+WFI sentinel used by the Dynarmic as the halt return address
     Block halt_instruction;

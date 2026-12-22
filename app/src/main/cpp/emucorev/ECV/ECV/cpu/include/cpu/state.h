@@ -34,6 +34,9 @@ struct CPUState {
     CPUInterfacePtr cpu;
     bool svc_called;
     uint32_t svc;
+    // Runs a system call without leaving the JIT; false: it needs the ordinary way out. Set by the thread that owns this CPU.
+    bool (*svc_in_place)(void *owner) = nullptr;
+    void *svc_owner = nullptr;
 
     // Exception handler support (kubridge abort handlers)
     // These are set by the page fault callback (signal-safe atomics)

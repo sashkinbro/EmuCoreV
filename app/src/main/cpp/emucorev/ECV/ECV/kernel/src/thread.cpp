@@ -201,7 +201,7 @@ void sched_release(guest_sched::Requeue next) {
 }
 
 void sched_maybe_yield() {
-    if (tls_core < 0 || !g_sched.has_waiter_for(tls_core_priority))
+    if (tls_core < 0 || !g_sched.may_have_to_yield(tls_core, tls_core_priority, tls_slice_start))
         return;
     guest_sched::Requeue where = guest_sched::Requeue::Back;
     if (g_sched.should_yield(tls_core, tls_core_priority, tls_slice_start, guest_sched::Clock::now(), where))
@@ -255,10 +255,29 @@ void guest_sched_forget_cpu(CPUState *cpu) {
 
 thread_local ThreadState *g_tls_guest_thread = nullptr;
 
+bool ThreadState::run_leaf_import() {
+    // First what run_loop has to look at between two calls: a pause or an exit, an exception handler, and a thread
+    // that waits for this core (a guest polling the clock must still give it up).
+    if (loop_sync_needed.load(std::memory_order_acquire) || cpu->abort_pending.load(std::memory_order_relaxed)
+        || (tls_core >= 0 && g_sched.may_have_to_yield(tls_core, tls_core_priority, tls_slice_start)))
+        return false;
+    const uint32_t nid = *Ptr<uint32_t>(read_pc(*cpu) + 4).get(mem);
+    if (!kernel.call_leaf_import || !kernel.call_leaf_import(*cpu, nid, id))
+        return false;
+    last_import_nid = nid;
+    last_import_lr = read_lr(*cpu);
+    clear_exclusive(*cpu);
+    if (cpu->abort_pending.load(std::memory_order_relaxed))
+        stop(*cpu);
+    return true;
+}
+
 void ThreadState::run_loop() {
     bool guest_returned = false;
 
     g_tls_guest_thread = this;
+    cpu->svc_owner = this;
+    cpu->svc_in_place = [](void *owner) { return static_cast<ThreadState *>(owner)->run_leaf_import(); };
     struct TokenGuard {
         ~TokenGuard() { guest_sched_release_for_block(); }
     } token_guard;

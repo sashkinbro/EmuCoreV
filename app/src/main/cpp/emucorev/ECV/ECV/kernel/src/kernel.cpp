@@ -375,8 +375,12 @@ Ptr<Ptr<void>> KernelState::get_thread_tls_addr(MemState &mem, SceUID thread_id,
     Ptr<Ptr<void>> address(0);
     // magic numbers taken from decompiled source. There is 0x400 unused bytes of unknown usage
     if (key <= 0x100 && key >= 0) {
-        const ThreadStatePtr thread = get_thread(thread_id);
-        address = thread->tls.get_ptr<Ptr<void>>() + key;
+        // a thread nearly always asks for its own slots: no lookup under the kernel's lock then
+        const ThreadState *const caller = g_tls_guest_thread;
+        if (caller && caller->id == thread_id)
+            address = caller->tls.get_ptr<Ptr<void>>() + key;
+        else
+            address = get_thread(thread_id)->tls.get_ptr<Ptr<void>>() + key;
     } else {
         LOG_ERROR("Wrong tls slot index. TID:{} index:{}", thread_id, key);
     }
