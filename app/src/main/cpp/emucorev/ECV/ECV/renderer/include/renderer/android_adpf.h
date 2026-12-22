@@ -11,8 +11,15 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -73,6 +80,115 @@ inline std::vector<int32_t> BusiestThreads(const std::vector<std::pair<int32_t, 
 }
 
 /**
+ * Finds the busiest threads on a thread of its own: reading /proc for every thread of the process
+ * takes milliseconds, too long for the render thread. Each request compares the CPU ticks with
+ * those of the request before it; the first one after construction or Cancel() only stores them.
+ * The worker starts with the first request and sleeps between requests.
+ */
+class BusyThreadScan {
+public:
+    using Ticks = std::vector<std::pair<int32_t, uint64_t>>;
+
+    /** [read] returns (tid, cpu ticks) pairs, [setup] runs first; both are called on the worker. */
+    explicit BusyThreadScan(std::function<Ticks()> read, std::function<void()> setup = {})
+        : read_(std::move(read))
+        , setup_(std::move(setup)) {}
+    BusyThreadScan(const BusyThreadScan &) = delete;
+    BusyThreadScan &operator=(const BusyThreadScan &) = delete;
+    ~BusyThreadScan() {
+        {
+            const std::lock_guard lock(mutex_);
+            stop_ = true;
+        }
+        wake_.notify_all();
+        if (worker_.joinable())
+            worker_.join();
+    }
+
+    /** Arguments as for BusiestThreads(). Never waits for the scan. */
+    void Request(int32_t exclude, size_t limit, uint64_t min_ticks) {
+        if (!worker_.joinable()) {
+            try {
+                worker_ = std::thread([this] { Run(); });
+            } catch (const std::system_error &) {
+                return; // no scan this time, the session keeps its threads
+            }
+        }
+        {
+            const std::lock_guard lock(mutex_);
+            exclude_ = exclude;
+            limit_ = limit;
+            min_ticks_ = min_ticks;
+            requested_ = true;
+        }
+        wake_.notify_all();
+    }
+
+    /** The threads found since the last call, if a scan has finished. Cheap enough for every frame. */
+    std::optional<std::vector<int32_t>> Take() {
+        if (!ready_.load(std::memory_order_acquire))
+            return std::nullopt;
+        const std::lock_guard lock(mutex_);
+        ready_.store(false, std::memory_order_relaxed);
+        return std::exchange(result_, std::nullopt);
+    }
+
+    /** Forgets the stored ticks and any result, also that of a scan still running. */
+    void Cancel() {
+        const std::lock_guard lock(mutex_);
+        ++generation_;
+        requested_ = false;
+        previous_.reset();
+        result_.reset();
+        ready_.store(false, std::memory_order_relaxed);
+    }
+
+private:
+    void Run() {
+        if (setup_)
+            setup_();
+        std::unique_lock lock(mutex_);
+        while (true) {
+            wake_.wait(lock, [this] { return stop_ || requested_; });
+            if (stop_)
+                return;
+            requested_ = false;
+            const uint64_t generation = generation_;
+            lock.unlock();
+            Ticks now;
+            try {
+                now = read_();
+            } catch (const std::exception &) {
+                now.clear();
+            }
+            lock.lock();
+            if (generation != generation_)
+                continue;
+            if (previous_) {
+                result_ = BusiestThreads(now, *previous_, exclude_, limit_, min_ticks_);
+                ready_.store(true, std::memory_order_release);
+            }
+            previous_ = std::move(now);
+        }
+    }
+
+    const std::function<Ticks()> read_;
+    const std::function<void()> setup_;
+    std::thread worker_; // owner's thread only
+    std::mutex mutex_; // guards everything below; never held while reading /proc
+    std::condition_variable wake_;
+    bool stop_ = false;
+    bool requested_ = false;
+    uint64_t generation_ = 0;
+    int32_t exclude_ = 0;
+    size_t limit_ = 0;
+    uint64_t min_ticks_ = 0;
+    std::optional<Ticks> previous_;
+    std::optional<std::vector<int32_t>> result_;
+    std::atomic<bool> ready_{ false }; // result_ is set
+};
+
+/**
  * Wall-clock time between consecutive frame boundaries. Includes the throttle wait, like
  * EmuCoreX: a frame that keeps up reports its target, a late frame reports more, and the
  * scheduler raises clocks before the guest slows down.
@@ -104,7 +220,7 @@ int64_t MonotonicNs();
  */
 class RenderLoopHint {
 public:
-    RenderLoopHint() = default;
+    RenderLoopHint();
     RenderLoopHint(const RenderLoopHint &) = delete;
     RenderLoopHint &operator=(const RenderLoopHint &) = delete;
     ~RenderLoopHint() { Pause(); }
@@ -122,7 +238,7 @@ private:
     int64_t next_scan_ns_ = 0;
     int64_t retry_after_ns_ = 0;
     std::vector<int32_t> threads_;
-    std::vector<std::pair<int32_t, uint64_t>> last_ticks_;
+    BusyThreadScan scan_;
 };
 
 } // namespace renderer::adpf

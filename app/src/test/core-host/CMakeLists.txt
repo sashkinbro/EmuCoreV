@@ -60,6 +60,7 @@ add_executable(core_host_tests
     profile_overrides_tests.cpp
     title_defaults_tests.cpp
     guest_scheduler_tests.cpp
+    adpf_thread_scan_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
     ring_reuse_tests.cpp

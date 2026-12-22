@@ -13,6 +13,8 @@
 #include <android/log.h>
 #include <dirent.h>
 #include <dlfcn.h>
+#include <pthread.h>
+#include <sys/resource.h>
 #include <unistd.h>
 #endif
 
@@ -97,8 +99,8 @@ bool CreateSession(const std::vector<int32_t> &threads, int64_t target_ns) {
 }
 
 /** utime + stime of every thread of this process, in clock ticks. */
-std::vector<std::pair<int32_t, uint64_t>> ReadThreadTicks() {
-    std::vector<std::pair<int32_t, uint64_t>> result;
+BusyThreadScan::Ticks ReadThreadTicks() {
+    BusyThreadScan::Ticks result;
     DIR *dir = opendir("/proc/self/task");
     if (!dir)
         return result;
@@ -138,8 +140,28 @@ std::vector<std::pair<int32_t, uint64_t>> ReadThreadTicks() {
     closedir(dir);
     return result;
 }
+
+void SetUpScanThread() {
+    pthread_setname_np(pthread_self(), "ecv-adpf-scan");
+    setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), 10);
+}
+
+// A guest thread joins when it kept a core at least 10% busy over the scan window.
+uint64_t MinBusyTicks() {
+    const long ticks_per_second = sysconf(_SC_CLK_TCK);
+    return static_cast<uint64_t>(
+        std::max(1L, ticks_per_second > 0 ? ticks_per_second : 100) * (kThreadScanIntervalNs / 1'000'000'000) / 10);
+}
 #endif
 } // namespace
+
+#if defined(__ANDROID__)
+RenderLoopHint::RenderLoopHint()
+    : scan_(ReadThreadTicks, SetUpScanThread) {}
+#else
+RenderLoopHint::RenderLoopHint()
+    : scan_([] { return BusyThreadScan::Ticks{}; }) {}
+#endif
 
 int64_t MonotonicNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -166,23 +188,19 @@ void RenderLoopHint::Frame(int64_t now_ns, int64_t target_ns) {
         }
         active_ = true;
         target_ns_ = target;
-        last_ticks_ = ReadThreadTicks();
+        scan_.Request(render_tid_, kMaxGuestThreads, MinBusyTicks());
         next_scan_ns_ = now_ns + kThreadScanIntervalNs;
     }
     if (target != target_ns_ && s_api.update_target(s_session, target) == 0)
         target_ns_ = target;
 
     if (now_ns >= next_scan_ns_) {
-        auto ticks = ReadThreadTicks();
-        const long ticks_per_second = sysconf(_SC_CLK_TCK);
-        // A guest thread joins when it kept a core at least 10% busy over the scan window.
-        const uint64_t min_ticks = static_cast<uint64_t>(
-            std::max(1L, ticks_per_second > 0 ? ticks_per_second : 100) * (kThreadScanIntervalNs / 1'000'000'000) / 10);
-        auto busiest = BusiestThreads(ticks, last_ticks_, render_tid_, kMaxGuestThreads, min_ticks);
-        busiest.push_back(render_tid_);
-        auto next = NormalizeThreads(std::move(busiest));
-        last_ticks_ = std::move(ticks);
+        scan_.Request(render_tid_, kMaxGuestThreads, MinBusyTicks());
         next_scan_ns_ = now_ns + kThreadScanIntervalNs;
+    }
+    if (auto busiest = scan_.Take()) {
+        busiest->push_back(render_tid_);
+        auto next = NormalizeThreads(std::move(*busiest));
         if (next != threads_) {
             if (s_api.set_threads && s_api.set_threads(s_session, next.data(), next.size()) == 0) {
                 threads_ = std::move(next);
@@ -192,6 +210,7 @@ void RenderLoopHint::Frame(int64_t now_ns, int64_t target_ns) {
             } else {
                 active_ = false;
                 threads_.clear();
+                scan_.Cancel();
                 retry_after_ns_ = now_ns + kRetryBackoffNs;
                 return;
             }
@@ -211,7 +230,7 @@ void RenderLoopHint::Pause() {
         return;
     active_ = false;
     threads_.clear();
-    last_ticks_.clear();
+    scan_.Cancel();
     target_ns_ = 0;
 #if defined(__ANDROID__)
     CloseSession();
