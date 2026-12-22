@@ -291,11 +291,10 @@ object KeyboardMouseManager {
         if (event.deviceId >= 0 && InputDeviceClassifier.isPhysicalGameController(event.deviceId)) {
             return false
         }
+        if (event.keyCode in SYSTEM_KEY_CODES) return false // volume stays volume
         if (event.action == KeyEvent.ACTION_UP) return true
         if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return true
-        if (event.keyCode in SYSTEM_KEY_CODES || event.keyCode == KeyEvent.KEYCODE_UNKNOWN) {
-            return true
-        }
+        if (event.keyCode == KeyEvent.KEYCODE_UNKNOWN) return true
         val callback = captureCallback
         captureCallback = null
         _bindingCapture.value = null

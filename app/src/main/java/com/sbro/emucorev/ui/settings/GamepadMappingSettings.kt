@@ -5,7 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.MotionEvent
-import android.view.Window
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +44,7 @@ import com.sbro.emucorev.R
 import com.sbro.emucorev.core.GamepadBindingRules
 import com.sbro.emucorev.core.GamepadBindings
 import com.sbro.emucorev.core.VitaCoreConfig
+import com.sbro.emucorev.core.input.DialogInputCallback
 import com.sbro.emucorev.core.input.InputDeviceClassifier
 import com.sbro.emucorev.core.vita.HostGamepads
 import com.sbro.emucorev.ui.common.AppAlertDialog
@@ -283,14 +283,24 @@ private fun CaptureGamepadInput(selectedPort: Int, pstvMode: Boolean, inGame: Bo
         if (window == null || original == null) return@DisposableEffect onDispose {}
         val motionCapture = HostGamepads.MotionBindingCapture()
         var captured = false
+        var unnamedKey: Int? = null
+        fun capture(code: Int) {
+            captured = true
+            callback(code)
+        }
         // The dialog owns focus, including when gameplay stays in a different window.
-        val interceptor = object : Window.Callback by original {
+        val interceptor = object : DialogInputCallback(original) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 val port = HostGamepads.controllerPort(event.device, pstvMode, inGame) ?: return original.dispatchKeyEvent(event)
                 val code = GamepadBindingRules.captureKey(event) ?: return original.dispatchKeyEvent(event)
-                if (!captured && port == selectedPort && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    captured = true
-                    callback(code)
+                if (captured || port != selectedPort) return true
+                if (event.action == KeyEvent.ACTION_UP && code == unnamedKey) {
+                    capture(code)
+                } else if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    // Xbox pads over Bluetooth send a key without a name with every pull, just before the trigger's axis
+                    // moves. Such a key waits: a moving trigger is what is meant, a release without one is a real button.
+                    if (GamepadBindingRules.scanCode(code) != null && HostGamepads.hasTriggerAxes(event.device)) unnamedKey = code
+                    else capture(code)
                 }
                 return true
             }
@@ -301,10 +311,7 @@ private fun CaptureGamepadInput(selectedPort: Int, pstvMode: Boolean, inGame: Bo
                 }
                 val port = HostGamepads.controllerPort(event.device, pstvMode, inGame) ?: return original.dispatchGenericMotionEvent(event)
                 if (!captured && port == selectedPort) {
-                    motionCapture.key(event)?.let {
-                        captured = true
-                        callback(it)
-                    }
+                    motionCapture.key(event, unnamedKeyPressed = unnamedKey != null)?.let(::capture)
                 }
                 return true
             }

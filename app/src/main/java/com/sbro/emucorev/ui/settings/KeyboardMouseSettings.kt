@@ -1,6 +1,9 @@
 package com.sbro.emucorev.ui.settings
 
 import androidx.compose.foundation.BorderStroke
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.compose.ui.window.DialogWindowProvider
 import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.common.SettingsStyledDialog
 import com.sbro.emucorev.ui.common.controllerFocus
@@ -12,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Keyboard
@@ -28,7 +30,7 @@ import com.sbro.emucorev.ui.theme.style.Switch
 import androidx.compose.material3.Text
 import com.sbro.emucorev.ui.theme.style.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,13 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +53,7 @@ import com.sbro.emucorev.R
 import com.sbro.emucorev.core.KeyboardMouseActions
 import com.sbro.emucorev.core.KeyboardMouseBindings
 import com.sbro.emucorev.core.KeyboardMouseManager
+import com.sbro.emucorev.core.input.DialogInputCallback
 import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.data.KeyboardMouseSettings
 import com.sbro.emucorev.ui.common.SectionCard
@@ -561,21 +561,8 @@ private fun KeyboardMouseMappingDialog(
 
 @Composable
 private fun KeyboardMouseCapturePrompt(capture: KeyboardMouseManager.BindingCapture) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(capture) {
-        focusRequester.requestFocus()
-    }
     AppAlertDialog(
         onDismissRequest = { KeyboardMouseManager.cancelBindingCapture() },
-        modifier = Modifier
-            .focusRequester(focusRequester)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                KeyboardMouseManager.handleKeyBindingCapture(event.nativeKeyEvent)
-            }
-            .pointerInteropFilter { event ->
-                KeyboardMouseManager.handleMouseBindingCapture(event)
-            },
         icon = {
             Icon(
                 imageVector = if (capture.source == KeyboardMouseManager.BindingSource.MOUSE) Icons.Rounded.Mouse else Icons.Rounded.Keyboard,
@@ -587,6 +574,7 @@ private fun KeyboardMouseCapturePrompt(capture: KeyboardMouseManager.BindingCapt
             Text(stringResource(if (capture.source == KeyboardMouseManager.BindingSource.MOUSE) R.string.settings_mouse_mapping_listening_title else R.string.settings_keyboard_mapping_listening_title))
         },
         text = {
+            CaptureKeyboardMouseInput()
             Text(stringResource(if (capture.source == KeyboardMouseManager.BindingSource.MOUSE) R.string.settings_mouse_mapping_listening_desc else R.string.settings_keyboard_mapping_listening_desc))
         },
         confirmButton = {
@@ -595,6 +583,28 @@ private fun KeyboardMouseCapturePrompt(capture: KeyboardMouseManager.BindingCapt
             }
         }
     )
+}
+
+/** Keys and mouse buttons go to the binding that waits; a finger still reaches the dialog's own buttons. */
+@Composable
+private fun CaptureKeyboardMouseInput() {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(window) {
+        val original = window?.callback
+        if (window == null || original == null) return@DisposableEffect onDispose {}
+        val interceptor = object : DialogInputCallback(original) {
+            override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+                KeyboardMouseManager.handleKeyBindingCapture(event) || original.dispatchKeyEvent(event)
+
+            override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+                KeyboardMouseManager.handleMouseBindingCapture(event) || original.dispatchGenericMotionEvent(event)
+
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+                KeyboardMouseManager.handleMouseBindingCapture(event) || original.dispatchTouchEvent(event)
+        }
+        window.callback = interceptor
+        onDispose { if (window.callback === interceptor) window.callback = original }
+    }
 }
 
 @Composable

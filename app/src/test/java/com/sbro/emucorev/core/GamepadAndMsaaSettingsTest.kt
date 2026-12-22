@@ -66,6 +66,25 @@ class GamepadAndMsaaSettingsTest {
     }
 
     @Test
+    fun gameButtonsSurviveReopeningTheGameManagerAndChangingAnotherSetting() {
+        val context = RuntimeEnvironment.getApplication()
+        val games = VitaGameSettingsRepository(context)
+        val title = "PCSE00003"
+        val local = mapOf(0 to mapOf("l2" to KeyEvent.KEYCODE_BUTTON_R2, "r2" to KeyEvent.KEYCODE_BUTTON_L2))
+
+        // the game manager writes the whole profile it shows, not single fields
+        games.saveProfile(title, games.loadProfile(title).config.copy(gamepadBindings = local), null)
+        val reopened = VitaGameSettingsRepository(context)
+        assertEquals(local, reopened.loadProfile(title).config.gamepadBindings)
+        reopened.saveProfile(title, reopened.loadProfile(title).config.copy(audioVolume = 41), null)
+
+        val saved = VitaGameSettingsRepository(context).loadProfile(title)
+        assertEquals(local, saved.config.gamepadBindings)
+        assertEquals(41, saved.config.audioVolume)
+        assertEquals(setOf("gamepadBindings", "audioVolume"), saved.overrides)
+    }
+
+    @Test
     fun msaaDefaultsOffAndExplicitOffOverridesAnEnabledGlobalSetting() {
         val context = RuntimeEnvironment.getApplication()
         val global = VitaCoreConfigRepository(context)

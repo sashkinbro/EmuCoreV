@@ -1,7 +1,9 @@
 package com.sbro.emucorev.core
 
+import android.view.KeyEvent
 import com.sbro.emucorev.core.vita.HostGamepads
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,5 +56,17 @@ class HostGamepadsStickShapingTest {
         val external = setOf(7, 3)
         assertEquals(listOf(3, 7, 1, 5), HostGamepads.orderExternalFirst(listOf(1, 3, 5, 7)) { it in external })
         assertEquals(listOf(1, 5), HostGamepads.orderExternalFirst(listOf(1, 5)) { false })
+    }
+
+    @Test
+    fun aKeyWithoutANameSentWithATriggerMeansTheTrigger() {
+        val l2 = KeyEvent.KEYCODE_BUTTON_L2
+        val r2 = KeyEvent.KEYCODE_BUTTON_R2
+        fun captured(left: Float, right: Float, unnamed: Boolean) = HostGamepads.capturedTrigger(listOf(l2 to left, r2 to right), unnamed)
+        assertNull(captured(0.3f, 0f, unnamed = false))
+        assertEquals(l2, captured(0.7f, 0f, unnamed = false))
+        assertEquals(l2, captured(0.05f, 0f, unnamed = true))
+        assertEquals(r2, captured(0f, 0.05f, unnamed = true))
+        assertNull(captured(0f, 0f, unnamed = true))
     }
 }

@@ -380,13 +380,14 @@ object HostGamepads {
     class MotionBindingCapture {
         private val baselines = mutableMapOf<Int, Float>()
 
-        fun key(event: MotionEvent): Int? {
+        /** [unnamedKeyPressed]: a key without a name is down that may only repeat a trigger, so any pull means the trigger. */
+        fun key(event: MotionEvent, unnamedKeyPressed: Boolean = false): Int? {
             val device = event.device ?: return null
             if (event.actionMasked != MotionEvent.ACTION_MOVE || !event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
                 return null
             }
             val ranges = stickRanges(device)
-            triggerValues(event, ranges).maxByOrNull { it.second }?.takeIf { it.second > 0.65f }?.let { return it.first }
+            capturedTrigger(triggerValues(event, ranges), unnamedKeyPressed)?.let { return it }
             hatKeys(event).firstOrNull()?.let { return it }
             val sticks = ranges.take(4).map { signedAxis(event, it) }
             sticks.indices.maxByOrNull { abs(sticks[it]) }?.let { index ->
@@ -402,6 +403,16 @@ object HostGamepads {
             }
             return null
         }
+    }
+
+    internal fun capturedTrigger(values: List<Pair<Int, Float>>, unnamedKeyPressed: Boolean): Int? =
+        values.maxByOrNull { it.second }?.takeIf { it.second > if (unnamedKeyPressed) 0.02f else 0.65f }?.first
+
+    /** Both triggers report how far they are pulled. */
+    fun hasTriggerAxes(device: InputDevice?): Boolean {
+        fun has(axis: Int) = device?.getMotionRange(axis, InputDevice.SOURCE_JOYSTICK) != null
+        return (has(MotionEvent.AXIS_LTRIGGER) || has(MotionEvent.AXIS_BRAKE)) &&
+            (has(MotionEvent.AXIS_RTRIGGER) || has(MotionEvent.AXIS_GAS))
     }
 
     private val orderedStickAxes = listOf(

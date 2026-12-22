@@ -6,15 +6,15 @@ import android.view.Window
 
 /** Compose dialogs own a Window, so capture must run before that window dispatches input. */
 class RearBindingWindowCallback(
-    private val delegate: Window.Callback,
+    delegate: Window.Callback,
     private val input: RearTouchInput,
     private val dimensions: () -> Pair<Int, Int>
-) : Window.Callback by delegate {
+) : DialogInputCallback(delegate) {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean =
-        if (input.capture != null && input.key(event)) true else delegate.dispatchKeyEvent(event)
+        if (input.capture != null && input.key(event)) true else original.dispatchKeyEvent(event)
 
-    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = dispatchMotion(event, delegate::dispatchGenericMotionEvent)
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean = dispatchMotion(event, delegate::dispatchTouchEvent)
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean = dispatchMotion(event, original::dispatchGenericMotionEvent)
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = dispatchMotion(event, original::dispatchTouchEvent)
 
     private fun dispatchMotion(event: MotionEvent, forward: (MotionEvent) -> Boolean): Boolean {
         if (input.capture == null) return forward(event)
