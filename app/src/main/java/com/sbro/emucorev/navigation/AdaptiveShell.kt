@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VideogameAsset
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -102,6 +103,9 @@ val LocalOpenProjects = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 /** Opens the Hub (news and Store) from the drawer; null hides the drawer entry. */
 val LocalOpenHub = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** Starts the PS Vita mode (the console's own Home); null in a build without it, which hides the drawer entry. */
+val LocalOpenVitaMode = staticCompositionLocalOf<(() -> Unit)?> { null }
 
 private enum class MobileLeadingAction {
     Drawer,
@@ -440,6 +444,13 @@ private fun SideNavigation(
             it()
         }
     }
+    val openVitaMode = LocalOpenVitaMode.current
+    val startVitaMode = openVitaMode?.let {
+        rememberDebouncedClick {
+            onCloseDrawer()
+            it()
+        }
+    }
     val openHub = LocalOpenHub.current
     val navigateHub = openHub?.let {
         rememberDebouncedClick {
@@ -524,6 +535,13 @@ private fun SideNavigation(
                 selected = selected == PrimaryDestination.Library,
                 onClick = navigateLibrary
             )
+            if (startVitaMode != null) {
+                ShellAction(
+                    icon = Icons.Rounded.VideogameAsset,
+                    label = stringResource(R.string.nav_vita_mode),
+                    onClick = startVitaMode
+                )
+            }
             ShellItem(
                 icon = Icons.Rounded.SettingsEthernet,
                 label = stringResource(R.string.nav_setup),

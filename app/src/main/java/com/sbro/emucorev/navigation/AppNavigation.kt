@@ -329,6 +329,17 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     val navigateHub = {
         navController.navigate("hub") { launchSingleTop = true }
     }
+    // The PS Vita mode is remembered like the library's own button does: the app then starts in it until it is left.
+    val vitaModeRequiresFirmware = stringResource(R.string.vita_mode_requires_firmware)
+    val openVitaMode = {
+        if (com.sbro.emucorev.core.vita.NativeLibraryMode.available(context)) {
+            com.sbro.emucorev.core.vita.NativeLibraryMode.setSelected(context, true)
+            context.startActivity(com.sbro.emucorev.core.vita.NativeLibraryMode.intent(context))
+        } else {
+            Toast.makeText(context, vitaModeRequiresFirmware, Toast.LENGTH_LONG).show()
+            navController.navigate(ROUTE_SETUP) { launchSingleTop = true }
+        }
+    }
     val openStore: (String?) -> Unit = { tab ->
         val target = if (tab.isNullOrBlank()) "hub?tab=store" else "hub?tab=store&storeTab=${Uri.encode(tab)}"
         navController.navigate(target) { launchSingleTop = true }
@@ -337,6 +348,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     CompositionLocalProvider(
         LocalOpenProjects provides navigateProjects,
         LocalOpenHub provides navigateHub,
+        LocalOpenVitaMode provides openVitaMode.takeIf { com.sbro.emucorev.BuildConfig.NATIVE_SHELL },
         com.sbro.emucorev.ui.store.LocalOpenStore provides openStore
     ) {
     Box(
