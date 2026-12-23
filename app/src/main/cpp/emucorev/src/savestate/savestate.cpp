@@ -24,6 +24,7 @@
 #include <emucorev/savestate/motion_state_io.h>
 #include <emucorev/savestate/np_state_io.h>
 #include <emucorev/savestate/io_embedded_files.h>
+#include <emucorev/savestate/io_session.h>
 
 #include <cpu/functions.h>
 #include <config/state.h>
@@ -1565,6 +1566,8 @@ bool write_io(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         buffer.str(stats.get_translated_path());
     }
 
+    io_session::write(buffer, io);
+
     // Carry the content of open user-data files (savedata) so the state does not depend on them
     // existing on the machine that loads it (see io_embedded_files.h).
     std::vector<io_files::EmbeddedFile> embedded;
@@ -1615,6 +1618,7 @@ struct IoSnapshot {
     std::vector<IoTtyInfo> ttys;
     std::vector<IoFileInfo> files;
     std::vector<IoDirInfo> dirs;
+    io_session::Session session;
     std::vector<io_files::EmbeddedFile> embedded;
 };
 
@@ -1692,6 +1696,9 @@ bool parse_io_state(const std::vector<uint8_t> &data, IoSnapshot &snapshot, std:
             return false;
         }
     }
+
+    if (!io_session::parse(reader, parsed.session, error))
+        return false;
 
     // Optional embedded user-data files (engine 19+); an absent extension is a valid older state.
     if (!io_files::parse_extension(reader, read_bounded_io_path, parsed.embedded, error))
@@ -1795,6 +1802,9 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
         io.dir_entries.swap(staged.dir_entries);
         io.next_fd = staged.next_fd;
     }
+    if (!snapshot.session.present)
+        LOG_WARN("[savestate] load: the state is from an older version and has no path redirections: a game that streams from an archive may miss files");
+    io_session::apply(io, std::move(snapshot.session));
 
     return true;
 }

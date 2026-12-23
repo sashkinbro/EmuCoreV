@@ -27,6 +27,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <utility>
 
 namespace async_io {
 
@@ -93,9 +94,20 @@ public:
         return parked;
     }
 
+    // Everything parked, for a save state.
+    using Results = std::map<int32_t, std::deque<int64_t>>;
+    Results results() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return ops_;
+    }
+    void assign(Results results) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        ops_ = std::move(results);
+    }
+
 private:
     mutable std::mutex mutex_;
-    std::map<int32_t, std::deque<int64_t>> ops_;
+    Results ops_;
 };
 
 // sceIoSet/GetPriority family: the values are stored and returned, they do not influence scheduling.
@@ -140,6 +152,23 @@ public:
         fd_priority_.clear();
         process_default_ = DEFAULT_PRIORITY;
         thread_default_ = DEFAULT_PRIORITY;
+    }
+
+    // Everything that was set, for a save state.
+    struct Values {
+        std::map<int32_t, int32_t> by_fd;
+        int32_t process_default = DEFAULT_PRIORITY;
+        int32_t thread_default = DEFAULT_PRIORITY;
+    };
+    Values values() const {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return { fd_priority_, process_default_, thread_default_ };
+    }
+    void assign(Values values) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        fd_priority_ = std::move(values.by_fd);
+        process_default_ = values.process_default;
+        thread_default_ = values.thread_default;
     }
 
 private:

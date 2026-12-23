@@ -494,6 +494,94 @@ TEST(SaveStateB018, ExtensionRejectsCorruptionAndStrayFiles) {
     }
 }
 
+// A game registers the way into its archive once, at start. A state without it left the restored game with textures it could not find.
+TEST(SaveStateIoSession, RedirectionsAndPendingResultsSurviveALoad) {
+    const fs::path device_a = scratch_dir("io-session-a");
+    FakeEnv env(device_a);
+    const auto add = [&](const char *dst, const char *src, uint8_t order) {
+        SceFiosProcessOverlay overlay{};
+        overlay.type = SCE_FIOS_OVERLAY_TYPE_TRANSLUCENT;
+        overlay.order = order;
+        overlay.process_id = 7;
+        std::strncpy(overlay.dst, dst, sizeof(overlay.dst) - 1);
+        std::strncpy(overlay.src, src, sizeof(overlay.src) - 1);
+        return create_overlay(env.io, &overlay);
+    };
+    add("app0:/game_data", "ux0:/archive", 10);
+    const SceUID last = add("app0:/patch", "ux0:/patched", 10);
+    env.io.async_ops.push(5, 0x1234567890LL);
+    env.io.async_ops.push(5, -3);
+    env.io.priorities.set(5, 11);
+    env.io.priorities.set_thread_default(4);
+    const std::string expected = resolve_path(env.io, "app0:/game_data/lumps/weapon.CoreStream", 0, 255);
+    ASSERT_NE(expected, "app0:/game_data/lumps/weapon.CoreStream");
+
+    const auto save = [&] {
+        ss::Writer writer;
+        ss::Reader reader;
+        std::string error;
+        std::vector<uint8_t> section;
+        const fs::path out = device_a / "io.ecvs";
+        EXPECT_TRUE(writer.open(out, error) && ss::write_io(*env.emuenv, writer, error) && writer.finalize(error)) << error;
+        EXPECT_TRUE(reader.open(out, error) && reader.read_section(ss::SectionId::Io, section, error)) << error;
+        return section;
+    };
+    const std::vector<uint8_t> section = save();
+
+    // the running game has other ones: they are replaced, not joined
+    FakeEnv other(scratch_dir("io-session-b"));
+    SceFiosProcessOverlay stale{};
+    std::strcpy(stale.dst, "app0:/stale");
+    std::strcpy(stale.src, "ux0:/stale");
+    create_overlay(other.io, &stale);
+    other.io.async_ops.push(9, 1);
+    std::string error;
+    ASSERT_TRUE(ss::read_io(*other.emuenv, section, error)) << error;
+    EXPECT_EQ(resolve_path(other.io, "app0:/game_data/lumps/weapon.CoreStream", 0, 255), expected);
+    ASSERT_EQ(other.io.overlays.size(), 2u);
+    for (size_t i = 0; i < 2; i++) {
+        EXPECT_EQ(other.io.overlays[i].id, env.io.overlays[i].id);
+        EXPECT_EQ(other.io.overlays[i].dst, env.io.overlays[i].dst);
+        EXPECT_EQ(other.io.overlays[i].src, env.io.overlays[i].src);
+        EXPECT_EQ(other.io.overlays[i].type, env.io.overlays[i].type);
+        EXPECT_EQ(other.io.overlays[i].order, env.io.overlays[i].order);
+        EXPECT_EQ(other.io.overlays[i].process_id, env.io.overlays[i].process_id);
+    }
+    EXPECT_EQ(other.io.next_overlay_id, last + 1);
+    int64_t result = 0;
+    ASSERT_TRUE(other.io.async_ops.pop(5, result));
+    EXPECT_EQ(result, 0x1234567890LL);
+    ASSERT_TRUE(other.io.async_ops.pop(5, result));
+    EXPECT_EQ(result, -3);
+    EXPECT_FALSE(other.io.async_ops.pop(9, result));
+    EXPECT_EQ(other.io.priorities.get(5), 11);
+    EXPECT_EQ(other.io.priorities.get(6), 4);
+
+    // cut anywhere, the block is refused; only the end of the descriptor tables is a valid (older) state
+    const size_t tables = 4 * sizeof(uint32_t);
+    ss::IoSnapshot snapshot;
+    for (size_t size = tables; size < section.size(); size++) {
+        const std::vector<uint8_t> cut(section.begin(), section.begin() + size);
+        EXPECT_EQ(ss::parse_io_state(cut, snapshot, error), size == tables) << size;
+    }
+}
+
+TEST(SaveStateIoSession, AnOlderStateKeepsTheRedirectionsOfTheRunningGame) {
+    ss::BufferWriter buffer;
+    buffer.i32(3);
+    buffer.u32(0);
+    buffer.u32(0);
+    buffer.u32(0);
+    FakeEnv env(scratch_dir("io-session-c"));
+    SceFiosProcessOverlay overlay{};
+    std::strcpy(overlay.dst, "app0:/game_data");
+    std::strcpy(overlay.src, "ux0:/archive");
+    create_overlay(env.io, &overlay);
+    std::string error;
+    ASSERT_TRUE(ss::read_io(*env.emuenv, buffer.data(), error)) << error;
+    EXPECT_EQ(env.io.overlays.size(), 1u);
+}
+
 TEST(SaveStateB018, EmbeddablePaths) {
     EXPECT_TRUE(iof::embeddable_path("ux0:/user/00/savedata/PCSE00537/JETPACK.SAV"));
     EXPECT_TRUE(iof::embeddable_path("ux0:/data/save.bin"));
@@ -675,6 +763,8 @@ ss::GxmSnapshot sample_gxm_snapshot() {
     fragment.program = Ptr<const SceGxmProgram>(0x81810000);
     fragment.program_source = source;
     fragment.has_blend = true;
+    fragment.output_format = SCE_GXM_OUTPUT_REGISTER_FORMAT_HALF4;
+    fragment.vertex_gxp_hash = 0x8877665544332211ull;
     snapshot.fragment_programs.push_back(fragment);
     gxm::VertexProgramSnapshot vertex;
     vertex.address = 0x81900000;
@@ -721,6 +811,9 @@ TEST(SaveStateRoundTrip, GxmSectionKeepsEngine20Fields) {
     EXPECT_EQ(parsed.sync_objects[0].last_operation_global, 8u);
     ASSERT_EQ(parsed.vertex_programs.size(), 1u);
     EXPECT_EQ(*parsed.vertex_programs[0].program_source, *original.vertex_programs[0].program_source);
+    ASSERT_EQ(parsed.fragment_programs.size(), 1u);
+    EXPECT_EQ(parsed.fragment_programs[0].output_format, SCE_GXM_OUTPUT_REGISTER_FORMAT_HALF4);
+    EXPECT_EQ(parsed.fragment_programs[0].vertex_gxp_hash, 0x8877665544332211ull);
     ASSERT_EQ(parsed.display_submissions.size(), 1u);
     EXPECT_EQ(parsed.display_submissions[0].second.prediction.pitch, 960u);
     EXPECT_EQ(parsed.regions.size(), 1u);
@@ -739,6 +832,14 @@ TEST(SaveStateRoundTrip, GxmSectionKeepsEngine20Fields) {
     EXPECT_EQ(reparsed.contexts[0].deferred_lists[0].identity, 0xABCDEFu);
     EXPECT_EQ(reparsed.render_targets.size(), 1u);
     EXPECT_EQ(reparsed.regions.size(), 1u);
+
+    // A save made before the program pair extension: the section ends after the owners, nothing is known about the pair.
+    auto older = first.data();
+    older.resize(older.size() - (3 * 4 + original.fragment_programs.size() * (4 + 8)));
+    ss::GxmSnapshot from_older;
+    ASSERT_TRUE(ss::parse_gxm_state(older, from_older, error)) << error;
+    EXPECT_EQ(from_older.fragment_programs.at(0).output_format, SCE_GXM_OUTPUT_REGISTER_FORMAT_DECLARED);
+    EXPECT_EQ(from_older.fragment_programs.at(0).vertex_gxp_hash, 0u);
 
     // A YUV profile outside the table and a truncated section are refused.
     ss::GxmSnapshot bad = original;

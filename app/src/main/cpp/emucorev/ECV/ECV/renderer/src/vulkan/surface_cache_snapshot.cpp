@@ -339,6 +339,10 @@ struct SurfaceCacheSnapshotAccess {
 
         uint64_t captured_image_bytes = 0;
         for (size_t i = 0; i < staged.colors.size(); ++i) {
+            // A write of the CPU that has only fired the trap so far decides now: after a load the trap is armed anew over the new bytes
+            // and would never tell that the image is older than them.
+            if (color_kept[i])
+                cache.refresh_guest_trap(mem, cache.color_surface_queue.items[i].content);
             if (color_kept[i]
                 && !capture_color(cache.color_surface_queue.items[i].content, staged.colors[i], cache.state, device, captured_image_bytes, error))
                 return false;

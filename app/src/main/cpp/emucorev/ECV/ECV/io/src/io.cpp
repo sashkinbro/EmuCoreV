@@ -28,6 +28,9 @@
 #include <util/preprocessor.h>
 #include <util/string_utils.h>
 
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#endif
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -50,7 +53,15 @@
 // * Utility functions *
 // ****************************
 
+// Lab builds have no log file: what happens to the files goes to logcat (tag ECVLAB)
+#if ECV_ORACLE && defined(__ANDROID__)
+#define LAB_IO(...) __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "io %s", fmt::format(__VA_ARGS__).c_str())
+#else
+#define LAB_IO(...) static_cast<void>(0)
+#endif
+
 static int io_error_impl(const int retval, const char *export_name, const char *func_name) {
+    LAB_IO("{} ({}) returned {}", func_name, export_name, log_hex(retval));
     LOG_WARN("{} ({}) returned {}", func_name, export_name, log_hex(retval));
     return retval;
 }
@@ -407,11 +418,13 @@ SceUID open_file(IOState &io, const char *path, const int flags, const fs::path 
                         LOG_TRACE("Found file on case-sensitive filesystem at {}", system_path);
                     } else {
                         LOG_ERROR("Missing file at {} (target path: {})", original_system_path, path);
+                        LAB_IO("open: no file {}", path);
                         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
                     }
                 }
             } else {
                 LOG_ERROR("Missing file at {} (target path: {})", system_path, path);
+                LAB_IO("open: no file {}", path);
                 return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
             }
         } else {
@@ -1024,6 +1037,7 @@ SceUID create_overlay(IOState &io, SceFiosProcessOverlay *fios_overlay) {
     while (overlay_index < io.overlays.size() && overlay.order < io.overlays[overlay_index].order)
         overlay_index++;
     auto res = overlay.id;
+    LAB_IO("overlay {}: order {} type {} '{}' -> '{}'", res, overlay.order, fmt::underlying(overlay.type), overlay.dst, overlay.src);
     io.overlays.insert(io.overlays.begin() + overlay_index, std::move(overlay));
 
     return res;
