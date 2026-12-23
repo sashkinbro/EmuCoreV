@@ -18,8 +18,16 @@ import java.io.File
 internal val REGENERABLE_CORE_ENTRIES =
     listOf("config.yml", "cache", "shaderlog", "texturelog")
 
-/** Deletes regenerable core entries; user files such as patches, play time and saves stay. */
+/**
+ * Stays through a core update. The core checks every file in it itself (translator, driver and build identity, hash)
+ * and drops only what does not fit; without it every game compiles all of its pipelines again after each update,
+ * minutes of stutter on a budget phone.
+ */
+internal const val KEPT_CORE_CACHE = "cache/shaders"
+
+/** Deletes regenerable core entries; the shader cache and user files such as patches, play time and saves stay. */
 internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
+    val kept = File(runtimeRoot, KEPT_CORE_CACHE)
     var deletedFiles = 0
     for (name in REGENERABLE_CORE_ENTRIES) {
         val entry = File(runtimeRoot, name)
@@ -28,8 +36,8 @@ internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
                 if (entry.delete()) deletedFiles++
             }
             entry.isDirectory -> {
-                entry.walkBottomUp().forEach { child ->
-                    if (child == entry) return@forEach
+                entry.walkBottomUp().onEnter { it != kept }.forEach { child ->
+                    if (child == entry || child == kept) return@forEach
                     if (child.isFile) {
                         if (child.delete()) deletedFiles++
                     } else if (child.isDirectory) {
@@ -41,6 +49,13 @@ internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
         }
     }
     return deletedFiles
+}
+
+/** An entry that is still there although it had to go; the folder around the kept shader cache is not one. */
+internal fun isLeftOver(runtimeRoot: File, name: String): Boolean {
+    val entry = File(runtimeRoot, name)
+    val kept = File(runtimeRoot, KEPT_CORE_CACHE)
+    return entry.exists() && !(kept.exists() && entry.listFiles()?.all { it == kept } == true)
 }
 
 internal enum class CoreUpdateResetAction { NONE, STORE_SILENTLY, RESET_AUTOMATICALLY }
@@ -102,7 +117,7 @@ class CoreMaintenanceRepository(context: Context) {
     fun resetGeneratedCoreState(): Int {
         val root = EmulatorStorage.runtimeRoot(appContext)
         val deleted = clearRegenerableCoreState(root)
-        check(REGENERABLE_CORE_ENTRIES.none { File(root, it).exists() }) {
+        check(REGENERABLE_CORE_ENTRIES.none { isLeftOver(root, it) }) {
             "Unable to clear all generated core state"
         }
         return deleted

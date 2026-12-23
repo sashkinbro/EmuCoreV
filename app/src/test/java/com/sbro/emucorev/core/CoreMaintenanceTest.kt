@@ -45,6 +45,28 @@ class CoreMaintenanceTest {
     }
 
     @Test
+    fun `a core update keeps the compiled shaders of every game and nothing else of the cache`() {
+        val root = Files.createTempDirectory("core-maintenance-shaders").toFile()
+        try {
+            val shaders = File(root, "cache/shaders/PCSA00107/eboot.bin").apply { mkdirs() }
+            val pipelines = File(shaders, "pipeline-cache-vk39-0.dat").apply { writeText("pipelines") }
+            File(root, "cache/app_compat_db.xml").writeText("db")
+            File(File(root, "cache/logs").apply { mkdirs() }, "ecv.log").writeText("log")
+
+            assertEquals(2, clearRegenerableCoreState(root))
+
+            assertEquals("pipelines", pipelines.readText())
+            assertEquals(listOf("shaders"), File(root, "cache").list()?.toList())
+            assertTrue(REGENERABLE_CORE_ENTRIES.none { isLeftOver(root, it) })
+
+            File(root, "cache/stuck.bin").writeText("still here")
+            assertTrue(isLeftOver(root, "cache"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `reset tolerates a runtime root without regenerable entries`() {
         val root = Files.createTempDirectory("core-maintenance-empty").toFile()
         try {
