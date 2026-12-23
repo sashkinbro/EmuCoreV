@@ -123,7 +123,6 @@ public:
     std::unique_ptr<ModuleLogicalState> create_logical_state() const override;
     std::unique_ptr<ModuleRuntimeState> create_runtime_state() const override;
     void on_state_change(const MemState &mem, ModuleData &v, const VoiceState previous) override;
-    void on_param_change(const MemState &mem, ModuleData &data) override;
     void cleanup_voice_state(ModuleData &data) override;
     void capture_logical_state(const ModuleData &data, std::vector<uint8_t> &out) const override;
     bool restore_logical_state(ModuleData &data, const std::vector<uint8_t> &in) const override;

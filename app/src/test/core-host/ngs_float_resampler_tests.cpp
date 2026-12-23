@@ -193,3 +193,49 @@ TEST(NgsFloatResampler, ScalarAndVectorKernelsAgreeBitForBit) {
         EXPECT_EQ(0, std::memcmp(a.data(), b.data(), a.size() * sizeof(float)));
     }
 }
+
+// A pitch that moves with every block (an engine sound): the output has to be the input at the position the rates add up to, without a gap
+// or a click at any change.
+TEST(NgsFloatResampler, MovingPitchStaysOneStream) {
+    for (const auto &[low, high] : { std::pair{ 20000, 46000 }, std::pair{ 45500, 50500 }, std::pair{ 60000, 90000 } }) {
+        SCOPED_TRACE(std::to_string(low) + " .. " + std::to_string(high));
+        const int dest = 48000;
+        const double cycles_per_frame = 0.013; // of the source
+        const auto wave = [&](double frame) { return 0.5 * std::sin(2.0 * kPi * cycles_per_frame * frame); };
+        auto r = ngs::StereoFloatResampler::create(low, dest);
+        ASSERT_NE(r, nullptr);
+        double position = 0.0; // source frame of the next output
+        int input = 0, changed = 0;
+        std::vector<float> in(256 * 2), out;
+        for (int block = 0; block < 400; block++) {
+            const int rate = static_cast<int>(low + (high - low) * (0.5 - 0.5 * std::cos(block * 0.05)));
+            if (block > 2) {
+                ASSERT_TRUE(r->change_rates(rate, dest)) << block;
+                changed++;
+            }
+            for (int i = 0; i < 256; i++, input++)
+                in[i * 2] = in[i * 2 + 1] = static_cast<float>(wave(input));
+            out.resize(static_cast<size_t>(r->get_out_samples(256)) * 2);
+            const int n = r->convert(out.data(), static_cast<int>(out.size() / 2), in.data(), 256);
+            ASSERT_GT(n, 0);
+            for (int k = 0; k < n; k++) {
+                // the very first frames are primed with a reflection of the input
+                if (block > 0) {
+                    ASSERT_NEAR(out[k * 2], wave(position), 3e-3) << "block " << block << " frame " << k << " rate " << rate;
+                }
+                position += static_cast<double>(r->source_rate()) / dest;
+            }
+        }
+        EXPECT_GT(changed, 300);
+        // nothing is lost: what is left is only what the filter still holds
+        EXPECT_NEAR(position, input, 40.0);
+    }
+}
+
+TEST(NgsFloatResampler, ChangeOfRatesIsRefusedWhereThereIsNoStream) {
+    auto same = ngs::StereoFloatResampler::create(48000, 48000);
+    EXPECT_FALSE(same->change_rates(44100, 48000));
+    auto fresh = ngs::StereoFloatResampler::create(44100, 48000);
+    EXPECT_FALSE(fresh->change_rates(48000, 48000));
+    EXPECT_EQ(fresh->source_rate(), 44100);
+}

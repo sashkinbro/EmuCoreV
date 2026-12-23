@@ -375,7 +375,7 @@ double bank_design_factor(const double factor, const int phase_count) {
     if (factor >= 1.0 || phase_count < (1 << phase_shift))
         return factor;
     const double rounded = std::round(factor * step) / step;
-    return (rounded > 0.0 && rounded < 1.0) ? rounded : factor;
+    return rounded > 0.0 ? rounded : factor;
 }
 
 // ---------------------------------------------------------------- kernels
@@ -616,13 +616,22 @@ std::unique_ptr<StereoFloatResampler> StereoFloatResampler::create(const int sou
     if (source_rate <= 0 || dest_rate <= 0)
         return nullptr;
     std::unique_ptr<StereoFloatResampler> r(new StereoFloatResampler());
-    r->source_rate_ = source_rate;
-    r->dest_rate_ = dest_rate;
     if (source_rate == dest_rate) {
+        r->source_rate_ = source_rate;
+        r->dest_rate_ = dest_rate;
         r->passthrough_ = true;
         return r;
     }
+    if (!r->set_ratio(source_rate, dest_rate, false))
+        return nullptr;
+    r->index_ = -r->phase_count_ * ((r->filter_length_ - 1) / 2);
+    r->frac_ = 0;
+    return r;
+}
 
+// `moving`: the pitch of a voice that plays. It always takes the general filter with interpolation, an exact fraction it happens to pass
+// would only cost a filter of its own.
+bool StereoFloatResampler::set_ratio(const int source_rate, const int dest_rate, const bool moving) {
     const double factor = std::min(dest_rate * filter_cutoff / source_rate, 1.0);
     int phase_count = 1 << phase_shift;
     int filter_length = std::max(static_cast<int>(std::ceil(filter_size / factor)), 1);
@@ -631,26 +640,87 @@ std::unique_ptr<StereoFloatResampler> StereoFloatResampler::create(const int sou
     {
         int exact = 0, exact_den = 0;
         reduce(&exact, &exact_den, dest_rate, source_rate, INT_MAX);
-        if (exact <= max_exact_phase_count)
+        if (exact <= max_exact_phase_count && !moving)
             phase_count = exact;
     }
     if (filter_length > max_filter_length)
-        return nullptr;
-    r->phase_count_ = phase_count;
-    r->filter_length_ = filter_length;
-    r->filter_alloc_ = (filter_length + 7) & ~7;
-    r->bank_ = get_filter_bank(bank_design_factor(factor, phase_count), filter_length, r->filter_alloc_, phase_count);
-
-    if (!reduce(&r->src_incr_, &r->dst_incr_, dest_rate, static_cast<int64_t>(source_rate) * phase_count, INT_MAX / 2))
-        return nullptr;
-    while (r->dst_incr_ < (1 << 20) && r->src_incr_ < (1 << 20)) {
-        r->dst_incr_ *= 2;
-        r->src_incr_ *= 2;
+        return false;
+    int src_incr = 0, dst_incr = 0;
+    if (!reduce(&src_incr, &dst_incr, dest_rate, static_cast<int64_t>(source_rate) * phase_count, INT_MAX / 2))
+        return false;
+    while (dst_incr < (1 << 20) && src_incr < (1 << 20)) {
+        dst_incr *= 2;
+        src_incr *= 2;
     }
-    r->dst_incr_div_ = r->dst_incr_ / r->src_incr_;
-    r->dst_incr_mod_ = r->dst_incr_ % r->src_incr_;
-    r->index_ = -phase_count * ((filter_length - 1) / 2);
-    r->frac_ = 0;
+    const int filter_alloc = (filter_length + 7) & ~7;
+    bank_ = get_filter_bank(bank_design_factor(factor, phase_count), filter_length, filter_alloc, phase_count);
+    source_rate_ = source_rate;
+    dest_rate_ = dest_rate;
+    phase_count_ = phase_count;
+    filter_length_ = filter_length;
+    filter_alloc_ = filter_alloc;
+    src_incr_ = src_incr;
+    dst_incr_ = dst_incr;
+    dst_incr_div_ = dst_incr / src_incr;
+    dst_incr_mod_ = dst_incr % src_incr;
+    return true;
+}
+
+bool StereoFloatResampler::change_rates(const int source_rate, const int dest_rate) {
+    if (passthrough_ || index_ < 0 || source_rate <= 0 || dest_rate <= 0)
+        return false;
+    if (source_rate == source_rate_ && dest_rate == dest_rate_)
+        return true;
+
+    // the next output lies at the middle of its filter, counted in input frames from in_buf_index_
+    const int old_length = filter_length_;
+    const double middle = (index_ + static_cast<double>(frac_) / src_incr_) / phase_count_ + (old_length - 1) / 2;
+    const double factor = std::min(dest_rate * filter_cutoff / source_rate, 1.0);
+    const int new_length = (std::max(static_cast<int>(std::ceil(filter_size / factor)), 1) + 1) & ~1;
+    double begin = middle - (new_length - 1) / 2;
+    int older = 0; // frames before in_buf_index_ that a longer filter starts with; they stay in the buffer until it is compacted
+    if (begin < 0.0) {
+        older = static_cast<int>(std::ceil(-begin));
+        // the outermost coefficients are close to zero: a few frames that are gone already may be the oldest one repeated
+        if (older > in_buf_index_ + 4 || (older > in_buf_index_ && in_buf_count_ == 0))
+            return false;
+        begin += older;
+    }
+    if (!set_ratio(source_rate, dest_rate, true))
+        return false;
+    if (const int missing = older - in_buf_index_; missing > 0) {
+        const size_t used = static_cast<size_t>(in_buf_index_ + in_buf_count_) * 4;
+        reserve_input(in_buf_index_ + in_buf_count_ + missing);
+        std::memmove(in_buf_.data() + static_cast<size_t>(missing) * 4, in_buf_.data(), used * sizeof(float));
+        for (int i = 0; i < missing; i++)
+            std::memcpy(in_buf_.data() + static_cast<size_t>(i) * 4, in_buf_.data() + static_cast<size_t>(missing) * 4, 4 * sizeof(float));
+        in_buf_index_ += missing;
+    }
+    in_buf_index_ -= older;
+    in_buf_count_ += older;
+    const double phase = begin * phase_count_;
+    index_ = static_cast<int>(phase);
+    frac_ = std::min(static_cast<int>((phase - index_) * src_incr_), src_incr_ - 1);
+    return true;
+}
+
+std::unique_ptr<StereoFloatResampler> StereoFloatResampler::continue_stream(const int source_rate, const int dest_rate, const Position &position,
+    const float *history, const int frames) {
+    if (source_rate <= 0 || dest_rate <= 0 || position.index < 0 || position.frac < 0 || position.buffered < 0 || position.buffered > frames)
+        return nullptr;
+    std::unique_ptr<StereoFloatResampler> r(new StereoFloatResampler());
+    if (!r->set_ratio(source_rate, dest_rate, true) || position.frac >= r->src_incr_ || position.index / r->phase_count_ > max_filter_length)
+        return nullptr;
+    r->reserve_input(frames);
+    for (int i = 0; i < frames; i++) {
+        float *const frame = r->in_buf_.data() + static_cast<size_t>(i) * 4;
+        frame[0] = frame[1] = history[i * 2];
+        frame[2] = frame[3] = history[i * 2 + 1];
+    }
+    r->in_buf_index_ = frames - position.buffered;
+    r->in_buf_count_ = position.buffered;
+    r->index_ = position.index;
+    r->frac_ = position.frac;
     return r;
 }
 

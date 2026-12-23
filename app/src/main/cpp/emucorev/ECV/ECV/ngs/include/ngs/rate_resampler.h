@@ -34,6 +34,9 @@ struct StereoRateResamplerLogicalState {
     uint64_t total_input_frames = 0;
     int32_t source_rate = 0;
     int32_t dest_rate = 0;
+    // The rates changed while the stream went on: its position no longer follows from the counts above
+    bool moved = false;
+    StereoFloatResampler::Position position;
 
     bool is_replayable() const {
         const uint64_t history = input_history.available_frames();
@@ -53,7 +56,11 @@ struct StereoRateResamplerLogicalState {
         total_input_frames = 0;
         source_rate = 0;
         dest_rate = 0;
+        moved = false;
+        position = {};
     }
+
+    bool in_use() const { return source_rate != 0; }
 
     void reset() {
         clear();

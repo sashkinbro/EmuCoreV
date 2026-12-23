@@ -17,6 +17,9 @@
 // runtime pointers, padding, or vtables. Readers build a temporary state and only
 // publish it after the entire versioned payload has passed validation.
 namespace ngs::logical_state_io {
+// Independent of the outer archive; older ones are still read. 2: where a rate converter stands whose rates have changed
+constexpr uint32_t logical_schema_version = 2;
+
 class Writer {
 public:
     std::vector<uint8_t> bytes;
@@ -46,6 +49,10 @@ public:
         scalar(value.total_input_frames);
         scalar(value.source_rate);
         scalar(value.dest_rate);
+        boolean(value.moved);
+        scalar(value.position.index);
+        scalar(value.position.frac);
+        scalar(value.position.buffered);
     }
 };
 
@@ -53,6 +60,7 @@ class Reader {
     const std::vector<uint8_t> &bytes;
     size_t offset = 0;
 public:
+    uint32_t version = 1; // of the state that is read
     explicit Reader(const std::vector<uint8_t> &bytes) : bytes(bytes) {}
     template <typename T> bool scalar(T &value) {
         static_assert(std::is_arithmetic_v<T> && !std::is_same_v<T, bool>);
@@ -89,6 +97,9 @@ public:
         if (!queue(value.input_history) || !boolean(value.needs_reset) || !scalar(value.total_input_frames)
             || !scalar(value.source_rate) || !scalar(value.dest_rate))
             return false;
+        if (version >= 2
+            && (!boolean(value.moved) || !scalar(value.position.index) || !scalar(value.position.frac) || !scalar(value.position.buffered)))
+            return false;
         return value.is_replayable();
     }
     bool finished() const { return offset == bytes.size(); }
@@ -98,7 +109,7 @@ template <typename State, typename Fields>
 void capture(const State *state, uint32_t module, std::vector<uint8_t> &out, Fields fields) {
     Writer writer;
     writer.scalar(module);
-    writer.scalar<uint32_t>(1); // logical schema version, independent of the outer archive
+    writer.scalar(logical_schema_version);
     writer.boolean(state != nullptr);
     if (state)
         fields(writer, *state);
@@ -108,9 +119,10 @@ void capture(const State *state, uint32_t module, std::vector<uint8_t> &out, Fie
 template <typename State, typename Fields>
 bool restore(const std::vector<uint8_t> &in, uint32_t module, std::unique_ptr<State> &out, Fields fields) {
     Reader reader(in);
-    uint32_t saved_module, version;
+    uint32_t saved_module;
     bool present;
-    if (!reader.scalar(saved_module) || saved_module != module || !reader.scalar(version) || version != 1 || !reader.boolean(present))
+    if (!reader.scalar(saved_module) || saved_module != module || !reader.scalar(reader.version)
+        || reader.version < 1 || reader.version > logical_schema_version || !reader.boolean(present))
         return false;
     auto candidate = present ? std::make_unique<State>() : nullptr;
     if ((present && !fields(reader, *candidate)) || !reader.finished())

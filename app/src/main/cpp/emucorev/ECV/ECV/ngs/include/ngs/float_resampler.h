@@ -29,7 +29,7 @@
 // channels at once on NEON instead of one scalar chain at a time.
 //
 // One deliberate difference: a downsampling ratio that is not an exact fraction (a pitch-shifted voice) gets its filter
-// designed for the cutoff rounded to 1/256 (bank_design_factor in float_resampler.cpp), so a pitch that moves every
+// designed for the cutoff rounded to 1/64 (bank_design_factor in float_resampler.cpp), so a pitch that moves every
 // update reuses a cached bank instead of building a new one each time. Its output counts, delay and timing stay those of
 // libswresample; only the coefficients move by the rounding. Exact ratios and upsampling are unchanged.
 //
@@ -54,6 +54,21 @@ public:
     StereoFloatResampler(const StereoFloatResampler &) = delete;
     StereoFloatResampler &operator=(const StereoFloatResampler &) = delete;
 
+    // Goes on with the same stream at another ratio: the buffered input and the position in it stay, so a voice whose pitch moves has
+    // no gap and no new filter. False (nothing changed): a converter that has not started, passes through, or lacks the older input
+    // that a longer filter needs.
+    bool change_rates(int source_rate, int dest_rate);
+
+    // Where a stream whose rates have changed stands; cannot be told from the count of its input any more.
+    struct Position {
+        int index = 0;
+        int frac = 0;
+        int buffered = 0; // newest input frames that are still needed
+    };
+    Position position() const { return { index_, frac_, in_buf_count_ }; }
+    // The converter of such a stream again, from its newest `frames` input frames (interleaved stereo). nullptr: they do not fit together.
+    static std::unique_ptr<StereoFloatResampler> continue_stream(int source_rate, int dest_rate, const Position &position, const float *history, int frames);
+
     int source_rate() const { return source_rate_; }
     int dest_rate() const { return dest_rate_; }
 
@@ -74,6 +89,7 @@ public:
 private:
     StereoFloatResampler() = default;
 
+    bool set_ratio(int source_rate, int dest_rate, bool moving);
     int resample(float *out, int out_count, const float *in, int in_count);
     int invert_initial_buffer(const float *in, int in_count);
     int multiple_resample(float *dst, int dst_size, const float *src, int src_size, int *consumed);

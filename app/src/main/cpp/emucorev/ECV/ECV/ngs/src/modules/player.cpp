@@ -60,7 +60,6 @@ void PlayerModule::on_state_change(const MemState &mem, ModuleData &data, const 
 }
 
 void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
-    PlayerLogicalState *logical = data.get_logical_state<PlayerLogicalState>();
     const SceNgsPlayerParams *old_params = reinterpret_cast<SceNgsPlayerParams *>(data.last_info.data());
     SceNgsPlayerParams *new_params = static_cast<SceNgsPlayerParams *>(data.info.data.get(mem));
 
@@ -85,13 +84,8 @@ void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
         }
     }
 
-    // if playback scaling changed, reset the rate resampler
-    if (old_params->playback_frequency != new_params->playback_frequency || old_params->playback_scalar != new_params->playback_scalar) {
-        ADPCMHistory hist_empty{};
-        std::fill_n(logical->adpcm_history, SCE_NGS_PLAYER_MAX_PCM_CHANNELS, hist_empty);
-
-        logical->rate_resampler.reset();
-    }
+    // Another pitch is only another speed for the data that follows (ensure_stereo_rate_resampler): neither the decoder nor the
+    // converter starts anew.
 }
 
 void PlayerModule::set_default_preset(const MemState &mem, ModuleData &data) {
@@ -303,7 +297,9 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
         // Playback rate scaling goes through the rate resampler; without it the decoded frames go straight to the queue
         float src_sample_rate = params->playback_frequency;
-        const bool needs_rate_conversion = (src_sample_rate >= 1.f) && ((params->playback_scalar != 1.f) || (static_cast<int>(src_sample_rate) != sample_rate));
+        const bool needs_rate_conversion = (src_sample_rate >= 1.f) && ((params->playback_scalar != 1.f) || (static_cast<int>(src_sample_rate) != sample_rate)
+            // a pitch that comes by the original one stays in the converter, which holds the next few frames
+            || logical->rate_resampler.in_use());
         const auto decode = [&](const uint8_t *bytes, const uint32_t byte_count) {
             if (needs_rate_conversion)
                 runtime->decoder->send(bytes, byte_count);

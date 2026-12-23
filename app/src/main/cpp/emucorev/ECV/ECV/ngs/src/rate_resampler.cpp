@@ -148,7 +148,36 @@ bool ensure_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime, Ster
         return true;
     }
 
+    if (!logical.needs_reset && !runtime.context && logical.moved) {
+        // a restored state
+        logical.input_history.compact();
+        runtime.context = StereoFloatResampler::continue_stream(logical.source_rate, logical.dest_rate, logical.position,
+            reinterpret_cast<const float *>(logical.input_history.read_bytes()), static_cast<int>(logical.input_history.available_frames()));
+        if (runtime.context) {
+            runtime.source_rate = logical.source_rate;
+            runtime.dest_rate = logical.dest_rate;
+            if (source_rate == runtime.source_rate && dest_rate == runtime.dest_rate)
+                return true;
+        }
+    }
+
+    if (!logical.needs_reset && runtime.context && runtime.context->change_rates(source_rate, dest_rate)) {
+        runtime.source_rate = source_rate;
+        runtime.dest_rate = dest_rate;
+        logical.moved = true;
+        logical.position = runtime.context->position();
+        logical.total_input_frames = logical.input_history.available_frames();
+        logical.source_rate = source_rate;
+        logical.dest_rate = dest_rate;
+        return true;
+    }
+
     destroy_stereo_rate_resampler(runtime);
+    if (logical.moved) {
+        logical.moved = false;
+        logical.position = {};
+        logical.total_input_frames = logical.input_history.available_frames();
+    }
     if (!create_stereo_rate_resampler(runtime, source_rate, dest_rate)) {
         return false;
     }
@@ -201,6 +230,8 @@ uint32_t process_stereo_rate_resampler(StereoRateResamplerRuntimeState &runtime,
 
     logical.input_history.append_bytes(input, input_frames);
     logical.total_input_frames += input_frames;
+    if (logical.moved)
+        logical.position = runtime.context->position();
     trim_history(runtime, logical);
 
     return static_cast<uint32_t>(produced_samples);
