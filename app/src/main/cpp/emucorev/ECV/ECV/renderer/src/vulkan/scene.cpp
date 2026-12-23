@@ -32,6 +32,7 @@
 
 #include <gxm/functions.h>
 #include <mem/functions.h>
+#include <renderer/depth_window.h>
 #include <renderer/functions.h>
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/uniform_slack.h>
@@ -840,15 +841,29 @@ static void fill_frag_ublock(VKContext &context) {
         : 0.0f;
 }
 
+// host pixels of the scene per pixel of its colour surface
+static float fragment_res_multiplier(const VKContext &context) {
+    const bool has_msaa = context.render_target->multisample_mode;
+    const bool has_downscale = context.record.color_surface.downscale;
+    const float multiplier = context.state.res_multiplier;
+    if (has_msaa && !has_downscale)
+        return multiplier * 2;
+    if (!has_msaa && has_downscale)
+        return multiplier / 2;
+    return multiplier;
+}
+
+// whether a texture the fragment program samples needs the corrections behind SAMPLER_CASTS_SPECIALIZATION_ID
+static bool needs_sampler_casts(const VKContext &context, const FragmentProgram &program) {
+    const uint32_t used = static_cast<uint32_t>(program.textures_used.to_ulong());
+    const auto &block = context.curr_frag_ublock;
+    return (block.raw_cast_bits & used) != 0 || ((block.cast_sampler_bits & used) != 0 && fragment_res_multiplier(context) != 1.0f);
+}
+
 // the part of the block filled after the debug overrides of fill_frag_ublock's values
 static void fill_frag_ublock_late(VKContext &context) {
     auto &frag_ublock = context.curr_frag_ublock.base_block;
-    const bool has_msaa = context.render_target->multisample_mode;
-    const bool has_downscale = context.record.color_surface.downscale;
-    if (has_msaa && !has_downscale)
-        frag_ublock.res_multiplier *= 2;
-    else if (!has_msaa && has_downscale)
-        frag_ublock.res_multiplier /= 2;
+    frag_ublock.res_multiplier = fragment_res_multiplier(context);
 
     // Cast-sampler UV re-anchor inputs
     frag_ublock.cast_sampler_mask = static_cast<float>(context.curr_frag_ublock.cast_sampler_bits);
@@ -945,9 +960,10 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
     std::memcpy(block + Block::get_buffer_addresses_offset(0), shown_addresses, sizeof(shown_addresses));
     shader::FetchLiftIo io;
     io.block_decides_per_draw = false;
-    // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off
+    // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off. A sampled colour is unknown to it
+    // with and without the cast corrections.
     io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
-        if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID)
+        if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID && spec_id != shader::SAMPLER_CASTS_SPECIALIZATION_ID)
             return false;
         value = 0;
         return true;
@@ -1071,7 +1087,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         return;
     }
 
-    // DOA5 black clothes fix:
+    // the fragment shader reads (0,0,0,1) for an input the vertex program does not write (hints.vertex_output_mask)
     {
         const SceGxmVertexProgram *gxm_vp = context.record.vertex_program.get(mem);
         if (gxm_vp && gxm_vp->renderer_data) {
@@ -1081,7 +1097,6 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                 const SceGxmProgram *vp_gxp = renderer::get_program(*gxm_vp, mem);
                 vp_data->varying_location_mask = vp_gxp ? vertex_varying_location_mask(*vp_gxp) : 0;
             }
-            context.curr_frag_ublock.set_iterator_written_mask(vp_data->varying_location_mask);
         }
     }
 
@@ -1151,6 +1166,12 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.record.mask_test = mask_test;
             context.refresh_pipeline = true;
         }
+    }
+
+    const bool sampler_casts = needs_sampler_casts(context, *frag_program->renderer_data);
+    if (context.record.sampler_casts != sampler_casts) {
+        context.record.sampler_casts = sampler_casts;
+        context.refresh_pipeline = true;
     }
 
     if (!context.in_renderpass)
@@ -1483,8 +1504,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     auto &vert_ublock = context.curr_vert_ublock.base_block;
     vert_ublock.viewport_flip = context.record.viewport_flip;
     vert_ublock.viewport_flag = (context.record.viewport_flat) ? 0.0f : 1.0f;
-    vert_ublock.z_offset = context.record.z_offset;
-    vert_ublock.z_scale = context.record.z_scale;
+    const DepthWindow depth = depth_window(context.record.z_offset, context.record.z_scale);
+    vert_ublock.z_offset = depth.shader_offset;
+    vert_ublock.z_scale = depth.shader_scale;
     vert_ublock.point_size = raster::point_size(context.record.line_width, context.state.res_multiplier, context.state.gpu_caps.large_points,
         context.state.gpu_caps.max_point_size);
     vert_ublock.w_clamp = context.record.w_clamp_off ? 0.0f : context.w_clamp_value;

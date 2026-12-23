@@ -92,6 +92,10 @@ constexpr const char *compile_event_name(CompileEvent event) {
     return "ECV ?";
 }
 
+struct CompileStats;
+// one line for a frame that waited long for the work above: what it waited for (pipeline_cache.cpp)
+void log_compile_frame(const CompileStats &stats, uint64_t blocked_ns);
+
 struct CompileStats {
     struct Counter {
         std::atomic<uint32_t> count{ 0 };
@@ -112,6 +116,10 @@ struct CompileStats {
     std::array<std::atomic<uint32_t>, frame_limits_ns.size()> frames_over{};
     std::atomic<uint64_t> worst_frame_ns{ 0 };
     std::atomic<uint64_t> frame_blocked_ns{ 0 }; // the frame being drawn
+    // render thread: the totals at the end of the last frame that was blocked at all
+    static constexpr uint64_t report_frame_ns = 20'000'000;
+    std::array<uint32_t, compile_event_count> seen_count{};
+    std::array<uint64_t, compile_event_count> seen_ns{};
 
     Counter &operator[](CompileEvent event) { return events[static_cast<size_t>(event)]; }
 
@@ -125,6 +133,12 @@ struct CompileStats {
             if (blocked >= frame_limits_ns[i])
                 frames_over[i].fetch_add(1, std::memory_order_relaxed);
         raise(worst_frame_ns, blocked);
+        if (blocked >= report_frame_ns)
+            log_compile_frame(*this, blocked);
+        for (size_t i = 0; i < compile_event_count; i++) {
+            seen_count[i] = events[i].count.load(std::memory_order_relaxed);
+            seen_ns[i] = events[i].total_ns.load(std::memory_order_relaxed);
+        }
     }
 
     void reset() {
@@ -138,6 +152,8 @@ struct CompileStats {
             n = 0;
         worst_frame_ns = 0;
         frame_blocked_ns = 0;
+        seen_count = {};
+        seen_ns = {};
     }
 
     static void raise(std::atomic<uint64_t> &max, uint64_t value) {

@@ -26,7 +26,12 @@
 #include <SPIRV/GLSL.std.450.h>
 #include <features/state.h>
 
+#include <algorithm>
+#include <bit>
 #include <bitset>
+#include <cmath>
+#include <limits>
+#include <optional>
 
 namespace shader::usse::utils {
 
@@ -1053,7 +1058,6 @@ static spv::Id apply_modifiers(spv::Builder &b, const SpirvUtilFunctions &utils,
     const bool is_int = b.isIntType(contained_type);
     const bool is_uint = b.isUintType(contained_type);
 
-    const int num_comp = b.getNumComponents(val);
     spv::Id dest_type = b.getTypeId(val);
 
     spv::Id result = val;
@@ -1070,26 +1074,103 @@ static spv::Id apply_modifiers(spv::Builder &b, const SpirvUtilFunctions &utils,
 
     // Apply modifier flags
     if (flags & shader::usse::RegisterFlags::Negative) {
-        // Negate the value
-        spv::Id c0 = spv::NoResult;
-        spv::Op sub_op = spv::OpAny;
-
-        if (is_int) {
-            c0 = b.makeIntConstant(0);
-            sub_op = spv::OpISub;
-        } else if (is_uint) {
-            c0 = b.makeUintConstant(0);
-            sub_op = spv::OpISub;
-        } else {
-            c0 = b.makeFloatConstant(0.0f);
-            sub_op = spv::OpFSub;
-        }
-
-        std::vector<spv::Id> ops(num_comp, c0);
-        result = b.createBinOp(sub_op, dest_type, (num_comp == 1) ? c0 : b.makeCompositeConstant(dest_type, ops), result);
+        // the unit turns the sign bit over, so that 0 becomes -0
+        if (is_int || is_uint)
+            result = b.createBinOp(spv::OpISub, dest_type, make_uniform_vector_from_type(b, dest_type, 0), result);
+        else
+            result = b.createUnaryOp(spv::OpFNegate, dest_type, result);
     }
 
     return result;
+}
+
+const SpirvUtilFunctions::HalfValue *find_half(const SpirvUtilFunctions &utils, const spv::Id value) {
+    const auto it = utils.halves.find(value);
+    return it == utils.halves.end() ? nullptr : &it->second;
+}
+
+spv::Id widen_half(spv::Builder &b, SpirvUtilFunctions &utils, const spv::Id half, const float bound) {
+    b.addCapability(spv::CapabilityFloat16);
+    const spv::Id wide = b.createUnaryOp(spv::OpFConvert, make_vector_or_scalar_type(b, b.makeFloatType(32), b.getNumComponents(half)), half);
+    utils.halves[wide] = { half, bound };
+    return wide;
+}
+
+static spv::Id make_half_constant(spv::Builder &b, const float value, const int comp_count) {
+    const spv::Id scalar = b.makeFloat16Constant(value);
+    if (comp_count == 1)
+        return scalar;
+    return b.makeCompositeConstant(b.makeVectorType(b.makeFloatType(16), comp_count), std::vector<spv::Id>(comp_count, scalar));
+}
+
+// |x| and -x, the same as apply_modifiers
+static spv::Id apply_half_modifiers(spv::Builder &b, const SpirvUtilFunctions &utils, const RegisterFlags flags, spv::Id half) {
+    const spv::Id type = b.getTypeId(half);
+    if (flags & RegisterFlags::Absolute)
+        half = b.createBuiltinCall(type, utils.std_builtins, GLSLstd450FAbs, { half });
+    if (flags & RegisterFlags::Negative)
+        half = b.createUnaryOp(spv::OpFNegate, type, half);
+    return half;
+}
+
+static std::optional<float> constant_channel_value(const SwizzleChannel channel) {
+    switch (channel) {
+    case SwizzleChannel::C_0: return 0.0f;
+    case SwizzleChannel::C_1: return 1.0f;
+    case SwizzleChannel::C_2: return 2.0f;
+    case SwizzleChannel::C_H: return 0.5f;
+    default: return std::nullopt;
+    }
+}
+
+// Can a half hold the value unchanged (zero or a normal half)?
+static bool is_exact_half(const float value) {
+    const float magnitude = std::fabs(value);
+    return magnitude == 0.0f || (magnitude >= 0x1p-14f && magnitude <= half_max && (std::bit_cast<uint32_t>(value) & 0x1FFFu) == 0);
+}
+
+// An F16 operand made of constants only
+static spv::Id load_half_constants(spv::Builder &b, SpirvUtilFunctions &utils, const RegisterFlags flags, const std::vector<float> &values) {
+    std::vector<spv::Id> lanes;
+    float bound = 0.0f;
+    for (const float value : values) {
+        lanes.push_back(b.makeFloat16Constant(value));
+        bound = std::max(bound, std::fabs(value));
+    }
+    const spv::Id half = lanes.size() == 1 ? lanes[0]
+                                           : b.makeCompositeConstant(b.makeVectorType(b.makeFloatType(16), static_cast<int>(lanes.size())), lanes);
+    return widen_half(b, utils, apply_half_modifiers(b, utils, flags, half), bound);
+}
+
+// An F16 operand of a register bank. words: the one or two register words that hold the lanes, x of the swizzle is the first lane of the first
+// word (with a single word the lanes above it repeat, as in unpack())
+static spv::Id load_half_lanes(spv::Builder &b, SpirvUtilFunctions &utils, const spv::Id words, const Swizzle4 &swizzle, const Imm4 dest_mask, const RegisterFlags flags) {
+    const spv::Id type_f16 = b.makeFloatType(16);
+    const int lane_count = b.getNumComponents(words) * 2;
+    const spv::Id lanes = b.createUnaryOp(spv::OpBitcast, b.makeVectorType(type_f16, lane_count), words);
+
+    std::vector<spv::Id> picked;
+    for (int i = 0; i < 4; i++) {
+        if (!(dest_mask & (1 << i)))
+            continue;
+        if (const auto value = constant_channel_value(swizzle[i]))
+            picked.push_back(b.makeFloat16Constant(*value));
+        else
+            picked.push_back(b.createCompositeExtract(lanes, type_f16, (static_cast<int>(swizzle[i]) - static_cast<int>(SwizzleChannel::C_X)) % lane_count));
+    }
+    const spv::Id half = picked.size() == 1 ? picked[0] : b.createCompositeConstruct(b.makeVectorType(type_f16, static_cast<int>(picked.size())), picked);
+    return widen_half(b, utils, apply_half_modifiers(b, utils, flags, half), half_max);
+}
+
+// A finite result that is too large for a half becomes the largest half, NaN stays NaN
+static spv::Id saturate_half(spv::Builder &b, spv::Id half) {
+    const int comp_count = b.getNumComponents(half);
+    const spv::Id type = b.getTypeId(half);
+    const spv::Id bool_type = make_vector_or_scalar_type(b, b.makeBoolType(), comp_count);
+    const spv::Id largest = make_half_constant(b, half_max, comp_count);
+    const spv::Id smallest = make_half_constant(b, -half_max, comp_count);
+    half = b.createTriOp(spv::OpSelect, type, b.createBinOp(spv::OpFOrdGreaterThan, bool_type, half, largest), largest, half);
+    return b.createTriOp(spv::OpSelect, type, b.createBinOp(spv::OpFOrdLessThan, bool_type, half, smallest), smallest, half);
 }
 
 spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, const FeatureState &features, Operand op, const Imm4 dest_mask, int shift_offset) {
@@ -1221,6 +1302,21 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
                     return b.makeFloatConstant(value);
                 }
             };
+
+            if (features.half_arithmetic && op.type == DataType::F16) {
+                const float *const banks[4] = { usse::f16_constant_table_bank0, usse::f16_constant_table_bank1, usse::f16_constant_table_bank2, usse::f16_constant_table_bank3 };
+                std::vector<float> values;
+                for (int i = 0; i < 4; i++) {
+                    if (!(dest_mask & (1 << i)))
+                        continue;
+                    const int channel = static_cast<int>(op.swizzle[i]) - static_cast<int>(SwizzleChannel::C_X);
+                    const float value = channel < 4 ? banks[channel][op.num] : constant_channel_value(op.swizzle[i]).value_or(std::numeric_limits<float>::quiet_NaN());
+                    if (is_exact_half(value))
+                        values.push_back(value);
+                }
+                if (values.size() == dest_mask_to_comp_count(dest_mask))
+                    return load_half_constants(b, utils, op.flags, values);
+            }
 
             for (int i = 0; i < 4; i++) {
                 if (dest_mask & (1 << i)) {
@@ -1407,6 +1503,15 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
         // This is the default value of the lowest swizzle channel.
         // Which means that no mask is on, all of the loadable ones, are constant swizzle channel.
         // Iterates through all of them and build a composite constant
+        if (features.half_arithmetic && op.type == DataType::F16) {
+            std::vector<float> values;
+            for (int i = 0; i < 4; i++) {
+                if (dest_mask & (1 << i))
+                    values.push_back(constant_channel_value(op.swizzle[i]).value_or(0.0f));
+            }
+            return load_half_constants(b, utils, op.flags, values);
+        }
+
         std::vector<spv::Id> comps;
 
         for (int i = 0; i < 4; i++) {
@@ -1478,6 +1583,9 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     if (first_pass == spv::NoResult) {
         return first_pass;
     }
+
+    if (features.half_arithmetic && op.type == DataType::F16)
+        return load_half_lanes(b, utils, first_pass, op.swizzle, dest_mask, op.flags);
 
     if (size_comp != 4) {
         // Second pass: Do unpack
@@ -1657,6 +1765,27 @@ void store(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFuncti
             return b.createOp(spv::OpVectorExtractDynamic, type_f32, { b.createLoad(word_vec, spv::NoPrecision), b.makeIntConstant(word_offset % 4) });
         };
 
+        // The lanes of the word that the instruction does not write keep their bits
+        const auto merge_written_bits = [&](const spv::Id word, const uint32_t written_bits, const int component) {
+            if (written_bits == 0xFFFFFFFFu)
+                return word;
+            const auto u32 = b.makeUintType(32);
+            const auto original = b.createUnaryOp(spv::OpBitcast, u32, load_original_word(component));
+            const auto packed = b.createUnaryOp(spv::OpBitcast, u32, word);
+            const auto keep = b.createBinOp(spv::OpBitwiseAnd, u32, original, b.makeUintConstant(~written_bits));
+            const auto replace = b.createBinOp(spv::OpBitwiseAnd, u32, packed, b.makeUintConstant(written_bits));
+            return b.createUnaryOp(spv::OpBitcast, type_f32, b.createBinOp(spv::OpBitwiseOr, u32, keep, replace));
+        };
+
+        spv::Id halves_of_source = spv::NoResult;
+        if (features.half_arithmetic && dest.type == DataType::F16) {
+            b.addCapability(spv::CapabilityFloat16);
+            const auto *known = find_half(utils, source);
+            halves_of_source = known ? known->id : b.createUnaryOp(spv::OpFConvert, make_vector_or_scalar_type(b, b.makeFloatType(16), total_comp_source), source);
+            if (!known || known->bound > half_max)
+                halves_of_source = saturate_half(b, halves_of_source);
+        }
+
         // We need to pack source
         for (auto i = 0; i < 4 - nearest_swizz_on; i += num_comp_in_float) {
             uint32_t written_bits = 0;
@@ -1671,6 +1800,23 @@ void store(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFuncti
             // Keep the existing zero-padding behavior for a touched FX10 word.
             if (dest.type == DataType::C10)
                 written_bits |= 0xC0000000u;
+
+            if (halves_of_source) {
+                std::vector<spv::Id> lanes;
+                for (int j = 0; j < num_comp_in_float; j++) {
+                    if (!(dest_mask & (1 << (nearest_swizz_on + i + j))))
+                        lanes.push_back(b.makeFloat16Constant(0.0f));
+                    else if (total_comp_source == 1)
+                        lanes.push_back(halves_of_source);
+                    else
+                        lanes.push_back(b.createCompositeExtract(halves_of_source, b.makeFloatType(16), std::min(source_value_taken_count++, static_cast<int>(total_comp_source) - 1)));
+                }
+                const spv::Id pair = b.createCompositeConstruct(b.makeVectorType(b.makeFloatType(16), 2), lanes);
+                // through uint: the Adreno 750 driver refuses a program that reinterprets two halves as one float directly
+                const spv::Id word = b.createUnaryOp(spv::OpBitcast, type_f32, b.createUnaryOp(spv::OpBitcast, b.makeUintType(32), pair));
+                composites.push_back(merge_written_bits(word, written_bits, nearest_swizz_on + i));
+                continue;
+            }
 
             // Shuffle to get the type out
             std::vector<spv::Id> ops;
@@ -1693,17 +1839,7 @@ void store(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFuncti
             spv::Id result = ops.size() == 1 ? ops[0] : b.createCompositeConstruct(result_type, ops);
             result = pack_one(b, utils, features, result, dest.type);
 
-            if (written_bits != 0xFFFFFFFFu) {
-                const auto u32 = b.makeUintType(32);
-                const auto original = b.createUnaryOp(spv::OpBitcast, u32, load_original_word(nearest_swizz_on + i));
-                const auto packed = b.createUnaryOp(spv::OpBitcast, u32, result);
-                const auto keep = b.createBinOp(spv::OpBitwiseAnd, u32, original, b.makeUintConstant(~written_bits));
-                const auto replace = b.createBinOp(spv::OpBitwiseAnd, u32, packed, b.makeUintConstant(written_bits));
-                result = b.createUnaryOp(spv::OpBitcast, type_f32, b.createBinOp(spv::OpBitwiseOr, u32, keep, replace));
-            }
-
-            composites.push_back(result);
-
+            composites.push_back(merge_written_bits(result, written_bits, nearest_swizz_on + i));
         }
 
         if (composites.size() == 1) {

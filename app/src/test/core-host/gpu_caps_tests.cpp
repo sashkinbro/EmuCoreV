@@ -1,5 +1,6 @@
 // Capability layer / strategy table (renderer/vulkan/gpu_caps.h): every path is picked from caps, never from a vendor, one path per tier,
 // and the tier below exists only as the fallback for a driver without the feature.
+#include <renderer/depth_window.h>
 #include <renderer/vulkan/gpu_caps.h>
 
 #include <gtest/gtest.h>
@@ -213,24 +214,78 @@ TEST(GpuStrategy, DescribeLineHasStableKeys) {
         EXPECT_NE(d.find(key), std::string::npos) << key;
 }
 
-// The Vita depth range rule (near: clamp, far: clip) gets the best tier the device can express
+// The Vita depth range rule (renderer/depth_window.h): clip distances need both features, everybody else lets the rasteriser clip
 TEST(GpuStrategy, DepthRangeTierFollowsDepthClampAndClipDistances) {
     GpuCaps c = tiler_caps();
     c.depth_clamp = c.shader_clip_distance = true;
     EXPECT_EQ(choose_strategy(c).depth_range, DepthRangePath::ClampClipDistance);
+    EXPECT_NE(describe(c, choose_strategy(c)).find("depth_range=clamp+clip-distance"), std::string::npos);
+    ForcedPaths f;
+    f.vertex_clamp_depth = true;
+    EXPECT_EQ(choose_strategy(c, f).depth_range, DepthRangePath::VertexClamp);
     c.shader_clip_distance = false;
-    EXPECT_EQ(choose_strategy(c).depth_range, DepthRangePath::FragmentDiscard);
+    EXPECT_EQ(choose_strategy(c).depth_range, DepthRangePath::VertexClamp);
     c.depth_clamp = false;
     c.shader_clip_distance = true;
     EXPECT_EQ(choose_strategy(c).depth_range, DepthRangePath::VertexClamp);
+}
 
-    c.depth_clamp = c.shader_clip_distance = true;
-    ForcedPaths f;
-    f.fragment_discard_depth = true;
-    EXPECT_EQ(choose_strategy(c, f).depth_range, DepthRangePath::FragmentDiscard);
-    f.vertex_clamp_depth = true;
-    EXPECT_EQ(choose_strategy(c, f).depth_range, DepthRangePath::VertexClamp);
-    EXPECT_NE(describe(c, choose_strategy(c)).find("depth_range=clamp+clip-distance"), std::string::npos);
+// What the console did with quads of one depth (z over w), read back from its depth memory 2026-12-23: -1 = not drawn. (It also cuts
+// 1.0000001, which (z + w) / 2 rounds to the far plane.)
+namespace {
+struct ConsoleDepth {
+    float z;
+    float usual; // viewport 0.5, 0.5
+    float from_zero; // viewport 0, 1
+};
+constexpr ConsoleDepth console_depths[] = {
+    { 0.5f, 0.75f, 0.5f }, { 0.0f, 0.5f, 0.0f }, { 1.0f, 1.0f, 1.0f }, { 1.00001f, -1.0f, -1.0f }, { 1.5f, -1.0f, -1.0f },
+    { -0.0001f, 0.49995f, 0.0f }, { -0.5f, 0.25f, 0.0f }, { -0.99f, 0.005f, 0.0f }, { -1.0f, 0.0f, 0.0f }, { -1.01f, -1.0f, -1.0f },
+    { -3.0f, -1.0f, -1.0f },
+};
+
+// the vertex shader (make_vert_finalize_function) and a rasteriser without depth clamp, for a quad with w = 1
+float host_depth(float z, const renderer::DepthWindow &window) {
+    float out = z * window.shader_scale + window.shader_offset;
+    if (std::abs(z) <= 1.0f)
+        out = std::min(std::max(out, 0.0f), 1.0f);
+    if (out < 0.0f || out > 1.0f)
+        return -1.0f;
+    return window.min_depth + (window.max_depth - window.min_depth) * out;
+}
+} // namespace
+
+TEST(DepthWindow, DrawsWhatTheConsoleDraws) {
+    for (const ConsoleDepth &c : console_depths) {
+        EXPECT_NEAR(host_depth(c.z, renderer::depth_window(0.5f, 0.5f)), c.usual, 1e-6f) << c.z;
+        EXPECT_NEAR(host_depth(c.z, renderer::depth_window(0.0f, 1.0f)), c.from_zero, 1e-6f) << c.z;
+    }
+}
+
+TEST(DepthWindow, TheRasteriserClipsWhereverTheRangeFits) {
+    using renderer::depth_window;
+    const auto usual = depth_window(0.5f, 0.5f);
+    EXPECT_TRUE(usual.native_clip);
+    EXPECT_EQ(usual.min_depth, 0.0f);
+    EXPECT_EQ(usual.max_depth, 1.0f);
+    const auto weapon = depth_window(0.05f, 0.05f); // Killzone
+    EXPECT_TRUE(weapon.native_clip);
+    EXPECT_NEAR(weapon.max_depth, 0.1f, 1e-7f);
+    const auto rounded = depth_window(0.502f, 0.498f); // Tearaway: 0.502 + 0.498 may exceed 1
+    EXPECT_TRUE(rounded.native_clip);
+    EXPECT_LE(rounded.max_depth, 1.0f);
+    const auto reversed = depth_window(0.5f, -0.5f);
+    EXPECT_TRUE(reversed.native_clip);
+    EXPECT_EQ(reversed.min_depth, 1.0f);
+    EXPECT_EQ(reversed.max_depth, 0.0f);
+    const auto behind_all = depth_window(999.0f, 0.0f); // Tearaway
+    EXPECT_TRUE(behind_all.native_clip);
+    EXPECT_EQ(behind_all.min_depth, 1.0f);
+    EXPECT_EQ(behind_all.max_depth, 1.0f);
+    const auto from_zero = depth_window(0.0f, 1.0f);
+    EXPECT_FALSE(from_zero.native_clip);
+    EXPECT_EQ(from_zero.shader_offset, 0.0f);
+    EXPECT_EQ(from_zero.shader_scale, 1.0f);
 }
 
 TEST(GpuDriverFacts, QualcommFactsComeFromTheDriverIdAndTheVersionOnlyWithoutIt) {

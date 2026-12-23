@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <unordered_map>
+
 #include <SPIRV/SpvBuilder.h>
 #include <shader/usse_translator_types.h>
 #include <shader/usse_types.h>
@@ -51,6 +53,14 @@ struct SpirvUtilFunctions {
     // (and the renderer must write it back, see UsseTranslationStats::buffer_store_count)
     uint32_t buffer_store_count{ 0 };
 
+    // Values that were widened from halves (features.half_arithmetic). load() leaves the halves of an F16 operand here, F16 instructions
+    // compute with them and store() writes them back without a conversion. The key is the 32-bit value every other instruction sees.
+    struct HalfValue {
+        spv::Id id{};
+        float bound = 0.0f; // no lane is larger than this; above half_max the value has to be saturated when it is stored
+    };
+    std::unordered_map<spv::Id, HalfValue> halves;
+
     // Private uint[] copy of the program's literal buffer, created on the first dynamic-index (or store) access
     spv::Id literal_buffer_array{};
     // set once a store to the literal buffer has been emitted: later literal reads must see the written data (read the mirror, not the constants)
@@ -66,6 +76,13 @@ spv::Id unpack(spv::Builder &b, SpirvUtilFunctions &utils, const FeatureState &f
 
 spv::Id unpack_one(spv::Builder &b, SpirvUtilFunctions &utils, const FeatureState &features, spv::Id scalar, const DataType type);
 spv::Id pack_one(spv::Builder &b, SpirvUtilFunctions &utils, const FeatureState &features, spv::Id vec, const DataType source_type);
+
+constexpr float half_max = 65504.0f;
+
+// The halves behind a value that load() or widen_half() made, nullptr when it has none
+const SpirvUtilFunctions::HalfValue *find_half(const SpirvUtilFunctions &utils, spv::Id value);
+// Makes the 32-bit value of a half (or a vector of halves) and remembers where it came from
+spv::Id widen_half(spv::Builder &b, SpirvUtilFunctions &utils, spv::Id half, float bound);
 
 spv::Id fetch_memory(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunctions &utils, spv::Id addr);
 // Writes `value` (uint32, only the low `bits` bits are used) at byte address `addr` of the storage-buffer copy of the guest buffers.

@@ -314,6 +314,15 @@ Lane pack_half(const Lane &x, const Lane &y) {
     return l;
 }
 
+// A half is kept as the 32-bit value it stands for: this is what a value becomes when it is stored in one
+Lane round_to_half(const Lane &l) {
+    if (l.kind == L_CONST)
+        return cstf(half_to_float(float_to_half(fv(l))), l.ext);
+    if (l.kind == L_SCALED && std::fabs(l.k[0]) > 65504.0f)
+        return poison();
+    return l;
+}
+
 void unpack_half(const Lane &l, Lane out[2]) {
     if (l.kind == L_CONST) {
         out[0] = cstf(half_to_float(static_cast<uint16_t>(l.bits & 0xFFFFu)), l.ext);
@@ -359,7 +368,7 @@ enum TypeKind : uint8_t {
 struct Type {
     TypeKind kind = T_OTHER;
     bool is_signed = false;
-    bool supported = false; // made of 32-bit scalars only
+    bool supported = false; // made of 32-bit scalars and halves only
     uint32_t width = 0;
     uint32_t elem = 0; // vector/matrix/array element, pointer pointee, image sampled type
     uint32_t count = 0; // vector/matrix/array length
@@ -369,6 +378,11 @@ struct Type {
     std::vector<uint32_t> members;
     std::vector<uint32_t> member_lane_offset;
 };
+
+// a half or a vector of halves
+bool is_half(const Type &t) {
+    return t.width == 16;
+}
 
 struct Decoration {
     bool has_set = false, has_binding = false, has_location = false, has_builtin = false, has_stride = false, has_spec_id = false;
@@ -911,12 +925,12 @@ bool Module::parse_module(const uint32_t *code, size_t count) {
             types[w[1]] = Type{ .kind = T_INT, .is_signed = w[3] != 0, .supported = w[2] == 32, .width = w[2], .lanes = 1 };
             break;
         case spv::OpTypeFloat:
-            types[w[1]] = Type{ .kind = T_FLOAT, .supported = w[2] == 32, .width = w[2], .lanes = 1 };
+            types[w[1]] = Type{ .kind = T_FLOAT, .supported = w[2] == 32 || w[2] == 16, .width = w[2], .lanes = 1 };
             break;
         case spv::OpTypeVector:
         case spv::OpTypeMatrix: {
             const Type &e = types[w[2]];
-            types[w[1]] = Type{ .kind = op == spv::OpTypeVector ? T_VECTOR : T_MATRIX, .supported = e.supported, .elem = w[2], .count = w[3], .lanes = e.lanes * w[3] };
+            types[w[1]] = Type{ .kind = op == spv::OpTypeVector ? T_VECTOR : T_MATRIX, .supported = e.supported, .width = e.width, .elem = w[2], .count = w[3], .lanes = e.lanes * w[3] };
             break;
         }
         case spv::OpTypeArray: {
@@ -1059,7 +1073,7 @@ void Module::init_globals() {
                     bits = value;
             }
             ValRef v = make_lanes(w[1], 1);
-            arena[v.a] = cst(bits, 0);
+            arena[v.a] = is_half(t) ? cstf(half_to_float(static_cast<uint16_t>(bits)), 0) : cst(bits, 0);
             ids[w[2]] = v;
             break;
         }
@@ -1370,7 +1384,7 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
             break;
         }
         }
-        arena[r.a + i] = out;
+        arena[r.a + i] = is_half(rt) ? round_to_half(out) : out;
     }
     set_result(result, r);
 }
@@ -1442,8 +1456,10 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
                 return;
             }
             ValRef r = make_lanes(w[1], rt.lanes);
-            for (uint32_t i = 0; i < rt.lanes; i++)
-                arena[r.a + i] = fn(arena[a.a + i]);
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                const Lane out = fn(arena[a.a + i]);
+                arena[r.a + i] = is_half(rt) ? round_to_half(out) : out;
+            }
             set_result(w[2], r);
         };
         const auto binary = [&](auto fn) {
@@ -1455,8 +1471,10 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
                 return;
             }
             ValRef r = make_lanes(w[1], rt.lanes);
-            for (uint32_t i = 0; i < rt.lanes; i++)
-                arena[r.a + i] = fn(arena[a.a + i], arena[b.a + i]);
+            for (uint32_t i = 0; i < rt.lanes; i++) {
+                const Lane out = fn(arena[a.a + i], arena[b.a + i]);
+                arena[r.a + i] = is_half(rt) ? round_to_half(out) : out;
+            }
             set_result(w[2], r);
         };
         // an operation computed on known values only
@@ -1467,7 +1485,18 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             binary([&](const Lane &a, const Lane &b) { return both_const(a, b) ? cst(fn(a.bits, b.bits), a.ext | b.ext) : opaque(a, b); });
         };
         const auto float_cmp = [&](auto fn) {
-            binary([&](const Lane &a, const Lane &b) { return both_const(a, b) ? cst(fn(fv(a), fv(b)) ? 1u : 0u, a.ext | b.ext) : opaque(a, b); });
+            binary([&](const Lane &a, const Lane &b) {
+                if (both_const(a, b))
+                    return cst(fn(fv(a), fv(b)) ? 1u : 0u, a.ext | b.ext);
+                // The answer is known when it is the same at both ends of the range of the scaled colour (the saturation of a half)
+                if (a.kind == L_SCALED && b.kind == L_CONST && !std::isnan(fv(b))) {
+                    float lo, hi;
+                    scaled_range(a, lo, hi);
+                    if (fv(b) < lo || fv(b) > hi)
+                        return cst(fn(lo, fv(b)) ? 1u : 0u, b.ext);
+                }
+                return opaque(a, b);
+            });
         };
 
         switch (op) {
@@ -1637,6 +1666,24 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
                 p.type = rt.elem;
                 p.pos = static_cast<uint64_t>(lo.bits) | (static_cast<uint64_t>(hi.bits) << 32);
                 set_result(w[2], make_ptr(w[1], p));
+                break;
+            }
+            const bool to_halves = is_half(rt), from_halves = s.tag == V_LANES && is_half(type(s.type));
+            if (s.tag == V_LANES && rt.supported && to_halves != from_halves) {
+                // two halves share one 32-bit lane
+                if (to_halves ? rt.lanes != 2 * s.n : 2 * rt.lanes != s.n) {
+                    fail();
+                    return {};
+                }
+                const uint32_t from = s.a, words32 = to_halves ? s.n : rt.lanes;
+                ValRef r = make_lanes(w[1], rt.lanes);
+                for (uint32_t i = 0; i < words32; i++) {
+                    if (to_halves)
+                        unpack_half(Lane(arena[from + i]), &arena[r.a + 2 * i]);
+                    else
+                        arena[r.a + i] = pack_half(arena[from + 2 * i], arena[from + 2 * i + 1]);
+                }
+                set_result(w[2], r);
                 break;
             }
             if (s.tag != V_LANES || !rt.supported || rt.lanes != s.n) {
@@ -2074,7 +2121,7 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
         case spv::OpUConvert:
         case spv::OpSConvert:
         case spv::OpFConvert:
-            // 32-bit to 32-bit only (other widths are refused by the type check)
+            // 32 bits, or halves (kept as their 32-bit value, rounded by unary())
             unary([](const Lane &a) { return a; });
             break;
         case spv::OpExtInst:

@@ -694,7 +694,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             .independentBlend = physical_device_features.independentBlend,
             // per-sample framebuffer fetch of multisampled scenes (B140)
             .sampleRateShading = physical_device_features.sampleRateShading,
-            // depth range tiers ClampClipDistance / FragmentDiscard (gpu_caps.h DepthRangePath)
+            // depth range tier ClampClipDistance (gpu_caps.h DepthRangePath)
             .depthClamp = physical_device_features.depthClamp,
             // P1: features the code relies on (BCn/ASTC/ETC2 texture formats, depth bias clamp) are enabled whenever the driver has them;
             // formats are still gated per-format by vkGetPhysicalDeviceFormatProperties
@@ -731,6 +731,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         // look for optional extensions
         std::vector<const char *> device_extensions = required_device_extensions_for(physical_device_properties);
         bool temp_bool;
+        bool support_half_floats = false;
         bool support_global_priority = false;
         bool support_buffer_device_address = false;
         bool support_external_memory = false;
@@ -763,8 +764,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             { vk::KHRBufferDeviceAddressExtensionName, &support_buffer_device_address },
             // needed for uniform uvec2 arrays not to take twice the size
             { vk::KHRUniformBufferStandardLayoutExtensionName, &support_standard_layout },
-            // needed for FSR
-            { vk::KHRShaderFloat16Int8ExtensionName, &support_fsr },
+            // needed for FSR and for the F16 instructions of the shaders
+            { vk::KHRShaderFloat16Int8ExtensionName, &support_half_floats },
             // used for accurate programmable blending on desktop GPUs
             { vk::EXTFragmentShaderInterlockExtensionName, &support_shader_interlock },
             { vk::EXTDeviceFaultExtensionName, &support_device_fault },
@@ -923,12 +924,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             }
         }
 
-        support_fsr &= static_cast<bool>(physical_device_features.shaderInt16);
-        if (support_fsr) {
-            // double check for FP16 support
+        if (support_half_floats) {
+            // the extension may offer 8-bit integers only
             auto props = physical_device.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceShaderFloat16Int8Features>();
-            support_fsr = static_cast<bool>(props.get<vk::PhysicalDeviceShaderFloat16Int8Features>().shaderFloat16);
+            support_half_floats = static_cast<bool>(props.get<vk::PhysicalDeviceShaderFloat16Int8Features>().shaderFloat16);
         }
+        support_fsr = support_half_floats && physical_device_features.shaderInt16;
 
         if (support_rasterized_order_access) {
             auto props = physical_device.getFeatures2KHR<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT>();
@@ -1134,13 +1135,13 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         if (support_float_controls || physical_device_properties.apiVersion >= VK_API_VERSION_1_2) {
             const auto float_controls = physical_device.getProperties2KHR<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceFloatControlsProperties>();
             features.preserve_float_nan = static_cast<bool>(float_controls.get<vk::PhysicalDeviceFloatControlsProperties>().shaderSignedZeroInfNanPreserveFloat32);
+            features.preserve_half_nan = static_cast<bool>(float_controls.get<vk::PhysicalDeviceFloatControlsProperties>().shaderSignedZeroInfNanPreserveFloat16);
         }
 
-        // the Vita depth range rule (gpu_caps.h DepthRangePath): with depth clamp the pipeline clamps depth and the shader clips
-        // behind the eye and at the far plane (clip distances, else a fragment discard); without depth clamp the vertex shader
-        // clamps depth and the rasteriser clips
+        features.half_arithmetic = support_half_floats;
+
+        // the Vita depth range rule (gpu_caps.h DepthRangePath)
         features.support_clip_distance = gpu_strategy.depth_range == DepthRangePath::ClampClipDistance;
-        features.fragment_depth_clip = gpu_strategy.depth_range == DepthRangePath::FragmentDiscard;
 
         // a vertex program's own clip planes are unrelated to the depth clamp so they only need the device feature
         features.support_gxm_clip_planes = static_cast<bool>(physical_device_features.shaderClipDistance);
@@ -1168,7 +1169,6 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
                 vk::PhysicalDeviceUniformBufferStandardLayoutFeatures{
                     .uniformBufferStandardLayout = VK_TRUE },
                 vk::PhysicalDeviceShaderFloat16Int8Features{
-                    // FSR uses float16
                     .shaderFloat16 = VK_TRUE },
                 vk::PhysicalDeviceFragmentShaderInterlockFeaturesEXT{
                     .fragmentShaderSampleInterlock = VK_TRUE },
@@ -1205,7 +1205,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         if (!support_rasterized_order_access)
             device_info.unlink<vk::PhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT>();
 
-        if (!support_fsr)
+        if (!support_half_floats)
             device_info.unlink<vk::PhysicalDeviceShaderFloat16Int8Features>();
 
         if (!support_shader_interlock)
@@ -1890,7 +1890,7 @@ void VKState::log_gpu_configuration(const Config &cfg) {
     LOG_INFO("  derived: should_use_shader_interlock={} should_use_texture_barrier={} programmable_blending={}",
         features.should_use_shader_interlock(), features.should_use_texture_barrier(),
         features.is_programmable_blending_supported());
-    LOG_INFO("  build switches: depth_range={} support_clip_distance={} fragment_depth_clip={} gxm_clip_planes={}", to_string(gpu_strategy.depth_range), features.support_clip_distance, features.fragment_depth_clip, features.support_gxm_clip_planes);
+    LOG_INFO("  build switches: depth_range={} support_clip_distance={} gxm_clip_planes={}", to_string(gpu_strategy.depth_range), features.support_clip_distance, features.support_gxm_clip_planes);
 
     const char *mapping_names[] = { "Disabled", "DoubleBuffer", "ExternalHost", "PageTable", "NativeBuffer" };
     const int mapping_idx = static_cast<int>(mapping_method);
@@ -2337,10 +2337,11 @@ uint32_t VKState::get_features_mask() {
             bool support_unknown_format : 1;
             bool use_clip_distance : 1;
             bool use_gxm_clip_planes : 1;
-            bool fragment_depth_clip : 1;
             bool support_vertex_stores : 1;
             bool support_fragment_stores : 1;
             bool preserve_float_nan : 1;
+            bool half_arithmetic : 1;
+            bool preserve_half_nan : 1;
         };
         uint32_t value;
     } features_mask;
@@ -2358,10 +2359,11 @@ uint32_t VKState::get_features_mask() {
     features_mask.support_unknown_format = features.support_unknown_format;
     features_mask.use_clip_distance = features.support_clip_distance;
     features_mask.use_gxm_clip_planes = features.support_gxm_clip_planes;
-    features_mask.fragment_depth_clip = features.fragment_depth_clip;
     features_mask.support_vertex_stores = features.support_vertex_stores;
     features_mask.support_fragment_stores = features.support_fragment_stores;
     features_mask.preserve_float_nan = features.preserve_float_nan;
+    features_mask.half_arithmetic = features.half_arithmetic;
+    features_mask.preserve_half_nan = features.preserve_half_nan;
 
     return features_mask.value;
 }

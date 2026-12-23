@@ -33,10 +33,12 @@ struct FeatureState {
     bool enable_memory_mapping = false; ///< Is the host GPU memory directly mapped with gxm memory?
     bool support_scaled_attribute_formats = true; // can we pass integer to the shader and read them as floats? This is not supported on some Android GPUs
     bool gpu_sync_signal = true; ///< GPU sync objects are signalled from GPU completion (high accuracy), else when the command is processed
-    bool support_clip_distance = false; ///< Clip what the Vita clips (behind the eye, near wedge, far plane) via gl_ClipDistance, needed because depth clamp disables z-clipping
-    bool fragment_depth_clip = false; ///< Depth clamp without clip distances: the fragment shader discards depth > 1 (far plane) and < -1 (near wedge)
+    bool support_clip_distance = false; ///< Clip in depth what the Vita clips (behind the eye, z < -w, z > w) via gl_ClipDistance, needed because depth clamp disables z-clipping
     bool support_gxm_clip_planes = false; ///< Route a vertex program's own CLIP0..7 outputs into gl_ClipDistance instead of dropping them
     bool preserve_float_nan = false; ///< The device can run shaders with SignedZeroInfNanPreserve for 32-bit floats. A program that tests for NaN (OpIsNan: the exp(NaN) = 1 rule, F16 packing) declares it, else a driver may assume no NaN exists and fold the test away
+
+    bool half_arithmetic = false; ///< The device computes with 16-bit floats (shaderFloat16): F16 instructions run on the halves themselves instead of widening, computing and packing again
+    bool preserve_half_nan = false; ///< preserve_float_nan for 16-bit floats
 
     bool is_programmable_blending_supported() const {
         return support_shader_interlock || support_texture_barrier || direct_fragcolor;

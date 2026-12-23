@@ -89,6 +89,17 @@ struct RenderPassArgs {
     uint8_t pad[2] = {};
 };
 
+// The state a fragment module is specialized with (its specialization constants)
+struct FragmentVariantState {
+    bool is_srgb = false; // shader interlock: the shader does the gamma correction
+    bool mask_test = false;
+    bool sampler_casts = false;
+
+    uint32_t bits() const {
+        return (is_srgb ? 1u : 0u) | (mask_test ? 2u : 0u) | (sampler_casts ? 4u : 0u);
+    }
+};
+
 // GXP vertex outputs -> varying locations written (bit = location), the vertex_output_mask of the paired fragment shader
 uint32_t vertex_varying_location_mask(const SceGxmProgram &vertex_program);
 // GXP fragment inputs -> varying locations read (bits 0..13); used to normalize vertex_output_mask
@@ -211,8 +222,8 @@ private:
 
     // reads a precompiled module from the shader cache directory, does not touch the shaders map
     vk::ShaderModule load_cached_shader_module(const Sha256Hash &hash);
-    vk::PipelineShaderStageCreateInfo try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false, Sha256Hash *out_variant_hash = nullptr);
-    vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb = false, bool mask_test = false, Sha256Hash *out_variant_hash = nullptr);
+    vk::PipelineShaderStageCreateInfo try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, const FragmentVariantState &variant = {}, Sha256Hash *out_variant_hash = nullptr);
+    vk::PipelineShaderStageCreateInfo retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, const FragmentVariantState &variant = {}, Sha256Hash *out_variant_hash = nullptr);
     vk::PipelineVertexInputStateCreateInfo get_vertex_input_state(const SceGxmVertexProgram &vertex_program, MemState &mem);
 
     // render passes are made on the render thread and by the prewarm workers
@@ -282,7 +293,7 @@ private:
     void gpl_drain_completed();
     vk::Pipeline gpl_get_vi_lib(vk::PrimitiveTopology topology, const vk::PipelineVertexInputStateCreateInfo *static_vertex_input);
     vk::Pipeline gpl_get_vs_lib(const vk::PipelineShaderStageCreateInfo &vertex_shader, const Sha256Hash &vert_variant_hash, uint32_t vert_tex_count, vk::PolygonMode polygon_mode, const RenderPassArgs &rp_args);
-    vk::Pipeline gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, bool is_srgb, bool mask_test, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info);
+    vk::Pipeline gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, const FragmentVariantState &variant, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info);
     vk::Pipeline gpl_get_fo_lib(const vk::PipelineColorBlendStateCreateInfo &color_blending, vk::SampleCountFlagBits samples, const RenderPassArgs &rp_args);
 
     // queue containing request sent by the main thread to the compile threads

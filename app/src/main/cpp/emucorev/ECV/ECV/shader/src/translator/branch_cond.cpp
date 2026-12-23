@@ -206,17 +206,20 @@ inline static bool is_sub_opcode(Opcode test_op) {
     return (test_op == Opcode::VSUB) || (test_op == Opcode::VF16SUB) || (test_op == Opcode::ISUB8) || (test_op == Opcode::ISUB16) || (test_op == Opcode::ISUB32) || (test_op == Opcode::ISUBU8) || (test_op == Opcode::ISUBU16) || (test_op == Opcode::ISUBU32) || (test_op == Opcode::FPSUB8);
 }
 
-spv::Id USSETranslatorVisitor::vtst_impl(Instruction inst, ExtPredicate pred, int zero_test, int sign_test, Imm4 load_mask, bool mask) {
-    // Usually we would expect this to have a compare behavior
-    // Comparison is done by subtracting the first src by the second src, and compare the result value.
-    // We currently optimize for that case first
+spv::Id USSETranslatorVisitor::vtst_impl(Instruction inst, ExtPredicate pred, int zero_test, int sign_test, bool both_tests, Imm4 load_mask, bool mask) {
+    // The unit computes a result and tests it twice: its sign (0 any, 1 negative, 2 positive) and whether it is zero (0 any, 1 zero,
+    // 2 not zero). both_tests: the two outcomes are ANDed, else ORed. Sony's compiler writes a comparison as a subtraction with
+    // < : negative AND not zero, <= : negative OR zero, == : any AND zero (census of 32 703 programs), those become the comparison
     const DataType load_data_type = inst.opr.src1.type;
     const DataType store_data_type = inst.opr.dest.type;
 
     const int comp_count = std::popcount(load_mask);
+    // a dot product reads its whole vectors also when its one result is tested
+    const Imm4 alu_load_mask = (inst.opcode == Opcode::VDP || inst.opcode == Opcode::VF16DP) ? 0b1111 : load_mask;
+    const Imm4 alu_dest_mask = static_cast<Imm4>((1 << comp_count) - 1);
 
     static const spv::Op tb_comp_ops[3][2][4] = {
-        { { spv::OpFOrdNotEqual,
+        { { spv::OpFUnordNotEqual, // NaN is not zero
               spv::OpFOrdLessThan,
               spv::OpFOrdGreaterThan,
               spv::OpAll },
@@ -247,6 +250,50 @@ spv::Id USSETranslatorVisitor::vtst_impl(Instruction inst, ExtPredicate pred, in
     spv::Id rhs = spv::NoResult;
 
     const spv::Id pred_type = utils::make_vector_or_scalar_type(m_b, m_b.makeBoolType(), comp_count);
+
+    const bool is_comparison = sign_test <= 2 && ((zero_test == 1 && (sign_test == 0) == both_tests) || (zero_test == 2 && both_tests));
+    if (!is_comparison) {
+        m_b.setDebugSourceLocation(m_recompiler.cur_pc, nullptr);
+        if (sign_test == 3 || zero_test == 3) {
+            LOG_ERROR("Invalid test: sign {} zero {}", sign_test, zero_test);
+            return spv::NoResult;
+        }
+        LOG_DISASM("{:016x}: {}{}.sign{}.{}.zero{}", m_instr, disasm::e_predicate_str(pred), disasm::opcode_str(inst.opcode), sign_test, both_tests ? "and" : "or", zero_test);
+
+        // an outcome that is not asked for is true: it decides an OR and does not matter in an AND
+        const spv::Id yes = m_b.makeBoolConstant(true);
+        const spv::Id always = comp_count == 1 ? yes : m_b.makeCompositeConstant(pred_type, std::vector<spv::Id>(comp_count, yes));
+        if ((sign_test == 0 && zero_test == 0) || (!both_tests && (sign_test == 0 || zero_test == 0)))
+            return always;
+
+        spv::Id result = spv::NoResult;
+        if (is_sub_opcode(inst.opcode)) {
+            lhs = load(inst.opr.src1, load_mask);
+            rhs = load(inst.opr.src2, load_mask);
+            if (lhs == spv::NoResult || rhs == spv::NoResult)
+                return spv::NoResult;
+            result = m_b.createBinOp(is_float_data_type(load_data_type) ? spv::OpFSub : spv::OpISub, m_b.getTypeId(lhs), lhs, rhs);
+        } else {
+            result = do_alu_op(inst, alu_load_mask, alu_dest_mask);
+        }
+        if (result == spv::NoResult)
+            return spv::NoResult;
+
+        // the sign is the top bit of the result, also of a zero and of a NaN. Float results are 32-bit here, halves too
+        const spv::Id uint_type = utils::make_vector_or_scalar_type(m_b, type_ui32, comp_count);
+        const spv::Id bits = m_b.getTypeId(result) == uint_type ? result : m_b.createUnaryOp(spv::OpBitcast, uint_type, result);
+        const uint32_t width = is_float_data_type(load_data_type) ? 32 : static_cast<uint32_t>(get_data_type_size(load_data_type)) * 8;
+        const uint32_t top_bit = 1u << (width - 1);
+        const uint32_t value_bits = is_float_data_type(load_data_type) ? 0x7FFFFFFFu : (top_bit | (top_bit - 1)); // -0.0 is a zero
+        const spv::Id zero = utils::make_uniform_vector_from_type(m_b, uint_type, 0u);
+        const auto test_bits = [&](const uint32_t mask_bits, const bool clear) {
+            const spv::Id masked = m_b.createBinOp(spv::OpBitwiseAnd, uint_type, bits, utils::make_uniform_vector_from_type(m_b, uint_type, mask_bits));
+            return m_b.createBinOp(clear ? spv::OpIEqual : spv::OpINotEqual, pred_type, masked, zero);
+        };
+        const spv::Id sign = sign_test == 0 ? always : test_bits(top_bit, sign_test == 2);
+        const spv::Id is_zero = zero_test == 0 ? always : test_bits(value_bits, zero_test == 1);
+        return m_b.createBinOp(both_tests ? spv::OpLogicalAnd : spv::OpLogicalOr, pred_type, sign, is_zero);
+    }
 
     // Zero test number:
     // 0 - alway pass
@@ -302,7 +349,7 @@ spv::Id USSETranslatorVisitor::vtst_impl(Instruction inst, ExtPredicate pred, in
                 inst.opr.dest.num, disasm::operand_to_str(inst.opr.src1, load_mask), disasm::operand_to_str(inst.opr.src2, load_mask));
         }
 
-        lhs = do_alu_op(inst, load_mask, static_cast<Imm4>((1 << comp_count) - 1));
+        lhs = do_alu_op(inst, alu_load_mask, alu_dest_mask);
 
         spv::Id c0_comp_type = m_b.makeFloatType(32);
         if (is_signed_integer_data_type(load_data_type)) {
@@ -359,24 +406,18 @@ bool USSETranslatorVisitor::vtst(
     Instruction inst;
     inst.opcode = test_op;
 
-    // chan_cc 0-3 test one channel. 4-6 test several channels at once and fold the per-channel results into the single predicate bit
-    // with test_crcomb_and (AND when set, OR when clear).
-    // UNVERIFIED (no ISA document): the channel sets of 4-6 are taken as the prefixes xy, xyz, xyzw, which is the layout the 7-entry mask table of
-    // the original decoder implies (4 single channels + 3 combined ones); 7 is reserved. No title in the shader corpus uses chan_cc >= 4.
+    // chan_cc 0-3 test one channel. 4: all four channels pass, 5: any of the four, 6: x and z, 7: x or z (the channel conditions of the
+    // SGX units before this one). UNVERIFIED on a console; no title in the shader corpus uses chan_cc >= 4.
     const Imm4 tb_decode_load_mask[] = {
         0b0001,
         0b0010,
         0b0100,
         0b1000,
-        0b0011,
-        0b0111,
-        0b1111
+        0b1111,
+        0b1111,
+        0b0101,
+        0b0101
     };
-
-    if (chan_cc >= 7) {
-        LOG_ERROR("Unsupported comparision with requested channels ordinal: {}", chan_cc);
-        return false;
-    }
 
     const Imm4 load_mask = tb_decode_load_mask[chan_cc];
 
@@ -402,14 +443,14 @@ bool USSETranslatorVisitor::vtst(
     pred_op.num = pdst_n;
     inst.opr.dest = pred_op;
 
-    spv::Id pred_result = vtst_impl(inst, pred, zero_test, sign_test, load_mask, false);
+    spv::Id pred_result = vtst_impl(inst, pred, zero_test, sign_test, test_crcomb_and != 0, load_mask, false);
     if (pred_result == spv::NoResult) {
         // the test operation could not be built (the cause is logged); report the instruction as not translated
         return false;
     }
 
     if (std::popcount(load_mask) > 1) {
-        pred_result = m_b.createUnaryOp(test_crcomb_and ? spv::OpAll : spv::OpAny, m_b.makeBoolType(), pred_result);
+        pred_result = m_b.createUnaryOp((chan_cc & 1) ? spv::OpAny : spv::OpAll, m_b.makeBoolType(), pred_result);
     }
 
     store(inst.opr.dest, pred_result);
@@ -488,11 +529,29 @@ bool USSETranslatorVisitor::vtstmsk(
     // input is always 4 in case of a dot product instruction
     const bool is_vdp = (inst.opcode == Opcode::VDP || inst.opcode == Opcode::VF16DP);
     const bool output_4 = (alu_sel == 0 && tst_mask_type == 2);
+    // one register of byte masks, a byte per channel
+    const bool byte_mask = (alu_sel == 0 && tst_mask_type == 0);
 
-    spv::Id pred_result = vtst_impl(inst, pred, zero_test, sign_test, (is_vdp || output_4) ? 0b1111 : 0b1, true);
+    // the one result of a dot product goes to every channel
+    spv::Id pred_result = vtst_impl(inst, pred, zero_test, sign_test, test_crcomb_and != 0, ((output_4 || byte_mask) && !is_vdp) ? 0b1111 : 0b1, true);
     if (pred_result == spv::NoResult) {
         // the test operation could not be built (the cause is logged); report the instruction as not translated instead of emitting an invalid select
         return false;
+    }
+
+    if (is_vdp && (output_4 || byte_mask))
+        pred_result = m_b.createCompositeConstruct(m_b.makeVectorType(m_b.makeBoolType(), 4), { pred_result, pred_result, pred_result, pred_result });
+
+    if (byte_mask) {
+        spv::Id packed = m_b.makeUintConstant(0);
+        for (uint32_t channel = 0; channel < 4; channel++) {
+            const spv::Id passed = m_b.createCompositeExtract(pred_result, m_b.makeBoolType(), channel);
+            const spv::Id byte = m_b.createTriOp(spv::OpSelect, type_ui32, passed, m_b.makeUintConstant(0xFFu << (channel * 8)), m_b.makeUintConstant(0));
+            packed = m_b.createBinOp(spv::OpBitwiseOr, type_ui32, packed, byte);
+        }
+        inst.opr.dest.type = DataType::UINT32;
+        store(inst.opr.dest, packed);
+        return true;
     }
 
     spv::Id output_type;

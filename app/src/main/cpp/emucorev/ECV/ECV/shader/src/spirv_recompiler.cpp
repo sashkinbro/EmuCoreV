@@ -697,9 +697,8 @@ static spv::Id create_fragment_iterator(spv::Builder &b, TranslationState &trans
     spv::Decoration precision, spv::Id type, const char *name, uint32_t location) {
     const uint32_t output_mask = translation_state.hints->vertex_output_mask;
     if (location < 32 && !(output_mask & (1u << location))) {
-        // The existing runtime iterator guard supplies (0,0,0,1) when GXM has
-        // no corresponding output. A Vulkan input declaration is still invalid
-        // in that case: strict drivers reject the entire graphics pipeline.
+        // An input the paired vertex program does not write reads as (0,0,0,1) on the Vita (DOA5: black clothes otherwise).
+        // A Vulkan declaration of it is invalid: strict drivers reject the entire graphics pipeline.
         // Private initialized storage also works for non-dependent queries.
         const spv::Id zero = b.makeFloatConstant(0.0f);
         const spv::Id fallback = b.makeCompositeConstant(type, { zero, zero, zero, b.makeFloatConstant(1.0f) });
@@ -783,7 +782,7 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
                 pa_dtype = DataType::F16;
             } else if (input_type == 0x10000000) {
                 pa_type = "fixed";
-                // TODO: Supply data type
+                pa_dtype = DataType::C10;
             } else if (input_type == 0x100000) {
                 if (input_id == 0xA000 || input_id == 0xB000) {
                     pa_type = "float";
@@ -1524,7 +1523,7 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
     }
 
     if (program_type == SceGxmProgramType::Fragment) {
-        std::vector<spv::Id> uniform_composition = { f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32, f32 };
+        std::vector<spv::Id> uniform_composition(FRAG_UNIFORM_count, f32);
         if (uniform_buffer_count > 0)
             uniform_composition.push_back(buffer_addresses_type);
 
@@ -1547,7 +1546,6 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         ADD_FRAG_UNIFORM_MEMBER(inv_frag_width);
         ADD_FRAG_UNIFORM_MEMBER(inv_frag_height);
         ADD_FRAG_UNIFORM_MEMBER(raw_cast_mask);
-        ADD_FRAG_UNIFORM_MEMBER(iterator_written_mask);
         ADD_FRAG_UNIFORM_MEMBER(dither_enabled);
         ADD_FRAG_UNIFORM_MEMBER(point_flip_u);
         ADD_FRAG_UNIFORM_MEMBER(point_flip_v);
@@ -1571,6 +1569,10 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
         b.addDecoration(translation_state.render_info_id, spv::DecorationBinding, 1);
         b.addDecoration(translation_state.render_info_id, spv::DecorationDescriptorSet, 0);
+
+        spv_params.sampler_casts_constant = b.makeBoolConstant(false, true);
+        b.addDecoration(spv_params.sampler_casts_constant, spv::DecorationSpecId, static_cast<int>(SAMPLER_CASTS_SPECIALIZATION_ID));
+        b.addName(spv_params.sampler_casts_constant, "sampler_casts");
 
         if (program.is_frag_color_used() && features.should_use_shader_interlock()) {
             // specialization constant for shader interlock:
@@ -1939,10 +1941,10 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 }
 
 static void generate_shader_body(spv::Builder &b, const SpirvShaderParameters &parameters, const SceGxmProgram &program,
-    const FeatureState &features, utils::SpirvUtilFunctions &utils, spv::Function *begin_hook_func, spv::Function *end_hook_func,
+    const FeatureState &features, utils::SpirvUtilFunctions &utils, spv::Function *end_hook_func,
     const NonDependentTextureQueryCallInfos &texture_queries, const spv::Id render_info_id, spv::Function *spv_func_main, std::vector<spv::Id> &interfaces, usse::UsseTranslationStats &usse_stats) {
     // Do texture queries
-    usse::convert_gxp_usse_to_spirv(b, program, features, parameters, utils, begin_hook_func, end_hook_func, texture_queries, render_info_id, spv_func_main, interfaces, &usse_stats);
+    usse::convert_gxp_usse_to_spirv(b, program, features, parameters, utils, end_hook_func, texture_queries, render_info_id, spv_func_main, interfaces, &usse_stats);
 }
 
 static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvShaderParameters &parameters,
@@ -2256,6 +2258,9 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
 
                 const spv::Id viewport_flag = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_viewport_flag) });
                 const spv::Id pred = b.createOp(spv::OpFOrdLessThan, b.makeBoolType(), { b.createLoad(viewport_flag, spv::NoPrecision), half });
+                const spv::Id bool_type = b.makeBoolType();
+                const spv::Id guest_z = b.createCompositeExtract(o_val, f32, 2);
+                const spv::Id guest_w = b.createCompositeExtract(o_val, f32, 3);
                 spv::Builder::If cond_builder(pred, spv::SelectionControlMaskNone, b);
 
                 spv::Id screen_width = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_screen_width) });
@@ -2263,77 +2268,61 @@ static spv::Function *make_vert_finalize_function(spv::Builder &b, const SpirvSh
                 spv::Id screen_height = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_screen_height) });
                 screen_height = b.createLoad(screen_height, spv::NoPrecision);
 
-                // o_val2 = (x,y,z,w) * (2/width, -2/height, 1, 1) + (-1,1,0,0)
-                const spv::Id screen_coords = b.createCompositeConstruct(v4, { screen_width, screen_height, one, one });
-                const spv::Id scale = b.createBinOp(spv::OpFDiv, v4, screen_scale, screen_coords);
-                spv::Id o_val2 = b.createBinOp(spv::OpFMul, v4, o_val, scale);
-                o_val2 = b.createBinOp(spv::OpFAdd, v4, o_val2, screen_offset);
+                // With the viewport off the position is in pixels and the console does not divide it by w (w only serves the
+                // interpolation), so it is multiplied by w here; nothing is clipped in depth.
+                // o_val2 = ((x,y) * (2/width, 2/height) + (-1,-1), clamp(z), 1) * w
+                {
+                    const spv::Id screen_coords = b.createCompositeConstruct(v4, { screen_width, screen_height, one, one });
+                    const spv::Id scale = b.createBinOp(spv::OpFDiv, v4, screen_scale, screen_coords);
+                    const spv::Id depth = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450NClamp, { guest_z, zero, one });
+                    const spv::Id pixel = b.createCompositeConstruct(v4, { b.createCompositeExtract(o_val, f32, 0), b.createCompositeExtract(o_val, f32, 1), depth, one });
+                    spv::Id o_val2 = b.createBinOp(spv::OpFMul, v4, pixel, scale);
+                    o_val2 = b.createBinOp(spv::OpFAdd, v4, o_val2, screen_offset);
+                    const spv::Id flat_w = b.createTriOp(spv::OpSelect, f32, b.createBinOp(spv::OpFOrdGreaterThan, bool_type, guest_w, zero), guest_w, one);
+                    o_val2 = b.createBinOp(spv::OpVectorTimesScalar, v4, o_val2, flat_w);
 
-                // the viewport flip is done using the viewport directly
-                b.createStore(o_val2, out_var);
-
-                spv::Id z_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(2) });
-                spv::Id w_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(3) });
+                    // the viewport flip is done using the viewport directly
+                    b.createStore(o_val2, out_var);
+                }
 
                 cond_builder.makeBeginElse();
 
                 b.createStore(o_val, out_var);
 
-                // scale the depth and w coordinate
-                if (translation_state.render_info_id != spv::NoResult) {
-                    spv::Id z_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(2) });
-                    spv::Id w_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(3) });
-                    spv::Id z = b.createLoad(z_ref, spv::NoPrecision);
-                    const spv::Id w = b.createLoad(w_ref, spv::NoPrecision);
-
+                // The depth part of the viewport (renderer/depth_window.h). The console clips -w <= z <= w first and then raises
+                // the depth of the vertices that are left to 0; a vertex inside that range is therefore clamped here, one outside
+                // keeps its depth, so that the edge to it is cut at the right place.
+                {
+                    const spv::Id z_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(2) });
                     spv::Id z_offset = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_z_offset) });
                     spv::Id z_scale = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_z_scale) });
                     z_offset = b.createLoad(z_offset, spv::NoPrecision);
                     z_scale = b.createLoad(z_scale, spv::NoPrecision);
 
-                    // clip z = (z_offset + z_scale * (z / w)) * w, written without the division: z_scale * z + z_offset * w.
-                    // The divided form gives inf * 0 = NaN for a vertex on the eye plane (w = 0, e.g. a sky dome vertex
-                    // at some camera angles); the NaN reached the clip distances below and the rasteriser, where the
-                    // result is undefined: one GPU dropped the triangle, Adreno drew a black wedge to infinity (NFS MW sky).
-                    z = b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, z, z_scale), b.createBinOp(spv::OpFMul, f32, z_offset, w));
-
-                    // The Vita never clips at the near plane in depth (renderer gpu_caps.h DepthRangePath). With depth clamp
-                    // (clip distances or the fragment discard) the pipeline clamps per fragment; otherwise (no depth clamp)
-                    // depth is clamped here per vertex so the rasteriser's near plane never cuts: screen z >= 0, i.e. clip z
-                    // on the side of 0 that w is on (w = 0 keeps z, the rasteriser clips that vertex anyway).
-                    if (!emit_eye_clip && !features.fragment_depth_clip) {
-                        const spv::Id w_positive = b.createBinOp(spv::OpFOrdGreaterThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
-                        const spv::Id w_negative = b.createBinOp(spv::OpFOrdLessThan, b.makeBoolType(), w, b.makeFloatConstant(0.0f));
-                        const spv::Id z_up = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { z, b.makeFloatConstant(0.0f) });
-                        const spv::Id z_down = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMin, { z, b.makeFloatConstant(0.0f) });
-                        z = b.createTriOp(spv::OpSelect, f32, w_positive, z_up, b.createTriOp(spv::OpSelect, f32, w_negative, z_down, z));
-                    }
-
-                    b.createStore(z, z_ref);
+                    // written without the division by w: a vertex on the eye plane (w = 0, e.g. a sky dome vertex at some camera
+                    // angles) would give inf * 0 = NaN, and the rasteriser an undefined triangle (NFS MW sky)
+                    const spv::Id z = b.createBinOp(spv::OpFAdd, f32, b.createBinOp(spv::OpFMul, f32, guest_z, z_scale), b.createBinOp(spv::OpFMul, f32, z_offset, guest_w));
+                    const spv::Id inside = b.createBinOp(spv::OpFOrdLessThanEqual, bool_type, b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FAbs, { guest_z }), guest_w);
+                    const spv::Id clamped = b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMin, { b.createBuiltinCall(f32, utils.std_builtins, GLSLstd450FMax, { z, zero }), guest_w });
+                    b.createStore(b.createTriOp(spv::OpSelect, f32, inside, clamped, z), z_ref);
                 }
 
                 cond_builder.makeEndIf();
 
-                // depth clamp disables z-clipping, so clip what the Vita clips ourselves:
+                // depth clamp turns the clipping in depth off, so the clip distances cut what the console cuts:
                 // [0] w <= 0 is behind the eye, and with the W clamp of the context (on by default, 1e-5) w below the clamp
-                // value; [1] z/w < -1 kills the near-infinity wedge that
-                // survives an exact w=0 clip (clamped-z geometry like KZ sits at z/w ~ -0.001);
-                // [2] z/w > 1 is beyond the far plane (Stealth Inc hides its room covers there)
+                // value; [1] z < -w; [2] z > w, the far plane (Stealth Inc hides its room covers behind it)
                 if (emit_eye_clip) {
-                    const spv::Id clip_z_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(2) });
-                    const spv::Id clip_w_ref = utils::create_access_chain(b, spv::StorageClassOutput, out_var, { b.makeIntConstant(3) });
-                    const spv::Id clip_z = b.createLoad(clip_z_ref, spv::NoPrecision);
-                    const spv::Id clip_w = b.createLoad(clip_w_ref, spv::NoPrecision);
-                    const spv::Id clip_dist0_ref = utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(0) });
-                    const spv::Id clip_dist1_ref = utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(1) });
-                    const spv::Id bool_type = b.makeBoolType();
-                    const spv::Id on_eye_plane = b.createBinOp(spv::OpLogicalAnd, bool_type, b.createBinOp(spv::OpFOrdEqual, bool_type, clip_w, zero), b.createUnaryOp(spv::OpLogicalNot, bool_type, pred));
                     const spv::Id w_clamp_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(VERT_UNIFORM_w_clamp) });
-                    const spv::Id clip_w_clamped = b.createBinOp(spv::OpFSub, f32, clip_w, b.createLoad(w_clamp_ptr, spv::NoPrecision));
-                    b.createStore(b.createTriOp(spv::OpSelect, f32, on_eye_plane, b.makeFloatConstant(-std::numeric_limits<float>::min()), clip_w_clamped), clip_dist0_ref);
-                    b.createStore(b.createBinOp(spv::OpFAdd, f32, clip_z, clip_w), clip_dist1_ref);
-                    const spv::Id clip_dist2_ref = utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(2) });
-                    b.createStore(b.createBinOp(spv::OpFSub, f32, clip_w, clip_z), clip_dist2_ref);
+                    const spv::Id above_clamp = b.createBinOp(spv::OpFSub, f32, guest_w, b.createLoad(w_clamp_ptr, spv::NoPrecision));
+                    const spv::Id on_eye_plane = b.createBinOp(spv::OpFOrdEqual, bool_type, guest_w, zero);
+                    const spv::Id distances[3] = {
+                        b.createTriOp(spv::OpSelect, f32, on_eye_plane, b.makeFloatConstant(-std::numeric_limits<float>::min()), above_clamp),
+                        b.createBinOp(spv::OpFAdd, f32, guest_z, guest_w),
+                        b.createBinOp(spv::OpFSub, f32, guest_w, guest_z),
+                    };
+                    for (int i = 0; i < 3; i++)
+                        b.createStore(b.createTriOp(spv::OpSelect, f32, pred, one, distances[i]), utils::create_access_chain(b, spv::StorageClassOutput, clip_var, { b.makeIntConstant(i) }));
                 }
             } else if (vo == SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE) {
                 b.addDecoration(out_var, spv::DecorationBuiltIn, spv::BuiltInPointSize);
@@ -2423,31 +2412,6 @@ static spv::Function *make_frag_initialize_function(spv::Builder &b, Translation
     b.setBuildPoint(last_build_point);
 
     return frag_init_func;
-}
-
-// Depth range tier FragmentDiscard (renderer gpu_caps.h DepthRangePath): the pipeline clamps depth, which turns off z-clipping, and
-// there are no clip distances, so drop what the Vita clips here. gl_FragCoord.z is the interpolated depth before the depth-test clamp
-// and the viewport depth range is always [0, 1]: z > 1 is beyond the far plane, z < -1 is the near-infinity wedge (see the eye clip
-// guards in make_vert_finalize_function).
-static spv::Function *make_frag_depth_clip_function(spv::Builder &b, TranslationState &translate_state) {
-    std::vector<std::vector<spv::Decoration>> decorations;
-    spv::Block *block;
-    spv::Block *last_build_point = b.getBuildPoint();
-    spv::Function *func = b.makeFunctionEntry(spv::NoPrecision, b.makeVoidType(), "frag_depth_clip", {}, {}, decorations, &block);
-
-    const spv::Id f32 = b.makeFloatType(32);
-    const spv::Id bool_type = b.makeBoolType();
-    const spv::Id z = b.createCompositeExtract(b.createLoad(translate_state.frag_coord_id, spv::NoPrecision), f32, 2);
-    const spv::Id clipped = b.createBinOp(spv::OpLogicalOr, bool_type,
-        b.createBinOp(spv::OpFOrdGreaterThan, bool_type, z, b.makeFloatConstant(1.0f)),
-        b.createBinOp(spv::OpFOrdLessThan, bool_type, z, b.makeFloatConstant(-1.0f)));
-    spv::Builder::If clip_cond(clipped, spv::SelectionControlMaskNone, b);
-    b.makeStatementTerminator(spv::OpKill, "depth_clip");
-    clip_cond.makeEndIf();
-
-    b.makeReturn(false);
-    b.setBuildPoint(last_build_point);
-    return func;
 }
 
 static void generate_update_mask_body(spv::Builder &b, TranslationState &translate_state) {
@@ -2543,7 +2507,6 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
     // Entry point
     spv::Function *spv_func_main = b.makeEntryPoint(entry_point_name.c_str());
     spv::Function *end_hook_func = nullptr;
-    spv::Function *begin_hook_func = nullptr;
 
     std::vector<spv::Id> empty_args;
 
@@ -2572,38 +2535,15 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
 
     if (!translation_state.is_maskupdate) {
         if (program.is_fragment()) {
-            if (features.fragment_depth_clip && translation_state.frag_coord_id != spv::NoResult)
-                begin_hook_func = make_frag_depth_clip_function(b, translation_state);
-
             end_hook_func = make_frag_finalize_function(b, parameters, program, utils, features, translation_state);
         } else {
             end_hook_func = make_vert_finalize_function(b, parameters, program, utils, features, translation_state);
         }
 
-        // DOA5 black clothes root cause
-        spv::Id iterator_mask_u = spv::NoResult;
-        if (program.is_fragment() && translation_state.render_info_id != spv::NoResult) {
-            const spv::Id mask_ptr = utils::create_access_chain(b, spv::StorageClassUniform, translation_state.render_info_id, { b.makeIntConstant(FRAG_UNIFORM_iterator_written_mask) });
-            iterator_mask_u = b.createUnaryOp(spv::OpConvertFToU, b.makeUintType(32), b.createLoad(mask_ptr, spv::NoPrecision));
-        }
         for (auto &var_to_reg : translation_state.var_to_regs) {
             if (var_to_reg.pull.active)
                 emit_pulled_attribute(b, parameters, utils, translation_state, var_to_reg);
-            spv::Id source = var_to_reg.var;
-            if (program.is_fragment() && iterator_mask_u != spv::NoResult && var_to_reg.location >= 0 && var_to_reg.location < 24) {
-                const spv::Id u32 = b.makeUintType(32);
-                const spv::Id f32 = b.makeFloatType(32);
-                const spv::Id v4 = b.makeVectorType(f32, 4);
-                const spv::Id bool_t = b.makeBoolType();
-                const spv::Id loaded = b.createLoad(var_to_reg.var, spv::NoPrecision);
-                const spv::Id bit = b.createBinOp(spv::OpBitwiseAnd, u32, iterator_mask_u, b.makeUintConstant(1u << var_to_reg.location));
-                const spv::Id written = b.createBinOp(spv::OpINotEqual, bool_t, bit, b.makeUintConstant(0));
-                const spv::Id written_v4 = b.createCompositeConstruct(b.makeVectorType(bool_t, 4), { written, written, written, written });
-                const spv::Id zero_c = b.makeFloatConstant(0.0f);
-                const spv::Id fallback = b.makeCompositeConstant(v4, { zero_c, zero_c, zero_c, b.makeFloatConstant(1.0f) });
-                source = b.createTriOp(spv::OpSelect, v4, written_v4, loaded, fallback);
-            }
-            create_input_variable(b, parameters, utils, features, translation_state, "", var_to_reg.pa ? RegisterBank::PRIMATTR : RegisterBank::SECATTR, var_to_reg.offset, spv::NoResult, var_to_reg.size, source, var_to_reg.dtype, var_to_reg.convert_to_float);
+            create_input_variable(b, parameters, utils, features, translation_state, "", var_to_reg.pa ? RegisterBank::PRIMATTR : RegisterBank::SECATTR, var_to_reg.offset, spv::NoResult, var_to_reg.size, var_to_reg.var, var_to_reg.dtype, var_to_reg.convert_to_float);
         }
 
         // Initialize vertex output to 0
@@ -2620,7 +2560,7 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
             }
         }
 
-        generate_shader_body(b, parameters, program, features, utils, begin_hook_func, end_hook_func, texture_queries, translation_state.render_info_id, spv_func_main, translation_state.interfaces, translation_state.usse_stats);
+        generate_shader_body(b, parameters, program, features, utils, end_hook_func, texture_queries, translation_state.render_info_id, spv_func_main, translation_state.interfaces, translation_state.usse_stats);
         translation_state.usse_stats.buffer_store_count = utils.buffer_store_count;
         // A shader that writes the container must not declare it NonWritable (see UsseTranslationStats::buffer_store_count). The read-only
         // declaration stays for every other shader so the driver can keep treating it as a constant buffer.
@@ -2658,6 +2598,8 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
     if (features.preserve_float_nan) {
         constexpr size_t header_words = 5;
         bool tests_nan = false;
+        // a half that is saturated keeps a NaN (saturate_half), which the driver may only do when it knows that NaN exists
+        const bool has_halves = !utils.halves.empty();
         for (size_t i = header_words; i < spirv.size();) {
             const uint32_t word_count = spirv[i] >> 16;
             if (word_count == 0 || i + word_count > spirv.size())
@@ -2668,10 +2610,12 @@ static SpirvCode convert_gxp_to_spirv_impl(const SceGxmProgram &program, const s
             }
             i += word_count;
         }
-        if (tests_nan) {
+        if (tests_nan || has_halves) {
             b.addExtension("SPV_KHR_float_controls");
             b.addCapability(spv::CapabilitySignedZeroInfNanPreserve);
             b.addExecutionMode(spv_func_main, spv::ExecutionModeSignedZeroInfNanPreserve, 32);
+            if (has_halves && features.preserve_half_nan)
+                b.addExecutionMode(spv_func_main, spv::ExecutionModeSignedZeroInfNanPreserve, 16);
             spirv.clear();
             b.dump(spirv);
         }

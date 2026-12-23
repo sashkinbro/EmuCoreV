@@ -134,7 +134,8 @@ struct GxmRecordState {
     bool front_line_fill_last_pixel = false;
     bool back_line_fill_last_pixel = false;
 
-    uint8_t _padding[1] = {};
+    // Vulkan: a texture of the draw needs the cast corrections of the fragment shader (SAMPLER_CASTS_SPECIALIZATION_ID)
+    bool sampler_casts = false;
 
     // Do not put any state not used for the Vulkan pipeline creation before vertex_streams
     std::array<GXMStreamInfo, SCE_GXM_MAX_VERTEX_STREAMS> vertex_streams;

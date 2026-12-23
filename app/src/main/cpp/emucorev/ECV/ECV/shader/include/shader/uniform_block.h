@@ -46,14 +46,13 @@ struct RenderFragUniformBlock {
     float inv_frag_width = 1.0f;
     float inv_frag_height = 1.0f;
     float raw_cast_mask = 0.0f;
-    float iterator_written_mask = 16777215.0f;
     // 1 when the colour surface has its dither bit set (only read by shaders writing a surface with less than 8 bits per channel)
     float dither_enabled = 0.0f;
     // point sprite coordinate modes of the polygon mode (1: that axis runs from 1 to 0)
     float point_flip_u = 0.0f;
     float point_flip_v = 0.0f;
     // the extended members that follow must start 16 byte aligned (uniform buffer layout of the arrays): keep sizeof a multiple of 16
-    float reserved[2] = {};
+    float reserved[3] = {};
 };
 static_assert(sizeof(RenderFragUniformBlock) % 16 == 0, "RenderFragUniformBlock must stay a multiple of 16 bytes");
 
@@ -68,10 +67,10 @@ enum FragUniformFieldId : uint32_t {
     FRAG_UNIFORM_inv_frag_width,
     FRAG_UNIFORM_inv_frag_height,
     FRAG_UNIFORM_raw_cast_mask,
-    FRAG_UNIFORM_iterator_written_mask,
     FRAG_UNIFORM_dither_enabled,
     FRAG_UNIFORM_point_flip_u,
-    FRAG_UNIFORM_point_flip_v
+    FRAG_UNIFORM_point_flip_v,
+    FRAG_UNIFORM_count // all of them are floats
 };
 
 template <typename T>
@@ -94,14 +93,6 @@ struct UniformBlockExtended {
         if (buffer_addresses[idx] != buffer_address) {
             changed = true;
             buffer_addresses[idx] = buffer_address;
-        }
-    }
-
-    void set_iterator_written_mask(uint32_t mask) {
-        const float as_float = static_cast<float>(mask);
-        if (base_block.iterator_written_mask != as_float) {
-            changed = true;
-            base_block.iterator_written_mask = as_float;
         }
     }
 

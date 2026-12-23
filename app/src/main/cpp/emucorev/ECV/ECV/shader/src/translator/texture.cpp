@@ -88,8 +88,11 @@ spv::Id shader::usse::USSETranslatorVisitor::do_fetch_texture(const spv::Id tex,
 
     // Cast-sampler UV re-anchor
     constexpr int cast_mask_width = 16;
-    if (dim == 2 && m_spirv_params.frag_coord_id != spv::NoResult
+    if (dim == 2 && m_spirv_params.sampler_casts_constant != spv::NoResult && m_spirv_params.frag_coord_id != spv::NoResult
         && texture_index >= 0 && texture_index < cast_mask_width) {
+        const spv::Id plain_coord = coord_id;
+        spv::Block *const before = m_b.getBuildPoint();
+        spv::Builder::If with_casts(m_spirv_params.sampler_casts_constant, spv::SelectionControlMaskNone, m_b);
         spv::Id coord_xy = coord_id;
         const bool has_extra_comps = m_b.getNumComponents(coord_id) > 2;
         if (has_extra_comps)
@@ -185,6 +188,9 @@ spv::Id shader::usse::USSETranslatorVisitor::do_fetch_texture(const spv::Id tex,
         } else {
             coord_id = new_xy;
         }
+        spv::Block *const corrected = m_b.getBuildPoint();
+        with_casts.makeEndIf();
+        coord_id = m_b.createOp(spv::OpPhi, m_b.getTypeId(plain_coord), { { true, coord_id }, { true, corrected->getId() }, { true, plain_coord }, { true, before->getId() } });
     }
 
     spv::Id image_sample = spv::NoResult;
@@ -223,8 +229,11 @@ spv::Id shader::usse::USSETranslatorVisitor::do_fetch_texture(const spv::Id tex,
 
     image_sample = m_b.createOp(op, type_f32_v[4], params);
 
-    if (m_spirv_params.frag_coord_id != spv::NoResult && m_spirv_params.render_info_id != spv::NoResult
-        && texture_index >= 0 && texture_index < 16) {
+    if (m_spirv_params.sampler_casts_constant != spv::NoResult && m_spirv_params.render_info_id != spv::NoResult
+        && texture_index >= 0 && texture_index < cast_mask_width) {
+        const spv::Id plain_sample = image_sample;
+        spv::Block *const before = m_b.getBuildPoint();
+        spv::Builder::If with_casts(m_spirv_params.sampler_casts_constant, spv::SelectionControlMaskNone, m_b);
         const spv::Id type_u32 = m_b.makeUintType(32);
         const spv::Id type_u32_v4 = m_b.makeVectorType(type_u32, 4);
         const spv::Id type_bool = m_b.makeBoolType();
@@ -257,6 +266,9 @@ spv::Id shader::usse::USSETranslatorVisitor::do_fetch_texture(const spv::Id tex,
         const spv::Id type_bool_v4 = m_b.makeVectorType(type_bool, 4);
         const spv::Id unit_is_raw_v4 = m_b.createCompositeConstruct(type_bool_v4, { unit_is_raw, unit_is_raw, unit_is_raw, unit_is_raw });
         image_sample = m_b.createTriOp(spv::OpSelect, type_f32_v[4], unit_is_raw_v4, rebuilt, image_sample);
+        spv::Block *const corrected = m_b.getBuildPoint();
+        with_casts.makeEndIf();
+        image_sample = m_b.createOp(spv::OpPhi, type_f32_v[4], { { true, image_sample }, { true, corrected->getId() }, { true, plain_sample }, { true, before->getId() } });
     }
 
     if (get_data_type_size(dest_type) < 4 && dest_type != DataType::UINT16 && dest_type != DataType::INT16)

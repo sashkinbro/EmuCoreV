@@ -128,6 +128,7 @@ struct SpirvShaderParameters {
 
     // When using shader interlock, specialization constant telling us if the texture is gamma corrected
     spv::Id is_srgb_constant;
+    spv::Id sampler_casts_constant = 0; // SAMPLER_CASTS_SPECIALIZATION_ID, fragment programs only
 };
 
 using Coord = std::pair<spv::Id, int>;

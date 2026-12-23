@@ -193,6 +193,20 @@ void renderer::log_compile_stats(const char *phase) {
     LOG_WARN("compile stats: {}: {} frames, render thread blocked >8/33/100 ms in {}/{}/{}, worst {:.1f} ms{}", phase, s.frames.load(), // WARN: the lab log level hides INFO
         s.frames_over[0].load(), s.frames_over[1].load(), s.frames_over[2].load(), s.worst_frame_ns.load() / 1e6, line);
 }
+
+void renderer::log_compile_frame(const CompileStats &stats, uint64_t blocked_ns) {
+    std::string line = fmt::format("compile_frame blocked={:.1f}", blocked_ns / 1e6);
+    for (size_t i = 0; i < compile_event_count; i++) {
+        const uint32_t count = stats.events[i].count.load() - stats.seen_count[i];
+        if (count)
+            line += fmt::format("; {} {}x {:.1f}", compile_event_name(static_cast<CompileEvent>(i)) + 4, count, (stats.events[i].total_ns.load() - stats.seen_ns[i]) / 1e6);
+    }
+#if defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "%s", line.c_str());
+#else
+    LOG_WARN("{}", line);
+#endif
+}
 #endif
 
 namespace renderer::vulkan {
@@ -960,57 +974,28 @@ void PipelineCache::cleanup() {
     nb_worker_threads = 0;
 }
 
-// Vulkan structs used to specify a specialization constant
-// Also, booleans in SPIRV are 32bit wide
-static const vk::SpecializationMapEntry srgb_entry = {
-    .constantID = shader::GAMMA_CORRECTION_SPECIALIZATION_ID,
-    .offset = 0,
-    .size = sizeof(uint32_t)
+// The specialization constants of the fragment shaders (an entry for a constant a module lacks is ignored). Booleans are 32 bits wide.
+static const vk::SpecializationMapEntry fragment_spec_entries[3] = {
+    { .constantID = shader::GAMMA_CORRECTION_SPECIALIZATION_ID, .offset = 0, .size = sizeof(vk::Bool32) },
+    { .constantID = shader::MASK_TEST_SPECIALIZATION_ID, .offset = sizeof(vk::Bool32), .size = sizeof(vk::Bool32) },
+    { .constantID = shader::SAMPLER_CASTS_SPECIALIZATION_ID, .offset = 2 * sizeof(vk::Bool32), .size = sizeof(vk::Bool32) },
 };
 
-static const uint32_t srgb_entry_true = vk::True;
-static const uint32_t srgb_entry_false = vk::False;
-
-static const vk::SpecializationInfo srgb_info_true = {
-    .mapEntryCount = 1,
-    .pMapEntries = &srgb_entry,
-    .dataSize = sizeof(uint32_t),
-    .pData = &srgb_entry_true
-};
-
-static const vk::SpecializationInfo srgb_info_false = {
-    .mapEntryCount = 1,
-    .pMapEntries = &srgb_entry,
-    .dataSize = sizeof(uint32_t),
-    .pData = &srgb_entry_false
-};
-
-// fragment shaders of a renderer with the mask bit: gamma correction (only present in shader interlock programs) and the mask test
-static const vk::SpecializationMapEntry fragment_spec_entries[2] = {
-    { .constantID = shader::GAMMA_CORRECTION_SPECIALIZATION_ID, .offset = 0, .size = sizeof(uint32_t) },
-    { .constantID = shader::MASK_TEST_SPECIALIZATION_ID, .offset = sizeof(uint32_t), .size = sizeof(uint32_t) },
-};
-static const uint32_t fragment_spec_values[2][2][2] = {
-    { { vk::False, vk::False }, { vk::False, vk::True } },
-    { { vk::True, vk::False }, { vk::True, vk::True } },
-};
-static const vk::SpecializationInfo fragment_spec_infos[2][2] = {
-    { { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[0][0] },
-        { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[0][1] } },
-    { { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[1][0] },
-        { .mapEntryCount = 2, .pMapEntries = fragment_spec_entries, .dataSize = 2 * sizeof(uint32_t), .pData = fragment_spec_values[1][1] } },
-};
-
-static const vk::SpecializationInfo *resolve_shader_spec_info(VKState &state, const SceGxmProgram *program, bool is_vertex, bool is_srgb, bool mask_test) {
-    if (!is_vertex && state.features.use_mask_bit) {
-        // every fragment shader has the mask test constant (an entry for a constant a module lacks is ignored)
-        return &fragment_spec_infos[is_srgb ? 1 : 0][mask_test ? 1 : 0];
-    }
-    if (!is_vertex && state.features.should_use_shader_interlock() && program->is_frag_color_used()) {
-        // if the specialization constant is used in the shader
-        return is_srgb ? &srgb_info_true : &srgb_info_false;
-    }
-    return nullptr;
+static const vk::SpecializationInfo *resolve_shader_spec_info(bool is_vertex, const FragmentVariantState &variant) {
+    using Values = std::array<vk::Bool32, 3>;
+    static const std::array<Values, 8> values = [] {
+        std::array<Values, 8> all{};
+        for (uint32_t i = 0; i < all.size(); i++)
+            all[i] = { i & 1, (i >> 1) & 1, (i >> 2) & 1 };
+        return all;
+    }();
+    static const std::array<vk::SpecializationInfo, 8> infos = [] {
+        std::array<vk::SpecializationInfo, 8> all{};
+        for (size_t i = 0; i < all.size(); i++)
+            all[i] = { .mapEntryCount = 3, .pMapEntries = fragment_spec_entries, .dataSize = sizeof(Values), .pData = values[i].data() };
+        return all;
+    }();
+    return is_vertex ? nullptr : &infos[variant.bits()];
 }
 
 static vk::PipelineShaderStageCreateInfo make_shader_stage_info(bool is_vertex, const vk::SpecializationInfo *spec_info, vk::ShaderModule module) {
@@ -1022,12 +1007,12 @@ static vk::PipelineShaderStageCreateInfo make_shader_stage_info(bool is_vertex, 
     };
 }
 
-vk::PipelineShaderStageCreateInfo PipelineCache::try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, bool is_srgb, bool mask_test, Sha256Hash *out_variant_hash) {
+vk::PipelineShaderStageCreateInfo PipelineCache::try_retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, const shader::Hints &hints, const FragmentVariantState &variant, Sha256Hash *out_variant_hash) {
     const uint32_t used_textures_mask = static_cast<uint32_t>(gxp::get_textures_used(*program).to_ulong());
     const auto variant_hash = vulkan_shader_variant_hash(hash, is_vertex, hints, used_textures_mask, maskupdate);
     if (out_variant_hash)
         *out_variant_hash = variant_hash;
-    const vk::SpecializationInfo *spec_info = resolve_shader_spec_info(state, program, is_vertex, is_srgb, mask_test);
+    const vk::SpecializationInfo *spec_info = resolve_shader_spec_info(is_vertex, variant);
 
     vk::ShaderModule module = nullptr;
     {
@@ -1039,13 +1024,13 @@ vk::PipelineShaderStageCreateInfo PipelineCache::try_retrieve_shader(const SceGx
     return make_shader_stage_info(is_vertex, spec_info, module);
 }
 
-vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, bool is_srgb, bool mask_test, Sha256Hash *out_variant_hash) {
+vk::PipelineShaderStageCreateInfo PipelineCache::retrieve_shader(const SceGxmProgram *program, const Sha256Hash &hash, bool is_vertex, bool maskupdate, MemState &mem, const shader::Hints &hints, const FragmentVariantState &variant, Sha256Hash *out_variant_hash) {
     // The module identity covers everything convert_gxp reads (see vulkan_shader_variant_key_bytes)
     const uint32_t used_textures_mask = static_cast<uint32_t>(gxp::get_textures_used(*program).to_ulong());
     const auto variant_hash = vulkan_shader_variant_hash(hash, is_vertex, hints, used_textures_mask, maskupdate);
     if (out_variant_hash)
         *out_variant_hash = variant_hash;
-    const vk::SpecializationInfo *spec_info = resolve_shader_spec_info(state, program, is_vertex, is_srgb, mask_test);
+    const vk::SpecializationInfo *spec_info = resolve_shader_spec_info(is_vertex, variant);
 
     // a null module means the shader could not be built, the caller must fail the pipeline
     const auto make_stage = [&](vk::ShaderModule module) {
@@ -1576,8 +1561,6 @@ static void canonicalize_pipeline_record(uint8_t (&dst)[record_pipeline_len], co
     set_field(offsetof(GxmRecordState, w_buffer), false_val);
     set_field(offsetof(GxmRecordState, front_line_fill_last_pixel), false_val);
     set_field(offsetof(GxmRecordState, back_line_fill_last_pixel), false_val);
-    const uint8_t zero_pad[1] = { 0 };
-    set_field(offsetof(GxmRecordState, _padding), zero_pad);
 
     if (eds_mask & EDS_CULL_MODE)
         set_field(offsetof(GxmRecordState, cull_mode), SCE_GXM_CULL_NONE);
@@ -1786,13 +1769,12 @@ vk::Pipeline PipelineCache::gpl_get_vs_lib(const vk::PipelineShaderStageCreateIn
     });
 }
 
-vk::Pipeline PipelineCache::gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, bool is_srgb, bool mask_test, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info) {
+vk::Pipeline PipelineCache::gpl_get_fs_lib(const vk::PipelineShaderStageCreateInfo *fragment_shader, const Sha256Hash &frag_variant_hash, const FragmentVariantState &variant, uint32_t frag_tex_count, vk::SampleCountFlagBits samples, bool ms_color_input, const RenderPassArgs &rp_args, const vk::PipelineDepthStencilStateCreateInfo &ds_info) {
     struct KeyData {
         Sha256Hash hash;
         uint8_t has_stage;
-        uint8_t has_spec;
-        uint8_t is_srgb;
-        uint8_t mask_test;
+        uint8_t variant;
+        uint8_t reserved[2];
         uint32_t frag_tex_count;
         uint32_t samples;
         uint32_t ms_color_input;
@@ -1800,9 +1782,8 @@ vk::Pipeline PipelineCache::gpl_get_fs_lib(const vk::PipelineShaderStageCreateIn
     } kd{
         fragment_shader ? frag_variant_hash : Sha256Hash{},
         static_cast<uint8_t>(fragment_shader != nullptr),
-        static_cast<uint8_t>(fragment_shader && fragment_shader->pSpecializationInfo != nullptr),
-        static_cast<uint8_t>(is_srgb),
-        static_cast<uint8_t>(mask_test),
+        static_cast<uint8_t>(fragment_shader ? variant.bits() : 0),
+        {},
         frag_tex_count,
         static_cast<uint32_t>(samples),
         ms_color_input ? 1u : 0u,
@@ -2002,16 +1983,19 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     bool with_raw_attachment = false;
     const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, fragment_input_mask, samples, with_raw_attachment);
 
+    const FragmentVariantState fragment_variant{
+        .is_srgb = record.is_gamma_corrected,
+        .mask_test = record.mask_test && !fragment_program_gxm.is_maskupdate,
+        .sampler_casts = record.sampler_casts,
+    };
     Sha256Hash vert_variant_hash{};
     Sha256Hash frag_variant_hash{};
     const vk::PipelineShaderStageCreateInfo vertex_shader = fail_on_compile_required
-        ? try_retrieve_shader(vertex_source.get(), vertex_program.hash, true, fragment_program_gxm.is_maskupdate, hints, false, false, &vert_variant_hash)
-        : retrieve_shader(vertex_source.get(), vertex_program.hash, true, fragment_program_gxm.is_maskupdate, mem, hints, false, false, &vert_variant_hash);
+        ? try_retrieve_shader(vertex_source.get(), vertex_program.hash, true, fragment_program_gxm.is_maskupdate, hints, {}, &vert_variant_hash)
+        : retrieve_shader(vertex_source.get(), vertex_program.hash, true, fragment_program_gxm.is_maskupdate, mem, hints, {}, &vert_variant_hash);
     const vk::PipelineShaderStageCreateInfo fragment_shader = fail_on_compile_required
-        ? try_retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, fragment_hints, record.is_gamma_corrected,
-              record.mask_test && !fragment_program_gxm.is_maskupdate, &frag_variant_hash)
-        : retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, mem, fragment_hints, record.is_gamma_corrected,
-              record.mask_test && !fragment_program_gxm.is_maskupdate, &frag_variant_hash);
+        ? try_retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, fragment_hints, fragment_variant, &frag_variant_hash)
+        : retrieve_shader(gxm_fragment_shader, fragment_program.hash, false, fragment_program_gxm.is_maskupdate, mem, fragment_hints, fragment_variant, &frag_variant_hash);
     const vk::PipelineShaderStageCreateInfo shader_stages[] = { vertex_shader, fragment_shader };
     // disable the fragment shader if gxm asks us to
     // a split draw builds one pipeline per facing: this variant carries the front or the back state of the guest
@@ -2230,8 +2214,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             const vk::Pipeline vi_lib = gpl_get_vi_lib(input_assembly.topology, use_vids ? nullptr : &vertex_input);
             const vk::Pipeline vs_lib = gpl_get_vs_lib(vertex_shader, vert_variant_hash, vertex_program.texture_count, polygon_mode, rp_args);
             const vk::Pipeline fs_lib = gpl_get_fs_lib(
-                is_fragment_disabled ? nullptr : &fragment_shader, frag_variant_hash,
-                record.is_gamma_corrected, record.mask_test && !fragment_program_gxm.is_maskupdate,
+                is_fragment_disabled ? nullptr : &fragment_shader, frag_variant_hash, fragment_variant,
                 fragment_program.texture_count, samples, fragment_hints.ms_color_input, rp_args, ds_info);
             const vk::Pipeline fo_lib = gpl_get_fo_lib(color_blending, samples, rp_args);
             if (vi_lib && vs_lib && fs_lib && fo_lib) {
@@ -2718,7 +2701,7 @@ uint64_t prewarm_fragment_id(const SceGxmFragmentProgram &program) {
 // layout (record prefix bytes, then 53 u32 fields). Unused texture slots are zeroed: the shaders do not read them.
 constexpr uint32_t prewarm_state_u32_count = 53;
 // bump when the code below reads the same state differently (the layout itself is in ECV_PIPELINE_RECIPE_HASH)
-constexpr uint64_t prewarm_recipe_version = 8;
+constexpr uint64_t prewarm_recipe_version = 9;
 constexpr uint32_t prewarm_state_size = static_cast<uint32_t>(record_pipeline_len) + 4 * prewarm_state_u32_count;
 
 struct PrewarmRecipe {
@@ -3172,7 +3155,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             if (source.get()) {
                 Sha256Hash vert_variant_hash{};
                 const vk::PipelineShaderStageCreateInfo stage = retrieve_shader(
-                    source.get(), vertex_program->renderer_data->hash, true, job.from_list && recipe.fragment_maskupdate, mem, hints, false, false, &vert_variant_hash);
+                    source.get(), vertex_program->renderer_data->hash, true, job.from_list && recipe.fragment_maskupdate, mem, hints, {}, &vert_variant_hash);
                 if (!job.from_list && state.use_graphics_pipeline_library && stage.module) {
                     const RenderPassArgs std_rp{
                         .format = static_cast<uint32_t>(vk::Format::eR8G8B8A8Unorm),
@@ -3200,7 +3183,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                     base.attributes = &no_attributes; // fragment shaders do not read them
                     base.vertex_streams = nullptr;
                     const shader::Hints hints = derive_fragment_hints(state, base, recipe.record, *source.get(), recipe.vertex_output_mask, fs_in_mask, recipe.samples, with_raw_attachment);
-                    retrieve_shader(source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, recipe.record.is_gamma_corrected);
+                    retrieve_shader(source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, { .is_srgb = recipe.record.is_gamma_corrected });
                 } else {
                     shader::Hints base{};
                     base.color_format = SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR;
@@ -3214,7 +3197,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                     const shader::Hints hints = derive_fragment_hints(state, base, def_rec, *source.get(), 0xFFFFFFFFu, fs_in_mask, vk::SampleCountFlagBits::e1, with_raw_attachment);
                     Sha256Hash frag_variant_hash{};
                     const vk::PipelineShaderStageCreateInfo stage = retrieve_shader(
-                        source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, false, false, &frag_variant_hash);
+                        source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, {}, &frag_variant_hash);
                     if (state.use_graphics_pipeline_library && stage.module) {
                         const RenderPassArgs std_rp{
                             .format = static_cast<uint32_t>(vk::Format::eR8G8B8A8Unorm),
@@ -3235,14 +3218,14 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                             .front = noop_stencil,
                             .back = noop_stencil
                         };
-                        gpl_get_fs_lib(&stage, frag_variant_hash, false, false, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, std_rp, std_ds);
+                        gpl_get_fs_lib(&stage, frag_variant_hash, {}, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, std_rp, std_ds);
                         RenderPassArgs extra_rp{};
                         {
                             std::lock_guard<std::mutex> guard(render_pass_mutex);
                             extra_rp = last_scene_rp_args;
                         }
                         if (extra_rp.format != 0 && (extra_rp.format != std_rp.format || extra_rp.ds_format != std_rp.ds_format || extra_rp.has_raw_attachment != std_rp.has_raw_attachment))
-                            gpl_get_fs_lib(&stage, frag_variant_hash, false, false, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, extra_rp, std_ds);
+                            gpl_get_fs_lib(&stage, frag_variant_hash, {}, fragment_program->renderer_data->texture_count, vk::SampleCountFlagBits::e1, hints.ms_color_input, extra_rp, std_ds);
                     }
                 }
             }
@@ -3513,6 +3496,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
             const bool draws_mask_update = state.features.use_mask_bit && context.mask_image && fragment_program_gxm->is_maskupdate;
             shadow_rec.mask_test = shadow_mask_active && !draws_mask_update;
+            shadow_rec.sampler_casts = false; // the textures are not looked up yet: the usual case
             if (draws_mask_update && !shadow_mask_active) {
                 shadow_mask_active = true;
                 state_changed = true; // the next draw is tested against the mask

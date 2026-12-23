@@ -25,6 +25,9 @@
 #include <shader/usse_types.h>
 #include <util/log.h>
 
+#include <algorithm>
+#include <array>
+#include <initializer_list>
 #include <optional>
 
 using namespace shader;
@@ -41,6 +44,29 @@ static spv::Id postprocess_dot_result_for_store(spv::Builder &b, spv::Id dot_res
 
     return b.createCompositeConstruct(type_result, comps);
 }
+
+// Halves behind the operands of an F16 instruction. There are none when an operand has no halves (an internal register holds 32 bits, the
+// device does not compute with halves) or when the result goes to an internal register, which keeps the 32-bit precision.
+struct HalfOperands {
+    std::array<utils::SpirvUtilFunctions::HalfValue, 3> value{};
+
+    static std::optional<HalfOperands> find(const utils::SpirvUtilFunctions &utils, const Operand &dest, const std::initializer_list<spv::Id> sources) {
+        if (dest.type != DataType::F16 || dest.bank == RegisterBank::FPINTERNAL || dest.bank == RegisterBank::INVALID)
+            return std::nullopt;
+        HalfOperands operands;
+        size_t count = 0;
+        for (const spv::Id source : sources) {
+            const auto *const half = utils::find_half(utils, source);
+            if (!half)
+                return std::nullopt;
+            operands.value[count++] = *half;
+        }
+        return operands;
+    }
+
+    spv::Id id(const size_t i) const { return value[i].id; }
+    float bound(const size_t i) const { return value[i].bound; }
+};
 
 bool USSETranslatorVisitor::vmad(
     ExtVecPredicate pred,
@@ -265,6 +291,10 @@ bool USSETranslatorVisitor::vmad2(
 
     m_b.setDebugSourceLocation(m_recompiler.cur_pc, nullptr);
 
+    // Nothing is written: nothing to compute
+    if (dest_mask == 0)
+        return true;
+
     // Translate the instruction
     spv::Id vsrc0 = load(inst.opr.src0, dest_mask, 0);
     spv::Id vsrc1 = load(inst.opr.src1, dest_mask, 0);
@@ -275,7 +305,13 @@ bool USSETranslatorVisitor::vmad2(
         return false;
     }
 
-    spv::Id fma_result = m_b.createBuiltinCall(m_b.getTypeId(vsrc0), std_builtins, GLSLstd450Fma, { vsrc0, vsrc1, vsrc2 });
+    spv::Id fma_result;
+    if (const auto half = HalfOperands::find(m_util_funcs, inst.opr.dest, { vsrc0, vsrc1, vsrc2 })) {
+        fma_result = utils::widen_half(m_b, m_util_funcs, m_b.createBuiltinCall(m_b.getTypeId(half->id(0)), std_builtins, GLSLstd450Fma, { half->id(0), half->id(1), half->id(2) }),
+            half->bound(0) * half->bound(1) + half->bound(2));
+    } else {
+        fma_result = m_b.createBuiltinCall(m_b.getTypeId(vsrc0), std_builtins, GLSLstd450Fma, { vsrc0, vsrc1, vsrc2 });
+    }
 
     store(inst.opr.dest, fma_result, dest_mask, 0);
 
@@ -401,6 +437,29 @@ spv::Id USSETranslatorVisitor::do_alu_op(Instruction &inst, const Imm4 source_ma
 
     spv::Id result = spv::NoResult;
     spv::Id source_type = m_b.getTypeId(vsrc1);
+
+    // The other F16 operations (dot products, VFRC of two sources, the derivatives: SPIR-V has them for 32 bits only) compute with 32 bits
+    if (const auto half = HalfOperands::find(m_util_funcs, inst.opr.dest, { vsrc1, vsrc2 })) {
+        const spv::Id type = m_b.getTypeId(half->id(0));
+        const float larger = std::max(half->bound(0), half->bound(1));
+        const auto widen = [&](const spv::Id value, const float bound) { return utils::widen_half(m_b, m_util_funcs, value, bound); };
+        switch (inst.opcode) {
+        case Opcode::VF16ADD:
+            return widen(m_b.createBinOp(spv::OpFAdd, type, half->id(0), half->id(1)), half->bound(0) + half->bound(1));
+        case Opcode::VF16MUL:
+            return widen(m_b.createBinOp(spv::OpFMul, type, half->id(0), half->id(1)), half->bound(0) * half->bound(1));
+        case Opcode::VF16MIN:
+            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450FMin, { half->id(0), half->id(1) }), larger);
+        case Opcode::VF16MAX:
+            return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450FMax, { half->id(0), half->id(1) }), larger);
+        case Opcode::VF16FRC:
+            if (inst.opr.src1.is_same(inst.opr.src2, source_mask))
+                return widen(m_b.createBuiltinCall(type, std_builtins, GLSLstd450Fract, { half->id(0) }), 1.0f);
+            break;
+        default:
+            break;
+        }
+    }
 
     switch (inst.opcode) {
     case Opcode::AND: {
@@ -1901,7 +1960,10 @@ bool USSETranslatorVisitor::vdual(
         case Opcode::VADD: {
             const spv::Id first = load(ops[0], write_mask_source);
             const spv::Id second = load(ops[1], write_mask_source);
-            result = m_b.createBinOp(spv::OpFAdd, m_b.getTypeId(first), first, second);
+            if (const auto half = HalfOperands::find(m_util_funcs, dest, { first, second }))
+                result = utils::widen_half(m_b, m_util_funcs, m_b.createBinOp(spv::OpFAdd, m_b.getTypeId(half->id(0)), half->id(0), half->id(1)), half->bound(0) + half->bound(1));
+            else
+                result = m_b.createBinOp(spv::OpFAdd, m_b.getTypeId(first), first, second);
             break;
         }
         case Opcode::FRCP: {
@@ -1931,7 +1993,10 @@ bool USSETranslatorVisitor::vdual(
         case Opcode::VMUL: {
             const spv::Id first = load(ops[0], write_mask_source);
             const spv::Id second = load(ops[1], write_mask_source);
-            result = m_b.createBinOp(spv::OpFMul, m_b.getTypeId(first), first, second);
+            if (const auto half = HalfOperands::find(m_util_funcs, dest, { first, second }))
+                result = utils::widen_half(m_b, m_util_funcs, m_b.createBinOp(spv::OpFMul, m_b.getTypeId(half->id(0)), half->id(0), half->id(1)), half->bound(0) * half->bound(1));
+            else
+                result = m_b.createBinOp(spv::OpFMul, m_b.getTypeId(first), first, second);
             break;
         }
         case Opcode::VDP: {

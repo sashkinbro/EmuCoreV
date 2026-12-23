@@ -15,6 +15,7 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <renderer/depth_window.h>
 #include <renderer/vulkan/functions.h>
 
 #include <renderer/vulkan/gxm_to_vulkan.h>
@@ -221,14 +222,14 @@ void sync_viewport_real(VKContext &context, const float xOffset, const float yOf
     // https://registry.khronos.org/vulkan/specs/1.3-extensions/html/vkspec.html#vertexpostproc-viewport
     // on gxm: x_f = xOffset + xScale * (x / w)
     // on vulkan: x_f = (x + width/2) + width/2 * (x / w)
-    // the depth viewport is applied directly in the shader
+    const DepthWindow depth = depth_window(zOffset, zScale); // the other half is in the vertex shader
     context.viewport = vk::Viewport{
         .x = x * res_multiplier,
         .y = y * res_multiplier,
         .width = w * res_multiplier,
         .height = h * res_multiplier,
-        .minDepth = 0.0f,
-        .maxDepth = 1.0f
+        .minDepth = depth.min_depth,
+        .maxDepth = depth.max_depth
     };
 
     if (!context.is_recording)

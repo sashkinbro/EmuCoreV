@@ -365,7 +365,7 @@ struct GpuCaps {
 //   transient  lazily allocated memory     | normal memory (no LAZILY_ALLOCATED type)
 //   render     dynamic rendering + local read | VkRenderPass / VkFramebuffer objects
 //   fbfetch    local read (dynamic path) | ROAA | input attachment + barrier | copy snapshot, then (runtime verdict, renderer.cpp) split between draws
-//   depth      depth clamp + clip distances | depth clamp + fragment discard | per-vertex depth clamp (see DepthRangePath)
+//   depth      depth clamp + clip distances | per-vertex depth clamp (see DepthRangePath)
 
 enum class BarrierStyle : uint8_t { Legacy, Sync2 };
 enum class SubmitTracking : uint8_t { Fences, TimelineSemaphore };
@@ -388,19 +388,13 @@ enum class MsaaResolvePath : uint8_t {
     ResolveAttachmentColorOnly, // colour resolve attachment; depth resolved by a shader/copy pass
 };
 
-// How the Vita's depth range rule is reproduced. The Vita does not clip at the near plane in depth: geometry in front of the eye whose
-// depth falls below 0 is drawn with its depth clamped (only geometry behind the eye, w <= 0, is cut). The far plane does clip: geometry
-// beyond depth 1 is not drawn. Evidence: Stealth Inc (PCSE00280) hides its room covers by moving them beyond the far plane (host replay
-// of its capture: far clip alone reproduces the device image, near clip alone does not); Vita3K drew near geometry with clamped depth
-// (per-vertex clamp, later depthClampEnable) for Killzone and others. VK_EXT_depth_clip_enable cannot express this rule (its
-// depthClipEnable switches both planes together, and depthClampEnable + depthClipEnable=false is what core depthClampEnable
-// already does), so it is not a tier.
+// How the Vita's depth range rule is reproduced (renderer/depth_window.h; measured on a console 2026-12-23): it draws -w <= z <= w
+// whatever the viewport says, then raises window depths below 0 to 0 at the vertices. With the usual viewport the host rasteriser
+// clips exactly that. The paths differ only for a viewport whose range starts below 0 (z offset 0, scale 1).
 enum class DepthRangePath : uint8_t {
-    VertexClamp, // no depth clamp: the rasteriser clips both planes; the vertex shader clamps depth to >= 0 so the near plane never cuts
-                 // (approximate: a triangle crossing depth 0 gets a bent depth plane; the only option without depthClamp short of
-                 // writing gl_FragDepth in every fragment shader)
-    FragmentDiscard, // depthClampEnable, no clip distances: the fragment shader discards gl_FragCoord.z > 1 (far plane) and < -1 (near wedge)
-    ClampClipDistance, // depthClampEnable + gl_ClipDistance: w > 0 (behind-eye guard), depth >= -1 (near wedge), depth <= 1 (far plane)
+    VertexClamp, // the rasteriser clips. In such a viewport a triangle that reaches behind z = -w is cut at depth 0 instead of at -w:
+                 // only what lies between the two, nearer than the near plane, is missing
+    ClampClipDistance, // depthClampEnable + gl_ClipDistance: w > 0, z >= -w, z <= w in every viewport
 };
 
 // Debug/lab: force a LOWER tier (or a specific fbfetch rung) to exercise the fallbacks on a device that has the better one.
@@ -412,7 +406,6 @@ struct ForcedPaths {
     bool base_dynamic_state = false; // act as a driver without extended dynamic state
     bool roaa = false, input_attachment = false, copy_snapshot = false; // pick this fbfetch rung (only rungs of the chosen render path)
     bool vertex_clamp_depth = false; // act as a driver without depth clamp / clip distances
-    bool fragment_discard_depth = false; // act as a driver with depth clamp but without clip distances
     bool no_blit = false; // act as a driver without BLIT_SRC/BLIT_DST format features (surface cache blits are drawn or copied)
     bool double_buffer = false; // act as a driver whose zero-copy mapping self-test failed (guest RAM mirrored in a double buffer)
     bool zero_copy = false; // use the zero-copy native buffer where its self-test passed (A/B with zero_copy_mapping_default off)
@@ -524,12 +517,7 @@ inline Strategy choose_strategy(const GpuCaps &c, const ForcedPaths &f = {}) {
     // interlock stands in only when nothing better than the barrier rung exists (ROAA wins over interlock)
     s.use_shader_interlock = c.shader_interlock && !dr && s.fbfetch != FbFetchPath::RasterOrderAttachmentAccess && !f.roaa && !f.input_attachment && !f.copy_snapshot;
 
-    if (!c.depth_clamp || f.vertex_clamp_depth)
-        s.depth_range = DepthRangePath::VertexClamp;
-    else if (!c.shader_clip_distance || f.fragment_discard_depth)
-        s.depth_range = DepthRangePath::FragmentDiscard;
-    else
-        s.depth_range = DepthRangePath::ClampClipDistance;
+    s.depth_range = (c.depth_clamp && c.shader_clip_distance && !f.vertex_clamp_depth) ? DepthRangePath::ClampClipDistance : DepthRangePath::VertexClamp;
 
     // MSAA resolve
     const bool ms = c.supports_samples(4) || c.supports_samples(2);
@@ -558,7 +546,6 @@ inline const char *to_string(FbFetchPath v) {
 inline const char *to_string(DepthRangePath v) {
     switch (v) {
     case DepthRangePath::VertexClamp: return "vertex-clamp";
-    case DepthRangePath::FragmentDiscard: return "clamp+fragment-discard";
     case DepthRangePath::ClampClipDistance: return "clamp+clip-distance";
     }
     return "?";
@@ -623,7 +610,6 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else if (name == "input-attachment") f.input_attachment = true;
     else if (name == "copy-snapshot") f.copy_snapshot = true;
     else if (name == "vertex-clamp-depth") f.vertex_clamp_depth = true;
-    else if (name == "fragment-discard-depth") f.fragment_discard_depth = true;
     else if (name == "no-blit") f.no_blit = true;
     else if (name == "double-buffer") f.double_buffer = true;
     else if (name == "no-mapping") f.no_mapping = true;
@@ -635,6 +621,6 @@ inline bool apply_force_name(ForcedPaths &f, std::string_view name) {
     else return false;
     return true;
 }
-inline constexpr std::array<std::string_view, 18> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "fragment-discard-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "acc-interlock", "acc-sync", "acc-all" };
+inline constexpr std::array<std::string_view, 17> force_path_names = { "legacy-barriers", "fences", "normal-memory", "render-pass", "base-dynamic-state", "roaa", "input-attachment", "copy-snapshot", "vertex-clamp-depth", "no-blit", "double-buffer", "no-mapping", "zero-copy", "sync-compile", "acc-interlock", "acc-sync", "acc-all" };
 
 } // namespace renderer::vulkan
