@@ -27,6 +27,10 @@ constexpr uint32_t gxm_context_reservation_version = 1;
 // extension (absent in older saves: owners stay 0)
 constexpr uint32_t gxm_program_owner_magic = 0x4F505847; // "GXPO"
 constexpr uint32_t gxm_program_owner_version = 1;
+// what the game said about every fragment program at creation (output format, vertex program), after the owner extension
+// (absent in older saves: not given)
+constexpr uint32_t gxm_program_pair_magic = 0x56505847; // "GXPV"
+constexpr uint32_t gxm_program_pair_version = 1;
 constexpr uint32_t gxm_program_source_version = 1;
 constexpr uint32_t max_gxm_program_source_size = 16u * 1024u * 1024u;
 constexpr uint64_t max_gxm_program_source_total = 32ull * 1024u * 1024u;
@@ -464,6 +468,25 @@ bool parse_gxm_state(const std::vector<uint8_t> &data, GxmSnapshot &output, std:
             if (!read_owner(program.patcher)) { error = "invalid GXM fragment program owner"; return false; }
         for (gxm::VertexProgramSnapshot &program : vertex_programs)
             if (!read_owner(program.patcher)) { error = "invalid GXM vertex program owner"; return false; }
+    }
+
+    if (reader.remaining()) {
+        const uint32_t magic = reader.u32();
+        const uint32_t version = reader.u32();
+        const uint32_t fragment_count = reader.u32();
+        if (!reader.ok() || magic != gxm_program_pair_magic || version != gxm_program_pair_version || fragment_count != fragment_programs.size()) {
+            error = "invalid GXM program pair extension";
+            return false;
+        }
+        for (gxm::FragmentProgramSnapshot &program : fragment_programs) {
+            const uint32_t format = reader.u32();
+            program.vertex_gxp_hash = reader.u64();
+            if (!reader.ok() || format > SCE_GXM_OUTPUT_REGISTER_FORMAT_FLOAT) {
+                error = "invalid GXM fragment program output format";
+                return false;
+            }
+            program.output_format = static_cast<SceGxmOutputRegisterFormat>(format);
+        }
     }
 
     if (malformed_bool || !reader.ok() || reader.remaining() != 0) {
@@ -1169,6 +1192,14 @@ bool encode_gxm_state(const GxmSnapshot &snapshot, BufferWriter &buffer, std::st
         buffer.u32(program.patcher);
     for (const gxm::VertexProgramSnapshot &program : snapshot.vertex_programs)
         buffer.u32(program.patcher);
+
+    buffer.u32(gxm_program_pair_magic);
+    buffer.u32(gxm_program_pair_version);
+    buffer.u32(static_cast<uint32_t>(snapshot.fragment_programs.size()));
+    for (const gxm::FragmentProgramSnapshot &program : snapshot.fragment_programs) {
+        buffer.u32(static_cast<uint32_t>(program.output_format));
+        buffer.u64(program.vertex_gxp_hash);
+    }
     return true;
 }
 

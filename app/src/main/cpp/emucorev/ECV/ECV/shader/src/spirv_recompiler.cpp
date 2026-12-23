@@ -17,6 +17,8 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <shader/spirv_recompiler.h>
+#include <shader/hint_use.h>
+#include <shader/spirv_simplify.h>
 #include <shader/uniform_block.h>
 #include <shader/thread_buffer_bounds.h>
 #include <shader/usse_disasm.h>
@@ -2702,7 +2704,7 @@ static void warn_untranslated_usse_once(const std::string &shader_hash, const us
 }
 
 GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &shader_hash, const FeatureState &features, const Hints &hints, bool maskupdate,
-    bool force_shader_debug, const std::function<bool(const std::string &ext, const std::string &dump)> &dumper, bool dump_disassembly) {
+    bool force_shader_debug, const std::function<bool(const std::string &ext, const std::string &dump)> &dumper, bool dump_disassembly, bool simplify) {
     TranslationState translation_state;
     translation_state.is_fragment = program.is_fragment();
     translation_state.is_maskupdate = maskupdate;
@@ -2715,6 +2717,17 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
 
     GeneratedShader shader{};
     shader.spirv = convert_gxp_to_spirv_impl(program, shader_hash, features, translation_state, force_shader_debug, dumper, dump_disassembly);
+    // registers become values, constants are computed, halves are saturated only where they can overflow (spirv_simplify.h)
+    SimplifyOptions options;
+    options.false_constants = program.is_fragment() && !hints.sampler_casts ? 1u << SAMPLER_CASTS_SPECIALIZATION_ID : 0u;
+    options.bounded_set = program.is_fragment() ? 3 : 2;
+    const SceGxmTextureFormat *textures = program.is_fragment() ? hints.fragment_textures : hints.vertex_textures;
+    for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
+        options.bounded_bindings |= texture_fits_half(textures[i]) ? 1u << i : 0u;
+    options.unit_inputs = program.is_fragment() ? VARYING_COLOR_LOCATIONS : 0;
+    SimplifyStats simplified;
+    if (simplify && !shader.spirv.empty() && !simplify_spirv(shader.spirv, options, &simplified))
+        LOG_WARN("Shader {} is not simplified: {}", shader_hash, simplified.refused);
     shader.usse_stats = translation_state.usse_stats;
     if (shader.usse_stats.total() != 0)
         warn_untranslated_usse_once(shader_hash, shader.usse_stats);

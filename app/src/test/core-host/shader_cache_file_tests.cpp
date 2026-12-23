@@ -339,12 +339,16 @@ TEST(ShaderCacheWriter, WritesInTheBackgroundAndFlushWaits) {
         writer.flush();
         EXPECT_EQ(count_files(dir.path), 50u);
         EXPECT_EQ(writer.failed_writes(), 0u);
-        writer.enqueue(dir.path / "missing" / "x.spv", good_entry()); // counted, never throws
+        writer.enqueue(dir.path / "missing" / "x.spv", good_entry()); // the writer makes the folder
+        writer.flush();
+        EXPECT_EQ(writer.failed_writes(), 0u);
+        EXPECT_EQ(count_files(dir.path / "missing"), 1u);
+        writer.enqueue(dir.path / "e0.spv" / "x.spv", good_entry()); // a file is in the way: counted, never throws
         writer.flush();
         EXPECT_EQ(writer.failed_writes(), 1u);
         writer.enqueue(dir.path / "last.spv", good_entry()); // the destructor drains the queue
     }
-    EXPECT_EQ(count_files(dir.path), 51u);
+    EXPECT_EQ(count_files(dir.path), 52u);
 }
 
 TEST(ShaderCacheWriter, ProducedBytesAreMadeOnTheWriterThreadInQueueOrder) {

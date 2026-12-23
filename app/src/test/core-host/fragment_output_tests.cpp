@@ -1,6 +1,7 @@
 // Host tests for the register layout of the fragment colour (shader/fragment_output.h).
 #include <gtest/gtest.h>
 
+#include <shader/declared_samplers.h>
 #include <shader/fragment_output.h>
 
 #include <cstddef>
@@ -156,4 +157,29 @@ TEST(FragmentOutput, ProgramsHandlingThePackedWordGetTheWord) {
     // not native colour
     TestProgram plain(SCE_GXM_PROGRAM_FLAG_FRAGMENT, SCE_GXM_PARAMETER_TYPE_F16, 4, { PHAS, OR_R0_O0, VPCKU8F16_O0_PA0 });
     EXPECT_FALSE(shader::fragment_input_is_surface_word(*plain.program()));
+}
+
+TEST(FragmentHints, SamplersDeclareHowManyComponentsTheyRead) {
+    std::vector<uint8_t> storage(sizeof(SceGxmProgram) + 4 * sizeof(SceGxmProgramParameter), 0);
+    auto *program = reinterpret_cast<SceGxmProgram *>(storage.data());
+    program->parameter_count = 4;
+    program->parameters_offset = static_cast<uint32_t>(sizeof(SceGxmProgram) - offsetof(SceGxmProgram, parameters_offset));
+    auto *parameters = reinterpret_cast<SceGxmProgramParameter *>(storage.data() + sizeof(SceGxmProgram));
+    const auto declare = [&](int i, SceGxmParameterCategory category, uint8_t components, int32_t unit, uint32_t array_size) {
+        parameters[i].category = category;
+        parameters[i].component_count = components;
+        parameters[i].resource_index = unit;
+        parameters[i].array_size = array_size;
+    };
+    declare(0, SCE_GXM_PARAMETER_CATEGORY_SAMPLER, 4, 0, 1);
+    declare(1, SCE_GXM_PARAMETER_CATEGORY_SAMPLER, 1, 1, 1); // a light map
+    declare(2, SCE_GXM_PARAMETER_CATEGORY_UNIFORM, 1, 5, 1);
+    declare(3, SCE_GXM_PARAMETER_CATEGORY_SAMPLER, 2, 14, 9); // reaches past the last unit
+
+    SceGxmTextureFormat formats[SCE_GXM_MAX_TEXTURE_UNITS]{};
+    shader::declared_texture_formats(*program, formats);
+    for (uint32_t unit = 0; unit < SCE_GXM_MAX_TEXTURE_UNITS; unit++)
+        EXPECT_EQ(formats[unit], unit == 1 ? SCE_GXM_TEXTURE_FORMAT_U8_R : unit >= 14 ? SCE_GXM_TEXTURE_FORMAT_U8U8_GR
+                                                                                      : SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR)
+            << unit;
 }

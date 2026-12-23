@@ -375,6 +375,23 @@ uint32_t texture_size(const SceGxmTexture &texture) {
     return total;
 }
 
+uint32_t mip_offset(const SceGxmTexture &texture, const uint32_t level) {
+    const SceGxmTextureType type = texture.texture_type();
+    const SceGxmTextureBaseFormat format = get_base_format(get_format(texture));
+    const auto [block_width, block_height] = get_block_size(format);
+    const uint32_t block_size = (block_width * block_height * bits_per_pixel(format)) / 8;
+    const uint32_t block_shift = std::bit_width(block_width * block_height) - 1;
+    const uint32_t align_width = std::max<uint32_t>(block_width, type == SCE_GXM_TEXTURE_TILED ? 32 : type == SCE_GXM_TEXTURE_LINEAR ? 8 : 1);
+    const uint32_t align_height = std::max<uint32_t>(block_height, type == SCE_GXM_TEXTURE_TILED ? 32 : 1);
+
+    uint32_t offset = 0;
+    uint32_t width = next_power_of_two(get_width(texture));
+    uint32_t height = next_power_of_two(get_height(texture));
+    for (uint32_t i = 0; i < level && width > 0 && height > 0; i++, width /= 2, height /= 2)
+        offset += ((align(width, align_width) * align(height, align_height)) >> block_shift) * block_size;
+    return offset;
+}
+
 bool is_paletted_format(SceGxmTextureBaseFormat base_format) {
     return base_format == SCE_GXM_TEXTURE_BASE_FORMAT_P8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_P4;
 }

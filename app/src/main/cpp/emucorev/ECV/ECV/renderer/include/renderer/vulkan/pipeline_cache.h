@@ -19,7 +19,6 @@
 
 #include <blockingconcurrentqueue.h>
 #include <renderer/compile_gate.h>
-#include <renderer/pending_merge.h>
 #include <renderer/pipeline_prewarm.h>
 #include <renderer/shader_variant.h>
 #include <renderer/vulkan/buffer_store_model.h>
@@ -168,7 +167,6 @@ private:
 
     struct SceneCompilePool {
         std::vector<std::thread> workers;
-        std::vector<vk::PipelineCache> caches;
         std::mutex mutex;
         std::condition_variable cv_work;
         std::condition_variable cv_done;
@@ -177,16 +175,9 @@ private:
         size_t active_workers = 0;
         uint64_t epoch = 0;
         bool stop = false;
-        void (*run_job)(PipelineCache *self, void *ctx, size_t job_idx, vk::PipelineCache cache) = nullptr;
+        void (*run_job)(PipelineCache *self, void *ctx, size_t job_idx) = nullptr;
         void *job_ctx = nullptr;
     } scene_compile_pool;
-    // The worker caches of the pool and what in them is not merged yet. Held by the render thread from the dispatch of a scene to its
-    // merge; the thread that closes the game takes it for the final merge. Taken before pipeline_cache_mutex.
-    std::mutex scene_caches_mutex;
-    PendingMerge scene_merge;
-    std::atomic<bool> scene_merge_pending{ false };
-    // scene_caches_mutex held. False: the main cache is in use and wait is not set, everything stays pending
-    bool merge_scene_caches(bool wait);
 
     // first index: 0 if color is backed by memory, 1 otherwise
     // second index: 1 if the depth aspect is loaded at scene start, 0 if cleared
@@ -256,6 +247,25 @@ private:
     bool make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64_t check, SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const GxmRecordState &record, const shader::Hints &hints, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples);
     void prewarm_note_use(PrewarmEntry &&entry, bool is_new);
 
+    // Pairs no earlier session used (PrewarmPairs). What they are drawn to is only known at the draw: assumed to be what this session
+    // drew most often with the same output register format.
+    struct PairTarget {
+        SceGxmColorFormat color_format = SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR;
+        bool gamma = false;
+        bool mask_test = false;
+        PipelineDsInfo ds;
+        RenderPassArgs pass;
+        uint32_t uses = 0;
+    };
+    PrewarmPairs prewarm_pairs;
+    std::mutex pair_targets_mutex;
+    std::array<std::vector<PairTarget>, 9> pair_targets; // by SceGxmOutputRegisterFormat
+    void note_pair_target(const SceGxmFragmentProgram &program, const GxmRecordState &record, const PipelineDsInfo &ds, const RenderPassArgs &pass);
+    PairTarget assumed_pair_target(const SceGxmFragmentProgram &program);
+    void prewarm_enqueue_pairs(const std::vector<PrewarmPairs::Pair> &pairs);
+    // before a pipeline of these programs is made: takes the pair over from the background, or waits for it when it is being built
+    void settle_pair(const SceGxmVertexProgram &vertex_program, const SceGxmFragmentProgram &fragment_program);
+
     // Cold-cache per-session deduplication of background shader prewarm jobs
     std::unordered_set<uint64_t> prewarm_cold_vs_enqueued;
     std::unordered_set<uint64_t> prewarm_cold_fs_enqueued;
@@ -304,7 +314,7 @@ private:
     // each pipeline compiler thread uses this function as its entrypoint
     void compiler_thread(MemState &mem);
 
-    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0, vk::PipelineCache override_cache = nullptr);
+    vk::Pipeline compile_pipeline(SceGxmPrimitiveType type, vk::RenderPass render_pass, const SceGxmVertexProgram &vertex_program_gxm, const SceGxmFragmentProgram &fragment_program_gxm, const ProgramSource &vertex_source, const ProgramSource &fragment_source, const GxmRecordState &record, const shader::Hints &hints, MemState &mem, const PipelineDsInfo &ds, dsmodel::PassVariant variant, vk::SampleCountFlagBits samples = vk::SampleCountFlagBits::e1, bool fail_on_compile_required = false, uint64_t lto_pipeline_key = 0);
 
 public:
     bool uses_coherent_framebuffer_fetch() const { return support_coherent_framebuffer_fetch; }
@@ -355,8 +365,6 @@ public:
     void read_pipeline_cache();
     // Snapshots what to save and hands it to the cache writer thread (flush_shader_cache_writes waits for it).
     void save_pipeline_cache();
-    // Merges what precompile_scene_pipelines had to leave behind: once a frame without waiting, before the last save with wait.
-    void merge_pending_scene_caches(bool wait);
     // the previous save is not on disk yet: the periodic save waits for it instead of queueing another one
     bool save_in_progress() const { return cache_save_running.load(std::memory_order_acquire); }
 

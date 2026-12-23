@@ -257,3 +257,28 @@ TEST(TexturePolicyTrap, SpanCoversEveryPageTheBytesTouch) {
     EXPECT_EQ(trap_span(0x40040, 64, 0x1000).begin, 0x40000u);
     EXPECT_EQ(trap_span(0x40040, 64, 0x1000).end, 0x41000u);
 }
+
+// Levels a streaming game has not loaded (SceGxmTexture::lod_min)
+TEST(TexturePolicyLevels, OnlyLoadedLevelsAreRead) {
+    using namespace renderer::texture_policy;
+    EXPECT_EQ(first_level_read(0, 10, true), 0u);
+    EXPECT_EQ(first_level_read(2, 10, true), 2u);
+    EXPECT_EQ(first_level_read(15, 10, true), 9u); // the sampler still reads the last one
+    EXPECT_EQ(first_level_read(3, 1, true), 0u);
+    EXPECT_EQ(first_level_read(3, 10, false), 0u); // a strided or unnormalized texture has one level
+}
+
+TEST(TexturePolicyLevels, AnImageFollowsWhatIsRead) {
+    using namespace renderer::texture_policy;
+    // the game has loaded more
+    EXPECT_TRUE(change_levels(2, 1, false).upload);
+    EXPECT_EQ(change_levels(2, 1, false).first_level, 1u);
+    EXPECT_TRUE(change_levels(2, 0, true).upload);
+    // nothing new: the image has all of it
+    EXPECT_FALSE(change_levels(1, 1, true).upload);
+    EXPECT_FALSE(change_levels(0, 2, false).upload);
+    EXPECT_EQ(change_levels(0, 2, false).first_level, 0u);
+    // the memory of the levels nobody reads was given to something else
+    EXPECT_TRUE(change_levels(0, 2, true).upload);
+    EXPECT_EQ(change_levels(0, 2, true).first_level, 2u);
+}

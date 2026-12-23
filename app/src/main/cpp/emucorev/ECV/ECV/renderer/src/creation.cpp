@@ -28,6 +28,7 @@
 #include <renderer/vulkan/state.h>
 
 #include <gxm/functions.h>
+#include <shader/hint_use.h>
 #include <kernel/state.h>
 #include <renderer/functions.h>
 #include <util/align.h>
@@ -241,6 +242,11 @@ bool create(std::unique_ptr<FragmentProgram> &fp, State &state, const SceGxmProg
     fp->dynamic_uniform_buffers = shader::usse::get_dynamic_uniform_buffers(program);
     fp->textures_used = gxp::get_textures_used(program);
     fp->texture_count = std::bit_width(fp->textures_used.to_ulong());
+    const shader::FragmentTextureUse format_use = shader::fragment_texture_use(program);
+    const uint32_t used = static_cast<uint32_t>(fp->textures_used.to_ulong());
+    fp->format_type_units = format_use.type & used;
+    fp->format_count_units = format_use.count & used;
+    fp->format_range_units = format_use.range & used;
 
     return true;
 }

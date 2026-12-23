@@ -206,12 +206,14 @@ struct PrewarmJob {
     enum class Kind : uint8_t {
         Pipeline, // re-create the whole pipeline (both programs registered)
         Shader, // translate only one side's shader now (the other program is not registered yet)
+        Pair, // no list entry: hand the two shaders of a pair the game named to the driver (PrewarmPairs)
     };
     Kind kind = Kind::Pipeline;
     PrewarmSide side = PrewarmSide::Vertex; // Shader jobs: which side
     uint64_t key = 0; // entry key (Pipeline and recipe Shader jobs)
-    uint64_t program_id = 0; // Shader jobs: identity of the program to translate
+    uint64_t program_id = 0; // Shader jobs: identity of the program to translate; Pair jobs: the fragment program
     bool from_list = true; // false: a shader job not backed by a list entry (first-run translation at registration)
+    uint64_t vertex_id = 0; // Pair jobs: the vertex program
 };
 
 class PrewarmScheduler {
@@ -288,6 +290,14 @@ public:
             }
         }
         return jobs;
+    }
+
+    // an earlier session used this pair: its own entries prepare it
+    bool lists_pair(uint64_t vertex_id, uint64_t fragment_id) {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto found = by_fragment.find(fragment_id);
+        return found != by_fragment.end()
+            && std::any_of(found->second.begin(), found->second.end(), [&](uint64_t key) { return table.at(key).entry.vertex_id == vertex_id; });
     }
 
     void on_unregistered(PrewarmSide side, uint64_t id) {
@@ -480,7 +490,162 @@ private:
     Counters counters;
 };
 
-// Bounded pool of low-priority workers with a FIFO job queue. Threads start at the first job.
+// Shader pairs no earlier session has used. The game names the vertex program when it creates a fragment program
+// (sceGxmShaderPatcherCreateFragmentProgram), so the pair is known long before the first draw needs it. Building it once in the
+// background leaves the driver's work in the VkPipelineCache; the pipeline of the draw is then made in a fraction of a millisecond
+// even when its fixed state differs.
+class PrewarmPairs {
+public:
+    struct Pair {
+        uint64_t fragment_id = 0;
+        uint64_t vertex_id = 0;
+        bool operator==(const Pair &) const = default;
+    };
+    struct Counters {
+        size_t queued = 0;
+        size_t built = 0;
+        size_t ready = 0; // a draw found its pair built
+        size_t missed = 0; // a draw needed a pair that was not built (unknown, not started or failed)
+        size_t waited = 0; // a draw waited for a running build (also counted in ready or missed)
+    };
+    static constexpr size_t max_layouts = 4; // vertex programs (attribute layouts) built per fragment program
+    static constexpr size_t max_pairs = 2048;
+
+    // vertex_hash: hash of the vertex GXP the game named, 0 when it named none
+    std::vector<Pair> on_fragment(uint64_t fragment_id, uint64_t vertex_hash) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (vertex_hash == 0 || !fragments_seen.insert(fragment_id).second)
+            return {};
+        fragments[vertex_hash].push_back(fragment_id);
+        std::vector<Pair> out;
+        if (const auto found = vertices.find(vertex_hash); found != vertices.end())
+            for (const uint64_t vertex_id : found->second)
+                queue_locked({ fragment_id, vertex_id }, out);
+        return out;
+    }
+
+    std::vector<Pair> on_vertex(uint64_t vertex_id, uint64_t vertex_hash) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (vertex_hash == 0 || !vertices_seen.insert(vertex_id).second)
+            return {};
+        vertices[vertex_hash].push_back(vertex_id);
+        std::vector<Pair> out;
+        if (const auto found = fragments.find(vertex_hash); found != fragments.end())
+            for (const uint64_t fragment_id : found->second)
+                queue_locked({ fragment_id, vertex_id }, out);
+        return out;
+    }
+
+    // Worker. False when a draw took the pair meanwhile.
+    bool begin(const Pair &pair, uint64_t runner) {
+        std::lock_guard<std::mutex> lock(mutex);
+        const auto it = table.find(pair);
+        if (it == table.end() || it->second.state != State::Queued)
+            return false;
+        it->second = { State::Running, runner };
+        return true;
+    }
+
+    void finish(const Pair &pair, bool built) {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            const auto it = table.find(pair);
+            if (it != table.end() && it->second.state == State::Running) {
+                it->second.state = built ? State::Built : State::Taken;
+                counters.built += built ? 1 : 0;
+            }
+        }
+        cv.notify_all();
+    }
+
+    // The thread that is about to make a pipeline of this pair. True when the driver has seen the pair (use the main VkPipelineCache).
+    // A build that runs right now is waited for instead of doing the same work twice (boost as in PrewarmScheduler::claim); one that
+    // has not started is left to the caller.
+    bool settle(const Pair &pair, const std::function<void(uint64_t runner)> &boost = {}) {
+        std::unique_lock<std::mutex> lock(mutex);
+        auto it = table.try_emplace(pair, Slot{ State::Taken, 0 }).first;
+        if (it->second.state == State::Queued)
+            it->second.state = State::Taken;
+        if (it->second.state == State::Running) {
+            counters.waited++;
+            if (boost)
+                boost(it->second.runner);
+            cv.wait(lock, [&] {
+                it = table.find(pair);
+                return it == table.end() || it->second.state != State::Running;
+            });
+        }
+        const bool built = it != table.end() && it->second.state == State::Built;
+        (built ? counters.ready : counters.missed)++;
+        return built;
+    }
+
+    // a pair of this fragment or vertex program was queued: its translation is made there
+    bool covers(uint64_t program_id) {
+        std::lock_guard<std::mutex> lock(mutex);
+        return covered.contains(program_id);
+    }
+
+    void clear() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            covered.clear();
+            table.clear();
+            fragments.clear();
+            vertices.clear();
+            fragments_seen.clear();
+            vertices_seen.clear();
+            layouts_of.clear();
+            counters = {};
+        }
+        cv.notify_all();
+    }
+
+    Counters get_counters() {
+        std::lock_guard<std::mutex> lock(mutex);
+        return counters;
+    }
+
+private:
+    enum class State : uint8_t {
+        Queued,
+        Running,
+        Built,
+        Taken,
+    };
+    struct Slot {
+        State state = State::Queued;
+        uint64_t runner = 0;
+    };
+    struct PairHash {
+        size_t operator()(const Pair &pair) const { return static_cast<size_t>(XXH3_64bits(&pair, sizeof(pair))); }
+    };
+
+    void queue_locked(const Pair &pair, std::vector<Pair> &out) {
+        size_t &layouts = layouts_of[pair.fragment_id];
+        if (counters.queued >= max_pairs || layouts >= max_layouts || !table.try_emplace(pair).second)
+            return;
+        layouts++;
+        covered.insert(pair.fragment_id);
+        covered.insert(pair.vertex_id);
+        counters.queued++;
+        out.push_back(pair);
+    }
+
+    std::mutex mutex;
+    std::condition_variable cv;
+    std::unordered_map<Pair, Slot, PairHash> table;
+    std::unordered_map<uint64_t, std::vector<uint64_t>> fragments; // by the hash of the vertex GXP they were created for
+    std::unordered_map<uint64_t, std::vector<uint64_t>> vertices;
+    std::unordered_set<uint64_t> fragments_seen;
+    std::unordered_set<uint64_t> vertices_seen;
+    std::unordered_map<uint64_t, size_t> layouts_of;
+    std::unordered_set<uint64_t> covered; // programs with at least one queued pair
+    Counters counters;
+};
+
+// Bounded pool of low-priority workers. Threads start at the first job. Order: what the list of earlier sessions names, then pairs, then
+// the translations of single programs; first come first served within each.
 //
 // Every start of the threads is a new generation; stop() retires every generation started so far, so a worker of a retired
 // pool exits even when an enqueue() racing the stop has already started the next pool (it must never pick up the new pool's
@@ -518,7 +683,9 @@ public:
             std::lock_guard<std::mutex> lock(mutex);
             if (!run || shut)
                 return;
-            jobs.push_back(job);
+            (job.kind == PrewarmJob::Kind::Pair ? pair_jobs : job.from_list || job.kind == PrewarmJob::Kind::Pipeline ? jobs
+                                                                                                              : single_jobs)
+                .push_back(job);
             if (threads.empty()) {
                 const uint64_t generation = ++started;
                 for (unsigned i = 0; i < thread_count; i++)
@@ -527,6 +694,29 @@ public:
         }
         cv.notify_all();
     }
+
+    // While a Hold exists no Pair job starts: the game stands still until the pipelines of its next draws are made, and every other
+    // compile takes a core and driver time away from them. A running job goes on.
+    class Hold {
+    public:
+        explicit Hold(PrewarmWorkers &pool)
+            : pool(pool) {
+            std::lock_guard<std::mutex> lock(pool.mutex);
+            pool.holds++;
+        }
+        ~Hold() {
+            {
+                std::lock_guard<std::mutex> lock(pool.mutex);
+                pool.holds--;
+            }
+            pool.cv.notify_all();
+        }
+        Hold(const Hold &) = delete;
+        Hold &operator=(const Hold &) = delete;
+
+    private:
+        PrewarmWorkers &pool;
+    };
 
     // drops the queued jobs and joins the threads (a running job finishes first); later jobs start a new pool
     void stop() { halt(false); }
@@ -537,7 +727,7 @@ public:
     // test helper: blocks until the queue is empty and no job runs
     void wait_idle() {
         std::unique_lock<std::mutex> lock(mutex);
-        idle_cv.wait(lock, [&] { return jobs.empty() && busy == 0; });
+        idle_cv.wait(lock, [&] { return none_queued() && busy == 0; });
     }
 
     // test helper
@@ -557,6 +747,8 @@ private:
                 shut = true;
             retired = started;
             jobs.clear();
+            pair_jobs.clear();
+            single_jobs.clear();
             joining.swap(threads);
         }
         cv.notify_all();
@@ -571,29 +763,35 @@ private:
             init();
         std::unique_lock<std::mutex> lock(mutex);
         while (true) {
-            cv.wait(lock, [&] { return generation <= retired || !jobs.empty(); });
+            cv.wait(lock, [&] { return generation <= retired || !jobs.empty() || (!pair_jobs.empty() && holds == 0) || !single_jobs.empty(); });
             if (generation <= retired)
                 break;
-            const PrewarmJob job = jobs.front();
-            jobs.pop_front();
+            std::deque<PrewarmJob> &queue = !jobs.empty() ? jobs : !pair_jobs.empty() && holds == 0 ? pair_jobs : single_jobs;
+            const PrewarmJob job = queue.front();
+            queue.pop_front();
             busy++;
             lock.unlock();
             run(job);
             lock.lock();
             busy--;
-            if (jobs.empty() && busy == 0)
+            if (none_queued() && busy == 0)
                 idle_cv.notify_all();
         }
     }
+
+    bool none_queued() const { return jobs.empty() && pair_jobs.empty() && single_jobs.empty(); }
 
     std::mutex halt_mutex;
     std::mutex mutex;
     std::condition_variable cv;
     std::condition_variable idle_cv;
     std::deque<PrewarmJob> jobs;
+    std::deque<PrewarmJob> pair_jobs;
+    std::deque<PrewarmJob> single_jobs;
     std::vector<std::thread> threads;
     unsigned thread_count = 1;
     unsigned busy = 0;
+    unsigned holds = 0;
     uint64_t started = 0; // generation of the newest pool
     uint64_t retired = 0; // every pool up to this generation is stopping
     bool shut = false;

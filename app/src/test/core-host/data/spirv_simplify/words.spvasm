@@ -1,0 +1,53 @@
+; Words put together of parts: two halves read as one float, 16-bit and 8-bit fields at fixed places.
+; o = (float(half(uv.x), half(uv.y)), x of the halves again, low byte of the word a field above it was written to, constant fields)
+               OpCapability Shader
+               OpCapability Float16
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %uv %word %out_color
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %uv Location 4
+               OpDecorate %word Location 5
+               OpDecorate %word Flat
+               OpDecorate %out_color Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %half = OpTypeFloat 16
+       %uint = OpTypeInt 32 0
+         %v2 = OpTypeVector %float 2
+         %v4 = OpTypeVector %float 4
+        %v2h = OpTypeVector %half 2
+     %uint_0 = OpConstant %uint 0
+     %uint_8 = OpConstant %uint 8
+    %uint_16 = OpConstant %uint 16
+  %uint_word = OpConstant %uint 0x12345678
+    %float_1 = OpConstant %float 1
+      %p_in2 = OpTypePointer Input %v2
+      %p_inu = OpTypePointer Input %uint
+     %p_out4 = OpTypePointer Output %v4
+         %uv = OpVariable %p_in2 Input
+       %word = OpVariable %p_inu Input
+  %out_color = OpVariable %p_out4 Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+         %st = OpLoad %v2 %uv
+          %h = OpFConvert %v2h %st
+          %f = OpBitcast %float %h
+         %o0 = OpFAdd %float %f %float_1
+         %hu = OpBitcast %uint %h
+     %hi_low = OpBitFieldUExtract %uint %hu %uint_16 %uint_16
+    %swapped = OpBitFieldInsert %uint %hi_low %hu %uint_16 %uint_16
+       %back = OpBitFieldUExtract %uint %swapped %uint_16 %uint_16
+      %backh = OpBitcast %v2h %back
+      %backf = OpFConvert %v2 %backh
+         %o1 = OpCompositeExtract %float %backf 0
+          %w = OpLoad %uint %word
+        %ins = OpBitFieldInsert %uint %uint_word %w %uint_8 %uint_8
+        %low = OpBitFieldUExtract %uint %ins %uint_0 %uint_8
+         %o2 = OpConvertUToF %float %low
+      %const = OpBitFieldUExtract %uint %uint_word %uint_8 %uint_16
+         %o3 = OpConvertUToF %float %const
+          %o = OpCompositeConstruct %v4 %o0 %o1 %o2 %o3
+               OpStore %out_color %o
+               OpReturn
+               OpFunctionEnd

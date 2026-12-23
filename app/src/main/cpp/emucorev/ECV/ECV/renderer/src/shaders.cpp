@@ -162,7 +162,6 @@ bool get_shaders_cache_hashs(State &renderer) {
 }
 
 void save_shaders_cache_hashs(State &renderer, std::vector<ShadersHash> &shaders_cache_hashs) {
-    fs::create_directories(renderer.shaders_path);
     const std::string hash_file_name = "hashs-vk.dat";
 
     std::vector<ShaderCacheManifestEntry> entries;
@@ -298,9 +297,6 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
     // Copy shader generate to shaders cache
     if (!persist)
         return source;
-    const auto shaders_cache_path = fs::path(shader_cache_path);
-    fs::create_directories(shaders_cache_path);
-
     const auto shader_dst_path = get_shader_path("spv");
     if (cache_key) {
         // a failed translation (empty SPIR-V) is not cached; written by the background writer, atomically (a crash or a full disk never leaves a half entry)
@@ -308,6 +304,7 @@ static shader::GeneratedShader load_shader_generic(const SceGxmProgram &program,
             shader_cache_writer().enqueue(to_std_path(shader_dst_path), encode_shader_cache_entry(cache_key, source.spirv.data(), source.spirv.size()));
         }
     } else {
+        fs::create_directories(fs::path(shader_cache_path));
         fs_utils::dump_data(shader_dst_path, source.spirv.data(), sizeof(uint32_t) * source.spirv.size());
     }
 

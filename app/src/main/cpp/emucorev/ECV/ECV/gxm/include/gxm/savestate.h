@@ -84,6 +84,8 @@ struct FragmentProgramSnapshot {
     SceGxmBlendInfo blend{};
     bool is_mask_update = false;
     Address patcher = 0;
+    SceGxmOutputRegisterFormat output_format = SCE_GXM_OUTPUT_REGISTER_FORMAT_DECLARED;
+    uint64_t vertex_gxp_hash = 0;
     uint32_t reference_count = 1;
 };
 

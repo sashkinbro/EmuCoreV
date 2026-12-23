@@ -167,13 +167,9 @@ uint32_t get_dynamic_uniform_buffers(const SceGxmProgram &program) {
         }
     };
 
-    const uint64_t secondary_start_offset = offsetof(SceGxmProgram, secondary_program_offset) + static_cast<uint64_t>(program.secondary_program_offset);
-    const uint64_t secondary_end_offset = offsetof(SceGxmProgram, secondary_program_offset_end) + static_cast<uint64_t>(program.secondary_program_offset_end);
-    const uint64_t secondary_available = secondary_end_offset >= secondary_start_offset
-        ? (secondary_end_offset - secondary_start_offset) / sizeof(uint64_t)
-        : 0;
-    const uint64_t secondary_count = std::min<uint64_t>(program.secondary_program_instr_count, secondary_available);
     const uint64_t *secondary = program.secondary_program_start();
+    const uint64_t secondary_available = program.is_secondary_program_available() ? program.secondary_program_end() - secondary : 0;
+    const uint64_t secondary_count = std::min<uint64_t>(program.secondary_program_instr_count, secondary_available);
 
     // A second pass catches address propagation through loops where a value is
     // written after its first use in the linear instruction order.

@@ -30,6 +30,7 @@ struct PipelineFastKey {
         uint64_t ds_format = 0;
         uint64_t ds_tests = 0; // depth test and stencil test bits
         uint64_t samples = 0;
+        uint64_t texture_formats = 0; // formats the fragment shader depends on (fragment_format_key)
         bool operator==(const Extra &) const = default;
     };
 

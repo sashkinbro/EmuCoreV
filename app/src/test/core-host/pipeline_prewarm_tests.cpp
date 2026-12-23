@@ -610,3 +610,137 @@ TEST(PrewarmWorkers, ShutdownRacingEnqueueLeavesNoThread) {
         EXPECT_EQ(w->running_threads(), 0u) << round;
     }
 }
+
+TEST(PrewarmPairs, BuiltOnceWhicheverProgramComesFirst) {
+    PrewarmPairs p;
+    using Pair = PrewarmPairs::Pair;
+    EXPECT_TRUE(p.on_fragment(1, 100).empty()); // its vertex program does not exist yet
+    EXPECT_EQ(p.on_vertex(10, 100), (std::vector<Pair>{ { 1, 10 } }));
+    EXPECT_TRUE(p.on_vertex(10, 100).empty()); // the same program again
+    EXPECT_EQ(p.on_fragment(2, 100), (std::vector<Pair>{ { 2, 10 } }));
+    EXPECT_EQ(p.on_vertex(11, 100), (std::vector<Pair>{ { 1, 11 }, { 2, 11 } })); // another attribute layout
+    EXPECT_TRUE(p.on_vertex(12, 200).empty());
+    EXPECT_TRUE(p.on_fragment(3, 0).empty()); // the game named no vertex program
+    EXPECT_EQ(p.get_counters().queued, 4u);
+    for (const uint64_t covered : { 1, 2, 10, 11 })
+        EXPECT_TRUE(p.covers(covered)); // translated with their pairs
+    for (const uint64_t alone : { 3, 12 })
+        EXPECT_FALSE(p.covers(alone));
+
+    p.clear();
+    EXPECT_FALSE(p.covers(1));
+    EXPECT_TRUE(p.on_vertex(10, 100).empty());
+    EXPECT_EQ(p.on_fragment(1, 100).size(), 1u);
+}
+
+TEST(PrewarmPairs, LayoutsPerProgramAreBounded) {
+    PrewarmPairs p;
+    p.on_fragment(1, 100);
+    size_t queued = 0;
+    for (uint64_t id = 0; id < 20; id++)
+        queued += p.on_vertex(10 + id, 100).size();
+    EXPECT_EQ(queued, PrewarmPairs::max_layouts);
+}
+
+TEST(PrewarmPairs, ADrawTakesWhatHasNotStarted) {
+    PrewarmPairs p;
+    p.on_vertex(10, 100);
+    const auto pair = p.on_fragment(1, 100).at(0);
+    EXPECT_FALSE(p.settle(pair));
+    EXPECT_FALSE(p.begin(pair, 7)); // the worker leaves it alone
+    // drawn before the game's second program object made it a named pair
+    const PrewarmPairs::Pair early{ 2, 10 };
+    EXPECT_FALSE(p.settle(early));
+    EXPECT_TRUE(p.on_fragment(2, 100).empty());
+    EXPECT_EQ(p.get_counters().missed, 2u);
+
+    const auto built = p.on_fragment(3, 100).at(0);
+    ASSERT_TRUE(p.begin(built, 7));
+    p.finish(built, true);
+    EXPECT_TRUE(p.settle(built));
+    EXPECT_TRUE(p.settle(built)); // another pipeline of the same pair
+    const auto failed = p.on_fragment(4, 100).at(0);
+    ASSERT_TRUE(p.begin(failed, 7));
+    p.finish(failed, false);
+    EXPECT_FALSE(p.settle(failed));
+}
+
+TEST(PrewarmPairs, ADrawWaitsForARunningBuildAndForClear) {
+    for (const bool clear : { false, true }) {
+        const auto p = std::make_shared<PrewarmPairs>();
+        p->on_vertex(10, 100);
+        const auto pair = p->on_fragment(1, 100).at(0);
+        ASSERT_TRUE(p->begin(pair, 7));
+        const auto result = std::make_shared<std::atomic<int>>(-1);
+        ASSERT_TRUE(finishes_within(std::chrono::seconds(10), [=] {
+            std::atomic<uint64_t> boosted{ 0 };
+            std::thread draw([&] { *result = p->settle(pair, [&](uint64_t runner) { boosted = runner; }) ? 1 : 0; });
+            while (boosted != 7)
+                std::this_thread::yield();
+            if (clear)
+                p->clear();
+            else
+                p->finish(pair, true);
+            draw.join();
+        }));
+        EXPECT_EQ(result->load(), clear ? 0 : 1);
+        p->finish(pair, true); // after a clear: nothing left to finish
+    }
+}
+
+TEST(PrewarmWorkers, ListedJobsThenPairsThenSinglePrograms) {
+    PrewarmWorkers w;
+    std::mutex m;
+    std::vector<uint64_t> order;
+    std::promise<void> gate;
+    std::shared_future<void> open = gate.get_future().share();
+    w.configure(1, [&](const PrewarmJob &job) {
+        open.wait();
+        std::lock_guard<std::mutex> lock(m);
+        order.push_back(job.key);
+    });
+    w.enqueue({ .key = 1 });
+    w.enqueue({ .kind = PrewarmJob::Kind::Shader, .key = 8, .from_list = false });
+    w.enqueue({ .kind = PrewarmJob::Kind::Pair, .key = 7, .from_list = false });
+    w.enqueue({ .kind = PrewarmJob::Kind::Shader, .key = 2 });
+    w.enqueue({ .key = 3 });
+    // the worker may have taken the first job only
+    gate.set_value();
+    w.wait_idle();
+    EXPECT_EQ(order, (std::vector<uint64_t>{ 1, 2, 3, 7, 8 }));
+}
+
+TEST(PrewarmScheduler, KnowsWhichPairsAreListed) {
+    PrewarmScheduler s;
+    PrewarmEntry e;
+    e.key = 1;
+    e.vertex_id = 10;
+    e.fragment_id = 20;
+    s.load({ e });
+    EXPECT_TRUE(s.lists_pair(10, 20));
+    EXPECT_FALSE(s.lists_pair(11, 20));
+    EXPECT_FALSE(s.lists_pair(10, 21));
+}
+
+TEST(PrewarmWorkers, HoldKeepsPairJobsBackOnly) {
+    PrewarmWorkers w;
+    std::atomic<int> pairs{ 0 }, others{ 0 };
+    w.configure(2, [&](const PrewarmJob &job) { (job.kind == PrewarmJob::Kind::Pair ? pairs : others)++; });
+    {
+        const PrewarmWorkers::Hold outer(w);
+        const PrewarmWorkers::Hold inner(w);
+        w.enqueue({ .kind = PrewarmJob::Kind::Pair });
+        w.enqueue({ .kind = PrewarmJob::Kind::Shader });
+        while (others == 0)
+            std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        EXPECT_EQ(pairs, 0);
+    }
+    w.wait_idle();
+    EXPECT_EQ(pairs, 1);
+    // a stop does not wait for held jobs
+    const PrewarmWorkers::Hold hold(w);
+    w.enqueue({ .kind = PrewarmJob::Kind::Pair });
+    w.stop();
+    EXPECT_EQ(pairs, 1);
+}

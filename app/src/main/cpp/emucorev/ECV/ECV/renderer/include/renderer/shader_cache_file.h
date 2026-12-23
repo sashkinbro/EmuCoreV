@@ -402,6 +402,9 @@ private:
             Job job = std::move(queue_.front());
             queue_.pop_front();
             lock.unlock();
+            // here and not where the file was handed over: on Android's shared storage this can take a frame or more
+            std::error_code ec;
+            std::filesystem::create_directories(job.path.parent_path(), ec);
             bool write = true;
             if (job.make) {
                 try {

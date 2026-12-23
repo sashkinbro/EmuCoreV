@@ -2240,6 +2240,8 @@ std::vector<FragmentProgramSnapshot> capture_fragment_programs(EmuEnvState &emue
         snapshot.blend = info.blend;
         snapshot.is_mask_update = info.is_mask_update;
         snapshot.patcher = info.patcher;
+        snapshot.output_format = info.output_format;
+        snapshot.vertex_gxp_hash = info.vertex_gxp_hash;
         if (const SceGxmFragmentProgram *program = Ptr<const SceGxmFragmentProgram>(address).get(emuenv.mem))
             snapshot.reference_count = program->reference_count.load(std::memory_order_relaxed);
         snapshots.push_back(snapshot);
@@ -2307,6 +2309,8 @@ void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentPr
         info.blend = snapshot.blend;
         info.is_mask_update = snapshot.is_mask_update;
         info.patcher = snapshot.patcher;
+        info.output_format = snapshot.output_format;
+        info.vertex_gxp_hash = snapshot.vertex_gxp_hash;
         if (program->program) {
             const SceGxmBlendInfo *blend = snapshot.has_blend ? &snapshot.blend : nullptr;
             const SceGxmProgram *renderer_program = info.program_source
@@ -2316,8 +2320,11 @@ void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentPr
                     *renderer_program, blend, emuenv.renderer->gxp_ptr_map))
                 LOG_ERROR("Failed to rebuild GXM fragment program at 0x{:X}", snapshot.address);
         }
-        if (program->renderer_data)
+        if (program->renderer_data) {
             program->renderer_data->program_source = info.program_source;
+            program->renderer_data->output_format = info.output_format;
+            program->renderer_data->vertex_gxp_hash = info.vertex_gxp_hash;
+        }
         emuenv.gxm.fragment_programs.emplace(snapshot.address, std::move(info));
         renderer::prewarm_program_created(*emuenv.renderer, *program);
     }
@@ -6486,6 +6493,19 @@ EXPORT(int, sceGxmShaderPatcherCreate, const SceGxmShaderPatcherParams *params, 
     return 0;
 }
 
+// The vertex program a fragment program is created for, by the hash the renderer keeps of it. It only lets the renderer prepare the
+// pair, so anything that does not look like a program is ignored.
+static uint64_t named_vertex_gxp_hash(const MemState &mem, Ptr<const SceGxmProgram> program) {
+    const Address address = program.address();
+    if (!address || !is_valid_addr_range(mem, address, address + sizeof(SceGxmProgram)))
+        return 0;
+    const SceGxmProgram *gxp = program.get(mem);
+    if (std::memcmp(&gxp->magic, "GXP", 4) != 0 || !gxp->is_vertex() || gxp->size < sizeof(SceGxmProgram) || gxp->size > 0x100000
+        || !is_valid_addr_range(mem, address, address + gxp->size))
+        return 0;
+    return renderer::program_hash_id(sha256(gxp, gxp->size));
+}
+
 EXPORT(int, sceGxmShaderPatcherCreateFragmentProgram, SceGxmShaderPatcher *shaderPatcher, const SceGxmRegisteredProgram *programId, SceGxmOutputRegisterFormat outputFormat, SceGxmMultisampleMode multisampleMode, const SceGxmBlendInfo *blendInfo, Ptr<const SceGxmProgram> vertexProgram, Ptr<SceGxmFragmentProgram> *fragmentProgram) {
     TRACY_FUNC(sceGxmShaderPatcherCreateFragmentProgram, shaderPatcher, programId, outputFormat, multisampleMode, blendInfo, vertexProgram, fragmentProgram);
     MemState &mem = emuenv.mem;
@@ -6538,7 +6558,12 @@ EXPORT(int, sceGxmShaderPatcherCreateFragmentProgram, SceGxmShaderPatcher *shade
         return RET_ERROR(SCE_GXM_ERROR_DRIVER);
     }
 
+    if (outputFormat <= SCE_GXM_OUTPUT_REGISTER_FORMAT_FLOAT)
+        program_info.output_format = outputFormat;
+    program_info.vertex_gxp_hash = named_vertex_gxp_hash(mem, vertexProgram);
     fp->renderer_data->program_source = program_info.program_source;
+    fp->renderer_data->output_format = program_info.output_format;
+    fp->renderer_data->vertex_gxp_hash = program_info.vertex_gxp_hash;
     emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
 
     shaderPatcher->fragment_program_cache.emplace(key, *fragmentProgram);

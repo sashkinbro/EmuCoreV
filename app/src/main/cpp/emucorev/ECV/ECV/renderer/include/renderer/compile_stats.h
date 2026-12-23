@@ -46,7 +46,6 @@ enum class CompileEvent : uint8_t {
     ScenePrecompile, // the pipelines of one scene built in parallel, the render thread takes part and waits
     PrewarmWait, // a draw waits for the background job that builds its pipeline
     CacheSave, // render thread part of a cache save
-    CacheMerge, // the scene workers' driver caches merged into the main one, its lock included
     // everything else: parts of the above, or work of other threads
     RenderGateWait, // the render thread waits for a shader or a pipeline library another thread builds
     WorkerGateWait, // the same wait on a worker thread
@@ -58,14 +57,13 @@ enum class CompileEvent : uint8_t {
     LtoLink, // link-time optimised relink of a fast-linked pipeline
     CacheSerialize, // vkGetPipelineCacheData
     CacheWrite, // pipeline cache file written
-    MergeDeferred, // the scene workers' caches could not be merged now (count only)
     Count
 };
 
 inline constexpr size_t compile_event_count = static_cast<size_t>(CompileEvent::Count);
 
 constexpr bool compile_event_blocks_render(CompileEvent event) {
-    return event <= CompileEvent::CacheMerge;
+    return event <= CompileEvent::CacheSave;
 }
 
 constexpr const char *compile_event_name(CompileEvent event) {
@@ -75,7 +73,6 @@ constexpr const char *compile_event_name(CompileEvent event) {
     case CompileEvent::ScenePrecompile: return "ECV scene precompile";
     case CompileEvent::PrewarmWait: return "ECV prewarm wait";
     case CompileEvent::CacheSave: return "ECV cache save";
-    case CompileEvent::CacheMerge: return "ECV cache merge";
     case CompileEvent::RenderGateWait: return "ECV render gate wait";
     case CompileEvent::WorkerGateWait: return "ECV worker gate wait";
     case CompileEvent::SceneCompile: return "ECV scene compile";
@@ -86,7 +83,6 @@ constexpr const char *compile_event_name(CompileEvent event) {
     case CompileEvent::LtoLink: return "ECV LTO link";
     case CompileEvent::CacheSerialize: return "ECV cache serialize";
     case CompileEvent::CacheWrite: return "ECV cache write";
-    case CompileEvent::MergeDeferred: return "ECV merge deferred";
     case CompileEvent::Count: break;
     }
     return "ECV ?";

@@ -526,75 +526,14 @@ static spv::Function *make_f16_pack_func(spv::Builder &b, const SpirvUtilFunctio
     return f16_pack_func;
 }
 
-static spv::Function *make_fetch_memory_func_for_array(spv::Builder &b, spv::Id buffer_container, const SpirvUniformBufferInfo &info, const int buffer_index) {
-    // The address can be unaligned, so we load two words around address / 4 and combine them.
-    // | = address
-    // s = memory[address/4] (source)
-    // f = memory[address/4+1] (friend)
-    // sss|(sfff)f
-    // Data inside () is what we want.
-
-    spv::Id type_f32 = b.makeFloatType(32);
-    spv::Id type_ui32 = b.makeUintType(32);
-    spv::Id type_i32 = b.makeIntType(32);
-    spv::Block *func_block;
-    spv::Block *last_build_point = b.getBuildPoint();
-
-    const std::string func_name = fmt::format("fetchMemoryForBuffer{}Base{}", buffer_index, info.base);
-
-    spv::Function *fetch_func = b.makeFunctionEntry(spv::NoPrecision, type_f32, func_name.c_str(), spv::LinkageTypeMax, { type_i32 },
-        {}, &func_block);
-    b.setupFunctionDebugInfo(fetch_func, func_name.c_str(), { type_i32 }, { "addr" });
-
-    spv::Id sixteen_cst = b.makeIntConstant(16);
-    spv::Id eight_cst = b.makeIntConstant(8);
-    spv::Id four_cst = b.makeIntConstant(4);
-    spv::Id one_cst = b.makeIntConstant(1);
-    spv::Id zero_cst = b.makeIntConstant(0);
-
-    spv::Id addr = fetch_func->getParamId(0);
-    spv::Id base_vector = b.createBinOp(spv::OpSDiv, type_i32, addr, sixteen_cst);
-    spv::Id base_left = b.createBinOp(spv::OpSRem, type_i32, addr, sixteen_cst);
-    spv::Id base_offset = b.createBinOp(spv::OpSDiv, type_i32, base_left, four_cst);
-    spv::Id rem = b.createBinOp(spv::OpSRem, type_i32, base_left, four_cst);
-    spv::Id rem_inv = b.createBinOp(spv::OpISub, type_i32, four_cst, rem);
-
-    // If int was shifted by more than 32 bits in nvidia glsl, the pipeline crashes.
-    // rem_inv_overflow is the flag used to make sure >> 32 is not executed.
-    spv::Id rem_inv_overflow = b.createBinOp(spv::OpIEqual, b.makeBoolType(), rem_inv, four_cst);
-    rem_inv = b.createTriOp(spv::OpSelect, type_i32, rem_inv_overflow, zero_cst, rem_inv);
-
-    spv::Id rem_in_bits = b.createBinOp(spv::OpIMul, type_i32, rem, eight_cst);
-    spv::Id rem_inv_in_bits = b.createBinOp(spv::OpIMul, type_i32, rem_inv, eight_cst);
-
-    spv::Id src = b.createLoad(utils::create_access_chain(b, spv::StorageClassStorageBuffer, buffer_container, { b.makeIntConstant(info.index_in_container), base_vector, base_offset }), spv::NoPrecision);
-
-    spv::Id friend_offset = b.createBinOp(spv::OpIAdd, type_i32, base_offset, one_cst);
-    spv::Id friend_vector = b.createBinOp(spv::OpIAdd, type_i32, base_vector, b.createBinOp(spv::OpSDiv, type_i32, friend_offset, b.makeIntConstant(4)));
-
-    friend_offset = b.createBinOp(spv::OpSRem, type_i32, friend_offset, four_cst);
-
-    spv::Id src_friend = b.createLoad(utils::create_access_chain(b, spv::StorageClassStorageBuffer, buffer_container, { b.makeIntConstant(info.index_in_container), friend_vector, friend_offset }), spv::NoPrecision);
-    spv::Id src_casted = b.createUnaryOp(spv::OpBitcast, type_ui32, src);
-    spv::Id src_friend_casted = b.createUnaryOp(spv::OpBitcast, type_ui32, src_friend);
-
-    spv::Id high_part = b.createBinOp(spv::OpShiftLeftLogical, type_ui32, src_casted, rem_in_bits);
-    spv::Id low_part = b.createBinOp(spv::OpShiftRightLogical, type_ui32, src_friend_casted, rem_inv_in_bits);
-    low_part = b.createTriOp(spv::OpSelect, type_ui32, rem_inv_overflow, b.makeUintConstant(0), low_part);
-
-    spv::Id output = b.createBinOp(spv::OpBitwiseOr, type_ui32, high_part, low_part);
-    spv::Id output_casted = b.createUnaryOp(spv::OpBitcast, type_f32, output);
-
-    b.makeReturn(false, output_casted);
-    b.setBuildPoint(last_build_point);
-
-    return fetch_func;
-}
-
+// fetchMemory(int addr): the 32-bit word at a byte address of the combined container; an address no buffer covers reads as zero.
+// The address can be unaligned: the word is put together from the two it touches (little endian, the inverse of storeMemory).
 static spv::Function *make_fetch_memory_func(spv::Builder &b, const SpirvShaderParameters &params) {
-    spv::Id type_f32 = b.makeFloatType(32);
-    spv::Id type_i32 = b.makeIntType(32);
-    spv::Id type_bool = b.makeBoolType();
+    const spv::Id type_f32 = b.makeFloatType(32);
+    const spv::Id type_u32 = b.makeUintType(32);
+    const spv::Id type_i32 = b.makeIntType(32);
+    const spv::Id type_bool = b.makeBoolType();
+    const auto i32 = [&](const int value) { return b.makeIntConstant(value); };
 
     spv::Block *func_block;
     spv::Block *last_build_point = b.getBuildPoint();
@@ -603,39 +542,48 @@ static spv::Function *make_fetch_memory_func(spv::Builder &b, const SpirvShaderP
         {}, &func_block);
     b.setupFunctionDebugInfo(fetch_func, "fetchMemory", { type_i32 }, { "addr" });
 
-    spv::Id addr = fetch_func->getParamId(0);
+    const spv::Id addr = fetch_func->getParamId(0);
+    const spv::Id result = b.createVariable(spv::NoPrecision, spv::StorageClassFunction, type_f32, "word");
+    b.createStore(b.makeFloatConstant(0.0f), result);
 
     std::stack<std::unique_ptr<spv::Builder::If>> fetch_stacks;
 
-    for (auto &[index, buffer_info] : params.buffers) {
-        if (!fetch_stacks.empty()) {
+    for (const auto &[index, buffer_info] : params.buffers) {
+        if (!fetch_stacks.empty())
             fetch_stacks.top()->makeBeginElse();
-        }
 
-        const spv::Id range_begin = b.makeIntConstant(buffer_info.base);
-        const spv::Id range_end = b.makeIntConstant(buffer_info.base + buffer_info.size);
+        // one unsigned comparison covers both ends
+        const spv::Id local = b.createBinOp(spv::OpISub, type_i32, addr, i32(buffer_info.base));
+        const spv::Id in_range = b.createBinOp(spv::OpULessThan, type_bool, b.createUnaryOp(spv::OpBitcast, type_u32, local),
+            b.makeUintConstant(static_cast<unsigned int>(buffer_info.size)));
+        fetch_stacks.push(std::make_unique<spv::Builder::If>(in_range, spv::SelectionControlMaskNone, b));
 
-        spv::Id need1 = b.createBinOp(spv::OpSGreaterThanEqual, type_bool, addr, range_begin);
-        spv::Id need2 = b.createBinOp(spv::OpSLessThan, type_bool, addr, range_end);
+        const auto read_word = [&](const spv::Id word) {
+            const spv::Id vec_index = b.createBinOp(spv::OpShiftRightArithmetic, type_i32, word, i32(2));
+            const spv::Id comp_index = b.createBinOp(spv::OpBitwiseAnd, type_i32, word, i32(3));
+            const spv::Id pointer = utils::create_access_chain(b, spv::StorageClassStorageBuffer, params.buffer_container,
+                { i32(buffer_info.index_in_container), vec_index, comp_index });
+            return b.createUnaryOp(spv::OpBitcast, type_u32, b.createLoad(pointer, spv::NoPrecision));
+        };
 
-        spv::Id need_final = b.createBinOp(spv::OpLogicalAnd, type_bool, need1, need2);
+        // An aligned address reads the same word twice, never the one behind it (which can lie outside of the buffer).
+        const spv::Id low = read_word(b.createBinOp(spv::OpShiftRightArithmetic, type_i32, local, i32(2)));
+        const spv::Id high = read_word(b.createBinOp(spv::OpShiftRightArithmetic, type_i32, b.createBinOp(spv::OpIAdd, type_i32, local, i32(3)), i32(2)));
+        const spv::Id shift = b.createBinOp(spv::OpShiftLeftLogical, type_i32, b.createBinOp(spv::OpBitwiseAnd, type_i32, local, i32(3)), i32(3));
 
-        fetch_stacks.push(std::make_unique<spv::Builder::If>(need_final, spv::SelectionControlMaskNone, b));
-
-        spv::Id subtracted_base = b.createBinOp(spv::OpISub, type_i32, addr, range_begin);
-        spv::Function *access_func = make_fetch_memory_func_for_array(b, params.buffer_container, buffer_info, index);
-
-        b.makeReturn(false, b.createFunctionCall(access_func, { subtracted_base }));
+        // high << (32 - shift) in two steps: a shift by 32 is undefined, and an aligned address must take nothing from it
+        const spv::Id low_part = b.createBinOp(spv::OpShiftRightLogical, type_u32, low, shift);
+        const spv::Id high_part = b.createBinOp(spv::OpShiftLeftLogical, type_u32, b.createBinOp(spv::OpShiftLeftLogical, type_u32, high, i32(1)),
+            b.createBinOp(spv::OpBitwiseXor, type_i32, shift, i32(31)));
+        b.createStore(b.createUnaryOp(spv::OpBitcast, type_f32, b.createBinOp(spv::OpBitwiseOr, type_u32, low_part, high_part)), result);
     }
 
     while (!fetch_stacks.empty()) {
-        std::unique_ptr<spv::Builder::If> fetch_if = std::move(fetch_stacks.top());
-        fetch_if->makeEndIf();
-
+        fetch_stacks.top()->makeEndIf();
         fetch_stacks.pop();
     }
 
-    b.makeReturn(false, b.makeFloatConstant(0.0f));
+    b.makeReturn(false, b.createLoad(result, spv::NoPrecision));
     b.setBuildPoint(last_build_point);
 
     return fetch_func;
@@ -730,8 +678,6 @@ static spv::Function *make_store_memory_func(spv::Builder &b, const SpirvShaderP
             write_word(ptr, b.createBinOp(spv::OpBitwiseOr, type_u32, kept, hi_val));
             cross_if.makeEndIf();
         }
-
-        b.makeReturn(false);
     }
 
     while (!store_stacks.empty()) {

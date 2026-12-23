@@ -222,7 +222,7 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
     const auto base = make_hints(nullptr);
     for (const auto texture : { SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_RGBA, SCE_GXM_TEXTURE_FORMAT_U8_R, SCE_GXM_TEXTURE_FORMAT_F16_R }) {
         for (const auto color : { SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR, SCE_GXM_COLOR_FORMAT_U8U8U8U8_BGRA, SCE_GXM_COLOR_FORMAT_U8_A, SCE_GXM_COLOR_FORMAT_U5U6U5_RGB }) {
-            for (uint32_t bits = 0; bits < 16; ++bits) {
+            for (uint32_t bits = 0; bits < 32; ++bits) {
                 auto h = base;
                 h.fragment_textures[0] = texture;
                 h.color_format = color;
@@ -230,6 +230,7 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
                 h.ms_color_input = bits & 2;
                 h.fetch_as_one = bits & 4;
                 h.vertex_output_mask = (bits & 8) ? 0x3u : 0xFFFFFFFFu;
+                h.sampler_casts = bits & 16;
                 variants.push_back(h);
             }
         }
@@ -248,4 +249,38 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
     }
     EXPECT_FALSE(renderer::FragmentVariantKey(program, base, 1) == renderer::FragmentVariantKey(program, base, 3));
     EXPECT_FALSE(renderer::FragmentVariantKey(program, base, 1) == renderer::FragmentVariantKey(Sha256Hash{ 9 }, base, 1));
+}
+
+// The pipeline identity names the texture formats only where the program depends on them.
+TEST(FragmentFormatKey, OnlyWhatTheProgramDependsOn) {
+    using renderer::fragment_format_key;
+    SceGxmTextureFormat t[SCE_GXM_MAX_TEXTURE_UNITS];
+    std::fill(std::begin(t), std::end(t), SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR);
+    EXPECT_EQ(fragment_format_key(0xFFFF, 0xFFFF, 0, t), 0u);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_F16F16F16F16_ABGR;
+    EXPECT_EQ(fragment_format_key(0, 0, 0, t), 0u);
+    EXPECT_EQ(fragment_format_key(1 << 2, 1 << 2, 0, t), 0u);
+    EXPECT_EQ(fragment_format_key(0, 1 << 3, 0, t), 0u); // four components either way
+    const uint64_t f16 = fragment_format_key(1 << 3, 1 << 3, 0, t);
+    EXPECT_NE(f16, 0u);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_U8_R;
+    const uint64_t one = fragment_format_key(0, 1 << 3, 0, t);
+    EXPECT_NE(one, 0u);
+    EXPECT_NE(one, f16);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_F16_R;
+    EXPECT_EQ(fragment_format_key(0, 1 << 3, 0, t), one); // the type is not looked at
+    EXPECT_NE(fragment_format_key(1 << 3, 1 << 3, 0, t), one);
+    // only a texture that can exceed a half makes another module
+    EXPECT_EQ(fragment_format_key(0, 0, 1 << 3, t), 0u);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_X8U24_SD;
+    EXPECT_EQ(fragment_format_key(0, 0, 1 << 3, t), 0u);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_F32_R;
+    EXPECT_EQ(fragment_format_key(0, 0, 0, t), 0u);
+    const uint64_t wide = fragment_format_key(0, 0, 1 << 3, t);
+    EXPECT_NE(wide, 0u);
+    EXPECT_NE(fragment_format_key(0, 1 << 3, 1 << 3, t), wide);
+    // another unit
+    t[3] = SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
+    t[4] = SCE_GXM_TEXTURE_FORMAT_U8_R;
+    EXPECT_NE(fragment_format_key(0, (1 << 3) | (1 << 4), 0, t), one);
 }

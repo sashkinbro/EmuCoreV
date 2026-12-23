@@ -938,6 +938,7 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
     hints.raw_color_attachment_input = false;
     hints.ms_color_input = false;
     hints.fetch_as_one = false;
+    hints.sampler_casts = false; // a sampled colour is unknown to the analysis, corrected or not
     std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints);
     if (!slot)
         return (why = "analysis", false);

@@ -1,0 +1,103 @@
+; A program the way the translator writes it: r is the register file, a function works on it, two halves are packed into a word.
+; o = half(tex(uv).xy) * half(k.xy), both saturated; sat_a saturates the texel, sat_b the product
+               OpCapability Shader
+               OpCapability Float16
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %uv %out_color
+               OpExecutionMode %main OriginUpperLeft
+               OpName %r "r"
+               OpDecorate %blk Block
+               OpMemberDecorate %blk 0 Offset 0
+               OpDecorate %ub DescriptorSet 0
+               OpDecorate %ub Binding 1
+               OpDecorate %tex DescriptorSet 3
+               OpDecorate %tex Binding 2
+               OpDecorate %uv Location 4
+               OpDecorate %out_color Location 0
+               OpDecorate %casts SpecId 2
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %half = OpTypeFloat 16
+       %uint = OpTypeInt 32 0
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+         %v2 = OpTypeVector %float 2
+         %v4 = OpTypeVector %float 4
+        %v2h = OpTypeVector %half 2
+        %v2b = OpTypeVector %bool 2
+      %casts = OpSpecConstantFalse %bool
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+    %float_1 = OpConstant %float 1
+    %float_2 = OpConstant %float 2
+     %uint_4 = OpConstant %uint 4
+        %max = OpConstant %half 0x1.ffcp+15
+        %min = OpConstant %half -0x1.ffcp+15
+       %max2 = OpConstantComposite %v2h %max %max
+       %min2 = OpConstantComposite %v2h %min %min
+        %arr = OpTypeArray %float %uint_4
+        %blk = OpTypeStruct %v4
+      %image = OpTypeImage %float 2D 0 0 0 1 Unknown
+     %simage = OpTypeSampledImage %image
+      %p_arr = OpTypePointer Private %arr
+        %p_f = OpTypePointer Private %float
+      %p_blk = OpTypePointer Uniform %blk
+       %p_v4 = OpTypePointer Uniform %v4
+      %p_tex = OpTypePointer UniformConstant %simage
+      %p_in2 = OpTypePointer Input %v2
+     %p_out4 = OpTypePointer Output %v4
+          %r = OpVariable %p_arr Private
+         %ub = OpVariable %p_blk Uniform
+        %tex = OpVariable %p_tex UniformConstant
+         %uv = OpVariable %p_in2 Input
+  %out_color = OpVariable %p_out4 Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+       %call = OpFunctionCall %void %body
+         %r1 = OpAccessChain %p_f %r %int_1
+         %w1 = OpLoad %float %r1
+         %h1 = OpBitcast %v2h %w1
+         %f1 = OpFConvert %v2 %h1
+         %o1 = OpCompositeConstruct %v4 %f1 %float_1 %float_1
+               OpSelectionMerge %join None
+               OpBranchConditional %casts %fix %join
+        %fix = OpLabel
+         %o2 = OpVectorTimesScalar %v4 %o1 %float_2
+               OpBranch %join
+       %join = OpLabel
+         %o3 = OpPhi %v4 %o1 %l0 %o2 %fix
+               OpStore %out_color %o3
+               OpReturn
+               OpFunctionEnd
+       %body = OpFunction %void None %fn
+         %b0 = OpLabel
+          %s = OpLoad %simage %tex
+         %st = OpLoad %v2 %uv
+      %texel = OpImageSampleImplicitLod %v4 %s %st
+         %xy = OpVectorShuffle %v2 %texel %texel 0 1
+         %hc = OpFConvert %v2h %xy
+         %c1 = OpFOrdGreaterThan %v2b %hc %max2
+         %s1 = OpSelect %v2h %c1 %max2 %hc
+         %c2 = OpFOrdLessThan %v2b %s1 %min2
+      %sat_a = OpSelect %v2h %c2 %min2 %s1
+         %wa = OpBitcast %float %sat_a
+         %r0 = OpAccessChain %p_f %r %int_0
+               OpStore %r0 %wa
+         %kp = OpAccessChain %p_v4 %ub %int_0
+         %k4 = OpLoad %v4 %kp
+         %k2 = OpVectorShuffle %v2 %k4 %k4 0 1
+         %kh = OpFConvert %v2h %k2
+         %ra = OpLoad %float %r0
+         %ha = OpBitcast %v2h %ra
+          %m = OpFMul %v2h %ha %kh
+         %c3 = OpFOrdGreaterThan %v2b %m %max2
+         %s3 = OpSelect %v2h %c3 %max2 %m
+         %c4 = OpFOrdLessThan %v2b %s3 %min2
+      %sat_b = OpSelect %v2h %c4 %min2 %s3
+         %wb = OpBitcast %float %sat_b
+        %r1b = OpAccessChain %p_f %r %int_1
+               OpStore %r1b %wb
+               OpReturn
+               OpFunctionEnd

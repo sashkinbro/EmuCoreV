@@ -41,11 +41,11 @@ TEST(CompileStats, NestedBlockingEventsCountOnceTowardsTheFrame) {
     s.reset();
     {
         const CompileTimer outer(CompileEvent::ScenePrecompile);
-        const CompileTimer inner(CompileEvent::CacheMerge);
+        const CompileTimer inner(CompileEvent::CacheSave);
         spend(12);
     }
     EXPECT_EQ(s[CompileEvent::ScenePrecompile].count.load(), 1u);
-    EXPECT_EQ(s[CompileEvent::CacheMerge].count.load(), 1u);
+    EXPECT_EQ(s[CompileEvent::CacheSave].count.load(), 1u);
     EXPECT_EQ(s.frame_blocked_ns.load(), s[CompileEvent::ScenePrecompile].total_ns.load());
     s.end_frame();
     s.end_frame(); // nothing happened in this one

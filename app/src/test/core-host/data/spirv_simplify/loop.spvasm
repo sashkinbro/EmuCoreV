@@ -1,0 +1,59 @@
+; r0 doubles from 1 until it reaches the bound of the block; r1 is written once before the loop
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %out_color
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %blk Block
+               OpMemberDecorate %blk 0 Offset 0
+               OpDecorate %ub DescriptorSet 0
+               OpDecorate %ub Binding 1
+               OpDecorate %out_color Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+        %int = OpTypeInt 32 1
+       %uint = OpTypeInt 32 0
+       %bool = OpTypeBool
+         %v4 = OpTypeVector %float 4
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+     %uint_2 = OpConstant %uint 2
+    %float_1 = OpConstant %float 1
+        %arr = OpTypeArray %float %uint_2
+        %blk = OpTypeStruct %float
+      %p_arr = OpTypePointer Private %arr
+        %p_f = OpTypePointer Private %float
+      %p_blk = OpTypePointer Uniform %blk
+       %p_uf = OpTypePointer Uniform %float
+     %p_out4 = OpTypePointer Output %v4
+          %r = OpVariable %p_arr Private
+         %ub = OpVariable %p_blk Uniform
+  %out_color = OpVariable %p_out4 Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+         %r0 = OpAccessChain %p_f %r %int_0
+         %r1 = OpAccessChain %p_f %r %int_1
+               OpStore %r0 %float_1
+               OpStore %r1 %float_1
+         %bp = OpAccessChain %p_uf %ub %int_0
+      %bound = OpLoad %float %bp
+               OpBranch %head
+       %head = OpLabel
+          %a = OpLoad %float %r0
+       %more = OpFOrdLessThan %bool %a %bound
+               OpLoopMerge %done %next None
+               OpBranchConditional %more %step %done
+       %step = OpLabel
+          %b = OpFAdd %float %a %a
+               OpStore %r0 %b
+               OpBranch %next
+       %next = OpLabel
+               OpBranch %head
+       %done = OpLabel
+          %x = OpLoad %float %r0
+          %y = OpLoad %float %r1
+          %o = OpCompositeConstruct %v4 %x %y %y %y
+               OpStore %out_color %o
+               OpReturn
+               OpFunctionEnd

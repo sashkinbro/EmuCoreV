@@ -76,16 +76,20 @@ uint64_t hash_texture_palette(const SceGxmTexture &texture, const MemState &mem)
     return hash_data(get_texture_palette(texture, mem), bytes);
 }
 
-uint64_t hash_texture_pixels(const SceGxmTexture &texture, uint32_t texture_size, const MemState &mem) {
-    const Ptr<const void> data(texture.data_addr << 2);
+// The bytes [offset, texture_size) of a texture
+static uint64_t hash_texture_pixels(const SceGxmTexture &texture, const uint32_t offset, uint32_t texture_size, const MemState &mem) {
+    if (!texture.data_addr)
+        return 0;
+    const Ptr<const void> data((texture.data_addr << 2) + offset);
+    texture_size -= offset;
 
     // the texture memory may have been freed by the game while this bind was queued
-    if (data.address() && !is_valid_addr_range(mem, data.address(), data.address() + texture_size)) {
+    if (!is_valid_addr_range(mem, data.address(), data.address() + texture_size)) {
         LOG_WARN_ONCE("Texture data not in valid memory (addr=0x{:08X} size={}), not hashing", data.address(), texture_size);
         return 0;
     }
 
-    return data.address() ? hash_data(data.get(mem), texture_size) : 0;
+    return hash_data(data.get(mem), texture_size);
 }
 
 // Function to hash an arbitrary swizzled texture in the most optimized way possible
@@ -434,6 +438,17 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
     if (!rows)
         upload_row_offset = 0;
 
+    // levels the game has not loaded stay out of the image
+    if (!rows && face_total_count == 1 && current_info && current_info->first_level < total_mip) {
+        mip_index = current_info->first_level;
+        texture_data += current_info->first_level_offset;
+        total_source_so_far = current_info->first_level_offset;
+        width >>= mip_index;
+        height >>= mip_index;
+        layout_width >>= mip_index;
+        layout_height >>= mip_index;
+    }
+
     while (face_uploaded_count < face_total_count && org_width > 0 && org_height > 0) {
         pixels = texture_data;
 
@@ -754,6 +769,8 @@ void TextureCache::reset_tracking(TextureCacheInfo &info) {
     info.chunk_hashes.clear();
     info.palette_hash = 0;
     info.chunk_plan = {};
+    info.first_level = 0;
+    info.first_level_offset = 0;
     info.total_rows = 0;
     info.block_rows = 1;
     info.row_pitch_bytes = 0;
@@ -819,7 +836,7 @@ static void plan_entry_layout(TextureCacheInfo &info, const SceGxmTexture &gxm_t
 static void hash_entry_chunks(const TextureCacheInfo &info, const SceGxmTexture &gxm_texture, const MemState &mem, std::vector<uint64_t> &out) {
     out.clear();
     if (info.chunk_plan.rows_per_chunk == 0) {
-        out.push_back(hash_texture_pixels(gxm_texture, info.texture_size, mem));
+        out.push_back(hash_texture_pixels(gxm_texture, info.first_level_offset, info.texture_size, mem));
         return;
     }
     const Address base = gxm_texture.data_addr << 2;
@@ -842,8 +859,8 @@ static void arm_and_hash_pixels(TextureCacheInfo &info, const SceGxmTexture &gxm
     const Address base = gxm_texture.data_addr << 2;
     // the trap goes first: a write after it fires the trap, a write before it is seen by the hash
     info.pixel_epoch = release_epoch_now(mem);
-    if (base && info.texture_size && is_valid_addr_range(mem, base, base + info.texture_size))
-        info.pixel_trap = arm_write_trap(mem, base, info.texture_size);
+    if (base && info.texture_size && is_valid_addr_range(mem, base + info.first_level_offset, base + info.texture_size))
+        info.pixel_trap = arm_write_trap(mem, base + info.first_level_offset, info.texture_size - info.first_level_offset);
     else
         info.pixel_trap.reset();
     hash_entry_chunks(info, gxm_texture, mem, hashes);
@@ -859,6 +876,22 @@ static void arm_and_hash_palette(TextureCacheInfo &info, const SceGxmTexture &gx
     else
         info.palette_trap.reset();
     hash = hash_texture_palette(gxm_texture, mem);
+}
+
+// The first level this descriptor reads (0 where the cache tracks the whole texture or only its first level).
+static uint32_t first_level_of(const TextureCacheInfo &info, const SceGxmTexture &gxm_texture, const bool allowed) {
+    const SceGxmTextureType type = gxm_texture.texture_type();
+    if (!allowed || type == SCE_GXM_TEXTURE_LINEAR_STRIDED || type == SCE_GXM_TEXTURE_CUBE || type == SCE_GXM_TEXTURE_CUBE_ARBITRARY || gxm_texture.true_lod_min() == 0
+        || gxm::is_yuv_format(gxm::get_base_format(gxm::get_format(gxm_texture))))
+        return 0;
+    const uint32_t levels = get_upload_mip(gxm_texture.true_mip_count(), gxm::get_width(gxm_texture), gxm::get_height(gxm_texture));
+    const uint32_t first = texture_policy::first_level_read(gxm_texture.true_lod_min(), levels, gxm_texture.normalize_mode);
+    return gxm::mip_offset(gxm_texture, first) < info.texture_size ? first : 0;
+}
+
+static void set_first_level(TextureCacheInfo &info, const SceGxmTexture &gxm_texture, const uint32_t level) {
+    info.first_level = level;
+    info.first_level_offset = level ? gxm::mip_offset(gxm_texture, level) : 0;
 }
 
 // (Re)builds every baseline of an entry that is about to be uploaded whole.
@@ -877,8 +910,15 @@ texture_policy::UploadKind TextureCache::revalidate_entry(TextureCacheInfo &info
     hashed = false;
 
     const bool partial_allowed = supports_partial_upload() && !(import_textures || export_textures);
+    // a replacement is found by the hash of the first level, whatever is loaded
+    const uint32_t wanted_level = first_level_of(info, gxm_texture, !(import_textures || export_textures));
 
-    if (info.dirty) {
+    const texture_policy::LevelChange levels = texture_policy::change_levels(info.first_level, wanted_level,
+        wanted_level > info.first_level && !(current_scene != 0 && info.validated_scene == current_scene) && trap_has_fired(mem, info.pixel_trap));
+    if (levels.upload)
+        set_first_level(info, gxm_texture, levels.first_level);
+
+    if (info.dirty || levels.upload) {
         // forced (replacement toggled): rebuild all baselines with the upload
         track_entry(info, gxm_texture, mem, partial_allowed);
         hashed = true;
@@ -896,11 +936,12 @@ texture_policy::UploadKind TextureCache::revalidate_entry(TextureCacheInfo &info
     state.paletted = is_paletted_base(base_format);
     state.palette_armed = static_cast<bool>(info.palette_trap);
     if (!state.validated_this_scene) {
-        state.gpu_may_write = gpu_may_write_guest_range(base, base + info.texture_size);
+        const Address first = base + info.first_level_offset;
+        state.gpu_may_write = gpu_may_write_guest_range(first, base + info.texture_size);
         state.pixels_fired = trap_has_fired(mem, info.pixel_trap);
         state.palette_fired = trap_has_fired(mem, info.palette_trap);
         // guest memory freed (and maybe reused for new data) since a trap was armed
-        if (state.pixels_armed && released_since(mem, base, base + info.texture_size, info.pixel_epoch))
+        if (state.pixels_armed && released_since(mem, first, base + info.texture_size, info.pixel_epoch))
             state.memory_released = true;
         if (state.palette_armed) {
             const Address palette = static_cast<Address>(gxm_texture.palette_addr) << 6;
@@ -999,8 +1040,11 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         upload_kind = texture_policy::UploadKind::Full;
         // track the WHOLE mip chain, not just the first level
         info->texture_size = gxm::texture_size(gxm_texture);
-        if (info->texture_size > 0 && !is_valid_addr_range(mem, gxm_texture.data_addr << 2, (gxm_texture.data_addr << 2) + info->texture_size))
+        set_first_level(*info, gxm_texture, first_level_of(*info, gxm_texture, !(import_textures || export_textures)));
+        if (info->texture_size > 0 && !is_valid_addr_range(mem, (gxm_texture.data_addr << 2) + info->first_level_offset, (gxm_texture.data_addr << 2) + info->texture_size)) {
             info->texture_size = gxm::texture_size_first_mip(gxm_texture);
+            set_first_level(*info, gxm_texture, 0);
+        }
         // use the texture_repr representation, it contains everything we need and we can use it to erase the key
         // from texture_lookup later
         info->texture = std::bit_cast<SceGxmTexture>(texture_repr);

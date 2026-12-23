@@ -56,6 +56,9 @@ struct TextureCacheInfo {
     SceGxmTexture texture;
     int index = 0;
     uint32_t texture_size = 0;
+    // first level that is in the image, and where its bytes begin (texture_policy::first_level_read)
+    uint32_t first_level = 0;
+    uint32_t first_level_offset = 0;
     // force a new upload on the next bind (replacement toggles), whatever the guest memory did
     bool dirty = false;
     // used for texture importation

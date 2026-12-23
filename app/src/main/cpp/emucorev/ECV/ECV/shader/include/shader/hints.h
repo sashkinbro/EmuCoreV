@@ -55,6 +55,10 @@ struct Hints {
     // the colour by; the pipeline blends dst * src instead (Vulkan subpass fetch only). No input attachment is declared.
     bool fetch_as_one = false;
 
+    // The draw samples a texture that is a view of a surface of another scale or format: the module carries the corrections for it
+    // (SAMPLER_CASTS_SPECIALIZATION_ID). Few draws do, and the corrections are a quarter of a module.
+    bool sampler_casts = false;
+
     // Vulkan must not statically declare inputs absent from the paired vertex
     // shader, even when a runtime iterator mask selects their fallback value.
     uint32_t vertex_output_mask = 0xFFFFFFFFu;

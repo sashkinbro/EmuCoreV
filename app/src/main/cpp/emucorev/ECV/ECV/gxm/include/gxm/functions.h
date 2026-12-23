@@ -47,6 +47,8 @@ uint32_t bits_per_pixel(SceGxmTextureBaseFormat base_format);
 // get the size of the first mip of the first face
 uint32_t texture_size_first_mip(const SceGxmTexture &texture);
 uint32_t texture_size(const SceGxmTexture &texture);
+// Bytes from the start of a mip-mapped texture (not a cube, not multiplane) to one of its levels.
+uint32_t mip_offset(const SceGxmTexture &texture, uint32_t level);
 bool is_bcn_format(SceGxmTextureBaseFormat base_format);
 bool is_pvrt_format(SceGxmTextureBaseFormat base_format);
 bool is_block_compressed_format(SceGxmTextureBaseFormat base_format);

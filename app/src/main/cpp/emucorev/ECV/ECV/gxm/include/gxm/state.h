@@ -83,6 +83,9 @@ struct FragmentProgramInfo {
     bool is_mask_update = false;
     // guest address of the shader patcher whose cache holds this program (0: not cached, or an older save)
     Address patcher = 0;
+    // creation arguments that only help the renderer prepare its shaders (0: not given, or an older save)
+    SceGxmOutputRegisterFormat output_format = SCE_GXM_OUTPUT_REGISTER_FORMAT_DECLARED;
+    uint64_t vertex_gxp_hash = 0;
 };
 
 struct VertexProgramInfo {

@@ -168,6 +168,30 @@ inline uint32_t rows_in_runs(const std::vector<RowRun> &runs) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Levels a streaming game has not loaded. SceGxmTexture::lod_min keeps the sampler away from them, and the memory where they would be belongs
+// to something else: it is neither read, nor watched, nor uploaded.
+// ---------------------------------------------------------------------------------------------
+
+// The first level a descriptor reads. sampled_by_level: the sampler uses the mip fields of the descriptor.
+constexpr uint32_t first_level_read(const uint32_t lod_min, const uint32_t uploaded_levels, const bool sampled_by_level) {
+    return sampled_by_level && uploaded_levels > 1 ? std::min(lod_min, uploaded_levels - 1) : 0;
+}
+
+struct LevelChange {
+    uint32_t first_level = 0;
+    // the image lacks levels the descriptor reads: everything has to be uploaded and watched anew
+    bool upload = false;
+};
+
+// Descriptors that differ only in lod_min share an image. It keeps the levels it has while their memory is left alone; once that was written,
+// the levels nobody reads any more are given up.
+constexpr LevelChange change_levels(const uint32_t image_first, const uint32_t wanted_first, const bool memory_touched) {
+    if (wanted_first < image_first || (wanted_first > image_first && memory_touched))
+        return { wanted_first, true };
+    return { image_first, false };
+}
+
+// ---------------------------------------------------------------------------------------------
 // Trap span: whole host pages covering the bytes (faults from unrelated data sharing a page are judged by hash).
 // ---------------------------------------------------------------------------------------------
 

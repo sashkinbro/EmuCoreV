@@ -74,6 +74,7 @@ constexpr uint32_t usse_field(uint64_t word, std::string_view pattern, char lett
 constexpr std::string_view USSE_VMOV = "00111pppstrydecbmmaanoooiwwwwkllffgghhhhjjjjjjqqqqqquuuuuuvvvvvv";
 constexpr std::string_view USSE_VBW = "01ooopppsnrydecxaaaaittttthhbwkkffggjjjjjjjlllllllmmmmmmmqqqqqqq";
 constexpr std::string_view USSE_NOP = "11111----000-----------101--------------------------------------";
+constexpr std::string_view USSE_SMP = "11100pppsn-ymrceffaaddlltbbggkhhiijjoooooooqqqqqqquuuuuuuvvvvvvv";
 constexpr std::string_view USSE_VPCK = "01000pppsnuydercaaaaffftttmmmmbbkkllgggggggoohiijjqqqqqqvwwwwwwx";
 // VBW shares its leading bits with VPCK (op 0), VTST (op 1) and VTSTMSK (op 7), which the decoder matches first
 constexpr bool usse_is_vbw(uint64_t word) {

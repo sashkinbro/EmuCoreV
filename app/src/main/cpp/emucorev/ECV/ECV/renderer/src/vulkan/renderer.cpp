@@ -2285,8 +2285,6 @@ void VKState::swap_window() {
     if (!persist_shader_cache)
         return;
 
-    pipeline_cache.merge_pending_scene_caches(false);
-
     const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     pipeline_cache.watch_foreign_blob(static_cast<uint64_t>(time_s));
 
@@ -3100,7 +3098,6 @@ void VKState::preclose_action() {
         return;
 
     log_shader_cache_summary("session end");
-    pipeline_cache.merge_pending_scene_caches(true);
     pipeline_cache.save_pipeline_cache();
     pipeline_cache.prewarm_stop();
     flush_shader_cache_writes();

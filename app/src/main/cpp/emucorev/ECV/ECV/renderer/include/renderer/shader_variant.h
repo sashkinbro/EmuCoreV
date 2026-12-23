@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdint>
 #include <cstring>
 #include <vector>
@@ -53,7 +54,7 @@ inline Sha256Hash fragment_shader_variant_hash(const Sha256Hash &hash, SceGxmCol
 //  - hints.vertex_streams with the stream (index, stride, instancing) and offset of every attribute the shader pulls from guest
 //    memory (vertex_attribute_is_pulled): vertex only
 //  - hints.vertex_textures / fragment_textures: component type and count of every sampled slot
-//  - hints.color_format, raw_color_attachment_input, vertex_output_mask: fragment only
+//  - hints.color_format, raw_color_attachment_input, vertex_output_mask, sampler_casts: fragment only
 //  - maskupdate: changes the generated entry point
 // used_textures_mask is gxp::get_textures_used() of the program (bit i = texture slot i).
 // Canonical texture format identity covering ONLY what shader::convert_gxp reads
@@ -168,7 +169,7 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
         comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
         break;
     case SCE_GXM_TEXTURE_BASE_FORMAT_X8U24:
-        comp_type = 6;
+        comp_type = 7; // read like the ones above, but never above 1 (shader::texture_fits_half)
         comp_count = 1u;
         break;
 
@@ -177,6 +178,21 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
     }
 
     return (comp_type << 8) | comp_count;
+}
+
+// What the texture formats of a draw change in its fragment shader. type_units / count_units: the units whose component type / count
+// the program depends on, range_units: the units it reads, where a 32-bit texture makes another module (shader/hint_use.h). 0 for a program that does not depend on them, and for plain 8-bit colour textures.
+inline uint64_t fragment_format_key(uint32_t type_units, uint32_t count_units, uint32_t range_units, const SceGxmTextureFormat *textures) {
+    uint64_t key = 0;
+    for (uint32_t units = type_units | count_units | range_units; units; units &= units - 1) {
+        const uint32_t unit = static_cast<uint32_t>(std::countr_zero(units));
+        uint32_t format = canonical_texture_hint_key(textures[unit]);
+        if (!((type_units >> unit) & 1))
+            format = (((count_units >> unit) & 1) ? format & 0xFF : 4) | (((range_units >> unit) & 1) && (format >> 8 == 6 || format >> 8 == 0) ? 0x600 : 0x100);
+        if (format != 0x104)
+            key = (key ^ (format | (unit << 16) | 0x1000000u)) * 0x9E3779B97F4A7C15ull;
+    }
+    return key;
 }
 
 inline uint32_t canonical_color_hint_key(SceGxmColorFormat format) {
@@ -242,6 +258,9 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
         // likewise the lifted fetch variant (fetch_lift.h)
         if (hints.fetch_as_one)
             put(0x4C, 1);
+        // and the one with the corrections of casted textures
+        if (hints.sampler_casts)
+            put(0x43, 1);
     }
     return bytes;
 }
@@ -269,7 +288,7 @@ struct FragmentVariantKey {
         , used_textures_mask(textures_mask)
         , color(canonical_color_hint_key(hints.color_format))
         , vertex_output_mask(hints.vertex_output_mask)
-        , flags((hints.raw_color_attachment_input ? 1u : 0u) | (hints.ms_color_input ? 2u : 0u) | (hints.fetch_as_one ? 4u : 0u)) {
+        , flags((hints.raw_color_attachment_input ? 1u : 0u) | (hints.ms_color_input ? 2u : 0u) | (hints.fetch_as_one ? 4u : 0u) | (hints.sampler_casts ? 8u : 0u)) {
         for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; ++i) {
             if (textures_mask & (1u << i))
                 textures[i] = canonical_texture_hint_key(hints.fragment_textures[i]);
