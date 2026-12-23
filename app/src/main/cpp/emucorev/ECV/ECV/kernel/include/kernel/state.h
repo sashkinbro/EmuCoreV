@@ -19,6 +19,7 @@
 
 #include <cpu/common.h>
 #include <kernel/callback.h>
+#include <kernel/clock_spin.h>
 #include <kernel/debugger.h>
 #include <kernel/host_threads.h>
 #include <kernel/object_store.h>
@@ -32,6 +33,7 @@
 #include <mem/util.h>
 #include <rtc/rtc.h>
 #include <util/containers.h>
+#include <util/host_clock.h>
 #include <util/types.h>
 
 #include <emuenv/app_launch_request.h>
@@ -225,7 +227,13 @@ struct KernelState {
 
     ProcessClockPause process_clock_pause;
     uint64_t process_time_us() {
-        const uint64_t now = rtc_get_ticks(0);
+        static thread_local ClockSpin spin;
+        uint64_t now = rtc_get_ticks(0);
+        if (spin.asked(now)) [[unlikely]] {
+            host_clock::delay_ns(ClockSpin::sleep_us * host_clock::ns_per_us);
+            now = rtc_get_ticks(0);
+            spin.slept(now);
+        }
         return base_tick.tick + now - process_clock_pause.effective_start(now);
     }
     SceRtcTick base_tick;

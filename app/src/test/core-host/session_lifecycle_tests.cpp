@@ -4,6 +4,7 @@
 
 #include <cpu/owner_lock.h>
 #include <io/async_io.h>
+#include <kernel/clock_spin.h>
 #include <kernel/process_clock_pause.h>
 #include <ngs/param_lock.h>
 #include <ngs/update_admission.h>
@@ -217,4 +218,31 @@ TEST(SessionLifecycle, NgsUpdateLeaseLeakedByPreviousProcessIsDropped) {
     delete update;
     EXPECT_EQ(admission.active_update_count(), 0u);
     EXPECT_EQ(admission.active_wait_count(ngs::UpdateAdmission::WaitKind::RackRelease), 0u);
+}
+
+// A thread that only waits for a moment sleeps between its questions; one that works while it watches the clock never does
+TEST(ClockSpin, OnlyAThreadThatDoesNothingElseSleeps) {
+    ClockSpin waiting;
+    uint64_t now = 1000000;
+    int slept = 0;
+    for (int call = 0; call < 20000; call++) {
+        now += call % 8 == 0; // eight questions in a microsecond
+        if (waiting.asked(now)) {
+            slept++;
+            now += 60;
+            waiting.slept(now);
+        }
+    }
+    EXPECT_GT(slept, 1000);
+
+    ClockSpin working;
+    for (int call = 0; call < 20000; call++) {
+        now += 2;
+        EXPECT_FALSE(working.asked(now));
+    }
+    ClockSpin timing_small_steps; // two questions around each piece of work
+    for (int call = 0; call < 20000; call++) {
+        now += call % 2 ? 0 : 5;
+        EXPECT_FALSE(timing_small_steps.asked(now));
+    }
 }
