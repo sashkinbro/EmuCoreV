@@ -29,6 +29,7 @@
 #include <renderer/vulkan/pipeline_cache.h>
 #include <renderer/vulkan/sampler_support.h>
 #include <renderer/vulkan/screen_renderer.h>
+#include <renderer/vulkan/guest_forward.h>
 #include <renderer/vulkan/surface_cache.h>
 #include <renderer/vulkan/surface_sync.h>
 #include <renderer/vulkan/types.h>
@@ -215,6 +216,7 @@ struct VKState : public renderer::State {
 #endif
     // used with double buffer memory trapping
     BufferTrapping buffer_trapping;
+    GuestForward guest_forward;
     // modify the behavior of trapping on vertex buffers if there are shader stores
     bool has_shader_store = false;
 
@@ -292,6 +294,8 @@ struct VKState : public renderer::State {
     std::optional<uint64_t> next_mapping_start(uint64_t address) const;
     // DoubleBuffer: copies rows of a surface write-back from the mappings' mirror buffers to guest memory, each part from the
     // mapping that holds it (a surface can span adjacent mappings); unmapped bytes are skipped. Returns the bytes copied.
+    // where the GPU's copy of this part of the guest's memory is mapped; null if it is not in one mapping
+    const uint8_t *mirror_of(Address first, uint64_t size) const;
     uint64_t copy_mirrors_to_guest(const MemState &mem, Address first, uint32_t row_stride, uint32_t row_bytes, uint32_t row_count);
     std::string_view get_gpu_name() override;
     uint32_t get_gpu_version() override;

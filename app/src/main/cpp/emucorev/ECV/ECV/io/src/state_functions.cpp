@@ -29,6 +29,7 @@
 #include <io/state.h>
 #include <io/io.h>
 #include <util/log.h>
+#include <util/touch_pages.h>
 
 static const uint32_t page_size = []() -> uint32_t {
 #ifdef _WIN32
@@ -72,6 +73,7 @@ SceOff FileStats::write(const void *data, const SceSize size, const int count) c
     if (!wrapped_file || !can_write_file())
         return SCE_ERROR_ERRNO_EBADFD;
 
+    touch_pages_for_reading(data, static_cast<size_t>(size) * count);
     return fwrite(data, size, count, get_file_pointer());
 }
 

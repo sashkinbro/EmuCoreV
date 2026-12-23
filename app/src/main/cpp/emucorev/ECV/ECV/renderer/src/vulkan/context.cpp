@@ -210,6 +210,27 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                renderer::vulkan::surface_sync_internal_write = false;
                                return;
                            }
+                           // where the guest reads it: later, if at all
+                           const uint8_t *const mirror = state.mirror_of(request.location, request.size);
+                           const GuestForward::Rows drawn = rows ? GuestForward::Rows{ mirror, request.location, request.row_stride, request.row_bytes, request.row_count }
+                                                                 : GuestForward::Rows{ mirror, request.location, request.size, request.size, 1 };
+                           if (mirror && state.guest_forward.defer(drawn)) {
+#if ECV_ORACLE
+                               if (const GuestForward::Counters counters = state.guest_forward.counters(); counters.deferred % 1024 == 0)
+                                   __android_log_print(ANDROID_LOG_INFO, "GUESTFWD", "waited %llu, touched %llu, copied after a touch %llu", static_cast<unsigned long long>(counters.deferred),
+                                       static_cast<unsigned long long>(counters.touched), static_cast<unsigned long long>(counters.copied));
+#endif
+                               return;
+                           }
+#if ECV_ORACLE
+                           static uint64_t copied_at_once = 0;
+                           if (++copied_at_once % 512 == 0) {
+                               const GuestForward::Counters counters = state.guest_forward.counters();
+                               __android_log_print(ANDROID_LOG_INFO, "GUESTFWD", "at once %llu (last %08X +%X), waited %llu, touched %llu, copied after a touch %llu",
+                                   static_cast<unsigned long long>(copied_at_once), request.location, static_cast<uint32_t>(request.size), static_cast<unsigned long long>(counters.deferred),
+                                   static_cast<unsigned long long>(counters.touched), static_cast<unsigned long long>(counters.copied));
+                           }
+#endif
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
                            ecv::oracle::fcap::note_memory_write(request.location, request.size, true);

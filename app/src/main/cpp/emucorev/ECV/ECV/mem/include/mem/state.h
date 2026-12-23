@@ -48,6 +48,8 @@ struct ProtectBlockInfo {
     ProtectCallback callback;
     std::weak_ptr<void> owner;
     bool has_owner = false;
+    // not told of what the GPU has drawn (tell_of_drawing), only of real accesses
+    bool accesses_only = false;
 };
 
 struct ProtectSegmentInfo {

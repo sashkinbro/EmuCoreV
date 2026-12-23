@@ -644,6 +644,31 @@ void notify_external_write(MemState &state, Address addr, uint32_t size) {
     }
 }
 
+void tell_of_drawing(MemState &state, Address addr, uint32_t size) {
+    if (size == 0)
+        return;
+    const std::lock_guard<std::mutex> lock(state.protect_mutex);
+    const uint64_t end = static_cast<uint64_t>(addr) + size;
+    auto it = state.protect_tree.lower_bound(static_cast<Address>(end - 1));
+    while (it != state.protect_tree.end() && static_cast<uint64_t>(it->first) + it->second.size > addr) {
+        const Address first = std::max(addr, it->first);
+        std::erase_if(it->second.blocks, [&](const ProtectBlockInfo &block) {
+            if (block.has_owner && block.owner.expired())
+                return true;
+            if (block.accesses_only)
+                return false;
+            block.callback(first, true);
+            return true;
+        });
+        if (!it->second.blocks.empty()) {
+            ++it;
+            continue;
+        }
+        unprotect_inner(state, it->first, it->second.size);
+        it = state.protect_tree.erase(it);
+    }
+}
+
 Address host_to_guest(const MemState &state, const void *host) {
     if (host == nullptr)
         return 0;
@@ -667,7 +692,7 @@ Address host_to_guest(const MemState &state, const void *host) {
     return static_cast<Address>(host_val - memory_base);
 }
 
-bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback, std::weak_ptr<void> owner) {
+bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback, std::weak_ptr<void> owner, const bool accesses_only) {
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_PROTECT_NOLOCK, "add_protect(no lock)");
 #endif
@@ -680,6 +705,7 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
     block.callback = callback;
     block.has_owner = !owner.expired();
     block.owner = std::move(owner);
+    block.accesses_only = accesses_only;
 
     protect.blocks.push_back(std::move(block));
 
@@ -737,6 +763,60 @@ bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPe
 
     state.protect_tree.emplace(addr, std::move(protect));
     return true;
+}
+
+#ifdef __linux__
+// The kernel writes through this file into private pages of any protection, as a debugger does. -1: it does not here.
+static int own_memory_file() {
+    static const int file = [] {
+        const int fd = open("/proc/self/mem", O_RDWR | O_CLOEXEC);
+        const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+        void *const page = mmap(nullptr, page_size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        constexpr uint32_t value = 0x45435601;
+        const bool works = fd >= 0 && page != MAP_FAILED
+            && pwrite64(fd, &value, sizeof(value), static_cast<off64_t>(reinterpret_cast<uintptr_t>(page))) == sizeof(value)
+            && mprotect(page, page_size, PROT_READ) == 0 && *static_cast<const volatile uint32_t *>(page) == value;
+        if (page != MAP_FAILED)
+            munmap(page, page_size);
+        if (works)
+            return fd;
+        LOG_INFO("Closed guest pages cannot be written here");
+        if (fd >= 0)
+            close(fd);
+        return -1;
+    }();
+    return file;
+}
+#endif
+
+bool can_write_closed_pages() {
+#ifdef __linux__
+    return own_memory_file() >= 0;
+#else
+    return false;
+#endif
+}
+
+void write_closed_pages(MemState &state, Address addr, const uint8_t *src, uint32_t size) {
+    uint8_t *const to = &state.memory[addr];
+    uint32_t done = 0;
+#ifdef __linux__
+    while (done < size) {
+        const ssize_t written = pwrite64(own_memory_file(), src + done, size - done, static_cast<off64_t>(reinterpret_cast<uintptr_t>(to + done)));
+        if (written < 0 && errno == EINTR)
+            continue;
+        if (written <= 0)
+            break;
+        done += static_cast<uint32_t>(written);
+    }
+#endif
+    if (done < size) {
+        LOG_ERROR_ONCE("Closed guest pages at {} could not be written: {}", log_hex(addr), get_error_msg());
+        uint8_t *const first = reinterpret_cast<uint8_t *>(align_down(reinterpret_cast<uintptr_t>(to + done), state.host_page_size));
+        uint8_t *const last = reinterpret_cast<uint8_t *>(align(reinterpret_cast<uintptr_t>(to + size), state.host_page_size));
+        apply_host_protect(first, static_cast<size_t>(last - first), MemPerm::ReadWrite, state.host_page_size);
+        memcpy(to + done, src + done, size - done);
+    }
 }
 
 bool is_protecting(MemState &state, Address addr, MemPerm *perm) {

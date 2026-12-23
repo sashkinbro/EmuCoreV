@@ -54,7 +54,10 @@ Address alloc(MemState &state, uint32_t size, const char *name, Address start_ad
 Address alloc_aligned(MemState &state, uint32_t size, const char *name, unsigned int alignment, Address start_addr = user_main_memory_start);
 void protect_inner(MemState &state, Address addr, uint32_t size, const MemPerm perm);
 void unprotect_inner(MemState &state, Address addr, uint32_t size);
-bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback, std::weak_ptr<void> owner = {});
+bool add_protect(MemState &state, Address addr, const uint32_t size, const MemPerm perm, const ProtectCallback &callback, std::weak_ptr<void> owner = {}, bool accesses_only = false);
+// Writes into guest pages whatever their protection is, which stays as it is: nobody gets to see half of it. Not on every host, ask before.
+bool can_write_closed_pages();
+void write_closed_pages(MemState &state, Address addr, const uint8_t *src, uint32_t size);
 void open_access_parent_protect_segment(MemState &state, Address addr);
 void close_access_parent_protect_segment(MemState &state, Address addr);
 void add_external_mapping(MemState &mem, Address addr, uint32_t size, uint8_t *addr_ptr);
@@ -92,6 +95,9 @@ bool probe_host_page_traps(uint8_t *page, size_t page_size, bool &read_trap, boo
 // The GPU wrote [addr, addr + size) of guest RAM directly (zero-copy mapping): the protected segments overlapping it get the write
 // fault a CPU write would have raised (texture/surface write traps), then open. Callers set the surface cache's internal-write flag.
 void notify_external_write(MemState &state, Address addr, uint32_t size);
+// The GPU has drawn here, but the guest's bytes only follow when they are touched (renderer/vulkan/guest_forward.h): the watchers get the
+// same write fault, those of real accesses do not and keep their pages closed.
+void tell_of_drawing(MemState &state, Address addr, uint32_t size);
 void set_fault_context_provider(std::string (*provider)());
 void memcpy_to_guest(MemState &mem, Address dst, const void *src, uint32_t size);
 void memcpy_from_guest(MemState &mem, void *dst, Address src, uint32_t size);

@@ -17,6 +17,7 @@
 
 #include <cstring>
 #include <net/socket.h>
+#include <util/touch_pages.h>
 
 // NOTE: This should be SCE_NET_##errname but it causes vitaQuake to softlock in online games
 #ifdef _WIN32
@@ -510,6 +511,7 @@ int PosixSocket::send_packet(const void *msg, unsigned int len, int flags, const
     }
 #endif
     const auto posix_flags = convertSceFlagsToPosix(sce_type, flags);
+    touch_pages_for_reading(msg, len);
     if (to == nullptr) {
         res = send(sock, (const char *)msg, len, posix_flags);
     } else {

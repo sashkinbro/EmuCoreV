@@ -92,3 +92,32 @@ TEST(MemProtect, MergesExistingSegmentAlignedAboveUnalignedSize) {
     EXPECT_EQ(hits_top, 1);
     EXPECT_EQ(hits_bottom, 1);
 }
+
+TEST(MemProtect, DrawingIsToldToWatchersAndKeepsPagesClosedForAccesses) {
+    TestArena arena;
+    ASSERT_NE(arena.base, nullptr);
+    int watcher = 0, access = 0;
+    const auto count = [](int &counter) { return [&counter](Address, bool) { counter++; return true; }; };
+    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x2000, MemPerm::ReadOnly, count(watcher)));
+    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x1000, MemPerm::None, count(access), {}, true));
+
+    tell_of_drawing(*arena.state, 0x1000, 0x800);
+    tell_of_drawing(*arena.state, 0x1000, 0x800);
+    EXPECT_EQ(watcher, 1); // told once, as by a fault
+    EXPECT_EQ(access, 0);
+    MemPerm perm = MemPerm::ReadWrite;
+    ASSERT_TRUE(is_protecting(*arena.state, 0x1000, &perm));
+    EXPECT_EQ(perm, MemPerm::None);
+
+    ASSERT_TRUE(handle_access_violation(*arena.state, arena.base + 0x1010, false));
+    EXPECT_EQ(watcher, 1);
+    EXPECT_EQ(access, 1);
+    EXPECT_FALSE(is_protecting(*arena.state, 0x1000));
+
+    // only watchers: the pages open, as after a write
+    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x1000, MemPerm::ReadOnly, count(watcher)));
+    tell_of_drawing(*arena.state, 0x1800, 0x10);
+    EXPECT_EQ(watcher, 2);
+    EXPECT_FALSE(is_protecting(*arena.state, 0x1000));
+    tell_of_drawing(*arena.state, 0x3000, 0x1000);
+}

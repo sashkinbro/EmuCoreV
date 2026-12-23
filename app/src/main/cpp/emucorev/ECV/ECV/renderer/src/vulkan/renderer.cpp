@@ -2034,6 +2034,7 @@ void VKState::cleanup() {
                 native_buffer::release_hardware_buffer(ext->extra);
         }
     }
+    guest_forward.forget();
     mapped_memories.clear();
 #ifdef __ANDROID__
     trim_native_buffer_cache(0);
@@ -2591,6 +2592,20 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
     }
 
     case MappingMethod::DoubleBuffer: {
+        if (!guest_forward.started() && !mem.use_page_table && can_write_closed_pages()) {
+            guest_forward.start({
+                .page_size = mem.host_page_size,
+                .close = [&mem](Address begin, uint32_t closed_size, ProtectCallback touched, std::weak_ptr<void> owner) {
+                    return add_protect(mem, begin, closed_size, MemPerm::None, touched, std::move(owner), true);
+                },
+                .tell = [&mem](Address begin, uint32_t drawn_size) {
+                    surface_sync_internal_write = true;
+                    tell_of_drawing(mem, begin, drawn_size);
+                    surface_sync_internal_write = false;
+                },
+                .write = [&mem](Address to, const uint8_t *from, uint32_t bytes) { write_closed_pages(mem, to, from, bytes); },
+            });
+        }
         vkutil::Buffer buffer(size + KiB(4));
         constexpr vma::AllocationCreateInfo double_buffer_alloc = {
             .flags = vma::AllocationCreateFlagBits::eHostAccessRandom | vma::AllocationCreateFlagBits::eMapped,
@@ -2764,6 +2779,7 @@ void VKState::unmap_memory(MemState &mem, Ptr<void> address) {
         remove_external_mapping(mem, address.cast<uint8_t>().get(mem), ite->second.size);
         // remove all the trapping related to these locations
         buffer_trapping.remove_range(address.address(), address.address() + ite->second.size);
+        guest_forward.finish(address.address(), static_cast<uint64_t>(address.address()) + ite->second.size);
         break;
 
 #ifdef __ANDROID__
@@ -2833,6 +2849,14 @@ std::optional<uint64_t> VKState::next_mapping_start(const uint64_t address) cons
     if (it == mapped_memories.begin())
         return std::nullopt;
     return static_cast<uint64_t>(std::prev(it)->first);
+}
+
+const uint8_t *VKState::mirror_of(const Address first, const uint64_t size) const {
+    const auto mapping = mapped_memories.lower_bound(first);
+    if (mapping == mapped_memories.end() || first + size > static_cast<uint64_t>(mapping->first) + mapping->second.size)
+        return nullptr;
+    const auto *const buffer = std::get_if<vkutil::Buffer>(&mapping->second.buffer_impl);
+    return buffer && buffer->mapped_data ? static_cast<const uint8_t *>(buffer->mapped_data) + (first - mapping->first) : nullptr;
 }
 
 uint64_t VKState::copy_mirrors_to_guest(const MemState &mem, const Address first, const uint32_t row_stride, const uint32_t row_bytes, const uint32_t row_count) {
