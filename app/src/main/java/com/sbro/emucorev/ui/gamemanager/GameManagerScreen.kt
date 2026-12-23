@@ -742,10 +742,10 @@ private fun OverlayProfileSection(
             description = stringResource(R.string.settings_help_overlay_scale),
             valueText = stringResource(R.string.settings_core_overlay_scale_value, config.overlayScale),
             value = config.overlayScale,
-            valueRange = 0.6f..1.4f,
-            steps = 7,
+            valueRange = 0.5f..2f,
+            steps = 14,
             onReset = { onUpdate { it.copy(overlayScale = defaults.overlayScale) } },
-            onChange = { value -> onUpdate { it.copy(overlayScale = (value * 10).toInt() / 10f) } }
+            onChange = { value -> onUpdate { it.copy(overlayScale = (value * 10).roundToInt() / 10f) } }
         )
         SliderRow(
             title = stringResource(R.string.settings_core_overlay_opacity_label),
@@ -755,7 +755,7 @@ private fun OverlayProfileSection(
             valueRange = 10f..100f,
             steps = 8,
             onReset = { onUpdate { it.copy(overlayOpacity = defaults.overlayOpacity) } },
-            onChange = { value -> onUpdate { it.copy(overlayOpacity = value.toInt()) } }
+            onChange = { value -> onUpdate { it.copy(overlayOpacity = value.roundToInt()) } }
         )
     }
 }
@@ -841,12 +841,12 @@ private fun GamepadProfileSection(
         SliderRow(
             title = stringResource(R.string.settings_gamepad_deadzone),
             description = stringResource(R.string.settings_help_gamepad_deadzone),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadDeadzone * 100).toInt()),
+            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadDeadzone * 100).roundToInt()),
             value = config.gamepadDeadzone,
-            valueRange = 0f..0.4f,
-            steps = 7,
+            valueRange = 0f..0.45f,
+            steps = 8,
             onReset = { onUpdate { it.copy(gamepadDeadzone = defaults.gamepadDeadzone) } },
-            onChange = { value -> onUpdate { it.copy(gamepadDeadzone = value) } }
+            onChange = { value -> onUpdate { it.copy(gamepadDeadzone = (value * 100).roundToInt() / 100f) } }
         )
         SliderRow(
             title = stringResource(R.string.settings_core_analog_multiplier_label),
@@ -854,19 +854,19 @@ private fun GamepadProfileSection(
             valueText = stringResource(R.string.settings_core_analog_multiplier_value, config.analogMultiplier),
             value = config.analogMultiplier,
             valueRange = 0.5f..2f,
-            steps = 5,
+            steps = 14,
             onReset = { onUpdate { it.copy(analogMultiplier = defaults.analogMultiplier) } },
-            onChange = { value -> onUpdate { it.copy(analogMultiplier = (value * 10).toInt() / 10f) } }
+            onChange = { value -> onUpdate { it.copy(analogMultiplier = (value * 10).roundToInt() / 10f) } }
         )
         SliderRow(
             title = stringResource(R.string.settings_gamepad_trigger_threshold),
             description = stringResource(R.string.settings_help_gamepad_trigger_threshold),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadTriggerThreshold * 100).toInt()),
+            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadTriggerThreshold * 100).roundToInt()),
             value = config.gamepadTriggerThreshold,
-            valueRange = 0f..0.5f,
-            steps = 9,
+            valueRange = 0f..0.9f,
+            steps = 8,
             onReset = { onUpdate { it.copy(gamepadTriggerThreshold = defaults.gamepadTriggerThreshold) } },
-            onChange = { value -> onUpdate { it.copy(gamepadTriggerThreshold = value) } }
+            onChange = { value -> onUpdate { it.copy(gamepadTriggerThreshold = (value * 100).roundToInt() / 100f) } }
         )
         ChoiceRow(
             title = stringResource(R.string.settings_gamepad_button_profile),

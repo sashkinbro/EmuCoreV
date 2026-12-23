@@ -80,6 +80,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -152,6 +153,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -646,10 +648,13 @@ fun EmulationOverlayHost(
     // Menu changes are stored as per-game overrides (only the fields the user changed) by one background writer;
     // the UI thread never touches the disk. The scope is not tied to the composition so a pending write finishes.
     val profileWriter = remember(activity, gameId) {
-        ProfileWriteQueue(CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO) { latest, changed ->
+        ProfileWriteQueue(CoroutineScope(SupervisorJob() + Dispatchers.IO), Dispatchers.IO) { latest, changed, released ->
             // Blank ids (core has not reported the title yet) are ignored by the repository.
-            repository.saveOverrides(gameId, latest, changed)
+            repository.saveOverrides(gameId, latest, changed, released)
         }
+    }
+    val keyboardMouseWriter = remember(activity, gameId) {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     }
 
     fun persistConfig(transform: (VitaCoreConfig) -> VitaCoreConfig) {
@@ -660,6 +665,15 @@ fun EmulationOverlayHost(
         activity.updateGamepadRuntimeInputSettings(after.copy(gamepadBindings = GamepadBindingRules.merge(
             initialProfile.globalGamepadBindings, after.gamepadBindings
         )))
+    }
+
+    /** The overlay follows the global settings again: the game no longer has values of its own for [fields]. */
+    fun followGlobalSettings(fields: Set<String>) {
+        overlayScope.launch {
+            val global = withContext(Dispatchers.IO) { coreConfigRepository.load() }
+            config = ConfigOverrides.merge(config, global, fields)
+            profileWriter.submit(config, emptySet(), released = fields)
+        }
     }
 
     fun applyRuntimeCoreSettings() {
@@ -948,7 +962,7 @@ fun EmulationOverlayHost(
                     editorProfileRevision++
                     controlLayoutRepository.reset()
                     controlLayout = controlLayoutRepository.load()
-                    persistConfig { it.copy(overlayScale = 0.9f, overlayOpacity = 100) }
+                    followGlobalSettings(setOf("overlayScale", "overlayOpacity"))
                 },
                 onBackTouchToggle = {
                     lastOverlayTouchNanos.longValue = System.nanoTime()
@@ -1023,14 +1037,8 @@ fun EmulationOverlayHost(
                 editorProfileRevision++
                 controlLayoutRepository.reset()
                 controlLayout = controlLayoutRepository.load()
-                persistConfig {
-                    it.copy(
-                        enableGamepadOverlay = true,
-                        overlayShowTouchSwitch = false,
-                        overlayScale = 0.9f,
-                        overlayOpacity = 100
-                    )
-                }
+                persistConfig { it.copy(enableGamepadOverlay = true) }
+                followGlobalSettings(setOf("overlayShowTouchSwitch", "overlayScale", "overlayOpacity"))
                 setTouchModePersisted(0)
             },
             onTouchSwitch = { enabled ->
@@ -1077,6 +1085,12 @@ fun EmulationOverlayHost(
                                 Toast.makeText(activity, R.string.emulation_menu_resolution_failed, Toast.LENGTH_SHORT).show()
                         } finally {
                             resolutionApplying = false
+                            // the menu may have closed while a frame was let through: its own unpause came before the last pause here
+                            withContext(NonCancellable) {
+                                activity.setMenuPausedAndAwait(userPaused || menuOpen || controlsEditMode || saveStateBusyLoading ||
+                                    saveStateBusySaving || autoSaving || activity.exitInProgress || pendingSaveStateAction != null ||
+                                    saveStateFailure != null)
+                            }
                         }
                     }
                 }
@@ -1429,6 +1443,7 @@ fun EmulationOverlayHost(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .focusProperties { canFocus = false } // only for a finger: the D-pad stays in the menu
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
                                 menuOpen = false
                             }
@@ -1503,7 +1518,7 @@ fun EmulationOverlayHost(
                     keyboardMouseOverride = updated
                     KeyboardMouseManager.setPerGameOverride(updated)
                     if (gameId.isNotBlank()) {
-                        repository.updateKeyboardMouse(gameId, updated)
+                        keyboardMouseWriter.launch { repository.updateKeyboardMouse(gameId, updated) }
                     }
                 },
                 onUseGlobal = if (keyboardMouseOverride != null) {
@@ -1511,7 +1526,7 @@ fun EmulationOverlayHost(
                         keyboardMouseOverride = null
                         KeyboardMouseManager.setPerGameOverride(null)
                         if (gameId.isNotBlank()) {
-                            repository.updateKeyboardMouse(gameId, null)
+                            keyboardMouseWriter.launch { repository.updateKeyboardMouse(gameId, null) }
                         }
                     }
                 } else {

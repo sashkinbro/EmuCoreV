@@ -2,6 +2,7 @@ package com.sbro.emucorev.ui.emulation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -62,13 +65,19 @@ fun OverlayConfirmDialog(
     confirmTestTag: String? = null
 ) {
     val confirmFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { val _ = runCatching { confirmFocus.requestFocus() } }
+    // again when a pad takes over from the finger: nothing can hold the focus in touch mode
+    val inputMode = LocalInputModeManager.current.inputMode
+    LaunchedEffect(inputMode) { val _ = runCatching { confirmFocus.requestFocus() } }
     val shape = neonShape(30.dp)
     val accent = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .fillMaxSize()
+            // the menu lies behind in the same window: the D-pad must not walk out of the question
+            .focusProperties { onExit = { cancelFocusChange() } }
+            .focusGroup()
             .background(Color.Black.copy(alpha = 0.6f))
+            .focusProperties { canFocus = false }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -80,6 +89,7 @@ fun OverlayConfirmDialog(
             modifier = Modifier
                 .padding(24.dp)
                 .widthIn(max = 520.dp)
+                .focusProperties { canFocus = false }
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,

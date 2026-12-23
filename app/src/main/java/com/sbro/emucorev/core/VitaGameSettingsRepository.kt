@@ -125,9 +125,10 @@ class VitaGameSettingsRepository(private val context: Context) {
 
     /**
      * Menu path: stores [config] as the game's effective settings but marks only [changed] as user overrides, so
-     * every other value keeps following the global settings. Reads just the profile file.
+     * every other value keeps following the global settings. [released] fields stop being overrides. Reads just the
+     * profile file.
      */
-    fun saveOverrides(titleId: String, config: VitaCoreConfig, changed: Set<String>) {
+    fun saveOverrides(titleId: String, config: VitaCoreConfig, changed: Set<String>, released: Set<String> = emptySet()) {
         if (!isUsableTitleId(titleId)) return
         synchronized(CONFIG_IO_LOCK) {
             val base = globalRepository.ensureDefaultsPersisted()
@@ -135,9 +136,9 @@ class VitaGameSettingsRepository(private val context: Context) {
             val stored = if (file.isFile) runCatching { readCustomConfig(file, base) }.getOrNull() else null
             val launchOnly = file.isFile && isLaunchOnlyConfig(file)
             val existing = if (launchOnly) emptySet() else stored?.overrides.orEmpty()
-            val overrides = existing + changed
+            val overrides = existing + changed - released
             val driverOverride = if (launchOnly) null else stored?.customDriverOverride
-            val updated = if (stored != null) ConfigOverrides.merge(config, stored.config, existing - changed) else config
+            val updated = if (stored != null) ConfigOverrides.merge(config, stored.config, existing - changed - released) else config
             val effectiveConfig = updated.copy(customDriverName = driverOverride ?: base.customDriverName).clampedToUiRanges()
             configDirectory.mkdirs()
             writeCustomConfig(file, effectiveConfig, driverOverride.driverMode(),
@@ -148,13 +149,14 @@ class VitaGameSettingsRepository(private val context: Context) {
     /** Persists or clears a game-specific keyboard/mouse override without touching other settings. */
     fun updateKeyboardMouse(titleId: String, keyboardMouse: KeyboardMouseSettings?) {
         if (!isUsableTitleId(titleId)) return
-        val profile = loadProfile(titleId)
-        if (keyboardMouse == null) {
-            if (profile.keyboardMouse == null || !customConfigFile(titleId).exists()) return
+        // one lock over the read and the write: another change of the same profile must not get lost between them
+        synchronized(CONFIG_IO_LOCK) {
+            val profile = loadProfile(titleId)
+            if (keyboardMouse == null && (profile.keyboardMouse == null || !customConfigFile(titleId).exists())) return
+            // Keep the override set: a keyboard/mouse change must not pin the other settings of the game.
+            saveProfileInternal(titleId, profile.config, profile.customDriverOverride, keyboardMouse,
+                profile.overrides.orEmpty())
         }
-        // Keep the override set: a keyboard/mouse change must not pin the other settings of the game.
-        saveProfileInternal(titleId, profile.config, profile.customDriverOverride, keyboardMouse,
-            profile.overrides.orEmpty())
     }
 
     /**

@@ -2,6 +2,7 @@ package com.sbro.emucorev
 
 import android.view.View
 import android.view.InputDevice
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
@@ -167,5 +168,26 @@ class EmulationMenuWindowTest {
             }
             assertFalse("The menu window should be removed after disposing its composition", view.isAttachedToWindow)
         }
+    }
+
+    @Test fun routedControllerKeysReachTheMenuAfterATouch() {
+        var clicks = 0
+        var send: ((KeyEvent) -> Boolean)? = null
+        compose.setContent {
+            EmuCoreVTheme {
+                EmulationMenuWindow(registerKeyDispatcher = { send = it }) {
+                    Button({ clicks++ }, Modifier.testTag("menu-key-action")) { Text("Go") }
+                }
+            }
+        }
+        compose.onNodeWithTag("menu-key-action").performTouchInput { click(center) }
+        fun press(code: Int) = compose.runOnIdle {
+            for (action in intArrayOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                val _ = requireNotNull(send)(KeyEvent(action, code))
+            }
+        }
+        press(KeyEvent.KEYCODE_DPAD_DOWN) // only shows the focus
+        press(KeyEvent.KEYCODE_DPAD_CENTER)
+        compose.runOnIdle { assertEquals("one by the finger, one by the key", 2, clicks) }
     }
 }

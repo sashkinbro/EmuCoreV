@@ -145,13 +145,55 @@ class GameProfileOverridesTest {
     }
 
     @Test
+    fun aReleasedOptionFollowsTheGlobalSettingsAgain() {
+        val repository = VitaGameSettingsRepository(context)
+        global { it.copy(overlayScale = 1.3f) }
+        val base = repository.loadProfile(titleId).config
+        repository.saveOverrides(titleId, base.copy(overlayScale = 0.7f, vSync = !base.vSync), setOf("overlayScale", "vSync"))
+        assertEquals(0.7f, repository.loadProfile(titleId).config.overlayScale, 0.001f)
+
+        val released = ConfigOverrides.merge(repository.loadProfile(titleId).config, base, setOf("overlayScale"))
+        repository.saveOverrides(titleId, released, emptySet(), released = setOf("overlayScale"))
+        val profile = repository.loadProfile(titleId)
+        assertEquals(setOf("vSync"), profile.overrides)
+        assertEquals(1.3f, profile.config.overlayScale, 0.001f)
+        assertEquals(!base.vSync, profile.config.vSync)
+        global { it.copy(overlayScale = 1.1f) }
+        assertEquals(1.1f, repository.loadProfile(titleId).config.overlayScale, 0.001f)
+    }
+
+    @Test
+    fun aChangeAfterAReleaseIsAnOverrideAgainAndTheOtherWayRound() {
+        val executor = Executors.newSingleThreadExecutor()
+        val writes = mutableListOf<Pair<Set<String>, Set<String>>>()
+        val firstStarted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val done = CountDownLatch(2)
+        val queue = ProfileWriteQueue(CoroutineScope(SupervisorJob()), executor.asCoroutineDispatcher()) { _, changed, released ->
+            synchronized(writes) { writes += changed to released }
+            firstStarted.countDown()
+            release.await(5, TimeUnit.SECONDS)
+            done.countDown()
+        }
+        queue.submit(VitaCoreConfig(), setOf("frameLimit"))
+        assertTrue(firstStarted.await(5, TimeUnit.SECONDS))
+        queue.submit(VitaCoreConfig(), setOf("overlayScale", "vSync"))
+        queue.submit(VitaCoreConfig(), emptySet(), released = setOf("overlayScale", "overlayOpacity"))
+        queue.submit(VitaCoreConfig(), setOf("overlayOpacity"))
+        release.countDown()
+        assertTrue(done.await(5, TimeUnit.SECONDS))
+        executor.shutdown()
+        assertEquals(setOf("vSync", "overlayOpacity") to setOf("overlayScale"), writes[1])
+    }
+
+    @Test
     fun writeQueueCoalescesChangesAndNeverBlocksTheCaller() {
         val executor = Executors.newSingleThreadExecutor()
         val writes = mutableListOf<Pair<VitaCoreConfig, Set<String>>>()
         val firstStarted = CountDownLatch(1)
         val release = CountDownLatch(1)
         val done = CountDownLatch(2)
-        val queue = ProfileWriteQueue(CoroutineScope(SupervisorJob()), executor.asCoroutineDispatcher()) { config, changed ->
+        val queue = ProfileWriteQueue(CoroutineScope(SupervisorJob()), executor.asCoroutineDispatcher()) { config, changed, _ ->
             synchronized(writes) { writes += config to changed }
             firstStarted.countDown()
             release.await(5, TimeUnit.SECONDS)

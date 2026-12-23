@@ -37,6 +37,33 @@ class RearTouchRoutingTest {
         assertTrue(events.isEmpty())
     }
 
+    @Test fun onlyTheBoundDirectionOfAnAxisIsTakenFromTheGame() {
+        val events = mutableListOf<Boolean>()
+        val input = RearTouchInput({ _, down, _, _ -> events += down }, {}).apply {
+            configure(RearTouchProfile(listOf(RearTouchPoint(0, bindings = listOf(RearTouchBinding(RearBindingKind.AXIS, MotionEvent.AXIS_HAT_Y, -1))))))
+            setActive(true)
+        }
+        fun hat(y: Float): MotionEvent {
+            val coords = MotionEvent.PointerCoords().apply { setAxisValue(MotionEvent.AXIS_HAT_Y, y) }
+            return MotionEvent.obtain(1, 2, MotionEvent.ACTION_MOVE, 1, arrayOf(MotionEvent.PointerProperties()), arrayOf(coords),
+                0, 0, 1f, 1f, 1, 0, InputDevice.SOURCE_JOYSTICK, 0)
+        }
+        val up = input.motion(hat(-1f), 1000, 600)
+        assertEquals(0f, up.event!!.getAxisValue(MotionEvent.AXIS_HAT_Y), 0f)
+        assertEquals(listOf(true), events)
+        val down = input.motion(hat(1f), 1000, 600)
+        assertNull("the game sees the other half as it came", down.event)
+        assertFalse(down.consumed)
+        assertEquals(listOf(true, false), events)
+    }
+
+    @Test fun boundAxesAreNamedLikeTheButtonsTheyAre() {
+        assertEquals(KeyEvent.KEYCODE_BUTTON_L2, rearAxisKey(MotionEvent.AXIS_BRAKE, 1))
+        assertEquals(KeyEvent.KEYCODE_BUTTON_R2, rearAxisKey(MotionEvent.AXIS_RTRIGGER, 1))
+        assertEquals(KeyEvent.KEYCODE_DPAD_UP, rearAxisKey(MotionEvent.AXIS_HAT_Y, -1))
+        assertNull(rearAxisKey(MotionEvent.AXIS_GENERIC_1, 1))
+    }
+
     @Test fun selectedMouseDownAndUpAreConsumedWithoutSyntheticLeftClick() {
         val events=mutableListOf<Boolean>();val input=input(events)
         val down=mouse(MotionEvent.ACTION_DOWN,MotionEvent.BUTTON_SECONDARY)

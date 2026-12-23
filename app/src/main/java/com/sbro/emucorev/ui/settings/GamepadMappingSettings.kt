@@ -361,7 +361,7 @@ private fun gamepadActionLabel(action: GamepadBindingRules.Action): String = whe
 }
 
 @Composable
-private fun gamepadKeyLabel(code: Int): String {
+internal fun gamepadKeyLabel(code: Int): String {
     if (code == KeyEvent.KEYCODE_BUTTON_A) return "A"
     if (code == KeyEvent.KEYCODE_BUTTON_B) return "B"
     if (code == KeyEvent.KEYCODE_BUTTON_X) return "X"

@@ -120,6 +120,8 @@ class HostNativeShutdownTest {
         assertTrue(rejected.isFinishing)
         assertSame(activity, HostActivity.mSingleton)
         assertSame(guest, HostActivity.mMainThread)
+        // The shutdown asks for a quit only while the session thread is still running; let it ask first.
+        await { activity.requests.get() > 0 }
         release.countDown()
         await { completed }
         assertEquals(1, activity.quits.get())

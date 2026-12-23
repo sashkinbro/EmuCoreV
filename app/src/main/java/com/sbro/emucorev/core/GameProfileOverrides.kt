@@ -59,17 +59,22 @@ internal object ConfigOverrides {
 class ProfileWriteQueue(
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher,
-    private val write: (config: VitaCoreConfig, changed: Set<String>) -> Unit
+    private val write: (config: VitaCoreConfig, changed: Set<String>, released: Set<String>) -> Unit
 ) {
     private val lock = Any()
     private var pendingConfig: VitaCoreConfig? = null
     private var pendingFields = linkedSetOf<String>()
+    private var pendingReleased = linkedSetOf<String>()
     private var running = false
 
-    fun submit(config: VitaCoreConfig, changed: Set<String>) {
-        if (changed.isEmpty()) return
+    /** [released]: fields that follow the global settings from now on ([config] already has the global values). */
+    fun submit(config: VitaCoreConfig, changed: Set<String>, released: Set<String> = emptySet()) {
+        if (changed.isEmpty() && released.isEmpty()) return
         synchronized(lock) {
             pendingConfig = config
+            pendingFields.removeAll(released)
+            pendingReleased.addAll(released)
+            pendingReleased.removeAll(changed)
             pendingFields.addAll(changed)
             if (running) return
             running = true
@@ -81,13 +86,16 @@ class ProfileWriteQueue(
         while (true) {
             val config: VitaCoreConfig
             val fields: Set<String>
+            val released: Set<String>
             synchronized(lock) {
                 config = pendingConfig ?: run { running = false; return }
                 fields = pendingFields
+                released = pendingReleased
                 pendingConfig = null
                 pendingFields = linkedSetOf()
+                pendingReleased = linkedSetOf()
             }
-            val _ = runCatching { write(config, fields) }
+            val _ = runCatching { write(config, fields, released) }
         }
     }
 }

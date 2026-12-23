@@ -42,6 +42,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import android.text.format.Formatter
 import com.sbro.emucorev.data.RetroArchShaderInstallStage
 import androidx.compose.ui.res.stringResource
@@ -363,9 +368,17 @@ fun RetroArchShaderSettingsSection(
                         parameters.filter { it.description.contains(parameterQuery, ignoreCase = true) || it.id.contains(parameterQuery, ignoreCase = true) }
                     }
                     if (parameters.size > 16) {
-                        OutlinedTextField(value = parameterQuery, onValueChange = { parameterQuery = it },
-                            modifier = Modifier.fillMaxWidth().testTag("shader_parameter_search"), singleLine = true,
-                            placeholder = { Text(stringResource(R.string.shader_search_parameters)) }, shape = neonShape(14.dp))
+                        if (state.context == RetroArchShaderUiContext.IN_GAME) {
+                            // the menu's window never takes the input focus from the game, so no keyboard opens in it
+                            var searchOpen by remember { mutableStateOf(false) }
+                            OutlinedButton(onClick = { searchOpen = true }, shape = neonButtonShape(),
+                                modifier = Modifier.fillMaxWidth().testTag("shader_parameter_search_open")) {
+                                Text(parameterQuery.ifBlank { stringResource(R.string.shader_search_parameters) })
+                            }
+                            if (searchOpen) ShaderParameterSearchDialog(parameterQuery, { parameterQuery = it }) { searchOpen = false }
+                        } else {
+                            ShaderParameterSearchField(parameterQuery, { parameterQuery = it })
+                        }
                     }
                     FadingLazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag("shader_parameter_list")) {
                         if (filteredParameters.isEmpty()) item {
@@ -441,6 +454,31 @@ fun RetroArchShaderInGamePanel(
     onCancelInstall = onCancelInstall,
     modifier = modifier
 )
+
+@Composable
+private fun ShaderParameterSearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier, onDone: () -> Unit = {}) {
+    OutlinedTextField(value = query, onValueChange = onQueryChange,
+        modifier = modifier.fillMaxWidth().testTag("shader_parameter_search"), singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { onDone() }),
+        placeholder = { Text(stringResource(R.string.shader_search_parameters)) }, shape = neonShape(14.dp))
+}
+
+@Composable
+private fun ShaderParameterSearchDialog(query: String, onQueryChange: (String) -> Unit, onDismiss: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { val _ = runCatching { focus.requestFocus() } }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.fillMaxWidth(0.9f), shape = neonShape(24.dp), color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ShaderParameterSearchField(query, onQueryChange, Modifier.focusRequester(focus), onDone = onDismiss)
+                TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End), shape = neonButtonShape()) {
+                    Text(stringResource(R.string.common_close))
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun ShaderParameterControl(

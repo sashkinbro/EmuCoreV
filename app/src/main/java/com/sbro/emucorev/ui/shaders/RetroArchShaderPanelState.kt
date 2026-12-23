@@ -40,7 +40,7 @@ internal class RetroArchShaderPanelState(initialSelection: RetroArchShaderSelect
         refreshJob?.cancel()
         requestedRevision = revision
         refreshJob = viewModelScope.launch {
-            loading = loadedRevision == null
+            loading = true // the old list must not be offered while a new pack is being read
             try {
                 load()
                 loadedRevision = revision

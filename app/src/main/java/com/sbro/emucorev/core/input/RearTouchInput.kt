@@ -113,7 +113,7 @@ class RearTouchInput(
                 }
             }
         }
-        val blockedAxes = mutableSetOf<Int>()
+        val blockedAxes = mutableMapOf<Int, Float>() // axis to the position it rests in
         var blockedButtons = 0
         dispatcher.profile.points.forEach { p -> p.bindings.filter { it.matches(event.device) }.forEach { b ->
             val source = "device:${event.deviceId}:${b.kind}:${b.code}:${b.direction}"
@@ -122,7 +122,8 @@ class RearTouchInput(
                     val value = axisValue(event,b.code) * b.direction
                     val down = axisGate.update(source, value)
                     dispatcher.setSource(p.slot, source, down)
-                    if (active) blockedAxes.add(b.code)
+                    // only the bound direction: the other half of the stick or D-pad still belongs to the game
+                    if (active && value > 0f) blockedAxes[b.code] = restPosition(event, b.code)
                 }
                 RearBindingKind.MOUSE -> if (mouse) {
                     dispatcher.setSource(p.slot, source, event.actionMasked != MotionEvent.ACTION_CANCEL && event.buttonState and b.code != 0)
@@ -133,8 +134,8 @@ class RearTouchInput(
         } }
         if (gamepad && active) dispatcher.profile.points.filter { dispatcher.isHeld(it.slot) }.forEach { p ->
             when (p.positionMode) {
-                RearPositionMode.LEFT_STICK -> { blockedAxes.add(MotionEvent.AXIS_X); blockedAxes.add(MotionEvent.AXIS_Y) }
-                RearPositionMode.RIGHT_STICK -> { blockedAxes.add(MotionEvent.AXIS_Z); blockedAxes.add(MotionEvent.AXIS_RZ) }
+                RearPositionMode.LEFT_STICK -> { blockedAxes[MotionEvent.AXIS_X] = 0f; blockedAxes[MotionEvent.AXIS_Y] = 0f }
+                RearPositionMode.RIGHT_STICK -> { blockedAxes[MotionEvent.AXIS_Z] = 0f; blockedAxes[MotionEvent.AXIS_RZ] = 0f }
                 else -> Unit
             }
         }
@@ -152,7 +153,7 @@ class RearTouchInput(
         }
         if (blockedAxes.isEmpty() && blockedButtons == 0) return RearMotionResult()
         val properties = Array(event.pointerCount) { MotionEvent.PointerProperties().also { p -> event.getPointerProperties(it, p) } }
-        val coords = Array(event.pointerCount) { MotionEvent.PointerCoords().also { p -> event.getPointerCoords(it, p); blockedAxes.forEach { axis -> p.setAxisValue(axis, 0f) } } }
+        val coords = Array(event.pointerCount) { MotionEvent.PointerCoords().also { p -> event.getPointerCoords(it, p); blockedAxes.forEach { (axis, rest) -> p.setAxisValue(axis, rest) } } }
         return RearMotionResult(MotionEvent.obtain(event.downTime, event.eventTime, event.action, event.pointerCount, properties, coords,
             event.metaState, event.buttonState and blockedButtons.inv(), event.xPrecision, event.yPrecision,
             event.deviceId, event.edgeFlags, event.source, event.flags))
@@ -163,6 +164,10 @@ class RearTouchInput(
         val range = event.device?.getMotionRange(axis,event.source) ?: event.device?.getMotionRange(axis)
         val trigger = axis in triggerAxes
         return rearAxisValue(event.getAxisValue(axis),range?.min,range?.max,trigger)
+    }
+    private fun restPosition(event: MotionEvent, axis: Int): Float {
+        if (axis !in triggerAxes) return 0f
+        return (event.device?.getMotionRange(axis, event.source) ?: event.device?.getMotionRange(axis))?.min ?: 0f
     }
     private val triggerAxes = setOf(MotionEvent.AXIS_LTRIGGER,MotionEvent.AXIS_RTRIGGER,MotionEvent.AXIS_BRAKE,MotionEvent.AXIS_GAS)
     private val systemKeys = setOf(KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_HOME, KeyEvent.KEYCODE_APP_SWITCH,

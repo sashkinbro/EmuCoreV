@@ -175,6 +175,9 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     private var playTimeSessionId: String? = null
     private var playTimeSessionTitleId: String = ""
     private var playTimeSessionStartedAt: Long = 0L
+    /** Played in this run of the game before the app last went to the background; the clock stops there. */
+    private var playTimeBeforeStopMs: Long = 0L
+    private var playTimeCountedTitleId: String = ""
     private var playTimeSessionLastSeenAt: Long = 0L
     private var trophySoundPlayer: TrophySoundPlayer? = null
     var launchStateLoading by mutableStateOf(LaunchStateLoadingState())
@@ -1380,11 +1383,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     fun currentPlayTimeElapsedMs(): Long {
         val startedAt = playTimeSessionStartedAt
-        return if (startedAt > 0L) {
-            maxOf(0L, System.currentTimeMillis() - startedAt)
-        } else {
-            0L
-        }
+        val running = if (startedAt > 0L) maxOf(0L, System.currentTimeMillis() - startedAt) else 0L
+        return playTimeBeforeStopMs + running
     }
 
     fun heartbeatPlayTimeSession() {
@@ -1505,6 +1505,12 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         if (rear.consumed) return true
         val filtered = rear.event ?: event
         try {
+            if (overlayMenuKeyHandler != null && filtered.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)) {
+                // The core learns where the sticks are when the game goes on. Left unhandled, the system turns the
+                // stick and a D-pad that reports axes into D-pad keys, and those are routed into the menu.
+                val _ = HostGamepads.onMotion(filtered)
+                return false
+            }
             if (KeyboardMouseManager.handleMouseBindingCapture(filtered)) return true
             if (!nativeKeyboardRequested) {
                 // Preserve actionButton for unrelated mouse button mappings; the host receives
@@ -1724,6 +1730,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         AppPreferences(this).markGameLaunched(gameId)
         playTimeSessionId = session.id
         playTimeSessionTitleId = gameId
+        if (!playTimeCountedTitleId.equals(gameId, ignoreCase = true)) playTimeBeforeStopMs = 0L
+        playTimeCountedTitleId = gameId
         playTimeSessionStartedAt = session.startedAt
         playTimeSessionLastSeenAt = session.lastSeenAt
         BackupSessionGate.gameStarted()
@@ -1785,6 +1793,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         val sessionId = playTimeSessionId ?: return
         val finishedSession = PlayTimeRepository(this).finishSession(sessionId)
         val durationMs = (System.currentTimeMillis() - playTimeSessionStartedAt).coerceAtLeast(0L)
+        playTimeBeforeStopMs += durationMs
         AppAnalytics.logEmulationEnded(durationMs, analyticsRenderer, analyticsAudioBackend)
         val titleId = playTimeSessionTitleId
         if (titleId.isNotBlank() && durationMs > 0L) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,6 +88,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -437,6 +439,7 @@ private fun MenuScrollableContent(
     compact: Boolean = false
 ) {
     val saveActionFocus = remember { FocusRequester() }
+    val scroll = key(selectedTab) { rememberScrollState() } // every tab starts at its top
     Column(modifier = modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
@@ -444,7 +447,7 @@ private fun MenuScrollableContent(
             // fill = false: the footer sits right under short content and is pinned to the
             // bottom only once the content needs to scroll.
             .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(
                 start = horizontalPadding,
                 end = horizontalPadding,
@@ -567,7 +570,7 @@ private fun GameTab(
         MenuSliderRow(
             label = stringResource(R.string.settings_core_audio_volume_label),
             value = config.audioVolume.toFloat(),
-            valueText = "${config.audioVolume}%",
+            valueText = { "${it.roundToInt()}%" },
             valueRange = 0f..100f,
             steps = 19,
             onValueChange = { callbacks.onAudioVolume(it.roundToInt()) }
@@ -693,7 +696,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
         MenuSliderRow(
             label = stringResource(R.string.settings_core_overlay_scale_label),
             value = config.overlayScale,
-            valueText = stringResource(R.string.settings_core_overlay_scale_value, config.overlayScale),
+            valueText = { stringResource(R.string.settings_core_overlay_scale_value, it) },
             valueRange = 0.5f..2f,
             steps = 14,
             onValueChange = callbacks.onOverlayScale
@@ -701,7 +704,7 @@ private fun ControlsTab(config: VitaCoreConfig, controlsVisible: Boolean, callba
         MenuSliderRow(
             label = stringResource(R.string.settings_core_overlay_opacity_label),
             value = config.overlayOpacity.toFloat(),
-            valueText = stringResource(R.string.settings_core_overlay_opacity_value, config.overlayOpacity),
+            valueText = { stringResource(R.string.settings_core_overlay_opacity_value, it.roundToInt()) },
             valueRange = 10f..100f,
             steps = 8,
             onValueChange = { callbacks.onOverlayOpacity(it.roundToInt()) }
@@ -778,10 +781,10 @@ private fun DisplayTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks
         MenuSliderRow(
             label = stringResource(R.string.settings_frame_limit),
             value = FrameLimit.toSlider(config.frameLimit),
-            valueText = if (config.frameLimit == FrameLimit.AUTO) {
-                stringResource(R.string.settings_frame_limit_auto)
-            } else {
-                stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(config.frameLimit))
+            valueText = {
+                val limit = FrameLimit.fromSlider(it)
+                if (limit == FrameLimit.AUTO) stringResource(R.string.settings_frame_limit_auto)
+                else stringResource(R.string.settings_frame_limit_value, FrameLimit.normalize(limit))
             },
             valueRange = FrameLimit.sliderRange,
             steps = FrameLimit.SLIDER_STEPS,
@@ -807,6 +810,7 @@ private fun SystemTab(config: VitaCoreConfig, callbacks: EmulationMenuCallbacks)
     ) {
         MenuToggleRow(
             label = stringResource(R.string.settings_pstv_mode),
+            subtitle = stringResource(R.string.emulation_menu_next_launch),
             checked = config.pstvMode,
             onCheckedChange = callbacks.onPstvMode
         )
@@ -1100,7 +1104,7 @@ private fun GamepadTab(
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_deadzone),
             value = config.gamepadDeadzone,
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadDeadzone * 100f).roundToInt()),
+            valueText = { stringResource(R.string.settings_gamepad_percent_value, (it * 100f).roundToInt()) },
             valueRange = 0f..0.45f,
             steps = 8,
             enabled = physicalGamepadConnected,
@@ -1109,7 +1113,7 @@ private fun GamepadTab(
         MenuSliderRow(
             label = stringResource(R.string.settings_core_analog_multiplier_label),
             value = config.analogMultiplier,
-            valueText = stringResource(R.string.settings_core_analog_multiplier_value, config.analogMultiplier),
+            valueText = { stringResource(R.string.settings_core_analog_multiplier_value, it) },
             valueRange = 0.5f..2f,
             steps = 14,
             enabled = physicalGamepadConnected,
@@ -1118,7 +1122,7 @@ private fun GamepadTab(
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_trigger_threshold),
             value = config.gamepadTriggerThreshold,
-            valueText = stringResource(R.string.settings_gamepad_percent_value, (config.gamepadTriggerThreshold * 100f).roundToInt()),
+            valueText = { stringResource(R.string.settings_gamepad_percent_value, (it * 100f).roundToInt()) },
             valueRange = 0f..0.9f,
             steps = 8,
             enabled = physicalGamepadConnected,
@@ -1155,7 +1159,7 @@ private fun GamepadTab(
         MenuSliderRow(
             label = stringResource(R.string.settings_vibration_strength),
             value = config.gamepadVibrationStrength.toFloat(),
-            valueText = stringResource(R.string.settings_gamepad_percent_value, config.gamepadVibrationStrength),
+            valueText = { stringResource(R.string.settings_gamepad_percent_value, it.roundToInt()) },
             valueRange = 0f..100f,
             steps = 19,
             enabled = config.gamepadVibration,
@@ -1329,6 +1333,9 @@ private fun AchievementMenuRow(trophy: VitaTrophy) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // the menu scrolls with the focus: without it a gamepad cannot get to the end of the list
+            .controllerFocus(shape = neonShape(16.dp))
+            .focusable()
             .clip(neonShape(16.dp))
             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.80f))
             .menuFrame(RuntimeMenuSurfaceRole.Achievement, neonShape(16.dp))
@@ -2007,7 +2014,8 @@ private fun MenuToggleRow(
 private fun MenuSliderRow(
     label: String,
     value: Float,
-    valueText: String,
+    /** the text of a slider position, also while the thumb is dragged */
+    valueText: @Composable (Float) -> String,
     valueRange: ClosedFloatingPointRange<Float>,
     steps: Int,
     enabled: Boolean = true,
@@ -2042,7 +2050,7 @@ private fun MenuSliderRow(
                 RowBadge(badge)
             }
             Text(
-                text = valueText,
+                text = valueText(pendingValue),
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                 color = if (enabled) MaterialTheme.colorScheme.primary else palette.textSecondary.copy(alpha = 0.48f),
                 modifier = Modifier.widthIn(max = 140.dp),

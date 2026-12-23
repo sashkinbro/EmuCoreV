@@ -26,6 +26,19 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.sbro.emucorev.ui.theme.WindowAwareRipple
 
 /**
+ * Hands a routed controller key to the composition's own view, the only child of [host]: a host that holds the focus
+ * itself would keep the key. The window never gets the system's focus, so nobody else ends its touch mode either; the
+ * press that does so only shows where the focus is.
+ */
+private fun sendMenuKey(host: ViewGroup, event: android.view.KeyEvent): Boolean {
+    val composition = host.getChildAt(0) ?: return false
+    if (composition.hasFocus() && !composition.isInTouchMode) return composition.dispatchKeyEvent(event)
+    if (event.action != android.view.KeyEvent.ACTION_DOWN) return false
+    composition.clearFocus()
+    return composition.requestFocusFromTouch()
+}
+
+/**
  * The game controls use a software Activity window to avoid game-driver HWUI fence ANRs.
  * A scrolling menu needs its own accelerated window rather than rasterizing the whole game
  * display on the input thread. Keep key focus in the Activity for its Back/gamepad handlers.
@@ -64,11 +77,7 @@ internal fun EmulationMenuWindow(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
         dialog.setCancelable(false)
         dialog.show()
-        // The window is not focusable, but the menu host can still hold view focus for routed controller keys.
-        host.isFocusable = true
-        host.isFocusableInTouchMode = true
-        host.requestFocus()
-        registerKeyDispatcher?.invoke { event -> host.dispatchKeyEvent(event) }
+        registerKeyDispatcher?.invoke { event -> sendMenuKey(host, event) }
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         WindowCompat.getInsetsController(window, host).apply {
             hide(WindowInsetsCompat.Type.systemBars())

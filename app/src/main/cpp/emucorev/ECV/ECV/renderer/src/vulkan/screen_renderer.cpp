@@ -623,7 +623,10 @@ void ScreenRenderer::render(vk::ImageView image_view, vk::ImageLayout layout, co
         static_cast<VkDevice>(state.device),
         static_cast<VkQueue>(state.general_queue),
         VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr,
-        [this] { state.wait_device_idle(); },
+        [this] {
+            state.wait_device_idle();
+            return std::unique_lock<std::mutex>(state.present_queue_mutex);
+        },
         shader_error);
     if (!shader_error.empty())
         LOG_ERROR("RetroArch shader preset could not be loaded: {}", shader_error);

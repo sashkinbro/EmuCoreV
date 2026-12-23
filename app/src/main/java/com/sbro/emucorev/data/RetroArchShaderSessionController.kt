@@ -13,9 +13,6 @@ class RetroArchShaderSessionController(context: Context) {
     private val repository = RetroArchShaderRepository(appContext)
     private val applyMutex = Mutex()
     private val packRoot: File get() = File(appContext.filesDir, "retroarch-shaders")
-    private var lastAppliedParameters: AppliedParameters? = null
-
-    private data class AppliedParameters(val presetPath: String?, val values: Map<String, Float>)
 
     suspend fun applyForTitle(titleId: String, stillCurrent: () -> Boolean): Boolean {
         applyMutex.lock()
@@ -33,7 +30,6 @@ class RetroArchShaderSessionController(context: Context) {
             if (!applied && selectedPath != null && stillCurrent()) {
                 repository.applyPreset(null)
             }
-            if (!applied) lastAppliedParameters = null
             if (applied && stillCurrent()) {
                 val values = withContext(Dispatchers.IO) {
                     if (preset == null) emptyMap()
@@ -44,17 +40,12 @@ class RetroArchShaderSessionController(context: Context) {
                         selections.parameterOverrides(parameterScope, titleId, preset)
                     }
                 }
-                val desired = AppliedParameters(selectedPath, values)
                 if (!stillCurrent()) return false
-                if (desired != lastAppliedParameters) {
-                    withContext(Dispatchers.IO) {
-                        // Clear values left by another title/scope, then restore this effective selection.
-                        repository.resetParameters()
-                        if (preset != null) {
-                            values.forEach { (id, value) -> repository.setParameter(preset, id, value) }
-                        }
-                    }
-                    lastAppliedParameters = desired
+                withContext(Dispatchers.IO) {
+                    // always: the menu changes single values directly and has its own controller, so no copy kept here is
+                    // sure to be what the renderer has
+                    repository.resetParameters()
+                    if (preset != null) values.forEach { (id, value) -> repository.setParameter(preset, id, value) }
                 }
             }
             return applied
@@ -70,7 +61,6 @@ class RetroArchShaderSessionController(context: Context) {
                 NativeRetroArchShaderBridge.setPreset(packRoot.canonicalPath, "")
                 NativeRetroArchShaderBridge.resetParameters()
             }
-            lastAppliedParameters = null
         }
     }
 }

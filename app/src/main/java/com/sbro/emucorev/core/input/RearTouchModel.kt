@@ -1,5 +1,9 @@
 package com.sbro.emucorev.core.input
 
+import android.view.KeyEvent
+import android.view.MotionEvent
+import com.sbro.emucorev.core.GamepadBindingRules
+
 enum class RearBindingKind { KEY, AXIS, MOUSE }
 /** ZONE: the screen pointer position inside [RearTouchProfile.zone] is mapped onto the whole rear panel. */
 enum class RearPositionMode { FIXED, SCREEN_DRAG, LEFT_STICK, RIGHT_STICK, POINTER, ZONE }
@@ -84,6 +88,19 @@ data class RearTouchProfile(val points: List<RearTouchPoint> = defaults(), val z
 }
 
 private fun Float.safeCoordinate(): Float = if (isFinite()) coerceIn(0f, 1f) else 0.5f
+
+/** The gamepad button or stick direction that a pad reports as this half of an axis, or null for any other axis. */
+fun rearAxisKey(axis: Int, direction: Int): Int? = when (axis) {
+    MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_BRAKE -> KeyEvent.KEYCODE_BUTTON_L2
+    MotionEvent.AXIS_RTRIGGER, MotionEvent.AXIS_GAS -> KeyEvent.KEYCODE_BUTTON_R2
+    MotionEvent.AXIS_HAT_X -> if (direction < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+    MotionEvent.AXIS_HAT_Y -> if (direction < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+    MotionEvent.AXIS_X -> GamepadBindingRules.stickCode(0, direction > 0)
+    MotionEvent.AXIS_Y -> GamepadBindingRules.stickCode(1, direction > 0)
+    MotionEvent.AXIS_Z -> GamepadBindingRules.stickCode(2, direction > 0)
+    MotionEvent.AXIS_RZ -> GamepadBindingRules.stickCode(3, direction > 0)
+    else -> null
+}
 
 /** Android triggers can expose [-1,1] or [0,1]; their resting end is never a direction. */
 fun rearAxisValue(value: Float, minimum: Float?, maximum: Float?, trigger: Boolean): Float {

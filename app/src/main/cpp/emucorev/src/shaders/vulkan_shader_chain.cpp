@@ -69,63 +69,38 @@ void VulkanShaderChain::clearParameters() {
     std::lock_guard<std::mutex> lock(pending_mutex_);
     pending_parameters_.clear();
     ++parameter_generation_;
-    reset_parameters_pending_ = true;
 }
 
 bool VulkanShaderChain::applyPending(VkInstance instance, VkPhysicalDevice physical_device, VkDevice device,
-    VkQueue queue, PFN_vkGetInstanceProcAddr entry, const std::function<void()> &wait_idle, std::string &error) {
+    VkQueue queue, PFN_vkGetInstanceProcAddr entry, const std::function<std::unique_lock<std::mutex>()> &idle_queue, std::string &error) {
 #if !defined(EMUCOREV_HAVE_LIBRASHADER)
     (void)instance;
     (void)physical_device;
     (void)device;
     (void)queue;
     (void)entry;
-    (void)wait_idle;
+    (void)idle_queue;
     (void)error;
     return false;
 #else
     std::string requested;
-    bool has_preset_request = false;
-    bool reset_parameters = false;
     {
         std::lock_guard<std::mutex> lock(pending_mutex_);
-        has_preset_request = preset_pending_;
-        if (has_preset_request) {
-            requested = std::move(pending_preset_);
-            pending_preset_.clear();
-            preset_pending_ = false;
-        }
-        reset_parameters = reset_parameters_pending_;
-        reset_parameters_pending_ = false;
+        if (!preset_pending_)
+            return isActive();
+        requested = std::move(pending_preset_);
+        pending_preset_.clear();
+        preset_pending_ = false;
     }
-
-    if (!has_preset_request && !reset_parameters)
+    if (requested.empty() ? !chain_ : requested == active_preset_ && isActive())
         return isActive();
 
-    if (!has_preset_request)
-        requested = active_preset_;
-    if (requested.empty()) {
-        destroy();
-        failed_ = false;
-        active_preset_.clear();
-        setLastError({});
-        return false;
-    }
-    if (requested == active_preset_ && isActive() && !reset_parameters)
-        return true;
-
-    // librashader owns descriptor sets and per-frame image views. Retire all command
-    // buffers before releasing/replacing the chain, just as the existing screen-filter
-    // destructors do for their Vulkan objects.
-    if (device != VK_NULL_HANDLE) {
-        if (!wait_idle) {
-            error = "Vulkan device wait entry point is unavailable";
-            setLastError(error);
-            return false;
-        }
-        wait_idle();
-    }
+    // librashader frees its Vulkan objects at once, and submitted frames can still use them: also when the shaders are
+    // only switched off. Creating a chain submits its look-up textures to the queue, which the present thread uses too.
+    const std::unique_lock<std::mutex> queue_lock = idle_queue();
     destroy();
+    if (requested.empty())
+        return false;
     active_preset_ = requested;
     if (!create(requested, instance, physical_device, device, queue, entry, error)) {
         failed_ = true;
@@ -226,22 +201,39 @@ bool VulkanShaderChain::frame(VkCommandBuffer command_buffer, const ShaderChainI
 
 void VulkanShaderChain::applyPendingParameters() {
 #if defined(EMUCOREV_HAVE_LIBRASHADER)
-    std::vector<std::pair<std::string, float>> parameters;
+    std::map<std::string, float> parameters;
     uint64_t generation = 0;
     {
         std::lock_guard<std::mutex> lock(pending_mutex_);
         generation = parameter_generation_;
         if (generation == applied_parameter_generation_)
             return;
-        parameters.assign(pending_parameters_.begin(), pending_parameters_.end());
+        parameters = pending_parameters_;
     }
 
     auto chain = static_cast<libra_vk_filter_chain_t>(chain_);
-    for (const auto &[name, value] : parameters) {
-        // Overrides can outlive a preset selection. Unknown parameter names are skipped;
-        // librashader reports them as ordinary parameter misses.
+    const auto set = [&](const std::string &name, float value) {
         if (libra_error_t result = libra_vk_filter_chain_set_param(&chain, name.c_str(), value))
             libra_error_free(&result);
+    };
+    // what is no longer overridden goes back to the preset's own value; building the chain again for that would stop the game
+    std::erase_if(preset_values_, [&](const auto &own) {
+        if (parameters.contains(own.first))
+            return false;
+        set(own.first, own.second);
+        return true;
+    });
+    for (const auto &[name, value] : parameters) {
+        if (!preset_values_.contains(name)) {
+            // overrides can outlive a preset selection: librashader does not know the name then
+            float own = 0.0f;
+            if (libra_error_t result = libra_vk_filter_chain_get_param(&chain, name.c_str(), &own)) {
+                libra_error_free(&result);
+                continue;
+            }
+            preset_values_.emplace(name, own);
+        }
+        set(name, value);
     }
     applied_parameter_generation_ = generation;
 #endif
@@ -259,6 +251,7 @@ void VulkanShaderChain::destroy() {
     chain_ = nullptr;
 #endif
     active_preset_.clear();
+    preset_values_.clear();
     failed_ = false;
     frame_count_ = 0;
     applied_parameter_generation_ = 0;

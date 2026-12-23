@@ -26,7 +26,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -50,6 +54,7 @@ import androidx.compose.ui.window.DialogWindowProvider
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.input.*
 import com.sbro.emucorev.ui.common.premiumFilterChipColors
+import com.sbro.emucorev.ui.settings.gamepadKeyLabel
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
@@ -220,9 +225,7 @@ fun RearTouchSettingsDialog(
                     .pointerInput(profile, slot) { detectTapGestures { offset ->
                         updatePoint(point.copy(x = offset.x / size.width, y = offset.y / size.height))
                     } }
-                    .pointerInput(slot) { detectDragGestures { change, _ ->
-                        updatePoint(point.copy(x = change.position.x / size.width, y = change.position.y / size.height))
-                    } }) {
+                    .dragHandle(Offset(point.x, point.y)) { x, y -> updatePoint(point.copy(x = x, y = y)) }) {
                     profile.points.forEach { p ->
                         drawCircle(primary.copy(alpha = if (p.slot == slot) 1f else .35f), 9.dp.toPx(), Offset(p.x * size.width, p.y * size.height), style = Stroke(2.dp.toPx()))
                     }
@@ -287,9 +290,7 @@ fun RearTouchSettingsDialog(
                         .pointerInput(profile, slot) { detectTapGestures { offset ->
                             updatePoint(point.copy(screenX = offset.x / size.width, screenY = offset.y / size.height))
                         } }
-                        .pointerInput(slot) { detectDragGestures { change, _ ->
-                            updatePoint(point.copy(screenX = change.position.x / size.width, screenY = change.position.y / size.height))
-                        } }) {
+                        .dragHandle(Offset(point.screenX, point.screenY)) { x, y -> updatePoint(point.copy(screenX = x, screenY = y)) }) {
                         profile.points.filter { it.screenEnabled }.forEach { p ->
                             drawRoundRect(primary.copy(alpha = if (p.slot == slot) .9f else .35f), Offset(p.screenX * size.width, p.screenY * size.height),
                                 androidx.compose.ui.geometry.Size(size.width * .05f, size.width * .05f),
@@ -343,6 +344,26 @@ private fun RearBindingCaptureWindow(input: RearTouchInput) {
     }
 }
 
+/** A finger that lands on the handle at [at] (fractions of the pad) drags it; any other drag scrolls the page. */
+@Composable
+private fun Modifier.dragHandle(at: Offset, moved: (Float, Float) -> Unit): Modifier {
+    val handle by rememberUpdatedState(at)
+    val move by rememberUpdatedState(moved)
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val from = handle
+            val distance = down.position - Offset(from.x * size.width, from.y * size.height)
+            if (distance.getDistance() > 32.dp.toPx()) return@awaitEachGesture
+            fun follow(position: Offset) = move(from.x + (position.x - down.position.x) / size.width,
+                from.y + (position.y - down.position.y) / size.height)
+            val start = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() } ?: return@awaitEachGesture
+            follow(start.position)
+            drag(start.id) { it.consume(); follow(it.position) }
+        }
+    }
+}
+
 @Composable
 private fun CoordinateSlider(label: String, value: Float, changed: (Float) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,8 +374,9 @@ private fun CoordinateSlider(label: String, value: Float, changed: (Float) -> Un
 
 @Composable
 private fun rearBindingLabel(binding: RearTouchBinding): String = when (binding.kind) {
-    RearBindingKind.KEY -> KeyEvent.keyCodeToString(binding.code).removePrefix("KEYCODE_").replace('_', ' ')
-    RearBindingKind.AXIS -> MotionEvent.axisToString(binding.code).removePrefix("AXIS_") + if (binding.direction < 0) " -" else " +"
+    RearBindingKind.KEY -> gamepadKeyLabel(binding.code)
+    RearBindingKind.AXIS -> rearAxisKey(binding.code, binding.direction)?.let { gamepadKeyLabel(it) }
+        ?: (MotionEvent.axisToString(binding.code).removePrefix("AXIS_") + if (binding.direction < 0) " -" else " +")
     RearBindingKind.MOUSE -> when (rearMouseButtonIndex(binding.code)) {
         0 -> stringResource(R.string.rear_touch_mouse_left)
         1 -> stringResource(R.string.rear_touch_mouse_right)

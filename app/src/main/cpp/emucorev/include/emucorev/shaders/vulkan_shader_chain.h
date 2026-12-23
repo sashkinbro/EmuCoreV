@@ -50,9 +50,9 @@ public:
     void clearParameters();
 
     // Applies a pending preset replacement on the renderer thread. An empty path resets.
-    // wait_idle idles the whole device (the caller synchronises it against its other queue users).
+    // idle_queue waits until the device is idle and returns the lock that keeps other threads off the queue.
     bool applyPending(VkInstance instance, VkPhysicalDevice physical_device, VkDevice device,
-        VkQueue queue, PFN_vkGetInstanceProcAddr entry, const std::function<void()> &wait_idle, std::string &error);
+        VkQueue queue, PFN_vkGetInstanceProcAddr entry, const std::function<std::unique_lock<std::mutex>()> &idle_queue, std::string &error);
 
     // Records a complete RetroArch pass chain. Input must be shader-read-only and output
     // color-attachment-optimal; callers own layout transitions and render-pass boundaries.
@@ -77,7 +77,7 @@ private:
     bool failed_ = false;
     uint64_t parameter_generation_ = 0;
     uint64_t applied_parameter_generation_ = 0;
-    bool reset_parameters_pending_ = false;
+    std::map<std::string, float> preset_values_; // renderer thread: the preset's own values of the overridden parameters
     std::mutex pending_mutex_;
     std::string pending_preset_;
     bool preset_pending_ = false;
