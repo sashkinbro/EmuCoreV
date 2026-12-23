@@ -33,10 +33,12 @@ protected:
     std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const override;
     EmitConfig GetEmitConfig() override;
     void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) override;
+    void RemoveWrongCode() override;
 
     const A32::UserConfig conf;
     BlockRangeInformation<u32> block_ranges;
     GuestFlagUse flag_use;
+    boost::icl::interval_set<u32> wrong_code;  // see start_over; empty: all of it
 };
 
 }  // namespace Dynarmic::Backend::Arm64

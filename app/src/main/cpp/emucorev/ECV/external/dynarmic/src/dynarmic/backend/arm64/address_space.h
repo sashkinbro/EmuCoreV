@@ -49,8 +49,9 @@ public:
     void DumpDisassembly() const;
 
 protected:
-    // GenerateIR found out that what it took for granted is wrong: all code goes and is generated anew
+    // GenerateIR found out that what it took for granted is wrong: the code this concerns goes, and it is asked again
     bool start_over = false;
+    virtual void RemoveWrongCode() = 0;
 
     virtual EmitConfig GetEmitConfig() = 0;
     virtual void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) = 0;

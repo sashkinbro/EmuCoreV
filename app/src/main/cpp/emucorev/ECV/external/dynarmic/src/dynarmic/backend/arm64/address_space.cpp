@@ -79,7 +79,7 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
         blocks.push_back(GenerateIR(*next));
     }
     if (std::exchange(start_over, false)) {
-        ClearCache();
+        RemoveWrongCode();
         return GetOrEmit(descriptor);
     }
     return Emit(blocks);

@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include <boost/icl/interval_set.hpp>
 #include <mcl/stdint.hpp>
 #include <tsl/robin_map.h>
 
@@ -41,8 +42,20 @@ public:
         Clear();
     }
     bool EndWithFunctions() const { return end_with_functions; }
-    // The block calls something, and the code behind that surely reads flags it has not set
-    bool ReadsFlagsOfCallee(const IR::Block& block, LookedAt& looked_at);
+
+    // Code behind a call that reads flags it has not set: the callee returns something in them. That is rare enough to be a mistake most of the
+    // time: behind a call that never returns there is no code but data. So only the callee pays for it.
+    enum class ReadsBehind {
+        Nothing,
+        SupervisorCall,  // the flags of before the call
+        Callee,          // the function the block ends with a call of
+        SomeCallee,      // of an address that is not known
+    };
+    ReadsBehind ReadsFlagsBehindCall(const IR::Block& block, LookedAt& looked_at);
+
+    // The function the block calls at its end returns flags: the returns in it keep them from now on. The code that this changes; empty if
+    // it is known already.
+    boost::icl::interval_set<u32> KeepFlagsOf(const IR::Block& call);
 
     void Clear() { blocks.clear(); }
 
@@ -52,6 +65,7 @@ private:
         u32 writes;  // always written
         u32 begin, end;
         size_t next_count;
+        std::optional<IR::LocationDescriptor> behind_call;
         u32 unknown;  // of the reads: only because it is not known who comes next
         std::array<IR::LocationDescriptor, 3> next;
         std::vector<std::pair<u32, u32>> other_code;
@@ -61,10 +75,13 @@ private:
     // unknown: the flags to report where it is not known who comes next
     u32 LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown = 0xF000'0000);
     bool EndOfFunction(const IR::Block& block) const;
+    // The return of a function that returns flags
+    bool ReturnsFlags(const IR::Block& block) const;
 
     std::function<std::optional<IR::Block>(IR::LocationDescriptor)> translate;
     tsl::robin_map<IR::LocationDescriptor, Summary> blocks;
     bool end_with_functions = false;
+    boost::icl::interval_set<u32> keep_flags;  // code of functions that return flags
 };
 
 // Removes the flag writes of a block that nobody reads. live_behind: LiveBehind of the block.

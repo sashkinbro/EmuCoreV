@@ -108,6 +108,9 @@ IR::ResultAndCarry<IR::U32> TranslatorVisitor::EmitImmShift(IR::U32 value, Shift
     u8 imm5_value = imm5.ZeroExtend<u8>();
     switch (type) {
     case ShiftType::LSL:
+        if (imm5_value == 0) {
+            return {value, carry_in};
+        }
         return ir.LogicalShiftLeft(value, ir.Imm8(imm5_value), carry_in);
     case ShiftType::LSR:
         imm5_value = imm5_value ? imm5_value : 32;

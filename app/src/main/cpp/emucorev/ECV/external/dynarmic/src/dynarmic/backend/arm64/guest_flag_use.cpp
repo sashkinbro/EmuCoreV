@@ -60,7 +60,66 @@ u32 FlagsOfCond(IR::Cond cond) {
 
 struct Effect {
     u32 reads = 0, writes = 0;
+    u32 may_write = 0;  // besides `writes`: the old value may stay
 };
+
+// Instructions like ANDS r0, r1, #4 leave the carry as it is, and so does a shift by a register that holds zero. The translation says that by
+// reading it and writing it back. That is no use of its value: it matters only if somebody reads the carry afterwards.
+bool IsShiftWithCarry(const IR::Inst& inst) {
+    switch (inst.GetOpcode()) {
+    case IR::Opcode::LogicalShiftLeft32:
+    case IR::Opcode::LogicalShiftRight32:
+    case IR::Opcode::ArithmeticShiftRight32:
+    case IR::Opcode::RotateRight32:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool MayBeOldCarry(const IR::Value& carry) {
+    if (carry.IsImmediate()) {
+        return false;
+    }
+    const IR::Inst& inst = *carry.GetInstRecursive();
+    if (inst.GetOpcode() == IR::Opcode::GetCarryFromOp && !inst.GetArg(0).IsImmediate()) {
+        const IR::Inst& shift = *inst.GetArg(0).GetInstRecursive();
+        return IsShiftWithCarry(shift) && MayBeOldCarry(shift.GetArg(2));
+    }
+    return inst.GetOpcode() == IR::Opcode::A32GetCFlag;
+}
+
+// The value goes nowhere but back into the carry
+bool IsOnlyCarry(const IR::Inst& value) {
+    size_t uses = value.UseCount();
+    for (auto iter = IR::Block::const_iterator{value}; uses != 0;) {
+        ++iter;
+        for (size_t i = 0; i < iter->NumArgs(); i++) {
+            const IR::Value arg = iter->GetArg(i);
+            if (arg.IsImmediate() || arg.GetInst() != &value) {
+                continue;
+            }
+            uses--;
+            if (iter->GetOpcode() == IR::Opcode::A32SetCpsrNZC && i == 1) {
+                continue;
+            }
+            if (iter->GetOpcode() == IR::Opcode::Identity) {
+                if (!IsOnlyCarry(*iter)) {
+                    return false;
+                }
+                continue;
+            }
+            if (!IsShiftWithCarry(*iter) || i != 2) {
+                return false;
+            }
+            const IR::Inst* const carry_out = const_cast<IR::Inst&>(*iter).GetAssociatedPseudoOperation(IR::Opcode::GetCarryFromOp);
+            if (carry_out && !IsOnlyCarry(*carry_out)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 Effect EffectOf(const IR::Inst& inst, bool end_at_calls) {
     switch (inst.GetOpcode()) {
@@ -72,9 +131,9 @@ Effect EffectOf(const IR::Inst& inst, bool end_at_calls) {
     case IR::Opcode::A32SetCpsrNZ:
         return {0, flag_n | flag_z};
     case IR::Opcode::A32SetCpsrNZC:
-        return {0, flag_n | flag_z | flag_c};
+        return MayBeOldCarry(inst.GetArg(1)) ? Effect{0, flag_n | flag_z, flag_c} : Effect{0, flag_n | flag_z | flag_c};
     case IR::Opcode::A32GetCFlag:
-        return {flag_c, 0};
+        return {IsOnlyCarry(inst) ? 0 : flag_c, 0};
     case IR::Opcode::ConditionalSelect32:
     case IR::Opcode::ConditionalSelect64:
     case IR::Opcode::ConditionalSelectNZCV:
@@ -126,9 +185,29 @@ const IR::LocationDescriptor nowhere{0};
 
 }  // namespace
 
+static std::optional<IR::LocationDescriptor> BehindCall(const IR::Block& block) {
+    for (const IR::Inst& inst : block) {
+        if (inst.GetOpcode() == IR::Opcode::PushRSB) {
+            return IR::LocationDescriptor{inst.GetArg(0).GetU64()};
+        }
+    }
+    return std::nullopt;
+}
+
 // PopRSBHint stands for a return if the block has not just called something itself
 bool GuestFlagUse::EndOfFunction(const IR::Block& block) const {
-    return end_with_functions && std::none_of(block.begin(), block.end(), [](const IR::Inst& inst) { return inst.GetOpcode() == IR::Opcode::PushRSB; });
+    return end_with_functions && !BehindCall(block) && !boost::icl::contains(keep_flags, A32::LocationDescriptor{block.EndLocation()}.PC() - 1);
+}
+
+bool GuestFlagUse::ReturnsFlags(const IR::Block& block) const {
+    if (!end_with_functions || BehindCall(block) || EndOfFunction(block)) {
+        return false;
+    }
+    IR::Term::Terminal terminal = block.GetTerminal();
+    if (const auto* const halt = boost::get<IR::Term::CheckHalt>(&terminal)) {
+        terminal = IR::Term::Terminal{halt->else_};
+    }
+    return boost::get<IR::Term::PopRSBHint>(&terminal) != nullptr;
 }
 
 GuestFlagUse::Summary GuestFlagUse::Get(IR::LocationDescriptor location) {
@@ -140,19 +219,23 @@ GuestFlagUse::Summary GuestFlagUse::Get(IR::LocationDescriptor location) {
     if (!translated) {
         // Not remembered: code may appear there without any invalidation
         const u32 pc = A32::LocationDescriptor{location}.PC();
-        return {all_flags, 0, pc, pc, 0, all_flags, {nowhere, nowhere, nowhere}};
+        return {all_flags, 0, pc, pc, 0, std::nullopt, all_flags, {nowhere, nowhere, nowhere}, {}};
     }
     const IR::Block& block = *translated;
-    Summary summary{0, 0, A32::LocationDescriptor{location}.PC(), A32::LocationDescriptor{block.EndLocation()}.PC(), 0, 0, {nowhere, nowhere, nowhere}, block.OtherCode()};
+    Summary summary{0, 0, A32::LocationDescriptor{location}.PC(), A32::LocationDescriptor{block.EndLocation()}.PC(), 0, BehindCall(block), 0, {nowhere, nowhere, nowhere}, block.OtherCode()};
     for (const IR::Inst& inst : block) {
         const Effect effect = EffectOf(inst, end_with_functions);
+        if (inst.GetOpcode() == IR::Opcode::A32ExceptionRaised || inst.GetOpcode() == IR::Opcode::Breakpoint) {
+            // An exception handler might look at them, but that nobody asks for them on purpose is as sure
+            summary.unknown |= effect.reads & ~summary.writes & ~summary.reads;
+        }
         summary.reads |= effect.reads & ~summary.writes;
         summary.writes |= effect.writes;
     }
     u32 end_reads = 0;
     const bool known = EndOf(block.GetTerminal(), EndOfFunction(block), end_reads, summary.next, summary.next_count);
     if (!known) {
-        summary.unknown = all_flags & ~end_reads & ~summary.reads & ~summary.writes;
+        summary.unknown |= ReturnsFlags(block) ? 0 : all_flags & ~end_reads & ~summary.reads & ~summary.writes;
         end_reads = all_flags;
         summary.next_count = 0;
     }
@@ -206,7 +289,7 @@ u32 GuestFlagUse::LiveBehind(const IR::Block& block, LookedAt& looked_at) {
     return live;
 }
 
-bool GuestFlagUse::ReadsFlagsOfCallee(const IR::Block& block, LookedAt& looked_at) {
+GuestFlagUse::ReadsBehind GuestFlagUse::ReadsFlagsBehindCall(const IR::Block& block, LookedAt& looked_at) {
     const IR::Term::Terminal terminal = block.GetTerminal();
     // (writes of the FPSCR push the way back as well, and are no calls)
     const bool calls = boost::get<IR::Term::LinkBlock>(&terminal) || boost::get<IR::Term::FastDispatchHint>(&terminal);
@@ -219,24 +302,73 @@ bool GuestFlagUse::ReadsFlagsOfCallee(const IR::Block& block, LookedAt& looked_a
         }
         const Effect effect = EffectOf(inst, true);
         if ((effect.reads & ~written) != 0) {
-            return true;
+            return ReadsBehind::SupervisorCall;
         }
         written |= effect.writes;
         if (calls && inst.GetOpcode() == IR::Opcode::PushRSB && LiveAt(IR::LocationDescriptor{inst.GetArg(0).GetU64()}, max_depth, looked_at, 0) != 0) {
-            return true;
+            return boost::get<IR::Term::LinkBlock>(&terminal) ? ReadsBehind::Callee : ReadsBehind::SomeCallee;
         }
     }
     if (written == all_flags) {
-        return false;
+        return ReadsBehind::Nothing;
     }
     u32 end_reads = 0;
     size_t next_count = 0;
     std::array<IR::LocationDescriptor, 3> next{nowhere, nowhere, nowhere};
-    EndOf(block.GetTerminal(), true, end_reads, next, next_count);
+    EndOf(block.GetTerminal(), EndOfFunction(block), end_reads, next, next_count);
+    if (ReturnsFlags(block)) {
+        end_reads = all_flags;
+    }
     for (size_t i = 0; i < next_count; i++) {
         end_reads |= LiveAt(next[i], max_depth, looked_at, 0);
     }
-    return (end_reads & ~written) != 0;
+    return (end_reads & ~written) != 0 ? ReadsBehind::SupervisorCall : ReadsBehind::Nothing;
+}
+
+boost::icl::interval_set<u32> GuestFlagUse::KeepFlagsOf(const IR::Block& call) {
+    // More than functions have as a rule. Where the way through one is lost (a jump table) the code right behind its start counts as part of it.
+    constexpr size_t max_blocks = 256;
+    constexpr u32 size_if_unknown = 4096;
+
+    const IR::Term::Terminal terminal = call.GetTerminal();
+    const IR::LocationDescriptor function = boost::get<IR::Term::LinkBlock>(terminal).next;
+    boost::icl::interval_set<u32> code;
+    const auto add = [&](u32 begin, u32 end) {
+        if (begin < end) {
+            code += boost::icl::discrete_interval<u32>::right_open(begin, end);
+        }
+    };
+
+    std::vector<IR::LocationDescriptor> found{function};
+    bool lost = false;
+    for (size_t i = 0; i < found.size() && i < max_blocks; i++) {
+        const Summary summary = Get(found[i]);
+        add(summary.begin, summary.end);
+        for (const auto& [begin, end] : summary.other_code) {
+            add(begin, end);
+        }
+        const auto go_to = [&](IR::LocationDescriptor next) {
+            if (std::find(found.begin(), found.end(), next) == found.end()) {
+                found.push_back(next);
+            }
+        };
+        if (summary.behind_call) {
+            go_to(*summary.behind_call);
+            continue;
+        }
+        for (size_t k = 0; k < summary.next_count; k++) {
+            go_to(summary.next[k]);
+        }
+        lost |= summary.next_count == 0 && summary.unknown != 0;
+    }
+    if (lost || found.size() > max_blocks) {
+        const u32 begin = A32::LocationDescriptor{function}.PC();
+        add(begin, begin + size_if_unknown);
+    }
+
+    code -= keep_flags;
+    keep_flags += code;
+    return code;
 }
 
 static u32 LiveAtTerminal(const IR::Block& block) {
@@ -323,7 +455,7 @@ void RemoveUnusedFlagWrites(IR::Block& block, u32 live_behind) {
             break;
         case IR::Opcode::A32SetCpsrNZ:
         case IR::Opcode::A32SetCpsrNZC:
-            if ((live & effect.writes) == 0) {
+            if ((live & (effect.writes | effect.may_write)) == 0) {
                 inst.Invalidate();
             } else if ((live & ~(flag_n | flag_z)) == 0 && !inst.GetArg(0).IsImmediate()) {
                 // No need to keep the others

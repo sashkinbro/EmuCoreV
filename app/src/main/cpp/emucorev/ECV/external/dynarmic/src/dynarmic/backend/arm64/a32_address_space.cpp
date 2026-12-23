@@ -271,11 +271,29 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
         Optimization::A32GetSetElimination(ir_block, {.convert_nzc_to_nz = true});
         if (conf.HasOptimization(OptimizationFlag::BlockLinking)) {
             GuestFlagUse::LookedAt looked_at;
-            if (flag_use.EndWithFunctions() && flag_use.ReadsFlagsOfCallee(ir_block, looked_at)) {
-                flag_use.SetEndWithFunctions(false);
-                start_over = true;
+            bool end_at_calls = flag_use.EndWithFunctions();
+            if (end_at_calls) {
+                switch (flag_use.ReadsFlagsBehindCall(ir_block, looked_at)) {
+                case GuestFlagUse::ReadsBehind::Nothing:
+                    break;
+                case GuestFlagUse::ReadsBehind::SupervisorCall:
+                    end_at_calls = false;
+                    break;
+                case GuestFlagUse::ReadsBehind::Callee:
+                    if (const auto code = flag_use.KeepFlagsOf(ir_block); !code.empty()) {
+                        wrong_code += code;
+                        start_over = true;
+                    }
+                    break;
+                case GuestFlagUse::ReadsBehind::SomeCallee:
+                    flag_use.SetEndWithFunctions(false);
+                    end_at_calls = false;
+                    wrong_code.clear();
+                    start_over = true;
+                    break;
+                }
             }
-            ir_block.SetFlagsEndAtCalls(flag_use.EndWithFunctions());
+            ir_block.SetFlagsEndAtCalls(end_at_calls);
             RemoveUnusedFlagWrites(ir_block, flag_use.LiveBehind(ir_block, looked_at));
             // The block is only good for as long as that code stays the same
             for (const auto& [begin, end] : looked_at) {
@@ -306,6 +324,15 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
     Optimization::VerificationPass(ir_block);
 
     return ir_block;
+}
+
+void A32AddressSpace::RemoveWrongCode() {
+    if (!flag_use.EndWithFunctions()) {
+        ClearCache();
+    } else {
+        InvalidateCacheRanges(wrong_code);
+    }
+    wrong_code.clear();
 }
 
 void A32AddressSpace::ClearCache() {
