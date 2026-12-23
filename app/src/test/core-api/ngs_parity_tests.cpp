@@ -272,14 +272,17 @@ void expect_parity(const int source, const int dest, const std::vector<int> &chu
         const int n_mine = mine->convert(out_mine.data(), cap_mine, in.data(), frames);
         ASSERT_EQ(n_mine, n_ref) << "output count of chunk " << c;
         ASSERT_GE(n_ref, 0);
-        if (cutoff_rounded(source, dest)) {
+        if (cutoff_rounded(source, dest) || mine->interpolates()) {
+            // interpolated coefficients instead of interpolated results: the same up to rounding
+            const float tolerance = cutoff_rounded(source, dest) ? rounded_cutoff_tolerance : 2e-6f;
             float peak = 0.0f, diff = 0.0f;
             for (int i = 0; i < n_ref * 2; i++) {
                 peak = std::max(peak, std::fabs(out_ref[i]));
                 diff = std::max(diff, std::fabs(out_mine[i] - out_ref[i]));
             }
-            worst_rounded_diff = std::max(worst_rounded_diff, peak > 0.0f ? diff / peak : diff);
-            ASSERT_LE(diff, rounded_cutoff_tolerance * std::max(peak, 1e-6f)) << "samples of chunk " << c;
+            if (cutoff_rounded(source, dest))
+                worst_rounded_diff = std::max(worst_rounded_diff, peak > 0.0f ? diff / peak : diff);
+            ASSERT_LE(diff, tolerance * std::max(peak, 1e-6f)) << "samples of chunk " << c;
         } else {
             ASSERT_EQ(0, std::memcmp(out_mine.data(), out_ref.data(), out_ref.size() * sizeof(float))) << "samples of chunk " << c;
         }

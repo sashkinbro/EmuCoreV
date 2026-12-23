@@ -24,17 +24,16 @@
 // count up to 1024, linear interpolation between phases for ratios that are not exact): the same filter coefficients,
 // the same start-up reflection, the same input buffering and output counts, and the same order of floating point
 // operations (including the places where libswresample's build multiplies and adds unfused or fused). What it avoids
-// is the cost around that: the filter bank is built once per (phases, length, factor) and shared by every voice,
-// the input is not converted to planar and back, and the linear-interpolation loop runs four outputs and both
-// channels at once on NEON instead of one scalar chain at a time.
+// is the cost around that: the filter bank is built once per (phases, length, factor) and shared by every voice.
 //
-// One deliberate difference: a downsampling ratio that is not an exact fraction (a pitch-shifted voice) gets its filter
+// Two deliberate differences. Where phases are interpolated, the coefficients are blended and each channel is filtered once, instead of
+// filtering twice and blending the results: the same up to rounding, for less than half of the work. And a downsampling ratio that is not an exact fraction (a pitch-shifted voice) gets its filter
 // designed for the cutoff rounded to 1/64 (bank_design_factor in float_resampler.cpp), so a pitch that moves every
 // update reuses a cached bank instead of building a new one each time. Its output counts, delay and timing stay those of
 // libswresample; only the coefficients move by the rounding. Exact ratios and upsampling are unchanged.
 //
 // Filter design, sample flow and the arithmetic of the kernels follow libswresample (FFmpeg, LGPL 2.1+), which is
-// what this code has to stay bit-identical to (apart from the rounded cutoff above). (On x86 libswresample holds a few more input frames back in resample();
+// what this code has to stay bit-identical to (apart from the two differences above). (On x86 libswresample holds a few more input frames back in resample();
 // this follows its AArch64 behaviour, which is what the app ships.) test/core-host/ngs_float_resampler_tests.cpp checks
 // the algorithm on the host and test/core-api/ngs_parity_tests.cpp compares it against the real library on a device.
 
@@ -85,6 +84,7 @@ public:
     // Tests and diagnostics: the shape of the converter's filter.
     int filter_length() const { return filter_length_; }
     int phase_count() const { return phase_count_; }
+    bool interpolates() const { return dst_incr_mod_ != 0; } // between two phases
 
 private:
     StereoFloatResampler() = default;

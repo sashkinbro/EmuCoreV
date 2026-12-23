@@ -52,10 +52,7 @@ struct FloatFilterBank {
     // libswresample's layout: (phase_count + 1) rows of filter_alloc coefficients; the last row is the first one
     // shifted by one tap (the filter of the next sample's phase 0).
     std::vector<float> rows;
-    // Row ph and row ph + 1 interleaved per tap ({row[ph][i], row[ph + 1][i]}), what the linear-interpolation
-    // kernel loads in one go. Empty when it would be too big (the scalar kernel is used then).
-    std::vector<float> pairs;
-    size_t bytes() const { return (rows.size() + pairs.size()) * sizeof(float); }
+    size_t bytes() const { return rows.size() * sizeof(float); }
 };
 
 namespace {
@@ -68,7 +65,6 @@ constexpr int phase_shift = 10;
 constexpr int max_exact_phase_count = 160;
 constexpr double kaiser_beta = 9.0;
 constexpr int max_filter_length = 4096;
-constexpr size_t max_pair_table_bytes = 4u << 20;
 constexpr size_t bank_cache_budget_bytes = 48u << 20;
 
 // ---------------------------------------------------------------- libavutil pieces
@@ -292,18 +288,8 @@ std::shared_ptr<const FloatFilterBank> build_filter_bank(const double factor_in,
     std::memcpy(filter + static_cast<size_t>(alloc) * phase_count + 1, filter, static_cast<size_t>(alloc - 1) * sizeof(float));
     std::memcpy(filter + static_cast<size_t>(alloc) * phase_count, filter + alloc - 1, sizeof(float));
 
-    if (static_cast<size_t>(phase_count) * tap_count * 2 * sizeof(float) <= max_pair_table_bytes) {
-        bank->pairs.resize(static_cast<size_t>(phase_count) * tap_count * 2);
-        for (int ph = 0; ph < phase_count; ph++) {
-            const float *row = filter + static_cast<size_t>(ph) * alloc;
-            const float *next = row + alloc;
-            float *out = bank->pairs.data() + static_cast<size_t>(ph) * tap_count * 2;
-            for (int i = 0; i < tap_count; i++) {
-                out[i * 2] = row[i];
-                out[i * 2 + 1] = next[i];
-            }
-        }
-    }
+    // the linear kernel works on whole blocks of eight, past the last tap with zeros
+    std::fill(filter + static_cast<size_t>(alloc) * phase_count + tap_count, filter + static_cast<size_t>(alloc) * (phase_count + 1), 0.0f);
     return bank;
 }
 
@@ -380,43 +366,27 @@ double bank_design_factor(const double factor, const int phase_count) {
 
 // ---------------------------------------------------------------- kernels
 
-// (v2 - val) * inv_src_incr * frac + val, as libswresample's resample_linear_float computes it: the difference in
-// float, the rest in double with the last multiply-add fused.
-inline float interpolate(const float val, const float v2, const int frac, const double inv_src_incr) {
-    const float diff = v2 - val;
-    const double scaled = inv_src_incr * static_cast<double>(diff);
-    return static_cast<float>(std::fma(scaled, static_cast<double>(frac), static_cast<double>(val)));
-}
-
-// Linear interpolation between two phases for `m` outputs (any m): per output and channel, the first
-// (filter_length & ~7) taps are accumulated as separate multiply and add, in tap order, the rest fused.
+// Linear interpolation between two phases for `m` outputs (any m): the coefficients are blended first, so that each channel is filtered only
+// once. Four lane accumulators over the taps, added pairwise at the end.
 void linear_scalar(const FloatFilterBank &bank, const double inv_src_incr, const float *src, const int *si, const int *ph, const int *fr, const int m, float *dst) {
-    const int len = bank.filter_length;
     const int alloc = bank.filter_alloc;
-    const int n8 = len & ~7;
     for (int k = 0; k < m; k++) {
         const float *f = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
         const float *f2 = f + alloc;
-        for (int ch = 0; ch < 2; ch++) {
-            const float *s = src + static_cast<size_t>(si[k]) * 4 + ch * 2;
-            float val = 0.0f, v2 = 0.0f;
-            int i = 0;
-            for (; i < n8; i++) {
-                const float p1 = s[i * 4] * f[i];
-                val = val + p1;
-                const float p2 = s[i * 4] * f2[i];
-                v2 = v2 + p2;
-            }
-            for (; i < len; i++) {
-                val = std::fmaf(s[i * 4], f[i], val);
-                v2 = std::fmaf(s[i * 4], f2[i], v2);
-            }
-            dst[k * 2 + ch] = interpolate(val, v2, fr[k], inv_src_incr);
+        const float w = static_cast<float>(fr[k] * inv_src_incr);
+        const float *s = src + static_cast<size_t>(si[k]) * 4;
+        float left[4] = {}, right[4] = {};
+        for (int i = 0; i < bank.filter_length; i++) {
+            const float c = std::fmaf(f2[i] - f[i], w, f[i]);
+            left[i % 4] = std::fmaf(s[i * 4], c, left[i % 4]);
+            right[i % 4] = std::fmaf(s[i * 4 + 2], c, right[i % 4]);
         }
+        dst[k * 2 + 0] = (left[0] + left[1]) + (left[2] + left[3]);
+        dst[k * 2 + 1] = (right[0] + right[1]) + (right[2] + right[3]);
     }
 }
 
-// The same for the exactly-rational / frac == 0 case, in the operation order of libswresample's AArch64 kernel: four
+// The exactly-rational / frac == 0 case, in the operation order of libswresample's AArch64 kernel: four
 // lane accumulators over the taps (fused), added pairwise at the end, the taps past the last block of 8 (or 4) fused
 // one by one.
 void common_scalar(const FloatFilterBank &bank, const float *src, const int *si, const int *ph, const int m, float *dst) {
@@ -455,62 +425,6 @@ void common_scalar(const FloatFilterBank &bank, const float *src, const int *si,
 }
 
 #if EMUCOREV_FLOAT_RESAMPLER_NEON
-
-// Four outputs at a time; each output is one 4-lane accumulator {val_L, v2_L, val_R, v2_R}, so the four chains are
-// independent and every lane still adds its taps in order, exactly like the scalar chain.
-void linear_neon(const FloatFilterBank &bank, const double inv_src_incr, const float *src, const int *si, const int *ph, const int *fr, const int m, float *dst) {
-    const int len = bank.filter_length;
-    const int n8 = len & ~7;
-    for (int g = 0; g < m; g += 4) {
-        const int cnt = std::min(4, m - g);
-        const float *sp[4];
-        const float *fp[4];
-        for (int k = 0; k < 4; k++) {
-            const int kk = g + std::min(k, cnt - 1);
-            sp[k] = src + static_cast<size_t>(si[kk]) * 4;
-            fp[k] = bank.pairs.data() + static_cast<size_t>(ph[kk]) * len * 2;
-        }
-        float32x4_t a0 = vdupq_n_f32(0.0f), a1 = a0, a2 = a0, a3 = a0;
-        int i = 0;
-        for (; i < n8; i++) {
-            const float32x2_t p0 = vld1_f32(fp[0] + 2 * i);
-            const float32x2_t p1 = vld1_f32(fp[1] + 2 * i);
-            const float32x2_t p2 = vld1_f32(fp[2] + 2 * i);
-            const float32x2_t p3 = vld1_f32(fp[3] + 2 * i);
-            const float32x4_t f0 = vcombine_f32(p0, p0);
-            const float32x4_t f1 = vcombine_f32(p1, p1);
-            const float32x4_t f2 = vcombine_f32(p2, p2);
-            const float32x4_t f3 = vcombine_f32(p3, p3);
-            a0 = vaddq_f32(a0, vmulq_f32(vld1q_f32(sp[0] + 4 * i), f0));
-            a1 = vaddq_f32(a1, vmulq_f32(vld1q_f32(sp[1] + 4 * i), f1));
-            a2 = vaddq_f32(a2, vmulq_f32(vld1q_f32(sp[2] + 4 * i), f2));
-            a3 = vaddq_f32(a3, vmulq_f32(vld1q_f32(sp[3] + 4 * i), f3));
-        }
-        for (; i < len; i++) {
-            const float32x2_t p0 = vld1_f32(fp[0] + 2 * i);
-            const float32x2_t p1 = vld1_f32(fp[1] + 2 * i);
-            const float32x2_t p2 = vld1_f32(fp[2] + 2 * i);
-            const float32x2_t p3 = vld1_f32(fp[3] + 2 * i);
-            const float32x4_t f0 = vcombine_f32(p0, p0);
-            const float32x4_t f1 = vcombine_f32(p1, p1);
-            const float32x4_t f2 = vcombine_f32(p2, p2);
-            const float32x4_t f3 = vcombine_f32(p3, p3);
-            a0 = vfmaq_f32(a0, vld1q_f32(sp[0] + 4 * i), f0);
-            a1 = vfmaq_f32(a1, vld1q_f32(sp[1] + 4 * i), f1);
-            a2 = vfmaq_f32(a2, vld1q_f32(sp[2] + 4 * i), f2);
-            a3 = vfmaq_f32(a3, vld1q_f32(sp[3] + 4 * i), f3);
-        }
-        float acc[4][4];
-        vst1q_f32(acc[0], a0);
-        vst1q_f32(acc[1], a1);
-        vst1q_f32(acc[2], a2);
-        vst1q_f32(acc[3], a3);
-        for (int k = 0; k < cnt; k++) {
-            dst[(g + k) * 2 + 0] = interpolate(acc[k][0], acc[k][1], fr[g + k], inv_src_incr);
-            dst[(g + k) * 2 + 1] = interpolate(acc[k][2], acc[k][3], fr[g + k], inv_src_incr);
-        }
-    }
-}
 
 inline float horizontal_sum(const float32x4_t acc) {
     const float32x4_t t = vpaddq_f32(acc, acc);
@@ -589,6 +503,35 @@ void common_neon(const FloatFilterBank &bank, const float *left, const float *ri
         }
         dst[k * 2 + 0] = vl0;
         dst[k * 2 + 1] = vr0;
+    }
+}
+
+// linear_scalar, two outputs at a time. The planes reach at least seven frames past the last tap of the last output.
+void linear_neon(const FloatFilterBank &bank, const double inv_src_incr, const float *left, const float *right, const int *off, const int *ph, const int *fr, const int m,
+    float *dst) {
+    const int alloc = bank.filter_alloc;
+    for (int k = 0; k < m; k += 2) {
+        const int k1 = std::min(k + 1, m - 1);
+        const float *f0 = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
+        const float *f1 = bank.rows.data() + static_cast<size_t>(ph[k1]) * alloc;
+        const float w0 = static_cast<float>(fr[k] * inv_src_incr), w1 = static_cast<float>(fr[k1] * inv_src_incr);
+        const float *l0 = left + off[k], *r0 = right + off[k];
+        const float *l1 = left + off[k1], *r1 = right + off[k1];
+        float32x4_t al0 = vdupq_n_f32(0.0f), ar0 = al0, al1 = al0, ar1 = al0;
+        for (int i = 0; i < alloc; i += 4) {
+            const float32x4_t a0 = vld1q_f32(f0 + i), a1 = vld1q_f32(f1 + i);
+            const float32x4_t c0 = vfmaq_n_f32(a0, vsubq_f32(vld1q_f32(f0 + alloc + i), a0), w0);
+            const float32x4_t c1 = vfmaq_n_f32(a1, vsubq_f32(vld1q_f32(f1 + alloc + i), a1), w1);
+            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i), c0);
+            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i), c0);
+            al1 = vfmaq_f32(al1, vld1q_f32(l1 + i), c1);
+            ar1 = vfmaq_f32(ar1, vld1q_f32(r1 + i), c1);
+        }
+        const float32x4_t both = vpaddq_f32(vpaddq_f32(al0, ar0), vpaddq_f32(al1, ar1));
+        if (k1 != k)
+            vst1q_f32(dst + k * 2, both);
+        else
+            vst1_f32(dst + k * 2, vget_low_f32(both));
     }
 }
 
@@ -818,7 +761,7 @@ int StereoFloatResampler::resample_linear(float *dst, const float *src, const in
         index -= phase_count_;
     }
 
-    constexpr int chunk = 64;
+    constexpr int chunk = 256;
     int si[chunk], ph[chunk], fr[chunk];
     for (int done = 0; done < n; done += chunk) {
         const int m = std::min(chunk, n - done);
@@ -838,9 +781,20 @@ int StereoFloatResampler::resample_linear(float *dst, const float *src, const in
             }
         }
 #if EMUCOREV_FLOAT_RESAMPLER_NEON
-        if (use_neon() && !bank_->pairs.empty())
-            linear_neon(*bank_, inv_src_incr, src, si, ph, fr, m, dst + static_cast<size_t>(done) * 2);
-        else
+        if (use_neon()) {
+            const int first = si[0];
+            const int window = si[m - 1] + filter_length_ - first;
+            const int plane = window + 8;
+            planes_.resize(static_cast<size_t>(plane) * 2);
+            float *left = planes_.data();
+            float *right = left + plane;
+            split_planes(src + static_cast<size_t>(first) * 4, window, left, right);
+            std::fill(left + window, left + plane, 0.0f);
+            std::fill(right + window, right + plane, 0.0f);
+            for (int k = 0; k < m; k++)
+                si[k] -= first;
+            linear_neon(*bank_, inv_src_incr, left, right, si, ph, fr, m, dst + static_cast<size_t>(done) * 2);
+        } else
 #endif
             linear_scalar(*bank_, inv_src_incr, src, si, ph, fr, m, dst + static_cast<size_t>(done) * 2);
     }
