@@ -15,7 +15,6 @@
 #include <oaknut/oaknut.hpp>
 
 #include "dynarmic/backend/arm64/a32_jitstate.h"
-#include "dynarmic/backend/arm64/a64_jitstate.h"
 #include "dynarmic/backend/arm64/abi.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/emit_context.h"
@@ -48,15 +47,8 @@ using VectorArray = std::array<T, A64FullVectorWidth::value / mcl::bitsizeof<T>>
 
 template<typename EmitFn>
 static void MaybeStandardFPSCRValue(oaknut::CodeGenerator& code, EmitContext& ctx, bool fpcr_controlled, EmitFn emit) {
-    if (ctx.FPCR(fpcr_controlled) != ctx.FPCR()) {
-        code.MOV(Wscratch0, ctx.FPCR(fpcr_controlled).Value());
-        code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
-        emit();
-        code.MOV(Wscratch0, ctx.FPCR().Value());
-        code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
-    } else {
-        emit();
-    }
+    EmitUseFPCR(code, ctx, ctx.FPCR(fpcr_controlled));
+    emit();
 }
 
 template<typename EmitFn>
@@ -77,7 +69,11 @@ static void EmitTwoOpArranged(oaknut::CodeGenerator& code, EmitContext& ctx, IR:
         if constexpr (size == 16) {
             emit(Qresult->H8(), Qa->H8());
         } else if constexpr (size == 32) {
-            emit(Qresult->S4(), Qa->S4());
+            if (ctx.EmitsLowerForm(inst)) {
+                emit(Qresult->toD().S2(), Qa->toD().S2());
+            } else {
+                emit(Qresult->S4(), Qa->S4());
+            }
         } else if constexpr (size == 64) {
             emit(Qresult->D2(), Qa->D2());
         } else {
@@ -105,7 +101,11 @@ static void EmitThreeOpArranged(oaknut::CodeGenerator& code, EmitContext& ctx, I
         if constexpr (size == 16) {
             emit(Qresult->H8(), Qa->H8(), Qb->H8());
         } else if constexpr (size == 32) {
-            emit(Qresult->S4(), Qa->S4(), Qb->S4());
+            if (ctx.EmitsLowerForm(inst)) {
+                emit(Qresult->toD().S2(), Qa->toD().S2(), Qb->toD().S2());
+            } else {
+                emit(Qresult->S4(), Qa->S4(), Qb->S4());
+            }
         } else if constexpr (size == 64) {
             emit(Qresult->D2(), Qa->D2(), Qb->D2());
         } else {
@@ -267,7 +267,7 @@ static void EmitTwoOpFallbackWithoutRegAlloc(oaknut::CodeGenerator& code, EmitCo
     const u32 fpcr = ctx.FPCR(fpcr_controlled).Value();
     constexpr u64 stack_size = sizeof(u64) * 4;  // sizeof(u128) * 2
 
-    ABI_PushRegisters(code, ABI_CALLER_SAVE & ~(1ull << Qresult.index()), stack_size);
+    ABI_PushRegisters(code, ABI_CALLER_SAVE & ~ToRegList(Qresult), stack_size);
 
     code.MOV(Xscratch0, mcl::bit_cast<u64>(fn));
     code.ADD(X0, SP, 0 * 16);
@@ -278,7 +278,7 @@ static void EmitTwoOpFallbackWithoutRegAlloc(oaknut::CodeGenerator& code, EmitCo
     code.BLR(Xscratch0);
     code.LDR(Qresult, SP);
 
-    ABI_PopRegisters(code, ABI_CALLER_SAVE & ~(1ull << Qresult.index()), stack_size);
+    ABI_PopRegisters(code, ABI_CALLER_SAVE & ~ToRegList(Qresult), stack_size);
 }
 
 template<size_t fpcr_controlled_arg_index = 1, typename Lambda>
@@ -459,6 +459,26 @@ void EmitIR<IR::Opcode::FPVectorMul64>(oaknut::CodeGenerator& code, EmitContext&
 }
 
 template<>
+void EmitIR<IR::Opcode::FPVectorMulElement32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Qresult = ctx.reg_alloc.WriteQ(inst);
+    auto Qa = ctx.reg_alloc.ReadQ(args[0]);
+    auto Qb = ctx.reg_alloc.ReadQ(args[1]);
+    const u8 index = args[2].GetImmediateU8();
+    const bool fpcr_controlled = args[3].GetImmediateU1();
+    RegAlloc::Realize(Qresult, Qa, Qb);
+    ctx.fpsr.Load();
+
+    MaybeStandardFPSCRValue(code, ctx, fpcr_controlled, [&] {
+        if (ctx.EmitsLowerForm(inst)) {
+            code.FMUL(Qresult->toD().S2(), Qa->toD().S2(), Qb->Selem()[index]);
+        } else {
+            code.FMUL(Qresult->S4(), Qa->S4(), Qb->Selem()[index]);
+        }
+    });
+}
+
+template<>
 void EmitIR<IR::Opcode::FPVectorMulAdd16>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     (void)code;
     (void)ctx;
@@ -517,9 +537,7 @@ void EmitIR<IR::Opcode::FPVectorPairedAdd64>(oaknut::CodeGenerator& code, EmitCo
 template<>
 void EmitIR<IR::Opcode::FPVectorPairedAddLower32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
-        code.ZIP1(V0.D2(), Qa->D2(), Qb->D2());
-        code.MOVI(D1, oaknut::RepImm{0});
-        code.FADDP(Qresult->S4(), V0.S4(), V1.S4());
+        code.FADDP(Qresult->toD().S2(), Qa->toD().S2(), Qb->toD().S2());
     });
 }
 

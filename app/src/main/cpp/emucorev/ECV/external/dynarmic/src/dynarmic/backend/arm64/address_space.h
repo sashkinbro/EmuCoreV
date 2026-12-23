@@ -18,6 +18,7 @@
 
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/fastmem.h"
+#include "dynarmic/backend/arm64/stack_layout.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
@@ -29,7 +30,7 @@ public:
     explicit AddressSpace(size_t code_cache_size);
     virtual ~AddressSpace();
 
-    virtual IR::Block GenerateIR(IR::LocationDescriptor) const = 0;
+    virtual IR::Block GenerateIR(IR::LocationDescriptor) = 0;
 
     CodePtr Get(IR::LocationDescriptor descriptor);
 
@@ -43,11 +44,14 @@ public:
 
     void InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& descriptors);
 
-    void ClearCache();
+    virtual void ClearCache();
 
     void DumpDisassembly() const;
 
 protected:
+    // GenerateIR found out that what it took for granted is wrong: all code goes and is generated anew
+    bool start_over = false;
+
     virtual EmitConfig GetEmitConfig() = 0;
     virtual void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) = 0;
 
@@ -64,7 +68,10 @@ protected:
     }
 
     size_t GetRemainingSize();
-    EmittedBlockInfo Emit(IR::Block ir_block);
+    static constexpr size_t max_blocks_at_once = 8;
+    // Where the last branch of a block goes: the block to put right behind it, if there is one to foresee
+    virtual std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const = 0;
+    CodePtr Emit(std::vector<IR::Block>& blocks);
     void Link(EmittedBlockInfo& block);
     void LinkBlockLinks(const CodePtr entry_point, const CodePtr target_ptr, const std::vector<BlockRelocation>& block_relocations_list);
     void RelinkForDescriptor(IR::LocationDescriptor target_descriptor, CodePtr target_ptr);
@@ -90,6 +97,16 @@ protected:
     };
     std::unique_ptr<FastDispatchEntry[], FreeDeleter> fast_dispatch_table;  // null: not used by this frontend
 
+    // The ring of the return stack, see stack_layout.h
+    void AllocateReturnStack();
+    void ForgetReturns();
+    RSBEntry* ReturnStackBase() const { return return_stack ? return_stack.get() + 1 : nullptr; }
+    struct FreeReturnStack {
+        void operator()(RSBEntry* memory) const;
+    };
+    std::unique_ptr<RSBEntry, FreeReturnStack> return_stack;  // null: not used. The first entry never matches.
+    u64 return_stack_full_at = 0;                             // the instruction that found it full
+
     const size_t code_cache_size;
     oaknut::CodeBlock mem;
     oaknut::CodeGenerator code;
@@ -111,6 +128,10 @@ protected:
         RunCodeFuncType run_code;
         RunCodeFuncType step_code;
         void* return_to_dispatcher;
+        void* dispatch_to;
+        void* return_stack_full;
+        void* call_return_to_dispatcher;
+        void* call_dispatch_to;
         void* return_from_run_code;
 
         void* read_memory_8;

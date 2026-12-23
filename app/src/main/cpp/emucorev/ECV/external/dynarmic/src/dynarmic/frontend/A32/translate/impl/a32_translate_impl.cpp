@@ -5,6 +5,8 @@
 
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
 
+#include <utility>
+
 #include <mcl/assert.hpp>
 
 #include "dynarmic/interface/A32/config.h"
@@ -29,8 +31,38 @@ bool TranslatorVisitor::VFPConditionPassed(Cond cond) {
 }
 
 bool TranslatorVisitor::InterpretThisInstruction() {
-    ir.SetTerm(IR::Term::Interpret(ir.current_location));
-    return false;
+    // There is no interpreter behind the ARM64 backend
+    return UndefinedInstruction();
+}
+
+bool TranslatorVisitor::EmitCall(u32 target, std::optional<LocationDescriptor> next, bool& ends_block) {
+    ends_block = false;
+    if (!callbacks || ir.current_location.SingleStepping()) {
+        return false;
+    }
+    const auto call = callbacks->EmitCall(target, ir);
+    if (call.begin == call.end) {
+        return false;
+    }
+    if (next) {
+        ir.block.AddOtherCode(call.begin, call.end);
+        if (call.svc) {
+            ir.BranchWritePC(ir.Imm32(next->PC()));
+            ir.CallSupervisor(ir.Imm32(*call.svc));
+            ir.SetTerm(IR::Term::CheckHalt{IR::Term::LinkBlock{*next}});
+            ends_block = true;
+        }
+    } else {
+        ir.BXWritePC(ir.GetRegister(Reg::LR));
+        if (call.svc) {
+            ir.CallSupervisor(ir.Imm32(*call.svc));
+            ir.SetTerm(IR::Term::CheckHalt{IR::Term::PopRSBHint{}});
+        } else {
+            ir.SetTerm(IR::Term::PopRSBHint{});
+        }
+        ends_block = true;
+    }
+    return true;
 }
 
 bool TranslatorVisitor::UnpredictableInstruction() {
@@ -105,6 +137,73 @@ IR::ResultAndCarry<IR::U32> TranslatorVisitor::EmitRegShift(IR::U32 value, Shift
         return ir.RotateRight(value, amount, carry_in);
     }
     UNREACHABLE();
+}
+
+void TranslatorVisitor::LoadExtRegs(size_t first_word, size_t words, IR::U32 address) {
+    const bool whole = options.vector_memory && !ir.current_location.EFlag();
+    const auto next = [&](u32 bytes) { address = ir.Add(address, ir.Imm32(bytes)); };
+    for (const size_t end = first_word + words; first_word < end;) {
+        const size_t left = end - first_word;
+        if (whole && first_word % 4 == 0 && left >= 4) {
+            ir.SetVector(ExtReg::Q0 + first_word / 4, ir.ReadMemory128(address, IR::AccType::ATOMIC));
+            first_word += 4;
+            next(16);
+        } else if (first_word % 2 == 0 && left >= 2 && (whole || first_word >= 32 || words % 2 == 0)) {
+            const ExtReg reg = ExtReg::D0 + first_word / 2;
+            if (whole) {
+                ir.SetExtendedRegister(reg, ir.ReadMemory64(address, IR::AccType::ATOMIC));
+                next(8);
+            } else {
+                auto lo = ir.ReadMemory32(address, IR::AccType::ATOMIC);
+                next(4);
+                auto hi = ir.ReadMemory32(address, IR::AccType::ATOMIC);
+                next(4);
+                if (ir.current_location.EFlag()) {
+                    std::swap(lo, hi);
+                }
+                ir.SetExtendedRegister(reg, ir.Pack2x32To1x64(lo, hi));
+            }
+            first_word += 2;
+        } else {
+            ir.SetExtendedRegister(ExtReg::S0 + first_word, ir.ReadMemory32(address, IR::AccType::ATOMIC));
+            first_word++;
+            next(4);
+        }
+    }
+}
+
+void TranslatorVisitor::StoreExtRegs(size_t first_word, size_t words, IR::U32 address) {
+    const bool whole = options.vector_memory && !ir.current_location.EFlag();
+    const auto next = [&](u32 bytes) { address = ir.Add(address, ir.Imm32(bytes)); };
+    for (const size_t end = first_word + words; first_word < end;) {
+        const size_t left = end - first_word;
+        if (whole && first_word % 4 == 0 && left >= 4) {
+            ir.WriteMemory128(address, ir.GetVector(ExtReg::Q0 + first_word / 4), IR::AccType::ATOMIC);
+            first_word += 4;
+            next(16);
+        } else if (first_word % 2 == 0 && left >= 2 && (whole || first_word >= 32 || words % 2 == 0)) {
+            const IR::U64 value = ir.GetExtendedRegister(ExtReg::D0 + first_word / 2);
+            if (whole) {
+                ir.WriteMemory64(address, value, IR::AccType::ATOMIC);
+                next(8);
+            } else {
+                auto lo = ir.LeastSignificantWord(value);
+                auto hi = ir.MostSignificantWord(value).result;
+                if (ir.current_location.EFlag()) {
+                    std::swap(lo, hi);
+                }
+                ir.WriteMemory32(address, lo, IR::AccType::ATOMIC);
+                next(4);
+                ir.WriteMemory32(address, hi, IR::AccType::ATOMIC);
+                next(4);
+            }
+            first_word += 2;
+        } else {
+            ir.WriteMemory32(address, ir.GetExtendedRegister(ExtReg::S0 + first_word), IR::AccType::ATOMIC);
+            first_word++;
+            next(4);
+        }
+    }
 }
 
 }  // namespace Dynarmic::A32

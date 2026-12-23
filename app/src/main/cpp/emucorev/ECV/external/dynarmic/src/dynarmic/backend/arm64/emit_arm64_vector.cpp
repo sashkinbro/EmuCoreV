@@ -271,7 +271,22 @@ static void EmitReduce(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst,
 }
 
 template<size_t size, typename EmitFn>
-static void EmitGetElement(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
+static void EmitGetElement(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
+    if constexpr (size >= 32) {
+        if (ctx.OnlyToExtendedRegisters(inst)) {
+            auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+            const u8 index = args[1].GetImmediateU8();
+            auto Qvalue = ctx.reg_alloc.ReadQ(args[0]);
+            auto Vresult = ctx.reg_alloc.WriteVec<size>(inst);
+            RegAlloc::Realize(Qvalue, Vresult);
+            if constexpr (size == 32) {
+                code.DUP(Vresult, Qvalue->Selem()[index]);
+            } else {
+                code.DUP(Vresult, Qvalue->Delem()[index]);
+            }
+            return;
+        }
+    }
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     ASSERT(args[1].IsImmediate());
     const u8 index = args[1].GetImmediateU8();
@@ -306,16 +321,26 @@ void EmitIR<IR::Opcode::VectorGetElement64>(oaknut::CodeGenerator& code, EmitCon
 }
 
 template<size_t size, typename EmitFn>
-static void EmitSetElement(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
+static void EmitSetElement(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     ASSERT(args[1].IsImmediate());
     const u8 index = args[1].GetImmediateU8();
 
     auto Qvector = ctx.reg_alloc.ReadWriteQ(args[0], inst);
+    if constexpr (size >= 32) {
+        if (ctx.reg_alloc.IsInFpr(inst->GetArg(2))) {
+            auto Vvalue = ctx.reg_alloc.ReadVec<size>(args[2]);
+            RegAlloc::Realize(Qvector, Vvalue);
+            if constexpr (size == 32) {
+                code.INS(Qvector->Selem()[index], Vvalue->toQ().Selem()[0]);
+            } else {
+                code.INS(Qvector->Delem()[index], Vvalue->toQ().Delem()[0]);
+            }
+            return;
+        }
+    }
     auto Rvalue = ctx.reg_alloc.ReadReg<std::max<size_t>(32, size)>(args[2]);
     RegAlloc::Realize(Qvector, Rvalue);
-
-    // TODO: fpr source
 
     emit(Qvector, Rvalue, index);
 }
@@ -431,8 +456,24 @@ void EmitIR<IR::Opcode::VectorArithmeticVShift64>(oaknut::CodeGenerator& code, E
 }
 
 template<size_t size, typename EmitFn>
-static void EmitBroadcast(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
+static void EmitBroadcast(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, EmitFn emit) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    if constexpr (size >= 32) {
+        if (ctx.reg_alloc.IsInFpr(inst->GetArg(0))) {
+            const bool lower = ctx.EmitsLowerForm(inst) || inst->GetOpcode() == IR::Opcode::VectorBroadcastLower32;
+            auto Qresult = ctx.reg_alloc.WriteQ(inst);
+            auto Vvalue = ctx.reg_alloc.ReadVec<size>(args[0]);
+            RegAlloc::Realize(Qresult, Vvalue);
+            if constexpr (size == 64) {
+                code.DUP(Qresult->D2(), Vvalue->toQ().Delem()[0]);
+            } else if (lower) {
+                code.DUP(Qresult->toD().S2(), Vvalue->toQ().Selem()[0]);
+            } else {
+                code.DUP(Qresult->S4(), Vvalue->toQ().Selem()[0]);
+            }
+            return;
+        }
+    }
     auto Qvector = ctx.reg_alloc.WriteQ(inst);
     auto Rvalue = ctx.reg_alloc.ReadReg<std::max<size_t>(32, size)>(args[0]);
     RegAlloc::Realize(Qvector, Rvalue);
@@ -469,7 +510,13 @@ void EmitIR<IR::Opcode::VectorBroadcast16>(oaknut::CodeGenerator& code, EmitCont
 
 template<>
 void EmitIR<IR::Opcode::VectorBroadcast32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    EmitBroadcast<32>(code, ctx, inst, [&](auto& Qvector, auto& Wvalue) { code.DUP(Qvector->S4(), Wvalue); });
+    EmitBroadcast<32>(code, ctx, inst, [&](auto& Qvector, auto& Wvalue) { 
+        if (ctx.EmitsLowerForm(inst)) {
+            code.DUP(Qvector->toD().S2(), Wvalue);
+        } else {
+            code.DUP(Qvector->S4(), Wvalue);
+        }
+    });
 }
 
 template<>
@@ -515,7 +562,13 @@ void EmitIR<IR::Opcode::VectorBroadcastElement16>(oaknut::CodeGenerator& code, E
 
 template<>
 void EmitIR<IR::Opcode::VectorBroadcastElement32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    EmitBroadcastElement<32>(code, ctx, inst, [&](auto& Qvector, auto& Qvalue, u8 index) { code.DUP(Qvector->S4(), Qvalue->Selem()[index]); });
+    EmitBroadcastElement<32>(code, ctx, inst, [&](auto& Qvector, auto& Qvalue, u8 index) { 
+        if (ctx.EmitsLowerForm(inst)) {
+            code.DUP(Qvector->toD().S2(), Qvalue->Selem()[index]);
+        } else {
+            code.DUP(Qvector->S4(), Qvalue->Selem()[index]);
+        }
+    });
 }
 
 template<>
@@ -1876,7 +1929,50 @@ void EmitIR<IR::Opcode::VectorZeroExtend64>(oaknut::CodeGenerator& code, EmitCon
 
 template<>
 void EmitIR<IR::Opcode::VectorZeroUpper>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if (const IR::Value value = inst->GetArg(0); !value.IsImmediate() && (ctx.OnlyLower(inst) || ctx.EmitsLowerForm(value.GetInst()))) {
+        // has been cleared already, or nobody looks at it
+        auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        return;
+    }
     EmitTwoOp(code, ctx, inst, [&](auto& Qresult, auto& Qoperand) { code.FMOV(Qresult->toD(), Qoperand->toD()); });
+}
+
+template<>
+void EmitIR<IR::Opcode::VectorHighHalf>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitTwoOp(code, ctx, inst, [&](auto& Qresult, auto& Qoperand) { code.DUP(Qresult->toD(), Qoperand->Delem()[1]); });
+}
+
+template<>
+void EmitIR<IR::Opcode::VectorFromHalves>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Qresult = ctx.reg_alloc.WriteQ(inst);
+    auto Dlow = ctx.reg_alloc.ReadD(args[0]);
+    auto Dhigh = ctx.reg_alloc.ReadD(args[1]);
+    RegAlloc::Realize(Qresult, Dlow, Dhigh);
+    code.ZIP1(Qresult->D2(), Dlow->toQ().D2(), Dhigh->toQ().D2());
+}
+
+template<>
+void EmitIR<IR::Opcode::VectorBitSelect>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    // One of the three registers becomes the result: rather one that nobody needs any more
+    const size_t reused = ctx.reg_alloc.IsLastUse(args[2]) ? 2 : ctx.reg_alloc.IsLastUse(args[1]) ? 1 : 0;
+    auto Qresult = ctx.reg_alloc.ReadWriteQ(args[reused], inst);
+    auto Qfirst = ctx.reg_alloc.ReadQ(args[reused == 0 ? 1 : 0]);
+    auto Qsecond = ctx.reg_alloc.ReadQ(args[reused == 2 ? 1 : 2]);
+    RegAlloc::Realize(Qresult, Qfirst, Qsecond);
+    switch (reused) {
+    case 0:
+        code.BSL(Qresult->B16(), Qfirst->B16(), Qsecond->B16());
+        break;
+    case 1:
+        code.BIF(Qresult->B16(), Qsecond->B16(), Qfirst->B16());
+        break;
+    case 2:
+        code.BIT(Qresult->B16(), Qsecond->B16(), Qfirst->B16());
+        break;
+    }
 }
 
 template<>

@@ -248,8 +248,12 @@ private:
 
     void push_arguments(const std::vector<uint32_t> &args);
     void dispatch_abort(CPUState &cpu);
-    // The import the guest is calling, run inside the JIT's system call; false: run_loop has to do it.
-    bool run_leaf_import();
+    // Runs a leaf import inside the JIT's system call; false: run_loop has to do it.
+    bool run_leaf_import(uint32_t leaf);
+    // The import the CPU has stopped for
+    uint32_t called_import() const;
+    // the user core of the host thread that runs this one
+    const struct GuestCoreSlot *core_slot = nullptr;
 
     KernelState &kernel;
 

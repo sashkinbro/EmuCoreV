@@ -21,6 +21,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <modules/module_parent.h>
 #include <modules/guest_code_fixes.h>
+#include <modules/import_code.h>
 
 #include <cpu/functions.h>
 #if ECV_ORACLE
@@ -44,6 +45,8 @@
 #include <util/log.h>
 #include <util/string_utils.h>
 
+#include <algorithm>
+#include <iterator>
 #include <unordered_set>
 
 #ifndef NDEBUG
@@ -235,80 +238,115 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 #endif
 }
 
-// The imports that may run inside the JIT's system call: they read or write registers and memory and return. Never add
-// one that waits, runs guest code, sends renderer commands or changes the thread: those need the run loop.
-static const ImportFn *resolve_leaf_import(uint32_t nid) {
-    switch (nid) {
-#define LEAF(name, nid) \
-    case nid:           \
-        return &import_##name;
-        LEAF(sceKernelGetProcessTime, 0x4C4672BF)
-        LEAF(sceKernelGetProcessTimeLow, 0xE9F973B1)
-        LEAF(sceKernelGetProcessTimeWide, 0xB110C123)
-        LEAF(sceKernelGetThreadId, 0x0FB972F9)
-        LEAF(sceKernelGetTLSAddr, 0xB295EB61)
-        LEAF(sceGxmSetUniformDataF, 0x65DD0C84)
-        LEAF(sceGxmSetFragmentTexture, 0x29C34DF5)
-        LEAF(sceGxmSetFragmentUniformBuffer, 0xEA0FC310)
-        LEAF(sceGxmSetVertexStream, 0x895DF2E9)
-        LEAF(sceGxmSetVertexTexture, 0x9EB4380F)
-        LEAF(sceGxmSetVertexUniformBuffer, 0xC68015E4)
-        LEAF(sceGxmPrecomputedFragmentStateSetAllTextures, 0xC383DE39)
-        LEAF(sceGxmPrecomputedFragmentStateSetAllUniformBuffers, 0x5A783DC3)
-        LEAF(sceGxmPrecomputedFragmentStateSetDefaultUniformBuffer, 0x91236858)
-        LEAF(sceGxmPrecomputedFragmentStateSetTexture, 0x29118BF1)
-        LEAF(sceGxmPrecomputedFragmentStateSetUniformBuffer, 0xB452F1FB)
-        LEAF(sceGxmPrecomputedVertexStateSetAllUniformBuffers, 0x0389861D)
-        LEAF(sceGxmPrecomputedVertexStateSetDefaultUniformBuffer, 0x34BF64E3)
-        LEAF(sceGxmPrecomputedVertexStateSetTexture, 0x6A29EB06)
-        LEAF(sceGxmPrecomputedVertexStateSetUniformBuffer, 0xDBF97ED6)
+// The imports that run inside the JIT's system call: they read or write registers and memory and return. Never add one that waits,
+// runs guest code, sends renderer commands or changes the thread: those need the run loop. One that computes with floats sets
+// HostFloatMode for that.
+struct LeafImport {
+    uint32_t nid;
+    const ImportFn *fn;
+};
+
+static const LeafImport leaf_import_table[] = {
+#define LEAF(name, nid) { nid, &import_##name },
+    LEAF(sceKernelGetProcessTime, 0x4C4672BF)
+    LEAF(sceKernelGetProcessTimeLow, 0xE9F973B1)
+    LEAF(sceKernelGetProcessTimeWide, 0xB110C123)
+    LEAF(sceKernelGetTLSAddr, 0xB295EB61)
+    LEAF(sceGxmSetUniformDataF, 0x65DD0C84)
+    LEAF(sceGxmSetFragmentTexture, 0x29C34DF5)
+    LEAF(sceGxmSetFragmentUniformBuffer, 0xEA0FC310)
+    LEAF(sceGxmSetVertexStream, 0x895DF2E9)
+    LEAF(sceGxmSetVertexTexture, 0x9EB4380F)
+    LEAF(sceGxmSetVertexUniformBuffer, 0xC68015E4)
+    LEAF(sceGxmPrecomputedFragmentStateSetAllTextures, 0xC383DE39)
+    LEAF(sceGxmPrecomputedFragmentStateSetAllUniformBuffers, 0x5A783DC3)
+    LEAF(sceGxmPrecomputedFragmentStateSetDefaultUniformBuffer, 0x91236858)
+    LEAF(sceGxmPrecomputedFragmentStateSetTexture, 0x29118BF1)
+    LEAF(sceGxmPrecomputedFragmentStateSetUniformBuffer, 0xB452F1FB)
+    LEAF(sceGxmPrecomputedVertexStateSetAllUniformBuffers, 0x0389861D)
+    LEAF(sceGxmPrecomputedVertexStateSetDefaultUniformBuffer, 0x34BF64E3)
+    LEAF(sceGxmPrecomputedVertexStateSetTexture, 0x6A29EB06)
+    LEAF(sceGxmPrecomputedVertexStateSetUniformBuffer, 0xDBF97ED6)
+    LEAF(sceGxmSetFragmentDefaultUniformBuffer, 0xA824EB24)
+    LEAF(sceGxmSetVertexDefaultUniformBuffer, 0xC697CAE5)
+    LEAF(sceGxmPrecomputedVertexStateSetAllTextures, 0xC40C9127)
+    LEAF(sceGxmTextureGetData, 0x5341BD46)
+    LEAF(sceGxmTextureGetFormat, 0xE868D2B3)
+    LEAF(sceGxmTextureGetGammaMode, 0xF23FCE81)
+    LEAF(sceGxmTextureGetHeight, 0x5420A086)
+    LEAF(sceGxmTextureGetLodBias, 0x2DE55DA5)
+    LEAF(sceGxmTextureGetLodMin, 0xBE524A2C)
+    LEAF(sceGxmTextureGetMagFilter, 0xAE7FBB51)
+    LEAF(sceGxmTextureGetMinFilter, 0x920666C6)
+    LEAF(sceGxmTextureGetMipFilter, 0xCE94CA15)
+    LEAF(sceGxmTextureGetMipmapCount, 0xF7B7B1E4)
+    LEAF(sceGxmTextureGetMipmapCountUnsafe, 0x4CC42929)
+    LEAF(sceGxmTextureGetNormalizeMode, 0x512BB86C)
+    LEAF(sceGxmTextureGetPalette, 0x0D189C30)
+    LEAF(sceGxmTextureGetStride, 0xB0BD52F3)
+    LEAF(sceGxmTextureGetType, 0xF65D4917)
+    LEAF(sceGxmTextureGetUAddrMode, 0x2AE22788)
+    LEAF(sceGxmTextureGetUAddrModeSafe, 0xC037DA83)
+    LEAF(sceGxmTextureGetVAddrMode, 0x46136CA9)
+    LEAF(sceGxmTextureGetVAddrModeSafe, 0xD2F0D9C1)
+    LEAF(sceGxmTextureGetWidth, 0x126A3EB3)
+    LEAF(sceGxmTextureSetData, 0x855814C4)
+    LEAF(sceGxmTextureSetFormat, 0xFC943596)
+    LEAF(sceGxmTextureSetGammaMode, 0xA6D9F4DA)
+    LEAF(sceGxmTextureSetHeight, 0xAEE7FDD1)
+    LEAF(sceGxmTextureSetLodBias, 0xB65EE6F7)
+    LEAF(sceGxmTextureSetLodMin, 0xB79E43DD)
+    LEAF(sceGxmTextureSetMagFilter, 0xFA695FD7)
+    LEAF(sceGxmTextureSetMinFilter, 0x416764E3)
+    LEAF(sceGxmTextureSetMipFilter, 0x1CA9FE0B)
+    LEAF(sceGxmTextureSetMipmapCount, 0xD2DC4643)
+    LEAF(sceGxmTextureSetNormalizeMode, 0xCE8DDAD0)
+    LEAF(sceGxmTextureSetPalette, 0xDD6AABFA)
+    LEAF(sceGxmTextureSetStride, 0x58D0EB0A)
+    LEAF(sceGxmTextureSetUAddrMode, 0x4281763E)
+    LEAF(sceGxmTextureSetUAddrModeSafe, 0x8699ECF4)
+    LEAF(sceGxmTextureSetVAddrMode, 0x126CDAA3)
+    LEAF(sceGxmTextureSetVAddrModeSafe, 0xFA22F6CC)
+    LEAF(sceGxmTextureSetWidth, 0x2EA178BE)
 #undef LEAF
-    default:
-        return nullptr;
+};
+
+static ImportCode import_code(uint32_t nid) {
+    ImportCode code{ .body = import_body(nid) };
+    if (!code.body) {
+        const auto leaf = std::find_if(std::begin(leaf_import_table), std::end(leaf_import_table), [nid](const LeafImport &l) { return l.nid == nid; });
+        if (leaf != std::end(leaf_import_table))
+            code.leaf = static_cast<int>(leaf - std::begin(leaf_import_table));
     }
+    return code;
 }
 
-namespace {
-// The JIT runs with the guest's rounding and flush modes; imports always computed with the host's.
-struct HostFloatMode {
-#if defined(__aarch64__)
-    uint64_t guest;
-    HostFloatMode() {
-        __asm__ __volatile__("mrs %0, fpcr" : "=r"(guest));
-        if (guest != 0)
-            __asm__ __volatile__("msr fpcr, xzr");
-    }
-    ~HostFloatMode() {
-        if (guest != 0)
-            __asm__ __volatile__("msr fpcr, %0" : : "r"(guest));
-    }
-#endif
-};
-} // namespace
+static uint32_t leaf_import_nid(uint32_t leaf) {
+    return leaf_import_table[leaf].nid;
+}
 
-bool call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread_id) {
-    const ImportFn *fn = resolve_leaf_import(nid);
-    if (!fn)
-        return false;
+static void call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, SceUID thread_id) {
+    const LeafImport &import = leaf_import_table[leaf];
 #if ECV_ORACLE
-    const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, nid, thread_id);
+    const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, import.nid, thread_id);
 #endif
 #if ECV_LAB_PROF
     const uint64_t prof_t0 = ecv::oracle::prof::hle_enter();
 #endif
-    {
-        const HostFloatMode host_float_mode;
-        (*fn)(emuenv, cpu, thread_id);
-    }
+    (*import.fn)(emuenv, cpu, thread_id);
 #if ECV_ORACLE
     if (hle_traced)
-        ecv::oracle::hle::leave(cpu, nid, thread_id);
+        ecv::oracle::hle::leave(cpu, import.nid, thread_id);
 #endif
 #if ECV_LAB_PROF
     if (prof_t0)
-        ecv::oracle::prof::hle_leave(nid, prof_t0);
+        ecv::oracle::prof::hle_leave(import.nid, prof_t0);
 #endif
-    return true;
+}
+
+void init_import_code(EmuEnvState &emuenv, bool enabled) {
+    emuenv.kernel.leaf_imports = { &call_leaf_import, &leaf_import_nid, &emuenv };
+    set_import_code(enabled ? &import_code : nullptr);
 }
 
 struct SceKernelBootimageModules {

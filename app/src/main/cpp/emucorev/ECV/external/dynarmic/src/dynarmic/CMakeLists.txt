@@ -344,7 +344,6 @@ if ("arm64" IN_LIST ARCHITECTURE)
     target_architecture_specific_sources(dynarmic "arm64"
         backend/arm64/a32_jitstate.cpp
         backend/arm64/a32_jitstate.h
-        backend/arm64/a64_jitstate.h
         backend/arm64/abi.cpp
         backend/arm64/abi.h
         backend/arm64/address_space.cpp
@@ -355,8 +354,6 @@ if ("arm64" IN_LIST ARCHITECTURE)
         backend/arm64/emit_arm64_a32.cpp
         backend/arm64/emit_arm64_a32_coprocessor.cpp
         backend/arm64/emit_arm64_a32_memory.cpp
-        backend/arm64/emit_arm64_a64.cpp
-        backend/arm64/emit_arm64_a64_memory.cpp
         backend/arm64/emit_arm64_cryptography.cpp
         backend/arm64/emit_arm64_data_processing.cpp
         backend/arm64/emit_arm64_floating_point.cpp
@@ -371,6 +368,13 @@ if ("arm64" IN_LIST ARCHITECTURE)
         backend/arm64/fastmem.h
         backend/arm64/fpsr_manager.cpp
         backend/arm64/fpsr_manager.h
+        backend/arm64/guest_flag_use.cpp
+        backend/arm64/guest_flag_use.h
+        backend/arm64/combine_vector.cpp
+        backend/arm64/combine_vector.h
+        backend/arm64/guest_pointers.cpp
+        backend/arm64/guest_pointers.h
+        backend/arm64/guest_registers.h
         backend/arm64/reg_alloc.cpp
         backend/arm64/reg_alloc.h
         backend/arm64/stack_layout.h
@@ -390,12 +394,7 @@ if ("arm64" IN_LIST ARCHITECTURE)
     endif()
 
     if ("A64" IN_LIST DYNARMIC_FRONTENDS)
-        target_architecture_specific_sources(dynarmic "arm64"
-            backend/arm64/a64_address_space.cpp
-            backend/arm64/a64_address_space.h
-            backend/arm64/a64_core.h
-            backend/arm64/a64_interface.cpp
-        )
+        message(FATAL_ERROR "The arm64 backend of this copy serves the A32 frontend only")
     endif()
 endif()
 

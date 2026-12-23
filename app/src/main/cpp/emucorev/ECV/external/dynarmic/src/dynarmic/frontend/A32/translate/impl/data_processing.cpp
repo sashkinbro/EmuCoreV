@@ -526,7 +526,11 @@ bool TranslatorVisitor::arm_MOV_reg(Cond cond, bool S, Reg d, Imm<5> imm5, Shift
         }
 
         ir.ALUWritePC(result);
-        ir.SetTerm(IR::Term::ReturnToDispatch{});
+        if (m == Reg::LR && shift == ShiftType::LSL && imm5 == 0) {
+            ir.SetTerm(IR::Term::PopRSBHint{});
+        } else {
+            ir.SetTerm(IR::Term::FastDispatchHint{});
+        }
         return false;
     }
 

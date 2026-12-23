@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <mcl/container/intrusive_list.hpp>
 #include <mcl/stdint.hpp>
@@ -134,6 +136,17 @@ public:
     /// Determines whether or not this basic block has a terminal instruction.
     bool HasTerminal() const;
 
+    /// Guest code outside of this block (first address, one past the last) it was translated from.
+    const std::vector<std::pair<u32, u32>>& OtherCode() const { return other_code; }
+    void AddOtherCode(u32 begin, u32 end) { other_code.emplace_back(begin, end); }
+
+    /// The flags of the guest (NZCV as in the CPSR) that somebody may read once this block is over; its terminal may read others.
+    u32 FlagsLiveBehind() const { return flags_live_behind; }
+    void SetFlagsLiveBehind(u32 mask) { flags_live_behind = mask; }
+    /// Supervisor calls neither see these flags nor leave them as they were.
+    bool FlagsEndAtCalls() const { return flags_end_at_calls; }
+    void SetFlagsEndAtCalls(bool value) { flags_end_at_calls = value; }
+
     /// Gets a mutable reference to the cycle count for this basic block.
     size_t& CycleCount();
     /// Gets an immutable reference to the cycle count for this basic block.
@@ -157,6 +170,9 @@ private:
     std::unique_ptr<Common::Pool> instruction_alloc_pool;
     /// Terminal instruction of this block.
     Terminal terminal = Term::Invalid{};
+    u32 flags_live_behind = 0xF000'0000;
+    bool flags_end_at_calls = false;
+    std::vector<std::pair<u32, u32>> other_code;
 
     /// Number of cycles this block takes to execute.
     size_t cycle_count = 0;

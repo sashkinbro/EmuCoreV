@@ -151,6 +151,14 @@ void A32EmitX64::EmitA32ReadMemory64(A32EmitContext& ctx, IR::Inst* inst) {
     EmitMemoryRead<64, &A32::UserCallbacks::MemoryRead64>(ctx, inst);
 }
 
+void A32EmitX64::EmitA32ReadMemory128(A32EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void A32EmitX64::EmitA32WriteMemory128(A32EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
 void A32EmitX64::EmitA32WriteMemory8(A32EmitContext& ctx, IR::Inst* inst) {
     EmitMemoryWrite<8, &A32::UserCallbacks::MemoryWrite8>(ctx, inst);
 }

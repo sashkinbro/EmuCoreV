@@ -11,6 +11,9 @@
 #include <mcl/stdint.hpp>
 #include <oaknut/oaknut.hpp>
 
+#include "dynarmic/backend/arm64/guest_registers.h"
+#include "dynarmic/backend/arm64/stack_layout.h"
+
 namespace Dynarmic::Backend::Arm64 {
 
 using namespace oaknut::util;
@@ -88,13 +91,21 @@ void ABI_PopRegisters(oaknut::CodeGenerator& code, RegisterList rl, size_t frame
     code.ADD(SP, SP, frame_info.gprs_size + frame_info.fprs_size);
 }
 
+void EmitPushReturn(oaknut::CodeGenerator& code) {
+    static_assert(Xrsb.index() == 26 && sizeof(RSBEntry) == 16);
+    ASSERT(HostRegisterOfGuest(14) == 24);
+    code.dw(push_return_instruction);
+}
+
 void ABI_SaveFpsr(oaknut::CodeGenerator& code) {
     code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
-    code.STR(Xscratch1, SP);
+    code.MRS(Xscratch2, oaknut::SystemReg::NZCV);
+    code.STP(Xscratch1, Xscratch2, SP);
 }
 
 void ABI_RestoreFpsr(oaknut::CodeGenerator& code) {
-    code.LDR(Xscratch1, SP);
+    code.LDP(Xscratch1, Xscratch2, SP);
+    code.MSR(oaknut::SystemReg::NZCV, Xscratch2);
     code.MSR(oaknut::SystemReg::FPSR, Xscratch1);
 }
 

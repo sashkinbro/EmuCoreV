@@ -3,13 +3,15 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <sys/mman.h>
+
+#include <cstring>
 #include <algorithm>
 #include <cstdio>
 
 #include <mcl/bit_cast.hpp>
 
-#include "dynarmic/backend/arm64/a64_address_space.h"
-#include "dynarmic/backend/arm64/a64_jitstate.h"
+#include "dynarmic/backend/arm64/address_space.h"
 #include "dynarmic/backend/arm64/abi.h"
 #include "dynarmic/backend/arm64/devirtualize.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
@@ -66,9 +68,21 @@ CodePtr AddressSpace::GetOrEmit(IR::LocationDescriptor descriptor) {
         return block_entry;
     }
 
-    IR::Block ir_block = GenerateIR(descriptor);
-    const EmittedBlockInfo block_info = Emit(std::move(ir_block));
-    return block_info.entry_point;
+    // The blocks that most likely come behind this one go right behind it
+    std::vector<IR::Block> blocks;
+    blocks.push_back(GenerateIR(descriptor));
+    while (blocks.size() < (ECV_LAB_OFF(lab_block_groups) ? 1 : max_blocks_at_once)) {
+        const auto next = BlockBehind(blocks.back());
+        if (!next || Get(*next) || std::any_of(blocks.begin(), blocks.end(), [&](const IR::Block& b) { return b.Location() == *next; })) {
+            break;
+        }
+        blocks.push_back(GenerateIR(*next));
+    }
+    if (std::exchange(start_over, false)) {
+        ClearCache();
+        return GetOrEmit(descriptor);
+    }
+    return Emit(blocks);
 }
 
 void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& descriptors) {
@@ -106,7 +120,25 @@ void AddressSpace::RemoveFastDispatchEntry(IR::LocationDescriptor descriptor) {
     }
 }
 
+void AddressSpace::AllocateReturnStack() {
+    void* const memory = mmap(nullptr, 2 * RSBSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    ASSERT(memory != MAP_FAILED && mprotect(memory, RSBSize, PROT_READ | PROT_WRITE) == 0);
+    return_stack.reset(static_cast<RSBEntry*>(memory));
+    ForgetReturns();
+}
+
+void AddressSpace::FreeReturnStack::operator()(RSBEntry* memory) const {
+    munmap(memory, 2 * RSBSize);
+}
+
+void AddressSpace::ForgetReturns() {
+    if (return_stack) {
+        std::fill_n(return_stack.get(), RSBCount, RSBEntry{~u64(0), 0});
+    }
+}
+
 void AddressSpace::ClearCache() {
+    ForgetReturns();
     if (fast_dispatch_table) {
         std::fill_n(fast_dispatch_table.get(), size_t{1} << fast_dispatch_bits, FastDispatchEntry{});
     }
@@ -127,28 +159,34 @@ size_t AddressSpace::GetRemainingSize() {
     return code_cache_size - static_cast<size_t>(code.offset());
 }
 
-EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
+CodePtr AddressSpace::Emit(std::vector<IR::Block>& blocks) {
     if (GetRemainingSize() < 1024 * 1024) {
         ClearCache();
     }
 
     UnprotectCodeMemory();
 
-    EmittedBlockInfo block_info = EmitArm64(code, std::move(block), GetEmitConfig(), fastmem_manager);
+    const CodePtr begin = code.xptr<CodePtr>();
+    std::vector<EmittedBlockInfo> infos = EmitArm64(code, blocks, GetEmitConfig(), fastmem_manager);
 
-    ASSERT(block_entries.insert({block.Location(), block_info.entry_point}).second);
-    ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);
-    ASSERT(block_infos.insert({block_info.entry_point, block_info}).second);
+    for (size_t i = 0; i < blocks.size(); i++) {
+        ASSERT(block_entries.insert({blocks[i].Location(), infos[i].entry_point}).second);
+        ASSERT(reverse_block_entries.insert({infos[i].entry_point, blocks[i].Location()}).second);
+        ASSERT(block_infos.insert({infos[i].entry_point, infos[i]}).second);
+    }
+    for (size_t i = 0; i < blocks.size(); i++) {
+        Link(infos[i]);
+        RelinkForDescriptor(blocks[i].Location(), infos[i].entry_point);
+    }
 
-    Link(block_info);
-    RelinkForDescriptor(block.Location(), block_info.entry_point);
-
-    mem.invalidate(reinterpret_cast<u32*>(block_info.entry_point), block_info.size);
+    mem.invalidate(reinterpret_cast<u32*>(begin), code.xptr<CodePtr>() - begin);
     ProtectCodeMemory();
 
-    RegisterNewBasicBlock(block, block_info);
+    for (size_t i = 0; i < blocks.size(); i++) {
+        RegisterNewBasicBlock(blocks[i], infos[i]);
+    }
 
-    return block_info;
+    return infos[0].entry_point;
 }
 
 void AddressSpace::Link(EmittedBlockInfo& block_info) {
@@ -162,6 +200,15 @@ void AddressSpace::Link(EmittedBlockInfo& block_info) {
         switch (target) {
         case LinkTarget::ReturnToDispatcher:
             c.B(prelude_info.return_to_dispatcher);
+            break;
+        case LinkTarget::CallDispatcher:
+            c.BL(prelude_info.call_return_to_dispatcher);
+            break;
+        case LinkTarget::DispatchTo:
+            c.B(prelude_info.dispatch_to);
+            break;
+        case LinkTarget::CallDispatchTo:
+            c.BL(prelude_info.call_dispatch_to);
             break;
         case LinkTarget::ReturnFromRunCode:
             c.B(prelude_info.return_from_run_code);
@@ -295,25 +342,43 @@ void AddressSpace::LinkBlockLinks(const CodePtr entry_point, const CodePtr targe
     using namespace oaknut;
     using namespace oaknut::util;
 
-    for (auto [ptr_offset, type] : block_relocations_list) {
+    for (auto [ptr_offset, type, unlinked_offset, condition] : block_relocations_list) {
         CodeGenerator c{mem.ptr(), mem.ptr()};
         c.set_xptr(reinterpret_cast<u32*>(entry_point + ptr_offset));
 
         switch (type) {
         case BlockRelocationType::Branch:
-            if (target_ptr) {
-                c.B((void*)target_ptr);
-            } else {
+            if (target_ptr == entry_point + ptr_offset + 4) {
                 c.NOP();
-            }
-            break;
-        case BlockRelocationType::MoveToScratch1:
-            if (target_ptr) {
-                c.ADRL(Xscratch1, (void*)target_ptr);
             } else {
-                c.ADRL(Xscratch1, prelude_info.return_to_dispatcher);
+                c.B((void*)(target_ptr ? target_ptr : entry_point + unlinked_offset));
             }
             break;
+        case BlockRelocationType::FallThrough:
+            if (target_ptr != entry_point + ptr_offset) {
+                c.B((void*)(target_ptr ? target_ptr : entry_point + unlinked_offset));
+            }
+            break;
+        case BlockRelocationType::BranchIf: {
+            constexpr std::ptrdiff_t range = 1024 * 1024;
+            std::ptrdiff_t distance = unlinked_offset - ptr_offset;
+            if (target_ptr) {
+                const std::ptrdiff_t direct = target_ptr - (entry_point + ptr_offset);
+                if (direct >= -range && direct < range) {
+                    distance = direct;
+                }
+            }
+            c.dw(condition | ((static_cast<u32>(distance >> 2) & 0x7FFFF) << 5));
+            break;
+        }
+        case BlockRelocationType::Call: {
+            u32 in_front = 0;
+            if (target_ptr) {
+                std::memcpy(&in_front, target_ptr - sizeof(in_front), sizeof(in_front));
+            }
+            c.BL((void*)(in_front == push_return_instruction ? target_ptr - sizeof(in_front) : entry_point + unlinked_offset));
+            break;
+        }
         default:
             ASSERT_FALSE("Invalid BlockRelocationType");
         }
@@ -327,9 +392,11 @@ void AddressSpace::RelinkForDescriptor(IR::LocationDescriptor target_descriptor,
 
             if (auto relocation_iter = block_info.block_relocations.find(target_descriptor); relocation_iter != block_info.block_relocations.end()) {
                 LinkBlockLinks(block_info.entry_point, target_ptr, relocation_iter->second);
+                for (const auto& relocation : relocation_iter->second) {
+                    mem.invalidate(reinterpret_cast<u32*>(block_info.entry_point + relocation.code_offset), sizeof(u32));
+                }
             }
 
-            mem.invalidate(reinterpret_cast<u32*>(block_info.entry_point), block_info.size);
         }
     }
 }
@@ -337,6 +404,12 @@ void AddressSpace::RelinkForDescriptor(IR::LocationDescriptor target_descriptor,
 FakeCall AddressSpace::FastmemCallback(u64 host_pc) {
     {
         const auto host_ptr = mcl::bit_cast<CodePtr>(host_pc);
+
+        // The return stack is full. Start anew and do it again.
+        if (u32 instruction; return_stack && (std::memcpy(&instruction, host_ptr, sizeof(instruction)), instruction == push_return_instruction)) {
+            return_stack_full_at = host_pc;
+            return FakeCall{.call_pc = mcl::bit_cast<u64>(prelude_info.return_stack_full)};
+        }
 
         const auto entry_point = ReverseGetEntryPoint(host_ptr);
         if (!entry_point) {

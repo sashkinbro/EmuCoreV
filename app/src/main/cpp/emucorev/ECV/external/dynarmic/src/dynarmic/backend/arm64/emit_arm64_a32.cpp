@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <algorithm>
+#include <cstring>
+
+#include <boost/variant/get.hpp>
 #include <mcl/bit/bit_field.hpp>
 #include <oaknut/oaknut.hpp>
 
@@ -11,7 +15,9 @@
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/emit_context.h"
 #include "dynarmic/backend/arm64/fpsr_manager.h"
+#include "dynarmic/backend/arm64/guest_registers.h"
 #include "dynarmic/backend/arm64/reg_alloc.h"
+#include "dynarmic/backend/arm64/stack_layout.h"
 #include "dynarmic/frontend/A32/a32_types.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/basic_block.h"
@@ -37,15 +43,35 @@ static u32 FlagsReadByCond(IR::Cond cond) {
     }
 }
 
-oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond) {
-    oaknut::Label pass;
-    if ((FlagsReadByCond(cond) & ~ctx.host_flags_valid) != 0) {
+bool HostFlagsAreGood(const EmitContext& ctx, IR::Cond cond) {
+    return (FlagsReadByCond(cond) & ~ctx.host_flags_valid) == 0;
+}
+
+void EmitLoadGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond) {
+    if (!HostFlagsAreGood(ctx, cond)) {
+        ASSERT(ctx.flags_in_state);
         code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
         code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
         ctx.host_flags_valid = host_flags_nzcv;
     }
-    code.B(static_cast<oaknut::Cond>(cond), pass);
-    return pass;
+}
+
+void EmitStoreGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, std::optional<oaknut::WReg> Wnzcv) {
+    if (ctx.flags_in_state || ctx.host_flags_valid != host_flags_nzcv) {
+        return;
+    }
+    if (!Wnzcv) {
+        code.MRS(Xscratch0, oaknut::SystemReg::NZCV);
+        Wnzcv = Wscratch0;
+    }
+    code.STR(*Wnzcv, Xstate, offsetof(A32JitState, cpsr_nzcv));
+    ctx.flags_in_state = true;
+}
+
+void EmitFlagsForNextBlock(oaknut::CodeGenerator& code, EmitContext& ctx) {
+    if (ctx.conf.FlagsStayInHost() && ctx.block.FlagsLiveBehind() != 0) {
+        EmitLoadGuestFlags(code, ctx, IR::Cond::GT);  // reads N, Z and V: all of them
+    }
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Terminal terminal, IR::LocationDescriptor initial_location, bool is_single_step);
@@ -55,117 +81,291 @@ void EmitA32Terminal(oaknut::CodeGenerator&, EmitContext&, IR::Term::Interpret, 
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::ReturnToDispatch, IR::LocationDescriptor, bool) {
+    if (ctx.conf.UseReturnStack()) {
+        // comes behind everything unusual, after which the entries may be wrong
+        code.LDR(Xrsb, SP, offsetof(StackLayout, rsb_base));
+    }
     EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
 }
 
-static void EmitSetUpperLocationDescriptor(oaknut::CodeGenerator& code, EmitContext& ctx, IR::LocationDescriptor new_location, IR::LocationDescriptor old_location) {
-    auto get_upper = [](const IR::LocationDescriptor& desc) -> u32 {
-        return static_cast<u32>(A32::LocationDescriptor{desc}.SetSingleStepping(false).UniqueHash() >> 32);
-    };
+// The state holds the location of the guest (PC and the upper half of the location) only where somebody can ask for it: on the way to the
+// dispatcher and around calls. Linked blocks know where they are, so they do not maintain it.
+static u32 UpperLocation(EmitContext& ctx, IR::LocationDescriptor location) {
+    const u32 mask = ~u32(ctx.conf.always_little_endian ? 0x2 : 0);
+    return static_cast<u32>(A32::LocationDescriptor{location}.SetSingleStepping(false).UniqueHash() >> 32) & mask;
+}
 
-    const u32 old_upper = get_upper(old_location);
-    const u32 new_upper = [&] {
-        const u32 mask = ~u32(ctx.conf.always_little_endian ? 0x2 : 0);
-        return get_upper(new_location) & mask;
-    }();
+static u64 StateLocation(EmitContext& ctx, IR::LocationDescriptor location) {
+    return (u64{UpperLocation(ctx, location)} << 32) | A32::LocationDescriptor{location}.PC();
+}
 
-    if (old_upper != new_upper) {
-        code.MOV(Wscratch0, new_upper);
-        code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
+// What a location has besides the PC, the T flag and the IT state. Return stack entries are only good for the one they were made with.
+static u32 LocationMode(EmitContext& ctx, IR::LocationDescriptor location) {
+    return UpperLocation(ctx, location) & 0xFFFF'0002;
+}
+
+static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+constexpr int state_location_offset = offsetof(A32JitState, regs) + 15 * sizeof(u32);
+
+static void EmitStoreLocation(oaknut::CodeGenerator& code, EmitContext& ctx, IR::LocationDescriptor location) {
+    code.MOV(Xscratch0, StateLocation(ctx, location));
+    code.STUR(Xscratch0, Xstate, state_location_offset);
+}
+
+static void EmitForgetReturns(oaknut::CodeGenerator& code, EmitContext& ctx) {
+    if (ctx.conf.UseReturnStack()) {
+        code.LDR(Xrsb, SP, offsetof(StackLayout, rsb_base));
     }
+}
+
+// One instruction to the next block. Behind the block: the way there while that block does not exist, or when exit is taken.
+static void EmitLinkedBranch(oaknut::CodeGenerator& code, EmitContext& ctx, IR::LocationDescriptor next, BlockRelocationType type = BlockRelocationType::Branch, SharedLabel exit = GenSharedLabel()) {
+    const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+    // (a block without any instruction would share its address with the next one)
+    if (type == BlockRelocationType::Branch && ctx.emitting_usual_way && ctx.block_behind == next && branch_offset != 0) {
+        // Always the last thing a block does
+        type = BlockRelocationType::FallThrough;
+        ctx.falls_through_at = branch_offset;
+    } else {
+        code.NOP();
+    }
+    ctx.deferred_emits.emplace_back([&code, &ctx, next, type, exit, branch_offset] {
+        EmitBlockLinkRelocation(code, ctx, next, type, branch_offset);
+        code.l(*exit);
+        EmitStoreLocation(code, ctx, next);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    });
+}
+
+// The instructions of a conditional branch without their target
+constexpr u32 branch_if_zero = 0x3400'0000;  // CBZ Wt
+static u32 BranchIfCond(IR::Cond cond) {
+    return 0x5400'0000 | static_cast<u32>(cond);
+}
+static u32 InvertBranch(u32 branch) {
+    return (branch & 0xFF00'0000) == 0x5400'0000 ? branch ^ 1 : branch ^ 0x0100'0000;
+}
+
+// The same for a conditional branch
+static void EmitLinkedBranchIf(oaknut::CodeGenerator& code, EmitContext& ctx, u32 branch, IR::LocationDescriptor next) {
+    const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+    code.NOP();
+    ctx.deferred_emits.emplace_back([&code, &ctx, branch, next, branch_offset] {
+        EmitBlockLinkRelocation(code, ctx, next, BlockRelocationType::BranchIf, branch_offset, branch);
+        const std::ptrdiff_t far_branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+        code.NOP();
+        EmitBlockLinkRelocation(code, ctx, next, BlockRelocationType::Branch, far_branch_offset);
+        EmitStoreLocation(code, ctx, next);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    });
+}
+
+static void PatchBranchIf(EmitContext& ctx, u32 branch, std::ptrdiff_t branch_offset, std::ptrdiff_t target_offset) {
+    const u32 instruction = branch | ((static_cast<u32>((target_offset - branch_offset) >> 2) & 0x7FFFF) << 5);
+    std::memcpy(const_cast<std::byte*>(ctx.ebi.entry_point) + branch_offset, &instruction, sizeof(instruction));
+}
+
+static bool GoesBack(EmitContext& ctx, IR::LocationDescriptor next) {
+    return A32::LocationDescriptor{next}.PC() <= A32::LocationDescriptor{ctx.block.Location()}.PC();
+}
+
+// Calls leave it to the callee (or to whoever stands in for it) to push the way back, which is in X30 there. That takes LR to have the
+// return address, as every call instruction leaves it.
+static bool IsCall(EmitContext& ctx) {
+    if (!ctx.call_returns_to) {
+        return false;
+    }
+    const A32::LocationDescriptor location{*ctx.call_returns_to};
+    const u32 return_address = location.PC() | (location.TFlag() ? 1u : 0u);
+    const auto lr = std::find_if(ctx.block.rbegin(), ctx.block.rend(), [](const IR::Inst& inst) { return inst.GetOpcode() == IR::Opcode::A32SetRegister && inst.GetArg(0).GetA32RegRef() == A32::Reg::LR; });
+    return lr != ctx.block.rend() && lr->GetArg(1).IsImmediate() && lr->GetArg(1).GetU32() == return_address;
+}
+
+// BL to the entry for calls in front of the next block
+static void EmitLinkedCall(oaknut::CodeGenerator& code, EmitContext& ctx, IR::LocationDescriptor next, SharedLabel exit) {
+    const std::ptrdiff_t call_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+    code.NOP();
+    ctx.deferred_emits.emplace_back([&code, &ctx, next, exit, call_offset] {
+        // For blocks without such an entry, and while there is no block
+        EmitBlockLinkRelocation(code, ctx, next, BlockRelocationType::Call, call_offset);
+        EmitPushReturn(code);
+        const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+        code.NOP();
+        EmitBlockLinkRelocation(code, ctx, next, BlockRelocationType::Branch, branch_offset);
+        code.l(*exit);
+        EmitStoreLocation(code, ctx, next);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    });
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::LinkBlock terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
-    EmitSetUpperLocationDescriptor(code, ctx, terminal.next, initial_location);
-
-    oaknut::Label fail;
-
-    if (ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) && !is_single_step) {
-        if (ctx.conf.enable_cycle_counting) {
-            code.CMP(Xticks, 0);
-            code.B(LE, fail);
-            EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
-        } else {
-            // Only has to see a halt soon: an acquire here would hold back the loads of the next block, on every block.
-            // The way out of the JIT (return_from_run_code) takes the halt reason with acquire semantics.
-            code.LDR(Wscratch0, Xhalt);
-            code.CBNZ(Wscratch0, fail);
-            EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
-        }
+    if (!ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) || is_single_step) {
+        EmitStoreLocation(code, ctx, terminal.next);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        return;
     }
 
-    code.l(fail);
-    code.MOV(Wscratch0, A32::LocationDescriptor{terminal.next}.PC());
-    code.STR(Wscratch0, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * 15);
-    EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
-}
-
-void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::LinkBlockFast terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
-    EmitSetUpperLocationDescriptor(code, ctx, terminal.next, initial_location);
-
-    if (ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) && !is_single_step) {
-        EmitBlockLinkRelocation(code, ctx, terminal.next, BlockRelocationType::Branch);
+    SharedLabel exit = GenSharedLabel();
+    if (ctx.conf.enable_cycle_counting) {
+        code.CMP(Xticks, 0);
+        code.B(LE, *exit);
+    } else if (GoesBack(ctx, terminal.next) && !ctx.call_returns_to) {
+        // Every endless loop jumps back somewhere (calls alone end when the stack does), so looking for a halt there is enough. It only has to
+        // be seen soon: an acquire here would hold back the loads of the next block. The way out of the JIT takes the halt reason with acquire.
+        code.LDR(Wscratch0, Xhalt);
+        code.CBNZ(Wscratch0, *exit);
     }
 
-    code.MOV(Wscratch0, A32::LocationDescriptor{terminal.next}.PC());
-    code.STR(Wscratch0, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * 15);
-    EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    if (LocationMode(ctx, terminal.next) != LocationMode(ctx, initial_location)) {
+        EmitForgetReturns(code, ctx);
+    } else if (IsCall(ctx)) {
+        EmitLinkedCall(code, ctx, terminal.next, exit);
+        EmitLinkedBranch(code, ctx, *ctx.call_returns_to);
+        return;
+    }
+    EmitLinkedBranch(code, ctx, terminal.next, BlockRelocationType::Branch, exit);
 }
 
-void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::PopRSBHint, IR::LocationDescriptor, bool is_single_step) {
-    if (ctx.conf.HasOptimization(OptimizationFlag::ReturnStackBuffer) && !is_single_step) {
-        oaknut::Label fail;
+void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::LinkBlockFast terminal, IR::LocationDescriptor, bool is_single_step) {
+    if (!ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) || is_single_step) {
+        EmitStoreLocation(code, ctx, terminal.next);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        return;
+    }
+    EmitLinkedBranch(code, ctx, terminal.next);
+}
 
-        code.LDR(Wscratch2, SP, offsetof(StackLayout, rsb_ptr));
-        code.AND(Wscratch2, Wscratch2, RSBIndexMask);
-        code.ADD(X2, SP, Xscratch2);
-        code.SUB(Wscratch2, Wscratch2, sizeof(RSBEntry));
-        code.STR(Wscratch2, SP, offsetof(StackLayout, rsb_ptr));
+// A return that the return stack did not foresee: back above the entry that never matches
+static void EmitRepairReturnStack(oaknut::CodeGenerator& code) {
+    code.LDR(Xscratch0, SP, offsetof(StackLayout, rsb_base));
+    // max(Xrsb, base) without the flags
+    code.SUB(Xscratch1, Xrsb, Xscratch0);
+    code.AND(Xscratch1, Xscratch1, Xscratch1, ASR, 63);
+    code.SUB(Xrsb, Xrsb, Xscratch1);
+}
 
-        code.LDP(Xscratch0, Xscratch1, X2, offsetof(StackLayout, rsb));
-
-        static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
-        code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
-
-        code.CMP(X0, Xscratch0);
-        code.B(NE, fail);
-        code.BR(Xscratch1);
-
-        code.l(fail);
+void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::PopRSBHint, IR::LocationDescriptor initial_location, bool is_single_step) {
+    if (!ctx.conf.UseReturnStack() || is_single_step) {
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        return;
     }
 
-    EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    SharedLabel other = GenSharedLabel();
+    if (ctx.call_returns_to) {
+        // Something that may change the location but as a rule goes on behind itself (a supervisor call, a write of the FPSCR)
+        code.LDUR(Xscratch0, Xstate, state_location_offset);
+        code.MOV(Xscratch1, StateLocation(ctx, *ctx.call_returns_to));
+        code.SUB(Xscratch0, Xscratch0, Xscratch1);
+        code.CBNZ(Xscratch0, *other);
+        EmitLinkedBranch(code, ctx, *ctx.call_returns_to);
+        ctx.deferred_emits.emplace_back([&code, &ctx, other] {
+            code.l(*other);
+            EmitForgetReturns(code, ctx);
+            // the mode of the FPU may be another one now
+            code.LDR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
+            code.AND(Wscratch0, Wscratch0, 0xffff0000);
+            code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
+            EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        });
+        return;
+    }
+
+    code.LDUR(Xscratch0, Xstate, state_location_offset);
+    code.LSR(Xscratch1, Xscratch0, 32);
+    code.BFXIL(Wscratch0, Wscratch1, 0, 1);
+    code.LDP(Xscratch1, Xscratch2, Xrsb, PRE_INDEXED, -s32(sizeof(RSBEntry)));
+    code.SUB(Xscratch1, Xscratch1, Xscratch0);
+    code.CBNZ(Xscratch1, *other);
+    code.RET(Xscratch2);
+    ctx.deferred_emits.emplace_back([&code, &ctx, other] {
+        code.l(*other);
+        EmitRepairReturnStack(code);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    });
 }
 
-void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::FastDispatchHint, IR::LocationDescriptor, bool) {
-    EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::FastDispatchHint, IR::LocationDescriptor, bool is_single_step) {
+    if (!IsCall(ctx) || is_single_step) {
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        return;
+    }
+    EmitRelocation(code, ctx, LinkTarget::CallDispatcher);
+    EmitLinkedBranch(code, ctx, *ctx.call_returns_to);
+}
 
-    // TODO: Implement FastDispatchHint optimization
+// Which of two blocks goes right behind this one: not the one that a loop jumps back to, and else the one that is there in the guest as well
+static bool PrefersThen(const IR::Block& block, IR::LocationDescriptor then_next, IR::LocationDescriptor else_next) {
+    const auto pc = [](IR::LocationDescriptor location) { return A32::LocationDescriptor{location}.PC(); };
+    const bool then_back = pc(then_next) <= pc(block.Location()), else_back = pc(else_next) <= pc(block.Location());
+    return then_back != else_back ? else_back : pc(then_next) == pc(block.EndLocation());
+}
+
+// branch: goes to then_ when it is taken
+static void EmitTwoWays(oaknut::CodeGenerator& code, EmitContext& ctx, u32 branch, const IR::Term::Terminal& then_, const IR::Term::Terminal& else_, IR::LocationDescriptor initial_location, bool is_single_step) {
+    const auto* const then_link = boost::get<IR::Term::LinkBlock>(&then_);
+    const auto* const else_link = boost::get<IR::Term::LinkBlock>(&else_);
+    const auto simple = [&](const IR::Term::LinkBlock* link) { return link && LocationMode(ctx, link->next) == LocationMode(ctx, initial_location); };
+
+    if (is_single_step || !ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) || ctx.conf.enable_cycle_counting || ctx.call_returns_to || !simple(then_link) || !simple(else_link)) {
+        const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+        code.NOP();
+        EmitA32Terminal(code, ctx, else_, initial_location, is_single_step);
+        ctx.deferred_emits.emplace_back([&code, &ctx, branch, branch_offset, then_, initial_location, is_single_step] {
+            PatchBranchIf(ctx, branch, branch_offset, code.xptr<CodePtr>() - ctx.ebi.entry_point);
+            EmitA32Terminal(code, ctx, then_, initial_location, is_single_step);
+        });
+        return;
+    }
+
+    if (GoesBack(ctx, then_link->next) || GoesBack(ctx, else_link->next)) {
+        // Look for a halt ahead of the branch: one branch is left for the usual way of a loop
+        SharedLabel exit = GenSharedLabel();
+        code.LDR(Wscratch0, Xhalt);
+        code.CBNZ(Wscratch0, *exit);
+        ctx.deferred_emits.emplace_back([&code, &ctx, exit, branch, then_next = then_link->next, else_next = else_link->next] {
+            code.l(*exit);
+            const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+            code.NOP();
+            EmitStoreLocation(code, ctx, else_next);
+            EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+            PatchBranchIf(ctx, branch, branch_offset, code.xptr<CodePtr>() - ctx.ebi.entry_point);
+            EmitStoreLocation(code, ctx, then_next);
+            EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+        });
+    }
+    if (PrefersThen(ctx.block, then_link->next, else_link->next)) {
+        EmitLinkedBranchIf(code, ctx, InvertBranch(branch), else_link->next);
+        EmitLinkedBranch(code, ctx, then_link->next);
+    } else {
+        EmitLinkedBranchIf(code, ctx, branch, then_link->next);
+        EmitLinkedBranch(code, ctx, else_link->next);
+    }
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::If terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
-    oaknut::Label pass = EmitA32Cond(code, ctx, terminal.if_);
-    EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
-    code.l(pass);
-    EmitA32Terminal(code, ctx, terminal.then_, initial_location, is_single_step);
+    EmitLoadGuestFlags(code, ctx, terminal.if_);
+    EmitTwoWays(code, ctx, BranchIfCond(terminal.if_), terminal.then_, terminal.else_, initial_location, is_single_step);
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckBit terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
-    oaknut::Label fail;
+    if (ctx.check_bit_reg) {
+        const u32 if_zero = branch_if_zero | static_cast<u32>(ctx.check_bit_reg->index());
+        EmitTwoWays(code, ctx, ctx.check_bit_set_if_zero ? if_zero : InvertBranch(if_zero), terminal.then_, terminal.else_, initial_location, is_single_step);
+        return;
+    }
     code.LDRB(Wscratch0, SP, offsetof(StackLayout, check_bit));
-    code.CBZ(Wscratch0, fail);
-    EmitA32Terminal(code, ctx, terminal.then_, initial_location, is_single_step);
-    code.l(fail);
-    EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
+    EmitTwoWays(code, ctx, InvertBranch(branch_if_zero | static_cast<u32>(Wscratch0.index())), terminal.then_, terminal.else_, initial_location, is_single_step);
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::CheckHalt terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
-    oaknut::Label fail;
+    SharedLabel halt = GenSharedLabel();
     code.LDR(Wscratch0, Xhalt);
-    code.CBNZ(Wscratch0, fail);
+    code.CBNZ(Wscratch0, *halt);
     EmitA32Terminal(code, ctx, terminal.else_, initial_location, is_single_step);
-    code.l(fail);
-    EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    ctx.deferred_emits.emplace_back([&code, &ctx, halt] {
+        code.l(*halt);
+        EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
+    });
 }
 
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Term::Terminal terminal, IR::LocationDescriptor initial_location, bool is_single_step) {
@@ -177,9 +377,60 @@ void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx) {
     EmitA32Terminal(code, ctx, ctx.block.GetTerminal(), location.SetSingleStepping(false), location.SingleStepping());
 }
 
-void EmitA32ConditionFailedTerminal(oaknut::CodeGenerator& code, EmitContext& ctx) {
+void EmitA32BlockCondition(oaknut::CodeGenerator& code, EmitContext& ctx) {
     const A32::LocationDescriptor location{ctx.block.Location()};
-    EmitA32Terminal(code, ctx, IR::Term::LinkBlock{ctx.block.ConditionFailedLocation()}, location.SetSingleStepping(false), location.SingleStepping());
+    const IR::Cond cond = ctx.block.GetCondition();
+    const IR::LocationDescriptor failed = ctx.block.ConditionFailedLocation();
+    EmitLoadGuestFlags(code, ctx, cond);
+
+    if (ctx.conf.HasOptimization(OptimizationFlag::BlockLinking) && !location.SingleStepping() && !ctx.conf.enable_cycle_counting && !GoesBack(ctx, failed) && LocationMode(ctx, failed) == LocationMode(ctx, location)) {
+        EmitLinkedBranchIf(code, ctx, InvertBranch(BranchIfCond(cond)), failed);
+        return;
+    }
+    const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+    code.NOP();
+    ctx.deferred_emits.emplace_back([&code, &ctx, cond, failed, location, branch_offset] {
+        PatchBranchIf(ctx, InvertBranch(BranchIfCond(cond)), branch_offset, code.xptr<CodePtr>() - ctx.ebi.entry_point);
+        if (ctx.conf.enable_cycle_counting && ctx.block.ConditionFailedCycleCount() != 0) {
+            code.SUB(Xticks, Xticks, ctx.block.ConditionFailedCycleCount());
+        }
+        EmitA32Terminal(code, ctx, IR::Term::LinkBlock{failed}, location, location.SingleStepping());
+    });
+}
+
+// Has to agree with the last branch of the terminals above
+std::optional<IR::LocationDescriptor> A32BlockBehind(const IR::Block& block) {
+    const A32::LocationDescriptor location{block.Location()};
+    if (location.SingleStepping()) {
+        return std::nullopt;
+    }
+    for (const IR::Inst& inst : block) {
+        if (inst.GetOpcode() == IR::Opcode::PushRSB) {
+            return IR::LocationDescriptor{inst.GetArg(0).GetU64()};
+        }
+    }
+    const IR::Term::Terminal terminal = block.GetTerminal();
+    const auto two_ways = [&](const IR::Term::Terminal& then_, const IR::Term::Terminal& else_) -> std::optional<IR::LocationDescriptor> {
+        const auto* const then_link = boost::get<IR::Term::LinkBlock>(&then_);
+        const auto* const else_link = boost::get<IR::Term::LinkBlock>(&else_);
+        if (!then_link || !else_link) {
+            return std::nullopt;
+        }
+        return PrefersThen(block, then_link->next, else_link->next) ? then_link->next : else_link->next;
+    };
+    if (const auto* const link = boost::get<IR::Term::LinkBlock>(&terminal)) {
+        return link->next;
+    }
+    if (const auto* const link = boost::get<IR::Term::LinkBlockFast>(&terminal)) {
+        return link->next;
+    }
+    if (const auto* const branch = boost::get<IR::Term::If>(&terminal)) {
+        return two_ways(branch->then_, branch->else_);
+    }
+    if (const auto* const branch = boost::get<IR::Term::CheckBit>(&terminal)) {
+        return two_ways(branch->then_, branch->else_);
+    }
+    return std::nullopt;
 }
 
 void EmitA32CheckMemoryAbort(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, oaknut::Label& end) {
@@ -192,9 +443,7 @@ void EmitA32CheckMemoryAbort(oaknut::CodeGenerator& code, EmitContext& ctx, IR::
     code.LDAR(Xscratch0, Xhalt);
     code.TST(Xscratch0, static_cast<u32>(HaltReason::MemoryAbort));
     code.B(EQ, end);
-    EmitSetUpperLocationDescriptor(code, ctx, current_location, ctx.block.Location());
-    code.MOV(Wscratch0, current_location.PC());
-    code.STR(Wscratch0, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * 15);
+    EmitStoreLocation(code, ctx, current_location);
     EmitRelocation(code, ctx, LinkTarget::ReturnFromRunCode);
 }
 
@@ -212,20 +461,21 @@ void EmitIR<IR::Opcode::A32SetCheckBit>(oaknut::CodeGenerator& code, EmitContext
     } else {
         auto Wbit = ctx.reg_alloc.ReadW(args[0]);
         RegAlloc::Realize(Wbit);
+        if (std::next(IR::Block::iterator{inst}) == ctx.block.end()) {
+            // The terminal looks at the register (IsZero32 left its operand there)
+            ctx.check_bit_reg = *Wbit;
+            return;
+        }
         code.STRB(Wbit, SP, offsetof(StackLayout, check_bit));
     }
 }
 
 template<>
-void EmitIR<IR::Opcode::A32GetRegister>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+void EmitIR<IR::Opcode::A32GetRegister>(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst) {
     const A32::Reg reg = inst->GetArg(0).GetA32RegRef();
 
-    auto Wresult = ctx.reg_alloc.WriteW(inst);
-    RegAlloc::Realize(Wresult);
-
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.LDR(Wresult, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * static_cast<size_t>(reg));
+    ASSERT(reg != A32::Reg::PC);
+    ctx.reg_alloc.DefineAsGuestRegister(inst, static_cast<size_t>(reg));
 }
 
 template<>
@@ -233,13 +483,21 @@ void EmitIR<IR::Opcode::A32GetExtendedRegister32>(oaknut::CodeGenerator& code, E
     const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();
     ASSERT(A32::IsSingleExtReg(reg));
     const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::S0);
+    const oaknut::QReg Qguest{HostVectorOfGuest(index / 4)};
 
+    if (ctx.OnlyToGuestRegisters(inst)) {
+        auto Wresult = ctx.reg_alloc.WriteW(inst);
+        RegAlloc::Realize(Wresult);
+        code.UMOV(Wresult, Qguest.Selem()[index % 4]);
+        return;
+    }
+    if (index % 4 == 0) {
+        ctx.reg_alloc.DefineAsGuestVector(inst, index / 4);
+        return;
+    }
     auto Sresult = ctx.reg_alloc.WriteS(inst);
     RegAlloc::Realize(Sresult);
-
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.LDR(Sresult, Xstate, offsetof(A32JitState, ext_regs) + sizeof(u32) * index);
+    code.DUP(Sresult, Qguest.Selem()[index % 4]);
 }
 
 template<>
@@ -247,16 +505,22 @@ void EmitIR<IR::Opcode::A32GetVector>(oaknut::CodeGenerator& code, EmitContext& 
     const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();
     ASSERT(A32::IsDoubleExtReg(reg) || A32::IsQuadExtReg(reg));
 
-    if (A32::IsDoubleExtReg(reg)) {
-        const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
-        auto Dresult = ctx.reg_alloc.WriteD(inst);
-        RegAlloc::Realize(Dresult);
-        code.LDR(Dresult, Xstate, offsetof(A32JitState, ext_regs) + sizeof(u64) * index);
+    if (A32::IsQuadExtReg(reg)) {
+        ctx.reg_alloc.DefineAsGuestVector(inst, static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::Q0));
+        return;
+    }
+    const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
+    const oaknut::QReg Qguest{HostVectorOfGuest(index / 2)};
+    if (index % 2 == 0 && ctx.OnlyLower(inst)) {
+        ctx.reg_alloc.DefineAsGuestVector(inst, index / 2);
+        return;
+    }
+    auto Dresult = ctx.reg_alloc.WriteD(inst);
+    RegAlloc::Realize(Dresult);
+    if (index % 2 == 0) {
+        code.FMOV(Dresult, Qguest.toD());
     } else {
-        const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::Q0);
-        auto Qresult = ctx.reg_alloc.WriteQ(inst);
-        RegAlloc::Realize(Qresult);
-        code.LDR(Qresult, Xstate, offsetof(A32JitState, ext_regs) + 2 * sizeof(u64) * index);
+        code.DUP(Dresult, Qguest.Delem()[1]);
     }
 }
 
@@ -266,12 +530,18 @@ void EmitIR<IR::Opcode::A32GetExtendedRegister64>(oaknut::CodeGenerator& code, E
     ASSERT(A32::IsDoubleExtReg(reg));
     const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
 
+    if (index % 2 == 0) {
+        ctx.reg_alloc.DefineAsGuestVector(inst, index / 2);
+        return;
+    }
     auto Dresult = ctx.reg_alloc.WriteD(inst);
     RegAlloc::Realize(Dresult);
+    code.DUP(Dresult, oaknut::QReg{HostVectorOfGuest(index / 2)}.Delem()[1]);
+}
 
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.LDR(Dresult, Xstate, offsetof(A32JitState, ext_regs) + 2 * sizeof(u32) * index);
+// These write the whole upper half of the location themselves
+static bool SetsUpperLocationItself(const IR::Block& block) {
+    return std::any_of(block.begin(), block.end(), [](const IR::Inst& inst) { return inst.GetOpcode() == IR::Opcode::A32SetFpscr || inst.GetOpcode() == IR::Opcode::A32SetCpsr; });
 }
 
 template<>
@@ -280,12 +550,27 @@ void EmitIR<IR::Opcode::A32SetRegister>(oaknut::CodeGenerator& code, EmitContext
 
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
-    auto Wvalue = ctx.reg_alloc.ReadW(args[1]);
-    RegAlloc::Realize(Wvalue);
+    if (reg == A32::Reg::PC && !SetsUpperLocationItself(ctx.block)) {
+        const u32 upper = UpperLocation(ctx, ctx.block.EndLocation());
+        if (args[1].IsImmediate()) {
+            code.MOV(Xscratch0, (u64{upper} << 32) | args[1].GetImmediateU32());
+            code.STUR(Xscratch0, Xstate, state_location_offset);
+        } else {
+            auto Wvalue = ctx.reg_alloc.ReadW(args[1]);
+            RegAlloc::Realize(Wvalue);
+            code.MOV(Wscratch0, upper);
+            code.STP(Wvalue, Wscratch0, Xstate, state_location_offset);
+        }
+        return;
+    }
 
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.STR(Wvalue, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * static_cast<size_t>(reg));
+    if (reg == A32::Reg::PC) {
+        auto Wvalue = ctx.reg_alloc.ReadW(args[1]);
+        RegAlloc::Realize(Wvalue);
+        code.STR(Wvalue, Xstate, offsetof(A32JitState, regs) + sizeof(u32) * 15);
+        return;
+    }
+    ctx.reg_alloc.SetGuestRegister(static_cast<size_t>(reg), args[1]);
 }
 
 template<>
@@ -295,12 +580,7 @@ void EmitIR<IR::Opcode::A32SetExtendedRegister32>(oaknut::CodeGenerator& code, E
     const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::S0);
 
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    auto Svalue = ctx.reg_alloc.ReadS(args[1]);
-    RegAlloc::Realize(Svalue);
-
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.STR(Svalue, Xstate, offsetof(A32JitState, ext_regs) + sizeof(u32) * index);
+    ctx.reg_alloc.SetGuestVectorLane(index / 4, 32, index % 4, args[1]);
 }
 
 template<>
@@ -310,30 +590,20 @@ void EmitIR<IR::Opcode::A32SetExtendedRegister64>(oaknut::CodeGenerator& code, E
     const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
 
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    auto Dvalue = ctx.reg_alloc.ReadD(args[1]);
-    RegAlloc::Realize(Dvalue);
-
-    // TODO: Detect if Gpr vs Fpr is more appropriate
-
-    code.STR(Dvalue, Xstate, offsetof(A32JitState, ext_regs) + 2 * sizeof(u32) * index);
+    ctx.reg_alloc.SetGuestVectorLane(index / 2, 64, index % 2, args[1]);
 }
 
 template<>
 void EmitIR<IR::Opcode::A32SetVector>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();
     ASSERT(A32::IsDoubleExtReg(reg) || A32::IsQuadExtReg(reg));
-    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
-    if (A32::IsDoubleExtReg(reg)) {
-        const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
-        auto Dvalue = ctx.reg_alloc.ReadD(args[1]);
-        RegAlloc::Realize(Dvalue);
-        code.STR(Dvalue, Xstate, offsetof(A32JitState, ext_regs) + sizeof(u64) * index);
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    if (A32::IsQuadExtReg(reg)) {
+        ctx.reg_alloc.SetGuestVector(static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::Q0), args[1]);
     } else {
-        const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::Q0);
-        auto Qvalue = ctx.reg_alloc.ReadQ(args[1]);
-        RegAlloc::Realize(Qvalue);
-        code.STR(Qvalue, Xstate, offsetof(A32JitState, ext_regs) + 2 * sizeof(u64) * index);
+        const size_t index = static_cast<size_t>(reg) - static_cast<size_t>(A32::ExtReg::D0);
+        ctx.reg_alloc.SetGuestVectorLane(index / 2, 64, index % 2, args[1]);
     }
 }
 
@@ -341,6 +611,7 @@ template<>
 void EmitIR<IR::Opcode::A32GetCpsr>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto Wcpsr = ctx.reg_alloc.WriteW(inst);
     RegAlloc::Realize(Wcpsr);
+    EmitStoreGuestFlags(code, ctx);
 
     static_assert(offsetof(A32JitState, cpsr_nzcv) + sizeof(u32) == offsetof(A32JitState, cpsr_q));
 
@@ -356,13 +627,13 @@ void EmitIR<IR::Opcode::A32GetCpsr>(oaknut::CodeGenerator& code, EmitContext& ct
     code.AND(Wscratch0, Wscratch0, 0xf0000000);
     code.ORR(Wcpsr, Wcpsr, Wscratch0, LSR, 12);
 
-    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
-    code.AND(Wscratch0, Wscratch0, 0b11);
-    // 9 8 7 6 5
-    //       E T
-    code.ORR(Wscratch0, Wscratch0, Wscratch0, LSL, 3);
-    code.AND(Wscratch0, Wscratch0, 0x11111111);
-    code.ORR(Wcpsr, Wcpsr, Wscratch0, LSL, 5);
+    const A32::LocationDescriptor location{ctx.block.Location()};
+    if (location.TFlag()) {
+        code.ORR(Wcpsr, Wcpsr, 1 << 5);
+    }
+    if ((UpperLocation(ctx, location) & 2) != 0) {
+        code.ORR(Wcpsr, Wcpsr, 1 << 9);
+    }
 }
 
 template<>
@@ -370,6 +641,8 @@ void EmitIR<IR::Opcode::A32SetCpsr>(oaknut::CodeGenerator& code, EmitContext& ct
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     auto Wcpsr = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wcpsr);
+    ctx.host_flags_valid = 0;
+    ctx.flags_in_state = true;
 
     // NZCV, Q flags
     code.AND(Wscratch0, Wcpsr, 0xF0000000);
@@ -408,31 +681,42 @@ void EmitIR<IR::Opcode::A32SetCpsr>(oaknut::CodeGenerator& code, EmitContext& ct
     code.LSR(Wscratch1, Wcpsr, 8);
     code.AND(Wscratch1, Wscratch1, 0x2);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
-    code.LDR(Wscratch1, Xstate, offsetof(A32JitState, upper_location_descriptor));
+    code.MOV(Wscratch1, UpperLocation(ctx, ctx.block.Location()) & 0xFFFF0000);
     code.BFXIL(Wscratch0, Wcpsr, 5, 1);
-    code.AND(Wscratch1, Wscratch1, 0xFFFF0000);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
     code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
 }
 
-template<>
-void EmitIR<IR::Opcode::A32SetCpsrNZCV>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+static void EmitSetGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nzcv : 0;
+    const bool in_flags = args[0].IsInFlags();
+
+    if (ctx.conf.FlagsStayInHost()) {
+        if (!in_flags) {
+            auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
+            RegAlloc::Realize(Wnzcv);
+            ctx.reg_alloc.SpillFlags();
+            code.MSR(oaknut::SystemReg::NZCV, Wnzcv->toX());
+        }
+        ctx.host_flags_valid = host_flags_nzcv;
+        ctx.flags_in_state = false;
+        return;
+    }
+
     auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnzcv);
-
+    ctx.host_flags_valid = in_flags ? host_flags_nzcv : 0;
     code.STR(Wnzcv, Xstate, offsetof(A32JitState, cpsr_nzcv));
 }
 
 template<>
-void EmitIR<IR::Opcode::A32SetCpsrNZCVRaw>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nzcv : 0;
-    auto Wnzcv = ctx.reg_alloc.ReadW(args[0]);
-    RegAlloc::Realize(Wnzcv);
+void EmitIR<IR::Opcode::A32SetCpsrNZCV>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitSetGuestFlags(code, ctx, inst);
+}
 
-    code.STR(Wnzcv, Xstate, offsetof(A32JitState, cpsr_nzcv));
+template<>
+void EmitIR<IR::Opcode::A32SetCpsrNZCVRaw>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitSetGuestFlags(code, ctx, inst);
 }
 
 template<>
@@ -443,86 +727,80 @@ void EmitIR<IR::Opcode::A32SetCpsrNZCVQ>(oaknut::CodeGenerator& code, EmitContex
 
     static_assert(offsetof(A32JitState, cpsr_nzcv) + sizeof(u32) == offsetof(A32JitState, cpsr_q));
 
+    ctx.host_flags_valid = 0;
+    ctx.flags_in_state = true;
     code.AND(Wscratch0, Wnzcv, 0xf000'0000);
     code.AND(Wscratch1, Wnzcv, 0x0800'0000);
     code.STP(Wscratch0, Wscratch1, Xstate, offsetof(A32JitState, cpsr_nzcv));
 }
 
+// Some flags get a new value, which put_new ORs into Wscratch0; the kept ones stay
+static void EmitChangeGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, u32 kept, bool nz_in_flags, auto&& put_new) {
+    if (ctx.conf.FlagsStayInHost()) {
+        ctx.reg_alloc.SpillFlags();
+    }
+    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+    code.AND(Wscratch0, Wscratch0, kept);
+    put_new();
+    if (ctx.conf.FlagsStayInHost()) {
+        code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
+        ctx.host_flags_valid = host_flags_nzcv;
+        ctx.flags_in_state = false;
+    } else {
+        code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+        ctx.host_flags_valid = nz_in_flags ? host_flags_nz : 0;
+    }
+}
+
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZ>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-
-    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nz : 0;
+    const bool in_flags = args[0].IsInFlags();
+    EmitStoreGuestFlags(code, ctx);
     auto Wnz = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wnz);
 
-    // TODO: Track latent value
-
-    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-    code.AND(Wscratch0, Wscratch0, 0x30000000);
-    code.ORR(Wscratch0, Wscratch0, Wnz);
-    code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
+    EmitChangeGuestFlags(code, ctx, 0x3000'0000, in_flags, [&] { code.ORR(Wscratch0, Wscratch0, Wnz); });
 }
 
 template<>
 void EmitIR<IR::Opcode::A32SetCpsrNZC>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    const bool in_flags = args[0].IsInFlags();
+    EmitStoreGuestFlags(code, ctx);
 
-    // TODO: Track latent value
-
-    ctx.host_flags_valid = args[0].IsInFlags() ? host_flags_nz : 0;
-    if (args[0].IsImmediate()) {
-        if (args[1].IsImmediate()) {
-            const u32 carry = args[1].GetImmediateU1() ? 0x2000'0000 : 0;
-
-            code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-            code.AND(Wscratch0, Wscratch0, 0x10000000);
-            if (carry) {
-                code.ORR(Wscratch0, Wscratch0, carry);
-            }
-            code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-        } else {
-            auto Wc = ctx.reg_alloc.ReadW(args[1]);
-            RegAlloc::Realize(Wc);
-
-            code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-            code.AND(Wscratch0, Wscratch0, 0x10000000);
-            code.ORR(Wscratch0, Wscratch0, Wc);
-            code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-        }
-    } else {
-        if (args[1].IsImmediate()) {
-            const u32 carry = args[1].GetImmediateU1() ? 0x2000'0000 : 0;
-            auto Wnz = ctx.reg_alloc.ReadW(args[0]);
-            RegAlloc::Realize(Wnz);
-
-            code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-            code.AND(Wscratch0, Wscratch0, 0x10000000);
-            code.ORR(Wscratch0, Wscratch0, Wnz);
-            if (carry) {
-                code.ORR(Wscratch0, Wscratch0, carry);
-            }
-            code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-        } else {
-            auto Wnz = ctx.reg_alloc.ReadW(args[0]);
-            auto Wc = ctx.reg_alloc.ReadW(args[1]);
-            RegAlloc::Realize(Wnz, Wc);
-
-            code.LDR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-            code.AND(Wscratch0, Wscratch0, 0x10000000);
-            code.ORR(Wscratch0, Wscratch0, Wnz);
-            code.ORR(Wscratch0, Wscratch0, Wc);
-            code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_nzcv));
-        }
+    std::optional<RAReg<oaknut::WReg>> Wnz, Wc;
+    if (!args[0].IsImmediate()) {
+        Wnz.emplace(ctx.reg_alloc.ReadW(args[0]));
+        RegAlloc::Realize(*Wnz);
     }
+    if (!args[1].IsImmediate()) {
+        Wc.emplace(ctx.reg_alloc.ReadW(args[1]));
+        RegAlloc::Realize(*Wc);
+    }
+
+    EmitChangeGuestFlags(code, ctx, 0x1000'0000, in_flags, [&] {
+        if (Wnz) {
+            code.ORR(Wscratch0, Wscratch0, *Wnz);
+        }
+        if (Wc) {
+            code.ORR(Wscratch0, Wscratch0, *Wc);
+        } else if (args[1].GetImmediateU1()) {
+            code.ORR(Wscratch0, Wscratch0, 0x2000'0000);
+        }
+    });
 }
 
 template<>
 void EmitIR<IR::Opcode::A32GetCFlag>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    const bool in_host = ctx.host_flags_valid == host_flags_nzcv;
+    if (in_host && OnlyCarriesIn(ctx, inst) && ctx.reg_alloc.DefineInFlags(inst)) {
+        return;
+    }
     auto Wflag = ctx.reg_alloc.WriteW(inst);
     RegAlloc::Realize(Wflag);
 
-    code.LDR(Wflag, Xstate, offsetof(A32JitState, cpsr_nzcv));
+    in_host ? code.MRS(Wflag->toX(), oaknut::SystemReg::NZCV) : code.LDR(Wflag, Xstate, offsetof(A32JitState, cpsr_nzcv));
     code.AND(Wflag, Wflag, 1 << 29);
 }
 
@@ -570,13 +848,53 @@ void EmitIR<IR::Opcode::A32SetGEFlagsCompressed>(oaknut::CodeGenerator& code, Em
     code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_ge));
 }
 
+static void EmitStoreBXLocation(oaknut::CodeGenerator& code, u32 upper_without_t, oaknut::WReg Wpc) {
+    code.ANDS(Wscratch0, Wpc, 1);
+    code.MOV(Wscratch1, 3);
+    code.CSEL(Wscratch1, Wscratch0, Wscratch1, NE);
+    code.BIC(Wscratch1, Wpc, Wscratch1);
+    code.MOV(Wscratch0, upper_without_t);
+    code.CINC(Wscratch0, Wscratch0, NE);
+    code.STP(Wscratch1, Wscratch0, Xstate, state_location_offset);
+}
+
+enum class BranchAtTheEnd {
+    No,
+    Return,
+    Jump,  // or call
+};
+
+// Whether nothing comes behind the branch, so that it can leave the block itself
+static BranchAtTheEnd IsBranchAtTheEnd(EmitContext& ctx, IR::Inst* inst) {
+    if (!ctx.conf.UseReturnStack() || A32::LocationDescriptor{ctx.block.Location()}.SingleStepping()) {
+        return BranchAtTheEnd::No;
+    }
+    if (!std::all_of(std::next(IR::Block::iterator{inst}), ctx.block.end(), [](const IR::Inst& i) { return i.GetOpcode() == IR::Opcode::Void; })) {
+        return BranchAtTheEnd::No;
+    }
+    const IR::Term::Terminal terminal = ctx.block.GetTerminal();
+    if (boost::get<IR::Term::PopRSBHint>(&terminal) && !ctx.call_returns_to) {
+        return BranchAtTheEnd::Return;
+    }
+    return boost::get<IR::Term::FastDispatchHint>(&terminal) ? BranchAtTheEnd::Jump : BranchAtTheEnd::No;
+}
+
+static void EmitDispatchTo(oaknut::CodeGenerator& code, EmitContext& ctx, u32 upper_without_t, oaknut::WReg Wpc) {
+    code.MOV(W0, Wpc);
+    code.MOV(W1, upper_without_t);
+    if (IsCall(ctx)) {
+        EmitRelocation(code, ctx, LinkTarget::CallDispatchTo);
+        EmitLinkedBranch(code, ctx, *ctx.call_returns_to);
+    } else {
+        EmitRelocation(code, ctx, LinkTarget::DispatchTo);
+    }
+}
+
 template<>
 void EmitIR<IR::Opcode::A32BXWritePC>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
-    const u32 upper_without_t = (A32::LocationDescriptor{ctx.block.EndLocation()}.SetSingleStepping(false).UniqueHash() >> 32) & 0xFFFFFFFE;
-
-    static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+    const u32 upper_without_t = UpperLocation(ctx, ctx.block.EndLocation()) & 0xFFFFFFFE;
 
     if (args[0].IsImmediate()) {
         const u32 new_pc = args[0].GetImmediateU32();
@@ -584,36 +902,59 @@ void EmitIR<IR::Opcode::A32BXWritePC>(oaknut::CodeGenerator& code, EmitContext& 
         const u32 new_upper = upper_without_t | (mcl::bit::get_bit<0>(new_pc) ? 1 : 0);
 
         code.MOV(Xscratch0, (u64{new_upper} << 32) | (new_pc & mask));
-        code.STUR(Xscratch0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
-    } else {
-        auto Wpc = ctx.reg_alloc.ReadW(args[0]);
-        RegAlloc::Realize(Wpc);
-        ctx.reg_alloc.SpillFlags();
-
-        code.ANDS(Wscratch0, Wpc, 1);
-        code.MOV(Wscratch1, 3);
-        code.CSEL(Wscratch1, Wscratch0, Wscratch1, NE);
-        code.BIC(Wscratch1, Wpc, Wscratch1);
-        code.MOV(Wscratch0, upper_without_t);
-        code.CINC(Wscratch0, Wscratch0, NE);
-        code.STP(Wscratch1, Wscratch0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+        code.STUR(Xscratch0, Xstate, state_location_offset);
+        return;
     }
+
+    auto Wpc = ctx.reg_alloc.ReadW(args[0]);
+    RegAlloc::Realize(Wpc);
+
+    const BranchAtTheEnd end = IsBranchAtTheEnd(ctx, inst);
+    if (end == BranchAtTheEnd::No) {
+        ctx.reg_alloc.SpillFlags();
+        EmitStoreBXLocation(code, upper_without_t, Wpc);
+        return;
+    }
+
+    ctx.fpsr.Load();
+    EmitFlagsForNextBlock(code, ctx);
+    ctx.terminal_emitted = true;
+
+    if (end == BranchAtTheEnd::Jump) {
+        EmitDispatchTo(code, ctx, upper_without_t, Wpc);
+        return;
+    }
+
+    SharedLabel other = GenSharedLabel();
+    code.LDP(Xscratch0, Xscratch1, Xrsb, PRE_INDEXED, -s32(sizeof(RSBEntry)));
+    code.SUB(Xscratch0, Xscratch0, Wpc, UXTW);
+    code.CBNZ(Xscratch0, *other);
+    code.RET(Xscratch1);
+    ctx.deferred_emits.emplace_back([&code, &ctx, other, upper_without_t, Wpc = *Wpc] {
+        code.l(*other);
+        EmitRepairReturnStack(code);
+        EmitDispatchTo(code, ctx, upper_without_t, Wpc);
+    });
 }
 
 template<>
 void EmitIR<IR::Opcode::A32UpdateUpperLocationDescriptor>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst*) {
+    if (SetsUpperLocationItself(ctx.block)) {
+        return;
+    }
     for (auto& inst : ctx.block) {
-        if (inst.GetOpcode() == IR::Opcode::A32BXWritePC) {
+        if (inst.GetOpcode() == IR::Opcode::A32BXWritePC || (inst.GetOpcode() == IR::Opcode::A32SetRegister && inst.GetArg(0).GetA32RegRef() == A32::Reg::PC)) {
             return;
         }
     }
-    EmitSetUpperLocationDescriptor(code, ctx, ctx.block.EndLocation(), ctx.block.Location());
+    code.MOV(Wscratch0, UpperLocation(ctx, ctx.block.EndLocation()));
+    code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
 }
 
 template<>
 void EmitIR<IR::Opcode::A32CallSupervisor>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.reg_alloc.PrepareForCall();
+    ctx.reg_alloc.PrepareForGuestStateCall();
 
     if (ctx.conf.enable_cycle_counting) {
         code.LDR(X1, SP, offsetof(StackLayout, cycles_to_run));
@@ -623,6 +964,9 @@ void EmitIR<IR::Opcode::A32CallSupervisor>(oaknut::CodeGenerator& code, EmitCont
 
     code.MOV(W1, args[0].GetImmediateU32());
     EmitRelocation(code, ctx, LinkTarget::CallSVC);
+    // Where the flags end at calls they were not stored for this one. What the state has is as good as anything for code that is not known
+    // to read them.
+    ctx.flags_in_state = true;
 
     if (ctx.conf.enable_cycle_counting) {
         EmitRelocation(code, ctx, LinkTarget::GetTicksRemaining);
@@ -634,7 +978,7 @@ void EmitIR<IR::Opcode::A32CallSupervisor>(oaknut::CodeGenerator& code, EmitCont
 template<>
 void EmitIR<IR::Opcode::A32ExceptionRaised>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.reg_alloc.PrepareForCall();
+    ctx.reg_alloc.PrepareForGuestStateCall();
 
     if (ctx.conf.enable_cycle_counting) {
         code.LDR(X1, SP, offsetof(StackLayout, cycles_to_run));
@@ -669,7 +1013,7 @@ void EmitIR<IR::Opcode::A32InstructionSynchronizationBarrier>(oaknut::CodeGenera
         return;
     }
 
-    ctx.reg_alloc.PrepareForCall();
+    ctx.reg_alloc.PrepareForGuestStateCall();
     EmitRelocation(code, ctx, LinkTarget::InstructionSynchronizationBarrierRaised);
 }
 
@@ -681,9 +1025,8 @@ void EmitIR<IR::Opcode::A32GetFpscr>(oaknut::CodeGenerator& code, EmitContext& c
 
     static_assert(offsetof(A32JitState, fpsr) + sizeof(u32) == offsetof(A32JitState, fpsr_nzcv));
 
-    code.LDR(Wfpscr, Xstate, offsetof(A32JitState, upper_location_descriptor));
+    code.MOV(Wfpscr, UpperLocation(ctx, ctx.block.Location()) & 0xffff'0000);
     code.LDP(Wscratch0, Wscratch1, Xstate, offsetof(A32JitState, fpsr));
-    code.AND(Wfpscr, Wfpscr, 0xffff'0000);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
     code.ORR(Wfpscr, Wfpscr, Wscratch0);
 }
@@ -697,10 +1040,9 @@ void EmitIR<IR::Opcode::A32SetFpscr>(oaknut::CodeGenerator& code, EmitContext& c
 
     static_assert(offsetof(A32JitState, fpsr) + sizeof(u32) == offsetof(A32JitState, fpsr_nzcv));
 
-    code.LDR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
     code.MOV(Wscratch1, 0x07f7'0000);
     code.AND(Wscratch1, Wfpscr, Wscratch1);
-    code.AND(Wscratch0, Wscratch0, 0x0000'ffff);
+    code.MOV(Wscratch0, UpperLocation(ctx, ctx.block.EndLocation()) & 0x0000'ffff);
     code.ORR(Wscratch0, Wscratch0, Wscratch1);
     code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
 

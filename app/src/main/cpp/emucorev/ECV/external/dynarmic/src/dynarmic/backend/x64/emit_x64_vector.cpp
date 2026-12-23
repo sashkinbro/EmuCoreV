@@ -6020,6 +6020,22 @@ void EmitX64::EmitVectorZeroExtend64(EmitContext& ctx, IR::Inst* inst) {
     ctx.reg_alloc.DefineValue(inst, a);
 }
 
+void EmitX64::EmitVectorBitSelect(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitVectorFromHalves(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitVectorHighHalf(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitFPVectorMulElement32(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
 void EmitX64::EmitVectorZeroUpper(EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     const Xbyak::Xmm a = ctx.reg_alloc.UseScratchXmm(args[0]);

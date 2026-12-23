@@ -65,6 +65,9 @@ struct UserCallbacks : public TranslateCallbacks {
     // Memory must be interpreted as little endian.
     std::optional<std::uint32_t> MemoryReadCode(VAddr vaddr) override { return MemoryRead32(vaddr); }
 
+    // Whether code may be translated there ahead of its execution. Must not have side effects.
+    virtual bool IsCodeReadable(VAddr vaddr) { return MemoryReadCode(vaddr & ~VAddr(3)).has_value(); }
+
     // This function is called before the instruction at pc is read.
     // IR code can be emitted by the callee prior to instruction handling.
     // By returning true the callee precludes the translation of the instruction;
@@ -188,6 +191,15 @@ struct UserConfig {
     /// Recompiled code will use the page_table if this is available, otherwise memory
     /// accesses will hit the memory callbacks.
     bool recompile_on_fastmem_failure = true;
+
+    /// The 16 MiB before and behind the 4 GiB at fastmem_pointer never can be accessed.
+    /// Lets the code use host pointers with offsets; best with fastmem_pointer aligned to 4 GiB.
+    bool fastmem_has_guards = false;
+
+    /// No function hands over NZCV to its caller or to a supervisor call (the procedure call standard says so), so nothing has to produce
+    /// them for a return. The code behind every call is checked before the call runs: once some is found that reads them, all code is
+    /// generated anew without this.
+    bool flags_end_with_functions = false;
 
     /// Determines if we should use the above fastmem_pointer for exclusive reads and
     /// writes. On x64, dynarmic currently relies on x64 cmpxchg semantics which may not

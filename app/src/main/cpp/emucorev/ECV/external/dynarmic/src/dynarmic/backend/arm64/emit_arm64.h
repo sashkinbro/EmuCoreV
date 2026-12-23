@@ -34,6 +34,17 @@ enum class Cond;
 enum class Opcode;
 }  // namespace Dynarmic::IR
 
+#if ECV_ORACLE
+// lab: parts of the JIT left out to find a wrong one (bits 0-20 belong to the emulator)
+namespace Dynarmic {
+extern std::uint32_t lab_off;
+enum : std::uint32_t { lab_combine_vectors = 1u << 21, lab_result_hints = 1u << 22, lab_vector_hints = 1u << 23, lab_block_groups = 1u << 24, lab_guest_pointers = 1u << 25, lab_stored_values = 1u << 26, lab_only_lower = 1u << 27 };
+}  // namespace Dynarmic
+#define ECV_LAB_OFF(part) ((::Dynarmic::lab_off & ::Dynarmic::part) != 0)
+#else
+#define ECV_LAB_OFF(part) false
+#endif
+
 namespace Dynarmic::Backend::Arm64 {
 
 struct EmitContext;
@@ -42,6 +53,9 @@ using CodePtr = std::byte*;
 
 enum class LinkTarget {
     ReturnToDispatcher,
+    CallDispatcher,  // the same with BL: the call behind it returns to the next instruction
+    DispatchTo,      // W0: guest address with the T bit, W1: upper half of its location without the T flag. The state need not know them.
+    CallDispatchTo,
     ReturnFromRunCode,
     ReadMemory8,
     ReadMemory16,
@@ -90,12 +104,17 @@ struct Relocation {
 
 enum class BlockRelocationType {
     Branch,
-    MoveToScratch1,
+    FallThrough,  // the target follows right behind. Once it is gone, its first instruction leads away: nothing else gets there any more.
+    BranchIf,  // B.cond, CBZ or CBNZ; goes to the unlinked way if the target is too far for one of these
+    // BL to the EmitPushReturn in front of the block; behind the block if there is none
+    Call,
 };
 
 struct BlockRelocation {
     std::ptrdiff_t code_offset;
     BlockRelocationType type;
+    std::ptrdiff_t unlinked_offset;  // where to go as long as the target does not exist
+    u32 condition = 0;               // BranchIf: the instruction without its target
 };
 
 struct EmittedBlockInfo {
@@ -109,6 +128,8 @@ struct EmittedBlockInfo {
 struct EmitConfig {
     OptimizationFlag optimizations;
     bool HasOptimization(OptimizationFlag f) const { return (f & optimizations) != no_optimizations; }
+    // Both live in the same host register
+    bool UseReturnStack() const { return HasOptimization(OptimizationFlag::ReturnStackBuffer) && !enable_cycle_counting; }
 
     bool hook_isb;
 
@@ -136,6 +157,20 @@ struct EmitConfig {
     bool recompile_on_fastmem_failure;
     size_t fastmem_address_space_bits;
     bool silently_mirror_fastmem;
+    bool fastmem_has_guards;
+
+    // The NZCV of the host are the guest's flags whenever one block goes to the next
+    bool FlagsStayInHost() const { return !enable_cycle_counting && !check_halt_on_memory_access; }
+
+    // An access is the memory instruction alone and never ends the block
+    bool PlainFastmem() const {
+        return fastmem_pointer && !check_halt_on_memory_access && (fastmem_address_space_bits == 64 || (fastmem_address_space_bits == 32 && silently_mirror_fastmem));
+    }
+
+    // guest_pointers.h
+    bool UseGuestPointers() const { return PlainFastmem() && fastmem_has_guards && fastmem_address_space_bits == 32; }
+    // guest_registers.h
+    bool StackPointerIsPointer() const { return UseGuestPointers() && static_cast<u32>(*fastmem_pointer) == 0; }
 
     // Timing
     bool wall_clock_cntpct;
@@ -146,8 +181,7 @@ struct EmitConfig {
 
     // Frontend specific callbacks
     FP::FPCR (*descriptor_to_fpcr)(const IR::LocationDescriptor& descriptor);
-    oaknut::Label (*emit_cond)(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond);
-    void (*emit_condition_failed_terminal)(oaknut::CodeGenerator& code, EmitContext& ctx);
+    void (*emit_block_condition)(oaknut::CodeGenerator& code, EmitContext& ctx);
     void (*emit_terminal)(oaknut::CodeGenerator& code, EmitContext& ctx);
     void (*emit_check_memory_abort)(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, oaknut::Label& end);
 
@@ -163,19 +197,17 @@ struct EmitConfig {
     bool very_verbose_debugging_output;
 };
 
-EmittedBlockInfo EmitArm64(oaknut::CodeGenerator& code, IR::Block block, const EmitConfig& emit_conf, FastmemManager& fastmem_manager);
+// Blocks that follow each other. Their usual ways come first, one behind the other, and everything unusual behind all of them: where the
+// last branch of a block goes to the next one, it needs no branch.
+std::vector<EmittedBlockInfo> EmitArm64(oaknut::CodeGenerator& code, std::vector<IR::Block>& blocks, const EmitConfig& emit_conf, FastmemManager& fastmem_manager);
 
 template<IR::Opcode op>
 void EmitIR(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 void EmitRelocation(oaknut::CodeGenerator& code, EmitContext& ctx, LinkTarget link_target);
-void EmitBlockLinkRelocation(oaknut::CodeGenerator& code, EmitContext& ctx, const IR::LocationDescriptor& descriptor, BlockRelocationType type);
-oaknut::Label EmitA32Cond(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond);
-oaknut::Label EmitA64Cond(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond);
+void EmitBlockLinkRelocation(oaknut::CodeGenerator& code, EmitContext& ctx, const IR::LocationDescriptor& descriptor, BlockRelocationType type, std::ptrdiff_t branch_offset, u32 condition = 0);
+void EmitA32BlockCondition(oaknut::CodeGenerator& code, EmitContext& ctx);
+std::optional<IR::LocationDescriptor> A32BlockBehind(const IR::Block& block);
 void EmitA32Terminal(oaknut::CodeGenerator& code, EmitContext& ctx);
-void EmitA64Terminal(oaknut::CodeGenerator& code, EmitContext& ctx);
-void EmitA32ConditionFailedTerminal(oaknut::CodeGenerator& code, EmitContext& ctx);
-void EmitA64ConditionFailedTerminal(oaknut::CodeGenerator& code, EmitContext& ctx);
 void EmitA32CheckMemoryAbort(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, oaknut::Label& end);
-void EmitA64CheckMemoryAbort(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst, oaknut::Label& end);
 
 }  // namespace Dynarmic::Backend::Arm64

@@ -33,6 +33,10 @@ bool TranslatorVisitor::arm_LDC(Cond cond, bool p, bool u, bool d, bool w, Reg n
         return arm_UDF();
     }
 
+    if (n == Reg::PC && w) {
+        return UnpredictableInstruction();
+    }
+
     const bool two = cond == Cond::NV;
 
     if (two || ArmConditionPassed(cond)) {

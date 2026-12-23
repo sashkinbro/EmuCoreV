@@ -9,7 +9,10 @@
 #include "dynarmic/backend/arm64/abi.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/emit_context.h"
+#include "dynarmic/backend/arm64/guest_registers.h"
 #include "dynarmic/backend/arm64/reg_alloc.h"
+#include "dynarmic/frontend/A32/a32_location_descriptor.h"
+#include "dynarmic/interface/A32/config.h"
 #include "dynarmic/interface/A32/coprocessor.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/microinstruction.h"
@@ -19,8 +22,17 @@ namespace Dynarmic::Backend::Arm64 {
 
 using namespace oaknut::util;
 
-static void EmitCoprocessorException() {
-    ASSERT_FALSE("Should raise coproc exception here");
+// No such coprocessor. This may be data that only looks like code, translated because it lies behind a call that never returns:
+// it matters only if the guest really gets here.
+static void EmitCoprocessorException(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    ctx.reg_alloc.PrepareForGuestStateCall();
+    code.MOV(W1, A32::LocationDescriptor{ctx.block.Location()}.PC());
+    code.MOV(W2, static_cast<u32>(A32::Exception::UndefinedInstruction));
+    EmitRelocation(code, ctx, LinkTarget::ExceptionRaised);
+    if (inst->GetType() != IR::Type::Void) {
+        code.MOV(X0, XZR);
+        ctx.reg_alloc.DefineAsRegister(inst, X0);
+    }
 }
 
 static void CallCoprocCallback(oaknut::CodeGenerator& code, EmitContext& ctx, A32::Coprocessor::Callback callback, IR::Inst* inst = nullptr, std::optional<Argument::copyable_reference> arg0 = {}, std::optional<Argument::copyable_reference> arg1 = {}) {
@@ -31,7 +43,9 @@ static void CallCoprocCallback(oaknut::CodeGenerator& code, EmitContext& ctx, A3
     }
 
     code.MOV(Xscratch0, reinterpret_cast<u64>(callback.function));
+    EmitStoreGuestRegisters(code);
     code.BLR(Xscratch0);
+    EmitReloadGuestRegisters(code);
 
     if (inst) {
         ctx.reg_alloc.DefineAsRegister(inst, X0);
@@ -51,13 +65,13 @@ void EmitIR<IR::Opcode::A32CoprocInternalOperation>(oaknut::CodeGenerator& code,
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileInternalOperation(two, opc1, CRd, CRn, CRm, opc2);
     if (!action) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -77,14 +91,14 @@ void EmitIR<IR::Opcode::A32CoprocSendOneWord>(oaknut::CodeGenerator& code, EmitC
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileSendOneWord(two, opc1, CRn, CRm, opc2);
 
     if (std::holds_alternative<std::monostate>(action)) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -118,14 +132,14 @@ void EmitIR<IR::Opcode::A32CoprocSendTwoWords>(oaknut::CodeGenerator& code, Emit
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileSendTwoWords(two, opc, CRm);
 
     if (std::holds_alternative<std::monostate>(action)) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -163,14 +177,14 @@ void EmitIR<IR::Opcode::A32CoprocGetOneWord>(oaknut::CodeGenerator& code, EmitCo
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileGetOneWord(two, opc1, CRn, CRm, opc2);
 
     if (std::holds_alternative<std::monostate>(action)) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -202,14 +216,14 @@ void EmitIR<IR::Opcode::A32CoprocGetTwoWords>(oaknut::CodeGenerator& code, EmitC
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     auto action = coproc->CompileGetTwoWords(two, opc, CRm);
 
     if (std::holds_alternative<std::monostate>(action)) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -252,13 +266,13 @@ void EmitIR<IR::Opcode::A32CoprocLoadWords>(oaknut::CodeGenerator& code, EmitCon
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileLoadWords(two, long_transfer, CRd, option);
     if (!action) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
@@ -283,13 +297,13 @@ void EmitIR<IR::Opcode::A32CoprocStoreWords>(oaknut::CodeGenerator& code, EmitCo
 
     std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
     if (!coproc) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 
     const auto action = coproc->CompileStoreWords(two, long_transfer, CRd, option);
     if (!action) {
-        EmitCoprocessorException();
+        EmitCoprocessorException(code, ctx, inst);
         return;
     }
 

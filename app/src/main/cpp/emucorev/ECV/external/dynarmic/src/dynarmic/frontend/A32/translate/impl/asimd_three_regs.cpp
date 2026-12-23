@@ -324,8 +324,8 @@ bool TranslatorVisitor::asimd_VBIC_reg(bool D, size_t Vn, size_t Vd, bool N, boo
 }
 
 bool TranslatorVisitor::asimd_VORR_reg(bool D, size_t Vn, size_t Vd, bool N, bool Q, bool M, size_t Vm) {
-    return BitwiseInstruction<false>(*this, D, Vn, Vd, N, Q, M, Vm, [this](const auto& reg_n, const auto& reg_m) {
-        return ir.VectorOr(reg_n, reg_m);
+    return BitwiseInstruction<false>(*this, D, Vn, Vd, N, Q, M, Vm, [&](const auto& reg_n, const auto& reg_m) {
+        return Vn == Vm && N == M ? reg_m : ir.VectorOr(reg_n, reg_m);
     });
 }
 
@@ -770,7 +770,7 @@ bool TranslatorVisitor::asimd_VMLA_float(bool D, bool sz, size_t Vn, size_t Vd, 
 bool TranslatorVisitor::asimd_VMLS_float(bool D, bool sz, size_t Vn, size_t Vd, bool N, bool Q, bool M, size_t Vm) {
     return FloatingPointInstruction(*this, D, sz, Vn, Vd, N, Q, M, Vm, [this](const auto& reg_d, const auto& reg_n, const auto& reg_m) {
         const auto product = ir.FPVectorMul(32, reg_n, reg_m, false);
-        return ir.FPVectorAdd(32, reg_d, ir.FPVectorNeg(32, product), false);
+        return ir.FPVectorSub(32, reg_d, product, false);
     });
 }
 

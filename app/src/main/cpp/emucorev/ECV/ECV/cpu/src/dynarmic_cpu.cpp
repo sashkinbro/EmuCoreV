@@ -17,6 +17,7 @@
 
 #include "cpu/common.h"
 #include <cpu/impl/dynarmic_cpu.h>
+#include <cpu/import_code.h>
 #include <cpu/owner_lock.h>
 #include <cpu/state.h>
 #include <util/log.h>
@@ -27,6 +28,12 @@
 #include <mem/ptr.h>
 
 #include <dynarmic/frontend/A32/a32_ir_emitter.h>
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#include <cstdlib>
+#include <sys/system_properties.h>
+#endif
+#include <dynarmic/frontend/A32/a32_types.h>
 #include <dynarmic/interface/A32/coprocessor.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include <dynarmic/interface/fault_hook.h>
@@ -230,6 +237,32 @@ public:
     }
 };
 
+static std::atomic<ImportCodeFn> import_code_fn{ nullptr };
+
+#if ECV_ORACLE && defined(__ANDROID__)
+// lab: `setprop debug.ecv.jitoff HEX` before a start leaves parts of the JIT out. Bits 0-15: optimisation flags, then the ones below and
+// those of Dynarmic::lab_off.
+namespace Dynarmic {
+extern std::uint32_t lab_off;
+}
+namespace lab_jit {
+enum : uint32_t { flags_end = 1u << 16, guards = 1u << 17, constants = 1u << 18, import_code = 1u << 19, fastmem = 1u << 20 };
+static uint32_t off() {
+    static const uint32_t value = [] {
+        char text[PROP_VALUE_MAX] = {};
+        __system_property_get("debug.ecv.jitoff", text);
+        Dynarmic::lab_off = static_cast<uint32_t>(std::strtoul(text, nullptr, 16));
+        __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "jit parts left out: %08x", Dynarmic::lab_off);
+        return Dynarmic::lab_off;
+    }();
+    return value;
+}
+} // namespace lab_jit
+#define LAB_JIT_OFF(part) ((lab_jit::off() & lab_jit::part) != 0)
+#else
+#define LAB_JIT_OFF(part) false
+#endif
+
 class ArmDynarmicCallback : public Dynarmic::A32::UserCallbacks {
     friend class DynarmicCPU;
 
@@ -359,6 +392,51 @@ public:
             return std::nullopt;
         }
         return MemoryRead32(addr);
+    }
+
+    // An import stub is "svc #0; mov pc, lr; NID" (load_func_imports).
+    CallCode EmitCall(Dynarmic::A32::VAddr target, Dynarmic::A32::IREmitter &ir) override {
+        const ImportCodeFn import_code = import_code_fn.load(std::memory_order_relaxed);
+        if (!import_code || LAB_JIT_OFF(import_code) || (target & 3) || !IsCodeReadable(target) || !IsCodeReadable(target + 8))
+            return {};
+        const uint32_t *const stub = Ptr<const uint32_t>(target).get(*parent->mem);
+        if (stub[0] != 0xEF000000 || stub[1] != 0xE1A0F00E)
+            return {};
+        const ImportCode code = import_code(stub[2]);
+        if (code.leaf >= 0 && parent->svc_in_place)
+            return { target, target + 12, LEAF_SVC | static_cast<uint32_t>(code.leaf) };
+        if (!code.body)
+            return {};
+
+        using Dynarmic::A32::Reg;
+        constexpr auto normal = Dynarmic::IR::AccType::NORMAL;
+        Dynarmic::IR::U32 value = ir.GetRegister(Reg::R0);
+        for (uint8_t i = 0; i < code.body->step_count; i++) {
+            const auto [op, operand] = code.body->steps[i];
+            const auto address = [&] { return Dynarmic::IR::U32{ ir.Add(value, ir.Imm32(operand)) }; };
+            switch (op) {
+            case ImportStep::Op::load8: value = ir.ZeroExtendByteToWord(ir.ReadMemory8(address(), normal)); break;
+            case ImportStep::Op::load16: value = ir.ZeroExtendHalfToWord(ir.ReadMemory16(address(), normal)); break;
+            case ImportStep::Op::load32: value = ir.ReadMemory32(address(), normal); break;
+            case ImportStep::Op::shift_left: value = ir.LogicalShiftLeft(value, ir.Imm8(static_cast<uint8_t>(operand))); break;
+            case ImportStep::Op::shift_right: value = ir.LogicalShiftRight(value, ir.Imm8(static_cast<uint8_t>(operand))); break;
+            case ImportStep::Op::bit_and: value = ir.And(value, ir.Imm32(operand)); break;
+            case ImportStep::Op::store_arg1: ir.WriteMemory32(address(), ir.GetRegister(Reg::R1), normal); break;
+            case ImportStep::Op::thread_id: value = ir.Imm32(static_cast<uint32_t>(parent->thread_id)); break;
+            }
+        }
+        if (code.body->returns)
+            ir.SetRegister(Reg::R0, value);
+        return { target, target + 12 };
+    }
+
+    // The JIT looks ahead: nothing may be noted or logged here
+    bool IsCodeReadable(Dynarmic::A32::VAddr addr) override {
+        return addr >= parent->mem->host_page_size && is_valid_addr(*parent->mem, static_cast<Address>(addr));
+    }
+
+    bool IsReadOnlyMemory(Dynarmic::A32::VAddr addr) override {
+        return !LAB_JIT_OFF(constants) && is_constant(*parent->mem, static_cast<Address>(addr));
     }
 
     static void TraceInstruction(uint64_t self_, uint64_t address, uint64_t is_thumb) {
@@ -673,7 +751,31 @@ public:
         LOG_ERROR("Unimplemented instruction at address {}:\n{}", log_hex(addr), save_context(*parent).description());
     }
 
+#if ECV_ORACLE && defined(__ANDROID__)
+    // lab: what a thread that dies had in its registers and around its pc, whatever the log settings are
+    void lab_report(uint32_t pc, int exception) {
+        const CPUContext c = cpu->save_context();
+        std::string text = fmt::format("cpu error: thread {} exception {} pc {:08X} cpsr {:08X} fpscr {:08X}", parent->thread_id, exception, pc, c.cpsr, c.fpscr);
+        for (int i = 0; i < 16; i++)
+            text += fmt::format(" r{}={:08X}", i, c.cpu_registers[i]);
+        __android_log_print(ANDROID_LOG_FATAL, "ECVLAB", "%s", text.c_str());
+        for (const uint32_t base : { (pc & ~15u) - 32, (c.cpu_registers[14] & ~15u) - 32, c.cpu_registers[13] & ~15u }) {
+            text = fmt::format("cpu error: {:08X}:", base);
+            uint32_t words[24];
+            if (debug_safe_copy_guest(*parent->mem, base, words, sizeof(words)))
+                for (const uint32_t w : words)
+                    text += fmt::format(" {:08X}", w);
+            __android_log_print(ANDROID_LOG_FATAL, "ECVLAB", "%s", text.c_str());
+        }
+    }
+#endif
+
     void ExceptionRaised(uint32_t pc, Dynarmic::A32::Exception exception) override {
+#if ECV_ORACLE && defined(__ANDROID__)
+        using E = Dynarmic::A32::Exception;
+        if (exception == E::UndefinedInstruction || exception == E::DecodeError || exception == E::NoExecuteFault || exception == E::UnpredictableInstruction)
+            lab_report(pc, static_cast<int>(exception));
+#endif
         switch (exception) {
         case Dynarmic::A32::Exception::Breakpoint: {
             cpu->break_ = true;
@@ -727,7 +829,7 @@ public:
 
     void CallSVC(uint32_t svc) override {
         // the guest registers are in the JIT state here, and the next block starts from that state
-        if (parent->svc_in_place && parent->svc_in_place(parent->svc_owner))
+        if ((svc & LEAF_SVC) && parent->svc_in_place(parent->svc_owner, svc & ~LEAF_SVC))
             return;
         parent->svc_called = true;
         parent->svc = svc;
@@ -742,6 +844,10 @@ public:
 };
 
 Dynarmic::ExclusiveMonitor DynarmicCPU::shared_monitor(MAX_CORE_COUNT);
+
+void set_import_code(ImportCodeFn fn) {
+    import_code_fn.store(fn, std::memory_order_relaxed);
+}
 
 void reset_process_exclusive_monitor() {
     DynarmicCPU::shared_monitor.Clear();
@@ -760,12 +866,14 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     if (parent->mem->use_page_table) {
         config.page_table = (log_mem || !cpu_opt || read_watch) ? nullptr : reinterpret_cast<decltype(config.page_table)>(parent->mem->page_table.get());
         config.absolute_offset_page_table = true;
-    } else if (!log_mem && cpu_opt && !read_watch) {
+    } else if (!log_mem && cpu_opt && !read_watch && !LAB_JIT_OFF(fastmem)) {
         config.fastmem_pointer = std::bit_cast<uintptr_t>(parent->mem->memory.get());
 #ifndef _WIN32
+        config.fastmem_has_guards = !LAB_JIT_OFF(guards); // see reserve_memory in mem.cpp
         Dynarmic::fault_hook.store(&resolve_guest_access_fault, std::memory_order_release);
 #endif
     }
+    config.flags_end_with_functions = !LAB_JIT_OFF(flags_end);
     config.hook_hint_instructions = false;
     config.hook_wfi_instruction = true;
     config.global_monitor = &shared_monitor;
@@ -778,6 +886,9 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     config.processor_id = core_id;
     config.optimizations = cpu_opt ? Dynarmic::all_safe_optimizations : Dynarmic::no_optimizations;
     config.enable_cycle_counting = false;
+#if ECV_ORACLE && defined(__ANDROID__)
+    config.optimizations &= ~static_cast<Dynarmic::OptimizationFlag>(lab_jit::off() & 0xFFFF);
+#endif
 
     return std::make_unique<Dynarmic::A32::Jit>(config);
 }

@@ -43,7 +43,8 @@ struct CPUContext {
     std::array<uint32_t, 16> cpu_registers{};
     std::array<float, 64> fpu_registers{};
     uint32_t cpsr = 0;
-    uint32_t fpscr = 0;
+    // A thread of the console starts with this, whatever the one that made it has set: default NaN, flush to zero. (Measured there.)
+    uint32_t fpscr = 0x03000000;
     // CP15 state used for save states; tpidruro is guest-visible thread-local storage.
     uint32_t tpidruro = 0;
     uint32_t sctlr = 0;

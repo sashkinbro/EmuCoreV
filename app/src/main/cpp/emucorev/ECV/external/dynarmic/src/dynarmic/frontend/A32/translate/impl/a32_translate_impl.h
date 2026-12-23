@@ -29,8 +29,19 @@ struct TranslatorVisitor final {
     A32::IREmitter ir;
     ConditionalState cond_state = ConditionalState::None;
     TranslationOptions options;
+    TranslateCallbacks* callbacks = nullptr;
 
     size_t current_instruction_size;
+
+    // Tries to do a call to the ARM code at target without a jump; LR is set already. False: jump there.
+    // next: where the call returns to; nothing: it is the code at the target itself that is translated.
+    // ends_block says whether the terminal has been set.
+    bool EmitCall(u32 target, std::optional<LocationDescriptor> next, bool& ends_block);
+
+    // Extension registers one behind another from and to memory, counted in words: S0 is 0, D1 is 2, Q1 is 4
+    void LoadExtRegs(size_t first_word, size_t words, IR::U32 address);
+    void StoreExtRegs(size_t first_word, size_t words, IR::U32 address);
+    static size_t WordOf(ExtReg reg) { return RegNumber(reg) * (IsQuadExtReg(reg) ? 4 : IsDoubleExtReg(reg) ? 2 : 1); }
 
     bool ArmConditionPassed(Cond cond);
     bool ThumbConditionPassed();

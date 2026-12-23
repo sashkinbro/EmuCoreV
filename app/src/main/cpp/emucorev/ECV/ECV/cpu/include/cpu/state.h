@@ -34,8 +34,8 @@ struct CPUState {
     CPUInterfacePtr cpu;
     bool svc_called;
     uint32_t svc;
-    // Runs a system call without leaving the JIT; false: it needs the ordinary way out. Set by the thread that owns this CPU.
-    bool (*svc_in_place)(void *owner) = nullptr;
+    // Runs a leaf import (cpu/import_code.h) without leaving the JIT; false: it needs the ordinary way out. Set by the thread that owns this CPU.
+    bool (*svc_in_place)(void *owner, uint32_t leaf) = nullptr;
     void *svc_owner = nullptr;
 
     // Exception handler support (kubridge abort handlers)

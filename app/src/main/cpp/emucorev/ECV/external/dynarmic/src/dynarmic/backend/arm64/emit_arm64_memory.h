@@ -29,4 +29,7 @@ void EmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* in
 template<size_t bitsize>
 void EmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 
+// Two accesses of UseGuestPointers with one instruction. False: nothing emitted, they have to be done one by one.
+bool EmitMemoryPair(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* first, IR::Inst* second);
+
 }  // namespace Dynarmic::Backend::Arm64

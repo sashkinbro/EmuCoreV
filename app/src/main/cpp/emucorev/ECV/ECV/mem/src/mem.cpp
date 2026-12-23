@@ -56,6 +56,8 @@
 
 constexpr uint32_t STANDARD_PAGE_SIZE = KiB(4);
 constexpr size_t TOTAL_MEM_SIZE = GiB(4);
+// In front of and behind it, see UserConfig::fastmem_has_guards of the JIT
+constexpr size_t MEM_GUARD_SIZE = MiB(16);
 constexpr bool LOG_PROTECT = false;
 #ifdef NDEBUG
 constexpr bool PAGE_NAME_TRACKING = false;
@@ -82,6 +84,38 @@ static std::string get_error_msg() {
 }
 #endif
 
+#ifndef _WIN32
+// The 4 GiB of the guest, aligned to 4 GiB and with MEM_GUARD_SIZE of untouchable memory on both sides: the JIT keeps host pointers into
+// it and lets the memory instructions add the offsets. Null if there is no room.
+static uint8_t *reserve_memory(uintptr_t preferred_base) {
+    constexpr size_t wanted = TOTAL_MEM_SIZE + 2 * MEM_GUARD_SIZE;
+    const auto reserve = [](uintptr_t hint, size_t size) -> uintptr_t {
+        void *const memory = mmap(reinterpret_cast<void *>(hint), size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+        return memory == MAP_FAILED ? 0 : reinterpret_cast<uintptr_t>(memory);
+    };
+
+    // The address is only a hint, the kernel may choose another one
+    uintptr_t start = reserve(preferred_base - MEM_GUARD_SIZE, wanted);
+    if (start == 0)
+        return nullptr;
+    if ((start + MEM_GUARD_SIZE) % TOTAL_MEM_SIZE != 0) {
+        munmap(reinterpret_cast<void *>(start), wanted);
+        // enough to find an aligned place in it, the rest goes back
+        start = reserve(0, wanted + TOTAL_MEM_SIZE);
+        if (start == 0)
+            return nullptr;
+        const uintptr_t base = (start + MEM_GUARD_SIZE + TOTAL_MEM_SIZE - 1) / TOTAL_MEM_SIZE * TOTAL_MEM_SIZE;
+        const uintptr_t first = base - MEM_GUARD_SIZE, behind = first + wanted, end = start + wanted + TOTAL_MEM_SIZE;
+        if (first != start)
+            munmap(reinterpret_cast<void *>(start), first - start);
+        if (behind != end)
+            munmap(reinterpret_cast<void *>(behind), end - behind);
+        start = first;
+    }
+    return reinterpret_cast<uint8_t *>(start + MEM_GUARD_SIZE);
+}
+#endif
+
 bool init(MemState &state, const bool use_page_table) {
 #ifdef _WIN32
     SYSTEM_INFO system_info = {};
@@ -93,7 +127,8 @@ bool init(MemState &state, const bool use_page_table) {
 
     assert(state.host_page_size >= 4096); // Limit imposed by Unicorn.
 
-    void *preferred_address = reinterpret_cast<void *>(1ULL << 34);
+    constexpr uintptr_t preferred_base = 1ULL << 34;
+    void *preferred_address = reinterpret_cast<void *>(preferred_base);
 
 #ifdef _WIN32
     state.memory = Memory(static_cast<uint8_t *>(VirtualAlloc(preferred_address, TOTAL_MEM_SIZE, MEM_RESERVE, PAGE_NOACCESS)), delete_memory);
@@ -107,18 +142,13 @@ bool init(MemState &state, const bool use_page_table) {
         }
     }
 #else
-    // http://man7.org/linux/man-pages/man2/mmap.2.html
-    const int prot = PROT_NONE;
-    const int flags = MAP_PRIVATE | MAP_ANONYMOUS;
-    const int fd = 0;
-    const off_t offset = 0;
-    // preferred_address is only a hint for mmap, if it can't use it, the kernel will choose itself the address
-    state.memory = Memory(static_cast<uint8_t *>(mmap(preferred_address, TOTAL_MEM_SIZE, prot, flags, fd, offset)), delete_memory);
-    if (state.memory.get() == MAP_FAILED) {
+    state.memory = Memory(reserve_memory(preferred_base), delete_memory);
+    if (!state.memory) {
         LOG_CRITICAL("mmap failed {}", get_error_msg());
         return false;
     }
 #endif
+    state.constant_ranges.clear();
 
     const size_t table_length = TOTAL_MEM_SIZE / STANDARD_PAGE_SIZE;
     state.alloc_table = AllocPageTable(new AllocMemPage[table_length]);
@@ -159,9 +189,25 @@ static void delete_memory(uint8_t *memory) {
         const BOOL ret = VirtualFree(memory, 0, MEM_RELEASE);
         assert(ret);
 #else
-        munmap(memory, TOTAL_MEM_SIZE);
+        munmap(memory - MEM_GUARD_SIZE, TOTAL_MEM_SIZE + 2 * MEM_GUARD_SIZE);
 #endif
     }
+}
+
+void add_constant_range(MemState &state, Address start, uint32_t size) {
+    const std::lock_guard<std::shared_mutex> lock(state.constant_ranges_mutex);
+    state.constant_ranges[start] = start + size;
+}
+
+void remove_constant_range(MemState &state, Address start) {
+    const std::lock_guard<std::shared_mutex> lock(state.constant_ranges_mutex);
+    state.constant_ranges.erase(start);
+}
+
+bool is_constant(const MemState &state, Address addr) {
+    const std::shared_lock<std::shared_mutex> lock(state.constant_ranges_mutex);
+    const auto behind = state.constant_ranges.upper_bound(addr);
+    return behind != state.constant_ranges.begin() && addr < std::prev(behind)->second;
 }
 
 bool is_valid_addr(const MemState &state, Address addr) {

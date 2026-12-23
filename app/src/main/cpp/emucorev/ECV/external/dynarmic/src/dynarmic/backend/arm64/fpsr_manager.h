@@ -14,6 +14,8 @@ struct WReg;
 
 namespace Dynarmic::Backend::Arm64 {
 
+// The exception flags of the guest gather in the FPSR of the host for as long as generated code runs; the state has them while C++ code runs.
+// Blocks begin and end with them in the FPSR. Code that disturbs the FPSR spills them first.
 class FpsrManager {
 public:
     explicit FpsrManager(oaknut::CodeGenerator& code, size_t state_fpsr_offset);
@@ -22,12 +24,10 @@ public:
     void Load();
     void Overwrite() { fpsr_loaded = false; }
 
-    void GetFpsr(oaknut::WReg);
-
 private:
     oaknut::CodeGenerator& code;
     size_t state_fpsr_offset;
-    bool fpsr_loaded = false;
+    bool fpsr_loaded = true;
 };
 
 }  // namespace Dynarmic::Backend::Arm64

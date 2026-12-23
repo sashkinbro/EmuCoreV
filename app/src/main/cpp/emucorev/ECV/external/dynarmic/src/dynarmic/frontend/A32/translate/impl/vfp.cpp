@@ -1181,25 +1181,9 @@ bool TranslatorVisitor::vfp_VPOP(Cond cond, bool D, size_t Vd, bool sz, Imm<8> i
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = ir.GetRegister(Reg::SP);
+    const IR::U32 address = ir.GetRegister(Reg::SP);
+    LoadExtRegs(WordOf(d), sz ? regs * 2 : regs, address);
     ir.SetRegister(Reg::SP, ir.Add(address, ir.Imm32(imm32)));
-
-    for (size_t i = 0; i < regs; ++i) {
-        if (sz) {
-            auto lo = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-            address = ir.Add(address, ir.Imm32(4));
-            auto hi = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-            address = ir.Add(address, ir.Imm32(4));
-            if (ir.current_location.EFlag()) {
-                std::swap(lo, hi);
-            }
-            ir.SetExtendedRegister(d + i, ir.Pack2x32To1x64(lo, hi));
-        } else {
-            const auto res = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-            ir.SetExtendedRegister(d + i, res);
-            address = ir.Add(address, ir.Imm32(4));
-        }
-    }
 
     return true;
 }
@@ -1222,25 +1206,9 @@ bool TranslatorVisitor::vfp_VPUSH(Cond cond, bool D, size_t Vd, bool sz, Imm<8> 
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = ir.Sub(ir.GetRegister(Reg::SP), ir.Imm32(imm32));
+    const IR::U32 address = ir.Sub(ir.GetRegister(Reg::SP), ir.Imm32(imm32));
     ir.SetRegister(Reg::SP, address);
-
-    for (size_t i = 0; i < regs; ++i) {
-        if (sz) {
-            const auto reg_d = ir.GetExtendedRegister(d + i);
-            auto lo = ir.LeastSignificantWord(reg_d);
-            auto hi = ir.MostSignificantWord(reg_d).result;
-            if (ir.current_location.EFlag())
-                std::swap(lo, hi);
-            ir.WriteMemory32(address, lo, IR::AccType::ATOMIC);
-            address = ir.Add(address, ir.Imm32(4));
-            ir.WriteMemory32(address, hi, IR::AccType::ATOMIC);
-            address = ir.Add(address, ir.Imm32(4));
-        } else {
-            ir.WriteMemory32(address, ir.GetExtendedRegister(d + i), IR::AccType::ATOMIC);
-            address = ir.Add(address, ir.Imm32(4));
-        }
-    }
+    StoreExtRegs(WordOf(d), sz ? regs * 2 : regs, address);
 
     return true;
 }
@@ -1257,16 +1225,7 @@ bool TranslatorVisitor::vfp_VLDR(Cond cond, bool U, bool D, Reg n, size_t Vd, bo
     const auto base = n == Reg::PC ? ir.Imm32(ir.AlignPC(4)) : ir.GetRegister(n);
     const auto address = U ? ir.Add(base, ir.Imm32(imm32)) : ir.Sub(base, ir.Imm32(imm32));
 
-    if (sz) {
-        auto lo = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-        auto hi = ir.ReadMemory32(ir.Add(address, ir.Imm32(4)), IR::AccType::ATOMIC);
-        if (ir.current_location.EFlag()) {
-            std::swap(lo, hi);
-        }
-        ir.SetExtendedRegister(d, ir.Pack2x32To1x64(lo, hi));
-    } else {
-        ir.SetExtendedRegister(d, ir.ReadMemory32(address, IR::AccType::ATOMIC));
-    }
+    LoadExtRegs(WordOf(d), sz ? 2 : 1, address);
 
     return true;
 }
@@ -1282,18 +1241,7 @@ bool TranslatorVisitor::vfp_VSTR(Cond cond, bool U, bool D, Reg n, size_t Vd, bo
     const auto d = ToExtReg(sz, Vd, D);
     const auto base = n == Reg::PC ? ir.Imm32(ir.AlignPC(4)) : ir.GetRegister(n);
     const auto address = U ? ir.Add(base, ir.Imm32(imm32)) : ir.Sub(base, ir.Imm32(imm32));
-    if (sz) {
-        const auto reg_d = ir.GetExtendedRegister(d);
-        auto lo = ir.LeastSignificantWord(reg_d);
-        auto hi = ir.MostSignificantWord(reg_d).result;
-        if (ir.current_location.EFlag()) {
-            std::swap(lo, hi);
-        }
-        ir.WriteMemory32(address, lo, IR::AccType::ATOMIC);
-        ir.WriteMemory32(ir.Add(address, ir.Imm32(4)), hi, IR::AccType::ATOMIC);
-    } else {
-        ir.WriteMemory32(address, ir.GetExtendedRegister(d), IR::AccType::ATOMIC);
-    }
+    StoreExtRegs(WordOf(d), sz ? 2 : 1, address);
 
     return true;
 }
@@ -1328,23 +1276,10 @@ bool TranslatorVisitor::vfp_VSTM_a1(Cond cond, bool p, bool u, bool D, bool w, R
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    const IR::U32 address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    StoreExtRegs(WordOf(d), regs * 2, address);
     if (w) {
         ir.SetRegister(n, u ? IR::U32(ir.Add(address, ir.Imm32(imm32))) : address);
-    }
-    for (size_t i = 0; i < regs; i++) {
-        const auto value = ir.GetExtendedRegister(d + i);
-        auto word1 = ir.LeastSignificantWord(value);
-        auto word2 = ir.MostSignificantWord(value).result;
-
-        if (ir.current_location.EFlag()) {
-            std::swap(word1, word2);
-        }
-
-        ir.WriteMemory32(address, word1, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
-        ir.WriteMemory32(address, word2, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
     }
 
     return true;
@@ -1380,14 +1315,10 @@ bool TranslatorVisitor::vfp_VSTM_a2(Cond cond, bool p, bool u, bool D, bool w, R
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    const IR::U32 address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    StoreExtRegs(WordOf(d), regs, address);
     if (w) {
         ir.SetRegister(n, u ? IR::U32(ir.Add(address, ir.Imm32(imm32))) : address);
-    }
-    for (size_t i = 0; i < regs; i++) {
-        const auto word = ir.GetExtendedRegister(d + i);
-        ir.WriteMemory32(address, word, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
     }
 
     return true;
@@ -1423,21 +1354,10 @@ bool TranslatorVisitor::vfp_VLDM_a1(Cond cond, bool p, bool u, bool D, bool w, R
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    const IR::U32 address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    LoadExtRegs(WordOf(d), regs * 2, address);
     if (w) {
         ir.SetRegister(n, u ? IR::U32(ir.Add(address, ir.Imm32(imm32))) : address);
-    }
-    for (size_t i = 0; i < regs; i++) {
-        auto word1 = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
-        auto word2 = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
-
-        if (ir.current_location.EFlag()) {
-            std::swap(word1, word2);
-        }
-
-        ir.SetExtendedRegister(d + i, ir.Pack2x32To1x64(word1, word2));
     }
 
     return true;
@@ -1473,14 +1393,10 @@ bool TranslatorVisitor::vfp_VLDM_a2(Cond cond, bool p, bool u, bool D, bool w, R
     }
 
     const u32 imm32 = imm8.ZeroExtend() << 2;
-    auto address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    const IR::U32 address = u ? ir.GetRegister(n) : IR::U32(ir.Sub(ir.GetRegister(n), ir.Imm32(imm32)));
+    LoadExtRegs(WordOf(d), regs, address);
     if (w) {
         ir.SetRegister(n, u ? IR::U32(ir.Add(address, ir.Imm32(imm32))) : address);
-    }
-    for (size_t i = 0; i < regs; i++) {
-        const auto word = ir.ReadMemory32(address, IR::AccType::ATOMIC);
-        address = ir.Add(address, ir.Imm32(4));
-        ir.SetExtendedRegister(d + i, word);
     }
 
     return true;

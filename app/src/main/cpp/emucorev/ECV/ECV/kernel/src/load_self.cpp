@@ -818,6 +818,11 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
     }
     const SceUID uid = kernel.get_next_uid();
     sceKernelModuleInfo->modid = uid;
+    for (const auto &segment : sceKernelModuleInfo->segments) {
+        constexpr uint32_t executable = 1, writable = 2; // p_flags of an ELF segment
+        if (segment.size > 0 && (segment.perms & executable) && !(segment.perms & writable))
+            add_constant_range(mem, segment.vaddr.address(), segment.memsz);
+    }
     {
         const std::lock_guard<std::mutex> lock(kernel.mutex);
         kernel.loaded_modules[uid] = kernelModuleInfo;
@@ -858,6 +863,7 @@ int unload_self(KernelState &kernel, MemState &mem, KernelModule &module) {
         if (segment.size == 0)
             continue;
 
+        remove_constant_range(mem, segment.vaddr.address());
         kernel.invalidate_jit_cache(segment.vaddr.address(), segment.memsz);
         free(mem, module.info.segments[i].vaddr.address());
     }

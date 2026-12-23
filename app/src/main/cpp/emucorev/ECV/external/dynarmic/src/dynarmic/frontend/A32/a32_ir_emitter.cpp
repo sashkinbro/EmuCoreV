@@ -259,6 +259,14 @@ IR::U64 IREmitter::ReadMemory64(const IR::U32& vaddr, IR::AccType acc_type) {
     return current_location.EFlag() ? ByteReverseDual(value) : value;
 }
 
+IR::U128 IREmitter::ReadMemory128(const IR::U32& vaddr, IR::AccType acc_type) {
+    return Inst<IR::U128>(Opcode::A32ReadMemory128, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
+}
+
+void IREmitter::WriteMemory128(const IR::U32& vaddr, const IR::U128& value, IR::AccType acc_type) {
+    Inst(Opcode::A32WriteMemory128, ImmCurrentLocationDescriptor(), vaddr, value, IR::Value{acc_type});
+}
+
 IR::U8 IREmitter::ExclusiveReadMemory8(const IR::U32& vaddr, IR::AccType acc_type) {
     return Inst<IR::U8>(Opcode::A32ExclusiveReadMemory8, ImmCurrentLocationDescriptor(), vaddr, IR::Value{acc_type});
 }

@@ -111,6 +111,11 @@ template<>
 void EmitIR<IR::Opcode::LeastSignificantHalf>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
+    if (ctx.OnlyStored(inst)) {
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        return;
+    }
+
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     auto Woperand = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wresult, Woperand);
@@ -121,6 +126,11 @@ void EmitIR<IR::Opcode::LeastSignificantHalf>(oaknut::CodeGenerator& code, EmitC
 template<>
 void EmitIR<IR::Opcode::LeastSignificantByte>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+
+    if (ctx.OnlyStored(inst)) {
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        return;
+    }
 
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     auto Woperand = ctx.reg_alloc.ReadW(args[0]);
@@ -165,6 +175,14 @@ template<>
 void EmitIR<IR::Opcode::IsZero32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 
+    // Compare and branch: the terminal does it in one instruction
+    if (const auto next = std::next(IR::Block::iterator{inst}); next != ctx.block.end() && next->GetOpcode() == IR::Opcode::A32SetCheckBit && std::next(next) == ctx.block.end()
+                                                                && inst->UseCount() == 1 && next->GetArg(0).GetInstRecursive() == inst && !args[0].IsImmediate()) {
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        ctx.check_bit_set_if_zero = true;
+        return;
+    }
+
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     auto Woperand = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wresult, Woperand);
@@ -207,12 +225,13 @@ void EmitIR<IR::Opcode::ConditionalSelect32>(oaknut::CodeGenerator& code, EmitCo
     auto Wthen = ctx.reg_alloc.ReadW(args[1]);
     auto Welse = ctx.reg_alloc.ReadW(args[2]);
     RegAlloc::Realize(Wresult, Wthen, Welse);
-    ctx.reg_alloc.SpillFlags();
 
     // TODO: FSEL for fprs
 
-    code.LDR(Wscratch0, Xstate, ctx.conf.state_nzcv_offset);
-    code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
+    if (!HostFlagsAreGood(ctx, cond)) {
+        ctx.reg_alloc.SpillFlags();
+        EmitLoadGuestFlags(code, ctx, cond);
+    }
     code.CSEL(Wresult, Wthen, Welse, static_cast<oaknut::Cond>(cond));
 }
 
@@ -224,12 +243,13 @@ void EmitIR<IR::Opcode::ConditionalSelect64>(oaknut::CodeGenerator& code, EmitCo
     auto Xthen = ctx.reg_alloc.ReadX(args[1]);
     auto Xelse = ctx.reg_alloc.ReadX(args[2]);
     RegAlloc::Realize(Xresult, Xthen, Xelse);
-    ctx.reg_alloc.SpillFlags();
 
     // TODO: FSEL for fprs
 
-    code.LDR(Wscratch0, Xstate, ctx.conf.state_nzcv_offset);
-    code.MSR(oaknut::SystemReg::NZCV, Xscratch0);
+    if (!HostFlagsAreGood(ctx, cond)) {
+        ctx.reg_alloc.SpillFlags();
+        EmitLoadGuestFlags(code, ctx, cond);
+    }
     code.CSEL(Xresult, Xthen, Xelse, static_cast<oaknut::Cond>(cond));
 }
 
@@ -966,6 +986,19 @@ static void EmitAddSub(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* 
 
             RegAlloc::Realize(Rresult, Ra);
 
+            if constexpr (bitsize == 32) {
+                // SP += constant: the pointer goes along
+                if (ctx.reg_alloc.StackPointerIsPointer() && Rresult->index() == host_stack_pointer && Ra->index() == host_stack_pointer && args[2].IsImmediate() && args[2].GetImmediateU1() == sub) {
+                    const s32 change = static_cast<s32>(sub ? 0 - static_cast<u32>(imm) : static_cast<u32>(imm));
+                    if (const u32 distance = static_cast<u32>(change < 0 ? -change : change); distance < 0x1000) {
+                        constexpr oaknut::XReg Xsp{host_stack_pointer};
+                        change < 0 ? code.SUB(Xsp, Xsp, distance) : code.ADD(Xsp, Xsp, distance);
+                        ctx.reg_alloc.StackPointerIsRightAgain();
+                        return;
+                    }
+                }
+            }
+
             if (args[2].IsImmediate()) {
                 if (args[2].GetImmediateU1()) {
                     MaybeAddSubImm<bitsize>(code, sub ? imm : ~imm, [&](const auto b) { code.SUB(Rresult, *Ra, b); });
@@ -1348,14 +1381,29 @@ void EmitIR<IR::Opcode::ZeroExtendHalfToLong>(oaknut::CodeGenerator&, EmitContex
 }
 
 template<>
-void EmitIR<IR::Opcode::ZeroExtendWordToLong>(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst) {
+void EmitIR<IR::Opcode::ZeroExtendWordToLong>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    if (ctx.reg_alloc.StackPointerIsPointer() && args[0].IsInGpr()) {
+        // may be the register whose upper half is not empty
+        auto Wvalue = ctx.reg_alloc.ReadW(args[0]);
+        auto Xresult = ctx.reg_alloc.WriteX(inst);
+        RegAlloc::Realize(Wvalue, Xresult);
+        code.MOV(Xresult->toW(), Wvalue);
+        return;
+    }
     ctx.reg_alloc.DefineAsExisting(inst, args[0]);
 }
 
 template<>
 void EmitIR<IR::Opcode::ZeroExtendLongToQuad>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    if (ctx.reg_alloc.IsInFpr(inst->GetArg(0))) {
+        auto Dvalue = ctx.reg_alloc.ReadD(args[0]);
+        auto Qresult = ctx.reg_alloc.WriteQ(inst);
+        RegAlloc::Realize(Dvalue, Qresult);
+        code.FMOV(Qresult->toD(), Dvalue);
+        return;
+    }
     auto Xvalue = ctx.reg_alloc.ReadX(args[0]);
     auto Qresult = ctx.reg_alloc.WriteQ(inst);
     RegAlloc::Realize(Xvalue, Qresult);

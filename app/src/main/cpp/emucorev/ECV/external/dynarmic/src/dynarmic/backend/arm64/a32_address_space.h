@@ -6,6 +6,7 @@
 #pragma once
 
 #include "dynarmic/backend/arm64/address_space.h"
+#include "dynarmic/backend/arm64/guest_flag_use.h"
 #include "dynarmic/backend/block_range_information.h"
 #include "dynarmic/interface/A32/config.h"
 
@@ -17,7 +18,10 @@ class A32AddressSpace final : public AddressSpace {
 public:
     explicit A32AddressSpace(const A32::UserConfig& conf);
 
-    IR::Block GenerateIR(IR::LocationDescriptor) const override;
+    IR::Block GenerateIR(IR::LocationDescriptor) override;
+
+    // Also said when all code may have changed
+    void ClearCache() override;
 
     void InvalidateCacheRanges(const boost::icl::interval_set<u32>& ranges);
 
@@ -25,11 +29,14 @@ protected:
     friend class A32Core;
 
     void EmitPrelude();
+    IR::Block Translate(IR::LocationDescriptor descriptor) const;
+    std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const override;
     EmitConfig GetEmitConfig() override;
     void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) override;
 
     const A32::UserConfig conf;
     BlockRangeInformation<u32> block_ranges;
+    GuestFlagUse flag_use;
 };
 
 }  // namespace Dynarmic::Backend::Arm64

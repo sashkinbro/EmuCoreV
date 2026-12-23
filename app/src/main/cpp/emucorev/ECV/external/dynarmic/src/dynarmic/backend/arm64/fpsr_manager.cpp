@@ -20,10 +20,8 @@ void FpsrManager::Spill() {
     if (!fpsr_loaded)
         return;
 
-    code.LDR(Wscratch0, Xstate, state_fpsr_offset);
     code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
-    code.ORR(Wscratch0, Wscratch0, Wscratch1);
-    code.STR(Wscratch0, Xstate, state_fpsr_offset);
+    code.STR(Wscratch1, Xstate, state_fpsr_offset);
 
     fpsr_loaded = false;
 }
@@ -32,18 +30,10 @@ void FpsrManager::Load() {
     if (fpsr_loaded)
         return;
 
-    code.MSR(oaknut::SystemReg::FPSR, XZR);
+    code.LDR(Wscratch1, Xstate, state_fpsr_offset);
+    code.MSR(oaknut::SystemReg::FPSR, Xscratch1);
 
     fpsr_loaded = true;
-}
-
-void FpsrManager::GetFpsr(oaknut::WReg dest) {
-    code.LDR(dest, Xstate, state_fpsr_offset);
-
-    if (fpsr_loaded) {
-        code.MRS(Xscratch1, oaknut::SystemReg::FPSR);
-        code.ORR(dest, dest, Wscratch1);
-    }
 }
 
 }  // namespace Dynarmic::Backend::Arm64

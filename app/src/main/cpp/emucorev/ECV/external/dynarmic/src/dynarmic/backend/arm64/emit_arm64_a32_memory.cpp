@@ -45,6 +45,11 @@ void EmitIR<IR::Opcode::A32ReadMemory64>(oaknut::CodeGenerator& code, EmitContex
 }
 
 template<>
+void EmitIR<IR::Opcode::A32ReadMemory128>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitReadMemory<128>(code, ctx, inst);
+}
+
+template<>
 void EmitIR<IR::Opcode::A32ExclusiveReadMemory8>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     EmitExclusiveReadMemory<8>(code, ctx, inst);
 }
@@ -82,6 +87,11 @@ void EmitIR<IR::Opcode::A32WriteMemory32>(oaknut::CodeGenerator& code, EmitConte
 template<>
 void EmitIR<IR::Opcode::A32WriteMemory64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     EmitWriteMemory<64>(code, ctx, inst);
+}
+
+template<>
+void EmitIR<IR::Opcode::A32WriteMemory128>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitWriteMemory<128>(code, ctx, inst);
 }
 
 template<>

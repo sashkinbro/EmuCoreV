@@ -105,6 +105,7 @@ IR::Block TranslateThumb(LocationDescriptor descriptor, TranslateCallbacks* tcb,
 
     IR::Block block{descriptor};
     TranslatorVisitor visitor{block, descriptor, options};
+    visitor.callbacks = tcb;
 
     bool should_continue = true;
     do {

@@ -24,6 +24,13 @@ IR::Block TranslateArm(LocationDescriptor descriptor, TranslateCallbacks* tcb, c
 
     IR::Block block{descriptor};
     TranslatorVisitor visitor{block, descriptor, options};
+    visitor.callbacks = tcb;
+
+    if (bool ends_block; visitor.EmitCall(descriptor.PC(), std::nullopt, ends_block)) {
+        block.CycleCount() += 1;
+        block.SetEndLocation(descriptor.AdvancePC(12));
+        return block;
+    }
 
     bool should_continue = true;
     do {

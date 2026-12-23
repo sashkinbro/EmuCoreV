@@ -95,6 +95,10 @@ struct MemState {
     std::map<uint64_t, MemExternalMapping, std::greater<>> external_mapping;
     mutable std::mutex external_mapping_mutex;
     mutable std::shared_mutex external_transition_mutex;
+    // Code segments of the loaded modules (first address, one past the last): the game cannot write there, and whoever else does
+    // invalidates the JIT there.
+    std::map<Address, Address> constant_ranges;
+    mutable std::shared_mutex constant_ranges_mutex;
     // 4 KiB guest pages (reference counted) that stay in the linear arena whatever the GPU mapping does, see pin_to_arena.
     mem_pins::ArenaPins arena_pins;
 };

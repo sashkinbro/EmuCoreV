@@ -27,11 +27,14 @@ bool TranslatorVisitor::arm_BL(Cond cond, Imm<24> imm24) {
         return true;
     }
 
-    ir.PushRSB(ir.current_location.AdvancePC(4));
-    ir.SetRegister(Reg::LR, ir.Imm32(ir.current_location.PC() + 4));
-
     const u32 imm32 = mcl::bit::sign_extend<26, u32>(imm24.ZeroExtend() << 2) + 8;
     const auto new_location = ir.current_location.AdvancePC(imm32);
+
+    ir.SetRegister(Reg::LR, ir.Imm32(ir.current_location.PC() + 4));
+    if (bool ends_block; EmitCall(new_location.PC(), ir.current_location.AdvancePC(4), ends_block)) {
+        return !ends_block;
+    }
+    ir.PushRSB(ir.current_location.AdvancePC(4));
     ir.SetTerm(IR::Term::LinkBlock{new_location});
     return false;
 }

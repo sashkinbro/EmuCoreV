@@ -32,6 +32,9 @@ struct TranslationOptions {
 
     /// Trap WFI specifically even when hook_hint_instructions is false.
     bool hook_wfi_instruction = false;
+
+    /// The backend has A32ReadMemory128 and A32WriteMemory128: loads and stores of several extension registers use the largest accesses there are.
+    bool vector_memory = false;
 };
 
 /**

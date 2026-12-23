@@ -71,6 +71,10 @@ bool is_protecting(MemState &state, Address addr, MemPerm *perm = nullptr);
 uint64_t release_epoch_now(const MemState &state);
 bool released_since(const MemState &state, Address begin, Address end, uint64_t epoch);
 bool is_valid_addr(const MemState &state, Address addr);
+// Memory that only changes together with an invalidation of the JIT (MemState::constant_ranges)
+void add_constant_range(MemState &state, Address start, uint32_t size);
+void remove_constant_range(MemState &state, Address start);
+bool is_constant(const MemState &state, Address addr);
 bool is_valid_addr_synced(MemState &state, Address addr);
 Address host_to_guest(const MemState &state, const void *host);
 bool is_valid_addr_range(const MemState &state, Address start, Address end);

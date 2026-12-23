@@ -38,6 +38,9 @@
 #include <mem/ptr.h>
 #include <util/lock_and_find.h>
 #include <util/log.h>
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#endif
 
 
 #include <algorithm>
@@ -542,9 +545,11 @@ int KernelState::stop_world(SceUID except_id, std::chrono::milliseconds budget) 
 }
 
 void KernelState::log_thread_hang_dump() {
+#if !defined(NDEBUG) || ECV_ORACLE
 #ifndef NDEBUG
     if (!spdlog::default_logger_raw()->should_log(spdlog::level::err))
         return;
+#endif
 
     std::vector<ThreadStatePtr> snapshot;
     {
@@ -577,6 +582,10 @@ void KernelState::log_thread_hang_dump() {
                 + fmt::format(" waiting_type={}#{}", t->wait_target.type, t->wait_target.id);
         }
         LOG_ERROR("HANG DUMP: {}", line);
+#if ECV_ORACLE && defined(__ANDROID__)
+        for (size_t at = 0; at < line.size(); at += 1000)
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "thread: %s", line.substr(at, 1000).c_str());
+#endif
         dump += line + "\n";
     }
 

@@ -6,6 +6,10 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <initializer_list>
+#include <optional>
+#include <utility>
+#include <vector>
 
 #include <mcl/assert.hpp>
 #include <mcl/stdint.hpp>
@@ -180,6 +184,48 @@ void FlagsPass(IR::Block& block) {
     }
 }
 
+// Whether the upper half of a vector is known to be zero
+bool UpperIsZero(const IR::Value& value, int depth = 4) {
+    if (value.IsImmediate() || depth == 0) {
+        return false;
+    }
+    const IR::Inst* const inst = value.GetInstRecursive();
+    const auto is_zero = [&](size_t arg) { return UpperIsZero(inst->GetArg(arg), depth - 1); };
+    switch (inst->GetOpcode()) {
+    case IR::Opcode::VectorZeroUpper:
+    case IR::Opcode::ZeroVector:
+    case IR::Opcode::ZeroExtendLongToQuad:
+        return true;
+    case IR::Opcode::A32GetVector:
+        return A32::IsDoubleExtReg(inst->GetArg(0).GetA32ExtRegRef());
+    case IR::Opcode::VectorAnd:
+        return is_zero(0) || is_zero(1);
+    case IR::Opcode::VectorAndNot:
+        return is_zero(0);
+    case IR::Opcode::VectorOr:
+    case IR::Opcode::VectorEor:
+    case IR::Opcode::VectorAdd8:
+    case IR::Opcode::VectorAdd16:
+    case IR::Opcode::VectorAdd32:
+    case IR::Opcode::VectorAdd64:
+    case IR::Opcode::VectorSub8:
+    case IR::Opcode::VectorSub16:
+    case IR::Opcode::VectorSub32:
+    case IR::Opcode::VectorSub64:
+    case IR::Opcode::VectorMultiply8:
+    case IR::Opcode::VectorMultiply16:
+    case IR::Opcode::VectorMultiply32:
+        return is_zero(0) && is_zero(1);
+    case IR::Opcode::FPVectorAdd32:
+    case IR::Opcode::FPVectorSub32:
+    case IR::Opcode::FPVectorMul32:
+        // the standard mode rounds to nearest: 0 - 0 is +0
+        return !inst->GetArg(2).GetU1() && is_zero(0) && is_zero(1);
+    default:
+        return false;
+    }
+}
+
 void RegisterPass(IR::Block& block) {
     using Iterator = IR::Block::iterator;
 
@@ -217,36 +263,67 @@ void RegisterPass(IR::Block& block) {
     struct ExtRegInfo {
         ExtValueType value_type = {};
         IR::Value register_value;
-        std::optional<Iterator> last_set_instruction;
+        std::optional<size_t> store;  // the last instruction that wrote it, if it is in this block
     };
     std::array<ExtRegInfo, 64> ext_reg_info;
 
-    const auto do_ext_get = [](ExtValueType type, std::initializer_list<std::reference_wrapper<ExtRegInfo>> infos, Iterator get_inst) {
-        if (!std::all_of(infos.begin(), infos.end(), [type](const auto& info) { return info.get().value_type == type; })) {
-            for (auto& info : infos) {
-                info.get() = {
-                    .value_type = type,
-                    .register_value = IR::Value(&*get_inst),
-                    .last_set_instruction = std::nullopt,
-                };
-            }
+    // A write is of no use once all of its words have been written again and none has been read in between
+    struct ExtStore {
+        Iterator inst;
+        size_t words;
+        bool read = false;
+    };
+    std::vector<ExtStore> ext_stores;
+
+    using ExtRegInfos = std::initializer_list<std::reference_wrapper<ExtRegInfo>>;
+
+    const auto do_ext_get = [&ext_stores](ExtValueType type, ExtRegInfos infos, Iterator get_inst, IR::Value known = {}) {
+        if (std::all_of(infos.begin(), infos.end(), [type](const auto& info) { return info.get().value_type == type; })) {
+            get_inst->ReplaceUsesWith(std::data(infos)[0].get().register_value);
             return;
         }
-        get_inst->ReplaceUsesWith(std::data(infos)[0].get().register_value);
-    };
-
-    const auto do_ext_set = [](ExtValueType type, std::initializer_list<std::reference_wrapper<ExtRegInfo>> infos, IR::Value value, Iterator set_inst) {
-        if (std::all_of(infos.begin(), infos.end(), [type](const auto& info) { return info.get().value_type == type; })) {
-            if (std::data(infos)[0].get().last_set_instruction) {
-                (*std::data(infos)[0].get().last_set_instruction)->Invalidate();
-            }
+        if (!known.IsEmpty()) {
+            get_inst->ReplaceUsesWith(known);
         }
         for (auto& info : infos) {
+            if (known.IsEmpty() && info.get().store) {
+                ext_stores[*info.get().store].read = true;
+            }
+            info.get().value_type = type;
+            info.get().register_value = known.IsEmpty() ? IR::Value(&*get_inst) : known;
+        }
+    };
+
+    const auto do_ext_set = [&ext_stores](ExtValueType type, ExtRegInfos infos, IR::Value value, Iterator set_inst) {
+        for (auto& info : infos) {
+            if (info.get().store) {
+                ExtStore& store = ext_stores[*info.get().store];
+                if (--store.words == 0 && !store.read) {
+                    store.inst->Invalidate();
+                }
+            }
             info.get() = {
                 .value_type = type,
                 .register_value = value,
-                .last_set_instruction = set_inst,
+                .store = ext_stores.size(),
             };
+        }
+        ext_stores.push_back({set_inst, infos.size()});
+    };
+
+    // The vector that has the doubleword register (0..31) in its lower (0) or upper (1) half
+    const auto vector_with = [&ext_reg_info](size_t reg_index) -> std::optional<std::pair<IR::U128, size_t>> {
+        const ExtRegInfo& low = ext_reg_info[reg_index * 2];
+        if (low.value_type != ext_reg_info[reg_index * 2 + 1].value_type) {
+            return std::nullopt;
+        }
+        switch (low.value_type) {
+        case ExtValueType::VectorDouble:
+            return std::pair{IR::U128{low.register_value}, size_t{0}};
+        case ExtValueType::VectorQuad:
+            return std::pair{IR::U128{low.register_value}, reg_index % 2};
+        default:
+            return std::nullopt;
         }
     };
 
@@ -310,14 +387,32 @@ void RegisterPass(IR::Block& block) {
             const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();
             const size_t reg_index = A32::RegNumber(reg);
             if (A32::IsDoubleExtReg(reg)) {
+                IR::Value known;
+                if (const auto in = vector_with(reg_index); in && ext_reg_info[reg_index * 2].value_type == ExtValueType::VectorQuad) {
+                    ir.SetInsertionPointBefore(inst);
+                    known = ir.VectorZeroUpper(in->second == 0 ? in->first : ir.VectorInterleaveUpper(64, in->first, in->first));
+                }
                 do_ext_get(ExtValueType::VectorDouble,
                            {
                                ext_reg_info[reg_index * 2 + 0],
                                ext_reg_info[reg_index * 2 + 1],
                            },
-                           inst);
+                           inst,
+                           known);
             } else {
                 DEBUG_ASSERT(A32::IsQuadExtReg(reg));
+                IR::Value known;
+                const auto low = vector_with(reg_index * 2);
+                const auto high = vector_with(reg_index * 2 + 1);
+                const bool whole = ext_reg_info[reg_index * 4].value_type == ExtValueType::VectorQuad && ext_reg_info[reg_index * 4 + 2].value_type == ExtValueType::VectorQuad;
+                if (low && high && !whole) {
+                    ir.SetInsertionPointBefore(inst);
+                    if (low->second == 1) {
+                        known = high->second == 1 ? ir.VectorInterleaveUpper(64, low->first, high->first) : ir.VectorExtract(low->first, high->first, 64);
+                    } else {
+                        known = ir.VectorInterleaveLower(64, low->first, high->second == 0 ? high->first : ir.VectorInterleaveUpper(64, high->first, high->first));
+                    }
+                }
                 do_ext_get(ExtValueType::VectorQuad,
                            {
                                ext_reg_info[reg_index * 4 + 0],
@@ -325,7 +420,8 @@ void RegisterPass(IR::Block& block) {
                                ext_reg_info[reg_index * 4 + 2],
                                ext_reg_info[reg_index * 4 + 3],
                            },
-                           inst);
+                           inst,
+                           known);
             }
             break;
         }
@@ -333,8 +429,11 @@ void RegisterPass(IR::Block& block) {
             const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();
             const size_t reg_index = A32::RegNumber(reg);
             if (A32::IsDoubleExtReg(reg)) {
-                ir.SetInsertionPointAfter(inst);
-                const IR::U128 stored_value = ir.VectorZeroUpper(IR::U128{inst->GetArg(1)});
+                IR::U128 stored_value{inst->GetArg(1)};
+                if (!UpperIsZero(stored_value)) {
+                    ir.SetInsertionPointAfter(inst);
+                    stored_value = ir.VectorZeroUpper(stored_value);
+                }
                 do_ext_set(ExtValueType::VectorDouble,
                            {
                                ext_reg_info[reg_index * 2 + 0],

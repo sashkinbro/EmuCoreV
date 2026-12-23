@@ -10,7 +10,7 @@
 
 namespace Dynarmic::Optimization {
 
-void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb) {
+void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb, const std::function<void(u32, u32)>& on_read) {
     for (auto& inst : block) {
         switch (inst.GetOpcode()) {
         case IR::Opcode::A32ReadMemory8: {
@@ -20,6 +20,9 @@ void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb) {
 
             const u32 vaddr = inst.GetArg(1).GetU32();
             if (cb->IsReadOnlyMemory(vaddr)) {
+                if (on_read) {
+                    on_read(vaddr, 1);
+                }
                 const u8 value_from_memory = cb->MemoryRead8(vaddr);
                 inst.ReplaceUsesWith(IR::Value{value_from_memory});
             }
@@ -32,6 +35,9 @@ void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb) {
 
             const u32 vaddr = inst.GetArg(1).GetU32();
             if (cb->IsReadOnlyMemory(vaddr)) {
+                if (on_read) {
+                    on_read(vaddr, 2);
+                }
                 const u16 value_from_memory = cb->MemoryRead16(vaddr);
                 inst.ReplaceUsesWith(IR::Value{value_from_memory});
             }
@@ -44,6 +50,9 @@ void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb) {
 
             const u32 vaddr = inst.GetArg(1).GetU32();
             if (cb->IsReadOnlyMemory(vaddr)) {
+                if (on_read) {
+                    on_read(vaddr, 4);
+                }
                 const u32 value_from_memory = cb->MemoryRead32(vaddr);
                 inst.ReplaceUsesWith(IR::Value{value_from_memory});
             }
@@ -56,6 +65,9 @@ void A32ConstantMemoryReads(IR::Block& block, A32::UserCallbacks* cb) {
 
             const u32 vaddr = inst.GetArg(1).GetU32();
             if (cb->IsReadOnlyMemory(vaddr)) {
+                if (on_read) {
+                    on_read(vaddr, 8);
+                }
                 const u64 value_from_memory = cb->MemoryRead64(vaddr);
                 inst.ReplaceUsesWith(IR::Value{value_from_memory});
             }
