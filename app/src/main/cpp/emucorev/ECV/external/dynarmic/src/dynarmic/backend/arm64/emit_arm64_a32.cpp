@@ -409,7 +409,7 @@ std::optional<IR::LocationDescriptor> A32BlockBehind(const IR::Block& block) {
             return IR::LocationDescriptor{inst.GetArg(0).GetU64()};
         }
     }
-    const IR::Term::Terminal terminal = block.GetTerminal();
+    const IR::Term::Terminal& terminal = block.GetTerminal();
     const auto two_ways = [&](const IR::Term::Terminal& then_, const IR::Term::Terminal& else_) -> std::optional<IR::LocationDescriptor> {
         const auto* const then_link = boost::get<IR::Term::LinkBlock>(&then_);
         const auto* const else_link = boost::get<IR::Term::LinkBlock>(&else_);
@@ -872,7 +872,7 @@ static BranchAtTheEnd IsBranchAtTheEnd(EmitContext& ctx, IR::Inst* inst) {
     if (!std::all_of(std::next(IR::Block::iterator{inst}), ctx.block.end(), [](const IR::Inst& i) { return i.GetOpcode() == IR::Opcode::Void; })) {
         return BranchAtTheEnd::No;
     }
-    const IR::Term::Terminal terminal = ctx.block.GetTerminal();
+    const IR::Term::Terminal& terminal = ctx.block.GetTerminal();
     if (boost::get<IR::Term::PopRSBHint>(&terminal) && !ctx.call_returns_to) {
         return BranchAtTheEnd::Return;
     }

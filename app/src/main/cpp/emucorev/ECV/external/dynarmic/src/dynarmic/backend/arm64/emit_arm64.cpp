@@ -588,7 +588,7 @@ namespace {
 struct BlockEmission {
     BlockEmission(oaknut::CodeGenerator& code, IR::Block& block, const EmitConfig& conf, FastmemManager& fastmem_manager)
             : fpsr_manager{code, conf.state_fpsr_offset}
-            , reg_alloc{code, fpsr_manager, GPR_ORDER, FPR_ORDER}
+            , reg_alloc{code, fpsr_manager, {GPR_ORDER.begin(), GPR_ORDER.size()}, {FPR_ORDER.begin(), FPR_ORDER.size()}}
             , ctx{block, reg_alloc, conf, ebi, fpsr_manager, fastmem_manager, {}} {}
 
     EmittedBlockInfo ebi;
@@ -730,7 +730,9 @@ static void EmitUsualWay(oaknut::CodeGenerator& code, BlockEmission& emission) {
                 ++iter;
                 reg_alloc.FinishInstruction();
                 reg_alloc.UpdateAllUses();
+#if DYNARMIC_CHECKS
                 reg_alloc.AssertAllUnlocked();
+#endif
                 continue;
             }
         }
@@ -757,7 +759,9 @@ static void EmitUsualWay(oaknut::CodeGenerator& code, BlockEmission& emission) {
         reg_alloc.FinishInstruction();
 
         reg_alloc.UpdateAllUses();
+#if DYNARMIC_CHECKS
         reg_alloc.AssertAllUnlocked();
+#endif
 
         if (conf.very_verbose_debugging_output) {
             EmitVerboseDebuggingOutput(code, ctx);
@@ -814,7 +818,7 @@ void EmitRelocation(oaknut::CodeGenerator& code, EmitContext& ctx, LinkTarget li
 
 // The branch at branch_offset goes to the block of the descriptor; as long as there is none, to the code that is emitted next.
 void EmitBlockLinkRelocation(oaknut::CodeGenerator& code, EmitContext& ctx, const IR::LocationDescriptor& descriptor, BlockRelocationType type, std::ptrdiff_t branch_offset, u32 condition) {
-    ctx.ebi.block_relocations[descriptor].emplace_back(BlockRelocation{branch_offset, type, code.xptr<CodePtr>() - ctx.ebi.entry_point, condition});
+    ctx.ebi.block_relocations.push_back({descriptor, branch_offset, type, code.xptr<CodePtr>() - ctx.ebi.entry_point, condition});
 }
 
 }  // namespace Dynarmic::Backend::Arm64

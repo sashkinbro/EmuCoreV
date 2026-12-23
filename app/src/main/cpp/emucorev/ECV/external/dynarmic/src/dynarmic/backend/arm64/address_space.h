@@ -74,7 +74,7 @@ protected:
     virtual std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const = 0;
     CodePtr Emit(std::vector<IR::Block>& blocks);
     void Link(EmittedBlockInfo& block);
-    void LinkBlockLinks(const CodePtr entry_point, const CodePtr target_ptr, const std::vector<BlockRelocation>& block_relocations_list);
+    void LinkBlockLinks(const EmittedBlockInfo& block_info, IR::LocationDescriptor target_descriptor, const CodePtr target_ptr);
     void RelinkForDescriptor(IR::LocationDescriptor target_descriptor, CodePtr target_ptr);
 
     FakeCall FastmemCallback(u64 host_pc);
@@ -116,8 +116,8 @@ protected:
     // However, there can be multiple other CodePtrs which are older, previously invalidated blocks.
     tsl::robin_map<IR::LocationDescriptor, CodePtr> block_entries;
     std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
-    tsl::robin_map<CodePtr, EmittedBlockInfo> block_infos;
-    tsl::robin_map<IR::LocationDescriptor, tsl::robin_set<CodePtr>> block_references;
+    tsl::robin_map<CodePtr, std::unique_ptr<EmittedBlockInfo>> block_infos;
+    tsl::robin_map<IR::LocationDescriptor, std::vector<CodePtr>> block_references;
 
     ExceptionHandler exception_handler;
     FastmemManager fastmem_manager;

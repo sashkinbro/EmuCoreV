@@ -98,6 +98,7 @@ add_library(dynarmic
     ir/type.h
     ir/value.cpp
     ir/value.h
+    ir/value_inline.h
 )
 
 if ("A32" IN_LIST DYNARMIC_FRONTENDS)

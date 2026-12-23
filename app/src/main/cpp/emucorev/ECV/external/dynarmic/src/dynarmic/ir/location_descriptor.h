@@ -50,7 +50,10 @@ struct less<Dynarmic::IR::LocationDescriptor> {
 template<>
 struct hash<Dynarmic::IR::LocationDescriptor> {
     size_t operator()(const Dynarmic::IR::LocationDescriptor& x) const noexcept {
-        return std::hash<u64>()(x.Value());
+        // The tables take the low bits as they are. Blocks lie close together and differ in the high half as well (IT state, FPSCR): without
+        // mixing they form long runs that every lookup has to walk through.
+        const u64 mixed = x.Value() * 0x9E37'79B9'7F4A'7C15;
+        return static_cast<size_t>(mixed ^ (mixed >> 32));
     }
 };
 }  // namespace std

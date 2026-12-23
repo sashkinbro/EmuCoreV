@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <array>
 #include <string>
 
 #include <fmt/format.h>
@@ -31,14 +32,27 @@ enum class Opcode {
 
 constexpr size_t OpcodeCount = static_cast<size_t>(Opcode::NUM_OPCODE);
 
+struct OpcodeSignature {
+    Type type;
+    size_t num_args;
+    std::array<Type, 4> arg_types;
+};
+extern const std::array<OpcodeSignature, OpcodeCount> opcode_signatures;
+
 /// Get return type of an opcode
-Type GetTypeOf(Opcode op);
+inline Type GetTypeOf(Opcode op) {
+    return opcode_signatures[static_cast<size_t>(op)].type;
+}
 
 /// Get the number of arguments an opcode accepts
-size_t GetNumArgsOf(Opcode op);
+inline size_t GetNumArgsOf(Opcode op) {
+    return opcode_signatures[static_cast<size_t>(op)].num_args;
+}
 
 /// Get the required type of an argument of an opcode
-Type GetArgTypeOf(Opcode op, size_t arg_index);
+inline Type GetArgTypeOf(Opcode op, size_t arg_index) {
+    return opcode_signatures[static_cast<size_t>(op)].arg_types[arg_index];
+}
 
 /// Get the name of an opcode.
 std::string GetNameOf(Opcode op);

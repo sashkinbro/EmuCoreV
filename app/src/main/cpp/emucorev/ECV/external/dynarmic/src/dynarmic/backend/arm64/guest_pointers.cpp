@@ -186,6 +186,7 @@ void FindPairs(IR::Block& block, GuestPointers& pointers) {
 
 std::vector<IR::Inst*> InstructionsOf(IR::Block& block) {
     std::vector<IR::Inst*> result;
+    result.reserve(128);
     for (IR::Inst& inst : block) {
         result.push_back(&inst);
     }

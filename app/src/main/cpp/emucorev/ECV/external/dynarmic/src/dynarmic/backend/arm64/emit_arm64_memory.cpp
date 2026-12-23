@@ -609,7 +609,7 @@ void FastmemEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::In
                                                  : EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx));
 
     ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, fastmem_location] {
-        ctx.ebi.fastmem_patch_info.emplace(
+        ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
                 .marker = marker,
@@ -656,7 +656,7 @@ void FastmemEmitReadMemoryVec(oaknut::CodeGenerator& code, EmitContext& ctx, IR:
                                                  : EmitMemoryLdrVec<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ShouldExt32(ctx));
 
     ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, fallback, end, fastmem_location] {
-        ctx.ebi.fastmem_patch_info.emplace(
+        ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
                 .marker = marker,
@@ -713,7 +713,7 @@ void FastmemEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::I
                                                  : EmitMemoryStr<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx));
 
     ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, fastmem_location] {
-        ctx.ebi.fastmem_patch_info.emplace(
+        ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
                 .marker = marker,
@@ -764,7 +764,7 @@ void FastmemEmitWriteMemoryVec(oaknut::CodeGenerator& code, EmitContext& ctx, IR
                                                  : EmitMemoryStrVec<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ShouldExt32(ctx));
 
     ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, fallback, end, fastmem_location] {
-        ctx.ebi.fastmem_patch_info.emplace(
+        ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
                 .marker = marker,
@@ -811,7 +811,7 @@ static void EmitPair(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* fi
     code.dw(instruction | ((static_cast<u32>(low / size) & 0x7F) << 15) | (static_cast<u32>(second_reg) << 10) | (static_cast<u32>(Xpointer.index()) << 5) | static_cast<u32>(first_reg));
 
     ctx.deferred_emits.emplace_back([&code, &ctx, first, first_offset, second_offset, one_by_one, end, fastmem_location] {
-        ctx.ebi.fastmem_patch_info.emplace(
+        ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
                 .marker = std::make_tuple(ctx.block.Location(), first->GetName()),
@@ -993,7 +993,7 @@ static void EmitExclusiveCounter(oaknut::CodeGenerator& code, EmitContext& ctx, 
 }
 
 static void AddExclusivePatchInfo(oaknut::CodeGenerator& code, EmitContext& ctx, DoNotFastmemMarker marker, CodePtr access) {
-    ctx.ebi.fastmem_patch_info.emplace(
+    ctx.ebi.fastmem_patch_info.emplace_back(
         access - ctx.ebi.entry_point,
         FastmemPatchInfo{
             .marker = marker,

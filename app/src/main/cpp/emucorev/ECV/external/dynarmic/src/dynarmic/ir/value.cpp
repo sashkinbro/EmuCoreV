@@ -14,11 +14,6 @@
 
 namespace Dynarmic::IR {
 
-Value::Value(Inst* value)
-        : type(Type::Opaque) {
-    inner.inst = value;
-}
-
 Value::Value(A32::Reg value)
         : type(Type::A32Reg) {
     inner.imm_a32regref = value;
@@ -85,30 +80,6 @@ Value Value::EmptyNZCVImmediateMarker() {
     return result;
 }
 
-bool Value::IsIdentity() const {
-    if (type == Type::Opaque)
-        return inner.inst->GetOpcode() == Opcode::Identity;
-    return false;
-}
-
-bool Value::IsImmediate() const {
-    if (IsIdentity())
-        return inner.inst->GetArg(0).IsImmediate();
-    return type != Type::Opaque;
-}
-
-bool Value::IsEmpty() const {
-    return type == Type::Void;
-}
-
-Type Value::GetType() const {
-    if (IsIdentity())
-        return inner.inst->GetArg(0).GetType();
-    if (type == Type::Opaque)
-        return inner.inst->GetType();
-    return type;
-}
-
 A32::Reg Value::GetA32RegRef() const {
     ASSERT(type == Type::A32Reg);
     return inner.imm_a32regref;
@@ -127,18 +98,6 @@ A64::Reg Value::GetA64RegRef() const {
 A64::Vec Value::GetA64VecRef() const {
     ASSERT(type == Type::A64Vec);
     return inner.imm_a64vecref;
-}
-
-Inst* Value::GetInst() const {
-    ASSERT(type == Type::Opaque);
-    return inner.inst;
-}
-
-Inst* Value::GetInstRecursive() const {
-    ASSERT(type == Type::Opaque);
-    if (IsIdentity())
-        return inner.inst->GetArg(0).GetInstRecursive();
-    return inner.inst;
 }
 
 bool Value::GetU1() const {

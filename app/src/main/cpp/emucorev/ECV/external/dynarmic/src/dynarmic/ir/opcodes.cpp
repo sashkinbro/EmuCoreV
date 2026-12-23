@@ -5,8 +5,9 @@
 
 #include "dynarmic/ir/opcodes.h"
 
+#include <algorithm>
 #include <array>
-#include <vector>
+#include <initializer_list>
 
 #include "dynarmic/ir/type.h"
 
@@ -18,8 +19,6 @@ namespace OpcodeInfo {
 
 struct Meta {
     const char* name;
-    Type type;
-    std::vector<Type> arg_types;
 };
 
 constexpr Type Void = Type::Void;
@@ -41,9 +40,9 @@ constexpr Type Table = Type::Table;
 constexpr Type AccType = Type::AccType;
 
 static const std::array opcode_info{
-#define OPCODE(name, type, ...) Meta{#name, type, {__VA_ARGS__}},
-#define A32OPC(name, type, ...) Meta{#name, type, {__VA_ARGS__}},
-#define A64OPC(name, type, ...) Meta{#name, type, {__VA_ARGS__}},
+#define OPCODE(name, type, ...) Meta{#name},
+#define A32OPC(name, type, ...) Meta{#name},
+#define A64OPC(name, type, ...) Meta{#name},
 #include "./opcodes.inc"
 #undef OPCODE
 #undef A32OPC
@@ -52,17 +51,25 @@ static const std::array opcode_info{
 
 }  // namespace OpcodeInfo
 
-Type GetTypeOf(Opcode op) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).type;
+static constexpr OpcodeSignature MakeSignature(Type type, std::initializer_list<Type> args) {
+    OpcodeSignature result{type, args.size(), {}};
+    std::copy(args.begin(), args.end(), result.arg_types.begin());
+    return result;
 }
 
-size_t GetNumArgsOf(Opcode op) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).arg_types.size();
-}
+namespace OpcodeInfo {
+constexpr std::array<OpcodeSignature, OpcodeCount> signatures{
+#define OPCODE(name, type, ...) MakeSignature(type, {__VA_ARGS__}),
+#define A32OPC(name, type, ...) MakeSignature(type, {__VA_ARGS__}),
+#define A64OPC(name, type, ...) MakeSignature(type, {__VA_ARGS__}),
+#include "./opcodes.inc"
+#undef OPCODE
+#undef A32OPC
+#undef A64OPC
+};
+}  // namespace OpcodeInfo
 
-Type GetArgTypeOf(Opcode op, size_t arg_index) {
-    return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).arg_types.at(arg_index);
-}
+const std::array<OpcodeSignature, OpcodeCount> opcode_signatures = OpcodeInfo::signatures;
 
 std::string GetNameOf(Opcode op) {
     return OpcodeInfo::opcode_info.at(static_cast<size_t>(op)).name;

@@ -111,6 +111,7 @@ enum class BlockRelocationType {
 };
 
 struct BlockRelocation {
+    IR::LocationDescriptor target;
     std::ptrdiff_t code_offset;
     BlockRelocationType type;
     std::ptrdiff_t unlinked_offset;  // where to go as long as the target does not exist
@@ -121,8 +122,8 @@ struct EmittedBlockInfo {
     CodePtr entry_point;
     size_t size;
     std::vector<Relocation> relocations;
-    tsl::robin_map<IR::LocationDescriptor, std::vector<BlockRelocation>> block_relocations;
-    tsl::robin_map<std::ptrdiff_t, FastmemPatchInfo> fastmem_patch_info;
+    std::vector<BlockRelocation> block_relocations;
+    std::vector<std::pair<std::ptrdiff_t, FastmemPatchInfo>> fastmem_patch_info;  // by the offset of the access
 };
 
 struct EmitConfig {

@@ -215,13 +215,17 @@ GuestFlagUse::Summary GuestFlagUse::Get(IR::LocationDescriptor location) {
         return iter->second;
     }
 
-    const std::optional<IR::Block> translated = translate(location);
+    const IR::Block* const translated = translate(location);
     if (!translated) {
         // Not remembered: code may appear there without any invalidation
         const u32 pc = A32::LocationDescriptor{location}.PC();
         return {all_flags, 0, pc, pc, 0, std::nullopt, all_flags, {nowhere, nowhere, nowhere}, {}};
     }
-    const IR::Block& block = *translated;
+    return Summarize(*translated);
+}
+
+const GuestFlagUse::Summary& GuestFlagUse::Summarize(const IR::Block& block) {
+    const IR::LocationDescriptor location = block.Location();
     Summary summary{0, 0, A32::LocationDescriptor{location}.PC(), A32::LocationDescriptor{block.EndLocation()}.PC(), 0, BehindCall(block), 0, {nowhere, nowhere, nowhere}, block.OtherCode()};
     for (const IR::Inst& inst : block) {
         const Effect effect = EffectOf(inst, end_with_functions);
@@ -290,7 +294,7 @@ u32 GuestFlagUse::LiveBehind(const IR::Block& block, LookedAt& looked_at) {
 }
 
 GuestFlagUse::ReadsBehind GuestFlagUse::ReadsFlagsBehindCall(const IR::Block& block, LookedAt& looked_at) {
-    const IR::Term::Terminal terminal = block.GetTerminal();
+    const IR::Term::Terminal& terminal = block.GetTerminal();
     // (writes of the FPSCR push the way back as well, and are no calls)
     const bool calls = boost::get<IR::Term::LinkBlock>(&terminal) || boost::get<IR::Term::FastDispatchHint>(&terminal);
     // Supervisor calls inside of the block
@@ -330,7 +334,7 @@ boost::icl::interval_set<u32> GuestFlagUse::KeepFlagsOf(const IR::Block& call) {
     constexpr size_t max_blocks = 256;
     constexpr u32 size_if_unknown = 4096;
 
-    const IR::Term::Terminal terminal = call.GetTerminal();
+    const IR::Term::Terminal& terminal = call.GetTerminal();
     const IR::LocationDescriptor function = boost::get<IR::Term::LinkBlock>(terminal).next;
     boost::icl::interval_set<u32> code;
     const auto add = [&](u32 begin, u32 end) {
@@ -372,7 +376,7 @@ boost::icl::interval_set<u32> GuestFlagUse::KeepFlagsOf(const IR::Block& call) {
 }
 
 static u32 LiveAtTerminal(const IR::Block& block) {
-    const auto terminal = block.GetTerminal();
+    const auto& terminal = block.GetTerminal();
     const auto* const branch = boost::get<IR::Term::If>(&terminal);
     return block.FlagsLiveBehind() | (branch ? FlagsOfCond(branch->if_) : 0);
 }

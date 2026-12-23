@@ -30,6 +30,9 @@ protected:
 
     void EmitPrelude();
     IR::Block Translate(IR::LocationDescriptor descriptor) const;
+    // Translated, up to where the flags matter that the blocks behind it read
+    IR::Block Prepare(IR::LocationDescriptor descriptor);
+    std::vector<u32> CodeOf(const IR::Block& block) const;
     std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const override;
     EmitConfig GetEmitConfig() override;
     void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) override;
@@ -38,6 +41,13 @@ protected:
     const A32::UserConfig conf;
     BlockRangeInformation<u32> block_ranges;
     GuestFlagUse flag_use;
+    // Blocks that were only looked at are mostly the next to be needed
+    struct PreparedBlock {
+        IR::Block block;
+        std::vector<u32> code;  // code may appear without any word about it, as long as it never ran
+    };
+    std::vector<PreparedBlock> prepared;
+    size_t next_prepared = 0;
     boost::icl::interval_set<u32> wrong_code;  // see start_over; empty: all of it
 };
 

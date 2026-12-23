@@ -19,6 +19,11 @@ enum class Type;
 
 constexpr size_t max_arg_count = 4;
 
+// The translator checks its own work: in debug builds, and where it is tested
+#if !defined(DYNARMIC_CHECKS) && !defined(NDEBUG)
+#    define DYNARMIC_CHECKS 1
+#endif
+
 /**
  * A representation of a microinstruction. A single ARM/Thumb instruction may be
  * converted into zero or more microinstructions.
@@ -146,6 +151,13 @@ public:
     void SetName(unsigned value) { name = value; }
     unsigned GetName() const { return name; }
 
+    // Kept for the register allocator: the code for this value has been emitted
+    void SetDefined() const { defined = true; }
+    bool IsDefined() const { return defined; }
+    // Where it saw the value last; it may have moved since
+    void SetPlace(unsigned char value) const { place = value; }
+    unsigned char Place() const { return place; }
+
 private:
     void Use(const Value& value);
     void UndoUse(const Value& value);
@@ -153,6 +165,8 @@ private:
     Opcode op;
     unsigned use_count = 0;
     unsigned name = 0;
+    mutable bool defined = false;
+    mutable unsigned char place = 0;
     std::array<Value, max_arg_count> args;
 
     // Linked list of pseudooperations associated with this instruction.
@@ -160,3 +174,5 @@ private:
 };
 
 }  // namespace Dynarmic::IR
+
+#include "dynarmic/ir/value_inline.h"

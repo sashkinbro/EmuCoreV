@@ -22,7 +22,7 @@
 namespace Dynarmic::IR {
 
 Block::Block(const LocationDescriptor& location)
-        : location{location}, end_location{location}, cond{Cond::AL}, instruction_alloc_pool{std::make_unique<Common::Pool>(sizeof(Inst), 4096)} {}
+        : location{location}, end_location{location}, cond{Cond::AL}, instruction_alloc_pool{std::make_unique<Common::Pool>(sizeof(Inst), 512)} {}
 
 Block::~Block() = default;
 
@@ -94,7 +94,7 @@ const Block::InstructionList& Block::Instructions() const {
     return instructions;
 }
 
-Terminal Block::GetTerminal() const {
+const Terminal& Block::GetTerminal() const {
     return terminal;
 }
 

@@ -24,7 +24,7 @@ template<typename Visitor>
 using ArmMatcher = Decoder::Matcher<Visitor, u32>;
 
 template<typename Visitor>
-using ArmDecodeTable = std::array<std::vector<ArmMatcher<Visitor>>, 0x1000>;
+using ArmDecodeTable = std::array<std::vector<const ArmMatcher<Visitor>*>, 0x1000>;
 
 namespace detail {
 inline size_t ToFastLookupIndexArm(u32 instruction) {
@@ -34,7 +34,7 @@ inline size_t ToFastLookupIndexArm(u32 instruction) {
 
 template<typename V>
 ArmDecodeTable<V> GetArmDecodeTable() {
-    std::vector<ArmMatcher<V>> list = {
+    static std::vector<ArmMatcher<V>> list = {
 
 #define INST(fn, name, bitstring) DYNARMIC_DECODER_GET_MATCHER(ArmMatcher, fn, name, Decoder::detail::StringToArray<32>(bitstring)),
 #include "./arm.inc"
@@ -49,11 +49,11 @@ ArmDecodeTable<V> GetArmDecodeTable() {
 
     ArmDecodeTable<V> table{};
     for (size_t i = 0; i < table.size(); ++i) {
-        for (auto matcher : list) {
+        for (const auto& matcher : list) {
             const auto expect = detail::ToFastLookupIndexArm(matcher.GetExpected());
             const auto mask = detail::ToFastLookupIndexArm(matcher.GetMask());
             if ((i & mask) == expect) {
-                table[i].push_back(matcher);
+                table[i].push_back(&matcher);
             }
         }
     }
@@ -64,11 +64,11 @@ template<typename V>
 std::optional<std::reference_wrapper<const ArmMatcher<V>>> DecodeArm(u32 instruction) {
     static const auto table = GetArmDecodeTable<V>();
 
-    const auto matches_instruction = [instruction](const auto& matcher) { return matcher.Matches(instruction); };
+    const auto matches_instruction = [instruction](const auto* matcher) { return matcher->Matches(instruction); };
 
     const auto& subtable = table[detail::ToFastLookupIndexArm(instruction)];
     auto iter = std::find_if(subtable.begin(), subtable.end(), matches_instruction);
-    return iter != subtable.end() ? std::optional<std::reference_wrapper<const ArmMatcher<V>>>(*iter) : std::nullopt;
+    return iter != subtable.end() ? std::optional<std::reference_wrapper<const ArmMatcher<V>>>(**iter) : std::nullopt;
 }
 
 }  // namespace Dynarmic::A32

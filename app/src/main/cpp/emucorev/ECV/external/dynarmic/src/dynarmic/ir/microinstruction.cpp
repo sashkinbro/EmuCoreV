@@ -623,26 +623,11 @@ Inst* Inst::GetAssociatedPseudoOperation(Opcode opcode) {
     return nullptr;
 }
 
-Type Inst::GetType() const {
-    if (op == Opcode::Identity)
-        return args[0].GetType();
-    return GetTypeOf(op);
-}
-
-size_t Inst::NumArgs() const {
-    return GetNumArgsOf(op);
-}
-
-Value Inst::GetArg(size_t index) const {
-    ASSERT_MSG(index < GetNumArgsOf(op), "Inst::GetArg: index {} >= number of arguments of {} ({})", index, op, GetNumArgsOf(op));
-    ASSERT_MSG(!args[index].IsEmpty() || GetArgTypeOf(op, index) == IR::Type::Opaque, "Inst::GetArg: index {} is empty", index, args[index].GetType());
-
-    return args[index];
-}
-
 void Inst::SetArg(size_t index, Value value) {
+#if DYNARMIC_CHECKS
     ASSERT_MSG(index < GetNumArgsOf(op), "Inst::SetArg: index {} >= number of arguments of {} ({})", index, op, GetNumArgsOf(op));
     ASSERT_MSG(AreTypesCompatible(value.GetType(), GetArgTypeOf(op, index)), "Inst::SetArg: type {} of argument {} not compatible with operation {} ({})", value.GetType(), index, op, GetArgTypeOf(op, index));
+#endif
 
     if (!args[index].IsImmediate()) {
         UndoUse(args[index]);

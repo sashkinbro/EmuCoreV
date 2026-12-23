@@ -33,6 +33,7 @@ private:
     // Used when an entirely new slab is needed
     // due the current one running out of usable space.
     void AllocateNewSlab();
+    void Free(char* slab) const;
 
     size_t object_size;
     size_t slab_size;

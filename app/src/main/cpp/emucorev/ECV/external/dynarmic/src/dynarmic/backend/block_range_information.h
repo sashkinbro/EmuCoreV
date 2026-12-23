@@ -5,9 +5,10 @@
 
 #pragma once
 
-#include <set>
+#include <unordered_map>
+#include <vector>
 
-#include <boost/icl/interval_map.hpp>
+#include <boost/icl/discrete_interval.hpp>
 #include <boost/icl/interval_set.hpp>
 #include <tsl/robin_set.h>
 
@@ -23,7 +24,13 @@ public:
     tsl::robin_set<IR::LocationDescriptor> InvalidateRanges(const boost::icl::interval_set<ProgramCounterType>& ranges);
 
 private:
-    boost::icl::interval_map<ProgramCounterType, std::set<IR::LocationDescriptor>> block_ranges;
+    static constexpr size_t page_bits = 12;
+    struct Range {
+        ProgramCounterType first, last;
+        IR::LocationDescriptor location;
+    };
+    // By page; a range over more than one page is in each of them. New blocks come all the time, code goes away hardly ever.
+    std::unordered_map<ProgramCounterType, std::vector<Range>> pages;
 };
 
 }  // namespace Dynarmic::Backend

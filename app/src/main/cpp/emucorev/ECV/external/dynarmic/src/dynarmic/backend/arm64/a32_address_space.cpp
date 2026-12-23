@@ -228,14 +228,20 @@ static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const
 A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
         : AddressSpace(conf.code_cache_size)
         , conf(conf)
-        , flag_use([this](IR::LocationDescriptor location) -> std::optional<IR::Block> {
+        , flag_use([this](IR::LocationDescriptor location) -> const IR::Block* {
+            constexpr size_t max_prepared = 8;
             if (!this->conf.callbacks->IsCodeReadable(A32::LocationDescriptor{location}.PC())) {
-                return std::nullopt;
+                return nullptr;
             }
-            IR::Block block = Translate(location);
-            Optimization::A32GetSetElimination(block, {.convert_nzc_to_nz = true});
-            Optimization::DeadCodeElimination(block);
-            return block;
+            IR::Block block = Prepare(location);
+            std::vector<u32> block_code = CodeOf(block);
+            if (prepared.size() < max_prepared) {
+                prepared.push_back({std::move(block), std::move(block_code)});
+                return &prepared.back().block;
+            }
+            PreparedBlock& oldest = prepared[next_prepared++ % max_prepared];
+            oldest = {std::move(block), std::move(block_code)};
+            return &oldest.block;
         }) {
     flag_use.SetEndWithFunctions(conf.flags_end_with_functions);
     if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
@@ -283,12 +289,18 @@ std::optional<IR::LocationDescriptor> A32AddressSpace::BlockBehind(const IR::Blo
     return next;
 }
 
-IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
-    IR::Block ir_block = Translate(descriptor);
-    for (const auto& [begin, end] : ir_block.OtherCode()) {
-        block_ranges.AddRange(boost::icl::discrete_interval<u32>::closed(begin, end - 1), descriptor);
+std::vector<u32> A32AddressSpace::CodeOf(const IR::Block& block) const {
+    const u32 begin = A32::LocationDescriptor{block.Location()}.PC(), end = A32::LocationDescriptor{block.EndLocation()}.PC();
+    std::vector<u32> result;
+    result.reserve((end - begin) / 4 + 2);
+    for (u32 pc = begin & ~u32(3); pc < end; pc += 4) {
+        result.push_back(conf.callbacks->MemoryReadCode(pc).value_or(0));
     }
+    return result;
+}
 
+IR::Block A32AddressSpace::Prepare(IR::LocationDescriptor descriptor) {
+    IR::Block ir_block = Translate(descriptor);
     Optimization::PolyfillPass(ir_block, {});
     if (GetEmitConfig().UseGuestPointers()) {
         SplitDoublewords(ir_block);
@@ -296,7 +308,33 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
     Optimization::NamingPass(ir_block);
     if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
         Optimization::A32GetSetElimination(ir_block, {.convert_nzc_to_nz = true});
+        Optimization::DeadCodeElimination(ir_block);
+    }
+    return ir_block;
+}
+
+IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
+    IR::Block ir_block = [&] {
+        const auto iter = std::find_if(prepared.begin(), prepared.end(), [&](const PreparedBlock& p) { return p.block.Location() == descriptor; });
+        if (iter != prepared.end()) {
+            PreparedBlock found = std::move(*iter);
+            *iter = std::move(prepared.back());
+            prepared.pop_back();
+            if (found.block.OtherCode().empty() && found.code == CodeOf(found.block)) {
+                return std::move(found.block);
+            }
+        }
+        return Prepare(descriptor);
+    }();
+    for (const auto& [begin, end] : ir_block.OtherCode()) {
+        block_ranges.AddRange(boost::icl::discrete_interval<u32>::closed(begin, end - 1), descriptor);
+    }
+
+    if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
         if (conf.HasOptimization(OptimizationFlag::BlockLinking)) {
+            if (conf.callbacks->IsCodeReadable(A32::LocationDescriptor{descriptor}.PC())) {
+                flag_use.Remember(ir_block);
+            }
             GuestFlagUse::LookedAt looked_at;
             bool end_at_calls = flag_use.EndWithFunctions();
             if (end_at_calls) {
@@ -348,7 +386,9 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
     }
     Optimization::IdentityRemovalPass(ir_block);
     MoveReturnToEnd(ir_block);
+#if DYNARMIC_CHECKS
     Optimization::VerificationPass(ir_block);
+#endif
 
     return ir_block;
 }
@@ -364,11 +404,13 @@ void A32AddressSpace::RemoveWrongCode() {
 
 void A32AddressSpace::ClearCache() {
     flag_use.Clear();
+    prepared.clear();
     AddressSpace::ClearCache();
 }
 
 void A32AddressSpace::InvalidateCacheRanges(const boost::icl::interval_set<u32>& ranges) {
     flag_use.Clear();
+    prepared.clear();
     InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
 }
 

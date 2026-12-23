@@ -268,6 +268,7 @@ class ArmDynarmicCallback : public Dynarmic::A32::UserCallbacks {
 
     CPUState *parent;
     DynarmicCPU *cpu;
+    Dynarmic::A32::VAddr last_code_word = 0; // read for the translator
 #ifndef NDEBUG
     bool no_execute_diagnostics_logged = false;
 #endif
@@ -382,7 +383,11 @@ public:
     }
 
     std::optional<std::uint32_t> MemoryReadCode(Dynarmic::A32::VAddr addr) override {
-        prepared_work::note(prepared_work::Kind::GuestCode); // guest code is being translated (see util/prepared_work.h)
+        // guest code is being translated (see util/prepared_work.h). It is asked for word by word: once per stretch is enough, and a look
+        // at the clock costs more than the word.
+        if (addr != last_code_word && addr != last_code_word + 4)
+            prepared_work::note(prepared_work::Kind::GuestCode);
+        last_code_word = addr;
         if (cpu->log_mem)
             LOG_TRACE("Instruction fetch at address 0x{:X}", addr);
         const Ptr<uint32_t> ptr{ static_cast<Address>(addr) };

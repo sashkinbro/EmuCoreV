@@ -8,6 +8,8 @@
 #include <array>
 #include <functional>
 #include <optional>
+#include <span>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -15,7 +17,6 @@
 #include <mcl/stdint.hpp>
 #include <mcl/type_traits/is_instance_of_template.hpp>
 #include <oaknut/oaknut.hpp>
-#include <tsl/robin_set.h>
 
 #include "dynarmic/backend/arm64/guest_registers.h"
 #include "dynarmic/backend/arm64/stack_layout.h"
@@ -138,8 +139,43 @@ private:
     std::optional<T> reg;
 };
 
+// The values one place holds: nearly always one, rarely more than a few
+class ValueList final {
+public:
+    bool empty() const { return count == 0; }
+    size_t size() const { return count; }
+    const IR::Inst* const* begin() const { return count <= few.size() ? few.data() : many->data(); }
+    const IR::Inst* const* end() const { return begin() + count; }
+
+    void clear() {
+        count = 0;
+        many.reset();
+    }
+    void push_back(const IR::Inst* value) {
+        if (count < few.size()) {
+            few[count++] = value;
+            return;
+        }
+        if (count == few.size()) {
+            many = std::make_unique<std::vector<const IR::Inst*>>(few.begin(), few.end());
+        }
+        many->push_back(value);
+        count++;
+    }
+    void append(const ValueList& other) {
+        for (const IR::Inst* const value : other) {
+            push_back(value);
+        }
+    }
+
+private:
+    size_t count = 0;
+    std::array<const IR::Inst*, 3> few{};
+    std::unique_ptr<std::vector<const IR::Inst*>> many;  // all of them, once they do not fit into `few`
+};
+
 struct HostLocInfo final {
-    std::vector<const IR::Inst*> values;
+    ValueList values;
     size_t locked = 0;
     bool realized = false;
     size_t uses_this_inst = 0;
@@ -159,7 +195,7 @@ class RegAlloc final {
 public:
     using ArgumentInfo = std::array<Argument, IR::max_arg_count>;
 
-    explicit RegAlloc(oaknut::CodeGenerator& code, FpsrManager& fpsr_manager, std::vector<int> gpr_order, std::vector<int> fpr_order)
+    explicit RegAlloc(oaknut::CodeGenerator& code, FpsrManager& fpsr_manager, std::span<const int> gpr_order, std::span<const int> fpr_order)
             : code{code}, fpsr_manager{fpsr_manager}, gpr_order{gpr_order}, fpr_order{fpr_order} {}
 
     ArgumentInfo GetArgumentInfo(IR::Inst* inst);
@@ -360,7 +396,7 @@ private:
     template<HostLoc::Kind kind>
     int RealizeReadWriteImpl(const IR::Value& read_value, const IR::Inst* write_value);
 
-    int AllocateRegister(const std::array<HostLocInfo, 32>& regs, const std::vector<int>& order) const;
+    int AllocateRegister(const std::array<HostLocInfo, 32>& regs, std::span<const int> order) const;
     int AllocateResultGpr(const IR::Inst* value);
     int AllocateResultFpr(const IR::Inst* value);
     size_t LowBits(const IR::Inst* value) const;
@@ -374,19 +410,24 @@ private:
     void LoadCopyInto(const IR::Value& value, oaknut::XReg reg);
     void LoadCopyInto(const IR::Value& value, oaknut::QReg reg);
 
+    const HostLocInfo& InfoAt(size_t place) const;
+    std::optional<size_t> PlaceOf(const IR::Inst* value) const;
     std::optional<HostLoc> ValueLocation(const IR::Inst* value) const;
     HostLocInfo& ValueInfo(HostLoc host_loc);
     HostLocInfo& ValueInfo(const IR::Inst* value);
 
     oaknut::CodeGenerator& code;
     FpsrManager& fpsr_manager;
-    std::vector<int> gpr_order;
-    std::vector<int> fpr_order;
+    std::span<const int> gpr_order;
+    std::span<const int> fpr_order;
 
     std::array<HostLocInfo, 32> gprs;
     std::array<HostLocInfo, 32> fprs;
     HostLocInfo flags;
     std::array<HostLocInfo, SpillCount> spills;
+    size_t spills_used = 0;  // those from here on were never used
+    auto SpillsEnd() { return spills.begin() + spills_used; }
+    auto SpillsEnd() const { return spills.begin() + spills_used; }
 
     // A guest register that was set to the value of another one and is still the same: its host register, or -1
     std::array<int, 32> copy_of = [] { std::array<int, 32> none; none.fill(-1); return none; }();
@@ -407,8 +448,6 @@ private:
     std::array<Hint, 2> vector_hints;
 
     mutable size_t next_victim = 0;
-
-    tsl::robin_set<const IR::Inst*> defined_insts;
 };
 
 template<typename T>

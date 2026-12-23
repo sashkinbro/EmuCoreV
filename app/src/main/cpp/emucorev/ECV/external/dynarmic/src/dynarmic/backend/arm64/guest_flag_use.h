@@ -30,7 +30,7 @@ public:
     using LookedAt = std::vector<std::pair<u32, u32>>;
 
     // translate: nothing if there is no code to read
-    explicit GuestFlagUse(std::function<std::optional<IR::Block>(IR::LocationDescriptor)> translate)
+    explicit GuestFlagUse(std::function<const IR::Block*(IR::LocationDescriptor)> translate)
             : translate(std::move(translate)) {}
 
     // The flags somebody may read once the block is over
@@ -59,6 +59,13 @@ public:
 
     void Clear() { blocks.clear(); }
 
+    // The block is there anyway: nobody will have to translate it to look at it
+    void Remember(const IR::Block& block) {
+        if (!blocks.contains(block.Location())) {
+            Summarize(block);
+        }
+    }
+
 private:
     struct Summary {
         u32 reads;   // before the block writes them
@@ -72,13 +79,14 @@ private:
     };
 
     Summary Get(IR::LocationDescriptor location);
+    const Summary& Summarize(const IR::Block& block);
     // unknown: the flags to report where it is not known who comes next
     u32 LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown = 0xF000'0000);
     bool EndOfFunction(const IR::Block& block) const;
     // The return of a function that returns flags
     bool ReturnsFlags(const IR::Block& block) const;
 
-    std::function<std::optional<IR::Block>(IR::LocationDescriptor)> translate;
+    std::function<const IR::Block*(IR::LocationDescriptor)> translate;
     tsl::robin_map<IR::LocationDescriptor, Summary> blocks;
     bool end_with_functions = false;
     boost::icl::interval_set<u32> keep_flags;  // code of functions that return flags
