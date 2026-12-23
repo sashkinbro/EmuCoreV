@@ -245,16 +245,7 @@ VKRenderTarget::VKRenderTarget(VKState &state, const SceGxmRenderTargetParams &p
     for (int i = 0; i < fences.size(); i++)
         fences[i] = state.device.createFence(fence_info);
 
-    for (int i = 0; i < MAX_FRAMES_RENDERING; i++) {
-        vk::CommandBufferAllocateInfo buffer_info{
-            .commandPool = state.frames[i].render_pool,
-            .commandBufferCount = static_cast<uint32_t>(samples_per_frame)
-        };
-        cmd_buffers[i] = state.device.allocateCommandBuffers(buffer_info);
-
-        buffer_info.commandPool = state.frames[i].prerender_pool;
-        pre_cmd_buffers[i] = state.device.allocateCommandBuffers(buffer_info);
-    }
+    planned_scenes.fill(samples_per_frame);
 }
 
 void VKRenderTarget::prepare_resize(VKState &state, float multiplier, ResizedImages &out) const {
@@ -367,13 +358,6 @@ void destroy(VKState &state, std::unique_ptr<RenderTarget> &rt) {
 
     for (auto &fence : render_target.fences)
         frame.destroy_queue.add(fence);
-    for (int i = 0; i < MAX_FRAMES_RENDERING; i++) {
-        for (auto cmd_buffer : render_target.cmd_buffers[i])
-            frame.destroy_queue.add_cmd_buffer(cmd_buffer, state.frames[i].render_pool);
-
-        for (auto cmd_buffer : render_target.pre_cmd_buffers[i])
-            frame.destroy_queue.add_cmd_buffer(cmd_buffer, state.frames[i].prerender_pool);
-    }
 }
 
 bool create(std::unique_ptr<VertexProgram> &vp, VKState &state, const SceGxmProgram &program) {

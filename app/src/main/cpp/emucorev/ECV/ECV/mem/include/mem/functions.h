@@ -63,6 +63,7 @@ void close_pages(MemState &state, Address addr, uint32_t size, ProtectCallback t
 // Writes into guest pages whatever their protection is, which stays as it is: nobody gets to see half of it. Not on every host, ask before.
 bool can_write_closed_pages();
 void write_closed_pages(MemState &state, Address addr, const uint8_t *src, uint32_t size);
+void read_closed_pages(MemState &state, Address addr, uint8_t *dst, uint32_t size);
 void open_access_parent_protect_segment(MemState &state, Address addr);
 void close_access_parent_protect_segment(MemState &state, Address addr);
 void add_external_mapping(MemState &mem, Address addr, uint32_t size, uint8_t *addr_ptr);

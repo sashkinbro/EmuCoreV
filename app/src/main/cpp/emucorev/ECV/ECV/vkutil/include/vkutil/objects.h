@@ -23,6 +23,7 @@
 #include <bit>
 #include <deque>
 #include <functional>
+#include <memory>
 
 namespace vkutil {
 
@@ -228,6 +229,7 @@ class DestroyQueue {
 private:
     vk::Device device;
     std::vector<uint64_t> destroy_list;
+    std::vector<std::shared_ptr<Buffer>> released;
 
 public:
     void init(vk::Device device);
@@ -244,7 +246,8 @@ public:
 
     void add_image(Image &image);
     void add_buffer(Buffer &buffer);
-    void add_cmd_buffer(vk::CommandBuffer cmd_buffer, vk::CommandPool cmd_pool);
+    // The GPU does not use it after this frame. It is destroyed once nobody else holds it either.
+    void release(std::shared_ptr<Buffer> &&buffer);
 
     void destroy_objects();
 };

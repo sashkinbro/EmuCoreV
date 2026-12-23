@@ -890,6 +890,25 @@ void write_closed_pages(MemState &state, Address addr, const uint8_t *src, uint3
     }
 }
 
+void read_closed_pages(MemState &state, Address addr, uint8_t *dst, uint32_t size) {
+    const uint8_t *const from = &state.memory[addr];
+    uint32_t done = 0;
+#ifdef __linux__
+    while (done < size) {
+        const ssize_t got = pread64(own_memory_file(), dst + done, size - done, static_cast<off64_t>(reinterpret_cast<uintptr_t>(from + done)));
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0)
+            break;
+        done += static_cast<uint32_t>(got);
+    }
+#endif
+    if (done < size) {
+        LOG_ERROR_ONCE("Closed guest pages at {} could not be read: {}", log_hex(addr), get_error_msg());
+        memset(dst + done, 0, size - done);
+    }
+}
+
 bool is_protecting(MemState &state, Address addr, MemPerm *perm) {
     const std::lock_guard<std::mutex> lock(state.protect_mutex);
     auto ite = state.protect_tree.lower_bound(addr);

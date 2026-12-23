@@ -47,7 +47,8 @@ struct Guest {
                 if (read_when_told)
                     seen = touch(begin);
             },
-            [this](Address to, const uint8_t *from, uint32_t size) { std::memcpy(&memory[to - base], from, size); } });
+            [this](Address to, const uint8_t *from, uint32_t size) { std::memcpy(&memory[to - base], from, size); },
+            [this](Address from, uint8_t *to, uint32_t size) { std::memcpy(to, &memory[from - base], size); } });
     }
 
     GuestForward::Rows rows(Address first, uint32_t stride, uint32_t row_bytes, uint32_t count) const {
@@ -186,6 +187,114 @@ TEST(GuestForward, TwoPicturesInTheSamePiece) {
     guest.touch(0x20010, true) = 9;
     guest.draw(3);
     EXPECT_EQ(guest.touch(0x20010), 9);
+}
+
+// The host keeps two bytes for each byte of the guest here
+TEST(GuestForward, RowsThatHaveToBeMadeAreMadeWhenSomebodyLooks) {
+    Guest guest(0x40000);
+    auto host = std::make_shared<std::vector<uint8_t>>(0x40000 * 2);
+    const std::weak_ptr<std::vector<uint8_t>> alive = host;
+    constexpr uint32_t stride = 3840, row_bytes = 3800, count = 60;
+    for (size_t i = 0; i < host->size(); i++)
+        (*host)[i] = static_cast<uint8_t>(i / 2 * 7 + 1);
+    uint32_t made = 0;
+    GuestForward::Rows rows{ host->data(), Guest::base + 512, stride, row_bytes, count };
+    rows.make = std::make_shared<const GuestForward::Make>([host, &made](uint8_t *to, uint32_t first, uint32_t n) {
+        made += n;
+        for (uint32_t i = 0; i < n * stride; i++)
+            to[i] = (*host)[(first * stride + i) * 2];
+    });
+    host.reset();
+    ASSERT_TRUE(guest.forward.defer(rows));
+    EXPECT_TRUE(guest.forward.defer(rows));
+    rows.make.reset();
+    EXPECT_EQ(made, 0u);
+    EXPECT_FALSE(alive.expired());
+
+    guest.touch(Guest::base + 512 + 20 * stride);
+    EXPECT_LE(made, 0x10000 / stride + 2);
+    for (uint32_t at = Guest::base; at < Guest::base + 0x40000; at += 0x1000)
+        guest.touch(at);
+    for (uint32_t row = 0; row < count; row++)
+        for (uint32_t i = 0; i < stride; i++)
+            ASSERT_EQ(guest.memory[512 + row * stride + i], i < row_bytes ? static_cast<uint8_t>((row * stride + i) * 7 + 1) : 0) << row << ' ' << i;
+    EXPECT_TRUE(alive.expired());
+}
+
+TEST(GuestForward, TheNewestOfTwoSourcesStays) {
+    Guest guest;
+    std::vector<uint8_t> first(0x2000, 1), second(0x2000, 2);
+    for (const uint32_t row_bytes : { 0x1000u, 0xFF0u }) {
+        const GuestForward::Rows a{ first.data(), Guest::base, 0x1000, row_bytes, 2 }, b{ second.data(), Guest::base, 0x1000, row_bytes, 2 };
+        guest.forward.defer(a);
+        guest.forward.defer(b);
+        guest.forward.defer(a);
+        EXPECT_EQ(guest.touch(Guest::base), 1);
+        EXPECT_EQ(guest.memory[0x1000], 1);
+        guest.forward.defer(a);
+        guest.forward.defer(a);
+    }
+}
+
+TEST(GuestForward, KnowsWhereTheMirrorIsRight) {
+    using Parts = std::vector<std::pair<uint64_t, uint64_t>>;
+    Guest guest(0x80000);
+    constexpr uint32_t first = Guest::base + 0xEC0, end = first + 0x60000;
+    // two pictures of one buffer, the second one is half as large
+    guest.forward.defer(guest.rows(first, 0x1000, 0x1000, 0x60));
+    guest.forward.defer(guest.rows(first, 0x1000, 0x1000, 0x30));
+    EXPECT_EQ(guest.forward.untouched(first, end), (Parts{ { first, end } }));
+    EXPECT_EQ(guest.forward.untouched(first + 0x30000, end), (Parts{ { first + 0x30000, end } }));
+    EXPECT_EQ(guest.forward.untouched(first - 1, end + 0x10000), (Parts{ { first, end } }));
+    // somebody writes in between
+    guest.touch(Guest::base + 0x45000, true);
+    EXPECT_EQ(guest.forward.untouched(first, end), (Parts{ { first, Guest::base + 0x40000 }, { Guest::base + 0x50000, end } }));
+    // bytes that are made are not in the mirror; the piece they lie in is copied before, so that they come on top
+    GuestForward::Rows made = guest.rows(Guest::base + 0x20000, 0x1000, 0x1000, 4);
+    made.make = std::make_shared<const GuestForward::Make>([](uint8_t *to, uint32_t, uint32_t count) { std::memset(to, 5, count * 0x1000); });
+    guest.forward.defer(made);
+    EXPECT_EQ(guest.forward.untouched(first, end), (Parts{ { first, Guest::base + 0x20000 }, { Guest::base + 0x30000, Guest::base + 0x40000 }, { Guest::base + 0x50000, end } }));
+}
+
+TEST(GuestForward, ReadingForTheEmulatorOpensNothing) {
+    Guest guest(0x80000);
+    std::fill(guest.memory.begin(), guest.memory.end(), 3);
+    constexpr uint32_t first = Guest::base + 0xEC0, size = 0x40000;
+    guest.draw(7);
+    guest.forward.defer(guest.rows(first + 0x100, 0x1000, 0x1000, 0x30));
+    guest.touch(Guest::base + 0x15000, true) = 9; // this piece is the guest's again
+    GuestForward::Rows made = guest.rows(Guest::base + 0x20000, 0x1000, 0x800, 4);
+    made.make = std::make_shared<const GuestForward::Make>([](uint8_t *to, uint32_t, uint32_t count) { std::memset(to, 5, count * 0x1000); });
+    guest.forward.defer(made);
+    const auto before = guest.forward.counters();
+    std::vector<uint8_t> seen(size);
+    guest.forward.read(first, size, &guest.memory[first - Guest::base], seen.data());
+    EXPECT_EQ(guest.forward.counters().touched, before.touched);
+    EXPECT_EQ(guest.forward.counters().bytes_touched, before.bytes_touched);
+    EXPECT_EQ(seen[0xFF], 3);
+    // the same as if the guest looks
+    for (uint32_t at = first; at < first + size; at++)
+        ASSERT_EQ(guest.touch(at), seen[at - first]) << std::hex << at;
+    EXPECT_EQ(seen[Guest::base + 0x15000 - first], 9);
+    EXPECT_EQ(seen[Guest::base + 0x20000 - first], 5);
+    EXPECT_EQ(seen[Guest::base + 0x20800 - first], 7);
+}
+
+TEST(GuestForward, MadeRowsKeepTheirPlaceInTheOrder) {
+    for (const bool made_last : { true, false }) {
+        Guest guest(0x20000);
+        guest.draw(1);
+        GuestForward::Rows large = guest.rows(Guest::base, 0x1000, 0x1000, 0x10), small = guest.rows(Guest::base, 0x1000, 0x1000, 2);
+        small.count = 1;
+        small.row_bytes = 0x900; // its page is a piece of its own
+        small.make = std::make_shared<const GuestForward::Make>([](uint8_t *to, uint32_t, uint32_t count) { std::memset(to, 5, count * 0x1000); });
+        guest.forward.defer(made_last ? large : small);
+        guest.forward.defer(made_last ? small : large);
+        guest.touch(Guest::base + 0x100);
+        EXPECT_EQ(guest.memory[0x100], made_last ? 5 : 1);
+        EXPECT_EQ(guest.touch(Guest::base + 0x950), 1);
+        EXPECT_EQ(guest.touch(Guest::base + 0x5000), 1);
+    }
 }
 
 TEST(GuestForward, WhatWaitsIsCopiedBeforeTheMirrorGoes) {

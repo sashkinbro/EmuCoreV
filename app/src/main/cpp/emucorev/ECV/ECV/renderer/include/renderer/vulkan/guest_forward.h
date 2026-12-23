@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -25,15 +26,23 @@ namespace renderer::vulkan {
 
 class GuestForward {
 public:
+    // Makes the guest's bytes of some rows out of the source, `stride` bytes for each
+    using Make = std::function<void(uint8_t *to, uint32_t first_row, uint32_t row_count)>;
+
     struct Rows {
+        // the guest's bytes, or with `make` what they are made of (which `make` keeps alive)
         const uint8_t *source = nullptr;
         Address first = 0;
         uint32_t stride = 0;
         uint32_t row_bytes = 0;
         uint32_t count = 0;
+        std::shared_ptr<const Make> make;
 
         uint64_t end() const { return static_cast<uint64_t>(first) + static_cast<uint64_t>(count - 1) * stride + row_bytes; }
-        bool operator==(const Rows &) const = default;
+        // the same place from the same source; how it is made follows from that
+        bool operator==(const Rows &other) const {
+            return source == other.source && first == other.first && stride == other.stride && row_bytes == other.row_bytes && count == other.count;
+        }
     };
 
     struct Host {
@@ -45,6 +54,8 @@ public:
         std::function<void(Address begin, uint32_t size)> tell;
         // writes into pages, closed or not
         std::function<void(Address to, const uint8_t *from, uint32_t size)> write;
+        // reads out of them
+        std::function<void(Address from, uint8_t *to, uint32_t size)> read;
     };
 
     struct Counters {
@@ -77,6 +88,7 @@ public:
             if (!shared->running)
                 return false;
             shared->counters.pictures++;
+            keep_order(rows);
             for_each_piece(rows, [&](const Address begin, const Address end) {
                 const std::shared_ptr<Piece> piece = find_or_add(begin, end);
                 if (piece && remember(*piece, rows)) {
@@ -115,6 +127,82 @@ public:
         }
         shared->host.tell(rows.first, static_cast<uint32_t>(rows.end() - rows.first));
         return true;
+    }
+
+    // The parts of [from, limit) where the mirror has what the guest would read, in order: the GPU has drawn them and nobody has touched them
+    // since. Whoever needs them on the GPU takes them from there.
+    std::vector<std::pair<uint64_t, uint64_t>> untouched(const uint64_t from, const uint64_t limit) const {
+        const std::lock_guard<std::mutex> lock(shared->mutex);
+        std::vector<std::pair<uint64_t, uint64_t>> drawn, made;
+        for (const auto &[key, piece] : shared->pieces) {
+            if (!piece->closed || piece->begin >= limit || piece->end <= from)
+                continue;
+            for (const Rows &rows : piece->pending) {
+                const uint64_t begin = std::max({ from, uint64_t{ rows.first }, uint64_t{ piece->begin } }), end = std::min({ limit, rows.end(), uint64_t{ piece->end } });
+                if (begin >= end)
+                    continue;
+                if (rows.make)
+                    made.emplace_back(begin, end);
+                else if (rows.stride == rows.row_bytes || rows.count == 1)
+                    drawn.emplace_back(begin, end);
+            }
+        }
+        std::sort(drawn.begin(), drawn.end());
+        std::vector<std::pair<uint64_t, uint64_t>> parts;
+        for (const auto &[begin, end] : drawn) {
+            if (!parts.empty() && begin <= parts.back().second)
+                parts.back().second = std::max(parts.back().second, end);
+            else
+                parts.emplace_back(begin, end);
+        }
+        for (const auto &[begin, end] : made) {
+            std::vector<std::pair<uint64_t, uint64_t>> rest;
+            for (const auto &part : parts) {
+                if (part.first < std::min(part.second, begin))
+                    rest.emplace_back(part.first, std::min(part.second, begin));
+                if (std::max(part.first, end) < part.second)
+                    rest.emplace_back(std::max(part.first, end), part.second);
+            }
+            parts = std::move(rest);
+        }
+        return parts;
+    }
+
+    // What the guest would read there, without opening anything: that the emulator looks says nothing about the game.
+    // `guest`: where the guest's memory at `first` is
+    void read(const Address first, const uint32_t size, const uint8_t *guest, uint8_t *to) const {
+        std::vector<std::pair<uint64_t, uint64_t>> done;
+        {
+            const std::lock_guard<std::mutex> lock(shared->mutex);
+            std::vector<const Piece *> closed;
+            for (const auto &[key, piece] : shared->pieces) {
+                if (piece->closed && piece->begin < uint64_t{ first } + size && piece->end > first)
+                    closed.push_back(piece.get());
+            }
+            // the guest's own bytes of all of them before the pictures of any
+            for (const Piece *piece : closed) {
+                const uint64_t begin = std::max(piece->begin, first), end = std::min<uint64_t>(piece->end, uint64_t{ first } + size);
+                done.emplace_back(begin, end);
+                const bool all_drawn = std::any_of(piece->pending.begin(), piece->pending.end(),
+                    [&](const Rows &rows) { return rows.first <= begin && rows.end() >= end && rows.stride == rows.row_bytes; });
+                if (!all_drawn)
+                    shared->host.read(static_cast<Address>(begin), to + (begin - first), static_cast<uint32_t>(end - begin));
+            }
+            for (const Piece *piece : closed) {
+                for (const Rows &rows : piece->pending)
+                    shared->for_each_part(rows, std::max(piece->begin, first), std::min<uint64_t>(piece->end, uint64_t{ first } + size),
+                        [&](const uint64_t at, const uint8_t *from, const uint32_t bytes) { std::memcpy(to + (at - first), from, bytes); });
+            }
+        }
+        // the rest may be watched by others, and is read like by anybody
+        std::sort(done.begin(), done.end());
+        done.emplace_back(uint64_t{ first } + size, uint64_t{ first } + size);
+        uint64_t at = first;
+        for (const auto &[begin, end] : done) {
+            if (at < begin)
+                std::memcpy(to + (at - first), guest + (at - first), begin - at);
+            at = std::max(at, end);
+        }
     }
 
     // The mirror of this part goes away: whatever waits is copied
@@ -162,19 +250,40 @@ private:
         std::unordered_map<uint64_t, std::shared_ptr<Piece>> pieces; // by begin and end
         Counters counters;
 
-        // the part of the rows that lies in [begin, end)
+        // writes the part of the rows that lies in [begin, end) to the guest
         uint64_t copy(const Rows &rows, const uint64_t begin, const uint64_t end) const {
             uint64_t copied = 0;
+            for_each_part(rows, begin, end, [&](const uint64_t to, const uint8_t *from, const uint32_t size) {
+                host.write(static_cast<Address>(to), from, size);
+                copied += size;
+            });
+            return copied;
+        }
+
+        // f(address, bytes, size) for the part of the rows that lies in [begin, end)
+        template <typename F>
+        void for_each_part(const Rows &rows, const uint64_t begin, const uint64_t end, F &&f) const {
+            uint64_t source_first = rows.first;
+            const uint8_t *source = rows.source;
+            if (rows.make) {
+                const uint64_t first_row = begin > rows.first ? (begin - rows.first) / rows.stride : 0;
+                const uint64_t end_row = end > rows.first ? std::min<uint64_t>((end - rows.first + rows.stride - 1) / rows.stride, rows.count) : 0;
+                if (first_row >= end_row)
+                    return;
+                thread_local std::vector<uint8_t> made;
+                made.resize((end_row - first_row) * rows.stride);
+                (*rows.make)(made.data(), static_cast<uint32_t>(first_row), static_cast<uint32_t>(end_row - first_row));
+                source = made.data();
+                source_first = rows.first + first_row * rows.stride;
+            }
             const auto part = [&](const uint64_t first, const uint64_t last) {
                 const uint64_t from = std::max(first, begin), to = std::min(last, end);
-                if (from < to) {
-                    host.write(static_cast<Address>(from), rows.source + (from - rows.first), static_cast<uint32_t>(to - from));
-                    copied += to - from;
-                }
+                if (from < to)
+                    f(from, source + (from - source_first), static_cast<uint32_t>(to - from));
             };
             if (rows.stride == rows.row_bytes || rows.count == 1) {
                 part(rows.first, rows.end());
-                return copied;
+                return;
             }
             for (uint64_t row = begin > rows.first ? (begin - rows.first) / rows.stride : 0; row < rows.count; row++) {
                 const uint64_t first = rows.first + row * rows.stride;
@@ -182,7 +291,6 @@ private:
                     break;
                 part(first, first + rows.row_bytes);
             }
-            return copied;
         }
 
         void copy_pending(Piece &piece) {
@@ -221,16 +329,38 @@ private:
         }
     }
 
+    // Pieces at the ends of two pictures can overlap without being the same. From one mirror it does not matter which is copied last,
+    // but bytes that are made have to come in the order they were drawn.
+    void keep_order(const Rows &rows) {
+        made_rows = made_rows || rows.make;
+        if (!made_rows)
+            return;
+        std::vector<const Piece *> own;
+        for_each_piece(rows, [&](const Address begin, const Address end) {
+            if (const auto found = shared->pieces.find(static_cast<uint64_t>(begin) << 32 | end); found != shared->pieces.end())
+                own.push_back(found->second.get());
+        });
+        for (const auto &[key, piece] : shared->pieces) {
+            if (!piece->closed || piece->begin >= rows.end() || piece->end <= rows.first || std::find(own.begin(), own.end(), piece.get()) != own.end())
+                continue;
+            if (rows.make || std::any_of(piece->pending.begin(), piece->pending.end(), [](const Rows &old) { return old.make != nullptr; }))
+                shared->copy_pending(*piece);
+        }
+    }
+
     // False: to be copied now
     bool remember(Piece &piece, const Rows &rows) {
         if (piece.closed) {
             // nobody has looked since the last time
             piece.touched_in_a_row = 0;
-            if (std::find(piece.pending.begin(), piece.pending.end(), rows) == piece.pending.end()) {
-                if (piece.pending.size() == max_pending)
-                    shared->copy_pending(piece);
-                piece.pending.push_back(rows);
-            }
+            // the newest comes last, and what it covers is not needed any more
+            if (rows.stride == rows.row_bytes && rows.first <= piece.begin && rows.end() >= piece.end)
+                piece.pending.clear();
+            else
+                std::erase(piece.pending, rows);
+            if (piece.pending.size() == max_pending)
+                shared->copy_pending(piece);
+            piece.pending.push_back(rows);
             return true;
         }
         if (piece.copy_at_once > 0) {
@@ -261,6 +391,7 @@ private:
         return pieces.emplace(key, std::make_shared<Piece>(Piece{ begin, end })).first->second;
     }
 
+    bool made_rows = false; // there have been some
     std::shared_ptr<Shared> shared = std::make_shared<Shared>();
 };
 

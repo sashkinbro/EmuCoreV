@@ -2054,6 +2054,11 @@ void VKState::cleanup() {
         frames[i].render_pool = nullptr;
         device.destroy(frames[i].prerender_pool);
         frames[i].prerender_pool = nullptr;
+        // these went with their pools
+        frames[i].scene_cmds.clear();
+        frames[i].secondary_cmds.clear();
+        frames[i].split_cmds.clear();
+        frames[i].scene_cursor = frames[i].secondary_cursor = frames[i].split_cursor = 0;
     }
 
     device.destroy(general_command_pool);
@@ -2604,6 +2609,7 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
                     surface_sync_internal_write = false;
                 },
                 .write = [&mem](Address to, const uint8_t *from, uint32_t bytes) { write_closed_pages(mem, to, from, bytes); },
+                .read = [&mem](Address from, uint8_t *to, uint32_t bytes) { read_closed_pages(mem, from, to, bytes); },
             });
         }
         vkutil::Buffer buffer(size + KiB(4));
@@ -2685,6 +2691,8 @@ bool VKState::reset_frame_runtime_for_restore(std::string &error) {
             [&](FrameObject &frame) {
                 device.resetCommandPool(frame.prerender_pool);
                 device.resetCommandPool(frame.render_pool);
+                frame.scene_cursor = 0;
+                frame.secondary_cursor = 0;
                 frame.split_cursor = 0;
             });
         current_frame_idx = 1;

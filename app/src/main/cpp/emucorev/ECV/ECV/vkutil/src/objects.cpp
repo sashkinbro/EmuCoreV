@@ -431,9 +431,9 @@ void DestroyQueue::add_buffer(Buffer &buffer) {
     }
 }
 
-void DestroyQueue::add_cmd_buffer(vk::CommandBuffer cmd_buffer, vk::CommandPool cmd_pool) {
-    add(cmd_buffer);
-    destroy_list.push_back(std::bit_cast<uint64_t>(cmd_pool));
+void DestroyQueue::release(std::shared_ptr<Buffer> &&buffer) {
+    if (buffer)
+        released.push_back(std::move(buffer));
 }
 
 #define HANDLE_DESTROY(type)                          \
@@ -444,6 +444,7 @@ void DestroyQueue::add_cmd_buffer(vk::CommandBuffer cmd_buffer, vk::CommandPool 
     }
 
 void DestroyQueue::destroy_objects() {
+    released.clear();
     if (destroy_list.empty())
         return;
 
@@ -467,14 +468,6 @@ void DestroyQueue::destroy_objects() {
             auto buffer = std::bit_cast<vk::Buffer>(el);
             auto allocation = std::bit_cast<vma::Allocation>(destroy_list[idx++]);
             allocator.destroyBuffer(buffer, allocation);
-            break;
-        }
-
-        case vk::ObjectType::eCommandBuffer: {
-            // special case: we must specify the command pool
-            auto cmd_buffer = std::bit_cast<vk::CommandBuffer>(el);
-            auto cmd_pool = std::bit_cast<vk::CommandPool>(destroy_list[idx++]);
-            device.freeCommandBuffers(cmd_pool, cmd_buffer);
             break;
         }
 

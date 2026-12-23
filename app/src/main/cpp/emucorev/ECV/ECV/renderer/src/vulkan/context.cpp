@@ -253,6 +253,8 @@ void VKContext::wait_thread_body(const MemState &mem) {
                        [&](PostSurfaceSyncRequest &request) {
                            wait_for_fences();
                            const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
+                           if (state.surface_cache.defer_post_surface_sync(request.job))
+                               return;
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
                            ecv::oracle::fcap::note_memory_write(request.job.address, request.job.total_bytes, true);
@@ -698,21 +700,9 @@ void VKContext::start_recording(bool first_in_scene) {
 
     const std::size_t frame_idx = static_cast<std::size_t>(state.current_frame_idx);
     FrameObject &frame = state.frame();
-    const std::size_t cmd_buffer_idx = render_target->command_buffer_cursor.acquire(frame_idx, frame.pool_epoch);
-
-    // safety check
-    if (cmd_buffer_idx >= render_target->cmd_buffers[frame_idx].size()) {
+    if (render_target->scene_counter.acquire(frame_idx, frame.pool_epoch) >= render_target->planned_scenes[frame_idx]) {
         LOG_WARN_ONCE("Render Target is using more scenes per frame than what was planned!");
-
-        // add additional cmd buffers, fences and semaphores
-        vk::CommandBufferAllocateInfo cmd_buffer_info{
-            .commandPool = frame.render_pool,
-            .commandBufferCount = 1
-        };
-        render_target->cmd_buffers[frame_idx].push_back(state.device.allocateCommandBuffers(cmd_buffer_info)[0]);
-
-        cmd_buffer_info.commandPool = frame.prerender_pool;
-        render_target->pre_cmd_buffers[frame_idx].push_back(state.device.allocateCommandBuffers(cmd_buffer_info)[0]);
+        render_target->planned_scenes[frame_idx]++;
 
         // we only use one fence per scene anyway
         vk::FenceCreateInfo fence_info{};
@@ -729,8 +719,15 @@ void VKContext::start_recording(bool first_in_scene) {
         render_target->fence_idx = (render_target->fence_idx + 1) % render_target->fences.size();
     }
 
-    render_cmd = render_target->cmd_buffers[frame_idx][cmd_buffer_idx];
-    prerender_cmd = render_target->pre_cmd_buffers[frame_idx][cmd_buffer_idx];
+    if (frame.scene_cursor == frame.scene_cmds.size()) {
+        const auto allocate = [&](const vk::CommandPool pool) {
+            return state.device.allocateCommandBuffers(vk::CommandBufferAllocateInfo{ .commandPool = pool, .commandBufferCount = 1 })[0];
+        };
+        frame.scene_cmds.push_back({ .render = allocate(frame.render_pool), .prerender = allocate(frame.prerender_pool) });
+    }
+    render_cmd = frame.scene_cmds[frame.scene_cursor].render;
+    prerender_cmd = frame.scene_cmds[frame.scene_cursor].prerender;
+    frame.scene_cursor++;
 
     vk::CommandBufferBeginInfo begin_info{
         .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit
@@ -1821,6 +1818,7 @@ void new_frame(VKContext &context) {
 
     device.resetCommandPool(frame.prerender_pool);
     device.resetCommandPool(frame.render_pool);
+    frame.scene_cursor = 0;
     frame.secondary_cursor = 0;
     frame.split_cursor = 0;
 

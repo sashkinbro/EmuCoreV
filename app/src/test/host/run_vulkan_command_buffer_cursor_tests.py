@@ -12,12 +12,14 @@ state_path = include / 'renderer/vulkan/state.h'
 types = types_path.read_text()
 context = context_path.read_text()
 state = state_path.read_text()
-assert 'FrameCommandBufferCursor<MAX_FRAMES_RENDERING> command_buffer_cursor;' in types, \
-    'VKRenderTarget must own a per-frame-slot command-buffer cursor'
+assert 'FrameCommandBufferCursor<MAX_FRAMES_RENDERING> scene_counter;' in types, \
+    'VKRenderTarget must count its scenes per frame slot'
+assert 'std::vector<SceneCommands> scene_cmds;' in types and 'frame.scene_cmds[frame.scene_cursor]' in context, \
+    'the command buffers of the scenes must belong to the frame slot whose pools they come from'
 assert 'int cmd_buffer_idx = 0;' not in types and 'uint64_t last_used_frame = 0;' not in types, \
     'VKRenderTarget must not retain the old target-wide frame cursor'
-assert 'command_buffer_cursor.acquire(frame_idx, frame.pool_epoch)' in context, \
-    'start_recording must select a command buffer using the shared frame-pool epoch'
+assert 'scene_counter.acquire(frame_idx, frame.pool_epoch)' in context, \
+    'start_recording must count scenes using the shared frame-pool epoch'
 assert 'uint64_t frame_epoch = 1;' in state and 'context.state.frame_epoch++;' in context, \
     'frame-slot epochs must advance globally, not with one context-local timestamp'
 

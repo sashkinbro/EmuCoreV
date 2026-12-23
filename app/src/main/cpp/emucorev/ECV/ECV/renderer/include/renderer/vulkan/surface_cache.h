@@ -177,7 +177,7 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     bool has_phase_view = false;
 
     // only used for 3-component rgb textures which can't be copied directly
-    std::unique_ptr<vkutil::Buffer> copy_buffer;
+    std::shared_ptr<vkutil::Buffer> copy_buffer;
 
     // staging buffers used to load guest memory content into the surface image
     SurfaceUploadStaging upload_staging;
@@ -222,9 +222,8 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
 // It is captured on the render thread when the request is queued and the wait thread only reads this copy:
 // the surface slot can be evicted, destroyed or reused for another surface before the wait thread gets to
 // the request, so the request must never look at the slot again. `readback` is the mapped readback buffer
-// the GPU copy wrote (copy-buffer formats only). destroy_surface defers that buffer through the frame
-// destroy queue, which is emptied only after the wait thread has passed the FrameDoneRequest of the frame
-// that queued the destruction, i.e. after every request queued before the destruction has run.
+// the GPU copy wrote (copy-buffer formats only). The request holds that buffer, and so does whatever waits for
+// the guest to look at the bytes (GuestForward), long after the surface may be gone.
 struct PostSurfaceSync {
     Address address = 0;
     uint32_t total_bytes = 0;
@@ -240,6 +239,7 @@ struct PostSurfaceSync {
     uint32_t rect_width = 0;
     uint32_t rect_height = 0;
     const void *readback = nullptr;
+    std::shared_ptr<vkutil::Buffer> readback_buffer;
     vma::Allocation readback_allocation = nullptr;
     vk::DeviceSize readback_size = 0;
     bool readback_needs_invalidate = false;
@@ -262,6 +262,7 @@ inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surfa
     job.rect_height = surface.post_sync_height;
     if (surface.copy_buffer) {
         job.readback = surface.copy_buffer->mapped_data;
+        job.readback_buffer = surface.copy_buffer;
         job.readback_allocation = surface.copy_buffer->allocation;
         job.readback_size = surface.copy_buffer->size;
         job.readback_needs_invalidate = !surface.copy_buffer->is_coherent;
@@ -486,7 +487,8 @@ private:
     bool protect_cached_surface(MemState &mem, ColorSurfaceCacheInfo &info);
 
     // Load a surface's guest-memory content into its Vulkan image, all of it (recorded in prerender_cmd). The GPU copies the first
-    // `mirror_rows` rows out of the mapped buffer (surface_policy::rows_in_mirror), the CPU provides the others.
+    // `mirror_rows` rows out of the mapped buffer (surface_policy::rows_in_mirror) and those that nobody has touched since the GPU drew
+    // them (GuestForward::untouched); the CPU provides the others.
     bool try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem, uint32_t mirror_rows = 0);
     vkutil::Buffer &surface_upload_buffer(SurfaceUploadStaging &staging, vk::DeviceSize size);
 
@@ -666,6 +668,8 @@ public:
 
     // Called after the render has been done (on the wait thread, or on the render thread for a synchronous write-back)
     void perform_post_surface_sync(const MemState &mem, const PostSurfaceSync &job);
+    // The same once the guest looks at the bytes, if it does. False: this one cannot wait.
+    bool defer_post_surface_sync(const PostSurfaceSync &job);
 
     // destroy all framebuffers associated with render_target
     // (meaning their color or depth-stencil surface is not backed by memory)
