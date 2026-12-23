@@ -36,8 +36,8 @@ namespace storage_pace {
 using Clock = std::chrono::steady_clock;
 using std::chrono::microseconds;
 
-// provisional: 20 MB/s, the order of magnitude of the console's storage (the same figure as file-loading-delay)
-constexpr int64_t bytes_per_us = 20;
+// measured on a console (ux0:): 32 KB pieces 13.0 MB/s, 64 KB 15.0, 1 MB 16.4; a piece costs about 0.4 ms by itself
+constexpr int64_t bytes_per_us = 13;
 // one burst of reading is held back by at most this much in total
 constexpr microseconds burst_budget{ 250000 };
 // a thread that has not read for this long starts a new burst

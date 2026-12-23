@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #ifdef ECV_ORACLE
 #include <ecv_lab.h> // oracle: lab audio metrics (debug builds only)
@@ -124,7 +125,9 @@ size_t AAudioOutPort::pop(uint8_t *dst, size_t bytes) {
 AAudioAdapter::AAudioAdapter(AudioState &audio_state)
     : AudioAdapter(audio_state) {}
 
-AAudioAdapter::~AAudioAdapter() = default;
+AAudioAdapter::~AAudioAdapter() {
+    stream_worker->finish();
+}
 
 bool AAudioAdapter::init() {
     AAudioStreamBuilder *probe = nullptr;
@@ -136,15 +139,15 @@ bool AAudioAdapter::init() {
     return true;
 }
 
-bool AAudioAdapter::open_stream(AAudioOutPort &port, int freq) {
+AAudioStream *AAudioAdapter::open_stream(AAudioOutPort &port) {
     AAudioStreamBuilder *builder = nullptr;
     if (AAudio_createStreamBuilder(&builder) != AAUDIO_OK || !builder) {
         LOG_ERROR("AAudio: cannot create a stream builder");
-        return false;
+        return nullptr;
     }
     AAudioStreamBuilder_setDirection(builder, AAUDIO_DIRECTION_OUTPUT);
     AAudioStreamBuilder_setFormat(builder, AAUDIO_FORMAT_PCM_I16);
-    AAudioStreamBuilder_setSampleRate(builder, freq);
+    AAudioStreamBuilder_setSampleRate(builder, port.stream_freq);
     AAudioStreamBuilder_setChannelCount(builder, port.channels);
     AAudioStreamBuilder_setUsage(builder, AAUDIO_USAGE_GAME);
     AAudioStreamBuilder_setPerformanceMode(builder, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
@@ -158,14 +161,41 @@ bool AAudioAdapter::open_stream(AAudioOutPort &port, int freq) {
     const aaudio_result_t result = AAudioStreamBuilder_openStream(builder, &stream);
     AAudioStreamBuilder_delete(builder);
     if (result != AAUDIO_OK || !stream) {
-        LOG_ERROR("AAudio: cannot open an output stream ({} Hz, {} ch): {}", freq, port.channels, AAudio_convertResultToText(result));
-        return false;
+        LOG_ERROR("AAudio: cannot open an output stream ({} Hz, {} ch): {}", port.stream_freq, port.channels, AAudio_convertResultToText(result));
+        return nullptr;
     }
-    port.stream = stream;
-    port.stream_freq = freq;
-    port.stream_lost.store(false, std::memory_order_release);
-    port.last_xruns.store(0, std::memory_order_relaxed);
-    return true;
+    return stream;
+}
+
+void AAudioAdapter::open_stream_later(const std::shared_ptr<AAudioOutPort> &opened) {
+    stream_worker->post([this, weak = std::weak_ptr(opened)] {
+        const auto port = weak.lock();
+        if (!port)
+            return;
+        AAudioStream *old = nullptr;
+        {
+            const std::lock_guard lock(port->stream_mutex);
+            old = std::exchange(port->stream, nullptr);
+        }
+        if (old) {
+            AAudioStream_requestStop(old);
+            AAudioStream_close(old);
+        }
+        port->last_xruns.store(0, std::memory_order_relaxed);
+        AAudioStream *const stream = open_stream(*port);
+        if (!stream) {
+            // Retried with the next grain; a missing device stays silent without blocking the guest.
+            port->stream_lost.store(true, std::memory_order_release);
+            return;
+        }
+        if (old)
+            LOG_INFO("AAudio: output stream re-created after a route change");
+        // switch_state() sets `paused` before it takes the lock: whoever comes second applies the last state
+        const std::lock_guard lock(port->stream_mutex);
+        port->stream = stream;
+        if (!paused.load())
+            request_state(*port, false);
+    });
 }
 
 void AAudioAdapter::request_state(AAudioOutPort &port, bool pause) {
@@ -186,8 +216,10 @@ void AAudioAdapter::switch_state(const bool pause) {
             if (auto port = weak.lock())
                 live.push_back(std::move(port));
     }
-    for (const auto &port : live)
+    for (const auto &port : live) {
+        const std::lock_guard lock(port->stream_mutex);
         request_state(*port, pause);
+    }
 }
 
 AudioOutPortPtr AAudioAdapter::open_port(int nb_channels, int freq, int nb_sample) {
@@ -201,42 +233,24 @@ AudioOutPortPtr AAudioAdapter::open_port(int nb_channels, int freq, int nb_sampl
 AudioOutPortPtr AAudioAdapter::open_port_for_restore(int nb_channels, int freq, int nb_sample) {
     if (nb_channels < 1 || nb_channels > 2 || freq <= 0 || nb_sample <= 0)
         return nullptr;
-    auto port = std::make_shared<AAudioOutPort>();
+    const std::shared_ptr<AAudioOutPort> port(new AAudioOutPort, [worker = stream_worker](AAudioOutPort *released) {
+        worker->post([released] { delete released; });
+    });
     port->adapter = this;
     port->channels = nb_channels;
+    port->stream_freq = freq;
     port->frame_bytes = nb_channels * static_cast<int>(sizeof(int16_t));
     port->len_microseconds = (nb_sample * 1'000'000ULL) / freq;
     port->len_bytes = nb_sample * nb_channels * sizeof(int16_t);
     // Room for a backlog just below the drop limit plus one more grain.
     const size_t frames = 4 * static_cast<size_t>(threshold_samples()) + static_cast<size_t>(nb_sample);
     port->ring.assign(frames * static_cast<size_t>(port->frame_bytes), 0);
-    if (!open_stream(*port, freq))
-        return nullptr;
     {
         const std::lock_guard lock(ports_mutex);
         ports.push_back(port);
     }
-    if (!paused.load())
-        request_state(*port, false);
+    open_stream_later(port);
     return port;
-}
-
-void AAudioAdapter::recover_stream(AAudioOutPort &port) {
-    AAudioStream *old = port.stream;
-    const int freq = port.stream_freq;
-    port.stream = nullptr;
-    if (old) {
-        AAudioStream_requestStop(old);
-        AAudioStream_close(old);
-    }
-    if (!open_stream(port, freq)) {
-        // Retried with the next grain; a missing device stays silent without blocking the guest.
-        port.stream_lost.store(true, std::memory_order_release);
-        return;
-    }
-    LOG_INFO("AAudio: output stream re-created after a route change");
-    if (!paused.load())
-        request_state(port, false);
 }
 
 void AAudioAdapter::on_device_pull(AAudioOutPort &port, void *audio, int32_t frames) {
@@ -259,16 +273,17 @@ void AAudioAdapter::on_device_pull(AAudioOutPort &port, void *audio, int32_t fra
     }
 
     // Grow the device buffer one burst at a time while it underruns.
-    if (++port.callbacks_since_tuning >= 64 && port.stream) {
+    AAudioStream *const stream = port.stream;
+    if (++port.callbacks_since_tuning >= 64 && stream) {
         port.callbacks_since_tuning = 0;
-        const int32_t xruns = AAudioStream_getXRunCount(port.stream);
+        const int32_t xruns = AAudioStream_getXRunCount(stream);
         if (xruns > port.last_xruns.load(std::memory_order_relaxed)) {
             port.last_xruns.store(xruns, std::memory_order_relaxed);
-            const int32_t size = AAudioStream_getBufferSizeInFrames(port.stream);
-            const int32_t burst = AAudioStream_getFramesPerBurst(port.stream);
-            const int32_t capacity = AAudioStream_getBufferCapacityInFrames(port.stream);
+            const int32_t size = AAudioStream_getBufferSizeInFrames(stream);
+            const int32_t burst = AAudioStream_getFramesPerBurst(stream);
+            const int32_t capacity = AAudioStream_getBufferCapacityInFrames(stream);
             if (burst > 0 && size + burst <= capacity)
-                AAudioStream_setBufferSizeInFrames(port.stream, size + burst);
+                AAudioStream_setBufferSizeInFrames(stream, size + burst);
         }
     }
 
@@ -283,8 +298,8 @@ AudioSubmitResult AAudioAdapter::try_audio_output(AudioOutPort &out_port, const 
     auto &port = static_cast<AAudioOutPort &>(out_port);
     if (port.stopping)
         return AudioSubmitResult::stopped;
-    if (port.stream_lost.load(std::memory_order_acquire))
-        recover_stream(port);
+    if (port.stream_lost.load(std::memory_order_relaxed) && port.stream_lost.exchange(false, std::memory_order_acquire))
+        open_stream_later(port.shared_from_this());
     const int samples_available = get_rest_sample(port);
     const int threshold = threshold_samples();
     if (!allow_overflow && samples_available > threshold)

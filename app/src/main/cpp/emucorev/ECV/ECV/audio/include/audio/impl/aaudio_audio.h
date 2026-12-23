@@ -19,18 +19,24 @@
 
 #include "../state.h"
 
+#include <util/serial_worker.h>
+
 #include <aaudio/AAudio.h>
 
 #include <atomic>
+#include <memory>
 #include <mutex>
 #include <vector>
 
 class AAudioAdapter;
 
 // One guest output port: a byte queue of the guest's PCM that the AAudio device callback drains.
-struct AAudioOutPort : public AudioOutPort {
+struct AAudioOutPort : public AudioOutPort, public std::enable_shared_from_this<AAudioOutPort> {
     AAudioAdapter *adapter = nullptr;
+    // Null until the background thread has opened it; the queue takes the guest's audio meanwhile.
+    // Guarded by stream_mutex; the device callback reads it without, it runs only while the stream is open.
     AAudioStream *stream = nullptr;
+    std::mutex stream_mutex;
     int channels = 2;
     int frame_bytes = 4;
     int stream_freq = 0;
@@ -82,11 +88,14 @@ public:
     static constexpr int device_buffer_samples = 512;
 
 private:
-    bool open_stream(AAudioOutPort &port, int freq);
+    // Has the background thread open the port's stream (closing the one it had) and start it unless paused.
+    void open_stream_later(const std::shared_ptr<AAudioOutPort> &port);
+    AAudioStream *open_stream(AAudioOutPort &port);
     void request_state(AAudioOutPort &port, bool pause);
-    // Re-creates a stream the system disconnected (route change); called from the producer.
-    void recover_stream(AAudioOutPort &port);
 
+    // Opening a stream takes Android up to 200 ms, closing it several; on the console sceAudioOutOpenPort and
+    // sceAudioOutReleasePort take 10 us, and games have races that rely on it. Shared with the ports' deleters.
+    std::shared_ptr<SerialWorker> stream_worker = std::make_shared<SerialWorker>();
     std::mutex ports_mutex;
     std::vector<std::weak_ptr<AAudioOutPort>> ports;
     // The device starts paused; the first port open (or switch_state(false)) runs it.
