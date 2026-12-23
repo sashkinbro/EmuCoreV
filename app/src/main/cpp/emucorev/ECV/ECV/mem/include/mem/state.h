@@ -48,8 +48,17 @@ struct ProtectBlockInfo {
     ProtectCallback callback;
     std::weak_ptr<void> owner;
     bool has_owner = false;
-    // not told of what the GPU has drawn (tell_of_drawing), only of real accesses
-    bool accesses_only = false;
+    // Set: what the emulator itself writes (notify_external_write) is only reported here and the watch goes on. Not set: it is a write like
+    // any other, `callback` gets it and the watch ends.
+    std::function<void()> own_write;
+};
+
+// Pages whose bytes follow only when they are touched (close_pages). Apart from the segments above, which grow together where they
+// overlap and open as a whole: here a touch opens one small piece.
+struct ClosedPages {
+    uint32_t size = 0;
+    ProtectCallback touched;
+    std::weak_ptr<void> owner;
 };
 
 struct ProtectSegmentInfo {
@@ -83,6 +92,7 @@ struct MemState {
     AllocPageTable alloc_table;
     BitmapAllocator allocator;
     ProtectSegmentTrees protect_tree;
+    std::multimap<Address, ClosedPages> closed_pages; // may overlap; under protect_mutex
 
     // Release tracking for caches that trust write traps (a trap cannot see its memory being freed and
     // reallocated): free() stamps the 64 KiB granules of the released region with a new epoch.

@@ -274,6 +274,17 @@ constexpr FramebufferAction framebuffer_action(const FramebufferRequest &r) {
 // transparent black.
 // ---------------------------------------------------------------------------------------------
 
+// How many first rows of the new surface the GPU can copy itself out of the mirror of guest memory: the surface that was at the same
+// address before it had written all of its bytes there (`old_bytes`), and the CPU has not written since. The rows behind them come from
+// guest memory. A game that draws two pictures of different formats in one buffer, one after the other in every frame (NFS Most Wanted,
+// Uncharted), would otherwise make the CPU copy megabytes per frame that the GPU has just written.
+constexpr uint32_t rows_in_mirror(uint64_t old_bytes, uint32_t new_stride_bytes, uint32_t new_rows) {
+    if (new_stride_bytes == 0)
+        return 0;
+    const uint64_t rows = old_bytes / new_stride_bytes;
+    return rows < new_rows ? static_cast<uint32_t>(rows) : new_rows;
+}
+
 struct PreservedRange {
     uint32_t begin = 0;
     uint32_t end = 0;

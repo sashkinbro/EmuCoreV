@@ -50,7 +50,6 @@ struct VertexInputDynamicCache {
 struct VKState;
 struct VKRenderTarget;
 
-constexpr int MAX_FRAMES_RENDERING = 3;
 constexpr int NB_TEXTURE_STAGING_BUFFERS = 16;
 
 constexpr bool is_frame_timestamp_in_flight(const uint64_t frame_timestamp, const uint64_t current_frame_timestamp) {

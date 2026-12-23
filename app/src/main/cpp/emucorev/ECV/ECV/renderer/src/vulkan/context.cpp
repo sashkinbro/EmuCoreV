@@ -216,21 +216,14 @@ void VKContext::wait_thread_body(const MemState &mem) {
                                                                  : GuestForward::Rows{ mirror, request.location, request.size, request.size, 1 };
                            if (mirror && state.guest_forward.defer(drawn)) {
 #if ECV_ORACLE
-                               if (const GuestForward::Counters counters = state.guest_forward.counters(); counters.deferred % 1024 == 0)
-                                   __android_log_print(ANDROID_LOG_INFO, "GUESTFWD", "waited %llu, touched %llu, copied after a touch %llu", static_cast<unsigned long long>(counters.deferred),
-                                       static_cast<unsigned long long>(counters.touched), static_cast<unsigned long long>(counters.copied));
+                               if (const GuestForward::Counters counters = state.guest_forward.counters(); counters.pictures % 1024 == 0)
+                                   __android_log_print(ANDROID_LOG_INFO, "GUESTFWD", "pictures %llu, touched pieces %llu (last %08X), KB copied after a touch %llu, at once %llu; KB of new surfaces from the GPU %llu, the CPU %llu",
+                                       static_cast<unsigned long long>(counters.pictures), static_cast<unsigned long long>(counters.touched), counters.last_touch,
+                                       static_cast<unsigned long long>(counters.bytes_touched / 1024), static_cast<unsigned long long>(counters.bytes_at_once / 1024),
+                                       static_cast<unsigned long long>(state.surface_cache.content_from_gpu / 1024), static_cast<unsigned long long>(state.surface_cache.content_from_cpu / 1024));
 #endif
                                return;
                            }
-#if ECV_ORACLE
-                           static uint64_t copied_at_once = 0;
-                           if (++copied_at_once % 512 == 0) {
-                               const GuestForward::Counters counters = state.guest_forward.counters();
-                               __android_log_print(ANDROID_LOG_INFO, "GUESTFWD", "at once %llu (last %08X +%X), waited %llu, touched %llu, copied after a touch %llu",
-                                   static_cast<unsigned long long>(copied_at_once), request.location, static_cast<uint32_t>(request.size), static_cast<unsigned long long>(counters.deferred),
-                                   static_cast<unsigned long long>(counters.touched), static_cast<unsigned long long>(counters.copied));
-                           }
-#endif
                            renderer::vulkan::surface_sync_internal_write = true;
 #if ECV_ORACLE
                            ecv::oracle::fcap::note_memory_write(request.location, request.size, true);

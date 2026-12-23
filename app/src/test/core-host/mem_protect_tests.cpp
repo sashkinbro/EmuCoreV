@@ -93,31 +93,139 @@ TEST(MemProtect, MergesExistingSegmentAlignedAboveUnalignedSize) {
     EXPECT_EQ(hits_bottom, 1);
 }
 
-TEST(MemProtect, DrawingIsToldToWatchersAndKeepsPagesClosedForAccesses) {
+static MemPerm perm_at(MemState &state, Address address) {
+    MemPerm perm = MemPerm::ReadWrite;
+    is_protecting(state, address, &perm);
+    return perm;
+}
+
+// what the host really allows there
+static MemPerm host_perm(const TestArena &arena, Address address) {
+#ifdef _WIN32
+    MEMORY_BASIC_INFORMATION info{};
+    VirtualQuery(arena.base + address, &info, sizeof(info));
+    return info.Protect == PAGE_NOACCESS ? MemPerm::None : info.Protect == PAGE_READONLY ? MemPerm::ReadOnly : MemPerm::ReadWrite;
+#else
+    return MemPerm::ReadWrite;
+#endif
+}
+
+TEST(MemProtect, ClosedPagesOpenAloneAndWatchersStay) {
     TestArena arena;
     ASSERT_NE(arena.base, nullptr);
-    int watcher = 0, access = 0;
+    MemState &state = *arena.state;
+    int watcher = 0, touched = 0;
     const auto count = [](int &counter) { return [&counter](Address, bool) { counter++; return true; }; };
-    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x2000, MemPerm::ReadOnly, count(watcher)));
-    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x1000, MemPerm::None, count(access), {}, true));
+    const auto owner = std::make_shared<int>(0);
+    const auto expect_host = [&](std::initializer_list<MemPerm> pages) {
+        Address page = 0x1000;
+        for (const MemPerm perm : pages) {
+            EXPECT_EQ(host_perm(arena, page), perm) << std::hex << page;
+            page += 0x1000;
+        }
+    };
+    constexpr auto none = MemPerm::None, read = MemPerm::ReadOnly, all = MemPerm::ReadWrite;
 
-    tell_of_drawing(*arena.state, 0x1000, 0x800);
-    tell_of_drawing(*arena.state, 0x1000, 0x800);
-    EXPECT_EQ(watcher, 1); // told once, as by a fault
-    EXPECT_EQ(access, 0);
-    MemPerm perm = MemPerm::ReadWrite;
-    ASSERT_TRUE(is_protecting(*arena.state, 0x1000, &perm));
-    EXPECT_EQ(perm, MemPerm::None);
+    close_pages(state, 0x2000, 0x1000, count(touched), owner);
+    close_pages(state, 0x4000, 0x2000, count(touched), owner);
+    ASSERT_TRUE(add_protect(state, 0x1000, 0x4000, read, count(watcher)));
+    expect_host({ read, none, read, none, none, all });
+    EXPECT_EQ(perm_at(state, 0x2000), none);
+    EXPECT_EQ(perm_at(state, 0x3000), read);
 
-    ASSERT_TRUE(handle_access_violation(*arena.state, arena.base + 0x1010, false));
+    // a read opens one piece, up to what the watcher allows
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x4010, false));
+    EXPECT_EQ(touched, 1);
+    EXPECT_EQ(watcher, 0);
+    expect_host({ read, none, read, read, all, all });
+    // the second thread that came for the same page
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x4010, false));
+    EXPECT_EQ(watcher, 0);
+    expect_host({ read, none, read, read, all, all });
+
+    // the GPU has drawn: the watcher is told once, closed pages stay
+    notify_external_write(state, 0x1000, 0x800);
+    notify_external_write(state, 0x1000, 0x800);
     EXPECT_EQ(watcher, 1);
-    EXPECT_EQ(access, 1);
-    EXPECT_FALSE(is_protecting(*arena.state, 0x1000));
+    EXPECT_EQ(touched, 1);
+    expect_host({ all, none, all, all, all, all });
 
-    // only watchers: the pages open, as after a write
-    ASSERT_TRUE(add_protect(*arena.state, 0x1000, 0x1000, MemPerm::ReadOnly, count(watcher)));
-    tell_of_drawing(*arena.state, 0x1800, 0x10);
+    // a write of a closed and watched page: both
+    ASSERT_TRUE(add_protect(state, 0x2000, 0x1000, read, count(watcher)));
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x2010, true));
+    EXPECT_EQ(touched, 2);
+    EXPECT_EQ(watcher, 1);
+    expect_host({ all, read, all, all, all, all });
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x2010, true));
     EXPECT_EQ(watcher, 2);
-    EXPECT_FALSE(is_protecting(*arena.state, 0x1000));
-    tell_of_drawing(*arena.state, 0x3000, 0x1000);
+    expect_host({ all, all, all, all, all, all });
+    EXPECT_TRUE(state.closed_pages.empty());
+    EXPECT_TRUE(state.protect_tree.empty());
+}
+
+// What the emulator writes itself does not end a watch that asks for it (the write-back of a colour surface in every scene), and a write
+// of the CPU after it is still seen. Other watchers on the same pages get it like any write.
+TEST(MemProtect, OwnWritesLeaveTheWatchInPlace) {
+    TestArena arena;
+    ASSERT_NE(arena.base, nullptr);
+    MemState &state = *arena.state;
+    constexpr MemPerm all = MemPerm::ReadWrite, read = MemPerm::ReadOnly;
+    const auto count = [](int &counter) {
+        return [&counter](Address, bool) {
+            counter++;
+            return true;
+        };
+    };
+    int cpu = 0, own = 0, texture = 0;
+    auto surface = std::make_shared<int>(0);
+    ASSERT_TRUE(add_protect(state, 0x1000, 0x2000, read, count(cpu), surface, [&own] { own++; }));
+    ASSERT_TRUE(add_protect(state, 0x2000, 0x1000, read, count(texture)));
+
+    notify_external_write(state, 0x1000, 0x2000);
+    notify_external_write(state, 0x1000, 0x2000);
+    EXPECT_EQ(own, 2);
+    EXPECT_EQ(cpu, 0);
+    EXPECT_EQ(texture, 1);
+    EXPECT_EQ(host_perm(arena, 0x1000), read);
+    EXPECT_EQ(host_perm(arena, 0x2000), read);
+
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x2010, true));
+    EXPECT_EQ(cpu, 1);
+    EXPECT_EQ(texture, 1);
+    EXPECT_EQ(host_perm(arena, 0x1000), all);
+    EXPECT_TRUE(state.protect_tree.empty());
+
+    // the surface is gone: nothing is kept for it
+    ASSERT_TRUE(add_protect(state, 0x1000, 0x1000, read, count(cpu), surface, [&own] { own++; }));
+    surface.reset();
+    notify_external_write(state, 0x1000, 0x10);
+    EXPECT_EQ(own, 2);
+    EXPECT_EQ(cpu, 1);
+    EXPECT_EQ(host_perm(arena, 0x1000), all);
+    EXPECT_TRUE(state.protect_tree.empty());
+}
+
+TEST(MemProtect, OverlappingClosedPages) {
+    TestArena arena;
+    ASSERT_NE(arena.base, nullptr);
+    MemState &state = *arena.state;
+    int first = 0, second = 0;
+    const auto count = [](int &counter) { return [&counter](Address, bool) { counter++; return true; }; };
+    const auto owner = std::make_shared<int>(0);
+    auto gone = std::make_shared<int>(0);
+    close_pages(state, 0x1000, 0x3000, count(first), owner);
+    close_pages(state, 0x3000, 0x3000, count(second), owner);
+    close_pages(state, 0x7000, 0x1000, count(second), gone);
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x1000, true));
+    EXPECT_EQ(first, 1);
+    EXPECT_EQ(second, 0);
+    EXPECT_EQ(host_perm(arena, 0x2000), MemPerm::ReadWrite);
+    EXPECT_EQ(host_perm(arena, 0x3000), MemPerm::None); // the other one still holds it
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x3000, true));
+    EXPECT_EQ(second, 1);
+    EXPECT_EQ(host_perm(arena, 0x3000), MemPerm::ReadWrite);
+    gone.reset();
+    ASSERT_TRUE(handle_access_violation(state, arena.base + 0x7000, false));
+    EXPECT_EQ(second, 1);
+    EXPECT_EQ(host_perm(arena, 0x7000), MemPerm::ReadWrite);
 }

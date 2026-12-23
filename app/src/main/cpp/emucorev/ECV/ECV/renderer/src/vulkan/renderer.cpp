@@ -2596,24 +2596,26 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
             guest_forward.start({
                 .page_size = mem.host_page_size,
                 .close = [&mem](Address begin, uint32_t closed_size, ProtectCallback touched, std::weak_ptr<void> owner) {
-                    return add_protect(mem, begin, closed_size, MemPerm::None, touched, std::move(owner), true);
+                    close_pages(mem, begin, closed_size, std::move(touched), std::move(owner));
                 },
                 .tell = [&mem](Address begin, uint32_t drawn_size) {
                     surface_sync_internal_write = true;
-                    tell_of_drawing(mem, begin, drawn_size);
+                    notify_external_write(mem, begin, drawn_size);
                     surface_sync_internal_write = false;
                 },
                 .write = [&mem](Address to, const uint8_t *from, uint32_t bytes) { write_closed_pages(mem, to, from, bytes); },
             });
         }
         vkutil::Buffer buffer(size + KiB(4));
+        // copied from as well: a new surface over bytes the GPU has just written there (try_upload_guest_content)
+        constexpr vk::BufferUsageFlags double_buffer_flags = mapped_memory_flags | vk::BufferUsageFlagBits::eTransferSrc;
         constexpr vma::AllocationCreateInfo double_buffer_alloc = {
             .flags = vma::AllocationCreateFlagBits::eHostAccessRandom | vma::AllocationCreateFlagBits::eMapped,
             .usage = vma::MemoryUsage::eAutoPreferHost,
             .requiredFlags = vk::MemoryPropertyFlagBits::eHostCoherent,
             .preferredFlags = vk::MemoryPropertyFlagBits::eHostCached,
         };
-        buffer.init_buffer(mapped_memory_flags, double_buffer_alloc);
+        buffer.init_buffer(double_buffer_flags, double_buffer_alloc);
 
         vk::BufferDeviceAddressInfoKHR address_info{
             .buffer = buffer.buffer

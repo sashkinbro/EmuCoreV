@@ -18,7 +18,7 @@ namespace {
 // A guest whose pages are closed one range at a time, with the lock that the real memory holds while a fault is served
 struct Guest {
     static constexpr Address base = 0x10000;
-    std::vector<uint8_t> mirror = std::vector<uint8_t>(0x10000), memory = std::vector<uint8_t>(0x10000);
+    std::vector<uint8_t> mirror, memory;
     struct Trap {
         Address begin, end;
         ProtectCallback touched;
@@ -27,21 +27,19 @@ struct Guest {
     std::recursive_mutex mutex;
     std::vector<Trap> traps;
     int closed_times = 0;
-    bool can_close = true;
     int told = 0;
     bool read_when_told = false;
     uint8_t seen = 0;
     GuestForward forward;
 
-    Guest() {
+    explicit Guest(size_t size = 0x10000)
+        : mirror(size)
+        , memory(size) {
         forward.start({ 4096,
             [this](Address begin, uint32_t size, ProtectCallback touched, std::weak_ptr<void> owner) {
                 const std::lock_guard<std::recursive_mutex> lock(mutex);
-                if (!can_close)
-                    return false;
                 closed_times++;
                 traps.push_back({ begin, begin + size, std::move(touched), std::move(owner) });
-                return true;
             },
             [this](Address begin, uint32_t) {
                 told++;
@@ -81,10 +79,10 @@ TEST(GuestForward, NothingIsCopiedUntilSomebodyLooks) {
         guest.draw(frame);
         ASSERT_TRUE(guest.forward.defer(guest.rows(0x11000, 0x2000, 0x2000, 1)));
     }
-    EXPECT_EQ(guest.forward.counters().copied, 0u);
+    EXPECT_EQ(guest.forward.counters().bytes_touched, 0u);
     EXPECT_EQ(guest.closed_times, 1);
     EXPECT_EQ(guest.touch(0x11800), 50); // what the GPU has drawn last
-    EXPECT_EQ(guest.forward.counters().copied, 1u);
+    EXPECT_EQ(guest.forward.counters().bytes_touched, 0x2000u);
     EXPECT_EQ(guest.memory[0x0FFF], 0);
     EXPECT_EQ(guest.memory[0x3000], 0);
 }
@@ -124,28 +122,70 @@ TEST(GuestForward, PartsOfOnePictureAreAllCopied) {
     // more parts than are remembered
     for (uint32_t i = 0; i < 3 * GuestForward::max_pending; i++)
         ASSERT_TRUE(guest.forward.defer(guest.rows(0x12000 + i * 0x40, 0x20, 0x20, 1)));
-    EXPECT_EQ(guest.closed_times, 2);
-    guest.touch(0x15000);
     for (uint32_t i = 0; i < 3 * GuestForward::max_pending; i++) {
-        EXPECT_EQ(guest.memory[0x2000 + i * 0x40], 6);
-        EXPECT_EQ(guest.memory[0x2020 + i * 0x40], 5);
+        EXPECT_EQ(guest.touch(0x12000 + i * 0x40), 6);
+        EXPECT_EQ(guest.touch(0x12020 + i * 0x40), 5);
     }
 }
 
 TEST(GuestForward, APictureThatIsAlwaysReadIsCopiedAtOnce) {
     Guest guest;
     const auto rows = guest.rows(0x11000, 0x1000, 0x1000, 1);
-    int deferred = 0;
     for (int frame = 0; frame < 1000; frame++) {
-        deferred += guest.forward.defer(rows);
-        guest.touch(0x11000);
+        guest.draw(static_cast<uint8_t>(frame));
+        ASSERT_TRUE(guest.forward.defer(rows));
+        ASSERT_EQ(guest.touch(0x11000), static_cast<uint8_t>(frame));
     }
-    EXPECT_LE(deferred, 12);
+    EXPECT_LE(guest.forward.counters().touched, 12u);
     // nobody reads it any more: found out by itself
-    int copied = 0;
+    const uint64_t before = guest.forward.counters().bytes_at_once;
     for (int frame = 0; frame < 1000; frame++)
-        copied += !guest.forward.defer(rows);
-    EXPECT_LE(copied, static_cast<int>(GuestForward::scenes_to_copy) + 1);
+        guest.forward.defer(rows);
+    EXPECT_LE(guest.forward.counters().bytes_at_once - before, (GuestForward::scenes_to_copy + 1) * 0x1000);
+}
+
+TEST(GuestForward, OnlyThePieceThatIsReadIsCopied) {
+    Guest guest(0x60000);
+    // it begins and ends inside a page, whose other part the guest uses all the time
+    const auto rows = guest.rows(0x10800, 0x40000, 0x40000, 1);
+    for (int frame = 1; frame <= 300; frame++) {
+        guest.draw(static_cast<uint8_t>(frame));
+        ASSERT_TRUE(guest.forward.defer(rows));
+        guest.touch(0x10010, true) = 55;
+        ASSERT_EQ(guest.touch(0x10800), static_cast<uint8_t>(frame));
+    }
+    EXPECT_EQ(guest.memory[0x10], 55);
+    const auto counters = guest.forward.counters();
+    EXPECT_LE(counters.bytes_touched + counters.bytes_at_once, 300u * 0x800);
+    for (Address at = 0x10800; at < 0x50800; at += 0x400)
+        ASSERT_EQ(guest.touch(at), static_cast<uint8_t>(300)) << std::hex << at;
+    EXPECT_EQ(guest.memory[0x40800], 0);
+}
+
+TEST(GuestForward, PiecesOfRowsWithPaddingAreCopiedExactly) {
+    Guest guest(0x60000);
+    std::fill(guest.memory.begin(), guest.memory.end(), 3);
+    guest.draw(8);
+    const auto rows = guest.rows(0x10340, 0x700, 0x560, 140);
+    ASSERT_TRUE(guest.forward.defer(rows));
+    for (Address at = rows.end(); at-- > rows.first;) {
+        const bool inside = (at - rows.first) % rows.stride < rows.row_bytes;
+        ASSERT_EQ(guest.touch(at), inside ? 8 : 3) << std::hex << at;
+    }
+    EXPECT_EQ(guest.forward.counters().bytes_touched, 0x560u * 140);
+}
+
+TEST(GuestForward, TwoPicturesInTheSamePiece) {
+    Guest guest(0x60000);
+    guest.draw(1);
+    ASSERT_TRUE(guest.forward.defer(guest.rows(0x20000, 0x8000, 0x8000, 1)));
+    ASSERT_TRUE(guest.forward.defer(guest.rows(0x20000, 0x10000, 0x10000, 1)));
+    guest.draw(2);
+    EXPECT_EQ(guest.touch(0x2C000), 2);
+    EXPECT_EQ(guest.touch(0x20000), 2);
+    guest.touch(0x20010, true) = 9;
+    guest.draw(3);
+    EXPECT_EQ(guest.touch(0x20010), 9);
 }
 
 TEST(GuestForward, WhatWaitsIsCopiedBeforeTheMirrorGoes) {
@@ -189,10 +229,6 @@ TEST(GuestForward, NothingIsWrittenAfterTheEnd) {
 
 TEST(GuestForward, WithoutClosedPagesTheCallerCopies) {
     Guest guest;
-    guest.can_close = false;
-    EXPECT_FALSE(guest.forward.defer(guest.rows(0x11000, 0x1000, 0x1000, 1)));
-    guest.can_close = true;
-    EXPECT_TRUE(guest.forward.defer(guest.rows(0x11000, 0x1000, 0x1000, 1)));
     GuestForward never_started;
     EXPECT_FALSE(never_started.defer(guest.rows(0x11000, 0x1000, 0x1000, 1)));
 }

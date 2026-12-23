@@ -492,18 +492,20 @@ static bool protect_surface(MemState &mem, ColorSurfaceCacheInfo &info) {
     const uint32_t surface_begin = info.data.address();
     const uint32_t surface_end = info.data.address() + info.total_bytes;
 
-    if (!info.guest_trap)
-        info.guest_trap = std::make_shared<GuestTrapState>();
-
     // Use MemPerm::None to trap both reads and writes for surfaces that support sync,
     // MemPerm::ReadOnly to trap only writes for other surfaces
     MemPerm perm = trap_reads ? MemPerm::None : MemPerm::ReadOnly;
     std::shared_ptr<bool> need_sync = trap_reads ? info.need_surface_sync : nullptr;
     std::shared_ptr<bool> dirty = info.dirty;
-    std::shared_ptr<GuestTrapState> trap = info.guest_trap;
+    // The trap belongs to the surface: once it is armed anew or gone, the watch of the old one is void. The emulator's own write-back of
+    // every scene does not end it, so nothing has to be protected again per frame and a write of the CPU after it is still seen.
+    std::weak_ptr<GuestTrapState> weak_trap = info.guest_trap;
 
     return add_protect(mem, addr_start, addr_end - addr_start, perm,
-        [dirty, need_sync, trap, surface_begin, surface_end](Address fault, bool write) {
+        [dirty, need_sync, weak_trap, surface_begin, surface_end](Address fault, bool write) {
+            const std::shared_ptr<GuestTrapState> trap = weak_trap.lock();
+            if (!trap)
+                return true;
             // the segment is one-shot: whatever happens below, the surface is unarmed from now on
             trap->fired.store(true);
 #if ECV_ORACLE
@@ -529,17 +531,15 @@ static bool protect_surface(MemState &mem, ColorSurfaceCacheInfo &info) {
                 *need_sync = true;
             }
             return true;
+        },
+        info.guest_trap, [weak_trap] {
+            if (const std::shared_ptr<GuestTrapState> trap = weak_trap.lock())
+                trap->emulator_wrote.store(true);
         });
 }
 
 bool VKSurfaceCache::arm_guest_trap(MemState &mem, ColorSurfaceCacheInfo &info) {
-    if (!info.guest_trap)
-        info.guest_trap = std::make_shared<GuestTrapState>();
-    info.guest_trap->fired.store(false);
-    info.guest_trap->write_inside.store(false);
-    info.guest_trap->verify_by_hash.store(false);
-    info.guest_trap->emulator_wrote.store(false);
-    info.guest_trap->read_fired.store(false);
+    info.guest_trap = std::make_shared<GuestTrapState>();
 
     // Baseline first: while the surface is unarmed its bytes are readable without a trap (a linear
     // surface's trap also catches reads). A CPU write in the few instructions before add_protect is
@@ -865,7 +865,7 @@ void VKSurfaceCache::flush_all_pending_casts() {
         record_pending_cast(cast, *context);
 }
 
-void VKSurfaceCache::destroy_surface(ColorSurfaceCacheInfo &info) {
+void VKSurfaceCache::destroy_surface(ColorSurfaceCacheInfo &info, const bool park) {
     // queued casted copies may reference this surface: record them while everything is alive
     flush_all_pending_casts();
 
@@ -884,26 +884,70 @@ void VKSurfaceCache::destroy_surface(ColorSurfaceCacheInfo &info) {
     destroy_queue.add(info.alternate_view);
     destroy_queue.add(info.reinterpret_store_view);
 
-    if (info.raw_image) {
-        destroy_queue.add_image(*info.raw_image);
-        info.raw_image.reset();
-    }
-
-    destroy_framebuffers(info.texture.view);
-    destroy_queue.add_image(info.texture);
-
-    if (info.blit_image) {
-        destroy_queue.add_image(*info.blit_image);
-        info.blit_image.reset();
-    }
     if (info.copy_buffer) {
         destroy_queue.add_buffer(*info.copy_buffer);
         info.copy_buffer.reset();
     }
-    if (info.upload_buffer) {
-        destroy_queue.add_buffer(*info.upload_buffer);
-        info.upload_buffer.reset();
+    info.guest_trap.reset(); // nobody watches the bytes for this surface any more
+
+    const VKContext &context = *static_cast<VKContext *>(state.context);
+    ParkedSurface parked;
+    parked.texture = std::move(info.texture);
+    parked.raw_image = std::move(info.raw_image);
+    parked.blit_image = std::move(info.blit_image);
+    parked.upload_staging = std::move(info.upload_staging);
+    parked.scene = context.scene_timestamp;
+    parked.frame = context.frame_timestamp;
+    if (!park) {
+        retire_parked_surface(parked);
+        return;
     }
+    if (parked_surfaces.size() >= max_parked_surfaces) {
+        retire_parked_surface(parked_surfaces.front());
+        parked_surfaces.erase(parked_surfaces.begin());
+    }
+    parked_surfaces.push_back(std::move(parked));
+}
+
+void VKSurfaceCache::retire_parked_surface(ParkedSurface &parked) {
+    vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
+    destroy_framebuffers(parked.texture.view);
+    destroy_queue.add_image(parked.texture);
+    if (parked.raw_image) {
+        destroy_queue.add_image(*parked.raw_image);
+        parked.raw_image.reset();
+    }
+    if (parked.blit_image) {
+        destroy_queue.add_image(*parked.blit_image);
+        parked.blit_image.reset();
+    }
+    for (SurfaceUploadStaging::Slot &slot : parked.upload_staging.slots) {
+        if (slot.buffer)
+            destroy_queue.add_buffer(*slot.buffer);
+        slot.buffer.reset();
+    }
+}
+
+bool VKSurfaceCache::take_parked_surface(ColorSurfaceCacheInfo &info, std::unique_ptr<vkutil::Image> &raw, const uint32_t width, const uint32_t height, const vk::Format format, const bool with_raw) {
+    const VKContext &context = *static_cast<VKContext *>(state.context);
+    bool taken = false;
+    for (auto it = parked_surfaces.begin(); it != parked_surfaces.end();) {
+        if (!taken && it->scene < context.scene_timestamp && it->texture.width == width && it->texture.height == height && it->texture.format == format
+            && (it->raw_image != nullptr) == with_raw) {
+            info.texture = std::move(it->texture);
+            raw = std::move(it->raw_image);
+            info.blit_image = std::move(it->blit_image);
+            info.upload_staging = std::move(it->upload_staging);
+            it = parked_surfaces.erase(it);
+            taken = true;
+        } else if (it->frame + parked_surface_lifetime_frames < context.frame_timestamp) {
+            retire_parked_surface(*it);
+            it = parked_surfaces.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    return taken;
 }
 
 void VKSurfaceCache::destroy_surface(DepthStencilSurfaceCacheInfo &info) {
@@ -1015,9 +1059,9 @@ void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) 
     }
 }
 
-bool VKSurfaceCache::write_back_before_destroy(ColorSurfaceCacheInfo &info, MemState &mem) {
+surface_policy::Writeback VKSurfaceCache::write_back_before_destroy(ColorSurfaceCacheInfo &info, MemState &mem) {
     if (!info.texture.image || !info.data || info.total_bytes == 0)
-        return false;
+        return surface_policy::Writeback::SkipUnsupportedLayout;
     const surface_policy::Writeback decision = writeback_decision(info, mem);
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
@@ -1043,7 +1087,7 @@ bool VKSurfaceCache::write_back_before_destroy(ColorSurfaceCacheInfo &info, MemS
         surface_policy::remember_preserved(preserved_ranges,
             { info.data.address(), info.data.address() + info.total_bytes, context.frame_timestamp });
     }
-    return decision == surface_policy::Writeback::Do;
+    return decision;
 }
 
 bool VKSurfaceCache::write_back_for_snapshot(ColorSurfaceCacheInfo &info, MemState &mem) {
@@ -1063,10 +1107,14 @@ bool VKSurfaceCache::write_back_for_snapshot(ColorSurfaceCacheInfo &info, MemSta
     return true;
 }
 
-void VKSurfaceCache::evict_color_surface(ColorSurfaceCacheInfo &info, MemState &mem) {
+bool VKSurfaceCache::evict_color_surface(ColorSurfaceCacheInfo &info, MemState &mem, const bool park) {
+    bool in_mirror = false;
     if (info.texture.image) {
-        write_back_before_destroy(info, mem);
-        destroy_surface(info);
+        // once the trap has fired, a write of the CPU is not seen any more: guest memory decides then
+        const bool watched = info.guest_trap && !info.guest_trap->fired.load();
+        const surface_policy::Writeback decision = write_back_before_destroy(info, mem);
+        in_mirror = watched && info.mirror_complete && (decision == surface_policy::Writeback::Do || decision == surface_policy::Writeback::SkipAlreadySynced);
+        destroy_surface(info, park);
     }
     if (info.data) {
         auto it = color_address_lookup.find(info.data.address());
@@ -1075,6 +1123,7 @@ void VKSurfaceCache::evict_color_surface(ColorSurfaceCacheInfo &info, MemState &
     }
     if (last_written_surface == &info)
         last_written_surface = nullptr;
+    return in_mirror;
 }
 
 ColorSurfaceCacheInfo &VKSurfaceCache::claim_color_slot(MemState &mem, uint64_t incoming_bytes) {
@@ -1190,6 +1239,19 @@ void VKSurfaceCache::cleanup() {
     }
     framebuffer_array.clear();
 
+    for (ParkedSurface &parked : parked_surfaces) {
+        parked.texture.destroy();
+        if (parked.raw_image)
+            parked.raw_image->destroy();
+        if (parked.blit_image)
+            parked.blit_image->destroy();
+        for (SurfaceUploadStaging::Slot &slot : parked.upload_staging.slots) {
+            if (slot.buffer)
+                slot.buffer->destroy();
+        }
+    }
+    parked_surfaces.clear();
+
     for (auto &item : color_surface_queue.items) {
         auto &info = item.content;
         for (auto &casted : info.casted_textures) {
@@ -1221,8 +1283,10 @@ void VKSurfaceCache::cleanup() {
             info.blit_image->destroy();
         if (info.copy_buffer)
             info.copy_buffer->destroy();
-        if (info.upload_buffer)
-            info.upload_buffer->destroy();
+        for (SurfaceUploadStaging::Slot &slot : info.upload_staging.slots) {
+            if (slot.buffer)
+                slot.buffer->destroy();
+        }
         // The cache outlives the allocator during renderer shutdown.
         info.raw_image.reset();
 
@@ -1299,9 +1363,25 @@ void VKSurfaceCache::cleanup() {
     last_written_surface = nullptr;
 }
 
+vkutil::Buffer &VKSurfaceCache::surface_upload_buffer(SurfaceUploadStaging &staging, const vk::DeviceSize size) {
+    const uint64_t frame = static_cast<VKContext *>(state.context)->frame_timestamp;
+    SurfaceUploadStaging::Slot &slot = staging.slots[frame % staging.slots.size()];
+    // the slot of an earlier frame is free: a new frame waits until the GPU has finished the one MAX_FRAMES_RENDERING before it
+    if (slot.buffer && (slot.frame == frame || slot.buffer->size < size)) {
+        state.frame().destroy_queue.add_buffer(*slot.buffer);
+        slot.buffer.reset();
+    }
+    if (!slot.buffer) {
+        slot.buffer = std::make_unique<vkutil::Buffer>(size);
+        slot.buffer->init_buffer(vk::BufferUsageFlagBits::eTransferSrc, vkutil::vma_mapped_alloc);
+    }
+    slot.frame = frame;
+    return *slot.buffer;
+}
+
 // On real hardware the surface IS its memory: a game may freely mix CPU writes and GPU
 // rendering into the same buffer. Returns whether the upload was recorded.
-bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem) {
+bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem, uint32_t mirror_rows) {
     // a host image that is not byte identical to guest memory (emulated or fallback formats) is converted on the CPU
     // (colourmodel::guest_to_host), the inverse of the surface sync
     const colourmodel::Repack repack = colourmodel::repack_for(info.format, info.texture.format);
@@ -1334,39 +1414,69 @@ bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemSt
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
 
     const uint32_t pixel_stride = repack == colourmodel::Repack::None ? info.stride_bytes / host_bytes_pp : info.stride_bytes / guest_bytes_pp;
-    const vk::DeviceSize upload_size = repack == colourmodel::Repack::None
-        ? static_cast<vk::DeviceSize>(info.stride_bytes) * info.original_height
-        : static_cast<vk::DeviceSize>(pixel_stride) * host_bytes_pp * info.original_height;
+    const vk::DeviceSize row_bytes = static_cast<vk::DeviceSize>(pixel_stride) * host_bytes_pp;
+    const auto rows = [&](const vk::DeviceSize buffer_offset, const uint32_t first_row, const uint32_t row_count) {
+        return vk::BufferImageCopy{
+            .bufferOffset = buffer_offset,
+            .bufferRowLength = pixel_stride,
+            .bufferImageHeight = 0,
+            .imageSubresource = vkutil::color_subresource_layer,
+            .imageOffset = { 0, static_cast<int32_t>(first_row), 0 },
+            .imageExtent = { info.original_width, row_count, 1 }
+        };
+    };
+    std::array<std::pair<vk::Buffer, vk::BufferImageCopy>, 2> copies;
+    size_t copy_count = 0;
 
-    if (info.upload_buffer && info.upload_buffer->size < upload_size) {
-        state.frame().destroy_queue.add_buffer(*info.upload_buffer);
-        info.upload_buffer.reset();
+    // The rows the GPU has written to the mapped buffer itself, in the order of the command stream: they are the ones of the scenes
+    // before this one, while guest memory gets them only when the GPU is done with them.
+    vk::Buffer mirror = nullptr;
+    vk::DeviceSize mirror_offset = 0;
+    mirror_rows = std::min<uint32_t>(mirror_rows, info.original_height);
+    if (mirror_rows > 0 && repack == colourmodel::Repack::None && state.mapping_method == MappingMethod::DoubleBuffer) {
+        const uint64_t first = info.data.address();
+        const auto span = state.mapping_span_at(first);
+        const auto mapping = span ? state.mapped_memories.find(static_cast<Address>(span->start)) : state.mapped_memories.end();
+        if (mapping != state.mapped_memories.end() && first + mirror_rows * row_bytes <= span->end) {
+            mirror_offset = first - span->start + mapping->second.buffer_offset;
+            if (mirror_offset % std::max<uint32_t>(host_bytes_pp, 4) == 0)
+                mirror = mapping->second.buffer;
+        }
     }
-    if (!info.upload_buffer)
-        info.upload_buffer = std::make_unique<vkutil::Buffer>();
-    if (!info.upload_buffer->buffer) {
-        info.upload_buffer->size = upload_size;
-        info.upload_buffer->init_buffer(vk::BufferUsageFlagBits::eTransferSrc, vkutil::vma_mapped_alloc);
+    if (mirror)
+        copies[copy_count++] = { mirror, rows(mirror_offset, 0, mirror_rows) };
+    else
+        mirror_rows = 0;
+
+    if (const uint32_t cpu_rows = info.original_height - mirror_rows; cpu_rows > 0) {
+        vkutil::Buffer &staging = surface_upload_buffer(info.upload_staging, cpu_rows * row_bytes);
+        const uint8_t *guest = info.data.cast<uint8_t>().get(mem) + static_cast<size_t>(mirror_rows) * info.stride_bytes;
+        if (repack == colourmodel::Repack::None)
+            memcpy(staging.mapped_data, guest, cpu_rows * row_bytes);
+        else if (!colourmodel::guest_to_host(repack, static_cast<uint8_t *>(staging.mapped_data), guest, pixel_stride * cpu_rows, guest_bytes_pp))
+            return false;
+        copies[copy_count++] = { staging.buffer, rows(0, mirror_rows, cpu_rows) };
+#if ECV_ORACLE
+        content_from_cpu += cpu_rows * row_bytes;
+#endif
     }
-    if (repack == colourmodel::Repack::None) {
-        memcpy(info.upload_buffer->mapped_data, info.data.get(mem), upload_size);
-    } else if (!colourmodel::guest_to_host(repack, static_cast<uint8_t *>(info.upload_buffer->mapped_data), info.data.cast<uint8_t>().get(mem),
-                   pixel_stride * info.original_height, guest_bytes_pp)) {
-        return false;
-    }
+#if ECV_ORACLE
+    content_from_gpu += mirror_rows * row_bytes;
+#endif
 
     vk::CommandBuffer pre_cmd = context->prerender_cmd;
-    const vk::BufferImageCopy upload_copy{
-        .bufferOffset = 0,
-        .bufferRowLength = pixel_stride,
-        .bufferImageHeight = info.original_height,
-        .imageSubresource = vkutil::color_subresource_layer,
-        .imageOffset = { 0, 0, 0 },
-        .imageExtent = { info.original_width, info.original_height, 1 }
+    const auto fill = [&](const vk::Image image) {
+        if (mirror) {
+            vkutil::sync::Batch batch;
+            batch.use_buffer(mirror_buffer_sync[reinterpret_cast<uint64_t>(static_cast<VkBuffer>(mirror))], mirror, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
+            batch.flush(pre_cmd);
+        }
+        for (size_t i = 0; i < copy_count; i++)
+            pre_cmd.copyBufferToImage(copies[i].first, image, vk::ImageLayout::eTransferDstOptimal, copies[i].second);
     };
     if (state.res_multiplier == 1.0f) {
-        info.texture.transition_to(pre_cmd, vkutil::ImageLayout::TransferDst);
-        pre_cmd.copyBufferToImage(info.upload_buffer->buffer, info.texture.image, vk::ImageLayout::eTransferDstOptimal, upload_copy);
+        info.texture.transition_to_discard(pre_cmd, vkutil::ImageLayout::TransferDst);
+        fill(info.texture.image);
         info.texture.transition_to(pre_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
     } else {
         // upscaled surface: stage at original size then blit up
@@ -1386,9 +1496,9 @@ bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemSt
         } else {
             info.blit_image->transition_to_discard(pre_cmd, vkutil::ImageLayout::TransferDst);
         }
-        pre_cmd.copyBufferToImage(info.upload_buffer->buffer, info.blit_image->image, vk::ImageLayout::eTransferDstOptimal, upload_copy);
+        fill(info.blit_image->image);
         info.blit_image->transition_to(pre_cmd, vkutil::ImageLayout::TransferSrc);
-        info.texture.transition_to(pre_cmd, vkutil::ImageLayout::TransferDst);
+        info.texture.transition_to_discard(pre_cmd, vkutil::ImageLayout::TransferDst);
         const vk::ImageBlit upload_blit{
             .srcSubresource = vkutil::color_subresource_layer,
             .srcOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, vk::Offset3D{ static_cast<int32_t>(info.original_width), static_cast<int32_t>(info.original_height), 1 } },
@@ -1490,6 +1600,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
         drop_transfer_snapshots(address, address + total_surface_size, bytes_per_stride);
 
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
+    uint32_t mirror_rows = 0; // rows of a new surface that the one it replaces has left in the mapped buffer
 
     if (overlap) {
         ColorSurfaceCacheInfo &info = *ite->second;
@@ -1530,7 +1641,10 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                 info.last_frame_rendered, info.last_scene_rendered);
             ecv::oracle::prof::count(ecv::oracle::prof::C_surface_evict);
 #endif
-            evict_color_surface(info, mem);
+            const bool same_address = ite->first == address;
+            const uint64_t old_bytes = info.total_bytes;
+            if (evict_color_surface(info, mem, true) && same_address)
+                mirror_rows = surface_policy::rows_in_mirror(old_bytes, bytes_per_stride, original_height);
             color_surface_queue.set_as_lru(&info);
         } else {
             color_surface_queue.set_as_mru(&info);
@@ -1557,6 +1671,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                 }
 #endif
                 try_upload_guest_content(info, mem);
+                info.mirror_complete = false; // the CPU wrote guest memory, not the mapped buffer
                 arm_guest_trap(mem, info);
             }
             *info.dirty = false;
@@ -1648,12 +1763,17 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     info_added.tiling = tiling;
     // only remember the swizzle here, it will be useful if we get to present or sample from this image with a different swizzle
     info_added.swizzle = color::translate_swizzle(color->colorFormat);
+    info_added.mirror_complete = false;
 
     vkutil::Image &image = info_added.texture;
-    image.width = width;
-    image.height = height;
-    image.format = vk_format;
-    image.layout = vkutil::ImageLayout::Undefined;
+    std::unique_ptr<vkutil::Image> raw_image;
+    const bool parked = take_parked_surface(info_added, raw_image, width, height, vk_format, carries_raw_image);
+    if (!parked) {
+        image.width = width;
+        image.height = height;
+        image.format = vk_format;
+        image.layout = vkutil::ImageLayout::Undefined;
+    }
 
     // we might have to create a non-srgb/linear view later if this surface is used for presentation
     const bool need_mutable_rgba8 = (vk_format == vk::Format::eR8G8B8A8Unorm || vk_format == vk::Format::eR8G8B8A8Srgb);
@@ -1676,19 +1796,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     vk::ImageUsageFlags surface_usages = vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eInputAttachment;
     if (state.features.support_shader_interlock)
         surface_usages |= vk::ImageUsageFlagBits::eStorage;
-    image.init_image(surface_usages, vkutil::default_comp_mapping, image_create_flags, image_info_pNext);
-
-    // do it in the prerender if we read from this texture in the same scene (although this would be useless)
-    vk::CommandBuffer cmd_buffer = context->prerender_cmd;
-    // must do a first transition to draw the placeholder color
-    image.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
-
-    vk::ClearColorValue clear_color{ std::array<float, 4>({ 0.0f, 0.0f, 0.0f, 0.0f }) };
-    cmd_buffer.clearColorImage(image.image, vk::ImageLayout::eTransferDstOptimal, clear_color, vkutil::color_subresource_range);
-    image.transition_to(cmd_buffer, vkutil::ImageLayout::ColorAttachmentReadWrite);
-    // known content: every texel is the clear colour (a following pass can CLEAR instead of LOAD)
-    image.sync.content = vkutil::sync::Content::Cleared;
-    image.sync.cleared_to = {};
+    if (!parked)
+        image.init_image(surface_usages, vkutil::default_comp_mapping, image_create_flags, image_info_pNext);
 
     // on real hardware the new surface already "contains" whatever the game put in its
     // memory — load it so CPU-prepared content isn't lost. Restricted to atlas-class
@@ -1697,8 +1806,18 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     // A range whose previous surface was retired with a write-back (or was already in sync) is
     // authoritative in guest memory, so the new surface starts from it (B131).
     const bool restore_preserved = surface_policy::consume_preserved(preserved_ranges, address, address + total_surface_size, context->frame_timestamp);
-    if (info_added.data && ((original_width >= 1024 && original_height >= 1024) || restore_preserved)) {
-        try_upload_guest_content(info_added, mem);
+    const bool loaded = info_added.data && ((original_width >= 1024 && original_height >= 1024) || restore_preserved)
+        && try_upload_guest_content(info_added, mem, mirror_rows);
+    // do it in the prerender if we read from this texture in the same scene (although this would be useless)
+    vk::CommandBuffer cmd_buffer = context->prerender_cmd;
+    if (!loaded) {
+        image.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst);
+        const vk::ClearColorValue clear_color{ std::array<float, 4>({ 0.0f, 0.0f, 0.0f, 0.0f }) };
+        cmd_buffer.clearColorImage(image.image, vk::ImageLayout::eTransferDstOptimal, clear_color, vkutil::color_subresource_range);
+        image.transition_to(cmd_buffer, vkutil::ImageLayout::ColorAttachmentReadWrite);
+        // known content: every texel is the clear colour (a following pass can CLEAR instead of LOAD)
+        image.sync.content = vkutil::sync::Content::Cleared;
+        image.sync.cleared_to = {};
     }
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
@@ -1711,14 +1830,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     ecv::oracle::prof::count(ecv::oracle::prof::C_surface_new);
 #endif
 
-    if (state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16) {
-        info_added.raw_image = std::make_unique<vkutil::Image>(width, height, vk::Format::eR16G16B16A16Uint);
+    if (carries_raw_image) {
+        const bool new_raw = !raw_image;
+        info_added.raw_image = !new_raw ? std::move(raw_image) : std::make_unique<vkutil::Image>(width, height, vk::Format::eR16G16B16A16Uint);
         vkutil::Image &raw = *info_added.raw_image;
-        raw.layout = vkutil::ImageLayout::Undefined;
-        raw.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eColorAttachment
+        if (new_raw)
+            raw.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eColorAttachment
                 | vk::ImageUsageFlagBits::eInputAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc,
             vkutil::default_comp_mapping, vk::ImageCreateFlagBits::eMutableFormat);
-        raw.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
+        raw.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst);
         vk::ClearColorValue clear_zero{};
         clear_zero.setUint32({ 0, 0, 0, 0 });
         cmd_buffer.clearColorImage(raw.image, vk::ImageLayout::eTransferDstOptimal, clear_zero, vkutil::color_subresource_range);
@@ -3035,7 +3155,10 @@ Framebuffer &VKSurfaceCache::retrieve_framebuffer_handle(MemState &mem, SceGxmCo
     auto it = framebuffer_array.find(key);
 
     if (it != framebuffer_array.end()) {
-        // we already created a framebuffer for this pair
+        // We already created a framebuffer for this pair. The images may live in another surface since then (take_parked_surface).
+        it->second.base_image = color_result.base_image;
+        it->second.raw_image = color_result.raw_image;
+        it->second.ds_image = ds_result.base_image;
         return it->second;
     }
 
@@ -4035,6 +4158,9 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
             copies.emplace_back(mapping->second.buffer, region(first - piece.mapping.start + mapping->second.buffer_offset, piece.x, piece.y, piece.width, piece.height));
             covered += static_cast<uint64_t>(piece.width) * piece.height;
         }
+        if (rect_x == 0 && rect_y == 0 && rect_w == last_written_surface->original_width && rect_h == last_written_surface->original_height
+            && pixel_stride == rect_w && is_swizzle_identity && covered == static_cast<uint64_t>(rect_w) * rect_h)
+            last_written_surface->mirror_complete = true;
         if (covered != static_cast<uint64_t>(rect_w) * rect_h)
             LOG_WARN_ONCE("Surface write-back at {}: {} of {} texels are not in mapped memory and are not written back",
                 log_hex(last_written_surface->data.address()), static_cast<uint64_t>(rect_w) * rect_h - covered, static_cast<uint64_t>(rect_w) * rect_h);

@@ -106,6 +106,18 @@ struct GuestTrapState {
     std::atomic<bool> read_fired{ false };
 };
 
+// a new frame waits until the GPU has finished the one this many before it
+constexpr int MAX_FRAMES_RENDERING = 3;
+
+// One staging buffer per frame in flight: the GPU may still read the one of the frame before.
+struct SurfaceUploadStaging {
+    struct Slot {
+        std::unique_ptr<vkutil::Buffer> buffer;
+        uint64_t frame = ~0ull; // the frame it was filled in
+    };
+    std::array<Slot, MAX_FRAMES_RENDERING> slots;
+};
+
 struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     uint16_t width;
     uint16_t height;
@@ -167,9 +179,11 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     // only used for 3-component rgb textures which can't be copied directly
     std::unique_ptr<vkutil::Buffer> copy_buffer;
 
-    // staging buffer used to reload guest memory content into the surface image after the
-    // game wrote the surface's memory with the CPU while the surface sat idle
-    std::unique_ptr<vkutil::Buffer> upload_buffer;
+    // staging buffers used to load guest memory content into the surface image
+    SurfaceUploadStaging upload_staging;
+
+    // a surface sync has written every byte of the surface to the mapped buffer (render thread only)
+    bool mirror_complete = false;
 
     // pointer shared with the memory trap indicating if this surface sync is needed
     std::shared_ptr<bool> need_surface_sync;
@@ -395,6 +409,29 @@ private:
     void sweep_transfer_snapshots();
     void retire_transfer_snapshot(TransferSnapshot &snapshot);
 
+    // The image of a surface that another one at the same address replaced. A game that draws two pictures of different formats in one
+    // buffer in every frame gets the same two images again and again instead of new memory, views and framebuffers per frame.
+    struct ParkedSurface {
+        vkutil::Image texture;
+        std::unique_ptr<vkutil::Image> raw_image; // framebuffers of the texture hold its view as well: they stay together
+        std::unique_ptr<vkutil::Image> blit_image;
+        SurfaceUploadStaging upload_staging;
+        // The scene and the frame it was parked in. The new content is recorded in a prerender command buffer, which runs ahead of the
+        // draws of its own scene: only a later scene may take the image.
+        uint64_t scene = 0;
+        uint64_t frame = 0;
+    };
+    static constexpr size_t max_parked_surfaces = 4;
+    static constexpr uint64_t parked_surface_lifetime_frames = 8;
+    std::vector<ParkedSurface> parked_surfaces;
+#if ECV_ORACLE
+public:
+    // bytes of new surfaces that came out of the mapped buffer (GPU) and out of guest memory (CPU)
+    uint64_t content_from_gpu = 0, content_from_cpu = 0;
+
+private:
+#endif
+
     VKRenderTarget *target = nullptr;
     ColorSurfaceCacheInfo *last_written_surface = nullptr;
 
@@ -414,7 +451,12 @@ private:
     // destroy all framebuffers using view as their color or depth-stencil
     void destroy_framebuffers(vk::ImageView view);
 
-    void destroy_surface(ColorSurfaceCacheInfo &info);
+    // `park`: keep the image for the next surface of its size and format (see ParkedSurface)
+    void destroy_surface(ColorSurfaceCacheInfo &info, bool park = false);
+    void retire_parked_surface(ParkedSurface &parked);
+    // Gives an image of this size and format to `info` when one is parked that the scene being recorded has not used.
+    // `raw` gets the raw image if there is to be one: it belongs to the surface only once the content is loaded
+    bool take_parked_surface(ColorSurfaceCacheInfo &info, std::unique_ptr<vkutil::Image> &raw, uint32_t width, uint32_t height, vk::Format format, bool with_raw);
     void destroy_surface(DepthStencilSurfaceCacheInfo &info);
 
     // GPU memory held by a colour surface (image + raw image + blit image estimate)
@@ -425,8 +467,7 @@ private:
     // Pick (and empty) the slot for a new depth surface.
     DepthStencilSurfaceCacheInfo &claim_depth_slot();
     // Write the surface content to guest memory when the GPU image is its only up-to-date copy.
-    // Returns true when guest memory was written.
-    bool write_back_before_destroy(ColorSurfaceCacheInfo &info, MemState &mem);
+    surface_policy::Writeback write_back_before_destroy(ColorSurfaceCacheInfo &info, MemState &mem);
     // Resolve the CPU-write trap and decide whether the GPU image is the only up-to-date copy (B131 rules).
     surface_policy::Writeback writeback_decision(ColorSurfaceCacheInfo &info, MemState &mem);
     // Copy the surface content to guest memory now (synchronous), including double-buffer mirror rows.
@@ -434,8 +475,9 @@ private:
     // B156 save states: write a live surface back when the rules say so, leaving its sync flags and the
     // scene association as they were. Returns true when guest memory now holds the surface content.
     bool write_back_for_snapshot(ColorSurfaceCacheInfo &info, MemState &mem);
-    // Write back, destroy and unlink a colour surface; the slot is left empty.
-    void evict_color_surface(ColorSurfaceCacheInfo &info, MemState &mem);
+    // Write back, destroy (or park) and unlink a colour surface; the slot is left empty. Returns whether the mapped buffer holds every
+    // byte of it and the CPU has not written there since.
+    bool evict_color_surface(ColorSurfaceCacheInfo &info, MemState &mem, bool park = false);
     // Resolve a fired CPU-write trap (hash check), then arm the trap again.
     void refresh_guest_trap(MemState &mem, ColorSurfaceCacheInfo &info);
     // Arm the memory trap and record the arm-time hash of the guest bytes.
@@ -443,8 +485,10 @@ private:
     // Re-register a restored color surface's guest-memory trap after RAM is restored.
     bool protect_cached_surface(MemState &mem, ColorSurfaceCacheInfo &info);
 
-    // reload a surface's guest-memory content into its Vulkan image (recorded in prerender_cmd)
-    bool try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem);
+    // Load a surface's guest-memory content into its Vulkan image, all of it (recorded in prerender_cmd). The GPU copies the first
+    // `mirror_rows` rows out of the mapped buffer (surface_policy::rows_in_mirror), the CPU provides the others.
+    bool try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem, uint32_t mirror_rows = 0);
+    vkutil::Buffer &surface_upload_buffer(SurfaceUploadStaging &staging, vk::DeviceSize size);
 
     // compute pipeline that re-groups a typeless byte-reinterpret so the wanted
     // 32-bit half is written coherently at fully upscaled resolution, instead of

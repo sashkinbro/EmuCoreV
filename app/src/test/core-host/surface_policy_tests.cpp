@@ -352,3 +352,13 @@ TEST(SurfacePolicyPendingTransfer, TheSameDestinationQueuedTwiceIsReleasedOneTra
     EXPECT_TRUE(pending.remove(0x62766b40, 0x62766b40 + 1175040));
     EXPECT_FALSE(pending.overlaps(0x62766b40, 0x62766b41));
 }
+
+// NFS Most Wanted draws RGBA16F and RGBA8 pictures of 640x368 at one address in every frame
+TEST(SurfacePolicy, RowsTheGpuCanTakeFromTheMirror) {
+    constexpr uint64_t f16_bytes = 5120 * 368, rgba8_bytes = 2560 * 368;
+    EXPECT_EQ(rows_in_mirror(f16_bytes, 2560, 368), 368u);
+    EXPECT_EQ(rows_in_mirror(rgba8_bytes, 5120, 368), 184u);
+    EXPECT_EQ(rows_in_mirror(rgba8_bytes - 1, 2560, 368), 367u); // only whole rows
+    EXPECT_EQ(rows_in_mirror(100, 5120, 368), 0u);
+    EXPECT_EQ(rows_in_mirror(100, 0, 368), 0u);
+}
