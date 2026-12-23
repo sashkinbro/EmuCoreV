@@ -76,27 +76,40 @@ fun statsMetricLabel(metric: StatsMetric): String = stringResource(when (metric)
     StatsMetric.RESOLUTION -> R.string.stats_resolution
 })
 
+private fun frameRateColor(level: FrameRateLevel): Color = when (level) {
+    FrameRateLevel.LOW -> Color(0xFFFF5A5A)
+    FrameRateLevel.REDUCED -> Color(0xFFFFB85C)
+    FrameRateLevel.FULL -> Color(0xFF50D9A0)
+}
+
 @Composable
 fun PerformanceStatsOverlay(visible: Boolean, modifier: Modifier = Modifier, titleId: String? = null) {
     val context = LocalContext.current
     val preferences = remember(context, titleId) { PerformanceStatsPreferences(context, titleId) }
     val settings by preferences.settings.collectAsState()
     var sample by remember { mutableStateOf(PerformanceStatsSample()) }
+    var level by remember { mutableStateOf(FrameRateLevel.FULL) }
     DisposableEffect(preferences) { onDispose { preferences.close() } }
     LaunchedEffect(preferences) {
         preferences.settings.map { it.enabled }.distinctUntilChanged().collectLatest { enabled ->
             if (enabled) {
                 val sampler = PerformanceStatsSampler(context)
-                while (true) { sample = sampler.sample(); delay(1000) }
+                val judge = FrameRateJudge()
+                while (true) {
+                    sample = sampler.sample()
+                    if (!sample.native.paused) level = judge.update(sample.native.fps)
+                    delay(1000)
+                }
             }
         }
     }
     if (!visible || !settings.enabled) return
-    PerformanceStatsHud(settings, sample, modifier)
+    PerformanceStatsHud(settings, sample, modifier, level)
 }
 
 @Composable
-internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: PerformanceStatsSample, modifier: Modifier = Modifier) {
+internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: PerformanceStatsSample, modifier: Modifier = Modifier,
+    level: FrameRateLevel = FrameRateLevel.FULL) {
     if (!settings.enabled || (settings.mode == StatsMode.DETAILED && settings.metricMask == 0)) return
     val right = settings.position == StatsPosition.TOP_RIGHT || settings.position == StatsPosition.BOTTOM_RIGHT
     val alignment = when (settings.position) {
@@ -132,7 +145,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                         fontSize = (11 * scale).sp, lineHeight = (14 * scale).sp,
                         fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp))
                 Text(if (sample.native.paused) paused else sample.native.fps?.toString() ?: unavailable,
-                    color = (if ((sample.native.fps ?: 0) >= 55) Color(0xFF50D9A0) else Color(0xFFFFB85C)).copy(alpha = opacity),
+                    color = frameRateColor(level).copy(alpha = opacity),
                     style = androidx.compose.material3.MaterialTheme.typography.labelLarge.copy(
                         fontSize = (14 * scale).sp, lineHeight = (18 * scale).sp,
                         fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold))
@@ -204,7 +217,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                     if (metric != StatsMetric.VERSION) {
                         withStyle(SpanStyle(color = Color(0xFF9DD7FF).copy(alpha = opacity))) { append("${statsMetricLabel(metric)}: ") }
                     }
-                    withStyle(SpanStyle(color = (if (metric == StatsMetric.FPS) Color(0xFFB9F7CF) else Color.White.copy(alpha = 0.97f)).copy(alpha = opacity))) { append(value) }
+                    withStyle(SpanStyle(color = (if (metric == StatsMetric.FPS) (if (level == FrameRateLevel.FULL) Color(0xFFB9F7CF) else frameRateColor(level)) else Color.White.copy(alpha = 0.97f)).copy(alpha = opacity))) { append(value) }
                 },
                     modifier = Modifier.testTag("stats_metric_${metric.name.lowercase(Locale.ROOT)}").fillMaxWidth()
                         .padding(top = if (firstFooter) (4 * scale).dp else 0.dp),

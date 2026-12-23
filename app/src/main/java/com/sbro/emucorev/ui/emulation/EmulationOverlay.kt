@@ -891,6 +891,9 @@ fun EmulationOverlayHost(
         }
     }
 
+    // Here, not around the controls: they go away for the menu, and would load the skin again,
+    // first showing the ordinary controls, each time they come back.
+    val controlSkin = com.sbro.emucorev.ui.common.rememberAppliedControlSkin()
     val quickDockTapGuard = remember { QuickDockTapGuard() }
     var quickDockOpen by remember { mutableStateOf(false) }
     // A full-screen pointerInput node becomes the Android touch target and can keep raw Vita
@@ -905,9 +908,9 @@ fun EmulationOverlayHost(
             !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active && pendingSaveStateAction == null &&
             LabSession.statsOverlayAllowed,
             titleId = gameId)
-        if (showTouchControls && inputResumed) {
+        if (showTouchControls && inputResumed && controlSkin.loaded) {
             androidx.compose.runtime.CompositionLocalProvider(
-                com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin(),
+                com.sbro.emucorev.ui.common.LocalControlSkin provides controlSkin.bitmaps,
                 LocalTouchStickFeel provides touchStickFeel
             ) {
             OnScreenControls(
@@ -1237,9 +1240,9 @@ fun EmulationOverlayHost(
                 slotsRevision = saveStateSlots.sumOf { if (it.exists) it.timestamp else 0L } + saveStateSlots.size
             ),
             gamepad = {
-                CompositionLocalProvider(
+                if (controlSkin.loaded) CompositionLocalProvider(
                     androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr,
-                    com.sbro.emucorev.ui.common.LocalControlSkin provides com.sbro.emucorev.ui.common.rememberAppliedControlSkin(),
+                    com.sbro.emucorev.ui.common.LocalControlSkin provides controlSkin.bitmaps,
                     LocalTouchStickFeel provides touchStickFeel
                 ) {
                     OnScreenControls(
@@ -2611,29 +2614,9 @@ private fun StaticAnalogTouchArea(alpha: Float, visualStyle: TouchControlVisualS
 
 @Composable
 private fun StaticAnalogStick(alpha: Float, visualStyle: TouchControlVisualStyle) {
-    val palette = touchVisualPalette(visualStyle)
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer(alpha = alpha)
-            .background(palette.fill, CircleShape)
-            .border(palette.borderWidth, palette.accent.copy(alpha = 0.64f), CircleShape),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(R.drawable.ic_controller_analog_base),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit,
-            colorFilter = palette.colorFilter
-        )
-        Image(
-            painter = painterResource(R.drawable.ic_controller_analog_stick),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(0.56f),
-            contentScale = ContentScale.Fit,
-            colorFilter = palette.colorFilter
-        )
+    // The same drawing as in the game, the applied Hub skin included.
+    BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        VectorAnalogStick(analogSize = minOf(maxWidth, maxHeight), alpha = alpha, interactive = false, visualStyle = visualStyle)
     }
 }
 

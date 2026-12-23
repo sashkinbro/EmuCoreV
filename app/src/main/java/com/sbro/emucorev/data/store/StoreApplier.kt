@@ -86,16 +86,44 @@ class StoreApplier(context: Context) {
         try {
             val installed = installs.find(item.id)?.takeIf { it.kind == item.kind }
                 ?: return@withContext StoreApplyResult.NOT_INSTALLED
-            if (item.minAppVersionCode > StoreClient.ENGINE_VERSION_CODE) return@withContext StoreApplyResult.UNSUPPORTED
-            if (item.requiresPro && !preferences.proUnlocked) return@withContext StoreApplyResult.NEEDS_PRO
+            allows(item).takeIf { it != StoreApplyResult.APPLIED }?.let { return@withContext it }
             when (item.kind) {
                 StoreKind.THEME -> applyTheme(item, installed)
                 StoreKind.WALLPAPER -> applyWallpaper(installed)
-                StoreKind.SOUNDS -> applySounds(item, installed)
+                StoreKind.SOUNDS -> applySounds(item.displayName("en"), installed)
                 StoreKind.CONTROLS -> applyControls(installed)
                 StoreKind.FONT -> applyFont(installed)
                 StoreKind.HANDLE -> applyHandle(installed)
                 StoreKind.MOTION -> applyMotion(installed)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            StoreApplyResult.FAILED
+        }
+    }
+
+    /** Whether this device may use [item]: APPLIED when it may, otherwise why not. Null = no longer in the catalog. */
+    private fun allows(item: StoreItem?): StoreApplyResult = when {
+        item == null -> StoreApplyResult.APPLIED
+        item.minAppVersionCode > StoreClient.ENGINE_VERSION_CODE -> StoreApplyResult.UNSUPPORTED
+        item.requiresPro && !preferences.proUnlocked -> StoreApplyResult.NEEDS_PRO
+        else -> StoreApplyResult.APPLIED
+    }
+
+    /** Applies an installed item picked in its settings row; [name] is shown as the name of a sound. */
+    suspend fun applyChoice(id: String, item: StoreItem?, name: String): StoreApplyResult = withContext(Dispatchers.IO) {
+        try {
+            val installed = installs.find(id) ?: return@withContext StoreApplyResult.NOT_INSTALLED
+            allows(item).takeIf { it != StoreApplyResult.APPLIED }?.let { return@withContext it }
+            when (installed.kind) {
+                StoreKind.WALLPAPER -> applyWallpaper(installed)
+                StoreKind.SOUNDS -> applySounds(name, installed)
+                StoreKind.CONTROLS -> applyControls(installed)
+                StoreKind.FONT -> applyFont(installed)
+                StoreKind.HANDLE -> applyHandle(installed)
+                StoreKind.MOTION -> applyMotion(installed)
+                StoreKind.THEME -> StoreApplyResult.FAILED // the theme row has its own way
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -143,8 +171,7 @@ class StoreApplier(context: Context) {
 
     /** Imports the wallpaper image as the Home background (this app has no separate dim setting). */
     private fun applyWallpaper(installed: InstalledStoreItem): StoreApplyResult {
-        val image = StorePackageInstaller.WALLPAPER_IMAGES.map { File(installed.directory, it) }.firstOrNull(File::isFile)
-            ?: return StoreApplyResult.NOT_INSTALLED
+        val image = StoreWallpapers.image(appContext, installed.id) ?: return StoreApplyResult.NOT_INSTALLED
         val imported = runCatching { CustomizationFileStore(appContext).importBackground(Uri.fromFile(image)) }
             .getOrElse { return StoreApplyResult.FAILED }
         CustomizationPreferences(appContext).use { it.setBackground(imported.path, imported.mimeType) }
@@ -155,7 +182,7 @@ class StoreApplier(context: Context) {
      * This app has no UI click/menu/music sounds; the only part of a sound pack it can use is the achievement
      * (trophy) sound.
      */
-    private fun applySounds(item: StoreItem, installed: InstalledStoreItem): StoreApplyResult {
+    private fun applySounds(name: String, installed: InstalledStoreItem): StoreApplyResult {
         val source = StoreSoundPacks.file(appContext, installed.id, "achievement")
             ?: return StoreApplyResult.UNSUPPORTED
         // A private copy, so the choice survives removing the pack.
@@ -164,7 +191,7 @@ class StoreApplier(context: Context) {
         File(directory, "unlock_sound.wav").takeIf { it != target }?.delete()
         File(directory, "unlock_sound.ogg").takeIf { it != target }?.delete()
         source.copyTo(target, overwrite = true)
-        return if (TrophySoundRepository(appContext).selectLocalFile(target, item.displayName("en"))) {
+        return if (TrophySoundRepository(appContext).selectLocalFile(target, name)) {
             StoreApplyResult.APPLIED
         } else {
             StoreApplyResult.FAILED

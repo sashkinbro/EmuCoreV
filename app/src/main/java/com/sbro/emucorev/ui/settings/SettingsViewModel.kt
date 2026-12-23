@@ -416,6 +416,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    /** A Hub sound was put into the custom slot by the settings row. */
+    fun refreshTrophySound() {
+        trophySoundPlayer.stop()
+        _uiState.update { it.copy(trophySound = trophySoundRepository.current(), trophySoundError = false) }
+    }
+
     fun selectTrophyCustomSound(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             trophySoundPlayer.stop()
@@ -450,8 +456,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         customizationPreferences.setAppFont(font)
     }
 
+    /** Picking a built-in style takes off a Hub skin, which would cover it. */
     fun updateTouchControlVisualStyle(style: TouchControlVisualStyle) {
         customizationPreferences.setTouchControlVisualStyle(style)
+        preferences.setTouchControlSkinPack(null)
     }
 
     fun updateTouchControlPressEffect(effect: TouchControlPressEffect) {
@@ -489,6 +497,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun resetCustomization() {
         customizationFileStore.clear()
         customizationPreferences.reset()
+        preferences.setTouchControlSkinPack(null)
     }
 
     fun updateCoreSettings(transform: (VitaCoreConfig) -> VitaCoreConfig) {

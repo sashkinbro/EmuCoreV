@@ -72,7 +72,7 @@ class LaunchAndTouchRegressionContractTest {
         assertTrue(cancel.contains("event.recycle()"))
         val overlay = kotlin("ui/emulation/EmulationOverlay.kt")
         assertTrue(overlay.contains("DisposableEffect(buttonTracker)"))
-        assertTrue(overlay.contains("if (showTouchControls && inputResumed)"))
+        assertTrue(overlay.contains("if (showTouchControls && inputResumed && controlSkin.loaded)"))
     }
 
     @Test fun virtualTriggerReleaseMatchesTheBundledSdlAxisRange() {

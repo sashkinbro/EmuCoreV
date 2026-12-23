@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.store
 
+import kotlinx.coroutines.flow.mapLatest
+import com.sbro.emucorev.data.store.StoreWallpapers
 import android.app.Activity
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -198,16 +200,21 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
         setOfNotNull(handle, GameMenuMotions.storeId(motion))
     }
 
-    /** Ids of items that are currently in use: the applied theme, controls skin, sound pack(s), font and game-menu items. */
+    /** The Store wallpaper that is the home background now. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val appliedWallpaperId = combine(customizationPreferences.settings, installs.installed) { settings, _ -> settings.backgroundPath }
+        .mapLatest { path -> StoreWallpapers.appliedId(application, path) }
+
+    /** Ids of items that are currently in use: the applied theme, controls skin, font, wallpaper and game-menu items. */
     val appliedIds: StateFlow<Set<String>> = combine(
         preferences.themeModeFlow,
         preferences.themePackageIdFlow,
         preferences.touchControlSkinPack,
         appliedFontId,
-        appliedGameMenuIds
-    ) { mode, themeId, skinId, fontId, gameMenuIds ->
+        combine(appliedGameMenuIds, appliedWallpaperId) { gameMenuIds, wallpaperId -> gameMenuIds + setOfNotNull(wallpaperId) }
+    ) { mode, themeId, skinId, fontId, otherIds ->
         buildSet {
-            addAll(gameMenuIds)
+            addAll(otherIds)
             if (mode == ThemeMode.PACKAGE && themeId != null) add(themeId)
             if (skinId != null) add(skinId)
             if (fontId != null) add(fontId)

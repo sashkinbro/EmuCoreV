@@ -1,5 +1,14 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.rememberAppliedControlSkin
+import com.sbro.emucorev.ui.common.LocalControlSkin
+import com.sbro.emucorev.data.store.StoreKind
+import com.sbro.emucorev.data.store.StoreControlSkins
+import com.sbro.emucorev.data.AppPreferences
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.CompositionLocalProvider
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -54,10 +63,18 @@ internal fun TouchControlStyleSection(
         title = stringResource(R.string.settings_customization_touch_controls_section),
         contentPadding = PaddingValues(vertical = 14.dp)
     ) {
-        TouchControlsPreview(
-            style = settings.touchControlVisualStyle,
-            pressEffect = settings.touchControlPressEffect
-        )
+        val context = LocalContext.current
+        val skins = rememberHubChoices(StoreKind.CONTROLS) { app, id -> StoreControlSkins.load(app, id) }
+        val controlSkin = rememberAppliedControlSkin()
+        val appliedSkinId by remember(context) { AppPreferences(context).touchControlSkinPack }.collectAsState(initial = null)
+        val chooseHubSkin = rememberHubChooser()
+        CompositionLocalProvider(LocalControlSkin provides controlSkin.bitmaps) {
+            TouchControlsPreview(
+                style = settings.touchControlVisualStyle,
+                pressEffect = settings.touchControlPressEffect,
+                visible = controlSkin.loaded
+            )
+        }
         Text(
             text = stringResource(R.string.settings_customization_touch_controls_style),
             modifier = Modifier.padding(horizontal = 14.dp),
@@ -68,11 +85,15 @@ internal fun TouchControlStyleSection(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(TouchControlVisualStyle.entries, key = { it.name }) { style ->
+            // No keys: with them the row would stay at the first built-in style and hide the Hub ones before it.
+            items(skins.orEmpty()) { skin ->
+                HubChoiceChip(skin, selected = skin.id == appliedSkinId) { chooseHubSkin(skin) }
+            }
+            items(TouchControlVisualStyle.entries) { style ->
                 FilterChip(
                     colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
                     shape = neonChipShape(),
-                    selected = settings.touchControlVisualStyle == style,
+                    selected = settings.touchControlVisualStyle == style && !skins.isInUse(appliedSkinId),
                     onClick = { onStyleSelected(style) },
                     label = { Text(touchStyleLabel(style)) }
                 )
@@ -210,7 +231,9 @@ internal fun StylePreviewCard(
 @Composable
 private fun TouchControlsPreview(
     style: TouchControlVisualStyle,
-    pressEffect: TouchControlPressEffect
+    pressEffect: TouchControlPressEffect,
+    /** False while the applied skin is being read: the panel stays empty instead of showing the ordinary controls. */
+    visible: Boolean
 ) {
     Surface(
         modifier = Modifier
@@ -224,7 +247,7 @@ private fun TouchControlsPreview(
             MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
         )
     ) {
-        Row(
+        if (visible) Row(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = 22.dp, vertical = 18.dp),

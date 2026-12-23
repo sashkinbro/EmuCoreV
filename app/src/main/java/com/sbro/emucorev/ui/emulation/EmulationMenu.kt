@@ -1094,7 +1094,8 @@ private fun GamepadTab(
             icon = Icons.Rounded.Gamepad,
             title = stringResource(R.string.settings_gamepad_mapping_title),
             subtitle = stringResource(R.string.settings_gamepad_mapping_game_desc),
-            onClick = callbacks.onOpenGamepadMapping
+            onClick = callbacks.onOpenGamepadMapping,
+            enabled = physicalGamepadConnected
         )
         MenuSliderRow(
             label = stringResource(R.string.settings_gamepad_deadzone),
@@ -2135,7 +2136,7 @@ private fun MenuChipRow(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-            color = palette.textSecondary
+            color = palette.textSecondary.copy(alpha = if (enabled) 1f else 0.48f)
         )
         Row(
             modifier = Modifier
@@ -2204,7 +2205,7 @@ private fun MenuActionRow(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
+                    color = palette.textSecondary.copy(alpha = if (enabled) 1f else 0.48f)
                 )
             }
         }

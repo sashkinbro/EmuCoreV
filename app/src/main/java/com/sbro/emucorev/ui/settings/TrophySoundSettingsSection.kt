@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.data.store.StoreSoundPacks
+import com.sbro.emucorev.data.store.StoreKind
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +35,7 @@ internal fun TrophySoundSettingsSection(
     onModeSelected: (TrophySoundMode) -> Unit,
     onChooseAudio: () -> Unit,
     onPreview: () -> Unit,
+    onHubSoundApplied: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -39,6 +45,14 @@ internal fun TrophySoundSettingsSection(
     ) {
         Text(stringResource(R.string.settings_trophy_sound_title), style = MaterialTheme.typography.titleSmall)
         Text(stringResource(R.string.settings_trophy_sound_description), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Sounds from the Hub, used through the slot of the user's own sound: that chip is not selected then.
+        val context = LocalContext.current
+        val hubSounds = rememberHubChoices(StoreKind.SOUNDS) { app, id -> StoreSoundPacks.file(app, id, "achievement") }
+        val customPath = settings.customUri?.takeIf { settings.mode == TrophySoundMode.CUSTOM && it.scheme == "file" }?.path
+        val appliedHubId by produceState<String?>(null, hubSounds, customPath, settings.customName) {
+            value = StoreSoundPacks.appliedAchievementId(context, customPath)
+        }
+        val chooseHubSound = rememberHubChooser(onApplied = onHubSoundApplied)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -47,6 +61,9 @@ internal fun TrophySoundSettingsSection(
                 .padding(horizontal = SettingsRowHorizontalPadding + 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            hubSounds.orEmpty().forEach { sound ->
+                HubChoiceChip(sound, selected = sound.id == appliedHubId) { chooseHubSound(sound) }
+            }
             FilterChip(
                 colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
                 selected = settings.mode == TrophySoundMode.SYSTEM,
@@ -63,7 +80,7 @@ internal fun TrophySoundSettingsSection(
             )
             FilterChip(
                 colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
-                selected = settings.mode == TrophySoundMode.CUSTOM,
+                selected = settings.mode == TrophySoundMode.CUSTOM && appliedHubId == null,
                 onClick = {
                     if (settings.customUri == null) onChooseAudio()
                     else onModeSelected(TrophySoundMode.CUSTOM)

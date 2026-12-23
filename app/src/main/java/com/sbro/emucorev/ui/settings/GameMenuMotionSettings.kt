@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.data.store.StoreMotions
+import com.sbro.emucorev.data.store.StoreKind
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -67,7 +69,9 @@ internal fun GameMenuMotionPicker(horizontalPadding: Dp = 16.dp) {
     val preferences = remember(context) { ControlPreferences(context) }
     val choice by preferences.gameMenuMotionChoice.collectAsState(initial = preferences.gameMenuMotionChoiceValue)
     val applied by preferences.gameMenuMotion.collectAsState(initial = preferences.gameMenuMotionValue)
-    val storeApplied = GameMenuMotions.storeId(choice) != null
+    val storeId = GameMenuMotions.storeId(choice)
+    val hubMotions = rememberHubChoices(StoreKind.MOTION) { app, id -> StoreMotions.load(app, id) }
+    val chooseHubMotion = rememberHubChooser()
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
@@ -87,16 +91,21 @@ internal fun GameMenuMotionPicker(horizontalPadding: Dp = 16.dp) {
             contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (storeApplied) {
-                item(key = "store") {
+            // In use from a backup, but its package is not installed here.
+            if (storeId != null && !hubMotions.isInUse(storeId)) {
+                item {
                     MotionPreview(spec = applied, label = stringResource(R.string.game_menu_store_item), selected = true, onClick = {})
                 }
             }
-            items(MotionNames, key = { it.first }) { (key, label) ->
+            // No keys: with them the row would stay at the first built-in choice and hide the Hub ones before it.
+            items(hubMotions.orEmpty()) { motion ->
+                MotionPreview(spec = motion.content, label = motion.name, selected = motion.id == storeId, onClick = { chooseHubMotion(motion) })
+            }
+            items(MotionNames) { (key, label) ->
                 MotionPreview(
                     spec = GameMenuMotions.resolve(key, null),
                     label = stringResource(label),
-                    selected = !storeApplied && key == choice,
+                    selected = storeId == null && key == choice,
                     onClick = { preferences.setGameMenuMotionBuiltIn(key) }
                 )
             }

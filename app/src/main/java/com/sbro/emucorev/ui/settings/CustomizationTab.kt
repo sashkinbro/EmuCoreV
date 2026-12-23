@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.data.store.StoreKind
+import com.sbro.emucorev.data.store.StoreFontPacks
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
@@ -274,6 +276,11 @@ fun CustomizationTab(
                 selected = settings.backgroundPath != null,
                 onClick = { backgroundPicker.safeLaunch(arrayOf("image/*", "video/*")) { context.showNoDocumentPickerMessage() } }
             )
+            HubWallpaperRow(
+                backgroundPath = settings.backgroundPath,
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                modifier = Modifier.horizontalBleed(14.dp)
+            )
             StoreEntryButton(tab = "wallpapers", horizontalPadding = 0.dp)
         }
 
@@ -298,11 +305,19 @@ fun CustomizationTab(
             title = stringResource(R.string.customization_text_and_fonts),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)
         ) {
+            val hubFonts = rememberHubChoices(StoreKind.FONT) { app, id -> StoreFontPacks.file(app, id) }
+            // A Hub font is used through the slot of the user's own font, so that slot is not a choice of its own then.
+            val storeFont by remember(preferences) { preferences.storeFont }.collectAsState(initial = null)
+            val slotFontId = storeFont?.takeIf { (_, path) -> path == settings.customFontPath }?.first
+            val chooseHubFont = rememberHubChooser()
             SettingChoiceRow(
                 title = stringResource(R.string.customization_app_font),
                 description = stringResource(R.string.settings_help_app_font),
                 onResetDefault = { viewModel.updateAppFont(AppFont.SYSTEM) }
             ) {
+                hubFonts.orEmpty().forEach { font ->
+                    HubChoiceChip(font, selected = settings.appFont == AppFont.CUSTOM && font.id == slotFontId) { chooseHubFont(font) }
+                }
                 FontChip(
                     selected = settings.appFont == AppFont.SYSTEM,
                     label = stringResource(R.string.customization_font_system),
@@ -318,7 +333,7 @@ fun CustomizationTab(
                     label = "Exo 2",
                     onClick = { viewModel.updateAppFont(AppFont.EXO2) }
                 )
-                if (settings.customFontPath != null) {
+                if (settings.customFontPath != null && !hubFonts.isInUse(slotFontId)) {
                     FontChip(
                         selected = settings.appFont == AppFont.CUSTOM,
                         label = stringResource(R.string.customization_font_custom),

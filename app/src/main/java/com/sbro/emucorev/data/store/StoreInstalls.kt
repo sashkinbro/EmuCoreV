@@ -110,7 +110,21 @@ class StoreInstalls private constructor(context: Context) {
     }
 }
 
-/** Resolves the files of an installed Store sound pack; used by UiSoundManager. */
+/** The installed item of [kind] whose [source] file has the same contents as its applied [copy]. */
+private suspend fun findCopied(context: Context, kind: StoreKind, copy: File, source: (String) -> File?): String? =
+    withContext(Dispatchers.IO) {
+        val candidates = StoreInstalls.getInstance(context).installed.value.values
+            .filter { it.kind == kind }
+            .mapNotNull { pack -> source(pack.id)?.let { pack.id to it } }
+            .filter { (_, file) -> file.length() == copy.length() }
+        if (candidates.isEmpty()) return@withContext null
+        runCatching {
+            val bytes = copy.readBytes()
+            candidates.firstOrNull { (_, file) -> file.readBytes().contentEquals(bytes) }?.first
+        }.getOrNull()
+    }
+
+/** Resolves the files of an installed Store sound pack. */
 object StoreSoundPacks {
     val KEYS = listOf("click", "menu_open", "menu_close", "menu_select", "music", "achievement")
 
@@ -126,12 +140,36 @@ object StoreSoundPacks {
         return listOf("ogg", "wav").map { File(directory, "$key.$it") }.firstOrNull { it.isFile && it.length() > 0L }
     }
 
+    /** The installed pack whose achievement sound is the custom trophy sound now; that sound is a copy, found by its contents. */
+    suspend fun appliedAchievementId(context: Context, soundPath: String?): String? {
+        val copy = soundPath?.let(::File)?.takeIf(File::isFile) ?: return null
+        return findCopied(context, StoreKind.SOUNDS, copy) { id -> file(context, id, "achievement") }
+    }
+
     /** Which parts the installed pack contains: any of "music", "click", "menu", "achievement". */
     fun contents(context: Context, packId: String): Set<String> = buildSet {
         if (file(context, packId, "music") != null) add("music")
         if (file(context, packId, "click") != null) add("click")
         if (listOf("menu_open", "menu_close", "menu_select").any { file(context, packId, it) != null }) add("menu")
         if (file(context, packId, "achievement") != null) add("achievement")
+    }
+}
+
+/** Resolves the picture of an installed Store wallpaper. */
+object StoreWallpapers {
+    fun image(context: Context, id: String): File? {
+        if (!StoreInstalls.ID_PATTERN.matches(id)) return null
+        val directory = File(StoreInstalls.kindDirectory(context, StoreKind.WALLPAPER), id)
+        return StorePackageInstaller.WALLPAPER_IMAGES.map { File(directory, it) }.firstOrNull { it.isFile && it.length() > 0L }
+    }
+
+    /**
+     * The installed wallpaper that is the home background at [backgroundPath] now, for the Store and the settings
+     * alike. The background is a copy of the package's picture, so it is found by its contents, not by a saved id.
+     */
+    suspend fun appliedId(context: Context, backgroundPath: String?): String? {
+        val copy = backgroundPath?.let(::File)?.takeIf(File::isFile) ?: return null
+        return findCopied(context, StoreKind.WALLPAPER, copy) { id -> image(context, id) }
     }
 }
 

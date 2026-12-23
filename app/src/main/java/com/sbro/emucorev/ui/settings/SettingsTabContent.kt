@@ -391,7 +391,8 @@ private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMod
             selectionError = uiState.trophySoundError,
             onModeSelected = viewModel::selectTrophySoundMode,
             onChooseAudio = onOpenTrophySoundPicker,
-            onPreview = viewModel::previewTrophySound
+            onPreview = viewModel::previewTrophySound,
+            onHubSoundApplied = viewModel::refreshTrophySound
         )
         com.sbro.emucorev.ui.store.StoreEntryButton(tab = "sounds", horizontalPadding = SettingsRowHorizontalPadding)
     }

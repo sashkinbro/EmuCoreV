@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.ui.common.rememberAppliedControlSkin
+import com.sbro.emucorev.ui.common.LocalControlSkin
+import androidx.compose.runtime.CompositionLocalProvider
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -64,6 +67,10 @@ fun TouchLayoutEditorScreen(
         }
     }
 
+    // The controls look here as they do in the game, the applied Hub skin included.
+    val controlSkin = rememberAppliedControlSkin()
+    if (!controlSkin.loaded) return
+    CompositionLocalProvider(LocalControlSkin provides controlSkin.bitmaps) {
     OnScreenControls(
         modifier = Modifier.fillMaxSize(),
         overlayScale = profileConfig.overlayScale,
@@ -109,6 +116,7 @@ fun TouchLayoutEditorScreen(
             else -> stringResource(R.string.controls_editor_game_inherited, gameTitle)
         }
     )
+    }
 }
 
 internal fun loadTouchLayoutEditorConfig(context: Context, titleId: String?): VitaCoreConfig =
