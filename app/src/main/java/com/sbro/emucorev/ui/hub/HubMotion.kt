@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.hub
 
+import com.sbro.emucorev.data.hub.HubItem
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
@@ -65,6 +68,20 @@ internal fun rememberMotionEnabled(): Boolean {
 internal class HubMotionState(val enabled: Boolean, val direction: Int, val shown: HashSet<String>)
 
 internal val LocalHubMotion = staticCompositionLocalOf { HubMotionState(false, 1, HashSet()) }
+
+/** The card whose article was opened last: the gamepad focus goes back to it when the article closes. */
+internal class HubOpenedCard {
+    var id by mutableStateOf<String?>(null)
+    val focus = FocusRequester()
+}
+
+internal val LocalHubOpenedCard = staticCompositionLocalOf { HubOpenedCard() }
+
+@Composable
+internal fun Modifier.focusedOnReturn(item: HubItem): Modifier {
+    val opened = LocalHubOpenedCard.current
+    return if (opened.id == item.id) focusRequester(opened.focus) else this
+}
 
 /** Fade + short rise (and a sideways slide in the navigation direction) the first time [key] appears. */
 @Composable

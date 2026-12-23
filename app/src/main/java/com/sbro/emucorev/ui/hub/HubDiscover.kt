@@ -323,6 +323,7 @@ private fun DiscoverHeroCard(item: HubItem, compact: Boolean, onOpen: () -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .widthIn(max = 720.dp)
+            .focusedOnReturn(item)
             .pressScale(interactionSource)
             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false),
         shape = shape,
@@ -402,6 +403,7 @@ private fun ArticleShelfCard(item: HubItem, onOpen: () -> Unit) {
     Surface(
         modifier = Modifier
             .width(200.dp)
+            .focusedOnReturn(item)
             .pressScale(interactionSource)
             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false),
         shape = shape,
@@ -444,6 +446,7 @@ private fun VideoShelfCard(item: HubItem, onOpen: () -> Unit) {
     Surface(
         modifier = Modifier
             .width(240.dp)
+            .focusedOnReturn(item)
             .pressScale(interactionSource)
             .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false),
         shape = shape,

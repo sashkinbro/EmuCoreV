@@ -1,5 +1,8 @@
 package com.sbro.emucorev.navigation
 
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.foundation.focusGroup
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -690,7 +693,17 @@ private fun SideNavigation(
     ) {
         if (wrapInSurface) {
             Surface(
-                modifier = Modifier.fillMaxHeight(),
+                // Beside the page, so only sideways: up and down from the page must not end up here.
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection == FocusDirection.Up || requestedFocusDirection == FocusDirection.Down) {
+                                cancelFocusChange()
+                            }
+                        }
+                    }
+                    .focusGroup(),
                 shape = when (drawerVisualStyle) {
                     DrawerVisualStyle.COMPACT -> neonShape(14.dp)
                     DrawerVisualStyle.GLASS -> neonShape(36.dp)
