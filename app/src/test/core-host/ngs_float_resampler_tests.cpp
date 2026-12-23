@@ -84,7 +84,7 @@ TEST(NgsFloatResampler, FilterShapeFollowsTheRatio) {
     EXPECT_EQ(up->filter_length(), 32);
     auto odd = ngs::StereoFloatResampler::create(23456, 48000);
     ASSERT_NE(odd, nullptr);
-    EXPECT_EQ(odd->phase_count(), 1024); // not exactly representable: 1024 phases and interpolation
+    EXPECT_EQ(odd->phase_count(), 256); // no short fraction: interpolation between phases
     auto down = ngs::StereoFloatResampler::create(96000, 48000);
     ASSERT_NE(down, nullptr);
     EXPECT_EQ(down->filter_length(), 66); // 32 / (0.97 * 0.5) rounded up to an even count
@@ -191,6 +191,61 @@ TEST(NgsFloatResampler, ScalarAndVectorKernelsAgreeBitForBit) {
         const auto b = convert_all(*v, in, { 512, 77, 1024 });
         ASSERT_EQ(a.size(), b.size());
         EXPECT_EQ(0, std::memcmp(a.data(), b.data(), a.size() * sizeof(float)));
+    }
+}
+
+// What is left when the tone itself is taken out of the output: filter, phases and interpolation together stay below 16 bit samples
+TEST(NgsFloatResampler, InterpolationIsFinerThanTheSamples) {
+    constexpr double pi = 3.14159265358979323846;
+    for (const auto &[source, hertz] : { std::pair{ 23456, 9000.0 }, std::pair{ 47001, 1000.0 }, std::pair{ 47001, 15000.0 }, std::pair{ 61234, 12000.0 } }) {
+        std::vector<float> in(source * 2);
+        for (size_t i = 0; i < in.size(); i++)
+            in[i] = static_cast<float>(std::sin(2.0 * pi * hertz * static_cast<double>(i / 2) / source));
+        auto r = ngs::StereoFloatResampler::create(source, 48000);
+        ASSERT_TRUE(r->interpolates());
+        const auto out = convert_all(*r, in, { 512, 77, 1024 });
+        double ss = 0, sc = 0, cc = 0, ys = 0, yc = 0;
+        const size_t begin = 2000, end = out.size() / 2 - 2000;
+        const auto wave = [&](size_t i) { return std::pair{ std::sin(2.0 * pi * hertz * static_cast<double>(i) / 48000), std::cos(2.0 * pi * hertz * static_cast<double>(i) / 48000) }; };
+        for (size_t i = begin; i < end; i++) {
+            const auto [s, c] = wave(i);
+            ss += s * s, sc += s * c, cc += c * c, ys += out[i * 2] * s, yc += out[i * 2] * c;
+        }
+        const double det = ss * cc - sc * sc, a = (ys * cc - yc * sc) / det, b = (yc * ss - ys * sc) / det;
+        double rest = 0;
+        for (size_t i = begin; i < end; i++) {
+            const auto [s, c] = wave(i);
+            rest += std::pow(out[i * 2] - a * s - b * c, 2);
+        }
+        const double decibel = 10.0 * std::log10(rest / static_cast<double>(end - begin) / ((a * a + b * b) / 2));
+        EXPECT_LT(decibel, -90.0) << source << " " << hertz;
+        std::printf("%d -> 48000, %.0f Hz: %.1f dB\n", source, hertz, decibel);
+    }
+}
+
+// A voice with one channel takes a shorter way, and leaves it as soon as the channels differ: the left side must not notice either
+TEST(NgsFloatResampler, OneChannelSoundsLikeTheLeftOfTwo) {
+    for (const auto &[source, dest] : kRatios) {
+        SCOPED_TRACE(std::to_string(source) + " -> " + std::to_string(dest));
+        std::mt19937 rng(7);
+        std::uniform_real_distribution<float> noise(-1.0f, 1.0f);
+        std::vector<float> two(12000 * 2);
+        for (auto &v : two)
+            v = noise(rng);
+        auto one = two;
+        for (size_t i = 0; i < one.size(); i += 2)
+            if (i < 9000 || i > 15000)
+                one[i + 1] = one[i];
+        auto a = ngs::StereoFloatResampler::create(source, dest);
+        auto b = ngs::StereoFloatResampler::create(source, dest);
+        const auto of_two = convert_all(*a, two, { 512, 77, 1024 });
+        const auto of_one = convert_all(*b, one, { 512, 77, 1024 });
+        ASSERT_EQ(of_two.size(), of_one.size());
+        for (size_t i = 0; i < of_two.size(); i += 2)
+            ASSERT_EQ(of_two[i], of_one[i]) << i / 2;
+        for (size_t i = 0; i < of_one.size() / 4; i += 2)
+            ASSERT_EQ(of_one[i], of_one[i + 1]) << i / 2;
+        EXPECT_NE(of_one[of_one.size() / 2 & ~size_t{ 1 }], of_one[(of_one.size() / 2 & ~size_t{ 1 }) + 1]);
     }
 }
 

@@ -34,16 +34,18 @@ cpp=r'''
 #include <ngs/system.h>
 #include <ngs/state.h>
 #include <new>
+#include <algorithm>
 #include <cstdio>
 #include <util/log.h>
 #define TRACY_FUNC(...)
 #undef RET_ERROR
 #define RET_ERROR(code) static_cast<SceInt32>(code)
 struct TestEnv{struct{struct{bool ngs_enable=true;}current_config;}cfg;MemState mem;ngs::State ngs;};
+bool is_valid_addr_range(const MemState &,Address start,Address end){return start>=0x100&&start<=end&&end<=16384;}
 // Only needed by the old null-patch workaround, which the normal routing fix removes.
 static thread_local ngs::Voice *last_missing_output_patch_voice=nullptr;
 Address host_to_guest(const MemState &mem,const void *pointer){return static_cast<Address>(reinterpret_cast<uintptr_t>(pointer)-reinterpret_cast<uintptr_t>(mem.memory.get()));}
-''' + errors + matrix_type + prop_type + deli_type + '\nnamespace ngs {\n' + '\n'.join(block(ngs,m) for m in ('Rack::Rack(', 'System::System(', 'bool Patch::is_active()', 'Ptr<Patch> Voice::patch(', 'bool Voice::remove_patch(')) + '\n}\n' + getter + setter + find_patch_source + find_live_voice + patch_info + r'''
+''' + errors + matrix_type + prop_type + deli_type + '\nnamespace ngs {\n' + '\n'.join(block(ngs,m) for m in ('Rack::Rack(', 'System::System(', 'bool Patch::is_active()', 'Ptr<Patch> Voice::patch(', 'bool Voice::remove_patch(')) + '\n}\n' + getter + setter + find_live_voice + find_patch_source + patch_info + r'''
 int main(){
  TestEnv env;env.mem.memory=Memory(new uint8_t[16384]{},[](uint8_t*p){delete[]p;});
  ngs::VoiceDefinition def{};def.output_count=2;ngs::System system{Ptr<void>(0x8000),1024};ngs::Rack rack{&system,Ptr<void>(0x2000),1024};rack.vdef=&def;rack.channels_per_voice=2;rack.patches_per_output=2;system.racks.push_back(&rack);env.ngs.systems.push_back(&system);

@@ -28,7 +28,9 @@
 #include <ngs/float_resampler.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <climits>
 #include <cstring>
@@ -61,7 +63,7 @@ std::atomic<bool> g_scalar_only{ false };
 
 constexpr int filter_size = 32;
 constexpr double filter_cutoff = 0.97;
-constexpr int phase_shift = 10;
+constexpr int phase_shift = 8;
 constexpr int max_exact_phase_count = 160;
 constexpr double kaiser_beta = 9.0;
 constexpr int max_filter_length = 4096;
@@ -366,30 +368,33 @@ double bank_design_factor(const double factor, const int phase_count) {
 
 // ---------------------------------------------------------------- kernels
 
-// Linear interpolation between two phases for `m` outputs (any m): the coefficients are blended first, so that each channel is filtered only
-// once. Four lane accumulators over the taps, added pairwise at the end.
-void linear_scalar(const FloatFilterBank &bank, const double inv_src_incr, const float *src, const int *si, const int *ph, const int *fr, const int m, float *dst) {
+// The kernels read the input as two planes; planes[c] + si[k] is the first frame under the filter of output k.
+
+// Linear interpolation between the sums with two neighbouring phases, for `m` outputs (any m). Four lane accumulators over the taps, added
+// pairwise at the end.
+void linear_scalar(const FloatFilterBank &bank, const double inv_src_incr, const float *const planes[2], const int *si, const int *ph, const int *fr, const int m, float *dst) {
     const int alloc = bank.filter_alloc;
     for (int k = 0; k < m; k++) {
         const float *f = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
         const float *f2 = f + alloc;
         const float w = static_cast<float>(fr[k] * inv_src_incr);
-        const float *s = src + static_cast<size_t>(si[k]) * 4;
-        float left[4] = {}, right[4] = {};
-        for (int i = 0; i < bank.filter_length; i++) {
-            const float c = std::fmaf(f2[i] - f[i], w, f[i]);
-            left[i % 4] = std::fmaf(s[i * 4], c, left[i % 4]);
-            right[i % 4] = std::fmaf(s[i * 4 + 2], c, right[i % 4]);
+        for (int ch = 0; ch < 2; ch++) {
+            const float *s = planes[ch] + si[k];
+            float near[4] = {}, next[4] = {};
+            for (int i = 0; i < bank.filter_length; i++) {
+                near[i % 4] = std::fmaf(s[i], f[i], near[i % 4]);
+                next[i % 4] = std::fmaf(s[i], f2[i], next[i % 4]);
+            }
+            const float a = (near[0] + near[1]) + (near[2] + near[3]), b = (next[0] + next[1]) + (next[2] + next[3]);
+            dst[k * 2 + ch] = std::fmaf(b - a, w, a);
         }
-        dst[k * 2 + 0] = (left[0] + left[1]) + (left[2] + left[3]);
-        dst[k * 2 + 1] = (right[0] + right[1]) + (right[2] + right[3]);
     }
 }
 
 // The exactly-rational / frac == 0 case, in the operation order of libswresample's AArch64 kernel: four
 // lane accumulators over the taps (fused), added pairwise at the end, the taps past the last block of 8 (or 4) fused
 // one by one.
-void common_scalar(const FloatFilterBank &bank, const float *src, const int *si, const int *ph, const int m, float *dst) {
+void common_scalar(const FloatFilterBank &bank, const float *const planes[2], const int *si, const int *ph, const int m, float *dst) {
     const int len = bank.filter_length;
     const int alloc = bank.filter_alloc;
     const int x4 = len & ~3;
@@ -397,28 +402,28 @@ void common_scalar(const FloatFilterBank &bank, const float *src, const int *si,
     for (int k = 0; k < m; k++) {
         const float *f = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
         for (int ch = 0; ch < 2; ch++) {
-            const float *s = src + static_cast<size_t>(si[k]) * 4 + ch * 2;
+            const float *s = planes[ch] + si[k];
             float val = 0.0f;
             int i = 0;
             if (x8 >= 8) {
                 float acc[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
                 for (; i < x8; i += 8) {
                     for (int l = 0; l < 4; l++)
-                        acc[l] = std::fmaf(s[(i + l) * 4], f[i + l], acc[l]);
+                        acc[l] = std::fmaf(s[i + l], f[i + l], acc[l]);
                     for (int l = 0; l < 4; l++)
-                        acc[l] = std::fmaf(s[(i + 4 + l) * 4], f[i + 4 + l], acc[l]);
+                        acc[l] = std::fmaf(s[i + 4 + l], f[i + 4 + l], acc[l]);
                 }
                 val = (acc[0] + acc[1]) + (acc[2] + acc[3]);
             } else if (x4 >= 4) {
                 float acc[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
                 for (; i < x4; i += 4) {
                     for (int l = 0; l < 4; l++)
-                        acc[l] = std::fmaf(s[(i + l) * 4], f[i + l], acc[l]);
+                        acc[l] = std::fmaf(s[i + l], f[i + l], acc[l]);
                 }
                 val = (acc[0] + acc[1]) + (acc[2] + acc[3]);
             }
             for (; i < len; i++)
-                val = std::fmaf(s[i * 4], f[i], val);
+                val = std::fmaf(s[i], f[i], val);
             dst[k * 2 + ch] = val;
         }
     }
@@ -431,104 +436,87 @@ inline float horizontal_sum(const float32x4_t acc) {
     return vgetq_lane_f32(vpaddq_f32(t, t), 0);
 }
 
-// Deinterleaves frames [first, first + count) of the buffered input (four floats per frame) into two planes.
-void split_planes(const float *src, const int count, float *left, float *right) {
-    int i = 0;
-    for (; i + 4 <= count; i += 4) {
-        const float32x4x4_t v = vld4q_f32(src + static_cast<size_t>(i) * 4);
-        vst1q_f32(left + i, v.val[0]);
-        vst1q_f32(right + i, v.val[2]);
+// Two outputs at a time: the accumulators {left, right} x {output 0, output 1} are independent chains, each one
+// adding its taps in the order (and with the fused multiply-add) of libswresample's AArch64 filter kernel.
+// With one channel the right plane is not looked at, and both sides of the output are the left one.
+template <bool one_channel, int outputs>
+inline void common_outputs(const FloatFilterBank &bank, const float *const planes[2], const int *si, const int *ph, float *dst) {
+    constexpr int channels = one_channel ? 1 : 2;
+    const int len = bank.filter_length;
+    const int x8 = len & ~7;
+    const float *f[outputs], *in[outputs][channels];
+    float32x4_t acc[outputs][channels];
+    for (int o = 0; o < outputs; o++) {
+        f[o] = bank.rows.data() + static_cast<size_t>(ph[o]) * bank.filter_alloc;
+        for (int c = 0; c < channels; c++) {
+            in[o][c] = planes[c] + si[o];
+            acc[o][c] = vdupq_n_f32(0.0f);
+        }
     }
-    for (; i < count; i++) {
-        left[i] = src[static_cast<size_t>(i) * 4];
-        right[i] = src[static_cast<size_t>(i) * 4 + 2];
+    int i = 0;
+    for (; i < x8; i += 8) {
+        for (int o = 0; o < outputs; o++) {
+            const float32x4_t a = vld1q_f32(f[o] + i), b = vld1q_f32(f[o] + i + 4);
+            for (int c = 0; c < channels; c++)
+                acc[o][c] = vfmaq_f32(vfmaq_f32(acc[o][c], vld1q_f32(in[o][c] + i), a), vld1q_f32(in[o][c] + i + 4), b);
+        }
+    }
+    for (int o = 0; o < outputs; o++) {
+        float sum[channels];
+        for (int c = 0; c < channels; c++) {
+            sum[c] = horizontal_sum(acc[o][c]);
+            for (int rest = i; rest < len; rest++)
+                sum[c] = std::fmaf(in[o][c][rest], f[o][rest], sum[c]);
+        }
+        dst[o * 2 + 0] = sum[0];
+        dst[o * 2 + 1] = sum[channels - 1];
     }
 }
 
-// Two outputs at a time: four accumulators {left, right} x {output 0, output 1} are independent chains, each one
-// adding its taps in the order (and with the fused multiply-add) of libswresample's AArch64 filter kernel.
-// `left` / `right` are planes whose index 0 is the first frame of the window; off[k] is the first frame of output k.
-void common_neon(const FloatFilterBank &bank, const float *left, const float *right, const int *off, const int *ph, const int m, float *dst) {
-    const int len = bank.filter_length;
-    const int alloc = bank.filter_alloc;
-    const int x8 = len & ~7;
+template <bool one_channel>
+void common_neon(const FloatFilterBank &bank, const float *const planes[2], const int *si, const int *ph, const int m, float *dst) {
+    constexpr int outputs = one_channel ? 4 : 2;
     int k = 0;
-    for (; k + 2 <= m; k += 2) {
-        const float *f0 = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
-        const float *f1 = bank.rows.data() + static_cast<size_t>(ph[k + 1]) * alloc;
-        const float *l0 = left + off[k], *r0 = right + off[k];
-        const float *l1 = left + off[k + 1], *r1 = right + off[k + 1];
-        float32x4_t al0 = vdupq_n_f32(0.0f), ar0 = al0, al1 = al0, ar1 = al0;
-        int i = 0;
-        for (; i < x8; i += 8) {
-            const float32x4_t fa0 = vld1q_f32(f0 + i), fb0 = vld1q_f32(f0 + i + 4);
-            const float32x4_t fa1 = vld1q_f32(f1 + i), fb1 = vld1q_f32(f1 + i + 4);
-            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i), fa0);
-            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i), fa0);
-            al1 = vfmaq_f32(al1, vld1q_f32(l1 + i), fa1);
-            ar1 = vfmaq_f32(ar1, vld1q_f32(r1 + i), fa1);
-            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i + 4), fb0);
-            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i + 4), fb0);
-            al1 = vfmaq_f32(al1, vld1q_f32(l1 + i + 4), fb1);
-            ar1 = vfmaq_f32(ar1, vld1q_f32(r1 + i + 4), fb1);
-        }
-        float vl0 = horizontal_sum(al0), vr0 = horizontal_sum(ar0), vl1 = horizontal_sum(al1), vr1 = horizontal_sum(ar1);
-        for (; i < len; i++) {
-            vl0 = std::fmaf(l0[i], f0[i], vl0);
-            vr0 = std::fmaf(r0[i], f0[i], vr0);
-            vl1 = std::fmaf(l1[i], f1[i], vl1);
-            vr1 = std::fmaf(r1[i], f1[i], vr1);
-        }
-        dst[k * 2 + 0] = vl0;
-        dst[k * 2 + 1] = vr0;
-        dst[k * 2 + 2] = vl1;
-        dst[k * 2 + 3] = vr1;
-    }
-    for (; k < m; k++) {
-        const float *f0 = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
-        const float *l0 = left + off[k], *r0 = right + off[k];
-        float32x4_t al0 = vdupq_n_f32(0.0f), ar0 = al0;
-        int i = 0;
-        for (; i < x8; i += 8) {
-            const float32x4_t fa0 = vld1q_f32(f0 + i), fb0 = vld1q_f32(f0 + i + 4);
-            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i), fa0);
-            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i), fa0);
-            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i + 4), fb0);
-            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i + 4), fb0);
-        }
-        float vl0 = horizontal_sum(al0), vr0 = horizontal_sum(ar0);
-        for (; i < len; i++) {
-            vl0 = std::fmaf(l0[i], f0[i], vl0);
-            vr0 = std::fmaf(r0[i], f0[i], vr0);
-        }
-        dst[k * 2 + 0] = vl0;
-        dst[k * 2 + 1] = vr0;
-    }
+    for (; k + outputs <= m; k += outputs)
+        common_outputs<one_channel, outputs>(bank, planes, si + k, ph + k, dst + k * 2);
+    for (; k < m; k++)
+        common_outputs<one_channel, 1>(bank, planes, si + k, ph + k, dst + k * 2);
 }
 
 // linear_scalar, two outputs at a time. The planes reach at least seven frames past the last tap of the last output.
-void linear_neon(const FloatFilterBank &bank, const double inv_src_incr, const float *left, const float *right, const int *off, const int *ph, const int *fr, const int m,
+template <bool one_channel>
+void linear_neon(const FloatFilterBank &bank, const double inv_src_incr, const float *const planes[2], const int *si, const int *ph, const int *fr, const int m,
     float *dst) {
+    constexpr int channels = one_channel ? 1 : 2;
     const int alloc = bank.filter_alloc;
     for (int k = 0; k < m; k += 2) {
-        const int k1 = std::min(k + 1, m - 1);
-        const float *f0 = bank.rows.data() + static_cast<size_t>(ph[k]) * alloc;
-        const float *f1 = bank.rows.data() + static_cast<size_t>(ph[k1]) * alloc;
-        const float w0 = static_cast<float>(fr[k] * inv_src_incr), w1 = static_cast<float>(fr[k1] * inv_src_incr);
-        const float *l0 = left + off[k], *r0 = right + off[k];
-        const float *l1 = left + off[k1], *r1 = right + off[k1];
-        float32x4_t al0 = vdupq_n_f32(0.0f), ar0 = al0, al1 = al0, ar1 = al0;
-        for (int i = 0; i < alloc; i += 4) {
-            const float32x4_t a0 = vld1q_f32(f0 + i), a1 = vld1q_f32(f1 + i);
-            const float32x4_t c0 = vfmaq_n_f32(a0, vsubq_f32(vld1q_f32(f0 + alloc + i), a0), w0);
-            const float32x4_t c1 = vfmaq_n_f32(a1, vsubq_f32(vld1q_f32(f1 + alloc + i), a1), w1);
-            al0 = vfmaq_f32(al0, vld1q_f32(l0 + i), c0);
-            ar0 = vfmaq_f32(ar0, vld1q_f32(r0 + i), c0);
-            al1 = vfmaq_f32(al1, vld1q_f32(l1 + i), c1);
-            ar1 = vfmaq_f32(ar1, vld1q_f32(r1 + i), c1);
+        const int at[2] = { k, std::min(k + 1, m - 1) };
+        const float *f[2], *in[2][channels];
+        // [output][channel]: the sums with the filters of the two phases around the output
+        float32x4_t near[2][channels], next[2][channels];
+        for (int o = 0; o < 2; o++) {
+            f[o] = bank.rows.data() + static_cast<size_t>(ph[at[o]]) * alloc;
+            for (int c = 0; c < channels; c++) {
+                in[o][c] = planes[c] + si[at[o]];
+                near[o][c] = next[o][c] = vdupq_n_f32(0.0f);
+            }
         }
-        const float32x4_t both = vpaddq_f32(vpaddq_f32(al0, ar0), vpaddq_f32(al1, ar1));
-        if (k1 != k)
+        for (int i = 0; i < alloc; i += 4) {
+            for (int o = 0; o < 2; o++) {
+                const float32x4_t a = vld1q_f32(f[o] + i), b = vld1q_f32(f[o] + alloc + i);
+                for (int c = 0; c < channels; c++) {
+                    const float32x4_t x = vld1q_f32(in[o][c] + i);
+                    near[o][c] = vfmaq_f32(near[o][c], x, a);
+                    next[o][c] = vfmaq_f32(next[o][c], x, b);
+                }
+            }
+        }
+        constexpr int r = channels - 1;
+        const float32x4_t a = vpaddq_f32(vpaddq_f32(near[0][0], near[0][r]), vpaddq_f32(near[1][0], near[1][r]));
+        const float32x4_t b = vpaddq_f32(vpaddq_f32(next[0][0], next[0][r]), vpaddq_f32(next[1][0], next[1][r]));
+        const float w0 = static_cast<float>(fr[at[0]] * inv_src_incr), w1 = static_cast<float>(fr[at[1]] * inv_src_incr);
+        const float32x4_t both = vfmaq_f32(a, vsubq_f32(b, a), vcombine_f32(vdup_n_f32(w0), vdup_n_f32(w1)));
+        if (k + 1 < m)
             vst1q_f32(dst + k * 2, both);
         else
             vst1_f32(dst + k * 2, vget_low_f32(both));
@@ -632,11 +620,8 @@ bool StereoFloatResampler::change_rates(const int source_rate, const int dest_ra
     if (!set_ratio(source_rate, dest_rate, true))
         return false;
     if (const int missing = older - in_buf_index_; missing > 0) {
-        const size_t used = static_cast<size_t>(in_buf_index_ + in_buf_count_) * 4;
-        reserve_input(in_buf_index_ + in_buf_count_ + missing);
-        std::memmove(in_buf_.data() + static_cast<size_t>(missing) * 4, in_buf_.data(), used * sizeof(float));
-        for (int i = 0; i < missing; i++)
-            std::memcpy(in_buf_.data() + static_cast<size_t>(i) * 4, in_buf_.data() + static_cast<size_t>(missing) * 4, 4 * sizeof(float));
+        for (std::vector<float> &plane : planes_)
+            plane.insert(plane.begin(), static_cast<size_t>(missing), plane.front());
         in_buf_index_ += missing;
     }
     in_buf_index_ -= older;
@@ -654,12 +639,7 @@ std::unique_ptr<StereoFloatResampler> StereoFloatResampler::continue_stream(cons
     std::unique_ptr<StereoFloatResampler> r(new StereoFloatResampler());
     if (!r->set_ratio(source_rate, dest_rate, true) || position.frac >= r->src_incr_ || position.index / r->phase_count_ > max_filter_length)
         return nullptr;
-    r->reserve_input(frames);
-    for (int i = 0; i < frames; i++) {
-        float *const frame = r->in_buf_.data() + static_cast<size_t>(i) * 4;
-        frame[0] = frame[1] = history[i * 2];
-        frame[2] = frame[3] = history[i * 2 + 1];
-    }
+    r->append(history, frames);
     r->in_buf_index_ = frames - position.buffered;
     r->in_buf_count_ = position.buffered;
     r->index_ = position.index;
@@ -693,10 +673,37 @@ int64_t StereoFloatResampler::get_delay(const int64_t base) const {
     return rescale(num, base, static_cast<int64_t>(source_rate_) * src_incr_ * phase_count_, Rounding::NearInf);
 }
 
-void StereoFloatResampler::reserve_input(const int frames) {
-    const size_t need = static_cast<size_t>(std::max(frames, 0)) * 4;
-    if (in_buf_.size() < need)
-        in_buf_.resize(std::max<size_t>(need, in_buf_.size() * 2));
+// Behind the input there are always as many zeros as a vector kernel reads past the last tap
+static constexpr int read_past = 8;
+// Used input that stays: change_rates() may need it for a longer filter
+static constexpr int kept_frames = 128;
+
+void StereoFloatResampler::append(const float *in, const int in_frames) {
+    const int used = in_buf_index_ + in_buf_count_, drop = std::max(in_buf_index_ - kept_frames, 0);
+    if (const size_t need = static_cast<size_t>(used) + in_frames + read_past; planes_[0].size() < need) {
+        for (std::vector<float> &plane : planes_)
+            plane.resize(need);
+    }
+    float *left = planes_[0].data(), *right = planes_[1].data();
+    if (drop > 0) {
+        std::memmove(left, left + drop, static_cast<size_t>(used - drop) * sizeof(float));
+        std::memmove(right, right + drop, static_cast<size_t>(used - drop) * sizeof(float));
+        in_buf_index_ -= drop;
+    }
+    left += used - drop;
+    right += used - drop;
+    uint32_t different = 0;
+    for (int i = 0; i < in_frames; i++) {
+        const float l = in[i * 2], r = in[i * 2 + 1];
+        left[i] = l;
+        right[i] = r;
+        different |= std::bit_cast<uint32_t>(l) ^ std::bit_cast<uint32_t>(r);
+    }
+    std::fill_n(left + in_frames, read_past, 0.0f);
+    std::fill_n(right + in_frames, read_past, 0.0f);
+    in_buf_count_ += in_frames;
+    // Most voices of a game have one channel, which is played on both sides
+    one_channel_frames_ = different ? 0 : std::min(one_channel_frames_, all_frames - in_frames) + in_frames;
 }
 
 int StereoFloatResampler::convert(float *out, const int out_capacity, const float *in, const int in_frames) {
@@ -707,237 +714,83 @@ int StereoFloatResampler::convert(float *out, const int out_capacity, const floa
         std::memcpy(out, in, static_cast<size_t>(n) * 2 * sizeof(float));
         return n;
     }
-    staging_.resize(static_cast<size_t>(in_frames) * 4);
-    float *q = staging_.data();
-    for (int i = 0; i < in_frames; i++) {
-        q[i * 4 + 0] = in[i * 2];
-        q[i * 4 + 1] = in[i * 2];
-        q[i * 4 + 2] = in[i * 2 + 1];
-        q[i * 4 + 3] = in[i * 2 + 1];
+    append(in, in_frames);
+    if (index_ < 0 && !mirror_beginning())
+        return 0;
+
+    const int64_t end_index = (1LL + in_buf_count_ - filter_length_) * phase_count_;
+    const int64_t delta_frac = (end_index - index_) * src_incr_ - frac_;
+    const int n = static_cast<int>(std::clamp<int64_t>((delta_frac + dst_incr_ - 1) / dst_incr_, 0, std::max(out_capacity, 0)));
+    if (n > 0) {
+        const int consumed = filter(out, n);
+        in_buf_count_ -= consumed;
+        in_buf_index_ += consumed;
     }
-    return resample(out, out_capacity, staging_.data(), in_frames);
+    return n;
 }
 
 // libswresample resample_init's invert_initial_buffer: the first samples of the stream are mirrored around the first
-// one so the filter starts primed with a reflection instead of silence.
-int StereoFloatResampler::invert_initial_buffer(const float *in, const int in_count) {
-    const int filter_length = filter_length_;
-    int num = std::min(in_count + in_buf_count_, filter_length + 1);
-    if (index_ >= 0)
-        return 0;
-    reserve_input(filter_length * 2 + 1);
-    float *dst = in_buf_.data();
-    for (int n = in_buf_count_; n < num; n++)
-        std::memcpy(dst + static_cast<size_t>(filter_length + n) * 4, in + static_cast<size_t>(n - in_buf_count_) * 4, 4 * sizeof(float));
-
-    // if not enough data is in, return and wait for more
-    if (num < filter_length + 1) {
-        in_buf_count_ = num;
-        in_buf_index_ = filter_length;
-        return INT_MAX;
+// one so the filter starts primed with a reflection instead of silence. False: there are not enough of them yet.
+bool StereoFloatResampler::mirror_beginning() {
+    const int length = filter_length_;
+    if (in_buf_count_ < length + 1)
+        return false;
+    for (std::vector<float> &plane : planes_) {
+        plane.insert(plane.begin(), static_cast<size_t>(length), 0.0f);
+        for (int n = 1; n <= length; n++)
+            plane[length - n] = plane[length + n];
     }
-
-    for (int n = 1; n <= filter_length; n++)
-        std::memcpy(dst + static_cast<size_t>(filter_length - n) * 4, dst + static_cast<size_t>(filter_length + n) * 4, 4 * sizeof(float));
-
-    const int res = num - in_buf_count_;
-    in_buf_index_ = filter_length;
-    while (index_ < 0) {
-        --in_buf_index_;
-        index_ += phase_count_;
-    }
-    in_buf_count_ = std::max(in_buf_count_ + filter_length, 1 + filter_length * 2) - in_buf_index_;
-    return std::max(res, 0);
+    const int back = (phase_count_ - 1 - index_) / phase_count_;
+    in_buf_index_ = length - back;
+    in_buf_count_ += back;
+    index_ += back * phase_count_;
+    return true;
 }
 
-int StereoFloatResampler::resample_linear(float *dst, const float *src, const int n) {
-    int index = index_;
-    int frac = frac_;
-    int sample_index = 0;
-    const double inv_src_incr = 1.0 / src_incr_;
-
-    while (index >= phase_count_) {
-        sample_index++;
-        index -= phase_count_;
-    }
+// `n` outputs from where the stream stands; returns the input frames that are not needed any more
+int StereoFloatResampler::filter(float *dst, const int n) {
+    const bool between_phases = frac_ || dst_incr_mod_;
+    [[maybe_unused]] const bool one_channel = one_channel_frames_ >= in_buf_count_;
+    const float *const planes[2] = { planes_[0].data() + in_buf_index_, planes_[1].data() + in_buf_index_ };
+    int sample = index_ / phase_count_, index = index_ % phase_count_, frac = frac_;
+    const int step_samples = dst_incr_div_ / phase_count_, step_index = dst_incr_div_ % phase_count_;
 
     constexpr int chunk = 256;
     int si[chunk], ph[chunk], fr[chunk];
     for (int done = 0; done < n; done += chunk) {
         const int m = std::min(chunk, n - done);
         for (int k = 0; k < m; k++) {
-            si[k] = sample_index;
+            si[k] = sample;
             ph[k] = index;
             fr[k] = frac;
             frac += dst_incr_mod_;
-            index += dst_incr_div_;
-            if (frac >= src_incr_) {
-                frac -= src_incr_;
-                index++;
-            }
-            while (index >= phase_count_) {
-                sample_index++;
-                index -= phase_count_;
-            }
+            const int carry = frac >= src_incr_;
+            frac -= carry ? src_incr_ : 0;
+            index += step_index + carry;
+            const int next = index >= phase_count_;
+            index -= next ? phase_count_ : 0;
+            sample += step_samples + next;
         }
+        float *const to = dst + static_cast<size_t>(done) * 2;
+        // both have the same behaviour when frac and dst_incr_mod are zero
 #if EMUCOREV_FLOAT_RESAMPLER_NEON
-        if (use_neon()) {
-            const int first = si[0];
-            const int window = si[m - 1] + filter_length_ - first;
-            const int plane = window + 8;
-            planes_.resize(static_cast<size_t>(plane) * 2);
-            float *left = planes_.data();
-            float *right = left + plane;
-            split_planes(src + static_cast<size_t>(first) * 4, window, left, right);
-            std::fill(left + window, left + plane, 0.0f);
-            std::fill(right + window, right + plane, 0.0f);
-            for (int k = 0; k < m; k++)
-                si[k] -= first;
-            linear_neon(*bank_, inv_src_incr, left, right, si, ph, fr, m, dst + static_cast<size_t>(done) * 2);
-        } else
-#endif
-            linear_scalar(*bank_, inv_src_incr, src, si, ph, fr, m, dst + static_cast<size_t>(done) * 2);
-    }
-
-    frac_ = frac;
-    index_ = index;
-    return sample_index;
-}
-
-int StereoFloatResampler::resample_common(float *dst, const float *src, const int n) {
-    int index = index_;
-    int frac = frac_;
-    int sample_index = 0;
-
-    while (index >= phase_count_) {
-        sample_index++;
-        index -= phase_count_;
-    }
-
-    constexpr int chunk = 256;
-    int si[chunk], ph[chunk];
-    for (int done = 0; done < n; done += chunk) {
-        const int m = std::min(chunk, n - done);
-        for (int k = 0; k < m; k++) {
-            si[k] = sample_index;
-            ph[k] = index;
-            frac += dst_incr_mod_;
-            index += dst_incr_div_;
-            if (frac >= src_incr_) {
-                frac -= src_incr_;
-                index++;
-            }
-            while (index >= phase_count_) {
-                sample_index++;
-                index -= phase_count_;
-            }
+        if (use_neon() && between_phases) {
+            (one_channel ? linear_neon<true> : linear_neon<false>)(*bank_, 1.0 / src_incr_, planes, si, ph, fr, m, to);
+            continue;
         }
-#if EMUCOREV_FLOAT_RESAMPLER_NEON
         if (use_neon() && filter_length_ >= 8) {
-            // The kernel loads four taps of one channel at a time: take the window these outputs read apart into planes.
-            const int first = si[0];
-            const int window = si[m - 1] + filter_length_ - first;
-            planes_.resize(static_cast<size_t>(window) * 2);
-            float *left = planes_.data();
-            float *right = left + window;
-            split_planes(src + static_cast<size_t>(first) * 4, window, left, right);
-            for (int k = 0; k < m; k++)
-                si[k] -= first;
-            common_neon(*bank_, left, right, si, ph, m, dst + static_cast<size_t>(done) * 2);
-        } else
+            (one_channel ? common_neon<true> : common_neon<false>)(*bank_, planes, si, ph, m, to);
+            continue;
+        }
 #endif
-            common_scalar(*bank_, src, si, ph, m, dst + static_cast<size_t>(done) * 2);
+        if (between_phases)
+            linear_scalar(*bank_, 1.0 / src_incr_, planes, si, ph, fr, m, to);
+        else
+            common_scalar(*bank_, planes, si, ph, m, to);
     }
-
     frac_ = frac;
     index_ = index;
-    return sample_index;
-}
-
-int StereoFloatResampler::multiple_resample(float *dst, int dst_size, const float *src, const int src_size, int *consumed) {
-    *consumed = 0;
-    const int64_t end_index = (1LL + src_size - filter_length_) * phase_count_;
-    const int64_t delta_frac = (end_index - index_) * src_incr_ - frac_;
-    const int delta_n = static_cast<int>((delta_frac + dst_incr_ - 1) / dst_incr_);
-
-    dst_size = std::max(std::min(dst_size, delta_n), 0);
-    if (dst_size > 0) {
-        // resample_linear and resample_common have the same behaviour when frac and dst_incr_mod are zero
-        *consumed = (frac_ || dst_incr_mod_) ? resample_linear(dst, src, dst_size) : resample_common(dst, src, dst_size);
-    }
-    return dst_size;
-}
-
-// libswresample's resample() for one stream that is never flushed, on a platform without the x86 "padless" tail.
-int StereoFloatResampler::resample(float *out, int out_count, const float *in, int in_count) {
-    int ret_sum = 0;
-    int border = invert_initial_buffer(in, in_count);
-    if (border == INT_MAX)
-        return 0;
-    if (border) {
-        in += static_cast<size_t>(border) * 4;
-        in_count -= border;
-        in_constraint_ = false;
-    }
-
-    do {
-        int ret, consumed;
-        if (!in_constraint_ && in_buf_count_) {
-            ret = multiple_resample(out, out_count, in_buf_.data() + static_cast<size_t>(in_buf_index_) * 4, in_buf_count_, &consumed);
-            out_count -= ret;
-            ret_sum += ret;
-            out += static_cast<size_t>(ret) * 2;
-            in_buf_count_ -= consumed;
-            in_buf_index_ += consumed;
-
-            if (!in_count)
-                break;
-            if (in_buf_count_ <= border) {
-                in -= static_cast<ptrdiff_t>(in_buf_count_) * 4;
-                in_count += in_buf_count_;
-                in_buf_count_ = 0;
-                in_buf_index_ = 0;
-                border = 0;
-            }
-        }
-
-        if (in_count > 0 && !in_buf_count_) {
-            in_buf_index_ = 0;
-            ret = multiple_resample(out, out_count, in, in_count, &consumed);
-            out_count -= ret;
-            ret_sum += ret;
-            out += static_cast<size_t>(ret) * 2;
-            in_count -= consumed;
-            in += static_cast<size_t>(consumed) * 4;
-        }
-
-        const int size = in_buf_index_ + in_buf_count_ + in_count;
-        if (static_cast<size_t>(size) * 4 > in_buf_.size() && in_buf_count_ + in_count <= in_buf_index_) {
-            std::memmove(in_buf_.data(), in_buf_.data() + static_cast<size_t>(in_buf_index_) * 4, static_cast<size_t>(in_buf_count_) * 4 * sizeof(float));
-            in_buf_index_ = 0;
-        } else {
-            reserve_input(size);
-        }
-
-        if (in_count) {
-            int count = in_count;
-            if (in_buf_count_ && in_buf_count_ + 2 < count && out_count)
-                count = in_buf_count_ + 2;
-
-            std::memcpy(in_buf_.data() + static_cast<size_t>(in_buf_index_ + in_buf_count_) * 4, in, static_cast<size_t>(count) * 4 * sizeof(float));
-            in_buf_count_ += count;
-            in_count -= count;
-            border += count;
-            in += static_cast<size_t>(count) * 4;
-            in_constraint_ = false;
-            if (in_buf_count_ != count || in_count)
-                continue;
-        }
-        break;
-    } while (true);
-
-    in_constraint_ = out_count != 0;
-    return ret_sum;
+    return sample;
 }
 
 } // namespace ngs

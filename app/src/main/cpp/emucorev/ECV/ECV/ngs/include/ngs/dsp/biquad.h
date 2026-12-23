@@ -31,7 +31,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <utility>
 
 namespace ngs::dsp {
 
@@ -234,6 +237,56 @@ inline double biquad_tick(const BiquadCoeffs &c, BiquadState &s, const double x)
     return y;
 }
 
+// The same for both channels at once, bit for bit: what is written with these pairs contracts like the expression on doubles
+typedef double BiquadPair __attribute__((vector_size(16)));
+typedef float BiquadFrame __attribute__((vector_size(8)));
+
+struct BiquadPairState {
+    BiquadPair x1, x2, y1, y2;
+
+    explicit BiquadPairState(const BiquadState *states)
+        : x1{ states[0].x1, states[1].x1 }
+        , x2{ states[0].x2, states[1].x2 }
+        , y1{ states[0].y1, states[1].y1 }
+        , y2{ states[0].y2, states[1].y2 } {}
+
+    void store(BiquadState *states) const {
+        for (int c = 0; c < 2; c++) {
+            states[c].x1 = x1[c];
+            states[c].x2 = x2[c];
+            states[c].y1 = y1[c];
+            states[c].y2 = y2[c];
+        }
+    }
+};
+
+struct BiquadPairCoeffs {
+    BiquadPair b0, b1, b2, a1, a2;
+
+    explicit BiquadPairCoeffs(const BiquadCoeffs &c)
+        : b0{ c.b0, c.b0 }
+        , b1{ c.b1, c.b1 }
+        , b2{ c.b2, c.b2 }
+        , a1{ c.a1, c.a1 }
+        , a2{ c.a2, c.a2 } {}
+};
+
+inline BiquadFrame biquad_tick(const BiquadPairCoeffs &c, BiquadPairState &s, const BiquadFrame frame) {
+    const BiquadPair x = __builtin_convertvector(frame, BiquadPair);
+    const BiquadPair y = c.b0 * x + c.b1 * s.x1 + c.b2 * s.x2 - c.a1 * s.y1 - c.a2 * s.y2;
+    s.x2 = s.x1;
+    s.x1 = x;
+    s.y2 = s.y1;
+    s.y1 = y;
+    return __builtin_convertvector(y, BiquadFrame);
+}
+
+inline BiquadFrame load_frame(const float *from) {
+    BiquadFrame frame;
+    std::memcpy(&frame, from, sizeof(frame));
+    return frame;
+}
+
 // Filters interleaved stereo frames (L,R). `in` may alias `out`.
 // channels == 1: only the left channel is filtered through states[0] and copied
 // to the right channel (mono rack voices carry duplicated data in the stereo buffer).
@@ -253,48 +306,39 @@ inline void biquad_process(const BiquadCoeffs &c, BiquadState *states, const uin
         }
         return;
     }
+    const BiquadPairCoeffs both(c);
+    BiquadPairState state(states);
     for (uint32_t i = 0; i < frames; i++) {
-        const float l = static_cast<float>(biquad_tick(c, states[0], in[i * 2]));
-        const float r = static_cast<float>(biquad_tick(c, states[1], in[i * 2 + 1]));
-        out[i * 2] = l;
-        out[i * 2 + 1] = r;
+        const BiquadFrame y = biquad_tick(both, state, load_frame(in + i * 2));
+        std::memcpy(out + i * 2, &y, sizeof(y));
     }
+    state.store(states);
 }
 
 // Several stages in series on interleaved stereo frames (`in` may alias `out`): the result of running biquad_process for every
 // stage in turn, bit for bit (each stage's output is rounded to float before the next one reads it), but frame by frame, so the
 // feedback chains of the stages overlap in the processor and their histories stay in registers. Inactive stages are skipped.
-template <uint32_t N>
-inline void biquad_process_cascade_n(const BiquadCoeffs *const (&c)[N], BiquadState *const (&states)[N], const uint32_t channels, const float *in, float *out, const uint32_t frames) {
-    BiquadState left[N], right[N];
-    for (uint32_t s = 0; s < N; s++) {
-        left[s] = states[s][0];
-        right[s] = states[s][1];
-    }
+template <size_t... S>
+inline void biquad_process_cascade(std::index_sequence<S...>, const BiquadCoeffs *const *c, BiquadState *const *states, const uint32_t channels, const float *in, float *out, const uint32_t frames) {
     if (channels == 1) {
+        BiquadState left[] = { states[S][0]... };
         for (uint32_t i = 0; i < frames; i++) {
             float y = in[i * 2];
-            for (uint32_t s = 0; s < N; s++)
-                y = static_cast<float>(biquad_tick(*c[s], left[s], y));
+            ((y = static_cast<float>(biquad_tick(*c[S], left[S], y))), ...);
             out[i * 2] = y;
             out[i * 2 + 1] = y;
         }
-    } else {
-        for (uint32_t i = 0; i < frames; i++) {
-            float l = in[i * 2];
-            float r = in[i * 2 + 1];
-            for (uint32_t s = 0; s < N; s++) {
-                l = static_cast<float>(biquad_tick(*c[s], left[s], l));
-                r = static_cast<float>(biquad_tick(*c[s], right[s], r));
-            }
-            out[i * 2] = l;
-            out[i * 2 + 1] = r;
-        }
+        ((states[S][0] = left[S]), ...);
+        return;
     }
-    for (uint32_t s = 0; s < N; s++) {
-        states[s][0] = left[s];
-        states[s][1] = right[s];
+    const BiquadPairCoeffs both[] = { BiquadPairCoeffs(*c[S])... };
+    BiquadPairState state[] = { BiquadPairState(states[S])... };
+    for (uint32_t i = 0; i < frames; i++) {
+        BiquadFrame y = load_frame(in + i * 2);
+        ((y = biquad_tick(both[S], state[S], y)), ...);
+        std::memcpy(out + i * 2, &y, sizeof(y));
     }
+    (state[S].store(states[S]), ...);
 }
 
 // `stage_count` (<= 4) stages: coeffs[i] with the history states[i][channel].
@@ -320,24 +364,15 @@ inline void biquad_process_stages(const BiquadCoeffs *coeffs, BiquadState (*stat
         biquad_process(*active_c[0], active_s[0], channels, in, out, frames);
         break;
     }
-    case 2: {
-        const BiquadCoeffs *const c[2] = { active_c[0], active_c[1] };
-        BiquadState *const s[2] = { active_s[0], active_s[1] };
-        biquad_process_cascade_n<2>(c, s, channels, in, out, frames);
+    case 2:
+        biquad_process_cascade(std::make_index_sequence<2>(), active_c, active_s, channels, in, out, frames);
         break;
-    }
-    case 3: {
-        const BiquadCoeffs *const c[3] = { active_c[0], active_c[1], active_c[2] };
-        BiquadState *const s[3] = { active_s[0], active_s[1], active_s[2] };
-        biquad_process_cascade_n<3>(c, s, channels, in, out, frames);
+    case 3:
+        biquad_process_cascade(std::make_index_sequence<3>(), active_c, active_s, channels, in, out, frames);
         break;
-    }
-    default: {
-        const BiquadCoeffs *const c[4] = { active_c[0], active_c[1], active_c[2], active_c[3] };
-        BiquadState *const s[4] = { active_s[0], active_s[1], active_s[2], active_s[3] };
-        biquad_process_cascade_n<4>(c, s, channels, in, out, frames);
+    default:
+        biquad_process_cascade(std::make_index_sequence<4>(), active_c, active_s, channels, in, out, frames);
         break;
-    }
     }
 }
 

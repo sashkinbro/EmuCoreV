@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 
 namespace ngs::dsp {
 
@@ -68,18 +70,42 @@ inline double distortion_shape(const double x, const DistortionParams &p) {
 
 // Interleaved stereo frames; `in` may alias `out`. channels == 1 processes only the
 // left channel and duplicates it (mono rack voices carry duplicated data).
+// Two samples at once: what is written with these pairs contracts like distortion_shape does on doubles.
 inline void distortion_process(const DistortionParams &raw, const uint32_t channels, const float *in, float *out, const uint32_t frames) {
+    typedef double Pair __attribute__((vector_size(16)));
+    typedef float Frame __attribute__((vector_size(8)));
     const DistortionParams p = distortion_sanitise(raw);
-    const uint32_t lanes = channels == 1 ? 1 : 2;
-    for (uint32_t i = 0; i < frames; i++) {
-        float res[2] = { 0.0f, 0.0f };
-        for (uint32_t c = 0; c < lanes; c++) {
-            const double x = std::isfinite(in[i * 2 + c]) ? static_cast<double>(in[i * 2 + c]) : 0.0;
-            const double y = distortion_shape(x, p) * p.wet_gain + x * p.dry_gain;
-            res[c] = static_cast<float>(std::clamp(y, -1.0, 1.0));
+    const auto both = [](const double v) { return Pair{ v, v }; };
+    const auto clamp = [](const Pair v, const Pair low, const Pair high) {
+        const Pair not_low = v < low ? low : v;
+        return high < v ? high : not_low;
+    };
+    const Pair zero{}, one = both(1.0), largest = both(std::numeric_limits<float>::max());
+    const Pair a = both(p.a), b = both(p.b), clip = both(p.clip), gate = both(p.gate), wet = both(p.wet_gain), dry = both(p.dry_gain);
+    const Pair bias = both(std::clamp<double>(p.b, -static_cast<double>(p.clip), p.clip));
+    const auto process = [&](const Frame samples) {
+        const Pair given = __builtin_convertvector(samples, Pair), size = given < zero ? -given : given;
+        const Pair x = size <= largest ? given : zero; // finite
+        const Pair g = size <= gate ? zero : x;
+        const Pair u = a * g + b;
+        const Pair shaped = clamp(u, -clip, clip) - bias;
+        const Pair y = shaped * wet + x * dry;
+        return __builtin_convertvector(clamp(y, -one, one), Frame);
+    };
+    if (channels == 1) {
+        for (uint32_t i = 0; i < frames; i += 2) {
+            const uint32_t next = std::min(i + 1, frames - 1);
+            const Frame res = process(Frame{ in[i * 2], in[next * 2] });
+            out[i * 2] = out[i * 2 + 1] = res[0];
+            out[next * 2] = out[next * 2 + 1] = res[i == next ? 0 : 1];
         }
-        out[i * 2] = res[0];
-        out[i * 2 + 1] = lanes == 1 ? res[0] : res[1];
+        return;
+    }
+    for (uint32_t i = 0; i < frames; i++) {
+        Frame frame;
+        std::memcpy(&frame, in + i * 2, sizeof(frame));
+        const Frame res = process(frame);
+        std::memcpy(out + i * 2, &res, sizeof(res));
     }
 }
 

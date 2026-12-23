@@ -26,9 +26,11 @@
 #include <ngs/state.h>
 #include <ngs/system.h>
 #include <ngs/update_admission.h>
-#include <unordered_map>
 #include <util/log.h>
 #include <util/tracy.h>
+
+#include <algorithm>
+#include <unordered_map>
 
 TRACY_MODULE_NAME(SceNgs);
 
@@ -63,35 +65,6 @@ struct SceNgsPatchDeliveryInfo {
 
 static_assert(sizeof(SceNgsPatchDeliveryInfo) == 20);
 
-// Patch handles live in guest memory, so dereferencing an arbitrary non-null
-// handle is unsafe. Resolve it through the NGS ownership graph first.
-static ngs::Voice *find_patch_source_voice(ngs::State &ngs, const MemState &mem, const Ptr<ngs::Patch> patch) {
-    for (ngs::System *system : ngs.systems) {
-        if (!system)
-            continue;
-
-        for (ngs::Rack *rack : system->racks) {
-            if (!rack)
-                continue;
-
-            for (const Ptr<ngs::Voice> voice_handle : rack->voices) {
-                ngs::Voice *voice = voice_handle.get(mem);
-                if (!voice)
-                    continue;
-
-                for (const auto &patches : voice->patches) {
-                    for (const Ptr<ngs::Patch> owned_patch : patches) {
-                        if (owned_patch == patch)
-                            return voice;
-                    }
-                }
-            }
-        }
-    }
-
-    return nullptr;
-}
-
 static ngs::Voice *find_live_voice(ngs::State &ngs, const MemState &mem, const Ptr<ngs::Voice> target) {
     if (!target)
         return nullptr;
@@ -106,6 +79,20 @@ static ngs::Voice *find_live_voice(ngs::State &ngs, const MemState &mem, const P
                     return voice_handle.get(mem);
             }
         }
+    }
+    return nullptr;
+}
+
+// Patch handles live in guest memory, so an arbitrary one says nothing by itself: the voice it names has to exist and to own it.
+static ngs::Voice *find_patch_source_voice(ngs::State &ngs, const MemState &mem, const Ptr<ngs::Patch> patch) {
+    if (!is_valid_addr_range(mem, patch.address(), patch.address() + sizeof(ngs::Patch)))
+        return nullptr;
+    ngs::Voice *const voice = find_live_voice(ngs, mem, patch.get(mem)->source);
+    if (!voice)
+        return nullptr;
+    for (const auto &patches : voice->patches) {
+        if (std::ranges::contains(patches, patch))
+            return voice;
     }
     return nullptr;
 }
