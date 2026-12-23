@@ -53,6 +53,7 @@
 #include <chrono>
 #include <motion/functions.h>
 #include <touch/functions.h>
+#include <util/fs.h>
 #include <util/prepared_work.h>
 
 // Code heavily influenced by PPSSSPP's SceDisplay.cpp
@@ -173,6 +174,14 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
         } else {
             warmup_stalled_ticks = 0;
         }
+#if ECV_ORACLE
+        // lab: `touch lab-threads` in the log folder writes what every guest thread waits for to the log
+        if (emuenv.display.vblank_count.load() % 60 == 0) {
+            boost::system::error_code error;
+            if (fs::remove(emuenv.log_path / "lab-threads", error))
+                emuenv.kernel.log_thread_hang_dump();
+        }
+#endif
 #ifndef NDEBUG
         // Periodic thread dump for diagnosing partial hangs
         if (emuenv.cfg.hang_dump_seconds > 0) {

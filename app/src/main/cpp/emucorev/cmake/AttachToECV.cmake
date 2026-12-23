@@ -39,6 +39,8 @@ if(ECV_ORACLE AND EXISTS "${ECV_ORACLE_HOOKS_DIR}/ecv_oracle.h")
         target_compile_definitions(${oracle_target} PRIVATE ECV_LAB_PROF=1)
     endforeach()
     target_compile_definitions(dynarmic PRIVATE ECV_ORACLE=1)
+    target_compile_definitions(mcl PRIVATE ECV_ORACLE=1)
+    target_link_libraries(mcl PRIVATE log)
 endif()
 
 # Core static libraries that merge the EmuCoreV keyboard/mouse source state.

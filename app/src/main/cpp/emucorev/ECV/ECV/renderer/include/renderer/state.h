@@ -173,6 +173,8 @@ struct State {
     std::string fatal_error_message;
     // Wakes the GXM/display side (sync objects, display queue); set by start_render_thread.
     std::function<void()> fatal_abort_hook;
+    // render thread: every command before a NewFrame has been gone through
+    std::function<void()> frame_read_hook;
     // Record the error once, abort the render thread and wake every waiter. Callable from any thread.
     void signal_fatal_error(const std::string &message, bool is_device_lost = false);
     // Wake every waiter of notification_ready / command_finish_one without losing a wakeup.

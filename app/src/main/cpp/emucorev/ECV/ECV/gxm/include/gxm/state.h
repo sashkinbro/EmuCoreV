@@ -106,8 +106,28 @@ struct GxmContextHwState {
     uint32_t back_line_fill_last_pixel = 0;
 };
 
+// Frames given to the renderer whose commands it has not gone through yet, i.e. whose vertices, indices and uniforms it may still
+// read from guest memory. The GPU of the console processes the vertices of a scene while it still shades the scene before, so a
+// game that waited for frame N - 2 to be shown writes over the vertices of frame N - 1; the renderer has to be past them by then.
+class UnreadFrames {
+    std::atomic<uint32_t> sent{ 0 };
+    std::atomic<uint32_t> read{ 0 };
+
+public:
+    void add() { sent.fetch_add(1, std::memory_order_acq_rel); }
+    // render thread; a frame of before the last clear is not counted
+    void done() {
+        if (read.load(std::memory_order_relaxed) != sent.load(std::memory_order_acquire))
+            read.fetch_add(1, std::memory_order_release);
+    }
+    // the render thread's commands were dropped or belong to an earlier session
+    void clear() { read.store(sent.load(std::memory_order_acquire), std::memory_order_release); }
+    bool none() const { return read.load(std::memory_order_acquire) == sent.load(std::memory_order_relaxed); }
+};
+
 struct GxmState {
     SceGxmInitializeParams params;
+    UnreadFrames unread_frames;
     std::unordered_map<Address, GxmContextHwState> context_hw_state;
     std::mutex context_hw_state_mutex;
 

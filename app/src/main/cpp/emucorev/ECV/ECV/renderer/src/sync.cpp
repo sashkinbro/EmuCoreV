@@ -208,6 +208,8 @@ COMMAND(handle_set_screen_filter) {
 
 COMMAND(new_frame) {
     TRACY_FUNC_COMMANDS(new_frame);
+    if (renderer.frame_read_hook)
+        renderer.frame_read_hook();
     DisplayFrameInfo *next_frame = helper.pop<DisplayFrameInfo *>();
     DisplayState *display = helper.pop<DisplayState *>();
 

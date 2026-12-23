@@ -179,7 +179,7 @@ public:
         return mutex_;
     }
 
-private:
+    // tells the subscribers to look again (also for a condition of theirs outside the queue)
     void notify_changes() {
         std::vector<std::function<void()>> callbacks;
         {
@@ -191,6 +191,8 @@ private:
         for (const auto &callback : callbacks)
             callback();
     }
+
+private:
     std::map<uint64_t, std::function<void()>> change_wakers_;
     uint64_t change_token_ = 0;
     std::condition_variable cond_;

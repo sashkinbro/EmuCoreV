@@ -578,6 +578,11 @@ void start_render_thread(State &state, DisplayState &display, GxmState &gxm, Mem
         gxm.display_queue.abort();
         gxm::invalidate_sync_objects(gxm);
     };
+    gxm.unread_frames.clear();
+    state.frame_read_hook = [&gxm]() {
+        gxm.unread_frames.done();
+        gxm.display_queue.notify_changes();
+    };
     state.render_thread = std::make_unique<std::thread>(render_loop, std::ref(state), std::ref(display), std::ref(gxm), std::ref(mem), std::ref(config));
 }
 
@@ -614,6 +619,7 @@ void stop_render_thread(State &state) {
         state.render_thread->join();
     state.render_thread.reset();
     state.fatal_abort_hook = nullptr;
+    state.frame_read_hook = nullptr;
     discard_pending_batches(state);
 }
 

@@ -3111,11 +3111,47 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         return &temp_buffer;
     }
 
+    const auto on_guest_write = [](const std::shared_ptr<std::atomic<bool>> &dirty) {
+        return [dirty](Address, bool) {
+            dirty->store(true, std::memory_order_release);
+            return true;
+        };
+    };
+    const auto drop_overlapping_dirty_buffers = [&](std::map<Address, TrappedBuffer>::iterator next_it) {
+        next_it++;
+        while (next_it != trapped_buffers.end() && next_it->first < addr + size) {
+            if (next_it->second.dirty->load(std::memory_order_acquire))
+                next_it = trapped_buffers.erase(next_it);
+            else
+                next_it++;
+        }
+    };
+
     auto it = trapped_buffers.find(addr);
     bool is_new = false;
     if (it != trapped_buffers.end()) {
         // must check if everything match
         TrappedBuffer &buffer = it->second;
+        if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size < size && buffer.mapped_location
+            && buffer.protect_begin < buffer.protect_end) {
+            // The next draw reaches further into a buffer that did not change (many draws out of one vertex buffer, each with
+            // higher indices): only what is new is protected and copied, not the whole buffer once per draw.
+            const Address new_begin = std::min(buffer.protect_end, addr + buffer.size);
+            const Address new_protect_end = cover_everything ? align(addr + size, KiB(4)) : align_down(addr + size, KiB(4));
+            buffer.size = size;
+            buffer.extra = ~0u;
+            buffer.edge_hash_valid = false;
+            if (new_protect_end > buffer.protect_end) {
+                drop_overlapping_dirty_buffers(it);
+                buffer.protect_end = new_protect_end;
+                // the whole range again: it stays one segment, so the next write of the game faults once
+                add_protect(mem, buffer.protect_begin, buffer.protect_end - buffer.protect_begin, MemPerm::ReadOnly, on_guest_write(buffer.dirty));
+            }
+            if (buffer.protect_begin > addr)
+                memcpy(buffer.mapped_location, Ptr<uint8_t>(addr).get(mem), buffer.protect_begin - addr);
+            memcpy(buffer.mapped_location + (new_begin - addr), Ptr<uint8_t>(new_begin).get(mem), addr + size - new_begin);
+            return &buffer;
+        }
         if (!buffer.dirty->load(std::memory_order_acquire) && buffer.size >= size) {
             // the protected pages are unchanged; the partial edge pages are not protected (a guest write there raises no
             // fault): bring them up to date in the mirror without reading back from uncached write-combined memory
@@ -3173,17 +3209,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
         is_new = true;
     }
 
-    {
-        // remove the following overlapping dirty buffers
-        auto next_it = it;
-        next_it++;
-        while (next_it != trapped_buffers.end() && next_it->first < addr + size) {
-            if (next_it->second.dirty->load(std::memory_order_acquire))
-                next_it = trapped_buffers.erase(next_it);
-            else
-                next_it++;
-        }
-    }
+    drop_overlapping_dirty_buffers(it);
     it->second.size = size;
     it->second.dirty->store(false, std::memory_order_release);
     it->second.extra = ~0;
@@ -3211,10 +3237,7 @@ TrappedBuffer *BufferTrapping::access_buffer(Address addr, uint32_t size, MemSta
     it->second.protect_begin = aligned_size != 0 ? aligned_addr : 0;
     it->second.protect_end = aligned_size != 0 ? aligned_addr + aligned_size : 0;
     if (aligned_size != 0) {
-        add_protect(mem, aligned_addr, aligned_size, MemPerm::ReadOnly, [dirty = it->second.dirty](Address addr, bool write) {
-            dirty->store(true, std::memory_order_release);
-            return true;
-        });
+        add_protect(mem, aligned_addr, aligned_size, MemPerm::ReadOnly, on_guest_write(it->second.dirty));
     }
 
     // copy back the data as it was non-existent or dirty

@@ -73,6 +73,11 @@
 #include <renderer/types.h>
 #include <renderer/yuv.h>
 #include <renderer/vulkan/types.h>
+#include <util/host_float_mode.h>
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#include <sys/system_properties.h>
+#endif
 #include <util/align.h>
 #include <util/bytes.h>
 #include <util/log.h>
@@ -1962,6 +1967,7 @@ void destroy_runtime_objects(EmuEnvState &emuenv) {
 
     stop_display_queue_host(emuenv);
     emuenv.gxm.display_queue.reset();
+    emuenv.gxm.unread_frames.clear();
     emuenv.gxm.last_immediate_context = 0;
 }
 
@@ -1972,6 +1978,7 @@ void stop_display_queue_host(EmuEnvState &emuenv) {
 bool restart_display_queue(EmuEnvState &emuenv, bool hold) {
     stop_display_queue_host(emuenv);
     emuenv.gxm.display_queue.reset();
+    emuenv.gxm.unread_frames.clear();
 
     if (!emuenv.gxm.display_queue_thread) {
         emuenv.gxm.display_snapshot_gate.reset();
@@ -3467,6 +3474,14 @@ uint32_t display_queue_capacity(const SceGxmInitializeParams &params) {
     // sceGxmDisplayQueueAddEntry blocks only while that many are pending. The caller never
     // waits for its own entry: the old/new buffer sync objects keep the GPU off a buffer
     // that is still queued or shown.
+#if ECV_ORACLE && defined(__ANDROID__)
+    // lab: `setprop debug.ecv.dq N` before a start
+    char lab_depth[PROP_VALUE_MAX] = {};
+    const bool lab_set = __system_property_get("debug.ecv.dq", lab_depth) > 0;
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "display queue: the game asks for %u, lab %s", params.displayQueueMaxPendingCount, lab_set ? lab_depth : "-");
+    if (lab_set)
+        return std::max(static_cast<uint32_t>(std::atoi(lab_depth)), 1U);
+#endif
     return std::max(params.displayQueueMaxPendingCount, 1U);
 }
 
@@ -3481,6 +3496,7 @@ void commit_display_frame(EmuEnvState &env, const PendingDisplaySubmission &subm
             active_context = it->first->renderer.get();
     }
     auto frame = submission.has_prediction ? new DisplayFrameInfo(submission.prediction) : nullptr;
+    env.gxm.unread_frames.add();
     renderer::send_single_command(*env.renderer, nullptr, renderer::CommandOpcode::NewFrame, false,
         frame, &env.display, active_context);
 }
@@ -3548,7 +3564,8 @@ SceInt32 wait_display_queue(KernelState &kernel, GxmState &gxm, MemState &mem, T
     while (phase == 0) {
         if (gxm.display_queue.is_aborted())
             return SCE_GXM_ERROR_DRIVER;
-        if (gxm.display_queue.try_push(pending->callback)) {
+        // the game goes on to the next frame once the renderer has read the frame before this one (UnreadFrames)
+        if (gxm.unread_frames.none() && gxm.display_queue.try_push(pending->callback)) {
             // Enqueue, renderer submission and the durable phase commit happen
             // while RUNNING; a snapshot cannot observe half a guest submission.
             commit(*pending);
@@ -6065,6 +6082,13 @@ EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParam
     if (parameter->category != SceGxmParameterCategory::SCE_GXM_PARAMETER_CATEGORY_UNIFORM)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
+    // By far the most frequent: floats that lie in the buffer without gaps
+    if (parameter->type == SCE_GXM_PARAMETER_TYPE_F32 && (parameter->array_size == 1 || parameter->component_count != 3)) {
+        memcpy(static_cast<float *>(uniformBuffer) + parameter->resource_index + componentOffset, sourceData, componentCount * sizeof(float));
+        return 0;
+    }
+
+    const HostFloatMode host_float_mode;
     size_t size = 0;
     size_t offset = 0;
     bool is_float = false;
@@ -6166,18 +6190,19 @@ EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParam
         std::uint8_t *dest = static_cast<uint8_t *>(uniformBuffer) + parameter->resource_index * sizeof(float)
             + vec_to_start_write * (size + align_bytes) + component_cursor_inside_vector * comp_size;
 
-        int component_to_copy_remain_per_elem = parameter->component_count - component_cursor_inside_vector;
+        int in_this_vector = parameter->component_count - component_cursor_inside_vector;
         int component_left_to_copy = componentCount;
 
         while (component_left_to_copy > 0) {
-            memcpy(dest, source, component_to_copy_remain_per_elem * comp_size);
+            const int copied = std::min(in_this_vector, component_left_to_copy);
+            memcpy(dest, source, copied * comp_size);
 
-            // Add and align destination
-            dest += comp_size * component_to_copy_remain_per_elem + align_bytes;
-            source += component_to_copy_remain_per_elem * comp_size;
+            // The next vector starts behind the padding of this one
+            dest += comp_size * in_this_vector + align_bytes;
+            source += copied * comp_size;
 
-            component_left_to_copy -= component_to_copy_remain_per_elem;
-            component_to_copy_remain_per_elem = std::min<int>(4, component_to_copy_remain_per_elem);
+            component_left_to_copy -= copied;
+            in_this_vector = parameter->component_count;
         }
     }
 
