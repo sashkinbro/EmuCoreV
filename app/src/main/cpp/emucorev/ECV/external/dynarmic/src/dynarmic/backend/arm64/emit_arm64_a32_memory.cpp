@@ -21,7 +21,7 @@ using namespace oaknut::util;
 
 template<>
 void EmitIR<IR::Opcode::A32ClearExclusive>(oaknut::CodeGenerator& code, EmitContext&, IR::Inst*) {
-    code.STR(WZR, Xstate, offsetof(A32JitState, exclusive_state));
+    code.STR(XZR, Xstate, offsetof(A32JitState, exclusive) + offsetof(VersionedMonitor::Reservation, number));
 }
 
 template<>

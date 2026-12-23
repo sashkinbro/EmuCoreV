@@ -155,33 +155,6 @@ void CallbackOnlyEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, I
 }
 
 template<size_t bitsize>
-void CallbackOnlyEmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.reg_alloc.PrepareForCall({}, args[1]);
-    const bool ordered = IsOrdered(args[2].GetImmediateAccType());
-
-    code.MOV(Wscratch0, 1);
-    code.STRB(Wscratch0, Xstate, ctx.conf.state_exclusive_state_offset);
-    EmitRelocation(code, ctx, ExclusiveReadMemoryLinkTarget(bitsize));
-    if (ordered) {
-        code.DMB(oaknut::BarrierOp::ISH);
-    }
-
-    if constexpr (bitsize == 128) {
-        code.MOV(Q8.B16(), Q0.B16());
-        ctx.reg_alloc.DefineAsRegister(inst, Q8);
-    } else {
-        // AAPCS64 leaves the bits above an 8- or 16-bit result undefined
-        if constexpr (bitsize == 8) {
-            code.UXTB(W0, W0);
-        } else if constexpr (bitsize == 16) {
-            code.UXTH(W0, W0);
-        }
-        ctx.reg_alloc.DefineAsRegister(inst, X0);
-    }
-}
-
-template<size_t bitsize>
 void CallbackOnlyEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     ctx.reg_alloc.PrepareForCall({}, args[1], args[2]);
@@ -194,29 +167,6 @@ void CallbackOnlyEmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, 
     if (ordered) {
         code.DMB(oaknut::BarrierOp::ISH);
     }
-}
-
-template<size_t bitsize>
-void CallbackOnlyEmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ctx.reg_alloc.PrepareForCall({}, args[1], args[2]);
-    const bool ordered = IsOrdered(args[3].GetImmediateAccType());
-
-    oaknut::Label end;
-
-    if (ordered) {
-        code.DMB(oaknut::BarrierOp::ISH);
-    }
-    code.MOV(W0, 1);
-    code.LDRB(Wscratch0, Xstate, ctx.conf.state_exclusive_state_offset);
-    code.CBZ(Wscratch0, end);
-    code.STRB(WZR, Xstate, ctx.conf.state_exclusive_state_offset);
-    EmitRelocation(code, ctx, ExclusiveWriteMemoryLinkTarget(bitsize));
-    if (ordered) {
-        code.DMB(oaknut::BarrierOp::ISH);
-    }
-    code.l(end);
-    ctx.reg_alloc.DefineAsRegister(inst, X0);
 }
 
 constexpr size_t page_bits = 12;
@@ -1025,9 +975,74 @@ void EmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* ins
     }
 }
 
+// The exclusive accesses do in code what VersionedMonitor does: same reservation, same counters, so the calls behind a fault (an address
+// that is not mapped or not aligned) and other processors that make calls fit in. None of it touches the flags.
+static constexpr size_t reservation_number = offsetof(VersionedMonitor::Reservation, number);
+static constexpr size_t reservation_value = offsetof(VersionedMonitor::Reservation, value);
+static_assert(offsetof(VersionedMonitor::Reservation, address) == 0 && reservation_number == 8);
+
+static bool ExclusiveInCode(const EmitContext& ctx) {
+    return ctx.conf.PlainFastmem() && ctx.conf.fastmem_address_space_bits == 32;
+}
+
+// Xcounter: the counter of the granule. Changes Xscratch1.
+static void EmitExclusiveCounter(oaknut::CodeGenerator& code, EmitContext& ctx, oaknut::XReg Xcounter, oaknut::XReg Xaddr) {
+    code.LDR(Xcounter, Xstate, ctx.conf.state_exclusive_counters_offset);
+    code.AND(Xscratch1, Xaddr, VersionedMonitor::counter_address_mask);
+    code.ADD(Xcounter, Xcounter, Xscratch1, LSL, VersionedMonitor::counter_address_shift);
+}
+
+static void AddExclusivePatchInfo(oaknut::CodeGenerator& code, EmitContext& ctx, DoNotFastmemMarker marker, CodePtr access) {
+    ctx.ebi.fastmem_patch_info.emplace(
+        access - ctx.ebi.entry_point,
+        FastmemPatchInfo{
+            .marker = marker,
+            .fc = FakeCall{
+                .call_pc = mcl::bit_cast<u64>(code.xptr<void*>()),
+            },
+            .recompile = ctx.conf.recompile_on_fastmem_failure,
+        });
+}
+
 template<size_t bitsize>
 void EmitExclusiveReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    CallbackOnlyEmitExclusiveReadMemory<bitsize>(code, ctx, inst);
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Xaddr = ctx.reg_alloc.ReadX(args[1]);
+    auto Rvalue = ctx.reg_alloc.WriteReg<std::max<std::size_t>(bitsize, 32)>(inst);
+    const bool ordered = IsOrdered(args[2].GetImmediateAccType());
+    RegAlloc::Realize(Xaddr, Rvalue);
+
+    const auto emit_call = [&code, &ctx, Xaddr = *Xaddr, Rvalue = *Rvalue] {
+        code.MOV(Wscratch0, Xaddr.toW());
+        EmitRelocation(code, ctx, ExclusiveReadMemoryLinkTarget(bitsize));
+        code.MOV(Rvalue.toX(), Xscratch0);
+    };
+
+    const auto marker = ExclusiveInCode(ctx) ? ShouldFastmem(ctx, inst) : std::nullopt;
+    if (!marker) {
+        emit_call();
+    } else {
+        const size_t reservation = ctx.conf.state_exclusive_offset;
+        SharedLabel end = GenSharedLabel();
+
+        // The counter comes before the value: a store in between leaves an old number here and the exclusive store fails.
+        EmitExclusiveCounter(code, ctx, Xscratch0, Xaddr);
+        code.LDAR(Xscratch0, Xscratch0);
+        code.MOV(Wscratch1, Xaddr->toW());
+        code.STP(Xscratch1, Xscratch0, Xstate, reservation);
+        const auto access = EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xfastmem, Xaddr, false, true);
+        code.STR(Rvalue->toX(), Xstate, reservation + reservation_value);
+
+        ctx.deferred_emits.emplace_back([&code, &ctx, marker = *marker, access, end, emit_call] {
+            AddExclusivePatchInfo(code, ctx, marker, access);
+            emit_call();
+            code.B(*end);
+        });
+        code.l(*end);
+    }
+    if (ordered) {
+        code.DMB(oaknut::BarrierOp::ISH);
+    }
 }
 
 template<size_t bitsize>
@@ -1059,8 +1074,128 @@ void EmitWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* in
 }
 
 template<size_t bitsize>
+static void EmitLoadExclusive(oaknut::CodeGenerator& code, oaknut::XReg Xvalue, oaknut::XReg Xpointer) {
+    switch (bitsize) {
+    case 8:
+        code.LDXRB(Xvalue.toW(), Xpointer);
+        break;
+    case 16:
+        code.LDXRH(Xvalue.toW(), Xpointer);
+        break;
+    case 32:
+        code.LDXR(Xvalue.toW(), Xpointer);
+        break;
+    case 64:
+        code.LDXR(Xvalue, Xpointer);
+        break;
+    }
+}
+
+template<size_t bitsize>
+static void EmitStoreExclusive(oaknut::CodeGenerator& code, oaknut::WReg Wfailed, oaknut::XReg Xvalue, oaknut::XReg Xpointer) {
+    switch (bitsize) {
+    case 8:
+        code.STXRB(Wfailed, Xvalue.toW(), Xpointer);
+        break;
+    case 16:
+        code.STXRH(Wfailed, Xvalue.toW(), Xpointer);
+        break;
+    case 32:
+        code.STXR(Wfailed, Xvalue.toW(), Xpointer);
+        break;
+    case 64:
+        code.STXR(Wfailed, Xvalue, Xpointer);
+        break;
+    }
+}
+
+template<size_t bitsize>
 void EmitExclusiveWriteMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
-    CallbackOnlyEmitExclusiveWriteMemory<bitsize>(code, ctx, inst);
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Xaddr = ctx.reg_alloc.ReadX(args[1]);
+    auto Rvalue = ctx.reg_alloc.ReadReg<std::max<std::size_t>(bitsize, 32)>(args[2]);
+    auto Xresult = ctx.reg_alloc.WriteX(inst);
+    const bool ordered = IsOrdered(args[3].GetImmediateAccType());
+    RegAlloc::Realize(Xaddr, Rvalue, Xresult);
+
+    const auto emit_call = [&code, &ctx, Xaddr = *Xaddr, Rvalue = *Rvalue, Xresult = *Xresult] {
+        code.MOV(Wscratch0, Xaddr.toW());
+        code.MOV(Xscratch1, Rvalue.toX());
+        EmitRelocation(code, ctx, ExclusiveWriteMemoryLinkTarget(bitsize));
+        code.MOV(Xresult, Xscratch0);
+    };
+
+    if (ordered) {
+        code.DMB(oaknut::BarrierOp::ISH);
+    }
+    const auto marker = ExclusiveInCode(ctx) ? ShouldFastmem(ctx, inst) : std::nullopt;
+    if (!marker) {
+        emit_call();
+    } else {
+        const size_t reservation = ctx.conf.state_exclusive_offset;
+        SharedLabel failed = GenSharedLabel(), unchanged = GenSharedLabel(), end = GenSharedLabel();
+        constexpr oaknut::XReg Xnumber = oaknut::util::X30;
+        const oaknut::WReg Wresult = Xresult->toW();
+
+        // our reservation, for this address
+        code.LDP(Xscratch0, Xnumber, Xstate, reservation);
+        code.EOR(Wscratch0, Wscratch0, Xaddr->toW());
+        code.CBNZ(Wscratch0, *failed);
+        code.TBZ(Xnumber, 0, *failed);
+
+        // the counter still has its number: take the granule
+        EmitExclusiveCounter(code, ctx, Xscratch0, Xaddr);
+        oaknut::Label take;
+        code.l(take);
+        code.LDAXR(Xscratch1, Xscratch0);
+        code.EOR(Xscratch1, Xscratch1, Xnumber);
+        code.CBNZ(Xscratch1, *failed);
+        code.ADD(Xscratch1, Xnumber, 1);
+        code.STXR(Wresult, Xscratch1, Xscratch0);
+        code.CBNZ(Wresult, take);
+
+        // Only ordinary stores can come in between now, and memory has to hold the loaded value still
+        code.LDR(Xnumber, Xstate, reservation + reservation_value);
+        code.ADD(Xscratch1, Xfastmem, Xaddr->toW(), UXTW);
+        oaknut::Label store;
+        code.l(store);
+        const auto load_access = code.xptr<CodePtr>();
+        EmitLoadExclusive<bitsize>(code, Xresult, Xscratch1);
+        code.EOR(Xresult, Xresult, Xnumber);
+        code.CBNZ(Xresult, *unchanged);
+        const auto store_access = code.xptr<CodePtr>();
+        EmitStoreExclusive<bitsize>(code, Wresult, Rvalue->toX(), Xscratch1);
+        code.CBNZ(Wresult, store);
+
+        // the next number, the granule is free, the reservation is used up; the result is 0 already
+        code.LDR(Xnumber, Xstate, reservation + reservation_number);
+        code.ADD(Xnumber, Xnumber, 2);
+        code.STLR(Xnumber, Xscratch0);
+        code.STR(XZR, Xstate, reservation + reservation_number);
+
+        ctx.deferred_emits.emplace_back([&code, &ctx, marker = *marker, load_access, store_access, reservation, failed, unchanged, end, Xnumber, Xresult = *Xresult, emit_call] {
+            code.l(*unchanged);
+            // nothing was written: the other reservations stay good
+            code.LDR(Xnumber, Xstate, reservation + reservation_number);
+            code.STLR(Xnumber, Xscratch0);
+            code.l(*failed);
+            code.STR(XZR, Xstate, reservation + reservation_number);
+            code.MOV(Xresult.toW(), 1);
+            code.B(*end);
+
+            // a fault: free the granule and make the whole store again as a call, the reservation is still there
+            AddExclusivePatchInfo(code, ctx, marker, load_access);
+            AddExclusivePatchInfo(code, ctx, marker, store_access);
+            code.LDR(Xnumber, Xstate, reservation + reservation_number);
+            code.STLR(Xnumber, Xscratch0);
+            emit_call();
+            code.B(*end);
+        });
+        code.l(*end);
+    }
+    if (ordered) {
+        code.DMB(oaknut::BarrierOp::ISH);
+    }
 }
 
 template void EmitReadMemory<8>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
@@ -1072,7 +1207,6 @@ template void EmitExclusiveReadMemory<8>(oaknut::CodeGenerator& code, EmitContex
 template void EmitExclusiveReadMemory<16>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitExclusiveReadMemory<32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitExclusiveReadMemory<64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
-template void EmitExclusiveReadMemory<128>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitWriteMemory<8>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitWriteMemory<16>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitWriteMemory<32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
@@ -1082,6 +1216,5 @@ template void EmitExclusiveWriteMemory<8>(oaknut::CodeGenerator& code, EmitConte
 template void EmitExclusiveWriteMemory<16>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitExclusiveWriteMemory<32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 template void EmitExclusiveWriteMemory<64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
-template void EmitExclusiveWriteMemory<128>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst);
 
 }  // namespace Dynarmic::Backend::Arm64

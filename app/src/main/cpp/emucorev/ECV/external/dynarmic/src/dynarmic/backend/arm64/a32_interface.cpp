@@ -16,6 +16,7 @@
 #include "dynarmic/backend/arm64/a32_jitstate.h"
 #include "dynarmic/common/atomic.h"
 #include "dynarmic/interface/A32/a32.h"
+#include "dynarmic/interface/exclusive_monitor.h"
 
 namespace Dynarmic::A32 {
 
@@ -26,7 +27,9 @@ struct Jit::Impl final {
             : jit_interface(jit_interface)
             , conf(conf)
             , current_address_space(conf)
-            , core(conf) {}
+            , core(conf) {
+        ConnectMonitor();
+    }
 
     HaltReason Run() {
         ASSERT(!jit_interface->is_executing);
@@ -74,6 +77,7 @@ struct Jit::Impl final {
 
     void Reset() {
         current_state = {};
+        ConnectMonitor();
     }
 
     void HaltExecution(HaltReason hr) {
@@ -119,7 +123,7 @@ struct Jit::Impl final {
     }
 
     void ClearExclusiveState() {
-        current_state.exclusive_state = false;
+        current_state.exclusive.number = 0;
     }
 
     void DumpDisassembly() const {
@@ -127,6 +131,10 @@ struct Jit::Impl final {
     }
 
 private:
+    void ConnectMonitor() {
+        current_state.exclusive_counters = conf.global_monitor ? conf.global_monitor->Counters() : nullptr;
+    }
+
     void PerformRequestedCacheInvalidation(HaltReason hr) {
         if (Has(hr, HaltReason::CacheInvalidation)) {
             std::unique_lock lock{invalidation_mutex};

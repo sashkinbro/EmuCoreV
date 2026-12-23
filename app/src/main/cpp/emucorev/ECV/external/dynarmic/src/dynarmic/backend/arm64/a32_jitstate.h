@@ -10,6 +10,7 @@
 #include <mcl/stdint.hpp>
 
 #include "dynarmic/frontend/A32/a32_location_descriptor.h"
+#include "dynarmic/interface/versioned_monitor.h"
 #include "dynarmic/ir/location_descriptor.h"
 
 namespace Dynarmic::Backend::Arm64 {
@@ -29,7 +30,9 @@ struct A32JitState {
 
     alignas(16) std::array<u32, 64> ext_regs{};
 
-    u32 exclusive_state = 0;
+    // The exclusive monitor (versioned_monitor.h); the emitted code reaches all of it with load and store pairs
+    VersionedMonitor::Reservation exclusive{};
+    const void* exclusive_counters = nullptr;
 
     u32 Cpsr() const;
     void SetCpsr(u32 cpsr);

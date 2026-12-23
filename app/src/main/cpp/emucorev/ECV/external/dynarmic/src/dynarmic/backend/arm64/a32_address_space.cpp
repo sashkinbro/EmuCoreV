@@ -115,23 +115,37 @@ static void* EmitWrappedReadCallTrampoline(oaknut::CodeGenerator& code, T* this_
     return target;
 }
 
+// Xscratch0: address, then the value. Keeps all other registers like the wrapped reads.
 template<auto callback, typename T>
 static void* EmitExclusiveReadCallTrampoline(oaknut::CodeGenerator& code, const A32::UserConfig& conf) {
     using namespace oaknut::util;
 
-    oaknut::Label l_addr, l_this;
+    oaknut::Label l_addr, l_conf;
 
-    auto fn = [](const A32::UserConfig& conf, A32::VAddr vaddr) -> T {
-        return conf.global_monitor->ReadAndMark<T>(conf.processor_id, vaddr, [&]() -> T {
+    auto fn = [](const A32::UserConfig& conf, A32::VAddr vaddr, A32JitState& state) -> u64 {
+        return conf.global_monitor->ReadAndMark<T>(state.exclusive, vaddr, [&]() -> T {
             return (conf.callbacks->*callback)(vaddr);
         });
     };
 
+    const u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Xscratch0);
+
     void* target = code.xptr<void*>();
-    EmitCallAsState<false>(code, l_this, l_addr);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
+    EmitStoreGuestRegisters(code);
+    code.LDR(X0, l_conf);
+    code.MOV(X1, Xscratch0);
+    code.MOV(X2, Xstate);
+    ABI_SaveFpsr(code);
+    code.LDR(Xscratch0, l_addr);
+    code.BLR(Xscratch0);
+    ABI_RestoreFpsr(code);
+    code.MOV(Xscratch0, X0);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
+    code.RET();
 
     code.align(8);
-    code.l(l_this);
+    code.l(l_conf);
     code.dx(mcl::bit_cast<u64>(&conf));
     code.l(l_addr);
     code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
@@ -171,26 +185,39 @@ static void* EmitWrappedWriteCallTrampoline(oaknut::CodeGenerator& code, T* this
     return target;
 }
 
+// Xscratch0: address, then the result (0: stored). Xscratch1: value. Keeps all other registers like the wrapped writes.
 template<auto callback, typename T>
 static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const A32::UserConfig& conf) {
     using namespace oaknut::util;
 
-    oaknut::Label l_addr, l_this;
+    oaknut::Label l_addr, l_conf;
 
-    auto fn = [](const A32::UserConfig& conf, A32::VAddr vaddr, T value) -> u32 {
-        return conf.global_monitor->DoExclusiveOperation<T>(conf.processor_id, vaddr,
-                                                            [&](T expected) -> bool {
-                                                                return (conf.callbacks->*callback)(vaddr, value, expected);
-                                                            })
-                 ? 0
-                 : 1;
+    auto fn = [](const A32::UserConfig& conf, A32::VAddr vaddr, u64 value, A32JitState& state) -> u64 {
+        const bool stored = conf.global_monitor->DoExclusiveOperation<T>(state.exclusive, vaddr, [&](T expected) -> bool {
+            return (conf.callbacks->*callback)(vaddr, static_cast<T>(value), expected);
+        });
+        return stored ? 0 : 1;
     };
 
+    const u64 save_regs = ABI_CALLER_SAVE & ~ToRegList(Xscratch0);
+
     void* target = code.xptr<void*>();
-    EmitCallAsState<false>(code, l_this, l_addr);
+    ABI_PushRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
+    EmitStoreGuestRegisters(code);
+    code.LDR(X0, l_conf);
+    code.MOV(X1, Xscratch0);
+    code.MOV(X2, Xscratch1);
+    code.MOV(X3, Xstate);
+    ABI_SaveFpsr(code);
+    code.LDR(Xscratch0, l_addr);
+    code.BLR(Xscratch0);
+    ABI_RestoreFpsr(code);
+    code.MOV(Xscratch0, X0);
+    ABI_PopRegisters(code, save_regs, ABI_FPSR_SLOT_SIZE);
+    code.RET();
 
     code.align(8);
-    code.l(l_this);
+    code.l(l_conf);
     code.dx(mcl::bit_cast<u64>(&conf));
     code.l(l_addr);
     code.dx(mcl::bit_cast<u64>(Common::FptrCast(fn)));
@@ -682,7 +709,8 @@ EmitConfig A32AddressSpace::GetEmitConfig() {
 
         .state_nzcv_offset = offsetof(A32JitState, cpsr_nzcv),
         .state_fpsr_offset = offsetof(A32JitState, fpsr),
-        .state_exclusive_state_offset = offsetof(A32JitState, exclusive_state),
+        .state_exclusive_offset = offsetof(A32JitState, exclusive),
+        .state_exclusive_counters_offset = offsetof(A32JitState, exclusive_counters),
 
         .coprocessors = conf.coprocessors,
 
