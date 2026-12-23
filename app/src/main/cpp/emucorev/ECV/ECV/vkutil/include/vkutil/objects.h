@@ -40,6 +40,8 @@ struct Image {
     uint32_t width;
     uint32_t height;
     vk::Format format;
+    // levels of the image and its view (set before init_image); barriers always cover all of them
+    uint32_t mip_levels = 1;
     ImageLayout layout = ImageLayout::Undefined;
     // tracked synchronisation state (layout, last writer, readers, visibility), see sync_tracker.h
     sync::State sync;

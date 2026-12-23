@@ -19,6 +19,7 @@
 
 #include <gxm/types.h>
 #include <mem/ptr.h>
+#include <renderer/mip_downscales.h>
 #include <renderer/gxm_types.h>
 #include <renderer/vulkan/surface_policy.h>
 #include <util/containers.h>
@@ -91,6 +92,8 @@ struct CastedTexture {
     uint32_t cropped_width = 0;
     uint32_t cropped_height = 0;
     SceGxmColorBaseFormat format;
+    // levels of the texture: the first is the surface's picture, the others are halved from it as the game did in its memory
+    uint32_t mip_levels = 1;
 };
 
 // written by the memory-trap callback (fault thread), read by the render thread
@@ -406,6 +409,7 @@ private:
         vkutil::Image image;
     };
     std::vector<TransferSnapshot> transfer_snapshots;
+    MipDownscales mip_downscales;
     // drops (to the destroy queue) the snapshots whose CPU copy has run
     void sweep_transfer_snapshots();
     void retire_transfer_snapshot(TransferSnapshot &snapshot);
@@ -602,6 +606,8 @@ public:
     void discard_last_transfer_snapshot();
     // guest bytes [first, end) are about to change by other means: snapshots overlapping them (stride_bytes != 0: only that row stride) are stale
     void drop_transfer_snapshots(Address first, Address end, uint32_t stride_bytes = 0);
+    // A queued RGBA8 downscale made a mip level (addresses of the first pixels): a texture whose first level is a cached surface samples it
+    void note_mip_downscale(const MipDownscales::Level &level) { mip_downscales.note(level); }
     bool has_transfer_snapshots() const { return !transfer_snapshots.empty(); }
     // the snapshot a texture binds from exactly (address, size, row stride), while its CPU copy is still queued
     std::optional<TextureLookupResult> retrieve_transfer_snapshot(const SceGxmTexture &texture);

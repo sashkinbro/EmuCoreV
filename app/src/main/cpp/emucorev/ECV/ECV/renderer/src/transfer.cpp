@@ -452,6 +452,13 @@ COMMAND(handle_transfer_downscale) {
             dst->address.address(), static_cast<uint32_t>(dst->format), dst->x, dst->y, dst->width, dst->height, dst->stride, 0);
 #endif
 
+    if (src->format == SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR && dst->format == src->format && src->stride > 0 && dst->stride > 0
+        && transfer::is_exact_half(src->width, src->height, dst->width, dst->height)) {
+        const auto first_pixel = [](const SceGxmTransferImage &i) { return i.address.address() + i.y * static_cast<uint32_t>(i.stride) + i.x * 4; };
+        dynamic_cast<vulkan::VKState &>(renderer).surface_cache.note_mip_downscale({ .src = first_pixel(*src), .dst = first_pixel(*dst),
+            .src_stride = static_cast<uint32_t>(src->stride), .dst_stride = static_cast<uint32_t>(dst->stride), .width = dst->width, .height = dst->height });
+    }
+
     if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Downscale, *src, *dst,
             SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR, 0)) {
 #if ECV_LAB_PROF

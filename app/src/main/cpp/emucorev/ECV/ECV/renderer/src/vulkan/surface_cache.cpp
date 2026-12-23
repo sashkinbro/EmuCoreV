@@ -1350,6 +1350,7 @@ void VKSurfaceCache::cleanup() {
             state.device.destroyImageView(snapshot.views[i].second);
     }
     transfer_snapshots.clear();
+    mip_downscales.clear();
 
     color_address_lookup.clear();
     depth_address_lookup.clear();
@@ -1618,6 +1619,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     // a texture of this row stride at these bytes would find the surface, not a transfer snapshot
     if (!transfer_snapshots.empty())
         drop_transfer_snapshots(address, address + total_surface_size, bytes_per_stride);
+    if (!mip_downscales.empty())
+        mip_downscales.drop(address, uint64_t(address) + total_surface_size);
 
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
     uint32_t mirror_rows = 0; // rows of a new surface that the one it replaces has left in the mapped buffer
@@ -1892,6 +1895,37 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     return { info_added.texture.view, &info_added.texture, info_added.raw_image.get() };
 }
 
+// Fills the levels behind the first one, each with the 2x2 averages of the one before. The image is in the transfer destination layout
+// before and after.
+static void halve_mip_levels(vk::CommandBuffer cmd, const vkutil::Image &image) {
+    const auto level_barrier = [&](uint32_t first, uint32_t count, vk::ImageLayout from, vk::ImageLayout to, vk::AccessFlags before, vk::AccessFlags after) {
+        cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eTransfer, {}, {}, {},
+            vk::ImageMemoryBarrier{
+                .srcAccessMask = before,
+                .dstAccessMask = after,
+                .oldLayout = from,
+                .newLayout = to,
+                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                .image = image.image,
+                .subresourceRange = { vk::ImageAspectFlagBits::eColor, first, count, 0, 1 } });
+    };
+    const auto corner = [&](uint32_t level) {
+        return vk::Offset3D{ static_cast<int32_t>(std::max(image.width >> level, 1u)), static_cast<int32_t>(std::max(image.height >> level, 1u)), 1 };
+    };
+    for (uint32_t level = 1; level < image.mip_levels; level++) {
+        level_barrier(level - 1, 1, vk::ImageLayout::eTransferDstOptimal, vk::ImageLayout::eTransferSrcOptimal, vk::AccessFlagBits::eTransferWrite, vk::AccessFlagBits::eTransferRead);
+        const vk::ImageBlit blit{
+            .srcSubresource = { vk::ImageAspectFlagBits::eColor, level - 1, 0, 1 },
+            .srcOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, corner(level - 1) },
+            .dstSubresource = { vk::ImageAspectFlagBits::eColor, level, 0, 1 },
+            .dstOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, corner(level) }
+        };
+        cmd.blitImage(image.image, vk::ImageLayout::eTransferSrcOptimal, image.image, vk::ImageLayout::eTransferDstOptimal, blit, vk::Filter::eLinear);
+    }
+    level_barrier(0, image.mip_levels - 1, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eTransferDstOptimal, vk::AccessFlagBits::eTransferRead, vk::AccessFlagBits::eTransferWrite);
+}
+
 std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_texture(const SceGxmTexture &texture, const SceGxmColorBaseFormat base_format) {
     // Create the key to access the cache struct
     const uint32_t address = (texture.data_addr << 2);
@@ -2084,9 +2118,24 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         && texture.min_filter == SCE_GXM_TEXTURE_FILTER_POINT
         && texture.mag_filter == SCE_GXM_TEXTURE_FILTER_POINT;
 
-    if (oracle_force_color_copy || is_same_image || (start_sourced_line != 0) || (start_x != 0) || (info.width != width) || (info.height != height) || (info.format != base_format) || non_integer_downsample) {
+    // The smaller levels of a texture with a mip chain, as far as the game made them from this picture. They are averaged from its bytes
+    // (as the transfer does), so the whole first level must be a copy of the surface's texels.
+    uint32_t mip_levels = 1;
+    if (texture.texture_type() == SCE_GXM_TEXTURE_LINEAR && texture.normalize_mode && texture.true_mip_count() > 1) {
+        const uint32_t wanted = renderer::texture::get_upload_mip(texture.true_mip_count(), original_width, original_height);
+        constexpr vk::FormatFeatureFlags needed = vk::FormatFeatureFlagBits::eBlitSrc | vk::FormatFeatureFlagBits::eBlitDst | vk::FormatFeatureFlagBits::eSampledImageFilterLinear;
+        if (base_format == SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8 && info.format == base_format && !info.raw_image
+            && (info.texture.format == vk::Format::eR8G8B8A8Unorm || info.texture.format == vk::Format::eR8G8B8A8Srgb)
+            && start_x + width <= info.width && start_sourced_line + height <= info.height
+            && (optimal_format_features(vk::Format::eR8G8B8A8Unorm) & needed) == needed)
+            mip_levels = mip_downscales.known(address, original_width, original_height, wanted);
+        if (mip_levels < wanted)
+            LOG_WARN_ONCE("Texture {} {}x{} with {} mip levels is a colour surface: {} of them known", log_hex(address), original_width, original_height, wanted, mip_levels);
+    }
+
+    if (oracle_force_color_copy || mip_levels > 1 || is_same_image || (start_sourced_line != 0) || (start_x != 0) || (info.width != width) || (info.height != height) || (info.format != base_format) || non_integer_downsample) {
         const uint64_t scene_timestamp = static_cast<const VKContext *>(state.context)->scene_timestamp;
-        const bool use_native_extent = bytes_per_pixel_requested == bytes_per_pixel_in_store
+        const bool use_native_extent = mip_levels == 1 && bytes_per_pixel_requested == bytes_per_pixel_in_store
             && (start_x != 0 || width != info.width || non_integer_downsample);
         const uint32_t cast_width = use_native_extent ? original_width : width;
         const uint32_t cast_height = use_native_extent ? original_height : height;
@@ -2101,7 +2150,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             if (entry.cropped_height == height && entry.cropped_width == width
                 && entry.cropped_y == start_sourced_line && entry.cropped_x == start_x
                 && entry.format == base_format && entry.requested_swizzle == swizzle
-                && entry.source_offset == data_delta
+                && entry.source_offset == data_delta && entry.mip_levels == mip_levels
                 && entry.texture.width == cast_width && entry.texture.height == cast_height) {
                 casted = &entry;
 
@@ -2143,8 +2192,10 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 .cropped_y = start_sourced_line,
                 .cropped_width = width,
                 .cropped_height = height,
-                .format = base_format
+                .format = base_format,
+                .mip_levels = mip_levels
             };
+            casted->texture.mip_levels = mip_levels;
             casted->texture.width = cast_width;
             casted->texture.height = cast_height;
             auto store_is_f16 = [](SceGxmColorBaseFormat f) {
@@ -2179,7 +2230,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             const bool casted_is_rgba8 = casted->texture.format == vk::Format::eR8G8B8A8Srgb
                 || casted->texture.format == vk::Format::eR8G8B8A8Unorm;
             if (casted_is_rgba8)
-                casted->texture.format = (bytes_per_pixel_requested == bytes_per_pixel_in_store && info.texture.format == vk::Format::eR8G8B8A8Srgb)
+                // the levels of a mip chain are averages of the bytes: no gamma in between
+                casted->texture.format = (mip_levels == 1 && bytes_per_pixel_requested == bytes_per_pixel_in_store && info.texture.format == vk::Format::eR8G8B8A8Srgb)
                     ? vk::Format::eR8G8B8A8Srgb
                     : vk::Format::eR8G8B8A8Unorm;
 
@@ -2218,7 +2270,9 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 casted->reinterpret_scratch.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eTransferSrc);
             } else {
                 // a blit destination of the cast below: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
-                casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(casted->texture.format), resulting_swizzle, casted_is_rgba8 ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags());
+                casted->texture.init_image(vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(casted->texture.format)
+                        | (mip_levels > 1 ? vk::ImageUsageFlagBits::eTransferSrc : vk::ImageUsageFlags()),
+                    resulting_swizzle, casted_is_rgba8 ? vk::ImageCreateFlagBits::eMutableFormat : vk::ImageCreateFlags());
             }
 
             if (casted_is_rgba8) {
@@ -2229,6 +2283,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     .components = resulting_swizzle,
                     .subresourceRange = vkutil::color_subresource_range
                 };
+                alt_view_info.subresourceRange.levelCount = mip_levels;
                 casted->alt_gamma_view = state.device.createImageView(alt_view_info);
             }
         }
@@ -2502,6 +2557,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                         cmd_buffer.copyBufferToImage(casted->transition_buffer.buffer, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, copy_image_buffer);
                 }
             }
+            if (casted->mip_levels > 1)
+                halve_mip_levels(cmd_buffer, casted->texture);
             casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage);
         };
 
@@ -3440,6 +3497,8 @@ void VKSurfaceCache::sweep_transfer_snapshots() {
 }
 
 void VKSurfaceCache::drop_transfer_snapshots(Address first, Address end, uint32_t stride_bytes) {
+    if (!mip_downscales.empty())
+        mip_downscales.drop(first, end);
     for (size_t i = 0; i < transfer_snapshots.size();) {
         TransferSnapshot &snapshot = transfer_snapshots[i];
         if (snapshot.first < end && first < snapshot.end && (stride_bytes == 0 || snapshot.stride_bytes == stride_bytes)) {
