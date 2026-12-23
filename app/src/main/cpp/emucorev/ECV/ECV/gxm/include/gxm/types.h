@@ -1466,7 +1466,13 @@ struct SceGxmProgram {
     }
     OFFSET_FUNCTION(uint64_t, primary_program_start, primary_program_offset)
     OFFSET_FUNCTION(uint64_t, secondary_program_start, secondary_program_offset)
-    OFFSET_FUNCTION(uint64_t, secondary_program_end, secondary_program_offset_end)
+    const uint64_t *secondary_program_end() const {
+        // Some programs (Dynasty Warriors Next) leave this offset empty and only give the number of instructions. Everywhere else
+        // both say the same.
+        if (secondary_program_offset_end == 0)
+            return secondary_program_start() + secondary_program_instr_count;
+        return reinterpret_cast<const uint64_t *>(reinterpret_cast<const uint8_t *>(&secondary_program_offset_end) + secondary_program_offset_end);
+    }
     bool is_discard_used() const {
         return (program_flags & SCE_GXM_PROGRAM_FLAG_DISCARD_USED);
     }
@@ -1491,7 +1497,7 @@ struct SceGxmProgram {
         return vertex_varyings()->output_comp_count;
     }
     bool is_secondary_program_available() const {
-        return secondary_program_offset < secondary_program_offset_end + 4;
+        return secondary_program_start() < secondary_program_end();
     }
     OFFSET_FUNCTION(uint8_t, literal_buffer_data, literal_buffer_data_offset)
     OFFSET_FUNCTION(SceGxmProgramLiteral, literals, literals_offset)
