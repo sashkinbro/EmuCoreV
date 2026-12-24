@@ -150,7 +150,7 @@ struct Mutex : SyncPrimitive {
 
     int init_count = 0;
     int lock_count = 0;
-    ThreadStatePtr owner;
+    SceUID owner = 0; // the thread that holds it, 0: nobody. Thread ids are never used again within a process
     WaitQueue<WaitEntry> waiters;
     Ptr<SceKernelLwMutexWork> workarea;
 
@@ -297,6 +297,12 @@ int mutex_delete(KernelState &kernel, const char *export_name, SceUID thread_id,
 // wake. Otherwise, mistakes included, nothing has changed and the ordinary call has to do it.
 bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int lock_count, SyncWeight weight);
 bool mutex_unlock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int unlock_count, SyncWeight weight);
+// Likewise: a semaphore that has enough, or that nobody waits for; an event flag that is set already, or that nobody waits for
+bool semaphore_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID semaid, int need_count);
+bool semaphore_signal_at_once(KernelState &kernel, ThreadState &thread, SceUID semaid, int signal);
+bool eventflag_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern, SceUInt32 mode, SceUInt32 *result);
+bool eventflag_set_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern);
+bool eventflag_clear_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern);
 MutexPtr mutex_get(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID mutexid, SyncWeight weight);
 
 // RWLock

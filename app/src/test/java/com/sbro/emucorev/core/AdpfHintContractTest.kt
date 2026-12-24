@@ -24,7 +24,7 @@ class AdpfHintContractTest {
     @Test fun renderLoopReportsFramesAndClosesTheSessionWhenPausedOrStopping() {
         // Whitespace-insensitive: only the order of the statements matters.
         val batch = native("renderer/src/batch.cpp").replace(Regex("\\s+"), " ")
-        assertTrue(batch.contains("performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()))"))
+        assertTrue(batch.contains("performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()), gpu_busy_ns)"))
         assertTrue(batch.contains("if (state.android_menu_paused.load(std::memory_order_relaxed)) performance_hint.Pause();"))
         assertTrue(batch.contains("if (state.shell_suspended.load(std::memory_order_relaxed)) { performance_hint.Pause();"))
         assertTrue(batch.contains("performance_hint.Pause(); state.done_current();"))

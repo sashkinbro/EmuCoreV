@@ -296,6 +296,37 @@ static bool has_reservation(EmuEnvState &emuenv, CPUState &cpu) {
     return gxm::reservation_fits(emuenv, read_reg(cpu, 0), vertex);
 }
 
+// what a wait does when it needs not wait, and a signal nobody waits for
+static bool done_at_once(CPUState &cpu) {
+    write_reg(cpu, 0, SCE_KERNEL_OK);
+    clear_exclusive(cpu);
+    return true;
+}
+
+// r0: the semaphore or event flag, r1: how many or which bits
+template <bool (*operation)(KernelState &, ThreadState &, SceUID, int)>
+static bool semaphore_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
+    return operation(emuenv.kernel, thread, static_cast<SceUID>(read_reg(cpu, 0)), static_cast<int>(read_reg(cpu, 1))) && done_at_once(cpu);
+}
+
+template <bool (*operation)(KernelState &, ThreadState &, SceUID, SceUInt32)>
+static bool eventflag_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
+    return operation(emuenv.kernel, thread, static_cast<SceUID>(read_reg(cpu, 0)), read_reg(cpu, 1)) && done_at_once(cpu);
+}
+
+// r2: the way of waiting, r3: where the bits go
+static bool eventflag_waited_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
+    return eventflag_wait_at_once(emuenv.kernel, thread, static_cast<SceUID>(read_reg(cpu, 0)), read_reg(cpu, 1), read_reg(cpu, 2),
+               Ptr<SceUInt32>(read_reg(cpu, 3)).get(emuenv.mem))
+        && done_at_once(cpu);
+}
+
+// The ...CB calls run the notified callbacks first
+template <bool (*operation)(EmuEnvState &, CPUState &, ThreadState &)>
+static bool without_callbacks(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
+    return thread.no_callbacks_to_run() && operation(emuenv, cpu, thread);
+}
+
 // r0: the mutex or its work area, r1: how many times
 template <SyncWeight weight, bool (*operation)(KernelState &, MemState &, ThreadState &, SceUID, int, SyncWeight)>
 static bool mutex_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
@@ -308,9 +339,7 @@ static bool mutex_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &threa
     }
     if (!operation(emuenv.kernel, emuenv.mem, thread, uid, static_cast<int>(read_reg(cpu, 1)), weight))
         return false;
-    write_reg(cpu, 0, SCE_KERNEL_OK);
-    clear_exclusive(cpu);
-    return true;
+    return done_at_once(cpu);
 }
 
 static const LeafImport leaf_import_table[] = {
@@ -325,6 +354,18 @@ static const LeafImport leaf_import_table[] = {
     AT_ONCE(0x1D8D7945, Heavy, mutex_lock_at_once) // sceKernelLockMutex
     AT_ONCE(0x72FC1F54, Heavy, mutex_lock_at_once) // sceKernelTryLockMutex
     AT_ONCE(0x1A372EC8, Heavy, mutex_unlock_at_once) // sceKernelUnlockMutex
+#undef AT_ONCE
+#define AT_ONCE(nid, ...) { nid, nullptr, &__VA_ARGS__ },
+    AT_ONCE(0x3148C6B6, without_callbacks<&mutex_at_once<SyncWeight::Light, mutex_lock_at_once>>) // sceKernelLockLwMutexCB
+    AT_ONCE(0x2BDAA524, without_callbacks<&mutex_at_once<SyncWeight::Heavy, mutex_lock_at_once>>) // sceKernelLockMutexCB
+    AT_ONCE(0x0C7B834B, semaphore_at_once<&semaphore_wait_at_once>) // sceKernelWaitSema
+    AT_ONCE(0x174692B4, without_callbacks<&semaphore_at_once<&semaphore_wait_at_once>>) // sceKernelWaitSemaCB
+    AT_ONCE(0xE6B761D1, semaphore_at_once<&semaphore_signal_at_once>) // sceKernelSignalSema
+    AT_ONCE(0x83C0E2AF, eventflag_waited_at_once) // sceKernelWaitEventFlag
+    AT_ONCE(0xE737B1DF, without_callbacks<&eventflag_waited_at_once>) // sceKernelWaitEventFlagCB
+    AT_ONCE(0x1FBB0FE1, eventflag_waited_at_once) // sceKernelPollEventFlag
+    AT_ONCE(0xEC94DFF7, eventflag_at_once<&eventflag_set_at_once>) // sceKernelSetEventFlag
+    AT_ONCE(0x4CB87CA7, eventflag_at_once<&eventflag_clear_at_once>) // sceKernelClearEventFlag
 #undef AT_ONCE
 #define LEAF(name, nid) { nid, &import_##name },
     LEAF(sceKernelGetProcessTime, 0x4C4672BF)
@@ -349,6 +390,12 @@ static const LeafImport leaf_import_table[] = {
     LEAF(sceGxmSetFragmentDefaultUniformBuffer, 0xA824EB24)
     LEAF(sceGxmSetVertexDefaultUniformBuffer, 0xC697CAE5)
     LEAF(sceGxmPrecomputedVertexStateSetAllTextures, 0xC40C9127)
+    LEAF(sceGxmDepthStencilSurfaceSetBackgroundDepth, 0x32F280F0)
+    LEAF(sceGxmDepthStencilSurfaceSetBackgroundMask, 0xF28A688A)
+    LEAF(sceGxmDepthStencilSurfaceSetBackgroundStencil, 0xF5D3F3E8)
+    LEAF(sceGxmDepthStencilSurfaceSetForceLoadMode, 0x0C44ACD7)
+    LEAF(sceGxmDepthStencilSurfaceSetForceStoreMode, 0x12AAA7AF)
+    LEAF(sceGxmProgramGetParameter, 0x06FF9151)
     LEAF(sceGxmTextureGetData, 0x5341BD46)
     LEAF(sceGxmTextureGetFormat, 0xE868D2B3)
     LEAF(sceGxmTextureGetGammaMode, 0xF23FCE81)
@@ -414,6 +461,9 @@ static const LeafImport leaf_import_table[] = {
     COMMANDS(sceGxmSetFrontPointLineWidth, 0x06752183, &has_room<commands_of_a_setter>)
     COMMANDS(sceGxmSetBackPointLineWidth, 0x8DCB0EDB, &has_room<commands_of_a_setter>)
     COMMANDS(sceGxmSetRegionClip, 0x70C86868, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontVisibilityTestEnable, 0x30459117, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontVisibilityTestIndex, 0x12625C34, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontVisibilityTestOp, 0xD0E3CD9A, &has_room<commands_of_a_setter>)
     COMMANDS(sceGxmSetViewport, 0x3EB3380B, &has_room<commands_of_a_setter>)
     COMMANDS(sceGxmSetViewportEnable, 0x814F61EB, &has_room<commands_of_a_setter>)
     COMMANDS(sceGxmReserveVertexDefaultUniformBuffer, 0x97118913, &has_reservation<true>)

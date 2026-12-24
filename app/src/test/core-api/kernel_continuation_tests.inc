@@ -239,7 +239,7 @@ TEST(KernelContinuation, timed_condition_resumes_untimed_reacquisition_without_u
     auto mutex = std::make_shared<Mutex>(0);
     mutex->uid = 501;
     mutex->lock_count = 1;
-    mutex->owner = owner;
+    mutex->owner = owner->id;
     auto cond = std::make_shared<Condvar>(0);
     cond->uid = 502;
     cond->associated_mutex = mutex;
@@ -266,10 +266,10 @@ TEST(KernelContinuation, timed_condition_resumes_untimed_reacquisition_without_u
     waiter->activate_restored_continuations();
     auto pending = lifecycle_async(waiter, [&] { return continuation_resume(waiter); });
     EXPECT_EQ(pending.wait_for(20ms), std::future_status::timeout);
-    EXPECT_EQ(mutex->owner, owner);
+    EXPECT_EQ(mutex->owner, owner->id);
     ASSERT_EQ(mutex_unlock(env.kernel, env.mem, "test", 2, 501, 1, SyncWeight::Heavy), 0);
     EXPECT_EQ(lifecycle_result(pending, waiter), SCE_KERNEL_ERROR_WAIT_TIMEOUT);
-    EXPECT_EQ(mutex->owner, waiter);
+    EXPECT_EQ(mutex->owner, waiter->id);
     EXPECT_EQ(mutex->lock_count, 1);
 }
 
@@ -387,7 +387,7 @@ TEST(KernelContinuation, hidden_lock_owner_retains_stack_and_tls_until_last_lock
     EXPECT_FALSE(env.kernel.get_thread(7));
     auto mutex = std::make_shared<Mutex>(0);
     mutex->uid = 500;
-    mutex->owner = owner;
+    mutex->owner = owner->id;
     mutex->lock_count = 1;
     auto rwlock = std::make_shared<RWLock>(0);
     rwlock->uid = 501;

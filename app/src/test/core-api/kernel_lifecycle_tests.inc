@@ -161,10 +161,10 @@ TEST(KernelLifecycle, mutex_cancel_validates_before_waking_and_resets_ownership)
     EXPECT_EQ(lifecycle_result(waiting, waiter), SCE_KERNEL_ERROR_WAIT_CANCEL);
     EXPECT_EQ(count, 1u);
     EXPECT_EQ(object->lock_count, 0);
-    EXPECT_FALSE(object->owner);
+    EXPECT_EQ(object->owner, 0);
     EXPECT_EQ(mutex_cancel(env.kernel, "test", 2, id, -1, nullptr), 0);
     EXPECT_EQ(object->lock_count, 1);
-    EXPECT_EQ(object->owner, waiter);
+    EXPECT_EQ(object->owner, waiter->id);
     EXPECT_EQ(mutex_delete(env.kernel, "test", 1, id, SyncWeight::Heavy), 0);
     EXPECT_EQ(mutex_try_lock(env.kernel, env.mem, "test", 1, id, 1, SyncWeight::Heavy), SCE_KERNEL_ERROR_UNKNOWN_MUTEX_ID);
     EXPECT_FALSE(object->lock());
@@ -303,7 +303,7 @@ TEST(KernelLifecycle, condition_timeout_reacquires_untimed_and_mutex_delete_canc
         EXPECT_EQ(lifecycle_result(waiting, waiter), scenario == 0 ? SCE_KERNEL_ERROR_WAIT_TIMEOUT : scenario == 1 ? SCE_KERNEL_ERROR_WAIT_CANCEL_MUTEX
                                                                                                                    : SCE_KERNEL_ERROR_WAIT_DELETE_MUTEX);
         if (scenario == 0)
-            EXPECT_EQ(mutex->owner, waiter);
+            EXPECT_EQ(mutex->owner, waiter->id);
         if (scenario < 2)
             EXPECT_EQ(mutex_delete(env.kernel, "test", 2, mutex_id, SyncWeight::Heavy), 0);
         EXPECT_EQ(condvar_delete(env.kernel, "test", 2, cond_id, SyncWeight::Heavy), 0);

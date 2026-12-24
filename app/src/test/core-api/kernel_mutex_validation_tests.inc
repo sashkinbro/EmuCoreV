@@ -40,10 +40,10 @@ TEST(KernelMutexValidation, RecursiveInitialCountTwoCanBeReleasedOneAtATime) {
         const auto uid = mutex_create(env.kernel, env.mem, "test", "mutex", 1, SCE_KERNEL_MUTEX_ATTR_RECURSIVE, 2, validation_work(weight), weight);
         ASSERT_GE(uid, 0);
         EXPECT_EQ(mutex_unlock(env.kernel, env.mem, "test", 1, uid, 1, weight), 0);
-        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, owner);
+        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, owner->id);
         EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, 1);
         EXPECT_EQ(mutex_unlock(env.kernel, env.mem, "test", 1, uid, 1, weight), 0);
-        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, nullptr);
+        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, 0);
         EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, 0);
     }
 }
@@ -63,7 +63,7 @@ TEST(KernelMutexValidation, InvalidBlockingAndTryLockCountsCannotAcquireOrChange
                                              : mutex_lock(env.kernel, env.mem, "test", 1, uid, count, &timeout, weight, false);
                 EXPECT_EQ(static_cast<uint32_t>(result), 0x8002000Fu);
                 EXPECT_EQ(timeout, 12345u);
-                EXPECT_EQ(validation_mutex(env, uid, weight)->owner, nullptr);
+                EXPECT_EQ(validation_mutex(env, uid, weight)->owner, 0);
                 EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, 0);
                 EXPECT_TRUE(validation_mutex(env, uid, weight)->waiters.empty());
                 EXPECT_EQ(validation_work_bytes(env), before);
@@ -87,14 +87,14 @@ TEST(KernelMutexValidation, InvalidUnlockCountsCannotChangeOwnershipOrWakeWaiter
             EXPECT_EQ(static_cast<uint32_t>(mutex_unlock(env.kernel, env.mem, "test", 1, uid, count, weight)), 0x8002000Fu);
             EXPECT_EQ(validation_work_bytes(env), before);
             std::lock_guard guard(mutex->mutex);
-            EXPECT_EQ(mutex->owner, owner);
+            EXPECT_EQ(mutex->owner, owner->id);
             EXPECT_EQ(mutex->lock_count, 1);
             EXPECT_EQ(mutex->waiters.size(), 1u);
         }
         EXPECT_EQ(waiting.wait_for(10ms), std::future_status::timeout);
         EXPECT_EQ(mutex_unlock(env.kernel, env.mem, "test", 1, uid, 1, weight), 0);
         EXPECT_EQ(lifecycle_result(waiting, waiter), 0);
-        EXPECT_EQ(mutex->owner, waiter);
+        EXPECT_EQ(mutex->owner, waiter->id);
     }
 }
 
@@ -109,7 +109,7 @@ TEST(KernelMutexValidation, UnlockedAndForeignUnlockReportClassSpecificErrorsWit
             const auto result = mutex_unlock(env.kernel, env.mem, "test", held ? 2 : 1, uid, 1, weight);
             EXPECT_EQ(static_cast<uint32_t>(result), weight == SyncWeight::Light ? 0x80028186u : 0x80028146u);
             EXPECT_EQ(validation_work_bytes(env), before);
-            EXPECT_EQ(validation_mutex(env, uid, weight)->owner, held ? owner : nullptr);
+            EXPECT_EQ(validation_mutex(env, uid, weight)->owner, held ? owner->id : 0);
             EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, held ? 1 : 0);
         }
     }
@@ -124,10 +124,10 @@ TEST(KernelMutexValidation, ValidRecursiveMultiCountLockAndUnlockRemainSupported
         ASSERT_GE(uid, 0);
         EXPECT_EQ(mutex_lock(env.kernel, env.mem, "test", 1, uid, 2, nullptr, weight, false), 0);
         EXPECT_EQ(mutex_try_lock(env.kernel, env.mem, "test", 1, uid, 1, weight), 0);
-        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, owner);
+        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, owner->id);
         EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, 3);
         EXPECT_EQ(mutex_unlock(env.kernel, env.mem, "test", 1, uid, 3, weight), 0);
-        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, nullptr);
+        EXPECT_EQ(validation_mutex(env, uid, weight)->owner, 0);
         EXPECT_EQ(validation_mutex(env, uid, weight)->lock_count, 0);
     }
 }

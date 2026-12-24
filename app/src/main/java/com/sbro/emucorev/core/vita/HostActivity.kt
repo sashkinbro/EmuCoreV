@@ -38,7 +38,6 @@ open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
         const val COMMAND_CHANGE_TITLE = 1
         const val COMMAND_CHANGE_WINDOW_STYLE = 2
         const val COMMAND_TEXTEDIT_HIDE = 3
-        const val COMMAND_SET_KEEP_SCREEN_ON = 5
         const val COMMAND_USER = 0x8000
 
         @JvmField
@@ -629,16 +628,6 @@ open class HostActivity : Activity(), View.OnSystemUiVisibilityChangeListener {
                         imm?.hideSoftInputFromWindow(textEdit.windowToken, 0)
                         mScreenKeyboardShown = false
                         mSurface?.requestFocus()
-                    }
-                }
-                COMMAND_SET_KEEP_SCREEN_ON -> {
-                    val window: Window? = context.window
-                    if (window != null) {
-                        if (msg.obj is Int && msg.obj as Int != 0) {
-                            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        } else {
-                            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                        }
                     }
                 }
                 else -> {

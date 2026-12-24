@@ -14,18 +14,22 @@
 namespace emucorev::savestate {
 inline std::map<SceUID, ThreadStatePtr> collect_retained_lock_owners(KernelState &kernel) {
     std::map<SceUID, ThreadStatePtr> retained_owners;
+    // a mutex knows its owner by id: one that is no longer in the list of threads has nothing to keep
+    const auto retain_thread = [&](SceUID uid) {
+        if (const auto thread = kernel.threads.find(uid); uid && thread != kernel.threads.end())
+            retained_owners.emplace(uid, thread->second);
+    };
     const auto retain_owner = [&](const auto &object) {
         using Object = typename std::decay_t<decltype(object)>::element_type;
         if constexpr (std::is_same_v<Object, Mutex>) {
-            if (object->owner)
-                retained_owners.emplace(object->owner->id, object->owner);
+            retain_thread(object->owner);
         } else if constexpr (std::is_same_v<Object, RWLock>) {
             for (const auto &[owner, _] : object->owners)
                 if (owner)
                     retained_owners.emplace(owner->id, owner);
         } else if constexpr (std::is_same_v<Object, Condvar>) {
-            if (object->associated_mutex && object->associated_mutex->owner)
-                retained_owners.emplace(object->associated_mutex->owner->id, object->associated_mutex->owner);
+            if (object->associated_mutex)
+                retain_thread(object->associated_mutex->owner);
         }
     };
     for (const auto &[_, object] : kernel.mutexes)
@@ -551,8 +555,9 @@ inline bool validate_kernel_continuations(
         case SyncSnapshotKind::lw_mutex:
             if (v[2])
                 owner_references.insert(static_cast<SceUID>(v[2]));
-            if (v[2] && !thread_ids.contains(static_cast<SceUID>(v[2])))
-                return fail("missing mutex owner");
+            // the owner may have ended without giving the mutex back: then only its id is left
+            if (static_cast<int64_t>(v[2]) < 0 || v[2] > std::numeric_limits<SceUID>::max())
+                return fail("invalid mutex owner");
             if (v[3] && !valid_range(static_cast<Address>(v[3]), sizeof(SceKernelLwMutexWork)))
                 return fail("invalid LW mutex work area");
             break;

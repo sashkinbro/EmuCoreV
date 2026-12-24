@@ -579,6 +579,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        keepScreenOn(true)
         if (shellCatalogBootstrap) {
             surfaceView.alpha = 0f
             mLayout?.addView(android.widget.TextView(this).apply {
@@ -1358,7 +1359,14 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         if (nativeThreadPaused == paused) return
         nativeThreadPaused = paused
         DiscordIntegration.setPaused(paused)
+        keepScreenOn(!paused)
         menuPauseCompletion = menuPauseQueue.request(paused)
+    }
+
+    /** A running game shows films and is played with a gamepad: the display must not go off by itself. In the menu it may. */
+    private fun keepScreenOn(on: Boolean) = runOnUiThread {
+        val flag = android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        if (on) window.addFlags(flag) else window.clearFlags(flag)
     }
 
     fun exitEmulation(autoSave: Boolean = true) {

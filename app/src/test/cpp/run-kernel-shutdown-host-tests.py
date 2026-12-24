@@ -23,6 +23,7 @@ fixture = r'''
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <kernel/host_threads.h>
 #include <mem/block.h>
 struct MemState {};
@@ -43,6 +44,10 @@ struct KernelState {
     std::map<int, ThreadStatePtr> threads;
     HostThreadRegistry host_threads;
     std::atomic<uint64_t> sync_cache_generation{ 0 };
+    std::condition_variable creation_changed;
+    std::map<int, std::shared_ptr<int>> snapshot_objects;
+    std::map<int, ThreadStatePtr> snapshot_thread_owners;
+    std::set<uint32_t> prepared_clib_mspaces;
     void process_exit();
 };
 void clear_sync_primitive_thread_cache() {}

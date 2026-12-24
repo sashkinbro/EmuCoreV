@@ -202,6 +202,11 @@ bool ThreadState::try_wake() {
     return true;
 }
 
+bool ThreadState::no_callbacks_to_run() {
+    const std::lock_guard lock(mutex);
+    return !skip_callback_dispatch_once && (is_processing_callbacks || !callbacks_pending);
+}
+
 SceUInt32 ThreadState::process_callbacks() {
     std::shared_ptr<WaitContinuation> dispatch;
     {

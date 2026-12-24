@@ -24,10 +24,12 @@
 #include <mem/block.h>
 #include <mem/ptr.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <list>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -56,6 +58,7 @@ struct GuestHostWork {
 
 struct ThreadParams;
 struct KernelState;
+struct SyncPrimitive;
 struct SyncPrimitive;
 
 typedef std::unique_ptr<CPUState, std::function<void(CPUState *)>> CPUStatePtr;
@@ -97,6 +100,14 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
 
     std::condition_variable status_cond;
     uint32_t returned_value = 0;
+
+    // The mutexes, semaphores and event flags this thread used last, by uid. Only the thread itself looks here.
+    struct RecentObject {
+        std::shared_ptr<SyncPrimitive> object;
+        const void *registry = nullptr; // the map it is in, one for each kind
+        uint64_t generation = 0; // of the kernel
+    };
+    std::array<RecentObject, 32> recent_objects;
 
     ThreadState() = delete;
     explicit ThreadState(SceUID id, KernelState &kernel, MemState &mem);
@@ -146,6 +157,8 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
 
     // Runs the notified callbacks of this thread and returns how many ran. Called by the thread itself.
     SceUInt32 process_callbacks();
+    // process_callbacks() would do nothing now
+    [[nodiscard]] bool no_callbacks_to_run();
     // Tells this thread that one of its callbacks was notified, so a wait with callbacks runs it.
     void notify_callbacks();
     // Adds a callback this thread created. Called by the thread itself.

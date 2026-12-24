@@ -146,6 +146,22 @@ inline static CondvarPtr find_condvar(KernelState &kernel, SceUID condid, SyncWe
     return find_wait_object(kernel, condid, get_condvars(kernel, weight));
 }
 
+// The object with this id from those the thread used last, without counting references: the thread keeps it alive until
+// the place is taken by another. A deleted one is refused here or by its lock().
+template <class Objects>
+static typename Objects::mapped_type::element_type *recent_object(KernelState &kernel, ThreadState &thread, SceUID uid, const Objects &objects) {
+    using Object = typename Objects::mapped_type::element_type;
+    const uint64_t generation = kernel.sync_cache_generation.load(std::memory_order_acquire);
+    auto &recent = thread.recent_objects[static_cast<uint32_t>(uid) % thread.recent_objects.size()];
+    SyncPrimitive *const object = recent.object.get();
+    if (object && object->uid == uid && recent.registry == &objects && recent.generation == generation && !object->deleted.load(std::memory_order_relaxed))
+        return static_cast<Object *>(object);
+    auto found = lock_and_find(uid, objects, kernel.mutex);
+    Object *const result = found.get();
+    recent = { std::move(found), &objects, generation };
+    return result;
+}
+
 // Never wait for an object lock while holding the registry lock. A lookup
 // already in flight is serialized with deletion by the object's liveness check.
 template <typename T>
@@ -167,7 +183,7 @@ void Timer::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
 void Semaphore::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
 void Mutex::on_delete() {
     waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE);
-    owner = nullptr;
+    owner = 0;
 }
 void RWLock::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
 void EventFlag::on_delete() { waiters.wake_all(SCE_KERNEL_ERROR_WAIT_DELETE); }
@@ -647,12 +663,11 @@ SceUID mutex_create(KernelState &kernel, MemState &mem, const char *export_name,
     mutex->workarea = workarea;
     strncpy(mutex->name, mutex_name, KERNELOBJECT_MAX_NAME_LENGTH);
     mutex->attr = attr;
-    mutex->owner = nullptr;
     if (init_count > 0) {
         const ThreadStatePtr thread = kernel.get_thread(thread_id);
         if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
             return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
-        mutex->owner = thread;
+        mutex->owner = thread->id;
     }
     if (weight == SyncWeight::Light) {
         SceKernelLwMutexWork *workarea_mem = workarea.get(mem);
@@ -714,7 +729,7 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
         // Not owned: take ownership
         if (mutex->lock_count <= 0) {
             mutex->lock_count += lock_count;
-            mutex->owner = thread;
+            mutex->owner = thread->id;
             if (weight == SyncWeight::Light) {
                 mutex->workarea.get(mem)->lockCount = mutex->lock_count;
                 mutex->workarea.get(mem)->owner = thread_id;
@@ -723,7 +738,7 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
         }
 
         // Owned by ourselves
-        if (mutex->owner == thread) {
+        if (mutex->owner == thread->id) {
             if (is_recursive) {
                 mutex->lock_count += lock_count;
                 if (weight == SyncWeight::Light)
@@ -782,7 +797,7 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
     writeback_timeout(timeout, deadline);
 
     // A deleted mutex has no owner and its work area may already be freed.
-    if (weight == SyncWeight::Light && mutex->owner == thread) {
+    if (weight == SyncWeight::Light && mutex->owner == thread->id) {
         mutex->workarea.get(mem)->lockCount = mutex->lock_count;
         mutex->workarea.get(mem)->owner = thread_id;
     }
@@ -822,10 +837,10 @@ inline static int mutex_unlock_impl(KernelState &kernel, MemState &mem, const ch
 
     if (unlock_count <= 0 || (!(mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE) && unlock_count > 1))
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
-    if (current_thread != mutex->owner)
+    if (current_thread->id != mutex->owner)
         return RET_ERROR(mutex->workarea ? SCE_KERNEL_ERROR_LW_MUTEX_NOT_OWNED : SCE_KERNEL_ERROR_MUTEX_NOT_OWNED);
 
-    if (current_thread == mutex->owner) {
+    if (current_thread->id == mutex->owner) {
         if (unlock_count > mutex->lock_count) {
             return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_UNLOCK_UDF);
         }
@@ -833,11 +848,11 @@ inline static int mutex_unlock_impl(KernelState &kernel, MemState &mem, const ch
         mutex->lock_count -= unlock_count;
 
         if (mutex->lock_count == 0) {
-            mutex->owner = nullptr;
+            mutex->owner = 0;
 
             if (auto *waiter = mutex->waiters.front()) {
                 mutex->lock_count += waiter->entry.lock_count;
-                mutex->owner = waiter->thread;
+                mutex->owner = waiter->thread->id;
                 mutex->waiters.wake(*waiter);
             }
         }
@@ -846,7 +861,7 @@ inline static int mutex_unlock_impl(KernelState &kernel, MemState &mem, const ch
         if (mutex->workarea) {
             SceKernelLwMutexWork *workarea_mem = mutex->workarea.get(mem);
             workarea_mem->lockCount = mutex->lock_count;
-            workarea_mem->owner = mutex->owner ? mutex->owner->id : 0;
+            workarea_mem->owner = mutex->owner;
         }
     }
 
@@ -873,7 +888,7 @@ int mutex_unlock(KernelState &kernel, MemState &mem, const char *export_name, Sc
 bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int lock_count, SyncWeight weight) {
     if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
         return false;
-    const MutexPtr mutex = cached_wait_object(kernel, mutexid, get_mutexes(kernel, weight));
+    Mutex *const mutex = recent_object(kernel, thread, mutexid, get_mutexes(kernel, weight));
     if (!mutex)
         return false;
     const auto guard = mutex->lock();
@@ -882,10 +897,7 @@ bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread,
         return false;
 
     if (mutex->lock_count <= 0) {
-        ThreadStatePtr self = thread.weak_from_this().lock();
-        if (!self)
-            return false;
-        mutex->owner = std::move(self);
+        mutex->owner = thread.id;
         mutex->lock_count += lock_count;
         if (weight == SyncWeight::Light) {
             mutex->workarea.get(mem)->lockCount = mutex->lock_count;
@@ -893,7 +905,7 @@ bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread,
         }
         return true;
     }
-    if (mutex->owner.get() != &thread || !is_recursive)
+    if (mutex->owner != thread.id || !is_recursive)
         return false;
     mutex->lock_count += lock_count;
     if (weight == SyncWeight::Light)
@@ -904,21 +916,21 @@ bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread,
 bool mutex_unlock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int unlock_count, SyncWeight weight) {
     if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
         return false;
-    const MutexPtr mutex = cached_wait_object(kernel, mutexid, get_mutexes(kernel, weight));
+    Mutex *const mutex = recent_object(kernel, thread, mutexid, get_mutexes(kernel, weight));
     if (!mutex)
         return false;
     const auto guard = mutex->lock();
     if (!guard || unlock_count <= 0 || (!(mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE) && unlock_count > 1)
-        || mutex->owner.get() != &thread || unlock_count > mutex->lock_count
+        || mutex->owner != thread.id || unlock_count > mutex->lock_count
         || (unlock_count == mutex->lock_count && mutex->waiters.front()))
         return false;
 
     mutex->lock_count -= unlock_count;
     if (mutex->lock_count == 0)
-        mutex->owner = nullptr;
+        mutex->owner = 0;
     if (mutex->workarea) {
         mutex->workarea.get(mem)->lockCount = mutex->lock_count;
-        mutex->workarea.get(mem)->owner = mutex->owner ? thread.id : 0;
+        mutex->workarea.get(mem)->owner = mutex->owner;
     }
     return true;
 }
@@ -1223,6 +1235,32 @@ int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread
     }
 
     return SCE_KERNEL_OK;
+}
+
+bool semaphore_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID semaid, int need_count) {
+    if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
+        return false;
+    Semaphore *const semaphore = recent_object(kernel, thread, semaid, kernel.semaphores);
+    if (!semaphore)
+        return false;
+    const auto guard = semaphore->lock();
+    if (!guard || semaphore->val < need_count)
+        return false;
+    semaphore->val -= need_count;
+    return true;
+}
+
+bool semaphore_signal_at_once(KernelState &kernel, ThreadState &thread, SceUID semaid, int signal) {
+    if (LOG_SYNC_PRIMITIVES)
+        return false;
+    Semaphore *const semaphore = recent_object(kernel, thread, semaid, kernel.semaphores);
+    if (!semaphore)
+        return false;
+    const auto guard = semaphore->lock();
+    if (!guard || semaphore->waiters.front() || semaphore->val + signal > semaphore->max)
+        return false;
+    semaphore->val += signal;
+    return true;
 }
 
 int semaphore_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid) {
@@ -1686,6 +1724,53 @@ SceInt32 eventflag_set(KernelState &kernel, const char *export_name, SceUID thre
     return 0;
 }
 
+bool eventflag_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern, SceUInt32 mode, SceUInt32 *result) {
+    if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
+        return false;
+    EventFlag *const event = recent_object(kernel, thread, event_id, kernel.eventflags);
+    if (!event)
+        return false;
+    const auto guard = event->lock();
+    if (!guard || (!(event->attr & 0x1000) && event->waiters.front()))
+        return false;
+    if (!((mode & SCE_EVENT_WAITOR) ? (event->flags & pattern) != 0 : (event->flags & pattern) == pattern))
+        return false;
+    if (result)
+        *result = event->flags;
+    if (mode & SCE_EVENT_WAITCLEAR)
+        event->flags = 0;
+    if (mode & SCE_EVENT_WAITCLEAR_PAT)
+        event->flags &= ~pattern;
+    return true;
+}
+
+bool eventflag_set_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern) {
+    if (LOG_SYNC_PRIMITIVES)
+        return false;
+    EventFlag *const event = recent_object(kernel, thread, event_id, kernel.eventflags);
+    if (!event)
+        return false;
+    const auto guard = event->lock();
+    if (!guard || event->waiters.front())
+        return false;
+    event->flags |= pattern;
+    record_eventflag_setter(event_id, thread.id);
+    return true;
+}
+
+bool eventflag_clear_at_once(KernelState &kernel, ThreadState &thread, SceUID event_id, SceUInt32 pattern) {
+    if (LOG_SYNC_PRIMITIVES)
+        return false;
+    EventFlag *const event = recent_object(kernel, thread, event_id, kernel.eventflags);
+    if (!event)
+        return false;
+    const auto guard = event->lock();
+    if (!guard)
+        return false;
+    event->flags &= pattern;
+    return true;
+}
+
 SceInt32 eventflag_cancel(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 pattern, SceUInt32 *num_wait_threads) {
     assert(event_id >= 0);
 
@@ -1952,7 +2037,7 @@ SceInt32 mutex_cancel(KernelState &kernel, const char *export_name, SceUID threa
         return SCE_KERNEL_ERROR_ILLEGAL_COUNT;
     const auto count = static_cast<SceUInt32>(mutex->waiters.wake_all(SCE_KERNEL_ERROR_WAIT_CANCEL));
     mutex->lock_count = new_count;
-    mutex->owner = new_count > 0 ? thread : nullptr;
+    mutex->owner = new_count > 0 ? thread->id : 0;
     if (num_wait_threads)
         *num_wait_threads = count;
     return SCE_KERNEL_OK;

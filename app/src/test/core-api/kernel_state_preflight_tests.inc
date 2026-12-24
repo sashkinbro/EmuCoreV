@@ -113,7 +113,7 @@ TEST(KernelStatePreflight, excluded_display_uid_cannot_silently_lose_lock_owners
     auto guest = continuation_thread(env, 11);
     auto mutex = std::make_shared<Mutex>(0);
     mutex->uid = 500;
-    mutex->owner = display;
+    mutex->owner = display->id;
     mutex->lock_count = 1;
     env.kernel.mutexes.emplace(500, mutex);
     std::string error;
@@ -121,7 +121,7 @@ TEST(KernelStatePreflight, excluded_display_uid_cannot_silently_lose_lock_owners
     std::vector<ThreadState::Snapshot> snapshots;
     EXPECT_FALSE(capture_thread_snapshots(env.kernel, display->id, snapshots, error));
     EXPECT_TRUE(snapshots.empty());
-    mutex->owner = guest;
+    mutex->owner = guest->id;
     EXPECT_TRUE(validate_excluded_thread_lock_ownership(env.kernel, display->id, error));
     env.kernel.mutexes.clear();
     auto rw = std::make_shared<RWLock>(0);
@@ -132,7 +132,7 @@ TEST(KernelStatePreflight, excluded_display_uid_cannot_silently_lose_lock_owners
     // A condition can retain a deleted mutex outside the visible UID map.
     auto condition = std::make_shared<Condvar>(0);
     condition->associated_mutex = mutex;
-    mutex->owner = display;
+    mutex->owner = display->id;
     mutex->deleted = true;
     env.kernel.condvars.emplace(502, condition);
     EXPECT_FALSE(validate_excluded_thread_lock_ownership(env.kernel, display->id, error));

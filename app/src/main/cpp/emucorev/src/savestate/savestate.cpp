@@ -729,7 +729,7 @@ bool write_kernel_sync(EmuEnvState &emuenv, Writer &writer, std::string &error) 
     });
     const auto write_mutex = [&](const Mutex &object) {
         buffer.i32(object.init_count); buffer.i32(object.lock_count);
-        buffer.i32(object.owner ? object.owner->id : 0); buffer.u32(object.workarea.address());
+        buffer.i32(object.owner); buffer.u32(object.workarea.address());
     };
     write_objects(kernel.mutexes, write_mutex);
     write_objects(kernel.lwmutexes, write_mutex, true);
@@ -797,7 +797,7 @@ bool read_kernel_sync(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std
         case SyncSnapshotKind::mutex: case SyncSnapshotKind::lw_mutex: {
             auto object = std::make_shared<Mutex>(header.attr);
             object->init_count = static_cast<int32_t>(v[0]); object->lock_count = static_cast<int32_t>(v[1]);
-            object->owner = v[2] ? owner_thread(static_cast<SceUID>(v[2])) : nullptr;
+            object->owner = static_cast<SceUID>(v[2]);
             object->workarea = Ptr<SceKernelLwMutexWork>(static_cast<Address>(v[3]));
             auto &objects = saved.kind == SyncSnapshotKind::mutex ? kernel.mutexes : kernel.lwmutexes;
             install_sync_object(kernel, objects, header, std::move(object)); break;

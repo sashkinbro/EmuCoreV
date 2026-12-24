@@ -287,11 +287,7 @@ EXPORT(int, _sceKernelGetLwMutexInfoById, SceUID lightweight_mutex_id, Ptr<SceKe
         info_data->pWork = mutex->workarea;
         info_data->initCount = mutex->init_count;
         info_data->currentCount = mutex->lock_count;
-        if (mutex->owner == 0) {
-            info_data->currentOwnerId = 0;
-        } else {
-            info_data->currentOwnerId = mutex->owner->id;
-        }
+        info_data->currentOwnerId = mutex->owner;
         info_data->numWaitThreads = static_cast<SceUInt32>(mutex->waiters.size());
         if (info_size < sizeof(SceKernelLwMutexInfo)) {
             memcpy(info.get(emuenv.mem), &info_data_local, info_size);
@@ -329,11 +325,7 @@ EXPORT(int, _sceKernelGetMutexInfo, SceUID mutexId, SceKernelMutexInfo *pInfo) {
     info_data->attr = mutex->attr;
     info_data->initCount = mutex->init_count;
     info_data->currentCount = mutex->lock_count;
-    if (mutex->owner) {
-        info_data->currentOwnerId = mutex->owner->id;
-    } else {
-        info_data->currentOwnerId = 0;
-    }
+    info_data->currentOwnerId = mutex->owner;
     info_data->numWaitThreads = mutex->waiters.size();
     if (info_size < sizeof(*pInfo)) {
         memcpy(pInfo, &info_data_local, info_size);

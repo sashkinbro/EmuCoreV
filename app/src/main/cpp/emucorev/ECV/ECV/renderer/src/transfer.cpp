@@ -30,6 +30,7 @@
 #include <renderer/driver_functions.h>
 #include <renderer/functions.h>
 #include <renderer/state.h>
+#include <renderer/transfer_copy.h>
 #include <renderer/transfer_fill.h>
 #include <renderer/transfer_model.h>
 #include <renderer/types.h>
@@ -50,166 +51,24 @@ namespace renderer {
 // Perform a depth-to-depth sceGxmTransferCopy on the GPU (false = old behaviour i.e. transfer does nothing)
 static constexpr bool use_gpu_depth_transfer = true;
 
-template <typename T, SceGxmTransferColorKeyMode mode, SceGxmTransferType src_type, SceGxmTransferType dst_type>
-static void perform_transfer_copy_impl(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, uint32_t key_value, uint32_t key_mask) {
-    const uint8_t *src_ptr = src.address.cast<uint8_t>().get(mem);
-    uint8_t *dst_ptr = dst.address.cast<uint8_t>().get(mem);
+static transfer::CopyImage copy_image_of(MemState &mem, const SceGxmTransferImage &image, SceGxmTransferType type) {
+    const transfer::Layout layout = type == SCE_GXM_TRANSFER_LINEAR ? transfer::Layout::linear : type == SCE_GXM_TRANSFER_TILED ? transfer::Layout::tiled : transfer::Layout::swizzled;
+    return { image.address.cast<uint8_t>().get(mem), layout, image.stride, image.x, image.y, image.width, image.height };
+}
 
-    if (src.width == 0 || src.height == 0)
-        return;
-
-    auto compute_offset = [&](uint32_t dx, uint32_t dy, const SceGxmTransferImage &img, SceGxmTransferType type) -> int64_t {
-        constexpr int64_t pixel_bytes = sizeof(T);
-        if (type == SCE_GXM_TRANSFER_LINEAR) {
-            return dy * static_cast<int64_t>(img.stride) + dx * pixel_bytes;
-        } else if (type == SCE_GXM_TRANSFER_TILED) {
-            // tiles are 32x32, you have the offset within the tile then the offset of the tile
-            const int64_t stride_pixel = img.stride / pixel_bytes;
-            const uint32_t texel_offset_in_tile = ((dy % 32) * 32) + (dx % 32);
-            const int64_t tile_address = (stride_pixel / 32) * (dy / 32) + (dx / 32);
-
-            return (tile_address * 1024 + texel_offset_in_tile) * pixel_bytes;
-        } else {
-            return texture::encode_morton(dx, dy, img.width, img.height) * pixel_bytes;
-        }
-    };
-
-    if constexpr (src_type == SCE_GXM_TRANSFER_LINEAR && dst_type == SCE_GXM_TRANSFER_LINEAR && mode == SCE_GXM_TRANSFER_COLORKEY_NONE) {
-        const size_t row_bytes = static_cast<size_t>(src.width) * sizeof(T);
-        if (src.stride == static_cast<int64_t>(row_bytes) && dst.stride == static_cast<int64_t>(row_bytes)) {
-            memmove(dst_ptr + compute_offset(dst.x, dst.y, dst, dst_type),
-                src_ptr + compute_offset(src.x, src.y, src, src_type), row_bytes * src.height);
+static void perform_transfer_copy(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType src_type, SceGxmTransferType dst_type,
+    uint32_t key_value, uint32_t key_mask, SceGxmTransferColorKeyMode mode) {
+    for (const SceGxmTransferType type : { src_type, dst_type }) {
+        if (type != SCE_GXM_TRANSFER_LINEAR && type != SCE_GXM_TRANSFER_TILED && type != SCE_GXM_TRANSFER_SWIZZLED) {
+            LOG_ERROR_ONCE("Unknown transfer type 0x{:X}", fmt::underlying(type));
             return;
         }
     }
-
-    auto transfer_range = [&](const uint8_t *base, const SceGxmTransferImage &image, SceGxmTransferType type) {
-        int64_t first = std::numeric_limits<int64_t>::max();
-        int64_t last = std::numeric_limits<int64_t>::min();
-        auto include = [&](uint32_t x, uint32_t y) {
-            const int64_t offset = compute_offset(x, y, image, type);
-            first = std::min(first, offset);
-            last = std::max(last, offset);
-        };
-        if (type == SCE_GXM_TRANSFER_LINEAR) {
-            include(image.x, image.y);
-            include(image.x + src.width - 1, image.y);
-            include(image.x, image.y + src.height - 1);
-            include(image.x + src.width - 1, image.y + src.height - 1);
-        } else {
-            for (uint32_t dy = 0; dy < src.height; ++dy) {
-                if (type == SCE_GXM_TRANSFER_SWIZZLED) {
-                    for (uint32_t dx = 0; dx < src.width; ++dx)
-                        include(image.x + dx, image.y + dy);
-                } else {
-                    include(image.x, image.y + dy);
-                    include(image.x + src.width - 1, image.y + dy);
-                }
-            }
-        }
-        return std::pair{ reinterpret_cast<uintptr_t>(base + first), reinterpret_cast<uintptr_t>(base + last + sizeof(T)) };
-    };
-    const auto [src_begin, src_end] = transfer_range(src_ptr, src, src_type);
-    const auto [dst_begin, dst_end] = transfer_range(dst_ptr, dst, dst_type);
-    const bool overlaps = src_begin < dst_end && dst_begin < src_end;
-
-    // Snapshot only the transferred pixels; copying whole strides can read padding or unrelated tiles.
-    std::vector<T> src_copy;
-    auto read_source = [&](int64_t offset) {
-        T value;
-        memcpy(&value, src_ptr + offset, sizeof(T));
-        return value;
-    };
-    if (overlaps) {
-        src_copy.resize(static_cast<size_t>(src.width) * src.height);
-        for (uint32_t dy = 0; dy < src.height; ++dy) {
-            for (uint32_t dx = 0; dx < src.width; ++dx)
-                src_copy[static_cast<size_t>(dy) * src.width + dx] = read_source(compute_offset(src.x + dx, src.y + dy, src, src_type));
-        }
-    } else if constexpr (src_type == SCE_GXM_TRANSFER_LINEAR && dst_type == SCE_GXM_TRANSFER_LINEAR && mode == SCE_GXM_TRANSFER_COLORKEY_NONE) {
-        for (uint32_t dy = 0; dy < src.height; ++dy) {
-            memcpy(dst_ptr + compute_offset(dst.x, dst.y + dy, dst, dst_type),
-                src_ptr + compute_offset(src.x, src.y + dy, src, src_type), static_cast<size_t>(src.width) * sizeof(T));
-        }
-        return;
-    }
-
-    for (uint32_t dy = 0; dy < src.height; dy++) {
-        for (uint32_t dx = 0; dx < src.width; dx++) {
-            // compute offset depending on the texture type used
-            // the function compute_offset gets inlined
-            const int64_t src_offset = compute_offset(src.x + dx, src.y + dy, src, src_type);
-            const int64_t dst_offset = compute_offset(dst.x + dx, dst.y + dy, dst, dst_type);
-
-            T value = overlaps ? src_copy[static_cast<size_t>(dy) * src.width + dx] : read_source(src_offset);
-            if constexpr (mode == SCE_GXM_TRANSFER_COLORKEY_PASS) {
-                if ((value & key_mask) != key_value)
-                    continue;
-            } else if constexpr (mode == SCE_GXM_TRANSFER_COLORKEY_REJECT) {
-                if ((value & key_mask) == key_value)
-                    continue;
-            }
-
-            memcpy(dst_ptr + dst_offset, &value, sizeof(T));
-        }
-    }
+    const transfer::ColorKey key = mode == SCE_GXM_TRANSFER_COLORKEY_PASS ? transfer::ColorKey::pass : mode == SCE_GXM_TRANSFER_COLORKEY_REJECT ? transfer::ColorKey::reject : transfer::ColorKey::none;
+    transfer::copy_pixels(copy_image_of(mem, src, src_type), copy_image_of(mem, dst, dst_type), src.width, src.height, gxm::get_bits_per_pixel(src.format) / 8, key, key_value, key_mask);
 }
 
-template <typename T, SceGxmTransferColorKeyMode mode, SceGxmTransferType src_type>
-static void perform_transfer_copy_dst_type(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType dst_type, uint32_t key_value, uint32_t key_mask) {
-    switch (dst_type) {
-    case SCE_GXM_TRANSFER_LINEAR:
-        perform_transfer_copy_impl<T, mode, src_type, SCE_GXM_TRANSFER_LINEAR>(mem, src, dst, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_SWIZZLED:
-        perform_transfer_copy_impl<T, mode, src_type, SCE_GXM_TRANSFER_SWIZZLED>(mem, src, dst, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_TILED:
-        perform_transfer_copy_impl<T, mode, src_type, SCE_GXM_TRANSFER_TILED>(mem, src, dst, key_value, key_mask);
-        break;
-    default:
-        LOG_ERROR("Unknown transfer key mode {}", fmt::underlying(mode));
-        break;
-    }
-}
-
-template <typename T, SceGxmTransferColorKeyMode mode>
-static void perform_transfer_copy_src_type(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType src_type, SceGxmTransferType dst_type, uint32_t key_value, uint32_t key_mask) {
-    switch (src_type) {
-    case SCE_GXM_TRANSFER_LINEAR:
-        perform_transfer_copy_dst_type<T, mode, SCE_GXM_TRANSFER_LINEAR>(mem, src, dst, dst_type, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_SWIZZLED:
-        perform_transfer_copy_dst_type<T, mode, SCE_GXM_TRANSFER_SWIZZLED>(mem, src, dst, dst_type, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_TILED:
-        perform_transfer_copy_dst_type<T, mode, SCE_GXM_TRANSFER_TILED>(mem, src, dst, dst_type, key_value, key_mask);
-        break;
-    default:
-        LOG_ERROR("Unknown transfer key mode {}", fmt::underlying(mode));
-        break;
-    }
-}
-
-template <typename T>
-static void perform_transfer_copy_mode(MemState &mem, const SceGxmTransferImage &src, const SceGxmTransferImage &dst, SceGxmTransferType src_type, SceGxmTransferType dst_type, uint32_t key_value, uint32_t key_mask, SceGxmTransferColorKeyMode mode) {
-    switch (mode) {
-    case SCE_GXM_TRANSFER_COLORKEY_NONE:
-        perform_transfer_copy_src_type<T, SCE_GXM_TRANSFER_COLORKEY_NONE>(mem, src, dst, src_type, dst_type, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_COLORKEY_PASS:
-        perform_transfer_copy_src_type<T, SCE_GXM_TRANSFER_COLORKEY_PASS>(mem, src, dst, src_type, dst_type, key_value, key_mask);
-        break;
-    case SCE_GXM_TRANSFER_COLORKEY_REJECT:
-        perform_transfer_copy_src_type<T, SCE_GXM_TRANSFER_COLORKEY_REJECT>(mem, src, dst, src_type, dst_type, key_value, key_mask);
-        break;
-    default:
-        LOG_ERROR("Unknown transfer key mode {}", fmt::underlying(mode));
-        break;
-    }
-}
-
-// Byte offset of a pixel of a transfer image (any layout), the runtime twin of compute_offset above
+// Byte offset of a pixel of a transfer image (any layout)
 static int64_t transfer_pixel_offset(const SceGxmTransferImage &img, SceGxmTransferType type, uint32_t x, uint32_t y, uint32_t pixel_bytes) {
     if (type == SCE_GXM_TRANSFER_LINEAR)
         return y * static_cast<int64_t>(img.stride) + static_cast<int64_t>(x) * pixel_bytes;
@@ -320,31 +179,7 @@ COMMAND(handle_transfer_copy) {
             return;
         }
 
-        // Get bits per pixel of the image
-        const uint32_t bpp = gxm::get_bits_per_pixel(src.format);
-
-        // use a specialized function for each type (more optimized)
-        switch (bpp) {
-        case 8:
-            perform_transfer_copy_mode<uint8_t>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask, colorKeyMode);
-            break;
-        case 16:
-            perform_transfer_copy_mode<uint16_t>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask, colorKeyMode);
-            break;
-        case 24:
-            perform_transfer_copy_src_type<std::array<uint8_t, 3>, SCE_GXM_TRANSFER_COLORKEY_NONE>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask);
-            break;
-        case 32:
-            perform_transfer_copy_mode<uint32_t>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask, colorKeyMode);
-            break;
-        case 64:
-            perform_transfer_copy_mode<uint64_t>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask, colorKeyMode);
-            break;
-        case 128:
-            perform_transfer_copy_src_type<std::array<uint64_t, 2>, SCE_GXM_TRANSFER_COLORKEY_NONE>(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask);
-            break;
-        }
-
+        perform_transfer_copy(mem, src, dst, src_type, dst_type, colorKeyValue, colorKeyMask, colorKeyMode);
         delete[] images;
     };
 

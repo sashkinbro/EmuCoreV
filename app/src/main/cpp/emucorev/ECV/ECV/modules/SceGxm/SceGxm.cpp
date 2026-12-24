@@ -1185,6 +1185,7 @@ struct SceGxmContext {
     // this is used for deferred contexts
     Ptr<uint8_t> alloc_space_start{};
     std::set<CommandListRange> command_list_ranges;
+    unordered_map_fast<uint64_t, renderer::CommandList *> finished_lists; // those that can be executed, by identity
     SceGxmCommandList *curr_command_list = nullptr;
     std::unique_ptr<DeferredCommandPool> deferred_pool;
 
@@ -1227,6 +1228,8 @@ struct SceGxmContext {
         }
         free_deferred_command(cmd);
         free(command_list->list);
+
+        finished_lists.erase(command_list->identity);
 
         // we also need to delete all ranges occupied by this list
         while (!command_list->memory_ranges.empty()) {
@@ -1626,9 +1629,8 @@ std::vector<std::pair<Address, renderer::Context *>> runtime_contexts(EmuEnvStat
 renderer::CommandList *resolve_deferred_command_list(EmuEnvState &emuenv, uint64_t identity) {
     if (!(identity & 1)) return nullptr;
     for (const auto &[context, address] : emuenv.gxm.deferred_contexts)
-        for (const auto &range : context->command_list_ranges)
-            if (range.command_list && range.command_list->identity == identity)
-                return range.command_list->list;
+        if (const auto list = context->finished_lists.find(identity); list != context->finished_lists.end())
+            return list->second;
     return nullptr;
 }
 
@@ -2115,6 +2117,7 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             else {
                 list->list = new (std::malloc(sizeof(renderer::CommandList))) renderer::CommandList{
                     nodes[saved.first], nodes[saved.last], context->renderer.get()};
+                context->finished_lists[saved.identity] = list->list;
                 // Only the guest wrapper's first pointer is guest-visible.
                 // Guest RAM already contains the stable token. Do not rewrite
                 // reused output wrappers: they may now identify another list.
@@ -4205,7 +4208,11 @@ EXPORT(int, sceGxmEndCommandList, SceGxmContext *deferredContext, SceGxmCommandL
     commandList->list = reinterpret_cast<renderer::CommandList *>(deferredContext->curr_command_list->identity);
 
     // insert last memory range
-    deferredContext->insert_new_memory_range();
+    {
+        const std::lock_guard<std::recursive_mutex> lists_guard(deferredContext->command_lists_lock);
+        deferredContext->insert_new_memory_range();
+        deferredContext->finished_lists[identity] = deferredContext->curr_command_list->list;
+    }
     deferredContext->curr_command_list = nullptr;
 
     // Reset active state
