@@ -156,6 +156,14 @@ inline std::optional<PixelRect> locate(const SurfaceGeometry &s, const uint32_t 
     return PixelRect{ static_cast<uint32_t>(px), static_cast<uint32_t>(py), w, h };
 }
 
+// The same for a fill, which may count in smaller pixels than the surface has (two of 32 bit for one of four half floats)
+inline std::optional<PixelRect> locate_fill(const SurfaceGeometry &s, const uint32_t address, const uint32_t stride, const uint32_t x, const uint32_t y, const uint32_t w, const uint32_t h, const uint32_t bytes_per_pixel) {
+    const uint64_t first = static_cast<uint64_t>(x) * bytes_per_pixel, size = static_cast<uint64_t>(w) * bytes_per_pixel;
+    if (s.bytes_per_pixel == 0 || first % s.bytes_per_pixel != 0 || size % s.bytes_per_pixel != 0 || first > UINT32_MAX || size > UINT32_MAX)
+        return std::nullopt;
+    return locate(s, address, stride, static_cast<uint32_t>(first / s.bytes_per_pixel), y, static_cast<uint32_t>(size / s.bytes_per_pixel), h);
+}
+
 inline bool rects_overlap(const PixelRect &a, const PixelRect &b) {
     return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }

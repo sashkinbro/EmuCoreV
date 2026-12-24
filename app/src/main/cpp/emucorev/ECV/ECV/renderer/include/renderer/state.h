@@ -22,6 +22,7 @@
 #include <renderer/commands.h>
 #include <renderer/frame_host.h>
 #include <renderer/performance_stats.h>
+#include <renderer/repeat_pace.h>
 #include <renderer/snapshot_gate.h>
 #include <renderer/finish.h>
 #include <renderer/first_present.h>
@@ -139,7 +140,7 @@ struct State {
     inline static std::atomic<uint64_t> next_identity{ 1 };
     const uint64_t identity = next_identity.fetch_add(1, std::memory_order_relaxed);
 
-    bool should_display;
+    std::atomic<bool> should_display{ false }; // a picture of the game waits to be shown
     // From threads other than the render thread: also ends its wait for the next batch.
     void request_display() {
         should_display = true;
@@ -150,7 +151,12 @@ struct State {
     bool transfer_signal_pending = false;
 
     adpf::GpuBusyTime gpu_busy; // for the hints to the system
-    std::atomic<bool> async_flip_requested{ false };
+    // the picture once more, for what lies on top of it; from any thread
+    RepeatPace repeat_pace;
+    void request_repeat() {
+        repeat_pace.request();
+        command_buffer_queue.wake();
+    }
     std::atomic<int> pending_vsync{ -1 };
     enum class RenderTaskPhase { Idle, Pending, Running, Finished };
     std::mutex render_task_mutex;

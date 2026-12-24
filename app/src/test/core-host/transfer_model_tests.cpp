@@ -1,4 +1,5 @@
 // P12: transfer format conversion against an independent reference, the 2x2 box downscale and the GPU eligibility geometry.
+#include <renderer/transfer_fill.h>
 #include <renderer/transfer_model.h>
 
 #include <gtest/gtest.h>
@@ -197,4 +198,30 @@ TEST(TransferGpuGeometry, Overlap) {
     EXPECT_TRUE(rects_overlap({ 0, 0, 10, 10 }, { 9, 9, 5, 5 }));
     EXPECT_FALSE(rects_overlap({ 0, 0, 10, 10 }, { 10, 0, 5, 5 }));
     EXPECT_FALSE(rects_overlap({ 0, 0, 10, 10 }, { 0, 10, 5, 5 }));
+}
+
+TEST(TransferGpuGeometry, a_fill_in_smaller_pixels_covers_whole_ones_of_the_surface) {
+    // Assassin's Creed clears 704x576 of four half floats with two fills of 32 bit, 1024 and 384 pixels wide
+    const SurfaceGeometry s{ 0x6078C000, 704 * 8, 704, 576, 8 };
+    EXPECT_EQ(locate_fill(s, 0x6078C000, 704 * 8, 0, 0, 1024, 576, 4), (PixelRect{ 0, 0, 512, 576 }));
+    EXPECT_EQ(locate_fill(s, 0x6078C000, 704 * 8, 1024, 0, 384, 576, 4), (PixelRect{ 512, 0, 192, 576 }));
+    EXPECT_FALSE(locate_fill(s, 0x6078C000, 704 * 8, 1, 0, 2, 1, 4)); // half a pixel at either end
+    EXPECT_FALSE(locate_fill(s, 0x6078C000, 704 * 8, 0, 0, 3, 1, 4));
+    EXPECT_FALSE(locate_fill(s, 0x6078C000, 704 * 8, 1024, 0, 386, 576, 4)); // beyond the row
+    EXPECT_EQ(locate_fill(s, 0x6078C000, 704 * 8, 3, 2, 5, 6, 8), (PixelRect{ 3, 2, 5, 6 }));
+}
+
+TEST(TransferFill, a_pixel_of_the_surface_is_made_of_whole_pixels_of_the_fill) {
+    using namespace renderer;
+    uint8_t pixel[transfer_fill_max_pixel_bytes], out[transfer_fill_max_pixel_bytes] = {};
+    ASSERT_EQ(build_transfer_fill_pixel(0x44332211, 4, pixel), 4u);
+    ASSERT_TRUE(tile_transfer_fill(pixel, 4, out, 8));
+    const uint8_t expected[8] = { 0x11, 0x22, 0x33, 0x44, 0x11, 0x22, 0x33, 0x44 };
+    EXPECT_EQ(std::memcmp(out, expected, 8), 0);
+    ASSERT_EQ(build_transfer_fill_pixel(0x44332211, 2, pixel), 2u);
+    ASSERT_TRUE(tile_transfer_fill(pixel, 2, out, 4));
+    const uint8_t narrow[4] = { 0x11, 0x22, 0x11, 0x22 };
+    EXPECT_EQ(std::memcmp(out, narrow, 4), 0);
+    EXPECT_FALSE(tile_transfer_fill(pixel, 8, out, 4));
+    EXPECT_FALSE(tile_transfer_fill(pixel, 0, out, 4));
 }

@@ -21,6 +21,7 @@
 #include <renderer/vulkan/gxm_to_vulkan.h>
 #include <renderer/vulkan/gpu_resource_cleanup.h>
 #include <renderer/functions.h>
+#include <renderer/transfer_fill.h>
 #include <renderer/transfer_model.h>
 #include <renderer/vulkan/colour_format_model.h>
 #include <renderer/vulkan/surface_pack.h>
@@ -682,66 +683,24 @@ ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Addr
     return info;
 }
 
-bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKind kind, const SceGxmTransferImage &src, const SceGxmTransferImage &dst,
-    const SceGxmTransferType src_type, const SceGxmTransferType dst_type, const uint32_t fill_color) {
-    // the surface sync writes the destination back to guest memory (the DoubleBuffer mapping forwards its mirror like a scene end does)
-    if (!state.features.enable_memory_mapping)
-        return false;
-    constexpr SceGxmTransferFormat rgba8 = SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR;
-    if (dst.format != rgba8 || dst_type != SCE_GXM_TRANSFER_LINEAR || (kind != ColorTransferKind::Fill && (src.format != rgba8 || src_type != SCE_GXM_TRANSFER_LINEAR)))
-        return false;
-    VKContext &context = *static_cast<VKContext *>(state.context);
+static transfer::SurfaceGeometry transfer_geometry(const ColorSurfaceCacheInfo &surface) {
+    return { surface.data.address(), surface.stride_bytes, surface.original_width, surface.original_height, static_cast<uint32_t>(gxm::bits_per_pixel(surface.format) / 8) };
+}
 
-    const uint32_t src_w = src.width, src_h = src.height;
-    const uint32_t dst_w = kind == ColorTransferKind::Copy ? src.width : dst.width;
-    const uint32_t dst_h = kind == ColorTransferKind::Copy ? src.height : dst.height;
-    if (kind == ColorTransferKind::Downscale && !transfer::is_exact_half(src_w, src_h, dst_w, dst_h))
-        return false;
-    if (dst.stride <= 0 || (kind != ColorTransferKind::Fill && src.stride <= 0))
-        return false;
-
-    ColorSurfaceCacheInfo *dst_info = find_transfer_surface(mem, dst.address.address());
-    if (dst_info == nullptr)
-        return false;
-    const auto geometry = [](const ColorSurfaceCacheInfo &i) {
-        return transfer::SurfaceGeometry{ i.data.address(), i.stride_bytes, i.original_width, i.original_height, 4 };
+std::array<vk::Offset3D, 2> VKSurfaceCache::scaled_rect(const ColorSurfaceCacheInfo &surface, const transfer::PixelRect &rect) const {
+    const auto scaled = [this](const uint32_t v, const uint32_t limit) {
+        return static_cast<int32_t>(std::min<float>(std::floor(v * state.res_multiplier), static_cast<float>(limit)));
     };
-    const auto dst_rect = transfer::locate(geometry(*dst_info), dst.address.address(), static_cast<uint32_t>(dst.stride), dst.x, dst.y, dst_w, dst_h);
-    if (!dst_rect)
-        return false;
+    return { vk::Offset3D{ scaled(rect.x, surface.texture.width), scaled(rect.y, surface.texture.height), 0 },
+        vk::Offset3D{ scaled(rect.x + rect.w, surface.texture.width), scaled(rect.y + rect.h, surface.texture.height), 1 } };
+}
 
-    ColorSurfaceCacheInfo *src_info = nullptr;
-    std::optional<transfer::PixelRect> src_rect;
-    if (kind != ColorTransferKind::Fill) {
-        src_info = find_transfer_surface(mem, src.address.address());
-        if (src_info == nullptr)
-            return false;
-        src_rect = transfer::locate(geometry(*src_info), src.address.address(), static_cast<uint32_t>(src.stride), src.x, src.y, src_w, src_h);
-        if (!src_rect || (src_info == dst_info && transfer::rects_overlap(*src_rect, *dst_rect)))
-            return false;
-    }
-
-    const float m = state.res_multiplier;
-    const auto scaled = [&](const ColorSurfaceCacheInfo &i, const transfer::PixelRect &r) {
-        const auto clampi = [](float v, uint32_t limit) { return static_cast<int32_t>(std::min<float>(std::max(v, 0.0f), static_cast<float>(limit))); };
-        return std::array<vk::Offset3D, 2>{ vk::Offset3D{ clampi(std::floor(r.x * m), i.texture.width), clampi(std::floor(r.y * m), i.texture.height), 0 },
-            vk::Offset3D{ clampi(std::floor((r.x + r.w) * m), i.texture.width), clampi(std::floor((r.y + r.h) * m), i.texture.height), 1 } };
-    };
-
-    // The blit is recorded into the scene command stream, in order with the draws that wrote the surfaces and the scenes that read the
+vk::CommandBuffer VKSurfaceCache::transfer_commands(VKContext &context) {
+    // The transfer is recorded into the scene command stream, in order with the draws that wrote the surfaces and the scenes that read the
     // destination (a separate submission cannot be ordered against a scene that is still being recorded). Between two scenes a recording
     // is opened for it. All barriers are the vkutil sync tracker's (transition_to / the surface sync's own use_in_place).
     if (!context.render_target)
-        return false;
-    std::unique_ptr<vkutil::Image> temp;
-    if (kind == ColorTransferKind::Fill) {
-        temp = std::make_unique<vkutil::Image>();
-        temp->width = 1;
-        temp->height = 1;
-        temp->format = vk::Format::eR8G8B8A8Unorm;
-        // blit source: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
-        temp->init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(temp->format));
-    }
+        return nullptr;
     if (!context.is_recording)
         context.start_recording();
 #if ECV_LAB_PROF
@@ -750,90 +709,236 @@ bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKi
 #endif
     if (context.in_renderpass)
         context.stop_render_pass();
-    {
-        vk::CommandBuffer transfer_cmd = context.render_cmd;
-        vkutil::Image *source_image = nullptr;
-        if (kind == ColorTransferKind::Fill) {
-            temp->transition_to(transfer_cmd, vkutil::ImageLayout::TransferDst);
-            // unorm8 of the four bytes of the fill value (little endian: R G B A), exact
-            const vk::ClearColorValue color{ std::array<float, 4>{ static_cast<float>(fill_color & 0xFF) / 255.0f, static_cast<float>((fill_color >> 8) & 0xFF) / 255.0f,
-                static_cast<float>((fill_color >> 16) & 0xFF) / 255.0f, static_cast<float>((fill_color >> 24) & 0xFF) / 255.0f } };
-            transfer_cmd.clearColorImage(temp->image, vk::ImageLayout::eTransferDstOptimal, color, vkutil::color_subresource_range);
-            temp->transition_to(transfer_cmd, vkutil::ImageLayout::TransferSrc);
-            source_image = temp.get();
-        } else if (src_info != dst_info) {
-            src_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::TransferSrc);
-            source_image = &src_info->texture;
-        } else {
-            source_image = &src_info->texture;
-        }
-        // a transfer between two (non-overlapping) rects of one surface reads and writes the same image: one layout for both
-        // (GENERAL), instead of a source and a destination layout the image cannot be in at the same time
-        const bool same_image = src_info == dst_info;
-        if (same_image) {
-            vkutil::sync::Batch batch;
-            dst_info->texture.use(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead | vkutil::sync::A::eTransferWrite, vk::ImageLayout::eGeneral);
-            batch.flush(transfer_cmd);
-        } else {
-            dst_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::TransferDst);
-        }
+    return context.render_cmd;
+}
 
-        const std::array<vk::Offset3D, 2> src_offsets = kind == ColorTransferKind::Fill
-            ? std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, vk::Offset3D{ 1, 1, 1 } }
-            : scaled(*src_info, *src_rect);
-        const vk::ImageBlit blit{
-            .srcSubresource = vkutil::color_subresource_layer,
-            .srcOffsets = src_offsets,
-            .dstSubresource = vkutil::color_subresource_layer,
-            .dstOffsets = scaled(*dst_info, *dst_rect)
-        };
-        // a copy and a fill replicate texels; the exact 2:1 downscale is the average of the four texels under each output texel
-        const vk::Filter filter = kind == ColorTransferKind::Downscale ? vk::Filter::eLinear : vk::Filter::eNearest;
-        blit_or_copy(transfer_cmd, source_image->image, source_image->format, vk::Extent2D{ source_image->width, source_image->height },
-            same_image ? vk::ImageLayout::eGeneral : vk::ImageLayout::eTransferSrcOptimal, dst_info->texture.image, dst_info->texture.format,
-            same_image ? vk::ImageLayout::eGeneral : vk::ImageLayout::eTransferDstOptimal, blit, filter, "surface transfer");
-
-        if (src_info != nullptr && !same_image)
-            src_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
-        dst_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
-    }
-    if (temp)
-        state.frame().destroy_queue.add_image(*temp);
+void VKSurfaceCache::note_transfer_write(ColorSurfaceCacheInfo &surface, const transfer::PixelRect &rect, const bool write_back) {
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    surface.last_frame_rendered = context.frame_timestamp;
+    surface.last_render_seq = ++op_seq;
+    surface.last_write_scene = context.scene_timestamp;
+    if (!write_back)
+        return;
 
     // the destination now holds newer content than guest memory: mark what was written (write-back bounds) and write it
     // back like the end of a scene would, so that guest reads of the destination see the transfer
-    dst_info->last_frame_rendered = context.frame_timestamp;
-    dst_info->last_render_seq = ++op_seq;
-    dst_info->last_write_scene = context.scene_timestamp;
-    const int32_t t0x = static_cast<int32_t>(dst_rect->x), t0y = static_cast<int32_t>(dst_rect->y);
-    const int32_t t1x = static_cast<int32_t>(dst_rect->x + dst_rect->w), t1y = static_cast<int32_t>(dst_rect->y + dst_rect->h);
-    dst_info->scene_x0 = t0x;
-    dst_info->scene_y0 = t0y;
-    dst_info->scene_x1 = t1x;
-    dst_info->scene_y1 = t1y;
+    const int32_t x0 = static_cast<int32_t>(rect.x), y0 = static_cast<int32_t>(rect.y);
+    const int32_t x1 = static_cast<int32_t>(rect.x + rect.w), y1 = static_cast<int32_t>(rect.y + rect.h);
+    surface.scene_x0 = x0;
+    surface.scene_y0 = y0;
+    surface.scene_x1 = x1;
+    surface.scene_y1 = y1;
     const auto align_down32 = [](int32_t v) { return (v / 32) * 32; };
     const auto align_up32 = [&](int32_t v, int32_t limit) { return std::min(((v + 31) / 32) * 32, limit); };
-    dst_info->written_x0 = std::min(dst_info->written_x0, align_down32(t0x));
-    dst_info->written_y0 = std::min(dst_info->written_y0, align_down32(t0y));
-    dst_info->written_x1 = std::max(dst_info->written_x1, align_up32(t1x, dst_info->original_width));
-    dst_info->written_y1 = std::max(dst_info->written_y1, align_up32(t1y, dst_info->original_height));
-    {
-        // written back to guest memory by the scene stream itself (an identity RGBA8 surface needs no CPU post step)
-        ColorSurfaceCacheInfo *prev_last_written = last_written_surface;
-        *dst_info->need_surface_sync = true;
-        last_written_surface = dst_info;
-        ColorSurfaceCacheInfo *synced = perform_surface_sync();
-        last_written_surface = prev_last_written;
-        // queued behind the submit that carries this blit: DoubleBuffer forwards the mirror the sync wrote to guest memory, the zero-copy
-        // mapping (the sync wrote guest memory itself) tells the write traps
-        if (synced != nullptr && synced->need_buffer_sync) {
-            if (const auto request = context.make_buffer_sync_request(*synced))
-                context.pending_buffer_syncs.push_back(*request);
-        }
+    surface.written_x0 = std::min(surface.written_x0, align_down32(x0));
+    surface.written_y0 = std::min(surface.written_y0, align_down32(y0));
+    surface.written_x1 = std::max(surface.written_x1, align_up32(x1, surface.original_width));
+    surface.written_y1 = std::max(surface.written_y1, align_up32(y1, surface.original_height));
+
+    // written back to guest memory by the scene stream itself (the bytes of these surfaces need no CPU post step)
+    ColorSurfaceCacheInfo *prev_last_written = last_written_surface;
+    *surface.need_surface_sync = true;
+    last_written_surface = &surface;
+    ColorSurfaceCacheInfo *synced = perform_surface_sync();
+    last_written_surface = prev_last_written;
+    // queued behind the submit that carries this transfer: DoubleBuffer forwards the mirror the sync wrote to guest memory, the zero-copy
+    // mapping (the sync wrote guest memory itself) tells the write traps
+    if (synced != nullptr && synced->need_buffer_sync) {
+        if (const auto request = context.make_buffer_sync_request(*synced))
+            context.pending_buffer_syncs.push_back(*request);
     }
     context.transfer_unsubmitted = true;
+}
 
-    LOG_INFO_ONCE("Colour transfer ({}) done on the GPU: {}x{} RGBA8", kind == ColorTransferKind::Copy ? "copy" : kind == ColorTransferKind::Downscale ? "downscale" : "fill", dst_rect->w, dst_rect->h);
+bool VKSurfaceCache::try_transfer_color_gpu(MemState &mem, const ColorTransferKind kind, const SceGxmTransferImage &src, const SceGxmTransferImage &dst,
+    const SceGxmTransferType src_type, const SceGxmTransferType dst_type) {
+    // the surface sync writes the destination back to guest memory (the DoubleBuffer mapping forwards its mirror like a scene end does)
+    if (!state.features.enable_memory_mapping)
+        return false;
+    constexpr SceGxmTransferFormat rgba8 = SCE_GXM_TRANSFER_FORMAT_U8U8U8U8_ABGR;
+    if (dst.format != rgba8 || dst_type != SCE_GXM_TRANSFER_LINEAR || src.format != rgba8 || src_type != SCE_GXM_TRANSFER_LINEAR)
+        return false;
+    VKContext &context = *static_cast<VKContext *>(state.context);
+
+    const uint32_t dst_w = kind == ColorTransferKind::Copy ? src.width : dst.width;
+    const uint32_t dst_h = kind == ColorTransferKind::Copy ? src.height : dst.height;
+    if (kind == ColorTransferKind::Downscale && !transfer::is_exact_half(src.width, src.height, dst_w, dst_h))
+        return false;
+    if (dst.stride <= 0 || src.stride <= 0)
+        return false;
+
+    ColorSurfaceCacheInfo *dst_info = find_transfer_surface(mem, dst.address.address());
+    if (dst_info == nullptr)
+        return false;
+    const auto dst_rect = transfer::locate(transfer_geometry(*dst_info), dst.address.address(), static_cast<uint32_t>(dst.stride), dst.x, dst.y, dst_w, dst_h);
+    if (!dst_rect)
+        return false;
+    ColorSurfaceCacheInfo *src_info = find_transfer_surface(mem, src.address.address());
+    if (src_info == nullptr)
+        return false;
+    const auto src_rect = transfer::locate(transfer_geometry(*src_info), src.address.address(), static_cast<uint32_t>(src.stride), src.x, src.y, src.width, src.height);
+    if (!src_rect || (src_info == dst_info && transfer::rects_overlap(*src_rect, *dst_rect)))
+        return false;
+
+    const vk::CommandBuffer transfer_cmd = transfer_commands(context);
+    if (!transfer_cmd)
+        return false;
+    // a transfer between two (non-overlapping) rects of one surface reads and writes the same image: one layout for both
+    // (GENERAL), instead of a source and a destination layout the image cannot be in at the same time
+    const bool same_image = src_info == dst_info;
+    if (same_image) {
+        vkutil::sync::Batch batch;
+        dst_info->texture.use(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead | vkutil::sync::A::eTransferWrite, vk::ImageLayout::eGeneral);
+        batch.flush(transfer_cmd);
+    } else {
+        src_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::TransferSrc);
+        dst_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::TransferDst);
+    }
+    const vk::ImageBlit blit{
+        .srcSubresource = vkutil::color_subresource_layer,
+        .srcOffsets = scaled_rect(*src_info, *src_rect),
+        .dstSubresource = vkutil::color_subresource_layer,
+        .dstOffsets = scaled_rect(*dst_info, *dst_rect)
+    };
+    // a copy replicates texels; the exact 2:1 downscale is the average of the four texels under each output texel
+    const vk::Filter filter = kind == ColorTransferKind::Downscale ? vk::Filter::eLinear : vk::Filter::eNearest;
+    blit_or_copy(transfer_cmd, src_info->texture.image, src_info->texture.format, vk::Extent2D{ src_info->texture.width, src_info->texture.height },
+        same_image ? vk::ImageLayout::eGeneral : vk::ImageLayout::eTransferSrcOptimal, dst_info->texture.image, dst_info->texture.format,
+        same_image ? vk::ImageLayout::eGeneral : vk::ImageLayout::eTransferDstOptimal, blit, filter, "surface transfer");
+    if (!same_image)
+        src_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
+    dst_info->texture.transition_to(transfer_cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
+
+    note_transfer_write(*dst_info, *dst_rect, true);
+
+    LOG_INFO_ONCE("Colour transfer ({}) done on the GPU: {}x{} RGBA8", kind == ColorTransferKind::Copy ? "copy" : "downscale", dst_rect->w, dst_rect->h);
+    return true;
+}
+
+// What an image of the surface holds where its guest pixels are these bytes. Only formats whose images have the guest's bytes.
+static std::optional<std::array<float, 4>> texel_of(const SceGxmColorBaseFormat format, const vk::Format host_format, const uint8_t *bytes) {
+    std::array<float, 4> texel{};
+    if (format == SCE_GXM_COLOR_BASE_FORMAT_U8U8U8U8 && host_format == vk::Format::eR8G8B8A8Unorm) {
+        for (size_t i = 0; i < 4; i++)
+            texel[i] = static_cast<float>(bytes[i]) / 255.0f;
+        return texel;
+    }
+    if (format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && host_format == vk::Format::eR16G16B16A16Sfloat) {
+        for (size_t i = 0; i < 4; i++) {
+            uint16_t half;
+            std::memcpy(&half, bytes + 2 * i, sizeof(half));
+            if ((half & 0x7C00) == 0x7C00 || ((half & 0x7C00) == 0 && (half & 0x3FF) != 0))
+                return std::nullopt; // a clear need not keep the bits of these
+            texel[i] = colourmodel::half_to_float(half);
+        }
+        return texel;
+    }
+    return std::nullopt;
+}
+
+vkutil::Image &VKSurfaceCache::fill_texel(const vk::CommandBuffer cmd, const vk::Format format, const std::array<float, 4> &color) {
+    const auto found = std::find_if(fill_texels.begin(), fill_texels.end(), [&](const std::unique_ptr<FillTexel> &texel) {
+        return texel->format == format && std::memcmp(texel->color.data(), color.data(), sizeof(color)) == 0;
+    });
+    if (found != fill_texels.end()) {
+        std::rotate(found, found + 1, fill_texels.end());
+        return fill_texels.back()->image;
+    }
+    if (fill_texels.size() == max_fill_texels) {
+        state.frame().destroy_queue.add_image(fill_texels.front()->image);
+        fill_texels.erase(fill_texels.begin());
+    }
+    FillTexel &texel = *fill_texels.emplace_back(std::make_unique<FillTexel>());
+    texel.format = format;
+    texel.color = color;
+    texel.image.width = 1;
+    texel.image.height = 1;
+    texel.image.format = format;
+    // blit source: blit_draw_usages in case the blit has to be drawn (blit_or_copy)
+    texel.image.init_image(vk::ImageUsageFlagBits::eTransferSrc | vk::ImageUsageFlagBits::eTransferDst | blit_draw_usages(format));
+    texel.image.transition_to(cmd, vkutil::ImageLayout::TransferDst);
+    cmd.clearColorImage(texel.image.image, vk::ImageLayout::eTransferDstOptimal, vk::ClearColorValue{ color }, vkutil::color_subresource_range);
+    texel.image.transition_to(cmd, vkutil::ImageLayout::TransferSrc);
+    return texel.image;
+}
+
+bool VKSurfaceCache::try_fill_gpu(MemState &mem, const SceGxmTransferImage &dst, const uint32_t fill_color) {
+    if (!state.features.enable_memory_mapping || dst.stride <= 0 || dst.width == 0 || dst.height == 0)
+        return false;
+    uint8_t pixel[transfer_fill_max_pixel_bytes];
+    const uint32_t pixel_bytes = build_transfer_fill_pixel(fill_color, gxm::get_bits_per_pixel(dst.format) / 8, pixel);
+    uint64_t first = 0, end = 0;
+    if (pixel_bytes == 0 || !transfer_fill_span(dst.address.address(), dst.x, dst.y, dst.width, dst.height, dst.stride, pixel_bytes, first, end)
+        || end > UINT32_MAX || !is_valid_addr_range(mem, static_cast<Address>(first), static_cast<Address>(end)))
+        return false;
+
+    ColorSurfaceCacheInfo *surface = find_transfer_surface(mem, dst.address.address(), false);
+    if (surface == nullptr || surface->swizzle.r != vk::ComponentSwizzle::eR)
+        return false;
+    const transfer::SurfaceGeometry geometry = transfer_geometry(*surface);
+    const auto rect = transfer::locate_fill(geometry, dst.address.address(), static_cast<uint32_t>(dst.stride), dst.x, dst.y, dst.width, dst.height, pixel_bytes);
+    uint8_t surface_pixel[transfer_fill_max_pixel_bytes];
+    if (!rect || geometry.bytes_per_pixel > sizeof(surface_pixel) || !tile_transfer_fill(pixel, pixel_bytes, surface_pixel, geometry.bytes_per_pixel))
+        return false;
+    const auto color = texel_of(surface->format, surface->texture.format, surface_pixel);
+    if (!color)
+        return false;
+
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    const vk::CommandBuffer cmd = transfer_commands(context);
+    if (!cmd)
+        return false;
+    // snapshots and other surfaces that have some of these bytes
+    drop_transfer_snapshots(static_cast<Address>(first), static_cast<Address>(end));
+    for (auto &[address, other] : color_address_lookup) {
+        if (address >= end)
+            break;
+        if (other != nullptr && other != surface && other->dirty && static_cast<uint64_t>(address) + other->total_bytes > first)
+            *other->dirty = true;
+    }
+
+    const vkutil::Image &texel = fill_texel(cmd, surface->texture.format, *color);
+    surface->texture.transition_to(cmd, vkutil::ImageLayout::TransferDst);
+    const vk::ImageBlit blit{
+        .srcSubresource = vkutil::color_subresource_layer,
+        .srcOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ 0, 0, 0 }, vk::Offset3D{ 1, 1, 1 } },
+        .dstSubresource = vkutil::color_subresource_layer,
+        .dstOffsets = scaled_rect(*surface, *rect)
+    };
+    blit_or_copy(cmd, texel.image, texel.format, vk::Extent2D{ 1, 1 }, vk::ImageLayout::eTransferSrcOptimal, surface->texture.image, surface->texture.format,
+        vk::ImageLayout::eTransferDstOptimal, blit, vk::Filter::eNearest, "surface fill");
+    surface->texture.transition_to(cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
+
+    const bool made_later = state.mapping_method == MappingMethod::DoubleBuffer && state.guest_forward.started();
+    note_transfer_write(*surface, *rect, !made_later);
+    if (made_later) {
+        // the write-backs of transfers recorded just before come first
+        if (!context.pending_buffer_syncs.empty())
+            submit_recorded_transfers(context);
+        // The mapped buffer does not get the fill, and the guest only when it looks. In line with the pictures of the scenes before and after.
+        surface->mirror_complete = false;
+        const uint32_t stride = static_cast<uint32_t>(dst.stride), row_bytes = rect->w * geometry.bytes_per_pixel;
+        std::array<uint8_t, transfer_fill_max_pixel_bytes> bytes{};
+        std::memcpy(bytes.data(), pixel, pixel_bytes);
+        const GuestForward::Rows rows{ nullptr, static_cast<Address>(first), stride, row_bytes, dst.height,
+            std::make_shared<const GuestForward::Make>([bytes, pixel_bytes, stride, row_bytes](uint8_t *to, uint32_t, const uint32_t count) {
+                for (uint32_t row = 0; row < count; row++)
+                    fill_transfer_row(to + static_cast<size_t>(row) * stride, row_bytes / pixel_bytes, bytes.data(), pixel_bytes);
+            }) };
+        state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([this, &mem, rows]() {
+            const std::shared_lock<std::shared_mutex> transition_lock(mem.external_transition_mutex);
+            if (state.guest_forward.defer(rows))
+                return;
+            std::vector<uint8_t> row(rows.stride);
+            (*rows.make)(row.data(), 0, 1);
+            surface_sync_internal_write = true;
+            for (uint32_t i = 0; i < rows.count; i++)
+                std::memcpy(Ptr<uint8_t>(rows.first + i * rows.stride).get(mem), row.data(), rows.row_bytes);
+            surface_sync_internal_write = false;
+        }) });
+    }
+
+    LOG_INFO_ONCE("Colour transfer (fill) done on the GPU: {}x{} {}", rect->w, rect->h, vk::to_string(surface->texture.format));
     return true;
 }
 
@@ -1241,6 +1346,10 @@ void VKSurfaceCache::flush_all_surfaces(MemState &mem) {
 }
 
 void VKSurfaceCache::cleanup() {
+    for (const std::unique_ptr<FillTexel> &texel : fill_texels)
+        texel->image.destroy();
+    fill_texels.clear();
+
     for (auto &[key, fb] : framebuffer_array) {
         state.device.destroy(fb.standard);
         state.device.destroy(fb.shader_interlock);
@@ -3345,6 +3454,16 @@ std::map<Address, ColorSurfaceCacheInfo *>::iterator VKSurfaceCache::find_color_
     return contains(it) ? it : color_address_lookup.end();
 }
 
+bool VKSurfaceCache::has_color_surface(const Address first, const Address end) const {
+    for (const auto &[address, info] : color_address_lookup) {
+        if (address >= end)
+            break;
+        if (info != nullptr && static_cast<uint64_t>(address) + info->total_bytes > first)
+            return true;
+    }
+    return false;
+}
+
 void VKSurfaceCache::mark_guest_range_written(Address first, Address end) {
     drop_transfer_snapshots(first, end);
     for (auto &[address, info] : color_address_lookup) {
@@ -4231,9 +4350,16 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
 
         last_written_surface->need_buffer_sync = false;
         last_written_surface->need_post_surface_sync = true;
-    } else {
+        last_written_surface->post_sync_from_mirror = false;
+    } else if (is_swizzle_identity || state.mapping_method != MappingMethod::DoubleBuffer) {
         last_written_surface->need_buffer_sync = !last_written_surface->gpu_read_sync_only;
         last_written_surface->need_post_surface_sync = !is_swizzle_identity;
+        last_written_surface->post_sync_from_mirror = false;
+    } else {
+        // copied and put in the order of the guest at once
+        last_written_surface->need_buffer_sync = false;
+        last_written_surface->need_post_surface_sync = !last_written_surface->gpu_read_sync_only;
+        last_written_surface->post_sync_from_mirror = true;
     }
 
     // the written rect: the clamped sync rect, or the whole surface
@@ -4432,6 +4558,21 @@ static bool made_from_readback(const PostSurfaceSync &job) {
         || surface_sync_needs_se5_repack(job.format, job.host_format) || surface_fallback_repack(job.format, job.host_format) != colourmodel::Repack::None;
 }
 
+// `pixels` in the order the components have on the GPU get the order the guest expects
+static void order_components(uint8_t *pixels, const uint32_t pixel_count, const PostSurfaceSync &job) {
+    switch (vk::componentBits(job.host_format, 0)) {
+    case 8:
+        swizzle_text_T<uint8_t>(pixels, pixel_count, job);
+        break;
+    case 16:
+        swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(pixels), pixel_count, job);
+        break;
+    case 32:
+        swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(pixels), pixel_count, job);
+        break;
+    }
+}
+
 // What the GPU has written there, copied first where reading it in small steps would be slow
 static const uint8_t *finished_readback(const PostSurfaceSync &job, const size_t offset, const size_t size) {
     if (job.readback_needs_invalidate && job.readback_allocation)
@@ -4476,7 +4617,32 @@ static void make_guest_rows(const PostSurfaceSync &job, uint8_t *to, const uint3
     }
 }
 
+// The part of the guest's memory that was drawn
+static GuestForward::Rows written_rows(const PostSurfaceSync &job) {
+    const uint32_t pixel_bytes = gxm::bits_per_pixel(job.format) / 8;
+    const bool part = job.rect_x0 >= 0 && job.rect_y0 >= 0 && job.rect_width > 0 && job.rect_height > 0
+        && static_cast<uint32_t>(job.rect_x0) + job.rect_width <= job.width && static_cast<uint32_t>(job.rect_y0) + job.rect_height <= job.height;
+    const uint32_t x = part ? static_cast<uint32_t>(job.rect_x0) : 0, y = part ? static_cast<uint32_t>(job.rect_y0) : 0;
+    return { nullptr, job.address + y * job.stride_bytes + x * pixel_bytes, job.stride_bytes,
+        std::min((part ? job.rect_width : job.width) * pixel_bytes, job.stride_bytes), part ? job.rect_height : job.height };
+}
+
 bool VKSurfaceCache::defer_post_surface_sync(const PostSurfaceSync &job) {
+    if (job.from_mirror && job.address && job.stride_bytes != 0 && job.height != 0) {
+        GuestForward::Rows drawn = written_rows(job);
+        drawn.source = state.mirror_of(drawn.first, drawn.end() - drawn.first);
+        if (!drawn.source)
+            return false;
+        drawn.make = std::make_shared<const GuestForward::Make>([job, source = drawn.source, stride = drawn.stride, row_bytes = drawn.row_bytes](uint8_t *to, const uint32_t first_row, const uint32_t rows) {
+            const uint32_t pixels = row_bytes / (gxm::bits_per_pixel(job.format) / 8);
+            for (uint32_t row = 0; row < rows; row++) {
+                uint8_t *const line = to + static_cast<size_t>(row) * stride;
+                std::memcpy(line, source + static_cast<size_t>(first_row + row) * stride, row_bytes);
+                order_components(line, pixels, job);
+            }
+        });
+        return state.guest_forward.defer(drawn);
+    }
     if (!job.address || job.stride_bytes == 0 || job.height == 0 || !job.readback || !job.readback_buffer || !made_from_readback(job))
         return false;
     uint32_t first_row = 0, rows = job.height;
@@ -4515,6 +4681,19 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
         return;
     }
 
+    if (!needs_readback) {
+        // only the order of the components is different
+        if (job.swizzle_r == vk::ComponentSwizzle::eR)
+            return;
+        const GuestForward::Rows drawn = written_rows(job);
+        if (job.from_mirror)
+            state.copy_mirrors_to_guest(mem, drawn.first, drawn.stride, drawn.row_bytes, drawn.count);
+        const uint32_t row_pixels = drawn.row_bytes / (gxm::bits_per_pixel(job.format) / 8);
+        for (uint32_t row = 0; row < drawn.count; row++)
+            order_components(Ptr<uint8_t>(drawn.first + row * drawn.stride).get(mem), row_pixels, job);
+        return;
+    }
+
     uint32_t y0 = 0;
     uint32_t rows = job.height;
     if (!needs_additional_mem && job.rect_height > 0 && job.rect_y0 >= 0
@@ -4549,19 +4728,6 @@ void VKSurfaceCache::perform_post_surface_sync(const MemState &mem, const PostSu
         int src_stride = pixel_stride * 4;
         int dst_stride = pixel_stride * 3;
         sws_scale(sws.context, &src_slice, &src_stride, 0, job.height, &dst_slice, &dst_stride);
-        return;
-    }
-
-    switch (vk::componentBits(job.host_format, 0)) {
-    case 8:
-        swizzle_text_T<uint8_t>(dst_slice, slice_pixels, job);
-        break;
-    case 16:
-        swizzle_text_T<uint16_t>(reinterpret_cast<uint16_t *>(dst_slice), slice_pixels, job);
-        break;
-    case 32:
-        swizzle_text_T<uint32_t>(reinterpret_cast<uint32_t *>(dst_slice), slice_pixels, job);
-        break;
     }
 }
 

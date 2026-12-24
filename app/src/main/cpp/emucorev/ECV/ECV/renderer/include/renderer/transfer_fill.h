@@ -78,4 +78,12 @@ inline void fill_transfer_row(uint8_t *row, uint32_t width, const uint8_t *pixel
         std::memcpy(row + static_cast<size_t>(x) * bytes_per_pixel, pixel, bytes_per_pixel);
 }
 
+// The bytes of one pixel of a surface that the fill covers with its own, smaller or equal pixels. False: they do not come out even.
+inline bool tile_transfer_fill(const uint8_t *pixel, uint32_t bytes_per_pixel, uint8_t *surface_pixel, uint32_t surface_bytes_per_pixel) {
+    if (bytes_per_pixel == 0 || surface_bytes_per_pixel == 0 || surface_bytes_per_pixel % bytes_per_pixel != 0)
+        return false;
+    fill_transfer_row(surface_pixel, surface_bytes_per_pixel / bytes_per_pixel, pixel, bytes_per_pixel);
+    return true;
+}
+
 } // namespace renderer

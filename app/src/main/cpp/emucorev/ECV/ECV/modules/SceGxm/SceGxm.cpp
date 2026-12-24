@@ -2657,6 +2657,8 @@ EXPORT(int, sceGxmBeginCommandList, SceGxmContext *deferredContext) {
     // restarts them, so a later list never reuses the bytes of an earlier list that has not been executed yet.
 
     deferredContext->curr_command_list = new SceGxmCommandList();
+    // what was set between the lists is the beginning of this one
+    std::swap(deferredContext->curr_command_list->commands, deferredContext->commands_outside_lists);
 
     if (!deferredContext->make_new_alloc_space(emuenv.kernel, emuenv.mem, thread_id)) {
         return RET_ERROR(SCE_GXM_ERROR_RESERVE_FAILED);

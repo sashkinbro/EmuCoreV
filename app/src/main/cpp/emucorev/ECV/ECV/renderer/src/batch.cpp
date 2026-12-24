@@ -234,11 +234,11 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
         if (state.render_abort.load(std::memory_order_relaxed))
             return;
 
-        // overlay requested an async present
-        if (state.async_flip_requested.load(std::memory_order_relaxed))
+        // something on top of the picture changed and the game shows nothing
+        if (state.repeat_pace.due(std::chrono::steady_clock::now()))
             return;
 
-        // Wait up to 1 ms for a batch. A new batch, request_display() and an overlay flip end the wait early.
+        // Wait up to 1 ms for a batch. A new batch, request_display() and request_repeat() end the wait early.
 #if ECV_LAB_PROF
         const uint64_t prof_wait_t0 = !state.active_batch && ecv::oracle::prof::on() ? ecv::oracle::prof::now_ns() : 0;
 #endif
@@ -269,7 +269,7 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
                 if (wait_result == renderer::SyncWaitResult::Shutdown)
                     return;
 
-                if (state.async_flip_requested.load(std::memory_order_relaxed))
+                if (state.repeat_pace.due(std::chrono::steady_clock::now()))
                     return;
 
                 auto curr_time = duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -446,6 +446,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             next_presentation = now;
         }
         bool should_present = frame_limit <= 0 || now >= next_presentation;
+        state.repeat_pace.showing(now);
 #if ECV_ORACLE
         if (lab_uncapped && state.is_present_blocking()) {
             // SurfaceFlinger FIFO blocks at panel refresh when every guest flip presents; throttle display presents to ~30 Hz
@@ -511,7 +512,6 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
             performance_hint.Pause();
         else
             performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()), gpu_busy_ns);
-        state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);
         ecv::oracle::rw::on_render_frame();

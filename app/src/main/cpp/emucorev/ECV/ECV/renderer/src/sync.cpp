@@ -232,7 +232,7 @@ COMMAND(new_frame) {
 
 // Client side function
 void finish(State &state, Context *context) {
-    LOG_DEBUG("[renderer] finish: queue={} display={} abort={}", state.command_buffer_queue.size(), state.should_display, state.render_abort.load());
+    LOG_DEBUG("[renderer] finish: queue={} display={} abort={}", state.command_buffer_queue.size(), state.should_display.load(), state.render_abort.load());
     // Games release their programs by the hundred, each release asks for this: only the first one has something to wait for
     auto *const requests = state.features.enable_memory_mapping ? &static_cast<vulkan::VKState &>(state).request_queue : nullptr;
     const uint64_t commands_before = state.command_buffer_queue.pushed();

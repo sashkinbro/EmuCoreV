@@ -148,7 +148,7 @@ COMMAND(handle_transfer_copy) {
     }
 
     if (colorKeyMode == SCE_GXM_TRANSFER_COLORKEY_NONE
-        && dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Copy, images[0], images[1], src_type, dst_type, 0)) {
+        && dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Copy, images[0], images[1], src_type, dst_type)) {
 #if ECV_LAB_PROF
         ecv::oracle::prof::xfer(ecv::oracle::prof::XK_COPY, images[0].address.address(), images[1].address.address(), images[0].width, images[0].height, true);
 #endif
@@ -217,7 +217,38 @@ COMMAND(handle_transfer_copy) {
 
     dynamic_cast<vulkan::VKState &>(renderer).surface_cache.wait_pending_writes(static_cast<Address>(dst_first),
         static_cast<Address>(std::min<uint64_t>(dst_first + dst_bytes, UINT32_MAX)));
+
+    // Whole rows without gaps: maybe nobody has touched either side since the last time
+    vulkan::VKSurfaceCache &surface_cache = dynamic_cast<vulkan::VKState &>(renderer).surface_cache;
+    const uint32_t row_bytes = images[0].width * transfer::pixel_bytes(src_fmt);
+    const uint64_t copy_size = static_cast<uint64_t>(row_bytes) * images[0].height;
+    const bool plain = colorKeyMode == SCE_GXM_TRANSFER_COLORKEY_NONE && src_fmt == dst_fmt && src_type == SCE_GXM_TRANSFER_LINEAR && dst_type == SCE_GXM_TRANSFER_LINEAR
+        && images[0].x == 0 && images[1].x == 0 && images[0].stride == static_cast<int32_t>(row_bytes) && images[1].stride == images[0].stride && row_bytes != 0
+        && images[0].width == images[1].width && images[0].height == images[1].height;
+    const uint64_t from = images[0].address.address() + static_cast<uint64_t>(images[0].y) * row_bytes, to = images[1].address.address() + static_cast<uint64_t>(images[1].y) * row_bytes;
+    if (!plain || copy_size < RepeatedCopies::min_size || from + copy_size > UINT32_MAX || to + copy_size > UINT32_MAX
+        || !is_valid_addr_range(mem, static_cast<Address>(from), static_cast<Address>(from + copy_size)) || !is_valid_addr_range(mem, static_cast<Address>(to), static_cast<Address>(to + copy_size))
+        || surface_cache.has_color_surface(static_cast<Address>(from), static_cast<Address>(from + copy_size)) || surface_cache.has_color_surface(static_cast<Address>(to), static_cast<Address>(to + copy_size))) {
+        copy_operation();
+        return;
+    }
+    const Address source = static_cast<Address>(from), target = static_cast<Address>(to);
+    const uint32_t size = static_cast<uint32_t>(copy_size);
+    if (surface_cache.repeated_copies.is_done(source, target, size)) {
+        delete[] images;
+        return;
+    }
     copy_operation();
+    surface_cache.repeated_copies.made(
+        source, target, size,
+        [&mem](const Address first, const uint32_t bytes, const std::shared_ptr<std::atomic<bool>> &changed) {
+            add_protect(mem, first, bytes, MemPerm::ReadOnly, [watched = std::weak_ptr<std::atomic<bool>>(changed)](Address, bool) {
+                if (const auto changed = watched.lock())
+                    changed->store(true, std::memory_order_release);
+                return true;
+            }, changed);
+        },
+        [&] { return std::memcmp(Ptr<uint8_t>(source).get(mem), Ptr<uint8_t>(target).get(mem), size) == 0; });
 }
 
 static uint64_t transfer_region_bytes(const SceGxmTransferImage &img, uint32_t pixel_bytes) {
@@ -295,7 +326,7 @@ COMMAND(handle_transfer_downscale) {
     }
 
     if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Downscale, *src, *dst,
-            SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR, 0)) {
+            SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR)) {
 #if ECV_LAB_PROF
         ecv::oracle::prof::xfer(ecv::oracle::prof::XK_DOWNSCALE, src->address.address(), dst->address.address(), src->width, src->height, true);
 #endif
@@ -355,8 +386,7 @@ COMMAND(handle_transfer_fill) {
         ecv::oracle::gpu::xfer("fill", 0, 0, 0, 0, 0, 0, 0, dest->address.address(), static_cast<uint32_t>(dest->format), dest->x, dest->y, dest->width, dest->height,
             dest->stride, fill_color);
 #endif
-    if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_transfer_color_gpu(mem, vulkan::VKSurfaceCache::ColorTransferKind::Fill, *dest, *dest,
-            SCE_GXM_TRANSFER_LINEAR, SCE_GXM_TRANSFER_LINEAR, fill_color)) {
+    if (dynamic_cast<vulkan::VKState &>(renderer).surface_cache.try_fill_gpu(mem, *dest, fill_color)) {
 #if ECV_LAB_PROF
         ecv::oracle::prof::xfer(ecv::oracle::prof::XK_FILL, 0, dest->address.address(), dest->width, dest->height, true);
 #endif
