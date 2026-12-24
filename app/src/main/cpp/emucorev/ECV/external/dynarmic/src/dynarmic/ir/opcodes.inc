@@ -131,6 +131,8 @@ OPCODE(Sub32,                                               U32,            U32,
 OPCODE(Sub64,                                               U64,            U64,            U64,            U1                              )
 OPCODE(Mul32,                                               U32,            U32,            U32                                             )
 OPCODE(Mul64,                                               U64,            U64,            U64                                             )
+OPCODE(MultiplyAdd32,                                       U32,            U32,            U32,            U32                             )
+OPCODE(MultiplySubtract32,                                  U32,            U32,            U32,            U32                             )
 OPCODE(SignedMultiplyHigh64,                                U64,            U64,            U64                                             )
 OPCODE(UnsignedMultiplyHigh64,                              U64,            U64,            U64                                             )
 OPCODE(UnsignedDiv32,                                       U32,            U32,            U32                                             )

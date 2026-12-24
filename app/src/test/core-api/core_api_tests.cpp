@@ -220,21 +220,22 @@ TEST(GuestTouch, canceled_pointer_releases_only_its_contact_and_ignores_duplicat
     handle_touch_event(env.touch, finger);
     finger.fingerID = 22;
     handle_touch_event(env.touch, finger);
-    ASSERT_EQ(env.touch.finger_count, 2);
-    const auto remaining_touch_id = env.touch.finger_buffer[1].touchID;
+    ASSERT_EQ(env.touch.front.count, 2);
+    touch_front::end_sampling(env.touch.front);
+    const auto remaining_touch_id = env.touch.front.finger[1].touchID;
 
     finger.type = hostio::FINGER_CANCELED;
     finger.fingerID = 11;
     handle_touch_event(env.touch, finger);
-    ASSERT_EQ(env.touch.finger_count, 1);
-    EXPECT_EQ(env.touch.finger_buffer[0].fingerID, 22);
-    EXPECT_EQ(env.touch.finger_buffer[0].touchID, remaining_touch_id);
+    ASSERT_EQ(env.touch.front.count, 1);
+    EXPECT_EQ(env.touch.front.finger[0].fingerID, 22);
+    EXPECT_EQ(env.touch.front.finger[0].touchID, remaining_touch_id);
     handle_touch_event(env.touch, finger);
-    EXPECT_EQ(env.touch.finger_count, 1);
+    EXPECT_EQ(env.touch.front.count, 1);
 
     finger.fingerID = 22;
     handle_touch_event(env.touch, finger);
-    EXPECT_EQ(env.touch.finger_count, 0);
+    EXPECT_EQ(env.touch.front.count, 0);
 }
 
 TEST(GuestSimpleEvent, named_open_and_delete_leave_unrelated_event_flags_intact) {

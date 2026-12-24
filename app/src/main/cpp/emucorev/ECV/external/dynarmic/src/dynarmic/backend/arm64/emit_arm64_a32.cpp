@@ -12,6 +12,7 @@
 
 #include "dynarmic/backend/arm64/a32_jitstate.h"
 #include "dynarmic/backend/arm64/abi.h"
+#include "dynarmic/backend/arm64/code_table.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/emit_arm64_memory.h"
 #include "dynarmic/backend/arm64/emit_context.h"
@@ -818,8 +819,30 @@ void EmitIR<IR::Opcode::A32GetCFlag>(oaknut::CodeGenerator& code, EmitContext& c
     code.AND(Wflag, Wflag, 1 << 29);
 }
 
+void EmitOverflow(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* overflow_inst, oaknut::Cond cond) {
+    if (!ctx.OverflowToQ(overflow_inst)) {
+        auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
+        RegAlloc::Realize(Woverflow);
+        code.CSET(Woverflow, cond);
+        return;
+    }
+    SharedLabel set = GenSharedLabel(), end = GenSharedLabel();
+    code.B(cond, *set);
+    code.l(*end);
+    ctx.deferred_emits.emplace_back([&code, set, end] {
+        code.l(*set);
+        code.MOV(Wscratch0, 1u << 27);
+        code.STR(Wscratch0, Xstate, offsetof(A32JitState, cpsr_q));
+        code.B(*end);
+    });
+}
+
 template<>
 void EmitIR<IR::Opcode::A32OrQFlag>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if (!inst->GetArg(0).IsImmediate() && ctx.OverflowToQ(inst->GetArg(0).GetInst())) {
+        return;
+    }
+
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     auto Wflag = ctx.reg_alloc.ReadW(args[0]);
     RegAlloc::Realize(Wflag);
@@ -895,12 +918,21 @@ static BranchAtTheEnd IsBranchAtTheEnd(EmitContext& ctx, IR::Inst* inst) {
 
 static void EmitDispatchTo(oaknut::CodeGenerator& code, EmitContext& ctx, u32 upper_without_t, oaknut::WReg Wpc) {
     code.MOV(W0, Wpc);
-    code.MOV(W1, upper_without_t);
+    LinkTarget call = LinkTarget::CallDispatchTo, jump = LinkTarget::DispatchTo;
+    if (ctx.conf.HasOptimization(OptimizationFlag::FastDispatch) && upper_without_t == CodeTable::modes[0]) {
+        call = LinkTarget::CallDispatchInMode0;
+        jump = LinkTarget::DispatchInMode0;
+    } else if (ctx.conf.HasOptimization(OptimizationFlag::FastDispatch) && upper_without_t == CodeTable::modes[1]) {
+        call = LinkTarget::CallDispatchInMode1;
+        jump = LinkTarget::DispatchInMode1;
+    } else {
+        code.MOV(W1, upper_without_t);
+    }
     if (IsCall(ctx)) {
-        EmitRelocation(code, ctx, LinkTarget::CallDispatchTo);
+        EmitRelocation(code, ctx, call);
         EmitLinkedBranch(code, ctx, *ctx.call_returns_to);
     } else {
-        EmitRelocation(code, ctx, LinkTarget::DispatchTo);
+        EmitRelocation(code, ctx, jump);
     }
 }
 
@@ -1013,12 +1045,14 @@ void EmitIR<IR::Opcode::A32ExceptionRaised>(oaknut::CodeGenerator& code, EmitCon
 
 template<>
 void EmitIR<IR::Opcode::A32DataSynchronizationBarrier>(oaknut::CodeGenerator& code, EmitContext&, IR::Inst*) {
-    code.DSB(oaknut::BarrierOp::SY);
+    // For the guest it orders what the threads see of each other, and they are cores of one domain here. To wait until every access of the core
+    // is complete, as DSB does, would only cost: an eighth of the time of the game threads in one game.
+    code.DMB(oaknut::BarrierOp::ISH);
 }
 
 template<>
 void EmitIR<IR::Opcode::A32DataMemoryBarrier>(oaknut::CodeGenerator& code, EmitContext&, IR::Inst*) {
-    code.DMB(oaknut::BarrierOp::SY);
+    code.DMB(oaknut::BarrierOp::ISH);
 }
 
 template<>

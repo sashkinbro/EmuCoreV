@@ -56,6 +56,10 @@ enum class LinkTarget {
     CallDispatcher,  // the same with BL: the call behind it returns to the next instruction
     DispatchTo,      // W0: guest address with the T bit, W1: upper half of its location without the T flag. The state need not know them.
     CallDispatchTo,
+    DispatchInMode0,  // W0: guest address with the T bit, of code in one of CodeTable::modes
+    DispatchInMode1,
+    CallDispatchInMode0,
+    CallDispatchInMode1,
     ReturnFromRunCode,
     ReadMemory8,
     ReadMemory16,

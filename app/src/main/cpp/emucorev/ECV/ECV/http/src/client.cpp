@@ -18,7 +18,6 @@
 #include <http/client.h>
 
 #include <util/log.h>
-#include <util/touch_pages.h>
 
 #include <openssl/err.h>
 #include <openssl/pem.h>
@@ -573,7 +572,6 @@ Request::~Request() {
 }
 
 uint32_t Request::send(Connection &connection, const uint8_t *body, size_t body_size, bool network_enabled, TlsError &tls) {
-    touch_pages_for_reading(body, body_size);
     if (sent_)
         return ERR_AFTER_SEND;
     if (aborted_.load())

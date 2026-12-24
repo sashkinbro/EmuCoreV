@@ -23,6 +23,7 @@
 #include "dynarmic/backend/arm64/reg_alloc.h"
 #include "dynarmic/backend/arm64/verbose_debugging_output.h"
 #include "dynarmic/frontend/A32/a32_types.h"
+#include "dynarmic/ir/acc_type.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/microinstruction.h"
 #include "dynarmic/ir/opcodes.h"
@@ -90,7 +91,7 @@ void EmitIR<IR::Opcode::GetCarryFromOp>(oaknut::CodeGenerator&, EmitContext& ctx
 template<>
 void EmitIR<IR::Opcode::GetOverflowFromOp>(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst) {
     [[maybe_unused]] auto args = ctx.reg_alloc.GetArgumentInfo(inst);
-    ASSERT(ctx.reg_alloc.WasValueDefined(inst));
+    ASSERT(ctx.OverflowToQ(inst) || ctx.reg_alloc.WasValueDefined(inst));
 }
 
 template<>
@@ -419,6 +420,28 @@ static void FindStoredValues(EmitContext& ctx) {
     }
 }
 
+static void FindSignedReadsAndStickyOverflows(EmitContext& ctx) {
+    for (const IR::Inst& inst : ctx.block) {
+        const IR::Opcode opcode = inst.GetOpcode();
+        if (opcode == IR::Opcode::A32OrQFlag && !inst.GetArg(0).IsImmediate()) {
+            const IR::Inst* const overflow = inst.GetArg(0).GetInst();
+            if (overflow->GetOpcode() == IR::Opcode::GetOverflowFromOp && overflow->UseCount() == 1) {
+                ctx.overflows_to_q.push_back(overflow);
+            }
+            continue;
+        }
+        const bool byte = opcode == IR::Opcode::SignExtendByteToWord;
+        if ((!byte && opcode != IR::Opcode::SignExtendHalfToWord) || inst.GetArg(0).IsImmediate() || !ctx.conf.PlainFastmem() || !ctx.fastmem.SupportsFastmem()) {
+            continue;
+        }
+        const IR::Inst* const read = inst.GetArg(0).GetInst();
+        if (read->GetOpcode() == (byte ? IR::Opcode::A32ReadMemory8 : IR::Opcode::A32ReadMemory16) && read->UseCount() == 1 && read->GetArg(2).GetAccType() == IR::AccType::NORMAL
+            && ctx.fastmem.ShouldFastmem(std::make_tuple(ctx.block.Location(), read->GetName()))) {
+            ctx.signed_reads.push_back(read);
+        }
+    }
+}
+
 // The code of these reads all operands before it writes the result
 static bool MayReuseOperand(const IR::Inst* inst, bool has_carry, bool imm_shift) {
     switch (inst->GetOpcode()) {
@@ -435,6 +458,10 @@ static bool MayReuseOperand(const IR::Inst* inst, bool has_carry, bool imm_shift
     case IR::Opcode::Add32:
     case IR::Opcode::Sub32:
     case IR::Opcode::Mul32:
+    case IR::Opcode::MultiplyAdd32:
+    case IR::Opcode::MultiplySubtract32:
+    case IR::Opcode::SignedSaturation:
+    case IR::Opcode::UnsignedSaturation:
     case IR::Opcode::UnsignedDiv32:
     case IR::Opcode::SignedDiv32:
     case IR::Opcode::And32:
@@ -476,7 +503,8 @@ struct ResultHint {
 };
 
 // Which results can be computed right in the host register of the guest register they go to. Last instruction of the block first.
-static std::vector<ResultHint> FindResultHints(IR::Block& block) {
+static std::vector<ResultHint> FindResultHints(const EmitContext& ctx) {
+    IR::Block& block = ctx.block;
     std::vector<ResultHint> hints;
     std::array<const IR::Inst*, guest_register_count> next_value{};  // what the next instruction to touch the register puts there
 
@@ -485,6 +513,12 @@ static std::vector<ResultHint> FindResultHints(IR::Block& block) {
         const auto defines = std::find(next_value.begin(), next_value.end(), &inst);
 
         switch (inst.GetOpcode()) {
+        case IR::Opcode::SignExtendByteToWord:
+        case IR::Opcode::SignExtendHalfToWord:
+            if (inst.GetArg(0).IsImmediate() || !ctx.SignedRead(inst.GetArg(0).GetInst())) {
+                break;
+            }
+            [[fallthrough]];
         case IR::Opcode::Identity:
         case IR::Opcode::ZeroExtendByteToWord:
         case IR::Opcode::ZeroExtendHalfToWord:
@@ -666,6 +700,7 @@ static void EmitUsualWay(oaknut::CodeGenerator& code, BlockEmission& emission) {
     if (!ECV_LAB_OFF(lab_only_lower)) {
         FindOnlyLower(ctx);
     }
+    FindSignedReadsAndStickyOverflows(ctx);
     reg_alloc.only_lower_half = [&ctx](const IR::Inst* inst) { return ctx.OnlyLower(inst); };
 
     if (conf.FlagsStayInHost()) {
@@ -687,7 +722,7 @@ static void EmitUsualWay(oaknut::CodeGenerator& code, BlockEmission& emission) {
     }
 
     // A guest that wants to know the state at every access must not see results early
-    std::vector<ResultHint> hints = conf.check_halt_on_memory_access || ECV_LAB_OFF(lab_result_hints) ? std::vector<ResultHint>{} : FindResultHints(block);
+    std::vector<ResultHint> hints = conf.check_halt_on_memory_access || ECV_LAB_OFF(lab_result_hints) ? std::vector<ResultHint>{} : FindResultHints(ctx);
 
     std::vector<ResultHint> vector_hints = conf.check_halt_on_memory_access || ECV_LAB_OFF(lab_vector_hints) ? std::vector<ResultHint>{} : FindVectorHints(block);
 

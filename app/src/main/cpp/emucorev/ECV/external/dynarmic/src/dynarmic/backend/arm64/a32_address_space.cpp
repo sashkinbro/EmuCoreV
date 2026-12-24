@@ -298,6 +298,7 @@ CodePtr A32AddressSpace::CodeFor(IR::LocationDescriptor location, A32JitState& s
             serving = nullptr;
             if (result && remember) {
                 thread.AddFastDispatchEntry(location, result);
+                code_table.Add(location.Value(), OffsetOf(result));
             }
         }
     }
@@ -417,6 +418,115 @@ static void MoveReturnToEnd(IR::Block& block) {
     block.Instructions().push_back(inst);
 }
 
+// VCMP and VMRS: the flags of the comparison are those of the processor, without a way over the memory. The FPSCR gets them behind that, for
+// then they are still where the comparison left them.
+static void ComparisonToFlags(IR::Block& block) {
+    IR::Inst* compared = nullptr;
+    for (auto iter = block.begin(); iter != block.end(); ++iter) {
+        switch (iter->GetOpcode()) {
+        case IR::Opcode::A32SetFpscrNZCV:
+            compared = &*iter;
+            break;
+        case IR::Opcode::A32GetFpscr:
+        case IR::Opcode::A32SetFpscr:
+        case IR::Opcode::A32CallSupervisor:
+        case IR::Opcode::A32ExceptionRaised:
+            compared = nullptr;
+            break;
+        case IR::Opcode::A32SetCpsrNZCVRaw: {
+            IR::Inst* const read = iter->GetArg(0).IsImmediate() ? nullptr : iter->GetArg(0).GetInst();
+            IR::Inst* const comparison = std::exchange(compared, nullptr);
+            if (!comparison || !read || read->GetOpcode() != IR::Opcode::A32GetFpscrNZCV || read->UseCount() != 1
+                || std::find_if(IR::Block::iterator{comparison}, iter, [&](const IR::Inst& inst) { return &inst == read; }) == iter) {
+                break;
+            }
+            IR::Inst* const old = &*iter;
+            iter = block.PrependNewInst(iter, IR::Opcode::A32SetCpsrNZCV, {comparison->GetArg(0)});
+            old->Invalidate();
+            read->Invalidate();
+            block.Instructions().remove(comparison);
+            block.Instructions().insert_after(iter, comparison);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+// What a value is worked out to by MOVW and MOVT
+static std::optional<u32> KnownValue(const IR::Value& value, int depth = 8) {
+    if (value.IsImmediate()) {
+        return value.GetType() == IR::Type::U32 ? std::optional<u32>{value.GetU32()} : std::nullopt;
+    }
+    const IR::Inst& inst = *value.GetInst();
+    if (depth == 0) {
+        return std::nullopt;
+    }
+    switch (inst.GetOpcode()) {
+    case IR::Opcode::Identity:
+        return KnownValue(inst.GetArg(0), depth - 1);
+    case IR::Opcode::And32:
+    case IR::Opcode::Or32: {
+        const auto a = KnownValue(inst.GetArg(0), depth - 1);
+        const auto b = a ? KnownValue(inst.GetArg(1), depth - 1) : std::nullopt;
+        if (!b) {
+            return std::nullopt;
+        }
+        return inst.GetOpcode() == IR::Opcode::And32 ? *a & *b : *a | *b;
+    }
+    default:
+        return std::nullopt;
+    }
+}
+
+// "MOVW IP, MOVT IP, BLX IP" is how a compiler calls what may be far away. That is as good as BL.
+static void LinkKnownTarget(IR::Block& block) {
+    const auto& terminal = block.GetTerminal();
+    if (!boost::get<IR::Term::FastDispatchHint>(&terminal)) {
+        return;
+    }
+    IR::Inst* branch = nullptr;
+    IR::Inst* upper = nullptr;
+    for (IR::Inst& inst : block) {
+        switch (inst.GetOpcode()) {
+        case IR::Opcode::A32BXWritePC:
+            if (branch) {
+                return;
+            }
+            branch = &inst;
+            break;
+        case IR::Opcode::A32SetRegister:
+            if (inst.GetArg(0).GetA32RegRef() == A32::Reg::PC) {
+                return;
+            }
+            break;
+        case IR::Opcode::A32UpdateUpperLocationDescriptor:
+            if (upper) {
+                return;
+            }
+            upper = &inst;
+            break;
+        case IR::Opcode::A32CallSupervisor:
+        case IR::Opcode::A32ExceptionRaised:
+            return;  // (they ask for the location)
+        default:
+            break;
+        }
+    }
+    const auto target = branch ? KnownValue(branch->GetArg(0)) : std::nullopt;
+    if (!target) {
+        return;
+    }
+    const bool thumb = (*target & 1) != 0;
+    const auto next = A32::LocationDescriptor{block.EndLocation()}.SetPC(*target & ~(thumb ? u32{1} : u32{3})).SetTFlag(thumb).SetIT(A32::ITState{});
+    branch->Invalidate();
+    if (upper) {
+        upper->Invalidate();
+    }
+    block.ReplaceTerminal(IR::Term::LinkBlock{next});
+}
+
 IR::Block A32AddressSpace::Translate(IR::LocationDescriptor descriptor) const {
     return A32::Translate(A32::LocationDescriptor{descriptor}, serving->callbacks, {conf.arch_version, conf.define_unpredictable_behaviour, conf.hook_hint_instructions, conf.hook_wfi_instruction, !conf.check_halt_on_memory_access});
 }
@@ -453,6 +563,8 @@ IR::Block A32AddressSpace::Prepare(IR::LocationDescriptor descriptor) {
         Optimization::A32GetSetElimination(ir_block, {.convert_nzc_to_nz = true});
         Optimization::DeadCodeElimination(ir_block);
     }
+    ComparisonToFlags(ir_block);
+    LinkKnownTarget(ir_block);
     return ir_block;
 }
 
@@ -526,6 +638,7 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
             block_ranges.AddRange(boost::icl::discrete_interval<u32>::closed(vaddr, vaddr + size - 1), descriptor);
         });
         Optimization::ConstantPropagation(ir_block);
+        LinkKnownTarget(ir_block);
         Optimization::DeadCodeElimination(ir_block);
     }
     if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
@@ -586,6 +699,10 @@ void A32AddressSpace::EmitPrelude(A32::UserCallbacks* callbacks) {
     UnprotectCodeMemory();
 
     const bool sp_is_pointer = GetEmitConfig().StackPointerIsPointer();
+
+    oaknut::Label code_start;
+    ASSERT(code.offset() == 0);
+    code.l(code_start);
 
     prelude_info.read_memory_8 = EmitCallTrampoline<&A32::UserCallbacks::MemoryRead8>(code, callbacks);
     prelude_info.read_memory_16 = EmitCallTrampoline<&A32::UserCallbacks::MemoryRead16>(code, callbacks);
@@ -733,12 +850,40 @@ void A32AddressSpace::EmitPrelude(A32::UserCallbacks* callbacks) {
     }
     code.B(return_to_dispatcher);
 
+    // LinkTarget::DispatchInMode0 and 1
+    oaknut::Label dispatch_to;
+    for (size_t mode = 0; mode < CodeTable::modes.size(); mode++) {
+        oaknut::Label not_in_code_table;
+        prelude_info.call_dispatch_in_mode[mode] = code.xptr<void*>();
+        if (conf.HasOptimization(OptimizationFlag::ReturnStackBuffer)) {
+            EmitPushReturn(code);
+        }
+        prelude_info.dispatch_in_mode[mode] = code.xptr<void*>();
+        // W0: guest address. The index has to match CodeTable::Index, the entry CodeTable::Add
+        code.LDR(Wscratch0, Xhalt);
+        code.CBNZ(Wscratch0, not_in_code_table);
+        code.LDR(X2, Xstate, offsetof(A32JitState, code_tables) + mode * sizeof(void*));
+        code.EOR(W1, W0, W0, LSR, CodeTable::fold_shift);
+        code.UBFX(W1, W1, CodeTable::index_shift, CodeTable::index_bits);
+        code.LDR(X3, X2, X1, LSL, 3);
+        code.ADR(X2, code_start);
+        code.EOR(W1, W3, W0);
+        code.CBNZ(W1, not_in_code_table);
+        code.ADD(X2, X2, X3, LSR, 32);
+        code.BR(X2);
+
+        code.l(not_in_code_table);
+        code.MOV(W1, CodeTable::modes[mode]);
+        code.B(dispatch_to);
+    }
+
     // LinkTarget::DispatchTo
     prelude_info.call_dispatch_to = code.xptr<void*>();
     if (conf.HasOptimization(OptimizationFlag::ReturnStackBuffer)) {
         EmitPushReturn(code);
     }
     prelude_info.dispatch_to = code.xptr<void*>();
+    code.l(dispatch_to);
     {
         // X0: location (the T flag is bit 32, not bit 0)
         code.AND(W2, W0, 1);

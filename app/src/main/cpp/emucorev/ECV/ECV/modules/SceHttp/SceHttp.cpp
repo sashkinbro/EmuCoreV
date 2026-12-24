@@ -17,6 +17,7 @@
 
 #include <module/module.h>
 
+#include <algorithm>
 #include <cctype>
 #include <cstring>
 #include <http/client.h>
@@ -24,6 +25,7 @@
 
 #include <kernel/state.h>
 #include <net/host_network.h>
+#include <util/host_pieces.h>
 #include <util/log.h>
 #include <util/net_utils.h>
 #include <util/string_utils.h>
@@ -757,9 +759,12 @@ EXPORT(SceInt, sceHttpReadData, SceInt reqId, void *data, SceSize size) {
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
     const std::lock_guard<std::mutex> lock(req->io);
-    const int32_t res = req->request->read(*req->conn, static_cast<uint8_t *>(data), size);
+    // the answer comes by system calls, which cannot write into closed guest pages; the game asks again for what is left
+    const uint32_t wanted = static_cast<uint32_t>(std::min<size_t>(size, host_pieces::piece_size));
+    const int32_t res = req->request->read(*req->conn, host_pieces::piece(), wanted);
     if (res < 0)
         return RET_ERROR(static_cast<uint32_t>(res));
+    std::memcpy(data, host_pieces::piece(), res);
     return res;
 }
 

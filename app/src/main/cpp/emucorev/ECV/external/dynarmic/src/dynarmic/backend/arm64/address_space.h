@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <deque>
@@ -18,6 +19,7 @@
 #include <tsl/robin_map.h>
 #include <tsl/robin_set.h>
 
+#include "dynarmic/backend/arm64/code_table.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/fastmem.h"
 #include "dynarmic/backend/arm64/location_map.h"
@@ -148,6 +150,7 @@ protected:
     // A IR::LocationDescriptor will have one current CodePtr.
     // However, there can be multiple other CodePtrs which are older, previously invalidated blocks.
     LocationMap<CodePtr> block_entries;
+    CodeTable code_table;
 
     // What is kept of every block that was ever emitted. There are hundreds of thousands of them, so this is packed: offsets are from the
     // start of the code, and lists instead of an allocation for each block. All of them grow in the order of the code.
@@ -196,6 +199,8 @@ protected:
         void* return_stack_full;
         void* call_return_to_dispatcher;
         void* call_dispatch_to;
+        std::array<void*, CodeTable::modes.size()> dispatch_in_mode;
+        std::array<void*, CodeTable::modes.size()> call_dispatch_in_mode;
         void* return_from_run_code;
 
         void* read_memory_8;

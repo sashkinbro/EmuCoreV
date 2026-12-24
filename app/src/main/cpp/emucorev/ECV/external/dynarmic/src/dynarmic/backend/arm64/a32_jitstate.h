@@ -47,6 +47,7 @@ struct A32JitState {
     const void* coprocessor_data = nullptr;
     ThreadCode* thread_code = nullptr;
     void* fast_dispatch_table = nullptr;
+    std::array<const void*, 2> code_tables{};  // CodeTable, of all threads: one for each mode
     void* return_stack = nullptr;
 
     u32 Cpsr() const;

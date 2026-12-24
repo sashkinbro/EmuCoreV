@@ -98,8 +98,14 @@ class InputEnhancementsContractTest {
         assertTrue("A cancelled pointer must release a stranded touch", "hostio::FINGER_CANCELED" in touch)
         assertTrue("Letterbox touches must be validated", "normalized_touch_to_report" in touch)
         assertTrue("An invalid viewport must not be divided by", "viewport_w <= 0" in touch)
-        assertTrue("Unknown up events must not remove another finger", touch.split("finger_index < 0").size >= 3)
-        assertTrue("Overflow must preserve existing touches", "finger_count >= SCE_TOUCH_MAX_REPORT" in touch)
+
+        // what happens to the contacts is run in core-host/front_touch_tests.cpp
+        val contacts = appModule()
+            .resolve("src/main/cpp/emucorev/ECV/ECV/touch/include/touch/front_contacts.h")
+            .readText()
+        assertTrue("Events must go through the tested contact list", "touch_front::release(state.front, finger)" in touch)
+        assertTrue("Unknown up events must not remove another finger", "if (i < 0)\n        return;" in contacts.replace("\r\n", "\n"))
+        assertTrue("Overflow must preserve existing touches", "c.count >= limit" in contacts && "SCE_TOUCH_MAX_REPORT" in touch)
     }
 
     @Test

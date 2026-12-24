@@ -39,7 +39,7 @@
 
 // Front/touchpad/mouse contacts only; rear contacts are owned by the host UI (see set_touch_mode).
 static void clear_front_contacts(TouchState &state) {
-    state.finger_count = 0;
+    state.front.clear();
     state.touchpad_finger_count = 0;
     state.is_touchpad = false;
     state.mouse_button_left = false;
@@ -47,9 +47,7 @@ static void clear_front_contacts(TouchState &state) {
     state.pinch_modifier_enabled = false;
     state.pinch_velocity = 0.f;
     state.pinch_dist = TouchState::initial_pinch_dist;
-    std::fill_n(state.finger_buffer, 8, hostio::TouchFingerEvent{});
     std::fill_n(state.touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
-    std::fill_n(state.finger_devices, 8, hostio::TouchID{});
     std::fill_n(state.touchpad_devices, 8, hostio::PadId{});
     std::fill_n(state.is_touched, 2, false);
     for (auto &ports : state.touch_buffers)
@@ -126,14 +124,14 @@ static SceTouchData recover_touch_events(const EmuEnvState &emuenv, SceTouchPort
         return touch_data;
     }
 
-    for (uint8_t i = 0; i < touch.finger_count; i++) {
-        const float x = (touch.finger_buffer[i].x * emuenv.display.viewport_drawable_w - emuenv.display.viewport_x) / emuenv.display.viewport_w;
-        const float y = (touch.finger_buffer[i].y * emuenv.display.viewport_drawable_h - emuenv.display.viewport_y) / emuenv.display.viewport_h;
+    for (uint8_t i = 0; i < touch.front.count; i++) {
+        const float x = (touch.front.finger[i].x * emuenv.display.viewport_drawable_w - emuenv.display.viewport_x) / emuenv.display.viewport_w;
+        const float y = (touch.front.finger[i].y * emuenv.display.viewport_drawable_h - emuenv.display.viewport_y) / emuenv.display.viewport_h;
         auto &report = touch_data.report[touch_data.reportNum];
         if (!normalized_touch_to_report(x, y, port, report))
             continue;
 
-        report.id = static_cast<uint8_t>(touch.finger_buffer[i].touchID);
+        report.id = static_cast<uint8_t>(touch.front.finger[i].touchID);
         report.force = touch.force_touch_enabled[port] ? 128 : 0;
         ++touch_data.reportNum;
     }
@@ -171,7 +169,7 @@ void touch_vsync_update(EmuEnvState &emuenv) {
 #else
     constexpr bool on_android = false;
 #endif
-    if (touch.finger_count > 0 || touch.touchpad_finger_count > 0 || on_android
+    if (touch.front.count > 0 || touch.touchpad_finger_count > 0 || on_android
         || touch.rear.any_active()) {
         SceTouchData *buffers = touch.touch_buffers[(touch.touch_buffer_idx + 1) % MAX_TOUCH_BUFFER_SAVED];
         for (int port = 0; port < 2; port++) {
@@ -283,6 +281,7 @@ void touch_vsync_update(EmuEnvState &emuenv) {
     }
 
     // Latched quick taps have now been sampled once.
+    touch_front::end_sampling(touch.front);
     touch_rear::end_sampling(touch.rear);
 
     touch.touch_buffer_idx++;
@@ -312,8 +311,7 @@ static int next_physical_touch_id(TouchState &state) {
         const int candidate = state.next_touch_id;
         state.next_touch_id = (state.next_touch_id + 1) % 120;
         bool used = false;
-        for (int i = 0; i < state.finger_count; ++i)
-            used = used || state.finger_buffer[i].touchID == candidate;
+        used = used || state.front.id_in_use(candidate);
         for (int i = 0; i < state.touchpad_finger_count; ++i)
             used = used || state.touchpad_buffer[i].which == candidate;
         used = used || state.rear.id_in_use(candidate);
@@ -325,53 +323,16 @@ static int next_physical_touch_id(TouchState &state) {
 int handle_touch_event(TouchState &state, hostio::TouchFingerEvent &finger) {
     const std::lock_guard lock(state.mutex);
     switch (finger.type) {
-    case hostio::FINGER_DOWN: {
-        for (uint8_t i = 0; i < state.finger_count; ++i) {
-            if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
-                const hostio::TouchID touch_id = state.finger_buffer[i].touchID;
-                state.finger_buffer[i] = finger;
-                state.finger_buffer[i].touchID = touch_id;
-                return 0;
-            }
-        }
-        if (state.finger_count >= SCE_TOUCH_MAX_REPORT)
-            return 0;
-
-        state.finger_buffer[state.finger_count] = finger;
-        state.finger_devices[state.finger_count] = finger.touchID;
-        state.finger_buffer[state.finger_count].touchID = next_physical_touch_id(state);
-        state.finger_count++;
+    case hostio::FINGER_DOWN:
+        touch_front::press(state.front, finger, SCE_TOUCH_MAX_REPORT, [&state] { return next_physical_touch_id(state); });
         break;
-    }
     case hostio::FINGER_UP:
-    case hostio::FINGER_CANCELED: {
-        int finger_index = -1;
-        for (int i = 0; i < state.finger_count; i++) {
-            if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
-                finger_index = i;
-                break;
-            }
-        }
-        if (finger_index < 0)
-            return 0;
-        for (int i = finger_index + 1; i < state.finger_count; ++i) {
-            state.finger_buffer[i - 1] = state.finger_buffer[i];
-            state.finger_devices[i - 1] = state.finger_devices[i];
-        }
-        --state.finger_count;
+    case hostio::FINGER_CANCELED:
+        touch_front::release(state.front, finger);
         break;
-    }
-
-    case hostio::FINGER_MOTION: {
-        for (int i = 0; i < state.finger_count; i++) {
-            if (finger.fingerID == state.finger_buffer[i].fingerID && finger.touchID == state.finger_devices[i]) {
-                hostio::TouchID touch_id = state.finger_buffer[i].touchID;
-                state.finger_buffer[i] = finger;
-                state.finger_buffer[i].touchID = touch_id;
-            }
-        }
+    case hostio::FINGER_MOTION:
+        touch_front::move(state.front, finger);
         break;
-    }
     }
 
     return 0;

@@ -78,6 +78,12 @@ struct EmitContext {
     // Vectors nobody looks at the upper half of
     std::vector<const IR::Inst*> only_lower;
     bool OnlyLower(const IR::Inst* inst) const { return std::find(only_lower.begin(), only_lower.end(), inst) != only_lower.end(); }
+    // Bytes and halfwords from memory that are only wanted with their sign: LDRSB and LDRSH extend them
+    std::vector<const IR::Inst*> signed_reads;
+    bool SignedRead(const IR::Inst* inst) const { return std::find(signed_reads.begin(), signed_reads.end(), inst) != signed_reads.end(); }
+    // Overflows that only make the Q flag sticky
+    std::vector<const IR::Inst*> overflows_to_q;
+    bool OverflowToQ(const IR::Inst* inst) const { return std::find(overflows_to_q.begin(), overflows_to_q.end(), inst) != overflows_to_q.end(); }
     bool OnlyStored(const IR::Inst* inst) const { return std::find(only_stored.begin(), only_stored.end(), inst) != only_stored.end(); }
     bool OnlyToExtendedRegisters(const IR::Inst* inst) const { return std::find(only_to_extended_registers.begin(), only_to_extended_registers.end(), inst) != only_to_extended_registers.end(); }
 
@@ -98,6 +104,9 @@ void EmitStoreGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, std::opt
 // The flags of the guest that the condition reads into the flags of the host, if they are not there. No value may be in the flags then.
 bool HostFlagsAreGood(const EmitContext& ctx, IR::Cond cond);
 void EmitLoadGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Cond cond);
+// The condition says whether the instruction has overflowed: to the register of the overflow, or, if it only goes to the Q flag, there.
+// That happens rarely: only the branch is on the way.
+void EmitOverflow(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* overflow_inst, oaknut::Cond cond);
 // All that anybody does with this carry flag is to add it (which looks at nothing but the C flag of a NZCV)
 bool OnlyCarriesIn(const EmitContext& ctx, const IR::Inst* value);
 // What the next block expects

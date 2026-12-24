@@ -23,7 +23,7 @@ class Block;
 
 namespace Dynarmic::Backend::Arm64 {
 
-// Puts vector operations together that ARM64 has one instruction for. Leaves the parts to the dead code elimination.
+// Puts operations together that ARM64 has one instruction for, most of them on vectors. Leaves the parts to the dead code elimination.
 void CombineVectorOperations(IR::Block& block);
 
 }  // namespace Dynarmic::Backend::Arm64

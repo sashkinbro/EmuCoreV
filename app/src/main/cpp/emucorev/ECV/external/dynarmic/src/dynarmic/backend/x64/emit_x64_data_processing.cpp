@@ -1121,6 +1121,14 @@ void EmitX64::EmitMul32(EmitContext& ctx, IR::Inst* inst) {
     ctx.reg_alloc.DefineValue(inst, result);
 }
 
+void EmitX64::EmitMultiplyAdd32(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitMultiplySubtract32(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
 void EmitX64::EmitMul64(EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
 

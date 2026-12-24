@@ -84,6 +84,7 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
         // Unlink before removal because InvalidateBasicBlocks can be called within a fastmem callback,
         // and the currently executing block may have references to itself which need to be unlinked.
         RelinkForDescriptor(descriptor, nullptr);
+        code_table.Remove(descriptor.Value());
         for (ThreadCode* const thread : threads) {
             thread->RemoveFastDispatchEntry(descriptor);
         }
@@ -101,6 +102,7 @@ void AddressSpace::ForgetAllBlocks() {
     mem.invalidate(mem.ptr(), static_cast<std::size_t>(code.offset()));
     block_entries.Clear();
     links_to.Clear();
+    code_table.Clear();
     for (ThreadCode* const thread : threads) {
         thread->RemoveAllFastDispatchEntries();
     }
@@ -221,6 +223,18 @@ void AddressSpace::ConnectNewBlock(const EmittedBlockInfo& block_info, IR::Locat
             break;
         case LinkTarget::CallDispatchTo:
             c.BL(prelude_info.call_dispatch_to);
+            break;
+        case LinkTarget::DispatchInMode0:
+            c.B(prelude_info.dispatch_in_mode[0]);
+            break;
+        case LinkTarget::DispatchInMode1:
+            c.B(prelude_info.dispatch_in_mode[1]);
+            break;
+        case LinkTarget::CallDispatchInMode0:
+            c.BL(prelude_info.call_dispatch_in_mode[0]);
+            break;
+        case LinkTarget::CallDispatchInMode1:
+            c.BL(prelude_info.call_dispatch_in_mode[1]);
             break;
         case LinkTarget::ReturnFromRunCode:
             c.B(prelude_info.return_from_run_code);

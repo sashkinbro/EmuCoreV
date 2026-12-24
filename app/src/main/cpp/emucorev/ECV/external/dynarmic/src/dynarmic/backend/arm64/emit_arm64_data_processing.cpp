@@ -917,12 +917,11 @@ static void EmitAddSub(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* 
         ASSERT(args[2].IsImmediate() && args[2].GetImmediateU1() == false);
 
         auto Rb = ctx.reg_alloc.ReadReg<bitsize>(args[1]);
-        auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
         ctx.reg_alloc.SpillFlags();
-        RegAlloc::Realize(Rresult, Ra, Rb, Woverflow);
+        RegAlloc::Realize(Rresult, Ra, Rb);
 
         code.ADDS(Rresult, *Ra, Rb);
-        code.CSET(Woverflow, VS);
+        EmitOverflow(code, ctx, overflow_inst, VS);
     } else if (nzcv_inst) {
         if (args[1].IsImmediate()) {
             const u64 imm = args[1].GetImmediateU64();
@@ -1074,6 +1073,28 @@ void EmitIR<IR::Opcode::Mul32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR
     EmitThreeOp<32>(
         code, ctx, inst,
         [&](auto& Wresult, auto& Wa, auto& Wb) { code.MUL(Wresult, Wa, Wb); });
+}
+
+template<>
+void EmitIR<IR::Opcode::MultiplyAdd32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Wresult = ctx.reg_alloc.WriteW(inst);
+    auto Wa = ctx.reg_alloc.ReadW(args[0]);
+    auto Wb = ctx.reg_alloc.ReadW(args[1]);
+    auto Waddend = ctx.reg_alloc.ReadW(args[2]);
+    RegAlloc::Realize(Wresult, Wa, Wb, Waddend);
+    code.MADD(Wresult, Wa, Wb, Waddend);
+}
+
+template<>
+void EmitIR<IR::Opcode::MultiplySubtract32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Wresult = ctx.reg_alloc.WriteW(inst);
+    auto Wa = ctx.reg_alloc.ReadW(args[0]);
+    auto Wb = ctx.reg_alloc.ReadW(args[1]);
+    auto Wminuend = ctx.reg_alloc.ReadW(args[2]);
+    RegAlloc::Realize(Wresult, Wa, Wb, Wminuend);
+    code.MSUB(Wresult, Wa, Wb, Wminuend);
 }
 
 template<>
@@ -1323,6 +1344,11 @@ void EmitIR<IR::Opcode::Not64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR
 
 template<>
 void EmitIR<IR::Opcode::SignExtendByteToWord>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if (!inst->GetArg(0).IsImmediate() && ctx.SignedRead(inst->GetArg(0).GetInst())) {
+        auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        return;
+    }
     EmitTwoOp<32>(
         code, ctx, inst,
         [&](auto& Wresult, auto& Woperand) { code.SXTB(Wresult, Woperand); });
@@ -1330,6 +1356,11 @@ void EmitIR<IR::Opcode::SignExtendByteToWord>(oaknut::CodeGenerator& code, EmitC
 
 template<>
 void EmitIR<IR::Opcode::SignExtendHalfToWord>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    if (!inst->GetArg(0).IsImmediate() && ctx.SignedRead(inst->GetArg(0).GetInst())) {
+        auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+        ctx.reg_alloc.DefineAsExisting(inst, args[0]);
+        return;
+    }
     EmitTwoOp<32>(
         code, ctx, inst,
         [&](auto& Wresult, auto& Woperand) { code.SXTH(Wresult, Woperand); });

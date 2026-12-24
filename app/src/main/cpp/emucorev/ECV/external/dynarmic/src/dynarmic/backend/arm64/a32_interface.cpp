@@ -250,6 +250,9 @@ private:
         current_state.coprocessor_data = conf.coprocessor_data;
         current_state.thread_code = &thread;
         current_state.fast_dispatch_table = thread.FastDispatchTable();
+        for (size_t mode = 0; mode < current_state.code_tables.size(); mode++) {
+            current_state.code_tables[mode] = space->CodeTableOf(mode);
+        }
         current_state.return_stack = thread.ReturnStackBase();
     }
 

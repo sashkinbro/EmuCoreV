@@ -29,17 +29,7 @@
 #include <io/state.h>
 #include <io/io.h>
 #include <util/log.h>
-#include <util/touch_pages.h>
-
-static const uint32_t page_size = []() -> uint32_t {
-#ifdef _WIN32
-    SYSTEM_INFO system_info = {};
-    GetSystemInfo(&system_info);
-    return system_info.dwPageSize;
-#else
-    return static_cast<uint32_t>(sysconf(_SC_PAGESIZE));
-#endif
-}();
+#include <util/host_pieces.h>
 
 SceOff FileStats::read(void *input_data, const int element_size, const SceSize element_count) const {
     if (!wrapped_file)
@@ -48,11 +38,7 @@ SceOff FileStats::read(void *input_data, const int element_size, const SceSize e
     if (element_size == 0 || element_count == 0)
         return 0;
 
-    // we are filling this buffer this data, why would we have to touch some parts before ?
-    // that's because host io does not work well with memory trapping and read-only buffer
-    // so rewrite 1 byte of every page with its own value to trigger all possible pagefaults in this range
-    // todo: call a mem function to check this instead
-    // a guest may pass a null or a tiny buffer which the pre-touch loop below would write to and then die on
+    // a guest may pass a null or a tiny buffer
     if (!input_data || reinterpret_cast<uintptr_t>(input_data) < 0x1000) {
         LOG_ERROR("FileStats::read called with an unusable buffer {} (element_size {}, count {}) - failing the read instead of faulting",
             input_data, element_size, element_count);
@@ -61,20 +47,18 @@ SceOff FileStats::read(void *input_data, const int element_size, const SceSize e
 
     // 64-bit: a guest size near 4 GiB overflowed the int product (B046)
     const uint64_t total = static_cast<uint64_t>(element_size) * element_count;
-    volatile uint8_t *input_addr = reinterpret_cast<volatile uint8_t *>(input_data);
-    for (uint64_t i = 0; i < total; i += page_size)
-        input_addr[i] = input_addr[i];
-    input_addr[total - 1] = input_addr[total - 1];
-
-    return fread(input_data, element_size, element_count, wrapped_file.get());
+    const size_t done = host_pieces::read(input_data, total, [this](uint8_t *to, const size_t size) { return fread(to, 1, size, wrapped_file.get()); });
+    return static_cast<SceOff>(done / element_size);
 }
 
 SceOff FileStats::write(const void *data, const SceSize size, const int count) const {
     if (!wrapped_file || !can_write_file())
         return SCE_ERROR_ERRNO_EBADFD;
 
-    touch_pages_for_reading(data, static_cast<size_t>(size) * count);
-    return fwrite(data, size, count, get_file_pointer());
+    if (!data || size == 0 || count <= 0)
+        return 0;
+    const size_t done = host_pieces::write(data, static_cast<size_t>(size) * count, [this](const uint8_t *from, const size_t bytes) { return fwrite(from, 1, bytes, get_file_pointer()); });
+    return static_cast<SceOff>(done / size);
 }
 
 int FileStats::truncate(const SceSize size) const {

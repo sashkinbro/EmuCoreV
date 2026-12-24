@@ -253,7 +253,7 @@ std::pair<oaknut::XReg, oaknut::XReg> InlinePageTableEmitVAddrLookup(oaknut::Cod
 }
 
 template<std::size_t bitsize>
-CodePtr EmitMemoryLdr(oaknut::CodeGenerator& code, int value_idx, oaknut::XReg Xbase, oaknut::XReg Xoffset, bool ordered, bool extend32 = false) {
+CodePtr EmitMemoryLdr(oaknut::CodeGenerator& code, int value_idx, oaknut::XReg Xbase, oaknut::XReg Xoffset, bool ordered, bool extend32 = false, bool sign = false) {
     const auto index_ext = extend32 ? oaknut::IndexExt::UXTW : oaknut::IndexExt::LSL;
     const auto add_ext = extend32 ? oaknut::AddSubExt::UXTW : oaknut::AddSubExt::LSL;
     const auto Roffset = extend32 ? oaknut::RReg{Xoffset.toW()} : oaknut::RReg{Xoffset};
@@ -290,10 +290,10 @@ CodePtr EmitMemoryLdr(oaknut::CodeGenerator& code, int value_idx, oaknut::XReg X
 
         switch (bitsize) {
         case 8:
-            code.LDRB(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext);
+            sign ? code.LDRSB(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext) : code.LDRB(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext);
             break;
         case 16:
-            code.LDRH(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext);
+            sign ? code.LDRSH(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext) : code.LDRH(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext);
             break;
         case 32:
             code.LDR(oaknut::WReg{value_idx}, Xbase, Roffset, index_ext);
@@ -526,7 +526,7 @@ std::pair<oaknut::XReg, oaknut::XReg> FastmemEmitVAddrLookup(oaknut::CodeGenerat
 
 // The access at a host pointer (guest_pointers.h)
 template<size_t bitsize, bool load, bool vec>
-CodePtr EmitPointerAccess(oaknut::CodeGenerator& code, int value_idx, oaknut::XReg Xpointer, s32 offset) {
+CodePtr EmitPointerAccess(oaknut::CodeGenerator& code, int value_idx, oaknut::XReg Xpointer, s32 offset, bool sign = false) {
     const CodePtr fastmem_location = code.xptr<CodePtr>();
     static_assert(bitsize != 128 || vec);
     {
@@ -538,6 +538,8 @@ CodePtr EmitPointerAccess(oaknut::CodeGenerator& code, int value_idx, oaknut::XR
         } else {
             instruction |= (static_cast<u32>(offset) & 0x1FF) << 12;
         }
+        // LDRSB, LDRSH to a W register
+        instruction |= sign ? 1u << 23 : 0;
         code.dw(instruction);
     }
     return fastmem_location;
@@ -613,10 +615,11 @@ void FastmemEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::In
 
     const auto [Xbase, Xoffset] = FastmemEmitVAddrLookup<bitsize>(code, ctx, Xaddr, fallback);
     const s32* const pointer_offset = ctx.guest_pointers.OffsetOf(inst);
-    const auto fastmem_location = pointer_offset ? EmitPointerAccess<bitsize, true, false>(code, Rvalue->index(), EmitPointerOf(code, ctx, inst, Xaddr), *pointer_offset)
-                                                 : EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx));
+    const bool sign = ctx.SignedRead(inst);
+    const auto fastmem_location = pointer_offset ? EmitPointerAccess<bitsize, true, false>(code, Rvalue->index(), EmitPointerOf(code, ctx, inst, Xaddr), *pointer_offset, sign)
+                                                 : EmitMemoryLdr<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx), sign);
 
-    ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, fallback, end, fastmem_location] {
+    ctx.deferred_emits.emplace_back([&code, &ctx, inst, marker, pointer_offset, Xaddr = *Xaddr, Rvalue = *Rvalue, ordered, sign, fallback, end, fastmem_location] {
         ctx.ebi.fastmem_patch_info.emplace_back(
             fastmem_location - ctx.ebi.entry_point,
             FastmemPatchInfo{
@@ -635,6 +638,8 @@ void FastmemEmitReadMemory(oaknut::CodeGenerator& code, EmitContext& ctx, IR::In
         }
         if constexpr (bitsize == 128) {
             code.MOV(Rvalue.B16(), Q0.B16());
+        } else if (bitsize <= 16 && sign) {
+            code.SBFX(Rvalue.toW(), Wscratch0, 0, bitsize);
         } else {
             code.MOV(Rvalue.toX(), Xscratch0);
         }
@@ -1050,6 +1055,7 @@ std::optional<WaitedLoad> FindWaitedLoad(EmitContext& ctx) {
         case IR::Opcode::A32SetCpsrNZCV:
         case IR::Opcode::A32SetCpsrNZ:
         case IR::Opcode::A32SetCpsrNZC:
+        case IR::Opcode::A32SetCheckBit:  // a comparison with zero that went into the branch
             break;
         case IR::Opcode::A32ExclusiveReadMemory32:
         case IR::Opcode::A32ReadMemory8:

@@ -242,8 +242,35 @@ static void SimplifyShifts(IR::Block& block) {
     }
 }
 
+// A product that only goes into one sum or difference: MADD and MSUB
+static void CombineProducts(IR::Block& block) {
+    for (auto iter = block.begin(); iter != block.end(); ++iter) {
+        IR::Inst& inst = *iter;
+        const bool add = inst.GetOpcode() == IR::Opcode::Add32;
+        if ((!add && inst.GetOpcode() != IR::Opcode::Sub32) || inst.HasAssociatedPseudoOperation() || !inst.GetArg(2).IsImmediate() || inst.GetArg(2).GetU1() == add) {
+            continue;
+        }
+        const auto product_in = [&](size_t arg) -> const IR::Inst* {
+            const IR::Inst* const product = InstOf(inst.GetArg(arg), IR::Opcode::Mul32);
+            return product && product->UseCount() == 1 && !inst.GetArg(1 - arg).IsImmediate() ? product : nullptr;
+        };
+        size_t arg = 1;
+        const IR::Inst* product = product_in(1);
+        if (!product && add) {
+            arg = 0;
+            product = product_in(0);
+        }
+        if (!product) {
+            continue;
+        }
+        const auto result = block.PrependNewInst(iter, add ? IR::Opcode::MultiplyAdd32 : IR::Opcode::MultiplySubtract32, {product->GetArg(0), product->GetArg(1), inst.GetArg(1 - arg)});
+        inst.ReplaceUsesWith(IR::Value{&*result});
+    }
+}
+
 void CombineVectorOperations(IR::Block& block) {
     SimplifyShifts(block);
+    CombineProducts(block);
     CombineHalves(block);
     CombineHalvesInMemory(block);
     for (auto iter = block.begin(); iter != block.end(); ++iter) {

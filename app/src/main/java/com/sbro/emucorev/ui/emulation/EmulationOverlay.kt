@@ -2948,8 +2948,16 @@ private fun AnalogStick(
             analogWidth = analogSize,
             analogHeight = analogSize,
             alpha = alpha,
-            visualX = if (maxDistance > 0f) thumbOffset.x / maxDistance else 0f,
-            visualY = if (maxDistance > 0f) thumbOffset.y / maxDistance else 0f,
+            visualThumb = {
+                if (maxDistance > 0f) {
+                    Offset(
+                        (thumbOffset.x / maxDistance).coerceIn(-1f, 1f),
+                        (thumbOffset.y / maxDistance).coerceIn(-1f, 1f)
+                    )
+                } else {
+                    Offset.Zero
+                }
+            },
             interactive = false,
             visualStyle = visualStyle,
             pressEffect = pressEffect,

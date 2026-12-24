@@ -43,6 +43,7 @@ public:
     // Everybody who runs code from here comes out of Run soon, with no reason to halt
     void Retire();
     bool Retired() const { return retired; }
+    const void* CodeTableOf(size_t mode) const { return code_table.Data(mode); }
 
     // code_share.h
     using Place = A32::CodeShare::Place;

@@ -107,7 +107,8 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
         const void *registry = nullptr; // the map it is in, one for each kind
         uint64_t generation = 0; // of the kernel
     };
-    std::array<RecentObject, 32> recent_objects;
+    // Games hold hundreds of them: two that share a place would send every use to the map all threads share.
+    std::array<RecentObject, 256> recent_objects;
 
     ThreadState() = delete;
     explicit ThreadState(SceUID id, KernelState &kernel, MemState &mem);

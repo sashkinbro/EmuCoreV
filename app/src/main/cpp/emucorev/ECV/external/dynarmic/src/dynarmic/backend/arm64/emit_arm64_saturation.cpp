@@ -27,15 +27,14 @@ void EmitIR<IR::Opcode::SignedSaturatedAddWithFlag32>(oaknut::CodeGenerator& cod
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     auto Wa = ctx.reg_alloc.ReadW(args[0]);
     auto Wb = ctx.reg_alloc.ReadW(args[1]);
-    auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
-    RegAlloc::Realize(Wresult, Wa, Wb, Woverflow);
+    RegAlloc::Realize(Wresult, Wa, Wb);
     ctx.reg_alloc.SpillFlags();
 
     code.ADDS(Wresult, *Wa, Wb);
     code.ASR(Wscratch0, Wresult, 31);
     code.EOR(Wscratch0, Wscratch0, 0x8000'0000);
     code.CSEL(Wresult, Wresult, Wscratch0, VC);
-    code.CSET(Woverflow, VS);
+    EmitOverflow(code, ctx, overflow_inst, VS);
 }
 
 template<>
@@ -47,15 +46,14 @@ void EmitIR<IR::Opcode::SignedSaturatedSubWithFlag32>(oaknut::CodeGenerator& cod
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     auto Wa = ctx.reg_alloc.ReadW(args[0]);
     auto Wb = ctx.reg_alloc.ReadW(args[1]);
-    auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
-    RegAlloc::Realize(Wresult, Wa, Wb, Woverflow);
+    RegAlloc::Realize(Wresult, Wa, Wb);
     ctx.reg_alloc.SpillFlags();
 
     code.SUBS(Wresult, *Wa, Wb);
     code.ASR(Wscratch0, Wresult, 31);
     code.EOR(Wscratch0, Wscratch0, 0x8000'0000);
     code.CSEL(Wresult, Wresult, Wscratch0, VC);
-    code.CSET(Woverflow, VS);
+    EmitOverflow(code, ctx, overflow_inst, VS);
 }
 
 template<>
@@ -68,7 +66,7 @@ void EmitIR<IR::Opcode::SignedSaturation>(oaknut::CodeGenerator& code, EmitConte
 
     if (N == 32) {
         ctx.reg_alloc.DefineAsExisting(inst, args[0]);
-        if (overflow_inst) {
+        if (overflow_inst && !ctx.OverflowToQ(overflow_inst)) {
             auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
             RegAlloc::Realize(Woverflow);
             code.MOV(*Woverflow, WZR);
@@ -77,25 +75,22 @@ void EmitIR<IR::Opcode::SignedSaturation>(oaknut::CodeGenerator& code, EmitConte
     }
 
     const u32 positive_saturated_value = (1u << (N - 1)) - 1;
-    const u32 negative_saturated_value = ~u32{0} << (N - 1);
 
     auto Woperand = ctx.reg_alloc.ReadW(args[0]);
     auto Wresult = ctx.reg_alloc.WriteW(inst);
     RegAlloc::Realize(Woperand, Wresult);
     ctx.reg_alloc.SpillFlags();
 
-    code.MOV(Wscratch0, negative_saturated_value);
+    // It fits if the sign extension of its lower part is the same. If not: the largest value, or for a negative one its inverse.
+    // The result may be in the register of the operand.
     code.MOV(Wscratch1, positive_saturated_value);
-    code.CMP(*Woperand, Wscratch0);
-    code.CSEL(Wresult, Woperand, Wscratch0, GT);
-    code.CMP(*Woperand, Wscratch1);
-    code.CSEL(Wresult, Wresult, Wscratch1, LT);
+    code.SBFX(Wscratch0, Woperand, 0, N);
+    code.EOR(Wscratch1, Wscratch1, Woperand, ASR, 31);
+    code.CMP(Wscratch0, Woperand);
+    code.CSEL(Wresult, Woperand, Wscratch1, EQ);
 
     if (overflow_inst) {
-        auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
-        RegAlloc::Realize(Woverflow);
-        code.CMP(*Wresult, Woperand);
-        code.CSET(Woverflow, NE);
+        EmitOverflow(code, ctx, overflow_inst, NE);
     }
 }
 
@@ -114,15 +109,13 @@ void EmitIR<IR::Opcode::UnsignedSaturation>(oaknut::CodeGenerator& code, EmitCon
     const u32 saturated_value = (1u << N) - 1;
 
     code.MOV(Wscratch0, saturated_value);
-    code.CMP(*Woperand, 0);
-    code.CSEL(Wresult, Woperand, WZR, GT);
+    // Out of range is more than the largest value, unsigned: a negative one gives zero
+    code.BIC(Wscratch1, Wscratch0, Woperand, ASR, 31);
     code.CMP(*Woperand, Wscratch0);
-    code.CSEL(Wresult, Wresult, Wscratch0, LT);
+    code.CSEL(Wresult, Woperand, Wscratch1, LS);
 
     if (overflow_inst) {
-        auto Woverflow = ctx.reg_alloc.WriteW(overflow_inst);
-        RegAlloc::Realize(Woverflow);
-        code.CSET(Woverflow, HI);
+        EmitOverflow(code, ctx, overflow_inst, HI);
     }
 }
 

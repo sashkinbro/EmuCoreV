@@ -2,6 +2,7 @@
 
 #include <hostio/hostio.h>
 
+#include <touch/front_contacts.h>
 #include <touch/rear_contacts.h>
 #include <touch/region.h>
 #include <touch/touch.h>
@@ -25,12 +26,10 @@ struct TouchState {
     SceTouchData touch_buffers[MAX_TOUCH_BUFFER_SAVED][2] = {};
     int touch_buffer_idx = 0;
     bool is_touchpad = false;
-    hostio::TouchFingerEvent finger_buffer[8] = {};
+    touch_front::Contacts front;
     hostio::GamepadTouchpadEvent touchpad_buffer[8] = {};
-    hostio::TouchID finger_devices[8] = {};
     hostio::PadId touchpad_devices[8] = {};
     touch_rear::Contacts rear;
-    uint8_t finger_count = 0;
     uint8_t touchpad_finger_count = 0;
     bool is_touched[2] = { false, false };
     int curr_touch_id[2] = { 0, 0 };
@@ -58,12 +57,10 @@ struct TouchState {
         std::fill_n(touch_buffers[0], MAX_TOUCH_BUFFER_SAVED * 2, SceTouchData{});
         touch_buffer_idx = 0;
         is_touchpad = false;
-        std::fill_n(finger_buffer, 8, hostio::TouchFingerEvent{});
+        front.clear();
         std::fill_n(touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
-        std::fill_n(finger_devices, 8, hostio::TouchID{});
         std::fill_n(touchpad_devices, 8, hostio::PadId{});
         rear.clear();
-        finger_count = 0;
         touchpad_finger_count = 0;
         is_touched[0] = false;
         is_touched[1] = false;

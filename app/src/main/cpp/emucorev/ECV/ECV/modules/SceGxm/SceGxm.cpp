@@ -1111,6 +1111,39 @@ struct CommandListRange {
 
 typedef std::set<CommandListRange>::iterator RangeIterator;
 
+// The commands of a deferred list, one behind the other: they are written, copied and forgotten together
+struct DeferredCommands {
+    static constexpr size_t BLOCK_SIZE = 128;
+    struct Block {
+        alignas(renderer::Command) unsigned char storage[BLOCK_SIZE][sizeof(renderer::Command)];
+    };
+    using Blocks = std::vector<std::unique_ptr<Block>>;
+    static_assert(std::is_trivially_destructible_v<renderer::Command>);
+
+    Blocks blocks;
+    size_t used = BLOCK_SIZE; // of the last block
+
+    // spare: blocks of lists that are gone
+    renderer::Command *allocate(Blocks &spare) {
+        if (used == BLOCK_SIZE) {
+            if (spare.empty()) {
+                blocks.push_back(std::make_unique_for_overwrite<Block>());
+            } else {
+                blocks.push_back(std::move(spare.back()));
+                spare.pop_back();
+            }
+            used = 0;
+        }
+        return new (blocks.back()->storage[used++]) renderer::Command;
+    }
+
+    void release(Blocks &spare) {
+        std::move(blocks.begin(), blocks.end(), std::back_inserter(spare));
+        blocks.clear();
+        used = BLOCK_SIZE;
+    }
+};
+
 struct SceGxmCommandList {
     renderer::CommandList *list = nullptr;
     Address guest_address = 0;
@@ -1118,11 +1151,15 @@ struct SceGxmCommandList {
 
     // the locations on the vita memory that correspond to this command list
     // this part is not copied in the command list given to the game by endCommandList
-    std::stack<RangeIterator> memory_ranges;
+    std::stack<RangeIterator, std::vector<RangeIterator>> memory_ranges;
+
+    DeferredCommands commands;
+    // Came from a saved state: its commands (the first ones, if the game still records it) are allocations of their own
+    bool restored = false;
 };
 
-// Seems on real vita, this is the maximum size, I got stack corrupt if try to write more
-static_assert(sizeof(SceGxmCommandList) - sizeof(std::stack<CommandListRange>) <= 32);
+// The game has only 32 bytes for its side of a list: nothing but the first field is ever written there
+static_assert(offsetof(SceGxmCommandList, list) == 0);
 
 static std::atomic<uint64_t> next_command_list_identity{1};
 static uint64_t allocate_command_list_identity() {
@@ -1132,39 +1169,6 @@ static uint64_t allocate_command_list_identity() {
         if (next_command_list_identity.compare_exchange_weak(current, current + 2, std::memory_order_relaxed)) return current;
     }
 }
-
-struct DeferredCommandPool {
-    struct FreeNode {
-        FreeNode *next = nullptr;
-    };
-    static constexpr size_t BLOCK_SIZE = 256;
-    struct Block {
-        alignas(renderer::Command) unsigned char storage[BLOCK_SIZE][sizeof(renderer::Command)];
-        size_t used = 0;
-    };
-    static_assert(sizeof(renderer::Command) >= sizeof(FreeNode));
-    static_assert(alignof(renderer::Command) >= alignof(FreeNode));
-
-    std::vector<std::unique_ptr<Block>> blocks;
-    FreeNode *free_head = nullptr;
-
-    void *allocate() {
-        if (free_head) {
-            FreeNode *node = free_head;
-            free_head = node->next;
-            return node;
-        }
-        if (blocks.empty() || blocks.back()->used == BLOCK_SIZE)
-            blocks.push_back(std::make_unique<Block>());
-        auto &block = *blocks.back();
-        return block.storage[block.used++];
-    }
-
-    void release(renderer::Command *cmd) {
-        cmd->~Command();
-        free_head = new (cmd) FreeNode{ free_head };
-    }
-};
 
 struct SceGxmContext {
     GxmContextState state;
@@ -1187,7 +1191,8 @@ struct SceGxmContext {
     std::set<CommandListRange> command_list_ranges;
     unordered_map_fast<uint64_t, renderer::CommandList *> finished_lists; // those that can be executed, by identity
     SceGxmCommandList *curr_command_list = nullptr;
-    std::unique_ptr<DeferredCommandPool> deferred_pool;
+    DeferredCommands commands_outside_lists;
+    DeferredCommands::Blocks spare_command_blocks;
 
     // tell if a call to set_texture must be made
     gxp::TextureInfo is_vert_texture_dirty;
@@ -1206,27 +1211,26 @@ struct SceGxmContext {
         last_precomputed = false;
     }
 
-    void free_deferred_command(renderer::Command *cmd) {
-        renderer::destroy_command_payload(*cmd);
-        if ((cmd->flags & renderer::Command::FLAG_FROM_POOL) && deferred_pool) {
-            deferred_pool->release(cmd);
-        } else {
-            cmd->~Command();
-            free(cmd);
+    // The commands of a restored list that are allocations of their own
+    static void free_restored_commands(const renderer::CommandList &commands) {
+        renderer::Command *cmd = commands.first;
+        while (cmd) {
+            renderer::Command *next = cmd == commands.last ? nullptr : cmd->next;
+            if (!(cmd->flags & renderer::Command::FLAG_FROM_POOL)) {
+                renderer::destroy_command_payload(*cmd);
+                free(cmd);
+            }
+            cmd = next;
         }
     }
 
     void free_command_list(SceGxmCommandList *command_list) {
         assert(command_list->list);
 
-        // command list has been overwritten, free the memory
-        renderer::Command *cmd = command_list->list->first;
-        while (cmd != command_list->list->last) {
-            renderer::Command *next = cmd->next;
-            free_deferred_command(cmd);
-            cmd = next;
-        }
-        free_deferred_command(cmd);
+        // command list has been overwritten, free the memory. What is recorded in a deferred context (states and draws) owns nothing.
+        if (command_list->restored)
+            free_restored_commands(*command_list->list);
+        command_list->commands.release(spare_command_blocks);
         free(command_list->list);
 
         finished_lists.erase(command_list->identity);
@@ -1368,10 +1372,7 @@ struct SceGxmContext {
             if (!reserve_vdm_slot(kern, mem, current_thread_id)) {
                 return nullptr;
             }
-            if (!deferred_pool) {
-                deferred_pool = std::make_unique<DeferredCommandPool>();
-            }
-            new_command = new (deferred_pool->allocate()) renderer::Command;
+            new_command = (curr_command_list ? curr_command_list->commands : commands_outside_lists).allocate(spare_command_blocks);
             new_command->flags |= renderer::Command::FLAG_NO_FREE | renderer::Command::FLAG_FROM_POOL;
         }
 
@@ -1405,19 +1406,10 @@ static void destroy_pending_immediate_commands(SceGxmContext *context) {
     renderer::reset_command_list(context->renderer->command_list);
 }
 
-static void destroy_pending_deferred_command_chain(SceGxmContext *context, renderer::CommandList &command_list) {
-    renderer::Command *cmd = command_list.first;
-    while (cmd) {
-        renderer::Command *next = cmd == command_list.last ? nullptr : cmd->next;
-        context->free_deferred_command(cmd);
-        cmd = next;
-    }
-
-    renderer::reset_command_list(command_list);
-}
-
 static void destroy_pending_deferred_commands(SceGxmContext *context) {
     const std::lock_guard<std::recursive_mutex> lists_guard(context->command_lists_lock);
+    SceGxmContext::free_restored_commands(context->renderer->command_list);
+    renderer::reset_command_list(context->renderer->command_list);
     if (context->curr_command_list) {
         while (!context->curr_command_list->memory_ranges.empty()) {
             context->command_list_ranges.erase(context->curr_command_list->memory_ranges.top());
@@ -1427,8 +1419,6 @@ static void destroy_pending_deferred_commands(SceGxmContext *context) {
         delete context->curr_command_list;
         context->curr_command_list = nullptr;
     }
-
-    destroy_pending_deferred_command_chain(context, context->renderer->command_list);
 
     while (!context->command_list_ranges.empty())
         context->free_command_list(context->command_list_ranges.begin()->command_list);
@@ -2111,6 +2101,7 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
             auto *list = new SceGxmCommandList;
             list->guest_address = saved.guest_address;
             list->identity = saved.identity;
+            list->restored = true;
             uint64_t expected = next_command_list_identity.load(std::memory_order_relaxed);
             while (expected <= saved.identity && !next_command_list_identity.compare_exchange_weak(expected, saved.identity + 2, std::memory_order_relaxed)) {}
             if (saved.current) context->curr_command_list = list;

@@ -99,6 +99,8 @@ private:
     // unknown: the flags to report where it is not known who comes next
     u32 LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown = 0xF000'0000);
     bool EndOfFunction(const IR::Block& block) const;
+    // A call of an address that is not known. No function gets something in the flags: they are undefined at the start of one (AAPCS).
+    bool CallsSomebody(const IR::Block& block) const;
     // The return of a function that returns flags
     bool ReturnsFlags(const IR::Block& block) const;
 

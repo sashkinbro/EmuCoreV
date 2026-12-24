@@ -17,7 +17,7 @@
 
 #include <cstring>
 #include <net/socket.h>
-#include <util/touch_pages.h>
+#include <util/host_pieces.h>
 
 // NOTE: This should be SCE_NET_##errname but it causes vitaQuake to softlock in online games
 #ifdef _WIN32
@@ -482,15 +482,23 @@ int PosixSocket::recv_packet(void *buf, unsigned int len, int flags, SceNetSocka
     }
 #endif
     const auto posix_flags = convertSceFlagsToPosix(sce_type, flags);
+    const host_pieces::Whole packet(len);
     if (from == nullptr) {
-        res = recv(sock, (char *)buf, len, posix_flags);
+        res = recv(sock, (char *)packet.data(), len, posix_flags);
     } else {
         sockaddr addr{};
         socklen_t addrlen = sizeof(addr);
-        res = recvfrom(sock, (char *)buf, len, posix_flags, &addr, (fromlen && *fromlen <= sizeof(addr) ? (socklen_t *)fromlen : &addrlen));
+        if (fromlen && *fromlen <= sizeof(addr))
+            addrlen = static_cast<socklen_t>(*fromlen);
+        res = recvfrom(sock, (char *)packet.data(), len, posix_flags, &addr, &addrlen);
+        if (fromlen && *fromlen <= sizeof(addr) && res >= 0)
+            *fromlen = static_cast<unsigned int>(addrlen);
         if (res > 0)
             convertPosixSockaddrToSce(&addr, from);
     }
+    // a truncated datagram may report more than there was room for
+    if (res > 0)
+        std::memcpy(buf, packet.data(), std::min<size_t>(res, len));
 
     if (abort_pending(is_aborted))
         return SCE_NET_ERROR_EINTR;
@@ -511,13 +519,15 @@ int PosixSocket::send_packet(const void *msg, unsigned int len, int flags, const
     }
 #endif
     const auto posix_flags = convertSceFlagsToPosix(sce_type, flags);
-    touch_pages_for_reading(msg, len);
+    const host_pieces::Whole packet(len);
+    if (msg && len != 0)
+        std::memcpy(packet.data(), msg, len);
     if (to == nullptr) {
-        res = send(sock, (const char *)msg, len, posix_flags);
+        res = send(sock, (const char *)packet.data(), len, posix_flags);
     } else {
         sockaddr addr{};
         convertSceSockaddrToPosix(to, &addr);
-        res = sendto(sock, (const char *)msg, len, posix_flags, &addr, tolen);
+        res = sendto(sock, (const char *)packet.data(), len, posix_flags, &addr, tolen);
     }
 
     if (abort_pending(is_aborted))
