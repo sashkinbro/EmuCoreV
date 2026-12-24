@@ -610,6 +610,17 @@ void VKSurfaceCache::destroy_framebuffers(vk::ImageView view) {
     }
 }
 
+void VKSurfaceCache::note_pass_write(const vkutil::Image &color, const uint64_t color_before, const vkutil::Image *raw, const uint64_t raw_before, const vkutil::sync::IRect &written) {
+    if (!last_written_surface || &last_written_surface->texture != &color)
+        return;
+    for (CastedTexture &casted : last_written_surface->casted_textures) {
+        if (casted.source_id == 0 || casted.source_id != (casted.source_raw ? raw_before : color_before))
+            continue;
+        casted.source_id = casted.source_raw ? (raw ? raw->sync.content_id : 0) : color.sync.content_id;
+        casted.source_dirty.add(written);
+    }
+}
+
 void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) {
     // A source no scene has written since an earlier scene finished is complete before this scene's commands run: its cast is recorded
     // ahead of them in the prerender command buffer instead of splitting the render pass that is open. The surface the running scene renders
@@ -626,7 +637,7 @@ void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) 
         ecv::oracle::gpu::cast(pre_scene ? "RECORD_PRE" : "RECORD_MID", cast.info->data.address(), 0, 0, 0, 0, false, cast.info->last_scene_rendered);
 #endif
     if (pre_scene) {
-        cast.record(context.prerender_cmd);
+        cast.record(context.prerender_cmd, false);
         return;
     }
 
@@ -647,7 +658,7 @@ void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) 
         batch.flush(context.render_cmd);
     }
 
-    cast.record(context.render_cmd);
+    cast.record(context.render_cmd, true);
 }
 
 ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Address address, const bool strict) {
@@ -2303,10 +2314,16 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 
         auto record_cast = [this, info_ptr, casted_index, casted_is_new, use_compute_deinterleave,
                                bytes_per_pixel_requested, bytes_per_pixel_in_store, width, height,
-                               start_x, start_sourced_line, data_delta, stride_bytes](vk::CommandBuffer cmd_buffer) {
+                               start_x, start_sourced_line, data_delta, stride_bytes](vk::CommandBuffer cmd_buffer, bool in_order) {
             ColorSurfaceCacheInfo &info = *info_ptr;
             CastedTexture *casted = &info.casted_textures[casted_index];
-            if (casted_is_new)
+            // the copy it holds is that of the surface but for what was drawn since
+            const vkutil::Image *known_source = casted->source_raw ? info.raw_image.get() : &info.texture;
+            const bool up_to_date_around = in_order && !casted_is_new && known_source && casted->source_id != 0 && casted->source_id == known_source->sync.content_id;
+            casted->source_id = 0;
+            if (up_to_date_around)
+                casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst);
+            else if (casted_is_new)
                 casted->texture.transition_to(cmd_buffer, casted->reinterpret_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
             else
                 casted->texture.transition_to_discard(cmd_buffer, casted->reinterpret_direct ? vkutil::ImageLayout::StorageImage : vkutil::ImageLayout::TransferDst);
@@ -2356,20 +2373,39 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                     && vk::blockSize(info.raw_image->format) == vk::blockSize(casted->texture.format);
                 const vk::Image cast_src_image = cast_use_raw ? info.raw_image->image : info.texture.image;
 
+                vkutil::Image &cast_src = cast_use_raw ? *info.raw_image : info.texture;
                 {
-                    vkutil::Image &cast_src = cast_use_raw ? *info.raw_image : info.texture;
                     vkutil::sync::Batch batch;
                     cast_src.use_in_place(batch, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
                     batch.flush(cmd_buffer);
                 }
+                bool changed = true;
+                if (extents_match && up_to_date_around && casted->source_raw == cast_use_raw) {
+                    const vkutil::sync::IRect &dirty = casted->source_dirty;
+                    vk::Offset3D &s0 = blit.srcOffsets[0], &s1 = blit.srcOffsets[1];
+                    const vk::Offset3D origin = s0;
+                    s0 = vk::Offset3D{ std::max(s0.x, dirty.x0), std::max(s0.y, dirty.y0), 0 };
+                    s1 = vk::Offset3D{ std::min(s1.x, dirty.x1), std::min(s1.y, dirty.y1), 1 };
+                    blit.dstOffsets = std::array<vk::Offset3D, 2>{ vk::Offset3D{ s0.x - origin.x, s0.y - origin.y, 0 }, vk::Offset3D{ s1.x - origin.x, s1.y - origin.y, 1 } };
+                    changed = !dirty.empty() && s1.x > s0.x && s1.y > s0.y;
+                }
+                // (with levels below it the first one is not the whole picture)
+                if (in_order && extents_match && casted->mip_levels == 1) {
+                    casted->source_id = cast_src.sync.content_id;
+                    casted->source_raw = cast_use_raw;
+                    casted->source_dirty = {};
+                }
 
-                if (bit_copy) {
+                if (!changed) {
+                    // nothing was drawn into this part of the surface
+                } else if (bit_copy) {
+                    const vk::Offset3D &s0 = blit.srcOffsets[0], &s1 = blit.srcOffsets[1];
                     const vk::ImageCopy copy{
                         .srcSubresource = vkutil::color_subresource_layer,
-                        .srcOffset = vk::Offset3D{ static_cast<int32_t>(start_x), static_cast<int32_t>(start_sourced_line), 0 },
+                        .srcOffset = s0,
                         .dstSubresource = vkutil::color_subresource_layer,
-                        .dstOffset = vk::Offset3D{ 0, 0, 0 },
-                        .extent = vk::Extent3D{ static_cast<uint32_t>(src_w), static_cast<uint32_t>(src_h), 1 }
+                        .dstOffset = blit.dstOffsets[0],
+                        .extent = vk::Extent3D{ static_cast<uint32_t>(s1.x - s0.x), static_cast<uint32_t>(s1.y - s0.y), 1 }
                     };
                     cmd_buffer.copyImage(cast_src_image, vk::ImageLayout::eGeneral, casted->texture.image, vk::ImageLayout::eTransferDstOptimal, copy);
                     LOG_INFO_ONCE("Reinterpreting a surface as a different format of the same size: copying the "

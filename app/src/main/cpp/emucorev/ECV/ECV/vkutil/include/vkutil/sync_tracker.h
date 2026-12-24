@@ -13,6 +13,7 @@
 #include <vkutil/few.h>
 #include <vkutil/vkutil.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
@@ -89,6 +90,12 @@ inline LoadChoice derive_load(Content c, bool wants_content) {
 // (every texel of the area still equals the clear value, nothing has to be read), an Invalidated one is not loaded, everything else is LOADed.
 // Declared after State below (needs the type).
 
+// Names what an image or buffer holds: every write gets one of its own, so a copy that remembers it knows whether it is still up to date
+inline uint64_t new_content_id() {
+    static std::atomic<uint64_t> last{ 0 };
+    return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
 // Tracked state of one image or buffer (all subresources are tracked together).
 struct State {
     vk::ImageLayout layout = vk::ImageLayout::eUndefined; // images only
@@ -102,6 +109,8 @@ struct State {
     ClearValue cleared_to{};
     // dirty-rect coverage: while content == Cleared, the region that passes have written since (everything outside still equals cleared_to)
     IRect dirty{};
+    uint64_t content_id = 0; // new_content_id() of the last write, 0: not written yet
+    bool store_dropped = false; // a pass did not store it: the memory may hold anything, whatever `content` says about what a pass has to load
     uint32_t epoch = 0; // submit epoch of the last use (diagnostics: a hazard across epochs is an inter-submit hazard)
     const char *name = nullptr; // static string for logs, optional
 
@@ -127,6 +136,15 @@ inline void keep_cleared_after_pass_begin(State &st, const State &before, const 
     st.cleared_to = before.cleared_to;
     st.dirty = before.dirty;
     st.dirty.add(written);
+}
+
+// The part of `area` a pass has to cover when nothing outside `written` changes: whole tiles and compression blocks of every GPU we know
+// (32 pixels), so that no tile is touched in part. All of `area` when nothing is known to be written.
+inline IRect pass_area_for(const IRect &area, const IRect &written) {
+    constexpr int32_t block = 32;
+    const IRect cover{ std::max(area.x0, written.x0 & ~(block - 1)), std::max(area.y0, written.y0 & ~(block - 1)),
+        std::min(area.x1, (written.x1 + block - 1) & ~(block - 1)), std::min(area.y1, (written.y1 + block - 1) & ~(block - 1)) };
+    return written.empty() || cover.empty() ? area : cover;
 }
 
 struct Barrier {
@@ -199,6 +217,8 @@ inline UseResult track(State &st, Stage stage, Access access, vk::ImageLayout ne
         st.content = Content::Dirty;
     else if (discard && layout_change)
         st.content = Content::Invalidated;
+    if (is_write || (discard && layout_change))
+        st.content_id = new_content_id();
 
     // ---- state update ----
     if (layout_change) {
@@ -250,6 +270,7 @@ inline UseResult track_pass_begin(State &st, const PassCoverage &cov, Barrier &o
     // an Undefined initial layout never mismatches: the pass takes whatever layout is there and discards it
     const vk::ImageLayout want = pass_discards ? st.layout : cov.initial_layout;
     UseResult r = track(probe, cov.dst_stages, cov.dst_access, want, false, need);
+    st.content_id = probe.content_id;
     if (!r.barrier)
         return UseResult{ r.hazard, false };
     const bool layout_ok = st.layout == want;

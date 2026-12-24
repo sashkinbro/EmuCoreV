@@ -107,13 +107,17 @@ void AddressSpace::ForgetAllBlocks() {
 }
 
 void ThreadCode::AllocateFastDispatchTable() {
-    fast_dispatch_table.reset(static_cast<FastDispatchEntry*>(std::calloc(size_t{1} << fast_dispatch_bits, sizeof(FastDispatchEntry))));
+    fast_dispatch_table.reset(static_cast<FastDispatchEntry*>(std::calloc(fast_dispatch_ways << fast_dispatch_bits, sizeof(FastDispatchEntry))));
     ASSERT(fast_dispatch_table);
 }
 
 void ThreadCode::AddFastDispatchEntry(IR::LocationDescriptor descriptor, CodePtr code_ptr) {
     if (fast_dispatch_table) {
-        fast_dispatch_table[FastDispatchIndex(descriptor.Value())] = {~descriptor.Value(), code_ptr};
+        FastDispatchEntry* const entries = &fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+        if (entries[0].inverted_location != ~descriptor.Value()) {
+            entries[1] = entries[0];
+        }
+        entries[0] = {~descriptor.Value(), code_ptr};
     }
 }
 
@@ -125,9 +129,11 @@ void ThreadCode::RemoveFastDispatchEntry(IR::LocationDescriptor descriptor) {
     if (!fast_dispatch_table) {
         return;
     }
-    FastDispatchEntry& entry = fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
-    if (entry.inverted_location == ~descriptor.Value()) {
-        TakeAway(entry);
+    FastDispatchEntry* const entries = &fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+    for (size_t i = 0; i < fast_dispatch_ways; i++) {
+        if (entries[i].inverted_location == ~descriptor.Value()) {
+            TakeAway(entries[i]);
+        }
     }
 }
 
@@ -135,7 +141,7 @@ void ThreadCode::RemoveAllFastDispatchEntries() {
     if (!fast_dispatch_table) {
         return;
     }
-    for (size_t i = 0; i < size_t{1} << fast_dispatch_bits; i++) {
+    for (size_t i = 0; i < fast_dispatch_ways << fast_dispatch_bits; i++) {
         if (fast_dispatch_table[i].inverted_location != 0) {
             TakeAway(fast_dispatch_table[i]);
         }

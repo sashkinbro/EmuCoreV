@@ -18,6 +18,7 @@
 #pragma once
 
 #include <renderer/texture_cache.h>
+#include <renderer/vulkan/texture_sets.h>
 #include <renderer/vulkan/msaa.h>
 #include <renderer/vulkan/surface_cache.h>
 
@@ -198,8 +199,6 @@ struct FrameDescriptor {
 // The command pools of a frame and what was allocated from them
 struct FrameCommands {
     vk::CommandPool render_pool;
-    // we need to have a specific prerender pool because prerender command buffer
-    // can be reset if we use too many new textures at once
     vk::CommandPool prerender_pool;
 
     // One pair for every scene of a frame, whatever it draws into, reused every frame. There are never more of them than a frame has needed:
@@ -226,8 +225,8 @@ struct FrameObject : FrameCommands {
 
     // there are at most 16 different textures for a given stage
     // stage_descriptor[i] is the descriptor when using (i+1) textures
-    FrameDescriptor vert_descriptors[16];
-    FrameDescriptor frag_descriptors[16];
+    TextureSets<vk::DescriptorSet> vert_descriptors[16];
+    TextureSets<vk::DescriptorSet> frag_descriptors[16];
 
     // descriptor for the color surface
     FrameDescriptor color_descriptor;
@@ -471,6 +470,8 @@ struct VKContext : public renderer::Context {
     // Submits the prerender commands recorded so far on their own (no wait) and goes on in a fresh command buffer, so that one submit never
     // carries an unbounded amount of texture decode work (see DecodeCostMeter::budget_bytes: a few ms of measured GPU time)
     void split_prerender();
+    // prerender_cmd was submitted: goes on with another command buffer (one is never begun twice in a frame)
+    void begin_next_prerender();
     std::optional<BufferSyncRequest> make_buffer_sync_request(const ColorSurfaceCacheInfo &info);
     std::vector<vk::QueryPool> retired_query_pools; // replaced by a bigger pool, destroyed with the context
 
@@ -568,6 +569,7 @@ struct VKContext : public renderer::Context {
     uint32_t instance_draws = 0;
     uint32_t instance_queries = 0;
     vkutil::sync::IRect inst_rect{}; // union of scissor x viewport of the draws of the running instance
+    vkutil::sync::IRect inst_ds_clear_rect{}; // what clears of depth/stencil recorded in the running instance cover
     bool inst_depth_overwritten = false;
     bool inst_stencil_overwritten = false;
     // restarts of the pass inside the current scene (look-ahead statistics, docs/gpu-sync-tracker.md section 9)

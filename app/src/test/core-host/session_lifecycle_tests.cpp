@@ -235,6 +235,27 @@ TEST(ClockSpin, OnlyAThreadThatDoesNothingElseSleeps) {
     }
     EXPECT_GT(slept, 1000);
 
+    // Behind a sleep the core is cold: a few slow questions do not make it start from the beginning, which would be 512 questions per sleep
+    ClockSpin cold;
+    int questions = 0;
+    slept = 0;
+    for (int since = 0; questions < 20000; questions++) {
+        now += since < 4 ? 5 : since % 4 == 0;
+        since++;
+        if (cold.asked(now)) {
+            slept++;
+            now += 110;
+            cold.slept(now);
+            since = 0;
+        }
+    }
+    EXPECT_GT(slept, 800);
+    // work behind the wait: the next question comes late, and it takes the whole way to be held again
+    now += 40;
+    EXPECT_FALSE(cold.asked(now));
+    for (int call = 0; call < 500; call++)
+        EXPECT_FALSE(cold.asked(now));
+
     ClockSpin working;
     for (int call = 0; call < 20000; call++) {
         now += 2;

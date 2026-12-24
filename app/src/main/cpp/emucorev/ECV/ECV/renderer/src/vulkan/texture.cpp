@@ -623,11 +623,7 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
                 return;
             state.device.resetFences(current_fence);
 
-            // also call begin again on the prerender command
-            vk::CommandBufferBeginInfo begin_info{
-                .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit
-            };
-            context->prerender_cmd.begin(begin_info);
+            context->begin_next_prerender();
 
             // then set all buffers as unused
             for (auto &buffer : staging_buffers) {

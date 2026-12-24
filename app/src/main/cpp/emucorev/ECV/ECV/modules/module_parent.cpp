@@ -21,6 +21,7 @@
 #include <boost/filesystem/operations.hpp>
 #include <modules/module_parent.h>
 #include <modules/guest_code_fixes.h>
+#include <modules/gxm_at_once.h>
 #include <modules/import_code.h>
 
 #include <cpu/functions.h>
@@ -67,18 +68,46 @@ static constexpr bool LOG_UNK_NIDS_ALWAYS = false;
 
 struct EmuEnvState;
 
-static const ImportFn *resolve_import(uint32_t nid) {
-    switch (nid) {
+struct NamedImport {
+    uint32_t nid;
+    const ImportFn *fn;
+};
+
+// Every import by its NID. Those are pieces of a hash already, so they are their own place in the table; it is less than half full.
+class ImportTable {
+public:
+    ImportTable() {
+        static constexpr NamedImport imports[] = {
 #define VAR_NID(name, nid)
-#define NID(name, nid) \
-    case nid:          \
-        return &import_##name;
+#define NID(name, nid) { nid, &import_##name },
 #include <nids/nids.inc>
 #undef NID
 #undef VAR_NID
-    default:
+        };
+        static_assert(std::size(imports) < size / 2);
+        for (const NamedImport &import : imports) {
+            uint32_t at = import.nid % size;
+            while (entries[at].fn)
+                at = (at + 1) % size;
+            entries[at] = import;
+        }
+    }
+    const ImportFn *find(uint32_t nid) const {
+        for (uint32_t at = nid % size; entries[at].fn; at = (at + 1) % size) {
+            if (entries[at].nid == nid)
+                return entries[at].fn;
+        }
         return nullptr;
     }
+
+private:
+    static constexpr uint32_t size = 1u << 14;
+    std::array<NamedImport, size> entries{};
+};
+
+static const ImportFn *resolve_import(uint32_t nid) {
+    static const ImportTable table;
+    return table.find(nid);
 }
 
 bool has_hle_implementation(uint32_t nid) {
@@ -241,14 +270,31 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 }
 
 // The imports that run inside the JIT's system call: they read or write registers and memory and return. Never add one that waits,
-// runs guest code, sends renderer commands or changes the thread: those need the run loop. One that computes with floats sets
-// HostFloatMode for that. The ones done "at once" are calls that wait or wake now and then: those times they go the ordinary way.
+// runs guest code or changes the thread: those need the run loop. One that computes with floats sets HostFloatMode for that.
+// The ones done "at once" or only when "ready" are calls that wait or wake now and then: those times they go the ordinary way.
 struct LeafImport {
     uint32_t nid;
     const ImportFn *fn;
     // instead of fn: does it if it can be done at once, else false and nothing has happened
     bool (*at_once)(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) = nullptr;
+    // with fn: false when the call could wait or run guest code this time (nothing has happened)
+    bool (*ready)(EmuEnvState &emuenv, CPUState &cpu) = nullptr;
 };
+
+// The most a draw adds: two programs, their uniform buffers, all textures, all vertex streams and itself
+static constexpr uint32_t commands_of_a_draw = 2 + 2 * SCE_GXM_REAL_MAX_UNIFORM_BUFFER + 2 * SCE_GXM_MAX_TEXTURE_UNITS + SCE_GXM_MAX_VERTEX_STREAMS + 1;
+static constexpr uint32_t commands_of_a_setter = 2;
+
+// r0: the context
+template <uint32_t commands>
+static bool has_room(EmuEnvState &emuenv, CPUState &cpu) {
+    return gxm::commands_fit(emuenv, read_reg(cpu, 0), commands);
+}
+
+template <bool vertex>
+static bool has_reservation(EmuEnvState &emuenv, CPUState &cpu) {
+    return gxm::reservation_fits(emuenv, read_reg(cpu, 0), vertex);
+}
 
 // r0: the mutex or its work area, r1: how many times
 template <SyncWeight weight, bool (*operation)(KernelState &, MemState &, ThreadState &, SceUID, int, SyncWeight)>
@@ -342,6 +388,37 @@ static const LeafImport leaf_import_table[] = {
     LEAF(sceGxmTextureSetVAddrModeSafe, 0xFA22F6CC)
     LEAF(sceGxmTextureSetWidth, 0x2EA178BE)
 #undef LEAF
+#define COMMANDS(name, nid, ready) { nid, &import_##name, nullptr, ready },
+    COMMANDS(sceGxmDraw, 0xBC059AFC, &has_room<commands_of_a_draw>)
+    COMMANDS(sceGxmDrawPrecomputed, 0xED3F78B8, &has_room<commands_of_a_draw>)
+    COMMANDS(sceGxmSetFragmentProgram, 0xAD2F48D9, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetVertexProgram, 0x31FF8ABD, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetPrecomputedFragmentState, 0xF8952750, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetPrecomputedVertexState, 0xB7626A93, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetCullMode, 0xE1CA72AE, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetTwoSidedEnable, 0x0DE9AEB7, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontDepthFunc, 0x14BD831F, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackDepthFunc, 0xB042A4D2, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontDepthWriteEnable, 0xF32CBF34, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackDepthWriteEnable, 0xC18B706B, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontDepthBias, 0xAAA97F81, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackDepthBias, 0x17B3BF86, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontStencilFunc, 0xB8645A9A, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackStencilFunc, 0x1A68C8D2, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontStencilRef, 0x8FA6FE44, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackStencilRef, 0x866A0517, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontPolygonMode, 0xFD93209D, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackPolygonMode, 0xF66EC6FE, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontFragmentProgramEnable, 0x575958A8, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackFragmentProgramEnable, 0xE26B4834, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetFrontPointLineWidth, 0x06752183, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetBackPointLineWidth, 0x8DCB0EDB, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetRegionClip, 0x70C86868, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetViewport, 0x3EB3380B, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmSetViewportEnable, 0x814F61EB, &has_room<commands_of_a_setter>)
+    COMMANDS(sceGxmReserveVertexDefaultUniformBuffer, 0x97118913, &has_reservation<true>)
+    COMMANDS(sceGxmReserveFragmentDefaultUniformBuffer, 0x7B1FABB6, &has_reservation<false>)
+#undef COMMANDS
 };
 
 static ImportCode import_code(uint32_t nid) {
@@ -362,6 +439,8 @@ static bool call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, 
     const LeafImport &import = leaf_import_table[leaf];
     if (import.at_once)
         return import.at_once(emuenv, cpu, thread);
+    if (import.ready && !import.ready(emuenv, cpu))
+        return false;
     const SceUID thread_id = thread.id;
 #if ECV_ORACLE
     const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, import.nid, thread_id);

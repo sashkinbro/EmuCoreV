@@ -166,6 +166,22 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_report_callback(
 #endif
 
 // Android 17 rejects an instance that asks for Vulkan 1.0 when the loader advertises 1.1+
+// Every view and sampler the core destroys goes through the dispatcher: the descriptor sets that remember one learn it here (texture_sets.h)
+static void watch_destroyed_handles() {
+    static PFN_vkDestroyImageView destroy_view;
+    static PFN_vkDestroySampler destroy_sampler;
+    destroy_view = VULKAN_HPP_DEFAULT_DISPATCHER.vkDestroyImageView;
+    destroy_sampler = VULKAN_HPP_DEFAULT_DISPATCHER.vkDestroySampler;
+    VULKAN_HPP_DEFAULT_DISPATCHER.vkDestroyImageView = [](VkDevice device, VkImageView view, const VkAllocationCallbacks *callbacks) VKAPI_ATTR {
+        renderer::vulkan::descriptor_handles.destroyed(reinterpret_cast<uint64_t>(view));
+        destroy_view(device, view, callbacks);
+    };
+    VULKAN_HPP_DEFAULT_DISPATCHER.vkDestroySampler = [](VkDevice device, VkSampler sampler, const VkAllocationCallbacks *callbacks) VKAPI_ATTR {
+        renderer::vulkan::descriptor_handles.destroyed(reinterpret_cast<uint64_t>(sampler));
+        destroy_sampler(device, sampler, callbacks);
+    };
+}
+
 static uint32_t instance_api_version(const vk::detail::DispatchLoaderDynamic &dispatch) {
     uint32_t version = VK_API_VERSION_1_0;
     if (!dispatch.vkEnumerateInstanceVersion || dispatch.vkEnumerateInstanceVersion(&version) != VK_SUCCESS)
@@ -1254,6 +1270,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             device = physical_device.createDevice(device_info.get());
         }
         VULKAN_HPP_DEFAULT_DISPATCHER.init(device);
+        watch_destroyed_handles();
         if (use_vertex_input_dynamic_state && !VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdSetVertexInputEXT) {
             LOG_WARN("Disabling vertex_input_dynamic_state: vkCmdSetVertexInputEXT function pointer unavailable");
             use_vertex_input_dynamic_state = false;
@@ -1388,11 +1405,12 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 
     // create the frame objects
     const auto create_frame_commands = [&](FrameCommands &commands) {
-        vk::CommandPoolCreateInfo pool_info{
+        // everything recorded lives for one frame, and only whole pools are reset
+        const vk::CommandPoolCreateInfo pool_info{
+            .flags = vk::CommandPoolCreateFlagBits::eTransient,
             .queueFamilyIndex = general_family_index
         };
         commands.render_pool = device.createCommandPool(pool_info);
-        pool_info.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
         commands.prerender_pool = device.createCommandPool(pool_info);
     };
     for (FrameObject &frame : frames) {
@@ -2011,9 +2029,9 @@ void VKState::cleanup() {
         frames[i].rendered_fences.clear();
         frames[i].rendered_timeline_value = 0;
         for (auto &descriptor : frames[i].vert_descriptors)
-            release_descriptor_sets(descriptor);
+            descriptor.clear();
         for (auto &descriptor : frames[i].frag_descriptors)
-            release_descriptor_sets(descriptor);
+            descriptor.clear();
         release_descriptor_sets(frames[i].color_descriptor);
     }
 

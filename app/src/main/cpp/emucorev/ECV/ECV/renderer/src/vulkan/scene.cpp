@@ -19,6 +19,7 @@
 #include <renderer/vulkan/functions.h>
 
 #include <algorithm>
+#include <bit>
 #include <xxhash.h>
 #include <array>
 #include <cmath>
@@ -242,52 +243,80 @@ void mid_scene_flush(VKContext &context, const SceGxmNotification notification, 
     }
 }
 
-// when needed, how many descriptor of the given size we allocate for each frame at once
+// when needed, how many descriptor sets of the given size we allocate for each frame at once
 static constexpr uint32_t DESCRIPTOR_PACK_SIZE = 64;
 
-static vk::DescriptorSet retrieve_descriptor(VKContext &context, bool is_vertex, uint16_t textures_count) {
-    if (textures_count == 0)
+// The set of the running frame that holds these textures; it is written only when no set does yet
+static vk::DescriptorSet texture_set(VKContext &context, const bool is_vertex, const uint16_t count, const gxp::TextureInfo &used, const vk::DescriptorImageInfo *textures) {
+    if (count == 0)
         return context.empty_set;
 
     VKState &state = context.state;
-    FrameDescriptor &frame_descriptor = is_vertex ? state.frame().vert_descriptors[textures_count - 1] : state.frame().frag_descriptors[textures_count - 1];
-    if (frame_descriptor.descriptors_idx < frame_descriptor.sets.size())
-        return frame_descriptor.sets[frame_descriptor.descriptors_idx++];
-
-    // we have no more frame descriptor available, create a bunch of new one for this specific layout
-    vk::DescriptorPoolSize pool_size{
-        .type = vk::DescriptorType::eCombinedImageSampler,
-        .descriptorCount = textures_count * DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING
+    // some default sampler in case a slot has never been set and we read a slot with higher idx
+    const vk::DescriptorImageInfo default_image_info{
+        .sampler = state.default_image.sampler,
+        .imageView = state.default_image.view,
+        .imageLayout = vk::ImageLayout::eGeneral
     };
-
-    vk::DescriptorPoolCreateInfo descriptor_pool_info{
-        .maxSets = DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING
-    };
-    descriptor_pool_info.setPoolSizes(pool_size);
-
-    vk::DescriptorPool descriptor_pool = state.device.createDescriptorPool(descriptor_pool_info);
-    state.frame_descriptor_pools.push_back(descriptor_pool);
-
-    // allocate all the descriptor sets
-    const vk::DescriptorSetLayout set_layout = is_vertex ? state.pipeline_cache.vertex_textures_layout[textures_count] : state.pipeline_cache.fragment_textures_layout[textures_count];
-    std::vector<vk::DescriptorSetLayout> layouts(DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING, set_layout);
-    vk::DescriptorSetAllocateInfo descr_set_info{
-        .descriptorPool = descriptor_pool
-    };
-    descr_set_info.setSetLayouts(layouts);
-    auto descriptor_sets = state.device.allocateDescriptorSets(descr_set_info);
-
-    // distribute them among all frames
-    for (int frame_idx = 0; frame_idx < MAX_FRAMES_RENDERING; frame_idx++) {
-        FrameObject &frame_object = state.frames[frame_idx];
-        FrameDescriptor &frame_descr = is_vertex ? frame_object.vert_descriptors[textures_count - 1] : frame_object.frag_descriptors[textures_count - 1];
-
-        // insert DESCRIPTOR_PACK_SIZE in each frame descriptor
-        auto descr_it = descriptor_sets.begin() + frame_idx * DESCRIPTOR_PACK_SIZE;
-        frame_descr.sets.insert(frame_descr.sets.end(), descr_it, descr_it + DESCRIPTOR_PACK_SIZE);
+    std::array<vk::DescriptorImageInfo, 16> infos;
+    std::array<BoundTexture, 16> bound;
+    for (uint32_t i = 0; i < count; i++) {
+        infos[i] = (used[i] && textures[i].sampler) ? textures[i] : default_image_info;
+        bound[i] = BoundTexture(std::bit_cast<uint64_t>(infos[i].sampler), std::bit_cast<uint64_t>(infos[i].imageView), static_cast<uint32_t>(infos[i].imageLayout));
     }
 
-    return frame_descriptor.sets[frame_descriptor.descriptors_idx++];
+    TextureSets<vk::DescriptorSet> &sets = is_vertex ? state.frame().vert_descriptors[count - 1] : state.frame().frag_descriptors[count - 1];
+    TextureSets<vk::DescriptorSet>::Result found;
+    if (!sets.find(bound.data(), found)) {
+        // no set left in this frame: create a bunch of new ones for this specific layout
+        vk::DescriptorPoolSize pool_size{
+            .type = vk::DescriptorType::eCombinedImageSampler,
+            .descriptorCount = count * DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING
+        };
+
+        vk::DescriptorPoolCreateInfo descriptor_pool_info{
+            .maxSets = DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING
+        };
+        descriptor_pool_info.setPoolSizes(pool_size);
+
+        vk::DescriptorPool descriptor_pool = state.device.createDescriptorPool(descriptor_pool_info);
+        state.frame_descriptor_pools.push_back(descriptor_pool);
+
+        // allocate all the descriptor sets
+        const vk::DescriptorSetLayout set_layout = is_vertex ? state.pipeline_cache.vertex_textures_layout[count] : state.pipeline_cache.fragment_textures_layout[count];
+        std::vector<vk::DescriptorSetLayout> layouts(DESCRIPTOR_PACK_SIZE * MAX_FRAMES_RENDERING, set_layout);
+        vk::DescriptorSetAllocateInfo descr_set_info{
+            .descriptorPool = descriptor_pool
+        };
+        descr_set_info.setSetLayouts(layouts);
+        const auto descriptor_sets = state.device.allocateDescriptorSets(descr_set_info);
+
+        // distribute them among all frames
+        for (int frame_idx = 0; frame_idx < MAX_FRAMES_RENDERING; frame_idx++) {
+            FrameObject &frame = state.frames[frame_idx];
+            (is_vertex ? frame.vert_descriptors : frame.frag_descriptors)[count - 1].add(descriptor_sets.data() + frame_idx * DESCRIPTOR_PACK_SIZE, DESCRIPTOR_PACK_SIZE, count);
+        }
+        sets.find(bound.data(), found);
+    }
+
+    if (found.write) {
+        std::array<vk::WriteDescriptorSet, 16> writes;
+        for (uint32_t i = 0; i < count; i++) {
+            writes[i] = vk::WriteDescriptorSet{
+                .dstSet = found.set,
+                .dstBinding = i,
+                .dstArrayElement = 0,
+                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
+            };
+            writes[i].setImageInfo(infos[i]);
+        }
+        state.device.updateDescriptorSets(count, writes.data(), 0, nullptr);
+#if ECV_LAB_PROF
+        if (ecv::oracle::prof::on())
+            ecv::oracle::prof::descriptor_set_written(is_vertex, XXH3_64bits(infos.data(), sizeof(infos[0]) * count));
+#endif
+    }
+    return found.set;
 }
 
 static void draw_bind_descriptors(VKContext &context, MemState &mem) {
@@ -321,62 +350,12 @@ static void draw_bind_descriptors(VKContext &context, MemState &mem) {
     context.last_vert_texture_count = vertex_textures_count;
     context.last_frag_texture_count = fragment_texture_count;
 
-    {
-        if (need_vert_descr) {
-            context.last_vert_texture_descriptor = retrieve_descriptor(context, true, vertex_textures_count);
-        }
-        descriptors[2] = context.last_vert_texture_descriptor;
-
-        if (need_frag_descr) {
-            context.last_frag_texture_descriptor = retrieve_descriptor(context, false, fragment_texture_count);
-        }
-        descriptors[3] = context.last_frag_texture_descriptor;
-    }
-
-    // bind textures
-    std::array<vk::WriteDescriptorSet, 16> write_descrs;
-    // some default sampler in case a slot has never been set and we read a slot with higher idx
-    vk::DescriptorImageInfo default_image_info{
-        .sampler = context.state.default_image.sampler,
-        .imageView = context.state.default_image.view,
-        .imageLayout = vk::ImageLayout::eGeneral
-    };
-
-    // vertex
-    if (need_vert_descr) {
-        for (uint32_t i = 0; i < vertex_textures_count; i++) {
-            write_descrs[i] = vk::WriteDescriptorSet{
-                .dstSet = descriptors[2],
-                .dstBinding = i,
-                .dstArrayElement = 0,
-                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            };
-            write_descrs[i].setImageInfo((vertex_textures_used[i] && context.vertex_textures[i].sampler) ? context.vertex_textures[i] : default_image_info);
-        }
-        state.device.updateDescriptorSets(vertex_textures_count, write_descrs.data(), 0, nullptr);
-#if ECV_LAB_PROF
-        if (ecv::oracle::prof::on())
-            ecv::oracle::prof::descriptor_set_written(true, vertex_textures_count ? XXH3_64bits(context.vertex_textures, sizeof(context.vertex_textures[0]) * vertex_textures_count) : 0);
-#endif
-    }
-
-    // fragment
-    if (need_frag_descr) {
-        for (uint32_t i = 0; i < fragment_texture_count; i++) {
-            write_descrs[i] = vk::WriteDescriptorSet{
-                .dstSet = descriptors[3],
-                .dstBinding = i,
-                .dstArrayElement = 0,
-                .descriptorType = vk::DescriptorType::eCombinedImageSampler,
-            };
-            write_descrs[i].setImageInfo((fragment_textures_used[i] && context.fragment_textures[i].sampler) ? context.fragment_textures[i] : default_image_info);
-        }
-        state.device.updateDescriptorSets(fragment_texture_count, write_descrs.data(), 0, nullptr);
-#if ECV_LAB_PROF
-        if (ecv::oracle::prof::on())
-            ecv::oracle::prof::descriptor_set_written(false, fragment_texture_count ? XXH3_64bits(context.fragment_textures, sizeof(context.fragment_textures[0]) * fragment_texture_count) : 0);
-#endif
-    }
+    if (need_vert_descr)
+        context.last_vert_texture_descriptor = texture_set(context, true, vertex_textures_count, vertex_textures_used, context.vertex_textures);
+    descriptors[2] = context.last_vert_texture_descriptor;
+    if (need_frag_descr)
+        context.last_frag_texture_descriptor = texture_set(context, false, fragment_texture_count, fragment_textures_used, context.fragment_textures);
+    descriptors[3] = context.last_frag_texture_descriptor;
 
     const uint32_t dynamic_offset_count = state.features.enable_memory_mapping ? 2U : 4U;
     const uint32_t dynamic_offsets[] = {
@@ -1033,8 +1012,11 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     }
     if (result.status == shader::FetchLiftStatus::Blend) {
         // Where the attachment read is ordered by the hardware and needs no barrier, there is nothing to win
-        if (!state.dual_source_blend || state.pipeline_cache.uses_coherent_framebuffer_fetch())
+        if (!state.dual_source_blend || state.pipeline_cache.uses_coherent_framebuffer_fetch()) {
+            if (++slot->idle_answers >= shader::FetchLiftModule::idle_limit)
+                slot.reset();
             return (why = "blend: device", shader::FetchLift::None);
+        }
         return slot->can_blend() ? shader::FetchLift::Blend : (why = "blend: program", shader::FetchLift::None);
     }
     if (result.status != shader::FetchLiftStatus::Lift)
@@ -1044,6 +1026,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
         if ((write_mask & (1u << c)) && !(result.factor[c] <= 1.0f))
             return (why = "factor > 1", shader::FetchLift::None);
     }
+    slot->idle_answers = 0;
     return shader::FetchLift::Scale;
 }
 
@@ -1157,8 +1140,11 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         const int32_t vy0 = static_cast<int32_t>(std::floor(std::min(context.viewport.y, context.viewport.y + context.viewport.height)));
         const int32_t vx1 = static_cast<int32_t>(std::ceil(std::max(context.viewport.x, context.viewport.x + context.viewport.width)));
         const int32_t vy1 = static_cast<int32_t>(std::ceil(std::max(context.viewport.y, context.viewport.y + context.viewport.height)));
-        const int32_t x0 = std::max(sx0, vx0), y0 = std::max(sy0, vy0);
-        const int32_t x1 = std::min(sx1, vx1), y1 = std::min(sy1, vy1);
+        // wide points and lines reach out of the viewport, only the scissor cuts them
+        const bool filled = type != SCE_GXM_PRIMITIVE_POINTS && type != SCE_GXM_PRIMITIVE_LINES
+            && context.record.front_polygon_mode == SCE_GXM_POLYGON_MODE_TRIANGLE_FILL && context.record.back_polygon_mode == SCE_GXM_POLYGON_MODE_TRIANGLE_FILL;
+        const int32_t x0 = filled ? std::max(sx0, vx0) : sx0, y0 = filled ? std::max(sy0, vy0) : sy0;
+        const int32_t x1 = filled ? std::min(sx1, vx1) : sx1, y1 = filled ? std::min(sy1, vy1) : sy1;
         if (x1 > x0 && y1 > y0) {
             context.draw_rect_x0 = std::min(context.draw_rect_x0, x0);
             context.draw_rect_y0 = std::min(context.draw_rect_y0, y0);

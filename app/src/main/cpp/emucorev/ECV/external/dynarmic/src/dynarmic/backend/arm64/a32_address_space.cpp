@@ -766,12 +766,18 @@ void A32AddressSpace::EmitPrelude(A32::UserCallbacks* callbacks) {
 
         if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
             // the index has to match FastDispatchIndex
-            static_assert(sizeof(ThreadCode::FastDispatchEntry) == 16 && offsetof(ThreadCode::FastDispatchEntry, code_ptr) == 8);
+            static_assert(sizeof(ThreadCode::FastDispatchEntry) == 16 && offsetof(ThreadCode::FastDispatchEntry, code_ptr) == 8 && ThreadCode::fast_dispatch_ways == 2);
+            oaknut::Label second;
             code.LDR(X2, Xstate, offsetof(A32JitState, fast_dispatch_table));
             code.EOR(W1, W0, W0, LSR, fast_dispatch_bits);
             code.UBFX(W1, W1, 1, fast_dispatch_bits);
-            code.ADD(X1, X2, X1, LSL, 4);
+            code.ADD(X1, X2, X1, LSL, 5);
             code.LDP(X2, X3, X1);
+            code.EON(X2, X2, X0);
+            code.CBNZ(X2, second);
+            code.BR(X3);
+            code.l(second);
+            code.LDP(X2, X3, X1, 16);
             code.EON(X2, X2, X0);
             code.CBNZ(X2, table_miss);
             code.BR(X3);

@@ -8,6 +8,11 @@
 #include <optional>
 #include <utility>
 
+#if defined(__linux__)
+#    include <asm/hwcap.h>
+#    include <sys/auxv.h>
+#endif
+
 #include <mcl/bit_cast.hpp>
 #include <oaknut/oaknut.hpp>
 
@@ -1002,6 +1007,70 @@ static void AddExclusivePatchInfo(oaknut::CodeGenerator& code, EmitContext& ctx,
             },
             .recompile = ctx.conf.recompile_on_fastmem_failure,
         });
+}
+
+static bool KernelSendsEvents() {
+#if defined(__linux__)
+    static const bool sends = (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) != 0;
+    return sends;
+#else
+    return false;
+#endif
+}
+
+const IR::Inst* FindWaitedLoad(EmitContext& ctx) {
+    if (!ExclusiveInCode(ctx) || !KernelSendsEvents()) {
+        return nullptr;
+    }
+    const IR::Inst* load = nullptr;
+    u32 read = 0, written = 0;
+    for (const IR::Inst& inst : ctx.block) {
+        switch (inst.GetOpcode()) {
+        case IR::Opcode::A32GetRegister:
+            read |= 1u << static_cast<u32>(inst.GetArg(0).GetA32RegRef());
+            break;
+        case IR::Opcode::A32SetRegister:
+            written |= 1u << static_cast<u32>(inst.GetArg(0).GetA32RegRef());
+            break;
+        case IR::Opcode::A32SetCpsrNZCV:
+        case IR::Opcode::A32SetCpsrNZ:
+        case IR::Opcode::A32SetCpsrNZC:
+            break;
+        case IR::Opcode::A32ExclusiveReadMemory32:
+            if (load) {
+                return nullptr;
+            }
+            load = &inst;
+            break;
+        default:
+            if (inst.IsMemoryReadOrWrite() || inst.MayHaveSideEffects() || inst.ReadsFromCPSR()) {
+                return nullptr;
+            }
+            break;
+        }
+    }
+    // (a register that comes in and is changed: the next round is another one)
+    return (read & written) == 0 ? load : nullptr;
+}
+
+void EmitWaitForChange(oaknut::CodeGenerator& code, EmitContext& ctx, const IR::Inst* load) {
+    const auto marker = ShouldFastmem(ctx, const_cast<IR::Inst*>(load));
+    if (!marker) {
+        return;
+    }
+    const size_t reservation = ctx.conf.state_exclusive_offset;
+    SharedLabel again = GenSharedLabel();
+    code.LDR(Wscratch0, Xstate, reservation);
+    code.ADD(Xscratch0, Xfastmem, Xscratch0);
+    code.LDR(Wscratch1, Xstate, reservation + reservation_value);
+    const auto access = code.xptr<CodePtr>();
+    // from here on a store of anybody to the word is an event
+    code.LDAXR(Wscratch0, Xscratch0);
+    code.EOR(Wscratch0, Wscratch0, Wscratch1);
+    code.CBNZ(Wscratch0, *again);
+    code.WFE();
+    AddExclusivePatchInfo(code, ctx, *marker, access);
+    code.l(*again);
 }
 
 template<size_t bitsize>

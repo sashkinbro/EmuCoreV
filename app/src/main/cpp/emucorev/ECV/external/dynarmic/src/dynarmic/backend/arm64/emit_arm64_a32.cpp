@@ -13,6 +13,7 @@
 #include "dynarmic/backend/arm64/a32_jitstate.h"
 #include "dynarmic/backend/arm64/abi.h"
 #include "dynarmic/backend/arm64/emit_arm64.h"
+#include "dynarmic/backend/arm64/emit_arm64_memory.h"
 #include "dynarmic/backend/arm64/emit_context.h"
 #include "dynarmic/backend/arm64/fpsr_manager.h"
 #include "dynarmic/backend/arm64/guest_registers.h"
@@ -332,6 +333,19 @@ static void EmitTwoWays(oaknut::CodeGenerator& code, EmitContext& ctx, u32 branc
             EmitStoreLocation(code, ctx, then_next);
             EmitRelocation(code, ctx, LinkTarget::ReturnToDispatcher);
         });
+    }
+    const IR::LocationDescriptor self = ctx.block.Location();
+    if (const IR::Inst* const load = then_link->next == self || else_link->next == self ? FindWaitedLoad(ctx) : nullptr) {
+        const bool then_waits = then_link->next == self;
+        const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
+        code.NOP();
+        ctx.deferred_emits.emplace_back([&code, &ctx, branch = then_waits ? branch : InvertBranch(branch), branch_offset, load, self] {
+            PatchBranchIf(ctx, branch, branch_offset, code.xptr<CodePtr>() - ctx.ebi.entry_point);
+            EmitWaitForChange(code, ctx, load);
+            EmitLinkedBranch(code, ctx, self);
+        });
+        EmitLinkedBranch(code, ctx, then_waits ? else_link->next : then_link->next);
+        return;
     }
     if (PrefersThen(ctx.block, then_link->next, else_link->next)) {
         EmitLinkedBranchIf(code, ctx, InvertBranch(branch), else_link->next);

@@ -34,14 +34,16 @@ public:
     // Guest location -> code, looked up by the emitted dispatcher itself. A copy of what block_entries holds: an entry leaves
     // together with its block. Zero pages mean "empty", so a thread only pays for the part it uses.
     // The thread fills it itself; others only take entries away, by the location alone.
+    // Two entries share an index, the younger one comes first: with one, two functions that are called in turn pushed each other out for ever.
     struct FastDispatchEntry {
         u64 inverted_location;
         CodePtr code_ptr;
     };
     static constexpr size_t fast_dispatch_bits = 13;
+    static constexpr size_t fast_dispatch_ways = 2;
     static size_t FastDispatchIndex(u64 location) {
         const u32 pc = static_cast<u32>(location);
-        return ((pc ^ (pc >> fast_dispatch_bits)) >> 1) & ((size_t{1} << fast_dispatch_bits) - 1);
+        return (((pc ^ (pc >> fast_dispatch_bits)) >> 1) & ((size_t{1} << fast_dispatch_bits) - 1)) * fast_dispatch_ways;
     }
     void AllocateFastDispatchTable();
     void AddFastDispatchEntry(IR::LocationDescriptor descriptor, CodePtr code_ptr);
@@ -50,8 +52,13 @@ public:
         if (!fast_dispatch_table) {
             return nullptr;
         }
-        const FastDispatchEntry& entry = fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
-        return __atomic_load_n(&entry.inverted_location, __ATOMIC_RELAXED) == ~descriptor.Value() ? entry.code_ptr : nullptr;
+        const FastDispatchEntry* const entries = &fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+        for (size_t i = 0; i < fast_dispatch_ways; i++) {
+            if (__atomic_load_n(&entries[i].inverted_location, __ATOMIC_RELAXED) == ~descriptor.Value()) {
+                return entries[i].code_ptr;
+            }
+        }
+        return nullptr;
     }
     void RemoveFastDispatchEntry(IR::LocationDescriptor descriptor);
     void RemoveAllFastDispatchEntries();

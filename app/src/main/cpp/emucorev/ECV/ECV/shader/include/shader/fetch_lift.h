@@ -92,6 +92,10 @@ public:
     // write_mask: bit c = channel c of the colour attachment is written
     virtual FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) = 0;
 
+    // For a device that has no use for Blend: how many answers in a row were of that kind. After `idle_limit` the program is not worth asking.
+    static constexpr uint32_t idle_limit = 256;
+    uint32_t idle_answers = 0;
+
     // the program can be turned into its two-source variant (make_fetch_blend)
     virtual bool can_blend() = 0;
 };

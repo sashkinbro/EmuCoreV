@@ -85,6 +85,11 @@ struct CastedTexture {
     // view with the opposite gamma to the image's format (UNORM base <-> sRGB view)
     vk::ImageView alt_gamma_view = nullptr;
     uint64_t scene_timestamp = 0;
+    // The picture of the surface it holds a copy of (vkutil::sync::State::content_id, 0: not known) but for what passes have drawn since:
+    // only that has to be copied again. source_raw: it was taken from the raw image of the surface.
+    uint64_t source_id = 0;
+    bool source_raw = false;
+    vkutil::sync::IRect source_dirty{};
     vk::ComponentMapping requested_swizzle{};
     uint32_t source_offset = 0;
     uint32_t cropped_x = 0;
@@ -447,7 +452,7 @@ private:
         vk::ImageView view;
         vk::ImageView alt_view;
         ColorSurfaceCacheInfo *info;
-        std::function<void(vk::CommandBuffer)> record;
+        std::function<void(vk::CommandBuffer, bool in_order)> record; // in_order: behind everything recorded before (not ahead of the scene)
     };
     std::vector<PendingCast> pending_casts;
 
@@ -616,6 +621,8 @@ public:
     // a completion queued on the wait thread after this call fires only once they are in guest memory.
     void submit_recorded_transfers(VKContext &context);
 
+    // a pass has drawn into the surface of the running scene, only inside `written`; the ids are those of its images before the pass
+    void note_pass_write(const vkutil::Image &color, uint64_t color_before, const vkutil::Image *raw, uint64_t raw_before, const vkutil::sync::IRect &written);
     void perform_pending_casts(VKContext &context, uint16_t vert_texture_count, uint16_t frag_texture_count);
     void flush_all_pending_casts();
 

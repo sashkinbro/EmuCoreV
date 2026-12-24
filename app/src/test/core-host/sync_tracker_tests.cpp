@@ -352,6 +352,46 @@ TEST(DirtyRect, ClearedImageIsClearedAgainWhereNothingWasWritten) {
     EXPECT_EQ(derive_load_in_area(st, IRect{ 0, 0, 960, 544 }, false), LoadChoice::DontCare); // never turns a non-load into a load
 }
 
+TEST(DirtyRect, APassCoversWholeBlocksOfWhatItWrites) {
+    const auto same = [](const IRect &a, const IRect &b) { return a.x0 == b.x0 && a.y0 == b.y0 && a.x1 == b.x1 && a.y1 == b.y1; };
+    const IRect target{ 0, 0, 384, 500 };
+    EXPECT_TRUE(same(pass_area_for(target, IRect{ 40, 70, 60, 97 }), IRect{ 32, 64, 64, 128 }));
+    EXPECT_TRUE(same(pass_area_for(target, IRect{ 32, 64, 64, 128 }), IRect{ 32, 64, 64, 128 }));
+    EXPECT_TRUE(same(pass_area_for(target, IRect{ 350, 490, 900, 900 }), IRect{ 320, 480, 384, 500 })); // never out of the target
+    EXPECT_TRUE(same(pass_area_for(target, IRect{ -50, -1, 5, 5 }), IRect{ 0, 0, 32, 32 }));
+    // a macroblock that does not start at a block keeps its own edge
+    EXPECT_TRUE(same(pass_area_for(IRect{ 100, 100, 300, 300 }, IRect{ 101, 101, 110, 290 }), IRect{ 100, 100, 128, 300 }));
+    // nothing known: everything
+    EXPECT_TRUE(same(pass_area_for(target, IRect{}), target));
+    EXPECT_TRUE(same(pass_area_for(target, IRect{ 400, 0, 500, 20 }), target));
+}
+
+TEST(SyncTracker, EveryWriteGivesTheContentANewNameAndReadsKeepIt) {
+    State st;
+    EXPECT_EQ(st.content_id, 0u);
+    Barrier b;
+    track(st, S::eTransfer, A::eTransferWrite, vk::ImageLayout::eTransferDstOptimal, false, b);
+    const uint64_t uploaded = st.content_id;
+    EXPECT_NE(uploaded, 0u);
+    track(st, S::eFragmentShader, A::eShaderRead, vk::ImageLayout::eGeneral, false, b);
+    track(st, S::eTransfer, A::eTransferRead, vk::ImageLayout::eGeneral, false, b);
+    EXPECT_EQ(st.content_id, uploaded);
+    // a pass writes it, whether its own dependencies cover the use or a barrier is needed
+    PassCoverage cov;
+    cov.initial_layout = vk::ImageLayout::eGeneral;
+    cov.dst_stages = S::eColorAttachmentOutput;
+    cov.dst_access = A::eColorAttachmentRead | A::eColorAttachmentWrite;
+    track_pass_begin(st, cov, b);
+    const uint64_t drawn = st.content_id;
+    EXPECT_NE(drawn, uploaded);
+    State other;
+    track(other, S::eTransfer, A::eTransferWrite, vk::ImageLayout::eTransferDstOptimal, false, b);
+    EXPECT_NE(other.content_id, drawn);
+    // dropped contents are not the old ones
+    track(st, S::eTransfer, A::eTransferRead, vk::ImageLayout::eTransferSrcOptimal, true, b);
+    EXPECT_NE(st.content_id, drawn);
+}
+
 TEST(DirtyRect, AClearedImageStaysClearedOutsideWhatThePassWrote) {
     State before;
     before.content = Content::Cleared;

@@ -151,6 +151,7 @@ void sync_depth_data(VKContext &context) {
     };
     if (context.instance_draws == 0 && context.in_renderpass)
         context.inst_depth_overwritten = true; // covers the whole render target, so the whole render area of the instance
+    context.inst_ds_clear_rect.add({ 0, 0, static_cast<int32_t>(context.render_target->width), static_cast<int32_t>(context.render_target->height) });
     context.render_cmd.clearAttachments(clear_attachment, clear_rect);
 }
 
@@ -174,6 +175,7 @@ void sync_stencil_data(VKContext &context, const MemState &mem) {
     };
     if (context.instance_draws == 0 && context.in_renderpass)
         context.inst_stencil_overwritten = true;
+    context.inst_ds_clear_rect.add({ 0, 0, static_cast<int32_t>(context.render_target->width), static_cast<int32_t>(context.render_target->height) });
     context.render_cmd.clearAttachments(clear_attachment, clear_rect);
 }
 

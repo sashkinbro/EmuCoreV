@@ -23,6 +23,7 @@
 #include <cstring>
 #include <limits>
 #include <cpu/functions.h>
+#include <modules/gxm_at_once.h>
 #include <modules/module_parent.h>
 #include <new>
 #include <set>
@@ -5452,6 +5453,31 @@ EXPORT(int, sceGxmRenderTargetGetDriverMemBlock, const SceGxmRenderTarget *rende
     *driverMemBlock = renderTarget->driverMemBlock;
 
     return 0;
+}
+
+bool gxm::commands_fit(EmuEnvState &emuenv, uint32_t context_address, uint32_t commands) {
+    const SceGxmContext *context = Ptr<const SceGxmContext>(context_address).get(emuenv.mem);
+    // (without a context the call only returns its error; an immediate one takes commands from the host)
+    if (!context || context->state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE)
+        return true;
+    // a command takes 4 bytes there, see reserve_vdm_slot
+    return context->alloc_space && context->alloc_space.address() + commands * 4 <= context->alloc_space_end.address();
+}
+
+bool gxm::reservation_fits(EmuEnvState &emuenv, uint32_t context_address, bool vertex) {
+    SceGxmContext *context = Ptr<SceGxmContext>(context_address).get(emuenv.mem);
+    if (!context)
+        return true;
+    const auto &state = context->state;
+    const size_t size = vertex ? default_uniform_reserve_bytes(emuenv, state.vertex_program) : default_uniform_reserve_bytes(emuenv, state.fragment_program);
+    const size_t begin = align(vertex ? state.vertex_ring_buffer_used : state.fragment_ring_buffer_used, 4);
+    // the turn of the ring is left to the call itself
+    if (size == 0 || begin + size > (vertex ? state.vertex_ring_buffer_size : state.fragment_ring_buffer_size))
+        return size == 0;
+    const gxm::ContextRingReuse *ring_reuse = ring_reuse_of(emuenv, context);
+    if (!ring_reuse || !state.active)
+        return true;
+    return (vertex ? ring_reuse->vertex : ring_reuse->fragment).blocking_scene(static_cast<uint32_t>(begin), static_cast<uint32_t>(begin + size), context->renderer->ring_release->released.load(std::memory_order_acquire), ring_reuse->segment) == 0;
 }
 
 EXPORT(int, sceGxmReserveFragmentDefaultUniformBuffer, SceGxmContext *context, Ptr<void> *uniformBuffer) {

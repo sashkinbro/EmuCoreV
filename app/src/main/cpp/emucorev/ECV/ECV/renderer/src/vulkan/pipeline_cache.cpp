@@ -3659,15 +3659,15 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 break;
             }
             case GXMState::VisibilityIndex: {
-                const bool enable = helper.pop<bool>();
                 const uint32_t index = helper.pop<uint32_t>();
+                const bool enable = helper.pop<bool>();
                 const bool is_increment = helper.pop<bool>();
                 shadow_query_front = { enable ? static_cast<int>(index) : -1, is_increment };
                 break;
             }
             case GXMState::VisibilityIndexBack: {
-                const bool enable = helper.pop<bool>();
                 const uint32_t index = helper.pop<uint32_t>();
+                const bool enable = helper.pop<bool>();
                 const bool is_increment = helper.pop<bool>();
                 shadow_query_back = { enable ? static_cast<int>(index) : -1, is_increment };
                 break;

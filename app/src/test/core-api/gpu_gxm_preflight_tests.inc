@@ -699,8 +699,15 @@ TEST(GpuGxmPreflight, FrameResetDropsAllOldFenceAliasesBeforeDestroyingAnyFrame)
     for (size_t i = 0; i < frames.size(); ++i) {
         frames[i].rendered_fences.push_back(vk::Fence(std::bit_cast<VkFence>(uint64_t(i + 1))));
         frames[i].pool_epoch = 100 + i;
-        frames[i].vert_descriptors[0].descriptors_idx = 7;
-        frames[i].frag_descriptors[15].descriptors_idx = 9;
+        for (auto *sets : { &frames[i].vert_descriptors[0], &frames[i].frag_descriptors[15] }) {
+            // the only set of the slot is handed out: other textures get none until the slot comes round
+            const vk::DescriptorSet one{};
+            sets->add(&one, 1, 1);
+            renderer::vulkan::TextureSets<vk::DescriptorSet>::Result result;
+            const renderer::vulkan::BoundTexture first(1, 2, 3), other(1, 4, 3);
+            EXPECT_TRUE(sets->find(&first, result) && result.write);
+            EXPECT_FALSE(sets->find(&other, result));
+        }
         frames[i].color_descriptor.descriptors_idx = 11;
         frames[i].color_descriptor.sets.push_back(vk::DescriptorSet{});
     }
@@ -715,10 +722,14 @@ TEST(GpuGxmPreflight, FrameResetDropsAllOldFenceAliasesBeforeDestroyingAnyFrame)
         [&](auto &) { EXPECT_EQ(drained, frames.size()); ++reset; });
     EXPECT_EQ(drained, frames.size());
     EXPECT_EQ(reset, frames.size());
-    for (const auto &frame : frames) {
+    for (auto &frame : frames) {
         EXPECT_EQ(frame.pool_epoch, 0u);
-        for (const auto &descriptor : frame.vert_descriptors) EXPECT_EQ(descriptor.descriptors_idx, 0);
-        for (const auto &descriptor : frame.frag_descriptors) EXPECT_EQ(descriptor.descriptors_idx, 0);
+        for (auto *sets : { &frame.vert_descriptors[0], &frame.frag_descriptors[15] }) {
+            // the set still has its textures, and it may be asked for again
+            renderer::vulkan::TextureSets<vk::DescriptorSet>::Result result;
+            const renderer::vulkan::BoundTexture first(1, 2, 3);
+            EXPECT_TRUE(sets->find(&first, result) && !result.write);
+        }
         EXPECT_EQ(frame.color_descriptor.descriptors_idx, 0);
         EXPECT_EQ(frame.color_descriptor.sets.size(), 1u); // Pool-owned sets remain reusable.
     }
