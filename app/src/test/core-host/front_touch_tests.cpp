@@ -20,19 +20,30 @@ struct FrontTouch : testing::Test {
     }
 };
 
-TEST_F(FrontTouch, ATapBetweenTwoVsyncsIsSeenOnce) {
+TEST_F(FrontTouch, ATapBetweenTwoVsyncsIsSeenByAGameOf30Frames) {
     press(at(0, 0.25f));
     touch_front::release(c, at(0, 0.25f));
-    ASSERT_EQ(c.count, 1);
-    EXPECT_FLOAT_EQ(c.finger[0].x, 0.25f);
-    touch_front::end_sampling(c);
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i) {
+        ASSERT_EQ(c.count, 1);
+        EXPECT_FLOAT_EQ(c.finger[0].x, 0.25f);
+        touch_front::end_sampling(c);
+    }
     EXPECT_EQ(c.count, 0);
+}
+
+TEST_F(FrontTouch, TheNextTapEndsTheOneThatWasSeen) {
+    press(at(0, 0.25f));
+    touch_front::release(c, at(0, 0.25f));
+    touch_front::end_sampling(c);
+    press(at(0, 0.75f));
+    ASSERT_EQ(c.count, 1);
+    EXPECT_EQ(c.finger[0].touchID, 11);
 }
 
 TEST_F(FrontTouch, ASampledFingerGoesAtOnce) {
     press(at(0, 0.25f));
-    touch_front::end_sampling(c);
-    touch_front::end_sampling(c);
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i)
+        touch_front::end_sampling(c);
     EXPECT_EQ(c.count, 1);
     touch_front::release(c, at(0, 0.25f));
     EXPECT_EQ(c.count, 0);
@@ -48,7 +59,8 @@ TEST_F(FrontTouch, TwoTapsInOneFrameAreTwoContacts) {
     EXPECT_FLOAT_EQ(c.finger[1].x, 0.8f);
     EXPECT_NE(c.finger[0].touchID, c.finger[1].touchID);
     EXPECT_TRUE(c.id_in_use(10) && c.id_in_use(11));
-    touch_front::end_sampling(c);
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i)
+        touch_front::end_sampling(c);
     ASSERT_EQ(c.count, 1);
     EXPECT_EQ(c.finger[0].touchID, 11);
     touch_front::release(c, at(0, 0.8f));
@@ -59,7 +71,8 @@ TEST_F(FrontTouch, MovesKeepTheNumberAndOtherFingersStay) {
     press(at(0, 0.1f));
     press(at(1, 0.2f));
     press(at(1, 0.3f, 2)); // the same finger number of another device
-    touch_front::end_sampling(c);
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i)
+        touch_front::end_sampling(c);
     press(at(1, 0.4f)); // down again without an up: the same contact
     touch_front::release(c, at(0, 0.1f));
     touch_front::move(c, at(0, 0.9f)); // gone

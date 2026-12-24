@@ -252,7 +252,8 @@ const GuestFlagUse::Summary& GuestFlagUse::Summarize(const IR::Block& block) {
     if (block.GetCondition() != IR::Cond::AL) {
         summary.reads |= FlagsOfCond(block.GetCondition());
         summary.writes = 0;
-        if (known) {
+        const auto end = summary.next.begin() + summary.next_count;
+        if (known && std::find(summary.next.begin(), end, block.ConditionFailedLocation()) == end) {
             summary.next[summary.next_count++] = block.ConditionFailedLocation();
         }
     }

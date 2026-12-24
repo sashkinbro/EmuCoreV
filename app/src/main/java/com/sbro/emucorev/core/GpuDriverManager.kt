@@ -199,7 +199,8 @@ internal class GpuDriverStore(private val root: File, private val device: () -> 
             ?: libraries.firstOrNull { it.contains("vulkan", true) }
     }
     private fun permissions(file: File) {
-        file.setReadable(true, true); file.setWritable(true, true); file.setExecutable(true, true)
+        // Android 17 loads native code only from files that cannot be written
+        file.setReadable(true, true); file.setExecutable(true, true); file.setReadOnly()
     }
     companion object {
         private val mutations = Any()

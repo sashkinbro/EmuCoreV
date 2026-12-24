@@ -28,6 +28,7 @@ struct TranslatorVisitor final {
 
     A32::IREmitter ir;
     ConditionalState cond_state = ConditionalState::None;
+    const IR::Inst* last_without_cpsr_write = nullptr;  // nothing up to here writes the CPSR (CondCanContinue)
     TranslationOptions options;
     TranslateCallbacks* callbacks = nullptr;
 

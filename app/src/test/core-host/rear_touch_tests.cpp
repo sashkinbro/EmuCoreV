@@ -13,7 +13,7 @@ struct IdSource {
 
 } // namespace
 
-TEST(RearTouch, QuickTapIsReportedOnceAfterRelease) {
+TEST(RearTouch, QuickTapIsReportedAfterRelease) {
     touch_rear::Contacts c;
     IdSource ids;
     touch_rear::press(c, 0, 100, 200, ids);
@@ -21,10 +21,12 @@ TEST(RearTouch, QuickTapIsReportedOnceAfterRelease) {
     EXPECT_TRUE(c.any_active());
 
     SceTouchReport out[4]{};
-    EXPECT_EQ(touch_rear::sample(c, out, 4, 0), 1u);
-    EXPECT_EQ(out[0].x, 100);
-    EXPECT_EQ(out[0].y, 200);
-    touch_rear::end_sampling(c);
+    for (int i = 0; i < touch_rear::MIN_SAMPLES; ++i) {
+        EXPECT_EQ(touch_rear::sample(c, out, 4, 0), 1u);
+        EXPECT_EQ(out[0].x, 100);
+        EXPECT_EQ(out[0].y, 200);
+        touch_rear::end_sampling(c);
+    }
 
     EXPECT_FALSE(c.any_active());
     EXPECT_EQ(touch_rear::sample(c, out, 4, 0), 0u);
@@ -37,7 +39,8 @@ TEST(RearTouch, HeldContactStaysAfterSampling) {
     SceTouchReport out[4]{};
     EXPECT_EQ(touch_rear::sample(c, out, 4, 128), 1u);
     EXPECT_EQ(out[0].force, 128);
-    touch_rear::end_sampling(c);
+    for (int i = 0; i < touch_rear::MIN_SAMPLES; ++i)
+        touch_rear::end_sampling(c);
     EXPECT_EQ(touch_rear::sample(c, out, 4, 0), 1u);
     touch_rear::release(c, 1);
     EXPECT_EQ(touch_rear::sample(c, out, 4, 0), 0u);

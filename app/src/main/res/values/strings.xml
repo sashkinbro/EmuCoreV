@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">Remove driver</string>
     <string name="settings_gpu_driver_none_installed">No custom GPU drivers installed yet.</string>
     <string name="settings_gpu_driver_install_failed">GPU driver installation failed.</string>
+    <string name="gpu_driver_start_failed_toast">The GPU driver %1$s failed to start twice in a row. This time the system driver is used.</string>
     <string name="settings_gpu_driver_install_success">Installed GPU driver: %1$s</string>
     <string name="settings_gpu_driver_status_system">System Vulkan driver selected</string>
     <string name="settings_gpu_driver_status_global">Using global GPU driver: %1$s</string>

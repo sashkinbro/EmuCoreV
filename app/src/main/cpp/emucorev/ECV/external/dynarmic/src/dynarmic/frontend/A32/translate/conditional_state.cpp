@@ -17,14 +17,21 @@
 
 namespace Dynarmic::A32 {
 
-bool CondCanContinue(ConditionalState cond_state, const A32::IREmitter& ir) {
-    ASSERT_MSG(cond_state != ConditionalState::Break, "Should never happen.");
+bool CondCanContinue(TranslatorVisitor& v) {
+    ASSERT_MSG(v.cond_state != ConditionalState::Break, "Should never happen.");
 
-    if (cond_state == ConditionalState::None)
+    if (v.cond_state == ConditionalState::None)
         return true;
 
     // TODO: This is more conservative than necessary.
-    return std::all_of(ir.block.begin(), ir.block.end(), [](const IR::Inst& inst) { return !inst.WritesToCPSR(); });
+    const IR::Inst* const known = v.last_without_cpsr_write;
+    for (auto iter = v.ir.block.rbegin(); iter != v.ir.block.rend() && &*iter != known; ++iter) {
+        if (iter->WritesToCPSR())
+            return false;
+    }
+    if (!v.ir.block.empty())
+        v.last_without_cpsr_write = &v.ir.block.back();
+    return true;
 }
 
 bool IsConditionPassed(TranslatorVisitor& v, IR::Cond cond) {

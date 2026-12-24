@@ -12,7 +12,8 @@ internal object GameLaunchPreparation {
     private const val TAG = "GameLaunchPreparation"
 
     sealed interface Outcome {
-        data object Ready : Outcome
+        /** [driver]: the custom GPU driver of this launch ("" = system). [refusedDriver]: the chosen one, left out because it kept killing the process. */
+        data class Ready(val driver: String = "", val refusedDriver: String? = null) : Outcome
         data object MissingFirmware : Outcome
         data object MissingFirmwareUpdate : Outcome
         data object Failed : Outcome
@@ -30,8 +31,14 @@ internal object GameLaunchPreparation {
                 .onFailure { error -> Log.w(TAG, "Save data migration failed", error) }
             val settings = VitaGameSettingsRepository(context)
             ensureMeasuredGpuForCustomDriver(context, settings, titleId)
-            settings.syncEffectiveDriverForLaunch(titleId)
-            Outcome.Ready
+            val guard = DriverStartGuard(context)
+            var refused: String? = null
+            val driver = settings.syncEffectiveDriverForLaunch(titleId) { name ->
+                guard.failed(name).also { if (it) refused = name }
+            }.customDriverName
+            refused?.let(guard::refused)
+            guard.begin(driver)
+            Outcome.Ready(driver, refused)
         } catch (error: Exception) {
             Log.e(TAG, "Launch preparation failed for $titleId", error)
             Outcome.Failed

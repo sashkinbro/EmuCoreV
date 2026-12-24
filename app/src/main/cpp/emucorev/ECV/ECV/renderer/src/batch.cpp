@@ -225,18 +225,18 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
     return true;
 }
 
-void process_batches(renderer::State &state, const FeatureState &features, MemState &mem, Config &config, int64_t max_wait_ms) {
+bool process_batches(renderer::State &state, const FeatureState &features, MemState &mem, Config &config, int64_t max_wait_ms) {
     auto max_time = duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() + max_wait_ms;
 
     while (!state.should_display) {
         if (state.shell_suspended.load(std::memory_order_relaxed))
-            return;
+            return false;
         if (state.render_abort.load(std::memory_order_relaxed))
-            return;
+            return false;
 
         // something on top of the picture changed and the game shows nothing
         if (state.repeat_pace.due(std::chrono::steady_clock::now()))
-            return;
+            return true;
 
         // Wait up to 1 ms for a batch. A new batch, request_display() and request_repeat() end the wait early.
 #if ECV_LAB_PROF
@@ -260,22 +260,22 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
         if (!cmd_list || !is_cmd_ready(mem, *cmd_list)) {
             // beginning of the game or homebrew not using gxm
             if (state.context == nullptr)
-                return;
+                return true;
 
             renderer::SyncWaitResult wait_result = renderer::SyncWaitResult::TimedOut;
             if (cmd_list)
                 wait_result = wait_cmd(mem, *cmd_list);
             if (!cmd_list || wait_result != renderer::SyncWaitResult::Ready) {
                 if (wait_result == renderer::SyncWaitResult::Shutdown)
-                    return;
+                    return false;
 
                 if (state.repeat_pace.due(std::chrono::steady_clock::now()))
-                    return;
+                    return true;
 
                 auto curr_time = duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                 if (curr_time >= max_time)
                     // display a frame even though the game is not diplaying anything
-                    return;
+                    return true;
 
                 // this mean the command is still not ready, check if we can display it again
                 continue;
@@ -292,9 +292,13 @@ void process_batches(renderer::State &state, const FeatureState &features, MemSt
             state.command_buffer_queue.pop();
             state.active_batch = *cmd_list;
         }
-        if (!process_batch_until_wait(state, features, mem, config, *state.active_batch)) return;
+        // The rest of the batch waits for the game. The render loop passes its boundary (a save state may wait for it) and comes back;
+        // the picture on the screen is the same, showing it again would only cost the GPU a full copy and a place in the screen's queue.
+        if (!process_batch_until_wait(state, features, mem, config, *state.active_batch))
+            return state.should_display;
         state.active_batch.reset();
     }
+    return true;
 }
 
 void reset_command_list(CommandList &command_list) {
@@ -410,7 +414,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
         ecv::oracle::prof::poll();
 #endif
 
-        process_batches(state, state.features, mem, config, 500);
+        const bool show_picture = process_batches(state, state.features, mem, config, 500);
 
         if (state.shell_suspended.load(std::memory_order_relaxed)) {
             performance_hint.Pause();
@@ -419,6 +423,8 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 
         if (state.render_abort.load(std::memory_order_relaxed))
             break;
+        if (!show_picture)
+            continue;
 
         if (state.overlay_manager) {
             auto precompile = state.overlay_manager->get<overlay::shader_precompile_progress>();

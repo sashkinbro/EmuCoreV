@@ -292,6 +292,7 @@
     <string name="settings_gpu_driver_remove">Sürücüyü kaldır</string>
     <string name="settings_gpu_driver_none_installed">Henüz yüklü özel bir GPU sürücüsü yok.</string>
     <string name="settings_gpu_driver_install_failed">GPU sürücüsü yüklemesi başarısız oldu.</string>
+    <string name="gpu_driver_start_failed_toast">%1$s GPU sürücüsü art arda iki kez başlatılamadı. Bu kez sistem sürücüsü kullanılıyor.</string>
     <string name="settings_gpu_driver_install_success">Yüklenen GPU sürücüsü: %1$s</string>
     <string name="settings_gpu_driver_status_system">Sistem Vulkan sürücüsü seçildi</string>
     <string name="settings_gpu_driver_status_system_desc">Bir sonraki başlatma için sistem Vulkan sürücüsü seçildi.</string>

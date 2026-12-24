@@ -48,16 +48,9 @@ bool validate_vk_context_snapshot(const VKContextSnapshot &snapshot, std::string
         || (snapshot.visibility_buffer_address && (snapshot.visibility_stride < sizeof(uint32_t)
             || snapshot.visibility_stride > kMaxVisibilityStrideInSnapshot
             || snapshot.visibility_stride % sizeof(uint32_t) != 0))
+        // an index past the buffer is the game's own business: such draws are not counted (visibility::Scene::begin)
         || snapshot.visibility_query_index < -1
-        || snapshot.visibility_query_index >= static_cast<int32_t>(kMaxVisibilityQueriesInSnapshot)
-        || (snapshot.visibility_query_index >= 0
-            && snapshot.visibility_buffer_address
-            && static_cast<uint32_t>(snapshot.visibility_query_index) >= snapshot.visibility_stride / sizeof(uint32_t))
-        || snapshot.visibility_back_query_index < -1
-        || snapshot.visibility_back_query_index >= static_cast<int32_t>(kMaxVisibilityQueriesInSnapshot)
-        || (snapshot.visibility_back_query_index >= 0
-            && snapshot.visibility_buffer_address
-            && static_cast<uint32_t>(snapshot.visibility_back_query_index) >= snapshot.visibility_stride / sizeof(uint32_t)))
+        || snapshot.visibility_back_query_index < -1)
         return fail("invalid Vulkan visibility-buffer checkpoint");
 
     // The renderer is parked only at batch boundaries. A live recording here is
@@ -137,9 +130,9 @@ bool capture_vk_context_snapshot(const VKContext &context, Address context_addre
         staged.visibility_buffer_address = context.current_visibility_buffer->address;
         staged.visibility_stride = context.current_visibility_buffer->size * sizeof(uint32_t);
     }
-    staged.visibility_query_index = context.current_query_idx;
+    staged.visibility_query_index = std::max(context.current_query_idx, -1);
     staged.visibility_query_increment = context.is_query_op_increment;
-    staged.visibility_back_query_index = context.back_query_idx;
+    staged.visibility_back_query_index = std::max(context.back_query_idx, -1);
     staged.visibility_back_query_increment = context.back_query_op_increment;
 
     if (!validate_vk_context_snapshot(staged, error))

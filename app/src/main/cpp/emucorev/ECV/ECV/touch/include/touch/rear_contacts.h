@@ -3,19 +3,20 @@
 // Pure rear-panel contact bookkeeping (no emulator state), kept header-only so the host
 // unit tests can compile it. Contacts arrive from the host UI as press/release events, but the
 // guest only sees them through the per-vsync sampling in touch_vsync_update. A press+release that
-// happens between two vsyncs must still produce one report, so a press latches a "pending" flag
-// that keeps the contact visible for one sampling even if it was already released.
+// happens between two vsyncs must still be reported, and a game of 30 frames a second only looks at
+// every other sampling: a press keeps the contact visible for MIN_SAMPLES of them even if it was released.
 
 #include <touch/touch.h>
 
 namespace touch_rear {
 
 constexpr int SLOTS = 4;
+constexpr unsigned char MIN_SAMPLES = 3; // as in front_contacts.h
 
 struct Contacts {
     SceTouchReport report[SLOTS] = {};
     bool down[SLOTS] = {};
-    bool pending[SLOTS] = {};
+    unsigned char pending[SLOTS] = {}; // samplings it stays for at least
 
     bool any_active() const {
         for (int i = 0; i < SLOTS; ++i)
@@ -40,15 +41,17 @@ void press(Contacts &c, int slot, SceInt16 x, SceInt16 y, AllocId &&alloc_id) {
     if (!c.down[slot]) {
         c.report[slot].id = static_cast<SceUInt8>(alloc_id());
         c.down[slot] = true;
+        c.pending[slot] = MIN_SAMPLES;
+    } else if (c.pending[slot] == 0) {
+        c.pending[slot] = 1; // the new place is seen
     }
-    c.pending[slot] = true;
     c.report[slot].x = x;
     c.report[slot].y = y;
 }
 
 inline void release(Contacts &c, int slot) {
     if (slot < 0 || slot >= SLOTS) return;
-    c.down[slot] = false; // pending stays set so a quick tap is still reported once
+    c.down[slot] = false; // pending stays set so a quick tap is still reported
 }
 
 // Copies the contacts visible in this sampling into out (at most limit); returns the count.
@@ -63,9 +66,10 @@ inline unsigned sample(const Contacts &c, SceTouchReport *out, unsigned limit, S
     return n;
 }
 
-// Call once per vsync after sampling: contacts that were only latched are dropped now.
+// Call once per vsync after sampling
 inline void end_sampling(Contacts &c) {
-    for (int i = 0; i < SLOTS; ++i) c.pending[i] = false;
+    for (int i = 0; i < SLOTS; ++i)
+        if (c.pending[i] > 0) --c.pending[i];
 }
 
 } // namespace touch_rear

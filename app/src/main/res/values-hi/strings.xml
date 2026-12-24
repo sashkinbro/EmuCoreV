@@ -261,6 +261,7 @@
     <string name="settings_gpu_driver_remove">ड्राइवर हटाएं</string>
     <string name="settings_gpu_driver_none_installed">अभी तक कोई कस्टम GPU ड्राइवर इंस्टॉल नहीं किया गया है।</string>
     <string name="settings_gpu_driver_install_failed">GPU ड्राइवर इंस्टॉलेशन विफल रहा।</string>
+    <string name="gpu_driver_start_failed_toast">GPU ड्राइवर %1$s लगातार दो बार शुरू नहीं हो सका। इस बार सिस्टम ड्राइवर का उपयोग किया जा रहा है।</string>
     <string name="settings_gpu_driver_install_success">इंस्टॉल किया गया GPU ड्राइवर: %1$s</string>
     <string name="settings_gpu_driver_status_system">सिस्टम Vulkan ड्राइवर चुना गया</string>
     <string name="settings_gpu_driver_status_system_desc">अगली बार शुरू करने के लिए सिस्टम Vulkan ड्राइवर चुना गया है।</string>

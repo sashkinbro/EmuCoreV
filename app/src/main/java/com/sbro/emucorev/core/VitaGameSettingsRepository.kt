@@ -175,11 +175,12 @@ class VitaGameSettingsRepository(private val context: Context) {
     }
 
     /** Existing launch callers run on Dispatchers.IO or the session thread; never starts an EGL probe. */
-    fun syncEffectiveDriverForLaunch(titleId: String): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
+    fun syncEffectiveDriverForLaunch(titleId: String, refuse: (String) -> Boolean = { false }): VitaCoreConfig = synchronized(CONFIG_IO_LOCK) {
         val profile = loadProfile(titleId)
         val effectiveName = resolveGpuDriverForLaunch(profile.config.customDriverName,
             DeviceGpuInfoProvider.get(context),
             if (profile.config.customDriverName.isBlank()) emptyList() else GpuDriverManager(context).listInstalledDrivers())
+            .let { if (refuse(it)) "" else it }
         val effective = profile.config.copy(customDriverName = effectiveName)
         if (!isUsableTitleId(titleId)) return@synchronized effective
         val file = customConfigFile(titleId)

@@ -156,7 +156,8 @@ class GpuDriverEvidenceIntegrationTest {
 
     @Test fun changingLibraryInvalidatesItsExactVersionEvidence() = store { store, root ->
         store.installFromArchive(ByteArrayInputStream(zip("libvulkan.so" to elf())), "one.zip", catalogDriver = driver())
-        File(root, "one/libvulkan.so").appendBytes(byteArrayOf(1))
+        // an installed library is read-only
+        File(root, "one/libvulkan.so").apply { assertFalse(canWrite()); setWritable(true) }.appendBytes(byteArrayOf(1))
         val installed = store.listInstalledDrivers().single()
         assertEquals(GpuDriverFileState.UNKNOWN, installed.fileState)
         assertNull(installed.catalogId)
@@ -282,6 +283,7 @@ class GpuDriverEvidenceIntegrationTest {
         assertEquals(library.canonicalPath, relisted.readMainLibraryPath(name))
         assertEquals(library.canonicalPath, relisted.resolveUsableDriverPath(library.path))
 
+        library.setWritable(true)
         library.appendBytes(byteArrayOf(1))
         assertEquals(GpuDriverFileState.UNKNOWN, relisted.listInstalledDrivers().single().fileState)
         assertNull(relisted.resolveUsableDriverPath(library.path))

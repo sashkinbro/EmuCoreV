@@ -3331,6 +3331,8 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             if (!prewarm.finish(job.key, std::bit_cast<uint64_t>(pipeline)) && pipeline)
                 destroy_pipeline(pipeline); // a draw took the key with another state meanwhile
             if (pipeline) {
+                // made with the loaded blob like any other: the trial of a blob of another build counts it (watch_foreign_blob)
+                renderer::shader_cache_stats().pipelines_cached++;
                 const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                 next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
             }

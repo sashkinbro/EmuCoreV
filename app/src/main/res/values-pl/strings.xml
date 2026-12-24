@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">Usuń sterownik</string>
     <string name="settings_gpu_driver_none_installed">Nie zainstalowano jeszcze niestandardowych sterowników GPU.</string>
     <string name="settings_gpu_driver_install_failed">Instalacja sterownika GPU nie powiodła się.</string>
+    <string name="gpu_driver_start_failed_toast">Sterownik GPU %1$s nie uruchomił się dwa razy z rzędu. Tym razem używany jest sterownik systemowy.</string>
     <string name="settings_gpu_driver_install_success">Zainstalowano sterownik GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">Wybrano systemowy sterownik Vulkan</string>
     <string name="settings_gpu_driver_status_global">Używany jest globalny sterownik GPU: %1$s</string>

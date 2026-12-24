@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">Odebrat ovladač</string>
     <string name="settings_gpu_driver_none_installed">Zatím nejsou nainstalovány žádné vlastní ovladače GPU.</string>
     <string name="settings_gpu_driver_install_failed">Instalace ovladače GPU se nezdařila.</string>
+    <string name="gpu_driver_start_failed_toast">Ovladač GPU %1$s se dvakrát po sobě nepodařilo spustit. Tentokrát se použije systémový ovladač.</string>
     <string name="settings_gpu_driver_install_success">Nainstalován ovladač GPU: %1$s</string>
     <string name="settings_gpu_driver_status_system">Vybrán systémový ovladač Vulkan</string>
     <string name="settings_gpu_driver_status_global">Používá se globální ovladač GPU: %1$s</string>

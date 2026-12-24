@@ -679,6 +679,10 @@ void Inst::ReplaceUsesWith(Value replacement) {
 
     op = Opcode::Identity;
 
+    // Straight to the value: through a chain of replaced instructions every later question would walk the whole of it
+    while (replacement.IsIdentity()) {
+        replacement = replacement.GetInst()->GetArg(0);
+    }
     if (!replacement.IsImmediate()) {
         Use(replacement);
     }

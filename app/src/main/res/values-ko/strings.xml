@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">드라이버 제거</string>
     <string name="settings_gpu_driver_none_installed">아직 설치된 사용자 지정 GPU 드라이버가 없습니다.</string>
     <string name="settings_gpu_driver_install_failed">GPU 드라이버 설치에 실패했습니다.</string>
+    <string name="gpu_driver_start_failed_toast">GPU 드라이버 %1$s이(가) 두 번 연속 시작되지 않았습니다. 이번에는 시스템 드라이버를 사용합니다.</string>
     <string name="settings_gpu_driver_install_success">GPU 드라이버 설치됨: %1$s</string>
     <string name="settings_gpu_driver_status_system">시스템 Vulkan 드라이버 선택됨</string>
     <string name="settings_gpu_driver_status_global">전역 GPU 드라이버 사용 중: %1$s</string>

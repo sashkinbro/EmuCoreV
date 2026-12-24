@@ -261,6 +261,7 @@
     <string name="settings_gpu_driver_remove">移除驱动程序</string>
     <string name="settings_gpu_driver_none_installed">尚未安装自定义 GPU 驱动程序。</string>
     <string name="settings_gpu_driver_install_failed">GPU 驱动程序安装失败。</string>
+    <string name="gpu_driver_start_failed_toast">GPU 驱动 %1$s 连续两次启动失败，本次将使用系统驱动。</string>
     <string name="settings_gpu_driver_install_success">已安装 GPU 驱动程序：%1$s</string>
     <string name="settings_gpu_driver_status_system">已选择系统 Vulkan 驱动</string>
     <string name="settings_gpu_driver_status_system_desc">已为下次启动选择系统 Vulkan 驱动。</string>

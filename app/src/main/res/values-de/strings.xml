@@ -261,6 +261,7 @@
     <string name="settings_gpu_driver_remove">Treiber entfernen</string>
     <string name="settings_gpu_driver_none_installed">Noch keine benutzerdefinierten GPU-Treiber installiert.</string>
     <string name="settings_gpu_driver_install_failed">GPU-Treiberinstallation fehlgeschlagen.</string>
+    <string name="gpu_driver_start_failed_toast">Der GPU-Treiber %1$s ist zweimal hintereinander nicht gestartet. Diesmal wird der Systemtreiber verwendet.</string>
     <string name="settings_gpu_driver_install_success">Installierter GPU-Treiber: %1$s</string>
     <string name="settings_gpu_driver_status_system">System-Vulkan-Treiber ausgewählt</string>
     <string name="settings_gpu_driver_status_system_desc">Der System-Vulkan-Treiber ist für den nächsten Start ausgewählt.</string>

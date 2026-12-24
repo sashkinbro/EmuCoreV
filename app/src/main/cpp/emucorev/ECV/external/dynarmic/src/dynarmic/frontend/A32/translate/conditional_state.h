@@ -27,7 +27,8 @@ enum class ConditionalState {
     Trailing,
 };
 
-bool CondCanContinue(ConditionalState cond_state, const A32::IREmitter& ir);
+/// Asked after every instruction: only looks at what came since it was asked the last time.
+bool CondCanContinue(TranslatorVisitor& v);
 bool IsConditionPassed(TranslatorVisitor& v, IR::Cond cond);
 
 }  // namespace Dynarmic::A32

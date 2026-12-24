@@ -941,9 +941,7 @@ bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std
                     return fail("invalid pending visibility buffer extent");
                 break;
             }
-            case renderer::GXMState::VisibilityIndex:
-                if (read32(2) >= renderer::vulkan::kMaxVisibilityQueriesInSnapshot)
-                    return fail("invalid pending visibility query index"); break;
+            // (the index of a visibility test may be anything: a game sets one while the test is off, and the renderer does not count past the buffer)
             default: break;
             }
             break;

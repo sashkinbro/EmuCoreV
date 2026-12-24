@@ -92,6 +92,7 @@ import com.sbro.emucorev.data.InstalledGameRepository
 import com.sbro.emucorev.data.ProfilePlayTimeSyncer
 import com.sbro.emucorev.data.RetroArchShaderSessionController
 import com.sbro.emucorev.data.TrophySyncScheduler
+import com.sbro.emucorev.core.DriverStartGuard
 import com.sbro.emucorev.core.GameLaunchPreparation
 import com.sbro.emucorev.core.GameSessionMarker
 import com.sbro.emucorev.core.InputGateWatchdog
@@ -449,8 +450,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 }
                 return true
             }
-            when (GameLaunchPreparation.prepare(this, gameId)) {
-                is GameLaunchPreparation.Outcome.Ready -> Unit
+            when (val prepared = GameLaunchPreparation.prepare(this, gameId)) {
+                is GameLaunchPreparation.Outcome.Ready -> watchDriverStart(prepared)
                 GameLaunchPreparation.Outcome.MissingFirmware -> {
                     AppAnalytics.logEmulationStartFailed("game", "bios_missing")
                     return abortLaunch(R.string.game_launch_requires_firmware)
@@ -1369,9 +1370,28 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         if (on) window.addFlags(flag) else window.clearFlags(flag)
     }
 
+    private var startingDriver = ""
+
+    /** The custom GPU driver of this launch counts as failed until the process has lived for a while. */
+    private fun watchDriverStart(prepared: GameLaunchPreparation.Outcome.Ready) {
+        startingDriver = prepared.driver
+        runOnUiThread {
+            prepared.refusedDriver?.let {
+                Toast.makeText(this, getString(R.string.gpu_driver_start_failed_toast, it), Toast.LENGTH_LONG).show()
+            }
+            if (prepared.driver.isNotBlank()) window.decorView.postDelayed(::driverStartSurvived, DriverStartGuard.SURVIVED_AFTER_MS)
+        }
+    }
+
+    private fun driverStartSurvived() {
+        DriverStartGuard(this).survived(startingDriver)
+        startingDriver = ""
+    }
+
     fun exitEmulation(autoSave: Boolean = true) {
         if (exitRequested) return
         exitRequested = true
+        driverStartSurvived()
         finishPlayTimeSessionIfNeeded()
         runOnUiThread {
             overlayBackHandler = null

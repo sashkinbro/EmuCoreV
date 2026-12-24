@@ -185,30 +185,40 @@ TEST(SaveStateB019, DropKeepsMappedAndResetsLastWritten) {
 
 // ---- Library regression -----------------------------------------------------------------------
 
-TEST(SaveStateLibrary, EveryRecordedSaveStillValidatesAndNothingIsDropped) {
+// In parts, so that several processes can share them (GTEST_TOTAL_SHARDS): the library is gigabytes.
+constexpr size_t library_parts = 6;
+struct SaveStateLibrary : testing::TestWithParam<size_t> {};
+INSTANTIATE_TEST_SUITE_P(Part, SaveStateLibrary, testing::Range(size_t{ 0 }, library_parts));
+
+TEST_P(SaveStateLibrary, EveryRecordedSaveStillValidatesAndNothingIsDropped) {
     const fs::path root = lab_root() / "saves";
     if (!fs::exists(root))
         GTEST_SKIP() << "missing library " << root.string();
-    size_t checked = 0, rejected = 0;
+    std::vector<fs::path> saves;
     for (fs::recursive_directory_iterator it(root), end; it != end; ++it) {
-        if (it->path().extension() != ".ecvs")
-            continue;
+        if (it->path().extension() == ".ecvs")
+            saves.push_back(it->path());
+    }
+    std::sort(saves.begin(), saves.end());
+    size_t checked = 0, rejected = 0;
+    for (size_t i = GetParam(); i < saves.size(); i += library_parts) {
+        const fs::path &path = saves[i];
         // A save of another engine version must be refused up front with the version reason.
-        const ss::Result inspected = ss::inspect_state(it->path());
+        const ss::Result inspected = ss::inspect_state(path);
         if (inspected.status == ss::Status::UnsupportedVersion) {
-            EXPECT_NE(inspected.error.find("build (engine version"), std::string::npos) << it->path().string();
+            EXPECT_NE(inspected.error.find("build (engine version"), std::string::npos) << path.string();
             ++rejected;
             continue;
         }
         LoadedState state;
-        ASSERT_TRUE(state.load(it->path(), "library")) << it->path().string() << ": " << state.error;
+        ASSERT_TRUE(state.load(path, "library")) << path.string() << ": " << state.error;
         size_t dropped = 0;
-        EXPECT_TRUE(validate_like_load(state, &dropped)) << it->path().string() << ": " << state.error;
-        EXPECT_EQ(dropped, 0u) << it->path().string();
+        EXPECT_TRUE(validate_like_load(state, &dropped)) << path.string() << ": " << state.error;
+        EXPECT_EQ(dropped, 0u) << path.string();
         ++checked;
     }
     std::printf("[library] %zu saves validated, %zu rejected by engine version\n", checked, rejected);
-    EXPECT_GT(checked + rejected, 0u);
+    EXPECT_TRUE(checked + rejected > 0 || GetParam() >= saves.size());
 }
 
 // ---- B018 -----------------------------------------------------------------------------------
@@ -887,8 +897,15 @@ TEST(SaveStateRoundTrip, GpuSectionKeepsBackFaceVisibilityQuery) {
     ASSERT_TRUE(ss::encode_gpu_state(parsed, second, error)) << error;
     EXPECT_EQ(first, second);
 
-    // A back-face index outside the visibility buffer is refused like the front one.
+    // An index outside the buffer is what the game has set (Resistance: Burning Skies): it is kept, the renderer does not count such draws.
+    original.contexts[0].visibility_query_index = 0x7FFFFFFF;
     original.contexts[0].visibility_back_query_index = 16;
+    ASSERT_TRUE(ss::encode_gpu_state(original, first, error)) << error;
+    ASSERT_TRUE(ss::parse_gpu_state(first, parsed, error)) << error;
+    EXPECT_EQ(parsed.contexts[0].visibility_query_index, 0x7FFFFFFF);
+    EXPECT_EQ(parsed.contexts[0].visibility_back_query_index, 16);
+
+    original.contexts[0].visibility_back_query_index = -2;
     ASSERT_TRUE(ss::encode_gpu_state(original, first, error)) << error;
     EXPECT_FALSE(ss::parse_gpu_state(first, parsed, error));
 }

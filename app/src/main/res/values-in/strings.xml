@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">Hapus driver</string>
     <string name="settings_gpu_driver_none_installed">Belum ada driver GPU kustom yang terpasang.</string>
     <string name="settings_gpu_driver_install_failed">Pemasangan driver GPU gagal.</string>
+    <string name="gpu_driver_start_failed_toast">Driver GPU %1$s gagal dijalankan dua kali berturut-turut. Kali ini driver sistem yang digunakan.</string>
     <string name="settings_gpu_driver_install_success">Driver GPU terpasang: %1$s</string>
     <string name="settings_gpu_driver_status_system">Driver Vulkan sistem dipilih</string>
     <string name="settings_gpu_driver_status_global">Menggunakan driver GPU global: %1$s</string>

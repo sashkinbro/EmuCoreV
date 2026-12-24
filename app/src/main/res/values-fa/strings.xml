@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">حذف درایور</string>
     <string name="settings_gpu_driver_none_installed">هنوز هیچ درایور GPU سفارشی نصب نشده است.</string>
     <string name="settings_gpu_driver_install_failed">نصب درایور GPU ناموفق بود.</string>
+    <string name="gpu_driver_start_failed_toast">راه‌انداز پردازندهٔ گرافیکی %1$s دو بار پشت سر هم اجرا نشد. این بار از راه‌انداز سیستم استفاده می‌شود.</string>
     <string name="settings_gpu_driver_install_success">درایور GPU نصب شد: %1$s</string>
     <string name="settings_gpu_driver_status_system">درایور Vulkan سیستم انتخاب شد</string>
     <string name="settings_gpu_driver_status_global">استفاده از درایور GPU عمومی: %1$s</string>

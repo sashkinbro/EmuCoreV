@@ -242,11 +242,11 @@ static bool detect_patch_bcn(bool *support_dxt) {
         void *function_to_patch = reinterpret_cast<void *>(patch_dispatch.vkGetInstanceProcAddr(instance.get(), "vkGetPhysicalDeviceFormatProperties"));
         if (patch_bcn_once(function_to_patch)) {
             LOG_INFO("Applied BCeNabler patch");
+            *support_dxt = true;
         } else {
-            LOG_INFO("Failed to apply BCeNabler");
-            return false;
+            // the driver works without it, compressed textures are decoded then
+            LOG_WARN("Failed to apply BCeNabler");
         }
-        *support_dxt = true;
     } else if (type == ADRENOTOOLS_BCN_BLOB) {
         LOG_INFO("BCeNabler skipped, blob BCN support is present");
         *support_dxt = true;

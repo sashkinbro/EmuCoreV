@@ -568,6 +568,7 @@
     <string name="settings_gpu_driver_remove">ドライバーを削除</string>
     <string name="settings_gpu_driver_none_installed">カスタムGPUドライバーはまだインストールされていません。</string>
     <string name="settings_gpu_driver_install_failed">GPUドライバーのインストールに失敗しました。</string>
+    <string name="gpu_driver_start_failed_toast">GPUドライバー「%1$s」が2回続けて起動に失敗しました。今回はシステムドライバーを使用します。</string>
     <string name="settings_gpu_driver_install_success">GPUドライバーをインストールしました: %1$s</string>
     <string name="settings_gpu_driver_status_system">システムのVulkanドライバーを選択中</string>
     <string name="settings_gpu_driver_status_global">グローバルGPUドライバーを使用中: %1$s</string>

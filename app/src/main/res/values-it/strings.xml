@@ -261,6 +261,7 @@
     <string name="settings_gpu_driver_remove">Rimuovi driver</string>
     <string name="settings_gpu_driver_none_installed">Nessun driver GPU personalizzato ancora installato.</string>
     <string name="settings_gpu_driver_install_failed">Installazione driver GPU non riuscita.</string>
+    <string name="gpu_driver_start_failed_toast">Il driver GPU %1$s non si è avviato per due volte di seguito. Questa volta viene usato il driver di sistema.</string>
     <string name="settings_gpu_driver_install_success">Driver GPU installato: %1$s</string>
     <string name="settings_gpu_driver_status_system">Driver Vulkan di sistema selezionato</string>
     <string name="settings_gpu_driver_status_system_desc">Il driver Vulkan di sistema è selezionato per il prossimo avvio.</string>

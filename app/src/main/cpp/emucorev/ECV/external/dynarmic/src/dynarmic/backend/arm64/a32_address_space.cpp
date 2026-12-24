@@ -344,8 +344,12 @@ bool A32AddressSpace::TranslateAhead(const A32::UserConfig& helper) {
         const Place place = from.front();
         from.pop_front();
         const IR::LocationDescriptor location{place.location};
-        if (Get(location) || !helper.callbacks->IsCodeReadable(A32::LocationDescriptor{location}.PC())
-            || (place.code != 0 && place.code != CodeWordAt(location))) {
+        if (Get(location) || !helper.callbacks->IsCodeReadable(A32::LocationDescriptor{location}.PC())) {
+            continue;
+        }
+        // Zeros are no code. They stand behind the last function of a module and in memory where nothing has been loaded yet
+        const u32 word = CodeWordAt(location);
+        if (word == 0 || (place.code != 0 && place.code != word)) {
             continue;
         }
         ahead = true;

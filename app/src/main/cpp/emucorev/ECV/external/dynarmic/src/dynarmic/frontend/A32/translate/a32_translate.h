@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <cstddef>
+
 #include <mcl/stdint.hpp>
 
 #include "dynarmic/interface/A32/arch_version.h"
@@ -16,6 +18,10 @@ namespace Dynarmic::A32 {
 
 class LocationDescriptor;
 struct TranslateCallbacks;
+
+/// A block ends after this many instructions at the latest. Memory that is no code (zeros are ANDEQ or MOVS) may go on for megabytes, and the
+/// guest waits as long as somebody translates it.
+constexpr size_t max_block_instructions = 512;
 
 struct TranslationOptions {
     ArchVersion arch_version;

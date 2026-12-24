@@ -280,7 +280,7 @@ void touch_vsync_update(EmuEnvState &emuenv) {
         }
     }
 
-    // Latched quick taps have now been sampled once.
+    // One more sampling for the quick taps
     touch_front::end_sampling(touch.front);
     touch_rear::end_sampling(touch.rear);
 

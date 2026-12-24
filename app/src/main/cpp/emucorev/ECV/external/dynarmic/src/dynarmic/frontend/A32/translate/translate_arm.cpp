@@ -33,6 +33,7 @@ IR::Block TranslateArm(LocationDescriptor descriptor, TranslateCallbacks* tcb, c
     }
 
     bool should_continue = true;
+    size_t count = 0;
     do {
         const u32 arm_pc = visitor.ir.current_location.PC();
         u64 ticks_for_instruction = 1;
@@ -69,9 +70,9 @@ IR::Block TranslateArm(LocationDescriptor descriptor, TranslateCallbacks* tcb, c
 
         visitor.ir.current_location = visitor.ir.current_location.AdvancePC(4);
         block.CycleCount() += ticks_for_instruction;
-    } while (should_continue && CondCanContinue(visitor.cond_state, visitor.ir) && !single_step);
+    } while (should_continue && CondCanContinue(visitor) && !single_step && ++count < max_block_instructions);
 
-    if (visitor.cond_state == ConditionalState::Translating || visitor.cond_state == ConditionalState::Trailing || single_step) {
+    if (visitor.cond_state == ConditionalState::Translating || visitor.cond_state == ConditionalState::Trailing || single_step || count == max_block_instructions) {
         if (should_continue) {
             if (single_step) {
                 visitor.ir.SetTerm(IR::Term::LinkBlock{visitor.ir.current_location});
