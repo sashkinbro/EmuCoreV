@@ -29,6 +29,10 @@
 // buffers, constants) is computed exactly, and everything else (varyings, textures, ...) is an unknown. The lift holds when every written
 // output channel c ends as  dst_c * F_c  with F_c known; any other use of the fetched colour (a branch on it, a store elsewhere, a product
 // with an unknown, ...) refuses it. The dst colour is assumed to lie in [0, 1] (unsigned normalised attachment), which the caller checks.
+//
+// More programs do an ordinary blend by themselves: o = s + dst * f, with s and f different in every fragment (textures, varyings). Such a
+// draw is a blend with two sources (ONE, SRC1), fed by the variant of fetch_blend.h that outputs s and f. This holds when s >= 0 and f lies
+// in [0, 1] for every fragment of the draw; the analysis proves it with bounds for the unknown values.
 
 #include <cstddef>
 #include <cstdint>
@@ -48,13 +52,25 @@ struct FetchLiftIo {
     std::function<bool(uint64_t address, uint32_t size, void *out)> read_memory;
     // a specialization constant: false keeps its default value
     std::function<bool(uint32_t spec_id, uint32_t &value)> spec_constant;
+    // the texture at (descriptor set, binding) can only be sampled as values in [0, 1]
+    std::function<bool(uint32_t set, uint32_t binding)> unit_texture;
+    // inputs (bit n: location n) within [0, 1]: the vertex colours
+    uint32_t unit_inputs = 0;
     // false: the block holds renderer state that is the same for most draws (a program refused because of a decision on it stays refused,
     // which can only miss a lift); true: it is the draw's own data like the memory (the refusal is for this draw only)
     bool block_decides_per_draw = true;
 };
 
+// How a fetching draw is drawn without reading the colour
+enum class FetchLift : uint8_t {
+    None, // it reads the colour
+    Scale, // Hints::fetch_as_one, dst * src
+    Blend, // Hints::fetch_as_blend, src0 + dst * src1
+};
+
 enum class FetchLiftStatus : uint8_t {
     Lift, // factor[] holds F_c of every written channel
+    Blend, // every written channel is s + dst * f with s >= 0 and f in [0, 1]
     Refused, // this program never lifts (its fetched colour is used in another way)
     RefusedForDraw, // the program lifts in general but not with the values of this draw
 };
@@ -62,6 +78,9 @@ enum class FetchLiftStatus : uint8_t {
 struct FetchLiftResult {
     FetchLiftStatus status = FetchLiftStatus::Refused;
     float factor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    // for the log: the channel that refused and its bounds (s from, to, f from, to), where it had some
+    uint8_t refused_channel = 0;
+    float refused_bounds[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 };
 
 class FetchLiftModule {
@@ -72,6 +91,9 @@ public:
 
     // write_mask: bit c = channel c of the colour attachment is written
     virtual FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) = 0;
+
+    // the program can be turned into its two-source variant (make_fetch_blend)
+    virtual bool can_blend() = 0;
 };
 
 } // namespace shader

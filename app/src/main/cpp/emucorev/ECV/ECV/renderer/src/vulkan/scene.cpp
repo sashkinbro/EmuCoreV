@@ -38,6 +38,7 @@
 #include <renderer/vulkan/uniform_slack.h>
 #include <renderer/vulkan/vertex_stream.h>
 #include <shader/fetch_lift.h>
+#include <shader/hint_use.h>
 #include <shader/spirv_recompiler.h>
 #include <shader/uniform_block.h>
 #include <shader/vertex_pull.h>
@@ -52,6 +53,10 @@
 #endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
+#endif
+
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
 #endif
 
 namespace renderer::vulkan {
@@ -898,38 +903,43 @@ static bool is_unorm_colour(vk::Format format) {
     }
 }
 
+#if ECV_ORACLE
+static shader::FetchLiftResult fetch_lift_refusal; // the last answer, for the log
+#endif
+
 // Fetch multiply lift (shader/fetch_lift.h): a fetching draw whose program only scales the colour by a value that is the same for the whole
 // draw (o = dst * F) is drawn with a variant that outputs F and blends dst * F. The blend unit orders overlapping primitives by itself, so the
 // draw needs no input attachment read, no self-dependency and no per-primitive split. Proven per draw from the translated program and the
 // draw's own uniform data; any doubt keeps the exact fetch path.
-static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const char *&why) {
+// A program that does an ordinary blend by itself (o = s + dst * f) is likewise given to the blend unit, with two sources (fetch_blend.h).
+static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const char *&why) {
     VKState &state = context.state;
     const GxmRecordState &record = context.record;
     if (!state.features.direct_fragcolor || !state.features.enable_memory_mapping || !fragment_program_gxp.is_frag_color_used())
-        return (why = "path", false);
+        return (why = "path", shader::FetchLift::None);
     if (context.shell_fetch_snapshot || context.ms_scene.active || context.ms_scene.raw_ms || context.current_color_raw_image)
-        return (why = "pass", false);
+        return (why = "pass", shader::FetchLift::None);
     // a masked scene keeps its mask test (the lifted variant discards the same fragments: the test does not read the colour)
     if (gxm_fragment_program.is_maskupdate)
-        return (why = "mask update", false);
+        return (why = "mask update", shader::FetchLift::None);
     if (record.front_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED || record.back_side_fragment_program_mode == SCE_GXM_FRAGMENT_PROGRAM_DISABLED)
-        return (why = "disabled", false);
+        return (why = "disabled", shader::FetchLift::None);
     if ((fragment_program_gxp.program_flags & SCE_GXM_PROGRAM_FLAG_OUTPUT_UNDEFINED) || fragment_program_gxp.has_no_effect())
-        return (why = "no output", false);
+        return (why = "no output", shader::FetchLift::None);
     const VKFragmentProgram &vk_fragment = *reinterpret_cast<const VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
     if (vk_fragment.blending.blendEnable || !vk_fragment.blending.colorWriteMask)
-        return (why = "gxm blend", false);
+        return (why = "gxm blend", shader::FetchLift::None);
     if (record.color_surface.colorFormat == SCE_GXM_COLOR_FORMAT_U8_A
         || (state.features.preserve_f16_nan_as_u16 && record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16))
-        return (why = "format", false);
+        return (why = "format", shader::FetchLift::None);
     // dst must lie in [0, 1], and the blend clamps F to [0, 1] like the attachment clamps the program's output
     const auto colour_entry = state.colour_entry(record.color_base_format);
     if (!colour_entry || !colour_entry->blend_ok || !is_unorm_colour(colour_entry->format))
-        return (why = "host format", false);
+        return (why = "host format", shader::FetchLift::None);
     // a gamma corrected surface is the sRGB view of R8G8B8A8 (context.cpp): the fetch reads and the blend works on the same linear values.
     // Any other gamma surface is not lifted.
     if (record.is_gamma_corrected && colour_entry->format != vk::Format::eR8G8B8A8Unorm)
-        return (why = "gamma format", false);
+        return (why = "gamma format", shader::FetchLift::None);
 
     const SceGxmVertexProgram &gxm_vertex_program = *record.vertex_program.get(mem);
     shader::Hints hints = context.shader_hints;
@@ -938,10 +948,11 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
     hints.raw_color_attachment_input = false;
     hints.ms_color_input = false;
     hints.fetch_as_one = false;
+    hints.fetch_as_blend = false;
     hints.sampler_casts = false; // a sampled colour is unknown to the analysis, corrected or not
     std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints);
     if (!slot)
-        return (why = "analysis", false);
+        return (why = "analysis", shader::FetchLift::None);
 
     // the data the GPU reads for this draw: the renderer's fragment block and the guest memory behind the buffer addresses in it
     fill_frag_ublock(context);
@@ -1006,35 +1017,55 @@ static bool decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceG
         return true;
     };
     io.read_memory = std::cref(read_mapped);
+    // the translator binds the textures of a fragment program to set 3. A view of a surface of another format is not looked at closely.
+    io.unit_texture = [&](uint32_t set, uint32_t binding) {
+        return set == 3 && binding < SCE_GXM_MAX_TEXTURE_UNITS && !record.sampler_casts && shader::texture_is_unit(context.shader_hints.fragment_textures[binding]);
+    };
+    io.unit_inputs = shader::VARYING_COLOR_LOCATIONS;
     const uint32_t write_mask = static_cast<uint32_t>(vk_fragment.blending.colorWriteMask);
     const shader::FetchLiftResult result = slot->evaluate(io, write_mask);
+#if ECV_ORACLE
+    fetch_lift_refusal = result;
+#endif
     if (result.status == shader::FetchLiftStatus::Refused) {
         slot.reset();
-        return (why = "refused", false);
+        return (why = "refused", shader::FetchLift::None);
+    }
+    if (result.status == shader::FetchLiftStatus::Blend) {
+        // Where the attachment read is ordered by the hardware and needs no barrier, there is nothing to win
+        if (!state.dual_source_blend || state.pipeline_cache.uses_coherent_framebuffer_fetch())
+            return (why = "blend: device", shader::FetchLift::None);
+        return slot->can_blend() ? shader::FetchLift::Blend : (why = "blend: program", shader::FetchLift::None);
     }
     if (result.status != shader::FetchLiftStatus::Lift)
-        return (why = "refused for draw", false);
+        return (why = "refused for draw", shader::FetchLift::None);
     for (uint32_t c = 0; c < 4; c++) {
         // the attachment clamps dst * F to [0, 1]; the blend clamps F first: the same unless F > 1
         if ((write_mask & (1u << c)) && !(result.factor[c] <= 1.0f))
-            return (why = "factor > 1", false);
+            return (why = "factor > 1", shader::FetchLift::None);
     }
-    return true;
+    return shader::FetchLift::Scale;
 }
 
-static bool decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp) {
+static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp) {
     const char *why = "";
-    const bool lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, why);
+    const shader::FetchLift lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, why);
 #if ECV_ORACLE
     // debug builds: log each distinct (program, reason) decision at most once per session
     if (fragment_program_gxp.is_frag_color_used()) {
         static std::unordered_set<uint64_t> logged;
         uint64_t key = 0;
         std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
-        const char *now = lift ? "lifted" : why;
+        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : why;
         const uint64_t pair_key = key ^ (reinterpret_cast<uintptr_t>(now) * 0x9e3779b97f4a7c15ull);
         if (logged.size() < 4096 && logged.insert(pair_key).second) {
             LOG_WARN("fetch lift {:016x}: {}", key, now);
+#ifdef __ANDROID__
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "fetch lift %016llx: %s, target %08X format %08X, textures %08X %08X, channel %u s %g..%g f %g..%g", static_cast<unsigned long long>(key), now,
+                context.record.color_surface.data.address(), static_cast<uint32_t>(context.record.color_surface.colorFormat), static_cast<uint32_t>(context.shader_hints.fragment_textures[0]),
+                static_cast<uint32_t>(context.shader_hints.fragment_textures[1]), fetch_lift_refusal.refused_channel, fetch_lift_refusal.refused_bounds[0], fetch_lift_refusal.refused_bounds[1],
+                fetch_lift_refusal.refused_bounds[2], fetch_lift_refusal.refused_bounds[3]);
+#endif
         }
     }
 #endif
@@ -1194,14 +1225,14 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const SceGxmFragmentProgram &gxm_fragment_program = *context.record.fragment_program.get(mem);
     const SceGxmProgram &fragment_program_gxp = *renderer::get_program(gxm_fragment_program, mem);
     // a lifted fetching draw (decide_fetch_lift) blends instead of reading the framebuffer: it is not a fetching draw for the pass
-    const bool fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp);
+    const shader::FetchLift fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp);
     if (fetch_lift != context.fetch_lift) {
         context.fetch_lift = fetch_lift;
         context.refresh_pipeline = true;
     }
-    const bool fetches = fragment_program_gxp.is_frag_color_used() && !fetch_lift;
+    const bool fetches = fragment_program_gxp.is_frag_color_used() && fetch_lift == shader::FetchLift::None;
 #if ECV_LAB_PROF
-    if (fetch_lift)
+    if (fetch_lift != shader::FetchLift::None)
         prof::count(prof::C_fetch_lifted);
 #endif
 #if ECV_ORACLE

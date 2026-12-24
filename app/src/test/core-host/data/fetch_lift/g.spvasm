@@ -1,0 +1,81 @@
+               OpCapability Shader
+               OpCapability InputAttachment
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main" %out_color %v_in
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %blk Block
+               OpMemberDecorate %blk 0 Offset 0
+               OpMemberDecorate %blk 1 Offset 16
+               OpDecorate %ub DescriptorSet 0
+               OpDecorate %ub Binding 1
+               OpDecorate %fb DescriptorSet 1
+               OpDecorate %fb Binding 0
+               OpDecorate %fb InputAttachmentIndex 0
+               OpDecorate %out_color Location 0
+               OpDecorate %v_in Location 1
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+        %int = OpTypeInt 32 1
+       %bool = OpTypeBool
+         %v2 = OpTypeVector %float 2
+         %v4 = OpTypeVector %float 4
+       %v2i = OpTypeVector %int 2
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+        %low = OpConstant %uint 65535
+       %high = OpConstant %uint 4294901760
+        %big = OpConstant %float 65504
+    %float_1 = OpConstant %float 1
+    %float_h = OpConstant %float 0.5
+     %coord0 = OpConstantComposite %v2i %int_0 %int_0
+       %big4 = OpConstantComposite %v4 %big %big %big %big
+         %b4 = OpTypeVector %bool 4
+        %blk = OpTypeStruct %v4 %v4
+     %ptr_ub = OpTypePointer Uniform %blk
+         %ub = OpVariable %ptr_ub Uniform
+   %ptr_u_v4 = OpTypePointer Uniform %v4
+       %imgT = OpTypeImage %float SubpassData 0 0 0 2 Unknown
+     %ptr_im = OpTypePointer UniformConstant %imgT
+         %fb = OpVariable %ptr_im UniformConstant
+     %ptr_o4 = OpTypePointer Output %v4
+  %out_color = OpVariable %ptr_o4 Output
+     %ptr_i4 = OpTypePointer Input %v4
+       %v_in = OpVariable %ptr_i4 Input
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+        %img = OpLoad %imgT %fb
+          %d = OpImageRead %v4 %img %coord0
+       %kptr = OpAccessChain %ptr_u_v4 %ub %int_1
+          %k = OpLoad %v4 %kptr
+        %vin = OpLoad %v4 %v_in
+         %vx = OpCompositeExtract %float %vin 0
+       %cond = OpFOrdLessThan %bool %vx %float_h
+               OpSelectionMerge %m None
+               OpBranchConditional %cond %t %m
+          %t = OpLabel
+               OpKill
+          %m = OpLabel
+      %alpha = OpCompositeExtract %float %vin 3
+        %inv = OpFSub %float %float_1 %alpha
+     %colour = OpFMul %v4 %vin %k
+        %add = OpVectorTimesScalar %v4 %colour %alpha
+       %keep = OpVectorTimesScalar %v4 %d %inv
+        %raw = OpFAdd %v4 %keep %add
+       %over = OpFOrdGreaterThan %b4 %raw %big4
+        %sum = OpSelect %v4 %over %big4 %raw
+         %xy = OpVectorShuffle %v2 %sum %sum 0 1
+         %zw = OpVectorShuffle %v2 %sum %sum 2 3
+        %pxy = OpExtInst %uint %1 PackHalf2x16 %xy
+        %pzw = OpExtInst %uint %1 PackHalf2x16 %zw
+         %px = OpBitwiseAnd %uint %pxy %low
+         %py = OpBitwiseAnd %uint %pxy %high
+       %both = OpBitwiseOr %uint %px %py
+        %uxy = OpExtInst %v2 %1 UnpackHalf2x16 %both
+        %uzw = OpExtInst %v2 %1 UnpackHalf2x16 %pzw
+        %res = OpVectorShuffle %v4 %uxy %uzw 0 1 2 3
+               OpStore %out_color %res
+               OpReturn
+               OpFunctionEnd

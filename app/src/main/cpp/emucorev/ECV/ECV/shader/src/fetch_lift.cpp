@@ -18,15 +18,20 @@
 // See fetch_lift.h. The interpreter runs the program once per draw on "lanes" (one 32-bit scalar each):
 //  - Const: a known value (the draw's uniform data and the program's constants),
 //  - Scaled: dst[ch] * k (dst is the fetched colour, in [0, 1]),
-//  - Packed: two halves (packHalf2x16) of which each is a known half or a Scaled value,
-//  - Free: unknown, but independent of dst (varyings, textures, ...),
+//  - Range: unknown, independent of dst, but within known bounds (a sampled normalized texture, a saturated value, ...),
+//  - Affine: s + dst[ch] * f with s and f unknown but within known bounds,
+//  - Packed: two halves (packHalf2x16), each of them a known half or one of the other kinds,
+//  - Free: unknown, but independent of dst (varyings, float textures, ...),
 //  - Poison: depends on dst in a way that is not modelled.
+// The bounds say nothing about a NaN: a program that makes one of its varyings has no defined result in an unsigned normalised surface.
+// A branch on an unknown value is followed both ways, one run per way; the answer holds for all of them.
 // Anything the interpreter does not know refuses the lift: it is never needed for correctness.
 
 #define SPV_ENABLE_UTILITY_CODE
 #include <SPIRV/GLSL.std.450.h>
 #include <SPIRV/spirv.hpp>
 
+#include <shader/fetch_blend.h>
 #include <shader/fetch_lift.h>
 
 #include <algorithm>
@@ -47,18 +52,28 @@ enum LaneKind : uint8_t {
     L_PACKED,
     L_FREE,
     L_POISON,
+    L_RANGE,
+    L_AFFINE,
+};
+
+// s + dst * f: the bounds of s and f (a Range has s only)
+struct Form {
+    float lo = 0.0f, hi = 0.0f;
+    float flo = 0.0f, fhi = 0.0f;
 };
 
 struct Lane {
     uint8_t kind = L_FREE;
     uint8_t ext = 0; // a Const computed from the draw's data (a decision taken on it depends on the draw)
-    uint8_t ch[2] = {}; // Scaled: ch[0]; Packed: channel of the scaled lo / hi half
-    uint8_t scaled_half = 0; // Packed: bit 0 = lo half is Scaled, bit 1 = hi half is Scaled (else its bits are in `bits`)
+    uint8_t ch[2] = {}; // Scaled, Affine: ch[0]; Packed: channel of the lo / hi half
+    uint8_t half[2] = {}; // Packed: kind of the lo / hi half (the bits of a known one are in `bits`)
     uint32_t bits = 0;
     float k[2] = {};
+    Form form[2];
 };
 
-static_assert(sizeof(Lane) <= 20);
+// a value was refused because of the bounds of the draw's data: another draw of the same program can do better
+thread_local bool refused_by_bounds = false;
 
 uint32_t f2u(float f) {
     uint32_t u;
@@ -161,8 +176,12 @@ Lane scaled(uint8_t ch, float k) {
     return l;
 }
 
+bool kind_dd(uint8_t kind) {
+    return kind == L_SCALED || kind == L_AFFINE || kind == L_POISON;
+}
+
 bool dd(const Lane &l) {
-    return l.kind == L_SCALED || l.kind == L_POISON || (l.kind == L_PACKED && l.scaled_half);
+    return kind_dd(l.kind) || (l.kind == L_PACKED && (kind_dd(l.half[0]) || kind_dd(l.half[1])));
 }
 
 float fv(const Lane &l) {
@@ -186,6 +205,73 @@ bool both_const(const Lane &a, const Lane &b) {
     return a.kind == L_CONST && b.kind == L_CONST;
 }
 
+Lane bounds_poison() {
+    refused_by_bounds = true;
+    return poison();
+}
+
+Lane range(float lo, float hi) {
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    if (std::isnan(lo) || std::isnan(hi) || (lo == -inf && hi == inf))
+        return free_lane();
+    Lane l;
+    l.kind = L_RANGE;
+    l.form[0] = { lo, hi, 0.0f, 0.0f };
+    return l;
+}
+
+Lane affine(uint8_t ch, const Form &f) {
+    if (!std::isfinite(f.lo) || !std::isfinite(f.hi) || !std::isfinite(f.flo) || !std::isfinite(f.fhi))
+        return bounds_poison();
+    Lane l;
+    l.kind = L_AFFINE;
+    l.ch[0] = ch;
+    l.form[0] = f;
+    return l;
+}
+
+bool as_range(const Lane &l, float &lo, float &hi) {
+    if (l.kind == L_CONST) {
+        lo = hi = fv(l);
+        return !std::isnan(lo);
+    }
+    if (l.kind != L_RANGE)
+        return false;
+    lo = l.form[0].lo;
+    hi = l.form[0].hi;
+    return true;
+}
+
+bool is_affine(const Lane &l) {
+    return l.kind == L_SCALED || l.kind == L_AFFINE;
+}
+
+Form form_of(const Lane &l) {
+    return l.kind == L_SCALED ? Form{ 0.0f, 0.0f, l.k[0], l.k[0] } : l.form[0];
+}
+
+// the bounds of an affine value over dst in [0, 1]
+void affine_range(const Lane &l, float &lo, float &hi) {
+    const Form f = form_of(l);
+    lo = f.lo + std::min(0.0f, f.flo);
+    hi = f.hi + std::max(0.0f, f.fhi);
+}
+
+// the bounds of any value that has some
+bool value_bounds(const Lane &l, float &lo, float &hi) {
+    if (!is_affine(l))
+        return as_range(l, lo, hi);
+    affine_range(l, lo, hi);
+    return true;
+}
+
+void mul_bounds(float alo, float ahi, float blo, float bhi, float &lo, float &hi) {
+    const auto mul = [](float x, float y) { return (x == 0.0f || y == 0.0f) ? 0.0f : x * y; };
+    const float p[4] = { mul(alo, blo), mul(alo, bhi), mul(ahi, blo), mul(ahi, bhi) };
+    lo = *std::min_element(p, p + 4);
+    hi = *std::max_element(p, p + 4);
+}
+
 Lane fmul(const Lane &a, const Lane &b) {
     if (both_const(a, b))
         return cstf(fv(a) * fv(b), a.ext | b.ext);
@@ -193,6 +279,23 @@ Lane fmul(const Lane &a, const Lane &b) {
         return scaled(a.ch[0], a.k[0] * fv(b));
     if (b.kind == L_SCALED && a.kind == L_CONST)
         return scaled(b.ch[0], b.k[0] * fv(a));
+    const Lane &x = is_affine(b) ? b : a, &y = is_affine(b) ? a : b;
+    float ylo, yhi;
+    if (as_range(y, ylo, yhi)) {
+        if (is_affine(x)) {
+            const Form f = form_of(x);
+            Form r;
+            mul_bounds(f.lo, f.hi, ylo, yhi, r.lo, r.hi);
+            mul_bounds(f.flo, f.fhi, ylo, yhi, r.flo, r.fhi);
+            return affine(x.ch[0], r);
+        }
+        float xlo, xhi;
+        if (as_range(x, xlo, xhi)) {
+            float lo, hi;
+            mul_bounds(xlo, xhi, ylo, yhi, lo, hi);
+            return range(lo, hi);
+        }
+    }
     return opaque(a, b);
 }
 
@@ -203,12 +306,29 @@ bool is_zero(const Lane &l) {
 Lane fadd(const Lane &a, const Lane &b) {
     if (both_const(a, b))
         return cstf(fv(a) + fv(b), a.ext | b.ext);
-    if (a.kind == L_SCALED && is_zero(b))
+    if (is_affine(a) && is_zero(b))
         return a;
-    if (b.kind == L_SCALED && is_zero(a))
+    if (is_affine(b) && is_zero(a))
         return b;
     if (a.kind == L_SCALED && b.kind == L_SCALED && a.ch[0] == b.ch[0])
         return scaled(a.ch[0], a.k[0] + b.k[0]);
+    if (is_affine(a) && is_affine(b)) {
+        if (a.ch[0] != b.ch[0])
+            return poison();
+        const Form x = form_of(a), y = form_of(b);
+        return affine(a.ch[0], { x.lo + y.lo, x.hi + y.hi, x.flo + y.flo, x.fhi + y.fhi });
+    }
+    const Lane &x = is_affine(b) ? b : a, &y = is_affine(b) ? a : b;
+    float ylo, yhi;
+    if (as_range(y, ylo, yhi)) {
+        if (is_affine(x)) {
+            const Form f = form_of(x);
+            return affine(x.ch[0], { f.lo + ylo, f.hi + yhi, f.flo, f.fhi });
+        }
+        float xlo, xhi;
+        if (as_range(x, xlo, xhi))
+            return range(xlo + ylo, xhi + yhi);
+    }
     return opaque(a, b);
 }
 
@@ -217,124 +337,229 @@ Lane fneg(const Lane &a) {
         return cst(a.bits ^ 0x80000000u, a.ext);
     if (a.kind == L_SCALED)
         return scaled(a.ch[0], -a.k[0]);
+    const Form &f = a.form[0];
+    if (a.kind == L_RANGE)
+        return range(-f.hi, -f.lo);
+    if (a.kind == L_AFFINE)
+        return affine(a.ch[0], { -f.hi, -f.lo, -f.fhi, -f.flo });
     return opaque(a);
 }
 
-// range of a Scaled lane over dst in [0, 1]
-void scaled_range(const Lane &a, float &lo, float &hi) {
-    lo = std::min(0.0f, a.k[0]);
-    hi = std::max(0.0f, a.k[0]);
+Lane fabs_lane(const Lane &a) {
+    if (a.kind == L_CONST)
+        return cst(a.bits & 0x7FFFFFFFu, a.ext);
+    if (a.kind == L_SCALED)
+        return scaled(a.ch[0], std::fabs(a.k[0]));
+    float lo, hi;
+    if (a.kind == L_AFFINE) {
+        affine_range(a, lo, hi);
+        return lo >= 0.0f ? a : (hi <= 0.0f ? fneg(a) : bounds_poison());
+    }
+    if (as_range(a, lo, hi))
+        return range((lo <= 0.0f && hi >= 0.0f) ? 0.0f : std::min(std::fabs(lo), std::fabs(hi)), std::max(std::fabs(lo), std::fabs(hi)));
+    return dd(a) ? poison() : range(0.0f, std::numeric_limits<float>::infinity());
+}
+
+Lane fminmax_lane(const Lane &a, const Lane &b, bool max) {
+    if (both_const(a, b)) {
+        const float x = fv(a), y = fv(b);
+        if (std::isnan(x) || std::isnan(y))
+            return free_lane();
+        return cstf(max ? (x < y ? y : x) : (y < x ? y : x), a.ext | b.ext);
+    }
+    float lo, hi, clo, chi;
+    if (is_affine(a) != is_affine(b)) {
+        const Lane &s = is_affine(a) ? a : b, &c = is_affine(a) ? b : a;
+        if (!as_range(c, clo, chi))
+            return poison();
+        affine_range(s, lo, hi);
+        if (max ? chi <= lo : clo >= hi)
+            return s;
+        if (max ? clo >= hi : chi <= lo)
+            return c;
+        return bounds_poison();
+    }
+    const bool ra = as_range(a, lo, hi), rb = as_range(b, clo, chi);
+    if (ra && rb)
+        return max ? range(std::max(lo, clo), std::max(hi, chi)) : range(std::min(lo, clo), std::min(hi, chi));
+    // one bound of an unknown value
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    if (ra && b.kind == L_FREE)
+        return max ? range(lo, inf) : range(-inf, hi);
+    if (rb && a.kind == L_FREE)
+        return max ? range(clo, inf) : range(-inf, chi);
+    return opaque(a, b);
 }
 
 Lane fmax_lane(const Lane &a, const Lane &b) {
-    if (both_const(a, b)) {
-        const float x = fv(a), y = fv(b);
-        if (std::isnan(x) || std::isnan(y))
-            return free_lane();
-        return cstf(x < y ? y : x, a.ext | b.ext);
-    }
-    const Lane *s = a.kind == L_SCALED ? &a : (b.kind == L_SCALED ? &b : nullptr);
-    const Lane *c = s == &a ? &b : &a;
-    if (s && c->kind == L_CONST && !std::isnan(fv(*c))) {
-        float lo, hi;
-        scaled_range(*s, lo, hi);
-        if (fv(*c) <= lo)
-            return *s;
-        if (fv(*c) >= hi)
-            return *c;
-        return poison();
-    }
-    return opaque(a, b);
+    return fminmax_lane(a, b, true);
 }
 
 Lane fmin_lane(const Lane &a, const Lane &b) {
-    if (both_const(a, b)) {
-        const float x = fv(a), y = fv(b);
-        if (std::isnan(x) || std::isnan(y))
-            return free_lane();
-        return cstf(y < x ? y : x, a.ext | b.ext);
-    }
-    const Lane *s = a.kind == L_SCALED ? &a : (b.kind == L_SCALED ? &b : nullptr);
-    const Lane *c = s == &a ? &b : &a;
-    if (s && c->kind == L_CONST && !std::isnan(fv(*c))) {
-        float lo, hi;
-        scaled_range(*s, lo, hi);
-        if (fv(*c) >= hi)
-            return *s;
-        if (fv(*c) <= lo)
-            return *c;
-        return poison();
+    return fminmax_lane(a, b, false);
+}
+
+// one of the two, it is not known which
+Lane either(const Lane &a, const Lane &b) {
+    float alo, ahi, blo, bhi;
+    const bool ra = as_range(a, alo, ahi), rb = as_range(b, blo, bhi);
+    if (ra && rb)
+        return range(std::min(alo, blo), std::max(ahi, bhi));
+    if ((is_affine(a) || ra) && (is_affine(b) || rb)) {
+        if (is_affine(a) && is_affine(b) && a.ch[0] != b.ch[0])
+            return poison();
+        const Form x = ra ? Form{ alo, ahi, 0.0f, 0.0f } : form_of(a), y = rb ? Form{ blo, bhi, 0.0f, 0.0f } : form_of(b);
+        return affine(ra ? b.ch[0] : a.ch[0], { std::min(x.lo, y.lo), std::max(x.hi, y.hi), std::min(x.flo, y.flo), std::max(x.fhi, y.fhi) });
     }
     return opaque(a, b);
 }
 
-// a known half of a packHalf2x16 operand
+// what a value becomes when it is stored in a half (kept as the 32-bit value it stands for)
+Lane round_to_half(const Lane &l) {
+    const auto half = [](float f) { return half_to_float(float_to_half(f)); };
+    if (l.kind == L_CONST)
+        return cstf(half(fv(l)), l.ext);
+    if (l.kind == L_RANGE)
+        return range(half(l.form[0].lo), half(l.form[0].hi));
+    if (l.kind == L_SCALED && std::fabs(l.k[0]) > 65504.0f)
+        return poison();
+    if (l.kind == L_AFFINE) {
+        float lo, hi;
+        affine_range(l, lo, hi);
+        if (lo < -65504.0f || hi > 65504.0f)
+            return bounds_poison();
+    }
+    return l;
+}
+
+// The two halves of a 32-bit lane. A known half is its 16 bits; any other half is the float it stands for.
 struct HalfLane {
-    uint8_t kind; // L_CONST (bits), L_SCALED (ch, k), L_FREE, L_POISON
-    uint16_t bits;
-    uint8_t ch;
-    float k;
+    uint8_t kind = L_FREE;
+    uint8_t ch = 0;
+    uint16_t bits = 0;
+    float k = 0.0f;
+    Form form;
 };
 
-HalfLane half_of(const Lane &l) {
-    if (l.kind == L_CONST)
-        return { L_CONST, float_to_half(fv(l)), 0, 0.0f };
-    if (l.kind == L_SCALED && std::fabs(l.k[0]) <= 65504.0f)
-        return { L_SCALED, 0, l.ch[0], l.k[0] };
-    if (l.kind == L_FREE)
-        return { L_FREE, 0, 0, 0.0f };
-    return { L_POISON, 0, 0, 0.0f };
+HalfLane known_half(uint16_t bits) {
+    HalfLane h;
+    h.kind = L_CONST;
+    h.bits = bits;
+    return h;
+}
+
+HalfLane unknown_half(bool depends_on_dst) {
+    HalfLane h;
+    h.kind = depends_on_dst ? L_POISON : L_FREE;
+    return h;
+}
+
+HalfLane half_of(const Lane &value) {
+    if (value.kind == L_CONST)
+        return known_half(float_to_half(fv(value)));
+    const Lane l = round_to_half(value);
+    if (l.kind == L_PACKED)
+        return unknown_half(dd(l));
+    HalfLane h;
+    h.kind = l.kind;
+    h.ch = l.ch[0];
+    h.k = l.k[0];
+    h.form = l.form[0];
+    return h;
+}
+
+void split_halves(const Lane &l, HalfLane out[2]) {
+    for (int i = 0; i < 2; i++) {
+        if (l.kind == L_CONST || (l.kind == L_PACKED && l.half[i] == L_CONST)) {
+            out[i] = known_half(static_cast<uint16_t>(l.bits >> (16 * i)));
+        } else if (l.kind == L_PACKED) {
+            out[i].kind = l.half[i];
+            out[i].ch = l.ch[i];
+            out[i].k = l.k[i];
+            out[i].form = l.form[i];
+        } else {
+            out[i] = unknown_half(dd(l));
+        }
+    }
+}
+
+Lane join_halves(const HalfLane &lo, const HalfLane &hi, uint8_t ext) {
+    if (lo.kind == L_CONST && hi.kind == L_CONST)
+        return cst(static_cast<uint32_t>(lo.bits) | (static_cast<uint32_t>(hi.bits) << 16), ext);
+    if (lo.kind == hi.kind && (lo.kind == L_FREE || lo.kind == L_POISON))
+        return lo.kind == L_FREE ? free_lane() : poison();
+    Lane l;
+    l.kind = L_PACKED;
+    l.ext = ext;
+    const HalfLane *const halves[2] = { &lo, &hi };
+    for (int i = 0; i < 2; i++) {
+        l.half[i] = halves[i]->kind;
+        l.ch[i] = halves[i]->ch;
+        l.k[i] = halves[i]->k;
+        l.form[i] = halves[i]->form;
+        l.bits |= static_cast<uint32_t>(halves[i]->bits) << (16 * i);
+    }
+    return l;
 }
 
 Lane pack_half(const Lane &x, const Lane &y) {
-    const HalfLane lo = half_of(x), hi = half_of(y);
-    if (lo.kind == L_POISON || hi.kind == L_POISON)
-        return poison();
-    if (lo.kind == L_FREE || hi.kind == L_FREE)
-        return (lo.kind == L_SCALED || hi.kind == L_SCALED) ? poison() : free_lane();
-    if (lo.kind == L_CONST && hi.kind == L_CONST)
-        return cst(static_cast<uint32_t>(lo.bits) | (static_cast<uint32_t>(hi.bits) << 16), x.ext | y.ext);
-    Lane l;
-    l.kind = L_PACKED;
-    l.ext = x.ext | y.ext;
-    if (lo.kind == L_SCALED) {
-        l.scaled_half |= 1;
-        l.ch[0] = lo.ch;
-        l.k[0] = lo.k;
-    } else {
-        l.bits |= lo.bits;
-    }
-    if (hi.kind == L_SCALED) {
-        l.scaled_half |= 2;
-        l.ch[1] = hi.ch;
-        l.k[1] = hi.k;
-    } else {
-        l.bits |= static_cast<uint32_t>(hi.bits) << 16;
-    }
-    return l;
-}
-
-// A half is kept as the 32-bit value it stands for: this is what a value becomes when it is stored in one
-Lane round_to_half(const Lane &l) {
-    if (l.kind == L_CONST)
-        return cstf(half_to_float(float_to_half(fv(l))), l.ext);
-    if (l.kind == L_SCALED && std::fabs(l.k[0]) > 65504.0f)
-        return poison();
-    return l;
+    return join_halves(half_of(x), half_of(y), x.ext | y.ext);
 }
 
 void unpack_half(const Lane &l, Lane out[2]) {
-    if (l.kind == L_CONST) {
-        out[0] = cstf(half_to_float(static_cast<uint16_t>(l.bits & 0xFFFFu)), l.ext);
-        out[1] = cstf(half_to_float(static_cast<uint16_t>(l.bits >> 16)), l.ext);
-        return;
+    HalfLane halves[2];
+    split_halves(l, halves);
+    for (int i = 0; i < 2; i++) {
+        const HalfLane &h = halves[i];
+        switch (h.kind) {
+        case L_CONST: out[i] = cstf(half_to_float(h.bits), l.ext); break;
+        case L_SCALED: out[i] = scaled(h.ch, h.k); break;
+        case L_RANGE: out[i] = range(h.form.lo, h.form.hi); break;
+        case L_AFFINE: out[i] = affine(h.ch, h.form); break;
+        case L_POISON: out[i] = poison(); break;
+        default: out[i] = free_lane(); break;
+        }
     }
-    if (l.kind == L_PACKED) {
-        out[0] = (l.scaled_half & 1) ? scaled(l.ch[0], l.k[0]) : cstf(half_to_float(static_cast<uint16_t>(l.bits & 0xFFFFu)), l.ext);
-        out[1] = (l.scaled_half & 2) ? scaled(l.ch[1], l.k[1]) : cstf(half_to_float(static_cast<uint16_t>(l.bits >> 16)), l.ext);
-        return;
+}
+
+// Integer operations that move whole halves (a program writes one half of a register at a time)
+Lane bit_and(const Lane &a, const Lane &b) {
+    if (both_const(a, b))
+        return cst(a.bits & b.bits, a.ext | b.ext);
+    if (a.kind != L_CONST && b.kind != L_CONST)
+        return opaque(a, b);
+    const Lane &mask = a.kind == L_CONST ? a : b;
+    HalfLane x[2];
+    split_halves(a.kind == L_CONST ? b : a, x);
+    for (int i = 0; i < 2; i++) {
+        const uint16_t m = static_cast<uint16_t>(mask.bits >> (16 * i));
+        if (m == 0)
+            x[i] = known_half(0);
+        else if (x[i].kind == L_CONST)
+            x[i].bits &= m;
+        else if (m != 0xFFFF)
+            x[i] = unknown_half(kind_dd(x[i].kind));
     }
-    out[0] = out[1] = opaque(l);
+    return join_halves(x[0], x[1], a.ext | b.ext);
+}
+
+Lane bit_or(const Lane &a, const Lane &b) {
+    if (both_const(a, b))
+        return cst(a.bits | b.bits, a.ext | b.ext);
+    HalfLane x[2], y[2];
+    split_halves(a, x);
+    split_halves(b, y);
+    for (int i = 0; i < 2; i++) {
+        if (y[i].kind == L_CONST && y[i].bits == 0)
+            continue;
+        if (x[i].kind == L_CONST && x[i].bits == 0)
+            x[i] = y[i];
+        else if (x[i].kind == L_CONST && y[i].kind == L_CONST)
+            x[i].bits |= y[i].bits;
+        else
+            x[i] = unknown_half(kind_dd(x[i].kind) || kind_dd(y[i].kind));
+    }
+    return join_halves(x[0], x[1], a.ext | b.ext);
 }
 
 bool same_lane(const Lane &a, const Lane &b) {
@@ -414,6 +639,7 @@ enum PtrSpace : uint8_t {
     P_INPUT, // loads are Free
     P_OTHER, // loads are Free, stores refuse
     P_HANDLE, // an image / sampler variable
+    P_TEXTURE, // only as a place that was read: is the texture at this binding (address / 4) a normalised one
 };
 
 struct PtrVal {
@@ -443,6 +669,19 @@ constexpr int kCallDepth = 16;
 constexpr uint32_t kCallArgs = 32;
 constexpr size_t kPaths = 4;
 constexpr size_t kAnswers = 512; // per path
+constexpr uint32_t kWays = 64; // runs of one evaluation (branches on unknown values)
+constexpr uint32_t kFruitless = 1024; // evaluations in a row refused by their bounds: the program is given up
+
+// The registers of a running evaluation. Nothing in them outlives it, so all the modules of a thread share them.
+struct Scratch {
+    std::vector<Lane> arena = std::vector<Lane>(kArenaLanes);
+    std::vector<Lane> pool = std::vector<Lane>(kPoolLanes);
+};
+
+Scratch &scratch() {
+    static thread_local Scratch lanes;
+    return lanes;
+}
 
 class Module final : public FetchLiftModule {
 public:
@@ -463,9 +702,9 @@ public:
     // evaluation state
     const FetchLiftIo *io = nullptr;
     std::vector<ValRef> ids;
-    std::vector<Lane> arena;
+    Lane *arena = nullptr; // the thread's scratch
     uint32_t arena_used = 0;
-    std::vector<Lane> pool;
+    Lane *pool = nullptr;
     uint32_t pool_used = 0;
     std::vector<PtrVal> ptrs;
     uint32_t steps = 0;
@@ -474,7 +713,13 @@ public:
     // empty value, and the instruction loop stops before the next instruction.
     mutable bool failed = false;
     mutable bool failed_on_draw = false; // decided_on_draw at the first failure
+    bool killed = false; // this run ended in a discard
     uint32_t epoch = 0;
+    // the way taken at every branch on an unknown value, in the order they were met
+    std::vector<uint8_t> ways;
+    size_t ways_met = 0;
+    uint32_t fruitless = 0;
+    bool blend_tried = false, blend_possible = false; // make_fetch_blend, tried when a draw first asks for it
 
     // the constants and the global variables as init_globals leaves them: computed once for the same specialization values
     struct SpecValue {
@@ -485,7 +730,7 @@ public:
     bool base_ready = false;
     std::vector<SpecValue> base_specs;
     std::vector<Lane> base_pool;
-    uint32_t base_arena = 0;
+    std::vector<Lane> base_arena;
     size_t base_ptrs = 0;
     std::vector<uint64_t> offset_scratch;
 
@@ -523,6 +768,38 @@ public:
 
     bool parse_module(const uint32_t *code, size_t count);
     FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) override;
+    bool can_blend() override;
+
+    // both ways of a branch on an unknown value are followed, one run each
+    bool choose_way() {
+        if (ways_met == ways.size())
+            ways.push_back(1);
+        return ways[ways_met++] != 0;
+    }
+
+    bool next_way() {
+        while (!ways.empty() && !ways.back())
+            ways.pop_back();
+        if (ways.empty())
+            return false;
+        ways.back() = 0;
+        return true;
+    }
+
+    bool unit_texture(uint32_t var) {
+        if (!io->unit_texture || var >= decos.size() || !decos[var].has_set || !decos[var].has_binding)
+            return false;
+        PtrVal p;
+        p.space = P_TEXTURE;
+        p.set = decos[var].set;
+        uint32_t unit = 0;
+        const uint64_t address = 4ull * decos[var].binding;
+        read_words(p.space, p.set, 0, address, 1, &unit);
+        note_read(p, address, unit);
+        if (!unit)
+            refused_by_bounds = true;
+        return unit != 0;
+    }
 
     // --- helpers
     void fail() const {
@@ -643,6 +920,11 @@ public:
             return io->read_block && io->read_block(set, binding, static_cast<uint32_t>(address), count * 4, out);
         if (space == P_PSB)
             return io->read_memory && io->read_memory(address, count * 4, out);
+        if (space == P_TEXTURE) {
+            for (uint32_t i = 0; i < count; i++)
+                out[i] = io->unit_texture && io->unit_texture(set, static_cast<uint32_t>(address / 4) + i) ? 1 : 0;
+            return true;
+        }
         return false;
     }
 
@@ -744,10 +1026,13 @@ public:
             }
             break;
         }
-        default:
+        default: {
+            const bool unit = p.space == P_INPUT && p.var < decos.size() && decos[p.var].has_location && decos[p.var].location < 32
+                && ((io->unit_inputs >> decos[p.var].location) & 1u);
             for (uint32_t i = 0; i < rt.lanes; i++)
-                out[i] = free_lane();
+                out[i] = unit ? range(0.0f, 1.0f) : free_lane();
             break;
+        }
         }
         return v;
     }
@@ -851,7 +1136,8 @@ public:
     }
 
     void init_globals();
-    void read_factors(uint32_t write_mask, FetchLiftResult &result);
+    void read_colour(uint32_t write_mask, std::array<Lane, 4> &colour, bool first);
+    void read_factors(uint32_t write_mask, const std::array<Lane, 4> &colour, FetchLiftResult &result);
     ValRef call(uint32_t function, std::span<const ValRef> args, int depth);
     void exec_ext(const uint32_t *w, uint32_t wc);
     void exec_generic(const uint32_t *w, uint32_t wc, spv::Op op);
@@ -861,6 +1147,8 @@ bool Module::parse_module(const uint32_t *code, size_t count) {
     if (count < 5 || code[0] != spv::MagicNumber)
         return false;
     words.assign(code, code + count);
+    arena = scratch().arena.data();
+    pool = scratch().pool.data();
     bound = words[3];
     if (bound == 0 || bound > (1u << 22))
         return false;
@@ -977,9 +1265,10 @@ bool Module::parse_module(const uint32_t *code, size_t count) {
             // array lengths need the value during parsing
             if (ids.size() < bound) {
                 ids.assign(bound, ValRef{});
-                arena.assign(kArenaLanes, Lane{});
                 arena_used = 0;
             }
+            if (arena_used >= kArenaLanes)
+                return false;
             if (types[w[1]].supported) {
                 ValRef v;
                 v.tag = V_LANES;
@@ -1221,6 +1510,33 @@ void Module::exec_generic(const uint32_t *w, uint32_t wc, spv::Op op) {
     set_result(w[2], r);
 }
 
+// the bounds of a function of unknown values
+Lane bounded_result(GLSLstd450 inst, const Lane &x, const Lane &y) {
+    constexpr float inf = std::numeric_limits<float>::infinity();
+    float lo, hi, ylo, yhi;
+    switch (inst) {
+    case GLSLstd450Fract:
+    case GLSLstd450Step:
+    case GLSLstd450SmoothStep:
+        return range(0.0f, 1.0f);
+    case GLSLstd450Sin:
+    case GLSLstd450Cos:
+        return range(-1.0f, 1.0f);
+    case GLSLstd450Sqrt:
+        return as_range(x, lo, hi) ? range(std::sqrt(std::max(lo, 0.0f)), std::sqrt(std::max(hi, 0.0f))) : range(0.0f, inf);
+    case GLSLstd450Pow:
+        if (as_range(x, lo, hi) && hi <= 1.0f && as_range(y, ylo, yhi) && ylo >= 0.0f)
+            return range(0.0f, 1.0f);
+        return range(0.0f, inf);
+    case GLSLstd450Exp:
+    case GLSLstd450Exp2:
+    case GLSLstd450InverseSqrt:
+        return range(0.0f, inf);
+    default:
+        return free_lane();
+    }
+}
+
 void Module::exec_ext(const uint32_t *w, uint32_t wc) {
     const uint32_t result_type = w[1];
     const uint32_t result = w[2];
@@ -1283,13 +1599,7 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
         Lane out;
         switch (inst) {
         case GLSLstd450FAbs: {
-            const Lane a = comp(0, i);
-            if (a.kind == L_CONST)
-                out = cst(a.bits & 0x7FFFFFFFu, a.ext);
-            else if (a.kind == L_SCALED)
-                out = scaled(a.ch[0], std::fabs(a.k[0]));
-            else
-                out = opaque(a);
+            out = fabs_lane(comp(0, i));
             break;
         }
         case GLSLstd450FMin:
@@ -1311,10 +1621,13 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
             const Lane x = comp(0, i), y = comp(1, i), a = comp(2, i);
             if (x.kind == L_CONST && y.kind == L_CONST && a.kind == L_CONST)
                 out = cstf(fv(x) * (1.0f - fv(a)) + fv(y) * fv(a), x.ext | y.ext | a.ext);
-            else if (a.kind == L_CONST)
-                out = fadd(fmul(x, cstf(1.0f - fv(a), a.ext)), fmul(y, a));
-            else
-                out = opaque(x, y, a);
+            else {
+                float lo, hi, unused;
+                if (!dd(x) && !dd(y) && as_range(a, lo, hi) && lo >= 0.0f && hi <= 1.0f && as_range(x, unused, unused) && as_range(y, unused, unused))
+                    out = either(x, y); // between the two
+                else
+                    out = fadd(fmul(x, fadd(cstf(1.0f, 0), fneg(a))), fmul(y, a));
+            }
             break;
         }
         default: {
@@ -1332,7 +1645,7 @@ void Module::exec_ext(const uint32_t *w, uint32_t wc) {
                 bool p = false;
                 for (uint32_t a = 0; a < n && a < 3; a++)
                     p = p || dd(in[a]);
-                out = p ? poison() : free_lane();
+                out = p ? poison() : bounded_result(inst, in[0], in[1]);
                 break;
             }
             const float x = fv(in[0]);
@@ -1436,7 +1749,7 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
     };
 
     while (true) {
-        if (failed)
+        if (failed || killed)
             return {};
         if (++steps > kStepLimit || pc >= words.size()) {
             fail();
@@ -1488,12 +1801,16 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             binary([&](const Lane &a, const Lane &b) {
                 if (both_const(a, b))
                     return cst(fn(fv(a), fv(b)) ? 1u : 0u, a.ext | b.ext);
-                // The answer is known when it is the same at both ends of the range of the scaled colour (the saturation of a half)
-                if (a.kind == L_SCALED && b.kind == L_CONST && !std::isnan(fv(b))) {
-                    float lo, hi;
-                    scaled_range(a, lo, hi);
-                    if (fv(b) < lo || fv(b) > hi)
-                        return cst(fn(lo, fv(b)) ? 1u : 0u, b.ext);
+                // The answer is known when it is the same for all values of both sides (the saturation of a half). An ordering has it at the
+                // ends of the bounds, an equality only where they do not meet.
+                float alo, ahi, blo, bhi;
+                if (value_bounds(a, alo, ahi) && value_bounds(b, blo, bhi)) {
+                    const bool first = fn(alo, blo);
+                    const bool ordering = fn(0.0f, 1.0f) != fn(1.0f, 0.0f);
+                    if (ordering ? (first == fn(alo, bhi) && first == fn(ahi, blo) && first == fn(ahi, bhi)) : (ahi < blo || bhi < alo))
+                        return cst(first ? 1u : 0u, a.ext | b.ext);
+                    if ((dd(a) || dd(b)) && (a.ext | b.ext))
+                        refused_by_bounds = true;
                 }
                 return opaque(a, b);
             });
@@ -1517,10 +1834,16 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             continue;
         case spv::OpBranchConditional: {
             const ValRef &c = lanes_val(w[1]);
+            if (failed)
+                return {};
             const Lane &l = arena[c.a];
             if (l.kind != L_CONST) {
-                fail();
-                return {};
+                if (dd(l)) {
+                    fail();
+                    return {};
+                }
+                jump(choose_way() ? w[2] : w[3]);
+                continue;
             }
             if (l.ext)
                 decided_on_draw = true;
@@ -1569,7 +1892,7 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             if (failed)
                 return {};
             const ValRef r = call(w[3], std::span(call_args).first(wc - 4), depth + 1);
-            if (failed)
+            if (failed || killed)
                 return {};
             if (type(w[1]).kind != T_VOID)
                 set_result(w[2], r);
@@ -1867,7 +2190,7 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
                 } else if (same_lane(x, y)) {
                     out = x;
                 } else {
-                    out = opaque(x, y);
+                    out = either(x, y);
                 }
                 arena[r.a + i] = out;
             }
@@ -1883,6 +2206,8 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
                     return cstf(fv(a) / fv(b), a.ext | b.ext);
                 if (a.kind == L_SCALED && b.kind == L_CONST && fv(b) != 0.0f)
                     return scaled(a.ch[0], a.k[0] / fv(b));
+                if ((a.kind == L_RANGE || a.kind == L_AFFINE) && b.kind == L_CONST && std::isfinite(1.0f / fv(b)))
+                    return fmul(a, cstf(1.0f / fv(b), b.ext));
                 return opaque(a, b);
             });
             break;
@@ -1930,8 +2255,8 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             unary([&](const Lane &a) {
                 if (a.kind == L_CONST)
                     return cst((op == spv::OpIsNan ? std::isnan(fv(a)) : std::isinf(fv(a))) ? 1u : 0u, a.ext);
-                if (a.kind == L_SCALED)
-                    return cst(0, 0); // dst in [0, 1] times a finite factor
+                if (is_affine(a))
+                    return cst(0, 0); // finite bounds
                 return opaque(a);
             });
             break;
@@ -1972,11 +2297,22 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             break;
         case spv::OpSNegate: int_unary([](uint32_t a) { return 0u - a; }); break;
         case spv::OpNot: int_unary([](uint32_t a) { return ~a; }); break;
-        case spv::OpBitwiseAnd: int_binary([](uint32_t a, uint32_t b) { return a & b; }); break;
-        case spv::OpBitwiseOr: int_binary([](uint32_t a, uint32_t b) { return a | b; }); break;
+        case spv::OpBitwiseAnd: binary(bit_and); break;
+        case spv::OpBitwiseOr: binary(bit_or); break;
         case spv::OpBitwiseXor: int_binary([](uint32_t a, uint32_t b) { return a ^ b; }); break;
-        case spv::OpShiftLeftLogical: int_binary([](uint32_t a, uint32_t b) { return b < 32 ? a << b : 0u; }); break;
-        case spv::OpShiftRightLogical: int_binary([](uint32_t a, uint32_t b) { return b < 32 ? a >> b : 0u; }); break;
+        case spv::OpShiftLeftLogical:
+        case spv::OpShiftRightLogical:
+            binary([&](const Lane &a, const Lane &b) {
+                const bool left = op == spv::OpShiftLeftLogical;
+                if (both_const(a, b))
+                    return cst(b.bits < 32 ? (left ? a.bits << b.bits : a.bits >> b.bits) : 0u, a.ext | b.ext);
+                if (b.kind != L_CONST || b.bits != 16)
+                    return opaque(a, b);
+                HalfLane x[2];
+                split_halves(a, x);
+                return left ? join_halves(known_half(0), x[0], a.ext) : join_halves(x[1], known_half(0), a.ext);
+            });
+            break;
         case spv::OpShiftRightArithmetic:
             int_binary([](uint32_t a, uint32_t b) { return static_cast<uint32_t>(static_cast<int32_t>(a) >> std::min<uint32_t>(b, 31)); });
             break;
@@ -2011,6 +2347,18 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             for (uint32_t i = 0; i < base.n; i++) {
                 const Lane &bl = arena[base.a + i];
                 const Lane &il = arena[ins.a + (ins.n == 1 ? 0 : i)];
+                if (ol.kind == L_CONST && cl.kind == L_CONST && cl.bits == 16 && (ol.bits == 0 || ol.bits == 16) && op != spv::OpBitFieldSExtract
+                    && (bl.kind != L_CONST || il.kind != L_CONST)) {
+                    // a whole half moves
+                    HalfLane x[2], y[2];
+                    split_halves(bl, x);
+                    split_halves(il, y);
+                    const uint32_t at = ol.bits / 16;
+                    if (insert)
+                        x[at] = y[0];
+                    arena[r.a + i] = insert ? join_halves(x[0], x[1], bl.ext | il.ext) : join_halves(x[at], known_half(0), bl.ext);
+                    continue;
+                }
                 if (bl.kind != L_CONST || il.kind != L_CONST || ol.kind != L_CONST || cl.kind != L_CONST) {
                     const bool p = dd(bl) || dd(il) || dd(ol) || dd(cl);
                     arena[r.a + i] = p ? poison() : free_lane();
@@ -2139,6 +2487,23 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
             set_result(w[2], r);
             break;
         }
+        case spv::OpImageSampleImplicitLod:
+        case spv::OpImageSampleExplicitLod:
+        case spv::OpImageSampleProjImplicitLod:
+        case spv::OpImageSampleProjExplicitLod:
+        case spv::OpImageFetch:
+        case spv::OpImageGather: {
+            exec_generic(w, wc, op);
+            if (failed)
+                return {};
+            const ValRef &h = val(w[3]);
+            const ValRef r = lanes_val(w[2]);
+            if (failed)
+                return {};
+            if (h.tag == V_HANDLE && type(r.type).lanes == 4 && !dd(arena[r.a]) && unit_texture(h.a))
+                std::fill_n(&arena[r.a], 4, range(0.0f, 1.0f));
+            break;
+        }
         case spv::OpImageRead: {
             const ValRef &h = val(w[3]);
             const Type &rt = type(w[1]);
@@ -2160,6 +2525,9 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
         }
         case spv::OpKill:
         case spv::OpTerminateInvocation:
+            // the fragment is gone, whatever its colour was
+            killed = true;
+            return {};
         case spv::OpDemoteToHelperInvocation:
         case spv::OpUnreachable:
         case spv::OpFunctionEnd:
@@ -2187,18 +2555,13 @@ ValRef Module::call(uint32_t function, std::span<const ValRef> args, int depth) 
 FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
     FetchLiftResult result;
     io = &io_;
+    arena = scratch().arena.data();
+    pool = scratch().pool.data();
     steps = 0;
     decided_on_draw = false;
     failed = false;
     failed_on_draw = false;
-    if (++epoch == 0) {
-        epoch = 1;
-        base_ready = false;
-    }
-    if (pool.size() < kPoolLanes)
-        pool.assign(kPoolLanes, Lane{});
-    if (arena.size() < kArenaLanes)
-        arena.assign(kArenaLanes, Lane{});
+    refused_by_bounds = false;
 
     if (base_ready && base_still_valid()) {
         for (size_t i = 0; i < paths.size(); i++) {
@@ -2209,10 +2572,6 @@ FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
                 return result;
             }
         }
-        arena_used = base_arena;
-        ptrs.resize(base_ptrs);
-        std::copy(base_pool.begin(), base_pool.end(), pool.begin());
-        pool_used = static_cast<uint32_t>(base_pool.size());
     } else {
         paths.clear();
         recent_path = 0;
@@ -2220,9 +2579,9 @@ FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
         base_specs.clear();
         base_ready = true;
         init_globals();
-        base_arena = arena_used;
+        base_arena.assign(arena, arena + arena_used);
         base_ptrs = ptrs.size();
-        base_pool.assign(pool.begin(), pool.begin() + pool_used);
+        base_pool.assign(pool, pool + pool_used);
         if (failed)
             base_ready = false;
     }
@@ -2230,18 +2589,62 @@ FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
     read_spans.clear();
     read_values.clear();
     read_failed = false;
-    if (!failed)
+    std::array<Lane, 4> colour;
+    bool written = false;
+    uint32_t runs = 0;
+    ways.clear();
+    while (!failed) {
+        if (++epoch == 0) {
+            // the values of old evaluations could look alive: start over with the next one
+            epoch = 1;
+            base_ready = false;
+            fail();
+            break;
+        }
+        std::copy(base_arena.begin(), base_arena.end(), arena);
+        arena_used = static_cast<uint32_t>(base_arena.size());
+        std::copy(base_pool.begin(), base_pool.end(), pool);
+        pool_used = static_cast<uint32_t>(base_pool.size());
+        ptrs.resize(base_ptrs);
+        ways_met = 0;
+        killed = false;
         call(entry, {}, 0);
-    if (!failed)
-        read_factors(write_mask, result);
-    if (failed)
-        result.status = failed_on_draw ? FetchLiftStatus::RefusedForDraw : FetchLiftStatus::Refused;
-    else
-        result.status = FetchLiftStatus::Lift;
+        if (!failed && !killed) {
+            read_colour(write_mask, colour, !written);
+            written = true;
+        }
+        if (failed || !next_way())
+            break;
+        if (++runs == kWays)
+            fail();
+    }
+    if (!failed && written)
+        read_factors(write_mask, colour, result);
+    if (failed) {
+        const bool for_draw = failed_on_draw || (refused_by_bounds && ++fruitless < kFruitless);
+        std::fill_n(result.factor, 4, 0.0f);
+        result.status = for_draw ? FetchLiftStatus::RefusedForDraw : FetchLiftStatus::Refused;
+    } else {
+        fruitless = 0;
+        if (!written) {
+            // every fragment is discarded: nothing is written by any variant
+            result.status = FetchLiftStatus::Lift;
+            std::fill_n(result.factor, 4, 1.0f);
+        }
+    }
     if (base_ready && !read_failed)
         keep_answer(write_mask, result);
     io = nullptr;
     return result;
+}
+
+bool Module::can_blend() {
+    if (!blend_tried) {
+        blend_tried = true;
+        std::vector<uint32_t> variant = words;
+        blend_possible = make_fetch_blend(variant);
+    }
+    return blend_possible;
 }
 
 static uint64_t hash_words(const std::vector<uint32_t> &words) {
@@ -2313,7 +2716,8 @@ void Module::keep_answer(uint32_t write_mask, const FetchLiftResult &result) {
     path.answer_values.insert(path.answer_values.end(), read_values.begin(), read_values.end());
 }
 
-void Module::read_factors(uint32_t write_mask, FetchLiftResult &result) {
+// the colour one run leaves, together with those of the runs before it
+void Module::read_colour(uint32_t write_mask, std::array<Lane, 4> &colour, bool first) {
     const ValRef &color = val(color_var);
     if (color.tag != V_PTR) {
         fail();
@@ -2328,13 +2732,56 @@ void Module::read_factors(uint32_t write_mask, FetchLiftResult &result) {
         if (!(write_mask & (1u << c)))
             continue;
         const Lane &l = pool[p.pos + c];
+        colour[c] = first ? l : (same_lane(colour[c], l) ? l : either(colour[c], l));
+    }
+}
+
+void Module::read_factors(uint32_t write_mask, const std::array<Lane, 4> &colour, FetchLiftResult &result) {
+    // dst times a known factor in every channel
+    bool scales = true;
+    for (uint32_t c = 0; c < 4; c++) {
+        if (!(write_mask & (1u << c)))
+            continue;
+        const Lane &l = colour[c];
         if (l.kind == L_SCALED && l.ch[0] == c)
             result.factor[c] = l.k[0];
         else if (is_zero(l))
             result.factor[c] = 0.0f; // dst * 0
         else
-            fail();
+            scales = false;
     }
+    if (scales) {
+        result.status = FetchLiftStatus::Lift;
+        return;
+    }
+    // s + dst * f: the blend unit clamps s and f to [0, 1] before it uses them, the attachment only the sum. That is the same for s >= 0 and
+    // f in [0, 1]. The slack is far below a step of an 8-bit channel.
+    constexpr float slack = 1.0f / 8192.0f;
+    for (uint32_t c = 0; c < 4; c++) {
+        if (!(write_mask & (1u << c)))
+            continue;
+        const Lane &l = colour[c];
+        float lo, hi;
+        if (as_range(l, lo, hi)) {
+            if (lo >= -slack)
+                continue;
+            refused_by_bounds = true;
+        } else if (is_affine(l) && l.ch[0] == c) {
+            const Form f = form_of(l);
+            if (f.lo >= -slack && f.flo >= -slack && f.fhi <= 1.0f + slack)
+                continue;
+            refused_by_bounds = true;
+        }
+        const Form f = is_affine(l) ? form_of(l) : l.form[0];
+        result.refused_channel = static_cast<uint8_t>(c);
+        result.refused_bounds[0] = f.lo;
+        result.refused_bounds[1] = f.hi;
+        result.refused_bounds[2] = f.flo;
+        result.refused_bounds[3] = f.fhi;
+        fail();
+        return;
+    }
+    result.status = FetchLiftStatus::Blend;
 }
 
 } // namespace

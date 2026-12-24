@@ -19,6 +19,7 @@
 #include <shader/spirv_recompiler.h>
 #include <shader/hint_use.h>
 #include <shader/spirv_simplify.h>
+#include <shader/fetch_blend.h>
 #include <shader/uniform_block.h>
 #include <shader/thread_buffer_bounds.h>
 #include <shader/usse_disasm.h>
@@ -2728,6 +2729,9 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     SimplifyStats simplified;
     if (simplify && !shader.spirv.empty() && !simplify_spirv(shader.spirv, options, &simplified))
         LOG_WARN("Shader {} is not simplified: {}", shader_hash, simplified.refused);
+    // asked for only after FetchLiftModule::can_blend said that it works for this program
+    if (hints.fetch_as_blend && !shader.spirv.empty() && !make_fetch_blend(shader.spirv))
+        LOG_ERROR("Shader {} has no blending variant", shader_hash);
     shader.usse_stats = translation_state.usse_stats;
     if (shader.usse_stats.total() != 0)
         warn_untranslated_usse_once(shader_hash, shader.usse_stats);

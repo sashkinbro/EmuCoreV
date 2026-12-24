@@ -1959,6 +1959,8 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
     // the lifted fetch variant (fetch_lift.h): only a single-sampled subpass fetch without the raw attachment is lifted
     fragment_hints.fetch_as_one = hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
         && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
+    fragment_hints.fetch_as_blend = hints.fetch_as_blend && !fragment_hints.fetch_as_one && state.features.direct_fragcolor && fragment_shader.is_frag_color_used()
+        && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
     fragment_hints.sampler_casts = record.sampler_casts;
     // formats that change nothing in this program must not make another module of it
     shader::canonicalize_fragment_hints(fragment_shader, state.features, fragment_hints);
@@ -2127,6 +2129,15 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
             blend_attachments[0].colorBlendOp = vk::BlendOp::eAdd;
             blend_attachments[0].srcAlphaBlendFactor = vk::BlendFactor::eZero;
             blend_attachments[0].dstAlphaBlendFactor = vk::BlendFactor::eSrcAlpha;
+            blend_attachments[0].alphaBlendOp = vk::BlendOp::eAdd;
+        } else if (fragment_hints.fetch_as_blend) {
+            // fetch_blend.h: the program outputs s and f, the result is s + dst * f
+            blend_attachments[0].blendEnable = VK_TRUE;
+            blend_attachments[0].srcColorBlendFactor = vk::BlendFactor::eOne;
+            blend_attachments[0].dstColorBlendFactor = vk::BlendFactor::eSrc1Color;
+            blend_attachments[0].colorBlendOp = vk::BlendOp::eAdd;
+            blend_attachments[0].srcAlphaBlendFactor = vk::BlendFactor::eOne;
+            blend_attachments[0].dstAlphaBlendFactor = vk::BlendFactor::eSrc1Alpha;
             blend_attachments[0].alphaBlendOp = vk::BlendOp::eAdd;
         }
     }
@@ -2330,7 +2341,7 @@ static std::pair<uint64_t, uint64_t> compute_pipeline_key(
     uint64_t blending_hash,
     uint64_t pipe_vertex_key,
     SceGxmPrimitiveType pipe_type,
-    bool fetch_lift,
+    shader::FetchLift fetch_lift,
     const PipelineDsInfo &ds_info,
     bool pipe_depth_test,
     bool pipe_stencil_test,
@@ -2348,8 +2359,11 @@ static std::pair<uint64_t, uint64_t> compute_pipeline_key(
     key = XXH3_64bits(parts, sizeof(parts));
     const uint64_t check_parts[5] = { record_hash.high64, parts[1], parts[2], parts[3], parts[4] };
     uint64_t check = XXH3_64bits_withSeed(check_parts, sizeof(check_parts), 0xC2B2AE3D27D4EB4Full);
-    // the lifted fetch variant (fetch_lift.h) is another pipeline of the same state
-    if (fetch_lift) {
+    // the lifted fetch variants (fetch_lift.h) are other pipelines of the same state
+    if (fetch_lift == shader::FetchLift::Blend) {
+        key = XXH3_64bits_withSeed(&key, sizeof(key), 0x71D2B8E4A35F906Dull);
+        check ^= 0x2E6B90C4D7F1835Aull;
+    } else if (fetch_lift == shader::FetchLift::Scale) {
         key = XXH3_64bits_withSeed(&key, sizeof(key), 0x4C1F7A3D9E2B5C47ull);
         check ^= 0x9A3C5E7F1B2D4F61ull;
     }
@@ -2418,7 +2432,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         .blending_hash = fragment_program.blending_hash,
         .key_hash = pipe_vertex_key,
         .type = static_cast<uint64_t>(pipe_type),
-        .variant = static_cast<uint64_t>(pipe_variant) | (context.fetch_lift ? 0x100u : 0u),
+        .variant = static_cast<uint64_t>(pipe_variant) | (static_cast<uint64_t>(context.fetch_lift) << 8),
         .color_format = static_cast<uint64_t>(canonical_color_hint_key(record.color_surface.colorFormat)),
         .ds_format = static_cast<uint64_t>(ds_info.format),
         .ds_tests = (pipe_depth_test ? 1u : 0u) | (pipe_stencil_test ? 2u : 0u),
@@ -2470,7 +2484,8 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     // update the shader hints
     context.shader_hints.color_format = record.color_surface.colorFormat;
     set_vertex_hints(context.shader_hints, vertex_program_gxm, state.features.enable_memory_mapping);
-    context.shader_hints.fetch_as_one = context.fetch_lift;
+    context.shader_hints.fetch_as_one = context.fetch_lift == shader::FetchLift::Scale;
+    context.shader_hints.fetch_as_blend = context.fetch_lift == shader::FetchLift::Blend;
 
     // A draw skipped while its pipeline compiles is lost for good unless its target is drawn again: only a colour surface that is
     // redrawn continually (can_use_deferred_compilation, surface_cache.cpp) may skip it. A new or rarely rendered target (a one-shot
@@ -2794,7 +2809,9 @@ bool parse_prewarm_recipe(const std::vector<uint8_t> &state, PrewarmRecipe &r) {
         t = static_cast<SceGxmTextureFormat>(u32());
     r.fragment_maskupdate = u32() != 0;
     r.vertex_output_mask = u32();
-    r.hints.fetch_as_one = u32() != 0;
+    const uint32_t lift = u32();
+    r.hints.fetch_as_one = lift == static_cast<uint32_t>(shader::FetchLift::Scale);
+    r.hints.fetch_as_blend = lift == static_cast<uint32_t>(shader::FetchLift::Blend);
     return p == state.data() + state.size();
 }
 
@@ -2871,7 +2888,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
         put_u32(out, fragment_program.textures_used[i] ? static_cast<uint32_t>(shader::canonical_texture_format(hints.fragment_textures[i], (fragment_program.format_type_units >> i) & 1, (fragment_program.format_count_units >> i) & 1, (fragment_program.format_range_units >> i) & 1)) : 0);
     put_u32(out, fragment_program_gxm.is_maskupdate ? 1 : 0);
     put_u32(out, vertex_program.varying_location_mask);
-    put_u32(out, hints.fetch_as_one ? 1u : 0u);
+    put_u32(out, static_cast<uint32_t>(hints.fetch_as_one ? shader::FetchLift::Scale : hints.fetch_as_blend ? shader::FetchLift::Blend : shader::FetchLift::None));
     assert(out.size() == prewarm_state_size);
     if (render_pass && !pass.no_color && !pass.is_color_transient && samples == vk::SampleCountFlagBits::e1)
         note_pair_target(fragment_program_gxm, record, ds, pass);
@@ -3743,7 +3760,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
                 const auto [key, check] = compute_pipeline_key(
                     prefix, shadow_rec.color_surface.colorFormat, fragment_program.blending_hash, pipe_vertex_key,
-                    pipe_type, false, ds_info, pipe_depth_test, pipe_stencil_test, pipe_variant, samples,
+                    pipe_type, shader::FetchLift::None, ds_info, pipe_depth_test, pipe_stencil_test, pipe_variant, samples,
                     fragment_format_key(fragment_program.format_type_units, fragment_program.format_count_units, fragment_program.format_range_units, shadow_hints.fragment_textures), pipeline_checks);
 
                 const auto it = pipelines.find(key);
@@ -3769,6 +3786,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 job.hints.color_format = shadow_rec.color_surface.colorFormat;
                 set_vertex_hints(job.hints, *vertex_program_gxm, state.features.enable_memory_mapping);
                 job.hints.fetch_as_one = false;
+                job.hints.fetch_as_blend = false;
                 candidates.push_back(std::move(job));
             }
             break;

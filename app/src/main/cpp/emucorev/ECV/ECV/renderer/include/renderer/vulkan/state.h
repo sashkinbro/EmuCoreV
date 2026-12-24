@@ -244,6 +244,7 @@ struct VKState : public renderer::State {
     bool support_fsr = false;
     // support for the VK_KHR_uniform_buffer_standard_layout extension, needed for memory mapping and texture viewport
     bool support_standard_layout = false;
+    bool dual_source_blend = false; // two sources in the blend of one attachment (shader/fetch_blend.h)
     bool support_rasterized_order_access = false;
     LinuxSurfaceType linux_surface_type = LinuxSurfaceType::Unknown;
 

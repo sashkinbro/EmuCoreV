@@ -692,6 +692,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         // use these features (because they are used by the vita GPU) if they are available
         vk::PhysicalDeviceFeatures enabled_features{
             .independentBlend = physical_device_features.independentBlend,
+            // programs that blend by themselves (shader/fetch_blend.h)
+            .dualSrcBlend = physical_device_features.dualSrcBlend,
             // per-sample framebuffer fetch of multisampled scenes (B140)
             .sampleRateShading = physical_device_features.sampleRateShading,
             // depth range tier ClampClipDistance (gpu_caps.h DepthRangePath)
@@ -1126,6 +1128,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
         const vk::FormatFeatureFlags raw_u16_feats = physical_device.getFormatProperties(vk::Format::eR16G16B16A16Uint).optimalTilingFeatures;
         const bool raw_u16_supported = (raw_u16_feats & vk::FormatFeatureFlagBits::eStorageImage)
             && (raw_u16_feats & vk::FormatFeatureFlagBits::eColorAttachment);
+        dual_source_blend = physical_device_features.dualSrcBlend && physical_device_properties.limits.maxFragmentDualSrcAttachments >= 1;
         features.preserve_f16_nan_as_u16 = static_cast<bool>(physical_device_features.independentBlend) && raw_u16_supported;
         if (physical_device_features.independentBlend && !raw_u16_supported)
             LOG_WARN("Disabling preserve_f16_nan_as_u16: R16G16B16A16Uint lacks storage/color-attachment support (features 0x{:X})", static_cast<uint32_t>(raw_u16_feats));

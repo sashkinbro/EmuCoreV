@@ -26,6 +26,7 @@
 #include <renderer/vulkan/raster_model.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/visibility_model.h>
+#include <shader/fetch_lift.h>
 #include <shader/uniform_block.h>
 #include <renderer/vulkan/frame_command_buffer_cursor.h>
 #include <renderer/vulkan/texture_memory.h>
@@ -594,7 +595,7 @@ struct VKContext : public renderer::Context {
     bool in_renderpass = false;
     bool refresh_pipeline = false;
     bool is_first_scene_draw = false;
-    bool fetch_lift = false; // the current draw is a lifted fetching draw (shader/fetch_lift.h): its pipeline is the dst * F blend variant
+    shader::FetchLift fetch_lift = shader::FetchLift::None; // how the current fetching draw is drawn (shader/fetch_lift.h): selects its pipeline variant
     bool prev_draw_fbfetch = false; // the previous draw of this render pass instance read the framebuffer (subpass input)
     // command buffer used to record the current scene
     vk::CommandBuffer render_cmd{};

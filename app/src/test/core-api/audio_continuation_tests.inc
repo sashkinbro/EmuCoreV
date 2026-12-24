@@ -133,6 +133,23 @@ TEST_F(AudioContinuation, ShutdownWakesFullProducerWithoutReadingOrQueuingGuestB
     EXPECT_LT(worker.get(), 0);
     EXPECT_EQ(drain(*port), std::vector<uint8_t>(kFullFrames * 4, 0x17)); // nothing was queued on top
 }
+
+// Without a buffer the call comes back when the last buffer has been played: one grain after it was taken, as on the console.
+TEST_F(AudioContinuation, NoBufferWaitsForTheRestOfTheLastGrain) {
+    port = make_port(4800); // 100 ms
+    env.audio.out_ports[5] = port;
+    const auto now_us = [] {
+        return uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+    };
+    port->last_output = now_us();
+    const uint64_t begin = now_us();
+    EXPECT_EQ(export_sceAudioOutOutput(env, thread->id, "test", 5, nullptr), 0);
+    EXPECT_GE(now_us() - begin, 95000u);
+    const uint64_t again = now_us();
+    EXPECT_EQ(export_sceAudioOutOutput(env, thread->id, "test", 5, nullptr), 0); // nothing is left to wait for
+    EXPECT_LT(now_us() - again, 50000u);
+    EXPECT_EQ(port->queued_bytes(), 0u);
+}
 } // namespace
 
 TEST(AudioContinuationPreflight, RequiresSavedPortConfigAndPhaseSpecificGuestCoverage) {
@@ -162,4 +179,14 @@ TEST(AudioContinuationPreflight, RequiresSavedPortConfigAndPhaseSpecificGuestCov
     wait.remaining_us = 40;
     wait.infinite = true;
     EXPECT_FALSE(validate_audio_wait_configuration(wait, config, retired, error));
+    // without a buffer: up to a whole grain, and only as the wait behind a submission
+    wait.infinite = false;
+    wait.args[1] = 0;
+    wait.remaining_us = 83;
+    EXPECT_TRUE(validate_audio_wait_configuration(wait, config, retired, error)) << error;
+    wait.remaining_us = 84;
+    EXPECT_FALSE(validate_audio_wait_configuration(wait, config, retired, error));
+    wait.args[2] = 0;
+    wait.remaining_us = 40;
+    EXPECT_FALSE(validate_audio_wait_configuration(wait, config, mapped, error));
 }

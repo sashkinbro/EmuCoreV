@@ -76,13 +76,44 @@ struct OutputSubscription {
 };
 } // namespace
 
+// sceAudioOutOutput without a buffer: back when the last buffer has been played, one grain after it was taken (measured on the
+// console). Our queue is longer than the console's, so the time counts, not the queue. A save meanwhile keeps it as phase 1.
+static int32_t audio_output_drain(KernelState &kernel, ThreadState &thread, const AudioOutPortPtr &port, const int id) {
+    const auto self = kernel.get_thread(thread.id);
+    if (!self)
+        return invalid_port;
+    Deadline end;
+    {
+        const std::lock_guard lock(port->mutex);
+        const uint64_t passed = wall_us() - port->last_output;
+        end = std::chrono::steady_clock::now() + std::chrono::microseconds(passed < port->len_microseconds ? port->len_microseconds - passed : 0);
+    }
+    WaitContinuationScope scope(thread, WaitOperation::audio_output,
+        { uint32_t(id), 0, 1, uint32_t(port->len), uint32_t(port->len_bytes), uint32_t(port->freq), uint32_t(port->mode), 1 }, nullptr, false, end);
+    auto &record = *scope.record;
+    {
+        const std::lock_guard lock(record.mutex);
+        if (!matching_port(*port, record.state.args))
+            return invalid_port;
+        record.object = port;
+        record.state.target = { SCE_KERNEL_WAITTYPE_EVENT, id };
+    }
+    const OutputSubscription subscription(*port, self); // the port may be released meanwhile
+    while (!port->stopping && std::chrono::steady_clock::now() < record.deadline) {
+        const auto waited = thread.wait({ SCE_KERNEL_WAITTYPE_EVENT, id }, record.deadline, false);
+        if (!waited)
+            return guest_result(waited);
+    }
+    return port->stopping ? invalid_port : 0;
+}
+
 int32_t audio_output_wait(KernelState &kernel, AudioState &audio, MemState &mem,
     ThreadState &thread, int id, Address buffer) {
     const auto port = find_port(audio, id);
     if (!port || !audio.adapter)
         return invalid_port;
     if (!buffer)
-        return 0;
+        return audio_output_drain(kernel, thread, port, id);
     boost_audio_producer_priority();
     const auto self = kernel.get_thread(thread.id);
     if (!self)
@@ -185,7 +216,7 @@ bool validate_audio_wait_configuration(const WaitContinuationSnapshot &wait,
         || (port.codec != 1 && port.codec != 2) || a[7] != 1 || a[2] > 2
         || a[0] != uint32_t(port.id) || a[3] != uint32_t(port.len)
         || a[4] != uint32_t(port.len_bytes) || a[5] != uint32_t(port.freq)
-        || a[6] != uint32_t(port.mode) || a[1] == 0 || wait.timeout_address
+        || a[6] != uint32_t(port.mode) || (a[1] == 0 && a[2] != 1) || wait.timeout_address
         || wait.callbacks || wait.queued || wait.has_result || wait.sequence
         || wait.target.type != SCE_KERNEL_WAITTYPE_EVENT || wait.target.id != port.id)
         return fail();
@@ -195,7 +226,7 @@ bool validate_audio_wait_configuration(const WaitContinuationSnapshot &wait,
         if (port.codec == 2 ? !wait.infinite
                             : wait.infinite || wait.remaining_us > port.len_microseconds * 2)
             return fail();
-    } else if (wait.infinite || wait.remaining_us > (a[2] == 1 ? port.len_microseconds / 2 : 0)) {
+    } else if (wait.infinite || wait.remaining_us > (a[2] != 1 ? 0 : a[1] == 0 ? port.len_microseconds : port.len_microseconds / 2)) {
         return fail();
     }
     return true;

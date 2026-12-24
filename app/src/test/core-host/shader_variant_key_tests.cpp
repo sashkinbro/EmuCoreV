@@ -222,7 +222,7 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
     const auto base = make_hints(nullptr);
     for (const auto texture : { SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR, SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_RGBA, SCE_GXM_TEXTURE_FORMAT_U8_R, SCE_GXM_TEXTURE_FORMAT_F16_R }) {
         for (const auto color : { SCE_GXM_COLOR_FORMAT_U8U8U8U8_ABGR, SCE_GXM_COLOR_FORMAT_U8U8U8U8_BGRA, SCE_GXM_COLOR_FORMAT_U8_A, SCE_GXM_COLOR_FORMAT_U5U6U5_RGB }) {
-            for (uint32_t bits = 0; bits < 32; ++bits) {
+            for (uint32_t bits = 0; bits < 64; ++bits) {
                 auto h = base;
                 h.fragment_textures[0] = texture;
                 h.color_format = color;
@@ -231,6 +231,7 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
                 h.fetch_as_one = bits & 4;
                 h.vertex_output_mask = (bits & 8) ? 0x3u : 0xFFFFFFFFu;
                 h.sampler_casts = bits & 16;
+                h.fetch_as_blend = bits & 32;
                 variants.push_back(h);
             }
         }

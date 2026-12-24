@@ -55,6 +55,10 @@ struct Hints {
     // the colour by; the pipeline blends dst * src instead (Vulkan subpass fetch only). No input attachment is declared.
     bool fetch_as_one = false;
 
+    // The program does an ordinary blend by itself (shader/fetch_blend.h): it outputs the colour to add and the factor of the old one as two
+    // sources of the attachment, and the pipeline blends them. No input attachment is declared.
+    bool fetch_as_blend = false;
+
     // The draw samples a texture that is a view of a surface of another scale or format: the module carries the corrections for it
     // (SAMPLER_CASTS_SPECIALIZATION_ID). Few draws do, and the corrections are a quarter of a module.
     bool sampler_casts = false;
