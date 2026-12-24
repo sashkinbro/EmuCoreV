@@ -1,8 +1,4 @@
 #include "utility.h"
-#include <limits.h>
-
-int Max(int a, int b) { return a > b ? a : b; }
-int Min(int a, int b) { return a > b ? b : a; }
 
 unsigned int BitReverse32(unsigned int value, int bitCount)
 {
@@ -11,26 +7,5 @@ unsigned int BitReverse32(unsigned int value, int bitCount)
 	value = ((value & 0xf0f0f0f0) >> 4) | ((value & 0x0f0f0f0f) << 4);
 	value = ((value & 0xff00ff00) >> 8) | ((value & 0x00ff00ff) << 8);
 	value = (value >> 16) | (value << 16);
-	return value >> (32 - bitCount);
-}
-
-int SignExtend32(int value, int bits)
-{
-	const int shift = 8 * sizeof(int) - bits;
-	return (value << shift) >> shift;
-}
-
-short Clamp16(int value)
-{
-	if (value > SHRT_MAX)
-		return SHRT_MAX;
-	if (value < SHRT_MIN)
-		return SHRT_MIN;
-	return (short)value;
-}
-
-int Round(double x)
-{
-	x += 0.5;
-	return (int)x - (x < (int)x);
+	return bitCount == 0 ? 0 : value >> (32 - bitCount);
 }

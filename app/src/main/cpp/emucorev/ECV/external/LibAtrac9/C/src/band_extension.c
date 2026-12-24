@@ -5,20 +5,20 @@
 
 static void ApplyBandExtensionChannel(Channel* channel);
 
-static void ScaleBexQuantUnits(double* spectra, double* scales, int startUnit, int totalUnits);
-static void FillHighFrequencies(double* spectra, int groupABin, int groupBBin, int groupCBin, int totalBins);
+static void ScaleBexQuantUnits(float* spectra, float* scales, int startUnit, int totalUnits);
+static void FillHighFrequencies(float* spectra, int groupABin, int groupBBin, int groupCBin, int totalBins);
 static void AddNoiseToSpectrum(Channel* channel, int index, int count);
 
 static void RngInit(RngCxt* rng, unsigned short seed);
 static unsigned short RngNext(RngCxt* rng);
 
-static const double BexMode0Bands3[5][32];
-static const double BexMode0Bands4[5][16];
-static const double BexMode0Bands5[3][32];
-static const double BexMode2Scale[64];
-static const double BexMode3Initial[16];
-static const double BexMode3Rate[16];
-static const double BexMode4Multiplier[8];
+static const float BexMode0Bands3[5][32];
+static const float BexMode0Bands4[5][16];
+static const float BexMode0Bands5[3][32];
+static const float BexMode2Scale[64];
+static const float BexMode3Initial[16];
+static const float BexMode3Rate[16];
+static const float BexMode4Multiplier[8];
 
 void ApplyBandExtension(Block* block)
 {
@@ -34,8 +34,8 @@ static void ApplyBandExtensionChannel(Channel* channel)
 {
 	const int groupAUnit = channel->Block->QuantizationUnitCount;
 	int* scaleFactors = channel->ScaleFactors;
-	double* spectra = channel->Spectra;
-	double scales[6];
+	float* spectra = channel->Spectra;
+	float scales[6];
 	int* values = channel->BexValues;
 
 	const BexGroup* bexInfo = &BexGroupInfo[channel->Block->QuantizationUnitCount - 13];
@@ -53,8 +53,8 @@ static void ApplyBandExtensionChannel(Channel* channel)
 
 	FillHighFrequencies(spectra, groupABin, groupBBin, groupCBin, totalBins);
 
-	double groupAScale, groupBScale, groupCScale;
-	double rate, scale, mult;
+	float groupAScale, groupBScale, groupCScale;
+	float rate, scale, mult;
 
 	switch (channel->BexMode)
 	{
@@ -112,7 +112,7 @@ static void ApplyBandExtensionChannel(Channel* channel)
 		}
 		return;
 	case 3:
-		rate = pow(2, BexMode3Rate[values[1]]);
+		rate = powf(2, BexMode3Rate[values[1]]);
 		scale = BexMode3Initial[values[0]];
 		for (int i = groupABin; i < totalBins; i++)
 		{
@@ -122,9 +122,9 @@ static void ApplyBandExtensionChannel(Channel* channel)
 		return;
 	case 4:
 		mult = BexMode4Multiplier[values[0]];
-		groupAScale = 0.7079468 * mult;
-		groupBScale = 0.5011902 * mult;
-		groupCScale = 0.3548279 * mult;
+		groupAScale = 0.7079468f * mult;
+		groupBScale = 0.5011902f * mult;
+		groupCScale = 0.3548279f * mult;
 
 		for (int i = groupABin; i < groupBBin; i++)
 		{
@@ -143,7 +143,7 @@ static void ApplyBandExtensionChannel(Channel* channel)
 	}
 }
 
-static void ScaleBexQuantUnits(double* spectra, double* scales, int startUnit, int totalUnits)
+static void ScaleBexQuantUnits(float* spectra, float* scales, int startUnit, int totalUnits)
 {
 	for (int i = startUnit; i < totalUnits; i++)
 	{
@@ -154,7 +154,7 @@ static void ScaleBexQuantUnits(double* spectra, double* scales, int startUnit, i
 	}
 }
 
-static void FillHighFrequencies(double* spectra, int groupABin, int groupBBin, int groupCBin, int totalBins)
+static void FillHighFrequencies(float* spectra, int groupABin, int groupBBin, int groupCBin, int totalBins)
 {
 	for (int i = 0; i < groupBBin - groupABin; i++)
 	{
@@ -182,7 +182,7 @@ static void AddNoiseToSpectrum(Channel* channel, int index, int count)
 	}
 	for (int i = 0; i < count; i++)
 	{
-		channel->Spectra[i + index] = RngNext(&channel->Rng) / 65535.0 * 2.0 - 1.0;
+		channel->Spectra[i + index] = (float)(RngNext(&channel->Rng) / 65535.0 * 2.0 - 1.0);
 	}
 }
 
@@ -269,7 +269,7 @@ const char BexDataLengths[5][6][4] =
 	}
 };
 
-static const double BexMode0Bands3[5][32] =
+static const float BexMode0Bands3[5][32] =
 {
 	{
 		0.000000e+0, 1.988220e-1, 2.514343e-1, 2.960510e-1,
@@ -303,7 +303,7 @@ static const double BexMode0Bands3[5][32] =
 	}
 };
 
-static const double BexMode0Bands4[5][16] =
+static const float BexMode0Bands4[5][16] =
 {
 	{
 		0.000000e+0, 2.708740e-1, 3.479614e-1, 3.578186e-1,
@@ -331,7 +331,7 @@ static const double BexMode0Bands4[5][16] =
 	}
 };
 
-static const double BexMode0Bands5[3][32] =
+static const float BexMode0Bands5[3][32] =
 {
 	{
 		0.000000e+0, 7.379150e-2, 1.806335e-1, 2.687073e-1,
@@ -359,7 +359,7 @@ static const double BexMode0Bands5[3][32] =
 	}
 };
 
-static const double BexMode2Scale[64] =
+static const float BexMode2Scale[64] =
 {
 	4.272461e-4, 1.312256e-3, 2.441406e-3, 3.692627e-3,
 	4.913330e-3, 6.134033e-3, 7.507324e-3, 8.972168e-3,
@@ -379,7 +379,7 @@ static const double BexMode2Scale[64] =
 	8.718567e-1, 9.125671e-1, 9.575806e-1, 9.996643e-1
 };
 
-static const double BexMode3Initial[16] =
+static const float BexMode3Initial[16] =
 {
 	3.491211e-1, 5.371094e-1, 6.782227e-1, 7.910156e-1,
 	9.057617e-1, 1.024902e+0, 1.156250e+0, 1.290527e+0,
@@ -387,7 +387,7 @@ static const double BexMode3Initial[16] =
 	2.831543e+0, 3.659180e+0, 5.257813e+0, 8.373047e+0
 };
 
-static const double BexMode3Rate[16] =
+static const float BexMode3Rate[16] =
 {
 	-2.913818e-1, -2.541504e-1, -1.664429e-1, -1.476440e-1,
 	-1.342163e-1, -1.220703e-1, -1.117554e-1, -1.026611e-1,
@@ -395,7 +395,7 @@ static const double BexMode3Rate[16] =
 	-4.492188e-2, -2.447510e-2, +1.831055e-4, +4.174805e-2
 };
 
-static const double BexMode4Multiplier[8] =
+static const float BexMode4Multiplier[8] =
 {
 	3.610229e-2, 1.260681e-1, 2.227478e-1, 3.338318e-1,
 	4.662170e-1, 6.221313e-1, 7.989197e-1, 9.939575e-1

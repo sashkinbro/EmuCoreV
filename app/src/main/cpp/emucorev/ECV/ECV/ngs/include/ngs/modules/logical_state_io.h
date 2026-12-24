@@ -17,8 +17,8 @@
 // runtime pointers, padding, or vtables. Readers build a temporary state and only
 // publish it after the entire versioned payload has passed validation.
 namespace ngs::logical_state_io {
-// Independent of the outer archive; older ones are still read. 2: where a rate converter stands whose rates have changed
-constexpr uint32_t logical_schema_version = 2;
+// Independent of the outer archive; older ones are still read. 3: the rate converter of the console (ngs/rate_converter.h)
+constexpr uint32_t logical_schema_version = 3;
 
 class Writer {
 public:
@@ -44,15 +44,9 @@ public:
         vector(value.samples);
     }
     template <typename Rate> void rate(const Rate &value) {
-        queue(value.input_history);
-        boolean(value.needs_reset);
-        scalar(value.total_input_frames);
-        scalar(value.source_rate);
-        scalar(value.dest_rate);
-        boolean(value.moved);
-        scalar(value.position.index);
-        scalar(value.position.frac);
-        scalar(value.position.buffered);
+        boolean(value.running);
+        scalar(value.position);
+        vector(value.pending);
     }
 };
 
@@ -94,13 +88,31 @@ public:
             && value.samples.size() % 2 == 0 && value.read_offset_frames <= value.samples.size() / 2;
     }
     template <typename Rate> bool rate(Rate &value) {
-        if (!queue(value.input_history) || !boolean(value.needs_reset) || !scalar(value.total_input_frames)
-            || !scalar(value.source_rate) || !scalar(value.dest_rate))
+        if (version >= 3)
+            return boolean(value.running) && scalar(value.position) && vector(value.pending) && value.is_valid();
+        return old_rate(value);
+    }
+    // Versions 1 and 2 kept the input of a converter with a long filter, whose output was 16 input frames behind the newest one.
+    template <typename Rate> bool old_rate(Rate &value) {
+        struct {
+            std::vector<float> samples;
+            uint32_t read_offset_frames = 0;
+        } history;
+        bool needs_reset, moved;
+        uint64_t total_input_frames;
+        int32_t source_rate, dest_rate, position;
+        if (!queue(history) || !boolean(needs_reset) || !scalar(total_input_frames) || !scalar(source_rate) || !scalar(dest_rate))
             return false;
-        if (version >= 2
-            && (!boolean(value.moved) || !scalar(value.position.index) || !scalar(value.position.frac) || !scalar(value.position.buffered)))
+        if (version >= 2 && (!boolean(moved) || !scalar(position) || !scalar(position) || !scalar(position)))
             return false;
-        return value.is_replayable();
+        value.reset();
+        const size_t used = static_cast<size_t>(history.read_offset_frames) * 2;
+        const size_t kept = std::min<size_t>(history.samples.size() - used, (1 + 16) * 2);
+        if (source_rate != 0 && !needs_reset && kept != 0) {
+            value.running = true;
+            value.pending.assign(history.samples.end() - static_cast<std::ptrdiff_t>(kept), history.samples.end());
+        }
+        return value.is_valid();
     }
     bool finished() const { return offset == bytes.size(); }
 };
@@ -134,7 +146,7 @@ bool restore(const std::vector<uint8_t> &in, uint32_t module, std::unique_ptr<St
 template <typename State> void capture_player(const State *state, std::vector<uint8_t> &out) {
     capture(state, 0x5CE6, out, [](Writer &w, const State &s) {
         w.queue(s.decoded_pcm);
-        w.rate(s.rate_resampler);
+        w.rate(s.rate_converter);
         w.vector(s.adpcm_buffer);
         w.scalar(s.current_loop_count);
         for (const auto &h : s.adpcm_history) {
@@ -146,7 +158,7 @@ template <typename State> void capture_player(const State *state, std::vector<ui
 }
 template <typename State> bool restore_player(const std::vector<uint8_t> &in, std::unique_ptr<State> &out) {
     return restore(in, 0x5CE6, out, [](Reader &r, State &s) {
-        if (!r.queue(s.decoded_pcm) || !r.rate(s.rate_resampler)
+        if (!r.queue(s.decoded_pcm) || !r.rate(s.rate_converter)
             || !r.vector(s.adpcm_buffer) || !r.scalar(s.current_loop_count))
             return false;
         for (auto &h : s.adpcm_history)
@@ -215,7 +227,7 @@ template <typename State> void capture_atrac9(const State *state, std::vector<ui
         }
         w.scalar(s.saved_state.frame_index); w.scalar(s.saved_state.superframe_frame_index); w.scalar(s.saved_state.superframe_data_left);
         w.scalar(s.current_loop_count); w.scalar(s.starved_ticks); w.boolean(s.in_underrun_wait);
-        w.vector(s.superframe_staging); w.queue(s.decoded_pcm); w.rate(s.rate_resampler);
+        w.vector(s.superframe_staging); w.queue(s.decoded_pcm); w.rate(s.rate_converter);
         // These counters also control healing and silent-stream completion.
         w.scalar(s.diag_superframes); w.scalar(s.diag_silent_streak);
         w.boolean(s.diag_reported_silent); w.boolean(s.diag_reported_onset); w.boolean(s.heal_done_this_episode);
@@ -262,7 +274,7 @@ template <typename State> bool restore_atrac9(const std::vector<uint8_t> &in, st
                 || s.saved_state.superframe_data_left > frame_bytes * frames_per_superframe) return false;
         }
         if (!r.scalar(s.current_loop_count) || !r.scalar(s.starved_ticks) || !r.boolean(s.in_underrun_wait)
-            || !r.vector(s.superframe_staging) || !r.queue(s.decoded_pcm) || !r.rate(s.rate_resampler)
+            || !r.vector(s.superframe_staging) || !r.queue(s.decoded_pcm) || !r.rate(s.rate_converter)
             || !r.scalar(s.diag_superframes) || !r.scalar(s.diag_silent_streak)
             || !r.boolean(s.diag_reported_silent) || !r.boolean(s.diag_reported_onset) || !r.boolean(s.heal_done_this_episode)) return false;
         for (auto &record : s.diag_ring)
@@ -273,7 +285,13 @@ template <typename State> bool restore_atrac9(const std::vector<uint8_t> &in, st
 }
 
 template <typename State, typename Decoder>
-void capture_atrac9_snapshot(const State *logical, const Decoder *decoder, std::vector<uint8_t> &out) {
+void capture_atrac9_snapshot(const State *logical, const Decoder *decoder, const bool decoder_ahead, std::vector<uint8_t> &out) {
+    if (logical && decoder && decoder_ahead) {
+        State snapshot = *logical;
+        decoder->export_state(&snapshot.saved_state);
+        capture_atrac9(&snapshot, out);
+        return;
+    }
     if (logical && decoder && !logical->saved_state.has_history) {
         // Key-on requests zero overlap while reusing runtime RNG/band history.
         // Describe the next decode without applying its reset to the live game.

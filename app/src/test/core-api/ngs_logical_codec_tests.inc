@@ -9,12 +9,9 @@ TEST(NgsLogicalCodec, PlayerRoundtripIsExactAndCaptureDoesNotConsumePcm) {
     ngs::PlayerLogicalState state;
     state.decoded_pcm.samples = { 0.25f, -0.5f, 0.75f, -1.0f };
     state.decoded_pcm.read_offset_frames = 1;
-    state.rate_resampler.input_history.samples = { -0.0f, 0.125f, 0.875f, -0.25f };
-    state.rate_resampler.input_history.read_offset_frames = 1;
-    state.rate_resampler.needs_reset = true;
-    state.rate_resampler.source_rate = 44100;
-    state.rate_resampler.dest_rate = 48000;
-    state.rate_resampler.total_input_frames = 161;
+    state.rate_converter.pending = { -0.0f, 0.125f, 0.875f, -0.25f };
+    state.rate_converter.running = true;
+    state.rate_converter.position = 0x1234;
     state.adpcm_buffer = { 0x21, 0x43, 0x65 };
     state.adpcm_history[0] = { 1, -2, 3, -4 };
     state.adpcm_history[1] = { -5, 6, -7, 8 };
@@ -29,9 +26,9 @@ TEST(NgsLogicalCodec, PlayerRoundtripIsExactAndCaptureDoesNotConsumePcm) {
     EXPECT_EQ(state.decoded_pcm.read_offset_frames, 1u);
     EXPECT_EQ(restored->decoded_pcm.samples, state.decoded_pcm.samples);
     EXPECT_EQ(restored->decoded_pcm.read_offset_frames, 1u);
-    EXPECT_EQ(restored->rate_resampler.input_history.samples, state.rate_resampler.input_history.samples);
-    EXPECT_EQ(restored->rate_resampler.input_history.read_offset_frames, 1u);
-    EXPECT_TRUE(restored->rate_resampler.needs_reset);
+    EXPECT_EQ(restored->rate_converter.pending, state.rate_converter.pending);
+    EXPECT_EQ(restored->rate_converter.position, 0x1234u);
+    EXPECT_TRUE(restored->rate_converter.running);
     EXPECT_EQ(restored->adpcm_buffer, state.adpcm_buffer);
     EXPECT_EQ(restored->adpcm_history[0].hist4, -4);
     EXPECT_EQ(restored->adpcm_history[1].hist1, -5);
@@ -73,11 +70,9 @@ TEST(NgsLogicalCodec, Atrac9RoundtripIncludesMdctHistoryAndHealingPhase) {
     state.saved_state.prev_values[0][0] = -0.25;
     state.saved_state.prev_values[1][255] = 0.875;
     state.decoded_pcm.samples = { 0.125f, -0.875f };
-    state.rate_resampler.input_history.samples = { 0.25f, 0.75f };
-    state.rate_resampler.needs_reset = true;
-    state.rate_resampler.source_rate = 44100;
-    state.rate_resampler.dest_rate = 48000;
-    state.rate_resampler.total_input_frames = 161;
+    state.rate_converter.pending = { 0.25f, 0.75f };
+    state.rate_converter.running = true;
+    state.rate_converter.position = 7;
     state.superframe_staging = { 1, 2, 3 };
     state.current_loop_count = -1;
     state.starved_ticks = 3;
@@ -245,25 +240,17 @@ TEST(NgsLogicalCodec, InvalidAtrac9ConfigAndPredictorIndicesAreRejectedBeforeCon
     EXPECT_EQ(restored, nullptr);
 }
 
-TEST(NgsLogicalCodec, ResamplerHistoryCannotExceedItsAbsoluteInputPosition) {
+TEST(NgsLogicalCodec, AnImpossibleConverterIsRefused) {
     ngs::PlayerLogicalState state;
-    state.rate_resampler.input_history.samples = { 0.25f, 0.5f };
-    state.rate_resampler.source_rate = 44100;
-    state.rate_resampler.dest_rate = 48000;
-    // A history frame with zero absolute input position cannot be replayed correctly.
+    state.rate_converter.running = true;
+    state.rate_converter.position = 0x7FFFFFFF; // far behind the frames it holds
     std::vector<uint8_t> blob;
     ngs::logical_state_io::capture_player(&state, blob);
     std::unique_ptr<ngs::PlayerLogicalState> restored;
     EXPECT_FALSE(ngs::logical_state_io::restore_player(blob, restored));
     EXPECT_EQ(restored, nullptr);
-    state.rate_resampler.source_rate = 2147483647;
-    state.rate_resampler.dest_rate = 2147483646;
-    state.rate_resampler.total_input_frames = 1000000000;
+    state.rate_converter.position = 0;
+    state.rate_converter.pending = { 0.25f, 0.5f, 0.75f }; // half a frame
     ngs::logical_state_io::capture_player(&state, blob);
-    EXPECT_FALSE(ngs::logical_state_io::restore_player(blob, restored)); // bounded prefix replay work
-    state.rate_resampler.source_rate = 1;
-    state.rate_resampler.dest_rate = 2147483647;
-    state.rate_resampler.total_input_frames = 1;
-    ngs::logical_state_io::capture_player(&state, blob);
-    EXPECT_FALSE(ngs::logical_state_io::restore_player(blob, restored)); // bounded scratch allocation
+    EXPECT_FALSE(ngs::logical_state_io::restore_player(blob, restored));
 }

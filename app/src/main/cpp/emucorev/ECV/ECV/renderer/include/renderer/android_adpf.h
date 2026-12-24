@@ -222,6 +222,28 @@ private:
 int64_t MonotonicNs();
 
 /**
+ * How long the GPU worked, from what the thread that waits for it sees: work starts when it is handed over or when the work before
+ * it ends, whichever is later. Without this the system only sees frames that are on time and leaves the GPU at its lowest clock,
+ * so the first frames of a heavier scene come late while the clock goes up.
+ */
+class GpuBusyTime {
+public:
+    /** Waiting thread: work handed over at [submitted_ns] is done at [done_ns]. */
+    void Done(int64_t submitted_ns, int64_t done_ns) {
+        const int64_t start = std::max(submitted_ns, last_done_ns_);
+        if (done_ns > start)
+            busy_ns_.fetch_add(done_ns - start, std::memory_order_relaxed);
+        last_done_ns_ = std::max(last_done_ns_, done_ns);
+    }
+    /** Any thread: the time since the last call. */
+    int64_t Take() { return busy_ns_.exchange(0, std::memory_order_relaxed); }
+
+private:
+    int64_t last_done_ns_ = 0; // waiting thread only
+    std::atomic<int64_t> busy_ns_{ 0 };
+};
+
+/**
  * Hint session driven from the render loop. Not thread-safe: every call must come from the
  * render thread. All calls are no-ops when APerformanceHint is unavailable (it needs Android 13 /
  * API 33; some vendor builds refuse sessions) and never throw.
@@ -233,8 +255,8 @@ public:
     RenderLoopHint &operator=(const RenderLoopHint &) = delete;
     ~RenderLoopHint() { Pause(); }
 
-    /** Call once per guest frame boundary. Opens or updates the session and reports the interval. */
-    void Frame(int64_t now_ns, int64_t target_ns);
+    /** Call once per guest frame boundary. Opens or updates the session, reports the interval and the time the GPU worked in it. */
+    void Frame(int64_t now_ns, int64_t target_ns, int64_t gpu_busy_ns = 0);
     /** Closes the session while the guest is paused, in the background or stopping. */
     void Pause();
 

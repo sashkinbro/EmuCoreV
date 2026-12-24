@@ -18,6 +18,7 @@
 #pragma once
 
 #include <features/state.h>
+#include <renderer/android_adpf.h>
 #include <renderer/commands.h>
 #include <renderer/frame_host.h>
 #include <renderer/performance_stats.h>
@@ -148,6 +149,7 @@ struct State {
     // and is always sent from GPU completion, whatever the high accuracy option says (scene syncs are the fast ones)
     bool transfer_signal_pending = false;
 
+    adpf::GpuBusyTime gpu_busy; // for the hints to the system
     std::atomic<bool> async_flip_requested{ false };
     std::atomic<int> pending_vsync{ -1 };
     enum class RenderTaskPhase { Idle, Pending, Running, Finished };

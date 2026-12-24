@@ -380,7 +380,7 @@ int main(int argc, char **argv) {
         const auto t0 = std::chrono::steady_clock::now();
         scheduler.update(kern, mem, 1);
         const auto t1 = std::chrono::steady_clock::now();
-        const float *mix = reinterpret_cast<const float *>(master->inputs.inputs[0].data());
+        const float *mix = reinterpret_cast<const float *>(master->inputs.data(0));
         const size_t count = static_cast<size_t>(opt.granularity) * 2;
         // the master input holds the final float mix (the output module converts it to S16 from there)
         checksum = hash_floats(mix, count, checksum);

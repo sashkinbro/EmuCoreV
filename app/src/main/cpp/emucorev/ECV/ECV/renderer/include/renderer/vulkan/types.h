@@ -320,6 +320,7 @@ struct FenceWaitRequest {
     vk::Fence fence;
     // timeline submit tracking: value the scene submit signals on VKState::submit_timeline (0 = not used, wait on the fence)
     uint64_t timeline_value = 0;
+    int64_t submitted_ns = 0; // CLOCK_MONOTONIC
 };
 
 // request to trigger a notification after the previous fences have been waited for

@@ -3,7 +3,7 @@
 #include <ngs/state.h>
 #include <ngs/modules/envelope.h>
 #include <ngs/modules/player.h>
-#include <ngs/rate_resampler.h>
+#include <ngs/rate_converter.h>
 #include <ngs/modules/logical_state_io.h>
 
 TEST(NgsLogicalState, PlayerPreservesQueuedPcmPartialAdpcmAndResamplerHistory) {
@@ -13,12 +13,9 @@ TEST(NgsLogicalState, PlayerPreservesQueuedPcmPartialAdpcmAndResamplerHistory) {
     auto *before = original.get_logical_state<ngs::PlayerLogicalState>();
     before->decoded_pcm.samples = { 0.1f, -0.2f, 0.3f, -0.4f, 0.5f, -0.6f };
     before->decoded_pcm.read_offset_frames = 1;
-    before->rate_resampler.input_history.samples = { 0.7f, -0.8f, 0.9f, -1.0f };
-    before->rate_resampler.input_history.read_offset_frames = 1;
-    before->rate_resampler.needs_reset = true;
-    before->rate_resampler.source_rate = 44100;
-    before->rate_resampler.dest_rate = 48000;
-    before->rate_resampler.total_input_frames = 161;
+    before->rate_converter.pending = { 0.7f, -0.8f, 0.9f, -1.0f };
+    before->rate_converter.running = true;
+    before->rate_converter.position = 161;
     before->adpcm_buffer = { 0x12, 0x34, 0x56 };
     before->current_loop_count = -1;
     before->adpcm_history[0] = { 100, -200, 300, -400 };
@@ -36,9 +33,9 @@ TEST(NgsLogicalState, PlayerPreservesQueuedPcmPartialAdpcmAndResamplerHistory) {
     const auto *after = restored.get_logical_state<ngs::PlayerLogicalState>();
     EXPECT_EQ(after->decoded_pcm.samples, before->decoded_pcm.samples);
     EXPECT_EQ(after->decoded_pcm.read_offset_frames, 1u);
-    EXPECT_EQ(after->rate_resampler.input_history.samples, before->rate_resampler.input_history.samples);
-    EXPECT_EQ(after->rate_resampler.input_history.read_offset_frames, 1u);
-    EXPECT_TRUE(after->rate_resampler.needs_reset);
+    EXPECT_EQ(after->rate_converter.pending, before->rate_converter.pending);
+    EXPECT_EQ(after->rate_converter.position, 161u);
+    EXPECT_TRUE(after->rate_converter.running);
     EXPECT_EQ(after->adpcm_buffer, before->adpcm_buffer);
     EXPECT_EQ(after->current_loop_count, -1);
     EXPECT_EQ(after->adpcm_history[0].hist4, -400);
@@ -98,32 +95,6 @@ TEST(NgsLogicalState, InvalidPlayerPayloadLeavesLogicalAndRuntimeObjectsUntouche
 }
 
 #include "ngs_decoder_tests.inc"
-
-TEST(NgsLogicalState, RestoredHistoryRebuildsIntegerRateResamplerPcm) {
-    ngs::PlayerLogicalState state;
-    ngs::StereoRateResamplerRuntimeState original;
-    ASSERT_TRUE(ngs::ensure_stereo_rate_resampler(original, state.rate_resampler, 24000, 48000));
-    std::vector<float> input(2048);
-    for (size_t i = 0; i < input.size(); ++i)
-        input[i] = static_cast<float>(static_cast<int>(i % 31) - 15) / 32.0f;
-    ngs::PCMFrameQueue initial;
-    ASSERT_GT(ngs::process_stereo_rate_resampler(original, state.rate_resampler,
-                  reinterpret_cast<const uint8_t *>(input.data()), input.size() / 2, initial), 0u);
-    std::vector<uint8_t> blob;
-    ngs::logical_state_io::capture_player(&state, blob);
-    std::unique_ptr<ngs::PlayerLogicalState> restored;
-    ASSERT_TRUE(ngs::logical_state_io::restore_player(blob, restored));
-    ngs::StereoRateResamplerRuntimeState rebuilt;
-    ASSERT_TRUE(ngs::ensure_stereo_rate_resampler(rebuilt, restored->rate_resampler, 24000, 48000));
-    ngs::PCMFrameQueue expected, actual;
-    ngs::process_stereo_rate_resampler(original, state.rate_resampler,
-        reinterpret_cast<const uint8_t *>(input.data()), input.size() / 2, expected);
-    ngs::process_stereo_rate_resampler(rebuilt, restored->rate_resampler,
-        reinterpret_cast<const uint8_t *>(input.data()), input.size() / 2, actual);
-    EXPECT_EQ(actual.samples, expected.samples);
-    ngs::destroy_stereo_rate_resampler(original);
-    ngs::destroy_stereo_rate_resampler(rebuilt);
-}
 
 TEST(NgsLogicalState, CaptureRejectsCallbackBoundaryAndPendingOperationWithoutChangingOutputs) {
     MemState mem;

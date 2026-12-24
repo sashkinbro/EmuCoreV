@@ -503,10 +503,14 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
                 ecv::oracle::lab::frame_presented();
 #endif
         }
+        const int64_t gpu_busy_ns = state.gpu_busy.Take();
+#if ECV_ORACLE
+        ecv::oracle::lab::gpu_time(gpu_busy_ns);
+#endif
         if (state.android_menu_paused.load(std::memory_order_relaxed))
             performance_hint.Pause();
         else
-            performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()));
+            performance_hint.Frame(adpf::MonotonicNs(), adpf::TargetFrameNs(display.refresh_hz, frame_limit, display.flip_pace.vblanks()), gpu_busy_ns);
         state.async_flip_requested.store(false, std::memory_order_relaxed);
 #if ECV_ORACLE
         ecv::oracle::fcap::frame_end(state, display, mem);

@@ -41,7 +41,7 @@ add_executable(core_host_tests
     ngs_dsp_tests.cpp
     ngs_effects_tests.cpp
     ngs_scheduler_tests.cpp
-    ngs_float_resampler_tests.cpp
+    rate_converter_tests.cpp
     ngs_firmware_presets_tests.cpp "${CORE_ROOT}/ngs/src/firmware_presets.cpp"
     gpu_event_tests.cpp
     hle_stub_batch3_tests.cpp
@@ -78,7 +78,7 @@ add_executable(core_host_tests
     command_alloc_tests.cpp
     gxm_texture_size_tests.cpp "${CORE_ROOT}/gxm/src/textures.cpp")
 # xxhash.c is compiled in; shader_cache_file.h only needs its declarations
-target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/float_resampler.cpp")
+target_sources(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash/xxhash.c" "${CORE_ROOT}/ngs/src/rate_converter.cpp")
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/xxHash")
 # shader/src/fetch_lift.cpp reads the SPIR-V enums of the vendored glslang
 target_include_directories(core_host_tests PRIVATE "${ECV_ROOT}/external/glslang")
@@ -226,7 +226,7 @@ target_link_options(render_sync_host_tests PRIVATE -static -Wl,/force:unresolved
 # Build and run with run-core-host-tests.ps1 -Target buildout_host_tests.
 add_executable(buildout_host_tests EXCLUDE_FROM_ALL
     colour_format_tests.cpp visibility_model_tests.cpp raster_model_tests.cpp transfer_model_tests.cpp mip_downscales_tests.cpp buffer_store_model_tests.cpp pipeline_fast_key_tests.cpp mem_protect_tests.cpp guest_forward_tests.cpp
-    ngs_rate_resampler_tests.cpp "${CORE_ROOT}/ngs/src/rate_resampler.cpp" "${CORE_ROOT}/ngs/src/float_resampler.cpp"
+    ngs_saved_converter_tests.cpp "${CORE_ROOT}/ngs/src/rate_converter.cpp"
     "${CORE_ROOT}/vkutil/src/vkutil.cpp" "${CORE_ROOT}/mem/src/mem.cpp" "${CORE_ROOT}/mem/src/allocator.cpp")
 target_include_directories(buildout_host_tests PRIVATE ${SS_INCLUDES})
 target_compile_definitions(buildout_host_tests PRIVATE ${SS_DEFINES})
@@ -250,16 +250,8 @@ target_link_options(tex_decode_host_tests PRIVATE -static)
 # Build and run with run-core-host-tests.ps1 -Target ngs_bench_host (not part of "all").
 set(NGS_SRC "${CORE_ROOT}/ngs/src")
 file(GLOB NGS_SOURCES "${NGS_SRC}/*.cpp" "${NGS_SRC}/modules/*.cpp")
-# The rate converter's kernels use fused multiply-adds (as the AArch64 build of libswresample does): with the hardware
-# instruction the host benchmark times them realistically, so that one file is built with -mfma.
-list(FILTER NGS_SOURCES EXCLUDE REGEX "float_resampler\.cpp$")
-add_library(float_resampler_fma OBJECT "${NGS_SRC}/float_resampler.cpp")
-target_include_directories(float_resampler_fma PRIVATE "${CORE_ROOT}/ngs/include")
-target_compile_options(float_resampler_fma PRIVATE -mfma)
-set_target_properties(float_resampler_fma PROPERTIES EXCLUDE_FROM_ALL TRUE)
 add_executable(ngs_bench_host EXCLUDE_FROM_ALL
     ngs_bench/ngs_bench.cpp ngs_bench/swr_stand_in.cpp ngs_bench/mem_stand_in.cpp ngs_bench/decoder_stand_in.cpp
-    $<TARGET_OBJECTS:float_resampler_fma>
     ${NGS_SOURCES}
     "${CORE_ROOT}/codec/src/pcm.cpp" "${CORE_ROOT}/codec/src/atrac9.cpp" ${LIBATRAC9_SOURCES})
 target_include_directories(ngs_bench_host PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/ffmpeg/include" "${LIBATRAC9_SRC}")
@@ -272,8 +264,9 @@ target_link_options(ngs_bench_host PRIVATE -static -Wl,/force:unresolved)
 # NGS player PCM / HE-ADPCM decoder (codec/src/pcm.cpp) against a per-sample reference; libswresample is the benchmark's stand-in.
 # Build and run with run-core-host-tests.ps1 -Target ngs_pcm_host_tests.
 add_executable(ngs_pcm_host_tests EXCLUDE_FROM_ALL
-    ngs_pcm_decoder_tests.cpp ngs_bench/swr_stand_in.cpp ngs_bench/decoder_stand_in.cpp "${CORE_ROOT}/codec/src/pcm.cpp")
-target_include_directories(ngs_pcm_host_tests PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/ffmpeg/include")
+    ngs_pcm_decoder_tests.cpp ngs_bench/swr_stand_in.cpp ngs_bench/decoder_stand_in.cpp "${CORE_ROOT}/codec/src/pcm.cpp"
+    ngs_atrac9_state_tests.cpp "${CORE_ROOT}/codec/src/atrac9.cpp" "${CORE_ROOT}/ngs/src/rate_converter.cpp" ${LIBATRAC9_SOURCES})
+target_include_directories(ngs_pcm_host_tests PRIVATE ${SS_INCLUDES} "${ECV_ROOT}/external/ffmpeg/include" "${LIBATRAC9_SRC}")
 target_compile_definitions(ngs_pcm_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(ngs_pcm_host_tests PROPERTIES CXX_STANDARD 23)
 target_link_libraries(ngs_pcm_host_tests PRIVATE gtest_host ss_third_party_host boost_fs_host)

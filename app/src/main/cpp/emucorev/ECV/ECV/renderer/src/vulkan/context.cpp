@@ -103,6 +103,7 @@ void VKContext::wait_thread_body(const MemState &mem) {
     // timeline tracking: the highest value requested since the last wait (one semaphore wait replaces the whole fence list)
     uint64_t timeline_target = 0;
     bool timeline_mixed = false;
+    int64_t first_submitted_ns = 0; // of the fences that are waited for
 
     auto wait_for_fences = [&]() {
         while (!fences.empty()) {
@@ -121,6 +122,7 @@ void VKContext::wait_thread_body(const MemState &mem) {
 #if ECV_LAB_PROF
                 ecv::oracle::prof::st::ev(ecv::oracle::prof::st::WT_FENCE_DONE, timeline_target, fences.size());
 #endif
+                state.gpu_busy.Done(first_submitted_ns, adpf::MonotonicNs());
                 // don't reset them
                 fences.clear();
                 timeline_target = 0;
@@ -154,6 +156,8 @@ void VKContext::wait_thread_body(const MemState &mem) {
 
         std::visit(overloaded{
                        [&](FenceWaitRequest &request) {
+                           if (fences.empty())
+                               first_submitted_ns = request.submitted_ns;
                            fences.push_back(request.fence);
                            // a request without a value (early submits) forces the fence wait for the whole list
                            if (request.timeline_value == 0)
@@ -1545,7 +1549,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
 
     if (state.features.enable_memory_mapping) {
         // send it to the wait queue
-        state.request_queue.push(FenceWaitRequest{ fence, timeline_value });
+        state.request_queue.push(FenceWaitRequest{ fence, timeline_value, adpf::MonotonicNs() });
 
         for (auto &resolve : pending_visibility)
             state.request_queue.push(VisibilityResolveRequest{ std::move(resolve) });

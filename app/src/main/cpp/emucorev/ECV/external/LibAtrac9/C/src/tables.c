@@ -1,10 +1,10 @@
 #include "tables.h"
 
-double MdctWindow[3][256];
-double ImdctWindow[3][256];
-double SinTables[9][256];
-double CosTables[9][256];
-int ShuffleTables[9][256];
+float MdctWindow[3][256];
+float ImdctWindow[3][256];
+float SinTables[9][256];
+float CosTables[9][256];
+unsigned char ShuffleTables[9][256];
 
 const ChannelConfig ChannelConfigs[6] =
 {
@@ -72,7 +72,7 @@ const unsigned char ScaleFactorWeights[8][32] = {
 	11, 12, 12, 12, 12, 13, 13, 15, 15, 15 }
 };
 
-const double SpectrumScale[32] =
+const float SpectrumScale[32] =
 {
 	3.0517578125e-5, 6.1035156250e-5, 1.2207031250e-4, 2.4414062500e-4,
 	4.8828125000e-4, 9.7656250000e-4, 1.9531250000e-3, 3.9062500000e-3,
@@ -84,13 +84,13 @@ const double SpectrumScale[32] =
 	8.1920000000e+3, 1.6384000000e+4, 3.2768000000e+4, 6.5536000000e+4
 };
 
-const double QuantizerInverseStepSize[16] =
+const float QuantizerInverseStepSize[16] =
 {
 	0.5, 1.5, 3.5, 7.5, 15.5, 31.5, 63.5, 127.5,
 	255.5, 511.5, 1023.5, 2047.5, 4095.5, 8191.5, 16383.5, 32767.5
 };
 
-const double QuantizerStepSize[16] =
+const float QuantizerStepSize[16] =
 {
 	2.0000000000000000e+0, 6.6666666666666663e-1, 2.8571428571428570e-1, 1.3333333333333333e-1,
 	6.4516129032258063e-2, 3.1746031746031744e-2, 1.5748031496062992e-2, 7.8431372549019607e-3,
@@ -98,10 +98,11 @@ const double QuantizerStepSize[16] =
 	2.4417043096081065e-4, 1.2207776353537203e-4, 6.1037018951994385e-5, 3.0518043793392844e-5
 };
 
-const double QuantizerFineStepSize[16] =
+const float QuantizerFineStepSize[18] =
 {
 	3.0518043793392844e-05, 1.0172681264464281e-05, 4.3597205419132631e-06, 2.0345362528928561e-06,
 	9.8445302559331759e-07, 4.8441339354591809e-07, 2.4029955742829012e-07, 1.1967860311134448e-07,
 	5.9722199204291275e-08, 2.9831909866464167e-08, 1.4908668194134265e-08, 7.4525137468602791e-09,
-	3.7258019525568114e-09, 1.8627872668859698e-09, 9.3136520869755679e-10, 4.6567549848772173e-10
+	3.7258019525568114e-09, 1.8627872668859698e-09, 9.3136520869755679e-10, 4.6567549848772173e-10,
+	2.3283597283909670e-10, 1.1641754229140904e-10 // 31 + 1 bits is the most that can be asked for: 15 and 17 more
 };

@@ -24,6 +24,7 @@ namespace {
 constexpr const char *kTag = "EmuCoreVAdpf";
 struct APerformanceHintManager;
 struct APerformanceHintSession;
+struct AWorkDuration;
 using FnGetManager = APerformanceHintManager *(*)();
 using FnCreateSession = APerformanceHintSession *(*)(APerformanceHintManager *, const int32_t *, size_t, int64_t);
 using FnUpdateTarget = int (*)(APerformanceHintSession *, int64_t);
@@ -31,6 +32,9 @@ using FnReportActual = int (*)(APerformanceHintSession *, int64_t);
 using FnCloseSession = void (*)(APerformanceHintSession *);
 using FnSetThreads = int (*)(APerformanceHintSession *, const int32_t *, size_t);
 using FnSetPreferPowerEfficiency = int (*)(APerformanceHintSession *, bool);
+using FnReportActual2 = int (*)(APerformanceHintSession *, AWorkDuration *);
+using FnCreateWorkDuration = AWorkDuration *(*)();
+using FnSetWorkDuration = void (*)(AWorkDuration *, int64_t);
 
 struct Api {
     bool attempted = false;
@@ -42,6 +46,10 @@ struct Api {
     FnCloseSession close_session = nullptr;
     FnSetThreads set_threads = nullptr; // API 34
     FnSetPreferPowerEfficiency set_prefer_power_efficiency = nullptr; // API 35
+    // API 35: the time of the processors and of the GPU apart
+    FnReportActual2 report_actual2 = nullptr;
+    FnSetWorkDuration set_start = nullptr, set_total = nullptr, set_cpu = nullptr, set_gpu = nullptr;
+    AWorkDuration *work = nullptr; // one for the whole process
     APerformanceHintManager *manager = nullptr;
 };
 
@@ -64,6 +72,14 @@ bool EnsureLoaded() {
     s_api.set_threads = reinterpret_cast<FnSetThreads>(dlsym(library, "APerformanceHint_setThreads"));
     s_api.set_prefer_power_efficiency = reinterpret_cast<FnSetPreferPowerEfficiency>(
         dlsym(library, "APerformanceHint_setPreferPowerEfficiency"));
+    const auto create_work = reinterpret_cast<FnCreateWorkDuration>(dlsym(library, "AWorkDuration_create"));
+    s_api.report_actual2 = reinterpret_cast<FnReportActual2>(dlsym(library, "APerformanceHint_reportActualWorkDuration2"));
+    s_api.set_start = reinterpret_cast<FnSetWorkDuration>(dlsym(library, "AWorkDuration_setWorkPeriodStartTimestampNanos"));
+    s_api.set_total = reinterpret_cast<FnSetWorkDuration>(dlsym(library, "AWorkDuration_setActualTotalDurationNanos"));
+    s_api.set_cpu = reinterpret_cast<FnSetWorkDuration>(dlsym(library, "AWorkDuration_setActualCpuDurationNanos"));
+    s_api.set_gpu = reinterpret_cast<FnSetWorkDuration>(dlsym(library, "AWorkDuration_setActualGpuDurationNanos"));
+    if (create_work && s_api.report_actual2 && s_api.set_start && s_api.set_total && s_api.set_cpu && s_api.set_gpu)
+        s_api.work = create_work();
     if (!s_api.get_manager || !s_api.create_session || !s_api.update_target || !s_api.report_actual
         || !s_api.close_session) {
         __android_log_print(ANDROID_LOG_INFO, kTag, "APerformanceHint unavailable on this system");
@@ -96,6 +112,22 @@ bool CreateSession(const std::vector<int32_t> &threads, int64_t target_ns) {
     __android_log_print(ANDROID_LOG_INFO, kTag, "hint session created: %zu threads, target %.2f ms",
         threads.size(), static_cast<double>(target_ns) / 1e6);
     return true;
+}
+
+/** The frame that ended at [now_ns]. */
+void Report(int64_t now_ns, int64_t interval_ns, int64_t gpu_busy_ns) {
+    const int64_t actual = std::clamp(interval_ns, kMinActualNs, kMaxActualNs);
+    if (s_api.work && gpu_busy_ns > 0) {
+        s_api.set_start(s_api.work, now_ns - interval_ns);
+        s_api.set_total(s_api.work, actual);
+        s_api.set_cpu(s_api.work, actual);
+        s_api.set_gpu(s_api.work, std::min(gpu_busy_ns, actual));
+        if (s_api.report_actual2(s_session, s_api.work) == 0)
+            return;
+        s_api.work = nullptr; // refused: the plain way from now on
+        __android_log_print(ANDROID_LOG_INFO, kTag, "GPU times refused");
+    }
+    s_api.report_actual(s_session, actual);
 }
 
 /** utime + stime of every thread of this process, in clock ticks. */
@@ -167,7 +199,7 @@ int64_t MonotonicNs() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
-void RenderLoopHint::Frame(int64_t now_ns, int64_t target_ns) {
+void RenderLoopHint::Frame(int64_t now_ns, int64_t target_ns, int64_t gpu_busy_ns) {
     const int64_t interval = tracker_.Sample(now_ns);
 #if defined(__ANDROID__)
     if (now_ns < retry_after_ns_)
@@ -217,10 +249,11 @@ void RenderLoopHint::Frame(int64_t now_ns, int64_t target_ns) {
         }
     }
     if (interval > 0)
-        s_api.report_actual(s_session, std::clamp(interval, kMinActualNs, kMaxActualNs));
+        Report(now_ns, interval, gpu_busy_ns);
 #else
     (void)interval;
     (void)target_ns;
+    (void)gpu_busy_ns;
 #endif
 }
 

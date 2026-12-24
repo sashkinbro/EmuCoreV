@@ -137,3 +137,15 @@ TEST(AdpfThreadScan, DestructorEndsAnIdleOrBusyWorker) {
             scan.Cancel();
     }
 }
+
+TEST(AdpfGpuBusyTime, OverlappingWorkCountsOnce) {
+    renderer::adpf::GpuBusyTime gpu;
+    gpu.Done(1000, 4000); // 3000
+    gpu.Done(2000, 6000); // waited for the first one until 4000: 2000
+    gpu.Done(9000, 9500); // the GPU slept from 6000 to 9000: 500
+    EXPECT_EQ(gpu.Take(), 5500);
+    EXPECT_EQ(gpu.Take(), 0);
+    gpu.Done(9100, 9400); // nothing new
+    gpu.Done(9200, 9600);
+    EXPECT_EQ(gpu.Take(), 100);
+}

@@ -8,14 +8,19 @@
 #include <ngs/modules/atrac9_input.h>
 
 extern "C" {
+#include <bit_allocation.h>
 #include <bit_reader.h>
 #include <huffCodes.h>
+#include <imdct.h>
 #include <structures.h>
 }
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <random>
 #include <vector>
 
 // Base class members (codec/src/decoder.cpp needs FFmpeg); the ATRAC9 decoder overrides what it uses.
@@ -298,4 +303,71 @@ TEST(NgsAt9Input, MalformedRiffNeverReadsPastTheBuffer) {
     put32(v, 0x7FFFFFFF);
     v.resize(64, 0);
     EXPECT_EQ(ngs::at9_riff_data_offset(v.data(), static_cast<uint32_t>(v.size())), -1);
+}
+
+// The transform written down from its definition, in double precision
+TEST(Atrac9Transform, IsTheOneOfTheFormulaForEveryFrameSize) {
+    std::mt19937 random(5);
+    std::uniform_real_distribution<float> sound(-30000.f, 30000.f);
+    for (const uint32_t rate : { 0u, 2u, 7u }) { // 64, 128 and 256 samples
+        Atrac9DecoderState decoder(make_config(rate, 0, 80, 0)); // builds the tables
+        const auto mdct = std::make_unique<Mdct>();
+        *mdct = static_cast<Atrac9Handle *>(decoder.decoder_handle)->Frame.Channels[0]->Mdct;
+        const int size = 1 << mdct->Bits;
+        ASSERT_EQ(static_cast<uint32_t>(size), decoder.get(DecoderQuery::AT9_SAMPLE_PER_FRAME));
+        std::vector<double> previous(size, 0.0);
+        const auto window = [&](const int i) {
+            const auto rise = [&](const int k) { return (std::sin(((k + 0.5) / size - 0.5) * M_PI) + 1.0) * 0.5; };
+            return rise(i) / (rise(size - 1 - i) * rise(size - 1 - i) + rise(i) * rise(i));
+        };
+        for (int frame = 0; frame < 3; frame++) {
+            std::vector<float> spectrum(MAX_FRAME_SAMPLES), pcm(MAX_FRAME_SAMPLES);
+            std::generate_n(spectrum.begin(), size, [&]() { return sound(random) / static_cast<float>(size); });
+            RunImdct(mdct.get(), spectrum.data(), pcm.data());
+
+            std::vector<double> dct(size), expected(size);
+            for (int k = 0; k < size; k++)
+                for (int n = 0; n < size; n++)
+                    dct[k] += spectrum[n] * std::cos(M_PI / size * (n + 0.5) * (k + 0.5));
+            for (int i = 0; i < size / 2; i++) {
+                expected[i] = window(i) * dct[i + size / 2] + previous[i];
+                expected[i + size / 2] = window(i + size / 2) * -dct[size - 1 - i] - previous[i + size / 2];
+                previous[i] = window(size - 1 - i) * -dct[size / 2 - i - 1];
+                previous[i + size / 2] = window(size / 2 - i - 1) * dct[i];
+            }
+            for (int i = 0; i < size; i++)
+                ASSERT_NEAR(pcm[i], expected[i], 0.05) << "size " << size << " frame " << frame << " sample " << i;
+        }
+    }
+}
+
+TEST(Atrac9Bits, EightBytesAtOnceReadTheSameAsOneByOne) {
+    std::mt19937 random(9);
+    std::vector<uint8_t> bytes(40);
+    for (auto &byte : bytes)
+        byte = static_cast<uint8_t>(random());
+    BitReaderCxt reader;
+    InitBitReaderCxt(&reader, bytes.data(), static_cast<int>(bytes.size()));
+    for (int position = 0; position < 50 * 8; position++)
+        for (int bits = 0; bits <= 32; bits++) {
+            reader.Position = position;
+            ASSERT_EQ(PeekInt(&reader, bits), PeekIntFallback(&reader, bits)) << "position " << position << " bits " << bits;
+        }
+}
+
+// The bitstream may name a gradient that ends behind the last unit; it was written over the parameters that follow the table
+TEST(Atrac9Decoder, GradientMayEndBehindTheLastUnit) {
+    const auto block = std::make_unique<Block>();
+    block->QuantizationUnitCount = 30;
+    block->GradientStartUnit = 40;
+    block->GradientStartValue = 3;
+    block->GradientEndUnit = 47;
+    block->GradientEndValue = 31;
+    EXPECT_EQ(CreateGradient(block.get()), ERR_SUCCESS);
+    EXPECT_EQ(block->Gradient[0], 3);
+    EXPECT_EQ(block->Gradient[29], 3);
+    EXPECT_EQ(block->GradientMode, 0);
+    EXPECT_EQ(block->GradientStartUnit, 40);
+    EXPECT_EQ(block->GradientEndUnit, 47);
+    EXPECT_EQ(block->GradientBoundary, 0);
 }

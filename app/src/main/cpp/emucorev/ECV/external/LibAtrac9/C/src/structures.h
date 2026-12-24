@@ -8,6 +8,7 @@
 #define MAX_BEX_VALUES 4
 
 #define MAX_QUANT_UNITS 30
+#define MAX_GRADIENT_UNITS 48
 
 typedef struct Frame Frame;
 typedef struct Block Block;
@@ -53,11 +54,7 @@ typedef struct {
 typedef struct {
 	int Bits;
 	int Size;
-	double Scale;
-	double ImdctPrevious[MAX_FRAME_SAMPLES];
-	double* Window;
-	double* SinTable;
-	double* CosTable;
+	float ImdctPrevious[MAX_FRAME_SAMPLES];
 } Mdct;
 
 typedef struct {
@@ -68,8 +65,8 @@ typedef struct {
 
 	Mdct Mdct;
 
-	double Pcm[MAX_FRAME_SAMPLES];
-	double Spectra[MAX_FRAME_SAMPLES];
+	float Pcm[MAX_FRAME_SAMPLES];
+	float Spectra[MAX_FRAME_SAMPLES];
 
 	int CodedQuantUnits;
 	int ScaleFactorCodingMode;
@@ -111,7 +108,7 @@ struct Block {
 	int ExtensionUnit;
 	int QuantizationUnitsPrev;
 
-	int Gradient[31];
+	int Gradient[MAX_GRADIENT_UNITS]; // the bitstream may name an end behind the last unit
 	int GradientMode;
 	int GradientStartUnit;
 	int GradientStartValue;

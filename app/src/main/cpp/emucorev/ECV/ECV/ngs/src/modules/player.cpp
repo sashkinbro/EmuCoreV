@@ -45,7 +45,7 @@ void PlayerModule::on_state_change(const MemState &mem, ModuleData &data, const 
         state->current_byte_position_in_buffer = params->start_bytes;
         logical->current_loop_count = 0;
         logical->decoded_pcm.clear();
-        logical->rate_resampler.reset();
+        logical->rate_converter.reset();
         logical->adpcm_buffer.clear();
         logical->requested_initial_buffer = false;
         logical->starved_ticks = 0;
@@ -55,7 +55,7 @@ void PlayerModule::on_state_change(const MemState &mem, ModuleData &data, const 
         state->current_buffer = params->start_buffer;
         state->current_byte_position_in_buffer = params->start_bytes;
         logical->current_loop_count = 0;
-        logical->rate_resampler.reset();
+        logical->rate_converter.reset();
     }
 }
 
@@ -84,8 +84,7 @@ void PlayerModule::on_param_change(const MemState &mem, ModuleData &data) {
         }
     }
 
-    // Another pitch is only another speed for the data that follows (ensure_stereo_rate_resampler): neither the decoder nor the
-    // converter starts anew.
+    // Another pitch is only another step for the frames that follow (RateConverter): neither the decoder nor the converter starts anew.
 }
 
 void PlayerModule::set_default_preset(const MemState &mem, ModuleData &data) {
@@ -182,7 +181,17 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
     constexpr int8_t max_starved_ticks = 16;
 
+    RateConverter &converter = logical->rate_converter;
+    // the parameters may be others after every callback
+    const auto current_step = [&]() { return RateConverter::step_of(params->playback_frequency, params->playback_scalar, sample_rate); };
+
     while (static_cast<int>(logical->decoded_pcm.available_frames()) < granularity) {
+        const uint32_t missing_frames = granularity - logical->decoded_pcm.available_frames();
+        const uint32_t step = current_step();
+        const bool converts = converter.converts(step);
+        if (converts && converter.take(missing_frames, step, logical->decoded_pcm.samples) != 0)
+            continue;
+
         if ((state->current_buffer == -1)
             || !params->buffer_params[state->current_buffer].buffer
             || (params->buffer_params[state->current_buffer].bytes_count == 0)) {
@@ -271,14 +280,7 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
         DecoderSize samples_count;
         // we need to know how many samples (not bytes!) we need to send (just enough for the system granularity)
-        uint32_t samples_needed = granularity - logical->decoded_pcm.available_frames();
-
-        if (params->playback_scalar != 1.0f) {
-            samples_needed = static_cast<uint32_t>(samples_needed * params->playback_scalar) + 0x10;
-        }
-        if (static_cast<int>(params->playback_frequency) != sample_rate) {
-            samples_needed = static_cast<uint32_t>((samples_needed * params->playback_frequency) / sample_rate) + 0x10;
-        }
+        const uint32_t samples_needed = converts ? converter.input_for(missing_frames, step) : missing_frames;
 
         // Convert samples count to actual bytes count that we need
         uint32_t bytes_to_send;
@@ -295,13 +297,9 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
         bool decoded_new_audio = true;
         uint32_t consumed_bytes = bytes_to_send;
 
-        // Playback rate scaling goes through the rate resampler; without it the decoded frames go straight to the queue
-        float src_sample_rate = params->playback_frequency;
-        const bool needs_rate_conversion = (src_sample_rate >= 1.f) && ((params->playback_scalar != 1.f) || (static_cast<int>(src_sample_rate) != sample_rate)
-            // a pitch that comes by the original one stays in the converter, which holds the next few frames
-            || logical->rate_resampler.in_use());
+        // Playback rate scaling goes through the rate converter; without it the decoded frames go straight to the queue
         const auto decode = [&](const uint8_t *bytes, const uint32_t byte_count) {
-            if (needs_rate_conversion)
+            if (converts)
                 runtime->decoder->send(bytes, byte_count);
             else
                 runtime->decoder->send_append(bytes, byte_count, logical->decoded_pcm.samples);
@@ -367,22 +365,19 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             continue;
         }
 
-        if (needs_rate_conversion) {
+        if (converts) {
             runtime->decoder->receive(nullptr, &samples_count);
             runtime->decoded_chunk.resize(static_cast<size_t>(samples_count.samples) * sizeof(float) * 2);
             runtime->decoder->receive(runtime->decoded_chunk.data(), nullptr);
 
-            if (params->playback_scalar != 1.0f) {
-                src_sample_rate *= params->playback_scalar;
-            }
-
-            ensure_stereo_rate_resampler(runtime->rate_resampler, logical->rate_resampler,
-                static_cast<int>(src_sample_rate), sample_rate);
-            process_stereo_rate_resampler(runtime->rate_resampler, logical->rate_resampler,
-                runtime->decoded_chunk.data(), samples_count.samples, logical->decoded_pcm);
-
+            converter.feed(reinterpret_cast<const float *>(runtime->decoded_chunk.data()), samples_count.samples);
+        } else if (!logical->decoded_pcm.samples.empty()) {
+            converter.passed_by(logical->decoded_pcm.samples.data() + logical->decoded_pcm.samples.size() - 2);
         }
     }
+
+    if (finished && static_cast<int>(logical->decoded_pcm.available_frames()) < granularity)
+        converter.finish(granularity - logical->decoded_pcm.available_frames(), current_step(), logical->decoded_pcm.samples);
 
     const uint32_t available_samples = logical->decoded_pcm.available_frames();
     const uint32_t samples_to_be_passed = std::min<uint32_t>(available_samples, granularity);
@@ -406,9 +401,6 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 }
 
 void PlayerModule::cleanup_voice_state(ModuleData &data) {
-    if (auto *runtime = static_cast<PlayerRuntimeState *>(data.runtime_state.get())) {
-        destroy_stereo_rate_resampler(runtime->rate_resampler);
-    }
     data.runtime_state.reset();
 }
 
@@ -420,8 +412,6 @@ bool PlayerModule::restore_logical_state(ModuleData &data, const std::vector<uin
     std::unique_ptr<PlayerLogicalState> restored;
     if (!logical_state_io::restore_player(in, restored))
         return false;
-    if (auto *runtime = static_cast<PlayerRuntimeState *>(data.runtime_state.get()))
-        destroy_stereo_rate_resampler(runtime->rate_resampler);
     data.runtime_state.reset();
     data.logical_state = std::move(restored);
     return true;

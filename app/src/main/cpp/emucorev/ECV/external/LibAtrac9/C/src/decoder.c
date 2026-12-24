@@ -6,6 +6,7 @@
 #include "tables.h"
 #include "unpack.h"
 #include "utility.h"
+#include <math.h>
 #include <string.h>
 
 static At9Status DecodeFrame(Frame* frame, BitReaderCxt* br);
@@ -43,18 +44,21 @@ static At9Status DecodeFrame(Frame* frame, BitReaderCxt* br)
 	return ERR_SUCCESS;
 }
 
-void PcmFloatToShort(Frame* frame, short* pcmOut)
+static void PcmFloatToShort(Frame* frame, short* pcmOut)
 {
 	const int channelCount = frame->Config->ChannelCount;
 	const int sampleCount = frame->Config->FrameSamples;
-	Channel** channels = frame->Channels;
-	int i = 0;
 
-	for (int smpl = 0; smpl < sampleCount; smpl++)
+	for (int ch = 0; ch < channelCount; ch++)
 	{
-		for (int ch = 0; ch < channelCount; ch++, i++)
+		const float* const pcm = frame->Channels[ch]->Pcm;
+		short* const out = pcmOut + ch;
+		for (int smpl = 0; smpl < sampleCount; smpl++)
 		{
-			pcmOut[i] = Clamp16(Round(channels[ch]->Pcm[smpl]));
+			float value = floorf(pcm[smpl] + 0.5f);
+			value = value < -32768.0f ? -32768.0f : value;
+			value = value > 32767.0f ? 32767.0f : value;
+			out[smpl * channelCount] = (short)value;
 		}
 	}
 }

@@ -175,44 +175,46 @@ static void InitMdctTables(int frameSizePower)
 static void GenerateTrigTables(int sizeBits)
 {
 	const int size = 1 << sizeBits;
-	double* sinTab = SinTables[sizeBits];
-	double* cosTab = CosTables[sizeBits];
+	float* sinTab = SinTables[sizeBits];
+	float* cosTab = CosTables[sizeBits];
 
 	for (int i = 0; i < size; i++)
 	{
 		const double value = M_PI * (4 * i + 1) / (4 * size);
-		sinTab[i] = sin(value);
-		cosTab[i] = cos(value);
+		sinTab[i] = (float)sin(value);
+		cosTab[i] = (float)cos(value);
 	}
 }
 
 static void GenerateShuffleTable(int sizeBits)
 {
 	const int size = 1 << sizeBits;
-	int* table = ShuffleTables[sizeBits];
+	unsigned char* table = ShuffleTables[sizeBits];
 
 	for (int i = 0; i < size; i++)
 	{
-		table[i] = BitReverse32(i ^ (i / 2), sizeBits);
+		// even places are real parts, odd ones imaginary parts: imdct.c keeps them apart
+		const unsigned int place = BitReverse32(i ^ (i / 2), sizeBits);
+		table[i] = (unsigned char)((place >> 1) + (place & 1) * (size >> 1));
 	}
 }
 
 static void GenerateMdctWindow(int frameSizePower)
 {
 	const int frameSize = 1 << frameSizePower;
-	double* mdct = MdctWindow[frameSizePower - 6];
+	float* mdct = MdctWindow[frameSizePower - 6];
 
 	for (int i = 0; i < frameSize; i++)
 	{
-		mdct[i] = (sin(((i + 0.5) / frameSize - 0.5) * M_PI) + 1.0) * 0.5;
+		mdct[i] = (float)((sin(((i + 0.5) / frameSize - 0.5) * M_PI) + 1.0) * 0.5);
 	}
 }
 
 static void GenerateImdctWindow(int frameSizePower)
 {
 	const int frameSize = 1 << frameSizePower;
-	double* imdct = ImdctWindow[frameSizePower - 6];
-	double* mdct = MdctWindow[frameSizePower - 6];
+	float* imdct = ImdctWindow[frameSizePower - 6];
+	float* mdct = MdctWindow[frameSizePower - 6];
 
 	for (int i = 0; i < frameSize; i++)
 	{

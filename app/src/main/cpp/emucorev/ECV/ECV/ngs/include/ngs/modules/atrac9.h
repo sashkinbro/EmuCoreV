@@ -17,7 +17,7 @@
 
 #pragma once
 
-#include <ngs/rate_resampler.h>
+#include <ngs/rate_converter.h>
 #include <ngs/system.h>
 #include <ngs/types.h>
 
@@ -69,8 +69,7 @@ namespace ngs {
 
 struct Atrac9LogicalState : public ModuleLogicalState {
     PCMFrameQueue decoded_pcm;
-    // preserve enough recent resampler input to rebuild the swresample state later
-    StereoRateResamplerLogicalState rate_resampler;
+    RateConverter rate_converter;
     std::vector<uint8_t> superframe_staging;
     // Reserved slots retain the historical save-state layout.
     uint32_t diag_superframes = 0;
@@ -102,10 +101,11 @@ struct Atrac9LogicalState : public ModuleLogicalState {
 
 struct Atrac9RuntimeState : public ModuleRuntimeState {
     std::unique_ptr<Atrac9DecoderState> decoder;
-    StereoRateResamplerRuntimeState rate_resampler;
     std::vector<uint8_t> decoded_superframe_samples;
     std::vector<uint8_t> temporary_bytes;
     bool decoder_synced = false;
+    // the decoder has gone on since Atrac9LogicalState::saved_state: its history is taken when somebody saves
+    bool decoder_ahead = false;
 };
 
 class Atrac9Module : public Module {

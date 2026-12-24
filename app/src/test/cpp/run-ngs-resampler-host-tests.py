@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="emucorev-ngs-resampler-") as temporary:
         obj = Path(temporary) / (source.stem + ".o")
         subprocess.run([str(Path(cxx).with_name("gcc.exe")), "-std=c11", "-c", str(source), "-o", str(obj)], check=True, env=env, timeout=30)
         c_objects.append(obj)
-    sources = [here / "ngs_resampler_host.cpp", core / "ngs/src/rate_resampler.cpp",
+    sources = [here / "ngs_resampler_host.cpp", core / "ngs/src/rate_converter.cpp",
                core / "codec/src/pcm.cpp", core / "codec/src/decoder.cpp", core / "codec/src/atrac9.cpp",
                gtest / "src/gtest-all.cc", gtest / "src/gtest_main.cc"]
     subprocess.run([cxx, "-std=c++23", "-pthread", "-DFMT_HEADER_ONLY", "-DSPDLOG_FMT_EXTERNAL",

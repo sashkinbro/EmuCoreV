@@ -23,13 +23,13 @@ static void DequantizeQuantUnit(Channel* channel, int band)
 {
 	const int subBandIndex = QuantUnitToCoeffIndex[band];
 	const int subBandCount = QuantUnitToCoeffCount[band];
-	const double stepSize = QuantizerStepSize[channel->Precisions[band]];
-	const double stepSizeFine = QuantizerFineStepSize[channel->PrecisionsFine[band]];
+	const float stepSize = QuantizerStepSize[channel->Precisions[band]];
+	const float stepSizeFine = QuantizerFineStepSize[channel->PrecisionsFine[band]];
 
 	for (int sb = 0; sb < subBandCount; sb++)
 	{
-		const double coarse = channel->QuantizedSpectra[subBandIndex + sb] * stepSize;
-		const double fine = channel->QuantizedSpectraFine[subBandIndex + sb] * stepSizeFine;
+		const float coarse = channel->QuantizedSpectra[subBandIndex + sb] * stepSize;
+		const float fine = channel->QuantizedSpectraFine[subBandIndex + sb] * stepSizeFine;
 		channel->Spectra[subBandIndex + sb] = coarse + fine;
 	}
 }
@@ -45,7 +45,7 @@ void ScaleSpectrumBlock(Block* block)
 static void ScaleSpectrumChannel(Channel* channel)
 {
 	 const int quantUnitCount = channel->Block->QuantizationUnitCount;
-	 double* spectra = channel->Spectra;
+	 float* spectra = channel->Spectra;
 
 	 for (int i = 0; i < quantUnitCount; i++)
 	 {

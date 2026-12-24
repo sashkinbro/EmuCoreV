@@ -140,13 +140,41 @@ TEST(NgsAtrac9Decoder, CapturePendingKeyOnResetDoesNotMutateLiveAudioAndPreserve
     const double overlap = before.Channels[0]->Mdct.ImdctPrevious[0];
     const auto rng = before.Channels[0]->Rng.StateA;
     std::vector<uint8_t> blob;
-    ngs::logical_state_io::capture_atrac9_snapshot(&state, &original, blob);
+    ngs::logical_state_io::capture_atrac9_snapshot(&state, &original, false, blob);
     EXPECT_DOUBLE_EQ(before.Channels[0]->Mdct.ImdctPrevious[0], overlap);
     EXPECT_EQ(before.Channels[0]->Rng.StateA, rng);
     EXPECT_FALSE(state.saved_state.has_history);
     std::unique_ptr<ngs::Atrac9LogicalState> restored;
     ASSERT_TRUE(ngs::logical_state_io::restore_atrac9(blob, restored));
     original.load_state(&state.saved_state);
+    rebuilt.load_state(&restored->saved_state);
+    prepare_at9_noise_frame(before);
+    prepare_at9_noise_frame(after);
+    synthesize_at9_noise_frame(before);
+    synthesize_at9_noise_frame(after);
+    for (int channel = 0; channel < 2; ++channel)
+        for (int sample = 0; sample < 256; ++sample)
+            ASSERT_EQ(before.Channels[channel]->Pcm[sample], after.Channels[channel]->Pcm[sample]);
+}
+
+TEST(NgsAtrac9Decoder, HistoryOfADecoderThatWentOnIsTakenWhenTheStateIsSaved) {
+    const uint32_t config = std::bit_cast<uint32_t>(std::array<uint8_t, 4>{ 0xFE, 0x74, 0x3F, 0xE0 });
+    Atrac9DecoderState original(config), rebuilt(config);
+    ASSERT_TRUE(original.valid);
+    ASSERT_TRUE(rebuilt.valid);
+    auto &before = static_cast<at9_test::Atrac9Handle *>(original.decoder_handle)->Frame;
+    auto &after = static_cast<at9_test::Atrac9Handle *>(rebuilt.decoder_handle)->Frame;
+    ngs::Atrac9LogicalState state;
+    state.decoder_config = config;
+    prepare_at9_noise_frame(before);
+    synthesize_at9_noise_frame(before);
+    original.export_state(&state.saved_state); // an older history, of one frame ago
+    prepare_at9_noise_frame(before);
+    synthesize_at9_noise_frame(before);
+    std::vector<uint8_t> blob;
+    ngs::logical_state_io::capture_atrac9_snapshot(&state, &original, true, blob);
+    std::unique_ptr<ngs::Atrac9LogicalState> restored;
+    ASSERT_TRUE(ngs::logical_state_io::restore_atrac9(blob, restored));
     rebuilt.load_state(&restored->saved_state);
     prepare_at9_noise_frame(before);
     prepare_at9_noise_frame(after);

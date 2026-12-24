@@ -137,10 +137,9 @@ if(ANDROID AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     target_compile_definitions(emucorev-core-tests PRIVATE
         "$<TARGET_PROPERTY:ECV,COMPILE_DEFINITIONS>")
 
-    # The NGS signal path against what it replaced, incl. the real libswresample (statically linked here, no emulator involved).
+    # The NGS reverb and PCM decoder against what they replaced (statically linked here, no emulator involved).
     add_executable(emucorev-ngs-parity EXCLUDE_FROM_ALL
-        "${EMUCOREV_BRIDGE_DIR}/../../../test/core-api/ngs_parity_tests.cpp"
-        "${VITA3K_CORE_DIR}/ngs/src/float_resampler.cpp")
+        "${EMUCOREV_BRIDGE_DIR}/../../../test/core-api/ngs_parity_tests.cpp")
     target_include_directories(emucorev-ngs-parity PRIVATE "${VITA3K_CORE_DIR}/ngs/include")
     target_link_libraries(emucorev-ngs-parity PRIVATE ffmpeg googletest)
 endif()

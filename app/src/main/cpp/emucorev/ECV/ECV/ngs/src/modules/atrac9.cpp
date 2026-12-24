@@ -92,6 +92,10 @@ inline float convert_s16_to_stereo_f32_and_peak(const int16_t *src, float *dst, 
 }
 } // namespace
 
+static uint32_t playback_step(const SceNgsAT9Params &params, const ModuleData &data) {
+    return RateConverter::step_of(params.playback_frequency, params.playback_scalar, data.parent->rack->system->sample_rate);
+}
+
 SwrContext *Atrac9Module::swr_mono_to_stereo = nullptr;
 SwrContext *Atrac9Module::swr_stereo = nullptr;
 
@@ -114,18 +118,20 @@ void Atrac9Module::on_state_change(const MemState &mem, ModuleData &data, const 
         logical->current_loop_count = 0;
         state->current_buffer = 0;
         logical->decoded_pcm.clear();
-        logical->rate_resampler.reset();
+        logical->rate_converter.reset();
         logical->superframe_staging.clear();
         logical->starved_ticks = 0;
         logical->in_underrun_wait = false;
         std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
-        if (auto *runtime = static_cast<Atrac9RuntimeState *>(data.runtime_state.get()))
+        if (auto *runtime = static_cast<Atrac9RuntimeState *>(data.runtime_state.get())) {
             runtime->decoder_synced = false;
+            runtime->decoder_ahead = false;
+        }
     } else if (data.parent->is_keyed_off && data.parent->state == VOICE_STATE_AVAILABLE) {
         state->current_byte_position_in_buffer = 0;
         logical->current_loop_count = 0;
         state->current_buffer = 0;
-        logical->rate_resampler.reset();
+        logical->rate_converter.reset();
     }
 }
 
@@ -138,6 +144,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     if (!runtime->decoder || config_changed) {
         runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
         runtime->decoder_synced = false;
+        runtime->decoder_ahead = false;
         if (config_changed) {
             logical->decoder_config = params->config_data;
             std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
@@ -214,6 +221,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
                 std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
                 runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
                 runtime->decoder_synced = false;
+                runtime->decoder_ahead = false;
             }
             callback_requested_update_abort = data.invoke_callback(kern, mem, thread_id, SCE_NGS_AT9_LOOPED_BUFFER, logical->current_loop_count,
                 params->buffer_params[state->current_buffer].buffer.address());
@@ -328,29 +336,19 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
             logical->diag_silent_streak = 0;
         if (logical->diag_silent_streak >= 12 && (logical->diag_silent_streak % 96) == 12) {
             LOG_DEBUG("Recreating ATRAC9 decoder after {} silent superframes", logical->diag_silent_streak);
-            std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
             logical->superframe_staging.clear();
             runtime->decoder = std::make_unique<Atrac9DecoderState>(params->config_data);
-            runtime->decoder_synced = false;
         }
     }
 
-    const int32_t sample_rate = data.parent->rack->system->sample_rate;
-    if (params->playback_scalar != 1 || static_cast<int>(std::round(params->playback_frequency)) != sample_rate || logical->rate_resampler.in_use()) {
-        double src_sample_rate = params->playback_frequency;
-        if (params->playback_scalar != 1.0f) {
-            src_sample_rate *= params->playback_scalar;
-        }
-
-        ensure_stereo_rate_resampler(runtime->rate_resampler, logical->rate_resampler,
-            static_cast<int>(src_sample_rate), sample_rate);
-        // sssume skipped samples happen before playback-rate scaling
-        decoded_size = process_stereo_rate_resampler(runtime->rate_resampler, logical->rate_resampler,
-            runtime->decoded_superframe_samples.data() + decoded_start_offset * sizeof(float) * 2, decoded_size,
-            logical->decoded_pcm);
-
-    } else {
-        logical->decoded_pcm.append_bytes(runtime->decoded_superframe_samples.data() + decoded_start_offset * sizeof(float) * 2, decoded_size);
+    // assume skipped samples happen before playback-rate scaling
+    const auto *const decoded = reinterpret_cast<const float *>(runtime->decoded_superframe_samples.data()) + static_cast<size_t>(decoded_start_offset) * 2;
+    if (logical->rate_converter.converts(playback_step(*params, data))) {
+        logical->rate_converter.feed(decoded, decoded_size);
+        decoded_size = 0; // the converter's frames are counted when they leave it
+    } else if (decoded_size != 0) {
+        logical->decoded_pcm.append_bytes(reinterpret_cast<const uint8_t *>(decoded), decoded_size);
+        logical->rate_converter.passed_by(decoded + (static_cast<size_t>(decoded_size) - 1) * 2);
     }
 
     if (got_decode_error) {
@@ -369,8 +367,6 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
 
         // flush or we'll get an error next time we want to decode
         runtime->decoder->flush();
-        std::memset(&logical->saved_state, 0, sizeof(logical->saved_state));
-        runtime->decoder_synced = false;
     }
 
     logical->superframe_staging.clear();
@@ -379,7 +375,7 @@ bool Atrac9Module::decode_more_data(KernelState &kern, const MemState &mem, cons
     state->samples_generated_total += decoded_size * SCE_NGS_MAX_SYSTEM_CHANNELS;
     state->bytes_consumed_since_key_on += superframe_size;
     state->total_bytes_consumed += superframe_size;
-    runtime->decoder->export_state(&logical->saved_state);
+    runtime->decoder_ahead = true;
 
     return true;
 }
@@ -422,7 +418,17 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
 
     bool is_finished = false;
     // call decode more data until we either have an error or reached end of data
+    RateConverter &converter = logical->rate_converter;
+    const auto count_generated = [&](const uint32_t frames) {
+        state->samples_generated_since_key_on += frames * SCE_NGS_MAX_SYSTEM_CHANNELS;
+        state->samples_generated_total += frames * SCE_NGS_MAX_SYSTEM_CHANNELS;
+        return frames != 0;
+    };
     while (static_cast<int32_t>(logical->decoded_pcm.available_frames()) < data.parent->rack->system->granularity) {
+        const uint32_t missing_frames = data.parent->rack->system->granularity - logical->decoded_pcm.available_frames();
+        const uint32_t step = playback_step(*params, data);
+        if (converter.converts(step) && count_generated(converter.take(missing_frames, step, logical->decoded_pcm.samples)))
+            continue;
         bool callback_requested_update_abort = false;
         if (!decode_more_data(kern, mem, thread_id, data, params, state, logical, runtime, callback_requested_update_abort, scheduler_lock, voice_lock)) {
             if (callback_requested_update_abort)
@@ -434,6 +440,8 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
     }
 
     const uint32_t granularity = static_cast<uint32_t>(data.parent->rack->system->granularity);
+    if (is_finished && logical->decoded_pcm.available_frames() < granularity)
+        count_generated(converter.finish(granularity - logical->decoded_pcm.available_frames(), playback_step(*params, data), logical->decoded_pcm.samples));
     const uint32_t available_samples = logical->decoded_pcm.available_frames();
     const uint32_t samples_to_be_passed = std::min<uint32_t>(available_samples, granularity);
 
@@ -470,15 +478,13 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
 void Atrac9Module::capture_logical_state(const ModuleData &data, std::vector<uint8_t> &out) const {
     const auto *logical = static_cast<const Atrac9LogicalState *>(data.logical_state.get());
     const auto *runtime = static_cast<const Atrac9RuntimeState *>(data.runtime_state.get());
-    logical_state_io::capture_atrac9_snapshot(logical, runtime ? runtime->decoder.get() : nullptr, out);
+    logical_state_io::capture_atrac9_snapshot(logical, runtime ? runtime->decoder.get() : nullptr, runtime && runtime->decoder_ahead, out);
 }
 
 bool Atrac9Module::restore_logical_state(ModuleData &data, const std::vector<uint8_t> &in) const {
     std::unique_ptr<Atrac9LogicalState> restored;
     if (!logical_state_io::restore_atrac9(in, restored))
         return false;
-    if (auto *runtime = static_cast<Atrac9RuntimeState *>(data.runtime_state.get()))
-        destroy_stereo_rate_resampler(runtime->rate_resampler);
     data.runtime_state.reset();
     data.logical_state = std::move(restored);
     return true;
@@ -496,9 +502,6 @@ void Atrac9Module::free_swr_contexts() {
 }
 
 void Atrac9Module::cleanup_voice_state(ModuleData &data) {
-    if (auto *runtime = static_cast<Atrac9RuntimeState *>(data.runtime_state.get())) {
-        destroy_stereo_rate_resampler(runtime->rate_resampler);
-    }
     data.runtime_state.reset();
 }
 
