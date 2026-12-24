@@ -34,7 +34,7 @@ const val OUR_PROJECTS_GITHUB_PROFILE_URL = "https://github.com/sashkinbro"
 /** Ordered by importance: X, V, R, A, H, D, C (the running app is filtered out). */
 val ourProjects: List<OurProject> = listOf(
     OurProject(
-        packageName = "com.sbro.emucorev",
+        packageName = "com.sbro.emucorex",
         name = "EmuCoreX",
         platform = "PlayStation 2",
         descriptionRes = R.string.projects_desc_x,
@@ -104,7 +104,7 @@ val ourProjects: List<OurProject> = listOf(
         platform = "Nintendo",
         descriptionRes = R.string.projects_desc_d,
         githubUrl = "https://github.com/sashkinbro/EmuCoreD",
-        onGooglePlay = false,
+        onGooglePlay = true,
         websiteUrl = "https://emucored.web.app",
         gradientStart = Color(0xFFFF5252),
         gradientEnd = Color(0xFFC2185B),
