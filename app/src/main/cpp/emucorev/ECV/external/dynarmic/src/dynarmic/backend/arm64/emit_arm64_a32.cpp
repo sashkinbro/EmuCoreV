@@ -335,13 +335,13 @@ static void EmitTwoWays(oaknut::CodeGenerator& code, EmitContext& ctx, u32 branc
         });
     }
     const IR::LocationDescriptor self = ctx.block.Location();
-    if (const IR::Inst* const load = then_link->next == self || else_link->next == self ? FindWaitedLoad(ctx) : nullptr) {
+    if (const auto waited = then_link->next == self || else_link->next == self ? FindWaitedLoad(ctx) : std::nullopt) {
         const bool then_waits = then_link->next == self;
         const std::ptrdiff_t branch_offset = code.xptr<CodePtr>() - ctx.ebi.entry_point;
         code.NOP();
-        ctx.deferred_emits.emplace_back([&code, &ctx, branch = then_waits ? branch : InvertBranch(branch), branch_offset, load, self] {
+        ctx.deferred_emits.emplace_back([&code, &ctx, branch = then_waits ? branch : InvertBranch(branch), branch_offset, waited = *waited, self] {
             PatchBranchIf(ctx, branch, branch_offset, code.xptr<CodePtr>() - ctx.ebi.entry_point);
-            EmitWaitForChange(code, ctx, load);
+            EmitWaitForChange(code, ctx, waited);
             EmitLinkedBranch(code, ctx, self);
         });
         EmitLinkedBranch(code, ctx, then_waits ? else_link->next : then_link->next);

@@ -5,6 +5,9 @@
 
 #include "dynarmic/backend/arm64/emit_arm64_memory.h"
 
+#include <algorithm>
+#include <array>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 
@@ -1018,11 +1021,20 @@ static bool KernelSendsEvents() {
 #endif
 }
 
-const IR::Inst* FindWaitedLoad(EmitContext& ctx) {
+static const IR::Inst* Behind(const IR::Value& value, std::initializer_list<IR::Opcode> skipped) {
+    const IR::Inst* inst = value.IsImmediate() ? nullptr : value.GetInst();
+    while (inst && std::find(skipped.begin(), skipped.end(), inst->GetOpcode()) != skipped.end()) {
+        inst = inst->GetArg(0).IsImmediate() ? nullptr : inst->GetArg(0).GetInst();
+    }
+    return inst;
+}
+
+std::optional<WaitedLoad> FindWaitedLoad(EmitContext& ctx) {
     if (!ExclusiveInCode(ctx) || !KernelSendsEvents()) {
-        return nullptr;
+        return std::nullopt;
     }
     const IR::Inst* load = nullptr;
+    std::array<const IR::Inst*, guest_register_count> holds{};  // what the registers get in the end
     u32 read = 0, written = 0;
     for (const IR::Inst& inst : ctx.block) {
         switch (inst.GetOpcode()) {
@@ -1031,42 +1043,86 @@ const IR::Inst* FindWaitedLoad(EmitContext& ctx) {
             break;
         case IR::Opcode::A32SetRegister:
             written |= 1u << static_cast<u32>(inst.GetArg(0).GetA32RegRef());
+            if (const size_t reg = static_cast<size_t>(inst.GetArg(0).GetA32RegRef()); reg < holds.size()) {
+                holds[reg] = Behind(inst.GetArg(1), {IR::Opcode::Identity, IR::Opcode::ZeroExtendByteToWord, IR::Opcode::ZeroExtendHalfToWord});
+            }
             break;
         case IR::Opcode::A32SetCpsrNZCV:
         case IR::Opcode::A32SetCpsrNZ:
         case IR::Opcode::A32SetCpsrNZC:
             break;
         case IR::Opcode::A32ExclusiveReadMemory32:
+        case IR::Opcode::A32ReadMemory8:
+        case IR::Opcode::A32ReadMemory16:
+        case IR::Opcode::A32ReadMemory32:
             if (load) {
-                return nullptr;
+                return std::nullopt;
             }
             load = &inst;
             break;
         default:
             if (inst.IsMemoryReadOrWrite() || inst.MayHaveSideEffects() || inst.ReadsFromCPSR()) {
-                return nullptr;
+                return std::nullopt;
             }
             break;
         }
     }
     // (a register that comes in and is changed: the next round is another one)
-    return (read & written) == 0 ? load : nullptr;
+    if (!load || (read & written) != 0) {
+        return std::nullopt;
+    }
+    WaitedLoad waited{.load = load};
+    if (load->GetOpcode() == IR::Opcode::A32ExclusiveReadMemory32) {
+        return waited;
+    }
+    const IR::Inst* address = Behind(load->GetArg(1), {IR::Opcode::Identity});
+    if (address && address->GetOpcode() == IR::Opcode::Add32 && address->GetArg(1).IsImmediate() && address->GetArg(2).IsImmediate()) {
+        waited.offset = address->GetArg(1).GetU32() + (address->GetArg(2).GetU1() ? 1 : 0);
+        address = Behind(address->GetArg(0), {IR::Opcode::Identity});
+    }
+    const auto value = std::find(holds.begin(), holds.end(), load);
+    if (!address || address->GetOpcode() != IR::Opcode::A32GetRegister || waited.offset > 0xFFF || value == holds.end()) {
+        return std::nullopt;
+    }
+    waited.address_register = static_cast<int>(address->GetArg(0).GetA32RegRef());
+    waited.value_register = static_cast<int>(value - holds.begin());
+    return waited.address_register < guest_register_count ? std::optional{waited} : std::nullopt;
 }
 
-void EmitWaitForChange(oaknut::CodeGenerator& code, EmitContext& ctx, const IR::Inst* load) {
-    const auto marker = ShouldFastmem(ctx, const_cast<IR::Inst*>(load));
+void EmitWaitForChange(oaknut::CodeGenerator& code, EmitContext& ctx, const WaitedLoad& waited) {
+    const auto marker = ShouldFastmem(ctx, const_cast<IR::Inst*>(waited.load));
     if (!marker) {
         return;
     }
     const size_t reservation = ctx.conf.state_exclusive_offset;
     SharedLabel again = GenSharedLabel();
-    code.LDR(Wscratch0, Xstate, reservation);
+    oaknut::WReg Wknown = Wscratch1;
+    if (waited.address_register < 0) {
+        code.LDR(Wscratch0, Xstate, reservation);
+        code.LDR(Wscratch1, Xstate, reservation + reservation_value);
+    } else {
+        code.ADD(Wscratch0, oaknut::WReg{HostRegisterOfGuest(waited.address_register)}, waited.offset);
+        Wknown = oaknut::WReg{HostRegisterOfGuest(waited.value_register)};
+    }
+    // an exclusive load has to be aligned, a plain one of the guest does not
+    const auto opcode = waited.load->GetOpcode();
+    if (opcode == IR::Opcode::A32ReadMemory32) {
+        code.TBNZ(Wscratch0, 1, *again);
+    }
+    if (opcode == IR::Opcode::A32ReadMemory32 || opcode == IR::Opcode::A32ReadMemory16) {
+        code.TBNZ(Wscratch0, 0, *again);
+    }
     code.ADD(Xscratch0, Xfastmem, Xscratch0);
-    code.LDR(Wscratch1, Xstate, reservation + reservation_value);
     const auto access = code.xptr<CodePtr>();
-    // from here on a store of anybody to the word is an event
-    code.LDAXR(Wscratch0, Xscratch0);
-    code.EOR(Wscratch0, Wscratch0, Wscratch1);
+    // from here on a store of anybody to the memory is an event
+    if (opcode == IR::Opcode::A32ReadMemory8) {
+        code.LDAXRB(Wscratch0, Xscratch0);
+    } else if (opcode == IR::Opcode::A32ReadMemory16) {
+        code.LDAXRH(Wscratch0, Xscratch0);
+    } else {
+        code.LDAXR(Wscratch0, Xscratch0);
+    }
+    code.EOR(Wscratch0, Wscratch0, Wknown);
     code.CBNZ(Wscratch0, *again);
     code.WFE();
     AddExclusivePatchInfo(code, ctx, *marker, access);
