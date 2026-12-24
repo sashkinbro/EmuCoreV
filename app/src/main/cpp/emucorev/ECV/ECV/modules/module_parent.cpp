@@ -36,6 +36,8 @@
 #include <io/vfs.h>
 #include <kernel/load_self.h>
 #include <kernel/state.h>
+#include <kernel/sync_primitives.h>
+#include <kernel/thread/thread_state.h>
 #include <module/load_module.h>
 #include <nids/functions.h>
 #include <packages/license.h>
@@ -240,13 +242,44 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 
 // The imports that run inside the JIT's system call: they read or write registers and memory and return. Never add one that waits,
 // runs guest code, sends renderer commands or changes the thread: those need the run loop. One that computes with floats sets
-// HostFloatMode for that.
+// HostFloatMode for that. The ones done "at once" are calls that wait or wake now and then: those times they go the ordinary way.
 struct LeafImport {
     uint32_t nid;
     const ImportFn *fn;
+    // instead of fn: does it if it can be done at once, else false and nothing has happened
+    bool (*at_once)(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) = nullptr;
 };
 
+// r0: the mutex or its work area, r1: how many times
+template <SyncWeight weight, bool (*operation)(KernelState &, MemState &, ThreadState &, SceUID, int, SyncWeight)>
+static bool mutex_at_once(EmuEnvState &emuenv, CPUState &cpu, ThreadState &thread) {
+    SceUID uid = static_cast<SceUID>(read_reg(cpu, 0));
+    if constexpr (weight == SyncWeight::Light) {
+        const Ptr<const SceKernelLwMutexWork> workarea(read_reg(cpu, 0));
+        if (!workarea)
+            return false;
+        uid = workarea.get(emuenv.mem)->uid;
+    }
+    if (!operation(emuenv.kernel, emuenv.mem, thread, uid, static_cast<int>(read_reg(cpu, 1)), weight))
+        return false;
+    write_reg(cpu, 0, SCE_KERNEL_OK);
+    clear_exclusive(cpu);
+    return true;
+}
+
 static const LeafImport leaf_import_table[] = {
+#define AT_ONCE(nid, weight, operation) { nid, nullptr, &mutex_at_once<SyncWeight::weight, operation> },
+    AT_ONCE(0x46E7BE7B, Light, mutex_lock_at_once) // sceKernelLockLwMutex
+    AT_ONCE(0xA7819967, Light, mutex_lock_at_once) // sceKernelLockLwMutex_0
+    AT_ONCE(0xA6A2C915, Light, mutex_lock_at_once) // sceKernelTryLockLwMutex
+    AT_ONCE(0x9EF798C1, Light, mutex_lock_at_once) // sceKernelTryLockLwMutex_16XX
+    AT_ONCE(0x91FA6614, Light, mutex_unlock_at_once) // sceKernelUnlockLwMutex
+    AT_ONCE(0x499EA781, Light, mutex_unlock_at_once) // sceKernelUnlockLwMutex_0
+    AT_ONCE(0x120AFC8C, Light, mutex_unlock_at_once) // sceKernelUnlockLwMutex2
+    AT_ONCE(0x1D8D7945, Heavy, mutex_lock_at_once) // sceKernelLockMutex
+    AT_ONCE(0x72FC1F54, Heavy, mutex_lock_at_once) // sceKernelTryLockMutex
+    AT_ONCE(0x1A372EC8, Heavy, mutex_unlock_at_once) // sceKernelUnlockMutex
+#undef AT_ONCE
 #define LEAF(name, nid) { nid, &import_##name },
     LEAF(sceKernelGetProcessTime, 0x4C4672BF)
     LEAF(sceKernelGetProcessTimeLow, 0xE9F973B1)
@@ -325,8 +358,11 @@ static uint32_t leaf_import_nid(uint32_t leaf) {
     return leaf_import_table[leaf].nid;
 }
 
-static void call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, SceUID thread_id) {
+static bool call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, ThreadState &thread) {
     const LeafImport &import = leaf_import_table[leaf];
+    if (import.at_once)
+        return import.at_once(emuenv, cpu, thread);
+    const SceUID thread_id = thread.id;
 #if ECV_ORACLE
     const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, import.nid, thread_id);
 #endif
@@ -342,6 +378,7 @@ static void call_leaf_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, 
     if (prof_t0)
         ecv::oracle::prof::hle_leave(import.nid, prof_t0);
 #endif
+    return true;
 }
 
 void init_import_code(EmuEnvState &emuenv, bool enabled) {

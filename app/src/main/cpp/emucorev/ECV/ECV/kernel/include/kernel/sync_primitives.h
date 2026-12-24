@@ -293,6 +293,10 @@ int mutex_lock(KernelState &kernel, MemState &mem, const char *export_name, SceU
 int mutex_try_lock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int lock_count, SyncWeight weight);
 int mutex_unlock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int unlock_count, SyncWeight weight);
 int mutex_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID mutexid, SyncWeight weight);
+// The same for a thread that is in the middle of guest code: true if the lock was taken or given back, with nobody to wait for and nobody to
+// wake. Otherwise, mistakes included, nothing has changed and the ordinary call has to do it.
+bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int lock_count, SyncWeight weight);
+bool mutex_unlock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int unlock_count, SyncWeight weight);
 MutexPtr mutex_get(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID mutexid, SyncWeight weight);
 
 // RWLock

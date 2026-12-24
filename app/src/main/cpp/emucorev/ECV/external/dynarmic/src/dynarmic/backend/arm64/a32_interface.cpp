@@ -3,8 +3,11 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <algorithm>
 #include <memory>
 #include <mutex>
+#include <utility>
+#include <vector>
 
 #include <boost/icl/interval_set.hpp>
 #include <mcl/assert.hpp>
@@ -15,69 +18,152 @@
 #include "dynarmic/backend/arm64/a32_core.h"
 #include "dynarmic/backend/arm64/a32_jitstate.h"
 #include "dynarmic/common/atomic.h"
+#include "dynarmic/frontend/A32/a32_location_descriptor.h"
 #include "dynarmic/interface/A32/a32.h"
+#include "dynarmic/interface/A32/code_share.h"
 #include "dynarmic/interface/exclusive_monitor.h"
 
 namespace Dynarmic::A32 {
 
 using namespace Backend::Arm64;
 
+struct CodeShare::Impl {
+    mutable std::mutex mutex;
+    std::shared_ptr<A32AddressSpace> space;
+    size_t threads = 0;
+    bool foresees = false;  // somebody translates ahead
+    Experience experience;
+    std::vector<Place> foreseen;
+
+    std::shared_ptr<A32AddressSpace> Space(UserConfig conf) {
+        std::scoped_lock lock{mutex};
+        if (!space || space->Retired()) {
+            LearnFromSpace();
+            conf.flags_end_with_functions &= !experience.flags_outlive_functions;
+            space = std::make_shared<A32AddressSpace>(conf);
+            if (foresees) {
+                space->Expect(SortedEntries());
+            }
+        }
+        return space;
+    }
+
+    std::shared_ptr<A32AddressSpace> SpaceIfAny() const {
+        std::scoped_lock lock{mutex};
+        return space;
+    }
+
+    void Add(Experience&& more) {
+        experience.entries.insert(experience.entries.end(), more.entries.begin(), more.entries.end());
+        experience.flags_outlive_functions |= more.flags_outlive_functions;
+    }
+
+    void LearnFromSpace() {
+        if (space) {
+            Add(space->Learned());
+        }
+    }
+
+    std::shared_ptr<const std::vector<Place>> SortedEntries() const {
+        auto result = std::make_shared<std::vector<Place>>(experience.entries);
+        result->insert(result->end(), foreseen.begin(), foreseen.end());
+        const auto key = [](const Place& place) { return std::pair{A32::LocationDescriptor{IR::LocationDescriptor{place.location}}.PC(), place.location}; };
+        std::sort(result->begin(), result->end(), [&](const Place& a, const Place& b) { return key(a) < key(b); });
+        result->erase(std::unique(result->begin(), result->end(), [](const Place& a, const Place& b) { return a.location == b.location && a.code == b.code; }), result->end());
+        return result;
+    }
+};
+
+CodeShare::CodeShare()
+        : impl(std::make_unique<Impl>()) {}
+
+CodeShare::~CodeShare() = default;
+
+bool CodeShare::TranslateAhead(const UserConfig& conf) {
+    const auto space = impl->SpaceIfAny();
+    return space && space->TranslateAhead(conf);
+}
+
+CodeShare::Experience CodeShare::Learned() const {
+    std::scoped_lock lock{impl->mutex};
+    Experience result = impl->experience;
+    if (impl->space) {
+        Experience more = impl->space->Learned();
+        result.entries.insert(result.entries.end(), more.entries.begin(), more.entries.end());
+        result.flags_outlive_functions |= more.flags_outlive_functions;
+        result.code_size = more.code_size;
+    }
+    return result;
+}
+
+void CodeShare::Remember(Experience experience) {
+    std::scoped_lock lock{impl->mutex};
+    impl->foresees = true;
+    impl->Add(std::move(experience));
+    if (impl->space) {
+        impl->space->Expect(impl->SortedEntries());
+    }
+}
+
+void CodeShare::Foresee(std::vector<Place> places) {
+    std::scoped_lock lock{impl->mutex};
+    impl->foreseen.insert(impl->foreseen.end(), places.begin(), places.end());
+    if (impl->foresees && impl->space) {
+        impl->space->Expect(impl->SortedEntries());
+    }
+}
+
 struct Jit::Impl final {
-    Impl(Jit* jit_interface, A32::UserConfig conf)
+    Impl(Jit* jit_interface, A32::UserConfig conf_)
             : jit_interface(jit_interface)
-            , conf(conf)
-            , current_address_space(conf)
-            , core(conf) {
-        ConnectMonitor();
+            , conf(std::move(conf_))
+            , share(conf.code_share ? conf.code_share : std::make_shared<CodeShare>()) {
+        {
+            std::scoped_lock lock{share->impl->mutex};
+            share->impl->threads++;
+        }
+        EnterSpace();
+    }
+
+    ~Impl() {
+        space->Leave(thread);
+        std::scoped_lock lock{share->impl->mutex};
+        if (--share->impl->threads == 0) {
+            // Nobody will say from now on what changes in the memory of the guest
+            share->impl->LearnFromSpace();
+            share->impl->space.reset();
+        }
     }
 
     HaltReason Run() {
-        ASSERT(!jit_interface->is_executing);
-        PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&halt_reason)));
-
-        jit_interface->is_executing = true;
-        SCOPE_EXIT {
-            jit_interface->is_executing = false;
-        };
-
-        HaltReason hr = core.Run(current_address_space, current_state, &halt_reason);
-
-        PerformRequestedCacheInvalidation(hr);
-
-        return hr;
+        return Execute(&A32Core::Run);
     }
 
     HaltReason Step() {
-        ASSERT(!jit_interface->is_executing);
-        PerformRequestedCacheInvalidation(static_cast<HaltReason>(Atomic::Load(&halt_reason)));
-
-        jit_interface->is_executing = true;
-        SCOPE_EXIT {
-            jit_interface->is_executing = false;
-        };
-
-        HaltReason hr = core.Step(current_address_space, current_state, &halt_reason);
-
-        PerformRequestedCacheInvalidation(hr);
-
-        return hr;
+        return Execute(&A32Core::Step);
     }
 
     void ClearCache() {
-        std::unique_lock lock{invalidation_mutex};
-        invalidate_entire_cache = true;
-        HaltExecution(HaltReason::CacheInvalidation);
+        if (const auto current = share->impl->SpaceIfAny()) {
+            current->Retire();
+        }
     }
 
     void InvalidateCacheRange(std::uint32_t start_address, std::size_t length) {
-        std::unique_lock lock{invalidation_mutex};
-        invalid_cache_ranges.add(boost::icl::discrete_interval<u32>::closed(start_address, static_cast<u32>(start_address + length - 1)));
-        HaltExecution(HaltReason::CacheInvalidation);
+        if (length == 0) {
+            return;
+        }
+        // Blocks of a retired space lead nowhere any more
+        if (const auto current = share->impl->SpaceIfAny()) {
+            boost::icl::interval_set<u32> ranges;
+            ranges.add(boost::icl::discrete_interval<u32>::closed(start_address, static_cast<u32>(start_address + length - 1)));
+            current->InvalidateCacheRanges(ranges);
+        }
     }
 
     void Reset() {
         current_state = {};
-        ConnectMonitor();
+        ConnectState();
     }
 
     void HaltExecution(HaltReason hr) {
@@ -131,44 +217,50 @@ struct Jit::Impl final {
     }
 
 private:
-    void ConnectMonitor() {
-        current_state.exclusive_counters = conf.global_monitor ? conf.global_monitor->Counters() : nullptr;
-    }
+    HaltReason Execute(HaltReason (*how)(A32AddressSpace&, A32JitState&, ThreadCode&, volatile u32*)) {
+        ASSERT(!jit_interface->is_executing);
+        jit_interface->is_executing = true;
+        SCOPE_EXIT {
+            jit_interface->is_executing = false;
+        };
 
-    void PerformRequestedCacheInvalidation(HaltReason hr) {
-        if (Has(hr, HaltReason::CacheInvalidation)) {
-            std::unique_lock lock{invalidation_mutex};
-
-            ClearHalt(HaltReason::CacheInvalidation);
-
-            if (invalidate_entire_cache) {
-                current_address_space.ClearCache();
-
-                invalidate_entire_cache = false;
-                invalid_cache_ranges.clear();
-                return;
+        while (true) {
+            if (space->Retired()) {
+                space->Leave(thread);
+                EnterSpace();
             }
-
-            if (!invalid_cache_ranges.empty()) {
-                current_address_space.InvalidateCacheRanges(invalid_cache_ranges);
-
-                invalid_cache_ranges.clear();
-                return;
+            const HaltReason hr = how(*space, current_state, thread, &halt_reason);
+            if (hr != HaltReason{} || !space->Retired()) {
+                return hr;
             }
         }
     }
 
+    void EnterSpace() {
+        space = share->impl->Space(conf);
+        thread = space->NewThreadCode();
+        space->Join(thread);
+        ConnectState();
+    }
+
+    void ConnectState() {
+        current_state.exclusive_counters = conf.global_monitor ? conf.global_monitor->Counters() : nullptr;
+        current_state.callbacks = conf.callbacks;
+        current_state.conf = &conf;
+        current_state.coprocessor_data = conf.coprocessor_data;
+        current_state.thread_code = &thread;
+        current_state.fast_dispatch_table = thread.FastDispatchTable();
+        current_state.return_stack = thread.ReturnStackBase();
+    }
+
     Jit* jit_interface;
-    A32::UserConfig conf;
+    const A32::UserConfig conf;
+    const std::shared_ptr<CodeShare> share;
     A32JitState current_state{};
-    A32AddressSpace current_address_space;
-    A32Core core;
+    std::shared_ptr<A32AddressSpace> space;
+    ThreadCode thread;
 
     volatile u32 halt_reason = 0;
-
-    std::mutex invalidation_mutex;
-    boost::icl::interval_set<u32> invalid_cache_ranges;
-    bool invalidate_entire_cache = false;
 };
 
 Jit::Jit(UserConfig conf)

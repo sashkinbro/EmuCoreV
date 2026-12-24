@@ -87,7 +87,6 @@ TRACY_MODULE_NAME(SceGxm);
 
 namespace {
 constexpr uint32_t max_fragment_gxp_source_size = 16u * 1024u * 1024u;
-constexpr uint64_t max_fragment_gxp_source_total = 32ull * 1024u * 1024u;
 
 std::shared_ptr<const std::vector<uint8_t>> copy_gxp_program_source(
     Ptr<const SceGxmProgram> program_ptr, EmuEnvState &emuenv) {
@@ -106,33 +105,7 @@ std::shared_ptr<const std::vector<uint8_t>> copy_gxp_program_source(
         || !is_valid_addr_range(mem, address, static_cast<Address>(end)))
         return {};
 
-    uint64_t retained_bytes = 0;
-    std::set<const std::vector<uint8_t> *> retained_sources;
-    const auto visit_source = [&](const auto &programs) -> std::shared_ptr<const std::vector<uint8_t>> {
-        for (const auto &[_, info] : programs) {
-            if (!info.program_source)
-                continue;
-            if (retained_sources.insert(info.program_source.get()).second) {
-                if (info.program_source->size() > max_fragment_gxp_source_total - retained_bytes)
-                    return {};
-                retained_bytes += info.program_source->size();
-            }
-            if (info.program.address() == address && info.program_source->size() == program->size
-                && std::memcmp(info.program_source->data(), program, program->size) == 0)
-                return info.program_source;
-        }
-        return {};
-    };
-    if (auto existing = visit_source(emuenv.gxm.fragment_programs))
-        return existing;
-    if (auto existing = visit_source(emuenv.gxm.vertex_programs))
-        return existing;
-    if (program->size > max_fragment_gxp_source_total - retained_bytes)
-        return {};
-
-    auto bytes = std::make_shared<std::vector<uint8_t>>(program->size);
-    std::memcpy(bytes->data(), program, program->size);
-    return bytes;
+    return emuenv.gxm.program_sources.get(address, reinterpret_cast<const uint8_t *>(program), program->size);
 }
 
 void release_tracked_program_sources(EmuEnvState &emuenv) {

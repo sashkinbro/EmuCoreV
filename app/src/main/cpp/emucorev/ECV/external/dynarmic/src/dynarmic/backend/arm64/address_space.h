@@ -5,10 +5,12 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdlib>
-#include <map>
+#include <deque>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include <mcl/stdint.hpp>
 #include <oaknut/code_block.hpp>
@@ -18,12 +20,58 @@
 
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/fastmem.h"
+#include "dynarmic/backend/arm64/location_map.h"
 #include "dynarmic/backend/arm64/stack_layout.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
 
 namespace Dynarmic::Backend::Arm64 {
+
+// What every thread has of its own of the code it shares with the others
+class ThreadCode {
+public:
+    // Guest location -> code, looked up by the emitted dispatcher itself. A copy of what block_entries holds: an entry leaves
+    // together with its block. Zero pages mean "empty", so a thread only pays for the part it uses.
+    // The thread fills it itself; others only take entries away, by the location alone.
+    struct FastDispatchEntry {
+        u64 inverted_location;
+        CodePtr code_ptr;
+    };
+    static constexpr size_t fast_dispatch_bits = 13;
+    static size_t FastDispatchIndex(u64 location) {
+        const u32 pc = static_cast<u32>(location);
+        return ((pc ^ (pc >> fast_dispatch_bits)) >> 1) & ((size_t{1} << fast_dispatch_bits) - 1);
+    }
+    void AllocateFastDispatchTable();
+    void AddFastDispatchEntry(IR::LocationDescriptor descriptor, CodePtr code_ptr);
+    // The same look-up as in the emitted dispatcher, for the thread itself; null if the entry is not there
+    CodePtr FindFast(IR::LocationDescriptor descriptor) const {
+        if (!fast_dispatch_table) {
+            return nullptr;
+        }
+        const FastDispatchEntry& entry = fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+        return __atomic_load_n(&entry.inverted_location, __ATOMIC_RELAXED) == ~descriptor.Value() ? entry.code_ptr : nullptr;
+    }
+    void RemoveFastDispatchEntry(IR::LocationDescriptor descriptor);
+    void RemoveAllFastDispatchEntries();
+    void* FastDispatchTable() const { return fast_dispatch_table.get(); }
+
+    // The ring of the return stack, see stack_layout.h
+    void AllocateReturnStack();
+    void ForgetReturns();
+    RSBEntry* ReturnStackBase() const { return return_stack ? return_stack.get() + 1 : nullptr; }
+
+private:
+    struct FreeDeleter {
+        void operator()(void* p) const { std::free(p); }
+    };
+    std::unique_ptr<FastDispatchEntry[], FreeDeleter> fast_dispatch_table;  // null: not used
+    struct FreeReturnStack {
+        void operator()(RSBEntry* memory) const;
+    };
+    std::unique_ptr<RSBEntry, FreeReturnStack> return_stack;  // null: not used. The first entry never matches.
+};
 
 class AddressSpace {
 public:
@@ -34,17 +82,10 @@ public:
 
     CodePtr Get(IR::LocationDescriptor descriptor);
 
-    // Returns "most likely" LocationDescriptor assocated with the emitted code at that location
-    std::optional<IR::LocationDescriptor> ReverseGetLocation(CodePtr host_pc);
-
-    // Returns "most likely" entry_point associated with the emitted code at that location
-    CodePtr ReverseGetEntryPoint(CodePtr host_pc);
-
+    // Null if the code can not be had now (see `ahead` and `retired`)
     CodePtr GetOrEmit(IR::LocationDescriptor descriptor);
 
     void InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescriptor>& descriptors);
-
-    virtual void ClearCache();
 
     void DumpDisassembly() const;
 
@@ -52,6 +93,8 @@ protected:
     // GenerateIR found out that what it took for granted is wrong: the code this concerns goes, and it is asked again
     bool start_over = false;
     virtual void RemoveWrongCode() = 0;
+    // The code is not needed yet: nothing that is taken for granted changes for its sake
+    bool ahead = false;
 
     virtual EmitConfig GetEmitConfig() = 0;
     virtual void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) = 0;
@@ -73,40 +116,23 @@ protected:
     // Where the last branch of a block goes: the block to put right behind it, if there is one to foresee
     virtual std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const = 0;
     CodePtr Emit(std::vector<IR::Block>& blocks);
-    void Link(EmittedBlockInfo& block);
-    void LinkBlockLinks(const EmittedBlockInfo& block_info, IR::LocationDescriptor target_descriptor, const CodePtr target_ptr);
+    // The branches of new code to what is there already
+    void ConnectNewBlock(const EmittedBlockInfo& block, IR::LocationDescriptor location);
     void RelinkForDescriptor(IR::LocationDescriptor target_descriptor, CodePtr target_ptr);
 
-    FakeCall FastmemCallback(u64 host_pc);
+    virtual FakeCall FastmemCallback(u64 host_pc);
 
-    // Guest location -> code, looked up by the emitted dispatcher itself. A copy of what block_entries holds: an entry leaves
-    // together with its block. Zero pages mean "empty", so a thread only pays for the part it uses.
-    struct FastDispatchEntry {
-        u64 inverted_location;
-        CodePtr code_ptr;
-    };
-    static constexpr size_t fast_dispatch_bits = 13;
-    static size_t FastDispatchIndex(u64 location) {
-        const u32 pc = static_cast<u32>(location);
-        return ((pc ^ (pc >> fast_dispatch_bits)) >> 1) & ((size_t{1} << fast_dispatch_bits) - 1);
-    }
-    void AllocateFastDispatchTable();
-    void RemoveFastDispatchEntry(IR::LocationDescriptor descriptor);
+    static constexpr size_t fast_dispatch_bits = ThreadCode::fast_dispatch_bits;
 
-    struct FreeDeleter {
-        void operator()(void* p) const { std::free(p); }
-    };
-    std::unique_ptr<FastDispatchEntry[], FreeDeleter> fast_dispatch_table;  // null: not used by this frontend
-
-    // The ring of the return stack, see stack_layout.h
-    void AllocateReturnStack();
-    void ForgetReturns();
-    RSBEntry* ReturnStackBase() const { return return_stack ? return_stack.get() + 1 : nullptr; }
-    struct FreeReturnStack {
-        void operator()(RSBEntry* memory) const;
-    };
-    std::unique_ptr<RSBEntry, FreeReturnStack> return_stack;  // null: not used. The first entry never matches.
-    u64 return_stack_full_at = 0;                             // the instruction that found it full
+    // Everything here is for one thread at a time, but the code itself runs in all of them meanwhile. So code that was emitted once stays as
+    // it is, also after its block is gone: only the branches between blocks change.
+    std::vector<ThreadCode*> threads;
+    // Nobody may come back into this code, and no new code gets in: the cache is full, or somebody wants a new start
+    std::atomic<bool> retired = false;
+    // Branches of the code that lead to no block yet
+    virtual void HasNoCodeYet(IR::LocationDescriptor) {}
+    // Not even the blocks that are left may be entered: everybody who runs one comes to the dispatcher at its end
+    void ForgetAllBlocks();
 
     const size_t code_cache_size;
     oaknut::CodeBlock mem;
@@ -114,10 +140,40 @@ protected:
 
     // A IR::LocationDescriptor will have one current CodePtr.
     // However, there can be multiple other CodePtrs which are older, previously invalidated blocks.
-    tsl::robin_map<IR::LocationDescriptor, CodePtr> block_entries;
-    std::map<CodePtr, IR::LocationDescriptor> reverse_block_entries;
-    tsl::robin_map<CodePtr, std::unique_ptr<EmittedBlockInfo>> block_infos;
-    tsl::robin_map<IR::LocationDescriptor, std::vector<CodePtr>> block_references;
+    LocationMap<CodePtr> block_entries;
+
+    // What is kept of every block that was ever emitted. There are hundreds of thousands of them, so this is packed: offsets are from the
+    // start of the code, and lists instead of an allocation for each block. All of them grow in the order of the code.
+    struct Block {
+        IR::LocationDescriptor location;
+        u32 entry_point;
+        u32 first_access;  // up to that of the next block
+    };
+    std::deque<Block> emitted_blocks;
+    // A memory access that may fault
+    struct Access {
+        u32 offset;
+        u32 fallback;
+        u32 name : 31;  // of the instruction in its block, see DoNotFastmemMarker
+        u32 recompile : 1;
+    };
+    std::deque<Access> accesses;
+    // A branch to another block
+    static constexpr u32 no_link = ~u32(0);
+    struct Link {
+        IR::LocationDescriptor target;
+        u32 offset : 30;
+        u32 type : 2;  // BlockRelocationType
+        u32 unlinked;
+        u32 condition;
+        u32 next;  // of those to the same target
+    };
+    std::deque<Link> links;
+    LocationMap<u32> links_to;  // the newest one
+
+    CodePtr CodeAt(u32 offset) const { return reinterpret_cast<CodePtr>(mem.ptr()) + offset; }
+    u32 OffsetOf(CodePtr ptr) const { return static_cast<u32>(ptr - reinterpret_cast<CodePtr>(mem.ptr())); }
+    void SetLink(const Link& link, CodePtr target_ptr);
 
     ExceptionHandler exception_handler;
     FastmemManager fastmem_manager;
@@ -175,7 +231,7 @@ protected:
         void* get_cntpct;
         void* add_ticks;
         void* get_ticks_remaining;
-    } prelude_info;
+    } prelude_info{};
 };
 
 }  // namespace Dynarmic::Backend::Arm64

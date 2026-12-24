@@ -25,6 +25,7 @@ namespace A32 {
 using VAddr = std::uint32_t;
 
 class Coprocessor;
+class CodeShare;
 
 enum class Exception {
     /// An UndefinedFault occured due to executing instruction with an unallocated encoding
@@ -212,6 +213,11 @@ struct UserConfig {
 
     // Coprocessors
     std::array<std::shared_ptr<Coprocessor>, 16> coprocessors{};
+    /// The object of this thread that all words lie in (within 4 KiB) which the coprocessors give the address of
+    const void* coprocessor_data = nullptr;
+
+    /// See code_share.h. Without one the code belongs to this Jit alone.
+    std::shared_ptr<CodeShare> code_share;
 
     /// When set to true, UserCallbacks::InstructionSynchronizationBarrierRaised will be
     /// called when an ISB instruction is executed.

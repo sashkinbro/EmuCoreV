@@ -5,9 +5,19 @@
 
 #pragma once
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+#include "dynarmic/backend/arm64/a32_jitstate.h"
 #include "dynarmic/backend/arm64/address_space.h"
 #include "dynarmic/backend/arm64/guest_flag_use.h"
 #include "dynarmic/backend/block_range_information.h"
+#include "dynarmic/interface/A32/code_share.h"
 #include "dynarmic/interface/A32/config.h"
 
 namespace Dynarmic::Backend::Arm64 {
@@ -20,25 +30,57 @@ public:
 
     IR::Block GenerateIR(IR::LocationDescriptor) override;
 
-    // Also said when all code may have changed
-    void ClearCache() override;
+    // From here on any thread may call at any time, whatever the others do.
+
+    // What a thread needs to run code from here
+    ThreadCode NewThreadCode();
+    void Join(ThreadCode& thread);
+    void Leave(ThreadCode& thread);
+    // The code for the place; if there is none to be had any more, that which leaves Run. remember: the thread will ask for it often
+    CodePtr CodeFor(IR::LocationDescriptor location, A32JitState& state, ThreadCode& thread, bool remember);
 
     void InvalidateCacheRanges(const boost::icl::interval_set<u32>& ranges);
+    // Everybody who runs code from here comes out of Run soon, with no reason to halt
+    void Retire();
+    bool Retired() const { return retired; }
+
+    // code_share.h
+    using Place = A32::CodeShare::Place;
+    using Experience = A32::CodeShare::Experience;
+    bool TranslateAhead(const A32::UserConfig& helper);
+    Experience Learned();
+    // From here on code is foreseen. Sorted by address
+    void Expect(std::shared_ptr<const std::vector<Place>> places);
 
 protected:
     friend class A32Core;
 
-    void EmitPrelude();
+    void EmitPrelude(A32::UserCallbacks* callbacks);
     IR::Block Translate(IR::LocationDescriptor descriptor) const;
     // Translated, up to where the flags matter that the blocks behind it read
     IR::Block Prepare(IR::LocationDescriptor descriptor);
     std::vector<u32> CodeOf(const IR::Block& block) const;
+    u32 CodeWordAt(IR::LocationDescriptor location) const;
     std::optional<IR::LocationDescriptor> BlockBehind(const IR::Block& block) const override;
     EmitConfig GetEmitConfig() override;
     void RegisterNewBasicBlock(const IR::Block& block, const EmittedBlockInfo& block_info) override;
     void RemoveWrongCode() override;
+    FakeCall FastmemCallback(u64 host_pc) override;
+    void HasNoCodeYet(IR::LocationDescriptor location) override;
 
-    const A32::UserConfig conf;
+    std::mutex mutex;
+    const A32::UserConfig conf;                // what all threads have in common
+    const A32::UserConfig* serving = nullptr;  // that of the thread code is made for right now
+    std::atomic<int> waiting = 0;              // threads of the guest that wait for the mutex
+    std::atomic<u32> translated_for_threads = 0;
+    u32 translated_for_threads_seen = 0;       // by the one who translates ahead
+    std::vector<Place> entries;
+    std::deque<Place> expected;
+    // What only code that nobody runs yet leads to: the rest of the program. There is time for that, so it gets a small part of a core.
+    std::deque<Place> someday;
+    std::chrono::steady_clock::duration spent_on_someday{};
+    std::condition_variable something_expected;
+    std::shared_ptr<const std::vector<Place>> known;  // null: nobody translates ahead
     BlockRangeInformation<u32> block_ranges;
     GuestFlagUse flag_use;
     // Blocks that were only looked at are mostly the next to be needed

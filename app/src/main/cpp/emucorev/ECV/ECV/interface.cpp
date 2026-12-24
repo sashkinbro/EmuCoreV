@@ -31,6 +31,7 @@
 #include <emuenv/state.h>
 #include <io/functions.h>
 #include <io/vfs.h>
+#include <cpu/translate_ahead.h>
 #include <kernel/state.h>
 #include <lang/state.h>
 #include <packages/pkg.h>
@@ -971,6 +972,7 @@ static ExitCode load_app_impl(SceUID &main_module_id, EmuEnvState &emuenv, const
         LOG_WARN("Failed to init kernel!");
         return KernelInitFailed;
     }
+    start_translating_ahead(emuenv.mem, emuenv.cfg.current_config.cpu_opt, emuenv.cache_path / "guest-code" / (emuenv.io.title_id + ".bin"));
 
 #ifndef NDEBUG
     if (emuenv.cfg.archive_log) {

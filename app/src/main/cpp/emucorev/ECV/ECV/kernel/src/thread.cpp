@@ -272,8 +272,9 @@ bool ThreadState::run_leaf_import(uint32_t leaf) {
     if (loop_sync_needed.load(std::memory_order_acquire) || cpu->abort_pending.load(std::memory_order_relaxed)
         || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core, core_slot->priority, core_slot->slice_start)))
         return false;
-    // no clear_exclusive: on the console these never enter the kernel
-    kernel.leaf_imports.call(*kernel.leaf_imports.emuenv, *cpu, leaf, id);
+    // no clear_exclusive: on the console these never enter the kernel (the ones that do see to it themselves)
+    if (!kernel.leaf_imports.call(*kernel.leaf_imports.emuenv, *cpu, leaf, *this))
+        return false;
     if (cpu->abort_pending.load(std::memory_order_relaxed))
         stop(*cpu);
     return true;

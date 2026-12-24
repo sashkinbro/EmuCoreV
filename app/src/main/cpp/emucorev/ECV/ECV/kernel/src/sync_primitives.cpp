@@ -869,6 +869,60 @@ int mutex_unlock(KernelState &kernel, MemState &mem, const char *export_name, Sc
     return mutex_unlock_impl(kernel, mem, export_name, thread_id, unlock_count, mutex);
 }
 
+// Most locks are free when they are taken and nobody waits when they are given back
+bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int lock_count, SyncWeight weight) {
+    if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
+        return false;
+    const MutexPtr mutex = cached_wait_object(kernel, mutexid, get_mutexes(kernel, weight));
+    if (!mutex)
+        return false;
+    const auto guard = mutex->lock();
+    const bool is_recursive = mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE;
+    if (!guard || lock_count <= 0 || (!is_recursive && lock_count > 1))
+        return false;
+
+    if (mutex->lock_count <= 0) {
+        ThreadStatePtr self = thread.weak_from_this().lock();
+        if (!self)
+            return false;
+        mutex->owner = std::move(self);
+        mutex->lock_count += lock_count;
+        if (weight == SyncWeight::Light) {
+            mutex->workarea.get(mem)->lockCount = mutex->lock_count;
+            mutex->workarea.get(mem)->owner = thread.id;
+        }
+        return true;
+    }
+    if (mutex->owner.get() != &thread || !is_recursive)
+        return false;
+    mutex->lock_count += lock_count;
+    if (weight == SyncWeight::Light)
+        mutex->workarea.get(mem)->lockCount += lock_count;
+    return true;
+}
+
+bool mutex_unlock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread, SceUID mutexid, int unlock_count, SyncWeight weight) {
+    if (LOG_SYNC_PRIMITIVES || thread.may_continue_restored_wait())
+        return false;
+    const MutexPtr mutex = cached_wait_object(kernel, mutexid, get_mutexes(kernel, weight));
+    if (!mutex)
+        return false;
+    const auto guard = mutex->lock();
+    if (!guard || unlock_count <= 0 || (!(mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE) && unlock_count > 1)
+        || mutex->owner.get() != &thread || unlock_count > mutex->lock_count
+        || (unlock_count == mutex->lock_count && mutex->waiters.front()))
+        return false;
+
+    mutex->lock_count -= unlock_count;
+    if (mutex->lock_count == 0)
+        mutex->owner = nullptr;
+    if (mutex->workarea) {
+        mutex->workarea.get(mem)->lockCount = mutex->lock_count;
+        mutex->workarea.get(mem)->owner = mutex->owner ? thread.id : 0;
+    }
+    return true;
+}
+
 int mutex_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID mutexid, SyncWeight weight) {
     return remove_sync_object(get_mutexes(kernel, weight), kernel.mutex, mutexid) ? SCE_KERNEL_OK : unknown_mutex_id(export_name, weight);
 }

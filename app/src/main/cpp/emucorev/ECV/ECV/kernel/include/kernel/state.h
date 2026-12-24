@@ -80,7 +80,8 @@ typedef std::function<void(CPUState &cpu, uint32_t nid, SceUID thread_id)> CallI
 // The imports that only compute or touch memory (modules/import_code.h), by their number
 struct EmuEnvState;
 struct LeafImports {
-    void (*call)(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, SceUID thread_id) = nullptr;
+    // false: nothing happened yet, the call has to go the ordinary way
+    bool (*call)(EmuEnvState &emuenv, CPUState &cpu, uint32_t leaf, ThreadState &thread) = nullptr;
     uint32_t (*nid)(uint32_t leaf) = nullptr;
     EmuEnvState *emuenv = nullptr;
 };

@@ -35,6 +35,7 @@
 #include <kernel/thread/thread_state.h>
 
 #include <cpu/functions.h>
+#include <cpu/translate_ahead.h>
 #include <mem/ptr.h>
 #include <util/lock_and_find.h>
 #include <util/log.h>
@@ -192,8 +193,13 @@ void KernelState::set_memory_watch(bool enabled) {
 
 void KernelState::invalidate_jit_cache(Address start, size_t length) {
     std::lock_guard<std::mutex> lock(mutex);
+    const void *done = nullptr;
     for (const auto &[_, thread] : threads) {
+        const void *const code = shared_code(*thread->cpu);
+        if (code && code == done)
+            continue;
         ::invalidate_jit_cache(*thread->cpu, start, length);
+        done = code ? code : done;
     }
 }
 
@@ -614,6 +620,7 @@ void KernelState::resume_world() {
 }
 
 void KernelState::deinit(MemState &mem) {
+    stop_translating_ahead();
     process_exit();
     is_system_process = false;
     threads.clear();

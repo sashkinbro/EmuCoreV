@@ -306,7 +306,7 @@ EXPORT(int, sceKernelSyncVMDomain, SceUID block_uid, Address base, uint32_t size
             return RET_ERROR(SCE_KERNEL_ERROR_BLOCK_ERROR);
         }
     }
-    // Every thread has its own translations. The kernel mutex is taken here, so not under the sysmem mutex.
+    // The kernel mutex is taken here, so not under the sysmem mutex.
     emuenv.kernel.invalidate_jit_cache(base, size);
 
     return 0;

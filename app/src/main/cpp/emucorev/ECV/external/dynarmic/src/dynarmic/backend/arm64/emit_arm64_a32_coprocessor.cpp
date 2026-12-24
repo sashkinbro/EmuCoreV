@@ -52,6 +52,19 @@ static void CallCoprocCallback(oaknut::CodeGenerator& code, EmitContext& ctx, A3
     }
 }
 
+static void EmitAddressOfWord(oaknut::CodeGenerator& code, EmitContext& ctx, oaknut::XReg Xaddr, const u32* word) {
+    if (!ctx.conf.coprocessor_data) {
+        code.MOV(Xaddr, reinterpret_cast<u64>(word));
+        return;
+    }
+    const std::ptrdiff_t offset = reinterpret_cast<const char*>(word) - static_cast<const char*>(ctx.conf.coprocessor_data);
+    ASSERT_MSG(offset >= 0 && offset < 4096, "coprocessor word outside of coprocessor_data");
+    code.LDR(Xaddr, Xstate, ctx.conf.state_coprocessor_data_offset);
+    if (offset != 0) {
+        code.ADD(Xaddr, Xaddr, static_cast<u32>(offset));
+    }
+}
+
 template<>
 void EmitIR<IR::Opcode::A32CoprocInternalOperation>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     const auto coproc_info = inst->GetArg(0).GetCoprocInfo();
@@ -63,7 +76,7 @@ void EmitIR<IR::Opcode::A32CoprocInternalOperation>(oaknut::CodeGenerator& code,
     const auto CRm = static_cast<A32::CoprocReg>(coproc_info[5]);
     const auto opc2 = static_cast<unsigned>(coproc_info[6]);
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -89,7 +102,7 @@ void EmitIR<IR::Opcode::A32CoprocSendOneWord>(oaknut::CodeGenerator& code, EmitC
     const auto CRm = static_cast<A32::CoprocReg>(coproc_info[4]);
     const auto opc2 = static_cast<unsigned>(coproc_info[5]);
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -111,7 +124,7 @@ void EmitIR<IR::Opcode::A32CoprocSendOneWord>(oaknut::CodeGenerator& code, EmitC
         auto Wvalue = ctx.reg_alloc.ReadW(args[1]);
         RegAlloc::Realize(Wvalue);
 
-        code.MOV(Xscratch0, reinterpret_cast<u64>(*destination_ptr));
+        EmitAddressOfWord(code, ctx, Xscratch0, *destination_ptr);
         code.STR(Wvalue, Xscratch0);
 
         return;
@@ -130,7 +143,7 @@ void EmitIR<IR::Opcode::A32CoprocSendTwoWords>(oaknut::CodeGenerator& code, Emit
     const auto opc = static_cast<unsigned>(coproc_info[2]);
     const auto CRm = static_cast<A32::CoprocReg>(coproc_info[3]);
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -153,8 +166,8 @@ void EmitIR<IR::Opcode::A32CoprocSendTwoWords>(oaknut::CodeGenerator& code, Emit
         auto Wvalue2 = ctx.reg_alloc.ReadW(args[2]);
         RegAlloc::Realize(Wvalue1, Wvalue2);
 
-        code.MOV(Xscratch0, reinterpret_cast<u64>((*destination_ptrs)[0]));
-        code.MOV(Xscratch1, reinterpret_cast<u64>((*destination_ptrs)[1]));
+        EmitAddressOfWord(code, ctx, Xscratch0, (*destination_ptrs)[0]);
+        EmitAddressOfWord(code, ctx, Xscratch1, (*destination_ptrs)[1]);
         code.STR(Wvalue1, Xscratch0);
         code.STR(Wvalue2, Xscratch1);
 
@@ -175,7 +188,7 @@ void EmitIR<IR::Opcode::A32CoprocGetOneWord>(oaknut::CodeGenerator& code, EmitCo
     const auto CRm = static_cast<A32::CoprocReg>(coproc_info[4]);
     const auto opc2 = static_cast<unsigned>(coproc_info[5]);
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -197,7 +210,7 @@ void EmitIR<IR::Opcode::A32CoprocGetOneWord>(oaknut::CodeGenerator& code, EmitCo
         auto Wvalue = ctx.reg_alloc.WriteW(inst);
         RegAlloc::Realize(Wvalue);
 
-        code.MOV(Xscratch0, reinterpret_cast<u64>(*source_ptr));
+        EmitAddressOfWord(code, ctx, Xscratch0, *source_ptr);
         code.LDR(Wvalue, Xscratch0);
 
         return;
@@ -214,7 +227,7 @@ void EmitIR<IR::Opcode::A32CoprocGetTwoWords>(oaknut::CodeGenerator& code, EmitC
     const unsigned opc = coproc_info[2];
     const auto CRm = static_cast<A32::CoprocReg>(coproc_info[3]);
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -236,8 +249,8 @@ void EmitIR<IR::Opcode::A32CoprocGetTwoWords>(oaknut::CodeGenerator& code, EmitC
         auto Xvalue = ctx.reg_alloc.WriteX(inst);
         RegAlloc::Realize(Xvalue);
 
-        code.MOV(Xscratch0, reinterpret_cast<u64>((*source_ptrs)[0]));
-        code.MOV(Xscratch1, reinterpret_cast<u64>((*source_ptrs)[1]));
+        EmitAddressOfWord(code, ctx, Xscratch0, (*source_ptrs)[0]);
+        EmitAddressOfWord(code, ctx, Xscratch1, (*source_ptrs)[1]);
         code.LDR(Xvalue, Xscratch0);
         code.LDR(Wscratch1, Xscratch1);
         code.BFI(Xvalue, Xscratch1, 32, 32);
@@ -264,7 +277,7 @@ void EmitIR<IR::Opcode::A32CoprocLoadWords>(oaknut::CodeGenerator& code, EmitCon
         option = coproc_info[5];
     }
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;
@@ -295,7 +308,7 @@ void EmitIR<IR::Opcode::A32CoprocStoreWords>(oaknut::CodeGenerator& code, EmitCo
         option = coproc_info[5];
     }
 
-    std::shared_ptr<A32::Coprocessor> coproc = ctx.conf.coprocessors[coproc_num];
+    const std::shared_ptr<A32::Coprocessor>& coproc = (*ctx.conf.coprocessors)[coproc_num];
     if (!coproc) {
         EmitCoprocessorException(code, ctx, inst);
         return;

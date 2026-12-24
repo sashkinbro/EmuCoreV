@@ -49,6 +49,7 @@ class DynarmicCPU : public CPUInterface {
     bool has_pending_log_code = false;
     bool has_pending_log_mem = false;
     bool cpu_opt;
+    const void *code = nullptr; // see shared_code
 
     std::unique_ptr<Dynarmic::A32::Jit> make_jit();
     void rebuild_jit();
@@ -101,6 +102,7 @@ public:
     void clear_exclusive() override;
     std::size_t processor_id() const override;
     void invalidate_jit_cache(Address start, size_t length) override;
+    const void *shared_code() const override;
 
     static Dynarmic::ExclusiveMonitor shared_monitor;
 };

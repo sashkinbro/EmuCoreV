@@ -211,8 +211,8 @@ bool GuestFlagUse::ReturnsFlags(const IR::Block& block) const {
 }
 
 GuestFlagUse::Summary GuestFlagUse::Get(IR::LocationDescriptor location) {
-    if (const auto iter = blocks.find(location); iter != blocks.end()) {
-        return iter->second;
+    if (const Summary* const found = Find(location)) {
+        return *found;
     }
 
     const IR::Block* const translated = translate(location);
@@ -251,7 +251,11 @@ const GuestFlagUse::Summary& GuestFlagUse::Summarize(const IR::Block& block) {
             summary.next[summary.next_count++] = block.ConditionFailedLocation();
         }
     }
-    return blocks.insert({location, summary}).first->second;
+    Seen& entry = SeenAt(location);
+    entry.when = now;
+    entry.location = location;
+    entry.summary = std::move(summary);
+    return entry.summary;
 }
 
 u32 GuestFlagUse::LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown) {

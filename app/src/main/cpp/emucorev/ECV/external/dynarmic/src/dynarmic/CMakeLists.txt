@@ -177,6 +177,7 @@ if ("A32" IN_LIST DYNARMIC_FRONTENDS)
         frontend/A32/translate/translate_thumb.cpp
         interface/A32/a32.h
         interface/A32/arch_version.h
+        interface/A32/code_share.h
         interface/A32/config.h
         interface/A32/coprocessor.h
         interface/A32/coprocessor_util.h
@@ -322,6 +323,7 @@ if ("x86_64" IN_LIST ARCHITECTURE)
             backend/x64/a32_emit_x64.h
             backend/x64/a32_emit_x64_memory.cpp
             backend/x64/a32_interface.cpp
+            backend/no_code_share.cpp
             backend/x64/a32_jitstate.cpp
             backend/x64/a32_jitstate.h
         )
@@ -371,6 +373,7 @@ if ("arm64" IN_LIST ARCHITECTURE)
         backend/arm64/fpsr_manager.h
         backend/arm64/guest_flag_use.cpp
         backend/arm64/guest_flag_use.h
+        backend/arm64/location_map.h
         backend/arm64/combine_vector.cpp
         backend/arm64/combine_vector.h
         backend/arm64/guest_pointers.cpp

@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <cpu/functions.h>
+#include <cpu/translate_ahead.h>
 #include <kernel/load_self.h>
 #include <kernel/relocation.h>
 #include <kernel/state.h>
@@ -35,11 +36,14 @@
 #include <miniz.h>
 #include <self.h>
 
+#include <algorithm>
 #include <cassert>
 #include <cstring>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <iterator>
+#include <vector>
 
 static constexpr uint32_t NID_MODULE_STOP = 0x79F8E492;
 static constexpr uint32_t NID_MODULE_EXIT = 0x913482A9;
@@ -618,6 +622,7 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
     };
 
     SegmentInfosForReloc segment_reloc_info;
+    std::vector<Address> pointed_at;
 
     auto free_all_segments = [](MemState &mem, SegmentInfosForReloc &segs_info) {
         for (auto &[_, segment] : segs_info) {
@@ -689,7 +694,7 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
                 reloc_data = uncompressed.get();
             }
 
-            if (!relocate(reloc_data, seg_header.p_filesz, segment_reloc_info, mem)) {
+            if (!relocate(reloc_data, seg_header.p_filesz, segment_reloc_info, mem, false, 0, &pointed_at)) {
                 return -1;
             }
         } else if ((seg_header.p_type == PT_SCE_COMMENT) || (seg_header.p_type == PT_SCE_VERSION)
@@ -823,6 +828,41 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
         if (segment.size > 0 && (segment.perms & executable) && !(segment.perms & writable))
             add_constant_range(mem, segment.vaddr.address(), segment.memsz);
     }
+    // whoever looked here ahead of time saw a module that was not complete
+    for (const auto &segment : sceKernelModuleInfo->segments) {
+        if (segment.size > 0)
+            kernel.invalidate_jit_cache(segment.vaddr.address(), segment.memsz);
+    }
+    // functions that are called through a pointer: nothing in the code leads to them. The relocations name them; a module without any (it is
+    // loaded where it was linked for) is looked through for addresses where a function begins with saving registers.
+    const auto begins_function = [&](Address address) {
+        uint16_t code[2];
+        memcpy(code, Ptr<const uint16_t>(address & ~1u).get(mem), sizeof(code));
+        if (address & 1)
+            return (code[0] & 0xFF00) == 0xB500 || (code[0] == 0xE92D && (code[1] & 0x4000)); // PUSH {..., lr}
+        return (address & 3) == 0 && code[1] == 0xE92D && (code[0] & 0x4000);
+    };
+    for (const auto &segment : sceKernelModuleInfo->segments) {
+        if (segment.size == 0)
+            continue;
+        const uint32_t *const words = segment.vaddr.cast<const uint32_t>().get(mem);
+        for (uint32_t i = 0; i < segment.filesz / 4; i++) {
+            const Address address = words[i];
+            const bool in_code = std::any_of(std::begin(sceKernelModuleInfo->segments), std::end(sceKernelModuleInfo->segments), [&](const SceKernelSegmentInfo &code) {
+                constexpr uint32_t executable = 1;
+                return code.size > 0 && (code.perms & executable) && address - code.vaddr.address() < code.filesz - std::min(code.filesz, 4u);
+            });
+            if (in_code && begins_function(address))
+                pointed_at.push_back(address);
+        }
+    }
+    std::erase_if(pointed_at, [&](Address address) {
+        return std::none_of(std::begin(sceKernelModuleInfo->segments), std::end(sceKernelModuleInfo->segments), [&](const SceKernelSegmentInfo &segment) {
+            constexpr uint32_t executable = 1;
+            return segment.size > 0 && (segment.perms & executable) && address - segment.vaddr.address() < segment.filesz;
+        });
+    });
+    expect_functions(std::move(pointed_at));
     {
         const std::lock_guard<std::mutex> lock(kernel.mutex);
         kernel.loaded_modules[uid] = kernelModuleInfo;

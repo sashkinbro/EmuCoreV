@@ -238,19 +238,27 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
 #        error "Unknown platform"
 #    endif
 
+    std::function<FakeCall(u64)> callback;
     {
         std::lock_guard<std::mutex> guard(sig_handler->code_block_infos_mutex);
 
         const auto iter = sig_handler->FindCodeBlockInfo(CTX_PC);
         if (iter != sig_handler->code_block_infos.end()) {
-            FakeCall fc = iter->cb(CTX_PC);
+            callback = iter->cb;
+        }
+    }
+    // Not under the mutex: it waits for whoever changes the code now, and that thread may come here too
+    if (callback) {
+        const FakeCall fc = callback(CTX_PC);
 
-            // call_pc == 0: not a fastmem access, hand the signal to the previously installed handler below
-            if (fc.call_pc != 0) {
-                CTX_PC = fc.call_pc;
-
-                return;
+        // call_pc == 0: not a fastmem access, hand the signal to the previously installed handler below
+        if (fc.call_pc != 0) {
+            CTX_PC = fc.call_pc;
+            if (fc.scratch != 0) {
+                CTX_X(16) = fc.scratch;
             }
+
+            return;
         }
     }
 

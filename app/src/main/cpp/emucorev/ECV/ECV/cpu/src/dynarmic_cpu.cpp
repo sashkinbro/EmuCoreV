@@ -20,6 +20,7 @@
 #include <cpu/import_code.h>
 #include <cpu/owner_lock.h>
 #include <cpu/state.h>
+#include <cpu/translate_ahead.h>
 #include <util/log.h>
 #include <util/prepared_work.h>
 
@@ -34,6 +35,7 @@
 #include <sys/system_properties.h>
 #endif
 #include <dynarmic/frontend/A32/a32_types.h>
+#include <dynarmic/interface/A32/code_share.h>
 #include <dynarmic/interface/A32/coprocessor.h>
 #include <dynarmic/interface/exclusive_monitor.h>
 #include <dynarmic/interface/fault_hook.h>
@@ -43,12 +45,16 @@
 #include <atomic>
 #include <bit>
 #include <chrono>
+#include <condition_variable>
+#include <cstring>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
+#include <unordered_set>
 #include <vector>
 
 #if ECV_ORACLE
@@ -115,9 +121,18 @@ class ArmDynarmicCP15 : public Dynarmic::A32::Coprocessor {
     uint32_t tpidrurw;
     uint32_t sctlr;
     uint32_t dacr;
+    uint32_t thread_id = 0;
 
 public:
     using CoprocReg = Dynarmic::A32::CoprocReg;
+
+    // Not a register of the CPU (no instruction of the guest means it with these numbers): the code of imports reads the id of its thread here
+    static Dynarmic::IR::U32 read_thread_id(Dynarmic::A32::IREmitter &ir) {
+        return ir.CoprocGetOneWord(15, true, 7, CoprocReg::C15, CoprocReg::C15, 7);
+    }
+    void set_thread_id(uint32_t id) {
+        thread_id = id;
+    }
 
     explicit ArmDynarmicCP15()
         : tpidruro(0)
@@ -166,6 +181,9 @@ public:
 
     CallbackOrAccessOneWord CompileGetOneWord(bool two, unsigned opc1, CoprocReg CRn, CoprocReg CRm,
         unsigned opc2) override {
+        if (two && opc1 == 7 && CRn == CoprocReg::C15 && CRm == CoprocReg::C15 && opc2 == 7)
+            return &thread_id;
+
         // MRC p15, 0, Rt, c13, c0, 3 — read TPIDRURO (thread-local storage)
         if (CRn == CoprocReg::C13 && CRm == CoprocReg::C0 && opc1 == 0 && opc2 == 3) {
             return &tpidruro;
@@ -266,17 +284,25 @@ static uint32_t off() {
 class ArmDynarmicCallback : public Dynarmic::A32::UserCallbacks {
     friend class DynarmicCPU;
 
+    // that of the thread which runs guest code here: the code itself is the same for all threads
+    inline static thread_local ArmDynarmicCallback *running = nullptr;
+
     CPUState *parent;
-    DynarmicCPU *cpu;
+    DynarmicCPU *cpu; // null: only translates
     Dynarmic::A32::VAddr last_code_word = 0; // read for the translator
 #ifndef NDEBUG
     bool no_execute_diagnostics_logged = false;
 #endif
 
 public:
-    explicit ArmDynarmicCallback(CPUState &parent, DynarmicCPU &cpu)
+    explicit ArmDynarmicCallback(CPUState &parent, DynarmicCPU *cpu)
         : parent(&parent)
-        , cpu(&cpu) {}
+        , cpu(cpu) {}
+
+    // A word of code that IsCodeReadable has allowed
+    virtual uint32_t code_word(Address addr) {
+        return *Ptr<const uint32_t>(addr).get(*parent->mem);
+    }
 
     ~ArmDynarmicCallback() override {
         // A thread torn down inside mono_loader_lock (process exit, exec switch)
@@ -404,10 +430,9 @@ public:
         const ImportCodeFn import_code = import_code_fn.load(std::memory_order_relaxed);
         if (!import_code || LAB_JIT_OFF(import_code) || (target & 3) || !IsCodeReadable(target) || !IsCodeReadable(target + 8))
             return {};
-        const uint32_t *const stub = Ptr<const uint32_t>(target).get(*parent->mem);
-        if (stub[0] != 0xEF000000 || stub[1] != 0xE1A0F00E)
+        if (code_word(target) != 0xEF000000 || code_word(target + 4) != 0xE1A0F00E)
             return {};
-        const ImportCode code = import_code(stub[2]);
+        const ImportCode code = import_code(code_word(target + 8));
         if (code.leaf >= 0 && parent->svc_in_place)
             return { target, target + 12, LEAF_SVC | static_cast<uint32_t>(code.leaf) };
         if (!code.body)
@@ -427,7 +452,7 @@ public:
             case ImportStep::Op::shift_right: value = ir.LogicalShiftRight(value, ir.Imm8(static_cast<uint8_t>(operand))); break;
             case ImportStep::Op::bit_and: value = ir.And(value, ir.Imm32(operand)); break;
             case ImportStep::Op::store_arg1: ir.WriteMemory32(address(), ir.GetRegister(Reg::R1), normal); break;
-            case ImportStep::Op::thread_id: value = ir.Imm32(static_cast<uint32_t>(parent->thread_id)); break;
+            case ImportStep::Op::thread_id: value = ArmDynarmicCP15::read_thread_id(ir); break;
             }
         }
         if (code.body->returns)
@@ -444,11 +469,11 @@ public:
         return !LAB_JIT_OFF(constants) && is_constant(*parent->mem, static_cast<Address>(addr));
     }
 
-    static void TraceInstruction(uint64_t self_, uint64_t address, uint64_t is_thumb) {
+    static void TraceInstruction(uint64_t, uint64_t address, uint64_t is_thumb) {
 #ifndef NDEBUG
         if (!spdlog::default_logger_raw()->should_log(spdlog::level::trace))
             return;
-        ArmDynarmicCallback &self = *reinterpret_cast<ArmDynarmicCallback *>(self_);
+        ArmDynarmicCallback &self = *running;
 
         std::string disassembly = [&]() -> std::string {
             if (!address || !Ptr<uint32_t>{ (uint32_t)address }.valid(*self.parent->mem)) {
@@ -456,7 +481,7 @@ public:
             }
             return disassemble(*self.parent, address);
         }();
-        LOG_TRACE("{} ({}): {} {}", log_hex(self_), self.parent->thread_id, log_hex(address), disassembly);
+        LOG_TRACE("{} ({}): {} {}", log_hex(std::bit_cast<uintptr_t>(&self)), self.parent->thread_id, log_hex(address), disassembly);
 #endif
     }
 
@@ -466,8 +491,8 @@ public:
 #endif
     int loader_lock_held = 0;
 
-    static void MonoLoaderLockAcquire(uint64_t self_, uint64_t, uint64_t) {
-        ArmDynarmicCallback &self = *reinterpret_cast<ArmDynarmicCallback *>(self_);
+    static void MonoLoaderLockAcquire(uint64_t, uint64_t, uint64_t) {
+        ArmDynarmicCallback &self = *running;
         if (self.loader_lock_held > 0) {
             ++self.loader_lock_held;
             return;
@@ -482,8 +507,8 @@ public:
         self.loader_lock_held = 1;
     }
 
-    static void MonoLoaderLockRelease(uint64_t self_, uint64_t, uint64_t) {
-        ArmDynarmicCallback &self = *reinterpret_cast<ArmDynarmicCallback *>(self_);
+    static void MonoLoaderLockRelease(uint64_t, uint64_t, uint64_t) {
+        ArmDynarmicCallback &self = *running;
         if (self.loader_lock_held == 0)
             return;
         if (--self.loader_lock_held == 0)
@@ -533,10 +558,10 @@ public:
         static constexpr size_t BODY_WORDS = 19;
 
         const auto word_at = [&](size_t i) -> std::optional<uint32_t> {
-            const Ptr<uint32_t> word{ static_cast<Address>(pc + i * 4) };
-            if (!word.valid(*parent->mem))
+            const Address word = static_cast<Address>(pc + i * 4);
+            if (!IsCodeReadable(word))
                 return std::nullopt;
-            return *word.get(*parent->mem);
+            return code_word(word);
         };
 
         const auto first = word_at(0);
@@ -588,12 +613,12 @@ public:
                     LOG_INFO("Serialising mono's loader lock: found it at 0x{:X}, and it takes no mutex in this build", pc);
                 });
                 ir.CallHostFunction(op == MonoLoaderOp::Lock ? &MonoLoaderLockAcquire : &MonoLoaderLockRelease,
-                    ir.Imm64((uint64_t)this), ir.Imm64(0), ir.Imm64(0));
+                    ir.Imm64(0), ir.Imm64(0), ir.Imm64(0));
             }
         }
 #ifndef NDEBUG
-        if (cpu->log_code && !may_be_conditional(is_thumb, pc, ir)) {
-            ir.CallHostFunction(&TraceInstruction, ir.Imm64((uint64_t)this), ir.Imm64(pc), ir.Imm64(is_thumb));
+        if (cpu && cpu->log_code && !may_be_conditional(is_thumb, pc, ir)) {
+            ir.CallHostFunction(&TraceInstruction, ir.Imm64(0), ir.Imm64(pc), ir.Imm64(is_thumb));
         }
 #endif
     }
@@ -858,10 +883,25 @@ void reset_process_exclusive_monitor() {
     DynarmicCPU::shared_monitor.Clear();
 }
 
-std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
+// The code of the guest process that lives in this memory, for as long as anybody uses it
+static std::shared_ptr<Dynarmic::A32::CodeShare> code_of(const MemState &mem) {
+    static std::mutex mutex;
+    static std::weak_ptr<Dynarmic::A32::CodeShare> current;
+    static const MemState *current_mem = nullptr;
+    const std::lock_guard<std::mutex> lock(mutex);
+    auto share = current.lock();
+    if (!share || current_mem != &mem) {
+        share = std::make_shared<Dynarmic::A32::CodeShare>();
+        current = share;
+        current_mem = &mem;
+    }
+    return share;
+}
+
+static Dynarmic::A32::UserConfig make_config(CPUState *parent, ArmDynarmicCallback *cb, const std::shared_ptr<ArmDynarmicCP15> &cp15, std::size_t core_id, bool cpu_opt, bool log_mem, bool log_code) {
     Dynarmic::A32::UserConfig config{};
     config.arch_version = Dynarmic::A32::ArchVersion::v7;
-    config.callbacks = cb.get();
+    config.callbacks = cb;
 #if ECV_ORACLE
     // read watch (flag dbg-read-watch): every guest load / store goes through the callbacks, where the watch sees pc and value
     const bool read_watch = ecv::oracle::rw::configured();
@@ -881,8 +921,9 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     config.flags_end_with_functions = !LAB_JIT_OFF(flags_end);
     config.hook_hint_instructions = false;
     config.hook_wfi_instruction = true;
-    config.global_monitor = &shared_monitor;
+    config.global_monitor = &DynarmicCPU::shared_monitor;
     config.coprocessors[15] = cp15;
+    config.coprocessor_data = cp15.get();
     static const std::shared_ptr<ArmDynarmicNullCP> null_cp = std::make_shared<ArmDynarmicNullCP>();
     for (auto &coproc : config.coprocessors) {
         if (!coproc)
@@ -895,12 +936,20 @@ std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
     config.optimizations &= ~static_cast<Dynarmic::OptimizationFlag>(lab_jit::off() & 0xFFFF);
 #endif
 
+    if (cpu_opt && !log_mem && !log_code && !read_watch)
+        config.code_share = code_of(*parent->mem);
+    return config;
+}
+
+std::unique_ptr<Dynarmic::A32::Jit> DynarmicCPU::make_jit() {
+    const auto config = make_config(parent, cb.get(), cp15, core_id, cpu_opt, log_mem, log_code);
+    code = config.code_share.get();
     return std::make_unique<Dynarmic::A32::Jit>(config);
 }
 
 DynarmicCPU::DynarmicCPU(CPUState *state, std::size_t processor_id, bool cpu_opt)
     : parent(state)
-    , cb(std::make_unique<ArmDynarmicCallback>(*state, *this))
+    , cb(std::make_unique<ArmDynarmicCallback>(*state, this))
     , cp15(std::make_shared<ArmDynarmicCP15>())
     , core_id(processor_id)
     , cpu_opt(cpu_opt) {
@@ -908,6 +957,7 @@ DynarmicCPU::DynarmicCPU(CPUState *state, std::size_t processor_id, bool cpu_opt
 }
 
 DynarmicCPU::~DynarmicCPU() {
+    jit.reset(); // uses the callbacks
     // the id goes to another thread later: leave no reservation behind
     shared_monitor.ClearProcessor(core_id);
 }
@@ -937,10 +987,13 @@ int DynarmicCPU::run() {
     break_ = false;
     crashed = false;
     parent->svc_called = false;
+    cp15->set_thread_id(static_cast<uint32_t>(parent->thread_id));
+    ArmDynarmicCallback *const outer = std::exchange(ArmDynarmicCallback::running, cb.get());
     Dynarmic::HaltReason halt_reason;
     do {
         halt_reason = jit->Run();
     } while ((halt_reason == Dynarmic::HaltReason::Step) || (halt_reason == Dynarmic::HaltReason::CacheInvalidation));
+    ArmDynarmicCallback::running = outer;
 
     if (crashed)
         return -1;
@@ -950,7 +1003,10 @@ int DynarmicCPU::run() {
 
 int DynarmicCPU::step() {
     parent->svc_called = false;
+    cp15->set_thread_id(static_cast<uint32_t>(parent->thread_id));
+    ArmDynarmicCallback *const outer = std::exchange(ArmDynarmicCallback::running, cb.get());
     jit->Step();
+    ArmDynarmicCallback::running = outer;
     return 0;
 }
 
@@ -1113,8 +1169,246 @@ void DynarmicCPU::invalidate_jit_cache(Address start, size_t length) {
     jit->InvalidateCacheRange(start, length);
 }
 
+const void *DynarmicCPU::shared_code() const {
+    return code;
+}
+
 void DynarmicCPU::clear_exclusive() {
     // Runs after every HLE call. The generated STREX looks at this flag before the global monitor, so an
     // entry left there can not let it succeed; the monitor's lock is shared by every guest thread.
     jit->ClearExclusiveState();
+}
+
+// Translates guest code before the threads come to it: what the code there is leads to, and where the threads went in earlier runs of the
+// game. Without it a new part of a level has to wait for the translation of thousands of blocks.
+class CodeAhead {
+    // Reads the guest through the kernel, a page at a time: memory may go away while nobody runs in it
+    class Callbacks final : public ArmDynarmicCallback {
+        static constexpr uint32_t PAGE = 4096;
+        MemState &mem;
+        std::array<uint8_t, PAGE> bytes[2];
+        Address pages[2] = {}; // zero: none
+        uint32_t next = 0;
+
+        const uint8_t *page(Address addr) {
+            const Address start = addr & ~(PAGE - 1);
+            for (int i = 0; i < 2; i++) {
+                if (pages[i] == start && start != 0)
+                    return bytes[i].data();
+            }
+            const uint32_t i = next++ % 2;
+            pages[i] = 0;
+            if (start == 0 || !debug_safe_copy_guest(mem, start, bytes[i].data(), PAGE))
+                return nullptr;
+            pages[i] = start;
+            return bytes[i].data();
+        }
+        template <typename T>
+        T read(Address addr) {
+            T value = 0;
+            for (uint32_t i = 0; i < sizeof(T); i++) {
+                const uint8_t *const from = page(addr + i);
+                value |= static_cast<T>(static_cast<T>(from ? from[(addr + i) % PAGE] : 0) << (8 * i));
+            }
+            return value;
+        }
+
+    public:
+        explicit Callbacks(CPUState &state)
+            : ArmDynarmicCallback(state, nullptr)
+            , mem(*state.mem) {}
+
+        // The memory may be different from here on
+        void forget() {
+            pages[0] = pages[1] = 0;
+        }
+
+        std::optional<std::uint32_t> MemoryReadCode(Dynarmic::A32::VAddr addr) override {
+            if (!IsCodeReadable(addr) || !page(addr))
+                return std::nullopt;
+            return read<uint32_t>(addr);
+        }
+        uint32_t code_word(Address addr) override { return read<uint32_t>(addr); }
+        uint8_t MemoryRead8(Dynarmic::A32::VAddr addr) override { return read<uint8_t>(addr); }
+        uint16_t MemoryRead16(Dynarmic::A32::VAddr addr) override { return read<uint16_t>(addr); }
+        uint32_t MemoryRead32(Dynarmic::A32::VAddr addr) override { return read<uint32_t>(addr); }
+        uint64_t MemoryRead64(Dynarmic::A32::VAddr addr) override { return read<uint64_t>(addr); }
+    };
+
+    struct FileHead {
+        uint32_t magic = 0x43475645; // "EVGC"
+        uint32_t version = 1;
+        uint32_t flags_outlive_functions = 0;
+        uint32_t count = 0;
+    };
+    struct FilePlace {
+        uint64_t location;
+        uint32_t code;
+        uint32_t unused;
+    };
+    static constexpr uint32_t MAX_PLACES = 200000;
+
+    CPUState state;
+    Callbacks callbacks;
+    std::shared_ptr<ArmDynarmicCP15> cp15 = std::make_shared<ArmDynarmicCP15>();
+    const fs::path file;
+    Dynarmic::A32::UserConfig config;
+    std::shared_ptr<Dynarmic::A32::CodeShare> code;
+    size_t saved = 0;
+#if ECV_ORACLE
+    uint64_t pieces = 0; // lab
+#endif
+
+    std::mutex mutex;
+    std::condition_variable stopped;
+    bool stop = false;
+    std::thread thread;
+
+    static CPUState &prepare(CPUState &state, MemState &mem) {
+        state.mem = &mem;
+        // never called: the translator only asks whether there is one
+        state.svc_in_place = [](void *, uint32_t) { return false; };
+        return state;
+    }
+
+    void load() {
+        Dynarmic::A32::CodeShare::Experience experience;
+        fs::ifstream in(file, std::ios::binary);
+        FileHead head;
+        if (in && in.read(reinterpret_cast<char *>(&head), sizeof(head)) && head.magic == FileHead{}.magic && head.version == FileHead{}.version && head.count <= MAX_PLACES) {
+            std::vector<FilePlace> places(head.count);
+            if (in.read(reinterpret_cast<char *>(places.data()), static_cast<std::streamsize>(places.size() * sizeof(FilePlace)))) {
+                experience.flags_outlive_functions = head.flags_outlive_functions != 0;
+                experience.entries.reserve(places.size());
+                for (const FilePlace &place : places)
+                    experience.entries.push_back({ place.location, place.code });
+                saved = places.size();
+            }
+        }
+        LOG_INFO("Guest code: {} places known from earlier runs", experience.entries.size());
+        code->Remember(std::move(experience));
+    }
+
+    void save() {
+        const auto experience = code->Learned();
+        std::vector<FilePlace> places;
+        std::unordered_set<uint64_t> seen;
+        // the newest word of a place counts: the game may have been updated
+        for (auto place = experience.entries.rbegin(); place != experience.entries.rend() && places.size() < MAX_PLACES; ++place) {
+            if (seen.insert(place->location).second)
+                places.push_back({ place->location, place->code, 0 });
+        }
+#if ECV_ORACLE && defined(__ANDROID__)
+        __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "guest code: %zu KB, %llu pieces translated ahead, %zu places known, %zu of them new", experience.code_size / 1024, static_cast<unsigned long long>(pieces), places.size(), places.size() - std::min(saved, places.size()));
+#endif
+        if (places.size() == saved)
+            return;
+        FileHead head;
+        head.flags_outlive_functions = experience.flags_outlive_functions;
+        head.count = static_cast<uint32_t>(places.size());
+        boost::system::error_code error;
+        fs::create_directories(file.parent_path(), error);
+        const fs::path part = fs::path(file) += ".part";
+        {
+            fs::ofstream out(part, std::ios::binary | std::ios::trunc);
+            out.write(reinterpret_cast<const char *>(&head), sizeof(head));
+            out.write(reinterpret_cast<const char *>(places.data()), static_cast<std::streamsize>(places.size() * sizeof(FilePlace)));
+            if (!out.good())
+                return;
+        }
+        fs::rename(part, file, error);
+        if (!error)
+            saved = places.size();
+    }
+
+    void run() {
+        using namespace std::chrono_literals;
+        constexpr auto save_every = 30s; // the process of a game mostly ends without a word
+        auto next_save = std::chrono::steady_clock::now() + save_every;
+        auto idle = 4ms;
+        load();
+        while (true) {
+            callbacks.forget();
+            const bool worked = code->TranslateAhead(config);
+#if ECV_ORACLE
+            pieces += worked;
+#endif
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                if (stop || (!worked && stopped.wait_for(lock, idle, [this] { return stop; })))
+                    break;
+            }
+            idle = worked ? 4ms : std::min(idle * 2, 32ms);
+            if (std::chrono::steady_clock::now() > next_save) {
+                save();
+                next_save = std::chrono::steady_clock::now() + save_every;
+            }
+        }
+        save();
+    }
+
+public:
+    CodeAhead(MemState &mem, bool cpu_opt, const fs::path &file)
+        : callbacks(prepare(state, mem))
+        , file(file)
+        , config(make_config(&state, &callbacks, cp15, 0, cpu_opt, false, false))
+        , code(config.code_share) {
+        if (code)
+            thread = std::thread([this] { run(); });
+    }
+    void expect(std::vector<Address> addresses) {
+        std::sort(addresses.begin(), addresses.end());
+        addresses.erase(std::unique(addresses.begin(), addresses.end()), addresses.end());
+        std::vector<Dynarmic::A32::CodeShare::Place> places;
+        for (const Address address : addresses) {
+            const bool thumb = (address & 1) != 0;
+            const Address pc = address & ~1u;
+            if ((!thumb && (pc & 3)) || !is_valid_addr(*state.mem, pc) || !is_valid_addr(*state.mem, pc + 4))
+                continue;
+            const uint32_t *const words = Ptr<const uint32_t>(pc & ~3u).get(*state.mem);
+            // an even address is mostly that of data: ARM code nearly always starts with instructions without a condition
+            if (!thumb && ((words[0] >> 28) != 0xE || (words[1] >> 28) != 0xE))
+                continue;
+            constexpr uint32_t thread_fpscr = 0x03000000; // what every thread starts with
+            const Dynarmic::A32::LocationDescriptor location(pc, Dynarmic::A32::PSR(thumb ? 0x20 : 0), Dynarmic::A32::FPSCR(thread_fpscr));
+            places.push_back({ location.UniqueHash(), words[0] });
+        }
+        LOG_INFO("Guest code: {} functions of a module are called through pointers", places.size());
+#if ECV_ORACLE && defined(__ANDROID__)
+        __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "guest code: module with %zu pointers, %zu functions", addresses.size(), places.size());
+#endif
+        if (code)
+            code->Foresee(std::move(places));
+    }
+    ~CodeAhead() {
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            stop = true;
+        }
+        stopped.notify_one();
+        if (thread.joinable())
+            thread.join();
+    }
+};
+
+static std::mutex code_ahead_mutex;
+static std::unique_ptr<CodeAhead> code_ahead;
+
+void start_translating_ahead([[maybe_unused]] MemState &mem, [[maybe_unused]] bool cpu_opt, [[maybe_unused]] const fs::path &file) {
+#if defined(__aarch64__)
+    const std::lock_guard<std::mutex> lock(code_ahead_mutex);
+    code_ahead.reset();
+    code_ahead = std::make_unique<CodeAhead>(mem, cpu_opt, file);
+#endif
+}
+
+void expect_functions(std::vector<Address> addresses) {
+    const std::lock_guard<std::mutex> lock(code_ahead_mutex);
+    if (code_ahead)
+        code_ahead->expect(std::move(addresses));
+}
+
+void stop_translating_ahead() {
+    const std::lock_guard<std::mutex> lock(code_ahead_mutex);
+    code_ahead.reset();
 }

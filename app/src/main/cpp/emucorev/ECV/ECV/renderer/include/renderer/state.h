@@ -99,6 +99,11 @@ struct State {
     std::vector<CommandList> snapshot_pending_batches;
     std::condition_variable command_finish_one;
     std::mutex command_finish_one_mutex;
+    // The work given to the renderer up to the last finish() that had nothing else come in between: as long as there is no more of it, the
+    // renderer is still finished (guarded by finished_mutex)
+    std::mutex finished_mutex;
+    uint64_t finished_commands = ~uint64_t(0);
+    uint64_t finished_requests = ~uint64_t(0);
     std::mutex finish_operations_mutex;
     std::map<uint64_t, std::shared_ptr<FinishOperation>> finish_operations;
     uint64_t next_finish_id = 1;

@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <gxm/program_sources.h>
 #include <gxm/ring_reuse.h>
 #include <gxm/types.h>
 #include <mem/ptr.h>
@@ -169,6 +170,7 @@ struct GxmState {
     std::unordered_map<SceGxmContext *, Address> deferred_contexts;
     std::unordered_map<SceGxmRenderTarget *, Address> render_targets;
 
+    gxm::ProgramSources program_sources{ 32ull * 1024 * 1024 };
     std::unordered_map<Address, FragmentProgramInfo> fragment_programs;
     std::unordered_map<Address, VertexProgramInfo> vertex_programs;
     std::unordered_map<Address, SceGxmShaderPatcherParams> shader_patchers;

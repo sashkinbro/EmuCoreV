@@ -505,6 +505,9 @@ void delete_app(EmuEnvState &emuenv, const std::string &app_path) {
         if (fs::exists(shader_cache))
             fs::remove_all(shader_cache);
 
+        boost::system::error_code error;
+        fs::remove(emuenv.cache_path / "guest-code" / (app_entry.title_id + ".bin"), error);
+
         const auto shader_log{ emuenv.cache_path / "shaderlog" / app_entry.title_id };
         if (fs::exists(shader_log))
             fs::remove_all(shader_log);

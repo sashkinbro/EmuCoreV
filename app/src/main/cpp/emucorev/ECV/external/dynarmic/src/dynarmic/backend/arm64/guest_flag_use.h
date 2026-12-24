@@ -57,11 +57,11 @@ public:
     // it is known already.
     boost::icl::interval_set<u32> KeepFlagsOf(const IR::Block& call);
 
-    void Clear() { blocks.clear(); }
+    void Clear() { now++; }
 
     // The block is there anyway: nobody will have to translate it to look at it
     void Remember(const IR::Block& block) {
-        if (!blocks.contains(block.Location())) {
+        if (!Find(block.Location())) {
             Summarize(block);
         }
     }
@@ -74,9 +74,25 @@ private:
         size_t next_count;
         std::optional<IR::LocationDescriptor> behind_call;
         u32 unknown;  // of the reads: only because it is not known who comes next
-        std::array<IR::LocationDescriptor, 3> next;
+        std::array<IR::LocationDescriptor, 3> next{IR::LocationDescriptor{0}, IR::LocationDescriptor{0}, IR::LocationDescriptor{0}};
         std::vector<std::pair<u32, u32>> other_code;
     };
+
+    // What was seen last. The program may be large, but the blocks that are looked at are near those translated just before, and to look again
+    // only takes time. So it never grows, and to forget all of it (memory of the guest comes and goes all the time) is nothing.
+    struct Seen {
+        u64 when = 0;  // it counts only if this is `now`
+        IR::LocationDescriptor location{0};
+        Summary summary{};
+    };
+    static constexpr int seen_bits = 15;
+    Seen& SeenAt(IR::LocationDescriptor location) {
+        return seen[static_cast<size_t>((location.Value() * 0x9E37'79B9'7F4A'7C15) >> (64 - seen_bits))];
+    }
+    const Summary* Find(IR::LocationDescriptor location) {
+        const Seen& entry = SeenAt(location);
+        return entry.when == now && entry.location == location ? &entry.summary : nullptr;
+    }
 
     Summary Get(IR::LocationDescriptor location);
     const Summary& Summarize(const IR::Block& block);
@@ -87,7 +103,8 @@ private:
     bool ReturnsFlags(const IR::Block& block) const;
 
     std::function<const IR::Block*(IR::LocationDescriptor)> translate;
-    tsl::robin_map<IR::LocationDescriptor, Summary> blocks;
+    std::vector<Seen> seen = std::vector<Seen>(size_t{1} << seen_bits);
+    u64 now = 1;
     bool end_with_functions = false;
     boost::icl::interval_set<u32> keep_flags;  // code of functions that return flags
 };

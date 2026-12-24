@@ -13,7 +13,14 @@
 #include "dynarmic/interface/versioned_monitor.h"
 #include "dynarmic/ir/location_descriptor.h"
 
+namespace Dynarmic::A32 {
+struct UserCallbacks;
+struct UserConfig;
+}  // namespace Dynarmic::A32
+
 namespace Dynarmic::Backend::Arm64 {
+
+class ThreadCode;
 
 struct A32JitState {
     u32 cpsr_nzcv = 0;
@@ -33,6 +40,14 @@ struct A32JitState {
     // The exclusive monitor (versioned_monitor.h); the emitted code reaches all of it with load and store pairs
     VersionedMonitor::Reservation exclusive{};
     const void* exclusive_counters = nullptr;
+
+    // The code is the same for all threads: this is what it needs to know of the one it runs for
+    A32::UserCallbacks* callbacks = nullptr;
+    const A32::UserConfig* conf = nullptr;
+    const void* coprocessor_data = nullptr;
+    ThreadCode* thread_code = nullptr;
+    void* fast_dispatch_table = nullptr;
+    void* return_stack = nullptr;
 
     u32 Cpsr() const;
     void SetCpsr(u32 cpsr);

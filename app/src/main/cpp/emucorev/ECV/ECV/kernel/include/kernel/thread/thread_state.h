@@ -70,7 +70,7 @@ enum class ThreadStatus : SceUInt32 {
     suspended = SCE_KERNEL_THREAD_STATUS_SUSPENDED, // Suspended by debugger
 };
 
-struct ThreadState {
+struct ThreadState : std::enable_shared_from_this<ThreadState> {
     mutable std::mutex mutex;
     std::string name;
     SceUID id;

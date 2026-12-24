@@ -12,18 +12,18 @@ namespace Dynarmic::Backend::Arm64 {
 
 class A32Core final {
 public:
-    explicit A32Core(const A32::UserConfig&) {}
-
-    HaltReason Run(A32AddressSpace& process, A32JitState& thread_ctx, volatile u32* halt_reason) {
-        const auto location_descriptor = thread_ctx.GetLocationDescriptor();
-        const auto entry_point = process.GetOrEmit(location_descriptor);
-        return process.prelude_info.run_code(entry_point, &thread_ctx, halt_reason);
+    static HaltReason Run(A32AddressSpace& process, A32JitState& state, ThreadCode& thread, volatile u32* halt_reason) {
+        // A thread comes here after every call of the system: the code is known by then, and the lock of the space is for new code
+        const auto location = state.GetLocationDescriptor();
+        const CodePtr known = thread.FindFast(location);
+        const CodePtr entry_point = known ? known : process.CodeFor(location, state, thread, true);
+        return process.prelude_info.run_code(entry_point, &state, halt_reason);
     }
 
-    HaltReason Step(A32AddressSpace& process, A32JitState& thread_ctx, volatile u32* halt_reason) {
-        const auto location_descriptor = A32::LocationDescriptor{thread_ctx.GetLocationDescriptor()}.SetSingleStepping(true);
-        const auto entry_point = process.GetOrEmit(location_descriptor);
-        return process.prelude_info.step_code(entry_point, &thread_ctx, halt_reason);
+    static HaltReason Step(A32AddressSpace& process, A32JitState& state, ThreadCode& thread, volatile u32* halt_reason) {
+        const auto location = A32::LocationDescriptor{state.GetLocationDescriptor()}.SetSingleStepping(true);
+        const CodePtr entry_point = process.CodeFor(location, state, thread, false);
+        return process.prelude_info.step_code(entry_point, &state, halt_reason);
     }
 };
 

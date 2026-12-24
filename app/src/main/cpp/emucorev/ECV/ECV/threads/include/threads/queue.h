@@ -93,6 +93,7 @@ public:
                 return;
             }
             queue_.push(item);
+            pushed_.fetch_add(1, std::memory_order_release);
         }
         condempty_.notify_one();
     }
@@ -105,6 +106,7 @@ public:
             if (aborted || queue_.size() >= maxPendingCount_)
                 return false;
             queue_.push(item);
+            pushed_.fetch_add(1, std::memory_order_release);
         }
         condempty_.notify_one();
         return true;
@@ -125,6 +127,11 @@ public:
     size_t size() {
         const std::lock_guard<std::mutex> lock(mutex_);
         return queue_.size();
+    }
+
+    // How many items were ever put in
+    uint64_t pushed() const {
+        return pushed_.load(std::memory_order_acquire);
     }
 
     // Copy the pending items in order (used by save states).
@@ -199,6 +206,7 @@ private:
     std::condition_variable condempty_;
     std::queue<T> queue_;
     std::mutex mutex_;
+    std::atomic<uint64_t> pushed_{ 0 };
     std::atomic<bool> aborted{ false };
 };
 

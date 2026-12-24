@@ -233,6 +233,15 @@ COMMAND(new_frame) {
 // Client side function
 void finish(State &state, Context *context) {
     LOG_DEBUG("[renderer] finish: queue={} display={} abort={}", state.command_buffer_queue.size(), state.should_display, state.render_abort.load());
+    // Games release their programs by the hundred, each release asks for this: only the first one has something to wait for
+    auto *const requests = state.features.enable_memory_mapping ? &static_cast<vulkan::VKState &>(state).request_queue : nullptr;
+    const uint64_t commands_before = state.command_buffer_queue.pushed();
+    {
+        const std::lock_guard lock(state.finished_mutex);
+        if (state.finished_commands == commands_before && state.finished_requests == (requests ? requests->pushed() : 0))
+            return;
+    }
+
     // Add NOP then wait for it
     renderer::send_single_command(state, context, renderer::CommandOpcode::Nop, true, 1);
     LOG_DEBUG("[renderer] finish: nop processed");
@@ -243,11 +252,13 @@ void finish(State &state, Context *context) {
 
     // Wait for the VK wait thread to finish processing all pending requests.
     // Push a callback request on the queue and wait for it to be treated
+    uint64_t requests_before = 0;
     if (state.features.enable_memory_mapping) {
         LOG_DEBUG("[renderer] finish: draining vk wait queue");
         auto &vk_state = static_cast<vulkan::VKState &>(state);
         auto promise = std::make_shared<std::promise<void>>();
         std::future<void> future = promise->get_future();
+        requests_before = vk_state.request_queue.pushed();
         vk_state.request_queue.push(vulkan::CallbackRequest{
             new vulkan::CallbackRequestFunction([promise]() { promise->set_value(); }), /* wait_for_gpu = */ true });
 
@@ -256,6 +267,15 @@ void finish(State &state, Context *context) {
                 return;
         }
         LOG_DEBUG("[renderer] finish: vk wait queue drained");
+    }
+
+    // Both queues are in order, so with nothing but our own entry behind what was there before, all of it is done
+    const uint64_t commands_now = state.command_buffer_queue.pushed();
+    const uint64_t requests_now = requests ? requests->pushed() : 0;
+    if (commands_now == commands_before + 1 && (!requests || requests_now == requests_before + 1)) {
+        const std::lock_guard lock(state.finished_mutex);
+        state.finished_commands = commands_now;
+        state.finished_requests = requests_now;
     }
 }
 

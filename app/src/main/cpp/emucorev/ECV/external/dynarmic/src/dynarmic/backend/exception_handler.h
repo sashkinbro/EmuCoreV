@@ -38,6 +38,7 @@ struct FakeCall {
 #elif defined(MCL_ARCHITECTURE_ARM64)
 struct FakeCall {
     u64 call_pc;
+    u64 scratch = 0;  // for X16, if not zero
 };
 #elif defined(MCL_ARCHITECTURE_RISCV)
 struct FakeCall {
