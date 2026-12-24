@@ -152,13 +152,23 @@ template <class Objects>
 static typename Objects::mapped_type::element_type *recent_object(KernelState &kernel, ThreadState &thread, SceUID uid, const Objects &objects) {
     using Object = typename Objects::mapped_type::element_type;
     const uint64_t generation = kernel.sync_cache_generation.load(std::memory_order_acquire);
-    auto &recent = thread.recent_objects[static_cast<uint32_t>(uid) % thread.recent_objects.size()];
+    const auto place_of = [&thread](SceUID id) -> ThreadState::RecentObject & { return thread.recent_objects[static_cast<uint32_t>(id) & (thread.recent_objects.size() - 1)]; };
+    auto &recent = place_of(uid);
     SyncPrimitive *const object = recent.object.get();
     if (object && object->uid == uid && recent.registry == &objects && recent.generation == generation && !object->deleted.load(std::memory_order_relaxed))
         return static_cast<Object *>(object);
     auto found = lock_and_find(uid, objects, kernel.mutex);
     Object *const result = found.get();
-    recent = { std::move(found), &objects, generation };
+    if (result && object && object->uid != uid && recent.generation == generation && !object->deleted.load(std::memory_order_relaxed)
+        && ++thread.recent_objects_pushed_out > thread.recent_objects.size() && thread.recent_objects.size() < ThreadState::recent_objects_most) {
+        thread.recent_objects_pushed_out = 0;
+        std::vector<ThreadState::RecentObject> before(thread.recent_objects.size() * 2);
+        before.swap(thread.recent_objects);
+        for (auto &known : before)
+            if (known.object)
+                place_of(known.object->uid) = std::move(known);
+    }
+    place_of(uid) = { std::move(found), &objects, generation };
     return result;
 }
 

@@ -34,6 +34,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 struct CPUContext;
 
@@ -107,8 +108,11 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
         const void *registry = nullptr; // the map it is in, one for each kind
         uint64_t generation = 0; // of the kernel
     };
-    // Games hold hundreds of them: two that share a place would send every use to the map all threads share.
-    std::array<RecentObject, 256> recent_objects;
+    // Two that share a place send every use to the map all threads share, so a thread that has more of them gets more places
+    // (always a power of two).
+    static constexpr size_t recent_objects_first = 256, recent_objects_most = 8192;
+    std::vector<RecentObject> recent_objects = std::vector<RecentObject>(recent_objects_first);
+    uint32_t recent_objects_pushed_out = 0; // living ones by others, since the places grew
 
     ThreadState() = delete;
     explicit ThreadState(SceUID id, KernelState &kernel, MemState &mem);

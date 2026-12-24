@@ -119,17 +119,17 @@ static constexpr ImageLayoutTransition layout_transitions[] = {
     // SampledImage
     {
         vk::ImageLayout::eShaderReadOnlyOptimal,
-        vk::PipelineStageFlagBits::eVertexShader | vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eComputeShader,
+        vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eComputeShader, // (vertex textures: vertex_texture_barrier)
         vk::AccessFlagBits::eShaderRead },
     // StorageImage
     {
         vk::ImageLayout::eGeneral,
-        vk::PipelineStageFlagBits::eVertexShader | vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eComputeShader,
+        vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eComputeShader, // (vertex textures: vertex_texture_barrier)
         vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite },
     // DepthStencilReadOnly
     {
         vk::ImageLayout::eDepthStencilReadOnlyOptimal,
-        vk::PipelineStageFlagBits::eVertexShader | vk::PipelineStageFlagBits::eFragmentShader,
+        vk::PipelineStageFlagBits::eFragmentShader,
         vk::AccessFlagBits::eShaderRead },
 };
 

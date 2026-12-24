@@ -14,13 +14,16 @@ inline constexpr vk::PipelineStageFlags rt_attachment_write_stages = vk::Pipelin
     | vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests;
 inline constexpr vk::AccessFlags rt_attachment_access = vk::AccessFlagBits::eColorAttachmentRead | vk::AccessFlagBits::eColorAttachmentWrite
     | vk::AccessFlagBits::eDepthStencilAttachmentRead | vk::AccessFlagBits::eDepthStencilAttachmentWrite;
-// every shader stage that can sample a render target: Vita vertex textures are sampled in the vertex stage (B132)
-inline constexpr vk::PipelineStageFlags rt_sampling_stages = vk::PipelineStageFlagBits::eVertexShader | vk::PipelineStageFlagBits::eFragmentShader;
+// Where the draws of a pass read what earlier passes, copies and uploads made. NOT the vertex stage: a barrier that names it as its destination
+// holds the vertex work of the pass back until the pixels of everything before it are done, and a tiled GPU then never does the vertices of one
+// pass beside the pixels of another. The few passes whose vertex shaders sample a texture (B132) get a barrier of their own
+// (vertex_texture_barrier).
+inline constexpr vk::PipelineStageFlags rt_sampling_stages = vk::PipelineStageFlagBits::eFragmentShader;
 
 // [0] incoming: writes of earlier passes (attachment stores) -> this pass (attachment access, shader reads)
-// [1] WAR: reads of earlier passes (vertex/fragment sampling, compute reinterpret, transfer cast copies of the
+// [1] WAR: reads of earlier passes (sampling: a source stage covers the stages before it, the vertex one here, compute reinterpret, transfer cast copies of the
 //     target) -> this pass' attachment load/clear (early fragment tests) and writes
-// [2] outgoing: this pass' writes -> later sampling (vertex + fragment), copies and attachment use
+// [2] outgoing: this pass' writes -> later sampling, copies and attachment use
 inline std::array<vk::SubpassDependency, 3> render_target_dependencies(bool shader_interlock_with_color) {
     std::array<vk::SubpassDependency, 3> d{};
     d[0] = {
@@ -53,6 +56,13 @@ inline std::array<vk::SubpassDependency, 3> render_target_dependencies(bool shad
             | vk::AccessFlagBits::eTransferRead | vk::AccessFlagBits::eTransferWrite
     };
     return d;
+}
+
+// Ahead of a pass whose vertex shaders sample textures: everything written before it, whatever it was written by and made visible to
+inline void vertex_texture_barrier(vk::CommandBuffer cmd) {
+    vkutil::sync::Batch batch;
+    batch.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eVertexShader, vkutil::sync::A::eShaderRead);
+    batch.flush(cmd);
 }
 
 // ---- tracker view of a render pass (docs/gpu-sync-tracker.md, "Render passes") ------------------------------------------------

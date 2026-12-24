@@ -113,10 +113,9 @@ TEST(SyncTracker, SecondWriteOfTheSameStageIsAWawBarrier) {
 TEST(SyncTracker, ColourSurfaceRenderedThenSampledNeedsNoExtraBarrierButComputeDoes) {
     State st;
     st.layout = kGeneral;
-    note_pass_end(st, PassAttachment::Color); // the pass' outgoing dependency made it visible to vertex+fragment sampling and transfer
+    note_pass_end(st, PassAttachment::Color); // the pass' outgoing dependency made it visible to fragment sampling and transfer
     Barrier b;
     EXPECT_FALSE(track(st, S::eFragmentShader, A::eShaderRead, kGeneral, false, b).barrier);
-    EXPECT_FALSE(track(st, S::eVertexShader, A::eShaderRead, kGeneral, false, b).barrier);
     EXPECT_FALSE(track(st, S::eTransfer, A::eTransferRead, kGeneral, false, b).barrier);
     // the reinterpret compute shader is not covered by the pass dependency
     const UseResult r = track(st, S::eComputeShader, A::eShaderRead, kGeneral, false, b);
@@ -125,19 +124,21 @@ TEST(SyncTracker, ColourSurfaceRenderedThenSampledNeedsNoExtraBarrierButComputeD
     EXPECT_TRUE(has(b.src_stage, S::eColorAttachmentOutput));
     EXPECT_TRUE(has(b.src_access, A::eColorAttachmentWrite));
     EXPECT_TRUE(has(b.dst_stage, S::eComputeShader));
-    // widened: the earlier visibility is kept so a later vertex read is still covered
+    // widened: the earlier visibility is kept so a later fragment read is still covered
     EXPECT_TRUE(has(b.dst_stage, S::eFragmentShader));
-    EXPECT_FALSE(track(st, S::eVertexShader, A::eShaderRead, kGeneral, false, b).barrier);
+    EXPECT_FALSE(track(st, S::eFragmentShader, A::eShaderRead, kGeneral, false, b).barrier);
 }
 
-TEST(SyncTracker, DepthSampledAfterTheSceneCoversVertexAndFragment) {
-    // Killzone depth of field: scene writes depth, the post pass samples it in the fragment (and vertex) stage
+TEST(SyncTracker, DepthSampledAfterTheSceneIsCovered) {
+    // Killzone depth of field: scene writes depth, the post pass samples it in the fragment stage
     State st;
     st.layout = kDsRo;
     note_pass_end(st, PassAttachment::DepthStencil);
     Barrier b;
     EXPECT_FALSE(track(st, S::eFragmentShader, A::eShaderRead, kDsRo, false, b).barrier);
-    EXPECT_FALSE(track(st, S::eVertexShader, A::eShaderRead, kDsRo, false, b).barrier);
+    // a vertex shader that samples it is not: its pass has a barrier of its own (vertex_texture_barrier)
+    State seen_by_vertices = st;
+    EXPECT_TRUE(track(seen_by_vertices, S::eVertexShader, A::eShaderRead, kDsRo, false, b).barrier);
     // the next scene clears/loads that depth: WAR against the sampling readers, covered by the pass' dependency [1]
     Barrier pb;
     const UseResult r = track_pass_begin(st, pass_coverage(PassAttachment::DepthStencil, true), pb);

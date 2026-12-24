@@ -417,12 +417,9 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     ecv::oracle::prof::count(ecv::oracle::prof::C_texture_syncs);
 #endif
 
-    // why are we doing this here?
-    // well textures are synced right before the draw
-    // in particular, we know that the scissor is the correct one for the upcoming draw
-    // and the texture copy needs to be in the correct prerender command for it to render fine
-    // so start a new recording right now if the macroblock has changed
-    context.check_for_macroblock_change(false);
+    // Textures are synced right before the draw, so the scissor is already the one of that draw: what it may read of its own surface
+    // depends on the macroblock it draws to.
+    context.enter_macroblock();
 
 #if ECV_ORACLE
     ecv::oracle::gpu::tex_begin();

@@ -214,6 +214,7 @@ struct PrewarmJob {
     uint64_t program_id = 0; // Shader jobs: identity of the program to translate; Pair jobs: the fragment program
     bool from_list = true; // false: a shader job not backed by a list entry (first-run translation at registration)
     uint64_t vertex_id = 0; // Pair jobs: the vertex program
+    bool further_surface = false; // Pair jobs: built already, now for another surface such programs are drawn to, if there is one; no draw waits for it
 };
 
 class PrewarmScheduler {
@@ -578,6 +579,16 @@ public:
         const bool built = it != table.end() && it->second.state == State::Built;
         (built ? counters.ready : counters.missed)++;
         return built;
+    }
+
+    // The pairs the driver has seen
+    std::vector<Pair> built() {
+        std::lock_guard<std::mutex> lock(mutex);
+        std::vector<Pair> out;
+        for (const auto &[pair, slot] : table)
+            if (slot.state == State::Built)
+                out.push_back(pair);
+        return out;
     }
 
     // a pair of this fragment or vertex program was queued: its translation is made there

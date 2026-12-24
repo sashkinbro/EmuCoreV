@@ -85,6 +85,31 @@ TEST(KernelMutexCache, mutexes_taken_at_once_are_those_of_the_registry) {
     EXPECT_EQ(second->owner, 0);
 }
 
+// More mutexes than a thread has places for: it gets more places, and every mutex stays the one of the registry
+TEST(KernelMutexCache, a_thread_with_many_mutexes_gets_more_places) {
+    KernelLifecycleEnv env;
+    auto thread = lifecycle_thread(env, 23);
+    constexpr int count = 1000;
+    std::vector<std::shared_ptr<Mutex>> objects;
+    for (int i = 0; i < count; i++) {
+        objects.push_back(std::make_shared<Mutex>(0));
+        objects.back()->uid = 9000 + i;
+        env.kernel.mutexes[9000 + i] = objects.back();
+    }
+    for (int round = 0; round < 6; round++) {
+        for (int i = 0; i < count; i++) {
+            ASSERT_TRUE(mutex_lock_at_once(env.kernel, env.mem, *thread, 9000 + i, 1, SyncWeight::Heavy));
+            ASSERT_EQ(objects[i]->owner, 23);
+            ASSERT_TRUE(mutex_unlock_at_once(env.kernel, env.mem, *thread, 9000 + i, 1, SyncWeight::Heavy));
+        }
+    }
+    EXPECT_EQ(thread->recent_objects.size(), 1024u);
+    EXPECT_LE(thread->recent_objects_pushed_out, 1024u);
+    for (int i = 0; i < count; i++)
+        ASSERT_EQ(mutex_delete(env.kernel, "test", 23, 9000 + i, SyncWeight::Heavy), SCE_KERNEL_OK);
+    EXPECT_FALSE(mutex_lock_at_once(env.kernel, env.mem, *thread, 9500, 1, SyncWeight::Heavy));
+}
+
 TEST(KernelMutexCache, semaphores_taken_and_given_at_once) {
     KernelLifecycleEnv env;
     auto thread = lifecycle_thread(env, 31);

@@ -1155,7 +1155,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
     context.scene_has_drawn = true;
 
-    context.check_for_macroblock_change(true);
+    context.enter_macroblock();
 
     // B140 test hook (debug builds): end the multisampled pass instance before its 4th draw so the restart path runs
     if (context.in_renderpass && msaa::debug_force_restart(context)) {
@@ -1195,10 +1195,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     if (!context.in_renderpass)
         context.start_render_pass();
 
-    // when the render pass restarts within one scene (shader interlock or slow macroblock
-    // multi-pass, or a mid-scene interruption such as a casted-texture copy), the re-begin
-    // must load the depth-stencil, never re-run the scene-begin clear
-    if (context.is_first_scene_draw && (context.state.features.support_shader_interlock || context.ignore_macroblock || !context.render_target->has_macroblock_sync)) {
+    // when the render pass restarts within one scene (shader interlock, or a mid-scene
+    // interruption such as a casted-texture copy), the re-begin must load the depth-stencil,
+    // never re-run the scene-begin clear
+    if (context.is_first_scene_draw) {
         // the following instances load the depth and stencil
         context.dyn_pass.depth_load = context.dyn_pass.stencil_load = true;
 #if ECV_ORACLE
@@ -1770,6 +1770,9 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     };
     const auto draw_faces = [&]() {
         context.inst_rect.add(draw_area);
+        context.note_macroblock_draw(draw_area);
+        if (vert_program->renderer_data->texture_count != 0)
+            context.instance_vertex_textures = true;
         apply_depth_bias(context, context.face_plan == dsmodel::FacePlan::Back);
         activate_visibility(context, context.face_plan == dsmodel::FacePlan::Back);
         context.instance_draws++;

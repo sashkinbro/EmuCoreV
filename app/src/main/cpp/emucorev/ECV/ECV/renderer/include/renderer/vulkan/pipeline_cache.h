@@ -260,8 +260,13 @@ private:
     PrewarmPairs prewarm_pairs;
     std::mutex pair_targets_mutex;
     std::array<std::vector<PairTarget>, 9> pair_targets; // by SceGxmOutputRegisterFormat
-    void note_pair_target(const SceGxmFragmentProgram &program, const GxmRecordState &record, const PipelineDsInfo &ds, const RenderPassArgs &pass);
+    std::unordered_set<uint64_t> pair_targets_built; // pair_target_key()
+    static uint64_t pair_target_key(const PrewarmPairs::Pair &pair, const PairTarget &target);
+    // true: enough is drawn to this surface now that the pairs built before are worth building for it as well
+    bool note_pair_target(const SceGxmFragmentProgram &program, const GxmRecordState &record, const PipelineDsInfo &ds, const RenderPassArgs &pass);
     PairTarget assumed_pair_target(const SceGxmFragmentProgram &program);
+    // the surface such programs are drawn to most of those this pair was not built for yet; take: it is built now
+    std::optional<PairTarget> next_pair_target(const SceGxmFragmentProgram &program, const PrewarmPairs::Pair &pair, bool take);
     void prewarm_enqueue_pairs(const std::vector<PrewarmPairs::Pair> &pairs);
     // before a pipeline of these programs is made: takes the pair over from the background, or waits for it when it is being built
     void settle_pair(const SceGxmVertexProgram &vertex_program, const SceGxmFragmentProgram &fragment_program);

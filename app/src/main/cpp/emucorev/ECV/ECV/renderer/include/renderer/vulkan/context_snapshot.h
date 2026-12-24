@@ -27,7 +27,7 @@ struct VKContextSnapshot {
 
     bool scene_wrote_depth = false;
     bool scene_has_drawn = false;
-    bool scene_macroblock_flushed = false;
+    bool scene_macroblock_flushed = false; // not used any more, kept for the layout of the saved states
     bool is_first_scene_draw = false;
     float surface_downscale = 1.0f;
 

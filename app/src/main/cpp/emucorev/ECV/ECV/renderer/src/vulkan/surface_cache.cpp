@@ -357,7 +357,7 @@ bool VKSurfaceCache::blit_draw(vk::CommandBuffer cmd, vk::Image src, vk::Format 
     write.setImageInfo(image_info);
     state.device.updateDescriptorSets(write, {});
 
-    const vk::AccessFlags all_access = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;
+    const vk::AccessFlags later_access = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;
     {
         const std::array<vk::ImageMemoryBarrier, 2> barriers{
             vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eMemoryWrite, .dstAccessMask = vk::AccessFlagBits::eShaderRead,
@@ -401,15 +401,16 @@ bool VKSurfaceCache::blit_draw(vk::CommandBuffer cmd, vk::Image src, vk::Format 
 
     {
         const std::array<vk::ImageMemoryBarrier, 2> barriers{
-            vk::ImageMemoryBarrier{ .srcAccessMask = {}, .dstAccessMask = all_access, .oldLayout = sampled_layout, .newLayout = src_layout,
+            vk::ImageMemoryBarrier{ .srcAccessMask = {}, .dstAccessMask = later_access, .oldLayout = sampled_layout, .newLayout = src_layout,
                 .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = src,
                 .subresourceRange = range_of(blit.srcSubresource) },
-            vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite, .dstAccessMask = all_access,
+            vk::ImageMemoryBarrier{ .srcAccessMask = vk::AccessFlagBits::eColorAttachmentWrite, .dstAccessMask = later_access,
                 .oldLayout = vk::ImageLayout::eColorAttachmentOptimal, .newLayout = dst_layout, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
                 .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = dst, .subresourceRange = range_of(blit.dstSubresource) }
         };
+        // everything but the vertex stage (rt_sampling_stages)
         cmd.pipelineBarrier(vk::PipelineStageFlagBits::eFragmentShader | vk::PipelineStageFlagBits::eColorAttachmentOutput,
-            vk::PipelineStageFlagBits::eAllCommands, {}, {}, {}, barriers);
+            rt_sampling_stages | rt_attachment_write_stages | vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eTransfer, {}, {}, {}, barriers);
     }
 
     vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
@@ -631,35 +632,45 @@ void VKSurfaceCache::record_pending_cast(PendingCast &cast, VKContext &context) 
         // an MSAA scene keeps its samples only inside one render pass instance: its casts keep splitting it (the unsplit scene antialiases
         // edges differently from every earlier build)
         && !context.ms_scene.active;
-    const bool pre_scene = source_settled || (cast.info->last_scene_rendered == context.scene_timestamp && context.scene_has_drawn
-        && !context.scene_macroblock_flushed);
+    // The surface a macroblock-sync scene renders to: what no draw of the open pass has touched is complete once the passes before it are,
+    // so it is copied between them and the open pass (which is emitted when it ends) and the open pass goes on.
+    const bool own_macroblocks = context.render_target && context.render_target->has_macroblock_sync && !context.ms_scene.active
+        && &cast.info->texture == context.current_color_base_image;
+    const bool ahead_of_pass = own_macroblocks && context.in_renderpass && !context.scene_writes.open_pass_wrote(cast.read);
+    if (own_macroblocks)
+        cast.info->casted_textures[cast.casted_index].scene_point = context.scene_writes.mark();
+    const bool pre_scene = !own_macroblocks
+        && (source_settled || (cast.info->last_scene_rendered == context.scene_timestamp && context.scene_has_drawn));
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
-        ecv::oracle::gpu::cast(pre_scene ? "RECORD_PRE" : "RECORD_MID", cast.info->data.address(), 0, 0, 0, 0, false, cast.info->last_scene_rendered);
+        ecv::oracle::gpu::cast(pre_scene ? "RECORD_PRE" : ahead_of_pass ? "RECORD_AHEAD" : "RECORD_MID", cast.info->data.address(), 0, 0, 0, 0, false, cast.info->last_scene_rendered);
 #endif
     if (pre_scene) {
         cast.record(context.prerender_cmd, false);
         return;
     }
 
+    if (!ahead_of_pass) {
 #if ECV_ORACLE
-    ecv::oracle::gpu::rp_reason("cast_copy");
+        ecv::oracle::gpu::rp_reason("cast_copy");
 #endif
 #if ECV_LAB_PROF
-    ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_CAST_COPY);
+        ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_CAST_COPY);
 #endif
-    if (context.in_renderpass)
-        context.stop_render_pass();
+        if (context.in_renderpass)
+            context.stop_render_pass();
+    }
 
+    const vk::CommandBuffer cmd = ahead_of_pass ? context.primary_cmd : context.render_cmd;
     {
         // the surface was just rendered: make it visible to the transfer / compute cast
         vkutil::sync::Batch batch;
         cast.info->texture.use_in_place(batch, vkutil::sync::S::eTransfer | vkutil::sync::S::eComputeShader,
             vkutil::sync::A::eTransferRead | vkutil::sync::A::eShaderRead);
-        batch.flush(context.render_cmd);
+        batch.flush(cmd);
     }
 
-    cast.record(context.render_cmd, true);
+    cast.record(cmd, true);
 }
 
 ColorSurfaceCacheInfo *VKSurfaceCache::find_transfer_surface(MemState &mem, Address address, const bool strict) {
@@ -2262,6 +2273,18 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
 
         std::vector<CastedTexture> &casted_vec = info.casted_textures;
 
+        // The texels of the surface the copy takes. The bytes of a typeless cast are copied by rows of the surface.
+        const int32_t round_out = state.res_multiplier == std::floor(state.res_multiplier) ? 0 : 1;
+        vkutil::sync::IRect read{ static_cast<int32_t>(start_x) - round_out, static_cast<int32_t>(start_sourced_line) - round_out,
+            static_cast<int32_t>(start_x + width) + round_out, static_cast<int32_t>(start_sourced_line + height) + round_out };
+        if (is_typeless_cast) {
+            read.x0 = 0;
+            read.x1 = static_cast<int32_t>(info.width);
+            read.y1++;
+        }
+        const VKContext &context = *static_cast<const VKContext *>(state.context);
+        const bool own_macroblocks = is_same_image && context.render_target && context.render_target->has_macroblock_sync;
+
         CastedTexture *casted = nullptr;
 
         // Fractional scaling can round distinct guest offsets to the same crop. A cast also
@@ -2274,7 +2297,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 && entry.texture.width == cast_width && entry.texture.height == cast_height) {
                 casted = &entry;
 
-                if (casted->scene_timestamp == scene_timestamp) {
+                if (casted->scene_timestamp == scene_timestamp
+                    && !(own_macroblocks && context.scene_writes.written_since(casted->scene_point, read, context.current_macroblock()))) {
 #if ECV_ORACLE
                     if (ecv::oracle::gpu::enabled())
                         ecv::oracle::gpu::cast("REUSE_SCENE", info.data.address(), start_x, start_sourced_line, width, height, is_same_image, casted->scene_timestamp);
@@ -2417,6 +2441,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         ecv::oracle::prof::count(ecv::oracle::prof::C_surface_casts);
 #endif
         casted->scene_timestamp = scene_timestamp;
+        if (own_macroblocks)
+            casted->scene_point = static_cast<VKContext *>(state.context)->scene_writes.mark();
 
         const size_t casted_index = static_cast<size_t>(casted - casted_vec.data());
         ColorSurfaceCacheInfo *info_ptr = &info;
@@ -2707,7 +2733,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
             casted->texture.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage);
         };
 
-        pending_casts.push_back({ casted->texture.view, casted->alt_gamma_view, &info, std::move(record_cast) });
+        pending_casts.push_back({ casted->texture.view, casted->alt_gamma_view, &info, std::move(record_cast), read, casted_index });
 
         const bool base_is_srgb = casted->texture.format == vk::Format::eR8G8B8A8Srgb;
         const bool use_alt_view = casted->alt_gamma_view && (is_srgb != base_is_srgb);
@@ -3214,6 +3240,11 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
         };
     }
 
+    // The depth a macroblock-sync scene has drawn so far: the copy below runs ahead of the open pass
+    if (VKContext *const running = static_cast<VKContext *>(state.context); reading_ds_attachment && running->scene_wrote_depth
+        && running->render_target && running->render_target->has_macroblock_sync)
+        running->finish_drawn_macroblocks();
+
     const uint64_t scene_timestamp = reinterpret_cast<VKContext *>(state.context)->scene_timestamp;
 
     int read_surface_idx = -1;
@@ -3317,7 +3348,7 @@ void VKSurfaceCache::observe_sampled_color(vkutil::Image &image) {
         vkutil::sync::stats().feedback_reads++;
         return;
     }
-    vkutil::sync::Batch::observe(image.sync, vkutil::sync::S::eVertexShader | vkutil::sync::S::eFragmentShader, vkutil::sync::A::eShaderRead,
+    vkutil::sync::Batch::observe(image.sync, vkutil::sync::S::eFragmentShader, vkutil::sync::A::eShaderRead,
         image.sync.layout == vk::ImageLayout::eUndefined ? vk::ImageLayout::eGeneral : vk::ImageLayout::eGeneral);
 }
 
@@ -3329,7 +3360,7 @@ void VKSurfaceCache::observe_sampled_depth(vkutil::Image &image) {
         vkutil::sync::stats().feedback_reads++;
         return;
     }
-    vkutil::sync::Batch::observe(image.sync, vkutil::sync::S::eVertexShader | vkutil::sync::S::eFragmentShader, vkutil::sync::A::eShaderRead,
+    vkutil::sync::Batch::observe(image.sync, vkutil::sync::S::eFragmentShader, vkutil::sync::A::eShaderRead,
         vk::ImageLayout::eDepthStencilReadOnlyOptimal);
 }
 

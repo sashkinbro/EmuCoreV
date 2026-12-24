@@ -99,7 +99,6 @@ bool capture_vk_context_snapshot(const VKContext &context, Address context_addre
     staged.recording_open = context.is_recording;
     staged.scene_wrote_depth = context.scene_wrote_depth;
     staged.scene_has_drawn = context.scene_has_drawn;
-    staged.scene_macroblock_flushed = context.scene_macroblock_flushed;
     staged.is_first_scene_draw = context.is_first_scene_draw;
     staged.surface_downscale = context.surface_downscale;
 
@@ -153,7 +152,6 @@ bool restore_vk_context_snapshot(VKContext &context, MemState &mem, VKRenderTarg
         context.current_render_target = render_target;
         context.scene_wrote_depth = snapshot.scene_wrote_depth;
         context.scene_has_drawn = snapshot.scene_has_drawn;
-        context.scene_macroblock_flushed = snapshot.scene_macroblock_flushed;
         context.is_first_scene_draw = snapshot.is_first_scene_draw;
         context.surface_downscale = snapshot.surface_downscale;
         context.viewport = vk::Viewport{

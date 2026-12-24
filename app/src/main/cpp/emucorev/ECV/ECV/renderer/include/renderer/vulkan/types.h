@@ -25,6 +25,7 @@
 #include <renderer/types.h>
 #include <renderer/vulkan/depth_stencil_model.h>
 #include <renderer/vulkan/raster_model.h>
+#include <renderer/vulkan/scene_writes.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/visibility_model.h>
 #include <shader/fetch_lift.h>
@@ -390,7 +391,8 @@ struct VKContext : public renderer::Context {
     bool scene_has_drawn = false;
     bool gxmscene_viewport_logged = false;
     float surface_downscale = 1.0f;
-    bool scene_macroblock_flushed = false;
+    // scenes of a macroblock-sync target: what their draws have written (they may sample it)
+    SceneWrites scene_writes;
 
     uint32_t current_fb_width = 0;
     uint32_t current_fb_height = 0;
@@ -568,6 +570,7 @@ struct VKContext : public renderer::Context {
     // dirty-rect coverage of the running instance: draws recorded so far, and whether a full-area clear came before the first draw (the loaded content is then dead)
     uint32_t instance_draws = 0;
     uint32_t instance_queries = 0;
+    bool instance_vertex_textures = false; // a vertex shader of the instance samples a texture
     vkutil::sync::IRect inst_rect{}; // union of scissor x viewport of the draws of the running instance
     vkutil::sync::IRect inst_ds_clear_rect{}; // what clears of depth/stencil recorded in the running instance cover
     bool inst_depth_overwritten = false;
@@ -610,7 +613,7 @@ struct VKContext : public renderer::Context {
     // used for macroblock sync emulation
     uint16_t last_macroblock_x = ~0;
     uint16_t last_macroblock_y = ~0;
-    // special case where we can't determine the current macroblock
+    // the draws of this scene do not keep to one macroblock each: any of them may read what any draw before it wrote
     bool ignore_macroblock = false;
 
     // used to clamp perform_surface_sync for macrotile targets so that only the rendered macroblocks are written back to guest memory
@@ -653,8 +656,14 @@ struct VKContext : public renderer::Context {
     // Drop an open recording that has no recorded work (an empty scene-segment checkpoint) without
     // submitting it, so the scene can be re-entered with another framebuffer.
 
-    // check (when the render target has macroblock set) if we are drawing to another block
-    void check_for_macroblock_change(bool is_draw);
+    // ---- a scene of a macroblock-sync target may sample the surface it renders to (scene_writes.h) ----
+    // finds the macroblock the next draw belongs to (its scissor is the one of that draw)
+    void enter_macroblock();
+    uint32_t current_macroblock() const;
+    // a draw of the open pass that can write `area`
+    void note_macroblock_draw(const vkutil::sync::IRect &area);
+    // everything drawn so far is behind the commands recorded from now on, those ahead of the scene (prerender_cmd) as well
+    void finish_drawn_macroblocks();
 
 private:
     void wait_thread_function(const MemState &mem);

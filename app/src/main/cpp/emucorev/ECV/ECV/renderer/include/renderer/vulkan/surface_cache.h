@@ -92,6 +92,8 @@ struct CastedTexture {
     uint64_t source_id = 0;
     bool source_raw = false;
     vkutil::sync::IRect source_dirty{};
+    // The draws of the scene `scene_timestamp` the copy is behind (SceneWrites::mark), when it is a copy of the surface that scene renders to
+    size_t scene_point = 0;
     vk::ComponentMapping requested_swizzle{};
     uint32_t source_offset = 0;
     uint32_t cropped_x = 0;
@@ -474,6 +476,8 @@ private:
         vk::ImageView alt_view;
         ColorSurfaceCacheInfo *info;
         std::function<void(vk::CommandBuffer, bool in_order)> record; // in_order: behind everything recorded before (not ahead of the scene)
+        vkutil::sync::IRect read; // the part of the surface it copies
+        size_t casted_index;
     };
     std::vector<PendingCast> pending_casts;
 

@@ -314,6 +314,7 @@ static void ensure_mask_image(VKContext &context) {
 static void configure_context_scene(VKContext &context, MemState &mem, VKRenderTarget *rt,
     const FeatureState &features, const VKContextSnapshot *resume) {
     const bool restoring = resume != nullptr;
+    context.scene_writes.begin_scene();
     // sceGxmBeginSceneEx (scene_depth_stencil_load): what this scene loads when that is another surface's content
     const Address ds_load_source = restoring ? 0 : context.pending_ds_load_source;
     const bool ds_load_none = !restoring && context.pending_ds_load_none;
@@ -323,7 +324,6 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
         context.state.surface_cache.resolve_ds_scene_end(context.scene_wrote_depth);
         context.scene_wrote_depth = false;
         context.scene_has_drawn = false;
-        context.scene_macroblock_flushed = false;
 
         context.rendered_rect_x0 = INT32_MAX;
         context.rendered_rect_y0 = INT32_MAX;
@@ -336,7 +336,6 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
     } else {
         context.scene_wrote_depth = resume->scene_wrote_depth;
         context.scene_has_drawn = resume->scene_has_drawn;
-        context.scene_macroblock_flushed = resume->scene_macroblock_flushed;
         context.is_first_scene_draw = resume->is_first_scene_draw;
         context.surface_downscale = resume->surface_downscale;
         context.viewport = vk::Viewport{
@@ -834,20 +833,11 @@ void VKContext::start_render_pass(bool create_descriptor_set) {
 
     curr_renderpass_info = vk::RenderPassBeginInfo{};
 
-    if (render_target->has_macroblock_sync && !ignore_macroblock) {
-        // set the render area to the correct macroblock
-        curr_renderpass_info.renderArea = vk::Rect2D{
-            .offset = {
-                last_macroblock_x * render_target->macroblock_width,
-                last_macroblock_y * render_target->macroblock_height },
-            .extent = { render_target->macroblock_width, render_target->macroblock_height }
-        };
-    } else {
-        curr_renderpass_info.renderArea = vk::Rect2D{
-            .offset = { 0, 0 },
-            .extent = { render_target->width, render_target->height }
-        };
-    }
+    // (what it really loads and stores is cut down to what it draws when it is emitted)
+    curr_renderpass_info.renderArea = vk::Rect2D{
+        .offset = { 0, 0 },
+        .extent = { render_target->width, render_target->height }
+    };
 
     if (current_fb_width != 0) {
         const uint32_t max_w = current_fb_width - std::min<uint32_t>(current_fb_width, static_cast<uint32_t>(curr_renderpass_info.renderArea.offset.x));
@@ -856,20 +846,13 @@ void VKContext::start_render_pass(bool create_descriptor_set) {
         curr_renderpass_info.renderArea.extent.height = std::min(curr_renderpass_info.renderArea.extent.height, max_h);
     }
 
-    if (render_target->has_macroblock_sync) {
-        const auto &area = curr_renderpass_info.renderArea;
-        rendered_rect_x0 = std::min(rendered_rect_x0, area.offset.x);
-        rendered_rect_y0 = std::min(rendered_rect_y0, area.offset.y);
-        rendered_rect_x1 = std::max(rendered_rect_x1, area.offset.x + static_cast<int32_t>(area.extent.width));
-        rendered_rect_y1 = std::max(rendered_rect_y1, area.offset.y + static_cast<int32_t>(area.extent.height));
-    }
-
     // only the depth-stencil attachment may be clear if not force loaded. It can sit at attachment index 1 or 2 (raw u16 attachment present) so provide the value at both
     const vk::ClearDepthStencilValue ds_clear{
         .depth = normalized_depth_clear(record.depth_stencil_surface.background_depth),
         .stencil = record.depth_stencil_surface.stencil
     };
     pass_area = curr_renderpass_info.renderArea;
+    scene_writes.begin_pass();
     pass_ds_clear = ds_clear;
     begin_deferred_pass();
 #if ECV_LAB_PROF
@@ -965,6 +948,7 @@ void VKContext::begin_deferred_pass() {
     pass_secondary = frame.secondary_cmds[frame.secondary_cursor++];
     instance_draws = 0;
     instance_queries = 0;
+    instance_vertex_textures = false;
     inst_rect = {};
     inst_ds_clear_rect = {};
     inst_depth_overwritten = inst_stencil_overwritten = false;
@@ -1050,6 +1034,8 @@ void VKContext::emit_pass(bool scene_end) {
 #endif
         return;
     }
+    if (instance_vertex_textures)
+        vertex_texture_barrier(render_cmd);
     const sync::IRect area_rect{ pass_area.offset.x, pass_area.offset.y, pass_area.offset.x + static_cast<int32_t>(pass_area.extent.width),
         pass_area.offset.y + static_cast<int32_t>(pass_area.extent.height) };
     // everything this instance can have written: its draws, in depth/stencil what it cleared as well
@@ -1349,7 +1335,7 @@ void VKContext::emit_pass(bool scene_end) {
     ecv::oracle::prof::pass_emit_end(reinterpret_cast<uint64_t>(static_cast<VkCommandBuffer>(render_cmd)), instance_draws, 0);
 #endif
 
-    const sync::Stage sampled = sync::S::eVertexShader | sync::S::eFragmentShader | sync::S::eTransfer;
+    const sync::Stage sampled = sync::S::eFragmentShader | sync::S::eTransfer;
     const sync::Access readable = sync::A::eShaderRead | sync::A::eTransferRead | sync::A::eInputAttachmentRead;
     sync::Batch after;
     const auto finish = [&](vkutil::Image *img, vk::ImageLayout layout, const vk::ImageSubresourceRange &range) {
@@ -1702,44 +1688,58 @@ std::optional<BufferSyncRequest> VKContext::make_buffer_sync_request(const Color
     return BufferSyncRequest{ info.data.address(), static_cast<uint32_t>(info.total_bytes) };
 }
 
-void VKContext::check_for_macroblock_change(bool is_draw) {
+void VKContext::enter_macroblock() {
     if (!render_target || !render_target->has_macroblock_sync)
         return;
 
-    if (!ignore_macroblock && (scissor.extent.width > render_target->macroblock_width || scissor.extent.height > render_target->macroblock_height)) {
-        // flower does not specify a scissor adapted to the current macroblock
-        // so fallback to the slow path (one scene per draw, can't really do better)
-        // TODO: with the feedback loop extension we can do better
+    // a scissor larger than a macroblock: the draws of this scene are not sorted by macroblocks
+    if (scissor.extent.width > render_target->macroblock_width || scissor.extent.height > render_target->macroblock_height)
         ignore_macroblock = true;
-        // in this case every instance must load the depth stencil (its store follows from "this is not the end of the scene")
-        dyn_pass.depth_load = dyn_pass.stencil_load = true;
+
+    last_macroblock_x = static_cast<uint16_t>(scissor.offset.x / render_target->macroblock_width);
+    last_macroblock_y = static_cast<uint16_t>(scissor.offset.y / render_target->macroblock_height);
+}
+
+uint32_t VKContext::current_macroblock() const {
+    return ignore_macroblock ? SceneWrites::no_block : (static_cast<uint32_t>(last_macroblock_y) << 16 | last_macroblock_x);
+}
+
+void VKContext::note_macroblock_draw(const vkutil::sync::IRect &area) {
+    if (!render_target->has_macroblock_sync)
+        return;
+
+    scene_writes.add(area, current_macroblock());
+
+    vkutil::sync::IRect block{ 0, 0, static_cast<int32_t>(render_target->width), static_cast<int32_t>(render_target->height) };
+    if (!ignore_macroblock) {
+        block.x0 = last_macroblock_x * render_target->macroblock_width;
+        block.y0 = last_macroblock_y * render_target->macroblock_height;
+        block.x1 = std::min(block.x1, block.x0 + render_target->macroblock_width);
+        block.y1 = std::min(block.y1, block.y0 + render_target->macroblock_height);
     }
+    if (current_fb_width != 0) {
+        block.x1 = std::min(block.x1, static_cast<int32_t>(current_fb_width));
+        block.y1 = std::min(block.y1, static_cast<int32_t>(current_fb_height));
+    }
+    rendered_rect_x0 = std::min(rendered_rect_x0, block.x0);
+    rendered_rect_y0 = std::min(rendered_rect_y0, block.y0);
+    rendered_rect_x1 = std::max(rendered_rect_x1, block.x1);
+    rendered_rect_y1 = std::max(rendered_rect_y1, block.y1);
+}
 
-    // use the scissor to know in which macroblock we are
-    uint16_t curr_macroblock_x = scissor.offset.x / render_target->macroblock_width;
-    uint16_t curr_macroblock_y = scissor.offset.y / render_target->macroblock_height;
-
-    if ((ignore_macroblock && is_draw) || curr_macroblock_x != last_macroblock_x || curr_macroblock_y != last_macroblock_y) {
-        // we changed the current macroblock, restart the renderpass
-        last_macroblock_x = curr_macroblock_x;
-        last_macroblock_y = curr_macroblock_y;
-
-        // the finished block's content is now visible to samples within this scene
-        scene_macroblock_flushed = true;
-
-        if (in_renderpass) {
+void VKContext::finish_drawn_macroblocks() {
+    if (!in_renderpass)
+        return;
 #if ECV_ORACLE
     ecv::oracle::gpu::rp_reason("macroblock_change");
 #endif
 #if ECV_LAB_PROF
-            ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_MACROBLOCK);
+    ecv::oracle::prof::pass_reason(ecv::oracle::prof::PR_MACROBLOCK);
 #endif
-            SceGxmNotification empty_notification{};
-            stop_recording(empty_notification, empty_notification, false);
-            start_recording();
-            scene_timestamp++;
-        }
-    }
+    const SceGxmNotification empty_notification{};
+    stop_recording(empty_notification, empty_notification, false);
+    start_recording();
+    scene_timestamp++;
 }
 
 void reset_frame_commands(const vk::Device device, FrameCommands &commands) {

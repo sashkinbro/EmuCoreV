@@ -697,7 +697,7 @@ void OverlayRenderer::upload_image(vk::CommandBuffer cmd, const overlay::image_i
             .layerCount = 1,
         };
         {
-            const vkutil::sync::Stage sampling = vkutil::sync::S::eVertexShader | vkutil::sync::S::eFragmentShader | vkutil::sync::S::eComputeShader;
+            const vkutil::sync::Stage sampling = vkutil::sync::S::eFragmentShader | vkutil::sync::S::eComputeShader;
             vkutil::sync::Batch mip_batch;
             mip_batch.explicit_image(dst.image, src_levels, { vkutil::sync::S::eTransfer, sampling, vkutil::sync::A::eNone,
                 vkutil::sync::A::eShaderRead, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal, true });

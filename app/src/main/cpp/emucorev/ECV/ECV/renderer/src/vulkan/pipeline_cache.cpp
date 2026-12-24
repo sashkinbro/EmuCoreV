@@ -90,6 +90,8 @@ constexpr int64_t prewarm_loading_after_ms = 250;
 constexpr int async_compile_nice = 5;
 // pipelines drawn to another surface before a named register format is taken to mean that surface
 constexpr uint32_t pair_target_evidence = 64;
+// ... and before the pairs are built for a further surface as well
+constexpr uint32_t further_target_evidence = 3;
 
 uint64_t prewarm_thread_id() {
 #if defined(__ANDROID__) || defined(__linux__)
@@ -2890,8 +2892,11 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     put_u32(out, vertex_program.varying_location_mask);
     put_u32(out, static_cast<uint32_t>(hints.fetch_as_one ? shader::FetchLift::Scale : hints.fetch_as_blend ? shader::FetchLift::Blend : shader::FetchLift::None));
     assert(out.size() == prewarm_state_size);
-    if (render_pass && !pass.no_color && !pass.is_color_transient && samples == vk::SampleCountFlagBits::e1)
-        note_pair_target(fragment_program_gxm, record, ds, pass);
+    if (render_pass && !pass.no_color && !pass.is_color_transient && samples == vk::SampleCountFlagBits::e1
+        && note_pair_target(fragment_program_gxm, record, ds, pass) && !state.use_graphics_pipeline_library) {
+        for (const PrewarmPairs::Pair &pair : prewarm_pairs.built())
+            prewarm_workers.enqueue({ .kind = PrewarmJob::Kind::Pair, .program_id = pair.fragment_id, .from_list = false, .vertex_id = pair.vertex_id, .further_surface = true });
+    }
     return true;
 }
 
@@ -2912,24 +2917,30 @@ SceGxmOutputRegisterFormat pair_output_format(const FragmentProgram &program, co
 }
 } // namespace
 
-void PipelineCache::note_pair_target(const SceGxmFragmentProgram &program, const GxmRecordState &record, const PipelineDsInfo &ds, const RenderPassArgs &pass) {
+bool PipelineCache::note_pair_target(const SceGxmFragmentProgram &program, const GxmRecordState &record, const PipelineDsInfo &ds, const RenderPassArgs &pass) {
     if (!state.mem || program.is_maskupdate)
-        return;
+        return false;
     const auto format = static_cast<size_t>(pair_output_format(*program.renderer_data, renderer::get_program(program, *state.mem)));
     std::lock_guard<std::mutex> guard(pair_targets_mutex);
     if (format >= pair_targets.size())
-        return;
+        return false;
     std::vector<PairTarget> &targets = pair_targets[format];
     for (PairTarget &target : targets) {
         // what the shaders depend on; the driver reuses its code across all other pass state
         if (canonical_color_hint_key(target.color_format) == canonical_color_hint_key(record.color_surface.colorFormat) && target.gamma == record.is_gamma_corrected
             && target.mask_test == record.mask_test && target.pass.format == pass.format && target.pass.has_raw_attachment == pass.has_raw_attachment) {
-            target.uses++;
-            return;
+            return ++target.uses == further_target_evidence;
         }
     }
     if (targets.size() < 16)
         targets.push_back({ record.color_surface.colorFormat, record.is_gamma_corrected, record.mask_test, ds, pass, 1 });
+    return false;
+}
+
+uint64_t PipelineCache::pair_target_key(const PrewarmPairs::Pair &pair, const PairTarget &target) {
+    const uint64_t flags = (target.pass.has_raw_attachment ? 1u : 0u) | (target.gamma ? 2u : 0u) | (target.mask_test ? 4u : 0u);
+    const std::array<uint64_t, 5> parts{ pair.fragment_id, pair.vertex_id, canonical_color_hint_key(target.color_format), target.pass.format, flags };
+    return XXH3_64bits(parts.data(), sizeof(parts));
 }
 
 PipelineCache::PairTarget PipelineCache::assumed_pair_target(const SceGxmFragmentProgram &program) {
@@ -2988,6 +2999,22 @@ PipelineCache::PairTarget PipelineCache::assumed_pair_target(const SceGxmFragmen
         .has_raw_attachment = state.features.preserve_f16_nan_as_u16 && base == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16,
     };
     return target;
+}
+
+std::optional<PipelineCache::PairTarget> PipelineCache::next_pair_target(const SceGxmFragmentProgram &program, const PrewarmPairs::Pair &pair, bool take) {
+    const auto format = static_cast<size_t>(pair_output_format(*program.renderer_data, renderer::get_program(program, *state.mem)));
+    std::lock_guard<std::mutex> guard(pair_targets_mutex);
+    if (format >= pair_targets.size())
+        return std::nullopt;
+    const PairTarget *best = nullptr;
+    for (const PairTarget &target : pair_targets[format])
+        if (target.uses >= further_target_evidence && (!best || target.uses > best->uses) && !pair_targets_built.contains(pair_target_key(pair, target)))
+            best = &target;
+    if (!best)
+        return std::nullopt;
+    if (take)
+        pair_targets_built.insert(pair_target_key(pair, *best));
+    return *best;
 }
 
 void PipelineCache::settle_pair(const SceGxmVertexProgram &vertex_program, const SceGxmFragmentProgram &fragment_program) {
@@ -3065,6 +3092,7 @@ void PipelineCache::prewarm_load_list(bool read_file) {
         std::lock_guard<std::mutex> guard(pair_targets_mutex);
         for (auto &targets : pair_targets)
             targets.clear();
+        pair_targets_built.clear();
     }
     std::lock_guard<std::mutex> guard(prewarm_list_mutex);
     prewarm_fresh.clear();
@@ -3258,7 +3286,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
     const bool is_pair = job.kind == PrewarmJob::Kind::Pair;
     const PrewarmPairs::Pair pair{ job.program_id, job.vertex_id };
     background_thread.keep_loan = is_pipeline || is_pair;
-    if (is_pair && (prewarm.lists_pair(job.vertex_id, job.program_id) || !prewarm_pairs.begin(pair, thread_id)))
+    if (is_pair && !job.further_surface && (prewarm.lists_pair(job.vertex_id, job.program_id) || !prewarm_pairs.begin(pair, thread_id)))
         return;
     // the pairs of this program translate it with what is known about the other side
     if (job.kind == PrewarmJob::Kind::Shader && !job.from_list && prewarm_pairs.covers(job.program_id))
@@ -3294,7 +3322,8 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             vertex_program = first(prewarm_vertex_programs, job.vertex_id);
             fragment_program = first(prewarm_fragment_programs, job.program_id);
             if (!vertex_program || !fragment_program) {
-                prewarm_pairs.finish(pair, false);
+                if (!job.further_surface)
+                    prewarm_pairs.finish(pair, false);
                 return;
             }
         } else if (job.side == PrewarmSide::Vertex) {
@@ -3337,7 +3366,17 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                 next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
             }
         } else if (is_pair) {
-            const PairTarget target = assumed_pair_target(*fragment_program);
+            std::optional<PairTarget> wanted;
+            if (job.further_surface) {
+                wanted = next_pair_target(*fragment_program, pair, true);
+            } else {
+                wanted = assumed_pair_target(*fragment_program);
+                std::lock_guard<std::mutex> guard(pair_targets_mutex);
+                pair_targets_built.insert(pair_target_key(pair, *wanted));
+            }
+            const PairTarget target = wanted ? *wanted : assumed_pair_target(*fragment_program); // nothing is compiled without a wanted one
+            const auto vertex_source = wanted ? capture_program_source(*vertex_program, mem) : ProgramSource{};
+            const auto fragment_source = wanted ? capture_program_source(*fragment_program, mem) : ProgramSource{};
             LAB_PAIR("B f=%016llx v=%016llx", static_cast<unsigned long long>(program_hash_id(fragment_program->renderer_data->hash)), static_cast<unsigned long long>(program_hash_id(vertex_program->renderer_data->hash)));
             const vk::RenderPass render_pass = state.use_dynamic_rendering ? vk::RenderPass{}
                                                                           : retrieve_render_pass(static_cast<vk::Format>(target.pass.format), target.pass.depth_load, target.pass.stencil_load, target.pass.force_store,
@@ -3351,8 +3390,6 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
             shader::Hints hints{};
             hints.color_format = target.color_format;
             set_vertex_hints(hints, *vertex_program, state.features.enable_memory_mapping);
-            const auto vertex_source = capture_program_source(*vertex_program, mem);
-            const auto fragment_source = capture_program_source(*fragment_program, mem);
             if (vertex_source.get() && fragment_source.get()) {
                 shader::declared_texture_formats(*vertex_source.get(), hints.vertex_textures);
                 shader::declared_texture_formats(*fragment_source.get(), hints.fragment_textures);
@@ -3363,10 +3400,16 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                 ? compile_pipeline(SCE_GXM_PRIMITIVE_TRIANGLES, render_pass, *vertex_program, *fragment_program, vertex_source, fragment_source, record, hints, mem, target.ds, dsmodel::PassVariant::Front, vk::SampleCountFlagBits::e1)
                 : vk::Pipeline{};
             COMPILE_TIMER_END(timer);
-            finished = true;
-            prewarm_pairs.finish(pair, static_cast<bool>(pipeline));
             // only the driver's code in the pipeline cache is wanted: the draw brings its own fixed state
             destroy_pipeline(pipeline);
+            finished = true;
+            if (!job.further_surface)
+                prewarm_pairs.finish(pair, static_cast<bool>(pipeline));
+            if (pipeline && next_pair_target(*fragment_program, pair, false)) {
+                PrewarmJob again = job;
+                again.further_surface = true;
+                prewarm_workers.enqueue(again);
+            }
             if (pipeline) {
                 const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
                 next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
@@ -3465,7 +3508,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
         LOG_ERROR("prewarm: background job failed: {}", e.what());
         if (is_pipeline && !finished)
             prewarm.finish(job.key, 0);
-        if (is_pair && !finished)
+        if (is_pair && !job.further_surface && !finished)
             prewarm_pairs.finish(pair, false);
     }
 
