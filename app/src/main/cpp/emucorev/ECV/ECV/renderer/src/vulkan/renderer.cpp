@@ -1384,19 +1384,35 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
     }
 
     // create the frame objects
-    for (int i = 0; i < MAX_FRAMES_RENDERING; i++) {
-        FrameObject &frame = frames[i];
-
+    const auto create_frame_commands = [&](FrameCommands &commands) {
         vk::CommandPoolCreateInfo pool_info{
             .queueFamilyIndex = general_family_index
         };
-
-        frame.render_pool = device.createCommandPool(pool_info);
+        commands.render_pool = device.createCommandPool(pool_info);
         pool_info.flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer;
-        frame.prerender_pool = device.createCommandPool(pool_info);
-
+        commands.prerender_pool = device.createCommandPool(pool_info);
+    };
+    for (FrameObject &frame : frames) {
+        create_frame_commands(frame);
         frame.destroy_queue.init(device);
     }
+    std::vector<FrameCommands> spare_commands(1);
+    create_frame_commands(spare_commands[0]);
+    // an exception must not leave the thread: it ends the session with a message, like one of the render thread
+    const auto reset_commands = [this](FrameCommands &commands) {
+        try {
+            reset_frame_commands(device, commands);
+        } catch (const vk::DeviceLostError &e) {
+            signal_fatal_error(std::string("command pools: ") + e.what(), true);
+        } catch (const std::exception &e) {
+            signal_fatal_error(std::string("command pools: ") + e.what());
+        }
+    };
+    frame_commands.start(reset_commands, std::move(spare_commands), [] {
+#ifdef __ANDROID__
+        pthread_setname_np(pthread_self(), "ecv-cmd-reset");
+#endif
+    });
 
     if (!screen_renderer.setup())
         return false;
@@ -2051,14 +2067,13 @@ void VKState::cleanup() {
 
     for (int i = 0; i < MAX_FRAMES_RENDERING; i++) {
         device.destroy(frames[i].render_pool);
-        frames[i].render_pool = nullptr;
         device.destroy(frames[i].prerender_pool);
-        frames[i].prerender_pool = nullptr;
-        // these went with their pools
-        frames[i].scene_cmds.clear();
-        frames[i].secondary_cmds.clear();
-        frames[i].split_cmds.clear();
-        frames[i].scene_cursor = frames[i].secondary_cursor = frames[i].split_cursor = 0;
+        // the command buffers go with their pools
+        static_cast<FrameCommands &>(frames[i]) = {};
+    }
+    for (const FrameCommands &commands : frame_commands.stop()) {
+        device.destroy(commands.render_pool);
+        device.destroy(commands.prerender_pool);
     }
 
     device.destroy(general_command_pool);
@@ -2689,11 +2704,7 @@ bool VKState::reset_frame_runtime_for_restore(std::string &error) {
         reset_frame_runtime_after_idle(frames,
             [](FrameObject &frame) { frame.destroy_queue.destroy_objects(); },
             [&](FrameObject &frame) {
-                device.resetCommandPool(frame.prerender_pool);
-                device.resetCommandPool(frame.render_pool);
-                frame.scene_cursor = 0;
-                frame.secondary_cursor = 0;
-                frame.split_cursor = 0;
+                reset_frame_commands(device, frame);
             });
         current_frame_idx = 1;
         frame_epoch = 1;

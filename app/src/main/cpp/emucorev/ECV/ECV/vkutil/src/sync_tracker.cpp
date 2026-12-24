@@ -215,8 +215,8 @@ void Batch::flush(vk::CommandBuffer cmd) {
     }
 
     if (cfg.use_sync2) {
-        std::vector<vk::ImageMemoryBarrier2> img2;
-        std::vector<vk::BufferMemoryBarrier2> buf2;
+        Few<vk::ImageMemoryBarrier2, 4> img2;
+        Few<vk::BufferMemoryBarrier2, 2> buf2;
         vk::MemoryBarrier2 mem2;
         for (const ImageEntry &e : images) {
             img2.push_back(vk::ImageMemoryBarrier2{
@@ -238,8 +238,10 @@ void Batch::flush(vk::CommandBuffer cmd) {
                 .dstStageMask = global_b.dst_stage, .dstAccessMask = global_b.dst_access };
             dep.setMemoryBarriers(mem2);
         }
-        dep.setImageMemoryBarriers(img2);
-        dep.setBufferMemoryBarriers(buf2);
+        dep.imageMemoryBarrierCount = static_cast<uint32_t>(img2.size());
+        dep.pImageMemoryBarriers = img2.data();
+        dep.bufferMemoryBarrierCount = static_cast<uint32_t>(buf2.size());
+        dep.pBufferMemoryBarriers = buf2.data();
         cmd.pipelineBarrier2KHR(dep);
         stt.api_calls++;
     } else {

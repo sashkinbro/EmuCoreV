@@ -194,13 +194,13 @@ struct FrameDescriptor {
     int descriptors_idx = 0;
 };
 
-struct FrameObject {
+// The command pools of a frame and what was allocated from them
+struct FrameCommands {
     vk::CommandPool render_pool;
     // we need to have a specific prerender pool because prerender command buffer
     // can be reset if we use too many new textures at once
     vk::CommandPool prerender_pool;
 
-    std::vector<vk::Fence> rendered_fences;
     // One pair for every scene of a frame, whatever it draws into, reused every frame. There are never more of them than a frame has needed:
     // the driver goes through all command buffers of a pool to reset it, also through those that nobody has recorded.
     struct SceneCommands {
@@ -214,6 +214,10 @@ struct FrameObject {
     // extra prerender command buffers of the scenes that were split into several submits (allocated from prerender_pool, reused every frame)
     std::vector<vk::CommandBuffer> split_cmds;
     size_t split_cursor = 0;
+};
+
+struct FrameObject : FrameCommands {
+    std::vector<vk::Fence> rendered_fences;
     // highest timeline value signalled by this frame slot's scene submits (0 = none / timeline tracking off)
     uint64_t rendered_timeline_value = 0;
     // Changes whenever this shared frame slot's command pools are reset.

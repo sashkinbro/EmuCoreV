@@ -18,6 +18,7 @@
 #include <renderer/fast_cores.h>
 #include <renderer/vulkan/pipeline_cache.h>
 
+#include <renderer/command_ring.h>
 #include <renderer/commands.h>
 #include <renderer/vulkan/functions.h>
 #if ECV_LAB_PROF
@@ -3511,6 +3512,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
 
     bool stop_scan = false;
     for (Command *cmd = first_cmd; cmd != nullptr && !stop_scan; cmd = (cmd == last_cmd) ? nullptr : cmd->next) {
+        prefetch_commands_behind(cmd);
         switch (cmd->opcode) {
         case CommandOpcode::SetContext:
         case CommandOpcode::MidSceneFlush:

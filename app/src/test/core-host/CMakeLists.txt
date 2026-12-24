@@ -70,7 +70,7 @@ add_executable(core_host_tests
     translator_inputs_tests.cpp
     netctl_model_tests.cpp
     http_protocol_tests.cpp
-    ring_reuse_tests.cpp unread_frames_tests.cpp serial_worker_tests.cpp program_sources_tests.cpp location_map_tests.cpp
+    ring_reuse_tests.cpp unread_frames_tests.cpp serial_worker_tests.cpp program_sources_tests.cpp location_map_tests.cpp render_thread_tools_tests.cpp
     default_uniform_reservation_tests.cpp
     vertex_pull_tests.cpp
     pkg_staging_tests.cpp
@@ -95,7 +95,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/display/include"
     "${CORE_ROOT}/renderer/include"
     "${CORE_ROOT}/shader/include"
-    "${CORE_ROOT}/gxm/include" "${CORE_ROOT}/threads/include"
+    "${CORE_ROOT}/gxm/include" "${CORE_ROOT}/threads/include" "${CORE_ROOT}/vkutil/include"
     "${CORE_ROOT}/util/include"
     "${CORE_ROOT}/mem/include"
     "${CORE_ROOT}/rtc/include"

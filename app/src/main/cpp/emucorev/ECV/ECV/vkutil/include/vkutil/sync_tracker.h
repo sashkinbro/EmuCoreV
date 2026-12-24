@@ -10,6 +10,7 @@
 #pragma once
 
 // vkutil.h defines the vulkan.hpp configuration (no constructors, no prototypes) and then includes this header back (pragma once)
+#include <vkutil/few.h>
 #include <vkutil/vkutil.h>
 
 #include <atomic>
@@ -288,26 +289,39 @@ struct Config {
 };
 Config &config();
 
+// Nearly all of it is counted by the render thread, thousands of times per frame. An addition that is lost when two threads count at once is
+// cheaper than a locked one every time.
+class Counter {
+public:
+    Counter(uint64_t start = 0)
+        : value(start) {}
+    void operator+=(uint64_t n) { value.store(load() + n, std::memory_order_relaxed); }
+    void operator++(int) { *this += 1; }
+    uint64_t load() const { return value.load(std::memory_order_relaxed); }
+
+private:
+    std::atomic<uint64_t> value;
+};
 struct Stats {
-    std::atomic<uint64_t> uses{ 0 }; // tracked uses
-    std::atomic<uint64_t> elided{ 0 }; // uses that needed no barrier
-    std::atomic<uint64_t> image_barriers{ 0 }, buffer_barriers{ 0 }, global_barriers{ 0 };
-    std::atomic<uint64_t> full_barrier{ 0 }; // flushes widened to ALL_COMMANDS by the oracle fallback
-    std::atomic<uint64_t> flushes{ 0 }, api_calls{ 0 }, merged{ 0 };
-    std::atomic<uint64_t> raw{ 0 }, war{ 0 }, waw{ 0 }, layout{ 0 }, init{ 0 };
-    std::atomic<uint64_t> feedback_reads{ 0 }; // samples of the attachment being rendered (feedback loop): covered by the self-dependency, not a hazard
-    std::atomic<uint64_t> unsynced_raw{ 0 }, unsynced_layout{ 0 }, unsynced_other{ 0 };
-    std::atomic<uint64_t> unsynced_in_pass{ 0 }; // uses that needed a barrier but happened inside a render pass
-    std::atomic<uint64_t> pass_covered{ 0 }, pass_explicit{ 0 };
+    Counter uses{ 0 }; // tracked uses
+    Counter elided{ 0 }; // uses that needed no barrier
+    Counter image_barriers{ 0 }, buffer_barriers{ 0 }, global_barriers{ 0 };
+    Counter full_barrier{ 0 }; // flushes widened to ALL_COMMANDS by the oracle fallback
+    Counter flushes{ 0 }, api_calls{ 0 }, merged{ 0 };
+    Counter raw{ 0 }, war{ 0 }, waw{ 0 }, layout{ 0 }, init{ 0 };
+    Counter feedback_reads{ 0 }; // samples of the attachment being rendered (feedback loop): covered by the self-dependency, not a hazard
+    Counter unsynced_raw{ 0 }, unsynced_layout{ 0 }, unsynced_other{ 0 };
+    Counter unsynced_in_pass{ 0 }; // uses that needed a barrier but happened inside a render pass
+    Counter pass_covered{ 0 }, pass_explicit{ 0 };
     // load/store look-ahead statistics (docs/gpu-sync-tracker.md section 9): scenes, scenes whose depth has no guest surface behind it,
     // scenes whose pass started more than once, and the intersection. unbacked && !restarted = scenes whose depth store was dead.
     // attachments the pass was going to LOAD that the content state turned into CLEAR / DONT_CARE (dynamic rendering path)
-    std::atomic<uint64_t> loads_to_clear{ 0 }, loads_to_dontcare{ 0 }, loads_kept{ 0 };
-    std::atomic<uint64_t> passes_elided{ 0 }; // empty pass instances (no draw, clear or query, loads what it stores) that were not emitted
-    std::atomic<uint64_t> loads_retired{ 0 }; // attachment loads removed because a full-area clear precedes the first draw of the instance
-    std::atomic<uint64_t> depth_stores_dropped{ 0 }; // pass instances that did not store their (dead) depth
-    std::atomic<uint64_t> scenes{ 0 }, scenes_depth_unbacked{ 0 }, scenes_restarted{ 0 }, scenes_unbacked_restarted{ 0 };
-    std::atomic<uint64_t> validation_hazards{ 0 }, validation_errors{ 0 }; // from VK_LAYER_KHRONOS_validation (debug)
+    Counter loads_to_clear{ 0 }, loads_to_dontcare{ 0 }, loads_kept{ 0 };
+    Counter passes_elided{ 0 }; // empty pass instances (no draw, clear or query, loads what it stores) that were not emitted
+    Counter loads_retired{ 0 }; // attachment loads removed because a full-area clear precedes the first draw of the instance
+    Counter depth_stores_dropped{ 0 }; // pass instances that did not store their (dead) depth
+    Counter scenes{ 0 }, scenes_depth_unbacked{ 0 }, scenes_restarted{ 0 }, scenes_unbacked_restarted{ 0 };
+    Counter validation_hazards{ 0 }, validation_errors{ 0 }; // from VK_LAYER_KHRONOS_validation (debug)
 };
 Stats &stats();
 
@@ -376,8 +390,8 @@ private:
         Barrier b;
         vk::Buffer buffer;
     };
-    std::vector<ImageEntry> images;
-    std::vector<BufferEntry> buffers;
+    Few<ImageEntry, 4> images;
+    Few<BufferEntry, 2> buffers;
     Barrier global_b;
     bool has_global = false;
     bool by_region = false;

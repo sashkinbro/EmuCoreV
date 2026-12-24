@@ -209,7 +209,7 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
 #endif
         }
 
-        state.progress_counter.fetch_add(1, std::memory_order_relaxed);
+        state.progress_counter.store(state.progress_counter.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
 
         Command *last_cmd = cmd;
         cmd = cmd == command_list.last ? nullptr : cmd->next;

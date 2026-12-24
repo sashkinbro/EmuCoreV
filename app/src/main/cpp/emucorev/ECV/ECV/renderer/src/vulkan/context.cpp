@@ -1715,6 +1715,14 @@ void VKContext::check_for_macroblock_change(bool is_draw) {
     }
 }
 
+void reset_frame_commands(const vk::Device device, FrameCommands &commands) {
+    device.resetCommandPool(commands.prerender_pool);
+    device.resetCommandPool(commands.render_pool);
+    commands.scene_cursor = 0;
+    commands.secondary_cursor = 0;
+    commands.split_cursor = 0;
+}
+
 void new_frame(VKContext &context) {
     if (context.state.features.enable_memory_mapping) {
         FrameDoneRequest request = { context.frame_timestamp };
@@ -1816,11 +1824,9 @@ void new_frame(VKContext &context) {
         frame.rendered_fences.clear();
     }
 
-    device.resetCommandPool(frame.prerender_pool);
-    device.resetCommandPool(frame.render_pool);
-    frame.scene_cursor = 0;
-    frame.secondary_cursor = 0;
-    frame.split_cursor = 0;
+    // the GPU is done with everything that was recorded for this frame slot
+    FrameCommands &commands = frame;
+    commands = context.state.frame_commands.exchange(std::move(commands));
 
     // set the position in the used descriptor queue back to the beginning
     for (int i = 0; i < 16; i++) {

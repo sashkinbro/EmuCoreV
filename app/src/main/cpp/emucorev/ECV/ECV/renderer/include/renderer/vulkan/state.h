@@ -33,6 +33,7 @@
 #include <renderer/vulkan/surface_cache.h>
 #include <renderer/vulkan/surface_sync.h>
 #include <renderer/vulkan/types.h>
+#include <threads/recycler.h>
 
 #include <atomic>
 #include <mutex>
@@ -192,6 +193,9 @@ struct VKState : public renderer::State {
 
     // objects for which one copy is needed for every frame being rendered at the same time
     std::array<FrameObject, MAX_FRAMES_RENDERING> frames;
+    // To reset the pools of a frame takes a driver up to a tenth of the frame: it gives every block of every command buffer back one by one.
+    // A frame that begins takes clean ones instead.
+    Recycler<FrameCommands> frame_commands;
     // start at 1 because last_frame_waited is set to 0
     int current_frame_idx = 1;
     // Monotonic epoch for shared frame-slot pool resets; context frame counters are local.

@@ -40,6 +40,8 @@ void mid_scene_flush(VKContext &context, const SceGxmNotification notification, 
 // sceGxmBeginSceneEx: the next scene (its surface: store_depth) starts with the content of the load surface (load_depth)
 void scene_depth_stencil_load(VKContext &context, Address load_depth, Address store_depth);
 void new_frame(VKContext &context);
+// the GPU must be done with all of them
+void reset_frame_commands(vk::Device device, FrameCommands &commands);
 // submits the colour transfers recorded on the GPU since the last submit (their completion is queued after this)
 void submit_recorded_transfers(VKState &state);
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp);

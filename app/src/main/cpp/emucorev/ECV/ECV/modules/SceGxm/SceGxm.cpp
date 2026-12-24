@@ -68,6 +68,7 @@
 
 #include <io/state.h>
 #include <mem/mempool.h>
+#include <renderer/command_ring.h>
 #include <renderer/functions.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
@@ -1175,14 +1176,8 @@ struct SceGxmContext {
     Ptr<uint8_t> alloc_space{};
     Ptr<uint8_t> alloc_space_end{};
 
-    // for immediate context only
-    // we use the fact that everything is done in an ordered manner
-    // (i.e if command a is allocated before b, then it is freed before b)
-    // the real positions are these ones modulo command_allocator_size
-    size_t command_next_free_pos;
-    // this one is atomic as it is read from one thread and written to by another
-    std::atomic<size_t> command_last_free_pos;
-    uint32_t command_allocator_size = 0;
+    // for the immediate context only
+    std::unique_ptr<renderer::CommandRing> command_ring;
 
     bool last_precomputed = false;
 
@@ -1299,9 +1294,7 @@ struct SceGxmContext {
             actual_size = state.vdm_buffer_size;
 
             if (state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
-                command_allocator_size = state.vdm_buffer_size / sizeof(renderer::Command);
-                command_next_free_pos = 0;
-                command_last_free_pos = command_allocator_size - 1;
+                command_ring = std::make_unique<renderer::CommandRing>();
             } else {
                 // setting the vdm buffer size to 0 means we are using it
                 state.vdm_buffer_size = 0;
@@ -1362,12 +1355,8 @@ struct SceGxmContext {
         renderer::Command *new_command = nullptr;
 
         if (state.type == SCE_GXM_CONTEXT_TYPE_IMMEDIATE) {
-            if (command_allocator_size > 0 && command_next_free_pos <= command_last_free_pos.load(std::memory_order_acquire)) {
-                size_t offset = command_next_free_pos % command_allocator_size;
-                command_next_free_pos++;
-                new_command = alloc_space.cast<renderer::Command>().get(mem) + offset;
-                new (new_command) renderer::Command;
-            } else {
+            new_command = command_ring ? command_ring->allocate() : nullptr;
+            if (!new_command) {
                 new_command = new renderer::Command;
                 new_command->flags |= renderer::Command::FLAG_FROM_HOST;
             }
@@ -1390,7 +1379,7 @@ struct SceGxmContext {
             if (cmd->flags & renderer::Command::FLAG_FROM_HOST) {
                 delete cmd;
             } else {
-                command_last_free_pos.fetch_add(1, std::memory_order_release);
+                command_ring->release();
             }
         }
     }
@@ -1793,10 +1782,11 @@ bool capture_contexts(EmuEnvState &emuenv, std::vector<ContextSnapshot> &output,
         std::memcpy(&snapshot.state, &context->state, sizeof(snapshot.state));
         snapshot.state.writing_mask = false;
         snapshot.last_precomputed = context->last_precomputed;
-        snapshot.command_next_free_pos = deferred ? 0 : context->command_next_free_pos;
+        snapshot.command_next_free_pos = 0;
         snapshot.alloc_space = context->alloc_space;
         snapshot.alloc_space_end = context->alloc_space_end;
-        snapshot.command_allocator_size = context->command_allocator_size;
+        // of the time when the commands lived in the ring memory of the game: the format of the save keeps it
+        snapshot.command_allocator_size = deferred ? 0 : static_cast<uint32_t>((snapshot.alloc_space_end.address() - snapshot.alloc_space.address()) / sizeof(renderer::Command));
         snapshot.alloc_space_start = context->alloc_space_start.address();
         snapshot.vertex_reservation = context->vertex_reservation;
         snapshot.fragment_reservation = context->fragment_reservation;
@@ -2044,11 +2034,8 @@ bool restore_contexts(EmuEnvState &emuenv, const std::vector<ContextSnapshot> &s
         context->alloc_space = snapshot.alloc_space.cast<uint8_t>();
         context->alloc_space_end = snapshot.alloc_space_end.cast<uint8_t>();
         context->alloc_space_start = Ptr<uint8_t>(snapshot.alloc_space_start);
-        context->command_allocator_size = snapshot.command_allocator_size;
-        context->command_next_free_pos = snapshot.command_allocator_size
-            ? snapshot.command_next_free_pos % snapshot.command_allocator_size : 0;
-        context->command_last_free_pos.store(context->command_next_free_pos
-            + (snapshot.command_allocator_size ? snapshot.command_allocator_size - 1 : 0), std::memory_order_relaxed);
+        if (!snapshot.deferred)
+            context->command_ring = std::make_unique<renderer::CommandRing>();
         context->vertex_reservation = snapshot.vertex_reservation;
         context->fragment_reservation = snapshot.fragment_reservation;
         context->is_vert_texture_dirty.set();
