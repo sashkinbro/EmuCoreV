@@ -19,6 +19,7 @@
 #include <shader/spirv_recompiler.h>
 #include <shader/hint_use.h>
 #include <shader/spirv_simplify.h>
+#include <shader/draw_constants.h>
 #include <shader/fetch_blend.h>
 #include <shader/uniform_block.h>
 #include <shader/thread_buffer_bounds.h>
@@ -148,6 +149,9 @@ struct TranslationState {
     spv::ImageFormat image_storage_format = spv::ImageFormat::ImageFormatUnknown;
     const Hints *hints = nullptr;
     usse::UsseTranslationStats usse_stats;
+    // what of the uniform buffers comes with the draw, and where
+    DrawConstants constants;
+    DrawConstantsBlock constants_block;
 };
 
 static DataType apply_fragment_color_layout(DataType declared, FragmentColorLayout layout) {
@@ -1470,11 +1474,28 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
     spv_params.buffer_count = uniform_buffer_count;
 
+    // the draw's constants: make_draw_constants() gives them their readers
+    const uint32_t constants_size = uniform_buffer_count > 0 ? translation_state.constants.size : 0;
+    translation_state.constants_block.addresses_offset = program_type == SceGxmProgramType::Vertex
+        ? RenderVertUniformBlockExtended::get_buffer_addresses_offset(uniform_buffer_count)
+        : RenderFragUniformBlockExtended::get_buffer_addresses_offset(uniform_buffer_count);
+    translation_state.constants_block.constants_offset = program_type == SceGxmProgramType::Vertex
+        ? RenderVertUniformBlockExtended::get_constants_offset(uniform_buffer_count)
+        : RenderFragUniformBlockExtended::get_constants_offset(uniform_buffer_count);
+    translation_state.constants_block.binding = program_type == SceGxmProgramType::Vertex ? 0 : 1;
+    spv::Id constants_type = 0;
+    if (constants_size > 0) {
+        constants_type = b.makeArrayType(v4, b.makeUintConstant(constants_size / 16), 16);
+        b.addDecoration(constants_type, spv::DecorationArrayStride, 16);
+    }
+
     if (program_type == SceGxmProgramType::Vertex) {
         // Create the default reg uniform buffer
         std::vector<spv::Id> uniform_composition = { v4, f32, f32, f32, f32, f32, f32, f32 };
         if (uniform_buffer_count > 0)
             uniform_composition.push_back(buffer_addresses_type);
+        if (constants_size > 0)
+            uniform_composition.push_back(constants_type);
 
         // vertex pulling: where the pulled streams are (the uniform buffer has one uvec4 for each stream slot)
         const uint32_t pulled_slots = pulled_stream_slot_count(translation_state, features);
@@ -1513,9 +1534,14 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
 
 #undef ADD_EXT_UNIFORM_MEMBER
 
+        if (constants_size > 0) {
+            b.addMemberDecoration(render_buf_type, curr_field_id, spv::DecorationOffset, translation_state.constants_block.constants_offset);
+            b.addMemberName(render_buf_type, curr_field_id++, "constants");
+        }
+
         if (pulled_slots > 0) {
             spv_params.stream_info_id = curr_field_id;
-            b.addMemberDecoration(render_buf_type, curr_field_id, spv::DecorationOffset, RenderVertUniformBlockExtended::get_stream_info_offset(uniform_buffer_count));
+            b.addMemberDecoration(render_buf_type, curr_field_id, spv::DecorationOffset, RenderVertUniformBlockExtended::get_stream_info_offset(uniform_buffer_count, constants_size));
             b.addMemberName(render_buf_type, curr_field_id++, "stream_info");
         }
 
@@ -1529,6 +1555,8 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         std::vector<spv::Id> uniform_composition(FRAG_UNIFORM_count, f32);
         if (uniform_buffer_count > 0)
             uniform_composition.push_back(buffer_addresses_type);
+        if (constants_size > 0)
+            uniform_composition.push_back(constants_type);
 
         render_buf_type = b.makeStructType(uniform_composition, "GxmRenderFragBufferBlock");
 
@@ -1567,6 +1595,11 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
         }
 
 #undef ADD_EXT_UNIFORM_MEMBER
+
+        if (constants_size > 0) {
+            b.addMemberDecoration(render_buf_type, curr_field_id, spv::DecorationOffset, translation_state.constants_block.constants_offset);
+            b.addMemberName(render_buf_type, curr_field_id++, "constants");
+        }
 
         translation_state.render_info_id = b.createVariable(spv::NoPrecision, spv::StorageClassUniform, render_buf_type, "renderFragInfo");
 
@@ -1838,6 +1871,7 @@ static SpirvShaderParameters create_parameters(spv::Builder &b, const SceGxmProg
                                if (features.enable_memory_mapping) {
                                    // encode the index in the upper 4 bits
                                    base = (index << 28) + s.base;
+                                   spv_params.buffer_registers[input.offset] = { index, static_cast<int32_t>(s.base) };
                                } else {
                                    base = buffer_bases[index] + s.base;
                                }
@@ -2710,6 +2744,8 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     translation_state.is_fragment = program.is_fragment();
     translation_state.is_maskupdate = maskupdate;
     translation_state.hints = &hints;
+    if (features.enable_memory_mapping && features.draw_constants)
+        translation_state.constants = draw_constants(program);
 
     if (!features.support_unknown_format) {
         // take the color format of the current surface, hoping the shader is not used on two surfaces with different formats (this should be the case)
@@ -2729,6 +2765,15 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     SimplifyStats simplified;
     if (simplify && !shader.spirv.empty() && !simplify_spirv(shader.spirv, options, &simplified))
         LOG_WARN("Shader {} is not simplified: {}", shader_hash, simplified.refused);
+    if (translation_state.constants.size != 0 && !shader.spirv.empty()) {
+        // the renderer does not keep the memory behind a `whole` buffer up to date for the GPU
+        uint32_t still_read = 0;
+        const bool done = make_draw_constants(shader.spirv, translation_state.constants, translation_state.constants_block, &still_read);
+        if (still_read & COMPUTED_BUFFER)
+            still_read |= translation_state.constants.computed;
+        if (!done || (still_read & translation_state.constants.whole) || ((still_read & COMPUTED_BUFFER) && translation_state.constants.computed == 0))
+            LOG_ERROR("Shader {} reads the constants of its draw from memory: {} buffers {:x} of {:x}", shader_hash, done, still_read, translation_state.constants.whole);
+    }
     // asked for only after FetchLiftModule::can_blend said that it works for this program
     if (hints.fetch_as_blend && !shader.spirv.empty() && !make_fetch_blend(shader.spirv))
         LOG_ERROR("Shader {} has no blending variant", shader_hash);

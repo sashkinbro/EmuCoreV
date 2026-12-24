@@ -187,7 +187,8 @@ int get_uniform_buffer_sizes(const SceGxmProgram &program, UniformBufferSizes &s
     int max_used_idx = 0;
     const auto program_input = shader::get_program_input(program);
     for (const auto &buffer : program_input.uniform_buffers) {
-        if (buffer.index < SCE_GXM_REAL_MAX_UNIFORM_BUFFER && buffer.size > 0) {
+        // a buffer without a size counts too: the program's address array (convert_gxp) has a place for it
+        if (buffer.index < SCE_GXM_REAL_MAX_UNIFORM_BUFFER) {
             if (buffer.index < SCE_GXM_MAX_UNIFORM_BUFFERS) {
                 sizes[buffer.index + SCE_GXM_UNIFORM_BUFFER_OFFSET] = buffer.size;
                 max_used_idx = std::max<int>(max_used_idx, buffer.index + SCE_GXM_UNIFORM_BUFFER_OFFSET + 1);

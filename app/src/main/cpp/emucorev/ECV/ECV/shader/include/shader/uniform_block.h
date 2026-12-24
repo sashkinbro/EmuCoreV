@@ -1,8 +1,10 @@
 #pragma once
 
 #include <gxm/types.h>
+#include <shader/draw_constants.h>
 #include <util/align.h>
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <utility>
@@ -81,6 +83,36 @@ struct UniformBlockExtended {
     bool changed = false;
     uint16_t buffer_count = 0;
 
+    // The draw's constants (shader/draw_constants.h), a vec4 array behind the addresses
+    alignas(16) uint8_t constants[MAX_DRAW_CONSTANTS] = {};
+    uint32_t constants_size = 0;
+
+    void set_constants_size(uint32_t size) {
+        if (size != constants_size) {
+            changed = true;
+            constants_size = size;
+        }
+    }
+
+    void set_constants(uint32_t offset, const void *data, uint32_t size) {
+        if (memcmp(constants + offset, data, size) != 0) {
+            changed = true;
+            memcpy(constants + offset, data, size);
+        }
+    }
+
+    void clear_constants(uint32_t offset, uint32_t size) {
+        const auto begin = constants + offset, end = begin + size;
+        if (std::any_of(begin, end, [](uint8_t byte) { return byte != 0; })) {
+            changed = true;
+            std::fill(begin, end, uint8_t{ 0 });
+        }
+    }
+
+    static constexpr uint32_t get_constants_offset(uint16_t buffer_count) {
+        return align(get_size(buffer_count), 16);
+    }
+
     void set_buffer_count(uint16_t new_buffer_count) {
         if (new_buffer_count == buffer_count)
             return;
@@ -124,26 +156,25 @@ struct UniformBlockExtended {
         }
     }
 
-    static constexpr uint32_t get_size(const uint16_t buffer_count) {
+    static constexpr uint32_t get_size(const uint16_t buffer_count, const uint32_t constants_size = 0) {
         uint32_t size = align(sizeof(T), 8);
         size += buffer_count * sizeof(uint64_t);
-        return size;
+        return constants_size == 0 ? size : align(size, 16) + constants_size;
     }
 
     uint32_t get_size() {
-        return get_size(buffer_count);
+        return get_size(buffer_count, constants_size);
     }
 
     static constexpr uint32_t get_max_size() {
-        return get_size(SCE_GXM_REAL_MAX_UNIFORM_BUFFER);
+        return get_size(SCE_GXM_REAL_MAX_UNIFORM_BUFFER, MAX_DRAW_CONSTANTS);
     }
 
     void copy_to(uint8_t *buffer) {
         memcpy(buffer, &base_block, sizeof(T));
-        buffer += align(sizeof(T), 8);
-
-        // buffer addresses
-        memcpy(buffer, buffer_addresses, buffer_count * sizeof(uint64_t));
+        memcpy(buffer + get_buffer_addresses_offset(buffer_count), buffer_addresses, buffer_count * sizeof(uint64_t));
+        if (constants_size != 0)
+            memcpy(buffer + get_constants_offset(buffer_count), constants, constants_size);
 
         changed = false;
     }
@@ -161,7 +192,7 @@ struct VertexStreamInfo {
 };
 static_assert(sizeof(VertexStreamInfo) == 16, "VertexStreamInfo is a uvec4 in the shader");
 
-// The vertex render info block: the base block, buffer_addresses[buffer_count], then stream_info[] at a 16 byte aligned offset
+// The vertex render info block: the base block, buffer_addresses[buffer_count], the constants, then stream_info[] at a 16 byte aligned offset
 struct RenderVertUniformBlockExtended : UniformBlockExtended<RenderVertUniformBlock> {
     using Base = UniformBlockExtended<RenderVertUniformBlock>;
 
@@ -181,26 +212,26 @@ struct RenderVertUniformBlockExtended : UniformBlockExtended<RenderVertUniformBl
         }
     }
 
-    static constexpr uint32_t get_stream_info_offset(uint16_t buffer_count) {
-        return align(Base::get_size(buffer_count), 16);
+    static constexpr uint32_t get_stream_info_offset(uint16_t buffer_count, uint32_t constants_size = 0) {
+        return align(Base::get_size(buffer_count, constants_size), 16);
     }
 
-    static constexpr uint32_t get_size(uint16_t buffer_count, uint32_t stream_count) {
-        return stream_count == 0 ? Base::get_size(buffer_count) : get_stream_info_offset(buffer_count) + stream_count * sizeof(VertexStreamInfo);
+    static constexpr uint32_t get_size(uint16_t buffer_count, uint32_t stream_count, uint32_t constants_size = 0) {
+        return stream_count == 0 ? Base::get_size(buffer_count, constants_size) : get_stream_info_offset(buffer_count, constants_size) + stream_count * sizeof(VertexStreamInfo);
     }
 
     uint32_t get_size() {
-        return get_size(buffer_count, stream_info_count);
+        return get_size(buffer_count, stream_info_count, constants_size);
     }
 
     static constexpr uint32_t get_max_size() {
-        return get_size(SCE_GXM_REAL_MAX_UNIFORM_BUFFER, SCE_GXM_MAX_VERTEX_STREAMS);
+        return get_size(SCE_GXM_REAL_MAX_UNIFORM_BUFFER, SCE_GXM_MAX_VERTEX_STREAMS, MAX_DRAW_CONSTANTS);
     }
 
     void copy_to(uint8_t *buffer) {
         Base::copy_to(buffer);
         if (stream_info_count != 0)
-            memcpy(buffer + get_stream_info_offset(buffer_count), stream_info.data(), stream_info_count * sizeof(VertexStreamInfo));
+            memcpy(buffer + get_stream_info_offset(buffer_count, constants_size), stream_info.data(), stream_info_count * sizeof(VertexStreamInfo));
     }
 };
 

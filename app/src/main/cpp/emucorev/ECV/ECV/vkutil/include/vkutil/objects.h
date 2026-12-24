@@ -147,6 +147,9 @@ public:
     // the ring content written so far is read by the submit that signals `value`
     void mark_submitted(uint64_t value);
 
+    // room behind a uniform ring: the descriptor names the largest block, the draws allocate what they use
+    static constexpr uint32_t UNIFORM_TAIL = 4096;
+
     // any buffer alignment on vulkan is at most 256 on 99% of instances
     uint32_t alignment = 256;
     uint32_t data_offset = 0;

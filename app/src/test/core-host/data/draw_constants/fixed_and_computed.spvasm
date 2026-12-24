@@ -1,0 +1,80 @@
+               OpCapability Shader
+               OpCapability PhysicalStorageBufferAddresses
+               OpExtension "SPV_KHR_physical_storage_buffer"
+               OpMemoryModel PhysicalStorageBuffer64 GLSL450
+               OpEntryPoint Fragment %main "main" %out %in
+               OpExecutionMode %main OriginUpperLeft
+               OpMemberDecorate %Info 0 Offset 0
+               OpMemberDecorate %Info 1 Offset 16
+               OpMemberDecorate %Info 2 Offset 32
+               OpDecorate %Info Block
+               OpDecorate %addresses ArrayStride 8
+               OpDecorate %constants ArrayStride 16
+               OpDecorate %info DescriptorSet 0
+               OpDecorate %info Binding 1
+               OpDecorate %data ArrayStride 16
+               OpMemberDecorate %Memory 0 Offset 0
+               OpDecorate %Memory Block
+               OpDecorate %out Location 0
+               OpDecorate %in Location 0
+               OpDecorate %in Flat
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+    %v4float = OpTypeVector %float 4
+       %uint = OpTypeInt 32 0
+        %int = OpTypeInt 32 1
+     %v2uint = OpTypeVector %uint 2
+      %carry = OpTypeStruct %uint %uint
+      %int_0 = OpConstant %int 0
+      %int_1 = OpConstant %int 1
+     %uint_0 = OpConstant %uint 0
+     %uint_2 = OpConstant %uint 2
+    %uint_20 = OpConstant %uint 20
+   %uint_m4 = OpConstant %uint 4294967292
+  %addresses = OpTypeArray %v2uint %uint_2
+  %constants = OpTypeArray %v4float %uint_2
+       %Info = OpTypeStruct %v4float %addresses %constants
+   %ptr_info = OpTypePointer Uniform %Info
+ %ptr_v2uint = OpTypePointer Uniform %v2uint
+       %info = OpVariable %ptr_info Uniform
+       %data = OpTypeRuntimeArray %v4float
+     %Memory = OpTypeStruct %data
+ %ptr_memory = OpTypePointer PhysicalStorageBuffer %Memory
+ %ptr_psb_v4 = OpTypePointer PhysicalStorageBuffer %v4float
+     %ptr_out = OpTypePointer Output %v4float
+      %ptr_in = OpTypePointer Input %uint
+        %out = OpVariable %ptr_out Output
+         %in = OpVariable %ptr_in Input
+       %main = OpFunction %void None %fn
+      %entry = OpLabel
+         %a1 = OpAccessChain %ptr_v2uint %info %int_1 %int_1
+         %b1 = OpLoad %v2uint %a1
+         %l1 = OpCompositeExtract %uint %b1 0
+         %h1 = OpCompositeExtract %uint %b1 1
+         %s1 = OpIAddCarry %carry %l1 %uint_20
+        %sl1 = OpCompositeExtract %uint %s1 0
+        %sc1 = OpCompositeExtract %uint %s1 1
+        %sh1 = OpIAdd %uint %h1 %sc1
+        %al1 = OpBitwiseAnd %uint %sl1 %uint_m4
+         %p1 = OpCompositeConstruct %v2uint %al1 %sh1
+         %m1 = OpBitcast %ptr_memory %p1
+         %c1 = OpAccessChain %ptr_psb_v4 %m1 %int_0 %int_0
+         %v1 = OpLoad %v4float %c1 Aligned 4
+         %a0 = OpAccessChain %ptr_v2uint %info %int_1 %int_0
+         %b0 = OpLoad %v2uint %a0
+         %l0 = OpCompositeExtract %uint %b0 0
+         %h0 = OpCompositeExtract %uint %b0 1
+         %i0 = OpLoad %uint %in
+         %s0 = OpIAddCarry %carry %l0 %i0
+        %sl0 = OpCompositeExtract %uint %s0 0
+        %sc0 = OpCompositeExtract %uint %s0 1
+        %sh0 = OpIAdd %uint %h0 %sc0
+         %p0 = OpCompositeConstruct %v2uint %sl0 %sh0
+         %m0 = OpBitcast %ptr_memory %p0
+         %c0 = OpAccessChain %ptr_psb_v4 %m0 %int_0 %int_0
+         %v0 = OpLoad %v4float %c0 Aligned 4
+          %r = OpFAdd %v4float %v1 %v0
+               OpStore %out %r
+               OpReturn
+               OpFunctionEnd

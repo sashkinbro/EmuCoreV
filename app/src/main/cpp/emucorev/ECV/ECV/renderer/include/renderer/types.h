@@ -21,6 +21,7 @@
 #include <gxm/types.h>
 #include <renderer/commands.h>
 #include <renderer/gxm_types.h>
+#include <shader/draw_constants.h>
 #include <shader/spirv_recompiler.h>
 #include <shader/usse_program_analyzer.h>
 #include <util/hash.h>
@@ -208,6 +209,10 @@ struct ShaderProgram {
     UniformBufferSizes uniform_buffer_data_offsets; // Offset of the buffer in 4-bytes unit
     size_t max_total_uniform_buffer_storage;
     uint32_t dynamic_uniform_buffers = 0;
+    // what the draw brings of the uniform buffers in the info block (size 0: nothing, the shader reads memory)
+    shader::DrawConstants constants;
+    // the program writes to memory through its uniform buffers
+    bool stores_buffers = false;
     uint16_t buffer_count; // max buffer index used by the shader + 1
 
     uint16_t texture_count; // max texture index used by the shader + 1

@@ -990,6 +990,16 @@ bool USSETranslatorVisitor::vldst(
         continue;
     }
 
+    // a load at a fixed place of a uniform buffer says so by itself: nobody has to follow the address through the registers
+    if (!is_store && m_features.enable_memory_mapping && inst.opr.src0.bank == RegisterBank::SECATTR && inst.opr.src1.bank == RegisterBank::IMMEDIATE
+        && inst.opr.src2.bank == RegisterBank::IMMEDIATE) {
+        if (const auto found = m_spirv_params.buffer_registers.find(inst.opr.src0.num); found != m_spirv_params.buffer_registers.end()) {
+            const int offset = found->second.second + inst.opr.src1.num + inst.opr.src2.num + (moe_expand ? 0 : 4);
+            utils::buffer_address_access(m_b, m_spirv_params, m_util_funcs, m_features, to_store, to_store_offset, m_b.makeIntConstant(offset), get_data_type_size(type_to_ldst), current_number_to_fetch, found->second.first, false);
+            continue;
+        }
+    }
+
     spv::Id source_0 = load(inst.opr.src0, 0b1, src0_offset);
     spv::Id source_1 = load(inst.opr.src1, 0b1, src1_offset);
 

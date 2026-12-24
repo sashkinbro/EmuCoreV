@@ -36,8 +36,9 @@ VKContext::VKContext(VKState &state, MemState &mem)
     , index_stream_ring_buffer(vk::BufferUsageFlagBits::eIndexBuffer, MiB(64))
     , vertex_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
     , fragment_uniform_stream_ring_buffer(vk::BufferUsageFlagBits::eStorageBuffer, MiB(/*256*/ 64))
-    , vertex_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer, MiB(16))
-    , fragment_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer, MiB(32)) {
+    // the GPU copies the constants it wrote itself into them (scene.cpp copy_gpu_constants)
+    , vertex_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eTransferDst, MiB(16))
+    , fragment_info_uniform_buffer(vk::BufferUsageFlagBits::eUniformBuffer | vk::BufferUsageFlagBits::eTransferDst, MiB(32)) {
     memset(&prev_vert_ublock, 0, sizeof(shader::RenderVertUniformBlock));
     memset(&prev_frag_ublock, 0, sizeof(shader::RenderFragUniformBlock));
 
@@ -147,6 +148,7 @@ VKContext::VKContext(VKState &state, MemState &mem)
         // update it now (will not be updated after)
         constexpr uint64_t vert_uniform_size = shader::RenderVertUniformBlockExtended::get_max_size();
         constexpr uint64_t frag_uniform_size = shader::RenderFragUniformBlockExtended::get_max_size();
+        static_assert(std::max(vert_uniform_size, frag_uniform_size) <= vkutil::RingBuffer::UNIFORM_TAIL, "the bound range must stay inside the ring");
         std::array<vk::DescriptorBufferInfo, 4> buffers_info = {
             vk::DescriptorBufferInfo{
                 .buffer = vertex_info_uniform_buffer.handle(),

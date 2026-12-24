@@ -33,6 +33,8 @@ add_executable(core_host_tests
     shader_variant_key_tests.cpp
     fetch_lift_tests.cpp "${CORE_ROOT}/shader/src/fetch_lift.cpp" "${CORE_ROOT}/shader/src/fetch_blend.cpp"
     spirv_simplify_tests.cpp "${CORE_ROOT}/shader/src/spirv_simplify.cpp"
+    draw_constants_tests.cpp "${CORE_ROOT}/shader/src/draw_constants.cpp" "${CORE_ROOT}/shader/src/gxp_parser.cpp"
+    "${CORE_ROOT}/shader/src/usse_dynamic_uniform.cpp" "${CORE_ROOT}/shader/src/usse_decode_helpers.cpp" "${CORE_ROOT}/gxm/src/gxp.cpp"
     compile_gate_tests.cpp
     compile_stats_tests.cpp
     priority_lend_tests.cpp fast_cores_tests.cpp
@@ -118,6 +120,10 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/codec/include"
     "${CORE_ROOT}/modules/SceLibKernel")
 target_compile_definitions(core_host_tests PRIVATE ECV_CORE_ROOT="${CORE_ROOT}")
+# the program analysis includes the log header: the stub one is enough
+set_source_files_properties("${CORE_ROOT}/shader/src/draw_constants.cpp" "${CORE_ROOT}/shader/src/gxp_parser.cpp"
+    "${CORE_ROOT}/shader/src/usse_dynamic_uniform.cpp" "${CORE_ROOT}/shader/src/usse_decode_helpers.cpp" "${CORE_ROOT}/gxm/src/gxp.cpp"
+    PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/shader_shim;${ECV_ROOT}/external/fmt/include" COMPILE_DEFINITIONS FMT_HEADER_ONLY COMPILE_OPTIONS -w)
 target_link_libraries(core_host_tests PRIVATE gtest_host)
 target_compile_options(core_host_tests PRIVATE -Wall -Wextra)
 
@@ -192,7 +198,7 @@ add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     "${RENDERER_SRC}/vulkan/surface_cache_snapshot_codec.cpp" "${CORE_ROOT}/vkutil/src/image_snapshot.cpp"
     "${CORE_ROOT}/gxm/src/color.cpp" "${CORE_ROOT}/gxm/src/transfer.cpp" "${CORE_ROOT}/modules/SceGxm/SceGxm.cpp"
     "${CORE_ROOT}/io/src/device.cpp" "${CORE_ROOT}/io/src/file.cpp" "${CORE_ROOT}/io/src/filesystem.cpp"
-    "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp"
+    "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp" "${CORE_ROOT}/rtc/src/rtc.cpp"
     "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
 target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp)
 target_include_directories(savestate_host_tests PRIVATE ${SS_INCLUDES})

@@ -94,6 +94,75 @@ static void copy_uniform_slack(VKContext &context, MemState &mem, const Address 
     std::memcpy(mirror + copy_range->offset, guest + copy_range->offset, static_cast<size_t>(copy_range->size));
 }
 
+static bool written_by_shader(const VKContext &context, const Address address, const uint32_t size) {
+    return std::any_of(context.stored_spans.begin(), context.stored_spans.end(), [&](const GuestSpan &span) {
+        return address < span.end && static_cast<uint64_t>(address) + size > span.start;
+    });
+}
+
+static void note_shader_stores(VKContext &context, const Address address, const uint32_t size) {
+    GuestSpan span{ address, static_cast<uint64_t>(address) + size };
+    if (std::any_of(context.stored_spans.begin(), context.stored_spans.end(), [&](const GuestSpan &known) { return known.start <= span.start && known.end >= span.end; }))
+        return;
+    // one span for everything that touches it
+    std::erase_if(context.stored_spans, [&](const GuestSpan &known) {
+        if (known.end < span.start || known.start > span.end)
+            return false;
+        span = { std::min(known.start, span.start), std::max(known.end, span.end) };
+        return true;
+    });
+    context.stored_spans.push_back(span);
+}
+
+// The part of a uniform buffer that the draw brings to its program (shader/draw_constants.h) goes into the info block
+template <typename Block>
+static void take_draw_constants(VKContext &context, MemState &mem, Block &block, const bool vertex_shader, const int block_num, const shader::DrawConstants::Part &part, const Address data, const bool gpu_written) {
+    // the program drops the two low bits of the addresses it computes
+    const uint64_t from = static_cast<uint64_t>(data & ~3u) + part.from;
+    const std::optional<GuestSpan> span = context.state.mapping_span_at(data);
+    const uint32_t size = span && from < span->end ? static_cast<uint32_t>(std::min<uint64_t>(part.size, span->end - from)) : 0;
+    if (size != 0) {
+        block.set_constants(part.offset, Ptr<const uint8_t>(static_cast<Address>(from)).get(mem), size);
+        if (gpu_written)
+            context.gpu_constants.push_back({ vertex_shader, static_cast<Address>(from), size, part.offset });
+    }
+    block.clear_constants(part.offset + size, part.size - size);
+    context.constants_set[vertex_shader ? 0 : 1] |= 1u << block_num;
+}
+
+// The constants of the draw are complete: the parts of buffers the game never set are zero
+template <typename Block>
+static void finish_draw_constants(VKContext &context, Block &block, const bool vertex_shader, const shader::DrawConstants &constants) {
+    if (constants.size != 0) {
+        for (size_t i = 0; i < constants.parts.size(); i++) {
+            if (constants.parts[i].size != 0 && !(context.constants_set[vertex_shader ? 0 : 1] & (1u << i)))
+                block.clear_constants(constants.parts[i].offset, constants.parts[i].size);
+        }
+    }
+    block.set_constants_size(constants.size);
+}
+
+// What the GPU wrote itself is only in the mapping: it copies it into the block of this draw. True: the block differs from what the CPU knows
+static bool copy_gpu_constants(VKContext &context, const vkutil::HostRingBuffer &ring, const bool vertex_shader, const uint32_t constants_offset) {
+    if (std::none_of(context.gpu_constants.begin(), context.gpu_constants.end(), [&](const VKContext::GpuConstants &part) { return part.vertex_shader == vertex_shader; }))
+        return false;
+    vkutil::sync::Batch before;
+    before.global(vkutil::sync::S::eAllCommands, vkutil::sync::A::eMemoryWrite, vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferRead);
+    before.flush(context.prerender_cmd);
+    for (const VKContext::GpuConstants &part : context.gpu_constants) {
+        if (part.vertex_shader != vertex_shader)
+            continue;
+        const auto [buffer, offset] = context.state.get_matching_mapping(Ptr<void>(part.address));
+        if (buffer)
+            context.prerender_cmd.copyBuffer(buffer, ring.handle(), vk::BufferCopy{ .srcOffset = offset, .dstOffset = ring.data_offset + constants_offset + part.offset, .size = part.size });
+    }
+    vkutil::sync::Batch after;
+    after.global(vkutil::sync::S::eTransfer, vkutil::sync::A::eTransferWrite,
+        vertex_shader ? vkutil::sync::S::eVertexShader : vkutil::sync::S::eFragmentShader, vkutil::sync::A::eUniformRead);
+    after.flush(context.prerender_cmd);
+    return true;
+}
+
 void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *program, const bool vertex_shader, const int block_num, const int size, Ptr<uint8_t> data) {
     auto offset = program->uniform_buffer_data_offsets.at(block_num);
     if (offset == static_cast<std::uint32_t>(-1)) {
@@ -109,6 +178,24 @@ void set_uniform_buffer(VKContext &context, MemState &mem, const ShaderProgram *
 #endif
     if (context.state.features.enable_memory_mapping) {
         const bool aliases_surface = context.state.surface_cache.sync_surface_for_gpu_read(data.address(), data_size_upload);
+        const bool shader_written = !context.stored_spans.empty() && written_by_shader(context, data.address(), data_size_upload);
+        if (program->stores_buffers)
+            note_shader_stores(context, data.address(), data_size_upload);
+
+        if (const shader::DrawConstants &constants = program->constants; constants.size != 0 && constants.parts[block_num].size != 0) {
+            if (vertex_shader)
+                take_draw_constants(context, mem, context.curr_vert_ublock, true, block_num, constants.parts[block_num], data.address(), aliases_surface || shader_written);
+            else
+                take_draw_constants(context, mem, context.curr_frag_ublock, false, block_num, constants.parts[block_num], data.address(), aliases_surface || shader_written);
+        }
+        // nothing of the buffer is read from memory: no mirror of it, and its address does not change the block
+        if ((program->constants.whole & (1u << block_num)) && !shader_written) {
+            if (vertex_shader)
+                context.curr_vert_ublock.set_buffer_address(block_num, 0);
+            else
+                context.curr_frag_ublock.set_buffer_address(block_num, 0);
+            return;
+        }
 
         if (!aliases_surface && context.state.mapping_method == MappingMethod::DoubleBuffer) {
             TrappedBuffer *oracle_ub = context.state.buffer_trapping.access_buffer(data.address(), data_size_upload, mem, false, true);
@@ -908,6 +995,8 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     const VKFragmentProgram &vk_fragment = *reinterpret_cast<const VKFragmentProgram *>(gxm_fragment_program.renderer_data.get());
     if (vk_fragment.blending.blendEnable || !vk_fragment.blending.colorWriteMask)
         return (why = "gxm blend", shader::FetchLift::None);
+    if (std::any_of(context.gpu_constants.begin(), context.gpu_constants.end(), [](const VKContext::GpuConstants &part) { return !part.vertex_shader; }))
+        return (why = "constants written by the GPU", shader::FetchLift::None);
     if (record.color_surface.colorFormat == SCE_GXM_COLOR_FORMAT_U8_A
         || (state.features.preserve_f16_nan_as_u16 && record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16))
         return (why = "format", shader::FetchLift::None);
@@ -948,9 +1037,12 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     static_assert(sizeof(shown_addresses) == sizeof(real_addresses));
     for (size_t i = 0; i < std::size(real_addresses); i++)
         shown_addresses[i] = real_addresses[i] ? ((i + 1) << slot_shift) + slot_middle + (real_addresses[i] & 3) : 0;
-    std::memcpy(block + Block::get_buffer_addresses_offset(0), shown_addresses, sizeof(shown_addresses));
+    const uint16_t buffer_count = vk_fragment.buffer_count;
+    std::memcpy(block + Block::get_buffer_addresses_offset(buffer_count), shown_addresses, buffer_count * sizeof(shown_addresses[0]));
+    std::memcpy(block + Block::get_constants_offset(buffer_count), context.curr_frag_ublock.constants, vk_fragment.constants.size);
     shader::FetchLiftIo io;
     io.block_decides_per_draw = false;
+    io.block_draw_data = Block::get_constants_offset(buffer_count);
     // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off. A sampled colour is unknown to it
     // with and without the cast corrections.
     io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
@@ -1058,6 +1150,14 @@ static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, co
 void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format,
     Ptr<void> indices, size_t count, uint32_t instance_count, MemState &mem, const Config &config) {
     const AssumeVisibleIfSkipped assume_visible_if_skipped{ context, context.visibility_activations_seen, count };
+    // drawn or skipped, the constants are those of this draw only
+    struct DropConstants {
+        VKContext &context;
+        ~DropConstants() {
+            context.gpu_constants.clear();
+            context.constants_set = {};
+        }
+    } drop_constants{ context };
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_DRAW, "draw start");
 #endif
@@ -1210,6 +1310,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 
     const SceGxmFragmentProgram &gxm_fragment_program = *context.record.fragment_program.get(mem);
     const SceGxmProgram &fragment_program_gxp = *renderer::get_program(gxm_fragment_program, mem);
+    finish_draw_constants(context, context.curr_vert_ublock, true, context.record.vertex_program.get(mem)->renderer_data->constants);
+    finish_draw_constants(context, context.curr_frag_ublock, false, gxm_fragment_program.renderer_data->constants);
     // a lifted fetching draw (decide_fetch_lift) blends instead of reading the framebuffer: it is not a fetching draw for the pass
     const shader::FetchLift fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp);
     if (fetch_lift != context.fetch_lift) {
@@ -1531,10 +1633,17 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     vert_ublock.screen_width = context.render_target->width / context.state.res_multiplier;
     vert_ublock.screen_height = context.render_target->height / context.state.res_multiplier;
 
-    if (context.curr_vert_ublock.changed || memcmp(&context.prev_vert_ublock, &vert_ublock, sizeof(vert_ublock)) != 0) {
-        // TODO: this intermediate step can be avoided
-        context.curr_vert_ublock.copy_to(context.shader_info_temp);
-        context.vertex_info_uniform_buffer.allocate(context.prerender_cmd, context.curr_vert_ublock.get_size(), context.shader_info_temp);
+    // a block with constants from the GPU is good for its own draw only
+    const auto upload_block = [&](auto &block, vkutil::HostRingBuffer &ring, const bool vertex_shader) {
+        const uint32_t size = block.get_size();
+        ring.allocate(size);
+        block.copy_to(ring.write_ptr());
+        ring.flush_written(size);
+        if (!context.gpu_constants.empty())
+            block.changed = copy_gpu_constants(context, ring, vertex_shader, block.get_constants_offset(block.buffer_count));
+    };
+    if (context.curr_vert_ublock.changed || !context.gpu_constants.empty() || memcmp(&context.prev_vert_ublock, &vert_ublock, sizeof(vert_ublock)) != 0) {
+        upload_block(context.curr_vert_ublock, context.vertex_info_uniform_buffer, true);
         memcpy(&context.prev_vert_ublock, &vert_ublock, sizeof(vert_ublock));
     }
 
@@ -1549,10 +1658,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             context.current_color_raw_view != nullptr);
 #endif
     fill_frag_ublock_late(context);
-    if (context.curr_frag_ublock.changed || memcmp(&context.prev_frag_ublock, &frag_ublock, sizeof(frag_ublock)) != 0) {
-        // TODO: this intermediate step can be avoided
-        context.curr_frag_ublock.copy_to(context.shader_info_temp);
-        context.fragment_info_uniform_buffer.allocate(context.prerender_cmd, context.curr_frag_ublock.get_size(), context.shader_info_temp);
+    if (context.curr_frag_ublock.changed || !context.gpu_constants.empty() || memcmp(&context.prev_frag_ublock, &frag_ublock, sizeof(frag_ublock)) != 0) {
+        upload_block(context.curr_frag_ublock, context.fragment_info_uniform_buffer, false);
         memcpy(&context.prev_frag_ublock, &frag_ublock, sizeof(frag_ublock));
     }
 

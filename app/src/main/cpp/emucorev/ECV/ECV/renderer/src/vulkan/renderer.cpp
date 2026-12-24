@@ -1832,6 +1832,7 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
     select_mapping_method(*this, cfg);
 
     features.enable_memory_mapping = mapping_method != MappingMethod::Disabled;
+    features.draw_constants = features.enable_memory_mapping && !gpu_forced.memory_constants;
 
 #if defined(__linux__) && !defined(__ANDROID__) // According to my tests (Macdu), mprotect on buffers (mapped with external memory host) only works with Nvidia drivers
     surface_cache.can_mprotect_mapped_memory = mapping_method == MappingMethod::DoubleBuffer
@@ -2376,6 +2377,7 @@ uint32_t VKState::get_features_mask() {
             bool preserve_float_nan : 1;
             bool half_arithmetic : 1;
             bool preserve_half_nan : 1;
+            bool draw_constants : 1;
         };
         uint32_t value;
     } features_mask;
@@ -2398,6 +2400,7 @@ uint32_t VKState::get_features_mask() {
     features_mask.preserve_float_nan = features.preserve_float_nan;
     features_mask.half_arithmetic = features.half_arithmetic;
     features_mask.preserve_half_nan = features.preserve_half_nan;
+    features_mask.draw_constants = features.draw_constants;
 
     return features_mask.value;
 }
@@ -2440,7 +2443,7 @@ void VKState::set_screen_filter(const std::string_view &filter) {
 #endif
 
 bool VKState::map_memory_page_table_fallback(MemState &mem, Ptr<void> address, uint32_t size) {
-    constexpr vk::BufferUsageFlags mapped_memory_flags = vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress | vk::BufferUsageFlagBits::eTransferDst;
+    constexpr vk::BufferUsageFlags mapped_memory_flags = vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress | vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc;
     vkutil::Buffer buffer(size + KiB(4));
     constexpr vma::AllocationCreateInfo memory_mapped_alloc = {
         .flags = vma::AllocationCreateFlagBits::eMapped | vma::AllocationCreateFlagBits::eHostAccessRandom,
@@ -2478,7 +2481,7 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
     // the address should be 4K aligned
     assert((address.address() & 4095) == 0);
     LOG_INFO("map_memory: addr 0x{:X} size 0x{:X} method {}", address.address(), size, static_cast<int>(mapping_method));
-    constexpr vk::BufferUsageFlags mapped_memory_flags = vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress | vk::BufferUsageFlagBits::eTransferDst;
+    constexpr vk::BufferUsageFlags mapped_memory_flags = vk::BufferUsageFlagBits::eIndexBuffer | vk::BufferUsageFlagBits::eVertexBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress | vk::BufferUsageFlagBits::eTransferDst | vk::BufferUsageFlagBits::eTransferSrc;
 
     switch (mapping_method) {
     case MappingMethod::NativeBuffer: {

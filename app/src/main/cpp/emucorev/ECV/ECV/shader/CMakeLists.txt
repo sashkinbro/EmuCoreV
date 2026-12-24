@@ -18,6 +18,7 @@ add_library(
 	src/usse_utilities.cpp
 	src/vertex_pull.cpp
 	src/spirv_recompiler.cpp
+	src/draw_constants.cpp
 	src/fetch_blend.cpp
 	src/fetch_lift.cpp
 	src/spirv_simplify.cpp

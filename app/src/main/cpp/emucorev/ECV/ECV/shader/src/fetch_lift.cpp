@@ -1022,7 +1022,8 @@ public:
                     fail();
                     return {};
                 }
-                out[i] = cst(word, (p.space == P_PSB || io->block_decides_per_draw) ? 1 : 0);
+                const bool own = p.space == P_PSB || io->block_decides_per_draw || static_cast<uint32_t>(p.pos + offsets[i]) >= io->block_draw_data;
+                out[i] = cst(word, own ? 1 : 0);
             }
             break;
         }

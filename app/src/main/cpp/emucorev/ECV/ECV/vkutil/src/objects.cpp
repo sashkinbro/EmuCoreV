@@ -319,7 +319,7 @@ RingBuffer::RingBuffer(vk::BufferUsageFlags usage, const size_t capacity)
     if (usage & vk::BufferUsageFlagBits::eUniformBuffer)
         // the descriptor set for the uniform buffers specify the max possible size while we only allocate
         // the actual size, this prevents validation errors
-        buffer_capacity += 512;
+        buffer_capacity += UNIFORM_TAIL;
 
     buffer = Buffer(buffer_capacity);
 }

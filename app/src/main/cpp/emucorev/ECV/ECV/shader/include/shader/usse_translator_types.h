@@ -102,6 +102,9 @@ struct SpirvShaderParameters {
     // number of entries in the buffer_addresses[] uniform array
     int buffer_count = 0;
 
+    // memory mapping: the sa registers that hold the address of a uniform buffer: its index in buffer_addresses[] and the offset in the address
+    std::map<std::uint32_t, std::pair<int, std::int32_t>> buffer_registers;
+
     // field of the vertex render info block holding the stream_info[] array (vertex pulling, see vertex_pull.h), -1 when the shader pulls nothing
     int stream_info_id = -1;
 

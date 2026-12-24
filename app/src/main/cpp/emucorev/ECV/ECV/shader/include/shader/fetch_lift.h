@@ -59,6 +59,8 @@ struct FetchLiftIo {
     // false: the block holds renderer state that is the same for most draws (a program refused because of a decision on it stays refused,
     // which can only miss a lift); true: it is the draw's own data like the memory (the refusal is for this draw only)
     bool block_decides_per_draw = true;
+    // with block_decides_per_draw = false: from this offset on the block is the draw's own data all the same (its constants)
+    uint32_t block_draw_data = ~0u;
 };
 
 // How a fetching draw is drawn without reading the colour

@@ -26,6 +26,7 @@
 #include <renderer/vulkan/depth_stencil_model.h>
 #include <renderer/vulkan/raster_model.h>
 #include <renderer/vulkan/scene_writes.h>
+#include <renderer/vulkan/surface_sync.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/visibility_model.h>
 #include <shader/fetch_lift.h>
@@ -429,8 +430,18 @@ struct VKContext : public renderer::Context {
     shader::RenderVertUniformBlockExtended curr_vert_ublock;
     shader::RenderFragUniformBlockExtended curr_frag_ublock;
 
-    // scratch memory to contain the constructed render info uniform before copying it
-    uint8_t shader_info_temp[std::max(shader::RenderVertUniformBlockExtended::get_max_size(), shader::RenderFragUniformBlockExtended::get_max_size())];
+    // The constants of the running draw (shader/draw_constants.h): the buffers whose part is in the info block [vertex, fragment], and the
+    // parts the GPU wrote itself: it copies them from the mapping into the block
+    std::array<uint32_t, 2> constants_set = {};
+    struct GpuConstants {
+        bool vertex_shader;
+        Address address;
+        uint32_t size;
+        uint32_t offset; // in the constants
+    };
+    std::vector<GpuConstants> gpu_constants;
+    // guest memory that programs with stores write through their uniform buffers
+    std::vector<GuestSpan> stored_spans;
 
     // used to implement the Visibility Buffer
     std::map<Address, VisibilityBuffer> visibility_buffers;
