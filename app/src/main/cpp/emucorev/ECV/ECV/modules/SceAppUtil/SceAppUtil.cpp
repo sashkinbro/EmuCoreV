@@ -231,8 +231,8 @@ EXPORT(int, sceAppUtilInit, const SceAppUtilInitParam *initParam, SceAppUtilBoot
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
 
     const std::lock_guard<std::mutex> lock(emuenv.app.services.mutex);
-    if (emuenv.app.services.apputil_inited)
-        return RET_ERROR(SCE_APPUTIL_ERROR_BUSY);
+    // Measured on the console: a second call succeeds too, and one shutdown ends them all. Unity calls it twice and
+    // stops itself when the second one fails.
     emuenv.app.services.apputil_inited = true;
 
     // The emulator always starts the title normally (attr 0): LiveArea launch attributes are never set,
