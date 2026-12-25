@@ -1149,3 +1149,91 @@ TEST(IoReadB046, NullOrUnusableBuffersFailTheReadInsteadOfAborting) {
     EXPECT_EQ(std::string(buffer, 8), "01234567");
     io.std_files.clear();
 }
+
+TEST(IoFiles, AReadAtAPlaceLeavesThePositionAndSeesWhatWasJustWritten) {
+    const fs::path dir = scratch_dir("io-read-at");
+    const fs::path file = dir / "data.bin";
+    { std::ofstream(file.string(), std::ios::binary) << "0123456789abcdef"; }
+    IOState io;
+    io.std_files.emplace(1, FileStats("ux0:/data.bin", "data.bin", file, SCE_O_RDWR));
+    char buffer[8] = {};
+    ASSERT_EQ(read_file(buffer, io, 1, 3, "test"), 3);
+    ASSERT_EQ(read_file_at(buffer, io, 1, 4, 10, "test"), 4);
+    EXPECT_EQ(std::string(buffer, 4), "abcd");
+    EXPECT_EQ(tell_file(io, 1, "test"), 3);
+    // the end of the file cuts a read short, behind it there is nothing, before it there is no place
+    EXPECT_EQ(read_file_at(buffer, io, 1, 8, 13, "test"), 3);
+    EXPECT_EQ(read_file_at(buffer, io, 1, 8, 100, "test"), 0);
+    EXPECT_LT(read_file_at(buffer, io, 1, 8, -1, "test"), 0);
+    ASSERT_EQ(seek_file(1, 5, SCE_SEEK_SET, io, "test"), 5);
+    ASSERT_EQ(write_file(1, "XY", 2, io, "test"), 2);
+    ASSERT_EQ(read_file_at(buffer, io, 1, 4, 4, "test"), 4);
+    EXPECT_EQ(std::string(buffer, 4), "4XY7");
+    EXPECT_EQ(tell_file(io, 1, "test"), 7);
+    ASSERT_EQ(write_file_at(1, "Z", 1, 0, io, "test"), 1);
+    EXPECT_EQ(tell_file(io, 1, "test"), 7);
+    ASSERT_EQ(read_file_at(buffer, io, 1, 2, 0, "test"), 2);
+    EXPECT_EQ(std::string(buffer, 2), "Z1");
+    SceIoStat stat;
+    ASSERT_EQ(stat_file_by_fd(io, 1, &stat, dir, "test"), 0);
+    EXPECT_EQ(stat.st_size, 16);
+    EXPECT_EQ(stat.st_attr, SCE_SO_IFREG);
+    EXPECT_EQ(close_file(io, 1, "test"), 0);
+    EXPECT_EQ(read_file(buffer, io, 1, 1, "test"), static_cast<int>(SCE_ERROR_ERRNO_EBADFD));
+}
+
+TEST(IoFiles, ABusyFileHoldsUpNeitherTheOthersNorItsOwnClose) {
+    const fs::path dir = scratch_dir("io-busy");
+    for (const char *name : { "a.bin", "b.bin" })
+        std::ofstream((dir / name).string(), std::ios::binary) << "0123456789abcdef";
+    IOState io;
+    io.std_files.emplace(1, FileStats("ux0:/a.bin", "a.bin", dir / "a.bin", SCE_O_RDONLY));
+    io.std_files.emplace(2, FileStats("ux0:/b.bin", "b.bin", dir / "b.bin", SCE_O_RDONLY));
+    const std::shared_ptr<FileStream> busy = io.std_files.at(1).get_stream();
+    // as if a read of the first file were waiting for the storage
+    std::unique_lock<std::mutex> reading(busy->use);
+    char buffer[4] = {};
+    EXPECT_EQ(read_file(buffer, io, 2, 4, "test"), 4);
+    EXPECT_EQ(seek_file(2, 8, SCE_SEEK_SET, io, "test"), 8);
+    EXPECT_EQ(close_file(io, 1, "test"), 0);
+    // the read that was under way still has its file
+    EXPECT_EQ(busy->read(buffer, 1, 4), 4);
+    EXPECT_EQ(std::string(buffer, 4), "0123");
+}
+
+TEST(IoFiles, ThreadsShareOneFileAndOpenAndCloseTheirOwn) {
+    const fs::path dir = scratch_dir("io-threads");
+    std::string content(300000, 0);
+    for (size_t i = 0; i < content.size(); i++)
+        content[i] = static_cast<char>(i * 31 + (i >> 8));
+    { std::ofstream((dir / "shared.bin").string(), std::ios::binary) << content; }
+    IOState io;
+    io.next_fd = 100;
+    io.std_files.emplace(1, FileStats("ux0:/shared.bin", "shared.bin", dir / "shared.bin", SCE_O_RDONLY));
+    std::atomic<int> wrong = 0;
+    std::vector<std::thread> threads;
+    for (int t = 0; t < 4; t++)
+        threads.emplace_back([&, t] {
+            std::vector<char> buffer(70000);
+            for (int i = 0; i < 200; i++) {
+                const int place = (i * 7919 + t * 50021) % 230000;
+                const int size = 1 + (i * 331) % 70000;
+                if (read_file_at(buffer.data(), io, 1, size, place, "test") != size || std::memcmp(buffer.data(), content.data() + place, size) != 0)
+                    wrong++;
+                const SceUID own = 1000 + t;
+                {
+                    const std::lock_guard<std::mutex> lock(io.file_mutex);
+                    io.std_files.emplace(own, FileStats("ux0:/shared.bin", "shared.bin", dir / "shared.bin", SCE_O_RDONLY));
+                }
+                if (seek_file(own, place, SCE_SEEK_SET, io, "test") != place || read_file(buffer.data(), io, own, 16, "test") != 16
+                    || std::memcmp(buffer.data(), content.data() + place, 16) != 0)
+                    wrong++;
+                close_file(io, own, "test");
+            }
+        });
+    for (std::thread &thread : threads)
+        thread.join();
+    EXPECT_EQ(wrong, 0);
+    EXPECT_EQ(tell_file(io, 1, "test"), 0);
+    io.std_files.clear();
+}

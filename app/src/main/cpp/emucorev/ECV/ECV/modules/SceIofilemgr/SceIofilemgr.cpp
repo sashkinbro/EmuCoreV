@@ -40,10 +40,13 @@ TRACY_MODULE_NAME(SceIofilemgr);
 // functions or sceIoComplete (only sceIoCancel, "per file descriptor"), so the shapes below follow the
 // synchronous counterparts: submit returns 0, the operation result is delivered through sceIoComplete.
 static int io_sync_fd(IOState &io, const SceUID fd) {
-    std::lock_guard<std::mutex> lock(io.file_mutex);
+    std::unique_lock<std::mutex> lock(io.file_mutex);
     const auto file = io.std_files.find(fd);
     if (file != io.std_files.end()) {
-        if (FILE *fp = file->second.get_file_pointer())
+        const auto stream = file->second.get_stream();
+        lock.unlock();
+        const std::lock_guard<std::mutex> use(stream->use);
+        if (FILE *fp = stream->get())
             fflush(fp);
         return 0;
     }

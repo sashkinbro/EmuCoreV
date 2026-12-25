@@ -1557,6 +1557,7 @@ bool write_io(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         buffer.i32(fd);
         buffer.str(stats.get_translated_path());
         buffer.i32(stats.get_open_mode());
+        const std::lock_guard<std::mutex> use(stats.get_stream()->use);
         buffer.i64(stats.tell());
     }
 
@@ -1576,6 +1577,7 @@ bool write_io(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         const std::string &path = stats.get_translated_path();
         if (embedded.size() >= io_files::kMaxFiles || !io_files::embeddable_path(path) || io_files::find_embedded(embedded, path))
             continue;
+        const std::lock_guard<std::mutex> use(stats.get_stream()->use);
         // Buffered guest writes must reach the host file before it is read.
         if (stats.can_write_file() && stats.get_file_pointer())
             std::fflush(stats.get_file_pointer());
@@ -1769,7 +1771,10 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
     staged.device_paths = io.device_paths;
     staged.redirect_stdio = io.redirect_stdio;
     staged.case_isens_find_enabled = io.case_isens_find_enabled;
-    staged.cachemap = io.cachemap;
+    {
+        const std::lock_guard<std::mutex> lock(io.cache_mutex);
+        staged.cachemap = io.cachemap;
+    }
     for (const IoTtyInfo &tty : snapshot.ttys)
         staged.tty_files.emplace(tty.fd, static_cast<TtyType>(tty.type));
 

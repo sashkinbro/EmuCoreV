@@ -35,9 +35,9 @@
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
 #else
-#include <sys/stat.h>
 #include <unistd.h>
 #endif
+#include <sys/stat.h>
 
 #include <cassert>
 #include <iostream>
@@ -208,6 +208,7 @@ bool init_savedata_app_path(IOState &io, const fs::path &vita_fs_path) {
 }
 
 bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &translated_path, const fs::path &system_path) {
+    const std::lock_guard<std::mutex> lock(io.cache_mutex);
     std::string final_path{};
 
     switch (device) {
@@ -247,6 +248,7 @@ bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &tra
 }
 
 fs::path find_in_cache(IOState &io, const std::string &system_path) {
+    const std::lock_guard<std::mutex> lock(io.cache_mutex);
     const auto find_path = io.cachemap.find(system_path);
 
     if (find_path != io.cachemap.end()) {
@@ -362,6 +364,13 @@ static SceUID insert_io_fd(IOState &io, Map &entries, Value &&value) {
     return fd;
 }
 
+// The open file behind a descriptor, null when there is none. Kept alive by the caller, not by the table.
+static std::shared_ptr<FileStream> stream_of(const IOState &io, const SceUID fd) {
+    const std::lock_guard<std::mutex> lock(io.file_mutex);
+    const auto file = io.std_files.find(fd);
+    return file == io.std_files.end() ? nullptr : file->second.get_stream();
+}
+
 SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name) try {
     auto device = device::get_device(path);
     auto device_for_icase = device;
@@ -467,24 +476,16 @@ int read_file_at(void *data, IOState &io, const SceUID fd, const SceSize size, c
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-
-    const auto file = io.std_files.find(fd);
-    if (file == io.std_files.end())
+    const auto stream = stream_of(io, fd);
+    if (!stream)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
-
-    const SceOff previous = file->second.tell();
-    if (previous < 0)
-        return static_cast<int>(previous);
-    if (!file->second.seek(offset, SCE_SEEK_SET))
+    if (offset < 0)
         return IO_ERROR_UNK();
 
-    const auto read = file->second.read(data, 1, size);
-
-    // put the shared position back exactly as we found it
-    file->second.seek(previous, SCE_SEEK_SET);
+    const std::lock_guard<std::mutex> lock(stream->use);
+    const auto read = stream->read_at(data, size, offset);
     if (read < 0)
-        return IO_ERROR(file->second.get_file_pointer() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
+        return IO_ERROR(stream->get() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
     return static_cast<int>(read);
 }
 
@@ -496,22 +497,19 @@ int write_file_at(const SceUID fd, const void *data, const SceSize size, const S
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-
-    const auto file = io.std_files.find(fd);
-    if (file == io.std_files.end())
-        return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
-    if (!file->second.can_write_file())
+    const auto stream = stream_of(io, fd);
+    if (!stream || !stream->can_write())
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    const SceOff previous = file->second.tell();
+    const std::lock_guard<std::mutex> lock(stream->use);
+    const SceOff previous = stream->tell();
     if (previous < 0)
         return static_cast<int>(previous);
-    if (!file->second.seek(offset, SCE_SEEK_SET))
+    if (!stream->seek(offset, SCE_SEEK_SET))
         return IO_ERROR_UNK();
 
-    const auto written = file->second.write(data, 1, size);
-    file->second.seek(previous, SCE_SEEK_SET);
+    const auto written = stream->write(data, 1, size);
+    stream->seek(previous, SCE_SEEK_SET);
     return static_cast<int>(written);
 }
 
@@ -521,16 +519,16 @@ int read_file(void *data, IOState &io, const SceUID fd, const SceSize size, cons
     if (!data && size)
         return IO_ERROR(SCE_ERROR_ERRNO_EINVAL);
 
-    std::unique_lock<std::mutex> lock(io.file_mutex);
-    const auto file = io.std_files.find(fd);
-    if (file != io.std_files.end()) {
-        const auto read = file->second.read(data, 1, size);
+    if (const auto stream = stream_of(io, fd)) {
+        const std::lock_guard<std::mutex> lock(stream->use);
+        const auto read = stream->read(data, 1, size);
         if (read < 0)
-            return IO_ERROR(file->second.get_file_pointer() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
+            return IO_ERROR(stream->get() ? SCE_ERROR_ERRNO_EINVAL : SCE_ERROR_ERRNO_EBADFD);
         LOG_TRACE_IF(log_file_op && log_file_read, "{}: Reading {} bytes of fd {}", export_name, read, log_hex(fd));
         return static_cast<int>(read);
     }
 
+    std::unique_lock<std::mutex> lock(io.file_mutex);
     const auto tty_file = io.tty_files.find(fd);
     if (tty_file != io.tty_files.end()) {
         const auto tty_type = tty_file->second;
@@ -585,12 +583,17 @@ int write_file(SceUID fd, const void *data, const SceSize size, const IOState &i
     if (file == io.std_files.end())
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    if (!fs::is_directory(file->second.get_system_location().parent_path())) {
+    const auto stream = file->second.get_stream();
+    const auto folder = file->second.get_system_location().parent_path();
+    lock.unlock();
+
+    if (!fs::is_directory(folder)) {
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT); // TODO: Is it the right error code?
     }
 
-    if (file->second.can_write_file()) {
-        const auto written = file->second.write(data, 1, size);
+    if (stream->can_write()) {
+        const std::lock_guard<std::mutex> use(stream->use);
+        const auto written = stream->write(data, 1, size);
         LOG_TRACE_IF(log_file_op, "{}: Writing to fd: {}, size: {}", export_name, log_hex(fd), size);
         return static_cast<int>(written);
     }
@@ -602,11 +605,11 @@ int truncate_file(const SceUID fd, unsigned long long length, const IOState &io,
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-    const auto file = io.std_files.find(fd);
-    if (file == io.std_files.end())
+    const auto stream = stream_of(io, fd);
+    if (!stream)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
-    auto trunc = file->second.truncate(length);
+    const std::lock_guard<std::mutex> lock(stream->use);
+    auto trunc = stream->truncate(length);
     LOG_TRACE_IF(log_file_op, "{}: Truncating fd: {}, to size: {}", export_name, log_hex(fd), length);
     return trunc;
 }
@@ -618,11 +621,11 @@ SceOff seek_file(const SceUID fd, const SceOff offset, const SceIoSeekMode whenc
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-    const auto file = io.std_files.find(fd);
-    if (file == io.std_files.end())
+    const auto stream = stream_of(io, fd);
+    if (!stream)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
-    if (!file->second.seek(offset, whence))
+    const std::lock_guard<std::mutex> lock(stream->use);
+    if (!stream->seek(offset, whence))
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
     const auto log_mode = [](const SceIoSeekMode whence) -> const char * {
@@ -636,21 +639,19 @@ SceOff seek_file(const SceUID fd, const SceOff offset, const SceIoSeekMode whenc
     };
 
     LOG_TRACE_IF(log_file_op && log_file_seek, "{}: Seeking fd: {}, offset: {}, whence: {}", export_name, log_hex(fd), log_hex(offset), log_mode(whence));
-    return file->second.tell();
+    return stream->tell();
 }
 
 SceOff tell_file(IOState &io, const SceUID fd, const char *export_name) {
     if (fd < 0)
         return IO_ERROR(SCE_ERROR_ERRNO_EMFILE);
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-    const auto std_file = io.std_files.find(fd);
-
-    if (std_file == io.std_files.end()) {
+    const auto stream = stream_of(io, fd);
+    if (!stream)
         return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
-    }
 
-    return std_file->second.tell();
+    const std::lock_guard<std::mutex> lock(stream->use);
+    return stream->tell();
 }
 
 int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name, const SceUID fd) try {
@@ -734,12 +735,12 @@ int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &v
     // report regular files as readable but not executable
     statp->st_mode = SCE_S_IRUSR | SCE_S_IRGRP | SCE_S_IROTH;
 
-    if (fs::is_regular_file(file_path)) {
-        statp->st_size = fs::file_size(file_path);
+    if ((sb.st_mode & S_IFMT) == S_IFREG) {
+        statp->st_size = sb.st_size;
         statp->st_attr = SCE_SO_IFREG;
         statp->st_mode |= SCE_S_IFREG;
     }
-    if (fs::is_directory(file_path)) {
+    if ((sb.st_mode & S_IFMT) == S_IFDIR) {
         statp->st_attr = SCE_SO_IFDIR;
         statp->st_mode |= SCE_S_IFDIR | SCE_S_IXUSR | SCE_S_IXGRP | SCE_S_IXOTH;
     }
@@ -768,9 +769,16 @@ int close_file(IOState &io, const SceUID fd, const char *export_name) {
 
     LOG_TRACE_IF(log_file_op, "{}: Closing file fd: {}", export_name, log_hex(fd));
 
-    const std::lock_guard<std::mutex> lock(io.file_mutex);
-    io.tty_files.erase(fd);
-    io.std_files.erase(fd);
+    // the last bytes go to the storage when the stream closes, which is not for the table's lock either
+    std::shared_ptr<FileStream> stream;
+    {
+        const std::lock_guard<std::mutex> lock(io.file_mutex);
+        io.tty_files.erase(fd);
+        if (const auto file = io.std_files.find(fd); file != io.std_files.end()) {
+            stream = file->second.get_stream();
+            io.std_files.erase(file);
+        }
+    }
 
     return 0;
 }
@@ -906,16 +914,19 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
         if (!dir->second.is_directory())
             return IO_ERROR(SCE_ERROR_ERRNO_EBADFD);
 
-        const auto d = dir->second.get_dir_ptr();
+        const DirStats entry = dir->second;
+        lock.unlock();
+
+        const auto d = entry.get_dir_ptr();
         if (!d)
             return 0;
 
         const auto d_name_utf8 = get_file_in_dir(d);
         strncpy(dent->d_name, d_name_utf8.c_str(), sizeof(dent->d_name));
 
-        const auto cur_path = dir->second.get_system_location() / d_name_utf8;
+        const auto cur_path = entry.get_system_location() / d_name_utf8;
         if (!(cur_path.filename_is_dot() || cur_path.filename_is_dot_dot())) {
-            const auto file_path = std::string(dir->second.get_vita_loc()) + '/' + d_name_utf8;
+            const auto file_path = std::string(entry.get_vita_loc()) + '/' + d_name_utf8;
 
             LOG_TRACE_IF(log_file_op, "{}: Reading entry {} of fd: {}", export_name, file_path, log_hex(fd));
             if (stat_file(io, file_path.c_str(), &dent->d_stat, vita_fs_path, export_name) < 0)
@@ -923,7 +934,6 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
             else
                 return 1; // move to the next file
         }
-        lock.unlock();
         return read_dir(io, fd, dent, vita_fs_path, export_name);
     }
 

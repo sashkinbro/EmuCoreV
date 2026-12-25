@@ -23,26 +23,57 @@
 #include <io/util.h>
 
 #include <map>
+#include <memory>
+#include <mutex>
 #include <unordered_map>
 #include <unordered_set>
 
+// An open host file. Its position belongs to it, so whoever moves the position holds `use`. A read of a slow storage must not
+// hold up the other files, so nobody holds IOState::file_mutex during one: the stream is taken out of the table under that
+// mutex and lives until its last user is done, even when the guest closes the descriptor meanwhile.
+class FileStream {
+public:
+    FileStream(FilePtr file, const bool writable)
+        : file(std::move(file))
+        , writable(writable) {}
+
+    FILE *get() const { return file.get(); }
+    bool can_write() const { return writable; }
+
+    SceOff read(void *input_data, int element_size, SceSize element_count) const;
+    // Reads at a place of its own and leaves the position alone.
+    SceOff read_at(void *input_data, SceSize size, SceOff offset) const;
+    SceOff write(const void *data, SceSize size, int count) const;
+    int truncate(SceSize size) const;
+    bool seek(SceOff offset, SceIoSeekMode seek_mode) const;
+    SceOff tell() const;
+
+    mutable std::mutex use;
+
+private:
+    FilePtr file;
+    bool writable;
+};
+
 // Class for all needed information to access files on Vita3K.
 class FileStats : public VitaStats {
-    // Shared file pointer
-    FilePtr wrapped_file;
+    std::shared_ptr<FileStream> stream;
 
 public:
     // Constructor used for files
     // Based on https://codereview.stackexchange.com/questions/4679/
     explicit FileStats(const char *vita, const std::string &t, const fs::path &file, const int open) {
-        wrapped_file = create_shared_file(file, open);
-
         file_info.vita_loc = vita;
         file_info.translated = t;
         file_info.sys_loc = file;
         file_info.open_mode = open;
         file_info.file_mode = SCE_SO_IFREG | SCE_SO_IROTH;
         file_info.access_mode = SCE_S_IFREG;
+        stream = std::make_shared<FileStream>(create_shared_file(file, open), can_write_file());
+    }
+
+    const std::shared_ptr<FileStream> &get_stream() const {
+        return stream;
     }
 
     bool is_regular_file() const {
@@ -59,15 +90,25 @@ public:
 
     // File operations
     FILE *get_file_pointer() const {
-        return wrapped_file.get();
+        return stream->get();
     }
 
     // File functions
-    SceOff read(void *input_data, int element_size, SceSize element_count) const;
-    SceOff write(const void *data, SceSize size, int count) const;
-    int truncate(const SceSize size) const;
-    bool seek(SceOff offset, SceIoSeekMode seek_mode) const;
-    SceOff tell() const;
+    SceOff read(void *input_data, const int element_size, const SceSize element_count) const {
+        return stream->read(input_data, element_size, element_count);
+    }
+    SceOff write(const void *data, const SceSize size, const int count) const {
+        return stream->write(data, size, count);
+    }
+    int truncate(const SceSize size) const {
+        return stream->truncate(size);
+    }
+    bool seek(const SceOff offset, const SceIoSeekMode seek_mode) const {
+        return stream->seek(offset, seek_mode);
+    }
+    SceOff tell() const {
+        return stream->tell();
+    }
 };
 
 // Class for implementing Directory structure; path names are wide for Windows, normal for else
@@ -127,11 +168,14 @@ struct IOState {
     async_io::AsyncOpTable async_ops;
     async_io::PriorityTable priorities;
 
+    // the files of the game by their names in lower case, filled at the first name that is not found as it is written
+    std::mutex cache_mutex;
     std::unordered_map<std::string, std::string> cachemap;
     std::unordered_set<std::string> indexed_roots;
     bool case_isens_find_enabled = false;
 
     std::mutex overlay_mutex;
+    // guards the three tables of descriptors and next_fd, never held during an access to the storage
     mutable std::mutex file_mutex;
     SceUID next_overlay_id = 1;
     // overlay in the order they should be applied

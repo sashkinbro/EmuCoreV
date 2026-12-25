@@ -31,8 +31,10 @@
 #include <util/log.h>
 #include <util/host_pieces.h>
 
-SceOff FileStats::read(void *input_data, const int element_size, const SceSize element_count) const {
-    if (!wrapped_file)
+#include <cerrno>
+
+SceOff FileStream::read(void *input_data, const int element_size, const SceSize element_count) const {
+    if (!file)
         return -1;
 
     if (element_size == 0 || element_count == 0)
@@ -40,39 +42,81 @@ SceOff FileStats::read(void *input_data, const int element_size, const SceSize e
 
     // a guest may pass a null or a tiny buffer
     if (!input_data || reinterpret_cast<uintptr_t>(input_data) < 0x1000) {
-        LOG_ERROR("FileStats::read called with an unusable buffer {} (element_size {}, count {}) - failing the read instead of faulting",
+        LOG_ERROR("FileStream::read called with an unusable buffer {} (element_size {}, count {}) - failing the read instead of faulting",
             input_data, element_size, element_count);
         return -1;
     }
 
     // 64-bit: a guest size near 4 GiB overflowed the int product (B046)
     const uint64_t total = static_cast<uint64_t>(element_size) * element_count;
-    const size_t done = host_pieces::read(input_data, total, [this](uint8_t *to, const size_t size) { return fread(to, 1, size, wrapped_file.get()); });
+    const size_t done = host_pieces::read(input_data, total, [this](uint8_t *to, const size_t size) { return fread(to, 1, size, file.get()); });
     return static_cast<SceOff>(done / element_size);
 }
 
-SceOff FileStats::write(const void *data, const SceSize size, const int count) const {
-    if (!wrapped_file || !can_write_file())
+SceOff FileStream::read_at(void *input_data, const SceSize size, const SceOff offset) const {
+    if (!file || offset < 0)
+        return -1;
+#ifdef _WIN32
+    const SceOff previous = tell();
+    if (previous < 0 || !seek(offset, SCE_SEEK_SET))
+        return -1;
+    const SceOff done = read(input_data, 1, size);
+    seek(previous, SCE_SEEK_SET);
+    return done;
+#else
+    if (size == 0)
+        return 0;
+    if (!input_data || reinterpret_cast<uintptr_t>(input_data) < 0x1000) {
+        LOG_ERROR("FileStream::read_at called with an unusable buffer {} (size {}) - failing the read instead of faulting", input_data, size);
+        return -1;
+    }
+    // what the guest wrote through the stream may still wait in it
+    if (writable)
+        fflush(file.get());
+    const int descriptor = fileno(file.get());
+    off64_t place = offset;
+    bool failed = false;
+    const size_t done = host_pieces::read(input_data, size, [&](uint8_t *to, const size_t wanted) {
+        size_t got = 0;
+        while (got < wanted) {
+            const ssize_t part = pread64(descriptor, to + got, wanted - got, place);
+            if (part < 0 && errno == EINTR)
+                continue;
+            if (part <= 0) {
+                failed = part < 0;
+                break;
+            }
+            got += static_cast<size_t>(part);
+            place += part;
+        }
+        return got;
+    });
+    return failed && done == 0 ? -1 : static_cast<SceOff>(done);
+#endif
+}
+
+SceOff FileStream::write(const void *data, const SceSize size, const int count) const {
+    if (!file || !writable)
         return SCE_ERROR_ERRNO_EBADFD;
 
     if (!data || size == 0 || count <= 0)
         return 0;
-    const size_t done = host_pieces::write(data, static_cast<size_t>(size) * count, [this](const uint8_t *from, const size_t bytes) { return fwrite(from, 1, bytes, get_file_pointer()); });
+    const size_t done = host_pieces::write(data, static_cast<size_t>(size) * count, [this](const uint8_t *from, const size_t bytes) { return fwrite(from, 1, bytes, file.get()); });
     return static_cast<SceOff>(done / size);
 }
 
-int FileStats::truncate(const SceSize size) const {
-    if (!wrapped_file || !can_write_file())
+int FileStream::truncate(const SceSize size) const {
+    if (!file || !writable)
         return SCE_ERROR_ERRNO_EBADFD;
 #ifdef _WIN32
-    return _chsize_s(_fileno(get_file_pointer()), size);
+    return _chsize_s(_fileno(file.get()), size);
 #else
-    return ftruncate(fileno(get_file_pointer()), size);
+    return ftruncate(fileno(file.get()), size);
 #endif
 }
 
-bool FileStats::seek(const SceOff offset, const SceIoSeekMode seek_mode) const {
-    if (!wrapped_file)
+bool FileStream::seek(const SceOff offset, const SceIoSeekMode seek_mode) const {
+    if (!file)
         return false;
 
     auto base = SEEK_SET;
@@ -91,19 +135,19 @@ bool FileStats::seek(const SceOff offset, const SceIoSeekMode seek_mode) const {
     }
 
 #ifdef _WIN32
-    return _fseeki64(wrapped_file.get(), offset, base) == 0;
+    return _fseeki64(file.get(), offset, base) == 0;
 #else
-    return fseeko(wrapped_file.get(), offset, base) == 0;
+    return fseeko(file.get(), offset, base) == 0;
 #endif
 }
 
-SceOff FileStats::tell() const {
-    if (!wrapped_file)
+SceOff FileStream::tell() const {
+    if (!file)
         return -1;
 
 #ifdef _WIN32
-    return _ftelli64(wrapped_file.get());
+    return _ftelli64(file.get());
 #else
-    return ftello(wrapped_file.get());
+    return ftello(file.get());
 #endif
 }
