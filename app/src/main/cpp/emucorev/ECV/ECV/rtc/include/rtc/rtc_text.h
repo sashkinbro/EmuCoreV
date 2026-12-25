@@ -119,6 +119,8 @@ constexpr std::uint64_t ticks_from_civil(const Civil &c) {
 
 // 0 if valid, else the SCE_RTC_ERROR_INVALID_* code (same order as sceRtcCheckValid).
 constexpr std::uint32_t check_valid(const Civil &c) {
+    if (c.year < 1 || c.year > 9999)
+        return ERR_INVALID_YEAR;
     if (c.month < 1 || c.month > 12)
         return ERR_INVALID_MONTH;
     if (c.day < 1 || c.day > days_in_month(c.year, c.month))
@@ -132,6 +134,49 @@ constexpr std::uint32_t check_valid(const Civil &c) {
     if (c.microsecond > 999999)
         return ERR_INVALID_MICROSECOND;
     return 0;
+}
+
+// ---- What the console makes of a date (measured, program twin2). An invalid one leaves the result alone, one that has no
+// place in it gives the nearest that has, and an error all the same.
+
+constexpr std::uint64_t UNIX_EPOCH_TICKS = static_cast<std::uint64_t>(DAYS_TO_UNIX_EPOCH) * TICKS_PER_DAY;
+
+constexpr std::uint32_t to_ticks(const Civil &c, std::uint64_t &out) {
+    if (const auto error = check_valid(c))
+        return error;
+    out = ticks_from_civil(c);
+    return 0;
+}
+
+constexpr std::uint32_t to_unix64(const Civil &c, std::uint64_t &out) {
+    if (const auto error = check_valid(c))
+        return error;
+    const std::uint64_t ticks = ticks_from_civil(c);
+    out = ticks < UNIX_EPOCH_TICKS ? 0 : (ticks - UNIX_EPOCH_TICKS) / TICKS_PER_SEC;
+    return ticks < UNIX_EPOCH_TICKS ? ERR_INVALID_YEAR : 0;
+}
+
+constexpr std::uint32_t to_unix32(const Civil &c, std::uint32_t &out) {
+    std::uint64_t seconds = 0;
+    if (const auto error = to_unix64(c, seconds)) {
+        if (check_valid(c) == 0)
+            out = 0;
+        return error;
+    }
+    constexpr std::uint32_t last = 0x7FFFFFFF; // 2038-01-19 03:14:07
+    out = seconds > last ? last : static_cast<std::uint32_t>(seconds);
+    if (seconds <= last)
+        return 0;
+    // the first part of the date that is beyond it
+    return c.year > 2038 ? ERR_INVALID_YEAR : c.month > 1 ? ERR_INVALID_MONTH : c.day > 19 ? ERR_INVALID_DAY : c.hour > 3 ? ERR_INVALID_HOUR : c.minute > 14 ? ERR_INVALID_MINUTE : ERR_INVALID_SECOND;
+}
+
+constexpr std::uint32_t to_filetime(const Civil &c, std::uint64_t &out) {
+    if (const auto error = check_valid(c))
+        return error;
+    const std::uint64_t ticks = ticks_from_civil(c);
+    out = ticks < FILETIME_EPOCH_TICKS ? 0 : (ticks - FILETIME_EPOCH_TICKS) * 10;
+    return ticks < FILETIME_EPOCH_TICKS ? ERR_INVALID_YEAR : 0;
 }
 
 // ---- DOS time: high half = date ((y-1980)<<9 | m<<5 | d), low half = time (h<<11 | min<<5 | s/2).

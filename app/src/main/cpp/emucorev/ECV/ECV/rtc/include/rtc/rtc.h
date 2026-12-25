@@ -66,34 +66,9 @@ struct SceRtcTick {
     SceUInt64 tick;
 };
 
-#if defined(_WIN32)
-inline time_t rtc_timegm(struct tm *tm) { return _mkgmtime(tm); }
-#elif (defined(__GLIBC__) && !defined(__ANDROID__))
-#define rtc_timegm timegm
-#else
-inline time_t rtc_timegm(struct tm *tm) {
-    time_t ret;
-    char *tz;
-    std::string tzcopy;
-
-    tz = getenv("TZ");
-    if (tz)
-        tzcopy = tz;
-
-    setenv("TZ", "", 1);
-    tzset();
-    ret = mktime(tm);
-    if (tz)
-        setenv("TZ", tzcopy.c_str(), 1);
-    else
-        unsetenv("TZ");
-    tzset();
-    return ret;
-}
-#endif
-
 std::uint64_t rtc_base_ticks();
 std::uint64_t rtc_get_ticks(uint64_t base_tick);
-void __RtcPspTimeToTm(tm *val, const SceDateTime *pt);
+// Minutes the local time of the device is ahead of UTC now, with its summer time.
+int rtc_local_offset_minutes();
 void __RtcTicksToPspTime(SceDateTime *t, std::uint64_t ticks);
 std::uint64_t __RtcPspTimeToTicks(const SceDateTime *pt);

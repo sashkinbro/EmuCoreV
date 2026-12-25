@@ -16,12 +16,11 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "../SceRtc/SceRtc.h"
+#include <kernel/state.h>
 #include <module/module.h>
 
 #include <rtc/rtc.h>
 #include <rtc/rtc_text.h>
-
-#include <util/safe_time.h>
 
 #include <algorithm>
 #include <chrono>
@@ -29,22 +28,8 @@
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceRtcUser);
 
-#define VITA_CLOCKS_PER_SEC 1000000
-
-// Host UTC offset (minutes east of UTC) in effect at the given RTC tick, DST included.
-// Ticks outside the host time_t range (or before 1970) are mapped by 400 year cycles like
-// sceRtcFormatRFC2822LocalTime does.
-static int host_utc_offset_minutes(std::uint64_t ticks) {
-    while (ticks < RTC_OFFSET)
-        ticks += RTC_400_YEAR_TICKS;
-    while (ticks >= RTC_OFFSET + RTC_400_YEAR_TICKS)
-        ticks -= RTC_400_YEAR_TICKS;
-    const std::time_t t = static_cast<std::time_t>((ticks - RTC_OFFSET) / VITA_CLOCKS_PER_SEC);
-    tm lt = {};
-    SAFE_LOCALTIME(&t, &lt);
-    const std::int64_t local_secs = rtc_text::days_from_civil(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) * 86400
-        + lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec;
-    return static_cast<int>((local_secs - static_cast<std::int64_t>(t)) / 60);
+static rtc_text::Civil civil_of(const SceDateTime &t) {
+    return { t.year, t.month, t.day, t.hour, t.minute, t.second, t.microsecond };
 }
 
 static int rtc_ret(std::uint32_t err) {
@@ -56,50 +41,8 @@ EXPORT(int, sceRtcCheckValid, const SceDateTime *pTime) {
     if (pTime == nullptr) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
-    if (pTime->month < 1 || pTime->month > 12) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
-    }
-    if (pTime->day < 1) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-    }
-    switch (pTime->month) {
-    case 4: // April
-    case 6: // June
-    case 9: // September
-    case 11: // November
-        if (pTime->day > 30) {
-            return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-        }
-        break;
-    case 2: // February
-        if ((pTime->year % 400 == 0) || (pTime->year % 100 != 0 && pTime->year % 4 == 0)) {
-            if (pTime->day > 29) {
-                return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-            }
-        } else {
-            if (pTime->day > 28) {
-                return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-            }
-        }
-        break;
-    default:
-        if (pTime->day > 31) {
-            return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-        }
-        break;
-    }
-    if (pTime->hour > 23) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_HOUR);
-    }
-    if (pTime->minute > 59) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_MINUTE);
-    }
-    if (pTime->second > 59) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_SECOND);
-    }
-    if (pTime->microsecond > 99999) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_MICROSECOND);
-    }
+    if (const auto error = rtc_text::check_valid(civil_of(*pTime)))
+        return RET_ERROR(static_cast<int>(error));
     return 0;
 }
 
@@ -127,69 +70,9 @@ EXPORT(int, sceRtcFormatRFC2822, char *pszDateTime, const SceRtcTick *utc, int i
 
 EXPORT(int, sceRtcFormatRFC2822LocalTime, char *pszDateTime, const SceRtcTick *utc) {
     TRACY_FUNC(sceRtcFormatRFC2822LocalTime, pszDateTime, utc);
-    // The following code is from PPSSPP
-    // Copyright (c) 2012- PPSSPP Project.
-
-    // Get timezone difference
-    std::time_t epoch_plus_11h = 60 * 60 * 11;
-    tm epoch_localtime = {};
-    tm epoch_gmtime = {};
-    SAFE_LOCALTIME(&epoch_plus_11h, &epoch_localtime);
-    SAFE_GMTIME(&epoch_plus_11h, &epoch_gmtime);
-
-    auto local_tz_hour = epoch_localtime.tm_hour;
-    const auto local_tz_minute = epoch_localtime.tm_min;
-    const auto gmt_tz_hour = epoch_gmtime.tm_hour;
-    const auto gmt_tz_minute = epoch_gmtime.tm_min;
-    const auto tz_minute_diff = local_tz_minute - gmt_tz_minute;
-    if (tz_minute_diff != 0 && gmt_tz_hour > local_tz_hour)
-        local_tz_hour++;
-    const auto tz_hour_diff = local_tz_hour - gmt_tz_hour;
-
-    if (utc) { // format utc in localtime
-        SceDateTime date{};
-        tm gmt = {};
-        __RtcTicksToPspTime(&date, utc->tick);
-        __RtcPspTimeToTm(&gmt, &date);
-        while (gmt.tm_year < 70)
-            gmt.tm_year += 400;
-        while (gmt.tm_year >= 470)
-            gmt.tm_year -= 400;
-
-        time_t time = rtc_timegm(&gmt);
-        tm current_localtime = {};
-        SAFE_LOCALTIME(&time, &current_localtime);
-
-        char *end = pszDateTime + 32;
-        pszDateTime += strftime(pszDateTime, end - pszDateTime, "%a, %d %b ", &current_localtime);
-        pszDateTime += snprintf(pszDateTime, end - pszDateTime, "%04d", date.year);
-        pszDateTime += strftime(pszDateTime, end - pszDateTime, " %H:%M:%S ", &current_localtime);
-
-        if (local_tz_hour < gmt_tz_hour || current_localtime.tm_mday < gmt.tm_mday) {
-            pszDateTime += snprintf(pszDateTime, end - pszDateTime, "-%02d%02d", abs(tz_hour_diff), abs(tz_minute_diff));
-        } else {
-            pszDateTime += snprintf(pszDateTime, end - pszDateTime, "+%02d%02d", abs(tz_hour_diff), abs(tz_minute_diff));
-        }
-    } else { // format current time
-        time_t time = std::time(nullptr);
-        tm local_time = {};
-        tm gmt = {};
-
-        SAFE_LOCALTIME(&time, &local_time);
-        SAFE_GMTIME(&time, &gmt);
-
-        char *end = pszDateTime + 32;
-        pszDateTime += strftime(pszDateTime, end - pszDateTime, "%a, %d %b ", &local_time);
-        pszDateTime += snprintf(pszDateTime, end - pszDateTime, "%04d", local_time.tm_year + 1900);
-        pszDateTime += strftime(pszDateTime, end - pszDateTime, " %H:%M:%S ", &local_time);
-
-        if (local_tz_hour < gmt_tz_hour || local_time.tm_mday < gmt.tm_mday) {
-            pszDateTime += snprintf(pszDateTime, end - pszDateTime, "-%02d%02d", abs(tz_hour_diff), abs(tz_minute_diff));
-        } else {
-            pszDateTime += snprintf(pszDateTime, end - pszDateTime, "+%02d%02d", abs(tz_hour_diff), abs(tz_minute_diff));
-        }
-    }
-    return 0;
+    if (!pszDateTime)
+        return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
+    return rtc_ret(rtc_text::format_rfc2822(pszDateTime, utc ? utc->tick : rtc_get_ticks(emuenv.kernel.base_tick.tick), rtc_local_offset_minutes()));
 }
 
 EXPORT(int, sceRtcFormatRFC3339, char *pszDateTime, const SceRtcTick *utc, int iTimeZoneMinutes) {
@@ -203,7 +86,7 @@ EXPORT(int, sceRtcFormatRFC3339LocalTime, char *pszDateTime, const SceRtcTick *u
     TRACY_FUNC(sceRtcFormatRFC3339LocalTime, pszDateTime, utc);
     if (!pszDateTime || !utc)
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
-    return rtc_ret(rtc_text::format_rfc3339(pszDateTime, utc->tick, host_utc_offset_minutes(utc->tick)));
+    return rtc_ret(rtc_text::format_rfc3339(pszDateTime, utc->tick, rtc_local_offset_minutes()));
 }
 
 EXPORT(int, sceRtcGetCurrentClock, SceDateTime *datePtr, int iTimeZone) {
@@ -248,41 +131,12 @@ EXPORT(int, sceRtcGetCurrentRetainedNetworkTick) {
 
 EXPORT(int, sceRtcGetDayOfWeek, int year, int month, int day) {
     TRACY_FUNC(sceRtcGetDayOfWeek, year, month, day);
-    if (month < 1 || month > 12) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
-    }
-    if (year < 0) {
+    if (year < 1)
         return RET_ERROR(SCE_RTC_ERROR_INVALID_YEAR);
-    }
-    if (day < 1) {
+    if (month < 1 || month > 12)
+        return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
+    if (day < 1 || day > rtc_text::days_in_month(year, month))
         return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-    }
-    switch (month) {
-    case 4: // April
-    case 6: // June
-    case 9: // September
-    case 11: // November
-        if (day > 30) {
-            return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-        }
-        break;
-    case 2: // February
-        if ((year % 400 == 0) || (year % 100 != 0 && year % 4 == 0)) {
-            if (day > 29) {
-                return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-            }
-        } else {
-            if (day > 28) {
-                return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-            }
-        }
-        break;
-    default:
-        if (day > 31) {
-            return RET_ERROR(SCE_RTC_ERROR_INVALID_DAY);
-        }
-        break;
-    }
 
     // https://en.wikipedia.org/wiki/Determination_of_the_day_of_the_week#Implementation-dependent_methods
     day += month < 3 ? year-- : year - 2;
@@ -294,7 +148,7 @@ EXPORT(int, sceRtcGetDayOfWeek, int year, int month, int day) {
 // sceRtcGetDayOfWeek and are provisional.
 EXPORT(int, sceRtcGetDayOfYear, int year, int month, int day) {
     TRACY_FUNC(sceRtcGetDayOfYear, year, month, day);
-    if (year < 0)
+    if (year < 1)
         return RET_ERROR(SCE_RTC_ERROR_INVALID_YEAR);
     if (month < 1 || month > 12)
         return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
@@ -305,52 +159,26 @@ EXPORT(int, sceRtcGetDayOfYear, int year, int month, int day) {
 
 EXPORT(int, sceRtcGetDaysInMonth, int year, int month) {
     TRACY_FUNC(sceRtcGetDaysInMonth, year, month);
-    if (month < 1 || month > 12) {
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
-    }
-    if (year < 0) {
+    if (year < 1)
         return RET_ERROR(SCE_RTC_ERROR_INVALID_YEAR);
-    }
-
-    switch (month) {
-    case 4: // April
-    case 6: // June
-    case 9: // September
-    case 11: // November
-        return 30;
-    case 2: // February
-        if ((year % 400 == 0) || (year % 100 != 0 && year % 4 == 0)) {
-            return 29;
-        } else {
-            return 28;
-        }
-    }
-    return 31;
+    if (month < 1 || month > 12)
+        return RET_ERROR(SCE_RTC_ERROR_INVALID_MONTH);
+    return rtc_text::days_in_month(year, month);
 }
 
 EXPORT(int, sceRtcGetDosTime, const SceDateTime *datePtr, uint32_t *dosTimePtr) {
     TRACY_FUNC(sceRtcGetDosTime, datePtr, dosTimePtr);
-    // The following code is from PPSSPP
-    // Copyright (c) 2012- PPSSPP Project.
-    if (datePtr->year < 1980) {
-        *dosTimePtr = 0;
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_VALUE);
-    } else if (datePtr->year >= 2108) {
-        *dosTimePtr = 0xFF9FBF7D;
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_VALUE);
+    if (!datePtr || !dosTimePtr)
+        return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
+    if (const auto error = rtc_text::check_valid(civil_of(*datePtr)))
+        return RET_ERROR(static_cast<int>(error));
+    if (datePtr->year < 1980 || datePtr->year > 2107) {
+        *dosTimePtr = datePtr->year < 1980 ? 0 : 0xFF9FBF7D;
+        return RET_ERROR(SCE_RTC_ERROR_INVALID_YEAR);
     }
-
-    int year = ((datePtr->year - 1980) & 0x7F) << 9;
-    int month = (datePtr->month & 0xF) << 5;
-    int hour = (datePtr->hour & 0x1F) << 11;
-    int minute = (datePtr->minute & 0x3F) << 5;
-    int day = datePtr->day & 0x1F;
-    int second = (datePtr->second >> 1) & 0x1F;
-    int ymd = year | month | day;
-    int hms = hour | minute | second;
-
-    *dosTimePtr = (ymd << 16) | hms;
-
+    const uint32_t date = (datePtr->year - 1980u) << 9 | static_cast<uint32_t>(datePtr->month) << 5 | datePtr->day;
+    const uint32_t time = static_cast<uint32_t>(datePtr->hour) << 11 | static_cast<uint32_t>(datePtr->minute) << 5 | datePtr->second >> 1;
+    *dosTimePtr = date << 16 | time;
     return 0;
 }
 
@@ -370,8 +198,10 @@ EXPORT(int, sceRtcGetTick, SceDateTime *datePtr, SceRtcTick *pTick) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    pTick->tick = __RtcPspTimeToTicks(datePtr);
-
+    std::uint64_t ticks = 0;
+    if (const auto error = rtc_text::to_ticks(civil_of(*datePtr), ticks))
+        return RET_ERROR(static_cast<int>(error));
+    pTick->tick = ticks;
     return 0;
 }
 
@@ -386,7 +216,8 @@ EXPORT(int, sceRtcGetTime_t, SceDateTime *datePtr, uint32_t *timePtr) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    *timePtr = static_cast<std::uint32_t>((__RtcPspTimeToTicks(datePtr) - RTC_OFFSET) / VITA_CLOCKS_PER_SEC);
+    if (const auto error = rtc_text::to_unix32(civil_of(*datePtr), *timePtr))
+        return RET_ERROR(static_cast<int>(error));
     return 0;
 }
 
@@ -396,12 +227,10 @@ EXPORT(int, sceRtcGetTime64_t, SceDateTime *datePtr, uint64_t *timePtr) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    *timePtr = (__RtcPspTimeToTicks(datePtr) - RTC_OFFSET) / VITA_CLOCKS_PER_SEC;
+    if (const auto error = rtc_text::to_unix64(civil_of(*datePtr), *timePtr))
+        return RET_ERROR(static_cast<int>(error));
     return 0;
 }
-
-// This is the # of microseconds between January 1, 0001 and January 1, 1601 (for Win32 FILETIME.)
-constexpr uint64_t rtcFiletimeOffset = 50491123200000000ULL;
 
 EXPORT(int, sceRtcGetWin32FileTime, const SceDateTime *datePtr, SceUInt64 *win32TimePtr) {
     TRACY_FUNC(sceRtcGetWin32FileTime, datePtr, win32TimePtr);
@@ -409,18 +238,15 @@ EXPORT(int, sceRtcGetWin32FileTime, const SceDateTime *datePtr, SceUInt64 *win32
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    auto ticks = __RtcPspTimeToTicks(datePtr);
-    if (ticks < rtcFiletimeOffset) {
-        *win32TimePtr = 0;
-        return RET_ERROR(SCE_RTC_ERROR_INVALID_VALUE);
-    }
-    *win32TimePtr = (ticks - rtcFiletimeOffset) * 10;
-    return 0;
+    std::uint64_t time = *win32TimePtr;
+    const auto error = rtc_text::to_filetime(civil_of(*datePtr), time);
+    *win32TimePtr = time;
+    return error ? RET_ERROR(static_cast<int>(error)) : 0;
 }
 
 EXPORT(int, sceRtcIsLeapYear, int year) {
     TRACY_FUNC(sceRtcIsLeapYear, year);
-    if (year < 0) {
+    if (year < 1) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_YEAR);
     }
 
@@ -485,7 +311,7 @@ EXPORT(int, sceRtcSetTime64_t, SceDateTime *datePtr, uint64_t iTime) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    uint64_t ticks = RTC_OFFSET + iTime * VITA_CLOCKS_PER_SEC;
+    uint64_t ticks = RTC_OFFSET + static_cast<uint64_t>(iTime) * VITA_CLOCKS_PER_SEC;
     __RtcTicksToPspTime(datePtr, ticks);
     return 0;
 }
@@ -496,7 +322,7 @@ EXPORT(int, sceRtcSetTime_t, SceDateTime *datePtr, uint32_t iTime) {
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    uint64_t ticks = RTC_OFFSET + iTime * VITA_CLOCKS_PER_SEC;
+    uint64_t ticks = RTC_OFFSET + static_cast<uint64_t>(iTime) * VITA_CLOCKS_PER_SEC;
     __RtcTicksToPspTime(datePtr, ticks);
     return 0;
 }
@@ -544,7 +370,7 @@ EXPORT(int, sceRtcTickAddMicroseconds, SceRtcTick *pTick0, const SceRtcTick *pTi
         return RET_ERROR(SCE_RTC_ERROR_INVALID_POINTER);
     }
 
-    pTick0->tick = pTick1->tick + lAdd * (VITA_CLOCKS_PER_SEC / 1000);
+    pTick0->tick = pTick1->tick + lAdd;
     return 0;
 }
 

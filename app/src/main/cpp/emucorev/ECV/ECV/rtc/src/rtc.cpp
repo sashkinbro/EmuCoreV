@@ -17,7 +17,11 @@
 
 #include <rtc/rtc.h>
 
-#include <util/log.h>
+#include <rtc/rtc_text.h>
+
+#include <util/safe_time.h>
+
+#include <ctime>
 
 static std::uint64_t rtc_ticks_since_epoch() {
     const auto now = std::chrono::high_resolution_clock::now();
@@ -33,77 +37,27 @@ std::uint64_t rtc_get_ticks(uint64_t base_ticks) {
     return base_ticks + rtc_ticks_since_epoch();
 }
 
-// The following functions are from PPSSPP
-// Copyright (c) 2012- PPSSPP Project.
-
-void __RtcPspTimeToTm(tm *val, const SceDateTime *pt) {
-    val->tm_year = pt->year - 1900;
-    val->tm_mon = pt->month - 1;
-    val->tm_mday = pt->day;
-    val->tm_wday = -1;
-    val->tm_yday = -1;
-    val->tm_hour = pt->hour;
-    val->tm_min = pt->minute;
-    val->tm_sec = pt->second;
-    val->tm_isdst = 0;
+int rtc_local_offset_minutes() {
+    const std::time_t now = std::time(nullptr);
+    tm local = {};
+    SAFE_LOCALTIME(&now, &local);
+    const std::int64_t seconds = rtc_text::days_from_civil(local.tm_year + 1900, local.tm_mon + 1, local.tm_mday) * 86400
+        + local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+    return static_cast<int>((seconds - static_cast<std::int64_t>(now)) / 60);
 }
 
+// Plain arithmetic: the functions of the host keep one result for all threads and change its time zone on the way.
 void __RtcTicksToPspTime(SceDateTime *t, std::uint64_t ticks) {
-    int numYearAdd = 0;
-    if (ticks < VITA_CLOCKS_PER_SEC) {
-        t->year = 1;
-        t->month = 1;
-        t->day = 1;
-        t->hour = 0;
-        t->minute = 0;
-        t->second = 0;
-        t->microsecond = ticks;
-        return;
-    } else if (ticks < RTC_OFFSET) {
-        // Need to get a year past 1970 for gmtime
-        // Add enough 400 year to pass over 1970.
-        numYearAdd = (int)((RTC_OFFSET - ticks) / RTC_400_YEAR_TICKS + 1);
-        ticks += RTC_400_YEAR_TICKS * numYearAdd;
-    }
-
-    while (ticks >= RTC_OFFSET + RTC_400_YEAR_TICKS) {
-        ticks -= RTC_400_YEAR_TICKS;
-        --numYearAdd;
-    }
-
-    time_t time = (ticks - RTC_OFFSET) / VITA_CLOCKS_PER_SEC;
-    t->microsecond = ticks % VITA_CLOCKS_PER_SEC;
-
-    tm *local = gmtime(&time);
-    if (!local) {
-        LOG_ERROR("Date is too high/low to handle, pretending to work.");
-        return;
-    }
-
-    t->year = local->tm_year + 1900 - numYearAdd * 400;
-    t->month = local->tm_mon + 1;
-    t->day = local->tm_mday;
-    t->hour = local->tm_hour;
-    t->minute = local->tm_min;
-    t->second = local->tm_sec;
+    const rtc_text::Civil c = rtc_text::civil_from_ticks(ticks);
+    t->year = static_cast<unsigned short>(c.year);
+    t->month = static_cast<unsigned short>(c.month);
+    t->day = static_cast<unsigned short>(c.day);
+    t->hour = static_cast<unsigned short>(c.hour);
+    t->minute = static_cast<unsigned short>(c.minute);
+    t->second = static_cast<unsigned short>(c.second);
+    t->microsecond = c.microsecond;
 }
 
 std::uint64_t __RtcPspTimeToTicks(const SceDateTime *pt) {
-    tm local;
-    __RtcPspTimeToTm(&local, pt);
-
-    std::int64_t tickOffset = 0;
-    while (local.tm_year < 70) {
-        tickOffset -= RTC_400_YEAR_TICKS;
-        local.tm_year += 400;
-    }
-    while (local.tm_year >= 470) {
-        tickOffset += RTC_400_YEAR_TICKS;
-        local.tm_year -= 400;
-    }
-
-    time_t seconds = rtc_timegm(&local);
-    std::uint64_t result = RTC_OFFSET + (std::uint64_t)seconds * VITA_CLOCKS_PER_SEC;
-    result += pt->microsecond;
-    return result + tickOffset;
+    return rtc_text::ticks_from_civil({ pt->year, pt->month, pt->day, pt->hour, pt->minute, pt->second, pt->microsecond });
 }
