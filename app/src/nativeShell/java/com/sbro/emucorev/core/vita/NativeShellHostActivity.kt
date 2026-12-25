@@ -1,7 +1,8 @@
 package com.sbro.emucorev.core.vita
 
+import com.sbro.emucorev.tv.TvPickerActivity
+import com.sbro.emucorev.core.TvEntry
 import android.content.Intent
-import com.sbro.emucorev.MainActivity
 import com.sbro.emucorev.R
 import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.SaveStateHeader
@@ -69,6 +70,12 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
         val configuration = android.content.res.Configuration(base.resources.configuration).apply { setLocale(locale) }
         super.attachBaseContext(base.createConfigurationContext(configuration))
     }
+
+    override val remoteOnly: Boolean get() = TvPickerActivity.isTv(this)
+
+    override fun linkIntent(url: String): Intent? = TvPickerActivity.link(this, url)
+
+    override fun documentIntent(intent: Intent): Intent = TvPickerActivity.intent(this, intent) ?: intent
 
     override fun firmwareRoot(): File = EmulatorStorage.vitaRoot(this)
 
@@ -291,7 +298,7 @@ class NativeShellHostActivity : NativeShellActivity(), NativeLibraryMode.ReturnT
     override fun onExitRequested() {
         if (isFinishing || isDestroyed) return
         NativeLibraryMode.setSelected(this, false)
-        startActivity(Intent(this, MainActivity::class.java).apply {
+        startActivity(Intent(this, TvEntry.home(this)).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)

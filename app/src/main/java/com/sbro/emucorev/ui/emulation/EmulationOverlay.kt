@@ -2,6 +2,9 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.ui.common.steadyBarsPadding
+import com.sbro.emucorev.ui.settings.touchSettingsShown
+import com.sbro.emucorev.ui.common.ShoulderButtons
 import androidx.compose.runtime.SideEffect
 import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.core.PerformanceStatsBridge
@@ -1320,7 +1323,7 @@ fun EmulationOverlayHost(
             quickDockTapGuard.onClose = { quickDockOpen = false }
         }
         var quickDockTouchNanos by remember { mutableLongStateOf(0L) }
-        val handleAvailable = handleSettings.enabled && !menuOpen && !controlsEditMode && !activity.exitInProgress &&
+        val handleAvailable = handleSettings.enabled && touchSettingsShown() && !menuOpen && !controlsEditMode && !activity.exitInProgress &&
             !nativeImeActive && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active &&
             pendingSaveStateAction == null && saveStateFailure == null && inputResumed
         // The dock closes by itself a few seconds after the last touch, and whenever the menu opens.
@@ -1434,7 +1437,7 @@ fun EmulationOverlayHost(
             EmulationMenuWindow(hidden = saveStateBusySaving || autoSaving, registerKeyDispatcher = { toMenu ->
                 activity.setOverlayMenuKeyHandler(toMenu?.let { send ->
                     { event: android.view.KeyEvent ->
-                        dispatchMenuKey(event, send) { activity.dispatchOverlayBack() }
+                        ShoulderButtons.handle(event) || dispatchMenuKey(event, send) { activity.dispatchOverlayBack() }
                     }
                 })
             }) {
@@ -1599,7 +1602,7 @@ internal fun OnScreenControls(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val cutoutInsets = WindowInsets.displayCutout.asPaddingValues()
-    val navInsets = WindowInsets.navigationBars.asPaddingValues()
+    val navInsets = steadyBarsPadding(WindowInsets.navigationBars)
     val topInset = maxOf(
         cutoutInsets.calculateTopPadding(),
         WindowInsets.statusBarsIgnoringVisibility.asPaddingValues().calculateTopPadding(),

@@ -300,6 +300,8 @@ constexpr std::string_view kPagePhoto = "photo";
 // Off: the notification orb is never lit.
 std::atomic<bool> notification_alerts{true};
 std::atomic<bool> show_battery_percent{false};
+// On a TV the shell is used with a remote: a cross, OK and Back, without a PS button, a triangle or touches.
+std::atomic<bool> remote_mode{false};
 // The media volume (0..1) a volume key has just set; negative: nothing new.
 std::atomic<float> pending_volume{-1.f};
 // Answers of the host to the manual viewer, in the order they were given (status_mutex).
@@ -5419,7 +5421,9 @@ struct Window {
                 }
                 return 1;
             }
-            if (key_action(event) != AKEY_EVENT_ACTION_DOWN || key_repeat(event) != 0)
+            if (key_action(event) != AKEY_EVENT_ACTION_DOWN) return 0;
+            // A direction held on a remote goes on moving.
+            if (key_repeat(event) != 0 && !(remote_mode.load() && key >= AKEYCODE_DPAD_UP && key <= AKEYCODE_DPAD_RIGHT))
                 return 0;
             const bool steers = key == AKEYCODE_DPAD_LEFT || key == AKEYCODE_DPAD_RIGHT || key == AKEYCODE_DPAD_UP
                 || key == AKEYCODE_DPAD_DOWN || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER;
@@ -5463,7 +5467,7 @@ struct Window {
             }
             if (notif_open) {
                 if (key == AKEYCODE_BACK || key == AKEYCODE_BUTTON_B || key == AKEYCODE_ESCAPE
-                    || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER) {
+                    || key == AKEYCODE_BUTTON_A || key == AKEYCODE_ENTER || (remote_mode.load() && key == AKEYCODE_DPAD_DOWN)) {
                     // A key never confirms a cancel: it leaves the question (then the balloon).
                     if (!notif_confirm_key.empty()) {
                         notif_confirm_key.clear();
@@ -5559,6 +5563,9 @@ struct Window {
                     } else {
                         emit_ui_sound(sound_focus);
                     }
+                } else if (remote_mode.load() && key == AKEYCODE_DPAD_UP && key_repeat(event) == 0 && !edit_visual.edit_mode) {
+                    // Above the first row are the notifications, on a TV as well.
+                    open_notifications();
                 }
                 return 1;
             }
@@ -6437,8 +6444,49 @@ struct Window {
         }
         return 1;
     }
+    // Remote: OK acts when it is let go. Held it is what the PS button is when held, the quick menu, and in an
+    // application the triangle, the options of the page.
+    bool ok_held = false;
+    float ok_hold_t = 0.f;
+    void remote_options() {
+        if (!home_visible || passcode.active() || launching() || app_popup.open) return;
+        if (manual_takes_input()) { inject_pad_key(nullptr, AKEYCODE_BUTTON_Y); return; }
+        if (qm.open || qm.closing || home_dialog.open || folder_editing || notif_open || page_index.active()) return;
+        if (app_screen.active() && app_screen.has_options()) { inject_pad_key(nullptr, AKEYCODE_BUTTON_Y); return; }
+        open_quick_menu();
+    }
+    bool handle_remote_key(AInputEvent* event) {
+        const int code = AKeyEvent_getKeyCode(event);
+        if (code != AKEYCODE_DPAD_CENTER && code != AKEYCODE_MENU) return false;
+        const bool down = AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_DOWN;
+        if (down && AKeyEvent_getRepeatCount(event) != 0) return true;
+        if (code == AKEYCODE_MENU) {
+            if (down) remote_options();
+        } else if (down) {
+            ok_held = true;
+            ok_hold_t = 0.f;
+        } else if (std::exchange(ok_held, false) && AKeyEvent_getAction(event) == AKEY_EVENT_ACTION_UP
+            && (AKeyEvent_getFlags(event) & AKEY_EVENT_FLAG_CANCELED) == 0) {
+            inject_pad_key(event, AKEYCODE_BUTTON_A);
+        }
+        return true;
+    }
+    // The focus stays in sight all the time: there is no other way to see where OK leads.
+    void step_remote(float elapsed) {
+        home_key_focus = true;
+        app_screen.show_focus();
+        if (home_dialog.open && !home_background_page()) home_dialog.key_focus = true;
+        if (qm.open && qm.focus < 0) handle_quick_menu_key(AKEYCODE_DPAD_DOWN, false);
+        if (!ok_held) return;
+        ok_hold_t += elapsed;
+        if (ok_hold_t < kPsHoldSeconds) return;
+        ok_held = false;
+        remote_options();
+    }
+
     float key_idle = 0.f;
     void step_key_idle(float elapsed) {
+        if (remote_mode.load()) { step_remote(elapsed); return; }
         if (key_idle > shell_focus::kIdleSeconds) return;
         key_idle += elapsed;
         if (key_idle <= shell_focus::kIdleSeconds) return;
@@ -6456,8 +6504,24 @@ struct Window {
         inject_pad_key(nullptr, kPadKeys[pad_held]);
     }
 
+    // The lock page turns over all the way and leaves.
+    void peel_lock_page() {
+        lock_anim_state = LockAnimState::peeling;
+        lock_light = 1.f;
+        lock_page_alpha = 1.f;
+        lock_exit_z = 0.f;
+        anim_elapsed = 0.f;
+        anim_duration = emucorev::paf::kLockExitSeconds;
+        anim_start_point = lock_point;
+        anim_target_point = lock_fold_point({
+            -2.f * lock_page_config.size.y, -2.f * lock_page_config.size.x});
+        emit_ui_sound(sound_page_turn);
+    }
+
     int32_t handle_input(AInputEvent* event) {
         if (input_type(event) == AINPUT_EVENT_TYPE_KEY) key_idle = 0.f;
+        if (remote_mode.load() && !injected_key.active && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_KEY
+            && handle_remote_key(event)) return 1;
         if (!injected_key.active && AInputEvent_getType(event) == AINPUT_EVENT_TYPE_MOTION
             && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_JOYSTICK) == AINPUT_SOURCE_CLASS_JOYSTICK
             && (AInputEvent_getSource(event) & AINPUT_SOURCE_CLASS_POINTER) == 0)
@@ -6473,6 +6537,12 @@ struct Window {
         if (passcode.active()) return handle_passcode_input(event);
         if (home_visible) return handle_shell_input(event);
         if (lock_anim_state == LockAnimState::peeling || lock_anim_state == LockAnimState::asking) return 1;
+        if (remote_mode.load() && input_type(event) == AINPUT_EVENT_TYPE_KEY && surface_w > 0
+            && (key_code(event) == AKEYCODE_BUTTON_A || key_code(event) == AKEYCODE_ENTER)) {
+            // The page cannot be pulled with a remote.
+            if (key_action(event) == AKEY_EVENT_ACTION_DOWN && !is_dragging) peel_lock_page();
+            return 1;
+        }
         if (input_type(event) != AINPUT_EVENT_TYPE_MOTION) return 0;
         const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
         if (surface_w <= 0 || surface_h <= 0) return 0;
@@ -6513,16 +6583,7 @@ struct Window {
                     ? emucorev::paf::PageTurnRelease::within_threshold
                     : emucorev::paf::page_turn_release({dx, dy}, 280.f, false, false);
                 if (release == emucorev::paf::PageTurnRelease::beyond_threshold) {
-                    lock_anim_state = LockAnimState::peeling;
-                    lock_light = 1.f;
-                    lock_page_alpha = 1.f;
-                    lock_exit_z = 0.f;
-                    anim_elapsed = 0.f;
-                    anim_duration = emucorev::paf::kLockExitSeconds;
-                    anim_start_point = lock_point;
-                    anim_target_point = lock_fold_point({
-                        -2.f * lock_page_config.size.y, -2.f * lock_page_config.size.x});
-                    emit_ui_sound(sound_page_turn);
+                    peel_lock_page();
                 } else {
                     const float d_corner_x = (rest_point.x - lock_point.x) * render_size.y;
                     const float d_corner_y = (rest_point.y - lock_point.y) * render_size.y;
@@ -6669,13 +6730,15 @@ struct Window {
         const int battery_step = level < 13 ? 0 : level < 38 ? 1 : level < 55 ? 2 : level < 70 ? 3 : 4;
         auto battery_id = status.battery_percent < 0 ? 0xa5aafd9bu : battery[battery_step];
         const float bat_x = beside_orb(right_edge - 56.f, cw - 62.f - 72.f * orb_scale);
-        sprites->draw(battery_id, bat_x, bar_y + 2.f, 48, 28);
+        // A TV has no battery to show.
+        const bool no_battery = remote_mode.load() && status.battery_percent < 0;
+        if (!no_battery) sprites->draw(battery_id, bat_x, bar_y + 2.f, 48, 28);
         // Over the level: the glass, or the glass with the sparks while it charges (real Vita).
         if (charging_texture && status.charging && status.battery_percent >= 0 && status.battery_percent < 100)
             sprites->draw(charging_texture, bat_x, bar_y + 2.f, 48, 28);
         else if (status.battery_percent >= 0)
             sprites->draw(0xa5aafd9bu, bat_x, bar_y + 2.f, 48, 28);
-        float clock_right = std::round(beside_orb(right_edge - 58.f, cw - 64.f - 72.f * orb_scale));
+        float clock_right = std::round(beside_orb(right_edge - 58.f, cw - 64.f - 72.f * orb_scale)) + (no_battery ? 46.f : 0.f);
         // Show battery percentage (PROVISIONAL option): the level text sits between the clock and the icon.
         if (show_battery_percent.load() && status.battery_percent >= 0) {
             if (const auto text = host_images.find(2); text != host_images.end() && text->second.width > 1) {
@@ -7478,6 +7541,11 @@ Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeManualPage(JNIEn
 extern "C" JNIEXPORT void JNICALL
 Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeManualLabel(JNIEnv*, jobject, jint width, jint bubble) {
     add_manual_event({ManualEvent::label_ready, 0, float(width), float(bubble)});
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_sbro_emucorev_nativeui_shell_NativeShellActivity_nativeSetRemoteMode(JNIEnv*, jobject, jboolean on) {
+    remote_mode.store(on);
 }
 
 extern "C" JNIEXPORT void JNICALL

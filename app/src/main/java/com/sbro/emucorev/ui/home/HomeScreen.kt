@@ -43,10 +43,10 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Tune
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import com.sbro.emucorev.ui.theme.style.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text

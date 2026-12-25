@@ -493,6 +493,13 @@ public:
     void hide_focus() noexcept { focus_shown_ = false; }
     bool reveal_focus() noexcept { return !std::exchange(focus_shown_, true) && !pages_.empty() && pages_.back().focus >= 0; }
 
+    // A remote always sees where it is, from the first row on.
+    void show_focus() {
+        focus_shown_ = true;
+        if (!pages_.empty() && !suspended_ && !changing() && pages_.back().focus < 0) pages_.back().focus = first_selectable(pages_.back());
+    }
+    bool has_options() const noexcept { return !pages_.empty() && !suspended_ && pages_.back().options; }
+
     bool key(int code_up, int code_down, int code_ok, int code_back, int key) {
         if (pages_.empty() || suspended_ || changing()) return true;
         auto& p = pages_.back();

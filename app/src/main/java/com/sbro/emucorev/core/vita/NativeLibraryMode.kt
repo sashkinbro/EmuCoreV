@@ -1,5 +1,6 @@
 package com.sbro.emucorev.core.vita
 
+import com.sbro.emucorev.core.TvEntry
 import android.content.Context
 import android.content.Intent
 import com.sbro.emucorev.BuildConfig
@@ -72,10 +73,10 @@ object NativeLibraryMode {
         return root
     }
 
-    fun intent(context: Context): Intent = Intent(context, NativeShellHostActivity::class.java).apply {
+    fun intent(context: Context): Intent = TvEntry.pass(context, Intent(context, NativeShellHostActivity::class.java).apply {
         action = "LAUNCH_NATIVE_LIBRARY"
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
-    }
+    })
 
     /** The former emulated firmware library (debug research only). */
     fun emulatedIntent(context: Context): Intent = Intent(context, NativeLibraryActivity::class.java).apply {

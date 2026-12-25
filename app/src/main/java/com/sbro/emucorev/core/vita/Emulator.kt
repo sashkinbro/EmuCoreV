@@ -1,5 +1,10 @@
 package com.sbro.emucorev.core.vita
 
+import com.sbro.emucorev.tv.TvPickerActivity
+import androidx.compose.runtime.remember
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.core.TvUiPolicy
+import com.sbro.emucorev.core.TvEntry
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -161,7 +166,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 if (result != null) {
                     Handler(Looper.getMainLooper()).post { dispatchResult(requestCode, result.value) }
                 } else {
-                    startActivityForResult(contract.createIntent(this@Emulator, input), requestCode, options?.toBundle())
+                    val asked = contract.createIntent(this@Emulator, input)
+                    startActivityForResult(TvPickerActivity.intent(this@Emulator, asked) ?: asked, requestCode, options?.toBundle())
                 }
             }
         }
@@ -222,6 +228,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 // Header inspection cannot detect every corrupt payload. A failed
                 // automatic Load gets one normal boot, retaining the original quick file.
                 val fallback = Intent(this, Emulator::class.java).apply {
+                val _ = TvEntry.pass(this@Emulator, this)
                     action = "LAUNCH_${currentGameIdOrIntent()}_${System.currentTimeMillis()}"
                     putExtra(APP_RESTART_PARAMETERS, autoLoadFallbackArguments(
                         intent.getStringArrayExtra(APP_RESTART_PARAMETERS).orEmpty()))
@@ -794,6 +801,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
 
         val restartIntent = Intent(this, Emulator::class.java).apply {
+                val _ = TvEntry.pass(this@Emulator, this)
             putExtra(APP_RESTART_PARAMETERS, args.toTypedArray())
         }
         triggerRebirthAfterNativeShutdown(restartIntent)
@@ -873,6 +881,10 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         // by Android's system document pickers and app-specific directories.
     }
 
+    /** The system's pickers; in the TV interface the app's own file browser. */
+    private fun chooser(picker: Intent, title: Int): Intent =
+        TvPickerActivity.intent(this, picker) ?: Intent.createChooser(picker, getString(title))
+
     fun showFileDialog() {
         val pickerIntent = Intent()
             .setType("*/*")
@@ -880,7 +892,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
 
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent.createChooser(pickerIntent, getString(R.string.emulator_choose_file)), FILE_DIALOG_CODE)
+        startActivityForResult(chooser(pickerIntent, R.string.emulator_choose_file), FILE_DIALOG_CODE)
     }
 
     fun isStorageManagerEnabled(): Boolean = true
@@ -891,7 +903,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             .putExtra(Intent.EXTRA_LOCAL_ONLY, true)
 
         @Suppress("DEPRECATION")
-        startActivityForResult(Intent.createChooser(pickerIntent, getString(R.string.emulator_choose_folder)), FOLDER_DIALOG_CODE)
+        startActivityForResult(chooser(pickerIntent, R.string.emulator_choose_folder), FOLDER_DIALOG_CODE)
     }
 
     private var cheatImportHandler: ((Uri) -> Unit)? = null
@@ -907,7 +919,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
         @Suppress("DEPRECATION")
         startActivityForResult(
-            Intent.createChooser(pickerIntent, getString(R.string.emulation_cheats_import)),
+            chooser(pickerIntent, R.string.emulation_cheats_import),
             CHEAT_IMPORT_CODE
         )
     }
@@ -1398,7 +1410,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             overlayMenuButtonRevealHandler = null
             overlayPauseMenuOpenHandler = null
             val returnToNative = !isNativeShellSession && returnsToNativeLibrary
-            val homeIntent = if (returnToNative) NativeLibraryMode.intent(this) else Intent(this, MainActivity::class.java).apply {
+            val homeIntent = if (returnToNative) NativeLibraryMode.intent(this) else Intent(this, TvEntry.home(this)).apply {
                 action = Intent.ACTION_MAIN
                 addCategory(Intent.CATEGORY_LAUNCHER)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -1620,6 +1632,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
 
         val launchIntent = Intent(this, Emulator::class.java).apply {
+                val _ = TvEntry.pass(this@Emulator, this)
             putExtra(APP_RESTART_PARAMETERS, arrayOf("-r", gameId))
             action = "LAUNCH_$gameId"
         }
@@ -1718,7 +1731,12 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 val themeMode by preferences.themeModeFlow.collectAsState(initial = preferences.themeMode)
                 val themePackage = com.sbro.emucorev.ui.theme.rememberAppliedThemePackage(preferences)
                 EmuCoreVTheme(themeMode = themeMode, themePackage = themePackage, enableCrtOverlay = false) {
-                    CompositionLocalProvider(LocalActivityResultRegistryOwner provides composeResultOwner) {
+                    val tvMode by preferences.tvInterfaceModeFlow.collectAsState(initial = preferences.tvInterfaceMode)
+                    val tvUi = remember(tvMode) { TvUiPolicy.resolve(applicationContext, tvMode, TvEntry.of(this@Emulator)) }
+                    CompositionLocalProvider(
+                        LocalActivityResultRegistryOwner provides composeResultOwner,
+                        LocalTvUiEnvironment provides tvUi
+                    ) {
                         EmulationOverlayHost(activity = this@Emulator)
                     }
                 }

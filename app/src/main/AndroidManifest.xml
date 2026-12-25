@@ -50,10 +50,19 @@
     <uses-permission android:name="android.permission.BLUETOOTH" tools:node="remove" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" tools:node="remove" />
 
+    <!-- Files over Wi-Fi in the TV interface. Only TVs ever get this: phones and tablets do not have the
+         feature named here. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_LOCAL_NETWORK"
+        android:requiredFeature="android.software.leanback" />
+
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
     <application
         android:name=".EmuCoreVApp"
         android:allowBackup="true"
         android:appCategory="game"
+        android:banner="@drawable/tv_banner"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:hasFragileUserData="true"
@@ -100,6 +109,27 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+
+        <activity
+            android:name=".TvActivity"
+            android:banner="@drawable/tv_banner"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.EmuCoreV.Splash"
+            tools:ignore="DiscouragedApi">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".tv.TvPickerActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Theme.EmuCoreV" />
 
         <!-- The game SurfaceView still uses Vulkan/OpenGL. Render Android
              controls in software so HWUI GPU fences cannot block touch dispatch. -->
@@ -183,6 +213,14 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Files chosen in the TV file browser. Closed to other apps, and no system picker lists it. -->
+        <provider
+            android:name=".tv.TvFilesProvider"
+            android:authorities="${applicationId}.tvfiles"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS" />
 
         <!-- Discord OAuth and SDK run only in the isolated :discord helper process. -->
         <activity

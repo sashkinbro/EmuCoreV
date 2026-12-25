@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,7 @@ internal fun GameMenuStyleSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         FadingLazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {

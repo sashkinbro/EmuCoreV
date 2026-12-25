@@ -31,7 +31,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Star
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
@@ -305,7 +305,7 @@ fun ProPromoCard(
                 .clip(shape)
                 .then(
                     if (onLearnMore != null) {
-                        Modifier.clickable(role = Role.Button) {
+                        Modifier.focusFrame(shape).clickable(role = Role.Button) {
                             AppAnalytics.logProPromoAction(variant.id, "learn_more", preferences.proPromoDismissStreak(variant.id))
                             onLearnMore()
                         }

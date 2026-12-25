@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import android.hardware.input.InputManager
 import android.os.Handler
 import android.os.Looper
@@ -141,7 +142,7 @@ private fun GamepadMappingContent(
 
     if (config.pstvMode) {
         Row(
-            modifier = Modifier.fillMaxWidth().fadingHorizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup().fadingHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             repeat(GamepadBindingRules.PSTV_PORT_COUNT) { port ->

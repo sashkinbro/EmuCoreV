@@ -1,5 +1,18 @@
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.ui.common.tvBackToTabs
+import com.sbro.emucorev.ui.common.sliderHelp
+import com.sbro.emucorev.ui.common.sliderCardFocus
+import com.sbro.emucorev.ui.common.nameFocus
+import com.sbro.emucorev.ui.common.followSelected
+import com.sbro.emucorev.ui.common.SliderFocus
+import com.sbro.emucorev.ui.common.ProvideGamepadShoulderActions
+import com.sbro.emucorev.tv.TvPageStart
+import com.sbro.emucorev.ui.common.NameAndChoices
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.safeLaunch
@@ -82,7 +95,7 @@ import androidx.compose.material.icons.rounded.Vibration
 import com.sbro.emucorev.ui.common.AppAlertDialog as AlertDialog
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -166,6 +179,15 @@ fun SettingsScreen(
     LaunchedEffect(secondaryDisplay != null, selectedTab) {
         if (secondaryDisplay == null && selectedTab == SettingsTab.DualScreen) selectedTab = SettingsTab.General
     }
+    val tabs = remember(secondaryDisplay != null) {
+        SettingsTab.entries.filter { it != SettingsTab.DualScreen || secondaryDisplay != null }
+    }
+    val tabFocus = remember { FocusRequester() }
+    TvPageStart { tabFocus.requestFocus() }
+    fun step(by: Int) {
+        selectedTab = tabs[(tabs.indexOf(selectedTab).coerceAtLeast(0) + by + tabs.size) % tabs.size]
+    }
+    ProvideGamepadShoulderActions(onPrevious = { step(-1) }, onNext = { step(1) })
     DisposableEffect(viewModel) {
         onDispose { viewModel.stopTrophyPreview() }
     }
@@ -242,8 +264,9 @@ fun SettingsScreen(
             stickyHeader(key = "pinned-tabs") {
                 StickyTabHeader(showDivider = tabsPinned) {
                     SettingsTabRow(
-                        hasSecondaryDisplay = secondaryDisplay != null,
+                        tabs = tabs,
                         selectedTab = selectedTab,
+                        selectedTabFocusRequester = tabFocus,
                         onSelected = { selectedTab = it }
                     )
                 }
@@ -463,13 +486,11 @@ private fun SettingsHeaderIconButton(
 
 @Composable
 private fun SettingsTabRow(
-    hasSecondaryDisplay: Boolean,
+    tabs: List<SettingsTab>,
     selectedTab: SettingsTab,
+    selectedTabFocusRequester: FocusRequester,
     onSelected: (SettingsTab) -> Unit
 ) {
-    val tabs = remember(hasSecondaryDisplay) {
-        SettingsTab.entries.filter { it != SettingsTab.DualScreen || hasSecondaryDisplay }
-    }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTab) {
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -499,12 +520,16 @@ private fun SettingsTabRow(
         state = listState,
         modifier = Modifier
             .fillMaxWidth()
+            .tvFocusGroup()
+            .followSelected(selectedTab, selectedTabFocusRequester)
+            .tvBackToTabs(selectedTabFocusRequester)
             .padding(vertical = 6.dp),
         contentPadding = PaddingValues(horizontal = ScreenHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(items = tabs, key = { it.name }) { tab ->
             FilterChip(
+                modifier = if (selectedTab == tab) Modifier.tvChosen(true).focusRequester(selectedTabFocusRequester) else Modifier,
                 shape = neonChipShape(),
                 selected = selectedTab == tab,
                 onClick = { onSelected(tab) },
@@ -601,6 +626,7 @@ fun SettingToggleRow(
                     TitleWithHelp(
                         text = title,
                         helpText = description,
+                        onResetToDefault = onResetDefault,
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                         modifier = Modifier.weight(1f)
@@ -636,10 +662,11 @@ fun SettingChoiceRow(
     val resetToastMessage = stringResource(R.string.settings_reset_toast, title)
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NameAndChoices(8.dp) {
         Row(
             modifier = Modifier
                 .padding(horizontal = SettingsRowHorizontalPadding)
+                .nameFocus(description)
                 .combinedClickable(
                     interactionSource = interactionSource,
                     indication = null,
@@ -655,6 +682,7 @@ fun SettingChoiceRow(
             TitleWithHelp(
                 text = title,
                 helpText = description,
+                onResetToDefault = onResetDefault,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
@@ -663,6 +691,7 @@ fun SettingChoiceRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .tvFocusGroup()
                 .horizontalBleed(CardContentPadding)
                 .fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding + SettingsRowHorizontalPadding),
@@ -684,11 +713,13 @@ fun SettingSliderRow(
     val context = LocalContext.current
     val resetToastMessage = stringResource(R.string.settings_reset_toast, title)
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val sliderFocus = remember { SliderFocus() }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = SettingsRowHorizontalPadding, vertical = 8.dp)
+            .sliderCardFocus(sliderFocus)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -708,9 +739,10 @@ fun SettingSliderRow(
                     TitleWithHelp(
                         text = title,
                         helpText = description,
+                        onResetToDefault = onResetDefault,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f).sliderHelp(sliderFocus)
                     )
                 }
                 Text(

@@ -1,5 +1,9 @@
 package com.sbro.emucorev.ui.theme.style
 
+import com.sbro.emucorev.ui.common.KeepBarsHidden
+import com.sbro.emucorev.ui.common.rememberHiddenBars
+import com.sbro.emucorev.ui.theme.neon.neonShape
+import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -24,6 +28,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.data.theme.UiStyle
+import com.sbro.emucorev.ui.common.tvDialogContent
 import com.sbro.emucorev.ui.theme.LocalThemeExtras
 
 /** Header fill for "title bar" UI styles; null means the regular panel header is used. */
@@ -196,10 +201,11 @@ fun DropdownMenu(
     @Composable
     fun menu() {
         val menuShape = shape ?: androidx.compose.material3.MenuDefaults.shape
+        val hiddenBars = rememberHiddenBars(expanded)
         androidx.compose.material3.DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
-            modifier = Modifier.themePattern(menuShape).then(modifier),
+            modifier = Modifier.themePattern(menuShape).then(modifier).tvDialogContent(),
             offset = offset,
             scrollState = scrollState,
             properties = properties,
@@ -208,7 +214,10 @@ fun DropdownMenu(
             tonalElevation = tonalElevation ?: androidx.compose.material3.MenuDefaults.TonalElevation,
             shadowElevation = shadowElevation ?: androidx.compose.material3.MenuDefaults.ShadowElevation,
             border = border,
-            content = content
+            content = {
+                KeepBarsHidden(hiddenBars)
+                content()
+            }
         )
     }
     if (outer == null) {
@@ -219,3 +228,23 @@ fun DropdownMenu(
         }
     }
 }
+
+/** Drop-in for material3.DropdownMenuItem that shows the gamepad focus on the item's own body. */
+@Composable
+fun DropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    enabled: Boolean = true,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.material3.MenuDefaults.DropdownMenuItemContentPadding
+) = androidx.compose.material3.DropdownMenuItem(
+    text = text,
+    onClick = onClick,
+    modifier = modifier.focusFrame(neonShape(12.dp)),
+    leadingIcon = leadingIcon,
+    trailingIcon = trailingIcon,
+    enabled = enabled,
+    contentPadding = contentPadding
+)

@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.setup
 
+import com.sbro.emucorev.ui.common.tvFocusHere
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -171,7 +172,7 @@ fun SetupInstallDialog(
                         Button(
                             shape = neonButtonShape(),
                             onClick = onDismiss,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().tvFocusHere()
                         ) {
                             Text(stringResource(R.string.install_dialog_close))
                         }

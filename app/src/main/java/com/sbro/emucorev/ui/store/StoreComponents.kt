@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.store
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -71,7 +72,8 @@ val LocalOpenStore = staticCompositionLocalOf<((String?) -> Unit)?> { null }
 @Composable
 fun StoreEntryButton(tab: String, modifier: Modifier = Modifier, horizontalPadding: Dp = 16.dp) {
     val open = LocalOpenStore.current ?: return
-    Row(modifier = modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 6.dp)) {
+    // As wide as the rows around it, or the way down with a remote goes past it.
+    Row(modifier = modifier.fillMaxWidth().tvFocusGroup().padding(horizontal = horizontalPadding, vertical = 6.dp)) {
         FilledTonalButton(
             onClick = { open(tab) },
             shape = neonButtonShape(),

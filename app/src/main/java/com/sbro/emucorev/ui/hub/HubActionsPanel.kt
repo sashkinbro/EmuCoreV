@@ -1,5 +1,9 @@
 package com.sbro.emucorev.ui.hub
 
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.unit.DpSize
+import com.sbro.emucorev.ui.common.focusText
+import com.sbro.emucorev.ui.common.focusFrame
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -45,7 +49,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -206,6 +210,7 @@ internal fun BoxScope.HubActionsPanel(
                     ) {
                         HubSortOrder.entries.forEach { option ->
                             FilterChip(
+                                modifier = Modifier.focusFrame(neonShape(12.dp), visibleSize = DpSize(Dp.Infinity, FilterChipDefaults.Height), outlined = actions.sortOrder == option),
                                 selected = actions.sortOrder == option,
                                 onClick = { actions.onSortOrderSelected(option) },
                                 label = { Text(option.label()) },
@@ -236,6 +241,7 @@ internal fun BoxScope.HubActionsPanel(
                     ) {
                         HubProductFilter.entries.forEach { option ->
                             FilterChip(
+                                modifier = Modifier.focusFrame(neonShape(12.dp), visibleSize = DpSize(Dp.Infinity, FilterChipDefaults.Height), outlined = actions.productFilter == option),
                                 selected = actions.productFilter == option,
                                 onClick = { actions.onProductFilterSelected(option) },
                                 label = { Text(option.label()) },
@@ -244,7 +250,7 @@ internal fun BoxScope.HubActionsPanel(
                         }
                     }
                     AnimatedVisibility(visible = actions.hasActiveFilters, modifier = stagger(10)) {
-                        TextButton(onClick = actions.onClearFilters, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = actions.onClearFilters, modifier = Modifier.fillMaxWidth().focusText()) {
                             Text(stringResource(R.string.hub_clear_filters), fontWeight = FontWeight.SemiBold)
                         }
                     }

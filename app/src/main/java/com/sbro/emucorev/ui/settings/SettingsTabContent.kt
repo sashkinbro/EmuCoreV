@@ -1,5 +1,9 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.focusText
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.core.TvInterfaceMode
 import com.sbro.emucorev.core.GameFrameRate
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,6 +93,7 @@ import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.widget.Toast
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.BuildConfig
 import com.sbro.emucorev.core.AndroidGyroscopeInput
 import com.sbro.emucorev.core.CameraSourceSupport
@@ -235,7 +240,9 @@ private fun GeneralTab(
             selectedLanguage = uiState.coreConfig.sysLang,
             onClick = onOpenVitaLanguageSettings
         )
-        Toggle(
+        TvInterfaceRow()
+        // Two taps on the game screen show it.
+        if (touchSettingsShown()) Toggle(
             title = stringResource(R.string.settings_show_quick_bar),
             description = stringResource(R.string.settings_help_show_quick_bar),
             checked = uiState.showEmulationQuickBar,
@@ -256,6 +263,33 @@ private fun GeneralTab(
         }
     }
 
+}
+
+@Composable
+private fun TvInterfaceRow() {
+    val context = LocalContext.current
+    val preferences = remember(context) { AppPreferences(context) }
+    val mode by preferences.tvInterfaceModeFlow.collectAsState(initial = preferences.tvInterfaceMode)
+    SettingChoiceRow(
+        title = stringResource(R.string.settings_tv_interface),
+        description = stringResource(R.string.settings_help_tv_interface),
+        onResetDefault = { preferences.tvInterfaceMode = TvInterfaceMode.AUTO }
+    ) {
+        listOf(
+            TvInterfaceMode.AUTO to R.string.settings_tv_interface_auto,
+            TvInterfaceMode.STANDARD to R.string.settings_tv_interface_standard,
+            TvInterfaceMode.TV to R.string.settings_tv_interface_tv
+        ).forEach { (option, label) ->
+            FilterChip(
+                modifier = Modifier.tvChosen(mode == option),
+                colors = com.sbro.emucorev.ui.common.premiumFilterChipColors(),
+                shape = neonChipShape(),
+                selected = mode == option,
+                onClick = { preferences.tvInterfaceMode = option },
+                label = { Text(stringResource(label)) }
+            )
+        }
+    }
 }
 
 @Composable
@@ -402,7 +436,7 @@ private fun AudioTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewMod
 @Composable
 private fun OverlayTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel) {
     PerformanceStatsSettingsSection()
-    SectionCard(title = stringResource(R.string.settings_tab_overlay), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+    if (touchSettingsShown()) SectionCard(title = stringResource(R.string.settings_tab_overlay), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         Toggle(stringResource(R.string.settings_core_gamepad_overlay), stringResource(R.string.settings_help_gamepad_overlay), uiState.coreConfig.enableGamepadOverlay, { enabled -> viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = enabled) } }, { viewModel.updateCoreSettings { it.copy(enableGamepadOverlay = defaults.enableGamepadOverlay) } })
         Toggle(stringResource(R.string.settings_show_touch_switch), stringResource(R.string.settings_help_show_touch_switch), uiState.coreConfig.overlayShowTouchSwitch, { enabled -> viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = enabled) } }, { viewModel.updateCoreSettings { it.copy(overlayShowTouchSwitch = defaults.overlayShowTouchSwitch) } })
         SliderRow(stringResource(R.string.settings_core_overlay_scale_label), stringResource(R.string.settings_help_overlay_scale), stringResource(R.string.settings_core_overlay_scale_value, uiState.coreConfig.overlayScale), { viewModel.updateCoreSettings { it.copy(overlayScale = defaults.overlayScale) } }) {
@@ -432,62 +466,64 @@ private fun ControlsTab(
     SectionCard(title = stringResource(R.string.controls_remap_section), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         ControlsRemapSettingsContent()
     }
-    SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+    if (touchSettingsShown()) SectionCard(title = stringResource(R.string.game_menu_edge_handle), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         GameMenuEdgeHandleSettingsContent()
     }
-    SectionCard(
-        title = stringResource(R.string.touch_layout_settings_title),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)
-    ) {
-        Text(
-            text = stringResource(R.string.touch_layout_settings_description),
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
-        )
-        Button(shape = neonButtonShape(), onClick = onOpenTouchLayoutEditor, modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)) {
-            Text(stringResource(R.string.touch_layout_edit))
-        }
-    }
-    SectionCard(title = stringResource(R.string.settings_touch_controls_section), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
-        Toggle(
-            stringResource(R.string.settings_touch_haptics),
-            stringResource(R.string.settings_help_touch_haptics),
-            uiState.coreConfig.touchHaptics,
-            { enabled -> viewModel.updateCoreSettings { it.copy(touchHaptics = enabled) } },
-            { viewModel.updateCoreSettings { it.copy(touchHaptics = defaults.touchHaptics) } }
-        )
-        Chips(
-            stringResource(R.string.settings_touch_haptics_preset),
-            stringResource(R.string.settings_help_touch_haptics_preset),
-            { viewModel.updateCoreSettings { it.copy(touchHapticsPreset = defaults.touchHapticsPreset) } }
+    if (touchSettingsShown()) {
+        SectionCard(
+            title = stringResource(R.string.touch_layout_settings_title),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)
         ) {
-            IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_SOFT, stringResource(R.string.settings_touch_haptics_preset_soft), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
-            IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_BALANCED, stringResource(R.string.settings_touch_haptics_preset_balanced), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
-            IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_CRISP, stringResource(R.string.settings_touch_haptics_preset_crisp), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
-            IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_STRONG, stringResource(R.string.settings_touch_haptics_preset_strong), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
+            Text(
+                text = stringResource(R.string.touch_layout_settings_description),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)
+            )
+            Button(shape = neonButtonShape(), onClick = onOpenTouchLayoutEditor, modifier = Modifier.padding(horizontal = SettingsSectionRowPadding)) {
+                Text(stringResource(R.string.touch_layout_edit))
+            }
         }
-        SliderRow(
-            stringResource(R.string.settings_touch_haptics_strength),
-            stringResource(R.string.settings_help_touch_haptics_strength),
-            stringResource(R.string.settings_gamepad_percent_value, uiState.coreConfig.touchHapticsStrength),
-            { viewModel.updateCoreSettings { it.copy(touchHapticsStrength = defaults.touchHapticsStrength) } }
-        ) {
-            SyncedSlider(
+        SectionCard(title = stringResource(R.string.settings_touch_controls_section), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+            Toggle(
+                stringResource(R.string.settings_touch_haptics),
+                stringResource(R.string.settings_help_touch_haptics),
+                uiState.coreConfig.touchHaptics,
+                { enabled -> viewModel.updateCoreSettings { it.copy(touchHaptics = enabled) } },
+                { viewModel.updateCoreSettings { it.copy(touchHaptics = defaults.touchHaptics) } }
+            )
+            Chips(
+                stringResource(R.string.settings_touch_haptics_preset),
+                stringResource(R.string.settings_help_touch_haptics_preset),
+                { viewModel.updateCoreSettings { it.copy(touchHapticsPreset = defaults.touchHapticsPreset) } }
+            ) {
+                IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_SOFT, stringResource(R.string.settings_touch_haptics_preset_soft), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
+                IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_BALANCED, stringResource(R.string.settings_touch_haptics_preset_balanced), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
+                IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_CRISP, stringResource(R.string.settings_touch_haptics_preset_crisp), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
+                IntChip(VitaCoreConfig.TOUCH_HAPTICS_PRESET_STRONG, stringResource(R.string.settings_touch_haptics_preset_strong), uiState.coreConfig.touchHapticsPreset, viewModel, enabled = uiState.coreConfig.touchHaptics) { config, value -> config.copy(touchHapticsPreset = value) }
+            }
+            SliderRow(
+                stringResource(R.string.settings_touch_haptics_strength),
+                stringResource(R.string.settings_help_touch_haptics_strength),
+                stringResource(R.string.settings_gamepad_percent_value, uiState.coreConfig.touchHapticsStrength),
+                { viewModel.updateCoreSettings { it.copy(touchHapticsStrength = defaults.touchHapticsStrength) } }
+            ) {
+                SyncedSlider(
+                    enabled = uiState.coreConfig.touchHaptics,
+                    value = uiState.coreConfig.touchHapticsStrength.toFloat(),
+                    onValueChange = { value -> viewModel.updateCoreSettings { it.copy(touchHapticsStrength = value.roundToInt().coerceIn(10, 100)) } },
+                    valueRange = 10f..100f,
+                    steps = 17
+                )
+            }
+            VibrationTestRow(
+                title = stringResource(R.string.settings_touch_haptics_test),
+                description = stringResource(R.string.settings_help_touch_haptics_test),
                 enabled = uiState.coreConfig.touchHaptics,
-                value = uiState.coreConfig.touchHapticsStrength.toFloat(),
-                onValueChange = { value -> viewModel.updateCoreSettings { it.copy(touchHapticsStrength = value.roundToInt().coerceIn(10, 100)) } },
-                valueRange = 10f..100f,
-                steps = 17
+                onClick = viewModel::testTouchHaptics
             )
         }
-        VibrationTestRow(
-            title = stringResource(R.string.settings_touch_haptics_test),
-            description = stringResource(R.string.settings_help_touch_haptics_test),
-            enabled = uiState.coreConfig.touchHaptics,
-            onClick = viewModel::testTouchHaptics
-        )
     }
-    SectionCard(title = stringResource(R.string.settings_gyro_mode), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
+    if (gyroSettingsShown()) SectionCard(title = stringResource(R.string.settings_gyro_mode), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         Chips(
             stringResource(R.string.settings_gyro_mode),
             stringResource(R.string.settings_help_gyro_mode),
@@ -712,9 +748,9 @@ private fun CameraSourceCard(
                 title = stringResource(R.string.settings_camera_image_title),
                 subtitle = stringResource(
                     when {
-                        imagePath.isBlank() -> R.string.settings_camera_image_none
+                        imagePath.isBlank() -> if (LocalTvUiEnvironment.current.enabled) R.string.settings_camera_image_none_tv else R.string.settings_camera_image_none
                         imageMissing -> R.string.settings_camera_image_missing
-                        else -> R.string.settings_camera_image_selected
+                        else -> if (LocalTvUiEnvironment.current.enabled) R.string.settings_camera_image_selected_tv else R.string.settings_camera_image_selected
                     }
                 ),
                 onClick = { picker.safeLaunch(arrayOf("image/*")) { context.showNoDocumentPickerMessage() } }
@@ -786,8 +822,8 @@ private fun PermissionRow(icon: ImageVector, title: String, permission: Peripher
         subtitle = stringResource(
             when (permission.status) {
                 com.sbro.emucorev.core.PermissionStatus.GRANTED -> R.string.settings_permission_granted
-                com.sbro.emucorev.core.PermissionStatus.CAN_REQUEST -> R.string.settings_permission_can_request
-                com.sbro.emucorev.core.PermissionStatus.BLOCKED -> R.string.settings_permission_blocked
+                com.sbro.emucorev.core.PermissionStatus.CAN_REQUEST -> if (LocalTvUiEnvironment.current.enabled) R.string.settings_permission_can_request_tv else R.string.settings_permission_can_request
+                com.sbro.emucorev.core.PermissionStatus.BLOCKED -> if (LocalTvUiEnvironment.current.enabled) R.string.settings_permission_blocked_tv else R.string.settings_permission_blocked
             }
         ),
         onClick = { if (!permission.granted) permission.requestOrOpenSettings() }
@@ -1669,6 +1705,7 @@ private fun FrameRatePatchesRow() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier
+                    .focusText()
                     .clip(neonShape(8.dp))
                     .clickable { val _ = runCatching { uriHandler.openUri(GameFrameRate.PATCHLIST_SOURCE) } }
                     .padding(vertical = 2.dp)

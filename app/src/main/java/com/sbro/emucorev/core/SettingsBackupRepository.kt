@@ -36,6 +36,7 @@ class SettingsBackupRepository(
                     .putNullable("vitaStorageRootPath", preferences.vitaStorageRootPath)
                     .put("onboardingCompleted", preferences.onboardingCompleted)
                     .put("themeMode", preferences.themeMode.name)
+                    .put("tvInterfaceMode", preferences.tvInterfaceMode.name)
                     .put("appLanguage", preferences.appLanguage.name)
                     .putNullable("skippedUpdateTag", preferences.skippedUpdateTag)
                     .put("showEmulationQuickBar", preferences.showEmulationQuickBar)
@@ -110,6 +111,7 @@ class SettingsBackupRepository(
     ): VitaCoreConfig {
         if (applyApp) root.optJSONObject("app")?.let { app ->
             preferences.themeMode = app.optEnum("themeMode", preferences.themeMode)
+            preferences.tvInterfaceMode = app.optEnum("tvInterfaceMode", preferences.tvInterfaceMode)
             preferences.appLanguage = app.optEnum("appLanguage", preferences.appLanguage)
             preferences.applyAppLanguage()
             (app.opt("showEmulationQuickBar") as? Boolean)?.let { preferences.showEmulationQuickBar = it }

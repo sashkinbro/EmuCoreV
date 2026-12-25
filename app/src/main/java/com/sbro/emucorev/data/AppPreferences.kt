@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.edit
 import androidx.core.os.LocaleListCompat
 import androidx.documentfile.provider.DocumentFile
+import com.sbro.emucorev.core.TvInterfaceMode
 import com.sbro.emucorev.core.KeyboardMouseBindings
 import com.sbro.emucorev.ui.theme.ThemeMode
 import kotlinx.coroutines.channels.awaitClose
@@ -250,6 +251,20 @@ class AppPreferences(context: Context) {
                 )
             }
         }
+
+    var tvInterfaceMode: TvInterfaceMode
+        get() = TvInterfaceMode.fromPreference(prefs.getInt(KEY_TV_INTERFACE_MODE, 0))
+        set(value) = prefs.edit { putInt(KEY_TV_INTERFACE_MODE, value.preferenceValue) }
+
+    val tvInterfaceModeFlow: Flow<TvInterfaceMode>
+        get() = callbackFlow {
+            trySend(tvInterfaceMode)
+            val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+                if (key == KEY_TV_INTERFACE_MODE || key == null) trySend(tvInterfaceMode)
+            }
+            prefs.registerOnSharedPreferenceChangeListener(listener)
+            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+        }.distinctUntilChanged()
 
     val themeModeFlow: Flow<ThemeMode>
         get() = callbackFlow {
@@ -629,6 +644,7 @@ class AppPreferences(context: Context) {
         private const val KEY_VITA_STORAGE_ROOT_PATH = "vita_storage_root_path"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_TV_INTERFACE_MODE = "tv_interface_mode"
         private const val KEY_THEME_PACKAGE_ID = "theme_package_id"
         private const val KEY_TOUCH_CONTROL_SKIN_PACK = "touch_control_skin_pack"
         private const val KEY_STORE_FONT_ID = "store_font_id"

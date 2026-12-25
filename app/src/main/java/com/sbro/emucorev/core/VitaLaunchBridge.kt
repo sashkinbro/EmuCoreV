@@ -108,6 +108,7 @@ object VitaLaunchBridge {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(APP_RESTART_PARAMETERS, args)
                 this.action = "${action}_${System.currentTimeMillis()}"
+                val _ = TvEntry.pass(context, this)
             }
             ProcessPhoenix.triggerRebirth(context.applicationContext, intent)
         }.onFailure { error ->

@@ -1,5 +1,11 @@
 package com.sbro.emucorev.navigation
 
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavGraphBuilder
+import com.sbro.emucorev.tv.LocalTvFilePicker
+import com.sbro.emucorev.tv.TvFilePurpose
+import com.sbro.emucorev.tv.TvPage
+import com.sbro.emucorev.tv.TvUnderPage
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.net.Uri
@@ -247,7 +253,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
         }
     }
 
-    val openFirmwareInstall = { firmwarePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() } }
+    // The TV file browser shows the files that will do for what is being installed.
+    val tvFiles = LocalTvFilePicker.current
+    val openFirmwareInstall = {
+        tvFiles?.expect(TvFilePurpose.FIRMWARE, "pup")
+        firmwarePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
+    }
     val archiveMimeTypes = arrayOf(
         "application/zip",
         "application/x-7z-compressed",
@@ -258,20 +269,27 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     )
     val openContentInstall = {
         pendingContentRepair = false
+        tvFiles?.expect(TvFilePurpose.GAMES, "vpk", "zip", "7z", "rar")
         contentPicker.safeLaunch(archiveMimeTypes) { context.showNoDocumentPickerMessage() }
     }
     val openRepairContentInstall = {
         pendingContentRepair = true
+        tvFiles?.expect(TvFilePurpose.GAMES, "vpk", "zip", "7z", "rar")
         contentPicker.safeLaunch(archiveMimeTypes) { context.showNoDocumentPickerMessage() }
     }
-    val openLicenseInstall = { licensePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() } }
+    val openLicenseInstall = {
+        tvFiles?.expect(TvFilePurpose.GAMES, "rif", "bin")
+        licensePicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
+    }
     val openPkgInstall: (String) -> Unit = { zrif ->
         pendingPkgZrif = zrif
+        tvFiles?.expect(TvFilePurpose.GAMES, "pkg")
         pkgPicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
     }
     val openDlcInstall: (String, String?) -> Unit = { zrif, titleId ->
         pendingDlcZrif = zrif
         pendingDlcTitleId = titleId.orEmpty()
+        tvFiles?.expect(TvFilePurpose.GAMES, "pkg")
         dlcPicker.safeLaunch(arrayOf("*/*")) { context.showNoDocumentPickerMessage() }
     }
     val openInstallChoiceDialog = {
@@ -368,10 +386,10 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             popExitTransition = { appScreenPopExitTransition() },
             sizeTransform = { SizeTransform(clip = false) }
         ) {
-            composable(ROUTE_TOUCH_LAYOUT_EDITOR_GLOBAL) {
+            page(ROUTE_TOUCH_LAYOUT_EDITOR_GLOBAL) {
                 TouchLayoutEditorScreen(onBackClick = { navController.popBackStack() })
             }
-            composable(ROUTE_TOUCH_LAYOUT_EDITOR_GAME) { entry ->
+            page(ROUTE_TOUCH_LAYOUT_EDITOR_GAME) { entry ->
                 TouchLayoutEditorScreen(
                     titleId = entry.arguments?.getString("titleId"),
                     onBackClick = { navController.popBackStack() }
@@ -557,7 +575,8 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         onOpenProSettings = {
                             navController.navigate(settingsRoute(SettingsTab.Pro)) { launchSingleTop = true }
                         },
-                        onMenuClick = openDrawer
+                        onMenuClick = openDrawer,
+                        onInstallGame = openInstallChoiceDialog
                     )
                 }
             }
@@ -714,25 +733,25 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     )
                 }
             }
-            composable(ROUTE_APP_LANGUAGE) {
+            page(ROUTE_APP_LANGUAGE) {
                 AppLanguageScreen(
                     onBackClick = { navController.popBackStack() },
                     viewModel = settingsViewModel
                 )
             }
-            composable(ROUTE_VITA_LANGUAGE) {
+            page(ROUTE_VITA_LANGUAGE) {
                 VitaLanguageScreen(
                     onBackClick = { navController.popBackStack() },
                     viewModel = settingsViewModel
                 )
             }
-            composable(ROUTE_GPU_DRIVER) {
+            page(ROUTE_GPU_DRIVER) {
                 GpuDriverScreen(
                     onBackClick = { navController.popBackStack() },
                     viewModel = settingsViewModel
                 )
             }
-            composable(ROUTE_GPU_DRIVER_WITH_TITLE) { entry ->
+            page(ROUTE_GPU_DRIVER_WITH_TITLE) { entry ->
                 GpuDriverScreen(
                     onBackClick = { navController.popBackStack() },
                     targetTitleId = entry.arguments?.getString("titleId"),
@@ -820,7 +839,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     )
                 }
             }
-            composable(ROUTE_SAVE_MANAGER_WITH_TITLE) { entry ->
+            page(ROUTE_SAVE_MANAGER_WITH_TITLE) { entry ->
                 SaveDataScreen(
                     focusTitleId = entry.arguments?.getString("titleId"),
                     onBackClick = { navController.popBackStack() }
@@ -865,7 +884,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     )
                 }
             }
-            composable(ROUTE_SAVE_STATES_WITH_TITLE) { entry ->
+            page(ROUTE_SAVE_STATES_WITH_TITLE) { entry ->
                 SaveStatesScreen(
                     focusTitleId = entry.arguments?.getString("titleId"),
                     onBackClick = { navController.popBackStack() }
@@ -957,14 +976,14 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     )
                 }
             }
-            composable(ROUTE_ACHIEVEMENTS_WITH_TITLE) { entry ->
+            page(ROUTE_ACHIEVEMENTS_WITH_TITLE) { entry ->
                 AchievementsScreen(
                     focusTitleId = entry.arguments?.getString("titleId"),
                     onMenuClick = null,
                     onBackClick = { navController.popBackStack() }
                 )
             }
-            composable(ROUTE_PLAY_TIME_WITH_TITLE) { entry ->
+            page(ROUTE_PLAY_TIME_WITH_TITLE) { entry ->
                 PlayTimeScreen(
                     focusTitleId = entry.arguments?.getString("titleId"),
                     onMenuClick = null,
@@ -1161,6 +1180,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                 }
                 androidx.activity.compose.BackHandler(enabled = detailBackStack.isNotEmpty(), onBack = closeDetail)
                 Box(modifier = Modifier.fillMaxSize()) {
+                    TvUnderPage(covered = detailBackStack.isNotEmpty()) {
                     AdaptiveShell(
                         selected = PrimaryDestination.Hub,
                         onNavigateSetup = {
@@ -1204,6 +1224,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                             backEnabled = detailBackStack.isEmpty()
                         )
                     }
+                    }
                     androidx.compose.animation.AnimatedVisibility(
                         visible = detailBackStack.isNotEmpty(),
                         enter = androidx.compose.animation.slideInHorizontally(
@@ -1216,16 +1237,18 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         ) + fadeOut(animationSpec = tween(durationMillis = 180))
                     ) {
                         detailBackStack.lastOrNull()?.let { contentId ->
-                            com.sbro.emucorev.ui.hub.detail.HubDetailScreen(
-                                contentId = contentId,
-                                onBackClick = closeDetail,
-                                onOpenArticle = openDetail
-                            )
+                            TvPage {
+                                com.sbro.emucorev.ui.hub.detail.HubDetailScreen(
+                                    contentId = contentId,
+                                    onBackClick = closeDetail,
+                                    onOpenArticle = openDetail
+                                )
+                            }
                         }
                     }
                 }
             }
-            composable(ROUTE_STORE_INSTALLED) {
+            page(ROUTE_STORE_INSTALLED) {
                 com.sbro.emucorev.ui.store.StoreInstalledScreen(
                     onBackClick = { navController.popBackStack() },
                     onOpenItem = { id ->
@@ -1233,7 +1256,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     }
                 )
             }
-            composable("$ROUTE_STORE_ITEM/{id}") { backStackEntry ->
+            page("$ROUTE_STORE_ITEM/{id}") { backStackEntry ->
                 com.sbro.emucorev.ui.store.StoreItemScreen(
                     itemId = backStackEntry.arguments?.getString("id").orEmpty(),
                     onBackClick = { navController.popBackStack() },
@@ -1322,7 +1345,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     )
                 }
             }
-            composable(ROUTE_GAME_MANAGER_WITH_TITLE) { entry ->
+            page(ROUTE_GAME_MANAGER_WITH_TITLE) { entry ->
                 GameManagerScreen(
                     initialTitleId = entry.arguments?.getString("titleId"),
                     onMenuClick = null,
@@ -1335,7 +1358,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     }
                 )
             }
-            composable(
+            page(
                 "$ROUTE_DETAIL_PREFIX/{titleId}"
             ) { entry ->
                 GameDetailScreen(
@@ -1351,7 +1374,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onInstallDlc = { titleId -> openDlcInstall("", titleId) }
                 )
             }
-            composable(
+            page(
                 "$ROUTE_CATALOG_DETAIL_PREFIX/{igdbId}"
             ) { entry ->
                 GameDetailScreen(
@@ -1435,6 +1458,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
 
 
 }
+
+/** A route that opens over the whole screen, without the menu beside it. */
+private fun NavGraphBuilder.page(
+    route: String,
+    content: @Composable (NavBackStackEntry) -> Unit
+) = composable(route) { entry -> TvPage { content(entry) } }
 
 private fun appScreenEnterTransition(): EnterTransition {
     return appScreenPopEnterTransition()

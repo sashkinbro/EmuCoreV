@@ -47,11 +47,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.tv.TvPageStart
 import com.sbro.emucorev.ui.theme.neon.neonShape
 
 /** Observe hotplug as well as cold-start handheld controllers without changing input routing. */
 @Composable
 internal fun rememberControllerConnected(): Boolean {
+    if (LocalTvUiEnvironment.current.enabled) return true
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(Context.INPUT_SERVICE) as InputManager }
     fun hasController() = manager.inputDeviceIds.any(InputDeviceClassifier::isPhysicalGameController)
@@ -94,7 +97,7 @@ fun Modifier.gamepadFocusableCard(
         else -> null
     }
     var result = this
-    if (expandOnFocus) {
+    if (expandOnFocus && !LocalTvUiEnvironment.current.enabled) {
         val scale by animateFloatAsState(if (shouldHighlight) 1.02f else 1f, label = "gamepadFocusScale")
         result = result.graphicsLayer { scaleX = scale; scaleY = scale }
             .then(if (shouldHighlight) Modifier.outsideShadow(effectiveShape, 14.dp) else Modifier)
@@ -123,6 +126,11 @@ fun Modifier.gamepadFocusableCard(
 
 @Composable
 fun RequestFocusOnResume(focusRequester: FocusRequester, enabled: Boolean = true) {
+    if (LocalTvUiEnvironment.current.enabled) {
+        // The frame around the page keeps the focus where the user left it.
+        if (enabled) TvPageStart { focusRequester.requestFocus() }
+        return
+    }
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, focusRequester, enabled) {
         val observer = LifecycleEventObserver { _, event ->
@@ -135,15 +143,22 @@ fun RequestFocusOnResume(focusRequester: FocusRequester, enabled: Boolean = true
     }
 }
 
-/** X focus treatment for clickable Material surfaces that own their internal interaction source. */
-fun Modifier.controllerFocus(shape: Shape, enabled: Boolean = true): Modifier = composed {
+/**
+ * X focus treatment for clickable Material surfaces that own their internal interaction source. On a TV the
+ * frame of an [outlined] control, one with an accent border of its own, is not of the accent color.
+ */
+fun Modifier.controllerFocus(shape: Shape, enabled: Boolean = true, outlined: Boolean = false): Modifier = composed {
     var isFocused by remember { mutableStateOf(false) }
     val highlight = enabled && isFocused && LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    val scale by animateFloatAsState(if (highlight) 1.02f else 1f, label = "controllerFocusScale")
+    val grows = highlight && !LocalTvUiEnvironment.current.enabled
+    val scale by animateFloatAsState(if (grows) 1.02f else 1f, label = "controllerFocusScale")
     var result = this.onFocusChanged { isFocused = it.isFocused }
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .then(if (highlight) Modifier.outsideShadow(shape, 14.dp) else Modifier)
-    if (highlight) result = result.border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.95f), shape)
+        .then(if (grows) Modifier.outsideShadow(shape, 14.dp) else Modifier)
+    if (highlight) {
+        val color = if (outlined && !grows) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
+        result = result.border(2.dp, color, shape)
+    }
     result
 }
 

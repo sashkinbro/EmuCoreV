@@ -2,6 +2,11 @@
 
 package com.sbro.emucorev.ui.cheats
 
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.tv.TvPageStart
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
@@ -43,7 +48,7 @@ import androidx.compose.material.icons.rounded.Search
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -123,6 +128,10 @@ fun CheatManagerScreen(
     val hasOtherVersions = allPacksForGame.any {
         cheatVersionCompatibility(selectedGame?.version, it.version) == CheatVersionCompatibility.MISMATCH
     }
+
+    // Not on the refresh button of the header, which is all there is before the games are read.
+    val startFocus = remember { FocusRequester() }
+    TvPageStart(loading = !state.gamesLoaded) { state.games.isNotEmpty() && startFocus.requestFocus() }
 
     FadingLazyColumn(
         modifier = Modifier
@@ -212,6 +221,7 @@ fun CheatManagerScreen(
                             )
                         }
                         Switch(
+                            modifier = Modifier.focusRequester(startFocus),
                             checked = state.snapshot.masterEnabled,
                             enabled = !state.busy,
                             onCheckedChange = viewModel::setMasterEnabled
@@ -820,13 +830,14 @@ private fun CheatGamePicker(
             )
         }
         FadingLazyRow(
+            modifier = Modifier.tvFocusGroup(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(horizontal = ScreenHorizontalPadding)
         ) {
             items(games, key = { it.titleId }) { game ->
                 val selected = game.titleId == selectedTitleId
                 Surface(
-        modifier = Modifier.controllerFocus(shape = neonShape(18.dp)),
+        modifier = Modifier.tvChosen(selected).controllerFocus(shape = neonShape(18.dp), outlined = selected),
                     onClick = { onSelect(game.titleId) },
                     enabled = enabled,
                     shape = neonShape(18.dp),

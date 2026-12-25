@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.theme.style
 
+import com.sbro.emucorev.ui.common.rememberControlFocus
 import com.sbro.emucorev.ui.common.outsideShadow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -242,6 +243,15 @@ private fun WindowPattern(shape: Shape, color: Color, modifier: Modifier, panel:
     }
 }
 
+/** How much of a control's border the frame of the theme's style paints over. */
+@Composable
+internal fun styleFrameWidth(): Dp = when (LocalThemeExtras.current.uiStyle) {
+    UiStyle.CLASSIC -> 1.5.dp
+    UiStyle.PIXEL -> 3.dp
+    UiStyle.TERMINAL -> 1.dp
+    else -> 0.dp
+}
+
 @Composable
 @NonRestartableComposable
 fun Surface(
@@ -285,16 +295,17 @@ fun Surface(
     content: @Composable () -> Unit
 ) {
     val look = panelLook(shape, color, border, tonalElevation, shadowElevation)
+    val focus = rememberControlFocus()
     StyledTouchTarget(LocalThemeExtras.current.uiStyle.decorates()) { M3Surface(
         onClick = onClick,
-        modifier = modifier.then(look.modifier),
+        modifier = modifier.then(focus.watch).then(look.modifier),
         enabled = enabled,
         shape = shape,
         color = look.color,
         contentColor = contentColor,
         tonalElevation = look.tonalElevation,
         shadowElevation = look.shadowElevation,
-        border = look.border,
+        border = focus.border(look.border, color, contentColor, styleFrameWidth()),
         interactionSource = interactionSource,
         content = content
     ) }

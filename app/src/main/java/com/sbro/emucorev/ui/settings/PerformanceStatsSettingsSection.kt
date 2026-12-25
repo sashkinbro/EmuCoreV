@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.focusFrame
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
@@ -120,7 +122,7 @@ fun PerformanceStatsSettingsSection(
                 }
             }
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().focusFrame(neonShape(12.dp)),
                 shape = neonShape(12.dp),
                 color = rowBackground,
                 border = BorderStroke(1.dp, textSecondary.copy(alpha = 0.18f))
@@ -148,7 +150,7 @@ fun PerformanceStatsSettingsSection(
 
 @Composable
 private fun StatsChipRow(bleed: Dp, extraRowPadding: Dp, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalBleed(bleed).fadingHorizontalScroll(rememberScrollState())
+    Row(Modifier.fillMaxWidth().horizontalBleed(bleed).tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
         .padding(horizontal = bleed + extraRowPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 }

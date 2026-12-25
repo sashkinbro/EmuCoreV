@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.ui.common.tvFocusFrame
+import com.sbro.emucorev.ui.common.focusFrame
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
@@ -236,7 +238,7 @@ internal fun SecondaryDisplaySettingsRows(
                     shape = neonShape(16.dp),
                     color = if (selected) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.6f),
                     border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) scheme.primary else scheme.outline.copy(alpha = 0.3f)),
-                    modifier = Modifier.widthIn(min = 132.dp).selectable(
+                    modifier = Modifier.widthIn(min = 132.dp).focusFrame(neonShape(16.dp), outlined = selected).selectable(
                         selected = selected,
                         role = Role.RadioButton,
                         onClick = { scope.launch { preferences.setCompanionDisplayMode(option) } }
@@ -327,6 +329,8 @@ private fun SettingTitle(title: String, help: String) {
 private fun DisplayToggle(title: String, help: String?, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
+            .focusFrame(neonShape(12.dp))
+            .tvFocusFrame(neonShape(12.dp))
             .toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

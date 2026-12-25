@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
@@ -57,7 +58,7 @@ import androidx.compose.material.icons.rounded.Search
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
@@ -85,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.core.AdrenoFamily
 import com.sbro.emucorev.core.DeviceGpuInfoProvider
 import com.sbro.emucorev.core.GpuInfoSource
@@ -153,10 +155,11 @@ fun GpuDriverScreen(
     }
     val deviceProfile = GpuDriverRecommendations.profileForGpu(cpuName, device.model)
     val isAdrenoDevice = deviceVendor == GpuDriverVendor.ADRENO
+    val tv = LocalTvUiEnvironment.current.enabled
     val deviceHintRes = if (isAdrenoDevice) {
-        R.string.settings_gpu_driver_device_hint
+        if (tv) R.string.settings_gpu_driver_device_hint_tv else R.string.settings_gpu_driver_device_hint
     } else {
-        R.string.settings_gpu_driver_device_hint_generic
+        if (tv) R.string.settings_gpu_driver_device_hint_generic_tv else R.string.settings_gpu_driver_device_hint_generic
     }
     val compatibilityTitleRes = when (deviceVendor) {
         GpuDriverVendor.ADRENO -> R.string.settings_gpu_driver_compatibility
@@ -526,7 +529,7 @@ private fun FilterChipRow(
     onSelected: (String) -> Unit
 ) {
     FadingLazyRow(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().tvFocusGroup(),
         contentPadding = PaddingValues(horizontal = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

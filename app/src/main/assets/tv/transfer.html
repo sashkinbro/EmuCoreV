@@ -1,0 +1,151 @@
+<!doctype html>
+<html dir="{{dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EmuCoreV</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0d12;--card:#161a23;--line:#262c3a;--text:#eef1f7;--dim:#9aa4b8;--accent:#4b84ff;--ok:#35c58a;--bad:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:16px/1.45 system-ui,sans-serif;color:var(--text);background:radial-gradient(120% 60% at 50% 0,#17233f 0,var(--bg) 70%)}
+main{max-width:640px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:26px;margin:0 0 18px}
+h2{font-size:15px;color:var(--dim);margin:30px 0 10px;font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px}
+.drop{border:2px dashed #34405c;text-align:center;padding:30px 18px}
+.drop.over{border-color:var(--accent);background:#1a2338}
+.drop p{color:var(--dim);margin:14px 0 0}
+button{font:600 16px system-ui,sans-serif;color:#fff;background:var(--accent);border:0;border-radius:14px;padding:14px 22px;margin:4px;cursor:pointer}
+button.second{background:#283046}
+input[type=text]{width:100%;font:700 28px ui-monospace,monospace;letter-spacing:8px;text-align:center;color:var(--text);background:#0e1118;border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.name{flex:1;min-width:0;overflow-wrap:anywhere}
+.name div{height:6px;border-radius:3px;background:#262c3a;margin-top:8px;overflow:hidden}
+.name i{display:block;height:100%;width:0;background:var(--accent);border-radius:3px;transition:width .2s}
+.info{color:var(--dim);font-size:14px;white-space:nowrap}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>{{title}}</h1>
+<form class="card" id="login" hidden>
+  <label for="pin">{{enter}}</label>
+  <input type="text" id="pin" inputmode="numeric" autocomplete="off" maxlength="7">
+  <p class="bad" id="wrong" hidden>{{wrong}}</p>
+  <button type="submit">{{connect}}</button>
+</form>
+<div id="app" hidden>
+  <div class="card drop" id="drop">
+    <button id="files">{{files}}</button><button class="second" id="folder">{{folder}}</button>
+    <p id="hint">{{drop}}</p>
+    <input type="file" id="pickFiles" multiple hidden><input type="file" id="pickFolder" webkitdirectory hidden>
+  </div>
+  <p class="bad" id="lost" hidden>{{lost}}</p>
+  <div class="card" id="queue" hidden style="margin-top:16px"></div>
+  <h2>{{ontv}} <span id="free"></span></h2>
+  <div class="card" id="list"></div>
+</div>
+</main>
+<script>
+"use strict";
+const T={done:"{{done}}",failed:"{{failed}}",space:"{{space}}",none:"{{none}}"};
+const $=id=>document.getElementById(id);
+const decoder=document.createElement("textarea");
+for(const k in T){decoder.innerHTML=T[k];T[k]=decoder.value}
+let pin=location.hash.slice(1),queue=[],busy=false,free=0;
+history.replaceState(null,"",location.pathname);
+const SLICE=16*1024*1024;
+const size=n=>{const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1000&&i<4){n/=1000;i++}return (i&&n<10?n.toFixed(1):Math.round(n))+" "+u[i]};
+const api=(path,options)=>fetch(path,{...options,headers:{"X-Pin":pin}});
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+async function refresh(){
+  const answer=await api("/api/files");
+  if(answer.status===403)return false;
+  const data=await answer.json();
+  free=data.free;$("free").textContent="· "+size(free);
+  const list=$("list");list.textContent="";
+  if(!data.files.length)list.append(el("div","info",T.none));
+  for(const f of data.files){
+    const row=el("div","row"),name=el("div","name"),link=el("a","",f.name);
+    link.href="/api/file?name="+encodeURIComponent(f.name)+"&pin="+pin;link.download=f.name;
+    name.append(link);row.append(name,el("div","info",size(f.size)));list.append(row);
+  }
+  return true;
+}
+async function enter(typed){
+  let known=false;
+  try{known=pin.length===6&&await refresh()}catch(e){$("lost").hidden=false}
+  $("app").hidden=!known;$("login").hidden=known;$("wrong").hidden=known||!typed;
+}
+$("login").onsubmit=e=>{e.preventDefault();pin=$("pin").value.replace(/\D/g,"");enter(true)};
+function slice(item,offset){
+  return new Promise((ok,fail)=>{
+    const x=new XMLHttpRequest(),part=item.file.slice(offset,offset+SLICE);
+    x.open("PUT","/api/upload?name="+encodeURIComponent(item.path)+"&offset="+offset+"&total="+item.file.size);
+    x.setRequestHeader("X-Pin",pin);x.timeout=120000;
+    x.upload.onprogress=e=>progress(item,offset+e.loaded);
+    x.onload=()=>ok({status:x.status,received:(()=>{try{return JSON.parse(x.responseText).received}catch(e){return offset}})()});
+    x.onerror=x.ontimeout=fail;
+    x.send(part);
+  });
+}
+function progress(item,sent){
+  const total=item.file.size;
+  item.bar.style.width=(total?100*sent/total:100)+"%";
+  item.info.textContent=size(sent)+" / "+size(total);
+}
+async function send(item){
+  if(item.file.size>free)return T.space;
+  let offset=0,tries=0;
+  do{
+    try{
+      const a=await slice(item,offset);
+      $("lost").hidden=true;
+      if(a.status===507)return T.space;
+      if(a.status!==200&&a.status!==409)return T.failed;
+      if(a.status===409&&++tries>8)return T.failed;
+      if(a.status===200)tries=0;
+      offset=a.received;
+    }catch(e){
+      if(++tries>8)return T.failed;
+      $("lost").hidden=false;await wait(1500*Math.min(tries,4));
+      try{offset=(await (await api("/api/received?name="+encodeURIComponent(item.path))).json()).received}catch(e){}
+    }
+  }while(offset<item.file.size);
+  return null;
+}
+async function work(){
+  if(busy)return;busy=true;
+  while(queue.length){
+    const item=queue.shift(),problem=await send(item);
+    item.info.textContent=problem||T.done;item.info.classList.add(problem?"bad":"ok");
+    if(!problem)item.bar.style.width="100%";
+    try{await refresh()}catch(e){}
+  }
+  busy=false;
+}
+function add(files){
+  for(const file of files){
+    const row=el("div","row"),name=el("div","name",file.name),track=el("div"),bar=el("i"),info=el("div","info",size(file.size));
+    track.append(bar);name.append(track);row.append(name,info);$("queue").append(row);$("queue").hidden=false;
+    queue.push({file,path:file.webkitRelativePath||file.name,bar,info});
+  }
+  work();
+}
+$("files").onclick=()=>$("pickFiles").click();
+$("folder").onclick=()=>$("pickFolder").click();
+for(const id of ["pickFiles","pickFolder"])$(id).onchange=e=>{add([...e.target.files]);e.target.value=""};
+const touch=matchMedia("(pointer:coarse)").matches;
+$("folder").hidden=touch;$("hint").hidden=touch;
+const drop=$("drop");
+for(const n of ["dragover","dragleave","drop"])document.addEventListener(n,e=>{e.preventDefault();drop.classList.toggle("over",n==="dragover");if(n==="drop")add([...e.dataTransfer.files])});
+addEventListener("beforeunload",e=>{if(busy)e.preventDefault()});
+enter(false);
+</script>
+</body>
+</html>

@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.tv.TvPageStart
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.shape.CircleShape
@@ -85,7 +90,16 @@ fun AppLanguageScreen(
     val options = remember { AppLanguageOptions }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
 
+    // A TV starts at the chosen language.
+    val chosen = options.indexOfFirst { it.language == uiState.appLanguage }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (LocalTvUiEnvironment.current.enabled) (chosen - 1).coerceAtLeast(0) else 0
+    )
+    val chosenFocus = remember { FocusRequester() }
+    TvPageStart { chosenFocus.requestFocus() }
+
     FadingLazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -107,7 +121,8 @@ fun AppLanguageScreen(
                 selected = option.language == uiState.appLanguage,
                 onClick = {
                     viewModel.updateAppLanguage(option.language)
-                }
+                },
+                modifier = if (option.language == uiState.appLanguage) Modifier.focusRequester(chosenFocus) else Modifier
             )
         }
     }
@@ -126,14 +141,16 @@ private fun AppLanguageHeader(onBackClick: () -> Unit) {
 private fun AppLanguageOptionRow(
     option: AppLanguageOption,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     SettingsLanguageOptionCard(
         badgeText = option.shortLabel,
         title = stringResource(option.titleRes),
         subtitle = option.nativeLabel?.takeIf { it.isNotEmpty() },
         selected = selected,
-        onClick = onClick
+        onClick = onClick,
+        modifier = modifier
     )
 }
 
@@ -143,12 +160,13 @@ internal fun SettingsLanguageOptionCard(
     title: String,
     subtitle: String?,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val shape = neonShape(20.dp)
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .gamepadFocusableCard(
                 shape = shape,

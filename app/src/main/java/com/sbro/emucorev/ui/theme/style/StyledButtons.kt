@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.theme.style
 
+import com.sbro.emucorev.ui.common.rememberControlFocus
+import com.sbro.emucorev.ui.common.contrastRatio
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,7 +34,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.data.theme.UiStyle
 import com.sbro.emucorev.ui.theme.LocalThemeExtras
@@ -124,12 +125,6 @@ private fun buttonLook(
         )
         UiStyle.TERMINAL -> if (filled) null else ButtonLook(Modifier, base, BorderStroke(1.dp, base.contentColor.copy(alpha = 0.7f)), false)
     }
-}
-
-private fun contrastRatio(a: Color, b: Color): Float {
-    val la = a.copy(alpha = 1f).luminance()
-    val lb = b.copy(alpha = 1f).luminance()
-    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
 }
 
 /** Structural `components.button` variants; they replace the UI style's button painting. */
@@ -325,11 +320,14 @@ fun Button(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val focus = rememberControlFocus()
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val look = buttonLook(LocalThemeExtras.current.uiStyle, colors, enabled, shape, border, source, filled = true)
     StyledTouchTarget(look != null) {
-        M3Button(onClick, modifier.then(look?.modifier ?: Modifier), enabled, shape, look?.colors ?: colors,
-            if (look?.flat == true) null else elevation, look?.border ?: border, contentPadding, source, content)
+        val shown = look?.colors ?: colors
+        M3Button(onClick, modifier.then(focus.watch).then(look?.modifier ?: Modifier), enabled, shape, shown,
+            if (look?.flat == true) null else elevation,
+            focus.border(look?.border ?: border, colors.containerColor, shown.contentColor, styleFrameWidth()), contentPadding, source, content)
     }
 }
 
@@ -346,11 +344,14 @@ fun FilledTonalButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val focus = rememberControlFocus()
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val look = buttonLook(LocalThemeExtras.current.uiStyle, colors, enabled, shape, border, source, filled = true)
     StyledTouchTarget(look != null) {
-        M3FilledTonalButton(onClick, modifier.then(look?.modifier ?: Modifier), enabled, shape, look?.colors ?: colors,
-            if (look?.flat == true) null else elevation, look?.border ?: border, contentPadding, source, content)
+        val shown = look?.colors ?: colors
+        M3FilledTonalButton(onClick, modifier.then(focus.watch).then(look?.modifier ?: Modifier), enabled, shape, shown,
+            if (look?.flat == true) null else elevation,
+            focus.border(look?.border ?: border, colors.containerColor, shown.contentColor, styleFrameWidth()), contentPadding, source, content)
     }
 }
 
@@ -367,11 +368,14 @@ fun OutlinedButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val focus = rememberControlFocus()
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val look = buttonLook(LocalThemeExtras.current.uiStyle, colors, enabled, shape, border, source, filled = false)
     StyledTouchTarget(look != null) {
-        M3OutlinedButton(onClick, modifier.then(look?.modifier ?: Modifier), enabled, shape, look?.colors ?: colors,
-            elevation, if (look != null) look.border else border, contentPadding, source, content)
+        val shown = look?.colors ?: colors
+        M3OutlinedButton(onClick, modifier.then(focus.watch).then(look?.modifier ?: Modifier), enabled, shape, shown,
+            elevation,
+            focus.border(if (look != null) look.border else border, colors.containerColor, shown.contentColor, styleFrameWidth()), contentPadding, source, content)
     }
 }
 
@@ -388,6 +392,7 @@ fun TextButton(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val focus = rememberControlFocus()
     val source = interactionSource ?: remember { MutableInteractionSource() }
     // Only the "raised button" styles give text buttons a body (classic dialogs had real buttons).
     val style = LocalThemeExtras.current.uiStyle
@@ -398,7 +403,9 @@ fun TextButton(
         buttonLook(style, colors, enabled, shape, border, source, filled = false, text = true)
     } else null
     StyledTouchTarget(look != null) {
-        M3TextButton(onClick, modifier.then(look?.modifier ?: Modifier), enabled, shape, look?.colors ?: colors,
-            elevation, look?.border ?: border, contentPadding, source, content)
+        val shown = look?.colors ?: colors
+        M3TextButton(onClick, modifier.then(focus.watch).then(look?.modifier ?: Modifier), enabled, shape, shown,
+            elevation,
+            focus.border(look?.border ?: border, colors.containerColor, shown.contentColor, styleFrameWidth()), contentPadding, source, content)
     }
 }

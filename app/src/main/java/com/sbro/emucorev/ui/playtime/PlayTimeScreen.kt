@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.playtime
 
+import androidx.compose.foundation.lazy.LazyListState
 import com.sbro.emucorev.ui.common.formatPlayDuration
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.NeonRed
@@ -12,6 +13,12 @@ import androidx.compose.ui.graphics.Brush
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.sbro.emucorev.tv.TvPageStart
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +53,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
@@ -95,6 +102,15 @@ fun PlayTimeScreen(
         viewModel.refresh(focusTitleId)
     }
 
+    // A TV starts at the game the page was opened for.
+    val selectorState = rememberLazyListState()
+    val selectedFocus = remember { FocusRequester() }
+    val selectedKey = uiState.gameStats.firstOrNull { it.titleId.equals(uiState.selectedTitleId, ignoreCase = true) }?.titleId
+    val selectedShown by remember(selectedKey) {
+        derivedStateOf { selectedKey == null || selectorState.layoutInfo.visibleItemsInfo.any { it.key == selectedKey } }
+    }
+    TvPageStart(loading = uiState.isLoading || !selectedShown) { selectedFocus.requestFocus() }
+
     FadingLazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -132,7 +148,9 @@ fun PlayTimeScreen(
                     games = uiState.gameStats,
                     selectedTitleId = uiState.selectedTitleId,
                     showAllGames = focusTitleId == null,
-                    onSelect = viewModel::selectGame
+                    onSelect = viewModel::selectGame,
+                    listState = selectorState,
+                    selectedFocus = selectedFocus
                 )
             }
 
@@ -230,10 +248,12 @@ private fun GameSelector(
     games: List<PlayTimeGameStats>,
     selectedTitleId: String?,
     showAllGames: Boolean,
-    onSelect: (String?) -> Unit
+    onSelect: (String?) -> Unit,
+    listState: LazyListState,
+    selectedFocus: FocusRequester
 ) {
-    val listState = rememberLazyListState()
     val gameIds = games.map { it.titleId }
+    fun Modifier.chosen(chosen: Boolean) = if (chosen) tvChosen(true).focusRequester(selectedFocus) else this
     LaunchedEffect(selectedTitleId, gameIds, showAllGames) {
         if (gameIds.isEmpty() && !showAllGames) return@LaunchedEffect
         val gameIndex = gameIds.indexOfFirst { it.equals(selectedTitleId, ignoreCase = true) }
@@ -259,6 +279,7 @@ private fun GameSelector(
             modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
         )
         FadingLazyRow(
+            modifier = Modifier.tvFocusGroup(),
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             contentPadding = PaddingValues(horizontal = ScreenHorizontalPadding)
@@ -266,6 +287,7 @@ private fun GameSelector(
             if (showAllGames) {
                 item {
                     FilterChip(
+                        modifier = Modifier.chosen(selectedTitleId == null),
                         shape = neonChipShape(),
                         selected = selectedTitleId == null,
                         onClick = { onSelect(null) },
@@ -284,7 +306,8 @@ private fun GameSelector(
                 GameSelectorCard(
                     game = game,
                     selected = game.titleId.equals(selectedTitleId, ignoreCase = true),
-                    onClick = { onSelect(game.titleId) }
+                    onClick = { onSelect(game.titleId) },
+                    modifier = Modifier.chosen(game.titleId.equals(selectedTitleId, ignoreCase = true))
                 )
             }
         }
@@ -295,10 +318,11 @@ private fun GameSelector(
 private fun GameSelectorCard(
     game: PlayTimeGameStats,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Surface(
-        modifier = Modifier.controllerFocus(shape = neonShape(18.dp)),
+        modifier = modifier.controllerFocus(shape = neonShape(18.dp), outlined = selected),
         onClick = onClick,
         shape = neonShape(18.dp),
         color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,

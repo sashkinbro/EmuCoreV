@@ -2,10 +2,12 @@
 
 package com.sbro.emucorev.ui.onboarding
 
+import com.sbro.emucorev.core.TvUiMetrics
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.SettingsStyledDialog
 import com.sbro.emucorev.ui.common.controllerFocus
@@ -137,13 +139,14 @@ fun OnboardingScreen(
     var isCompleting by remember { mutableStateOf(false) }
     val folderPickerFailedMessage = stringResource(R.string.folder_picker_failed)
 
+    val television = LocalTvUiEnvironment.current.enabled
     LaunchedEffect(uiState.currentPage) {
-        if (pagerState.currentPage != uiState.currentPage) {
+        if (!television && pagerState.currentPage != uiState.currentPage) {
             pagerState.animateScrollToPage(uiState.currentPage)
         }
     }
     LaunchedEffect(pagerState.currentPage) {
-        if (pagerState.currentPage != uiState.currentPage) {
+        if (!television && pagerState.currentPage != uiState.currentPage) {
             viewModel.setCurrentPage(pagerState.currentPage)
         }
     }
@@ -366,7 +369,32 @@ fun OnboardingScreen(
                     translationY = contentOffset
                 }
         ) {
-            if (phoneLandscape) {
+            if (television) {
+                TvOnboarding(
+                    uiState = TvOnboardingState(
+                        page = uiState.currentPage,
+                        totalPages = uiState.totalPages,
+                        canComplete = canComplete && !isCompleting,
+                        storageLocations = uiState.storageLocations,
+                        storageChanging = uiState.storageChangeInProgress,
+                        firmwareInstalled = firmwareInstalled,
+                        fontsInstalled = firmwareUpdateInstalled,
+                        download = downloadState
+                    ),
+                    actions = TvOnboardingActions(
+                        onPage = viewModel::setCurrentPage,
+                        onFinish = completeClick,
+                        onChooseFirmware = installFirmwareClick,
+                        onDownload = firmwareDownloadViewModel::start,
+                        onCancelDownload = firmwareDownloadViewModel::cancel,
+                        onStorage = viewModel::selectStorageLocation
+                    ),
+                    modifier = Modifier.fillMaxSize().padding(
+                        horizontal = TvUiMetrics.safeHorizontalDp(configuration.screenWidthDp).dp,
+                        vertical = TvUiMetrics.safeVerticalDp(configuration.screenHeightDp).dp
+                    )
+                )
+            } else if (phoneLandscape) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -908,7 +936,7 @@ private fun OnboardingStorageChip(
 }
 
 @Composable
-private fun OnboardingStorageDialog(
+internal fun OnboardingStorageDialog(
     visible: Boolean,
     storageLocations: List<VitaStorageLocation>,
     enabled: Boolean,
@@ -980,14 +1008,14 @@ private fun OnboardingStorageDialog(
 }
 
 @Composable
-private fun storageLocationLabel(location: VitaStorageLocation, index: Int): String = when {
+internal fun storageLocationLabel(location: VitaStorageLocation, index: Int): String = when {
     location.removable -> stringResource(R.string.settings_storage_location_sd)
     index == 0 -> stringResource(R.string.settings_storage_location_internal)
     else -> stringResource(R.string.settings_storage_location_external)
 }
 
 @Composable
-private fun firmwareDownloadStatusText(
+internal fun firmwareDownloadStatusText(
     kind: FirmwareKind,
     state: FirmwareDownloadState
 ): String? {
