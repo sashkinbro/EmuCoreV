@@ -232,7 +232,9 @@ android {
             isMinifyEnabled = false
             isShrinkResources = false
             isProfileable = true
-            externalNativeBuild { cmake { arguments += listOf("-DECV_ORACLE=ON", "-DCMAKE_JOB_POOLS=compile=6;link=1", "-DCMAKE_JOB_POOL_COMPILE=compile", "-DCMAKE_JOB_POOL_LINK=link") } }
+            // -PecvPgo=generate|use|OFF: the code of the release without the lab hooks, for taking and trying a profile
+            val pgo = providers.gradleProperty("ecvPgo").orNull
+            externalNativeBuild { cmake { arguments += listOf(if (pgo == null) "-DECV_ORACLE=ON" else "-DECV_PGO=$pgo", "-DCMAKE_JOB_POOLS=compile=6;link=1", "-DCMAKE_JOB_POOL_COMPILE=compile", "-DCMAKE_JOB_POOL_LINK=link") } }
         }
         sourceSets.getByName("perf") {
             java.srcDir("src/debug/java")
