@@ -1584,6 +1584,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         } finally { rear.event?.recycle() }
     }
 
+    private var tvUiEnabled = false
+
     private fun updatePointerCapture(enabled: Boolean) {
         val decorView = window.decorView
         if (enabled && hasWindowFocus()) {
@@ -1603,7 +1605,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             }
             decorView.isFocusable = false
             decorView.isFocusableInTouchMode = false
-            decorView.clearFocus()
+            if (!tvUiEnabled || decorView.isFocused) decorView.clearFocus()
         }
     }
 
@@ -1750,6 +1752,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
                 EmuCoreVTheme(themeMode = themeMode, themePackage = themePackage, enableCrtOverlay = false) {
                     val tvMode by preferences.tvInterfaceModeFlow.collectAsState(initial = preferences.tvInterfaceMode)
                     val tvUi = remember(tvMode) { TvUiPolicy.resolve(applicationContext, tvMode, TvEntry.of(this@Emulator)) }
+                    androidx.compose.runtime.SideEffect { tvUiEnabled = tvUi.enabled }
                     CompositionLocalProvider(
                         LocalActivityResultRegistryOwner provides composeResultOwner,
                         LocalTvUiEnvironment provides tvUi
