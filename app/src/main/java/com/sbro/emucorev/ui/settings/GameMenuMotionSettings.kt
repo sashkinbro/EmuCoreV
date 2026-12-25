@@ -1,7 +1,11 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusFrame
 import com.sbro.emucorev.data.store.StoreMotions
 import com.sbro.emucorev.data.store.StoreKind
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -87,7 +91,7 @@ internal fun GameMenuMotionPicker(horizontalPadding: Dp = 16.dp) {
             modifier = Modifier.padding(horizontal = horizontalPadding)
         )
         FadingLazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = horizontalPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -152,6 +156,9 @@ private fun MotionMiniature(spec: GameMenuMotionSpec, open: Boolean, selected: B
         Surface(
             modifier = Modifier
                 .size(width = 112.dp, height = 72.dp)
+                .tvChosen(selected)
+                .focusFrame(shape, outlined = selected)
+                .tvFocusFrame(shape, outlined = selected)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
             shape = shape,
             color = Color.Transparent,

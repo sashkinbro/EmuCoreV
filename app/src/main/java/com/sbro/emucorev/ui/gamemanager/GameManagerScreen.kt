@@ -1,5 +1,13 @@
 package com.sbro.emucorev.ui.gamemanager
 
+import com.sbro.emucorev.ui.settings.touchSettingsShown
+import com.sbro.emucorev.ui.common.tvChosen
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.ui.common.sliderHelp
+import com.sbro.emucorev.ui.common.sliderGroup
+import com.sbro.emucorev.ui.common.SliderFocus
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.NameAndChoices
 import com.sbro.emucorev.core.GameFrameRate
 import com.sbro.emucorev.core.GameFrameRateMode
 import com.sbro.emucorev.ui.common.GameFrameRateChips
@@ -51,7 +59,7 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.common.SyncedSlider
@@ -282,7 +290,8 @@ private fun GameManagerTabs(
     selectedTab: GameManagerTab,
     onSelected: (GameManagerTab) -> Unit
 ) {
-    val tabs = remember { GameManagerTab.entries.toList() }
+    val touch = touchSettingsShown()
+    val tabs = remember(touch) { GameManagerTab.entries.filter { touch || it != GameManagerTab.Controls } }
     val listState = rememberLazyListState()
     LaunchedEffect(selectedTab) {
         val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
@@ -300,6 +309,7 @@ private fun GameManagerTabs(
         }
     }
     FadingLazyRow(
+        modifier = Modifier.tvFocusGroup(),
         state = listState,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenHorizontalPadding)
@@ -418,7 +428,7 @@ private fun GamePicker(
             if (kotlin.math.abs(delta) > 1f) listState.animateScrollBy(delta)
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    NameAndChoices(10.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -451,6 +461,7 @@ private fun GamePicker(
             }
         }
         FadingLazyRow(
+            modifier = Modifier.tvFocusGroup(),
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = ScreenHorizontalPadding)
@@ -458,7 +469,7 @@ private fun GamePicker(
             items(games, key = { it.titleId }) { game ->
                 val selected = game.titleId == selectedTitleId
                 Surface(
-        modifier = Modifier.controllerFocus(shape = neonShape(18.dp)),
+        modifier = Modifier.tvChosen(selected).controllerFocus(shape = neonShape(18.dp), outlined = selected),
                     onClick = { onSelect(game.titleId) },
                     shape = neonShape(18.dp),
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else MaterialTheme.colorScheme.surface,
@@ -936,7 +947,7 @@ internal fun ChoiceContainer(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .fadingHorizontalScroll(rememberScrollState())
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content
@@ -964,7 +975,7 @@ private fun IntChoiceRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .fadingHorizontalScroll(rememberScrollState())
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -1037,7 +1048,8 @@ internal fun SliderRow(
     onReset: () -> Unit,
     onChange: (Float) -> Unit
 ) {
-    SettingContainer(title = title, description = description, onReset = onReset, enabled = enabled) {
+    val slider = remember { SliderFocus() }
+    SettingContainer(title = title, description = description, onReset = onReset, enabled = enabled, slider = slider) {
         Text(
             text = valueText,
             style = MaterialTheme.typography.bodySmall,
@@ -1059,17 +1071,26 @@ private fun SettingContainer(
     description: String,
     onReset: (() -> Unit)? = null,
     enabled: Boolean = true,
+    slider: SliderFocus? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cardShape = neonShape(18.dp)
+    val tv = LocalTvUiEnvironment.current.enabled
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clip(cardShape)
-            .combinedClickable(
-                enabled = enabled,
-                onClick = {},
-                onLongClick = { onReset?.invoke() }
+            .then(
+                if (tv) {
+                    // Only what is in the card is a stop for a remote; its help resets it.
+                    if (slider != null) Modifier.sliderGroup(slider) else Modifier
+                } else {
+                    Modifier.combinedClickable(
+                        enabled = enabled,
+                        onClick = {},
+                        onLongClick = { onReset?.invoke() }
+                    )
+                }
             ),
         shape = cardShape,
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f),
@@ -1089,9 +1110,10 @@ private fun SettingContainer(
                 TitleWithHelp(
                     text = title,
                     helpText = description,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(if (slider != null) Modifier.sliderHelp(slider, enabled) else Modifier),
                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                    onResetToDefault = onReset.takeIf { tv && enabled }
                 )
             }
             content()
@@ -1127,7 +1149,7 @@ private fun PerGameFrameRateItem(titleId: String) {
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(CardContentPadding)
-                .fadingHorizontalScroll(rememberScrollState())
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = CardContentPadding),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

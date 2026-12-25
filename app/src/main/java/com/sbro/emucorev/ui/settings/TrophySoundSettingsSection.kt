@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.data.store.StoreSoundPacks
 import com.sbro.emucorev.data.store.StoreKind
 import androidx.compose.ui.platform.LocalContext
@@ -57,7 +58,7 @@ internal fun TrophySoundSettingsSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalBleed(SettingsRowHorizontalPadding + 14.dp)
-                .fadingHorizontalScroll(rememberScrollState())
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState())
                 .padding(horizontal = SettingsRowHorizontalPadding + 14.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {

@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.focusFrame
+import com.sbro.emucorev.ui.common.tvChosen
 import com.sbro.emucorev.ui.common.rememberAppliedControlSkin
 import com.sbro.emucorev.ui.common.LocalControlSkin
 import com.sbro.emucorev.data.store.StoreKind
@@ -81,7 +84,7 @@ internal fun TouchControlStyleSection(
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
         )
         FadingLazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -105,7 +108,7 @@ internal fun TouchControlStyleSection(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
         )
         FadingLazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -150,7 +153,7 @@ internal fun DrawerStyleSection(
         )
         FadingLazyRow(
             modifier = Modifier
-                .fillMaxWidth(),
+                .fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -180,6 +183,8 @@ internal fun StylePreviewCard(
         modifier = Modifier
             .width(176.dp)
             .height(132.dp)
+            .tvChosen(selected)
+            .focusFrame(shape, outlined = selected)
             .gamepadFocusableCard(
                 shape = shape,
                 interactionSource = interactionSource,

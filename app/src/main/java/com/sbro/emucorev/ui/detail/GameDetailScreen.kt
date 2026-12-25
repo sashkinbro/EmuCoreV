@@ -1,5 +1,14 @@
 package com.sbro.emucorev.ui.detail
 
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.requestFocus
+import com.sbro.emucorev.tv.TvPageStart
+import com.sbro.emucorev.ui.common.tvReadable
+import androidx.compose.material.icons.rounded.Circle
+import com.sbro.emucorev.tv.TvVideoPlayer
+import com.sbro.emucorev.tv.TvImageViewer
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.shimmer
 
@@ -69,9 +78,9 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.VideoLibrary
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
@@ -176,9 +185,10 @@ fun GameDetailScreen(
     val deleteGameConfirmBody = stringResource(R.string.native_ui_delete_app_confirm)
     val deleteGameFailedMessage = stringResource(R.string.detail_delete_game_failed)
     val horizontalInset = ScreenHorizontalPadding
-    val useTwoPaneHeader = configuration.useMultiColumnLayout()
-    val contentMaxWidth = if (useTwoPaneHeader) 980.dp else 760.dp
-    val heroMaxWidth = if (useTwoPaneHeader) 170.dp else 240.dp
+    val television = LocalTvUiEnvironment.current.enabled
+    val useTwoPaneHeader = television || configuration.useMultiColumnLayout()
+    val contentMaxWidth = if (television) Dp.Infinity else if (useTwoPaneHeader) 980.dp else 760.dp
+    val heroMaxWidth = if (television) TV_COVER_WIDTH else if (useTwoPaneHeader) 170.dp else 240.dp
     var selectedScreenshotIndex by rememberSaveable { mutableIntStateOf(-1) }
     var selectedVideoIndex by rememberSaveable { mutableIntStateOf(-1) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -196,6 +206,8 @@ fun GameDetailScreen(
     }
     val compatibility = uiState.compatibility
     val displayTitle = game?.title ?: catalog?.name ?: stringResource(R.string.common_not_available)
+    val startFocus = remember { FocusRequester() }
+    TvPageStart(uiState.isLoading) { startFocus.requestFocus() }
 
     Column(
         modifier = Modifier
@@ -205,9 +217,11 @@ fun GameDetailScreen(
             .fadingVerticalScroll(rememberScrollState())
     ) {
         Spacer(modifier = Modifier.height(topInset))
-        // The same top bar as every other screen, carrying the game's name once it has loaded.
-        ScreenTopBar(
-            title = if (uiState.isLoading) "" else (game?.title ?: catalog?.name).orEmpty(),
+        // The same top bar as every other screen, carrying the game's name once it has loaded. On a TV it holds the
+        // menu of an installed game and nothing else.
+        if (television && game == null) Spacer(modifier = Modifier.height(12.dp)) else ScreenTopBar(
+            // On a TV the name stands large right under it.
+            title = if (uiState.isLoading || television) "" else (game?.title ?: catalog?.name).orEmpty(),
             onBackClick = backClick,
             modifier = Modifier
                 .widthIn(max = contentMaxWidth)
@@ -361,10 +375,13 @@ fun GameDetailScreen(
                                     }
                                 }
                                 if (!description.isNullOrBlank()) {
-                                    ExpandableInfoSection(
-                                        label = stringResource(R.string.detail_overview_title),
-                                        value = description
-                                    )
+                                    Box(if (launchGameClick == null) Modifier.focusRequester(startFocus) else Modifier) {
+                                        ExpandableInfoSection(
+                                            label = stringResource(R.string.detail_overview_title),
+                                            value = description,
+                                            collapsedMaxChars = if (television) 420 else 200
+                                        )
+                                    }
                                     DetailSourceCard(text = stringResource(R.string.detail_igdb_source_note))
                                 }
                                 if (launchGameClick != null) {
@@ -372,7 +389,7 @@ fun GameDetailScreen(
                                         shape = neonButtonShape(),
                                         onClick = launchGameClick,
                                         enabled = !preparingLaunch,
-                                        modifier = Modifier.widthIn(min = 240.dp, max = 320.dp)
+                                        modifier = Modifier.focusRequester(startFocus).widthIn(min = 240.dp, max = 320.dp)
                                     ) {
                                         Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                         Text(
@@ -788,6 +805,8 @@ private fun EmptyDetailState(
     }
 }
 
+private val TV_COVER_WIDTH = 216.dp
+
 @Composable
 private fun MetaRow(
     year: Int?,
@@ -883,7 +902,7 @@ private fun ExpandableInfoSection(
                             onClick = { expanded = !expanded }
                         )
                 } else {
-                    Modifier
+                    Modifier.tvReadable(shape)
                 }
             )
             .animateContentSize(
@@ -1109,6 +1128,12 @@ private fun ScreenshotViewerOverlay(
     onDismiss: () -> Unit
 ) {
     if (screenshots.isEmpty()) return
+    if (LocalTvUiEnvironment.current.enabled) {
+        TvImageViewer(title, screenshots.size, startIndex, onDismiss) { page ->
+            RemoteBitmapImage(screenshots[page], title, Modifier.fillMaxSize(), ContentScale.Fit)
+        }
+        return
+    }
     val start = startIndex.coerceIn(0, screenshots.lastIndex)
     val pagerState = rememberPagerState(initialPage = start, pageCount = { screenshots.size })
     val context = LocalContext.current
@@ -1211,6 +1236,7 @@ private fun VideoPlayerOverlay(
 ) {
     if (videoIds.isEmpty()) return
     val normalizedIds = remember(videoIds) { videoIds.map(::normalizeYoutubeId) }
+    if (LocalTvUiEnvironment.current.enabled) return TvVideoPlayer(title, normalizedIds, startIndex, onDismiss)
     val start = startIndex.coerceIn(0, normalizedIds.lastIndex)
     val pagerState = rememberPagerState(initialPage = start, pageCount = { normalizedIds.size })
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current

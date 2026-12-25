@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.NameAndChoices
 import androidx.compose.foundation.BorderStroke
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.SettingsSuggest
+import com.sbro.emucorev.ui.common.tvFocusGroup
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -655,7 +657,7 @@ private fun KeyboardMouseChoiceSection(
     onSelect: (Int) -> Unit,
     helpText: String? = null
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    NameAndChoices(8.dp) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -670,7 +672,7 @@ private fun KeyboardMouseChoiceSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fadingHorizontalScroll(rememberScrollState()),
+                .tvFocusGroup().fadingHorizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             options.forEach { (value, label) ->
@@ -826,7 +828,7 @@ private fun KeyboardMouseSliderItem(
     onValueChange: (Int) -> Unit
 ) {
     var sliderValue by remember(value) { mutableFloatStateOf(value.toFloat()) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.tvFocusGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

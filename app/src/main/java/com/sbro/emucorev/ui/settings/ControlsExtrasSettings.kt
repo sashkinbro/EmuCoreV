@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.focusFrame
+import com.sbro.emucorev.ui.common.tvChosen
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.style.TextOverflow
 import com.sbro.emucorev.data.store.StoreKind
@@ -30,9 +33,9 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material.icons.rounded.TouchApp
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.data.ControlFeelOverride
 import com.sbro.emucorev.data.ControlPreferences
 import com.sbro.emucorev.data.InputRemapProfile
@@ -111,7 +115,7 @@ internal fun ControlsRemapSettingsContent() {
         subtitle = stringResource(R.string.controls_remap_desc),
         onClick = { showRemap = true }
     )
-    ControlFeelEditor(feel = feel, onChange = preferences::setControlFeel)
+    if (touchSettingsShown()) ControlFeelEditor(feel = feel, onChange = preferences::setControlFeel)
     SettingToggleRow(
         title = stringResource(R.string.controls_hotkeys),
         description = withHelp(stringResource(R.string.controls_hotkeys_desc_v), stringResource(R.string.controls_hotkeys_help)),
@@ -275,6 +279,7 @@ internal fun ControlsActionRow(icon: androidx.compose.ui.graphics.vector.ImageVe
 /** Game manager entry: the selected game's own stick feel and idle dimming. */
 @Composable
 internal fun PerGameControlFeelItem(gameKey: String) {
+    if (!touchSettingsShown()) return
     var show by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val repository = remember(context) { InputRemapRepository(context) }
@@ -302,6 +307,8 @@ private fun PerGameControlFeelDialog(gameKey: String, repository: InputRemapRepo
         feel = withContext(Dispatchers.IO) { repository.read().feel[gameKey] }
         loaded = true
     }
+    // A TV dialog puts the focus on what it shows first, so it opens with its content.
+    if (!loaded && LocalTvUiEnvironment.current.enabled) return
     AppAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Rounded.TouchApp, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -373,6 +380,8 @@ internal fun InputRemapDialog(gameKey: String?, onDismiss: () -> Unit) {
         }
         loaded = true
     }
+    // A TV dialog puts the focus on what it shows first, so it opens with its content.
+    if (!loaded && LocalTvUiEnvironment.current.enabled) return
 
     fun save(next: InputRemapProfile) {
         profile = next
@@ -477,7 +486,7 @@ private fun RemapProfileEditor(profile: InputRemapProfile, onChange: (InputRemap
         )
 
         RemapGroupTitle(stringResource(R.string.controls_remap_buttons))
-        RemapHint(stringResource(R.string.controls_remap_buttons_desc))
+        RemapHint(stringResource(if (LocalTvUiEnvironment.current.enabled) R.string.controls_remap_buttons_desc_tv else R.string.controls_remap_buttons_desc))
         FlowRow(
             modifier = Modifier.padding(horizontal = ItemInset),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -744,7 +753,7 @@ internal fun GameMenuEdgeHandleSettingsContent() {
             modifier = Modifier.padding(horizontal = ItemInset)
         )
         FadingLazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().tvFocusGroup(),
             contentPadding = PaddingValues(horizontal = ItemInset),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -867,6 +876,8 @@ private fun HandleStylePreview(
         Surface(
             modifier = Modifier
                 .size(width = 76.dp, height = 96.dp)
+                .tvChosen(selected)
+                .focusFrame(shape, outlined = selected)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
             shape = shape,
             color = Color.Transparent,

@@ -1,5 +1,8 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.sliderHelp
+import com.sbro.emucorev.ui.common.sliderGroup
+import com.sbro.emucorev.ui.common.SliderFocus
 import com.sbro.emucorev.data.store.StoreKind
 import com.sbro.emucorev.data.store.StoreFontPacks
 import com.sbro.emucorev.ui.common.fadingHorizontalScroll
@@ -284,12 +287,14 @@ fun CustomizationTab(
             StoreEntryButton(tab = "wallpapers", horizontalPadding = 0.dp)
         }
 
-        TouchControlStyleSection(
-            settings = settings,
-            onStyleSelected = viewModel::updateTouchControlVisualStyle,
-            onPressEffectSelected = viewModel::updateTouchControlPressEffect
-        )
-        StoreEntryButton(tab = "controls")
+        if (touchSettingsShown()) {
+            TouchControlStyleSection(
+                settings = settings,
+                onStyleSelected = viewModel::updateTouchControlVisualStyle,
+                onPressEffectSelected = viewModel::updateTouchControlPressEffect
+            )
+            StoreEntryButton(tab = "controls")
+        }
 
         DrawerStyleSection(
             selected = settings.drawerVisualStyle,
@@ -630,14 +635,15 @@ private fun CustomizationSlider(
     horizontalPadding: Dp = SettingsRowHorizontalPadding
 ) {
     // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp)) {
+    val sliderFocus = remember { SliderFocus() }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding, vertical = 8.dp).sliderGroup(sliderFocus)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             com.sbro.emucorev.ui.common.TitleWithHelp(
                 text = title,
                 helpText = help,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).sliderHelp(sliderFocus)
             )
         }
         Text(

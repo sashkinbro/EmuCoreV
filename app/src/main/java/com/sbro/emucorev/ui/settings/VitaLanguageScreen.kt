@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.tv.TvPageStart
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -68,7 +73,16 @@ fun VitaLanguageScreen(
     val options = remember { VitaLangOptions }
     val backClick = rememberDebouncedClick(onClick = onBackClick)
 
+    // A TV starts at the chosen language.
+    val chosen = options.indexOfFirst { it.value == uiState.coreConfig.sysLang }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = if (LocalTvUiEnvironment.current.enabled) (chosen - 1).coerceAtLeast(0) else 0
+    )
+    val chosenFocus = remember { FocusRequester() }
+    TvPageStart { chosenFocus.requestFocus() }
+
     FadingLazyColumn(
+        state = listState,
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -90,7 +104,8 @@ fun VitaLanguageScreen(
                 selected = option.value == uiState.coreConfig.sysLang,
                 onClick = {
                     viewModel.updateCoreSettings { it.copy(sysLang = option.value) }
-                }
+                },
+                modifier = if (option.value == uiState.coreConfig.sysLang) Modifier.focusRequester(chosenFocus) else Modifier
             )
         }
     }
@@ -109,13 +124,15 @@ private fun VitaLanguageHeader(onBackClick: () -> Unit) {
 private fun VitaLanguageOptionRow(
     option: VitaLangOption,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     SettingsLanguageOptionCard(
         badgeText = option.shortLabel,
         title = option.nativeLabel,
         subtitle = null,
         selected = selected,
-        onClick = onClick
+        onClick = onClick,
+        modifier = modifier
     )
 }

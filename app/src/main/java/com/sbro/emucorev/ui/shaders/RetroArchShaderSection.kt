@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.shaders
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.draw.clip
+import com.sbro.emucorev.ui.common.focusFrame
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.safeLaunch
 import com.sbro.emucorev.ui.common.showNoDocumentPickerMessage
 import android.net.Uri
@@ -274,13 +279,25 @@ fun RetroArchShaderSettingsSection(
                 Text(strings.unsupported, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
             Column(verticalArrangement = Arrangement.spacedBy(if (perGame) 8.dp else 12.dp)) {
+                // With a remote the whole row is the switch: the small one at its end is out of the way down.
+                val tv = LocalTvUiEnvironment.current.enabled
+                val switchEnabled = state.supported && !state.loading && !state.installing && state.selectedPresetPath.isNotBlank()
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(
+                        if (tv) {
+                            Modifier.focusFrame(neonShape(14.dp))
+                                .clip(neonShape(14.dp))
+                                .toggleable(value = state.enabled, enabled = switchEnabled, role = Role.Switch, onValueChange = onEnabledChange)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        } else {
+                            Modifier
+                        }
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(strings.enabled, style = MaterialTheme.typography.bodyLarge)
-                    Switch(checked = state.enabled, onCheckedChange = onEnabledChange, enabled = state.supported && !state.loading && !state.installing && state.selectedPresetPath.isNotBlank())
+                    Switch(checked = state.enabled, onCheckedChange = onEnabledChange.takeUnless { tv }, enabled = switchEnabled)
                 }
                 if (state.context != RetroArchShaderUiContext.GLOBAL && onUseGlobal != null && (!perGame || state.inheritsGlobal)) {
                     if (state.inheritsGlobal) {

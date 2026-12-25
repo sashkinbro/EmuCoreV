@@ -1,5 +1,12 @@
 package com.sbro.emucorev.ui.library
 
+import com.sbro.emucorev.ui.theme.style.FilledTonalButton
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import com.sbro.emucorev.tv.TvPageStart
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,9 +98,9 @@ import androidx.compose.material.icons.rounded.ViewCarousel
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -159,11 +166,15 @@ fun LibraryScreen(
     onOpenAchievements: (String) -> Unit,
     onOpenProSettings: (() -> Unit)? = null,
     onMenuClick: (() -> Unit)? = null,
+    onInstallGame: (() -> Unit)? = null,
     shelfMode: Boolean = false,
     onShelfModeChanged: (Boolean) -> Unit = {},
     viewModel: LibraryViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val tv = LocalTvUiEnvironment.current.enabled
+    val startFocus = remember { FocusRequester() }
+    TvPageStart(loading = uiState.isLoading) { !shelfMode && startFocus.requestFocus() }
     val guestTransfers by rememberGuestTransfers(onInstalled = viewModel::refresh)
     val transferScope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -240,6 +251,8 @@ fun LibraryScreen(
     }
     val coverArt = remember(context) { CoverArtRepository.get(context) }
     val coverStyle by coverArt.style.collectAsState()
+    // On a TV the page starts on its first game: a recent one, or else the first of the list.
+    val startGame = uiState.items.firstOrNull().takeUnless { showRecentGames && uiState.recentItems.isNotEmpty() }
     val prefetchCover: suspend (String) -> Unit = remember(context, uiState.items, uiState.artworkVersion, coverStyle) {
         val gamesById = uiState.items.associateBy { it.titleId }
         val load: suspend (String) -> Unit = { titleId ->
@@ -389,7 +402,11 @@ fun LibraryScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = gameCountSubtitle,
+                                text = if (tv && uiState.items.isNotEmpty()) {
+                                    "$gameCountSubtitle  ·  ${stringResource(R.string.tv_hold_ok_options)}"
+                                } else {
+                                    gameCountSubtitle
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -512,10 +529,27 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.82f),
                             textAlign = TextAlign.Center
                         )
-                        Button(shape = neonButtonShape(), onClick = refreshClick) {
-                            Icon(Icons.Rounded.FolderOpen, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.library_refresh))
+                        if (tv && onInstallGame != null) {
+                            Button(
+                                shape = neonButtonShape(),
+                                onClick = onInstallGame,
+                                modifier = Modifier.focusRequester(startFocus)
+                            ) {
+                                Icon(Icons.Rounded.Archive, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.shell_install_content))
+                            }
+                            FilledTonalButton(shape = neonButtonShape(), onClick = refreshClick) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.library_refresh))
+                            }
+                        } else {
+                            Button(shape = neonButtonShape(), onClick = refreshClick) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.library_refresh))
+                            }
                         }
                     }
                 }
@@ -529,7 +563,8 @@ fun LibraryScreen(
                             artworkVersion = uiState.artworkVersion,
                             coverScale = customization.coverSizePercent / 100f,
                             onLaunchGame = onLaunchGame,
-                            contextMenu = gameContextMenu
+                            contextMenu = gameContextMenu,
+                            startFocus = startFocus
                         )
                     }
                 }
@@ -541,6 +576,7 @@ fun LibraryScreen(
             items(uiState.items, key = { it.titleId }) { game ->
                 val selectGameClick = rememberDebouncedClick { onLaunchGame(game.titleId) }
                 val shape = neonShape(16.dp)
+                val start = game == startGame
                 var menuExpanded by remember(game.titleId) { mutableStateOf(false) }
                 val cardInteraction = remember(game.titleId) { MutableInteractionSource() }
                 val pressed by cardInteraction.collectIsPressedAsState()
@@ -549,6 +585,7 @@ fun LibraryScreen(
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (start) Modifier.focusRequester(startFocus) else Modifier)
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                             .clip(shape)
                             .gamepadFocusableCard(
@@ -629,6 +666,7 @@ fun LibraryScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .then(if (game == startGame) Modifier.focusRequester(startFocus) else Modifier)
                                     .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                                     .gamepadFocusableCard(shape = shape, interactionSource = cardInteraction, addFocusTarget = false, showIdleBorder = !is3dCover)
                                     .combinedClickable(
@@ -850,12 +888,18 @@ private fun LibraryGameContextMenu(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
     ) {
         Spacer(Modifier.height(8.dp))
-        LibraryGameContextMenuItem(
-            text = addShortcutLabel,
-            icon = Icons.Rounded.Add,
-            onClick = onAddShortcut
-        )
-        LibraryGameContextMenuDivider()
+        // The home screen of a TV may have no place for shortcuts.
+        val context = LocalContext.current
+        val shortcuts = !LocalTvUiEnvironment.current.enabled ||
+            remember(context) { ShortcutManagerCompat.isRequestPinShortcutSupported(context) }
+        if (shortcuts) {
+            LibraryGameContextMenuItem(
+                text = addShortcutLabel,
+                icon = Icons.Rounded.Add,
+                onClick = onAddShortcut
+            )
+            LibraryGameContextMenuDivider()
+        }
         LibraryGameContextMenuItem(
             text = manageGameSettingsLabel,
             icon = Icons.Rounded.Tune,
@@ -972,8 +1016,10 @@ private fun LibraryRecentRow(
     artworkVersion: Long,
     coverScale: Float,
     onLaunchGame: (String) -> Unit,
-    contextMenu: @Composable (com.sbro.emucorev.data.InstalledVitaGame, Boolean, () -> Unit) -> Unit
+    contextMenu: @Composable (com.sbro.emucorev.data.InstalledVitaGame, Boolean, () -> Unit) -> Unit,
+    startFocus: FocusRequester
 ) {
+    val tv = LocalTvUiEnvironment.current.enabled
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = stringResource(R.string.library_recent_title),
@@ -999,6 +1045,7 @@ private fun LibraryRecentRow(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .then(if (game == games.first()) Modifier.focusRequester(startFocus) else Modifier)
                             .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
                             .gamepadFocusableCard(shape = RectangleShape, interactionSource = interaction, addFocusTarget = false, showIdleBorder = !is3dCover)
                             .combinedClickable(
@@ -1022,8 +1069,10 @@ private fun LibraryRecentRow(
                             text = game.title,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            maxLines = if (tv) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            // The focus frame goes round the name as well.
+                            modifier = if (tv) Modifier.padding(start = 6.dp, end = 6.dp, bottom = 6.dp) else Modifier
                         )
                     }
                     contextMenu(game, menuExpanded) { menuExpanded = false }

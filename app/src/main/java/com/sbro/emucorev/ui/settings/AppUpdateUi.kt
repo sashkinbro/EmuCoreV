@@ -4,6 +4,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.controllerFocus
 import com.sbro.emucorev.ui.theme.neon.neonButtonShape
+import com.sbro.emucorev.ui.common.tvReadable
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -308,7 +310,8 @@ private fun ReleaseDetailsDialog(release: AppUpdateRelease, onDismiss: () -> Uni
                     }
 
                     UpdateDialogSection(
-                        title = stringResource(R.string.settings_updates_release_notes_title)
+                        title = stringResource(R.string.settings_updates_release_notes_title),
+                        modifier = Modifier.tvReadable(neonShape(20.dp))
                     ) {
                         Text(
                             text = displayReleaseNotes(release.body)
@@ -445,10 +448,11 @@ private fun UpdateInfoRow(icon: ImageVector, title: String, body: String) {
 @Composable
 private fun UpdateDialogSection(
     title: String,
+    modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = neonShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.24f),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))

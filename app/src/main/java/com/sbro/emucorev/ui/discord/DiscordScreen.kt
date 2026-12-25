@@ -36,7 +36,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import com.sbro.emucorev.ui.theme.style.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import com.sbro.emucorev.ui.theme.style.Surface
@@ -50,6 +50,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.sbro.emucorev.tv.TvPageStart
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
@@ -57,7 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sbro.emucorev.R
 import com.sbro.emucorev.discord.DiscordConnectionStatus
@@ -170,7 +173,10 @@ fun DiscordScreen(onBackClick: () -> Unit) {
                                 )
                             }
                         }
-                        IconButton(onClick = { showInfo = true }) {
+                        // Without the SDK the other controls at the top are off, and a TV would start at the last one.
+                        val infoFocus = remember { FocusRequester() }
+                        if (!state.sdkAvailable) TvPageStart { infoFocus.requestFocus() }
+                        IconButton(onClick = { showInfo = true }, modifier = Modifier.focusRequester(infoFocus)) {
                             Icon(
                                 imageVector = Icons.Rounded.Info,
                                 contentDescription = stringResource(R.string.settings_help_content_description),

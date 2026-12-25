@@ -3,6 +3,8 @@
 
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.tvFocusGroup
+import com.sbro.emucorev.ui.common.tvChosen
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -49,6 +51,7 @@ import com.sbro.emucorev.ui.common.FadingLazyRow
 import com.sbro.emucorev.ui.common.gamepadFocusableCard
 import com.sbro.emucorev.ui.common.premiumFilterChipColors
 import com.sbro.emucorev.ui.theme.neon.neonChipShape
+import com.sbro.emucorev.ui.common.focusFrame
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.style.FilterChip
 import com.sbro.emucorev.ui.theme.style.Surface
@@ -136,7 +139,7 @@ internal fun HubWallpaperRow(backgroundPath: String?, contentPadding: PaddingVal
     }
     val choose = rememberHubChooser()
     FadingLazyRow(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().tvFocusGroup(),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -154,8 +157,10 @@ private fun WallpaperCard(label: String, selected: Boolean, picture: Any, onClic
         modifier = Modifier
             .width(156.dp)
             .aspectRatio(16f / 9f)
-            .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false)
-            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick),
+            .tvChosen(selected)
+            .focusFrame(shape, outlined = selected)
+            .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .gamepadFocusableCard(shape = shape, interactionSource = interactionSource, addFocusTarget = false),
         shape = shape,
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(

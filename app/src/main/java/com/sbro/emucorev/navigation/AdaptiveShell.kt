@@ -33,6 +33,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.tv.TvMenuItem
+import com.sbro.emucorev.tv.TvMenuSection
+import com.sbro.emucorev.tv.TvShell
+import com.sbro.emucorev.tv.rememberTvFilesMenuItem
 import com.sbro.emucorev.ui.theme.neon.neonShape
 import com.sbro.emucorev.ui.theme.neon.neonShapeCorners
 import androidx.compose.foundation.verticalScroll
@@ -144,6 +149,64 @@ fun AdaptiveShell(
     content: @Composable ((() -> Unit)?) -> Unit
 ) {
     val drawerVisualStyle = LocalCustomizationSettings.current.drawerVisualStyle
+    if (LocalTvUiEnvironment.current.enabled) {
+        val context = LocalContext.current
+        val proState by remember(context) { ProPurchaseManager.getInstance(context) }.state.collectAsState()
+        val openProjects = LocalOpenProjects.current
+        val openHub = LocalOpenHub.current
+        val openVitaMode = LocalOpenVitaMode.current
+        fun item(icon: ImageVector, label: String, destination: PrimaryDestination?, onClick: (() -> Unit)?) =
+            onClick?.let { TvMenuItem(icon, label, selected = destination == selected, onClick = it) }
+        TvShell(
+            sections = listOf(
+                TvMenuSection(
+                    stringResource(R.string.shell_quick_actions),
+                    listOfNotNull(
+                        item(Icons.Rounded.Games, stringResource(R.string.nav_library), PrimaryDestination.Library, onNavigateLibrary),
+                        item(Icons.Rounded.VideogameAsset, stringResource(R.string.nav_vita_mode), null, openVitaMode),
+                        item(Icons.Rounded.SettingsEthernet, stringResource(R.string.nav_setup), PrimaryDestination.Setup, onNavigateSetup),
+                        item(Icons.Rounded.Search, stringResource(R.string.nav_catalog), PrimaryDestination.Search, onNavigateSearch),
+                        item(Icons.Rounded.Newspaper, stringResource(R.string.hub_title), PrimaryDestination.Hub, openHub),
+                        item(Icons.Rounded.EmojiEvents, stringResource(R.string.nav_achievements), PrimaryDestination.Achievements, onNavigateAchievements),
+                        item(Icons.Rounded.AccountCircle, stringResource(R.string.nav_profile), PrimaryDestination.Profile, onNavigateProfile),
+                        item(Icons.Rounded.Forum, stringResource(R.string.discord_title), PrimaryDestination.Discord, onNavigateDiscord)
+                    )
+                ),
+                TvMenuSection(
+                    stringResource(R.string.shell_setup_section),
+                    listOfNotNull(
+                        item(Icons.Rounded.SystemUpdateAlt, stringResource(R.string.shell_install_firmware), null, onInstallFirmware),
+                        item(Icons.Rounded.Inventory2, stringResource(R.string.shell_install_content), null, onInstallContent),
+                        item(Icons.Rounded.Refresh, stringResource(R.string.library_refresh), null, onRefreshLibrary),
+                        rememberTvFilesMenuItem()
+                    )
+                ),
+                TvMenuSection(
+                    stringResource(R.string.shell_tools_section),
+                    listOfNotNull(
+                        item(Icons.Rounded.Tune, stringResource(R.string.nav_game_manager), PrimaryDestination.GameManager, onNavigateGameManager),
+                        item(Icons.Rounded.QueryStats, stringResource(R.string.nav_play_time), PrimaryDestination.PlayTime, onNavigatePlayTime),
+                        item(Icons.Rounded.Save, stringResource(R.string.nav_save_manager), PrimaryDestination.SaveData, onNavigateSaveData),
+                        item(Icons.Rounded.History, stringResource(R.string.nav_save_states), PrimaryDestination.SaveStates, onNavigateSaveStates),
+                        item(Icons.Rounded.AutoFixHigh, stringResource(R.string.nav_cheat_manager), PrimaryDestination.CheatManager, onNavigateCheatManager.takeIf { CHEATS_ENABLED })
+                    )
+                ),
+                TvMenuSection(
+                    stringResource(R.string.shell_app_section),
+                    listOfNotNull(
+                        item(Icons.Rounded.Settings, stringResource(R.string.nav_settings), PrimaryDestination.Settings, onNavigateSettings),
+                        item(Icons.Rounded.Apps, stringResource(R.string.projects_title), PrimaryDestination.Projects, openProjects),
+                        item(Icons.Rounded.Feedback, stringResource(R.string.feedback_title), PrimaryDestination.Feedback, onNavigateFeedback)
+                    )
+                )
+            ),
+            menuEnabled = !immersiveContent,
+            logo = if (proState.isProUnlocked) R.drawable.ic_drawer_app_pro else R.drawable.ic_drawer_app,
+            itemShape = neonShape(if (drawerVisualStyle == DrawerVisualStyle.COMPACT) 12.dp else 18.dp),
+            content = { content(null) }
+        )
+        return
+    }
     val navContent: @Composable () -> Unit = {
         SideNavigation(
             selected = selected,

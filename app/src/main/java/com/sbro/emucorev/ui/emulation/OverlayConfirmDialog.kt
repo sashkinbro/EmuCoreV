@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -65,6 +66,8 @@ fun OverlayConfirmDialog(
     confirmTestTag: String? = null
 ) {
     val confirmFocus = remember { FocusRequester() }
+    // On a TV the buttons draw a frame themselves.
+    val buttonFocus = if (LocalTvUiEnvironment.current.enabled) Modifier else Modifier.controllerFocus(neonShape(16.dp))
     // again when a pad takes over from the finger: nothing can hold the focus in touch mode
     val inputMode = LocalInputModeManager.current.inputMode
     LaunchedEffect(inputMode) { val _ = runCatching { confirmFocus.requestFocus() } }
@@ -149,14 +152,14 @@ fun OverlayConfirmDialog(
                     // an empty dismissText leaves a single-button (acknowledge) dialog
                     if (dismissText.isNotEmpty()) TextButton(
                         onClick = onDismiss,
-                        modifier = Modifier.controllerFocus(neonShape(16.dp))
+                        modifier = buttonFocus
                     ) { Text(text = dismissText) }
                     TextButton(
                         onClick = onConfirm,
                         modifier = Modifier
                             .then(if (confirmTestTag != null) Modifier.testTag(confirmTestTag) else Modifier)
                             .focusRequester(confirmFocus)
-                            .controllerFocus(neonShape(16.dp))
+                            .then(buttonFocus)
                     ) { Text(text = confirmText, color = accent) }
                 }
             }

@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.hub
 
+import com.sbro.emucorev.ui.common.tvFocusText
+import com.sbro.emucorev.ui.common.focusText
+import com.sbro.emucorev.tv.TvVideoPlayer
+import com.sbro.emucorev.tv.TvImageViewer
+import com.sbro.emucorev.core.LocalTvUiEnvironment
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ContentValues
@@ -59,7 +64,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.Surface
 import androidx.compose.material3.Text
@@ -87,7 +92,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
+import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
@@ -161,6 +166,12 @@ fun HubImageViewer(
     onDismiss: () -> Unit
 ) {
     if (images.isEmpty()) return
+    if (LocalTvUiEnvironment.current.enabled) {
+        TvImageViewer(title, images.size, startIndex, onDismiss, note = { images[it].attribution }) { page ->
+            HubImage(images[page], Modifier.fillMaxSize(), ContentScale.Fit)
+        }
+        return
+    }
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val repository = remember(context) { HubRepository.get(context) }
@@ -254,6 +265,8 @@ fun HubImageViewer(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Color.Black.copy(alpha = 0.62f))
+                        .focusText()
+                        .tvFocusText()
                         .clickable(enabled = current.sourceUrl != null) {
                             current.sourceUrl?.let { val _ = runCatching { uriHandler.openUri(it) } }
                         }
@@ -373,7 +386,8 @@ fun HubVideoPlayer(
     val configuration = LocalConfiguration.current
     val layoutDirection = LocalLayoutDirection.current
     val activity = remember(context) { context.findActivity() }
-    val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val tv = LocalTvUiEnvironment.current.enabled
+    val isLandscape = !tv && configuration.screenWidthDp > configuration.screenHeightDp
     val topInset = appScreenTopPadding()
     val cutoutPadding = WindowInsets.displayCutout.asPaddingValues()
     val cutoutStart = cutoutPadding.calculateStartPadding(layoutDirection)
@@ -387,6 +401,7 @@ fun HubVideoPlayer(
             }
         }
     }
+    if (LocalTvUiEnvironment.current.enabled) return TvVideoPlayer(title, listOf(normalizedYoutubeId), 0, onDismiss)
     val options = remember {
         IFramePlayerOptions.Builder(context).controls(1).build()
     }

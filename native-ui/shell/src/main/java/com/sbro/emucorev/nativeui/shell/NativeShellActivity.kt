@@ -80,6 +80,7 @@ open class NativeShellActivity : NativeActivity() {
     private external fun nativeEnterHomeEditMode()
     private external fun nativeSetNotificationAlerts(on: Boolean)
     private external fun nativeSetBatteryPercent(on: Boolean)
+    private external fun nativeSetRemoteMode(on: Boolean)
     private external fun nativeShowVolume(level: Float)
     private external fun nativeManual(pages: Int)
     private external fun nativePasscode(kind: Int, width: Int, height: Int)
@@ -428,15 +429,24 @@ open class NativeShellActivity : NativeActivity() {
 
     private var picking = false
 
+    /** On a TV: everything has to work with a remote alone, without touches and without a gamepad's buttons. */
+    protected open val remoteOnly: Boolean get() = false
+
+    /** Who shows a link where there may be no browser, as on a TV; null: the device's own app. */
+    protected open fun linkIntent(url: String): android.content.Intent? = null
+
+    /** Who answers a request for a document; the host has a browser of its own for TVs without a system picker. */
+    protected open fun documentIntent(intent: android.content.Intent): android.content.Intent = intent
+
     private fun pick(request: Int, mime: String) { mainHandler.post {
         // One system picker at a time: a double tap must not stack two of them.
         if (closed.get() || isFinishing || picking) return@post
         picking = true
         runCatching {
-            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            startActivityForResult(documentIntent(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(android.content.Intent.CATEGORY_OPENABLE)
                 type = mime
-            }, request)
+            }), request)
         }.onFailure { picking = false; Log.w(TAG, "No document picker", it) }
     } }
 
@@ -451,11 +461,11 @@ open class NativeShellActivity : NativeActivity() {
         picking = true
         documentPicked = onPicked
         runCatching {
-            startActivityForResult(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
+            startActivityForResult(documentIntent(android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(android.content.Intent.CATEGORY_OPENABLE)
                 type = "*/*"
                 putExtra(android.content.Intent.EXTRA_MIME_TYPES, mimeTypes)
-            }, REQUEST_DOCUMENT)
+            }), REQUEST_DOCUMENT)
         }.onFailure {
             picking = false
             documentPicked = null
@@ -1429,6 +1439,7 @@ open class NativeShellActivity : NativeActivity() {
         pageBackgrounds = readPageBackgrounds(storedLayout())
         nativeSetNotificationAlerts(shellSettings.notificationAlerts && shellSettings.downloadShow)
         nativeSetBatteryPercent(shellSettings.showBatteryPercent)
+        nativeSetRemoteMode(remoteOnly)
         applyPasscodeLock()
         ShellTextOptions.larger = shellSettings.largerText
         ShellTextOptions.bold = shellSettings.boldText
@@ -1808,16 +1819,20 @@ open class NativeShellActivity : NativeActivity() {
     private fun searchWeb(titleId: String) {
         val name = catalogEntries.firstOrNull { it.id == titleId }?.title?.takeIf(String::isNotBlank) ?: titleId
         val query = "$name PS Vita"
-        startOutside(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query),
-            Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
+        val page = "https://www.google.com/search?q=" + Uri.encode(query)
+        val shown = linkIntent(page)
+        if (shown != null) startOutside(shown)
+        else startOutside(Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query), Intent(Intent.ACTION_VIEW, Uri.parse(page)))
     }
 
     private fun openLink(url: String) =
-        startOutside(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
+        startOutside(linkIntent(url) ?: Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE))
 
     private fun startOutside(vararg intents: Intent) = mainHandler.post {
         if (closed.get() || isFinishing) return@post
-        intents.any { runCatching { startActivity(it) }.isSuccess }
+        val opened = intents.any { runCatching { startActivity(it) }.isSuccess }
+        // A TV often has one settings app without the pages of a phone.
+        if (!opened && remoteOnly) runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
     }
 
     private fun guideLanguage(): String = Locale.getDefault().language.takeIf { it in GUIDE_LANGUAGES } ?: "en"

@@ -1,5 +1,10 @@
 package com.sbro.emucorev.ui.catalog
 
+import androidx.compose.foundation.focusGroup
+import com.sbro.emucorev.core.LocalTvUiEnvironment
+import com.sbro.emucorev.tv.tvBackToTop
+import com.sbro.emucorev.ui.common.tvPassedBy
+import com.sbro.emucorev.ui.common.tvHoldOk
 import androidx.compose.ui.draw.clip
 import com.sbro.emucorev.ui.common.AppAlertDialog
 import com.sbro.emucorev.ui.common.controllerFocus
@@ -57,10 +62,10 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import com.sbro.emucorev.ui.theme.style.Button
 import com.sbro.emucorev.ui.theme.style.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.sbro.emucorev.ui.theme.style.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import com.sbro.emucorev.ui.theme.style.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.sbro.emucorev.ui.theme.style.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -87,7 +92,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
@@ -188,7 +193,8 @@ fun CatalogScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
-                        Column {
+                        // One group: down from the buttons at the right comes to the filters, not to a game past them.
+                        Column(if (LocalTvUiEnvironment.current.enabled) Modifier.focusGroup() else Modifier) {
                             ScreenTopBar(
                                 title = stringResource(R.string.catalog_title),
                                 onBackClick = guardedBackClick,
@@ -555,7 +561,7 @@ private fun CatalogGameCard(
     var showProfileMenu by remember { mutableStateOf(false) }
     var is3dCover by remember(game.igdbId) { mutableStateOf(false) }
     Surface(
-        modifier = (modifier).controllerFocus(shape = RectangleShape),
+        modifier = (modifier).tvHoldOk { showProfileMenu = true }.controllerFocus(shape = RectangleShape),
         shape = RectangleShape,
         color = if (is3dCover) Color.Transparent else MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -626,7 +632,7 @@ private fun CatalogGameCard(
                 ) {
                     IconButton(
                         onClick = { showProfileMenu = true },
-                        modifier = Modifier.size(36.dp)
+                        modifier = Modifier.size(36.dp).tvPassedBy()
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
@@ -875,6 +881,7 @@ private fun ScrollToTopButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    if (tvBackToTop(visible, onClick)) return
     val guardedClick = rememberDebouncedClick(onClick = onClick)
     AnimatedVisibility(
         visible = visible,

@@ -27,6 +27,7 @@ class CheatManagerViewModel(application: Application) : AndroidViewModel(applica
 
     data class UiState(
         val games: List<InstalledVitaGame> = emptyList(),
+        val gamesLoaded: Boolean = false,
         val selectedTitleId: String = "",
         val snapshot: VitaCheatSnapshot = VitaCheatSnapshot.EMPTY,
         val catalog: List<CheatCatalogEntry> = emptyList(),
@@ -49,7 +50,7 @@ class CheatManagerViewModel(application: Application) : AndroidViewModel(applica
             val games = withContext(Dispatchers.IO) {
                 InstalledGameRepository().loadInstalledGames(getApplication())
             }
-            _state.update { it.copy(games = games, selectedTitleId = games.firstOrNull()?.titleId.orEmpty()) }
+            _state.update { it.copy(games = games, gamesLoaded = true, selectedTitleId = games.firstOrNull()?.titleId.orEmpty()) }
             refreshCheats()
             loadCatalog()
         }
