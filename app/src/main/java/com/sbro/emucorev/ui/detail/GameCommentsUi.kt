@@ -604,6 +604,7 @@ internal fun CommentSignInDialog(
     val password = passwordState.text.toString()
     var displayName by rememberSaveable { mutableStateOf("") }
     var createMode by rememberSaveable { mutableStateOf(false) }
+    var withGoogle by rememberSaveable { mutableStateOf(false) }
 
     SettingsStyledDialog(
         title = stringResource(R.string.profile_auth_title),
@@ -619,10 +620,17 @@ internal fun CommentSignInDialog(
         OutlinedButton(
             shape = neonButtonShape(),
             enabled = !isLoading,
-            onClick = { context.findHostActivity()?.let(onGoogleSignIn) },
+            onClick = {
+                withGoogle = true
+                context.findHostActivity()?.let(onGoogleSignIn)
+            },
             modifier = Modifier.fillMaxWidth()
         ) {
-            Icon(Icons.Rounded.AccountCircle, contentDescription = null)
+            if (isLoading && withGoogle) {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp).padding(3.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Rounded.AccountCircle, contentDescription = null)
+            }
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.profile_google_sign_in))
         }
@@ -662,11 +670,12 @@ internal fun CommentSignInDialog(
             shape = neonButtonShape(),
             enabled = !isLoading && email.isNotBlank() && password.isNotBlank(),
             onClick = {
+                withGoogle = false
                 if (createMode) onCreateAccount(email, password, displayName) else onSignIn(email, password)
             },
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (isLoading) {
+            if (isLoading && !withGoogle) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
             }

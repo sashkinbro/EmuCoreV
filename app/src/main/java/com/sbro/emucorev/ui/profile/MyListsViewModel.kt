@@ -28,6 +28,7 @@ data class MyListsUiState(
     val isSignedIn: Boolean = false,
     val accountEmail: String? = null,
     val isCloudBusy: Boolean = false,
+    val isCloudRestoring: Boolean = false,
     val cloudMessage: String? = null
 ) {
     val totalCount: Int
@@ -61,7 +62,7 @@ class MyListsViewModel(application: Application) : AndroidViewModel(application)
         getApplication<Application>().getString(R.string.profile_backup_done)
     }
 
-    fun restore() = runCloudAction {
+    fun restore() = runCloudAction(restoring = true) {
         val entries = cloudRepository.restore()
         repository.replaceAll(entries)
         refreshGames()
@@ -72,9 +73,13 @@ class MyListsViewModel(application: Application) : AndroidViewModel(application)
         _uiState.value = _uiState.value.copy(cloudMessage = null)
     }
 
-    private fun runCloudAction(action: suspend () -> String) {
+    private fun runCloudAction(restoring: Boolean = false, action: suspend () -> String) {
         viewModelScope.launch(Dispatchers.IO) {
-            _uiState.value = _uiState.value.copy(isCloudBusy = true, cloudMessage = null)
+            _uiState.value = _uiState.value.copy(
+                isCloudBusy = true,
+                isCloudRestoring = restoring,
+                cloudMessage = null
+            )
             val message = runCatching { action() }.fold(
                 onSuccess = { it.takeIf(String::isNotBlank) },
                 onFailure = {

@@ -1163,10 +1163,12 @@ fun EmulationOverlayHost(
             onCheatsReload = {
                 cheatSnapshot = withContext(cheatWorkDispatcher) { CheatBridge.snapshot(gameId) }
             },
-            onSaveStateSlotSelected = { slot -> selectedSaveStateSlot = slot },
+            // One save, load or delete at a time: the buttons keep their look meanwhile, so a second press ends here.
+            onSaveStateSlotSelected = { slot -> if (!saveStateBusy) selectedSaveStateSlot = slot },
             onSaveStateSave = { slot ->
                 val exists = saveStateSlots.firstOrNull { it.slot == slot }?.exists == true
-                if (exists && confirmSaveStateActions) {
+                if (saveStateBusy) Unit
+                else if (exists && confirmSaveStateActions) {
                     pendingSaveStateAction = SaveStateAction.Save(slot, overwrite = true)
                 } else {
                     performSaveStateAction(SaveStateAction.Save(slot, overwrite = exists))
@@ -1174,14 +1176,14 @@ fun EmulationOverlayHost(
             },
             onSaveStateLoad = { slot ->
                 val target = saveStateSlots.firstOrNull { it.slot == slot }
-                if (target != null && target.exists) {
+                if (!saveStateBusy && target != null && target.exists) {
                     if (confirmSaveStateActions) pendingSaveStateAction = SaveStateAction.Load(slot)
                     else performSaveStateAction(SaveStateAction.Load(slot))
                 }
             },
-            onSaveStateDelete = { slot -> pendingSaveStateAction = SaveStateAction.Delete(slot) },
-            onQuickSaveState = { requestQuickSave() },
-            onQuickLoadState = { requestQuickLoad() }
+            onSaveStateDelete = { slot -> if (!saveStateBusy) pendingSaveStateAction = SaveStateAction.Delete(slot) },
+            onQuickSaveState = { if (!saveStateBusy) requestQuickSave() },
+            onQuickLoadState = { if (!saveStateBusy) requestQuickLoad() }
         )
 
         // Gamepad hotkeys (Select + button, Settings → Controls) run the same actions as the menu.
@@ -1204,7 +1206,7 @@ fun EmulationOverlayHost(
             }
         }
 
-        val companionSaveReady = gameId.isNotBlank() && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active
+        val companionSaveReady = gameId.isNotBlank() && !launchStateLoading.active
         SecondDisplayHost(
             session = secondDisplaySession,
             active = activity.isGameSession && gameId.isNotBlank() && !activity.exitInProgress,
@@ -1303,7 +1305,7 @@ fun EmulationOverlayHost(
         ) {
             EmulationQuickBar(
                 paused = effectivePaused,
-                quickActionsEnabled = !saveStateBusy && gameId.isNotBlank(),
+                quickActionsEnabled = gameId.isNotBlank(),
                 onPauseToggle = menuCallbacks.onPauseToggle,
                 onQuickSave = menuCallbacks.onQuickSaveState,
                 onQuickLoad = menuCallbacks.onQuickLoadState,
@@ -1380,7 +1382,7 @@ fun EmulationOverlayHost(
                 icon = quickDockIcon(id, paused),
                 label = quickDockLabel(id, paused),
                 enabled = when (id) {
-                    QuickDockActionId.SAVE, QuickDockActionId.LOAD -> !saveStateBusy && gameId.isNotBlank()
+                    QuickDockActionId.SAVE, QuickDockActionId.LOAD -> gameId.isNotBlank()
                     else -> true
                 },
                 active = when (id) {
@@ -1391,8 +1393,8 @@ fun EmulationOverlayHost(
                 },
                 onClick = {
                     when (id) {
-                        QuickDockActionId.SAVE -> { quickDockOpen = false; requestQuickSave() }
-                        QuickDockActionId.LOAD -> { quickDockOpen = false; requestQuickLoad() }
+                        QuickDockActionId.SAVE -> { quickDockOpen = false; if (!saveStateBusy) requestQuickSave() }
+                        QuickDockActionId.LOAD -> { quickDockOpen = false; if (!saveStateBusy) requestQuickLoad() }
                         QuickDockActionId.SCREENSHOT -> { quickDockOpen = false; takeDockScreenshot() }
                         QuickDockActionId.PAUSE -> menuCallbacks.onPauseToggle()
                         QuickDockActionId.CONTROLS -> menuCallbacks.onControlsVisibility()
@@ -1490,6 +1492,7 @@ fun EmulationOverlayHost(
                                         selectedSlot = selectedSaveStateSlot,
                                         busy = saveStateBusy,
                                         busySaving = saveStateBusySaving || autoSaving,
+                                        busyLoading = saveStateBusyLoading,
                                         canInteract = !activity.exitInProgress
                                     ),
                                     paused = effectivePaused,

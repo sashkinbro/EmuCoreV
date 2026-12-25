@@ -859,7 +859,9 @@ private fun SaveStatesTab(
     val selected = slotOrder[selectedIndex]
     val slot = saveStates.slots.firstOrNull { it.slot == selected }
     val hasState = slot?.exists == true
-    val busy = saveStates.busy || !saveStates.canInteract
+    // While a state is saved or loaded the buttons keep their look and only the pressed one shows the progress;
+    // the callbacks take no second action meanwhile.
+    val ready = saveStates.canInteract
     val statusText = if (slot?.exists == true && slot.unsupported) {
         stringResource(R.string.savestate_unsupported_version)
     } else if (slot?.exists == true) {
@@ -888,8 +890,8 @@ private fun SaveStatesTab(
                     color = palette.textPrimary, modifier = Modifier.weight(1f))
                 SaveStateSlotSwitcher(
                     label = if (selected == SaveStateRepository.QUICK_SLOT) saveStateSlotLabel(selected) else selected.toString(),
-                    canGoPrevious = selectedIndex > 0 && !busy,
-                    canGoNext = selectedIndex < slotOrder.lastIndex && !busy,
+                    canGoPrevious = selectedIndex > 0 && ready,
+                    canGoNext = selectedIndex < slotOrder.lastIndex && ready,
                     onPrevious = { callbacks.onSaveStateSlotSelected(slotOrder[selectedIndex - 1]) },
                     onNext = { callbacks.onSaveStateSlotSelected(slotOrder[selectedIndex + 1]) }
                 )
@@ -900,7 +902,7 @@ private fun SaveStatesTab(
                 color = palette.textSecondary, modifier = Modifier.fillMaxWidth())
             }
         }
-        SaveStateAutomationSection(gameId, enabled = !busy)
+        SaveStateAutomationSection(gameId, enabled = ready)
     }
 }
 
@@ -916,7 +918,9 @@ private fun SaveStateActionBar(
     val selected = slotOrder[slotOrder.indexOf(saveStates.selectedSlot).coerceAtLeast(0)]
     val selectedSlot = saveStates.slots.firstOrNull { it.slot == selected }
     val hasState = selectedSlot?.exists == true
-    val busy = saveStates.busy || !saveStates.canInteract
+    // While a state is saved or loaded the buttons keep their look and only the pressed one shows the progress;
+    // the callbacks take no second action meanwhile.
+    val ready = saveStates.canInteract
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -926,7 +930,7 @@ private fun SaveStateActionBar(
         SaveStateActionButton(
             icon = Icons.Rounded.Save,
             contentDescription = stringResource(R.string.emulation_savestate_save_action),
-            enabled = !busy,
+            enabled = ready,
             showProgress = saveStates.busy && saveStates.busySaving,
             onClick = { callbacks.onSaveStateSave(selected) },
             modifier = Modifier.weight(1f).focusRequester(saveActionFocus)
@@ -934,14 +938,14 @@ private fun SaveStateActionBar(
         SaveStateActionButton(
             icon = Icons.Rounded.Restore,
             contentDescription = stringResource(R.string.emulation_savestate_load_action),
-            enabled = hasState && selectedSlot.unsupported != true && !busy,
-            showProgress = saveStates.busy && !saveStates.busySaving,
+            enabled = hasState && selectedSlot.unsupported != true && ready,
+            showProgress = saveStates.busyLoading,
             onClick = { callbacks.onSaveStateLoad(selected) },
             modifier = Modifier.weight(1f)
         )
         if (hasState) {
             SaveStateDeleteButton(
-                enabled = !busy,
+                enabled = ready,
                 onClick = { callbacks.onSaveStateDelete(selected) }
             )
         }
@@ -1827,6 +1831,7 @@ data class SaveStateMenuState(
     val selectedSlot: Int = SaveStateRepository.QUICK_SLOT,
     val busy: Boolean = false,
     val busySaving: Boolean = false,
+    val busyLoading: Boolean = false,
     val canInteract: Boolean = true
 )
 
