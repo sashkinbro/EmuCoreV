@@ -264,3 +264,17 @@ internal fun Modifier.tvHoldOk(onHold: () -> Unit): Modifier {
 @Composable
 internal fun Modifier.tvPassedBy(): Modifier =
     if (LocalTvUiEnvironment.current.enabled) focusProperties { canFocus = false } else this
+
+/**
+ * A switch and the help of its name. The whole row is one stop, so a remote would pass the help by: Right leads
+ * to it and Left back.
+ */
+internal class HelpAside {
+    val row = FocusRequester()
+    val button = FocusRequester()
+}
+
+/** Marks the row of [aside]. Its help button gets [HelpAside.button], and [HelpAside.row] to return to. */
+@Composable
+internal fun Modifier.helpAside(aside: HelpAside, hasHelp: Boolean): Modifier =
+    if (LocalTvUiEnvironment.current.enabled && hasHelp) focusRequester(aside.row).focusProperties { right = aside.button } else this

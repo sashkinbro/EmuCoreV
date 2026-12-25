@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.gamemanager
 
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.settings.touchSettingsShown
 import com.sbro.emucorev.ui.common.tvChosen
 import com.sbro.emucorev.core.LocalTvUiEnvironment
@@ -1002,11 +1004,13 @@ internal fun ToggleRow(
     enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val aside = remember { HelpAside() }
     val shape = neonShape(18.dp)
     val interactionSource = remember { MutableInteractionSource() }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .helpAside(aside, true)
             .gamepadFocusableCard(enabled = enabled, shape = shape, interactionSource = interactionSource, addFocusTarget = false, showIdleBorder = false)
             .combinedClickable(
                 interactionSource = interactionSource,
@@ -1027,6 +1031,8 @@ internal fun ToggleRow(
             TitleWithHelp(
                 text = title,
                 helpText = description,
+                focusRequester = aside.button,
+                returnFocusRequester = aside.row,
                 modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f)
