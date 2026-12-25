@@ -37,6 +37,12 @@ static constexpr bool LOG_SYNC_PRIMITIVES = false;
 // * Helpers *
 // ***********
 
+// The attributes the console takes; any other bit is SCE_KERNEL_ERROR_ILLEGAL_ATTR there (every bit tried, program twin6).
+namespace allowed_attr {
+constexpr SceUInt32 semaphore = 0x2080, event_flag = 0x3080, mutex = 0x2086, lw_mutex = 0x2002, cond = 0x2080, lw_cond = 0x2000,
+                    rwlock = 0x2086, msg_pipe = 0x098F, event = 0x2980;
+}
+
 inline static int unknown_mutex_id(const char *export_name, SyncWeight weight) {
     if (weight == SyncWeight::Light)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_LW_MUTEX_ID);
@@ -209,12 +215,23 @@ void MsgPipe::on_delete() {
 // * Simple events *
 // *****************
 
+// A program may use only the upper eight bits of an event; the console marks an event that has any of them with bit 2.
+static constexpr SceUInt32 simple_event_user_bits = 0xFF000000;
+static constexpr SceUInt32 simple_event_with_mark(SceUInt32 pattern) {
+    return pattern ? pattern | 4 : 0;
+}
+
 SceUID simple_event_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt32 attr, SceUInt32 init_pattern) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::event)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
+
+    if (init_pattern & ~simple_event_user_bits)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PATTERN);
 
     const SceUID uid = kernel.get_next_uid();
 
@@ -225,7 +242,7 @@ SceUID simple_event_create(KernelState &kernel, MemState &mem, const char *expor
 
     const SimpleEventPtr event = std::make_shared<SimpleEvent>(attr);
     event->uid = uid;
-    event->pattern = init_pattern;
+    event->pattern = simple_event_with_mark(init_pattern);
     strncpy(event->name, name, KERNELOBJECT_MAX_NAME_LENGTH);
     event->attr = attr;
 
@@ -252,7 +269,7 @@ SceUID simple_event_find(KernelState &kernel, const char *export_name, const cha
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.simple_events.begin(), kernel.simple_events.end(), [=](const auto &event) {
-        return strncmp(event.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(event.second->attr) && strncmp(event.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.simple_events.end())
@@ -287,15 +304,17 @@ SceInt32 simple_event_waitorpoll(KernelState &kernel, const char *export_name, S
         return SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID;
 
     if (!continuation.resuming && result_pattern)
-        *result_pattern = event->pattern;
+        *result_pattern = event->pattern & wait_pattern;
 
     if (!continuation.resuming && (event->pattern & wait_pattern)) {
-        if (event->auto_reset)
-            // all common bits are zeroed
-            event->pattern &= ~wait_pattern;
-
         if (user_data)
             *user_data = event->last_user_data;
+
+        if (event->auto_reset) {
+            // all common bits are zeroed, the data goes with them
+            event->pattern &= ~wait_pattern;
+            event->last_user_data = 0;
+        }
 
         return SCE_KERNEL_OK;
     } else if (is_wait) {
@@ -307,12 +326,14 @@ SceInt32 simple_event_waitorpoll(KernelState &kernel, const char *export_name, S
             // set it only if a timeout occurs
             // otherwise set in simple_event_setorpulse
             if (user_data)
-                *user_data = event->last_user_data;
+                *user_data = 0;
             if (result_pattern)
-                *result_pattern = event->pattern;
+                *result_pattern = event->pattern & wait_pattern;
         }
         return err;
     } else {
+        if (user_data)
+            *user_data = 0;
         return SCE_KERNEL_ERROR_EVENT_COND;
     }
 }
@@ -334,9 +355,12 @@ SceInt32 simple_event_setorpulse(KernelState &kernel, const char *export_name, S
     if (!event_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID;
 
+    if (pattern & ~simple_event_user_bits)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PATTERN);
+
     const SceUInt32 old_pattern = event->pattern;
     const SceUInt64 old_user_data = event->last_user_data;
-    const SceUInt32 new_pattern = event->pattern | pattern;
+    const SceUInt32 new_pattern = event->pattern | simple_event_with_mark(pattern);
 
     event->pattern = new_pattern;
     event->last_user_data = user_data;
@@ -347,14 +371,16 @@ SceInt32 simple_event_setorpulse(KernelState &kernel, const char *export_name, S
             return false;
 
         if (wait.result_pattern)
-            *wait.result_pattern = new_pattern;
+            *wait.result_pattern = new_pattern & wait.pattern;
 
         if (wait.user_data)
             *wait.user_data = event->last_user_data;
 
-        if (event->auto_reset)
-            // all common bit are zeroed
+        if (event->auto_reset) {
+            // all common bits are zeroed, the data goes with them
             event->pattern &= ~wait.pattern;
+            event->last_user_data = 0;
+        }
 
         return true;
     });
@@ -383,13 +409,16 @@ SceInt32 simple_event_clear(KernelState &kernel, const char *export_name, SceUID
     if (!event_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID;
 
+    if (clear_pattern & ~simple_event_user_bits)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PATTERN);
+
     event->pattern &= clear_pattern;
 
     return SCE_KERNEL_OK;
 }
 
 SceInt32 simple_event_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id) {
-    return remove_sync_object(kernel.simple_events, kernel.mutex, event_id) ? SCE_KERNEL_OK : SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID;
+    return remove_sync_object(kernel.simple_events, kernel.mutex, event_id) ? SCE_KERNEL_OK : SCE_KERNEL_ERROR_UNKNOWN_SIMPLE_EVENT_ID;
 }
 
 // *********
@@ -403,6 +432,8 @@ inline uint64_t get_current_time() {
 SceUID timer_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt32 attr) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::event)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
@@ -436,7 +467,7 @@ SceUID timer_find(KernelState &kernel, const char *export_name, const char *pNam
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.timers.begin(), kernel.timers.end(), [=](const auto &timer) {
-        return strncmp(timer.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(timer.second->attr) && strncmp(timer.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.timers.end())
@@ -486,6 +517,11 @@ SceInt32 timer_set(KernelState &kernel, const char *export_name, SceUID thread_i
 SceInt32 timer_waitorpoll(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, SceUInt32 bit_pattern, SceUInt32 *result_pattern, SceUInt64 *user_data, SceUInt32 *timeout, bool is_wait, bool callbacks) {
     TimerPtr timer = find_wait_object(kernel, event_id, kernel.timers);
     if (!timer) {
+        // the answers are cleared also when there is no such event (measured, program twin1)
+        if (result_pattern)
+            *result_pattern = 0;
+        if (user_data)
+            *user_data = 0;
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_EVENT_ID);
     }
 
@@ -652,9 +688,15 @@ SceInt32 timer_stop(KernelState &kernel, const char *export_name, SceUID thread_
 // * Mutex *
 // *********
 
+SceUInt mutex_attr_of_firmware(const SceUInt attr) {
+    return attr & allowed_attr::mutex;
+}
+
 SceUID mutex_create(KernelState &kernel, MemState &mem, const char *export_name, const char *mutex_name, SceUID thread_id, SceUInt attr, int init_count, Ptr<SceKernelLwMutexWork> workarea, SyncWeight weight) {
     if (!mutex_name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~(weight == SyncWeight::Light ? allowed_attr::lw_mutex : allowed_attr::mutex))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(mutex_name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
@@ -664,6 +706,9 @@ SceUID mutex_create(KernelState &kernel, MemState &mem, const char *export_name,
     if (init_count > 1 && !(attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE)) {
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
     }
+
+    if (weight == SyncWeight::Light && !workarea)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
 
     const MutexPtr mutex = std::make_shared<Mutex>(attr);
     const SceUID uid = kernel.get_next_uid();
@@ -710,7 +755,7 @@ SceUID mutex_find(KernelState &kernel, const char *export_name, const char *pNam
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.mutexes.begin(), kernel.mutexes.end(), [=](const auto &mutex) {
-        return strncmp(mutex.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(mutex.second->attr) && strncmp(mutex.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.mutexes.end())
@@ -735,6 +780,8 @@ inline static int mutex_lock_impl(KernelState &kernel, MemState &mem, const char
         const bool is_recursive = (mutex->attr & SCE_KERNEL_MUTEX_ATTR_RECURSIVE);
         if (lock_count <= 0 || (!is_recursive && lock_count > 1))
             return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
+        if (mutex->owner == thread->id && is_recursive && lock_count > std::numeric_limits<int>::max() - mutex->lock_count)
+            return RET_ERROR(weight == SyncWeight::Light ? SCE_KERNEL_ERROR_LW_MUTEX_LOCK_OVF : SCE_KERNEL_ERROR_MUTEX_LOCK_OVF);
 
         // Not owned: take ownership
         if (mutex->lock_count <= 0) {
@@ -836,6 +883,34 @@ int mutex_try_lock(KernelState &kernel, MemState &mem, const char *export_name, 
     return mutex_lock_impl(kernel, mem, export_name, thread_id, lock_count, mutex, weight, nullptr, true, {}, false);
 }
 
+// Nobody owns it any more: the first in the line gets it. Under the lock of the mutex.
+static void mutex_pass_on(Mutex &mutex) {
+    mutex.lock_count = 0;
+    mutex.owner = 0;
+    if (auto *waiter = mutex.waiters.front()) {
+        mutex.lock_count = waiter->entry.lock_count;
+        mutex.owner = waiter->thread->id;
+        mutex.waiters.wake(*waiter);
+    }
+}
+
+// The console gives the mutexes of a thread back when it ends, not the light ones.
+void mutexes_of_ended_thread(KernelState &kernel, SceUID thread_id) {
+    std::vector<MutexPtr> held;
+    {
+        const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
+        for (const auto &[uid, mutex] : kernel.mutexes) {
+            if (mutex->owner == thread_id)
+                held.push_back(mutex);
+        }
+    }
+    for (const auto &mutex : held) {
+        const auto guard = mutex->lock();
+        if (guard && mutex->owner == thread_id)
+            mutex_pass_on(*mutex);
+    }
+}
+
 inline static int mutex_unlock_impl(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, int unlock_count, MutexPtr &mutex, const ThreadStatePtr &caller = nullptr) {
     const ThreadStatePtr current_thread = caller ? caller : kernel.get_thread(thread_id);
     if (!current_thread) // the thread is being torn down so fail its last import instead of crashing the process
@@ -852,20 +927,13 @@ inline static int mutex_unlock_impl(KernelState &kernel, MemState &mem, const ch
 
     if (current_thread->id == mutex->owner) {
         if (unlock_count > mutex->lock_count) {
-            return RET_ERROR(SCE_KERNEL_ERROR_LW_MUTEX_UNLOCK_UDF);
+            return RET_ERROR(mutex->workarea ? SCE_KERNEL_ERROR_LW_MUTEX_UNLOCK_UDF : SCE_KERNEL_ERROR_MUTEX_UNLOCK_UDF);
         }
 
         mutex->lock_count -= unlock_count;
 
-        if (mutex->lock_count == 0) {
-            mutex->owner = 0;
-
-            if (auto *waiter = mutex->waiters.front()) {
-                mutex->lock_count += waiter->entry.lock_count;
-                mutex->owner = waiter->thread->id;
-                mutex->waiters.wake(*waiter);
-            }
-        }
+        if (mutex->lock_count == 0)
+            mutex_pass_on(*mutex);
 
         // keep the lwmutex workarea in sync
         if (mutex->workarea) {
@@ -915,7 +983,7 @@ bool mutex_lock_at_once(KernelState &kernel, MemState &mem, ThreadState &thread,
         }
         return true;
     }
-    if (mutex->owner != thread.id || !is_recursive)
+    if (mutex->owner != thread.id || !is_recursive || lock_count > std::numeric_limits<int>::max() - mutex->lock_count)
         return false;
     mutex->lock_count += lock_count;
     if (weight == SyncWeight::Light)
@@ -971,6 +1039,8 @@ MutexPtr mutex_get(KernelState &kernel, const char *export_name, SceUID thread_i
 SceUID rwlock_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt32 attr) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::rwlock)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
@@ -995,10 +1065,46 @@ SceUID rwlock_create(KernelState &kernel, MemState &mem, const char *export_name
 // Hands the lock to queued waiters, in queue order, as far as the rules allow (RWLockCore::grant_queued).
 // Must run after every change that can free the lock or drop a queued writer. rwlock->mutex held.
 static void rwlock_wake_waiters(RWLock &rwlock) {
-    RWLockCore<ThreadStatePtr>::WakePass pass;
+    RWLockCore<SceUID>::Pass pass;
     rwlock.waiters.wake_if([&](auto &waiter) {
-        return rwlock.grant_queued(pass, waiter.thread, waiter.entry.is_write);
+        return rwlock.serve(pass, waiter.thread->id, waiter.entry.is_write);
     });
+}
+
+// The write of a thread that ends is given back, its reads stay counted
+void rwlocks_of_ended_thread(KernelState &kernel, SceUID thread_id) {
+    std::vector<RWLockPtr> locks;
+    {
+        const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
+        for (const auto &[uid, rwlock] : kernel.rwlocks)
+            locks.push_back(rwlock);
+    }
+    for (const auto &rwlock : locks) {
+        const auto guard = rwlock->lock();
+        if (!guard || rwlock->writes == 0 || rwlock->writer != thread_id)
+            continue;
+        rwlock->reset();
+        rwlock_wake_waiters(*rwlock);
+    }
+}
+
+static SceInt32 rwlock_error(RWLockAnswer answer) {
+    switch (answer) {
+    case RWLockAnswer::Done:
+        return SCE_KERNEL_OK;
+    case RWLockAnswer::WriteAgain:
+        return SCE_KERNEL_ERROR_RW_LOCK_RECURSIVE;
+    case RWLockAnswer::Wait:
+    case RWLockAnswer::ReadInWrite:
+        return SCE_KERNEL_ERROR_RW_LOCK_FAILED_TO_LOCK;
+    case RWLockAnswer::ReadBackInWrite:
+        return SCE_KERNEL_ERROR_RW_LOCK_FAILED_TO_UNLOCK;
+    case RWLockAnswer::NoReader:
+        return SCE_KERNEL_ERROR_RW_LOCK_UNLOCK_UDF;
+    case RWLockAnswer::NotTheWriter:
+        break;
+    }
+    return SCE_KERNEL_ERROR_RW_LOCK_NOT_OWNED;
 }
 
 static bool rwlock_recursive_attr(const RWLock &rwlock) {
@@ -1028,15 +1134,9 @@ SceInt32 rwlock_lock(KernelState &kernel, MemState &mem, const char *export_name
         return SCE_KERNEL_ERROR_UNKNOWN_RW_LOCK_ID;
 
     if (!continuation.resuming) {
-        switch (rwlock->decide(thread, is_write, rwlock_recursive_attr(*rwlock), rwlock->writer_queued())) {
-        case RWLockAcquire::Acquire:
-            rwlock->grant(thread, is_write);
-            return SCE_KERNEL_OK;
-        case RWLockAcquire::Recursive:
-            return RET_ERROR(SCE_KERNEL_ERROR_RW_LOCK_RECURSIVE);
-        case RWLockAcquire::Busy:
-            break;
-        }
+        const RWLockAnswer answer = rwlock->lock_as(thread->id, is_write, rwlock_recursive_attr(*rwlock), rwlock->writer_queued());
+        if (answer != RWLockAnswer::Wait)
+            return rwlock_error(answer);
     }
 
     // Wait until a waker hands the lock over (rwlock_wake_waiters records the hold before waking)
@@ -1065,16 +1165,7 @@ SceInt32 rwlock_try_lock(KernelState &kernel, const char *export_name, SceUID th
     if (!rwlock_lock)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_RW_LOCK_ID);
 
-    switch (rwlock->decide(thread, is_write, rwlock_recursive_attr(*rwlock), rwlock->writer_queued())) {
-    case RWLockAcquire::Acquire:
-        rwlock->grant(thread, is_write);
-        return SCE_KERNEL_OK;
-    case RWLockAcquire::Recursive:
-        return RET_ERROR(SCE_KERNEL_ERROR_RW_LOCK_RECURSIVE);
-    case RWLockAcquire::Busy:
-        break;
-    }
-    return RET_ERROR(SCE_KERNEL_ERROR_RW_LOCK_FAILED_TO_LOCK);
+    return rwlock_error(rwlock->lock_as(thread->id, is_write, rwlock_recursive_attr(*rwlock), rwlock->writer_queued()));
 }
 
 SceInt32 rwlock_unlock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID lock_id, bool is_write) {
@@ -1096,14 +1187,8 @@ SceInt32 rwlock_unlock(KernelState &kernel, MemState &mem, const char *export_na
     if (!rwlock_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_RW_LOCK_ID;
 
-    switch (rwlock->release(current_thread, is_write)) {
-    case RWLockRelease::NotHeld:
-        return RET_ERROR(SCE_KERNEL_ERROR_RW_LOCK_FAILED_TO_UNLOCK);
-    case RWLockRelease::WrongKind:
-        return RET_ERROR(SCE_KERNEL_ERROR_RW_LOCK_NOT_OWNED);
-    case RWLockRelease::Released:
-        break;
-    }
+    if (const RWLockAnswer answer = rwlock->unlock_as(current_thread->id, is_write); answer != RWLockAnswer::Done)
+        return rwlock_error(answer);
 
     rwlock_wake_waiters(*rwlock);
     return SCE_KERNEL_OK;
@@ -1120,9 +1205,14 @@ SceInt32 rwlock_delete(KernelState &kernel, MemState &mem, const char *export_na
 SceUID semaphore_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, int init_val, int max_val) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::semaphore)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
+
+    if (init_val < 0 || max_val <= 0 || init_val > max_val)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
 
     const SemaphorePtr semaphore = std::make_shared<Semaphore>(attr);
     const SceUID uid = kernel.get_next_uid();
@@ -1154,13 +1244,23 @@ SceUID semaphore_find(KernelState &kernel, const char *export_name, const char *
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.semaphores.begin(), kernel.semaphores.end(), [=](const auto &sema) {
-        return strncmp(sema.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(sema.second->attr) && strncmp(sema.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.semaphores.end())
         return it->first;
 
     return RET_ERROR(SCE_KERNEL_ERROR_UID_CANNOT_FIND_BY_NAME);
+}
+
+// Gives the count to the waiting threads in their order, up to the first one it is not enough for. Under its lock.
+static void semaphore_serve(Semaphore &semaphore) {
+    while (auto *waiter = semaphore.waiters.front()) {
+        if (semaphore.val < waiter->entry.need_count)
+            break;
+        semaphore.val -= waiter->entry.need_count;
+        semaphore.waiters.wake(*waiter);
+    }
 }
 
 SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaId, SceInt32 needCount, SceUInt32 *pTimeout, bool callbacks) {
@@ -1185,7 +1285,9 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
         const auto semaphore_lock = semaphore->lock();
         if (!semaphore_lock)
             return SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID;
-        if (semaphore->val >= needCount) {
+        if (needCount <= 0 || needCount > semaphore->max)
+            return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
+        if (semaphore->can_take(needCount, thread->priority)) {
             semaphore->val -= needCount;
             return SCE_KERNEL_OK;
         }
@@ -1199,10 +1301,13 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
     if (!semaphore_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID;
 
-    if (continuation.resuming || semaphore->val < needCount) {
+    if (continuation.resuming || !semaphore->can_take(needCount, thread->priority)) {
         const Deadline deadline = continuation.deadline();
         const WaitResult r = semaphore->waiters.wait(semaphore_lock, thread, { SCE_KERNEL_WAITTYPE_SEMAPHORE, semaId }, { needCount }, deadline, callbacks);
         writeback_timeout(pTimeout, deadline);
+        // The first in the line gave up: there may be enough for the next one (measured, program twin8).
+        if ((!r || *r != SCE_KERNEL_OK) && !semaphore->deleted.load(std::memory_order_relaxed))
+            semaphore_serve(*semaphore);
         return guest_result(r);
     } else {
         semaphore->val -= needCount;
@@ -1211,7 +1316,7 @@ SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thr
     return SCE_KERNEL_OK;
 }
 
-int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, int signal) {
+int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, int signal, bool takes_negative) {
     assert(semaid >= 0);
 
     const SemaphorePtr semaphore = find_sync_object(kernel, semaid, kernel.semaphores);
@@ -1229,20 +1334,14 @@ int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread
     if (!semaphore_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID;
 
-    if (semaphore->val + signal > semaphore->max) {
+    if (signal < 0 && !takes_negative)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
+    if (static_cast<int64_t>(semaphore->val) + signal > semaphore->max) {
         return RET_ERROR(SCE_KERNEL_ERROR_SEMA_OVF);
     }
     semaphore->val += signal;
 
-    while (auto *waiter = semaphore->waiters.front()) {
-        const auto waiting_signal_count = waiter->entry.need_count;
-
-        if (semaphore->val < waiting_signal_count)
-            break;
-
-        semaphore->val -= waiting_signal_count;
-        semaphore->waiters.wake(*waiter);
-    }
+    semaphore_serve(*semaphore);
 
     return SCE_KERNEL_OK;
 }
@@ -1254,20 +1353,20 @@ bool semaphore_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID sem
     if (!semaphore)
         return false;
     const auto guard = semaphore->lock();
-    if (!guard || semaphore->val < need_count)
+    if (!guard || need_count <= 0 || !semaphore->can_take(need_count, thread.priority))
         return false;
     semaphore->val -= need_count;
     return true;
 }
 
 bool semaphore_signal_at_once(KernelState &kernel, ThreadState &thread, SceUID semaid, int signal) {
-    if (LOG_SYNC_PRIMITIVES)
+    if (LOG_SYNC_PRIMITIVES || signal < 0) // what a negative number does depends on the program: the slow way knows
         return false;
     Semaphore *const semaphore = recent_object(kernel, thread, semaid, kernel.semaphores);
     if (!semaphore)
         return false;
     const auto guard = semaphore->lock();
-    if (!guard || semaphore->waiters.front() || semaphore->val + signal > semaphore->max)
+    if (!guard || semaphore->waiters.front() || static_cast<int64_t>(semaphore->val) + signal > semaphore->max)
         return false;
     semaphore->val += signal;
     return true;
@@ -1316,9 +1415,13 @@ int semaphore_cancel(KernelState &kernel, const char *export_name, SceUID thread
 SceUID condvar_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, SceUID assoc_mutexid, Ptr<SceKernelLwCondWork> workarea, SyncWeight weight) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~(weight == SyncWeight::Light ? allowed_attr::lw_cond : allowed_attr::cond))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
+    if (weight == SyncWeight::Light && !workarea)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
     MutexPtr assoc_mutex = find_mutex(kernel, assoc_mutexid, weight);
     if (!assoc_mutex)
         return unknown_mutex_id(export_name, weight);
@@ -1467,6 +1570,8 @@ SceUID eventflag_clear(KernelState &kernel, const char *export_name, SceUID evfI
 SceUID eventflag_create(KernelState &kernel, const char *export_name, SceUID thread_id, const char *pName, SceUInt32 attr, SceUInt32 initPattern) {
     if (!pName)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::event_flag)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if (((attr & 0x80) == 0x80) && (strlen(pName) > KERNELOBJECT_MAX_NAME_LENGTH)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
@@ -1481,6 +1586,7 @@ SceUID eventflag_create(KernelState &kernel, const char *export_name, SceUID thr
     const EventFlagPtr event = std::make_shared<EventFlag>(attr);
     event->uid = uid;
     event->flags = initPattern;
+    event->init_flags = initPattern;
     strncpy(event->name, pName, KERNELOBJECT_MAX_NAME_LENGTH);
     event->attr = attr;
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
@@ -1499,13 +1605,18 @@ SceUID eventflag_find(KernelState &kernel, const char *export_name, const char *
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.eventflags.begin(), kernel.eventflags.end(), [=](const auto &evf) {
-        return strncmp(evf.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(evf.second->attr) && strncmp(evf.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.eventflags.end())
         return it->first;
 
     return RET_ERROR(SCE_KERNEL_ERROR_UID_CANNOT_FIND_BY_NAME);
+}
+
+// clearing all of the flags and clearing the pattern exclude each other
+static bool eventflag_mode_exists(SceUInt32 mode) {
+    return !(mode & ~7u) && (mode & (SCE_EVENT_WAITCLEAR | SCE_EVENT_WAITCLEAR_PAT)) != (SCE_EVENT_WAITCLEAR | SCE_EVENT_WAITCLEAR_PAT);
 }
 
 static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID event_id, unsigned int flags, unsigned int wait, unsigned int *outBits, SceUInt *timeout, bool dowait, bool callbacks) {
@@ -1529,9 +1640,17 @@ static int eventflag_waitorpoll(KernelState &kernel, const char *export_name, Sc
 
     // Everything the call can finish without waiting. Runs under the lock of the event flag.
     const auto finish_now = [&]() -> std::optional<int> {
-        if ((event->attr & 0x1000) == 0 && !event->waiters.empty()) {
-            return RET_ERROR(SCE_KERNEL_ERROR_EVF_MULTI);
-        }
+        const auto refuse = [&](SceInt32 error) {
+            if (outBits)
+                *outBits = 0;
+            return RET_ERROR(error);
+        };
+        if (!flags)
+            return refuse(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
+        if (!eventflag_mode_exists(wait))
+            return refuse(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+        if ((event->attr & 0x1000) == 0 && !event->waiters.empty())
+            return refuse(SCE_KERNEL_ERROR_EVF_MULTI);
 
         const bool condition = (wait & SCE_EVENT_WAITOR) ? (event->flags & flags) != 0 : (event->flags & flags) == flags;
         if (outBits) {
@@ -1741,7 +1860,7 @@ bool eventflag_wait_at_once(KernelState &kernel, ThreadState &thread, SceUID eve
     if (!event)
         return false;
     const auto guard = event->lock();
-    if (!guard || (!(event->attr & 0x1000) && event->waiters.front()))
+    if (!guard || !pattern || !eventflag_mode_exists(mode) || (!(event->attr & 0x1000) && !event->waiters.empty()))
         return false;
     if (!((mode & SCE_EVENT_WAITOR) ? (event->flags & pattern) != 0 : (event->flags & pattern) == pattern))
         return false;
@@ -1824,6 +1943,8 @@ int eventflag_delete(KernelState &kernel, const char *export_name, SceUID thread
 SceUID msgpipe_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, SceSize bufSize) {
     if (!name)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (attr & ~allowed_attr::msg_pipe)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if ((strlen(name) > 31) && ((attr & 0x80) == 0x80)) {
         return RET_ERROR(SCE_KERNEL_ERROR_UID_NAME_TOO_LONG);
     }
@@ -1834,6 +1955,9 @@ SceUID msgpipe_create(KernelState &kernel, const char *export_name, const char *
         LOG_DEBUG("{}: uid: {} thread_id: {} name: \"{}\" attr: {}",
             export_name, uid, thread_id, name, attr);
     }
+
+    if (bufSize == 0)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_SIZE);
 
     const MsgPipePtr msgpipe = std::make_shared<MsgPipe>(attr, bufSize);
 
@@ -1857,7 +1981,7 @@ SceUID msgpipe_find(KernelState &kernel, const char *export_name, const char *pN
     const std::lock_guard<std::mutex> kernel_lock(kernel.mutex);
 
     const auto it = std::find_if(kernel.msgpipes.begin(), kernel.msgpipes.end(), [=](const auto &msg_pipe) {
-        return strncmp(msg_pipe.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(msg_pipe.second->attr) && strncmp(msg_pipe.second->name, pName, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
 
     if (it != kernel.msgpipes.end())
@@ -1866,133 +1990,138 @@ SceUID msgpipe_find(KernelState &kernel, const char *export_name, const char *pN
     return RET_ERROR(SCE_KERNEL_ERROR_UID_CANNOT_FIND_BY_NAME);
 }
 
-// Wakes the first waiter whose request now fits and that was not woken already, so it retries its transfer
-static void wakeup_msgpipe_waiter(WaitQueue<MsgPipe::WaitEntry> &waiters, std::size_t available) {
-    auto *waiter = waiters.find_if([&](auto &w) {
-        return !w.entry.notified && w.entry.request_size <= available;
-    });
-    if (waiter) {
-        waiter->entry.notified = true;
-        WaitQueue<MsgPipe::WaitEntry>::notify(*waiter);
+// The rules of the console (measured, program twin15): the waiting threads of a side are served in their order, the bytes go to
+// or come from the first one as soon as there are any (also when it waits for more), and whatever that makes possible for the
+// others happens at once.
+
+// True when it has what it asked for.
+static bool msgpipe_take(ByteRingBuffer &buffer, MsgPipe::WaitEntry &entry) {
+    if (entry.peek) {
+        if (buffer.Used() < (entry.all ? entry.size : std::min<SceSize>(entry.size, 1)))
+            return false;
+        entry.done = static_cast<SceSize>(buffer.Peek(entry.data, entry.size));
+        return true;
     }
+    entry.done += static_cast<SceSize>(buffer.Remove(entry.data + entry.done, entry.size - entry.done));
+    return entry.done == entry.size || (!entry.all && entry.done > 0);
 }
 
-SceSize msgpipe_recv(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, void *pRecvBuf, SceSize recvSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output, bool bridge_result) {
-    assert(msgPipeId >= 0);
+static bool msgpipe_put(ByteRingBuffer &buffer, MsgPipe::WaitEntry &entry) {
+    entry.done += static_cast<SceSize>(buffer.Insert(entry.data + entry.done, entry.size - entry.done));
+    return entry.done == entry.size || (!entry.all && entry.done > 0);
+}
 
-    const bool ASAP = !(waitMode & SCE_KERNEL_MSG_PIPE_MODE_FULL);
+// Word of the continuation that has the bytes moved so far: a wait restored from a save state goes on from there.
+static constexpr std::size_t msgpipe_done_word = 6;
 
-    const MsgPipePtr msgpipe = find_wait_object(kernel, msgPipeId, kernel.msgpipes);
-    if (!msgpipe) {
-        return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_MSG_PIPE_ID);
-    }
-
-    if (LOG_SYNC_PRIMITIVES) {
-        LOG_DEBUG("{}: uid: {} thread_id: {} name: \"{}\" pipe attr: {} wait_mode: {:#b} ({})"
-                  " senders: {} receivers: {}",
-            export_name, msgpipe->uid, thread_id, msgpipe->name, msgpipe->attr, waitMode, ASAP ? "ASAP" : "FULL",
-            msgpipe->senders.size(), msgpipe->receivers.size());
-    }
-
-    if (recvSize > msgpipe->data_buffer.Capacity())
-        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_SIZE);
-
-    const auto copyOut = [&] {
-        if (waitMode & SCE_KERNEL_MSG_PIPE_MODE_DONT_REMOVE) {
-            return msgpipe->data_buffer.Peek(pRecvBuf, recvSize);
-        } else {
-            return msgpipe->data_buffer.Remove(pRecvBuf, recvSize);
+static bool msgpipe_serve_side(ByteRingBuffer &buffer, WaitQueue<MsgPipe::WaitEntry> &side, bool (*move)(ByteRingBuffer &, MsgPipe::WaitEntry &)) {
+    bool moved = false;
+    while (auto *waiter = side.front()) {
+        const SceSize before = waiter->entry.done;
+        const bool complete = move(buffer, waiter->entry);
+        if (waiter->entry.done != before) {
+            moved = true;
+            if (const auto record = waiter->continuation.lock()) {
+                const std::lock_guard guard(record->mutex);
+                record->state.args[msgpipe_done_word] = waiter->entry.done;
+            }
         }
-    };
-
-    const ThreadStatePtr thread = kernel.get_thread(thread_id);
-    if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
-        return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
-    WaitContinuationScope continuation(*thread, WaitOperation::pipe_recv,
-        { static_cast<uint32_t>(msgPipeId), waitMode, thread->guest_address(pRecvBuf), recvSize, thread->guest_address(result_output), static_cast<uint32_t>(bridge_result) }, pTimeout, callbacks, deadline_from(pTimeout));
-    continuation.record->object = msgpipe;
-    auto msgpipe_lock = continuation.resuming ? std::unique_lock(msgpipe->mutex) : msgpipe->lock();
-    if (!msgpipe_lock)
-        return SCE_KERNEL_ERROR_UNKNOWN_MSG_PIPE_ID;
-
-    const auto can_receive = [&] {
-        const std::size_t availableSize = msgpipe->data_buffer.Used();
-        return (availableSize >= recvSize) || (ASAP && availableSize >= 1);
-    };
-
-    if (continuation.resuming || !can_receive()) {
-        if (waitMode & SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT)
-            return 0;
-
-        // sleep until we can read, if ASAP we can read as low as 1 byte
-        const MsgPipe::WaitEntry entry{ .request_size = ASAP ? 1 : recvSize };
-        const WaitResult r = msgpipe->receivers.wait_until_ready(msgpipe_lock, thread, { SCE_KERNEL_WAITTYPE_MSG_PIPE, msgPipeId }, entry, continuation.deadline(), callbacks, [&](auto &waiter) {
-            waiter.entry.notified = false;
-            return can_receive();
-        });
-        if (!r || *r != SCE_KERNEL_OK)
-            return guest_result(r);
+        if (!complete)
+            break;
+        side.wake(*waiter);
     }
-
-    const SceSize copied_size = (SceSize)copyOut();
-    wakeup_msgpipe_waiter(msgpipe->senders, msgpipe->data_buffer.Free());
-    return copied_size;
+    return moved;
 }
 
-// FIXME this should be SendVector!
-SceSize msgpipe_send(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, const void *pSendBuf, SceSize sendSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output, bool bridge_result) {
-    assert(msgPipeId >= 0);
-
-    const bool ASAP = !(waitMode & SCE_KERNEL_MSG_PIPE_MODE_FULL);
-
-    const MsgPipePtr msgpipe = find_wait_object(kernel, msgPipeId, kernel.msgpipes);
-    if (!msgpipe) {
-        return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_MSG_PIPE_ID);
+// Under the lock of the pipe.
+static void msgpipe_serve(MsgPipe &pipe) {
+    while (msgpipe_serve_side(pipe.data_buffer, pipe.receivers, msgpipe_take) | msgpipe_serve_side(pipe.data_buffer, pipe.senders, msgpipe_put)) {
     }
+}
+
+static SceSize msgpipe_transfer(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, bool is_send, SceUInt32 waitMode, char *data, SceSize size, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output, bool bridge_result, SceSize *moved) {
+    const MsgPipePtr msgpipe = find_wait_object(kernel, msgPipeId, kernel.msgpipes);
+    if (!msgpipe)
+        return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_MSG_PIPE_ID);
 
     if (LOG_SYNC_PRIMITIVES) {
-        LOG_DEBUG("{}: uid: {} thread_id: {} name: \"{}\" pipe attr: {} wait_mode: {:#b}"
-                  " senders: {} receivers: {}",
+        LOG_DEBUG("{}: uid: {} thread_id: {} name: \"{}\" pipe attr: {} wait_mode: {:#b} senders: {} receivers: {}",
             export_name, msgpipe->uid, thread_id, msgpipe->name, msgpipe->attr, waitMode,
             msgpipe->senders.size(), msgpipe->receivers.size());
     }
 
-    if (sendSize > msgpipe->data_buffer.Capacity())
+    if (waitMode & ~(SCE_KERNEL_MSG_PIPE_MODE_FULL | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT | SCE_KERNEL_MSG_PIPE_MODE_DONT_REMOVE))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+    if (size > msgpipe->data_buffer.Capacity())
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_SIZE);
 
     const ThreadStatePtr thread = kernel.get_thread(thread_id);
-    if (!thread) // fail a final import during thread teardown instead of dereferencing null
+    if (!thread) // the thread is being torn down so fail its last import instead of crashing the process
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
-    WaitContinuationScope continuation(*thread, WaitOperation::pipe_send,
-        { static_cast<uint32_t>(msgPipeId), waitMode, thread->guest_address(pSendBuf), sendSize, thread->guest_address(result_output), static_cast<uint32_t>(bridge_result) }, pTimeout, callbacks, deadline_from(pTimeout));
+    WaitContinuationScope continuation(*thread, is_send ? WaitOperation::pipe_send : WaitOperation::pipe_recv,
+        { static_cast<uint32_t>(msgPipeId), waitMode, thread->guest_address(data), size, thread->guest_address(result_output), static_cast<uint32_t>(bridge_result) }, pTimeout, callbacks, deadline_from(pTimeout));
     continuation.record->object = msgpipe;
     auto msgpipe_lock = continuation.resuming ? std::unique_lock(msgpipe->mutex) : msgpipe->lock();
     if (!msgpipe_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_MSG_PIPE_ID;
 
-    // If ASAP and there's at least 1 free byte, or FULL and there's enough space, copy and return directly.
-    const auto can_send = [&] {
-        const std::size_t freeSize = msgpipe->data_buffer.Free();
-        return (freeSize >= sendSize) || (ASAP && (freeSize >= 1));
-    };
+    auto &own_side = is_send ? msgpipe->senders : msgpipe->receivers;
+    const auto move = is_send ? msgpipe_put : msgpipe_take;
+    const bool all = waitMode & SCE_KERNEL_MSG_PIPE_MODE_FULL;
+    MsgPipe::WaitEntry entry{ .data = data, .size = size, .done = 0, .all = all, .peek = !is_send && (waitMode & SCE_KERNEL_MSG_PIPE_MODE_DONT_REMOVE) };
 
-    if (continuation.resuming || !can_send()) {
-        if (waitMode & SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT)
-            return 0;
-
-        // sleep until there's more space, if ASAP we can insert as low as 1 byte
-        const MsgPipe::WaitEntry entry{ .request_size = ASAP ? 1 : sendSize };
-        const WaitResult r = msgpipe->senders.wait_until_ready(msgpipe_lock, thread, { SCE_KERNEL_WAITTYPE_MSG_PIPE, msgPipeId }, entry, continuation.deadline(), callbacks, [&](auto &waiter) {
-            waiter.entry.notified = false;
-            return can_send();
-        });
-        if (!r || *r != SCE_KERNEL_OK)
-            return guest_result(r);
+    if (!continuation.resuming) {
+        const bool my_turn = own_side.would_be_first(thread->priority);
+        if (waitMode & SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT) {
+            const std::size_t possible = is_send ? msgpipe->data_buffer.Free() : msgpipe->data_buffer.Used();
+            if (!my_turn || (all ? possible < size : possible == 0) || (!is_send && size == 0)) {
+                if (result_output && !(is_send && all))
+                    *result_output = 0;
+                return is_send ? SCE_KERNEL_ERROR_MSG_PIPE_FULL : SCE_KERNEL_ERROR_MSG_PIPE_EMPTY;
+            }
+        }
+        if (my_turn) {
+            for (;;) {
+                const SceSize before = entry.done;
+                const bool complete = move(msgpipe->data_buffer, entry);
+                // the other side may have something for the room or the bytes that this made
+                msgpipe_serve(*msgpipe);
+                if (complete)
+                    return entry.done;
+                if (entry.done == before)
+                    break;
+            }
+        }
+        const std::lock_guard guard(continuation.record->mutex);
+        continuation.record->state.args[msgpipe_done_word] = entry.done;
     }
 
-    const SceSize copied_size = (SceSize)msgpipe->data_buffer.Insert(pSendBuf, sendSize);
-    wakeup_msgpipe_waiter(msgpipe->receivers, msgpipe->data_buffer.Used());
-    return copied_size;
+    const Deadline deadline = continuation.deadline();
+    const WaitResult r = own_side.wait(msgpipe_lock, thread, { SCE_KERNEL_WAITTYPE_MSG_PIPE, msgPipeId }, entry, deadline, callbacks);
+    writeback_timeout(pTimeout, deadline);
+    SceSize done;
+    {
+        const std::lock_guard guard(continuation.record->mutex);
+        done = continuation.record->state.args[msgpipe_done_word];
+    }
+    if (r && *r == SCE_KERNEL_OK)
+        return done;
+    if (result_output)
+        *result_output = done;
+    if (moved)
+        *moved = done;
+    // the first in the line gave up: the next one may be content with less
+    if (!msgpipe->deleted.load(std::memory_order_relaxed))
+        msgpipe_serve(*msgpipe);
+    return guest_result(r);
+}
+
+SceSize msgpipe_recv(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, void *pRecvBuf, SceSize recvSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output, bool bridge_result, SceSize *moved) {
+    return msgpipe_transfer(kernel, export_name, thread_id, msgPipeId, false, waitMode, static_cast<char *>(pRecvBuf), recvSize, pTimeout, callbacks, result_output, bridge_result, moved);
+}
+
+SceSize msgpipe_send(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, const void *pSendBuf, SceSize sendSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output, bool bridge_result, SceSize *moved) {
+    return msgpipe_transfer(kernel, export_name, thread_id, msgPipeId, true, waitMode, static_cast<char *>(const_cast<void *>(pSendBuf)), sendSize, pTimeout, callbacks, result_output, bridge_result, moved);
 }
 
 SceInt32 msgpipe_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgpipe_id) {
@@ -2065,7 +2194,7 @@ SceInt32 rwlock_cancel(KernelState &kernel, const char *export_name, SceUID thre
     const auto readers = static_cast<SceUInt32>(rwlock->waiters.wake_all(SCE_KERNEL_ERROR_WAIT_CANCEL));
     rwlock->reset();
     if (flag & SCE_KERNEL_RW_LOCK_CANCEL_WITH_WRITE_LOCK)
-        rwlock->grant(thread, true);
+        rwlock->take(thread->id, true);
     if (num_readers)
         *num_readers = readers;
     if (num_writers)

@@ -24,6 +24,7 @@
 
 #include <nids/functions.h>
 #include <util/arm.h>
+#include <util/copy_pace.h>
 #include <util/fs.h>
 #include <util/log.h>
 
@@ -43,6 +44,7 @@
 #include <iomanip>
 #include <iostream>
 #include <iterator>
+#include <string_view>
 #include <vector>
 
 static constexpr uint32_t NID_MODULE_STOP = 0x79F8E492;
@@ -51,6 +53,8 @@ static constexpr uint32_t NID_MODULE_START = 0x935CD196;
 static constexpr uint32_t NID_MODULE_INFO = 0x6C2224BA;
 static constexpr uint32_t NID_SYSLYB = 0x936c8a78;
 static constexpr uint32_t NID_PROCESS_PARAM = 0x70FBA1E7;
+static constexpr uint32_t NID_MEMCPY = 0x7205BFDB;
+static constexpr uint32_t NID_MEMMOVE = 0xAF5C218D;
 
 static constexpr bool LOG_MODULE_LOADING = false;
 
@@ -128,7 +132,33 @@ static bool unload_var_imports(const uint32_t *nids, const Ptr<uint32_t> *entrie
     return true;
 }
 
-static bool load_func_imports(const uint32_t *nids, const Ptr<uint32_t> *entries, size_t count, uint32_t library_nid, const SegmentInfosForReloc &segments, KernelState &kernel, const MemState &mem, const std::string &lib_name) {
+// Where an import of `nid` goes that a module of the console answers. The memcpy and memmove of its C library get a look at the
+// size first: large copies are ours, they take the time they need on the console (util/copy_pace.h).
+// Called with export_nids_mutex held.
+static Address large_copy_entry(uint32_t nid, Address target, KernelState &kernel, MemState &mem) {
+    if (nid != NID_MEMCPY && nid != NID_MEMMOVE)
+        return target;
+    static_assert(copy_pace::large == 0x40000);
+    Address &entry = kernel.large_copy_entries[target];
+    if (!entry) {
+        entry = alloc(mem, 8 * sizeof(uint32_t), "large copies");
+        if (!entry)
+            return target;
+        uint32_t *const code = Ptr<uint32_t>(entry).get(mem);
+        code[0] = 0xE3520701; // cmp r2, #0x40000
+        code[1] = 0x2A000002; // bhs to the svc
+        code[2] = encode_arm_inst(INSTRUCTION_MOVW, (uint16_t)target, 12);
+        code[3] = encode_arm_inst(INSTRUCTION_MOVT, (uint16_t)(target >> 16), 12);
+        code[4] = encode_arm_inst(INSTRUCTION_BRANCH, 0, 12);
+        code[5] = 0xef000000; // the same three words as in an import that is ours
+        code[6] = 0xe1a0f00e;
+        code[7] = nid;
+        kernel.invalidate_jit_cache(entry, 8 * sizeof(uint32_t));
+    }
+    return entry;
+}
+
+static bool load_func_imports(const uint32_t *nids, const Ptr<uint32_t> *entries, size_t count, uint32_t library_nid, const SegmentInfosForReloc &segments, KernelState &kernel, MemState &mem, const std::string &lib_name) {
     const std::lock_guard<std::mutex> guard(kernel.export_nids_mutex);
     size_t by_lib = 0, fallback = 0, unbound = 0;
     for (size_t i = 0; i < count; ++i) {
@@ -145,7 +175,7 @@ static bool load_func_imports(const uint32_t *nids, const Ptr<uint32_t> *entries
 
         Address func_address = 0;
         if (const auto it = kernel.export_nids_by_lib.find(lib_export_key(library_nid, nid)); it != kernel.export_nids_by_lib.end()) {
-            func_address = it->second;
+            func_address = large_copy_entry(nid, it->second, kernel, mem);
             by_lib++;
         } else if (const auto nid_it = kernel.export_nids.find(nid); nid_it != kernel.export_nids.end()) {
             func_address = nid_it->second;
@@ -300,8 +330,9 @@ static bool load_func_exports(SceKernelModuleInfo *kernel_module_info, const uin
                 continue;
             auto address = it->second.entry_address;
             uint32_t *const stub = Ptr<uint32_t>(address).get(mem);
-            stub[0] = encode_arm_inst(INSTRUCTION_MOVW, (uint16_t)entry.address(), 12);
-            stub[1] = encode_arm_inst(INSTRUCTION_MOVT, (uint16_t)(entry.address() >> 16), 12);
+            const Address target = large_copy_entry(nid, entry.address(), kernel, mem);
+            stub[0] = encode_arm_inst(INSTRUCTION_MOVW, (uint16_t)target, 12);
+            stub[1] = encode_arm_inst(INSTRUCTION_MOVT, (uint16_t)(target >> 16), 12);
             stub[2] = encode_arm_inst(INSTRUCTION_BRANCH, 0, 12);
             kernel.invalidate_jit_cache(address, 3 * sizeof(uint32_t));
         }
@@ -423,7 +454,8 @@ static bool load_var_exports(const uint32_t *nids, const Ptr<uint32_t> *entries,
                     kernel.invalidate_jit_cache(segment.addr, segment.size);
             }
         }
-        if (old_entry_address)
+        // only our own stand-in for the missing variable is released, never a variable another module exports under this name
+        if (old_entry_address && old_entry_address % 0x1000 == 0 && *Ptr<uint32_t>(old_entry_address).get(mem) == 0xDEADBEEF)
             free(mem, old_entry_address);
     }
     return true;
@@ -481,6 +513,34 @@ static bool unload_var_exports(const uint32_t *nids, size_t count, KernelState &
     return true;
 }
 
+// A function that a module of the kernel exports to games is a system call on the console, and the way back from one takes bit 30 off an
+// error: the module says 0xC05A1001, the game reads 0x805A1001. Here the game jumps right into the function, so a few instructions around
+// it do the same. A system call has all its arguments in registers. The way leads through the table of the module, so that whoever looks
+// there later (binding, unloading) finds the same address.
+static void answer_like_system_calls(Ptr<uint32_t> *entries, const size_t count, MemState &mem) {
+    static constexpr uint32_t code[] = {
+        0xE92D4010, // push {r4, lr}
+        0xE59FC010, // ldr ip, [pc, #16]
+        0xE12FFF3C, // blx ip
+        0xE3500000, // cmp r0, #0
+        0xB3C00101, // biclt r0, r0, #0x40000000
+        0xE8BD8010, // pop {r4, pc}
+        0xE1A00000, // nop
+    };
+    constexpr size_t words = std::size(code) + 1;
+    if (count == 0)
+        return;
+    const Ptr<uint32_t> calls(alloc(mem, static_cast<uint32_t>(count * words * sizeof(uint32_t)), "system calls of a module"));
+    if (!calls)
+        return;
+    for (size_t i = 0; i < count; i++) {
+        const Ptr<uint32_t> call = calls + static_cast<uint32_t>(i * words);
+        std::copy(std::begin(code), std::end(code), call.get(mem));
+        call.get(mem)[std::size(code)] = entries[i].address();
+        entries[i] = call;
+    }
+}
+
 static bool load_exports(SceKernelModuleInfo *kernel_module_info, const sce_module_info_raw &module, Ptr<const void> segment_address, KernelState &kernel, MemState &mem, bool is_unload = false) {
     const uint8_t *const base = segment_address.cast<const uint8_t>().get(mem);
     const sce_module_exports_raw *const exports_begin = reinterpret_cast<const sce_module_exports_raw *>(base + module.export_top);
@@ -493,7 +553,10 @@ static bool load_exports(SceKernelModuleInfo *kernel_module_info, const sce_modu
             LOG_INFO("Loading func exports from {}", lib_name ? lib_name : "unknown");
 
         const uint32_t *const nids = Ptr<const uint32_t>(exports->nid_table).get(mem);
-        const Ptr<uint32_t> *const entries = Ptr<Ptr<uint32_t>>(exports->entry_table).get(mem);
+        Ptr<uint32_t> *const entries = Ptr<Ptr<uint32_t>>(exports->entry_table).get(mem);
+        constexpr uint16_t exported_to_games = 0x4000;
+        if (!is_unload && (exports->flags & exported_to_games) && std::string_view(kernel_module_info->path).starts_with("os0:kd/"))
+            answer_like_system_calls(entries, exports->num_syms_funcs, mem);
         if (!is_unload && !load_func_exports(kernel_module_info, nids, entries, exports->num_syms_funcs, exports->library_nid, kernel, mem))
             return false;
         if (is_unload && !unload_func_exports(nids, entries, exports->num_syms_funcs, exports->library_nid, kernel, mem))

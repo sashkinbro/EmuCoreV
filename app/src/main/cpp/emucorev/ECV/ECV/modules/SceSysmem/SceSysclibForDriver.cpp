@@ -21,7 +21,7 @@
 #include <util/log.h>
 #include <util/tracy.h>
 
-#include <v3kprintf.h>
+#include <modules/guest_vargs.h>
 
 TRACY_MODULE_NAME(SceSysclibForDriver);
 
@@ -173,7 +173,7 @@ EXPORT(int, ksnprintf, char *s, size_t n, const char *format, module::vargs args
     TRACY_FUNC(ksnprintf, s, n, format);
 
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-    return utils::snprintf(s, n, format, *(thread->cpu), emuenv.mem, args);
+    return guest_format::format(s, n, format, GuestVargs{ *thread->cpu, emuenv.mem, args });
 }
 
 EXPORT(int, kstrchr) {

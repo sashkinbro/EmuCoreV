@@ -45,7 +45,7 @@ class WaitQueue {
 public:
     struct Waiter {
         ThreadStatePtr thread;
-        // Taken when the wait starts, the queue is not reordered if it changes
+        // Of the thread; the queue is put in order again when it has changed, like on the console
         int priority = 0;
         Entry entry;
         // Set by a waker that decided the outcome of the wait
@@ -117,6 +117,12 @@ public:
         return waiters.size();
     }
 
+    // Whether a thread of this priority that came now would be served before all the others.
+    bool would_be_first(int priority) {
+        const Waiter *const first = front();
+        return !first || (by_priority && first->priority > priority);
+    }
+
     // Visits queued waiters for diagnostics. The object's lock must be held.
     void for_each(std::invocable<const Waiter &> auto visit) const {
         for (const Waiter *waiter : waiters)
@@ -125,11 +131,13 @@ public:
 
     // Returns the waiter that would be woken first, or null.
     Waiter *front() {
+        follow_priorities();
         return waiters.empty() ? nullptr : waiters.front();
     }
 
     // Returns the first waiter accepted by pick, or null.
     Waiter *find_if(std::predicate<Waiter &> auto pick) {
+        follow_priorities();
         const auto it = std::find_if(waiters.begin(), waiters.end(), [&](Waiter *w) { return pick(*w); });
         return it == waiters.end() ? nullptr : *it;
     }
@@ -143,6 +151,7 @@ public:
 
     // Ends the wait of every waiter accepted by pick, in queue order. Returns how many were woken.
     std::size_t wake_if(std::predicate<Waiter &> auto pick, SceInt32 result = SCE_KERNEL_OK) {
+        follow_priorities();
         std::size_t woken = 0;
         for (auto it = waiters.begin(); it != waiters.end();) {
             Waiter &waiter = **it;
@@ -166,7 +175,7 @@ public:
 
     // Wakes a waiter so it rechecks its condition, leaving it queued.
     static void notify(Waiter &waiter) {
-        waiter.thread->wake();
+        waiter.thread->wake(true);
     }
 
     // Wakes every waiter so they recheck their condition, leaving them queued.
@@ -226,6 +235,22 @@ public:
     }
 
 private:
+    // A waiter whose thread got another priority meanwhile goes behind the others of that priority.
+    void follow_priorities() {
+        if (!by_priority)
+            return;
+        for (;;) {
+            const auto it = std::find_if(waiters.begin(), waiters.end(), [](const Waiter *w) { return w->priority != w->thread->priority; });
+            if (it == waiters.end())
+                return;
+            Waiter &waiter = **it;
+            waiters.erase(it);
+            waiter.priority = waiter.thread->priority;
+            waiter.sequence = 0;
+            push(waiter);
+        }
+    }
+
     static void mark_queued(Waiter &waiter, bool queued) {
         if (auto record = waiter.continuation.lock()) {
             const std::lock_guard guard(record->mutex);

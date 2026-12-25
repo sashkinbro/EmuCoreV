@@ -51,6 +51,7 @@ int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_pr
 
     this->name = name;
     this->entry_point = entry_point.address();
+    returned_value = static_cast<uint32_t>(SCE_KERNEL_ERROR_DORMANT);
 
     const auto resolved_priority = kernel.resolve_thread_priority(init_priority);
     if (!resolved_priority)
@@ -63,7 +64,10 @@ int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_pr
         core_num = 0;
     }
 
-    this->affinity_mask = affinity_mask;
+    // the console stores the cores of the process for the default mask
+    this->affinity_mask = affinity_mask; // 0: the game named no cores, it gets all and is told 0
+    init_affinity_mask = this->affinity_mask;
+    this->init_priority = priority;
     this->stack_size = stack_size;
     start_tick = rtc_get_ticks(kernel.base_tick.tick);
     last_vblank_waited = 0;
@@ -72,6 +76,7 @@ int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_pr
     if (!cpu) {
         return SCE_KERNEL_ERROR_ERROR;
     }
+    sched_ticket.cpu = cpu.get();
     if (kernel.debugger.watch_code) {
         set_log_code(*cpu, true);
     }
@@ -98,7 +103,7 @@ int ThreadState::init(const char *name, Ptr<const void> entry_point, int init_pr
     tls_array[TLS_SP_TOP] = stack.get();
     tls_array[TLS_SP_BOTTOM] = stack.get() + stack_size;
     tls_array[TLS_CURRENT_PRIORITY] = priority;
-    tls_array[TLS_CPU_AFFINITY_MASK] = affinity_mask;
+    tls_array[TLS_CPU_AFFINITY_MASK] = affinity_mask ? affinity_mask : static_cast<SceInt32>(kernel.process_cpu_affinity_mask());
 
     const Ptr<uint8_t> user_tls_ptr = base_tls_ptr + KERNEL_TLS_SIZE;
     write_tpidruro(*cpu, user_tls_ptr.address());
@@ -128,8 +133,10 @@ int ThreadState::start(SceSize arglen, const Ptr<void> argp, bool run_entry_call
 }
 
 int ThreadState::start_locked(SceSize arglen, const Ptr<void> argp, bool run_entry_callback) {
+    if (delete_requested)
+        return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     if (status != ThreadStatus::dormant)
-        return SCE_KERNEL_ERROR_RUNNING;
+        return SCE_KERNEL_ERROR_NOT_DORMANT;
 
     run_start_callback = run_entry_callback;
     load_context(*cpu, init_cpu_ctx);
@@ -158,20 +165,17 @@ int ThreadState::start_locked(SceSize arglen, const Ptr<void> argp, bool run_ent
         status = ThreadStatus::running;
     }
     loop_sync_needed.store(true, std::memory_order_release);
+    become_ready();
     status_cond.notify_one();
 
     return SCE_KERNEL_OK;
 }
 
-/// Guest thread scheduling: a guest thread runs guest code only while it holds one of the Vita's user
+// Guest thread scheduling: a guest thread runs guest code only while it holds one of the Vita's user
 // cores (kernel/guest_scheduler.h has the model and its rules).
 struct GuestCoreSlot {
     int core = -1;
-    int priority = 0;
-    CPUState *cpu = nullptr;
-    guest_sched::Clock::time_point slice_start;
-    // how this thread re-enters the ready queue the next time it asks for a core
-    guest_sched::Requeue requeue = guest_sched::Requeue::Back;
+    guest_sched::Ticket *ticket = nullptr; // of the guest thread this host thread runs
 };
 
 namespace {
@@ -183,36 +187,38 @@ guest_sched::Scheduler g_sched(stop_guest_cpu);
 
 thread_local GuestCoreSlot tls_slot;
 
-void sched_acquire(int priority, SceInt32 affinity_mask, CPUState *cpu, const std::string &name, SceUID id) {
+void sched_acquire(int priority, SceInt32 affinity_mask) {
     if (tls_slot.core >= 0)
-        return; // already ours until it blocks, is preempted or its timeslice ends
+        return; // already ours until it blocks or somebody more important wants it
     const uint32_t cores = guest_sched::user_cores_of(affinity_mask);
     if (cores == 0)
         return; // system core only: not one of the game's cores
-    tls_slot.core = g_sched.acquire(cpu, priority, cores, tls_slot.requeue, name.c_str(), id);
-    tls_slot.requeue = guest_sched::Requeue::Back;
-    tls_slot.priority = priority;
-    tls_slot.cpu = cpu;
-    tls_slot.slice_start = guest_sched::Clock::now();
-}
-
-void sched_release(guest_sched::Requeue next) {
-    if (tls_slot.core < 0)
-        return;
-    g_sched.release(tls_slot.core, tls_slot.cpu);
-    tls_slot.core = -1;
-    tls_slot.cpu = nullptr;
-    tls_slot.requeue = next;
+    tls_slot.core = g_sched.acquire(*tls_slot.ticket, priority, cores);
 }
 
 void sched_maybe_yield() {
-    if (tls_slot.core < 0 || !g_sched.may_have_to_yield(tls_slot.core, tls_slot.priority, tls_slot.slice_start))
-        return;
-    guest_sched::Requeue where = guest_sched::Requeue::Back;
-    if (g_sched.should_yield(tls_slot.core, tls_slot.priority, tls_slot.slice_start, guest_sched::Clock::now(), where))
-        sched_release(where);
+    if (tls_slot.core >= 0 && g_sched.may_have_to_yield(tls_slot.core) && g_sched.yield_if_wanted(*tls_slot.ticket))
+        tls_slot.core = -1;
 }
 } // namespace
+
+void ThreadState::become_ready() {
+    if (!exiting() && !world_stop_requested && !vm_suspended && !debugger_suspended && !session_suspended)
+        g_sched.make_ready(sched_ticket, priority, guest_sched::user_cores_of(affinity_mask));
+}
+
+void ThreadState::set_scheduling(int new_priority, SceInt32 new_affinity_mask) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    priority = new_priority;
+    affinity_mask = new_affinity_mask;
+    int *const values = tls.get_ptr<int>().get(mem);
+    values[TLS_CURRENT_PRIORITY] = new_priority;
+    values[TLS_CPU_AFFINITY_MASK] = new_affinity_mask ? new_affinity_mask : static_cast<SceInt32>(kernel.process_cpu_affinity_mask());
+    const uint32_t cores = guest_sched::user_cores_of(new_affinity_mask);
+    g_sched.update(sched_ticket, new_priority, cores);
+    if (cores == 0 && tls_slot.ticket == &sched_ticket)
+        tls_slot.core = -1;
+}
 
 void guest_sched_reset_process() {
     // Called once every guest thread of the process has been joined. A core or waiter leaked by a
@@ -223,39 +229,21 @@ void guest_sched_reset_process() {
 }
 
 void guest_sched_release_for_block() {
-    // a thread that blocks becomes ready again at the back of its priority
-    sched_release(guest_sched::Requeue::Back);
+    // Also the core or the place a waker has given it already: a wait that ended for nothing begins again.
+    tls_slot.core = -1;
+    if (tls_slot.ticket)
+        g_sched.release(*tls_slot.ticket);
 }
 
 GuestHostWork::GuestHostWork() {
     if (tls_slot.core >= 0)
-        g_sched.begin_host_work(tls_slot.core, tls_slot.cpu);
+        g_sched.begin_host_work(*tls_slot.ticket);
 }
 
 GuestHostWork::~GuestHostWork() {
-    if (tls_slot.core < 0 || g_sched.end_host_work(tls_slot.core, tls_slot.cpu))
-        return;
-    // another thread took the core over: like after a block, ready again at the back of the priority
-    tls_slot.core = -1;
-    tls_slot.cpu = nullptr;
-    tls_slot.requeue = guest_sched::Requeue::Back;
-}
-
-CPUState *guest_sched_token_cpu() {
-    return tls_slot.core >= 0 ? tls_slot.cpu : nullptr;
-}
-
-void guest_sched_forget_cpu(CPUState *cpu) {
-    if (!cpu)
-        return;
-    const auto info = g_sched.forget(cpu);
-    if (info.found)
-        LOG_WARN("[GUEST-SCHED] thread \"{}\" (#{} prio {}) destroyed while still holding a core - a release path is missing",
-            info.name ? info.name : "?", info.id, info.priority);
-    if (tls_slot.cpu == cpu) {
+    // when another thread took the core over: like after a block, ready again at the back of the priority
+    if (tls_slot.core >= 0 && !g_sched.end_host_work(*tls_slot.ticket))
         tls_slot.core = -1;
-        tls_slot.cpu = nullptr;
-    }
 }
 
 thread_local ThreadState *g_tls_guest_thread = nullptr;
@@ -270,12 +258,13 @@ bool ThreadState::run_leaf_import(uint32_t leaf) {
     // First what run_loop has to look at between two calls: a pause or an exit, an exception handler, and a thread
     // that waits for this core (a guest polling the clock must still give it up).
     if (loop_sync_needed.load(std::memory_order_acquire) || cpu->abort_pending.load(std::memory_order_relaxed)
-        || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core, core_slot->priority, core_slot->slice_start)))
+        || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core)))
         return false;
     // no clear_exclusive: on the console these never enter the kernel (the ones that do see to it themselves)
     if (!kernel.leaf_imports.call(*kernel.leaf_imports.emuenv, *cpu, leaf, *this))
         return false;
-    if (cpu->abort_pending.load(std::memory_order_relaxed))
+    // somebody it has just woken goes first: run_loop sees to it before the next guest instruction
+    if (cpu->abort_pending.load(std::memory_order_relaxed) || (core_slot->core >= 0 && g_sched.may_have_to_yield(core_slot->core)))
         stop(*cpu);
     return true;
 }
@@ -287,9 +276,15 @@ void ThreadState::run_loop() {
     cpu->svc_owner = this;
     core_slot = &tls_slot;
     cpu->svc_in_place = [](void *owner, uint32_t leaf) { return static_cast<ThreadState *>(owner)->run_leaf_import(leaf); };
-    struct TokenGuard {
-        ~TokenGuard() { guest_sched_release_for_block(); }
-    } token_guard;
+    // A callback runs on the core its thread has: only the end of the thread gives it up.
+    struct TicketGuard {
+        guest_sched::Ticket *const outer;
+        ~TicketGuard() {
+            if (!outer)
+                guest_sched_release_for_block();
+            tls_slot.ticket = outer;
+        }
+    } ticket_guard{ std::exchange(tls_slot.ticket, &sched_ticket) };
 
     set_current_cpu_state(cpu.get());
     struct CpuStateGuard {
@@ -335,6 +330,10 @@ void ThreadState::run_loop() {
             // Top-level fires the end callback and parks dormant
             if (top_level && status != ThreadStatus::dormant) {
                 run_thread_end_callback();
+                lock.unlock();
+                mutexes_of_ended_thread(kernel, id);
+                rwlocks_of_ended_thread(kernel, id);
+                lock.lock();
                 update_status(ThreadStatus::dormant);
             }
             // Return from nested levels to the top level (or completely if deleted)
@@ -385,7 +384,7 @@ void ThreadState::run_loop() {
             do {
                 probe_handled = false;
                 // Take a user core before running any guest code
-                sched_acquire(priority, affinity_mask, cpu.get(), name, id);
+                sched_acquire(priority, affinity_mask);
 
                 // Single step or run
                 res = do_step ? step(*cpu) : run(*cpu);
@@ -401,7 +400,7 @@ void ThreadState::run_loop() {
                     clear_exclusive(*cpu);
                 }
 
-                // hold the core across the HLE call; give it up on timeslice or preemption
+                // hold the core across the HLE call; give it up when somebody more important is ready
                 sched_maybe_yield();
 
                 // handle pending abort (exception handler from page fault)
@@ -566,7 +565,8 @@ ThreadState::ThreadState(SceUID id, KernelState &kernel, MemState &mem)
 }
 
 ThreadState::~ThreadState() {
-    guest_sched_forget_cpu(cpu.get());
+    if (g_sched.forget(sched_ticket))
+        LOG_WARN("[GUEST-SCHED] thread \"{}\" (#{} prio {}) destroyed while still holding a core - a release path is missing", name, id, priority);
 }
 
 Address ThreadState::stack_top() const {

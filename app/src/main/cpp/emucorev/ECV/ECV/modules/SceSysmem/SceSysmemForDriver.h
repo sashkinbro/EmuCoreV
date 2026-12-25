@@ -31,7 +31,7 @@ struct SceKernelAllocMemBlockKernelOpt {
     SceUInt32 extraHigh;
     SceUInt32 mirror_blockid;
     SceUID pid;
-    uint32_t *paddr_list;
+    Ptr<uint32_t> paddr_list;
     SceUInt32 field_2C;
     SceUInt32 field_30;
     SceUInt32 field_34;
@@ -44,6 +44,7 @@ struct SceKernelAllocMemBlockKernelOpt {
     SceUInt32 field_50;
     SceUInt32 field_54;
 };
+static_assert(sizeof(SceKernelAllocMemBlockKernelOpt) == 0x58);
 
 constexpr SceUInt32 SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_VBASE = 0x1;
 constexpr SceUInt32 SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT = 4;

@@ -5,37 +5,17 @@
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation; either version 2 of the License, or
 // (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License along
-// with this program; if not, write to the Free Software Foundation, Inc.,
-// 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #pragma once
 
-// RWLock state machine shared by the kernel (sync_primitives.cpp) and the host tests.
-// Free of emulator state: the owner key is a template parameter (ThreadStatePtr in the kernel,
-// a plain id in the tests), the wait queue stays in the kernel and is walked with grant_queued().
-//
-// Firmware semantics implemented here:
-//  - Read and write holds are counted separately per thread.
-//  - Read locks are shared. A thread that already holds the lock (read or write) can always take
-//    another read hold; a write owner that reads keeps the lock exclusive (other readers wait).
-//  - A write lock is exclusive. Re-locking for write by the write owner needs
-//    SCE_KERNEL_RW_LOCK_ATTR_RECURSIVE, otherwise it fails with RW_LOCK_RECURSIVE.
-//  - A reader asking for write (upgrade): without the recursive attribute it is an error
-//    (it could only deadlock); with it the caller is granted once it is the only holder,
-//    and waits while other threads still hold read.
-//  - Writers are not starved: a new reader waits when a writer is queued. Waiters are woken in
-//    queue order (TH_FIFO / TH_PRIO, decided by the WaitQueue); a queued writer that cannot be
-//    granted blocks everything queued behind it.
-//  - UnlockRead / UnlockWrite only release a hold of their own kind.
-
-#include <map>
+// The rules of a reader-writer lock, measured on a real console:
+//  - The readers have no names: the lock counts them, and any thread may give a read back.
+//  - A new reader waits while a thread waits for writing, also a reader that already reads.
+//  - A reader that asks for writing waits like everybody else (it waits for itself, too).
+//  - The writer has the lock for itself; its own reading is an error and never waits. Writing again needs the recursive attribute.
+//  - A read is given back only while the lock is read, a write only by the thread that writes.
+//  - The write of a thread that ends is given back, its reads are not.
+//  - Waiting threads are served in the order of their queue; a writer that has to wait holds back everybody behind it.
 
 enum class RWLockState {
     Unlocked,
@@ -43,142 +23,95 @@ enum class RWLockState {
     WriteLocked,
 };
 
-enum class RWLockAcquire {
-    Acquire, // the lock can be taken right now
-    Recursive, // forbidden re-lock by a holder: error, never wait
-    Busy, // the caller would have to wait (try-lock: fail)
+enum class RWLockAnswer {
+    Done,
+    Wait, // the thread has to wait (a try fails)
+    WriteAgain, // the writer writes again without the recursive attribute
+    ReadInWrite, // the writer asks for reading
+    ReadBackInWrite, // a read is given back while the lock is written
+    NoReader, // a read is given back that nobody has
+    NotTheWriter, // a write is given back by another thread
 };
 
-enum class RWLockRelease {
-    Released,
-    NotHeld, // the caller holds nothing on this lock
-    WrongKind, // the caller holds the lock, but not in the mode it tries to release
-};
-
-struct RWLockHold {
-    int read = 0;
-    int write = 0;
-    constexpr bool any() const { return read > 0 || write > 0; }
-};
-
-// Save-state packing of a hold. Old snapshots stored one count per owner (its meaning depended on
-// the lock state); a packed hold with write == 0 has the same encoding, so both decode correctly.
-constexpr int rwlock_pack_hold(RWLockHold hold) {
-    return (hold.write << 16) | (hold.read & 0xFFFF);
-}
-constexpr RWLockHold rwlock_unpack_hold(int packed, RWLockState saved_state) {
-    if ((packed >> 16) != 0)
-        return { packed & 0xFFFF, packed >> 16 };
-    if (saved_state == RWLockState::WriteLocked)
-        return { 0, packed };
-    return { packed, 0 };
-}
-
-// Immediate-acquisition rule. caller: the caller's current holds; other_holders: another thread
-// holds the lock (in any mode); writer_queued: a thread is queued for write.
-constexpr RWLockAcquire rwlock_acquire_decision(RWLockState state, bool is_write, bool recursive_attr, RWLockHold caller, bool other_holders, bool writer_queued) {
-    if (!is_write) {
-        if (caller.any()) // holders may always read again (blocking would self-deadlock)
-            return RWLockAcquire::Acquire;
-        if (state == RWLockState::Unlocked)
-            return RWLockAcquire::Acquire;
-        if (state == RWLockState::ReadLocked && !writer_queued)
-            return RWLockAcquire::Acquire;
-        return RWLockAcquire::Busy;
-    }
-    if (caller.write > 0)
-        return recursive_attr ? RWLockAcquire::Acquire : RWLockAcquire::Recursive;
-    if (caller.read > 0) {
-        if (!recursive_attr)
-            return RWLockAcquire::Recursive;
-        return other_holders ? RWLockAcquire::Busy : RWLockAcquire::Acquire;
-    }
-    return state == RWLockState::Unlocked ? RWLockAcquire::Acquire : RWLockAcquire::Busy;
-}
-
-template <typename Key>
+template <typename Thread>
 struct RWLockCore {
-    RWLockState state = RWLockState::Unlocked;
-    std::map<Key, RWLockHold> owners;
+    int readers = 0;
+    int writes = 0; // how many times the writer has it
+    Thread writer{};
 
-    RWLockHold hold_of(const Key &key) const {
-        const auto it = owners.find(key);
-        return it == owners.end() ? RWLockHold{} : it->second;
+    RWLockState state() const {
+        return writes > 0 ? RWLockState::WriteLocked : readers > 0 ? RWLockState::ReadLocked
+                                                                   : RWLockState::Unlocked;
     }
 
-    bool other_holders(const Key &key) const {
-        for (const auto &[owner, hold] : owners)
-            if (!(owner == key) && hold.any())
-                return true;
-        return false;
-    }
-
-    void recompute_state() {
-        state = RWLockState::Unlocked;
-        for (const auto &[owner, hold] : owners) {
-            if (hold.write > 0) {
-                state = RWLockState::WriteLocked;
-                return;
-            }
-            if (hold.read > 0)
-                state = RWLockState::ReadLocked;
+    RWLockAnswer lock_as(const Thread &thread, bool is_write, bool recursive_attr, bool writer_waits) {
+        if (writes > 0 && writer == thread) {
+            if (!is_write)
+                return RWLockAnswer::ReadInWrite;
+            if (!recursive_attr)
+                return RWLockAnswer::WriteAgain;
+            ++writes;
+            return RWLockAnswer::Done;
         }
+        if (writes > 0 || (is_write ? readers > 0 : writer_waits))
+            return RWLockAnswer::Wait;
+        take(thread, is_write);
+        return RWLockAnswer::Done;
     }
 
-    RWLockAcquire decide(const Key &key, bool is_write, bool recursive_attr, bool writer_queued) const {
-        return rwlock_acquire_decision(state, is_write, recursive_attr, hold_of(key), other_holders(key), writer_queued);
+    RWLockAnswer unlock_as(const Thread &thread, bool is_write) {
+        if (is_write) {
+            if (writes == 0 || !(writer == thread))
+                return RWLockAnswer::NotTheWriter;
+            if (--writes == 0)
+                writer = Thread{};
+            return RWLockAnswer::Done;
+        }
+        if (writes > 0)
+            return RWLockAnswer::ReadBackInWrite;
+        if (readers == 0)
+            return RWLockAnswer::NoReader;
+        --readers;
+        return RWLockAnswer::Done;
     }
 
-    void grant(const Key &key, bool is_write) {
-        auto &hold = owners[key];
-        if (is_write)
-            ++hold.write;
-        else
-            ++hold.read;
-        recompute_state();
-    }
-
-    RWLockRelease release(const Key &key, bool is_write) {
-        const auto it = owners.find(key);
-        if (it == owners.end() || !it->second.any())
-            return RWLockRelease::NotHeld;
-        int &count = is_write ? it->second.write : it->second.read;
-        if (count == 0)
-            return RWLockRelease::WrongKind;
-        --count;
-        if (!it->second.any())
-            owners.erase(it);
-        recompute_state();
-        return RWLockRelease::Released;
+    void take(const Thread &thread, bool is_write) {
+        if (is_write) {
+            writer = thread;
+            writes = 1;
+        } else {
+            ++readers;
+        }
     }
 
     void reset() {
-        owners.clear();
-        state = RWLockState::Unlocked;
+        readers = writes = 0;
+        writer = Thread{};
     }
 
-    // One pass over the wait queue, in queue order: call grant_queued() for each waiter and wake
-    // the ones it accepts (it already recorded their hold).
-    struct WakePass {
+    // One pass over the queue in its order: serve() for each waiting thread, wake the ones it accepts (they have the lock then).
+    struct Pass {
         bool blocked = false;
     };
-    bool grant_queued(WakePass &pass, const Key &key, bool is_write) {
+    bool serve(Pass &pass, const Thread &thread, bool is_write) {
         if (pass.blocked)
             return false;
-        if (is_write) {
-            const bool free = state == RWLockState::Unlocked
-                || (state == RWLockState::ReadLocked && hold_of(key).read > 0 && !other_holders(key)); // upgrade
-            pass.blocked = true; // nothing queued behind a writer goes first
-            if (!free)
-                return false;
-            grant(key, true);
-            return true;
-        }
-        if (state == RWLockState::WriteLocked) {
+        if (writes > 0 || (is_write && readers > 0)) {
             pass.blocked = true;
             return false;
         }
-        grant(key, false);
+        take(thread, is_write);
+        pass.blocked = is_write;
         return true;
     }
 };
+
+// The save state keeps a list of (thread, count) for a lock: the writer with its count in the upper half, or the readers. Older
+// states name the readers one by one, and a writer may have reads of its own there.
+constexpr int rwlock_saved_writes(int writes) {
+    return writes << 16;
+}
+constexpr int rwlock_loaded_writes(int saved, RWLockState saved_state) {
+    return (saved >> 16) != 0 ? saved >> 16 : saved_state == RWLockState::WriteLocked ? saved
+                                                                                      : 0;
+}

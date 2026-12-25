@@ -350,19 +350,8 @@ bool debug_safe_write_guest(MemState &state, Address addr, const void *src, uint
 #endif
 }
 
-static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_count, const char *name, const bool force) {
-    int page_num;
-    if (force) {
-        if (state.allocator.allocate_at(start_page, page_count) < 0) {
-            return 0;
-        }
-        page_num = start_page;
-    } else {
-        page_num = state.allocator.allocate_from(start_page, page_count, false);
-        if (page_num < 0)
-            return 0;
-    }
-
+// The pages are taken from the allocator already: makes them accessible and empty.
+static Address commit_pages(MemState &state, uint32_t page_num, uint32_t page_count, const char *name) {
     const uint32_t size = page_count * STANDARD_PAGE_SIZE;
     const Address addr = page_num * STANDARD_PAGE_SIZE;
 
@@ -379,7 +368,20 @@ static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_c
     const int ret = mprotect(commit_ptr, commit_size, PROT_READ | PROT_WRITE);
     LOG_CRITICAL_IF(ret == -1, "mprotect failed: {}", get_error_msg());
 #endif
+#ifdef _WIN32
     std::memset(&state.memory[addr], 0, size);
+#else
+    // Whole pages of a big block are left to the system: it gives them empty when they are touched the first time,
+    // parts of a heap the game never uses take no memory of the device.
+    const Address inner_start = align(addr, state.host_page_size);
+    const Address inner_end = align_down(addr + size, state.host_page_size);
+    if (size >= KiB(64) && madvise(&state.memory[inner_start], inner_end - inner_start, MADV_DONTNEED) == 0) {
+        std::memset(&state.memory[addr], 0, inner_start - addr);
+        std::memset(&state.memory[inner_end], 0, addr + size - inner_end);
+    } else {
+        std::memset(&state.memory[addr], 0, size);
+    }
+#endif
 
     AllocMemPage &page = state.alloc_table[page_num];
     assert(!page.allocated);
@@ -393,28 +395,43 @@ static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_c
     return addr;
 }
 
+// at least one page, so that every block has an address of its own
+static uint32_t pages_of(uint32_t size) {
+    return std::max<uint32_t>(size / STANDARD_PAGE_SIZE + (size % STANDARD_PAGE_SIZE != 0), 1);
+}
+
+static Address alloc_inner(MemState &state, uint32_t start_page, uint32_t page_count, const char *name, const bool force) {
+    const int page_num = force ? (state.allocator.allocate_at(start_page, page_count) < 0 ? -1 : static_cast<int>(start_page))
+                               : state.allocator.allocate_from(start_page, page_count, false);
+    return page_num < 0 ? 0 : commit_pages(state, page_num, page_count, name);
+}
+
 Address alloc_aligned(MemState &state, uint32_t size, const char *name, unsigned int alignment, Address start_addr) {
-    if (alignment == 0)
+    if (alignment <= STANDARD_PAGE_SIZE)
         return alloc(state, size, name, start_addr);
     const std::lock_guard<std::mutex> lock(state.generation_mutex);
-    size += alignment;
-    const uint32_t page_count = align(size, STANDARD_PAGE_SIZE) / STANDARD_PAGE_SIZE;
-    const Address addr = alloc_inner(state, start_addr / STANDARD_PAGE_SIZE, page_count, name, false);
-    const Address align_addr = align(addr, alignment);
-    const uint32_t page_num = addr / STANDARD_PAGE_SIZE;
-    const uint32_t align_page_num = align_addr / STANDARD_PAGE_SIZE;
-
-    if (page_num != align_page_num) {
-        AllocMemPage &page = state.alloc_table[page_num];
-        AllocMemPage &align_page = state.alloc_table[align_page_num];
-        const uint32_t remnant_front = align_page_num - page_num;
-        state.allocator.free(page_num, remnant_front);
-        page.allocated = 0;
-        align_page.allocated = 1;
-        align_page.size = page.size - remnant_front;
+    const uint32_t start_page = start_addr / STANDARD_PAGE_SIZE;
+    uint32_t page_count = pages_of(size);
+    const uint32_t unit = alignment / STANDARD_PAGE_SIZE;
+    int page_num = state.allocator.allocate_from(start_page, page_count, false);
+    if (page_num < 0)
+        return 0;
+    if (page_num % unit != 0) {
+        // look for a place that has the aligned one inside, and give back what is before and behind it
+        state.allocator.free(page_num, page_count);
+        uint32_t with_spare = page_count + unit - 1;
+        const int found = state.allocator.allocate_from(start_page, with_spare, false);
+        if (found < 0)
+            return 0;
+        page_num = align(static_cast<uint32_t>(found), unit);
+        const uint32_t before = page_num - found;
+        const uint32_t behind = unit - 1 - before;
+        if (before)
+            state.allocator.free(found, before);
+        if (behind)
+            state.allocator.free(page_num + page_count, behind);
     }
-
-    return align_addr;
+    return commit_pages(state, page_num, page_count, name);
 }
 
 static void align_to_page(MemState &state, Address &addr, Address &size) {
@@ -520,6 +537,17 @@ void close_pages(MemState &state, const Address addr, const uint32_t size, Prote
     const std::lock_guard<std::mutex> lock(state.protect_mutex);
     state.closed_pages.emplace(addr, ClosedPages{ size, std::move(touched), std::move(owner) });
     protect_inner(state, addr, size, MemPerm::None);
+}
+
+// Under the lock
+static bool is_closed(MemState &state, const Address vaddr) {
+    if (state.closed_pages.empty())
+        return false;
+    for (auto it = first_closed(state, vaddr); it != state.closed_pages.end() && it->first <= vaddr; ++it) {
+        if (static_cast<uint64_t>(it->first) + it->second.size > vaddr)
+            return true;
+    }
+    return false;
 }
 
 // Under the lock. Opens every closed piece that holds vaddr; false: there is none.
@@ -632,7 +660,7 @@ bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcep
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_FAULT_NOLOCK, "fault(no lock)");
 #endif
-    const std::unique_lock<std::mutex> lock(state.protect_mutex);
+    std::unique_lock<std::mutex> lock(state.protect_mutex);
 #if ECV_ORACLE
     ecv::oracle::gpu::dbg_stall_once(ecv::oracle::gpu::DBG_STALL_FAULT, "fault(locked)");
 #endif
@@ -663,6 +691,19 @@ bool handle_access_violation(MemState &state, uint8_t *addr, bool write) noexcep
     // never allow accesses to the null guard page - letting them through silently corrupts low memory
     if (vaddr < 0x1000) {
         return false;
+    }
+
+    // newer bytes may be missing again by the time the first ones have come
+    while (state.before_open && is_closed(state, vaddr) && !(*state.before_open)(vaddr, false)) {
+        const auto fetch = state.before_open;
+        lock.unlock();
+        const bool there = (*fetch)(vaddr, true);
+        lock.lock();
+        // another thread that touched it has opened it meanwhile
+        if (!is_closed(state, vaddr))
+            return true;
+        if (!there)
+            break;
     }
 
     // a write of pages that somebody watches faults again and is told below
@@ -1085,9 +1126,7 @@ void remove_external_mapping(MemState &mem, uint8_t *addr_ptr, uint32_t size) {
 
 Address alloc(MemState &state, uint32_t size, const char *name, Address start_addr) {
     const std::lock_guard<std::mutex> lock(state.generation_mutex);
-    const uint32_t page_count = align(size, STANDARD_PAGE_SIZE) / STANDARD_PAGE_SIZE;
-    const Address addr = alloc_inner(state, start_addr / STANDARD_PAGE_SIZE, page_count, name, false);
-    return addr;
+    return alloc_inner(state, start_addr / STANDARD_PAGE_SIZE, pages_of(size), name, false);
 }
 
 Address alloc_at(MemState &state, Address address, uint32_t size, const char *name) {

@@ -36,6 +36,9 @@ void clear_eventflag_setter_history();
 
 // NOTE: uid is copied to sync primitives here for debugging,
 //       not really needed since they are put in std::map's
+// Only an object created for it is found by its name (measured, program twin10).
+constexpr bool can_be_opened(SceUInt32 attr) { return attr & 0x80; }
+
 struct SyncPrimitive {
     SceUID uid{};
     uint32_t attr{};
@@ -133,6 +136,9 @@ struct Semaphore : SyncPrimitive {
     int val = 0;
     int init_val = 0;
 
+    // Nobody goes past a thread that waits already, even when there is enough for it, unless the queue has its place before them.
+    bool can_take(int count, int priority) { return val >= count && waiters.would_be_first(priority); }
+
 protected:
     void on_delete() override;
 };
@@ -161,11 +167,8 @@ protected:
 typedef std::shared_ptr<Mutex> MutexPtr;
 typedef std::map<SceUID, MutexPtr> MutexPtrs;
 
-// Per-thread read and write hold counts
-typedef std::map<ThreadStatePtr, RWLockHold> RWLockOwners;
-
-// state / owners come from RWLockCore (kernel/rwlock_policy.h), which holds the firmware rules.
-struct RWLock : SyncPrimitive, RWLockCore<ThreadStatePtr> {
+// Who has the lock is in RWLockCore (kernel/rwlock_policy.h), with the rules of the console
+struct RWLock : SyncPrimitive, RWLockCore<SceUID> {
     struct WaitEntry {
         bool is_write;
     };
@@ -200,6 +203,7 @@ struct EventFlag : SyncPrimitive {
 
     WaitQueue<WaitEntry> waiters;
     int flags = 0;
+    int init_flags = 0;
 
 protected:
     void on_delete() override;
@@ -241,9 +245,11 @@ typedef std::map<SceUID, CondvarPtr> CondvarPtrs;
 
 struct MsgPipe : SyncPrimitive {
     struct WaitEntry {
-        SceSize request_size;
-        // Woken to recheck the buffer and has not done so yet
-        bool notified = false;
+        char *data; // where the bytes of the waiting thread come from or go to
+        SceSize size;
+        SceSize done; // moved so far
+        bool all; // it waits for all of them, otherwise the first byte is enough
+        bool peek; // it only looks at them
     };
 
     MsgPipe(SceUInt32 attr, std::size_t bufSize)
@@ -287,10 +293,14 @@ SceInt32 timer_start(KernelState &kernel, const char *export_name, SceUID thread
 SceInt32 timer_stop(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID timer_handle);
 
 // Mutex
+// A module of the firmware runs in the kernel and gives attributes a game may not use; what is left means the same for both.
+SceUInt mutex_attr_of_firmware(SceUInt attr);
 SceUID mutex_create(KernelState &kernel, MemState &mem, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, int init_count, Ptr<SceKernelLwMutexWork> workarea, SyncWeight weight);
 SceUID mutex_find(KernelState &kernel, const char *export_name, const char *pName);
 int mutex_lock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int lock_count, unsigned int *timeout, SyncWeight weight, bool callbacks);
 int mutex_try_lock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int lock_count, SyncWeight weight);
+void mutexes_of_ended_thread(KernelState &kernel, SceUID thread_id);
+void rwlocks_of_ended_thread(KernelState &kernel, SceUID thread_id);
 int mutex_unlock(KernelState &kernel, MemState &mem, const char *export_name, SceUID thread_id, SceUID mutexid, int unlock_count, SyncWeight weight);
 int mutex_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID mutexid, SyncWeight weight);
 // The same for a thread that is in the middle of guest code: true if the lock was taken or given back, with nobody to wait for and nobody to
@@ -316,7 +326,7 @@ SceInt32 rwlock_delete(KernelState &kernel, MemState &mem, const char *export_na
 SceUID semaphore_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, int init_val, int max_val);
 SceUID semaphore_find(KernelState &kernel, const char *export_name, const char *pName);
 SceInt32 semaphore_wait(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaId, SceInt32 needCount, SceUInt32 *pTimeout, bool callbacks);
-int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, int signal);
+int semaphore_signal(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, int signal, bool takes_negative = true);
 int semaphore_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid);
 int semaphore_cancel(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID semaid, SceInt32 setCount, SceUInt32 *pNumWaitThreads);
 
@@ -339,8 +349,8 @@ int eventflag_delete(KernelState &kernel, const char *export_name, SceUID thread
 // Message Pipe
 SceUID msgpipe_create(KernelState &kernel, const char *export_name, const char *name, SceUID thread_id, SceUInt attr, SceSize bufSize);
 SceUID msgpipe_find(KernelState &kernel, const char *export_name, const char *pName);
-SceSize msgpipe_recv(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, void *pRecvBuf, SceSize recvSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output = nullptr, bool bridge_result = false);
-SceSize msgpipe_send(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, const void *pSendBuf, SceSize sendSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output = nullptr, bool bridge_result = false);
+SceSize msgpipe_recv(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, void *pRecvBuf, SceSize recvSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output = nullptr, bool bridge_result = false, SceSize *moved = nullptr);
+SceSize msgpipe_send(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgPipeId, SceUInt32 waitMode, const void *pSendBuf, SceSize sendSize, SceUInt32 *pTimeout, bool callbacks, SceSize *result_output = nullptr, bool bridge_result = false, SceSize *moved = nullptr);
 SceInt32 msgpipe_delete(KernelState &kernel, const char *export_name, SceUID thread_id, SceUID msgpipe_id);
 
 // Cancellation and deletion retain the existing per-type UID maps.

@@ -193,7 +193,7 @@ bool ThreadState::restore_wait_queues() {
             record->object = object;
             const std::lock_guard guard(object->mutex);
             auto &queue = state.operation == WaitOperation::pipe_send ? object->senders : object->receivers;
-            queue.restore(self, { state.args[1] & SCE_KERNEL_MSG_PIPE_MODE_FULL ? state.args[3] : 1 }, record);
+            queue.restore(self, { .data = Ptr<char>(state.args[2]).get(mem), .size = state.args[3], .done = state.args[6], .all = (state.args[1] & SCE_KERNEL_MSG_PIPE_MODE_FULL) != 0, .peek = state.operation == WaitOperation::pipe_recv && (state.args[1] & SCE_KERNEL_MSG_PIPE_MODE_DONT_REMOVE) }, record);
             {
                 auto detach = std::move(record->detach_restored_waiter);
                 record->detach_restored_waiter = [owner = object, detach = std::move(detach)] {
@@ -207,7 +207,8 @@ bool ThreadState::restore_wait_queues() {
         case WaitOperation::gxm_display_queue:
         case WaitOperation::audio_output:
         case WaitOperation::renderer_finish:
-        case WaitOperation::gxm_ring_reuse: {
+        case WaitOperation::gxm_ring_reuse:
+        case WaitOperation::gxm_notification: {
             const auto it = kernel.wait_resume_handlers.find(state.operation);
             if (it == kernel.wait_resume_handlers.end() || !it->second.restore_queue || !it->second.restore_queue(*this, record))
                 return false;
@@ -304,7 +305,8 @@ SceInt32 ThreadState::resume_wait_continuation(const std::shared_ptr<WaitContinu
     case WaitOperation::gxm_display_queue:
     case WaitOperation::audio_output:
     case WaitOperation::renderer_finish:
-    case WaitOperation::gxm_ring_reuse: {
+    case WaitOperation::gxm_ring_reuse:
+    case WaitOperation::gxm_notification: {
         const auto it = kernel.wait_resume_handlers.find(state.operation);
         result = it != kernel.wait_resume_handlers.end() && it->second.resume
             ? it->second.resume(*this, record)

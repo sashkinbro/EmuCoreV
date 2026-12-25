@@ -50,11 +50,9 @@ EXPORT(int, sceKernelWaitExceptionCBForMono) {
 EXPORT(int, sceKernelWaitExceptionForMono) {
     TRACY_FUNC(sceKernelWaitExceptionForMono);
     STUBBED("Blocks forever (no exception delivery)");
+    // A wait like any other: it gives its core away, stands in a quick save and ends with the thread.
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-    std::unique_lock<std::mutex> lock(thread->mutex);
-    thread->update_status(ThreadStatus::waiting, ThreadStatus::running);
-    thread->status_cond.wait(lock, [&] {
-        return thread->status == ThreadStatus::running || thread->is_delete_requested();
-    });
+    while (thread->wait_for_signal(false)) {
+    }
     return 0;
 }

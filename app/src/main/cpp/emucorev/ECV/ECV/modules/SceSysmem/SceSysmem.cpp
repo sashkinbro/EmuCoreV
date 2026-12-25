@@ -20,6 +20,7 @@
 
 #include <kernel/state.h>
 #include <kernel/types.h>
+#include <modules/mem_block_rules.h>
 #include <modules/sysmem_state.h>
 #include <renderer/commands.h>
 #include <renderer/functions.h>
@@ -49,10 +50,11 @@ struct SceKernelAllocMemBlockOpt {
     SceUInt32 attr;
     SceSize alignment;
     SceUInt32 uidBaseBlock;
-    const char *strBaseBlockName;
+    Ptr<const char> strBaseBlockName;
     int flags;
     int reserved[10];
 };
+static_assert(sizeof(SceKernelAllocMemBlockOpt) == 0x40); // the game gives this size, another one is refused
 
 struct SceKernelFreeMemorySizeInfo {
     int size; //!< sizeof(SceKernelFreeMemorySizeInfo)
@@ -65,23 +67,85 @@ LIBRARY_INIT(SceSysmem) {
     emuenv.kernel.obj_store.create<SysmemState>();
 }
 
+// How much there is of each kind for a program (measured, programs twin12 and twin14)
+constexpr uint32_t max_cdram = MiB(112);
+constexpr uint32_t max_phycont = MiB(26);
+
+static uint32_t max_user(EmuEnvState &emuenv) {
+    // Fetch the "ATTRIBUTE2" key from the SFO file to check for memory expansion mode
+    std::string attribute2;
+    if (!sfo::get_data_by_key(attribute2, emuenv.sfo_handle, "ATTRIBUTE2")) {
+        LOG_WARN_ONCE("ATTRIBUTE2 key not found in SFO data.");
+        return MiB(256);
+    }
+    switch (string_utils::stoi_def(attribute2, 0, "memory expansion mode") & 0x0C) {
+    case 0x4: return MiB(256 + 29);
+    case 0x8: return MiB(256 + 77);
+    case 0xC: return MiB(256 + 109);
+    default: return MiB(256);
+    }
+}
+
+// The answers of the console for a block it does not give (measured, programs twin2, twin12, twin14 and twin30), 0: it does
+static uint32_t refuse_mem_block(EmuEnvState &emuenv, const char *name, SceKernelMemBlockType type, SceSize size, const SceKernelAllocMemBlockOpt *opt) {
+    if (!name)
+        return SCE_KERNEL_ERROR_ILLEGAL_ADDR;
+    if (size == 0)
+        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+    if (opt) {
+        if (!mem_block_options_size_is_known(opt->size))
+            return SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE;
+        if (opt->attr & ~SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT)
+            return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+    }
+    uint32_t in_use, most, unit = KiB(4), not_a_unit = SCE_KERNEL_ERROR_ILLEGAL_MEMBLOCK_SIZE, no_more = SCE_KERNEL_ERROR_NO_FREE_PHYSICAL_PAGE;
+    const auto state = emuenv.kernel.obj_store.get<SysmemState>();
+    const auto guard = std::lock_guard<std::mutex>(state->mutex);
+    switch (type) {
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_RX:
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_RW:
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE:
+        in_use = state->allocated_user;
+        most = max_user(emuenv);
+        break;
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW:
+        in_use = state->allocated_cdram;
+        most = max_cdram;
+        unit = KiB(256);
+        not_a_unit = no_more = SCE_KERNEL_ERROR_NO_FREE_PHYSICAL_PAGE_CDRAM;
+        break;
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_RW:
+    case SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW:
+        in_use = state->allocated_phycont;
+        most = max_phycont;
+        unit = MiB(1);
+        not_a_unit = SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+        break;
+    default:
+        return SCE_KERNEL_ERROR_ILLEGAL_BLOCK_TYPE;
+    }
+    if (size & (KiB(4) - 1))
+        return SCE_KERNEL_ERROR_ILLEGAL_MEMBLOCK_SIZE;
+    if (size & (unit - 1))
+        return not_a_unit;
+    return in_use > most || size > most - in_use ? no_more : 0;
+}
+
 EXPORT(SceUID, sceKernelAllocMemBlock, const char *pName, SceKernelMemBlockType type, SceSize size, SceKernelAllocMemBlockOpt *optp) {
     TRACY_FUNC(sceKernelAllocMemBlock, pName, type, size, optp);
+
+    if (const uint32_t refused = refuse_mem_block(emuenv, pName, type, size, optp))
+        return RET_ERROR(refused);
 
     // Build kernel opts from user opts
     SceKernelAllocMemBlockKernelOpt k_opt = {};
     k_opt.size = sizeof(k_opt);
-    SceKernelAllocMemBlockKernelOpt *k_opt_ptr = nullptr;
-
-    if (optp) {
-        if (optp->attr & SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT) {
-            k_opt.attr |= SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT;
-            k_opt.alignment = optp->alignment;
-        }
-        k_opt_ptr = &k_opt;
+    if (optp && (optp->attr & SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT)) {
+        k_opt.attr |= SCE_KERNEL_ALLOC_MEMBLOCK_ATTR_HAS_ALIGNMENT;
+        k_opt.alignment = optp->alignment;
     }
 
-    return CALL_EXPORT(ksceKernelAllocMemBlock, pName, type, size, k_opt_ptr);
+    return CALL_EXPORT(ksceKernelAllocMemBlock, pName, type, size, optp ? &k_opt : nullptr);
 }
 
 EXPORT(int, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
@@ -90,9 +154,8 @@ EXPORT(int, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
 
     MemState &mem = emuenv.mem;
-    assert(pName != nullptr);
 
-    if (size < 0x1000 || (size & 0xFFF) != 0) {
+    if (!pName || size < 0x1000 || (size & 0xFFF) != 0 || size > MiB(256)) {
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     }
 
@@ -107,6 +170,7 @@ EXPORT(int, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
     sceKernelMemBlock->mappedBase = address;
     sceKernelMemBlock->mappedSize = size;
     sceKernelMemBlock->size = sizeof(SceKernelMemBlockInfo);
+    sceKernelMemBlock->type = SCE_KERNEL_MEMBLOCK_TYPE_USER_RX;
     std::strncpy(sceKernelMemBlock->name, pName, KERNELOBJECT_MAX_NAME_LENGTH);
     state->blocks.emplace(uid, sceKernelMemBlock);
     state->vm_blocks.emplace(uid, sceKernelMemBlock);
@@ -140,17 +204,26 @@ EXPORT(SceUID, sceKernelFindMemBlockByAddr, Address addr, uint32_t size) {
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
 
-    for (auto &[id, block] : state->blocks) {
-        if (block->mappedBase.address() <= addr && (block->mappedBase.address() + block->mappedSize > addr)) {
+    if (addr + size < addr)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
+    for (const auto &[id, block] : state->blocks) {
+        const Address base = block->mappedBase.address();
+        if (addr < base || addr - base >= block->mappedSize)
+            continue;
+        if (size == 0)
             return id;
-        }
+        // a range is found only when it is the whole block (measured, program twin12)
+        if (addr - base + size > block->mappedSize)
+            break;
+        return size == block->mappedSize ? id : RET_ERROR(SCE_KERNEL_ERROR_ERROR);
     }
-    return RET_ERROR(SCE_KERNEL_ERROR_BLOCK_ERROR);
+    return RET_ERROR(SCE_KERNEL_ERROR_VA2PA_FAULT);
 }
 
 EXPORT(int, sceKernelFreeMemBlock, SceUID uid) {
     TRACY_FUNC(sceKernelFreeMemBlock, uid);
-    return CALL_EXPORT(ksceKernelFreeMemBlock, uid);
+    const int result = CALL_EXPORT(ksceKernelFreeMemBlock, uid);
+    return result == static_cast<int>(SCE_KERNEL_ERROR_ILLEGAL_BLOCK_ID) ? RET_ERROR(SCE_KERNEL_ERROR_INVALID_UID) : result;
 }
 
 EXPORT(int, sceKernelFreeMemBlockForVM, SceUID uid) {
@@ -169,7 +242,7 @@ EXPORT(int, sceKernelFreeMemBlockForVM, SceUID uid) {
     const Address base = block->second->mappedBase.address();
     const uint32_t mapped_size = block->second->mappedSize;
     free(emuenv.mem, base);
-    state->allocated_user -= block->second->size;
+    state->allocated_user -= mapped_size;
     state->blocks.erase(uid);
     state->vm_blocks.erase(block);
     guard.unlock();
@@ -183,40 +256,15 @@ EXPORT(int, sceKernelFreeMemBlockForVM, SceUID uid) {
 EXPORT(int, sceKernelGetFreeMemorySize, SceKernelFreeMemorySizeInfo *info) {
     TRACY_FUNC(sceKernelGetFreeMemorySize, info);
 
-    // Default memory configuration
-    uint32_t max_user = MiB(256);
+    if (!info || info->size != sizeof(SceKernelFreeMemorySizeInfo))
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
 
-    // if DevKit then max_user = MB(512); else check sfo file for memory expansion mode
-    // Fetch the "ATTRIBUTE2" key from the SFO file to check for memory expansion mode
-    std::string attribute2;
-    if (sfo::get_data_by_key(attribute2, emuenv.sfo_handle, "ATTRIBUTE2")) {
-        // Convert the string to an unsigned 32-bit integer
-        const uint32_t attr_val = string_utils::stoi_def(attribute2, 0, "memory expansion mode");
-
-        switch (attr_val & 0x0C) {
-        case 0x4: // Check for the +29MiB mode
-            max_user += MiB(29);
-            break;
-        case 0x8: // Check for the +77MiB mode
-            max_user += MiB(77);
-            break;
-        case 0xC: // Check for the +109MiB mode
-            max_user += MiB(109);
-            break;
-        default: break;
-        }
-    } else
-        LOG_WARN_ONCE("ATTRIBUTE2 key not found in SFO data.");
-
-    // Define other memory limits
-    constexpr uint32_t max_cdram = MiB(112); // Max cdram memory (112 MiB)
-    constexpr uint32_t max_phycont = MiB(26); // Max physically contiguous memory (26 MiB)
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
 
     // Set the free memory size info
     info->size_cdram = std::max<int>(max_cdram - state->allocated_cdram, 0);
-    info->size_user = std::max<int>(max_user - state->allocated_user, 0);
+    info->size_user = std::max<int>(max_user(emuenv) - state->allocated_user, 0);
     info->size_phycont = std::max<int>(max_phycont - state->allocated_phycont, 0);
 
     return 0;
@@ -224,15 +272,19 @@ EXPORT(int, sceKernelGetFreeMemorySize, SceKernelFreeMemorySizeInfo *info) {
 
 EXPORT(int, sceKernelGetMemBlockBase, SceUID uid, Ptr<void> *basep) {
     TRACY_FUNC(sceKernelGetMemBlockBase, uid, basep);
+    if (!basep)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     return CALL_EXPORT(ksceKernelGetMemBlockBase, uid, basep);
 }
 
 EXPORT(int, sceKernelGetMemBlockInfoByAddr, Address addr, SceKernelMemBlockInfo *info) {
     TRACY_FUNC(sceKernelGetMemBlockInfoByAddr, addr, info);
+    if (!info)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS);
+    if (info->size != sizeof(SceKernelMemBlockInfo))
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const auto guard = std::lock_guard<std::mutex>(state->mutex);
-    assert(addr >= 0);
-    assert(info != nullptr);
     for (const auto &[_, block_info] : state->blocks) {
         if (block_info->mappedBase.address() <= addr && (block_info->mappedBase.address() + block_info->mappedSize > addr)) {
             memcpy(info, block_info.get(), sizeof(SceKernelMemBlockInfo));
@@ -240,7 +292,7 @@ EXPORT(int, sceKernelGetMemBlockInfoByAddr, Address addr, SceKernelMemBlockInfo 
         }
     }
 
-    return SCE_KERNEL_ERROR_BLOCK_ERROR;
+    return RET_ERROR(SCE_KERNEL_ERROR_VA2PA_FAULT);
 }
 
 EXPORT(int, sceKernelGetMemBlockInfoByRange) {

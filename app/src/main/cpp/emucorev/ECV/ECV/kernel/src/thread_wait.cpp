@@ -55,7 +55,7 @@ void ThreadState::update_status(ThreadStatus status, std::optional<ThreadStatus>
     if (expected)
         assert(expected.value() == this->status);
 
-    if (status == ThreadStatus::waiting && cpu && cpu.get() == guest_sched_token_cpu())
+    if (status == ThreadStatus::waiting && g_tls_guest_thread == this)
         guest_sched_release_for_block();
 
     // Don't apply the requested wait transition if being removed to not block deletion
@@ -179,7 +179,7 @@ WaitResult ThreadState::wait(WaitTarget target, Deadline deadline, bool callback
     return satisfied ? SCE_KERNEL_OK : SCE_KERNEL_ERROR_WAIT_TIMEOUT;
 }
 
-void ThreadState::wake() {
+void ThreadState::wake(bool recheck) {
 #if ECV_ORACLE
     ecv::oracle::hle::wake(g_tls_guest_thread ? g_tls_guest_thread->id : 0, id);
 #endif
@@ -188,6 +188,8 @@ void ThreadState::wake() {
     {
         const std::lock_guard<std::mutex> lock(mutex);
         wake_pending = true;
+        if (!recheck && status == ThreadStatus::waiting)
+            become_ready();
     }
     wait_cv.notify_all();
 }
@@ -300,6 +302,8 @@ void ThreadState::notify_callbacks() {
     {
         const std::lock_guard<std::mutex> lock(mutex);
         callbacks_pending = true;
+        if (status == ThreadStatus::waiting && (wait_target.type & WAITTYPE_CB_BIT) && !is_processing_callbacks)
+            become_ready();
     }
     wait_cv.notify_all();
 }

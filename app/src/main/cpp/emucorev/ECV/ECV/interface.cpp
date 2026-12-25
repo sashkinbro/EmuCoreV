@@ -1242,6 +1242,8 @@ ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchReq
             affinity = *affinity_ptr.get(emuenv.mem);
         }
     }
+    if (affinity == SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT)
+        affinity = static_cast<SceInt32>(emuenv.kernel.process_cpu_affinity_mask()); // the first thread is told all its cores by name (measured, program twin31)
     const ThreadStatePtr main_thread = emuenv.kernel.create_thread(emuenv.mem, emuenv.io.title_id.c_str(), entry_point, priority, affinity, stack_size, nullptr);
     if (!main_thread) {
         LOG_ERROR("Failed to init main thread.");

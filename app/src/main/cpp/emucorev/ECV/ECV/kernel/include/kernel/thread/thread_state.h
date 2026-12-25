@@ -19,6 +19,7 @@
 
 #include <cpu/state.h>
 #include <kernel/callback.h>
+#include <kernel/guest_scheduler.h>
 #include <kernel/thread/wait_queue.h>
 #include <kernel/types.h>
 #include <mem/block.h>
@@ -45,8 +46,6 @@ extern thread_local ThreadState *g_tls_guest_thread;
 
 void guest_sched_reset_process();
 void guest_sched_release_for_block();
-void guest_sched_forget_cpu(CPUState *cpu);
-CPUState *guest_sched_token_cpu();
 
 // Scope of host work in an HLE call that may block for long (file I/O): meanwhile a ready guest thread may
 // take over the caller's core, as on the Vita, where the caller waits in the kernel. No guest code and no
@@ -92,10 +91,13 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
 
     int priority = SCE_KERNEL_DEFAULT_PRIORITY;
     SceInt32 affinity_mask = SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT;
+    int init_priority = SCE_KERNEL_DEFAULT_PRIORITY;
+    SceInt32 init_affinity_mask = SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT;
     uint64_t start_tick = 0;
     uint64_t last_vblank_waited = 0;
 
     CPUStatePtr cpu;
+    guest_sched::Ticket sched_ticket; // its place among the threads that run or want to
     ThreadStatus status = ThreadStatus::dormant;
     // What the thread waits on while waiting, empty otherwise
     WaitTarget wait_target;
@@ -124,7 +126,17 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     void exit(SceInt32 status);
     void exit_delete(bool exit = true);
 
+    // A new priority or affinity mask, which counts at once.
+    void set_scheduling(int new_priority, SceInt32 new_affinity_mask);
+
     void update_status(ThreadStatus status, std::optional<ThreadStatus> expected = std::nullopt);
+    // Ended and deleted: its host thread is on the way out, for the game the thread does not exist any more.
+    bool is_gone() const {
+        const std::lock_guard<std::mutex> lock(mutex);
+        return delete_requested && status == ThreadStatus::dormant;
+    }
+    // Created and not started yet: that is what its exit status says (measured, program twin1).
+    bool never_ran() const { return status == ThreadStatus::dormant && returned_value == static_cast<uint32_t>(SCE_KERNEL_ERROR_DORMANT); }
     bool is_delete_requested() const { return delete_requested; }
     Address stack_top() const;
 
@@ -156,8 +168,9 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     // With callbacks, it also returns after running callbacks that were notified meanwhile.
     // A stale wake or callbacks can end it early, so callers must recheck their condition.
     [[nodiscard]] WaitResult wait(WaitTarget target, Deadline deadline, bool callbacks);
-    // Wakes this thread from wait().
-    void wake();
+    // Wakes this thread from wait(). It has its place in the scheduler from now on, unless it is only woken to look at its
+    // condition again (recheck) and may well go on waiting.
+    void wake(bool recheck = false);
     // wake() that gives up instead of waiting for the thread's state lock (callers that must not block, e.g. the audio device thread).
     bool try_wake();
 
@@ -255,6 +268,8 @@ struct ThreadState : std::enable_shared_from_this<ThreadState> {
     void apply_private_snapshot(const Snapshot &snapshot);
 
 private:
+    // Takes its place in the scheduler on behalf of the thread that wakes or starts it. Called with mutex held.
+    void become_ready();
     int start_locked(SceSize arglen, const Ptr<void> argp, bool run_entry_callback);
     // Whether the thread is exiting or being deleted. Called with mutex held.
     bool exiting() const { return exit_requested || delete_requested; }

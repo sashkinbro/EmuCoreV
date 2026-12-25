@@ -24,6 +24,7 @@
 
 #include <array>
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -93,6 +94,9 @@ struct MemState {
     BitmapAllocator allocator;
     ProtectSegmentTrees protect_tree;
     std::multimap<Address, ClosedPages> closed_pages; // may overlap; under protect_mutex
+    // Asked before a closed page opens for whoever touches it: are its bytes there? With `may_wait` it comes without a lock and can wait for
+    // them; false then: it has given up, the page opens as it is. The pointer is under protect_mutex.
+    std::shared_ptr<const std::function<bool(Address, bool may_wait)>> before_open;
 
     // Release tracking for caches that trust write traps (a trap cannot see its memory being freed and
     // reallocated): free() stamps the 64 KiB granules of the released region with a new epoch.

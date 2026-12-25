@@ -23,7 +23,12 @@
 
 #if ECV_ORACLE
 #include <ecv_hle_trace.h>
-#define ECV_NOTE_STUB(unimplemented) ecv::oracle::hle::note_stub(export_name, unimplemented);
+#include <atomic>
+#define ECV_NOTE_STUB(unimplemented)                                       \
+    static std::atomic<bool> told{ false };                                \
+    if (!told.load(std::memory_order_relaxed) && !told.exchange(true))     \
+        ecv::oracle::hle::tell_stub(export_name, unimplemented);           \
+    ecv::oracle::hle::note_stub(export_name, unimplemented);
 #else
 #define ECV_NOTE_STUB(unimplemented)
 #endif

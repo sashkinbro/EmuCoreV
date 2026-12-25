@@ -33,7 +33,9 @@ enum class WaitOperation : uint8_t {
     gxm_display_queue,
     renderer_finish,
     // sceGxmReserve{Vertex,Fragment}DefaultUniformBuffer waiting for the GPU to release ring bytes (gxm/ring_reuse.h)
-    gxm_ring_reuse
+    gxm_ring_reuse,
+    // sceGxmNotificationWait; new kinds are added at the end, the number is in the saved states
+    gxm_notification
 };
 enum class WaitPhase : uint8_t { queued,
     reacquire_mutex,

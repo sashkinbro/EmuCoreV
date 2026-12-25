@@ -39,6 +39,7 @@
 #include <emuenv/app_launch_request.h>
 
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <condition_variable>
 #include <functional>
@@ -135,6 +136,22 @@ struct KernelState {
     uint32_t process_cpu_affinity_mask() const {
         return is_system_process ? 0xF0000u : SCE_KERNEL_CPU_MASK_USER_ALL;
     }
+    // The version of the SDK the program says it was made with, 0 when it says none (programs made without the SDK).
+    uint32_t compiled_sdk_version(const MemState &mem) const {
+        const SceProcessParam *const param = process_param ? process_param.get(mem) : nullptr;
+        return param && param->version != 0 ? param->fw_version : 0;
+    }
+    // Every pair of priority and cores tried on the console (programs twin7 and twin31): made with SDK 1.80 or later a program gets
+    // all of them. One of SDK 1.50 and before, or that states no version, has to give a priority up to 127 to a thread of one core
+    // and from 128 on to one of all cores.
+    static constexpr uint32_t SDK_TIES_CORES_TO_PRIORITY = 0x01500000; // the last one known to; between it and 1.80 not measured
+    bool cores_go_with_priority(int priority, SceInt32 affinity_mask, uint32_t sdk_version) const {
+        if (is_system_process || sdk_version > SDK_TIES_CORES_TO_PRIORITY)
+            return true;
+        if (static_cast<uint32_t>(affinity_mask ? affinity_mask : SCE_KERNEL_CPU_MASK_USER_ALL) == SCE_KERNEL_CPU_MASK_USER_ALL)
+            return priority > 127;
+        return priority <= 127 && std::has_single_bit(static_cast<uint32_t>(affinity_mask));
+    }
     std::optional<int> resolve_thread_priority(int value) const {
         if (value >= SCE_KERNEL_HIGHEST_DEFAULT_PRIORITY && value <= SCE_KERNEL_LOWEST_DEFAULT_PRIORITY)
             return value - SCE_KERNEL_DEFAULT_PRIORITY + (is_system_process ? 96 : SCE_KERNEL_GAME_DEFAULT_PRIORITY_ACTUAL);
@@ -203,6 +220,7 @@ struct KernelState {
 
     SceKernelModuleInfoPtrs loaded_modules;
     LoadedSysmodules loaded_sysmodules;
+    std::map<SceSysmoduleModuleId, uint32_t> sysmodule_extra_loads; // loads beyond the first one
     LoadedInternalSysmodules loaded_internal_sysmodules;
 
     // the variables in this block must be accessed by first locking export_nids_mutex
@@ -211,6 +229,8 @@ struct KernelState {
     LibExportNids export_nids_by_lib;
     ExportNidOwners export_nid_owners;
     FuncBindingInfos func_binding_infos;
+    // entry of a library's memcpy or memmove -> the few instructions that send large copies to us (large_copy_entry in load_self.cpp)
+    std::map<Address, Address> large_copy_entries;
     std::unordered_map<uint32_t, std::string> nid_libraries;
     VarBindingInfos var_binding_infos;
     ModuleUidByNid module_uid_by_nid;

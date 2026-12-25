@@ -173,6 +173,9 @@ void KernelState::load_process_param(MemState &mem, Ptr<uint32_t> ptr) {
         return;
     }
     process_param = ptr.cast<SceProcessParam>();
+#if ECV_ORACLE && defined(__ANDROID__)
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "the program says SDK %08x", param->fw_version);
+#endif
     // VAR_NID(__sce_libcparam, 0xDF084DFA)
     // no memory leak because we don't allocate memory for this variable intially
     export_nids[0xDF084DFA] = process_param.get(mem)->sce_libc_param.address();
@@ -310,6 +313,8 @@ ThreadStatePtr KernelState::create_thread_from_snapshot(MemState &mem, const Thr
         thread->tls = Block(snapshot.tls_addr, [&mem](Address addr) { free(mem, addr); });
     thread->priority = snapshot.priority;
     thread->affinity_mask = snapshot.affinity_mask;
+    thread->init_priority = snapshot.priority;
+    thread->init_affinity_mask = snapshot.affinity_mask;
     thread->start_tick = snapshot.start_tick;
     thread->last_vblank_waited = snapshot.last_vblank_waited;
     thread->status = ThreadStatus::dormant;
@@ -317,6 +322,7 @@ ThreadStatePtr KernelState::create_thread_from_snapshot(MemState &mem, const Thr
 
     const int core = corenum_allocator.new_corenum();
     thread->cpu = init_cpu(cpu_opt, snapshot.id, core, mem);
+    thread->sched_ticket.cpu = thread->cpu.get();
     if (!thread->cpu) {
         corenum_allocator.free_corenum(core);
         return nullptr;
@@ -374,6 +380,8 @@ ThreadStatePtr KernelState::create_retained_thread_from_snapshot(MemState &mem, 
     thread->tls = Block(snapshot.tls_addr, [&mem](Address addr) { free(mem, addr); });
     thread->priority = snapshot.priority;
     thread->affinity_mask = snapshot.affinity_mask;
+    thread->init_priority = snapshot.priority;
+    thread->init_affinity_mask = snapshot.affinity_mask;
     thread->start_tick = snapshot.start_tick;
     thread->last_vblank_waited = snapshot.last_vblank_waited;
     snapshot_thread_owners.emplace(snapshot.id, thread);
@@ -383,7 +391,7 @@ ThreadStatePtr KernelState::create_retained_thread_from_snapshot(MemState &mem, 
 Ptr<Ptr<void>> KernelState::get_thread_tls_addr(MemState &mem, SceUID thread_id, int key) {
     Ptr<Ptr<void>> address(0);
     // magic numbers taken from decompiled source. There is 0x400 unused bytes of unknown usage
-    if (key <= 0x100 && key >= 0) {
+    if (key < 0x100 && key >= 0) {
         // a thread nearly always asks for its own slots: no lookup under the kernel's lock then
         const ThreadState *const caller = g_tls_guest_thread;
         if (caller && caller->id == thread_id)
@@ -397,8 +405,15 @@ Ptr<Ptr<void>> KernelState::get_thread_tls_addr(MemState &mem, SceUID thread_id,
 }
 
 void KernelState::request_process_exit(int res, std::optional<AppLaunchRequest> relaunch) {
-    if (process_exit_callback)
-        process_exit_callback(res, std::move(relaunch));
+    if (!process_exit_callback)
+        return;
+    process_exit_callback(res, std::move(relaunch));
+    // The console never comes back from the call that ends the process. The host closes the game a little later on a thread
+    // of its own; until then the caller stands here instead of running into whatever follows the call.
+    if (ThreadState *const caller = g_tls_guest_thread) {
+        while (caller->wait({ SCE_KERNEL_WAITTYPE_EVENT, 0 }, Deadline::max(), false)) {
+        }
+    }
 }
 
 void KernelState::process_exit() {
@@ -540,8 +555,10 @@ int KernelState::stop_world(SceUID except_id, std::chrono::milliseconds budget) 
     // Phase 2: ...then wait for each to be provably outside the JIT, on a shared deadline.
     int not_parked = 0;
     for (const auto &thread : world_stopped_threads) {
-        if (!thread->wait_world_stopped(deadline))
+        if (!thread->wait_world_stopped(deadline)) {
             ++not_parked;
+            LOG_ERROR("Thread {} ({}) does not stop, its last call is 0x{:08X} from 0x{:08X}", thread->name, thread->id, thread->last_import_nid, thread->last_import_lr);
+        }
     }
     if (!not_parked) {
         const std::lock_guard lock(mutex);
@@ -639,6 +656,7 @@ void KernelState::deinit(MemState &mem) {
 
     loaded_modules.clear();
     loaded_sysmodules.clear();
+    sysmodule_extra_loads.clear();
     loaded_internal_sysmodules.clear();
 
     {
@@ -647,6 +665,7 @@ void KernelState::deinit(MemState &mem) {
         export_nids_by_lib.clear();
         export_nid_owners.clear();
         func_binding_infos.clear();
+        large_copy_entries.clear();
         var_binding_infos.clear();
         module_uid_by_nid.clear();
         nid_libraries.clear();

@@ -81,6 +81,19 @@ inline size_t strlcpy_impl(char *dst, const char *src, size_t size) {
     return slen;
 }
 
+// -1, 0 or 1 (measured on the console), only the letters of ASCII.
+inline int strncasecmp_impl(const char *a, const char *b, size_t size) {
+    const auto lower = [](const char c) { return c >= 'A' && c <= 'Z' ? c + 32 : static_cast<int>(static_cast<unsigned char>(c)); };
+    for (size_t i = 0; i < size; ++i) {
+        const int x = lower(a[i]), y = lower(b[i]);
+        if (x != y)
+            return x < y ? -1 : 1;
+        if (!x)
+            break;
+    }
+    return 0;
+}
+
 // BSD strlcat: size is the total size of dst; returns min(size, strlen(dst)) + strlen(src).
 inline size_t strlcat_impl(char *dst, const char *src, size_t size) {
     const size_t dlen = strnlen_bounded(dst, size);

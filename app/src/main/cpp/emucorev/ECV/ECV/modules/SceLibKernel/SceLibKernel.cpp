@@ -19,7 +19,8 @@
 #include "clib_chk.h"
 #include "guest_atomics.h"
 #include <modules/module_parent.h>
-#include <v3kprintf.h>
+#include <modules/guest_vargs.h>
+#include <modules/paced_copy.h>
 
 #include <../SceIofilemgr/SceIofilemgr.h>
 #include <../SceKernelModulemgr/SceModulemgr.h>
@@ -177,7 +178,7 @@ EXPORT(int, sceClibMemcmpConstTime) {
 
 EXPORT(Ptr<void>, sceClibMemcpy, Ptr<void> dst, const void *src, SceSize len) {
     TRACY_FUNC(sceClibMemcpy, dst, src, len);
-    memcpy(dst.get(emuenv.mem), src, len);
+    paced_copy(dst.get(emuenv.mem), src, len);
     return dst;
 }
 
@@ -220,7 +221,7 @@ EXPORT(Ptr<void>, sceClibMemcpy_safe, Ptr<void> dst, const Ptr<void> src, SceSiz
 
 EXPORT(Ptr<void>, sceClibMemmove, Ptr<void> dst, const void *src, SceSize len) {
     TRACY_FUNC(sceClibMemmove, dst, src, len);
-    memmove(dst.get(emuenv.mem), src, len);
+    paced_move(dst.get(emuenv.mem), src, len);
     return dst;
 }
 
@@ -375,11 +376,7 @@ EXPORT(int, sceClibPrintf, const char *fmt, module::vargs args) {
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
 
-    const int result = utils::snprintf(buffer.data(), buffer.size(), fmt, *(thread->cpu), emuenv.mem, args);
-
-    if (!result) {
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    }
+    const int result = guest_format::format(buffer.data(), buffer.size(), fmt, GuestVargs{ *thread->cpu, emuenv.mem, args });
 
     LOG_INFO("{}", buffer.data());
 
@@ -394,13 +391,7 @@ EXPORT(int, sceClibSnprintf, char *dst, SceSize dst_max_size, const char *fmt, m
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
 
-    int result = utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
-
-    if (!result) {
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    }
-
-    return result;
+    return guest_format::format(dst, dst_max_size, fmt, GuestVargs{ *thread->cpu, emuenv.mem, args }, guest_format::End::IfRoom);
 }
 
 EXPORT(int, sceClibSnprintfChk, char *dst, SceSize dst_max_size, int flag, SceSize dst_size, const char *fmt, module::vargs args) {
@@ -413,7 +404,7 @@ EXPORT(int, sceClibSnprintfChk, char *dst, SceSize dst_max_size, int flag, SceSi
     if (!thread) {
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
-    return utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
+    return guest_format::format(dst, dst_max_size, fmt, GuestVargs{ *thread->cpu, emuenv.mem, args }, guest_format::End::IfRoom);
 }
 
 EXPORT(Ptr<char>, sceClibStrcatChk, char *dst, const char *src, SceSize dst_size) {
@@ -447,10 +438,9 @@ EXPORT(Ptr<char>, sceClibStrcpyChk, char *dst, const char *src, SceSize dst_size
     return Ptr<char>(dst, emuenv.mem);
 }
 
-EXPORT(Ptr<char>, sceClibStrlcat, char *dst, const char *src, SceSize len) {
+EXPORT(SceSize, sceClibStrlcat, char *dst, const char *src, SceSize len) {
     TRACY_FUNC(sceClibStrlcat, dst, src, len);
-    char *res = strncat(dst, src, len);
-    return Ptr<char>(res, emuenv.mem);
+    return clib_chk::strlcat_impl(dst, src, len);
 }
 
 EXPORT(SceSize, sceClibStrlcatChk, char *dst, const char *src, SceSize len, SceSize dst_size) {
@@ -462,10 +452,9 @@ EXPORT(SceSize, sceClibStrlcatChk, char *dst, const char *src, SceSize len, SceS
     return clib_chk::strlcat_impl(dst, src, len);
 }
 
-EXPORT(Ptr<char>, sceClibStrlcpy, char *dst, const char *src, SceSize len) {
+EXPORT(SceSize, sceClibStrlcpy, char *dst, const char *src, SceSize len) {
     TRACY_FUNC(sceClibStrlcpy, dst, src, len);
-    char *res = strncpy(dst, src, len);
-    return Ptr<char>(res, emuenv.mem);
+    return clib_chk::strlcpy_impl(dst, src, len);
 }
 
 EXPORT(SceSize, sceClibStrlcpyChk, char *dst, const char *src, SceSize len, SceSize dst_size) {
@@ -479,11 +468,7 @@ EXPORT(SceSize, sceClibStrlcpyChk, char *dst, const char *src, SceSize len, SceS
 
 EXPORT(int, sceClibStrncasecmp, const char *s1, const char *s2, SceSize len) {
     TRACY_FUNC(sceClibStrncasecmp, s1, s2, len);
-#ifdef _WIN32
-    return _strnicmp(s1, s2, len);
-#else
-    return strncasecmp(s1, s2, len);
-#endif
+    return clib_chk::strncasecmp_impl(s1, s2, len);
 }
 
 EXPORT(Ptr<char>, sceClibStrncat, char *dst, const char *src, SceSize len) {
@@ -568,10 +553,7 @@ EXPORT(int, sceClibVprintf, const char *fmt, module::vargs args) {
     }
     constexpr int dst_max_size = 1024;
     char dst[dst_max_size];
-    int result = utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
-    if (!result) {
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    }
+    int result = guest_format::format(dst, dst_max_size, fmt, GuestVargs{ *thread->cpu, emuenv.mem, args });
     if (result == dst_max_size) {
         LOG_WARN("Predefined buffer too small. Result truncated");
     }
@@ -588,13 +570,7 @@ EXPORT(int, sceClibVsnprintf, char *dst, SceSize dst_max_size, const char *fmt, 
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
 
-    int result = utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
-
-    if (!result) {
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    }
-
-    return SCE_KERNEL_OK;
+    return guest_format::format(dst, dst_max_size, fmt, GuestVargs{ *thread->cpu, emuenv.mem, args }, guest_format::End::IfRoom);
 }
 
 EXPORT(int, sceClibVsnprintfChk, char *dst, SceSize dst_max_size, int flag, SceSize dst_size, const char *fmt, Address list) {
@@ -608,12 +584,13 @@ EXPORT(int, sceClibVsnprintfChk, char *dst, SceSize dst_max_size, int flag, SceS
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
     module::vargs args(list);
-    return utils::snprintf(dst, dst_max_size, fmt, *(thread->cpu), emuenv.mem, args);
+    return guest_format::format(dst, dst_max_size, fmt, GuestVargs{ *thread->cpu, emuenv.mem, args }, guest_format::End::IfRoom);
 }
 
-EXPORT(int, sceIoChstat) {
-    TRACY_FUNC(sceIoChstat);
-    return UNIMPLEMENTED();
+EXPORT(int, sceIoChstat, const char *file, const SceIoStat *stat, uint32_t what) {
+    TRACY_FUNC(sceIoChstat, file, stat, what);
+    const GuestHostWork host_work;
+    return change_stat(emuenv.io, file, stat, what, emuenv.vita_fs_path, export_name);
 }
 
 EXPORT(int, sceIoChstatAsync) {
@@ -621,9 +598,12 @@ EXPORT(int, sceIoChstatAsync) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceIoChstatByFd) {
-    TRACY_FUNC(sceIoChstatByFd);
-    return UNIMPLEMENTED();
+EXPORT(int, sceIoChstatByFd, const SceUID fd, const SceIoStat *stat, uint32_t what) {
+    TRACY_FUNC(sceIoChstatByFd, fd, stat, what);
+    if (fd < 0)
+        return RET_ERROR(SCE_ERROR_ERRNO_EBADF);
+    const GuestHostWork host_work;
+    return change_stat(emuenv.io, nullptr, stat, what, emuenv.vita_fs_path, export_name, fd);
 }
 
 EXPORT(int, sceIoClose2) {
@@ -706,7 +686,11 @@ EXPORT(int, sceIoGetstatByFd, const SceUID fd, SceIoStat *stat) {
 
 EXPORT(int, sceIoIoctl, SceUID fd, int cmd, const void *argp, SceSize arglen, void *bufp, SceSize buflen) {
     TRACY_FUNC(sceIoIoctl, fd, cmd, argp, arglen, bufp, buflen);
-    return UNIMPLEMENTED();
+    // Measured on the console: files take no commands
+    SceIoStat stat;
+    if (stat_file_by_fd(emuenv.io, fd, &stat, emuenv.vita_fs_path, export_name) < 0)
+        return RET_ERROR(SCE_ERROR_ERRNO_EBADF);
+    return RET_ERROR(SCE_ERROR_ERRNO_ENOTSUP);
 }
 
 EXPORT(int, sceIoIoctlAsync) {
@@ -854,7 +838,7 @@ EXPORT(int, sceIoRmdirAsync) {
 // the C stdio layer on every operation, so there is nothing device-wide left to flush.
 EXPORT(int, sceIoSync, const char *device, const unsigned int flags) {
     TRACY_FUNC(sceIoSync, device, flags);
-    return 0;
+    return sync_device(emuenv.io, device, export_name);
 }
 
 EXPORT(int, sceIoSyncAsync) {
@@ -1368,6 +1352,8 @@ EXPORT(int, sceKernelCreateLwMutex, Ptr<SceKernelLwMutexWork> workarea, const ch
 
 EXPORT(int, sceKernelCreateMsgPipe, const char *name, uint32_t type, uint32_t attr, SceSize bufSize, const SceKernelCreateMsgPipeOpt *opt) {
     TRACY_FUNC(sceKernelCreateMsgPipe, name, type, attr, bufSize, opt);
+    if (type != 0x40) // the kind of memory for its buffer, the only one there is
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_TYPE);
     return msgpipe_create(emuenv.kernel, export_name, name, thread_id, attr, bufSize);
 }
 
@@ -1378,11 +1364,7 @@ EXPORT(int, sceKernelCreateMsgPipeWithLR) {
 
 EXPORT(int, sceKernelCreateMutex, const char *name, SceUInt attr, int init_count, SceKernelMutexOptParam *opt_param) {
     TRACY_FUNC(sceKernelCreateMutex, name, attr, init_count, opt_param);
-    if (attr & SCE_KERNEL_MUTEX_ATTR_CEILING) {
-        STUBBED("priority ceiling feature is not supported");
-    }
-
-    return mutex_create(emuenv.kernel, emuenv.mem, export_name, name, thread_id, attr, init_count, Ptr<SceKernelLwMutexWork>(0), SyncWeight::Heavy);
+    return CALL_EXPORT(_sceKernelCreateMutex, name, attr, init_count, opt_param);
 }
 
 EXPORT(SceUID, sceKernelCreateRWLock, const char *name, SceUInt32 attr, SceKernelMutexOptParam *opt_param) {
@@ -1531,9 +1513,14 @@ EXPORT(int, sceKernelGetMutexInfo, SceUID mutexId, SceKernelMutexInfo *info) {
     return CALL_EXPORT(_sceKernelGetMutexInfo, mutexId, info);
 }
 
-EXPORT(int, sceKernelGetOpenPsId) {
-    TRACY_FUNC(sceKernelGetOpenPsId);
-    return UNIMPLEMENTED();
+EXPORT(int, sceKernelGetOpenPsId, uint8_t *open_psid) {
+    TRACY_FUNC(sceKernelGetOpenPsId, open_psid);
+    if (!open_psid)
+        return RET_ERROR(0x800F0C16); // measured on the console
+    // The number of the console, always the same one: games tie their data to it
+    static constexpr uint8_t number[16] = { 0x00, 0x00, 0x00, 0x01, 0x01, 0x04, 0x00, 0x14, 0x45, 0x43, 0x56, 0x20, 0x26, 0x12, 0x25, 0x01 };
+    memcpy(open_psid, number, sizeof(number));
+    return 0;
 }
 
 EXPORT(int, sceKernelGetPMUSERENR) {
@@ -1591,16 +1578,8 @@ EXPORT(int, sceKernelGetThreadContextForVM, SceUID threadId, Ptr<SceKernelThread
 
 EXPORT(SceInt32, sceKernelGetThreadCpuAffinityMask2, SceUID thid) {
     TRACY_FUNC(sceKernelGetThreadCpuAffinityMask2, thid);
-    const SceInt32 affinity = CALL_EXPORT(_sceKernelGetThreadCpuAffinityMask, thid);
-
-    // I guess the difference between this function and sceKernelGetThreadCpuAffinityMask
-    // is that if the result is SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT (=0)
-    // it gets converted into its real affinity (SCE_KERNEL_CPU_MASK_USER_ALL)
-    // either way without this dragon quest builder does not boot
-    if (affinity == SCE_KERNEL_THREAD_CPU_AFFINITY_MASK_DEFAULT)
-        return SCE_KERNEL_CPU_MASK_USER_ALL;
-
-    return affinity;
+    // the same answer as of the first function, under every SDK version (measured, program twin31)
+    return CALL_EXPORT(_sceKernelGetThreadCpuAffinityMask, thid);
 }
 
 EXPORT(SceInt32, sceKernelGetThreadCurrentPriority) {
@@ -1620,17 +1599,7 @@ EXPORT(int, sceKernelGetThreadEventInfo) {
 
 EXPORT(int, sceKernelGetThreadExitStatus, SceUID thid, SceInt32 *pExitStatus) {
     TRACY_FUNC(sceKernelGetThreadExitStatus, thid, pExitStatus);
-    const ThreadStatePtr thread = emuenv.kernel.get_thread(thid ? thid : thread_id);
-    if (!thread) {
-        return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
-    }
-    if (thread->status != ThreadStatus::dormant) {
-        return SCE_KERNEL_ERROR_NOT_DORMANT;
-    }
-    if (pExitStatus) {
-        *pExitStatus = thread->returned_value;
-    }
-    return 0;
+    return CALL_EXPORT(_sceKernelGetThreadExitStatus, thid, pExitStatus);
 }
 
 EXPORT(int, sceKernelGetThreadId) {
@@ -1917,56 +1886,37 @@ EXPORT(int, sceKernelTryLockLwMutex_16XX, Ptr<SceKernelLwMutexWork> workarea, in
     return CALL_EXPORT(sceKernelTryLockLwMutex, workarea, lock_count);
 }
 
+// The calls that never wait know only the two plain modes (measured, program twin15)
+static bool try_mode_exists(SceUInt32 mode) {
+    return (mode & ~SCE_KERNEL_MSG_PIPE_MODE_FULL) == 0;
+}
+
 EXPORT(int, sceKernelTryReceiveMsgPipe, SceUID msgpipe_id, char *recv_buf, SceSize msg_size, SceUInt32 wait_mode, SceSize *result) {
     TRACY_FUNC(sceKernelTryReceiveMsgPipe, msgpipe_id, recv_buf, msg_size, wait_mode, result);
-    const auto ret = msgpipe_recv(emuenv.kernel, export_name, thread_id, msgpipe_id, wait_mode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, recv_buf, msg_size, 0, false);
-    if (ret == 0) {
-        return SCE_KERNEL_ERROR_MPP_EMPTY;
-    }
-    if (result) {
-        *result = ret;
-    }
-    return SCE_KERNEL_OK;
+    if (!try_mode_exists(wait_mode))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+    return receive_msg_pipe(emuenv, export_name, thread_id, msgpipe_id, recv_buf, msg_size, wait_mode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, result, nullptr, false);
 }
 
 EXPORT(int, sceKernelTryReceiveMsgPipeVector, SceUID msgPipeId, const SceKernelMsgPipeVector *pVector, SceUInt32 numVector, SceUInt32 waitMode, SceSize *pResult) {
     TRACY_FUNC(sceKernelTryReceiveMsgPipeVector, msgPipeId, pVector, numVector, waitMode, pResult);
-    SceSize received = 0;
-    const SceInt32 ret = CALL_EXPORT(_sceKernelReceiveMsgPipeVector, msgPipeId, pVector, numVector, waitMode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, &received, nullptr);
-    if (ret < 0)
-        return ret;
-    if (received == 0)
-        return SCE_KERNEL_ERROR_MPP_EMPTY;
-    if (pResult)
-        *pResult = received;
-    return SCE_KERNEL_OK;
+    if (!try_mode_exists(waitMode))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+    return CALL_EXPORT(_sceKernelReceiveMsgPipeVector, msgPipeId, pVector, numVector, waitMode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, pResult, nullptr);
 }
 
 EXPORT(int, sceKernelTrySendMsgPipe, SceUID msgPipeId, const void *pSendBuf, SceSize sendSize, SceUInt32 waitMode, SceSize *pResult) {
     TRACY_FUNC(sceKernelTrySendMsgPipe, msgPipeId, pSendBuf, sendSize, waitMode, pResult);
-    STUBBED("");
-    waitMode |= SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT;
-    SceUInt32 pTimeout = 0;
-    const auto ret = msgpipe_send(emuenv.kernel, export_name, thread_id, msgPipeId, waitMode, pSendBuf, sendSize, &pTimeout, false);
-    if (static_cast<int>(ret) < 0) {
-        return ret;
-    }
-    if (pResult) {
-        *pResult = ret;
-    }
-    return SCE_KERNEL_OK;
-    // return UNIMPLEMENTED();
+    if (!try_mode_exists(waitMode))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+    return send_msg_pipe(emuenv, export_name, thread_id, msgPipeId, pSendBuf, sendSize, waitMode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, pResult, nullptr, false);
 }
 
 EXPORT(int, sceKernelTrySendMsgPipeVector, SceUID msgPipeId, const SceKernelMsgPipeVector *pVector, SceUInt32 numVector, SceUInt32 waitMode, SceSize *pResult) {
     TRACY_FUNC(sceKernelTrySendMsgPipeVector, msgPipeId, pVector, numVector, waitMode, pResult);
-    SceSize sent = 0;
-    const SceInt32 ret = CALL_EXPORT(_sceKernelSendMsgPipeVector, msgPipeId, pVector, numVector, waitMode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, &sent, nullptr);
-    if (ret < 0)
-        return ret;
-    if (pResult)
-        *pResult = sent;
-    return SCE_KERNEL_OK;
+    if (!try_mode_exists(waitMode))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MODE);
+    return CALL_EXPORT(_sceKernelSendMsgPipeVector, msgPipeId, pVector, numVector, waitMode | SCE_KERNEL_MSG_PIPE_MODE_DONT_WAIT, pResult, nullptr);
 }
 
 EXPORT(int, sceKernelUnloadModule, SceUID uid, SceUInt32 flags, const void *pOpt) {

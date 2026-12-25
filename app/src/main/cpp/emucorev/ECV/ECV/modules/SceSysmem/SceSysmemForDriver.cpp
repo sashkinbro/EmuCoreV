@@ -75,7 +75,7 @@ EXPORT(int, ksceKernelAllocHeapMemoryWithOption) {
 EXPORT(SceUID, ksceKernelAllocMemBlock, const char *name, SceKernelMemBlockType type, SceSize size, SceKernelAllocMemBlockKernelOpt *opt) {
     MemState &mem = emuenv.mem;
 
-    if (!name || !size) {
+    if (!name || !size || size > MiB(1024)) {
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     }
 
@@ -151,6 +151,9 @@ EXPORT(SceUID, ksceKernelAllocMemBlock, const char *name, SceKernelMemBlockType 
     block->mappedBase = address;
     block->mappedSize = size;
     block->size = sizeof(SceKernelMemBlockInfo);
+    // the kind of caching and the access are parts of the type (measured, program twin2)
+    block->memoryType = (type >> 8) & 0xFF;
+    block->access = (type >> 4) & 0xF;
     std::strncpy(block->name, name, KERNELOBJECT_MAX_NAME_LENGTH);
     state->blocks.emplace(uid, block);
 
@@ -277,17 +280,17 @@ EXPORT(int, ksceKernelFreeMemBlock, SceUID uid) {
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_RX:
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_RW:
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE:
-        state->allocated_user -= block->second->size;
+        state->allocated_user -= mapped_size;
         break;
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW:
-        state->allocated_cdram -= block->second->size;
+        state->allocated_cdram -= mapped_size;
         break;
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_RW:
     case SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW:
-        state->allocated_phycont -= block->second->size;
+        state->allocated_phycont -= mapped_size;
         break;
     default:
-        state->allocated_user -= block->second->size;
+        state->allocated_user -= mapped_size;
         break;
     }
 

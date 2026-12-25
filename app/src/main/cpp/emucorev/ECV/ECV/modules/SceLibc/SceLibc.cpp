@@ -24,7 +24,8 @@
 #include <util/tracy.h>
 
 #include <dlmalloc.h>
-#include <v3kprintf.h>
+#include <modules/guest_vargs.h>
+#include <modules/paced_copy.h>
 
 TRACY_MODULE_NAME(SceLibc);
 
@@ -858,7 +859,7 @@ EXPORT(int, memcmp) {
 
 EXPORT(void, memcpy, void *destination, const void *source, uint32_t num) {
     TRACY_FUNC(memcpy, destination, source, num);
-    memcpy(destination, source, num);
+    paced_copy(destination, source, num);
 }
 
 EXPORT(int, memcpy_s) {
@@ -868,7 +869,7 @@ EXPORT(int, memcpy_s) {
 
 EXPORT(void, memmove, void *destination, const void *source, uint32_t num) {
     TRACY_FUNC(memmove, destination, source, num);
-    memmove(destination, source, num);
+    paced_move(destination, source, num);
 }
 
 EXPORT(int, memmove_s) {
@@ -972,11 +973,7 @@ EXPORT(int, printf, const char *format, module::vargs args) {
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
 
-    const int result = utils::snprintf(buffer.data(), buffer.size(), format, *(thread->cpu), emuenv.mem, args);
-
-    if (!result) {
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
-    }
+    const int result = guest_format::format(buffer.data(), buffer.size(), format, GuestVargs{ *thread->cpu, emuenv.mem, args });
 
     LOG_INFO("{}", buffer.data());
 
@@ -1128,7 +1125,7 @@ EXPORT(int, snprintf, char *s, size_t n, const char *format, module::vargs args)
     TRACY_FUNC(snprintf, s, n, format);
 
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thread_id);
-    return utils::snprintf(s, n, format, *(thread->cpu), emuenv.mem, args);
+    return guest_format::format(s, n, format, GuestVargs{ *thread->cpu, emuenv.mem, args });
 }
 
 EXPORT(int, snprintf_s) {

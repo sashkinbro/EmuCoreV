@@ -70,7 +70,7 @@ static SysmodulePaths init_sysmodule_paths() {
     p[SCE_SYSMODULE_CLIPBOARD] = { "libclipboard" };
     p[SCE_SYSMODULE_NP_PARTY] = { "np_party" };
     p[SCE_SYSMODULE_NET_ADHOC_MATCHING] = { "adhoc_matching" };
-    p[SCE_SYSMODULE_NEAR_UTIL] = { "libScenNearUtil" };
+    p[SCE_SYSMODULE_NEAR_UTIL] = { "libSceNearUtil" };
     p[SCE_SYSMODULE_NP_TUS] = { "np_tus" };
     p[SCE_SYSMODULE_MP4] = { "libscemp4" };
     p[SCE_SYSMODULE_AACENC] = { "libnaac" };

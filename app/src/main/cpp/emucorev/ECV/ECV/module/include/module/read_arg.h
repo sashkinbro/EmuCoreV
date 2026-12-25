@@ -21,6 +21,8 @@
 
 #include <cpu/functions.h>
 
+#include <bit>
+
 // Reads an arg from CPU registers or stack
 template <typename T>
 T read(CPUState &cpu, const ArgLayout &arg, const MemState &mem) {
@@ -32,7 +34,7 @@ T read(CPUState &cpu, const ArgLayout &arg, const MemState &mem) {
             static_assert(sizeof(T) == 8);
             const uint64_t lo = read_reg(cpu, arg.offset);
             const uint64_t hi = read_reg(cpu, arg.offset + 1);
-            return static_cast<T>(lo | (hi << 32));
+            return std::bit_cast<T>(lo | (hi << 32)); // the bits: a double passed in two registers is no integer
         }
     case ArgLocation::stack:
         return *Ptr<T>(static_cast<Address>(read_sp(cpu) + arg.offset)).get(mem);

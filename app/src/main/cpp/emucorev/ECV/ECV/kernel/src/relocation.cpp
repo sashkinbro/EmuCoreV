@@ -300,6 +300,25 @@ static bool relocate_entry(void *data, uint32_t code, uint32_t symval, uint32_t 
     return true; // ignore unhandled relocations
 }
 
+// The segment an address of the module file points into: its base there, and `address` = where it was loaded.
+static uint32_t find_target_segment(const SegmentInfosForReloc &segments, const uint32_t value, Address &address) {
+    for (const auto &[_, segment] : segments) {
+        if (value >= segment.p_vaddr && value - segment.p_vaddr < segment.size) {
+            address = segment.addr;
+            return segment.p_vaddr;
+        }
+    }
+    // the end of an array or of a section that closes its segment: one past the last byte
+    for (const auto &[_, segment] : segments) {
+        if (segment.size && value - segment.p_vaddr == segment.size) {
+            address = segment.addr;
+            return segment.p_vaddr;
+        }
+    }
+    LOG_WARN("Relocation of an address outside of every segment: {}", log_hex(value));
+    return 0;
+}
+
 bool relocate(const void *entries, uint32_t size, const SegmentInfosForReloc &segments, const MemState &mem, bool is_var_import, uint32_t explicit_symval, std::vector<Address> *pointed_at) {
     const auto apply = [pointed_at](void *data, uint32_t code, uint32_t symval, uint32_t addend, uint32_t addr) {
         if (pointed_at && (code == Abs32 || code == Target1 || code == MovwAbsNc || code == ThumbMovwAbsNc))
@@ -604,14 +623,7 @@ bool relocate(const void *entries, uint32_t size, const SegmentInfosForReloc &se
 
             const uint32_t orgval = *Ptr<uint32_t>(patch_seg_start + g_offset).get(mem);
 
-            uint32_t segbase = 0;
-            for (const auto &seg_ : segments) {
-                const auto seg = seg_.second;
-                if (orgval >= seg.p_vaddr && orgval < seg.p_vaddr + seg.size) {
-                    segbase = seg.p_vaddr;
-                    g_saddr = seg.addr;
-                }
-            }
+            const uint32_t segbase = find_target_segment(segments, orgval, g_saddr);
 
             assert((uint32_t)orgval >= (uint32_t)segbase);
             const auto addend = orgval - segbase;
@@ -656,14 +668,7 @@ bool relocate(const void *entries, uint32_t size, const SegmentInfosForReloc &se
 
                 const uint32_t orgval = *Ptr<uint32_t>(patch_seg_start + g_offset).get(mem);
 
-                uint32_t segbase = 0;
-                for (const auto &seg_ : segments) {
-                    const auto seg = seg_.second;
-                    if (orgval >= seg.p_vaddr && orgval < seg.p_vaddr + seg.size) {
-                        segbase = seg.p_vaddr;
-                        g_saddr = seg.addr;
-                    }
-                }
+                const uint32_t segbase = find_target_segment(segments, orgval, g_saddr);
 
                 assert((uint32_t)orgval >= (uint32_t)segbase);
                 const auto addend = orgval - segbase;

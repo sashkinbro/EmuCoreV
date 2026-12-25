@@ -37,8 +37,9 @@ constexpr std::tuple<ArgLayout, LayoutArgsState> add_arg_to_layout(const LayoutA
 
         // Does variable not fit in register file?
         if (gpr_index + gpr_required > 4) {
-            const std::size_t stack_alignment = alignof(Arg); // TODO Assumes host matches ARM.
-            const std::size_t stack_required = sizeof(Arg); // TODO Should this be aligned up?
+            // a place on the stack is four bytes, also for a char
+            const std::size_t stack_alignment = alignof(Arg) > 4 ? alignof(Arg) : 4;
+            const std::size_t stack_required = (sizeof(Arg) + 3) / 4 * 4;
             const std::size_t stack_offset = align(state.stack_used, stack_alignment);
             return { { ArgLocation::stack, stack_offset }, { 4, stack_offset + stack_required, state.float_used } };
         }

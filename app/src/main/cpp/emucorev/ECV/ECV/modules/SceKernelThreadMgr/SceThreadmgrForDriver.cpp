@@ -78,7 +78,7 @@ EXPORT(int, ksceKernelCreateMsgPipe) {
 
 EXPORT(int, ksceKernelCreateMutex, const char *name, SceUInt attr, int init_count, SceKernelMutexOptParam *opt_param) {
     TRACY_FUNC(ksceKernelCreateMutex, name, attr, init_count, opt_param);
-    return CALL_EXPORT(_sceKernelCreateMutex, name, attr, init_count, opt_param);
+    return CALL_EXPORT(_sceKernelCreateMutex, name, mutex_attr_of_firmware(attr), init_count, opt_param);
 }
 
 EXPORT(int, ksceKernelCreateSema) {

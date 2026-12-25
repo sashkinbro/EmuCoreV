@@ -30,12 +30,25 @@
 
 #include <util/lock_and_find.h>
 
+#include <bit>
 #include <chrono>
 #include <thread>
 #include <utility>
 
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceThreadmgr);
+
+// The console fills in as much of the information as the caller has room for and names the real size.
+template <class Info>
+static bool info_fits(const Info *info) {
+    return info->size <= sizeof(Info);
+}
+template <class Info>
+static void give_info(Info *out, Info info) {
+    const SceSize room = out->size;
+    info.size = sizeof(Info);
+    memcpy(out, &info, room);
+}
 
 inline static uint64_t get_current_time() {
     return guest_clock::now_us();
@@ -103,7 +116,10 @@ EXPORT(SceUID, _sceKernelCreateEventFlag, const char *pName, SceUInt32 attr, Sce
 
 EXPORT(int, _sceKernelCreateLwCond, Ptr<SceKernelLwCondWork> workarea, const char *name, SceUInt attr, Ptr<SceKernelCreateLwCond_opt> opt) {
     TRACY_FUNC(_sceKernelCreateLwCond, workarea, name, attr, opt);
-    const auto assoc_mutex_uid = opt.get(emuenv.mem)->workarea_mutex.get(emuenv.mem)->uid;
+    const auto mutex_workarea = opt.get(emuenv.mem)->workarea_mutex;
+    if (!mutex_workarea)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    const auto assoc_mutex_uid = mutex_workarea.get(emuenv.mem)->uid;
 
     const SceUID uid = condvar_create(emuenv.kernel, emuenv.mem, export_name, name, thread_id, attr, assoc_mutex_uid, workarea, SyncWeight::Light);
     if (uid < 0)
@@ -118,6 +134,8 @@ EXPORT(int, _sceKernelCreateMsgPipeWithLR) {
 
 EXPORT(int, _sceKernelCreateMutex, const char *name, SceUInt attr, int init_count, SceKernelMutexOptParam *opt_param) {
     TRACY_FUNC(_sceKernelCreateMutex, name, attr, init_count, opt_param);
+    if ((attr & SCE_KERNEL_MUTEX_ATTR_CEILING) && !opt_param) // the priority is in there
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
     return mutex_create(emuenv.kernel, emuenv.mem, export_name, name, thread_id, attr, init_count, Ptr<SceKernelLwMutexWork>(0), SyncWeight::Heavy);
 }
 
@@ -178,19 +196,21 @@ EXPORT(SceInt32, _sceKernelGetCallbackInfo, SceUID callbackId, SceKernelCallback
     if (!pInfo)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR); // TODO check result
 
-    if (pInfo->size != sizeof(*pInfo))
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE);
+    if (!info_fits(pInfo))
+        return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
+    SceKernelCallbackInfo told{};
 
-    pInfo->callbackId = callbackId;
-    strncpy(pInfo->name, cb->get_name().c_str(), KERNELOBJECT_MAX_NAME_LENGTH);
-    pInfo->name[KERNELOBJECT_MAX_NAME_LENGTH] = '\0';
-    pInfo->attr = 0;
-    pInfo->threadId = cb->get_owner_thread_id();
-    pInfo->callbackFunc = cb->get_callback_function();
-    pInfo->notifyId = cb->get_notifier_id();
-    pInfo->notifyArg = cb->get_notify_arg();
-    pInfo->pCommon = cb->get_user_common_ptr();
+    told.callbackId = callbackId;
+    strncpy(told.name, cb->get_name().c_str(), KERNELOBJECT_MAX_NAME_LENGTH);
+    told.name[KERNELOBJECT_MAX_NAME_LENGTH] = '\0';
+    told.attr = 0;
+    told.threadId = cb->get_owner_thread_id();
+    told.callbackFunc = cb->get_callback_function();
+    told.notifyId = cb->get_notifier_id();
+    told.notifyArg = cb->get_notify_arg();
+    told.pCommon = cb->get_user_common_ptr();
 
+    give_info(pInfo, told);
     return SCE_KERNEL_OK;
 }
 
@@ -205,15 +225,17 @@ EXPORT(SceInt32, _sceKernelGetCondInfo, SceUID condId, Ptr<SceKernelCondInfo> pI
     if (!info)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
 
-    if (info->size != sizeof(*info))
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE);
+    if (!info_fits(info))
+        return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
+    SceKernelCondInfo told{};
 
-    info->condId = condId;
-    strncpy(info->name, condvar->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
-    info->attr = condvar->attr;
-    info->mutexId = condvar->associated_mutex->uid;
-    info->numWaitThreads = condvar->waiters.size();
+    told.condId = condId;
+    strncpy(told.name, condvar->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
+    told.attr = condvar->attr;
+    told.mutexId = condvar->associated_mutex->uid;
+    told.numWaitThreads = condvar->waiters.size();
 
+    give_info(info, told);
     return SCE_KERNEL_OK;
 }
 
@@ -228,16 +250,18 @@ EXPORT(SceInt32, _sceKernelGetEventFlagInfo, SceUID evfId, Ptr<SceKernelEventFla
     if (!info)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
 
-    if (info->size != sizeof(*info))
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE);
+    if (!info_fits(info))
+        return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
+    SceKernelEventFlagInfo told{};
 
-    info->evfId = evfId;
-    strncpy(info->name, eventflag->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
-    info->attr = eventflag->attr;
-    info->initPattern = eventflag->flags; // Todo, give only current pattern
-    info->currentPattern = eventflag->flags;
-    info->numWaitThreads = eventflag->waiters.size();
+    told.evfId = evfId;
+    strncpy(told.name, eventflag->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
+    told.attr = eventflag->attr;
+    told.initPattern = eventflag->init_flags;
+    told.currentPattern = eventflag->flags;
+    told.numWaitThreads = eventflag->waiters.size();
 
+    give_info(info, told);
     return SCE_KERNEL_OK;
 }
 
@@ -348,21 +372,11 @@ EXPORT(int, _sceKernelGetRWLockInfo, SceUID rwlockId, SceKernelRWLockInfo *info)
     info->rwLockId = rwlock->uid;
     strncpy(info->name, rwlock->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
     info->attr = rwlock->attr;
-    // lockCount: the write owner's write holds, or the sum of the read holds when read-locked
-    SceInt32 lock_count = 0;
-    SceUID write_owner = 0;
-    for (const auto &[owner, hold] : rwlock->owners) {
-        if (hold.write > 0) {
-            write_owner = owner ? owner->id : 0;
-            lock_count = hold.write;
-            break;
-        }
-        lock_count += hold.read;
-    }
     SceUInt32 read_waiters = 0, write_waiters = 0;
     rwlock->waiters.for_each([&](const auto &waiter) { ++(waiter.entry.is_write ? write_waiters : read_waiters); });
-    info->lockCount = lock_count;
-    info->writeOwnerId = write_owner;
+    // lockCount: how many times the writer has the lock, or how many readers there are
+    info->lockCount = rwlock->writes > 0 ? rwlock->writes : rwlock->readers;
+    info->writeOwnerId = rwlock->writer;
     info->numReadWaitThreads = read_waiters;
     info->numWriteWaitThreads = write_waiters;
     return SCE_KERNEL_OK;
@@ -379,17 +393,19 @@ EXPORT(SceInt32, _sceKernelGetSemaInfo, SceUID semaId, Ptr<SceKernelSemaInfo> pI
     if (!info)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
 
-    if (info->size != sizeof(*info))
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE);
+    if (!info_fits(info))
+        return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
+    SceKernelSemaInfo told{};
 
-    info->attr = semaphore->attr;
-    info->currentCount = semaphore->val;
-    info->initCount = semaphore->init_val;
-    info->maxCount = semaphore->max;
-    strncpy(info->name, semaphore->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
-    info->semaId = semaId;
-    info->numWaitThreads = semaphore->waiters.size();
+    told.attr = semaphore->attr;
+    told.currentCount = semaphore->val;
+    told.initCount = semaphore->init_val;
+    told.maxCount = semaphore->max;
+    strncpy(told.name, semaphore->name, KERNELOBJECT_MAX_NAME_LENGTH + 1);
+    told.semaId = semaId;
+    told.numWaitThreads = semaphore->waiters.size();
 
+    give_info(info, told);
     return SCE_KERNEL_OK;
 }
 
@@ -441,16 +457,23 @@ EXPORT(int, _sceKernelGetThreadContextForVM, SceUID threadId, Ptr<SceKernelThrea
     return SCE_KERNEL_OK;
 }
 
+// The cores of a thread as a game is told them. When the game named none, one made with an old SDK (and one that states no version)
+// is told all of them, a newer one 0 (measured, program twin31).
+constexpr uint32_t SDK_TELLS_OPEN_CORES = 0x02100000; // not in 2.00, in 2.10
+static SceInt32 told_affinity(const EmuEnvState &emuenv, const SceInt32 affinity_mask) {
+    if (affinity_mask != 0 || (!emuenv.kernel.is_system_process && emuenv.kernel.compiled_sdk_version(emuenv.mem) >= SDK_TELLS_OPEN_CORES))
+        return affinity_mask;
+    return static_cast<SceInt32>(emuenv.kernel.process_cpu_affinity_mask());
+}
+
 EXPORT(SceInt32, _sceKernelGetThreadCpuAffinityMask, SceUID thid) {
     TRACY_FUNC(_sceKernelGetThreadCpuAffinityMask, thid);
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thid ? thid : thread_id);
 
     if (!thread)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
-    if (thread->affinity_mask == 0)
-        return SCE_KERNEL_CPU_MASK_USER_ALL;
 
-    return thread->affinity_mask;
+    return told_affinity(emuenv, thread->affinity_mask);
 }
 
 EXPORT(int, _sceKernelGetThreadEventInfo) {
@@ -461,12 +484,14 @@ EXPORT(int, _sceKernelGetThreadEventInfo) {
 EXPORT(int, _sceKernelGetThreadExitStatus, SceUID thid, SceInt32 *pExitStatus) {
     TRACY_FUNC(_sceKernelGetThreadExitStatus, thid, pExitStatus);
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thid ? thid : thread_id);
-    if (!thread) {
+    if (!thread || thread->is_gone()) {
         return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
     }
     if (thread->status != ThreadStatus::dormant) {
         return SCE_KERNEL_ERROR_NOT_DORMANT;
     }
+    if (thread->never_ran())
+        return SCE_KERNEL_ERROR_DORMANT;
     if (pExitStatus) {
         *pExitStatus = thread->returned_value;
     }
@@ -485,32 +510,38 @@ EXPORT(SceInt32, _sceKernelGetThreadInfo, SceUID threadId, Ptr<SceKernelThreadIn
     if (!info)
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
 
-    if (info->size != sizeof(*info))
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT_SIZE);
+    if (!info_fits(info))
+        return RET_ERROR(SCE_KERNEL_ERROR_NO_MEMORY);
+    SceKernelThreadInfo told{};
 
     // TODO: SCE_KERNEL_ERROR_ILLEGAL_CONTEXT check
 
     const std::lock_guard<std::mutex> lock(thread->mutex);
-    memset(info, 0, sizeof(*info));
-    info->size = sizeof(*info);
-    info->processId = 1;
-    strncpy(info->name, thread->name.c_str(), KERNELOBJECT_MAX_NAME_LENGTH);
-    info->stack = Ptr<void>(thread->stack.get());
-    info->stackSize = thread->stack_size;
-    info->initPriority = thread->priority; // Todo Give only current priority
-    info->currentPriority = thread->priority;
-    info->initCpuAffinityMask = thread->affinity_mask; // Todo Give init affinity
-    info->currentCpuAffinityMask = thread->affinity_mask;
-    const uint32_t user_cpus = (static_cast<uint32_t>(thread->affinity_mask) & emuenv.kernel.process_cpu_affinity_mask()) >> 16;
-    info->currentCpuId = (user_cpus & 1) ? 0 : (user_cpus & 2) ? 1 : (user_cpus & 4) ? 2 : (user_cpus & 8) ? 3 : 0;
-    info->lastExecutedCpuId = info->currentCpuId;
-    info->entry = SceKernelThreadEntry(thread->entry_point);
-    info->status = std::to_underlying(thread->status);
-    info->waitType = thread->wait_target.type;
-    info->waitId = thread->wait_target.id;
+    told.processId = 1;
+    strncpy(told.name, thread->name.c_str(), KERNELOBJECT_MAX_NAME_LENGTH);
+    told.stack = Ptr<void>(thread->stack.get());
+    told.stackSize = thread->stack_size;
+    told.initPriority = thread->init_priority;
+    told.currentPriority = thread->priority;
+    told.initCpuAffinityMask = told_affinity(emuenv, thread->init_affinity_mask);
+    told.currentCpuAffinityMask = told_affinity(emuenv, thread->affinity_mask);
+    const uint32_t process_cpus = emuenv.kernel.process_cpu_affinity_mask();
+    const uint32_t user_cpus = (thread->affinity_mask ? static_cast<uint32_t>(thread->affinity_mask) & process_cpus : process_cpus) >> 16;
+    // the core the scheduler gave it; before the first time the first one it may have
+    told.lastExecutedCpuId = thread->sched_ticket.last_core();
+    told.currentCpuId = -1; // a thread that does not run has none
+    if (thread->status == ThreadStatus::running)
+        told.currentCpuId = told.lastExecutedCpuId >= 0 ? told.lastExecutedCpuId : user_cpus ? std::countr_zero(user_cpus) : 0;
+    told.attr = 0x80000000;
+    told.changeCpuCount = told.lastExecutedCpuId < 0 ? -1 : 0;
+    told.entry = SceKernelThreadEntry(thread->entry_point);
+    told.status = std::to_underlying(thread->status);
+    told.waitType = thread->wait_target.type;
+    told.waitId = told.waitType ? thread->wait_target.id : -1;
     if (thread->status == ThreadStatus::dormant) {
-        info->exitStatus = thread->returned_value;
+        told.exitStatus = thread->returned_value;
     }
+    give_info(info, told);
     return SCE_KERNEL_OK;
 }
 
@@ -632,8 +663,10 @@ static SceInt32 msgpipe_vector_transfer(EmuEnvState &emuenv, const char *export_
     SceUInt32 total = 0;
     const SceInt32 res = kernel_arith::run_vector(pVector, numVector, [&](const SceKernelMsgPipeVector &seg) -> SceUInt32 {
         void *buf = seg.buf.get(emuenv.mem);
-        return is_send ? msgpipe_send(emuenv.kernel, export_name, thread_id, msgPipeId, waitMode, buf, seg.size, pTimeout, callbacks)
-                       : msgpipe_recv(emuenv.kernel, export_name, thread_id, msgPipeId, waitMode, buf, seg.size, pTimeout, callbacks);
+        SceSize moved = 0;
+        const SceSize done = is_send ? msgpipe_send(emuenv.kernel, export_name, thread_id, msgPipeId, waitMode, buf, seg.size, pTimeout, callbacks, nullptr, false, &moved)
+                                     : msgpipe_recv(emuenv.kernel, export_name, thread_id, msgPipeId, waitMode, buf, seg.size, pTimeout, callbacks, nullptr, false, &moved);
+        return static_cast<SceInt32>(done) < 0 && moved > 0 ? moved : done;
     },
         total);
     if (res < 0)
@@ -763,10 +796,6 @@ EXPORT(int, _sceKernelStartThread, SceUID thid, SceSize arglen, Ptr<void> argp) 
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
     }
 
-    if (thread->status == ThreadStatus::running) {
-        return RET_ERROR(SCE_KERNEL_ERROR_RUNNING);
-    }
-
     const int res = thread->start(arglen, argp, true);
     if (res < 0) {
         return RET_ERROR(res);
@@ -886,9 +915,11 @@ EXPORT(int, _sceKernelWaitThreadEnd, SceUID thid, int *stat, SceUInt *timeout) {
     TRACY_FUNC(_sceKernelWaitThreadEnd, thid, stat, timeout);
     auto waiter = emuenv.kernel.get_thread(thread_id);
     auto target = emuenv.kernel.get_thread(thid);
-    if (!target) {
+    if (!target || target->is_gone()) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
     }
+    if (target == waiter)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_THREAD_ID);
     return guest_result(target->wait_for_thread_end(waiter, stat, false, timeout));
 }
 
@@ -897,9 +928,11 @@ EXPORT(int, _sceKernelWaitThreadEndCB, SceUID thid, int *stat, SceUInt *timeout)
     auto waiter = emuenv.kernel.get_thread(thread_id);
     waiter->process_callbacks();
     auto target = emuenv.kernel.get_thread(thid);
-    if (!target) {
+    if (!target || target->is_gone()) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
     }
+    if (target == waiter)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_THREAD_ID);
     return guest_result(target->wait_for_thread_end(waiter, stat, true, timeout));
 }
 
@@ -926,13 +959,14 @@ EXPORT(SceInt32, sceKernelChangeThreadCpuAffinityMask, SceUID thid, SceInt32 aff
     if (!thread)
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID);
 
-    const SceInt32 old_affinity = thread->affinity_mask;
+    const SceInt32 old_affinity = told_affinity(emuenv, thread->affinity_mask);
 
     if (affinity_mask & ~emuenv.kernel.process_cpu_affinity_mask())
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_CPU_AFFINITY_MASK);
+    if (affinity_mask && !emuenv.kernel.cores_go_with_priority(thread->priority, affinity_mask, emuenv.kernel.compiled_sdk_version(emuenv.mem)))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_THREAD_PARAM_COMBINATION);
 
-    thread->affinity_mask = affinity_mask;
-    thread->tls.get_ptr<int>().get(emuenv.mem)[TLS_CPU_AFFINITY_MASK] = affinity_mask;
+    thread->set_scheduling(thread->priority, affinity_mask);
     return old_affinity;
 }
 
@@ -952,9 +986,11 @@ EXPORT(SceInt32, sceKernelChangeThreadPriority2, SceUID thid, SceInt32 priority)
     if (!resolved_priority || (!emuenv.kernel.is_system_process && *resolved_priority < SCE_KERNEL_HIGHEST_PRIORITY_USER))
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PRIORITY);
     priority = *resolved_priority;
+    // Only for a program that states no version, whatever the cores are (measured, programs twin15 and twin31), or an old SDK.
+    if (!emuenv.kernel.is_system_process && (priority <= 127) != (thread->priority <= 127) && emuenv.kernel.compiled_sdk_version(emuenv.mem) <= KernelState::SDK_TIES_CORES_TO_PRIORITY)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_THREAD_PARAM_COMBINATION);
 
-    thread->priority = priority;
-    thread->tls.get_ptr<int>().get(emuenv.mem)[TLS_CURRENT_PRIORITY] = priority;
+    thread->set_scheduling(priority, thread->affinity_mask);
 
     return old_priority;
 }
@@ -1070,14 +1106,29 @@ EXPORT(SceUID, sceKernelCreateCallback, char *name, SceUInt32 attr, Ptr<SceKerne
 
 EXPORT(int, sceKernelCreateThreadForUser, const char *name, SceKernelThreadEntry entry, int init_priority, SceKernelCreateThread_opt *options) {
     TRACY_FUNC(sceKernelCreateThreadForUser, name, entry, init_priority, options);
-    if (!emuenv.kernel.resolve_thread_priority(init_priority))
+    if (!name)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_MEMORY_ACCESS);
+    if (!entry)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    if (init_priority == SCE_KERNEL_CURRENT_THREAD_PRIORITY) {
+        if (const auto caller = emuenv.kernel.get_thread(thread_id))
+            init_priority = caller->priority;
+    }
+    const auto priority = emuenv.kernel.resolve_thread_priority(init_priority);
+    if (!priority || (!emuenv.kernel.is_system_process && *priority < SCE_KERNEL_HIGHEST_PRIORITY_USER))
         return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_PRIORITY);
+    if (options->stack_size <= 0)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_STACK_SIZE);
+    if (!emuenv.kernel.is_system_process && (options->attr & 0x05785FFF)) // every bit tried, program twin6
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ATTR);
     if (options->cpu_affinity_mask & ~emuenv.kernel.process_cpu_affinity_mask()) {
 #ifndef NDEBUG
         LOG_ERROR("Thread '{}' requested unsupported CPU affinity 0x{:08X}", name, options->cpu_affinity_mask);
 #endif
-        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_CPU_AFFINITY);
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_CPU_AFFINITY_MASK);
     }
+    if (options->cpu_affinity_mask && !emuenv.kernel.cores_go_with_priority(*priority, options->cpu_affinity_mask, emuenv.kernel.compiled_sdk_version(emuenv.mem)))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_THREAD_PARAM_COMBINATION);
 
     const ThreadStatePtr thread = emuenv.kernel.create_thread(emuenv.mem, name, entry.cast<void>(), init_priority, options->cpu_affinity_mask, options->stack_size, options->option.get(emuenv.mem));
     if (!thread)
@@ -1087,7 +1138,7 @@ EXPORT(int, sceKernelCreateThreadForUser, const char *name, SceKernelThreadEntry
 
 static int delay_thread(KernelState &kernel, SceUID thread_id, SceUInt delay_us) {
     if (delay_us == 0)
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+        return SCE_KERNEL_OK;
 
     const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(kernel_arith::thread_delay_us(delay_us));
     // called by the thread itself
@@ -1098,7 +1149,7 @@ static int delay_thread(KernelState &kernel, SceUID thread_id, SceUInt delay_us)
 
 static int delay_thread_cb(KernelState &kernel, SceUID thread_id, SceUInt delay_us) {
     if (delay_us == 0)
-        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
+        return SCE_KERNEL_OK;
 
     // Time spent in callbacks counts toward the delay
     const Deadline deadline = std::chrono::steady_clock::now() + std::chrono::microseconds(kernel_arith::thread_delay_us(delay_us));
@@ -1106,8 +1157,13 @@ static int delay_thread_cb(KernelState &kernel, SceUID thread_id, SceUInt delay_
     return guest_result(thread->delay_until(deadline, true));
 }
 
+// A newer program is told that no time at all is not a time, and goes on at once; an old one gives way (measured, program twin1).
+constexpr uint32_t SDK_REFUSES_NO_DELAY = 0x02100000; // not in 2.00, in 2.10
+
 EXPORT(int, sceKernelDelayThread, SceUInt delay) {
     TRACY_FUNC(sceKernelDelayThread, delay);
+    if (delay == 0 && emuenv.kernel.compiled_sdk_version(emuenv.mem) >= SDK_REFUSES_NO_DELAY)
+        return SCE_KERNEL_ERROR_INVALID_ARGUMENT;
     return delay_thread(emuenv.kernel, thread_id, delay);
 }
 
@@ -1175,7 +1231,9 @@ EXPORT(int, sceKernelDeleteSimpleEvent, SceUID event_id) {
 EXPORT(int, sceKernelDeleteThread, SceUID thid) {
     TRACY_FUNC(sceKernelDeleteThread, thid);
     const ThreadStatePtr thread = emuenv.kernel.get_thread(thid);
-    if (!thread || thread->status != ThreadStatus::dormant) {
+    if (!thread || thread->is_gone())
+        return SCE_KERNEL_ERROR_UNKNOWN_THREAD_ID;
+    if (thread->status != ThreadStatus::dormant) {
         return SCE_KERNEL_ERROR_NOT_DORMANT;
     }
     thread->exit_delete(false);
@@ -1291,7 +1349,7 @@ static SceUID open_named_object(EmuEnvState &emuenv, const Map &map, const char 
 
     const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
     const auto it = std::find_if(map.begin(), map.end(), [=](const auto &object) {
-        return strncmp(object.second->name, name, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
+        return can_be_opened(object.second->attr) && strncmp(object.second->name, name, KERNELOBJECT_MAX_NAME_LENGTH) == 0;
     });
     if (it == map.end())
         return RET_ERROR(SCE_KERNEL_ERROR_UID_CANNOT_FIND_BY_NAME);
@@ -1345,7 +1403,6 @@ EXPORT(SceUID, sceKernelOpenTimer, const char *pName) {
 
 EXPORT(int, sceKernelPollSema, SceUID semaid, int32_t needCount) {
     TRACY_FUNC(sceKernelPollSema, semaid, needCount);
-    assert(needCount >= 0);
     const SemaphorePtr semaphore = lock_and_find(semaid, emuenv.kernel.semaphores, emuenv.kernel.mutex);
     if (!semaphore) {
         return RET_ERROR(SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID);
@@ -1353,7 +1410,10 @@ EXPORT(int, sceKernelPollSema, SceUID semaid, int32_t needCount) {
     auto semaphore_lock = semaphore->lock();
     if (!semaphore_lock)
         return SCE_KERNEL_ERROR_UNKNOWN_SEMA_ID;
-    if (semaphore->val < needCount) {
+    if (needCount <= 0 || needCount > semaphore->max)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_COUNT);
+    // it does not pass those who wait already (measured, program twin6)
+    if (semaphore->val < needCount || !semaphore->can_take(needCount, emuenv.kernel.get_thread(thread_id)->priority)) {
         return SCE_KERNEL_ERROR_SEMA_ZERO;
     }
     semaphore->val -= needCount;
@@ -1432,9 +1492,13 @@ EXPORT(int, sceKernelSignalCondTo, SceUID condid, SceUID thread_target) {
         Condvar::SignalTarget(Condvar::SignalTarget::Type::Specific, thread_target), SyncWeight::Heavy);
 }
 
+// A program that states no version, or an old one, may take from a semaphore by signalling a negative number (measured, program twin1).
+constexpr uint32_t SDK_REFUSES_NEGATIVE_SIGNALS = 0x02000000; // not in 1.80, in 2.00
+
 EXPORT(int, sceKernelSignalSema, SceUID semaid, int signal) {
     TRACY_FUNC(sceKernelSignalSema, semaid, signal);
-    return semaphore_signal(emuenv.kernel, export_name, thread_id, semaid, signal);
+    const bool takes_negative = signal >= 0 || emuenv.kernel.compiled_sdk_version(emuenv.mem) < SDK_REFUSES_NEGATIVE_SIGNALS;
+    return semaphore_signal(emuenv.kernel, export_name, thread_id, semaid, signal, takes_negative);
 }
 
 EXPORT(int, sceKernelStartTimer, SceUID timer_handle) {

@@ -21,6 +21,8 @@
 #include "lay_out_args.h"
 #include "read_arg.h"
 
+#include <algorithm>
+
 namespace module {
 class vargs {
     Address currentVaList;
@@ -49,8 +51,10 @@ public:
 
             return read<T>(cpu, currentLayout, mem);
         } else {
+            if constexpr (sizeof(T) == 8) // eight bytes lie at a place divisible by eight
+                currentVaList = (currentVaList + 7) & ~7u;
             const auto out = *Ptr<T>(currentVaList).get(mem);
-            currentVaList += sizeof(T);
+            currentVaList += std::max<Address>(sizeof(T), 4);
             return out;
         }
     }
