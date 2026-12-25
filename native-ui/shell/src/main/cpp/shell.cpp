@@ -6840,29 +6840,13 @@ struct Window {
         if (lock_anim_state == LockAnimState::unlocked || lock_anim_state == LockAnimState::asking) return;
 
         sprites_begin();
-        if (lock_anim_state != LockAnimState::peeling) {
-            // Draw full pristine bezel wallpaper behind PageTurn at rest so rounded corners show cleanly.
-            sprites->draw(raw_keylock_image_id, 0.f, lock_shift_y(), preview_width, preview_height,
-                {1.f, 1.f, 1.f, lock_page_alpha});
-            draw_keylock_bleed(lock_page_alpha);
-        } else {
-            // Draw the 4 non-overlapping outer border strips around [32..928, 64..512] during peel.
-            const float zoom = 1.f / std::max(0.25f, 1.f - lock_exit_z / 960.f);
-            auto sx = [&](float x) { return preview_width * .5f + (x - preview_width * .5f) * zoom; };
-            auto sy = [&](float y) { return preview_height * .5f + (y + lock_shift_y() - preview_height * .5f) * zoom; };
-            auto draw_border = [&](float x0, float y0, float x1, float y1) {
-                const float dx0 = sx(x0), dy0 = sy(y0), dx1 = sx(x1), dy1 = sy(y1);
-                sprites->draw_patch(raw_keylock_image_id, dx0, dy0, dx1 - dx0, dy1 - dy0,
-                    x0 / preview_width, y0 / preview_height,
-                    (x1 - x0) / preview_width, (y1 - y0) / preview_height,
-                    {1.f, 1.f, 1.f, lock_page_alpha});
-            };
-            draw_border(0.f, 0.f, 960.f, 64.f);
-            draw_border(0.f, 512.f, 960.f, 544.f);
-            draw_border(0.f, 64.f, 32.f, 512.f);
-            draw_border(928.f, 64.f, 960.f, 512.f);
-            draw_keylock_bleed(lock_page_alpha, zoom);
-        }
+        // The whole wallpaper lies under the page, also while the page leaves and comes nearer: the corners of the page and
+        // of the blue under it are round, whatever is not drawn there is seen as a sharp black corner.
+        const float zoom = 1.f / std::max(0.25f, 1.f - lock_exit_z / 960.f);
+        sprites->draw_patch(raw_keylock_image_id, preview_width * .5f * (1.f - zoom),
+            preview_height * .5f + (lock_shift_y() - preview_height * .5f) * zoom, preview_width * zoom, preview_height * zoom,
+            0.f, 0.f, 1.f, 1.f, {1.f, 1.f, 1.f, lock_page_alpha});
+        draw_keylock_bleed(lock_page_alpha, zoom);
 
         // PAF's 0.08 corner inset is scaled by the inverse frame aspect before
         // the rounded-page shader receives {1-q, 1-q, 1/q}.
