@@ -471,22 +471,46 @@ std::shared_ptr<WaitContinuation> ThreadState::begin_wait_continuation(WaitOpera
         restoring_wait_pending.store(false, std::memory_order_release);
         return std::exchange(restoring_wait, {});
     }
-    auto record = std::make_shared<WaitContinuation>();
+    auto record = std::exchange(spare_wait, {});
+    if (!record)
+        record = std::make_shared<WaitContinuation>();
     record->state.frame_sequence = next_continuation_sequence++;
     record->state.operation = operation;
+    record->state.phase = WaitPhase::queued;
     record->state.args = args;
     record->state.timeout_address = timeout ? Ptr<SceUInt32>(timeout, mem).address() : 0;
     record->state.callbacks = callbacks;
-    if (cpu)
-        record->state.context = save_context(*cpu);
+    record->state.infinite = true;
+    record->state.remaining_us = 0;
+    record->state.target = {};
+    record->state.priority = 0;
+    record->state.sequence = 0;
+    record->state.queued = false;
+    record->state.has_result = false;
+    record->state.result = 0;
+    record->state.condition_result = 0;
+    record->state.context = cpu ? save_context(*cpu) : CPUContext{};
     record->deadline = deadline;
     wait_continuations.push_back(record);
     return record;
 }
 
 void ThreadState::end_wait_continuation(const std::shared_ptr<WaitContinuation> &record) {
+    // what the record points at goes after the lock: it may be the last to hold a deleted object
+    std::shared_ptr<void> object, associated_object, restored_node;
+    std::function<void()> detach;
     const std::lock_guard lock(mutex);
     std::erase(wait_continuations, record);
+    // New holders come only from the list above, so a record that is held once stays so.
+    if (record.use_count() != 1)
+        return;
+    std::atomic_thread_fence(std::memory_order_acquire);
+    object.swap(record->object);
+    associated_object.swap(record->associated_object);
+    restored_node.swap(record->restored_node);
+    detach.swap(record->detach_restored_waiter);
+    record->resuming = false;
+    spare_wait = record;
 }
 
 std::shared_ptr<WaitContinuation> ThreadState::current_wait_continuation() {

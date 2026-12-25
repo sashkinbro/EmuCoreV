@@ -23,6 +23,7 @@
 #include <kernel/types.h>
 #include <mem/block.h>
 #include <mem/ptr.h>
+#include <util/host_condition.h>
 
 #include <array>
 #include <atomic>
@@ -309,6 +310,8 @@ private:
     bool run_end_callback = false;
 
     std::vector<std::shared_ptr<WaitContinuation>> wait_continuations;
+    // the record of the last wait that is over, for the next one, when nobody else holds it
+    std::shared_ptr<WaitContinuation> spare_wait;
     std::shared_ptr<WaitContinuation> restoring_wait;
     // restoring_wait is (or may still be) set: the next wait call has to go through its continuation record. Without it
     // a call that does not have to wait finishes without one.
@@ -338,7 +341,7 @@ private:
     std::list<CallbackRef> callbacks;
 
     // Notified under mutex whenever a condition a wait may be blocked on changes.
-    std::condition_variable wait_cv;
+    HostCondition wait_cv;
 
     struct EndWaitEntry {
         // Where to write the exit status, or null
