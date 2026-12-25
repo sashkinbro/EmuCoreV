@@ -236,6 +236,7 @@ private:
     }
 
     Step execute(const CodeLine &line) {
+        m_address_overflow = false; // only this line is left out
         const auto type = line.type();
         if ((type == CodeType::write || type == CodeType::pointer_write ||
              type == CodeType::compression || type == CodeType::mov ||
