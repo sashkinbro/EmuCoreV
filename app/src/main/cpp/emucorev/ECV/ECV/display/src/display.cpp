@@ -73,8 +73,11 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
     // one session (start_sync_thread / DisplayState::deinit), so every session starts
     // it fresh instead of inheriting the previous session's stall state (B151).
     struct HangWatchdog {
+#ifndef NDEBUG
         uint64_t next_forced_dump_vblank = 0;
         uint64_t last_dumped_setframe = ~0ull;
+        bool never_flip_redumped = false;
+#endif
         uint64_t last_break_vblanks = 0;
         uint64_t last_provable_break_setframe = ~0ull;
         uint64_t last_progress_value = 0;
@@ -82,7 +85,6 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
         std::vector<SceUID> nudged_this_stall;
         uint64_t last_wake_value = 0;
         uint64_t last_wake_change_vblank = 0;
-        bool never_flip_redumped = false;
         uint64_t last_seen_vblanks = 0;
     } watchdog;
 
@@ -459,8 +461,9 @@ bool DisplayState::freeze_vblank_producer(std::chrono::milliseconds budget) {
 }
 void DisplayState::resume_vblank_producer() {
     const std::lock_guard lock(producer_mutex);
-    assert(producer_freeze_count != 0);
-    --producer_freeze_count;
+    // the end of a session has taken back what was still frozen (deinit)
+    if (producer_freeze_count != 0)
+        --producer_freeze_count;
     producer_changed.notify_all();
 }
 ScopedVblankFreeze::ScopedVblankFreeze(DisplayState &display, std::chrono::milliseconds budget) {

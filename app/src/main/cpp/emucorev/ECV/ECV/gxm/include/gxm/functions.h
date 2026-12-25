@@ -30,6 +30,7 @@ namespace gxm {
 void commit_direct_display_frame(EmuEnvState &env);
 // durable continuation of a default uniform ring wait (gxm/ring_reuse.h): registered with sceGxmInitialize and on state load
 void register_ring_reuse_wait_handlers(EmuEnvState &env);
+void register_notification_wait_handlers(EmuEnvState &env);
 // Color.
 SceGxmColorBaseFormat get_base_format(SceGxmColorFormat src);
 size_t bits_per_pixel(SceGxmColorBaseFormat base_format);

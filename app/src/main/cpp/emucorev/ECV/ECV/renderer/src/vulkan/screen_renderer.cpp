@@ -441,10 +441,9 @@ void ScreenRenderer::cleanup() {
         img.destroy();
     vita_surface.clear();
 
-    if (vita_surface_staging) {
-        state.allocator.destroyBuffer(vita_surface_staging, vita_surface_staging_alloc);
-        vita_surface_staging = nullptr;
-    }
+    for (auto &staging : vita_surface_staging)
+        staging.destroy();
+    vita_surface_staging.clear();
 
     for (vk::Framebuffer fb : swapchain_framebuffers)
         state.device.destroy(fb);
@@ -1031,15 +1030,11 @@ void ScreenRenderer::create_render_pass() {
 }
 
 void ScreenRenderer::create_surface_image() {
-    vita_surface.resize(swapchain_size);
-
-    vk::BufferCreateInfo buffer_info{
-        // make sure it is big enough
-        .size = 1024 * 720 * sizeof(uint32_t),
-        .usage = vk::BufferUsageFlagBits::eTransferSrc,
-        .sharingMode = vk::SharingMode::eExclusive
-    };
-    std::tie(vita_surface_staging, vita_surface_staging_alloc) = state.allocator.createBuffer(buffer_info, vkutil::vma_mapped_alloc, vita_surface_staging_info);
+    // a swapchain that is made again can have more images
+    if (vita_surface.size() < swapchain_size)
+        vita_surface.resize(swapchain_size);
+    if (vita_surface_staging.size() < swapchain_size)
+        vita_surface_staging.resize(swapchain_size);
 }
 
 bool ScreenRenderer::ensure_swapchain() {
@@ -1089,16 +1084,28 @@ bool ScreenRenderer::rebuild_swapchain_if_visible() {
     state.wait_device_idle();
     destroy_swapchain();
 
+    try {
 #ifdef __ANDROID__
-    if (!create())
-        return false;
+        if (!create())
+            return false;
 #else
-    if (need_surface_recreate && !create())
-        return false;
+        if (need_surface_recreate && !create())
+            return false;
 #endif
 
-    if (!create_swapchain())
+        if (!create_swapchain())
+            return false;
+    } catch (const vk::DeviceLostError &) {
+        throw;
+    } catch (const vk::SystemError &e) {
+        // the window went away or changed while the swapchain was made for it: the next frame tries again
+        LOG_WARN("Swapchain not made: {}", e.what());
+        state.wait_device_idle();
+        destroy_swapchain();
+        need_surface_recreate = true;
         return false;
+    }
+    create_surface_image();
     size_mismatch_frames = 0;
     return static_cast<bool>(swapchain);
 }

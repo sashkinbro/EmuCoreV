@@ -71,6 +71,9 @@ struct VKContext;
 struct CompileRequest;
 struct VertexInputDynamicCache;
 
+// For a thread with little work that somebody waits for (fast_cores.h)
+void keep_this_thread_on_fast_cores();
+
 // What the pipeline needs to know about the depth/stencil attachment of the scene (the render pass handle alone does not tell)
 struct PipelineDsInfo {
     vk::Format format = vk::Format::eUndefined;

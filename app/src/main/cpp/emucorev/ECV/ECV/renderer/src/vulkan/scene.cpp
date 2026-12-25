@@ -554,6 +554,21 @@ static bool bind_vertex_streams(VKContext &context, MemState &mem, uint32_t inst
     const auto &fetch_attributes = layout.fetch_attributes;
     const auto &pulled = layout.pulled;
     const auto &fetched = layout.fetched;
+#if ECV_ORACLE && defined(__ANDROID__)
+    {
+        // lab: how much of the vertices the shaders read by themselves (render thread only)
+        static uint64_t draws, vertices, pulling_draws, pulling_vertices;
+        const bool pulls = std::any_of(pulled.begin(), pulled.end(), [](const bool stream) { return stream; });
+        draws++;
+        vertices += index_count * instance_count;
+        pulling_draws += pulls;
+        pulling_vertices += pulls ? index_count * instance_count : 0;
+        if (draws == 20000) {
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "vertices read by shaders: %.1f%% of draws, %.1f%% of vertices", pulling_draws * 100.0 / draws, pulling_vertices * 100.0 / std::max<uint64_t>(vertices, 1));
+            draws = vertices = pulling_draws = pulling_vertices = 0;
+        }
+    }
+#endif
     const auto &realigned = layout.realigned;
 
     // With memory mapping the HLE sends the streams without their length (the GPU reads them in place): the extent is derived here when it
@@ -1255,6 +1270,15 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     }
     context.scene_has_drawn = true;
 
+    // what the draw reads out of pictures of the GPU, before its render pass begins
+    if (context.state.surface_cache.anything_left()) {
+        const uint64_t first_index = indices.address();
+        context.state.surface_cache.bring_back(indices.address(), first_index + uint64_t{ count } * (format == SCE_GXM_INDEX_FORMAT_U16 ? 2 : 4), true);
+        for (const auto &stream : context.record.vertex_streams) {
+            if (stream.data)
+                context.state.surface_cache.bring_back(stream.data.address(), stream.data.address() + std::max<uint64_t>(stream.size, 1), true);
+        }
+    }
     context.enter_macroblock();
 
     // B140 test hook (debug builds): end the multisampled pass instance before its 4th draw so the restart path runs

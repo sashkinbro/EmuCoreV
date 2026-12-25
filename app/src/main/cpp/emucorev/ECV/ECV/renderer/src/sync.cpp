@@ -18,6 +18,7 @@
 #include <chrono>
 #include <future>
 #include <memory>
+#include <kernel/thread/thread_state.h>
 #include <renderer/commands.h>
 #include <renderer/driver_functions.h>
 #include <renderer/state.h>
@@ -102,6 +103,9 @@ COMMAND(handle_nop) {
     LOG_DEBUG("[renderer] handle_nop");
     // Signal back to client
     int code_to_finish = helper.pop<int>();
+    // whoever waits for everything reads the results next: what waits for a later submit goes out now
+    if (features.enable_memory_mapping)
+        vulkan::submit_everything_recorded(dynamic_cast<vulkan::VKState &>(renderer));
     complete_command(renderer, helper, code_to_finish);
 }
 
@@ -147,13 +151,24 @@ bool write_notification_value(const MemState &mem, const SceGxmNotification &not
     return true;
 }
 
+void State::notification_written() {
+    std::vector<std::weak_ptr<ThreadState>> waiters;
+    {
+        const std::lock_guard<std::mutex> lock(notification_mutex);
+        waiters.swap(notification_waiters);
+    }
+    for (const auto &waiter : waiters) {
+        if (const auto thread = waiter.lock())
+            thread->wake();
+    }
+    gpu_event_gate().signal();
+}
+
 void State::wake_all_waiters() {
     // The flag a waiter's predicate reads is already stored. Taking each waiter
     // mutex once orders that store before any waiter that is still between its
     // predicate check and its wait, so the notify below cannot be lost.
-    { const std::lock_guard<std::mutex> lock(notification_mutex); }
-    notification_ready.notify_all();
-    gpu_event_gate().signal();
+    notification_written();
     { const std::lock_guard<std::mutex> lock(command_finish_one_mutex); }
     command_finish_one.notify_all();
 }
@@ -195,8 +210,7 @@ COMMAND(handle_notification) {
         std::unique_lock<std::mutex> lock(renderer.notification_mutex);
         write_notification_value(mem, notif);
     }
-    renderer.notification_ready.notify_all();
-    gpu_event_gate().signal();
+    renderer.notification_written();
 }
 
 COMMAND(handle_set_screen_filter) {

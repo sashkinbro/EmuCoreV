@@ -128,7 +128,7 @@ EXPORT(int, _sceDisplayGetResolutionInfoInternal) {
 EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *pFrameBuf, SceDisplaySetBufSync sync, uint32_t *pFrameBuf_size) {
     TRACY_FUNC(_sceDisplaySetFrameBuf, pFrameBuf, sync, pFrameBuf_size);
     if (!pFrameBuf)
-        return SCE_DISPLAY_ERROR_OK;
+        return sync != SCE_DISPLAY_SETBUF_NEXTFRAME && sync != SCE_DISPLAY_SETBUF_IMMEDIATE ? RET_ERROR(SCE_DISPLAY_ERROR_INVALID_UPDATETIMING) : SCE_DISPLAY_ERROR_OK;
     if (pFrameBuf->size != sizeof(SceDisplayFrameBuf) && pFrameBuf->size != sizeof(SceDisplayFrameBuf2)) {
         return RET_ERROR(SCE_DISPLAY_ERROR_INVALID_VALUE);
     }
@@ -146,6 +146,8 @@ EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *pFrameBuf, Sc
     }
     if ((pFrameBuf->width < 480) || (pFrameBuf->height < 272) || (pFrameBuf->pitch < 480))
         return RET_ERROR(SCE_DISPLAY_ERROR_INVALID_RESOLUTION);
+    if (!is_valid_addr(emuenv.mem, pFrameBuf->base.address()))
+        return RET_ERROR(SCE_KERNEL_ERROR_VA2PA_FAULT);
 
     if (sync == SCE_DISPLAY_SETBUF_IMMEDIATE) {
         // we are supposed to swap the displayed buffer in the middle of the frame
@@ -202,7 +204,7 @@ EXPORT(int, sceDisplayGetPrimaryHead) {
 
 EXPORT(SceInt32, sceDisplayGetRefreshRate, float *pFps) {
     TRACY_FUNC(sceDisplayGetRefreshRate, pFps);
-    *pFps = 59.94005f;
+    *pFps = 59.940056f;
     return 0;
 }
 
@@ -272,10 +274,14 @@ EXPORT(SceInt32, sceDisplayWaitVblankStartCB) {
 
 EXPORT(SceInt32, sceDisplayWaitVblankStartMulti, SceUInt vcount) {
     TRACY_FUNC(sceDisplayWaitVblankStartMulti, vcount);
+    if (vcount == 0)
+        return RET_ERROR(SCE_DISPLAY_ERROR_INVALID_VALUE);
     return display_wait(emuenv, thread_id, static_cast<int>(vcount), false, false);
 }
 
 EXPORT(SceInt32, sceDisplayWaitVblankStartMultiCB, SceUInt vcount) {
     TRACY_FUNC(sceDisplayWaitVblankStartMultiCB, vcount);
+    if (vcount == 0)
+        return RET_ERROR(SCE_DISPLAY_ERROR_INVALID_VALUE);
     return display_wait(emuenv, thread_id, static_cast<int>(vcount), false, true);
 }

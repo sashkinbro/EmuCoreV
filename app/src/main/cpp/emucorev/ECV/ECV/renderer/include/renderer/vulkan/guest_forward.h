@@ -7,12 +7,19 @@
 // What the GPU has drawn lies in a mirror of the guest's memory. The guest sees it there only once it has been copied, and most of these
 // pictures the CPU never looks at. So the guest's pages are closed instead, in small pieces, and only the piece that somebody touches is
 // copied. A piece that is touched every time is copied right away, as closing it would only cost faults.
+//
+// A picture nobody has looked at for some time does not even get into the mirror (leave): it stays in its image on the GPU. Whoever touches
+// it has to ask the renderer for it and wait (missing_at, fetch) until it has arrived.
 
 #include <mem/functions.h>
 #include <mem/util.h>
+#include <renderer/shared_memory_read.h>
 #include <util/align.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <functional>
@@ -62,6 +69,7 @@ public:
         uint64_t pictures = 0;
         uint64_t touched = 0; // pieces
         uint64_t bytes_touched = 0, bytes_at_once = 0; // copied
+        uint64_t left = 0; // pictures that did not get into the mirror
         Address last_touch = 0;
     };
 
@@ -103,21 +111,7 @@ public:
                 }
             });
         }
-        // Not under the lock: a fault holds the one of the memory when it comes here. Until the pages are closed the guest sees what was there
-        // before, which is right, as it has not been told yet that the GPU is ready.
-        for (const std::shared_ptr<Piece> &piece : to_close) {
-            shared->host.close(piece->begin, piece->end - piece->begin,
-                [state = std::weak_ptr<Shared>(shared), weak = std::weak_ptr<Piece>(piece)](const Address address, bool) {
-                    const auto shared = state.lock();
-                    const auto piece = weak.lock();
-                    if (shared && piece) {
-                        const std::lock_guard<std::mutex> lock(shared->mutex);
-                        shared->open(*piece, address);
-                    }
-                    return true;
-                },
-                piece);
-        }
+        close(to_close);
         uint64_t copied = 0;
         for (const auto &[begin, end] : to_copy)
             copied += shared->copy(rows, begin, end);
@@ -127,6 +121,97 @@ public:
         }
         shared->host.tell(rows.first, static_cast<uint32_t>(rows.end() - rows.first));
         return true;
+    }
+
+    // The GPU has finished this picture, and only it has it: neither the guest nor the mirror. `id` names it until arrived(id).
+    void leave(const Address id, const Address first, const uint32_t size) {
+        const Rows rows{ nullptr, first, size, size, 1 };
+        std::vector<std::shared_ptr<Piece>> to_close;
+        {
+            const std::lock_guard<std::mutex> lock(shared->mutex);
+            if (!shared->running || size == 0)
+                return;
+            shared->counters.left++;
+            const uint32_t page = shared->host.page_size;
+            Missing picture{ id, align_down(first, page), align_down(rows.end() + page - 1, uint64_t{ page }), ++shared->last_missing };
+            const auto known = std::find_if(shared->missing.begin(), shared->missing.end(), [&](const Missing &other) { return other.id == id; });
+            if (known != shared->missing.end()) {
+                // whoever waits for it already gets the newer one
+                picture.number = known->number;
+                *known = picture;
+            }
+            else
+                shared->missing.push_back(picture);
+            for_each_piece(rows, [&](const Address begin, const Address end) {
+                const std::shared_ptr<Piece> piece = find_or_add(begin, end, true);
+                if (!piece->closed) {
+                    piece->closed = true;
+                    piece->pending.clear();
+                    to_close.push_back(piece);
+                }
+            });
+        }
+        close(to_close);
+        shared->host.tell(first, size);
+    }
+
+    // Its rows have been given to defer() since: nobody has to wait for it any more
+    void arrived(const Address id) {
+        {
+            const std::lock_guard<std::mutex> lock(shared->mutex);
+            std::erase_if(shared->missing, [&](const Missing &picture) { return picture.id == id; });
+        }
+        shared->came.notify_all();
+    }
+
+    void nothing_missing() {
+        {
+            const std::lock_guard<std::mutex> lock(shared->mutex);
+            shared->missing.clear();
+        }
+        shared->came.notify_all();
+    }
+
+    // The pictures on this page that only the GPU has
+    std::vector<Address> missing_at(const Address address) const {
+        const std::lock_guard<std::mutex> lock(shared->mutex);
+        std::vector<Address> ids;
+        for (const Missing &picture : shared->missing) {
+            if (picture.begin <= address && address < picture.end)
+                ids.push_back(picture.id);
+        }
+        return ids;
+    }
+
+    // Calls ask(ids) for those on this page and waits until they have come; false: not in time. Newer ones may be missing by then.
+    template <typename Ask>
+    bool fetch(const Address address, const std::chrono::milliseconds time, Ask &&ask) {
+        std::unique_lock<std::mutex> lock(shared->mutex);
+        std::vector<Address> ids;
+        std::vector<uint64_t> numbers;
+        for (const Missing &picture : shared->missing) {
+            if (picture.begin <= address && address < picture.end) {
+                ids.push_back(picture.id);
+                numbers.push_back(picture.number);
+            }
+        }
+        if (ids.empty())
+            return true;
+        lock.unlock();
+        ask(ids);
+        lock.lock();
+        return shared->came.wait_for(lock, time, [&]() {
+            return std::none_of(shared->missing.begin(), shared->missing.end(), [&](const Missing &picture) { return std::find(numbers.begin(), numbers.end(), picture.number) != numbers.end(); });
+        });
+    }
+
+    // The places somebody has touched since the last call, at most `max_looks` of them
+    std::vector<Address> take_looks() {
+        if (!shared->any_looks.load(std::memory_order_relaxed))
+            return {};
+        const std::lock_guard<std::mutex> lock(shared->mutex);
+        shared->any_looks.store(false, std::memory_order_relaxed);
+        return std::exchange(shared->looks, {});
     }
 
     // The parts of [from, limit) where the mirror has what the guest would read, in order: the GPU has drawn them and nobody has touched them
@@ -191,7 +276,7 @@ public:
             for (const Piece *piece : closed) {
                 for (const Rows &rows : piece->pending)
                     shared->for_each_part(rows, std::max(piece->begin, first), std::min<uint64_t>(piece->end, uint64_t{ first } + size),
-                        [&](const uint64_t at, const uint8_t *from, const uint32_t bytes) { std::memcpy(to + (at - first), from, bytes); });
+                        [&](const uint64_t at, const uint8_t *from, const uint32_t bytes) { copy_from_shared(to + (at - first), from, bytes); });
             }
         }
         // the rest may be watched by others, and is read like by anybody
@@ -221,6 +306,8 @@ public:
     void forget() {
         const std::lock_guard<std::mutex> lock(shared->mutex);
         shared->pieces.clear();
+        shared->missing.clear();
+        shared->came.notify_all();
     }
 
     Counters counters() const {
@@ -233,6 +320,7 @@ public:
     static constexpr size_t max_pending = 16;
     static constexpr uint32_t touches_to_give_up = 2;
     static constexpr uint32_t scenes_to_copy = 120;
+    static constexpr size_t max_looks = 256;
 
 private:
     struct Piece {
@@ -243,8 +331,19 @@ private:
         uint32_t copy_at_once = 0;
     };
 
+    struct Missing {
+        Address id = 0;
+        uint64_t begin = 0, end = 0; // whole pages
+        uint64_t number = 0;
+    };
+
     struct Shared {
         mutable std::mutex mutex;
+        std::condition_variable came;
+        std::vector<Missing> missing;
+        uint64_t last_missing = 0;
+        std::vector<Address> looks;
+        std::atomic<bool> any_looks{ false };
         bool running = false;
         Host host;
         std::unordered_map<uint64_t, std::shared_ptr<Piece>> pieces; // by begin and end
@@ -307,8 +406,29 @@ private:
             piece.touched_in_a_row++;
             counters.touched++;
             counters.last_touch = address;
+            if (looks.size() < max_looks)
+                looks.push_back(address);
+            any_looks.store(true, std::memory_order_relaxed);
         }
     };
+
+    // Not under the lock: a fault holds the one of the memory when it comes here. Until the pages are closed the guest sees what was there
+    // before, which is right, as it has not been told yet that the GPU is ready.
+    void close(const std::vector<std::shared_ptr<Piece>> &pieces) {
+        for (const std::shared_ptr<Piece> &piece : pieces) {
+            shared->host.close(piece->begin, piece->end - piece->begin,
+                [state = std::weak_ptr<Shared>(shared), weak = std::weak_ptr<Piece>(piece)](const Address address, bool) {
+                    const auto shared = state.lock();
+                    const auto piece = weak.lock();
+                    if (shared && piece) {
+                        const std::lock_guard<std::mutex> lock(shared->mutex);
+                        shared->open(*piece, address);
+                    }
+                    return true;
+                },
+                piece);
+        }
+    }
 
     // A page that belongs to the picture only in part is a piece of its own: what lies beside the picture may be used all the time
     template <typename F>
@@ -377,15 +497,16 @@ private:
         return true;
     }
 
-    std::shared_ptr<Piece> find_or_add(const Address begin, const Address end) {
+    // `always`: beyond max_pieces too
+    std::shared_ptr<Piece> find_or_add(const Address begin, const Address end, const bool always = false) {
         auto &pieces = shared->pieces;
         const uint64_t key = static_cast<uint64_t>(begin) << 32 | end;
         if (const auto found = pieces.find(key); found != pieces.end())
             return found->second;
-        if (pieces.size() == max_pieces) {
+        if (pieces.size() >= max_pieces) {
             // an open one has nothing to copy
             std::erase_if(pieces, [](const auto &entry) { return !entry.second->closed; });
-            if (pieces.size() == max_pieces)
+            if (pieces.size() >= max_pieces && !always)
                 return nullptr;
         }
         return pieces.emplace(key, std::make_shared<Piece>(Piece{ begin, end })).first->second;

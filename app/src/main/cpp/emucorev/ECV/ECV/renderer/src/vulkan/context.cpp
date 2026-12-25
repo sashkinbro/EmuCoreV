@@ -44,6 +44,10 @@
 #include <ecv_prof.h> // lab recorder (debug builds and the host replay only)
 #endif
 
+#ifdef __ANDROID__
+#include <pthread.h>
+#endif
+
 #include <algorithm>
 #include <limits>
 #include <memory>
@@ -81,6 +85,12 @@ static void resolve_visibility(const MemState &mem, VisibilityResolve &resolve) 
 
 void VKContext::wait_thread_function(const MemState &mem) {
     const ActiveGpuRequestReader active_reader(state.gpu_request_reader_count);
+    brings_pictures = true;
+#ifdef __ANDROID__
+    pthread_setname_np(pthread_self(), "ecv-gpu-wait");
+#endif
+    // The game waits for what it tells, and copies out of the memory of the GPU are fifteen times slower on a small core of a T820
+    keep_this_thread_on_fast_cores();
     try {
         wait_thread_body(mem);
     } catch (const vk::DeviceLostError &e) {
@@ -178,8 +188,7 @@ void VKContext::wait_thread_body(const MemState &mem) {
 
                                // unlocking before a notify should be faster
                                lock.unlock();
-                               state.notification_ready.notify_all();
-                               gpu_event_gate().signal();
+                               state.notification_written();
                            }
                        },
                        [&](FrameDoneRequest &request) {
@@ -212,6 +221,10 @@ void VKContext::wait_thread_body(const MemState &mem) {
 #endif
                                notify_external_write(this->mem, request.location, request.size);
                                renderer::vulkan::surface_sync_internal_write = false;
+                               return;
+                           }
+                           if (request.left_on_gpu) {
+                               state.guest_forward.leave(request.location, request.location, request.size);
                                return;
                            }
                            // where the guest reads it: later, if at all
@@ -473,8 +486,15 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
     VKState &state = context.state;
     state.surface_cache.set_render_target(rt);
 
+    // A transfer or a depth copy recorded since the last scene comes before everything of this one, also before the casts and
+    // uploads that go into the prerender commands: those are submitted first within a segment, so this scene gets its own.
+    if (context.is_recording && context.holds_between_scenes_work) {
+        const SceGxmNotification nothing{};
+        context.stop_recording(nothing, nothing, false);
+    }
+    context.between_scenes = false;
     if (!context.is_recording)
-        context.start_recording(!restoring); // a depth transfer between scenes may already have opened it
+        context.start_recording(!restoring);
 
     bool force_load = context.record.depth_stencil_surface.force_load;
     bool force_store = context.record.depth_stencil_surface.force_store;
@@ -742,6 +762,7 @@ void VKContext::start_recording(bool first_in_scene) {
     prerender_cmd.begin(begin_info);
 
     is_recording = true;
+    holds_between_scenes_work = false;
 
     // set all the dynamic state here
     render_cmd.setViewport(0, viewport);
@@ -1440,9 +1461,10 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     }
 
     // remember which part of the colour surface this scene's draws could have touched (for write-back bounds)
-    state.surface_cache.note_scene_draw_rect(draw_rect_x0, draw_rect_y0, draw_rect_x1, draw_rect_y1);
+    if (!between_scenes)
+        state.surface_cache.note_scene_draw_rect(draw_rect_x0, draw_rect_y0, draw_rect_x1, draw_rect_y1);
     ColorSurfaceCacheInfo *surface_info = nullptr;
-    if (state.features.enable_memory_mapping && submit)
+    if (state.features.enable_memory_mapping && submit && !between_scenes)
         surface_info = state.surface_cache.perform_surface_sync();
 
     if (state.features.enable_memory_mapping && submit) {
@@ -1475,7 +1497,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
     if (!submit)
         return;
 
-    if (render_target->multisample_mode && !record.color_surface.downscale) {
+    if (!between_scenes && render_target->multisample_mode && !record.color_surface.downscale) {
         // revert changes made in set_context
         render_target->width /= 2;
         render_target->height /= 2;
@@ -1643,7 +1665,16 @@ void VKContext::apply_buffer_stores(MemState &mem) {
     }
 }
 
+void VKContext::submit_between_scenes() {
+    if (!between_scenes || !is_recording)
+        return;
+    const SceGxmNotification nothing{};
+    stop_recording(nothing, nothing, true);
+}
+
 std::optional<BufferSyncRequest> VKContext::make_buffer_sync_request(const ColorSurfaceCacheInfo &info) {
+    if (info.left_on_gpu)
+        return BufferSyncRequest{ .location = info.data.address(), .size = static_cast<uint32_t>(info.total_bytes), .left_on_gpu = true };
     const bool partial_sync = info.partial_write_back
         || info.post_sync_x0 != 0 || info.post_sync_y0 != 0
         || info.post_sync_width < info.original_width
@@ -1751,6 +1782,10 @@ void reset_frame_commands(const vk::Device device, FrameCommands &commands) {
 }
 
 void new_frame(VKContext &context) {
+    // the command buffers and the fence of a recording belong to the frame it was opened in
+    context.submit_between_scenes();
+    context.state.surface_cache.sync_owed_surfaces(context, false);
+
     if (context.state.features.enable_memory_mapping) {
         FrameDoneRequest request = { context.frame_timestamp };
         context.state.request_queue.push(request);
@@ -1876,8 +1911,16 @@ void new_frame(VKContext &context) {
 }
 
 void submit_recorded_transfers(VKState &state) {
+    if (state.context == nullptr)
+        return;
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    state.surface_cache.submit_recorded_transfers(context);
+}
+
+void submit_everything_recorded(VKState &state) {
+    submit_recorded_transfers(state);
     if (state.context != nullptr)
-        state.surface_cache.submit_recorded_transfers(*static_cast<VKContext *>(state.context));
+        state.surface_cache.sync_owed_surfaces(*static_cast<VKContext *>(state.context), true);
 }
 
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp) {

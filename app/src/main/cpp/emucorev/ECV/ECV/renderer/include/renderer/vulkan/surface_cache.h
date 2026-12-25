@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <algorithm>
 #include <gxm/types.h>
 #include <mem/ptr.h>
 #include <renderer/mip_downscales.h>
@@ -24,6 +25,7 @@
 #include <renderer/transfer_model.h>
 #include <renderer/gxm_types.h>
 #include <renderer/vulkan/surface_policy.h>
+#include <renderer/vulkan/unread_pictures.h>
 #include <util/containers.h>
 #include <vkutil/objects.h>
 
@@ -169,8 +171,17 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     std::vector<CastedTexture> casted_textures;
     // use a unique_ptr for the following objects as they may not be used
 
-    // same image with a different view(swizzle) used for sampling
-    vk::ImageView alternate_view = nullptr;
+    // The same image seen in another format or with its components in another order: one view for each such use, a scene that draws
+    // with the other gamma, a texture and the screen each need their own.
+    struct View {
+        vk::Format format;
+        vk::ComponentMapping mapping;
+        vk::ImageView view;
+    };
+    std::vector<View> other_views;
+    bool has_view(const vk::ImageView view) const {
+        return view == texture.view || std::ranges::any_of(other_views, [&](const View &other) { return other.view == view; });
+    }
 
     // R32G32_UINT view of this surface, used as the raw-word input to the
     // typeless reinterpret compute pass. Only created if that path is taken.
@@ -205,6 +216,8 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
 
     // repack-format surfaces (CPU-converted writeback) sync at most once per throttle window
     std::chrono::steady_clock::time_point last_repack_sync_time{};
+    // it was rendered within that window: the guest does not have these pixels yet
+    bool repack_sync_owed = false;
 
     // only for double buffer, do we need to sync the two views?
     bool need_buffer_sync = false;
@@ -215,11 +228,10 @@ struct ColorSurfaceCacheInfo : public SurfaceCacheInfo {
     // GPU buffer but skip the write-back to guest RAM (a CPU-side write-back would trip the
     // surface's own dirty trap and force a full re-upload of the surface every frame)
     bool gpu_read_sync_only = false;
-    // number of times this surface has been presented directly from GPU memory via
-    // sourcing_color_surface_for_presentation (swapchain backbuffers)
-    std::atomic<uint8_t> display_present_count{ 0 };
-    // set permanently if the guest CPU ever triggers a read trap on this surface
-    bool cpu_read_seen = false;
+    // The newest picture is only in the image: neither the mapped buffer nor the guest has it (VKSurfaceCache::bring_back)
+    bool left_on_gpu = false;
+    // the frame this surface was made in
+    uint64_t first_frame = 0;
     std::shared_ptr<bool> dirty = std::make_shared<bool>(false);
 
     // CPU-write tracking state shared with the memory trap callback (see GuestTrapState / B131)
@@ -290,6 +302,8 @@ inline PostSurfaceSync make_post_surface_sync(const ColorSurfaceCacheInfo &surfa
 // set while the emulator itself writes surface data back to guest memory, so the
 // surface write traps can tell emulator write-backs apart from genuine guest writes
 extern thread_local bool surface_sync_internal_write;
+// this thread is one of those that bring a picture from the GPU into memory: it can never wait for one
+extern thread_local bool brings_pictures;
 
 struct DepthSurfaceView {
     vkutil::Image depth_view;
@@ -370,7 +384,9 @@ private:
     std::vector<surface_policy::PreservedRange> preserved_ranges;
     // set while a surface is written back for eviction: the sync must cover the surface's own written
     // region, not the rect of the scene that happens to be recording
-    bool sync_for_eviction = false;
+    // the write-back that runs now takes the whole surface, not only what the current scene drew, and is never put off
+    bool sync_whole_surface = false;
+    bool any_sync_owed = false;
 
     std::map<Address, ColorSurfaceCacheInfo *> color_address_lookup;
 
@@ -575,11 +591,40 @@ private:
     // which a full-range write-back would clobber with stale image content.
     void submit_immediate_surface_sync(ColorSurfaceCacheInfo &surface, MemState *mem, Address sync_addr = 0, uint32_t sync_size = 0);
     void submit_after_pending(VKContext &context, vk::CommandBuffer surface_cmd, vk::Fence fence);
+
+    UnreadPictures unread_pictures;
+    struct LeftRange {
+        Address begin;
+        uint64_t end;
+    };
+    std::vector<LeftRange> left_ranges;
+    std::mutex asked_mutex;
+    std::vector<Address> asked;
+    std::atomic<bool> any_asked{ false };
+    // the scene that has just ended need not be copied
+    bool leave_on_gpu(ColorSurfaceCacheInfo &info);
+    void bring_back_left(Address begin, uint64_t end, bool wait);
+    void bring_back(ColorSurfaceCacheInfo &info);
     void end_open_segment(VKContext &context);
 
 public:
     // destroys every cached surface/framebuffer and clears the host-side tables
     void reset();
+
+    // Pictures nobody reads stay in their images (unread_pictures.h). Before anybody uses guest memory or the mapped buffer in [begin, end),
+    // they have to be there. With `wait` the CPU can read them when this returns; without, only what the GPU does from now on.
+    void bring_back(const Address begin, const uint64_t end, const bool wait) {
+        for (const LeftRange &left : left_ranges) {
+            if (left.begin < end && begin < left.end) {
+                bring_back_left(begin, end, wait);
+                return;
+            }
+        }
+    }
+    bool anything_left() const { return !left_ranges.empty(); }
+    // from any thread; the render thread brings them with its next command
+    void ask_for(const std::vector<Address> &pictures);
+    void fetch_asked_pictures();
 
     // write back every cached surface's GPU content into guest RAM (save states)
     void flush_all_surfaces(MemState &mem);
@@ -708,6 +753,9 @@ public:
 
     // If non-null, the return value must be sent as a PostSurfaceSyncRequest
     ColorSurfaceCacheInfo *perform_surface_sync();
+    vk::ImageView surface_view(ColorSurfaceCacheInfo &info, vk::Format format, const vk::ComponentMapping &mapping);
+    // Writes back the converted surfaces whose last scene fell into the throttle window: once it is over, or at once.
+    void sync_owed_surfaces(VKContext &context, bool at_once);
 
     // Called after the render has been done (on the wait thread, or on the render thread for a synchronous write-back)
     void perform_post_surface_sync(const MemState &mem, const PostSurfaceSync &job);

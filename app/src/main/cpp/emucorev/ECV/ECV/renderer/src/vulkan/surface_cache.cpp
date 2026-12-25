@@ -33,6 +33,10 @@
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
 #endif
+#if ECV_ORACLE && defined(__ANDROID__)
+#include <android/log.h>
+#include <sys/system_properties.h>
+#endif
 
 #include <vulkan/vulkan_format_traits.hpp>
 
@@ -68,6 +72,7 @@ extern "C" {
 
 namespace renderer::vulkan {
 thread_local bool surface_sync_internal_write = false;
+thread_local bool brings_pictures = false;
 } // namespace renderer::vulkan
 
 static bool format_support_surface_sync(SceGxmColorBaseFormat format) {
@@ -566,8 +571,6 @@ void VKSurfaceCache::refresh_guest_trap(MemState &mem, ColorSurfaceCacheInfo &in
     // the fault handler flags the trap before it opens the pages: wait until it has finished
     { const std::lock_guard<std::mutex> handler_done(mem.protect_mutex); }
 
-    if (info.guest_trap->read_fired.load())
-        info.cpu_read_seen = true;
     surface_policy::TrapObservation observation;
     observation.fired = true;
     observation.write_inside_range = info.guest_trap->write_inside.load();
@@ -610,6 +613,21 @@ void VKSurfaceCache::destroy_framebuffers(vk::ImageView view) {
             it = std::next(it);
         }
     }
+}
+
+vk::ImageView VKSurfaceCache::surface_view(ColorSurfaceCacheInfo &info, const vk::Format format, const vk::ComponentMapping &mapping) {
+    for (const ColorSurfaceCacheInfo::View &other : info.other_views) {
+        if (other.format == format && other.mapping == mapping)
+            return other.view;
+    }
+    const vk::ImageViewCreateInfo view_info{
+        .image = info.texture.image,
+        .viewType = vk::ImageViewType::e2D,
+        .format = format,
+        .components = mapping,
+        .subresourceRange = vkutil::color_subresource_range
+    };
+    return info.other_views.emplace_back(format, mapping, state.device.createImageView(view_info)).view;
 }
 
 void VKSurfaceCache::note_pass_write(const vkutil::Image &color, const uint64_t color_before, const vkutil::Image *raw, const uint64_t raw_before, const vkutil::sync::IRect &written) {
@@ -720,6 +738,7 @@ vk::CommandBuffer VKSurfaceCache::transfer_commands(VKContext &context) {
 #endif
     if (context.in_renderpass)
         context.stop_render_pass();
+    context.holds_between_scenes_work = context.between_scenes;
     return context.render_cmd;
 }
 
@@ -1008,7 +1027,11 @@ void VKSurfaceCache::destroy_surface(ColorSurfaceCacheInfo &info, const bool par
     }
     info.casted_textures.clear();
 
-    destroy_queue.add(info.alternate_view);
+    for (ColorSurfaceCacheInfo::View &other : info.other_views) {
+        destroy_framebuffers(other.view);
+        destroy_queue.add(other.view);
+    }
+    info.other_views.clear();
     destroy_queue.add(info.reinterpret_store_view);
 
     destroy_queue.release(std::move(info.copy_buffer));
@@ -1133,7 +1156,7 @@ surface_policy::Writeback VKSurfaceCache::writeback_decision(ColorSurfaceCacheIn
         && format_support_surface_sync(info.format)
         && is_valid_addr_range(mem, info.data.address(), info.data.address() + info.total_bytes);
     input.cpu_newer = info.dirty && *info.dirty;
-    input.kept_in_sync = info.need_surface_sync && *info.need_surface_sync && !info.gpu_read_sync_only;
+    input.kept_in_sync = info.need_surface_sync && *info.need_surface_sync && !info.gpu_read_sync_only && !info.repack_sync_owed;
     for (const auto &[address, other] : color_address_lookup) {
         if (other == &info || !other->texture.image)
             continue;
@@ -1149,9 +1172,7 @@ surface_policy::Writeback VKSurfaceCache::writeback_decision(ColorSurfaceCacheIn
 
 void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) {
     info.gpu_read_sync_only = false;
-    sync_for_eviction = true;
     submit_immediate_surface_sync(info, &mem);
-    sync_for_eviction = false;
 
     if (info.need_buffer_sync) {
         // the scene-end path forwards the mirror buffer to guest memory through a BufferSyncRequest;
@@ -1186,6 +1207,8 @@ void VKSurfaceCache::write_back_now(ColorSurfaceCacheInfo &info, MemState &mem) 
 surface_policy::Writeback VKSurfaceCache::write_back_before_destroy(ColorSurfaceCacheInfo &info, MemState &mem) {
     if (!info.texture.image || !info.data || info.total_bytes == 0)
         return surface_policy::Writeback::SkipUnsupportedLayout;
+    if (info.left_on_gpu)
+        bring_back(info);
     const surface_policy::Writeback decision = writeback_decision(info, mem);
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())
@@ -1342,11 +1365,15 @@ void VKSurfaceCache::reset() {
     pending_ds_scene = nullptr;
     pending_ds_scene_stores = false;
     pending_casts.clear();
+    left_ranges.clear();
+    unread_pictures.forget();
+    state.guest_forward.nothing_missing();
 }
 
 void VKSurfaceCache::flush_all_surfaces(MemState &mem) {
     if (!state.features.enable_memory_mapping)
         return;
+    bring_back(0, ~uint64_t{ 0 }, true);
 
     for (auto &item : color_surface_queue.items) {
         ColorSurfaceCacheInfo &info = item.content;
@@ -1397,10 +1424,9 @@ void VKSurfaceCache::cleanup() {
         }
         info.casted_textures.clear();
 
-        if (info.alternate_view) {
-            state.device.destroy(info.alternate_view);
-            info.alternate_view = nullptr;
-        }
+        for (const ColorSurfaceCacheInfo::View &other : info.other_views)
+            state.device.destroy(other.view);
+        info.other_views.clear();
 
         if (info.reinterpret_store_view) {
             state.device.destroy(info.reinterpret_store_view);
@@ -1520,6 +1546,7 @@ static void for_each_run(const std::vector<bool> &rows, const bool value, F &&f)
 // On real hardware the surface IS its memory: a game may freely mix CPU writes and GPU
 // rendering into the same buffer. Returns whether the upload was recorded.
 bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemState &mem, uint32_t mirror_rows) {
+    bring_back(info.data.address(), static_cast<uint64_t>(info.data.address()) + info.total_bytes, true);
     // a host image that is not byte identical to guest memory (emulated or fallback formats) is converted on the CPU
     // (colourmodel::guest_to_host), the inverse of the surface sync
     const colourmodel::Repack repack = colourmodel::repack_for(info.format, info.texture.format);
@@ -1830,15 +1857,6 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             }
             *info.dirty = false;
 
-            if (can_mprotect_mapped_memory && info.tiling == SurfaceTiling::Linear
-                && format_support_surface_sync(info.format)
-                && info.display_present_count.load(std::memory_order_relaxed) >= 3
-                && !info.cpu_read_seen && !info.gpu_read_sync_only
-                && info.need_surface_sync && *info.need_surface_sync) {
-                *info.need_surface_sync = false;
-                arm_guest_trap(mem, info);
-            }
-
             last_written_surface = &info;
 
 #if ECV_ORACLE
@@ -1859,18 +1877,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                 return { info.texture.view, &info.texture, info.raw_image.get() };
             } else {
                 // using both srgb/linear
-                if (!info.alternate_view) {
-                    vk::ImageViewCreateInfo view_info{
-                        .image = info.texture.image,
-                        .viewType = vk::ImageViewType::e2D,
-                        .format = vk_format,
-                        .components = vkutil::default_comp_mapping,
-                        .subresourceRange = vkutil::color_subresource_range
-                    };
-                    info.alternate_view = state.device.createImageView(view_info);
-                }
-
-                return { info.alternate_view, &info.texture, info.raw_image.get() };
+                return { surface_view(info, vk_format, vkutil::default_comp_mapping), &info.texture, info.raw_image.get() };
             }
         }
     }
@@ -1879,6 +1886,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     // scene uses); an evicted surface is written back to guest memory first
     const bool carries_raw_image = state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16;
     const uint64_t incoming_bytes = static_cast<uint64_t>(width) * height * vk::blockSize(vk_format) * (carries_raw_image ? 2 : 1);
+    // the new surface goes over what others have drawn here
+    bring_back(address, static_cast<uint64_t>(address) + total_surface_size, false);
     ColorSurfaceCacheInfo &info_added = claim_color_slot(mem, incoming_bytes);
     const bool reused_for_other_store = info_added.data && info_added.data.address() != address;
     if (reused_for_other_store)
@@ -2005,16 +2014,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     info_added.dirty = std::make_shared<bool>(false);
     info_added.guest_trap = std::make_shared<GuestTrapState>();
     info_added.gpu_read_sync_only = false;
-    info_added.display_present_count.store(0, std::memory_order_relaxed);
-    info_added.cpu_read_seen = false;
+    info_added.left_on_gpu = false;
+    info_added.first_frame = context->frame_timestamp;
     info_added.content_is_blended = false;
     info_added.reinterpret_view_is_raw = false;
 
     // On the Vita the GPU writes a linear colour surface straight into memory: its bytes are
     // CPU-visible the moment the scene's notification fires. Every scene on a linear surface
-    // is therefore written back at scene end. A lazy "write back once the CPU first reads it"
-    // scheme cannot be correct: the read trap fires after the GPU finished, so that first read
-    // (a one-shot render target copied by the CPU) would see the stale bytes.
+    // is therefore written back at scene end. Only those that nobody reads wait for their first
+    // reader, who then waits for them (leave_on_gpu).
     *info_added.need_surface_sync = color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR;
     // the trap still catches CPU writes, which invalidate the cached image
     if (can_mprotect_mapped_memory)
@@ -2235,7 +2243,7 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
     info.last_used_scene = reinterpret_cast<VKContext *>(state.context)->scene_timestamp;
 
     const vk::ImageView color_handle_view = reinterpret_cast<VKContext *>(state.context)->current_color_view;
-    const bool is_same_image = (color_handle_view == info.texture.view) || (color_handle_view == info.alternate_view);
+    const bool is_same_image = info.has_view(color_handle_view);
 
     bool oracle_force_color_copy = false;
 #if ECV_ORACLE
@@ -2756,21 +2764,8 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
                 info.texture.format
             };
 
-        if (!info.alternate_view) {
-            vk::ComponentMapping resulting_mapping = vkutil::color_to_texture_swizzle(info.swizzle, swizzle);
-
-            vk::ImageViewCreateInfo view_info{
-                .image = info.texture.image,
-                .viewType = vk::ImageViewType::e2D,
-                .format = vk_format,
-                .components = resulting_mapping,
-                .subresourceRange = vkutil::color_subresource_range
-            };
-            info.alternate_view = state.device.createImageView(view_info);
-        }
-
         return TextureLookupResult{
-            info.alternate_view,
+            surface_view(info, vk_format, vkutil::color_to_texture_swizzle(info.swizzle, swizzle)),
             vkutil::ImageLayout::ColorAttachmentReadWrite,
             vk_format
         };
@@ -2863,6 +2858,7 @@ bool VKSurfaceCache::try_transfer_depth_gpu(Address src_address, Address dst_add
 #endif
     if (recording_context->in_renderpass)
         recording_context->stop_render_pass();
+    recording_context->holds_between_scenes_work = recording_context->between_scenes;
     record_copy(recording_context->render_cmd);
     dst_info->depth_content_stored = true;
     LOG_INFO_ONCE("Depth transfer on the GPU: 0x{:08X} -> 0x{:08X} {}x{} (scaled {}x{})", src_address, dst_address, width, height, copy_width, copy_height);
@@ -3536,6 +3532,9 @@ void VKSurfaceCache::submit_after_pending(VKContext &context, vk::CommandBuffer 
 bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, CallbackRequestFunction &callback, Address target_address, uint32_t source_size, uint32_t target_size) {
     if (!state.features.enable_memory_mapping)
         return false;
+    bring_back(source_address, static_cast<uint64_t>(source_address) + std::max<uint32_t>(source_size, 1), true);
+    if (target_address)
+        bring_back(target_address, static_cast<uint64_t>(target_address) + std::max<uint32_t>(target_size, 1), true);
 
     // The callback runs on the wait thread, later than the render thread's next commands. What it writes at target_address is
     // registered here (before it is queued) and unregistered by the wrapper once it has run, so that a texture the render thread
@@ -3617,7 +3616,9 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
 
             context.render_cmd = surface_cmd;
             last_written_surface = &surface;
+            sync_whole_surface = true;
             returned_info = perform_surface_sync();
+            sync_whole_surface = false;
             context.render_cmd = prev_cmd;
 
             // the write-back into mapped guest memory -> host reads after the fence (a fence wait alone does not make it visible)
@@ -3785,6 +3786,7 @@ bool VKSurfaceCache::record_transfer_snapshot(MemState &mem, const SceGxmTransfe
 #endif
     if (context.in_renderpass)
         context.stop_render_pass();
+    context.holds_between_scenes_work = context.between_scenes;
     const vk::CommandBuffer cmd = context.render_cmd;
     src_info->texture.transition_to(cmd, vkutil::ImageLayout::TransferSrc);
     snapshot.image.transition_to_discard(cmd, vkutil::ImageLayout::TransferDst);
@@ -3940,6 +3942,7 @@ void VKSurfaceCache::wait_pending_transfer_writes(Address first, Address end) {
 void VKSurfaceCache::wait_pending_writes(Address first, Address end) {
     if (!state.features.enable_memory_mapping || first >= end)
         return;
+    bring_back(first, end, true);
     const VKContext &context = *static_cast<VKContext *>(state.context);
     bool pending = false;
     for (const Address changed : cpu_surfaces_changed) {
@@ -4034,7 +4037,9 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
 
         context.render_cmd = surface_cmd;
         last_written_surface = &surface;
+        sync_whole_surface = true;
         returned_info = perform_surface_sync();
+        sync_whole_surface = false;
         context.render_cmd = prev_cmd;
         last_written_surface = (prev_last_written == &surface) ? nullptr : prev_last_written;
 
@@ -4091,13 +4096,119 @@ void VKSurfaceCache::submit_immediate_surface_sync(ColorSurfaceCacheInfo &surfac
     state.request_queue.push(CallbackRequest{ new CallbackRequestFunction(std::move(vk_callback)) });
 
     if (returned_info) {
-        state.request_queue.push(PostSurfaceSyncRequest{ make_post_surface_sync(*returned_info) });
+        if (returned_info->need_buffer_sync) {
+            if (const auto request = context.make_buffer_sync_request(*returned_info))
+                state.request_queue.push(*request);
+        }
+        if (returned_info->need_post_surface_sync)
+            state.request_queue.push(PostSurfaceSyncRequest{ make_post_surface_sync(*returned_info) });
+    }
+}
+
+bool VKSurfaceCache::leave_on_gpu(ColorSurfaceCacheInfo &info) {
+    if (state.mapping_method != MappingMethod::DoubleBuffer || !state.guest_forward.started() || info.gpu_read_sync_only
+        || info.tiling != SurfaceTiling::Linear || !format_support_surface_sync(info.format) || !info.data || info.total_bytes == 0
+        || info.written_x1 <= info.written_x0 || info.written_y1 <= info.written_y0)
+        return false;
+    const uint64_t frame = static_cast<VKContext *>(state.context)->frame_timestamp;
+    const uint64_t page = KiB(4);
+    for (const Address look : state.guest_forward.take_looks()) {
+        for (const auto &[address, other] : color_address_lookup) {
+            if (address > look + page)
+                break;
+            // what lies beside a picture on its first or last page keeps it from staying as well
+            if (align_down(static_cast<uint64_t>(look), page) < static_cast<uint64_t>(address) + other->total_bytes && align_down(static_cast<uint64_t>(address), page) <= look)
+                unread_pictures.read(address, frame, false);
+        }
+    }
+    const uint64_t begin = info.data.address(), end = begin + info.total_bytes;
+    if (!unread_pictures.unread(info.data.address(), frame, info.first_frame) || !state.mirror_of(info.data.address(), info.total_bytes))
+        return false;
+    // where two of them share memory, their order matters
+    for (const auto &[address, other] : color_address_lookup) {
+        if (address >= end)
+            break;
+        if (other != &info && other->texture.image && static_cast<uint64_t>(address) + other->total_bytes > begin)
+            return false;
+    }
+    if (!info.left_on_gpu) {
+        info.left_on_gpu = true;
+        left_ranges.push_back({ info.data.address(), end });
+    }
+    return true;
+}
+
+void VKSurfaceCache::bring_back(ColorSurfaceCacheInfo &info) {
+    VKContext &context = *static_cast<VKContext *>(state.context);
+    const Address address = info.data.address();
+    info.left_on_gpu = false;
+    std::erase_if(left_ranges, [&](const LeftRange &left) { return left.begin == address; });
+    unread_pictures.read(address, context.frame_timestamp, true);
+    // a transfer that is not submitted yet has left it: the copy below comes after it
+    std::erase_if(context.pending_buffer_syncs, [&](const BufferSyncRequest &request) { return request.left_on_gpu && request.location == address; });
+    // the scene that is open may go on drawing into it
+    ColorSurfaceCacheInfo *const last_written = last_written_surface;
+    submit_immediate_surface_sync(info, nullptr);
+    last_written_surface = last_written;
+    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([&state = this->state, address]() { state.guest_forward.arrived(address); }) });
+#if ECV_LAB_PROF
+    ecv::oracle::prof::count(ecv::oracle::prof::C_pictures_fetched);
+#endif
+}
+
+void VKSurfaceCache::bring_back_left(const Address begin, const uint64_t end, const bool wait) {
+    std::vector<ColorSurfaceCacheInfo *> pictures;
+    for (const auto &[address, info] : color_address_lookup) {
+        if (address >= end)
+            break;
+        if (info->left_on_gpu && static_cast<uint64_t>(address) + info->total_bytes > begin)
+            pictures.push_back(info);
+    }
+    if (pictures.empty())
+        return;
+    for (ColorSurfaceCacheInfo *const info : pictures)
+        bring_back(*info);
+    if (!wait)
+        return;
+    auto promise = std::make_shared<std::promise<void>>();
+    std::future<void> future = promise->get_future();
+    state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([promise]() { promise->set_value(); }) });
+    while (future.wait_for(std::chrono::milliseconds(5)) != std::future_status::ready) {
+        if (state.render_abort.load(std::memory_order_relaxed) || state.request_queue.is_aborted())
+            return;
+    }
+}
+
+void VKSurfaceCache::ask_for(const std::vector<Address> &pictures) {
+    const std::lock_guard<std::mutex> lock(asked_mutex);
+    asked.insert(asked.end(), pictures.begin(), pictures.end());
+    any_asked.store(true, std::memory_order_release);
+}
+
+void VKSurfaceCache::fetch_asked_pictures() {
+    if (!any_asked.load(std::memory_order_acquire) || state.context == nullptr)
+        return;
+    std::vector<Address> pictures;
+    {
+        const std::lock_guard<std::mutex> lock(asked_mutex);
+        any_asked.store(false, std::memory_order_relaxed);
+        pictures.swap(asked);
+    }
+    std::sort(pictures.begin(), pictures.end());
+    pictures.erase(std::unique(pictures.begin(), pictures.end()), pictures.end());
+    for (const Address address : pictures) {
+        const auto found = color_address_lookup.find(address);
+        if (found != color_address_lookup.end() && found->second->left_on_gpu)
+            bring_back(*found->second);
+        else // it is on its way already
+            state.request_queue.push(CallbackRequest{ new CallbackRequestFunction([&state = this->state, address]() { state.guest_forward.arrived(address); }) });
     }
 }
 
 bool VKSurfaceCache::sync_surface_for_gpu_read(Address address, uint32_t size) {
     if (!state.features.enable_memory_mapping)
         return false;
+    bring_back(address, static_cast<uint64_t>(address) + std::max<uint32_t>(size, 1), false);
 
     // Range-based lookup: find the surface whose base address is <= address
     auto it = color_address_lookup.upper_bound(address);
@@ -4156,21 +4267,77 @@ Address VKSurfaceCache::color_surface_limit(const Address address) const {
     return next_surface;
 }
 
+static constexpr std::chrono::milliseconds repack_sync_window{ 25 };
+
+void VKSurfaceCache::sync_owed_surfaces(VKContext &context, const bool at_once) {
+    if (!any_sync_owed)
+        return;
+    any_sync_owed = false;
+    const auto now = std::chrono::steady_clock::now();
+    for (const auto &[address, info] : color_address_lookup) {
+        if (!info->repack_sync_owed)
+            continue;
+        // the scene that is open still draws into it and writes it back itself
+        const bool open = !context.between_scenes && info == last_written_surface;
+        if (open || (!at_once && now - info->last_repack_sync_time < repack_sync_window)) {
+            any_sync_owed = true;
+            continue;
+        }
+        submit_immediate_surface_sync(*info, nullptr);
+        info->repack_sync_owed = false;
+    }
+}
+
+#if ECV_ORACLE && defined(__ANDROID__)
+// lab: `setprop debug.ecv.nosync 1` while a game runs leaves the copies of finished pictures into memory out: what they cost the GPU
+static bool lab_leaves_syncs_out() {
+    static uint32_t calls = 0;
+    static bool out = false;
+    if (calls++ % 64 == 0) {
+        char text[PROP_VALUE_MAX] = {};
+        const bool now_out = __system_property_get("debug.ecv.nosync", text) > 0 && text[0] == '1';
+        if (now_out != out)
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "copies of finished pictures: %s", now_out ? "left out" : "made");
+        out = now_out;
+    }
+    return out;
+}
+#endif
+
 ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
     // surface sync is supported only if memory mapping is enabled
     if (!state.features.enable_memory_mapping)
         return nullptr;
+#if ECV_ORACLE && defined(__ANDROID__)
+    if (lab_leaves_syncs_out())
+        return nullptr;
+#endif
 
     if (last_written_surface == nullptr || !*last_written_surface->need_surface_sync)
         return nullptr;
 
+    if (!sync_whole_surface && leave_on_gpu(*last_written_surface)) {
+        ColorSurfaceCacheInfo *const left = std::exchange(last_written_surface, nullptr);
+        left->repack_sync_owed = false;
+#if ECV_LAB_PROF
+        ecv::oracle::prof::count(ecv::oracle::prof::C_pictures_left);
+#endif
+        left->need_buffer_sync = true;
+        left->need_post_surface_sync = false;
+        left->post_sync_from_mirror = false;
+        return left;
+    }
+
     // repack-format surfaces (CPU-converted writeback) sync at most once per 25ms
     if (surface_sync_needs_cpu_repack(*last_written_surface)) {
         const auto now = std::chrono::steady_clock::now();
-        if (now - last_written_surface->last_repack_sync_time < std::chrono::milliseconds(25)) {
+        if (!sync_whole_surface && now - last_written_surface->last_repack_sync_time < repack_sync_window) {
+            last_written_surface->repack_sync_owed = true;
+            any_sync_owed = true;
             return nullptr;
         }
         last_written_surface->last_repack_sync_time = now;
+        last_written_surface->repack_sync_owed = false;
     }
 
     VKContext *context = reinterpret_cast<VKContext *>(state.context);
@@ -4206,8 +4373,9 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
     uint32_t sync_w = last_written_surface->original_width;
     uint32_t sync_h = last_written_surface->original_height;
 
-    if (!sync_for_eviction && state.res_multiplier != 1.0f
+    if (!sync_whole_surface && state.res_multiplier != 1.0f
         && context->render_target && context->render_target->has_macroblock_sync
+        && &last_written_surface->texture == context->current_color_base_image
         && !sync_from_raw && !needs_copy_buffer
         && context->rendered_rect_x1 > context->rendered_rect_x0
         && context->rendered_rect_y1 > context->rendered_rect_y0) {
@@ -4269,7 +4437,7 @@ ColorSurfaceCacheInfo *VKSurfaceCache::perform_surface_sync() {
         }
     }
     bool partial_scene_sync = false;
-    if (!sync_for_eviction && is_small_linear_writeback_surface(*last_written_surface)) {
+    if (!sync_whole_surface && is_small_linear_writeback_surface(*last_written_surface)) {
         const ColorSurfaceCacheInfo &surface = *last_written_surface;
         const bool covers_surface = surface.written_x0 <= 0 && surface.written_y0 <= 0
             && surface.written_x1 >= static_cast<int32_t>(surface.original_width)
@@ -4668,7 +4836,7 @@ bool VKSurfaceCache::defer_post_surface_sync(const PostSurfaceSync &job) {
             const uint32_t pixels = row_bytes / (gxm::bits_per_pixel(job.format) / 8);
             for (uint32_t row = 0; row < rows; row++) {
                 uint8_t *const line = to + static_cast<size_t>(row) * stride;
-                std::memcpy(line, source + static_cast<size_t>(first_row + row) * stride, row_bytes);
+                copy_from_shared(line, source + static_cast<size_t>(first_row + row) * stride, row_bytes);
                 order_components(line, pixels, job);
             }
         });
@@ -4814,28 +4982,11 @@ vk::ImageView VKSurfaceCache::sourcing_color_surface_for_presentation(Ptr<const 
             }
 
             if (info.swizzle == vkutil::rgba_mapping && info.texture.format == vk::Format::eR8G8B8A8Unorm) {
-                const uint8_t prev = info.display_present_count.load(std::memory_order_relaxed);
-                if (prev < 255)
-                    info.display_present_count.store(static_cast<uint8_t>(prev + 1), std::memory_order_relaxed);
                 return info.texture.view;
             }
 
-            if (!info.alternate_view) {
-                // create a view with the right swizzle and without gamma correction
-                vk::ImageViewCreateInfo view_info{
-                    .image = info.texture.image,
-                    .viewType = vk::ImageViewType::e2D,
-                    .format = vk::Format::eR8G8B8A8Unorm,
-                    .components = vkutil::color_to_texture_swizzle(info.swizzle, vkutil::rgba_mapping),
-                    .subresourceRange = vkutil::color_subresource_range
-                };
-                info.alternate_view = state.device.createImageView(view_info);
-            }
-
-            const uint8_t prev = info.display_present_count.load(std::memory_order_relaxed);
-            if (prev < 255)
-                info.display_present_count.store(static_cast<uint8_t>(prev + 1), std::memory_order_relaxed);
-            return info.alternate_view;
+            // the right order of components and no gamma correction
+            return surface_view(info, vk::Format::eR8G8B8A8Unorm, vkutil::color_to_texture_swizzle(info.swizzle, vkutil::rgba_mapping));
         }
     }
 
@@ -4854,7 +5005,7 @@ std::vector<uint32_t> VKSurfaceCache::dump_frame(Ptr<const void> address, uint32
 
     const uint32_t data_delta = address.address() - ite->first;
     const uint32_t pitch_byte = pitch * 4;
-    if (info.stride_bytes != pitch_byte || data_delta % pitch_byte != 0)
+    if (info.stride_bytes != pitch_byte || data_delta % pitch_byte != 0 || info.width < width)
         return {};
 
     const uint32_t line_delta = static_cast<uint32_t>((data_delta / pitch_byte) * state.res_multiplier);

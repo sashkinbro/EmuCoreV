@@ -376,6 +376,8 @@ struct BufferSyncRequest {
     uint32_t row_stride = 0;
     uint32_t row_bytes = 0;
     uint32_t row_count = 0;
+    // the GPU buffer does not have them either: the picture stays in its image until somebody asks for it
+    bool left_on_gpu = false;
 };
 
 // A parallel thread is handling these request and telling other waiting threads
@@ -622,6 +624,12 @@ struct VKContext : public renderer::Context {
     vk::ImageView current_ds_view;
 
     bool is_recording = false;
+    // no scene is open: what is recorded now (transfers, depth copies) belongs to neither the last scene nor the next one
+    bool between_scenes = true;
+    // the open recording holds such work: the next scene must not put anything ahead of it
+    bool holds_between_scenes_work = false;
+    // Submits what was recorded between two scenes, when there is any.
+    void submit_between_scenes();
     bool in_renderpass = false;
     bool refresh_pipeline = false;
     bool is_first_scene_draw = false;

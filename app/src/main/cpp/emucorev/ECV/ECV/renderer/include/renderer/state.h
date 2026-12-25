@@ -112,7 +112,7 @@ struct State {
     // A backend barrier runs after the Nop fence and owns no guest stack state.
     virtual void enqueue_finish_drain(std::function<void()> completion);
 
-    std::condition_variable notification_ready;
+    std::vector<std::weak_ptr<ThreadState>> notification_waiters; // guest threads in sceGxmNotificationWait, under notification_mutex
     std::mutex notification_mutex;
 
     std::vector<ShadersHash> shaders_cache_hashs;
@@ -190,7 +190,9 @@ struct State {
     std::function<void()> frame_read_hook;
     // Record the error once, abort the render thread and wake every waiter. Callable from any thread.
     void signal_fatal_error(const std::string &message, bool is_device_lost = false);
-    // Wake every waiter of notification_ready / command_finish_one without losing a wakeup.
+    // A notification value was written (notification_mutex not held): its waiters look again.
+    void notification_written();
+    // Wake every waiter of a notification / command_finish_one without losing a wakeup.
     void wake_all_waiters();
     // Backend hook: abort backend request queues (Vulkan wait-thread queue).
     virtual void abort_backend_queues() {}
@@ -236,6 +238,8 @@ struct State {
 
     // Non-owning pointer to dialog state for native common dialog overlays.
     DialogState *common_dialog = nullptr;
+    // the render thread is stopped: the picture of a dialog of the previous game goes, a restored dialog is built anew
+    void drop_dialog_overlay();
     int sys_date_format = 0;
     int sys_lang = 0;
     int sys_button = 0;
@@ -290,6 +294,8 @@ struct State {
     // Write back GPU-written surface content into guest RAM so a save state
     // captures the latest pixels.
     virtual void flush_surfaces(MemState &mem) {}
+    // On the render thread, between two commands: the guest waits for pictures that only the GPU has
+    virtual void fetch_asked_pictures() {}
     virtual uint32_t get_gpu_version() {
         return 0;
     }

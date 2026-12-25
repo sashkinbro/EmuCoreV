@@ -1101,9 +1101,16 @@ bool USSETranslatorVisitor::vldst(
             continue;
         }
 
-        for (int i = 0; i < total_bytes_fo_fetch / 4; ++i) {
+        for (int i = 0; i < (total_bytes_fo_fetch + 3) / 4; ++i) {
             spv::Id offset = m_b.createBinOp(spv::OpIAdd, m_b.makeIntType(32), base, m_b.makeIntConstant(4 * i));
             spv::Id src = utils::fetch_memory(m_b, m_spirv_params, m_util_funcs, offset);
+            if (const int bytes_left = total_bytes_fo_fetch - 4 * i; bytes_left < 4) {
+                // the last word holds only the bytes asked for, what follows them in memory is not theirs
+                const spv::Id type_u32 = m_b.makeUintType(32);
+                src = m_b.createUnaryOp(spv::OpBitcast, type_u32, src);
+                src = m_b.createBinOp(spv::OpBitwiseAnd, type_u32, src, m_b.makeUintConstant((1u << (bytes_left * 8)) - 1u));
+                src = m_b.createUnaryOp(spv::OpBitcast, m_b.makeFloatType(32), src);
+            }
             store(to_store, src, 0b1);
             to_store.num += 1;
         }

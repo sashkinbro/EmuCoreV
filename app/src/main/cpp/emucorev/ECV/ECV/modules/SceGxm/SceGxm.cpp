@@ -54,6 +54,8 @@
 #include <display/functions.h>
 #include <display/state.h>
 #include <gxm/functions.h>
+#include <gxm/render_target_memory.h>
+#include <gxm/texture_rules.h>
 #include <gxm/default_uniform_reservation.h>
 #include <gxm/display_queue.h>
 #if ECV_LAB_PROF
@@ -112,7 +114,7 @@ std::shared_ptr<const std::vector<uint8_t>> copy_gxp_program_source(
 
 void release_tracked_program_sources(EmuEnvState &emuenv) {
     // the prewarm workers let go of every program object first (they pin them while running)
-    renderer::prewarm_forget_programs(*emuenv.renderer);
+    renderer::prewarm_forget_programs(emuenv.renderer.get());
     for (const auto &[address, _] : emuenv.gxm.fragment_programs)
         renderer::release_program_source(*Ptr<SceGxmFragmentProgram>(address).get(emuenv.mem));
     for (const auto &[address, _] : emuenv.gxm.vertex_programs)
@@ -2243,7 +2245,7 @@ std::vector<ShaderPatcherSnapshot> capture_shader_patchers(EmuEnvState &emuenv) 
 }
 
 void restore_fragment_programs(EmuEnvState &emuenv, const std::vector<FragmentProgramSnapshot> &snapshots) {
-    renderer::prewarm_forget_programs(*emuenv.renderer);
+    renderer::prewarm_forget_programs(emuenv.renderer.get());
     emuenv.gxm.fragment_programs.clear();
     for (const FragmentProgramSnapshot &snapshot : snapshots) {
         SceGxmFragmentProgram *program = Ptr<SceGxmFragmentProgram>(snapshot.address).get(emuenv.mem);
@@ -2474,9 +2476,14 @@ void rebuild_shader_patcher_caches(EmuEnvState &emuenv, const std::vector<Fragme
 
 static int init_texture_base(const char *export_name, SceGxmTexture *texture, Ptr<const void> data, SceGxmTextureFormat tex_format, uint32_t width, uint32_t height, uint32_t mipCount,
     const SceGxmTextureType &texture_type) {
-    if (width > 4096 || height > 4096 || mipCount > 13) {
+    if (width == 0 || height == 0 || width > 4096 || height > 4096 || mipCount > 13)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
+    if (texture_type == SCE_GXM_TEXTURE_TILED && !gxm::texture_rules::tiled_levels_fit(width, height, mipCount))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+    if (const uint32_t refused = gxm::texture_rules::refuse_format(tex_format, texture_type))
+        return RET_ERROR(refused);
+    if (data.address() & (gxm::texture_rules::data_alignment(tex_format) - 1))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
     memset(texture, 0, sizeof(SceGxmTexture));
 
     texture->mip_count = std::min<std::uint32_t>(15, mipCount - 1);
@@ -2775,7 +2782,42 @@ static SceInt32 wait_ring_release(EmuEnvState &emuenv, ThreadState &thread, Addr
     return SCE_KERNEL_OK;
 }
 
+// The wait of sceGxmNotificationWait: a wait of the guest thread, so a pause or a quick save parks it and a saved state goes on with it.
+static SceInt32 wait_notification(EmuEnvState &emuenv, ThreadState &thread, Address address, uint32_t target) {
+    WaitContinuationScope scope(thread, WaitOperation::gxm_notification, { address, target, 1, 0, 0, 0, 0, 0 }, nullptr, false, Deadline::max());
+    {
+        const std::lock_guard lock(scope.record->mutex);
+        scope.record->state.target = { SCE_KERNEL_WAITTYPE_EVENT, 0 };
+    }
+    const std::weak_ptr<ThreadState> weak = emuenv.kernel.get_thread(thread.id);
+    const uint32_t volatile *const value = Ptr<uint32_t>(address).get(emuenv.mem);
+    while (true) {
+        {
+            const std::lock_guard lock(emuenv.renderer->notification_mutex);
+            if (*value == target || emuenv.display.abort.load() || emuenv.renderer->render_abort.load())
+                return SCE_KERNEL_OK;
+            emuenv.renderer->notification_waiters.push_back(weak);
+        }
+        const auto waited = thread.wait({ SCE_KERNEL_WAITTYPE_EVENT, 0 }, Deadline::max(), false);
+        if (!waited)
+            return guest_result(waited);
+    }
+}
+
 namespace gxm {
+void register_notification_wait_handlers(EmuEnvState &env) {
+    env.kernel.wait_resume_handlers[WaitOperation::gxm_notification] = {
+        [](ThreadState &, const std::shared_ptr<WaitContinuation> &record) {
+            const auto &a = record->state.args;
+            return a[0] != 0 && a[2] == 1;
+        },
+        [&env](ThreadState &thread, const std::shared_ptr<WaitContinuation> &record) {
+            const auto &a = record->state.args;
+            return wait_notification(env, thread, a[0], a[1]);
+        }
+    };
+}
+
 void register_ring_reuse_wait_handlers(EmuEnvState &env) {
     env.kernel.wait_resume_handlers[WaitOperation::gxm_ring_reuse] = {
         [](ThreadState &, const std::shared_ptr<WaitContinuation> &record) {
@@ -3010,7 +3052,7 @@ EXPORT(SceGxmColorSurfaceType, sceGxmColorSurfaceGetType, const SceGxmColorSurfa
 
 EXPORT(int, sceGxmColorSurfaceInit, SceGxmColorSurface *surface, SceGxmColorFormat colorFormat, SceGxmColorSurfaceType surfaceType, SceGxmColorSurfaceScaleMode scaleMode, SceGxmOutputRegisterSize outputRegisterSize, uint32_t width, uint32_t height, uint32_t strideInPixels, Ptr<void> data) {
     TRACY_FUNC(sceGxmColorSurfaceInit, surface, colorFormat, surfaceType, scaleMode, outputRegisterSize, width, height, strideInPixels, data);
-    if (!surface || !data)
+    if (!surface)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
     if (width == 0 || width > 4096 || height == 0 || height > 4096)
@@ -3022,12 +3064,21 @@ EXPORT(int, sceGxmColorSurfaceInit, SceGxmColorSurface *surface, SceGxmColorForm
     if ((strideInPixels < width) || ((data.address() & 3) != 0))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    // if the surface is swizzled, width and height must be power of 2
-    if (surfaceType == SCE_GXM_COLOR_SURFACE_SWIZZLED && ((width & (width - 1)) || (height & (height - 1))))
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
+    // if the surface is swizzled, width and height must be power of 2, and at least 16
+    if (surfaceType == SCE_GXM_COLOR_SURFACE_SWIZZLED && ((width & (width - 1)) || (height & (height - 1)) || width < 16 || height < 16))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
     SceGxmTextureFormat tex_format;
     if (!gxm::convert_color_format_to_texture_format(colorFormat, tex_format))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+
+    // these formats leave the shader in a 64 bit output register only
+    const SceGxmColorBaseFormat base_format = gxm::get_base_format(colorFormat);
+    if (outputRegisterSize == SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT && (base_format == SCE_GXM_COLOR_BASE_FORMAT_F32F32 || base_format == SCE_GXM_COLOR_BASE_FORMAT_F11F11F10))
+        return RET_ERROR(SCE_GXM_ERROR_UNSUPPORTED);
+
+    // three bytes per pixel exist only in rows without a gap
+    if (base_format == SCE_GXM_COLOR_BASE_FORMAT_U8U8U8 && surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR && align(width, 8) != strideInPixels)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
     memset(surface, 0, sizeof(SceGxmColorSurface));
@@ -3126,9 +3177,11 @@ EXPORT(int, sceGxmColorSurfaceSetFormat, SceGxmColorSurface *surface, SceGxmColo
     if (!gxm::convert_color_format_to_texture_format(format, tex_format))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    surface->colorFormat = format;
-
-    return CALL_EXPORT(sceGxmTextureSetFormat, &surface->backgroundTex, tex_format);
+    // a refused format leaves the surface as it was
+    const int result = CALL_EXPORT(sceGxmTextureSetFormat, &surface->backgroundTex, tex_format);
+    if (result == 0)
+        surface->colorFormat = format;
+    return result;
 }
 
 EXPORT(int, sceGxmColorSurfaceSetGammaMode, SceGxmColorSurface *surface, SceGxmColorSurfaceGammaMode gammaMode) {
@@ -3136,6 +3189,11 @@ EXPORT(int, sceGxmColorSurfaceSetGammaMode, SceGxmColorSurface *surface, SceGxmC
     if (!surface) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
+
+    // the hardware corrects only what leaves the shader in a 64 bit output register, and never the ten bit format
+    if (gammaMode != SCE_GXM_COLOR_SURFACE_GAMMA_NONE
+        && (surface->outputRegisterSize == SCE_GXM_OUTPUT_REGISTER_SIZE_32BIT || gxm::get_base_format(surface->colorFormat) == SCE_GXM_COLOR_BASE_FORMAT_U2U10U10U10))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
     surface->gamma = static_cast<uint32_t>(gammaMode) >> 12;
     SceGxmTextureGammaMode texture_gamma;
@@ -3327,12 +3385,10 @@ EXPORT(int, sceGxmDepthStencilSurfaceInit, SceGxmDepthStencilSurface *surface, S
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
 
-    if ((strideInSamples == 0) || ((strideInSamples % SCE_GXM_TILE_SIZEX) != 0)) {
+    if ((strideInSamples == 0) || ((strideInSamples % SCE_GXM_TILE_SIZEX) != 0) || !gxm::texture_rules::depth_format_exists(depthStencilFormat) || (!depthData && !stencilData))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
 
     memset(surface, 0, sizeof(SceGxmDepthStencilSurface));
-    surface->unk1 = 1;
     surface->unk2 = 1;
     surface->set_stride(strideInSamples);
     surface->set_type(surfaceType);
@@ -3469,7 +3525,7 @@ struct DisplayQueueSubscription {
     uint64_t token;
     DisplayQueueSubscription(Queue<DisplayCallback> &queue, const ThreadStatePtr &thread) : queue(queue) {
         std::weak_ptr<ThreadState> weak = thread;
-        token = queue.subscribe_changes([weak] { if (const auto thread = weak.lock()) thread->wake(); });
+        token = queue.subscribe_changes([weak] { if (const auto thread = weak.lock()) thread->wake(true); });
     }
     ~DisplayQueueSubscription() { queue.unsubscribe_changes(token); }
 };
@@ -4638,9 +4694,12 @@ EXPORT(int, sceGxmGetRenderTargetMemSize, const SceGxmRenderTargetParams *params
     if (params->flags & 0xFFFF00EC)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    // The host memory the library needs for a render target is the object sceGxmCreateRenderTarget
-    // allocates; the firmware's own figure depends on its internal layout (not recovered).
-    *hostMemSize = static_cast<uint32_t>(sizeof(SceGxmRenderTarget));
+    // refused by the console (program twin3)
+    if (!params->width || params->width > 4096 || !params->height || params->height > 4096 || !params->scenesPerFrame
+        || params->scenesPerFrame > 8 || params->multisampleMode > SCE_GXM_MULTISAMPLE_4X)
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+
+    *hostMemSize = gxm::render_target_memory(params->width, params->height, params->scenesPerFrame, params->multisampleMode);
     return 0;
 }
 
@@ -4671,6 +4730,7 @@ EXPORT(int, sceGxmInitialize, const SceGxmInitializeParams *params) {
     // Reset the queue in case sceGxmTerminate was called earlier
     gxm::register_display_queue_wait_handlers(emuenv);
     gxm::register_ring_reuse_wait_handlers(emuenv);
+    gxm::register_notification_wait_handlers(emuenv);
     renderer::register_finish_wait_handlers(emuenv.kernel, *emuenv.renderer);
     emuenv.gxm.display_phase = DisplayWorkerPhase::Idle;
     emuenv.gxm.display_previous_entry_point = 0;
@@ -4811,15 +4871,13 @@ EXPORT(int, sceGxmNotificationWait, const SceGxmNotification *notification) {
     std::uint32_t volatile *value = notification->address.get(emuenv.mem);
     const std::uint32_t target_value = notification->value;
 
-    guest_sched_release_for_block();
-    std::unique_lock<std::mutex> lock(emuenv.renderer->notification_mutex);
-    if (*value != target_value) {
-        emuenv.renderer->notification_ready.wait(lock, [&]() {
-            return *value == target_value || emuenv.display.abort.load() || emuenv.renderer->render_abort.load();
-        });
-    }
+    if (*value == target_value)
+        return 0;
 
-    return 0;
+    const auto thread = emuenv.kernel.get_thread(thread_id);
+    if (!thread)
+        return RET_ERROR(SCE_GXM_ERROR_DRIVER);
+    return wait_notification(emuenv, *thread, notification_addr, target_value);
 }
 
 EXPORT(int, sceGxmPadHeartbeat, const SceGxmColorSurface *displaySurface, SceGxmSyncObject *displaySyncObject) {
@@ -7131,25 +7189,20 @@ EXPORT(int, sceGxmTextureInitLinearStrided, SceGxmTexture *texture, Ptr<const vo
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
 
-    if ((width > 4096) || (height > 4096)) {
+    if (width == 0 || height == 0 || width > 4096 || height > 4096)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
-
-    if (byteStride & 3) {
+    if (byteStride & 3)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
-    }
-
-    if ((byteStride < 4) || (byteStride > 131072)) {
+    if ((byteStride < 4) || (byteStride > 131072))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
+    if (const uint32_t refused = gxm::texture_rules::refuse_format(texFormat, SCE_GXM_TEXTURE_LINEAR_STRIDED))
+        return RET_ERROR(refused);
+    if (data.address() & (gxm::texture_rules::data_alignment(texFormat) - 1))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
 
     memset(texture, 0, sizeof(SceGxmTexture));
 
-    const uint32_t stride_compressed = (byteStride >> 2) - 1;
-    texture->mip_filter = stride_compressed & 1;
-    texture->min_filter = (stride_compressed & 0b0000110) >> 1;
-    texture->mip_count = (stride_compressed & 0b1111000) >> 3;
-    texture->lod_bias = (stride_compressed & 0b1111110000000) >> 7;
+    gxm::texture_rules::put_stride(*texture, byteStride);
     texture->base_format = (texFormat & 0x1F000000) >> 24;
     texture->type = SCE_GXM_TEXTURE_LINEAR_STRIDED >> 29;
     texture->data_addr = data.address() >> 2;
@@ -7210,6 +7263,9 @@ EXPORT(int, sceGxmTextureSetData, SceGxmTexture *texture, Ptr<const void> data) 
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
 
+    if (data.address() & (gxm::texture_rules::data_alignment(gxm::get_format(*texture)) - 1))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
+
     texture->data_addr = data.address() >> 2;
     return 0;
 }
@@ -7219,6 +7275,9 @@ EXPORT(int, sceGxmTextureSetFormat, SceGxmTexture *texture, SceGxmTextureFormat 
     if (!texture) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
+
+    if (const uint32_t refused = gxm::texture_rules::refuse_format_change(gxm::get_format(*texture), texFormat, texture->texture_type(), emuenv.kernel.compiled_sdk_version(emuenv.mem)))
+        return RET_ERROR(refused);
 
     texture->base_format = (texFormat & 0x1F000000) >> 24;
     texture->swizzle_format = (texFormat & 0x7000) >> 12;
@@ -7240,27 +7299,19 @@ EXPORT(int, sceGxmTextureSetHeight, SceGxmTexture *texture, uint32_t height) {
     TRACY_FUNC(sceGxmTextureSetHeight, texture, height);
     if (!texture)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
-    if (height > 4096)
+    if (height == 0 || height > 4096)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    if ((texture->type << 29) == SCE_GXM_TEXTURE_TILED) {
-        if (texture->mip_count > 1) {
-            if (height >> (texture->mip_count - 1) >> 0x1F) {
-                goto LINEAR;
-            }
-        }
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
-
-    if (((texture->type << 29) != SCE_GXM_TEXTURE_SWIZZLED) && ((texture->type << 29) != SCE_GXM_TEXTURE_TILED)) {
-    LINEAR:
-        texture->height = height - 1;
+    const SceGxmTextureType type = texture->texture_type();
+    if (type == SCE_GXM_TEXTURE_SWIZZLED || type == SCE_GXM_TEXTURE_CUBE) {
+        if (height & (height - 1))
+            return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
+        texture->height_base2 = std::bit_width(height) - 1;
         return 0;
     }
-
-    // TODO: Add support for swizzled textures
-    LOG_WARN("Unimplemented texture format detected in sceGxmTextureSetHeight call.");
-
+    if (type == SCE_GXM_TEXTURE_TILED && !gxm::texture_rules::tiled_levels_fit(gxm::get_width(*texture), height, texture->true_mip_count()))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+    texture->height = height - 1;
     return 0;
 }
 
@@ -7338,7 +7389,7 @@ EXPORT(int, sceGxmTextureSetMipFilter, SceGxmTexture *texture, SceGxmTextureMipF
         return RET_ERROR(SCE_GXM_ERROR_UNSUPPORTED);
     }
 
-    texture->mip_filter = static_cast<bool>(mipFilter);
+    texture->mip_filter = (static_cast<uint32_t>(mipFilter) >> 9) & 1;
     return 0;
 }
 
@@ -7352,9 +7403,10 @@ EXPORT(int, sceGxmTextureSetMipmapCount, SceGxmTexture *texture, uint32_t mipCou
         return RET_ERROR(SCE_GXM_ERROR_UNSUPPORTED);
     }
 
-    if (mipCount > 13) {
+    if (mipCount > 13)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
+    if (texture->texture_type() == SCE_GXM_TEXTURE_TILED && !gxm::texture_rules::tiled_levels_fit(gxm::get_width(*texture), gxm::get_height(*texture), mipCount))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
     texture->mip_count = std::min<std::uint32_t>(15, mipCount - 1);
     return 0;
@@ -7395,31 +7447,12 @@ EXPORT(int, sceGxmTextureSetStride, SceGxmTexture *texture, uint32_t byteStride)
     if ((byteStride < 4) || (byteStride > 131072))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    // a strided texture keeps (stride / 4 - 1) in the filter/mip/lod bits, the same encoding as sceGxmTextureInitLinearStrided
-    const uint32_t stride_compressed = (byteStride >> 2) - 1;
-    texture->mip_filter = stride_compressed & 1;
-    texture->min_filter = (stride_compressed & 0b0000110) >> 1;
-    texture->mip_count = (stride_compressed & 0b1111000) >> 3;
-    texture->lod_bias = (stride_compressed & 0b1111110000000) >> 7;
+    gxm::texture_rules::put_stride(*texture, byteStride);
     return 0;
 }
 
-static bool verify_texture_mode(SceGxmTexture *texture, SceGxmTextureAddrMode mode) {
-    if ((texture->type << 29) == SCE_GXM_TEXTURE_CUBE || (texture->type << 29) == SCE_GXM_TEXTURE_CUBE_ARBITRARY) {
-        if (mode != SCE_GXM_TEXTURE_ADDR_CLAMP) {
-            return false;
-        }
-    } else {
-        if (mode <= SCE_GXM_TEXTURE_ADDR_CLAMP_HALF_BORDER && mode >= SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER) {
-            if ((texture->type << 29) != SCE_GXM_TEXTURE_SWIZZLED) {
-                return false;
-            }
-        }
-        if (mode == SCE_GXM_TEXTURE_ADDR_MIRROR && ((texture->type << 29) != SCE_GXM_TEXTURE_SWIZZLED)) {
-            return false;
-        }
-    }
-    return true;
+static bool verify_texture_mode(const SceGxmTexture *texture, SceGxmTextureAddrMode mode) {
+    return gxm::texture_rules::address_mode_allowed(texture->texture_type(), gxm::get_format(*texture), mode);
 }
 
 EXPORT(int, sceGxmTextureSetUAddrMode, SceGxmTexture *texture, SceGxmTextureAddrMode mode) {
@@ -7486,30 +7519,21 @@ EXPORT(int, sceGxmTextureSetVAddrModeSafe, SceGxmTexture *texture, SceGxmTexture
 
 EXPORT(int, sceGxmTextureSetWidth, SceGxmTexture *texture, uint32_t width) {
     TRACY_FUNC(sceGxmTextureSetWidth, texture, width);
-    if (!texture) {
+    if (!texture)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
-    } else if (width > 4096) {
+    if (width == 0 || width > 4096)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
 
-    if ((texture->type << 29) == SCE_GXM_TEXTURE_TILED) {
-        if (texture->mip_count > 1) {
-            if (width >> (texture->mip_count - 1) >> 0x1F) {
-                goto LINEAR;
-            }
-        }
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
-
-    if (((texture->type << 29) != SCE_GXM_TEXTURE_SWIZZLED) && ((texture->type << 29) != SCE_GXM_TEXTURE_TILED)) {
-    LINEAR:
-        texture->width = width - 1;
+    const SceGxmTextureType type = texture->texture_type();
+    if (type == SCE_GXM_TEXTURE_SWIZZLED || type == SCE_GXM_TEXTURE_CUBE) {
+        if (width & (width - 1))
+            return RET_ERROR(SCE_GXM_ERROR_INVALID_ALIGNMENT);
+        texture->width_base2 = std::bit_width(width) - 1;
         return 0;
     }
-
-    // TODO: Add support for swizzled textures
-    LOG_WARN("Unimplemented texture format detected in sceGxmTextureSetWidth call.");
-
+    if (type == SCE_GXM_TEXTURE_TILED && !gxm::texture_rules::tiled_levels_fit(width, gxm::get_height(*texture), texture->true_mip_count()))
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
+    texture->width = width - 1;
     return 0;
 }
 

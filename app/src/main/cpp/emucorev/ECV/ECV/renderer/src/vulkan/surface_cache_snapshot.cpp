@@ -275,6 +275,8 @@ struct SurfaceCacheSnapshotAccess {
             error = "cannot capture surface cache while deferred casts are pending";
             return false;
         }
+        // the images go into the snapshot, but not all of them have to come back out of it as images
+        cache.bring_back(0, ~uint64_t{ 0 }, true);
         SurfaceCacheSnapshot staged;
         staged.colors.resize(cache.color_surface_queue.items.size());
         staged.depth_stencil.resize(cache.ds_surface_queue.items.size());

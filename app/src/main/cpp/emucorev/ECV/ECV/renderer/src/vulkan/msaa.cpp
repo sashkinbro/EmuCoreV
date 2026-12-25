@@ -475,16 +475,20 @@ vk::Pipeline retrieve_seed_pipeline(VKState &state, const MsaaScene &scene, vk::
 }
 
 // the sampled copy of a single sample surface in this frame slot (reused across instances; the tracker orders the WAR between them)
-vkutil::Image *retrieve_copy(VKState &state, size_t slot, uint32_t width, uint32_t height, vk::Format format) {
+// `in_use` is the one this scene has got already.
+vkutil::Image *retrieve_copy(VKState &state, size_t slot, uint32_t width, uint32_t height, vk::Format format, const vkutil::Image *in_use = nullptr) {
     auto &copies = state.msaa_state.seed_copies[slot];
     const auto key = std::make_tuple(width, height, format);
     auto it = copies.find(key);
     if (it != copies.end())
         return it->second.get();
     if (copies.size() >= 8) {
-        for (auto &entry : copies)
+        std::erase_if(copies, [&](auto &entry) {
+            if (entry.second.get() == in_use)
+                return false;
             state.frame().destroy_queue.add_image(*entry.second);
-        copies.clear();
+            return true;
+        });
     }
     auto image = std::make_unique<vkutil::Image>(width, height, format);
     image->init_image(vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled);
@@ -754,7 +758,7 @@ void begin_instance(VKContext &context) {
     // the sampled copies this instance's seed reads and the descriptor of them
     try {
         scene.seed_color_copy = retrieve_copy(state, slot, scene.width, scene.height, scene.format);
-        scene.seed_raw_copy = scene.with_raw ? retrieve_copy(state, slot, scene.width, scene.height, vk::Format::eR16G16B16A16Uint) : nullptr;
+        scene.seed_raw_copy = scene.with_raw ? retrieve_copy(state, slot, scene.width, scene.height, vk::Format::eR16G16B16A16Uint, scene.seed_color_copy) : nullptr;
         vk::DescriptorSetAllocateInfo alloc_info{ .descriptorPool = ms.seed_pools[slot].back() };
         alloc_info.setSetLayouts(ms.seed_set_layout[raw]);
         try {

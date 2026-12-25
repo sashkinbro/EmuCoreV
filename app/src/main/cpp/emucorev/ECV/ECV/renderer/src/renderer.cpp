@@ -88,6 +88,11 @@ void State::update_overlays() {
     }
 }
 
+void State::drop_dialog_overlay() {
+    if (overlay_manager && overlay_manager->get<overlay::common_dialog_overlay>())
+        overlay_manager->remove<overlay::common_dialog_overlay>();
+}
+
 void State::init_overlay_font_dirs() {
     overlay::fontmgr::set_system_lang(sys_lang);
 

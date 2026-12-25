@@ -196,6 +196,7 @@ COMMAND(handle_transfer_copy) {
         const uint32_t src_read_size = images[0].stride * (images[0].y + images[0].height);
         const uint32_t dst_write_size = images[1].stride * (images[1].y + images[1].height);
         vulkan::VKSurfaceCache &surface_cache = dynamic_cast<vulkan::VKState &>(renderer).surface_cache;
+        surface_cache.bring_back(images[0].address.address(), static_cast<uint64_t>(images[0].address.address()) + src_read_size, true);
         // a texture bound from the destination while the copy is queued samples the pixels the GPU copied (no wait for the GPU and the wait thread)
         const bool snapshot = colorKeyMode == SCE_GXM_TRANSFER_COLORKEY_NONE && src_fmt == dst_fmt
             && surface_cache.record_transfer_snapshot(mem, images[0], images[1], src_type, dst_type);
@@ -275,9 +276,9 @@ static void perform_transfer_downscale(MemState &mem, const SceGxmTransferImage 
     }
     // Stage through the guest-memory helpers (protected/trapped pages, page-table mapping) instead of raw pointers.
     std::vector<uint8_t> src_staging(static_cast<size_t>(src_bytes));
-    std::vector<uint8_t> dst_staging(static_cast<size_t>(dst_bytes));
+    const uint32_t dst_row_bytes = dst.width * dst_bytes_px;
+    std::vector<uint8_t> dst_staging(static_cast<size_t>(dst_row_bytes) * dst.height);
     memcpy_from_guest(mem, src_staging.data(), src_addr, static_cast<uint32_t>(src_bytes));
-    memcpy_from_guest(mem, dst_staging.data(), dst_addr, static_cast<uint32_t>(dst_bytes));
     const uint8_t *src_ptr = src_staging.data();
     uint8_t *dst_ptr = dst_staging.data();
     const transfer::FormatDesc src_desc = transfer::describe(src.format);
@@ -291,7 +292,7 @@ static void perform_transfer_downscale(MemState &mem, const SceGxmTransferImage 
         for (uint32_t x = 0; x < dst.width; x++) {
             const uint32_t sx0 = std::min(2 * x, src.width - 1), sx1 = std::min(2 * x + 1, src.width - 1);
             const auto at = [&](uint32_t px, uint32_t py) { return src_ptr + static_cast<size_t>(py) * src.stride + static_cast<size_t>(px) * src_bytes_px; };
-            uint8_t *out = dst_ptr + static_cast<size_t>(y) * dst.stride + static_cast<size_t>(x) * dst_bytes_px;
+            uint8_t *out = dst_ptr + static_cast<size_t>(y) * dst_row_bytes + static_cast<size_t>(x) * dst_bytes_px;
             if (!box) {
                 memcpy(out, at(sx0, sy0), std::min(src_bytes_px, dst_bytes_px));
             } else if (src.format == dst.format) {
@@ -302,7 +303,13 @@ static void perform_transfer_downscale(MemState &mem, const SceGxmTransferImage 
             }
         }
     }
-    memcpy_to_guest(mem, dst_addr, dst_staging.data(), static_cast<uint32_t>(dst_bytes));
+    // what lies between the rows is not part of the picture: somebody may write there at this moment
+    if (dst_row_bytes == static_cast<uint32_t>(dst.stride)) {
+        memcpy_to_guest(mem, dst_addr, dst_staging.data(), static_cast<uint32_t>(dst_staging.size()));
+        return;
+    }
+    for (uint32_t y = 0; y < dst.height; y++)
+        memcpy_to_guest(mem, dst_addr + y * static_cast<uint32_t>(dst.stride), dst_ptr + static_cast<size_t>(y) * dst_row_bytes, dst_row_bytes);
 }
 
 COMMAND(handle_transfer_downscale) {

@@ -1151,8 +1151,8 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     }
 
     if (op.bank == RegisterBank::FPCONSTANT) {
-        const bool integral_unsigned = (op.type == DataType::UINT32) || (op.type == DataType::UINT16);
-        const bool integral_signed = (op.type == DataType::INT32) || (op.type == DataType::INT16);
+        const bool integral_unsigned = is_unsigned_integer_data_type(op.type);
+        const bool integral_signed = is_signed_integer_data_type(op.type);
         std::vector<spv::Id> consts;
 
         auto handle_unexpect_swizzle = [&](const SwizzleChannel ch) {
@@ -1269,8 +1269,34 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
                     consts.push_back(get_f16_from_bank(i));
                 }
             }
+        } else {
+            // The narrow types see the lanes of the same 32-bit word: a byte each, or ten bits each (fx10, signed, 256 steps to one)
+            const uint32_t word = usse::f32_constant_table_bank_0_raw[op.num];
+            const bool ten_bits = op.type == DataType::C10;
+            for (int i = 0; i < 4; i++) {
+                if (!(dest_mask & (1 << i)))
+                    continue;
+                const int channel = static_cast<int>(op.swizzle[i]) - static_cast<int>(SwizzleChannel::C_X);
+                if (channel >= 4) {
+                    const spv::Id named = handle_unexpect_swizzle(op.swizzle[i]);
+                    consts.push_back(named == spv::NoResult ? b.makeFloatConstant(0.0f) : named);
+                } else if (ten_bits) {
+                    const int32_t lane = channel == 3 ? 0 : static_cast<int32_t>(word << (22 - channel * 10)) >> 22;
+                    consts.push_back(b.makeFloatConstant(static_cast<float>(lane) / 255.0f));
+                } else {
+                    const uint8_t lane = static_cast<uint8_t>(word >> (channel * 8));
+                    if (integral_signed)
+                        consts.push_back(b.makeIntConstant(static_cast<int8_t>(lane)));
+                    else if (integral_unsigned)
+                        consts.push_back(b.makeUintConstant(lane));
+                    else
+                        consts.push_back(b.makeFloatConstant(static_cast<float>(lane) / 255.0f));
+                }
+            }
         }
 
+        if (consts.empty())
+            return spv::NoResult;
         if (consts.size() == 1) {
             return apply_modifiers(b, utils, op.flags, consts[0]);
         } else {
@@ -1964,12 +1990,12 @@ spv::Id convert_to_int(spv::Builder &b, const SpirvUtilFunctions &utils, spv::Id
         opr = b.createBuiltinCall(opr_type, utils.std_builtins, GLSLstd450FClamp, { opr, range_begin_vec, range_end_vec });
         opr = b.createBinOp(spv::OpFMul, opr_type, opr, normalizer_vec);
         opr = b.createBuiltinCall(opr_type, utils.std_builtins, GLSLstd450Round, { opr });
-    } else if (type == DataType::UINT8) {
-        // Unscaled float-to-U8 packing still saturates to the destination range.
-        // Converting to U32 first and keeping the low byte wraps bright colors
-        // (for example 300 becomes 44) and leaves negative conversions undefined.
-        const auto range_begin_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(0.f), comp_count);
-        const auto range_end_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(255.f), comp_count);
+    } else if (type == DataType::UINT8 || type == DataType::INT8 || type == DataType::UINT16 || type == DataType::INT16) {
+        // Unscaled packing into a narrow type still saturates to its range. Converting to 32 bits first and keeping the low lane wraps
+        // bright colors (300 becomes 44) and leaves negative conversions to unsigned undefined.
+        const float highest = get_int_normalize_range_constants(type);
+        const auto range_begin_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(is_uint ? 0.f : -highest - 1.f), comp_count);
+        const auto range_end_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(highest), comp_count);
         opr = b.createBuiltinCall(opr_type, utils.std_builtins, GLSLstd450FClamp, { opr, range_begin_vec, range_end_vec });
     }
 

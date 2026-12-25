@@ -350,6 +350,13 @@ void destroy(VKState &state, std::unique_ptr<RenderTarget> &rt) {
         return;
 
     VKRenderTarget &render_target = *reinterpret_cast<VKRenderTarget *>(rt.get());
+    // the context keeps the target of the last scene: transfers record with it until the next scene begins
+    if (auto *const context = static_cast<VKContext *>(state.context); context && context->render_target == &render_target) {
+        context->submit_between_scenes();
+        state.surface_cache.set_render_target(nullptr);
+        context->render_target = nullptr;
+        context->current_render_target = nullptr;
+    }
     // don't forget to destroy the framebuffers
     state.surface_cache.destroy_associated_framebuffers(&render_target);
 

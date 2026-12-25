@@ -93,13 +93,13 @@ COMMAND(handle_sync_surface_data) {
 
         // unlocking before a notify should be faster
         lock.unlock();
-        renderer.notification_ready.notify_all();
-        gpu_event_gate().signal();
+        renderer.notification_written();
     };
 
     vulkan::VKContext *context = reinterpret_cast<vulkan::VKContext *>(render_context);
     if (context->is_recording)
         context->stop_recording(vertex_notification, fragment_notification, true, true);
+    context->between_scenes = true;
 
     SceGxmColorSurface *surface = &render_context->record.color_surface;
     if (helper.cmd->status) {

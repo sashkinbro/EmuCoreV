@@ -62,6 +62,8 @@ bool validate_vk_context_snapshot(const VKContextSnapshot &snapshot, std::string
 }
 
 bool prepare_vk_context_snapshot(VKContext &context, std::string &error) {
+    // transfers recorded since the last scene ended are complete work of their own, not a scene that is open
+    context.submit_between_scenes();
     if (context.cmdbuffers_to_submit.empty()) return true;
     // A nonnull MidSceneFlush notification whose address is zero submits its
     // frontend batch, but ends the backend segment without submitting it. Its
@@ -144,6 +146,7 @@ bool restore_vk_context_snapshot(VKContext &context, MemState &mem, VKRenderTarg
     const VKContextSnapshot &snapshot, const FeatureState &features, std::string &error) {
     if (!validate_vk_context_snapshot(snapshot, error))
         return false;
+    context.between_scenes = true;
     if (!snapshot.recording_open) {
         // Backend sticky GXM settings survive outside an open render scene too.
         // Restore those independently; only active checkpoints need framebuffer

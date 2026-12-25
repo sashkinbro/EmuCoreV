@@ -546,6 +546,8 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
         const bool needs_nearest = !context.state.texture_cache.format_supports_linear_filter(lookup_result->format);
         context.state.texture_cache.cache_and_bind_sampler(texture, needs_nearest);
     } else {
+        const Address first = texture.data_addr << 2;
+        context.state.surface_cache.bring_back(first, static_cast<uint64_t>(first) + gxm::texture_size_first_mip(texture), true);
         context.state.texture_cache.current_scene = context.scene_timestamp;
         context.state.texture_cache.cache_and_bind_texture(texture, mem);
         auto &image = context.state.texture_cache.current_texture->image().texture;

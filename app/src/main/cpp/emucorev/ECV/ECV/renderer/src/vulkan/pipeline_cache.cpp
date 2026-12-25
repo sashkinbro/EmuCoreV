@@ -208,6 +208,10 @@ void drop_gate_loan() {
 }
 } // namespace
 
+void renderer::vulkan::keep_this_thread_on_fast_cores() {
+    set_thread_cores(prewarm_thread_id(), true);
+}
+
 #if defined(__ANDROID__) || defined(__linux__)
 #include <dlfcn.h>
 #include <elf.h>
@@ -2206,7 +2210,8 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     vk::PipelineRenderingCreateInfo rendering_info{};
     std::array<vk::Format, 2> rendering_color_formats{};
     if (state.use_dynamic_rendering) {
-        vk::Format color_format = color::translate_surface_format(record.color_base_format);
+        const auto colour_entry = state.colour_entry(record.color_base_format);
+        vk::Format color_format = colour_entry ? colour_entry->format : color::translate_surface_format(record.color_base_format);
         if (record.is_gamma_corrected && color_format == vk::Format::eR8G8B8A8Unorm)
             color_format = vk::Format::eR8G8B8A8Srgb;
         rendering_color_formats = { color_format, vk::Format::eR16G16B16A16Uint };

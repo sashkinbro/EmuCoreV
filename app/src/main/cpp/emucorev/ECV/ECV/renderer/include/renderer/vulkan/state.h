@@ -224,6 +224,8 @@ struct VKState : public renderer::State {
     // used with double buffer memory trapping
     BufferTrapping buffer_trapping;
     GuestForward guest_forward;
+    MemState *memory_that_asks = nullptr; // its before_open leads here
+    std::atomic<bool> mirrors_are_cached{ true }; // the memory of the mapped buffers of DoubleBuffer, for the processor
     // modify the behavior of trapping on vertex buffers if there are shader stores
     bool has_shader_store = false;
 
@@ -293,6 +295,7 @@ struct VKState : public renderer::State {
     bool prepare_state_restore_teardown(std::string &error);
     bool reset_frame_runtime_for_restore(std::string &error);
     void flush_surfaces(MemState &mem) override;
+    void fetch_asked_pictures() override;
     // return the matching buffer and offset for the memory location
     std::tuple<vk::Buffer, uint32_t> get_matching_mapping(const Ptr<void> address);
     // return the GPU buffer device address matching this one

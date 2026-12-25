@@ -44,6 +44,8 @@ void new_frame(VKContext &context);
 void reset_frame_commands(vk::Device device, FrameCommands &commands);
 // submits the colour transfers recorded on the GPU since the last submit (their completion is queued after this)
 void submit_recorded_transfers(VKState &state);
+// the same, and the write-backs of converted surfaces that were put off: somebody waits for everything (sceGxmFinish)
+void submit_everything_recorded(VKState &state);
 void signal_sync_object(VKState &state, SceGxmSyncObject *sync_object, uint32_t timestamp);
 
 void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const FeatureState &features);

@@ -50,7 +50,7 @@ void prewarm_program_created(State &state, SceGxmVertexProgram &program);
 void prewarm_program_created(State &state, SceGxmFragmentProgram &program);
 void prewarm_program_released(State &state, SceGxmVertexProgram &program);
 void prewarm_program_released(State &state, SceGxmFragmentProgram &program);
-void prewarm_forget_programs(State &state);
+void prewarm_forget_programs(State *state); // null: a session that ended before it had graphics
 void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc = nullptr);
 void finish(State &state, Context *context);
 

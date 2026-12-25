@@ -228,7 +228,9 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
 bool process_batches(renderer::State &state, const FeatureState &features, MemState &mem, Config &config, int64_t max_wait_ms) {
     auto max_time = duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() + max_wait_ms;
 
+    state.fetch_asked_pictures();
     while (!state.should_display) {
+        state.fetch_asked_pictures();
         if (state.shell_suspended.load(std::memory_order_relaxed))
             return false;
         if (state.render_abort.load(std::memory_order_relaxed))

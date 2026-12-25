@@ -280,8 +280,9 @@ void prewarm_program_released(State &state, SceGxmFragmentProgram &program) {
     prewarm_call(state, program, false);
 }
 
-void prewarm_forget_programs(State &state) {
-    dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_forget_programs();
+void prewarm_forget_programs(State *state) {
+    if (auto *vulkan_state = dynamic_cast<vulkan::VKState *>(state))
+        vulkan_state->pipeline_cache.prewarm_forget_programs();
 }
 
 bool create(std::unique_ptr<VertexProgram> &vp, State &state, const SceGxmProgram &program, GXPPtrMap &gxp_ptr_map, const std::vector<SceGxmVertexAttribute> &attributes) {
