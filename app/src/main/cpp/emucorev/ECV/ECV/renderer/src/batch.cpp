@@ -376,6 +376,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
     }
     auto next_presentation = std::chrono::steady_clock::now();
     int previous_frame_limit = 0;
+    bool pause_seen = false;
     // ADPF hint session for the render thread and the busiest guest threads; closed while paused.
     adpf::RenderLoopHint performance_hint;
 #if ECV_ORACLE
@@ -407,6 +408,7 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
 
         // between batches, with the backend context current
         state.service_render_thread_task();
+        pause_seen = state.paused.load(std::memory_order_relaxed) && (pause_seen || state.game_paused());
 #if ECV_ORACLE
         ecv::oracle::fcap::poll();
 #endif

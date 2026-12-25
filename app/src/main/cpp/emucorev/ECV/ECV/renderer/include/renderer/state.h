@@ -298,6 +298,8 @@ struct State {
 
     virtual void precompile_shader(const ShadersHash &hash) = 0;
     virtual void preclose_action() = 0;
+    // Render thread, while the game stands: its caches can be written. false: not yet, ask again.
+    virtual bool game_paused() { return true; }
 
     virtual ~State() = default;
 

@@ -310,6 +310,9 @@ struct VKState : public renderer::State {
 
     void precompile_shader(const ShadersHash &hash) override;
     void preclose_action() override;
+    bool game_paused() override;
+    // Writes the new pipelines when it is time; now: whatever is new. false: the last save is still being written.
+    bool save_pipelines(bool now);
 
     // dumps the resolved device/driver/feature configuration to the log, once, from late_init
     void log_gpu_configuration(const Config &cfg);

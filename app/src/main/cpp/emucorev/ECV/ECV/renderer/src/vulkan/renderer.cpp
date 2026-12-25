@@ -2376,20 +2376,24 @@ void VKState::swap_window() {
         logging::flush();
     }
 
+    save_pipelines(false);
+}
+
+bool VKState::save_pipelines(const bool now) {
     if (!persist_shader_cache)
-        return;
+        return true;
 
     const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
     pipeline_cache.watch_foreign_blob(static_cast<uint64_t>(time_s));
 
     // the last save is still being written: whatever is due stays due
     if (pipeline_cache.save_in_progress())
-        return;
+        return false;
 
     // look once a frame if we need to save the pipeline cache
 
     uint64_t save_due = pipeline_cache.next_pipeline_cache_save.load();
-    if (static_cast<uint64_t>(time_s) >= save_due) {
+    if (static_cast<uint64_t>(time_s) >= save_due || (now && save_due != std::numeric_limits<uint64_t>::max())) {
         pipeline_cache.save_pipeline_cache();
 
         // a worker that compiled a pipeline during the save has set a later deadline: it stays
@@ -2401,6 +2405,12 @@ void VKState::swap_window() {
     } else if (pipeline_cache.last_save_time_s == 0) {
         pipeline_cache.last_save_time_s = time_s;
     }
+    return true;
+}
+
+bool VKState::game_paused() {
+    // a game in the background may be swiped away or killed without another word: what it has compiled is on the disk before that
+    return shaders_path.empty() || save_pipelines(true);
 }
 
 std::vector<uint32_t> VKState::dump_frame(DisplayState &display, uint32_t &width, uint32_t &height) {
@@ -2697,14 +2707,28 @@ bool VKState::map_memory(MemState &mem, Ptr<void> address, uint32_t size) {
             guest_forward.start({
                 .page_size = mem.host_page_size,
                 .close = [&mem](Address begin, uint32_t closed_size, ProtectCallback touched, std::weak_ptr<void> owner) {
+#if ECV_LAB_PROF
+                    const ecv::oracle::prof::Timer prof_close_timer(ecv::oracle::prof::C_forward_close_ns);
+                    ecv::oracle::prof::count(ecv::oracle::prof::C_forward_closes);
+#endif
                     close_pages(mem, begin, closed_size, std::move(touched), std::move(owner));
                 },
                 .tell = [&mem](Address begin, uint32_t drawn_size) {
+#if ECV_LAB_PROF
+                    const ecv::oracle::prof::Timer prof_tell_timer(ecv::oracle::prof::C_forward_tell_ns);
+#endif
                     surface_sync_internal_write = true;
                     notify_external_write(mem, begin, drawn_size);
                     surface_sync_internal_write = false;
                 },
-                .write = [&mem](Address to, const uint8_t *from, uint32_t bytes) { write_closed_pages(mem, to, from, bytes); },
+                .write = [&mem](Address to, const uint8_t *from, uint32_t bytes) {
+#if ECV_LAB_PROF
+                    const ecv::oracle::prof::Timer prof_write_timer(ecv::oracle::prof::C_forward_write_ns);
+                    ecv::oracle::prof::count(ecv::oracle::prof::C_forward_write_bytes, bytes);
+                    ecv::oracle::prof::count(ecv::oracle::prof::C_forward_writes);
+#endif
+                    write_closed_pages(mem, to, from, bytes);
+                },
                 .read = [&mem](Address from, uint8_t *to, uint32_t bytes) { read_closed_pages(mem, from, to, bytes); },
             });
         }
