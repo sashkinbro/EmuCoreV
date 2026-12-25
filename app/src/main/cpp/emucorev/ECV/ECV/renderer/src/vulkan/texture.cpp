@@ -73,7 +73,7 @@ VKTextureCache::VKTextureCache(VKState &state)
     , tex_decoder(state) {}
 
 uint64_t VKTextureCache::release_all_cached_textures() {
-    uint64_t freed = 0;
+    const uint64_t before = resident_bytes();
     for (auto &item : texture_queue.items) {
         TextureCacheInfo &info = item.content;
         if (info.texture_size == 0)
@@ -85,17 +85,13 @@ uint64_t VKTextureCache::release_all_cached_textures() {
 
         TextureCacheEntry &entry = textures[info.index];
         // retired, not destroyed: the GPU may still read them and the caller does not wait for it (no stall)
-        freed += entry.resident_bytes;
-        retire_image(entry);
-        if (entry.yuv) {
-            yuv_converter.destroy_entry(*entry.yuv);
-            entry.yuv.reset();
-        }
-        entry.memory_needed = 0;
+        drop_image(entry);
+        drop_yuv(entry);
     }
     current_texture = nullptr;
     gxm_texture = nullptr;
-    return freed;
+    images.trim(0, [&](TextureImage &image, uint64_t bytes) { retire_image(image, bytes); });
+    return before - resident_bytes();
 }
 
 static void destroy_retired_image(VKState &state, RetiredImage &r) {
@@ -140,11 +136,53 @@ static bool wait_submit_value(VKState &state, uint64_t value) {
     return false;
 }
 
-void VKTextureCache::retire_image(TextureCacheEntry &entry) {
-    resident_bytes -= std::min(resident_bytes, entry.resident_bytes);
-    const uint64_t bytes = entry.resident_bytes;
-    entry.resident_bytes = 0;
-    vkutil::Image &image = entry.texture;
+void VKTextureCache::drop_yuv(TextureCacheEntry &entry) {
+    if (!entry.yuv)
+        return;
+    yuv_converter.destroy_entry(*entry.yuv);
+    entry.yuv.reset();
+}
+
+void VKTextureCache::drop_image(TextureCacheEntry &entry) {
+    if (!entry.shared)
+        return;
+    const auto retire = [&](TextureImage &image, uint64_t bytes) { retire_image(image, bytes); };
+    images.release(std::exchange(entry.shared, nullptr), retire);
+    images.trim(std::max<uint64_t>(texmem::unused_limit(static_budget_bytes), 1), retire);
+}
+
+TextureImage &VKTextureCache::new_image(TextureCacheEntry &entry) {
+    entry.shared = images.add();
+    return entry.image();
+}
+
+bool VKTextureCache::use_image_with(const ImageContent &content) {
+#if ECV_ORACLE
+    if (ecv::oracle::gpu::dbg(ecv::oracle::gpu::DBG_TEX_OWN))
+        return false;
+#endif
+    SharedImages<TextureImage>::Node *const found = images.take(content);
+    if (!found)
+        return false;
+    drop_yuv(*current_texture);
+    drop_image(*current_texture);
+    current_texture->shared = found;
+    return true;
+}
+
+bool VKTextureCache::image_may_be_written() {
+    if (current_texture->shared->users() != 1)
+        return false;
+    images.forget(current_texture->shared);
+    return true;
+}
+
+void VKTextureCache::image_holds(const ImageContent &content) {
+    images.learn(current_texture->shared, content);
+}
+
+void VKTextureCache::retire_image(TextureImage &retired, const uint64_t bytes) {
+    vkutil::Image &image = retired.texture;
     if (!image.image && !image.view && !image.sampler)
         return;
     retired_total++;
@@ -158,10 +196,6 @@ void VKTextureCache::retire_image(TextureCacheEntry &entry) {
         // fence tracking: the frame slot's queue is destroyed after that slot's fences were waited for
         state.frame().destroy_queue.add_image(image);
     }
-    // the slot's next image starts UNDEFINED: the retired image's tracked layout/access must not be inherited (a stale
-    // SHADER_READ / TRANSFER_DST oldLayout on the fresh image = VUID-vkCmdDraw-None-09600 at submit)
-    image.layout = vkutil::ImageLayout::Undefined;
-    image.sync.reset();
 }
 
 void VKTextureCache::on_scene_submitted(uint64_t timeline_value) {
@@ -219,9 +253,14 @@ void VKTextureCache::make_room(uint64_t incoming) {
         misses_since_heap_query = 0;
     }
     misses_since_heap_query++;
-    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes, heap_state, learned_cap_bytes);
+    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes(), heap_state, learned_cap_bytes);
 
-    if (texmem::over_budget(resident_bytes, incoming, budget)) {
+    // images nobody uses go first
+    if (const uint64_t wanted = resident_bytes() + incoming; wanted > budget && images.unused_bytes() != 0) {
+        const uint64_t excess = wanted - budget;
+        images.trim(images.unused_bytes() > excess ? images.unused_bytes() - excess : 0, [&](TextureImage &image, uint64_t bytes) { retire_image(image, bytes); });
+    }
+    if (texmem::over_budget(resident_bytes(), incoming, budget)) {
         // walk from the least recently used slot towards the most recent one
         lru::Item<TextureCacheInfo> *const head = texture_queue.head;
         lru::Item<TextureCacheInfo> *cursor = head->prev;
@@ -237,24 +276,23 @@ void VKTextureCache::make_room(uint64_t incoming) {
             slot_info = &item->content;
             const TextureCacheEntry &entry = textures[slot_info->index];
             view.protected_slot = slot_info == current_info;
-            view.resident = slot_info->texture_size > 0 && entry.resident_bytes > 0;
+            view.resident = slot_info->texture_size > 0 && entry.shared && entry.shared->bytes > 0;
             view.used_by_current_scene = !view.protected_slot && current_scene != 0 && slot_info->validated_scene == current_scene;
-            view.bytes = entry.resident_bytes;
+            // the memory of an image comes back with its last user
+            view.bytes = view.resident && entry.shared->users() == 1 ? entry.shared->bytes : 0;
             return &view;
         };
-        texmem::evict_lru(resident_bytes, incoming, budget, texmem::max_evictions_per_miss, next, [&](const texmem::SlotView &) {
+        texmem::evict_lru(resident_bytes(), incoming, budget, texmem::max_evictions_per_miss, next, [&](const texmem::SlotView &) {
             TextureCacheInfo &info = *slot_info;
             texture_lookup.erase(std::bit_cast<TextureGxmDataRepr>(info.texture));
             info.texture_size = 0;
             info.is_imported = false;
             reset_tracking(info);
             TextureCacheEntry &entry = textures[info.index];
-            retire_image(entry);
-            if (entry.yuv) {
-                yuv_converter.destroy_entry(*entry.yuv);
-                entry.yuv.reset();
-            }
-            entry.memory_needed = 0;
+            if (entry.shared->users() == 1)
+                images.forget(entry.shared); // its memory is what this is about
+            drop_image(entry);
+            drop_yuv(entry);
             evictions_total++;
             // the empty slot is the next one a miss takes
             texture_queue.set_as_lru(&info);
@@ -274,11 +312,12 @@ void VKTextureCache::log_memory_state() {
     const auto now = std::chrono::steady_clock::now();
     if (now < next_memory_log)
         return;
-    const uint64_t moved = resident_bytes > last_logged_resident ? resident_bytes - last_logged_resident : last_logged_resident - resident_bytes;
+    const uint64_t resident = resident_bytes();
+    const uint64_t moved = resident > last_logged_resident ? resident - last_logged_resident : last_logged_resident - resident;
     if (moved < 32 * texmem::MiB && retired_images.pending_bytes() < 32 * texmem::MiB)
         return;
     next_memory_log = now + std::chrono::seconds(2);
-    last_logged_resident = resident_bytes;
+    last_logged_resident = resident;
     uint64_t vma_usage = 0, vma_budget = 0;
     try {
         for (const vma::Budget &b : state.allocator.getHeapBudgets()) {
@@ -287,10 +326,10 @@ void VKTextureCache::log_memory_state() {
         }
     } catch (const vk::SystemError &) {
     }
-    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes, heap_state, learned_cap_bytes);
+    const uint64_t budget = texmem::effective_budget(static_budget_bytes, resident_bytes(), heap_state, learned_cap_bytes);
     LOG_WARN("texmem: resident {} MiB / budget {} MiB (static {}, learned cap {}), retired pending {} MiB ({} objects), evicted {}, retired {}, "
              "alloc failures {}, heap {} usage {} / budget {} MiB, VMA usage {} / budget {} MiB",
-        resident_bytes / texmem::MiB, budget / texmem::MiB, static_budget_bytes / texmem::MiB, learned_cap_bytes / texmem::MiB,
+        resident / texmem::MiB, budget / texmem::MiB, static_budget_bytes / texmem::MiB, learned_cap_bytes / texmem::MiB,
         retired_images.pending_bytes() / texmem::MiB, retired_images.size(), evictions_total, retired_total, alloc_failures_total,
         heap_state.valid ? "live" : "n/a", heap_state.usage / texmem::MiB, heap_state.budget / texmem::MiB, vma_usage / texmem::MiB,
         vma_budget / texmem::MiB);
@@ -298,6 +337,9 @@ void VKTextureCache::log_memory_state() {
 
 void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageCreateInfo &image_info) {
     prepared_work::note(prepared_work::Kind::Image);
+#if ECV_LAB_PROF
+    const ecv::oracle::prof::Timer prof_image_timer(ecv::oracle::prof::C_tex_image_ns);
+#endif
     for (int attempt = 0;; attempt++) {
         try {
             std::tie(image.image, image.allocation) = state.allocator.createImage(image_info, vkutil::vma_auto_alloc);
@@ -307,20 +349,20 @@ void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageC
                 || e.code() == vk::make_error_code(vk::Result::eErrorOutOfHostMemory);
             if (!out_of_memory || attempt >= 1) {
                 LOG_ERROR("Texture image allocation failed ({}x{}, {} MiB resident, {} MiB retired): {}", image_info.extent.width,
-                    image_info.extent.height, resident_bytes / texmem::MiB, retired_images.pending_bytes() / texmem::MiB, e.what());
+                    image_info.extent.height, resident_bytes() / texmem::MiB, retired_images.pending_bytes() / texmem::MiB, e.what());
                 throw;
             }
             alloc_failures_total++;
             // out of memory: lower the budget below what was resident, evict down to it, let the GPU finish with the dropped
             // images and destroy them all, then try once more
-            learned_cap_bytes = texmem::learned_cap_after_failure(resident_bytes);
-            LOG_WARN("Texture image allocation out of memory with {} MiB resident: texture budget capped to {} MiB", resident_bytes / texmem::MiB,
+            learned_cap_bytes = texmem::learned_cap_after_failure(resident_bytes());
+            LOG_WARN("Texture image allocation out of memory with {} MiB resident: texture budget capped to {} MiB", resident_bytes() / texmem::MiB,
                 learned_cap_bytes / texmem::MiB);
             const uint64_t incoming = static_cast<uint64_t>(image_info.extent.width) * image_info.extent.height * 4;
             for (size_t round = 0; round < TextureCacheSize / texmem::max_evictions_per_miss; round++) {
-                const uint64_t before = resident_bytes;
+                const uint64_t before = resident_bytes();
                 make_room(incoming);
-                if (resident_bytes == before)
+                if (resident_bytes() == before)
                     break;
             }
             const uint64_t newest = retired_images.newest_stamp();
@@ -329,9 +371,7 @@ void VKTextureCache::create_texture_image(vkutil::Image &image, const vk::ImageC
             collect_retired(retired_images.size());
         }
     }
-    const uint64_t bytes = state.allocator.getAllocationInfo(image.allocation).size;
-    current_texture->resident_bytes = bytes;
-    resident_bytes += bytes;
+    images.set_bytes(current_texture->shared, state.allocator.getAllocationInfo(image.allocation).size);
 }
 
 bool VKTextureCache::gpu_may_write_guest_range(uint32_t begin, uint32_t end) const {
@@ -341,14 +381,15 @@ bool VKTextureCache::gpu_may_write_guest_range(uint32_t begin, uint32_t end) con
 void VKTextureCache::cleanup() {
     // the device is idle here (reset() waits, the renderer cleanup runs after the contexts are gone)
     retired_images.flush([&](RetiredImage &r) { destroy_retired_image(state, r); });
-    resident_bytes = 0;
+    images.clear([](TextureImage &image) {
+        if (image.texture.image)
+            image.texture.destroy();
+    });
     learned_cap_bytes = 0;
     heap_state = {};
     misses_since_heap_query = 0;
     for (auto &entry : textures) {
-        entry.resident_bytes = 0;
-        if (entry.texture.image)
-            entry.texture.destroy();
+        entry.shared = nullptr;
         if (entry.yuv) {
             yuv_converter.destroy_entry_now(*entry.yuv);
             entry.yuv.reset();
@@ -507,7 +548,7 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     } else {
         context.state.texture_cache.current_scene = context.scene_timestamp;
         context.state.texture_cache.cache_and_bind_texture(texture, mem);
-        auto &image = context.state.texture_cache.current_texture->texture;
+        auto &image = context.state.texture_cache.current_texture->image().texture;
         lookup_result = TextureLookupResult{
             image.view,
             image.layout,
@@ -561,21 +602,30 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
     TextureStagingBuffer *staging_buffer = &staging_buffers[staging_idx];
     // some textures must be 16-bytes aligned, and staging_buffer->buffer.size is 16-bytes aligned
     staging_buffer->used_so_far = align(staging_buffer->used_so_far, 16);
-    // we can keep using the same buffer as before if we are in the same scene and there is enough memory left
+    const bool tracked = state.submit_timeline != nullptr;
+    // we can keep using the same buffer as before if there is enough memory left (the fence of a buffer names one scene only)
     bool use_previous_buffer = staging_buffer->buffer.buffer && staging_buffer->buffer.mapped_data
-        && (current_scene_timestamp == staging_buffer->scene_timestamp)
+        && (tracked || current_scene_timestamp == staging_buffer->scene_timestamp)
         && staging_buffer->used_so_far <= staging_buffer->buffer.size
-        && (staging_buffer->buffer.size - staging_buffer->used_so_far) >= current_texture->staging_needed;
+        && (staging_buffer->buffer.size - staging_buffer->used_so_far) >= current_texture->image().staging_needed;
 
     if (!use_previous_buffer) {
-        staging_idx = (staging_idx + 1) % NB_TEXTURE_STAGING_BUFFERS;
+        if (tracked) {
+            const uint64_t completed = completed_submit_value(state);
+            staging_idx = static_cast<uint32_t>(texmem::pick_staging(staging_idx, NB_TEXTURE_STAGING_BUFFERS, current_texture->image().staging_needed, [&](const size_t index) {
+                const TextureStagingBuffer &staging = staging_buffers[index];
+                return texmem::StagingView{ staging.buffer.buffer && staging.buffer.mapped_data ? static_cast<uint32_t>(staging.buffer.size) : 0,
+                    staging.unsubmitted ? ~uint64_t{ 0 } : staging.submit_value > completed ? staging.submit_value : 0 };
+            }));
+        } else {
+            staging_idx = (staging_idx + 1) % NB_TEXTURE_STAGING_BUFFERS;
+        }
         staging_buffer = &staging_buffers[staging_idx];
     }
 
     // if we are not using the previous buffer, we wait if the buffer was used at least once,
     // less than MAX_FRAMES_RENDERING frames ago and we have not yet waited for its fence
     // With timeline submit tracking the buffer's own stamp tells whether the GPU still uses it.
-    const bool tracked = state.submit_timeline != nullptr;
     const bool need_wait = !use_previous_buffer
         && (tracked ? (staging_buffer->unsubmitted || staging_buffer->submit_value != 0)
                     : (is_frame_timestamp_in_flight(staging_buffer->frame_timestamp, context->frame_timestamp)
@@ -650,13 +700,19 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
         staging_buffer->waiting_fence = current_fence;
         staging_buffer->used_so_far = 0;
 
+        uint64_t all_bytes = 0;
+        for (const TextureStagingBuffer &staging : staging_buffers)
+            all_bytes += staging.buffer.buffer ? staging.buffer.size : 0;
         if (texmem::staging_needs_realloc(staging_buffer->buffer.buffer && staging_buffer->buffer.mapped_data,
-                static_cast<uint32_t>(staging_buffer->buffer.size), current_texture->staging_needed)) {
+                static_cast<uint32_t>(staging_buffer->buffer.size), current_texture->image().staging_needed, all_bytes)) {
+#if ECV_LAB_PROF
+            const ecv::oracle::prof::Timer prof_staging_timer(ecv::oracle::prof::C_tex_staging_ns);
+#endif
             // too small, or an oversized buffer an ordinary upload fits a chunk again (persistent staging stays bounded)
             // destroy the previous one if there is, no need to defer destroy it as we know it is no longer being used
             staging_buffer->buffer.destroy();
 
-            staging_buffer->buffer.size = texmem::staging_size_for(current_texture->staging_needed);
+            staging_buffer->buffer.size = texmem::staging_size_for(current_texture->image().staging_needed);
             // the storage buffer usage lets the texture decode compute shaders read the guest bytes and write the pixels next to them
             staging_buffer->buffer.init_buffer(vk::BufferUsageFlagBits::eTransferSrc | vk::BufferUsageFlagBits::eStorageBuffer, vkutil::vma_mapped_alloc);
         }
@@ -666,17 +722,17 @@ void VKTextureCache::prepare_staging_buffer(bool is_configure) {
     vk::ImageSubresourceRange range{
         .aspectMask = vk::ImageAspectFlagBits::eColor,
         .baseMipLevel = 0,
-        .levelCount = current_texture->mip_count,
+        .levelCount = current_texture->image().mip_count,
         .baseArrayLayer = 0,
-        .layerCount = current_texture->is_cube ? 6U : 1U
+        .layerCount = current_texture->image().is_cube ? 6U : 1U
     };
 
     // if this is done during configure, layout is undefined, otherwise it is shader read only;
     // a partial upload keeps the rows it does not write
     if (is_configure || partial_upload)
-        current_texture->texture.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst, range);
+        current_texture->image().texture.transition_to(cmd_buffer, vkutil::ImageLayout::TransferDst, range);
     else
-        current_texture->texture.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst, range);
+        current_texture->image().texture.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst, range);
 
     is_texture_transfer_ready = true;
 }
@@ -839,10 +895,7 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
     }
 
     // YUV textures are converted on the GPU into the RGBA8 image whenever the device has a route for it
-    if (current_texture->yuv) {
-        yuv_converter.destroy_entry(*current_texture->yuv);
-        current_texture->yuv.reset();
-    }
+    drop_yuv(*current_texture);
     if (gxm::is_yuv_format(base_format) && !is_cube) {
         const yuv::Kind kind = (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV422) ? yuv::Kind::Packed422
             : (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3 ? yuv::Kind::P3 : yuv::Kind::P2);
@@ -864,8 +917,6 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         }
     }
 
-    current_texture->mip_count = mip_count;
-    current_texture->is_cube = is_cube;
     uint32_t memory_needed = get_image_memory_upper_bound(gxm_texture, vk_format, base_format);
     if (mip_count > 1)
         // using mips, the overall memory needed will be 4/3 of the base memory
@@ -886,13 +937,17 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
         memory_needed *= 6;
         staging_needed *= 6;
     }
-    current_texture->memory_needed = align(memory_needed, 16);
-    current_texture->staging_needed = align(staging_needed, 16);
-    vkutil::Image &image = current_texture->texture;
+    memory_needed = align(memory_needed, 16);
 
-    // the slot's previous image (cache full, reconfigure) is retired: destroyed once the GPU completed every submit that reads it
-    retire_image(*current_texture);
-    make_room(current_texture->memory_needed);
+    // the slot's previous image (cache full, reconfigure): destroyed once nobody uses it and the GPU completed every submit that reads it
+    drop_image(*current_texture);
+    make_room(memory_needed);
+    TextureImage &created = new_image(*current_texture);
+    created.mip_count = mip_count;
+    created.is_cube = is_cube;
+    created.memory_needed = memory_needed;
+    created.staging_needed = align(staging_needed, 16);
+    vkutil::Image &image = created.texture;
 
     // manually initialize the image
     image.width = width;
@@ -947,7 +1002,7 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
     if (!is_texture_transfer_ready)
         prepare_staging_buffer();
 
-    vkutil::Image &image = current_texture->texture;
+    vkutil::Image &image = current_texture->image().texture;
     TextureStagingBuffer &staging_buffer = staging_buffers[staging_idx];
 
     if (face > 0)
@@ -976,6 +1031,7 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
     }
 
     if (staging_buffer.used_so_far + upload_size > staging_buffer.buffer.size) {
+        upload_failed = true;
         LOG_ERROR("Staging buffer size left ({}) is too small for texture size {}!", staging_buffer.buffer.size - staging_buffer.used_so_far, upload_size);
 #if ECV_ORACLE
         ecv::oracle::gpu::tex_upload_fail(static_cast<uint32_t>(staging_buffer.buffer.size - staging_buffer.used_so_far), upload_size, mip_index, width, height);
@@ -1021,6 +1077,7 @@ bool VKTextureCache::upload_gather_gpu(const uint8_t *src, uint32_t stored_bytes
 void VKTextureCache::upload_done() {
     prepared_work::note(prepared_work::Kind::Texture);
     if (!is_texture_transfer_ready) {
+        current_info->image_whole = false;
         LOG_ERROR_ONCE("Texture upload produced no data (see preceding texture errors) - skipping layout transition");
 #if ECV_ORACLE
         ecv::oracle::gpu::tex_upload_nodata();
@@ -1031,7 +1088,7 @@ void VKTextureCache::upload_done() {
     if (current_texture->yuv && current_texture->yuv->pending) {
         // the planes are in place: convert them into the texture (leaves it ready for sampling)
         yuv_converter.finish_upload(*this, *current_texture);
-        current_texture->texture.layout = vkutil::ImageLayout::SampledImage;
+        current_texture->image().texture.layout = vkutil::ImageLayout::SampledImage;
         cmd_buffer = nullptr;
         is_texture_transfer_ready = false;
         return;
@@ -1041,11 +1098,11 @@ void VKTextureCache::upload_done() {
     vk::ImageSubresourceRange range{
         .aspectMask = vk::ImageAspectFlagBits::eColor,
         .baseMipLevel = 0,
-        .levelCount = current_texture->mip_count,
+        .levelCount = current_texture->image().mip_count,
         .baseArrayLayer = 0,
-        .layerCount = current_texture->is_cube ? 6U : 1U
+        .layerCount = current_texture->image().is_cube ? 6U : 1U
     };
-    current_texture->texture.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage, range);
+    current_texture->image().texture.transition_to(cmd_buffer, vkutil::ImageLayout::SampledImage, range);
     // this should not be necessary
     cmd_buffer = nullptr;
     is_texture_transfer_ready = false;
@@ -1170,22 +1227,22 @@ void VKTextureCache::import_configure_impl(SceGxmTextureBaseFormat base_format, 
         const size_t bpp = gxm::bits_per_pixel(base_format);
         texture_size = static_cast<uint32_t>((align(width, 4) * align(height, 4) * bpp) / 8);
     }
-    current_texture->memory_needed = align(texture_size, 16);
-
-    current_texture->mip_count = mipcount;
+    uint32_t memory_needed = align(texture_size, 16);
     if (mipcount > 1)
-        current_texture->memory_needed += current_texture->memory_needed / 2;
+        memory_needed += memory_needed / 2;
 
     const bool is_cube = current_info->texture.texture_type() == SCE_GXM_TEXTURE_CUBE || current_info->texture.texture_type() == SCE_GXM_TEXTURE_CUBE_ARBITRARY;
-    current_texture->is_cube = is_cube;
     if (is_cube)
-        current_texture->memory_needed *= 6;
-    current_texture->staging_needed = current_texture->memory_needed;
+        memory_needed *= 6;
 
-    vkutil::Image &image = current_texture->texture;
-    // the previous image is retired (destroyed once the GPU is done with it)
-    retire_image(*current_texture);
-    make_room(current_texture->memory_needed);
+    // the previous image is destroyed once nobody uses it and the GPU is done with it
+    drop_image(*current_texture);
+    make_room(memory_needed);
+    TextureImage &created = new_image(*current_texture);
+    created.mip_count = mipcount;
+    created.is_cube = is_cube;
+    created.memory_needed = created.staging_needed = memory_needed;
+    vkutil::Image &image = created.texture;
 
     vk::Format vk_format = texture::translate_format(base_format);
     if (is_srgb)

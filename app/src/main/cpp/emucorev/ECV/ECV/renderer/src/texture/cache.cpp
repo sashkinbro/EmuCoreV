@@ -357,12 +357,17 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
     uint8_t *texture_data = data.get(mem);
 
     if (!texture_data) {
+        upload_failed = true;
         LOG_ERROR_ONCE("Texture data at 0x{:X} is not mapped ({}x{} format 0x{:X}) - keeping the previous texture content", gxm_texture.data_addr << 2, width, height, fmt::underlying(fmt));
         return;
     }
 
     std::vector<uint8_t> texture_data_decompressed;
     std::vector<uint8_t> texture_pixels_lineared;
+    const auto fail_upload = [this](const char *what) {
+        upload_failed = true;
+        LOG_ERROR_ONCE("{} failed, the texture is not uploaded", what);
+    };
 
     const void *pixels = nullptr;
 
@@ -497,6 +502,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             const uint32_t src_read_size = (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8;
             const Address src_address = (gxm_texture.data_addr << 2) + total_source_so_far;
             if (src_read_size > 0 && !is_valid_addr_range(mem, src_address, src_address + src_read_size)) {
+                upload_failed = true;
                 LOG_WARN("Texture upload source is not in valid memory (addr=0x{:08X} size={}), skipping upload", src_address, src_read_size);
                 break;
             }
@@ -511,7 +517,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             const uint32_t *palette = get_texture_palette(gxm_texture, mem);
             if (!palette || !upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, palette, is_p8 ? 1024 : 64, pixels_per_stride,
                     memory_height, width, upload_height, mip_index, upload_type, gpu_layout, is_p8 ? 1u : 2u, 1))
-                LOG_ERROR_ONCE("GPU palette texture decode failed, the texture is not uploaded");
+                fail_upload("GPU palette texture decode");
             gpu_decoded = true;
             break;
         }
@@ -532,7 +538,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
                     / ((base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP) ? 8 : 4);
                 const uint32_t stored_bytes = words_x * ((memory_height + 3) / 4) * 8;
                 if (!upload_pvrtc_gpu(base_format, static_cast<const uint8_t *>(pixels), stored_bytes, pixels_per_stride, memory_height, width, upload_height, mip_index, upload_type))
-                    LOG_ERROR_ONCE("GPU PVRTC decode failed, the texture is not uploaded");
+                    fail_upload("GPU PVRTC decode");
                 gpu_decoded = true;
                 break;
             }
@@ -620,7 +626,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             const uint32_t stored_bytes = (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8;
             if (!upload_bc_gpu(base_format, static_cast<const uint8_t *>(pixels), stored_bytes, pixels_per_stride, memory_height, width, upload_height,
                     mip_index, upload_type, is_swizzled, !support_dxt))
-                LOG_ERROR_ONCE("GPU BCn decode failed, the texture is not uploaded");
+                fail_upload("GPU BCn decode");
             gpu_decoded = true;
         }
 
@@ -641,7 +647,7 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             if (op != ~0u && pixels == raw_pixels) {
                 if (!upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, nullptr, 0,
                         pixels_per_stride, memory_height, width, upload_height, mip_index, upload_type, gpu_layout, op, texel_bytes))
-                    LOG_ERROR_ONCE("GPU texture layout conversion failed, the texture is not uploaded");
+                    fail_upload("GPU texture layout conversion");
                 gpu_decoded = true;
             }
         }
@@ -775,6 +781,7 @@ void TextureCache::reset_tracking(TextureCacheInfo &info) {
     info.block_rows = 1;
     info.row_pitch_bytes = 0;
     info.partial_capable = false;
+    info.image_whole = false;
     info.pixel_epoch = 0;
     info.palette_epoch = 0;
     info.validated_scene = 0;
@@ -994,6 +1001,30 @@ texture_policy::UploadKind TextureCache::revalidate_entry(TextureCacheInfo &info
     return kind;
 }
 
+// What the image of a tracked entry is made of; none: not for sharing. Two descriptors that differ only in their addresses give the
+// same image for the same bytes: the rest of the descriptor is what the entries are told apart by.
+static std::optional<ImageContent> content_of(const TextureCacheInfo &info, const SceGxmTexture &gxm_texture) {
+    if (gxm_texture.data_addr == 0 || info.chunk_hashes.empty() || gxm::is_yuv_format(gxm::get_base_format(gxm::get_format(gxm_texture))))
+        return std::nullopt;
+    SceGxmTexture descriptor = info.texture;
+    descriptor.data_addr = 0;
+    descriptor.palette_addr = 0;
+    std::vector<uint64_t> parts;
+    parts.reserve(info.chunk_hashes.size() + 4);
+    for (const uint64_t half : std::bit_cast<std::array<uint64_t, 2>>(descriptor))
+        parts.push_back(half);
+    parts.push_back(static_cast<uint64_t>(info.first_level) << 32 | info.texture_size);
+    parts.push_back(info.palette_hash);
+    for (const uint64_t hash : info.chunk_hashes) {
+        // the bytes could not be read
+        if (hash == 0)
+            return std::nullopt;
+        parts.push_back(hash);
+    }
+    const XXH128_hash_t hash = XXH3_128bits(parts.data(), parts.size() * sizeof(uint64_t));
+    return ImageContent{ hash.low64, hash.high64 };
+}
+
 void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemState &mem) {
     R_PROFILE(__func__);
 
@@ -1112,6 +1143,23 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
 
     select(index, gxm_texture);
 
+    std::optional<ImageContent> content;
+    if (upload && !(import_textures || export_textures))
+        content = content_of(*info, gxm_texture);
+    if (content && use_image_with(*content)) {
+        // the GPU has these pixels: the game moved them, or they lie at several addresses
+#if ECV_LAB_PROF
+        ecv::oracle::prof::count(ecv::oracle::prof::C_tex_shared);
+        ecv::oracle::prof::count(ecv::oracle::prof::C_tex_shared_bytes, info->texture_size);
+#endif
+        info->is_imported = false;
+        info->image_whole = true;
+        configure = false;
+        upload = false;
+    } else if (upload && !configure && !image_may_be_written()) {
+        configure = true;
+    }
+
     if (configure) {
         bool need_configure = true;
 
@@ -1131,17 +1179,27 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         if (importing_texture) {
             import_upload_texture();
         } else if (upload_kind == texture_policy::UploadKind::Partial && !configure) {
+            upload_failed = false;
             // only the changed row runs; the rest of the image is kept
             partial_upload = true;
             for (const texture_policy::RowRun &run : partial_runs)
                 upload_texture(gxm_texture, mem, &run);
             partial_upload = false;
             upload_row_offset = 0;
+            info->image_whole = info->image_whole && !upload_failed;
         } else {
+            upload_failed = false;
             upload_texture(gxm_texture, mem);
+            info->image_whole = !upload_failed;
         }
 
         upload_done();
+        // Written between the hash and the upload, the image may hold something else than what was hashed (the trap tells, a write of the
+        // GPU has none)
+        const Address first = (gxm_texture.data_addr << 2) + info->first_level_offset;
+        if (content && info->image_whole && info->pixel_trap && !info->pixel_trap->fired.load() && !(info->palette_trap && info->palette_trap->fired.load())
+            && !gpu_may_write_guest_range(first, (gxm_texture.data_addr << 2) + info->texture_size))
+            image_holds(*content);
         if (export_textures && !importing_texture)
             export_done();
         if (importing_texture)

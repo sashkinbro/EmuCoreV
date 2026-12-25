@@ -75,15 +75,20 @@ struct TextureStagingBuffer {
     uint64_t submit_value = 0;
 };
 
-struct TextureCacheEntry {
+struct TextureImage {
     vkutil::Image texture;
-    bool is_cube;
-    uint16_t mip_count;
-    uint32_t memory_needed;
+    bool is_cube = false;
+    uint16_t mip_count = 1;
+    uint32_t memory_needed = 0;
     // staging bytes of one upload of the whole texture: memory_needed plus the guest bytes the GPU decode stages next to the pixels
     uint32_t staging_needed = 0;
-    // bytes of the image allocation (VMA), counted against the texture budget (texture_memory.h); 0 = no image
-    uint64_t resident_bytes = 0;
+};
+
+struct TextureCacheEntry {
+    // the image may serve other entries with the same content too (shared_images.h); its bytes (VMA) count against the texture budget
+    // (texture_memory.h). Null: none yet
+    SharedImages<TextureImage>::Node *shared = nullptr;
+    TextureImage &image() const { return shared->image; }
     // GPU side of a YUV texture (null for every other texture)
     std::unique_ptr<YuvEntryData> yuv;
 };
@@ -115,8 +120,9 @@ struct VKTextureCache : public TextureCache {
     // ---- memory policy (texture_memory.h, B158) ----
     // dropped images waiting for the GPU (timeline submit tracking; with fences they go to the frame destroy queue)
     texmem::RetireQueue<RetiredImage> retired_images;
-    // bytes of every image the cache currently owns
-    uint64_t resident_bytes = 0;
+    // every image the cache currently owns, those kept for a content that may come back included
+    SharedImages<TextureImage> images;
+    uint64_t resident_bytes() const { return images.total_bytes(); }
     // budget from the probed device-local heap, and the cap learned from an allocation failure (0 = none)
     uint64_t static_budget_bytes = 0;
     uint64_t learned_cap_bytes = 0;
@@ -141,8 +147,13 @@ struct VKTextureCache : public TextureCache {
     bool wait_staging_idle(TextureStagingBuffer &staging);
     // destroys at most max_objects dropped images the GPU is done with
     void collect_retired(size_t max_objects = texmem::max_destroys_per_collect);
-    // drops the image of a cache slot (deferred destruction tied to GPU completion)
-    void retire_image(TextureCacheEntry &entry);
+    // the cache slot uses its image no more; it goes with the last user, or later (texmem::unused_limit)
+    void drop_image(TextureCacheEntry &entry);
+    // the slot gets an image of its own, not created yet
+    TextureImage &new_image(TextureCacheEntry &entry);
+    // destroys an image nobody uses (deferred, tied to GPU completion)
+    void retire_image(TextureImage &image, uint64_t bytes);
+    void drop_yuv(TextureCacheEntry &entry);
     // evicts least recently used slots until `incoming` more bytes fit the budget
     void make_room(uint64_t incoming);
     // creates the image of the slot being configured; an out-of-memory failure evicts, waits for retired memory and retries
@@ -167,6 +178,9 @@ struct VKTextureCache : public TextureCache {
     void configure_texture(const SceGxmTexture &texture) override;
     void upload_texture_impl(SceGxmTextureBaseFormat base_format, uint32_t width, uint32_t height, uint32_t mip_index, const void *pixels, int face, uint32_t pixels_per_stride) override;
     void upload_done() override;
+    bool use_image_with(const ImageContent &content) override;
+    bool image_may_be_written() override;
+    void image_holds(const ImageContent &content) override;
     bool supports_partial_upload() const override { return true; }
     bool gpu_may_write_guest_range(uint32_t begin, uint32_t end) const override;
     bool upload_yuv_gpu(const SceGxmTexture &texture, SceGxmTextureBaseFormat base_format, const uint8_t *src, uint32_t width, uint32_t height, uint32_t stride_pixels, uint32_t layout_width, uint32_t layout_height) override;

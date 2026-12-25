@@ -37,6 +37,7 @@ inline constexpr size_t max_destroys_per_collect = 24;
 // Retired-but-not-completed bytes above this share of the budget make the next miss wait for the oldest submitted retirement:
 // the GPU is that far behind, and allocating more would only grow the peak.
 inline constexpr uint64_t pending_budget_divisor = 2;
+inline constexpr uint64_t unused_budget_divisor = 8;
 
 // Static budget from the size of the device-local heap (0 = unknown: the minimum).
 constexpr uint64_t static_budget(uint64_t device_local_heap_bytes) {
@@ -74,6 +75,11 @@ constexpr uint64_t effective_budget(uint64_t static_bytes, uint64_t texture_resi
 }
 
 // True when an allocation of `incoming` bytes needs evictions first.
+// Bytes of images that are kept though no address holds their content at the moment
+constexpr uint64_t unused_limit(uint64_t budget) {
+    return budget / unused_budget_divisor;
+}
+
 constexpr bool over_budget(uint64_t resident, uint64_t incoming, uint64_t budget) {
     return resident + incoming > budget;
 }
@@ -193,21 +199,53 @@ uint64_t evict_lru(uint64_t resident, uint64_t incoming, uint64_t budget, size_t
 
 // ---- staging -------------------------------------------------------------------------------------------------------------------
 // Upload staging buffers: a buffer is at least staging_chunk_bytes so the many small textures of a loading scene pack into a few
-// buffers instead of each taking one (and forcing a submit + wait once all are taken); a buffer larger than that is kept only while it
-// is needed, the next upload that fits a chunk shrinks it back, so the persistent staging stays bounded.
+// buffers instead of each taking one (and forcing a submit + wait once all are taken). Buffers are filled across scenes and used again
+// as they are: allocating one costs up to a tenth of a second on a phone. Only when all of them together are over staging_keep_bytes a
+// larger one shrinks back with the next upload that fits a chunk, so the persistent staging stays bounded.
 // GPU texture decodes (tex_decode.cpp) one submit may carry is bounded by measured GPU time (decode_cost.h); more are submitted ahead of
 // the scene in separate submits.
 inline constexpr uint32_t staging_chunk_bytes = 4u * 1024u * 1024u;
+inline constexpr uint64_t staging_keep_bytes = 64 * MiB;
 
 constexpr uint32_t staging_size_for(uint32_t needed) {
     return std::max(needed, staging_chunk_bytes);
 }
 
 // The buffer has to be (re)created for an upload of `needed` bytes.
-constexpr bool staging_needs_realloc(bool exists, uint32_t current_size, uint32_t needed) {
+constexpr bool staging_needs_realloc(bool exists, uint32_t current_size, uint32_t needed, uint64_t all_bytes) {
     if (!exists || current_size < needed)
         return true;
-    return current_size > staging_chunk_bytes && needed <= staging_chunk_bytes;
+    return current_size > staging_chunk_bytes && needed <= staging_chunk_bytes && all_bytes > staging_keep_bytes;
+}
+
+struct StagingView {
+    uint32_t size = 0; // 0 = not allocated
+    uint64_t busy_until = 0; // the submit after which the GPU reads it no more; 0 = it does not already, ~0 = not submitted yet
+};
+
+// The buffer the upload after a full one goes to: an idle one that is large enough, otherwise an unallocated one, otherwise an idle one
+// (which has to be reallocated), otherwise the one that has to be waited for the least.
+template <typename View>
+size_t pick_staging(size_t current, size_t count, uint32_t needed, View &&view) {
+    size_t empty = count, idle = count, first_done = (current + 1) % count;
+    uint64_t earliest = ~uint64_t{ 0 };
+    for (size_t step = 1; step <= count; step++) {
+        const size_t index = (current + step) % count;
+        const StagingView buffer = view(index);
+        if (buffer.busy_until != 0) {
+            if (buffer.busy_until < earliest) {
+                earliest = buffer.busy_until;
+                first_done = index;
+            }
+            continue;
+        }
+        if (buffer.size >= needed && buffer.size != 0)
+            return index;
+        size_t &found = buffer.size == 0 ? empty : idle;
+        if (found == count)
+            found = index;
+    }
+    return empty != count ? empty : idle != count ? idle : first_done;
 }
 
 } // namespace renderer::vulkan::texmem

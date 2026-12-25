@@ -325,7 +325,7 @@ void TexDecoder::dispatch_and_copy(VKTextureCache &cache, vk::Pipeline pipeline,
         .imageOffset = { 0, static_cast<int32_t>(cache.upload_row_offset), 0 },
         .imageExtent = { image_width, image_height, 1 }
     };
-    cmd.copyBufferToImage(staging.buffer.buffer, cache.current_texture->texture.image, vk::ImageLayout::eTransferDstOptimal, region);
+    cmd.copyBufferToImage(staging.buffer.buffer, cache.current_texture->image().texture.image, vk::ImageLayout::eTransferDstOptimal, region);
     state.decode_cost.end(cmd, cost_slot);
     staging.used_so_far = static_cast<uint32_t>(align(out_offset + out_bytes, 16));
 }

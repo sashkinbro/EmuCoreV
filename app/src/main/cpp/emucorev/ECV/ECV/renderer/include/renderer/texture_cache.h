@@ -18,6 +18,7 @@
 #pragma once
 
 #include <gxm/types.h>
+#include <renderer/shared_images.h>
 #include <renderer/texture_policy.h>
 #include <util/containers.h>
 #include <util/fs.h>
@@ -87,6 +88,8 @@ struct TextureCacheInfo {
     uint32_t block_rows = 1;
     uint32_t row_pitch_bytes = 0;
     bool partial_capable = false;
+    // the last whole upload reached the image completely
+    bool image_whole = false;
 };
 
 struct SamplerCacheInfo {
@@ -133,6 +136,8 @@ public:
     // upload_texture_impl writes the rows starting at upload_row_offset instead of row 0
     bool partial_upload = false;
     uint32_t upload_row_offset = 0;
+    // a part of the texture being uploaded did not reach the image
+    bool upload_failed = false;
     // Scene the renderer is currently replaying
     uint64_t current_scene = 0;
     // use a separate sampler cache
@@ -181,6 +186,12 @@ public:
     virtual void configure_texture(const SceGxmTexture &texture) = 0;
     virtual void upload_texture_impl(SceGxmTextureBaseFormat base_format, uint32_t width, uint32_t height, uint32_t mip_index, const void *pixels, int face, uint32_t pixels_per_stride) = 0;
     virtual void upload_done() {}
+    // Images by content (shared_images.h). The selected entry gets the image that holds this content already; false: there is none.
+    virtual bool use_image_with(const ImageContent &content) { return false; }
+    // The image of the selected entry is about to be written; false: other entries use it too, this one needs an image of its own.
+    virtual bool image_may_be_written() { return true; }
+    // The image of the selected entry holds this content now, all of it
+    virtual void image_holds(const ImageContent &content) {}
     // Backends that can upload a row range of the first mip (upload_row_offset / partial_upload) keep the other
     // rows of the existing image. Returns false: such uploads are always whole.
     virtual bool supports_partial_upload() const { return false; }

@@ -202,14 +202,35 @@ TEST(TextureMemoryRetire, FlushDestroysEverything) {
 TEST(TextureMemoryStaging, SmallUploadsShareAChunk) {
     EXPECT_EQ(staging_size_for(64 * 1024), staging_chunk_bytes);
     EXPECT_EQ(staging_size_for(staging_chunk_bytes + 16), staging_chunk_bytes + 16);
-    EXPECT_FALSE(staging_needs_realloc(true, staging_chunk_bytes, 64 * 1024));
+    EXPECT_FALSE(staging_needs_realloc(true, staging_chunk_bytes, 64 * 1024, staging_chunk_bytes));
 }
 
 TEST(TextureMemoryStaging, GrowsForBigUploadsAndShrinksBack) {
     const uint32_t big = 40u * 1024u * 1024u; // a 1024^2 RGBA8 cube with mips
-    EXPECT_TRUE(staging_needs_realloc(false, 0, 16));
-    EXPECT_TRUE(staging_needs_realloc(true, staging_chunk_bytes, big));
-    EXPECT_FALSE(staging_needs_realloc(true, big, big - 1));
-    // an oversized buffer is not kept for ordinary uploads: 16 of them would pin hundreds of MiB
-    EXPECT_TRUE(staging_needs_realloc(true, big, 64 * 1024));
+    EXPECT_TRUE(staging_needs_realloc(false, 0, 16, 0));
+    EXPECT_TRUE(staging_needs_realloc(true, staging_chunk_bytes, big, staging_chunk_bytes));
+    EXPECT_FALSE(staging_needs_realloc(true, big, big - 1, 16ull * big));
+    // an oversized buffer serves ordinary uploads too, unless there are many of them: 16 would pin hundreds of MiB
+    EXPECT_FALSE(staging_needs_realloc(true, big, 64 * 1024, big));
+    EXPECT_TRUE(staging_needs_realloc(true, big, 64 * 1024, 2ull * big));
+}
+
+TEST(TextureMemoryStaging, TheNextBufferIsOneThatNeedsNeitherMemoryNorAWait) {
+    std::vector<StagingView> buffers(4);
+    const auto pick = [&](size_t current, uint32_t needed) { return pick_staging(current, buffers.size(), needed, [&](size_t index) { return buffers[index]; }); };
+    EXPECT_EQ(pick(0, 10), 1u); // none allocated yet
+    buffers[0] = { 100, ~uint64_t{ 0 } };
+    buffers[2] = { 100, 0 };
+    EXPECT_EQ(pick(0, 10), 2u); // idle and large enough goes before a new one
+    EXPECT_EQ(pick(0, 200), 1u); // too small: a new one
+    buffers[1] = { 100, 7 };
+    buffers[3] = { 100, 5 };
+    EXPECT_EQ(pick(0, 200), 2u); // reallocated without a wait
+    buffers[2].busy_until = 6;
+    EXPECT_EQ(pick(0, 10), 3u); // the one the GPU is done with first
+    for (StagingView &buffer : buffers)
+        buffer.busy_until = ~uint64_t{ 0 };
+    EXPECT_EQ(pick(3, 10), 0u); // all in the commands being recorded: these are submitted and waited for
+    buffers[3] = { 100, 0 };
+    EXPECT_EQ(pick(3, 10), 3u); // the same buffer, done
 }

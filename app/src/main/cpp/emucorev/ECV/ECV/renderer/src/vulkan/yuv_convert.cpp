@@ -550,7 +550,7 @@ bool YuvConverter::upload(VKTextureCache &cache, TextureCacheEntry &entry, const
     const vk::CommandBuffer cmd = cache.cmd_buffer;
 
     // descriptors: the planes as inputs, the converted texture as output
-    const vk::ImageView dst_view = entry.texture.view;
+    const vk::ImageView dst_view = entry.image().texture.view;
     if (ycbcr) {
         const vk::DescriptorImageInfo input{ .imageView = data.planes[0].view, .imageLayout = vk::ImageLayout::eShaderReadOnlyOptimal };
         const vk::DescriptorImageInfo output{ .imageView = dst_view, .imageLayout = vk::ImageLayout::eGeneral };
@@ -604,7 +604,7 @@ bool YuvConverter::upload(VKTextureCache &cache, TextureCacheEntry &entry, const
 void YuvConverter::finish_upload(VKTextureCache &cache, TextureCacheEntry &entry) {
     YuvEntryData &data = *entry.yuv;
     const vk::CommandBuffer cmd = cache.cmd_buffer;
-    vkutil::Image &dst = entry.texture;
+    vkutil::Image &dst = entry.image().texture;
     data.pending = false;
 
     // the destination is in TransferDst since the staging buffer was prepared
