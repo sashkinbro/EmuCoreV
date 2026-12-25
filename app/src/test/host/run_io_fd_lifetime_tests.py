@@ -60,6 +60,8 @@ def function_body(signature: str) -> str:
     raise AssertionError(f'unterminated function: {signature}')
 
 
+stream_of = function_body('static std::shared_ptr<FileStream> stream_of(')
+not_a_file = function_body('static int not_a_file_result(')
 read_file = function_body('int read_file(void *data, IOState &io,')
 close_file = function_body('int close_file(IOState &io,')
 insert_fd = function_body('template <typename Map, typename Value>\nstatic SceUID insert_io_fd(IOState &io, Map &entries, Value &&value)')
@@ -84,8 +86,11 @@ cpp = r'''
 using SceUID = int;
 using SceSize = unsigned int;
 constexpr int TTY_IN = 1;
-constexpr int SCE_ERROR_ERRNO_EBADFD = -9;
+constexpr int SCE_ERROR_ERRNO_EACCES = -13;
+constexpr int SCE_ERROR_ERRNO_EISDIR = -21;
 constexpr int SCE_ERROR_ERRNO_EMFILE = -24;
+constexpr int SCE_ERROR_ERRNO_EINVAL = -22;
+constexpr int SCE_ERROR_ERRNO_EBADF = -10;
 #define LOG_TRACE_IF(...) ((void)0)
 #define LOG_DEBUG_IF(...) ((void)0)
 #define LOG_WARN(...) ((void)0)
@@ -102,11 +107,14 @@ struct ReadProbe {
     std::atomic<bool> destroyed_during_read{false};
 };
 
-struct FileStats {
+struct FileStream {
     std::shared_ptr<ReadProbe> probe;
-    explicit FileStats(std::shared_ptr<ReadProbe> p) : probe(std::move(p)) {}
-    ~FileStats() { probe->destroyed = true; }
-    int read(void *, int, SceSize size) {
+    mutable std::mutex use;
+    explicit FileStream(std::shared_ptr<ReadProbe> p) : probe(std::move(p)) {}
+    ~FileStream() { probe->destroyed = true; }
+    const void *get() const { return this; }
+    bool can_read() const { return true; }
+    int read(void *, int, SceSize size) const {
         auto held_probe = probe;
         {
             std::lock_guard lock(held_probe->mutex);
@@ -121,13 +129,20 @@ struct FileStats {
     }
 };
 
+struct FileStats {
+    std::shared_ptr<FileStream> stream;
+    explicit FileStats(std::shared_ptr<ReadProbe> p) : stream(std::make_shared<FileStream>(std::move(p))) {}
+    const std::shared_ptr<FileStream> &get_stream() const { return stream; }
+};
+
 struct IOState {
-    std::mutex file_mutex;
+    mutable std::mutex file_mutex;
     int next_fd = 0;
     std::map<SceUID, FileStats> std_files;
     std::map<SceUID, int> tty_files;
+    std::map<SceUID, int> dir_entries;
 };
-''' + insert_fd + '\n' + read_file + '\n' + close_file + r'''
+''' + insert_fd + '\n' + not_a_file + '\n' + stream_of + '\n' + read_file + '\n' + close_file + r'''
 
 int main() {
     std::mutex ids_mutex;
@@ -158,7 +173,6 @@ int main() {
         std::forward_as_tuple(42), std::forward_as_tuple(probe));
     char byte = 0;
     int read_result = -1;
-    std::atomic<bool> close_started{false};
     std::atomic<bool> close_finished{false};
     std::thread reader([&] { read_result = read_file(&byte, io, 42, 1, "fd-test"); });
     {
@@ -166,14 +180,14 @@ int main() {
         probe->changed.wait(lock, [&] { return probe->entered; });
     }
     std::thread closer([&] {
-        close_started = true;
         close_file(io, 42, "fd-test");
         close_finished = true;
     });
-    while (!close_started.load())
-        std::this_thread::yield();
-    std::this_thread::sleep_for(std::chrono::milliseconds(40));
-    const bool close_waited_for_read = !close_finished.load();
+    for (int i = 0; i < 2000 && !close_finished.load(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    const bool close_did_not_wait = close_finished.load();
+    char other = 0;
+    const bool closed_for_others = read_file(&other, io, 42, 1, "fd-test") < 0;
     {
         std::lock_guard lock(probe->mutex);
         probe->release = true;
@@ -184,15 +198,17 @@ int main() {
 
     const bool read_succeeded = read_result == 1;
     const bool object_survived_read = !probe->destroyed_during_read.load();
-    std::printf("%s close waits until the in-flight read releases its fd entry\n",
-        close_waited_for_read ? "PASS" : "FAIL");
+    std::printf("%s close does not wait for a read that is under way\n",
+        close_did_not_wait ? "PASS" : "FAIL");
+    std::printf("%s the descriptor is gone for everybody else at once\n",
+        closed_for_others ? "PASS" : "FAIL");
     std::printf("%s fd object remains alive for the full read call\n",
         object_survived_read ? "PASS" : "FAIL");
     std::printf("%s read returns the requested byte count\n",
         read_succeeded ? "PASS" : "FAIL");
     std::printf("%s concurrent open paths receive distinct fd values\n",
         unique_ids ? "PASS" : "FAIL");
-    return close_waited_for_read && object_survived_read && read_succeeded && unique_ids ? 0 : 1;
+    return close_did_not_wait && closed_for_others && object_survived_read && read_succeeded && unique_ids ? 0 : 1;
 }
 '''
 (out / 'probe.cpp').write_text(cpp, encoding='utf-8')

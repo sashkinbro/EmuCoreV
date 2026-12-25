@@ -11,7 +11,9 @@ assert marker in source, 'missing compile-time specialization of fragment iterat
 start = source.index(marker)
 helper = source[start:source.index('static void create_fragment_inputs(', start)]
 variant = (core / 'renderer/include/renderer/shader_variant.h').read_text()
-variant = variant[variant.index('namespace renderer {'):]
+# only the fragment variant tag encoding; the rest of the header needs the GXM types
+start = variant.index('inline Sha256Hash fragment_shader_variant_hash(')
+variant = 'namespace renderer {\n' + variant[start:variant.index('// Canonical byte description', start)] + '}\n'
 cpp = r'''
 #include <algorithm>
 #include <array>

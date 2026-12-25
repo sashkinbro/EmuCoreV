@@ -86,12 +86,36 @@ TEST(GxmAlphaSurface, RealFragmentCompilerRemapsReadAndWriteOnlyForAlphaSurface)
     };
     shader::Hints hints{};
     hints.color_format = SCE_GXM_COLOR_FORMAT_U8_A;
-    const auto alpha = shader::convert_gxp(program, "alpha-regression", features, hints);
+    // The recompiler's own output: the simplifying pass folds these shuffles into each other (checked below).
+    const auto translate = [&](bool simplify) {
+        return shader::convert_gxp(program, "alpha-regression", features, hints, false, false, nullptr, true, simplify);
+    };
+    // Words of the module without its names and source text, which carry the shader's hash.
+    const auto body = [](const std::vector<uint32_t> &code) {
+        std::vector<uint32_t> words;
+        for (size_t word = 5; word < code.size();) {
+            const auto size = code[word] >> 16;
+            const auto op = code[word] & 0xffff;
+            if (!size || size > code.size() - word)
+                return std::vector<uint32_t>{};
+            if ((op < 2 || op > 8) && op != 330)
+                words.insert(words.end(), code.begin() + word, code.begin() + word + size);
+            word += size;
+        }
+        return words;
+    };
+    const auto alpha = translate(false);
+    const auto alpha_final = body(translate(true).spirv);
     ASSERT_FALSE(alpha.spirv.empty());
     EXPECT_TRUE(has_shuffle(alpha.spirv, { 1, 2, 1, 0 }));
     EXPECT_TRUE(has_shuffle(alpha.spirv, { 3, 1, 2, 3 }));
     hints.color_format = SCE_GXM_COLOR_FORMAT_U8_R;
-    const auto red = shader::convert_gxp(program, "red-control", features, hints);
+    const auto red = translate(false);
+    const auto red_final = body(translate(true).spirv);
+    ASSERT_FALSE(alpha_final.empty());
+    ASSERT_FALSE(red_final.empty());
+    // The remap survives the simplifying pass.
+    EXPECT_NE(alpha_final, red_final);
     ASSERT_FALSE(red.spirv.empty());
     EXPECT_FALSE(has_shuffle(red.spirv, { 1, 2, 1, 0 }));
     EXPECT_FALSE(has_shuffle(red.spirv, { 3, 1, 2, 3 }));
@@ -107,8 +131,8 @@ TEST(GxmAlphaSurface, RealFragmentCompilerRemapsReadAndWriteOnlyForAlphaSurface)
         const auto first = load(alpha_first);
         const auto second = load(!alpha_first);
         const auto reload = load(alpha_first);
-        EXPECT_EQ(has_shuffle(first, { 3, 1, 2, 3 }), alpha_first);
-        EXPECT_EQ(has_shuffle(second, { 3, 1, 2, 3 }), !alpha_first);
+        EXPECT_EQ(body(first), alpha_first ? alpha_final : red_final);
+        EXPECT_EQ(body(second), alpha_first ? red_final : alpha_final);
         EXPECT_EQ(first, reload);
     }
 }

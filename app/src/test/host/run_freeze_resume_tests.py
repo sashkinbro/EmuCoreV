@@ -31,6 +31,7 @@ methods = ['bool ThreadState::wait_for_guest_resume(', 'void ThreadState::resume
            'void ThreadState::park_creation_for_capture(', 'void ThreadState::resume_creation_after_capture(']
 cpp = r'''
 #include <mutex>
+#include <atomic>
 #include <condition_variable>
 #include <future>
 #include <chrono>
@@ -44,7 +45,7 @@ cpp = r'''
 #include <algorithm>
 using namespace std::chrono_literals;
 #define LOG_WARN(...) ((void)0)
-struct CPU{};void stop(CPU&){}void guest_sched_release_for_block(){}
+struct CPU{};void stop(CPU&){}int save_context(CPU&){return 0;}void guest_sched_release_for_block(){}
 enum class ThreadStatus{running,waiting,dormant,suspended};
 enum class WaitOperation{creation_import};
 struct WaitContinuation{struct{uint64_t frame_sequence;WaitOperation operation;std::array<uint32_t,8>args;int context;}state;};
@@ -65,7 +66,8 @@ struct ThreadState {
  bool freeze_waiting=false,world_stopped=false,delete_requested=false,single_stepping=false,suspend_requested=false;
  const char*name="host fixture";int id=1;
  std::shared_ptr<WaitContinuation>creation_wait;std::vector<std::shared_ptr<WaitContinuation>>wait_continuations;
- uint64_t next_continuation_sequence=1;uint32_t last_import_nid=0;int last_import_context=0;
+ uint64_t next_continuation_sequence=1;uint32_t last_import_nid=0;int last_import_context=0;bool last_import_context_valid=true;
+ std::atomic<bool>loop_sync_needed{true};
  bool exiting(){return delete_requested;}void update_status(ThreadStatus s){status=s;status_cond.notify_all();}
  bool wait_for_guest_resume(std::unique_lock<std::mutex>&);void resume_after_session_pause();
  void resume_if_suspended();bool resume_from_world();void resume(bool);ThreadStatus pause_for_session();

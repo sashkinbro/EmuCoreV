@@ -49,10 +49,12 @@ struct SnapshotBatchTestRenderer final : renderer::State {
 
 TEST(RendererBatchSnapshot, BlockedMidBatchWaitRetainsFutureCommandsAndNeverReplaysConsumedPrefix) {
     EmuEnvState env;
-    env.mem.memory = Memory(new uint8_t[0x10000]{}, [](uint8_t *p) { delete[] p; });
+    // Notifications are written only to guest memory that is allocated (renderer::write_notification_value).
+    ASSERT_TRUE(init(env.mem, false));
+    ASSERT_EQ(alloc_at(env.mem, 0x1000, 0x3000, "batch test sync and notifications"), 0x1000u);
     env.renderer = std::make_unique<SnapshotBatchTestRenderer>();
     auto &state = *env.renderer;
-    auto *sync = new (env.mem.memory.get() + 0x1000) SceGxmSyncObject;
+    auto *sync = new (Ptr<SceGxmSyncObject>(0x1000).get(env.mem)) SceGxmSyncObject;
     sync->timestamp_ahead = 1;
     struct Cleanup { EmuEnvState &env; SceGxmSyncObject *sync; ~Cleanup() { renderer::discard_pending_batches(*env.renderer); sync->~SceGxmSyncObject(); } } cleanup{env,sync};
     auto *prefix = renderer::make_command(renderer::generic_command_allocate, renderer::generic_command_free,

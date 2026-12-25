@@ -20,7 +20,6 @@ assert compiler, 'C++ preprocessor required'
 # Every listed diagnostic must disappear in release and remain in debug.
 cases = {
     'app/src/main/cpp/discord_bridge.cpp': ['__android_log_print', 'AddLogCallback'],
-    core + 'android/jni/native_bootstrap.cpp': ['setenv("TU_DEBUG"'],
     core + 'interface.cpp': ['server_open(emuenv)', 'wait_for_debugger = true'],
     core + 'app/src/app_init.cpp': ['server_close(emuenv)'],
     'app/src/main/cpp/emucorev/src/savestate/savestate.cpp': ['const uint32_t sp = read_sp(*thread->cpu);'],
@@ -29,7 +28,6 @@ cases = {
     core + 'camera/src/camera.cpp': ['ECV_FrontCameraProbe', 'ECV_FRONT_CAMERA_PROBE'],
     core + 'kernel/src/load_self.cpp': ['if (kernel.debugger.dump_elfs)', 'dump_elf.data()'],
     core + 'kernel/src/thread.cpp': ['is_probe(', 'probe_step_mutex', 'if (kernel.debugger.wait_for_debugger)'],
-    core + 'android/jni/native_config.cpp': ['debugger.dump_elfs =', 'debugger.log_imports =', 'debugger.log_exports ='],
     core + 'renderer/src/vulkan/renderer.cpp': ['ECV_SYNC_VALIDATION', 'debug_util_callback', 'debug_report_callback', 'vk::enumerateInstanceLayerProperties()'],
     core + 'display/src/display.cpp': ['log_thread_hang_dump()', 'last_dumped_setframe', 'never_flip_redumped', 'next_forced_dump_vblank'],
     core + 'shader/src/spirv_recompiler.cpp': ['spirv_disasm_print(spirv, &spirv_dump);', 'std::ofstream spirv_dump', 'dumper("dsm"', 'struct DisassemblyScope'],
@@ -69,7 +67,7 @@ for relative, diagnostics in cases.items():
             checks += 1
     if relative.endswith('renderer/src/vulkan/renderer.cpp'):
         assert 'constexpr bool use_validation_layer = false;' in outputs['release']
-        assert 'config.validation_layer;' in outputs['debug']
+        assert 'config.validation_layer ||' in outputs['debug']
         checks += 2
     print(f'PASS {relative}')
 

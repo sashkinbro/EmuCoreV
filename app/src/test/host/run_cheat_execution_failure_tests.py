@@ -64,6 +64,7 @@ template<class T> struct Ptr {
 #define LOG_DEBUG(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
+#define LOG_DEBUG_ONCE(...) ((void)0)
 namespace cheat {
 fs::path find_cheat_file(const fs::path&, const std::string&) { return {}; }
 CheatFile parse_cheat_file(const fs::path&, const std::string&) { return {}; }
@@ -79,7 +80,7 @@ constexpr bool JNI_TRUE=true, JNI_FALSE=false;
 #define JNICALL
 struct EmuEnvState { CheatState cheat; MemState mem; };
 EmuEnvState* current=nullptr;
-EmuEnvState* get_emuenv() { return current; }
+namespace ecv { struct Session { EmuEnvState* emuenv() const { return current; } }; Session session() { return {}; } }
 std::string jstring_to_string(JNIEnv*, jstring text) { return text ? text : ""; }
 bool is_live_title(EmuEnvState*, const std::string& title) { return title == "PCSA00029"; }
 cheat::CheatFile load_cheat_file(EmuEnvState&, const std::string&) { return {}; }
@@ -107,10 +108,19 @@ void rejected(CheatState& state, MemState& mem, const char* label) {
     check(!state.file.cheats[0].enabled, "failed cheat is not reported enabled");
     check(cheat::enabled_cheat_count(state)==0, "failed cheat excluded from enabled count");
 }
+// A target that is null, unmapped or out of range may appear later (B054): the line is
+// dropped, the cheat stays on and is tried again at the next vblank.
+void skipped(CheatState& state, MemState& mem, const char* label) {
+    cheat::apply(state, mem, {});
+    check(!state.file.cheats[0].broken, label);
+    check(state.file.cheats[0].enabled, "cheat with an unavailable target stays enabled");
+    check(cheat::enabled_cheat_count(state)==1, "cheat with an unavailable target stays counted");
+}
 int main() {
     EmuEnvState env; current=&env; auto& state=env.cheat; auto& mem=env.mem;
-    install(state, {{0x0200, 0, 99}}); rejected(state,mem,"null direct write is broken");
-    install(state, {{0x0200, 0xFFFE, 99}}); rejected(state,mem,"boundary-crossing direct write is broken");
+    install(state, {{0x0200, 0, 99}}); skipped(state,mem,"null direct write is skipped, not broken");
+    check(get(mem,0)==0,"null direct write changes no bytes");
+    install(state, {{0x0200, 0xFFFE, 99}}); skipped(state,mem,"boundary-crossing direct write is skipped");
     check(get(mem,0xFFFC)==0,"failed crossing write changes no bytes");
     install(state, {{0x0200,0x5000,0x12345678},{0x0100,0x5004,0xABCD},{0x0000,0x5006,0xEF}});
     cheat::apply(state,mem,{});
@@ -118,38 +128,61 @@ int main() {
     check(state.file.cheats[0].enabled && !state.file.cheats[0].broken,"valid cheat stays enabled");
     state.modules.clear(); CheatModule module; module.segments[0]={0xFFFFF000,0x1000}; cheat::add_module(state,module);
     put(mem,0x5000,0);
-    install(state, {{0xB200,0,0},{0x0200,0x6000,99}}); rejected(state,mem,"relative base cannot wrap to mapped memory");
+    install(state, {{0xB200,0,0},{0x0200,0x6000,99}}); skipped(state,mem,"relative base overflow is skipped");
     check(get(mem,0x5000)==0,"overflow does not write wrapped mapped address");
     put(mem,0x6000,0);
     install(state, {{0x4201,0xFFFC,1},{0x0002,4,1},{0x0200,0x6000,77}});
-    rejected(state,mem,"repeat destination failure is broken");
-    check(get(mem,0x6000)==0,"failing repeat stops later lines");
+    skipped(state,mem,"repeat destination failure is skipped");
+    check(get(mem,0xFFFC)==1,"repeat keeps the writes before the unavailable one");
+    check(get(mem,0x6000)==77,"lines after a skipped repeat still run");
+    put(mem,0x7000,0);
     install(state, {{0x4201,0x9000,1},{0x0002,0xFFFFE000,0}});
-    rejected(state,mem,"repeat address arithmetic cannot wrap");
-    install(state, {{0x3201,0x10000,0},{0x3300,0,99}}); rejected(state,mem,"pointer read failure is broken");
-    put(mem,0x5100,0xFFFE);
-    install(state, {{0x3201,0x5100,0},{0x3300,0,99}}); rejected(state,mem,"pointer write failure is broken");
+    skipped(state,mem,"repeat address overflow is skipped");
+    check(get(mem,0x9000)==1 && get(mem,0x7000)==0,"repeat address arithmetic cannot wrap");
+    put(mem,0x6000,0x55667788);
+    install(state, {{0x3201,0x10000,0},{0x3300,0,99}}); skipped(state,mem,"pointer read failure is skipped");
+    put(mem,0x5100,0xFFFE); put(mem,0xFFFC,0);
+    install(state, {{0x3201,0x5100,0},{0x3300,0,99}}); skipped(state,mem,"pointer write failure is skipped");
+    check(get(mem,0xFFFC)==0,"failed pointer write changes no bytes");
     put(mem,0x5100,0xFFFFFFF0);
-    install(state, {{0x3201,0x5100,0x6010},{0x3300,0,99}}); rejected(state,mem,"pointer addition cannot wrap");
+    install(state, {{0x3201,0x5100,0x6010},{0x3300,0,99}}); skipped(state,mem,"pointer addition overflow is skipped");
+    check(get(mem,0x6000)==0x55667788,"pointer addition cannot wrap");
+    put(mem,0x5100,0);
+    install(state, {{0x3201,0x5100,0},{0x3300,0,99}}); skipped(state,mem,"null pointer is skipped");
+    check(get(mem,0)==0,"null pointer is not written through");
+    put(mem,0x5100,0x6000); cheat::apply(state,mem,{});
+    check(get(mem,0x6000)==99,"skipped line runs once the pointer becomes valid");
     put(mem,0x5100,0xFFFC);
-    install(state, {{0x7201,0x5100,0},{0x7700,0,5},{0x0002,4,1}}); rejected(state,mem,"pointer repeat failure is broken");
-    install(state, {{0x5200,0x6000,0x10000}}); rejected(state,mem,"copy source failure is broken");
-    install(state, {{0x5200,0x10000,0x6000}}); rejected(state,mem,"copy destination failure is broken");
+    install(state, {{0x7201,0x5100,0},{0x7700,0,5},{0x0002,4,1}}); skipped(state,mem,"pointer repeat failure is skipped");
+    check(get(mem,0xFFFC)==5,"pointer repeat keeps the writes before the unavailable one");
+    put(mem,0x6000,0x55667788);
+    install(state, {{0x5200,0x6000,0x10000}}); skipped(state,mem,"copy source failure is skipped");
+    check(get(mem,0x6000)==0x55667788,"failed copy source leaves the destination");
+    install(state, {{0x5200,0x10000,0x6000}}); skipped(state,mem,"copy destination failure is skipped");
     put(mem,0x5100,0x10000); put(mem,0x5200,0x6000);
     install(state, {{0x8201,0x5100,0},{0x8800,0,0},{0x8601,0x5200,0},{0x8900,0,0}});
-    rejected(state,mem,"pointer copy destination failure is broken");
-    install(state, {{0xA200,0x10000,0xE1A00000}}); rejected(state,mem,"ARM inaccessible source is broken");
+    skipped(state,mem,"pointer copy destination failure is skipped");
+    install(state, {{0xA200,0x10000,0xE1A00000}}); skipped(state,mem,"ARM inaccessible source is skipped");
+    check(state.file.cheats[0].saved_memory.empty(),"inaccessible ARM source saves nothing");
     put(mem,0x6000,0x11223344); unsigned invalidated=0;
+    const auto count_invalidation=[&](uint32_t,size_t){++invalidated;};
     install(state, {{0xA200,0x6000,0xE1A00000},{0x0200,0,5}});
-    cheat::apply(state,mem,[&](uint32_t,size_t){++invalidated;});
-    check(state.file.cheats[0].broken && !state.file.cheats[0].enabled,"later write failure disables ARM cheat");
+    cheat::apply(state,mem,count_invalidation); cheat::apply(state,mem,count_invalidation);
+    check(get(mem,0x6000)==0xE1A00000 && !state.file.cheats[0].broken && invalidated==1,"unavailable later write keeps the ARM patch");
+    check(cheat::set_cheat_enabled(state,0,false,mem,count_invalidation) && get(mem,0x6000)==0x11223344 && invalidated==2,"turning the cheat off restores original ARM code");
+    // $03.. is a width that does not exist: the code can never run and the cheat is broken for good.
+    invalidated=0;
+    install(state, {{0xA200,0x6000,0xE1A00000},{0x0300,0x6100,5}});
+    cheat::apply(state,mem,count_invalidation);
+    check(state.file.cheats[0].broken && !state.file.cheats[0].enabled,"malformed later line disables ARM cheat");
+    check(cheat::enabled_cheat_count(state)==0,"broken cheat excluded from enabled count");
     check(get(mem,0x6000)==0x11223344 && state.file.cheats[0].saved_memory.empty(),"later failure restores original ARM code immediately");
     check(invalidated==2,"patch and failure restoration both invalidate JIT");
     install(state, {{0x0200,0x6000,1}});
     check(!Java_com_sbro_emucorev_core_CheatBridge_setCheatEnabled(nullptr,0,"PCSA00029",99,true),"JNI rejects stale live cheat index");
     state.file.cheats.clear();
     check(!Java_com_sbro_emucorev_core_CheatBridge_setAllCheatsEnabled(nullptr,0,"PCSA00029",true),"JNI rejects empty live group enable");
-    install(state, {{0x0200,0,1}}); cheat::apply(state,mem,{});
+    install(state, {{0x0300,0x6100,1}}); rejected(state,mem,"malformed write is broken");
     check(!Java_com_sbro_emucorev_core_CheatBridge_setCheatEnabled(nullptr,0,"PCSA00029",0,true),"failed cheat needs reload rather than false retry success");
     check(!state.file.cheats[0].enabled,"failed retry remains off");
     cheat::Cheat valid; valid.lines={{0x0200,0x6000,7}}; state.file.cheats.push_back(valid);

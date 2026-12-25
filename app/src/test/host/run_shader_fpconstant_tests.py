@@ -29,15 +29,25 @@ for end in range(opening, len(source)):
 else:
     raise AssertionError('FPCONSTANT block')
 
+# the production helpers the block calls
+helpers = source[source.index('static std::optional<float> constant_channel_value('):source.index('// An F16 operand made of constants only')]
+
 cpp = r'''
 #include <shader/usse_constant_table.h>
 #include <bit>
+#include <bitset>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
+#include <optional>
 #include <vector>
 namespace usse = shader::usse;
-enum class DataType {F32,F16,UINT32,INT32,UINT16,INT16};
+enum class DataType {INT8,INT16,INT32,C10,F16,F32,UINT8,UINT16,UINT32,O8};
+bool is_unsigned_integer_data_type(DataType t){return t==DataType::UINT16||t==DataType::UINT32||t==DataType::UINT8;}
+bool is_signed_integer_data_type(DataType t){return t==DataType::INT16||t==DataType::INT8||t==DataType::INT32;}
+constexpr float half_max=65504.0f;
 enum class RegisterBank {FPCONSTANT};
 enum class SwizzleChannel {C_X,C_Y,C_Z,C_W,C_0,C_1,C_2,C_H};
 struct Operand {RegisterBank bank=RegisterBank::FPCONSTANT;DataType type;int num;SwizzleChannel swizzle[4];int flags=0;};
@@ -61,7 +71,12 @@ struct Builder {
 };
 }
 struct SpirvUtilFunctions {};
+struct {bool half_arithmetic=false;} features;
 spv::Id apply_modifiers(spv::Builder&,SpirvUtilFunctions&,int,spv::Id value){return value;}
+size_t dest_mask_to_comp_count(Imm4 mask){return std::bitset<4>(mask).count();}
+''' + helpers + r'''
+// Only devices with half arithmetic take this path, and this probe runs without it.
+spv::Id load_half_constants(spv::Builder&,SpirvUtilFunctions&,int,const std::vector<float>&){std::abort();}
 spv::Id load_constant(spv::Builder& b,SpirvUtilFunctions& utils,Operand op,Imm4 dest_mask){
  auto type_f32=b.makeFloatType(32);
 ''' + block + r'''

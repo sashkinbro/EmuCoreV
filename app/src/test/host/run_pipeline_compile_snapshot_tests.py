@@ -50,7 +50,8 @@ using Sha256Hash=std::array<uint8_t,32>;
 struct SceGxmColorSurface {Ptr<void> data; SceGxmColorFormat colorFormat;};
 struct SceGxmDepthStencilSurface {uint32_t value=0;};
 struct SceGxmVertexProgram {}; struct SceGxmFragmentProgram {};
-namespace vk {using Pipeline=uint64_t;using RenderPass=uint64_t;}
+namespace vk {using Pipeline=uint64_t;using RenderPass=uint64_t;enum class SampleCountFlagBits{e1=1};}
+struct ProgramSource {}; struct PipelineDsInfo {uint32_t value=0;}; namespace dsmodel {enum class PassVariant {Default};}
 namespace shader {struct Hints {uint32_t value=0;};}
 '''
 for name in ('GXMStreamInfo', 'GxmStencilStateOp', 'GxmStencilStateValues', 'GxmRecordState'):
@@ -58,13 +59,15 @@ for name in ('GXMStreamInfo', 'GxmStencilStateOp', 'GxmStencilStateValues', 'Gxm
 cpp += 'constexpr size_t record_pipeline_len = offsetof(GxmRecordState, vertex_streams);\n'
 cpp += block(source, 'struct CompileRequest {') + ';\n'
 begin = source.index('        CompileRequest *request = new CompileRequest;')
-end = source.index('        it->second = pipeline_compiling;', begin)
+end = source.index('        it->second = kPipelineCompiling;', begin)
 cpp += r'''
 CompileRequest* queued_snapshot(const GxmRecordState& record) {
  struct {vk::Pipeline second;} slot{};auto it=&slot;
- SceGxmPrimitiveType type=SCE_GXM_PRIMITIVE_TRIANGLES;vk::RenderPass render_pass=19;
+ SceGxmPrimitiveType pipe_type=SCE_GXM_PRIMITIVE_TRIANGLES;vk::RenderPass render_pass=19;
  SceGxmVertexProgram vertex_program_gxm;SceGxmFragmentProgram fragment_program_gxm;
  struct {shader::Hints shader_hints;} context{{41}};
+ ProgramSource vertex_source,fragment_source;PipelineDsInfo ds_info;dsmodel::PassVariant variant{};
+ vk::SampleCountFlagBits samples=vk::SampleCountFlagBits::e1;const bool already_in_cache=false;
 '''
 cpp += source[begin:end] + '\nreturn request;\n}\n'
 # Exact extent is a safety prerequisite: get_record() must designate a complete

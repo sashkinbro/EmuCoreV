@@ -14,7 +14,7 @@ options = arguments.parse_args()
 out = root / 'app/build/usse-control-flow-probe'
 out.mkdir(parents=True, exist_ok=True)
 vendor = root / 'app/src/main/cpp/emucorev/ECV'
-core = vendor / 'vita3k'
+core = vendor / 'ECV'
 external = vendor / 'external'
 if os.name == 'nt' and Path('C:/msys64/ucrt64/bin').is_dir():
     os.environ['PATH'] = 'C:/msys64/ucrt64/bin;' + os.environ['PATH']

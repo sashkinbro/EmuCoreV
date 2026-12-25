@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <renderer/vulkan/guest_forward.h>
+#include <renderer/vulkan/unread_pictures.h>
 
 #include <atomic>
 #include <cstring>
@@ -357,4 +358,185 @@ TEST(GuestForward, ReaderAndGpuAtTheSameTime) {
     guest.draw(77);
     if (guest.forward.defer(rows))
         EXPECT_EQ(guest.touch(0x11000), 77);
+}
+
+// The guest's side of a fault: what only the GPU has is asked for and waited for, then the page opens
+static uint8_t read_as_guest(Guest &guest, const Address address, const std::function<void(Address)> &ask) {
+    std::unique_lock<std::recursive_mutex> lock(guest.mutex);
+    while (!guest.forward.missing_at(address).empty()) {
+        lock.unlock();
+        const bool there = guest.forward.fetch(address, std::chrono::seconds(20), [&](const std::vector<Address> &ids) {
+            for (const Address id : ids)
+                ask(id);
+        });
+        lock.lock();
+        if (!there) {
+            ADD_FAILURE() << "it never came";
+            break;
+        }
+    }
+    return guest.touch(address);
+}
+
+TEST(GuestForward, APictureLeftOnTheGpuComesWhenItIsAskedFor) {
+    Guest guest;
+    constexpr Address first = Guest::base + 0x1000;
+    guest.forward.leave(first, first, 0x3000);
+    EXPECT_EQ(guest.told, 1);
+    EXPECT_TRUE(guest.forward.missing_at(first - 1).empty());
+    EXPECT_TRUE(guest.forward.missing_at(first + 0x3000).empty());
+    EXPECT_FALSE(guest.forward.fetch(first, std::chrono::milliseconds(1), [](const auto &) {}));
+    EXPECT_TRUE(guest.forward.fetch(first - 1, std::chrono::milliseconds(1), [](const auto &) {}));
+
+    std::thread renderer;
+    const uint8_t seen = read_as_guest(guest, first + 0x2345, [&](const Address id) {
+        EXPECT_EQ(id, first);
+        renderer = std::thread([&]() {
+            guest.draw(7);
+            EXPECT_TRUE(guest.forward.defer(guest.rows(first, 0x3000, 0x3000, 1)));
+            guest.forward.arrived(first);
+        });
+    });
+    renderer.join();
+    EXPECT_EQ(seen, 7);
+    EXPECT_EQ(guest.touch(first), 7);
+    EXPECT_TRUE(guest.forward.missing_at(first).empty());
+}
+
+TEST(GuestForward, TheNewestPictureCoversTheOnesBeforeIt) {
+    Guest guest;
+    constexpr Address first = Guest::base;
+    guest.draw(1);
+    ASSERT_TRUE(guest.forward.defer(guest.rows(first, 0x2000, 0x2000, 1)));
+    for (int scene = 0; scene < 40; scene++)
+        guest.forward.leave(first, first, 0x2000);
+    EXPECT_EQ(guest.forward.missing_at(first).size(), 1u);
+    EXPECT_EQ(guest.memory[0], 0);
+    guest.draw(9);
+    ASSERT_TRUE(guest.forward.defer(guest.rows(first, 0x2000, 0x2000, 1)));
+    guest.forward.arrived(first);
+    EXPECT_EQ(guest.touch(first + 0x1fff), 9);
+}
+
+TEST(GuestForward, ANeighbourOnTheSamePageHasToWaitToo) {
+    Guest guest;
+    constexpr Address first = Guest::base + 0x1200;
+    guest.memory[0x1000] = 55;
+    guest.forward.leave(first, first, 0x1000);
+    EXPECT_EQ(guest.forward.missing_at(Guest::base + 0x1000), std::vector<Address>{ first });
+    guest.draw(3);
+    ASSERT_TRUE(guest.forward.defer(guest.rows(first, 0x1000, 0x1000, 1)));
+    guest.forward.arrived(first);
+    EXPECT_EQ(guest.touch(Guest::base + 0x1000), 55);
+    EXPECT_EQ(guest.touch(first), 3);
+}
+
+TEST(GuestForward, NobodyWaitsAfterTheEnd) {
+    Guest guest;
+    guest.forward.leave(Guest::base, Guest::base, 0x1000);
+    guest.forward.leave(Guest::base + 0x1000, Guest::base + 0x1000, 0x1000);
+    std::thread reader([&]() { EXPECT_TRUE(guest.forward.fetch(Guest::base, std::chrono::seconds(20), [](const auto &) {})); });
+    guest.forward.nothing_missing();
+    reader.join();
+    guest.forward.leave(Guest::base, Guest::base, 0x1000);
+    guest.forward.forget();
+    EXPECT_TRUE(guest.forward.missing_at(Guest::base).empty());
+}
+
+TEST(GuestForward, TellsWhereSomebodyHasLooked) {
+    Guest guest;
+    EXPECT_TRUE(guest.forward.take_looks().empty());
+    ASSERT_TRUE(guest.forward.defer(guest.rows(Guest::base, 0x1000, 0x1000, 1)));
+    guest.touch(Guest::base + 0x123);
+    EXPECT_EQ(guest.forward.take_looks(), std::vector<Address>{ Guest::base + 0x123 });
+    EXPECT_TRUE(guest.forward.take_looks().empty());
+}
+
+// One thread draws picture after picture and leaves them, one brings what is asked for, and the guest reads: never something older than
+// what was finished before it began to look
+TEST(GuestForward, AReaderNeverSeesAnOlderPicture) {
+    Guest guest;
+    constexpr Address first = Guest::base;
+    uint8_t image = 0;
+    std::atomic<int> finished{ 0 };
+    std::atomic<bool> asked{ false }, stop{ false };
+    std::thread renderer([&]() {
+        int copy_next = 0; // whoever has waited gets the next ones at once, as with UnreadPictures: else it would never catch up
+        const auto copy = [&]() {
+            {
+                const std::lock_guard<std::recursive_mutex> lock(guest.mutex);
+                guest.draw(image);
+            }
+            guest.forward.defer(guest.rows(first, 0x1000, 0x1000, 1));
+        };
+        for (int scene = 1; !stop; scene = scene % 250 + 1) {
+            image = static_cast<uint8_t>(scene);
+            if (copy_next > 0) {
+                copy_next--;
+                copy();
+            } else {
+                guest.forward.leave(first, first, 0x1000);
+            }
+            finished = scene;
+            for (int i = 0; i < 50 && !asked && !stop; i++)
+                std::this_thread::yield();
+            if (asked.exchange(false)) {
+                copy();
+                guest.forward.arrived(first);
+                copy_next = 5;
+            }
+        }
+        guest.forward.nothing_missing();
+    });
+    for (int i = 0; i < 20000; i++) {
+        const int before = finished;
+        const uint8_t seen = read_as_guest(guest, first + 5, [&](Address) { asked = true; });
+        const int after = finished;
+        const int newer = (seen - before + 250) % 250;
+        ASSERT_LE(newer, (after - before + 250) % 250 + 1) << "saw " << int(seen) << " after " << before << ", now " << after;
+    }
+    stop = true;
+    renderer.join();
+}
+
+TEST(UnreadPictures, StayOnlyWhileNobodyReadsThem) {
+    renderer::vulkan::UnreadPictures pictures;
+    constexpr Address address = 0x60000000;
+    EXPECT_FALSE(pictures.unread(address, 100, 100));
+    EXPECT_FALSE(pictures.unread(address, 103, 100));
+    EXPECT_TRUE(pictures.unread(address, 104, 100));
+
+    pictures.read(address, 110, false);
+    EXPECT_FALSE(pictures.unread(address, 139, 100));
+    EXPECT_TRUE(pictures.unread(address, 140, 100));
+    EXPECT_TRUE(pictures.unread(address + 0x1000, 111, 100));
+}
+
+TEST(UnreadPictures, WhoeverWaitsAgainAndAgainGetsThemEveryTime) {
+    renderer::vulkan::UnreadPictures pictures;
+    constexpr Address address = 0x60000000;
+    uint64_t frame = 1000, waits = 0;
+    // a reader every 10 frames for two hours of play
+    for (; frame < 1000 + 2 * 3600 * 60; frame += 10) {
+        const bool left = pictures.unread(address, frame, 0);
+        waits += left;
+        pictures.read(address, frame, left);
+    }
+    EXPECT_LE(waits, 1u);
+    // one every 1000 frames
+    pictures.forget();
+    waits = 0;
+    for (frame = 1000; frame < 1000 + 2 * 3600 * 60; frame += 1000) {
+        const bool left = pictures.unread(address, frame, 0);
+        waits += left;
+        pictures.read(address, frame, left);
+    }
+    EXPECT_LE(waits, 4u);
+}
+
+TEST(UnreadPictures, ForgetsTheOldOnesFirst) {
+    renderer::vulkan::UnreadPictures pictures;
+    for (Address i = 0; i < 5000; i++)
+        pictures.read(i * 0x1000, i, true);
+    EXPECT_FALSE(pictures.unread(4999 * 0x1000, 5000, 0));
 }

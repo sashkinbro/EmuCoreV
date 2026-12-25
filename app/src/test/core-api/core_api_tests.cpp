@@ -126,13 +126,13 @@ TEST(GuestIo, failed_host_open_is_not_registered_and_null_stream_operations_retu
 
     const auto fd = open_file(io, "savedata0:unopenable.bin", SCE_O_WRONLY | SCE_O_CREAT,
         root.path, "io_failed_open_test");
-    EXPECT_EQ(fd, SCE_ERROR_ERRNO_EBADFD);
+    EXPECT_EQ(fd, SCE_ERROR_ERRNO_EACCES);
     EXPECT_TRUE(io.std_files.empty());
 
     FileStats missing_stream("savedata0:missing.bin", "savedata0/missing.bin", savedata / "missing.bin", SCE_O_WRONLY);
     constexpr char byte = 'x';
-    EXPECT_EQ(missing_stream.write(&byte, 1, 1), SCE_ERROR_ERRNO_EBADFD);
-    EXPECT_EQ(missing_stream.truncate(0), SCE_ERROR_ERRNO_EBADFD);
+    EXPECT_EQ(missing_stream.write(&byte, 1, 1), SCE_ERROR_ERRNO_EBADF);
+    EXPECT_EQ(missing_stream.truncate(0), SCE_ERROR_ERRNO_EBADF);
 }
 
 TEST(GuestDiagnosticMemory, null_page_and_protected_pages_fail_without_a_host_fault) {
@@ -162,25 +162,41 @@ DECL_EXPORT(int, sceGxmColorSurfaceInit, SceGxmColorSurface *surface, SceGxmColo
 DECL_EXPORT(void, sceGxmColorSurfaceGetClip, const SceGxmColorSurface *surface, uint32_t *xMin, uint32_t *yMin, uint32_t *xMax, uint32_t *yMax);
 DECL_EXPORT(void, sceGxmColorSurfaceSetClip, SceGxmColorSurface *surface, uint32_t xMin, uint32_t yMin, uint32_t xMax, uint32_t yMax);
 
+// The console takes no buffer shorter than the longest user name (17 bytes, probe twin25).
+TEST(GuestUserName, buffer_shorter_than_the_longest_name_is_rejected_without_writes) {
+    EmuEnvState env;
+    env.io.user_name = "Player";
+    for (const SceSize size : { 1u, 3u, static_cast<unsigned>(SCE_SYSTEM_PARAM_USERNAME_MAXSIZE - 1) }) {
+        SCOPED_TRACE(size);
+        std::array<SceChar8, 64> buffer;
+        buffer.fill(static_cast<SceChar8>(0x5A));
+        EXPECT_EQ(export_sceAppUtilSystemParamGetString(env, 0, "test", SCE_SYSTEM_PARAM_ID_USER_NAME, buffer.data(), size),
+            static_cast<int>(SCE_APPUTIL_ERROR_PARAMETER));
+        for (size_t index = 0; index < buffer.size(); ++index)
+            EXPECT_EQ(buffer[index], 0x5A) << index;
+    }
+}
+
 TEST(GuestUserName, bounded_buffer_uses_the_configured_name_and_preserves_canaries) {
     EmuEnvState env;
     env.io.user_name = "Player";
     std::array<SceChar8, 64> buffer;
     buffer.fill(static_cast<SceChar8>(0x5A));
-    EXPECT_EQ(export_sceAppUtilSystemParamGetString(env, 0, "test", SCE_SYSTEM_PARAM_ID_USER_NAME, buffer.data(), 3), 0);
-    EXPECT_STREQ(reinterpret_cast<char *>(buffer.data()), "Pl");
-    for (size_t index = 3; index < buffer.size(); ++index)
+    EXPECT_EQ(export_sceAppUtilSystemParamGetString(env, 0, "test", SCE_SYSTEM_PARAM_ID_USER_NAME, buffer.data(), SCE_SYSTEM_PARAM_USERNAME_MAXSIZE), 0);
+    EXPECT_STREQ(reinterpret_cast<char *>(buffer.data()), "Player");
+    for (size_t index = SCE_SYSTEM_PARAM_USERNAME_MAXSIZE; index < buffer.size(); ++index)
         EXPECT_EQ(buffer[index], 0x5A) << index;
 }
 
-TEST(GuestUserName, one_byte_buffer_is_a_terminated_empty_string) {
+TEST(GuestUserName, long_name_is_truncated_and_terminated_inside_the_longest_name) {
     EmuEnvState env;
-    env.io.user_name = "Player";
+    env.io.user_name = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     std::array<SceChar8, 64> buffer;
     buffer.fill(static_cast<SceChar8>(0x5A));
-    EXPECT_EQ(export_sceAppUtilSystemParamGetString(env, 0, "test", SCE_SYSTEM_PARAM_ID_USER_NAME, buffer.data(), 1), 0);
-    EXPECT_EQ(buffer[0], 0);
-    EXPECT_EQ(buffer[1], 0x5A);
+    EXPECT_EQ(export_sceAppUtilSystemParamGetString(env, 0, "test", SCE_SYSTEM_PARAM_ID_USER_NAME, buffer.data(), static_cast<SceSize>(buffer.size())), 0);
+    EXPECT_STREQ(reinterpret_cast<char *>(buffer.data()), "ABCDEFGHIJKLMNOP");
+    for (size_t index = SCE_SYSTEM_PARAM_USERNAME_MAXSIZE; index < buffer.size(); ++index)
+        EXPECT_EQ(buffer[index], 0x5A) << index;
 }
 
 TEST(GuestUserName, empty_or_null_buffer_is_rejected_without_writes) {
@@ -221,7 +237,9 @@ TEST(GuestTouch, canceled_pointer_releases_only_its_contact_and_ignores_duplicat
     finger.fingerID = 22;
     handle_touch_event(env.touch, finger);
     ASSERT_EQ(env.touch.front.count, 2);
-    touch_front::end_sampling(env.touch.front);
+    // contacts the game has seen for long enough end as soon as they are released
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i)
+        touch_front::end_sampling(env.touch.front);
     const auto remaining_touch_id = env.touch.front.finger[1].touchID;
 
     finger.type = hostio::FINGER_CANCELED;
@@ -236,11 +254,27 @@ TEST(GuestTouch, canceled_pointer_releases_only_its_contact_and_ignores_duplicat
     finger.fingerID = 22;
     handle_touch_event(env.touch, finger);
     EXPECT_EQ(env.touch.front.count, 0);
+
+    // one canceled before the game could see it stays for MIN_SAMPLES samplings
+    finger.type = hostio::FINGER_DOWN;
+    finger.fingerID = 33;
+    handle_touch_event(env.touch, finger);
+    finger.type = hostio::FINGER_CANCELED;
+    handle_touch_event(env.touch, finger);
+    for (int i = 0; i < touch_front::MIN_SAMPLES; ++i) {
+        ASSERT_EQ(env.touch.front.count, 1) << i;
+        touch_front::end_sampling(env.touch.front);
+    }
+    EXPECT_EQ(env.touch.front.count, 0);
 }
 
 TEST(GuestSimpleEvent, named_open_and_delete_leave_unrelated_event_flags_intact) {
     EmuEnvState env;
-    const auto event = simple_event_create(env.kernel, env.mem, "test", "named-event", 0, 0, 1);
+    // only an object created to be opened (attribute 0x80) is found by its name
+    const auto unopenable = simple_event_create(env.kernel, env.mem, "test", "private-event", 0, 0, 0);
+    ASSERT_GT(unopenable, 0);
+    EXPECT_LT(simple_event_find(env.kernel, "test", "private-event"), 0);
+    const auto event = simple_event_create(env.kernel, env.mem, "test", "named-event", 0, 0x80, 0x1000000);
     ASSERT_GT(event, 0);
     const auto flag = std::make_shared<EventFlag>(0);
     env.kernel.eventflags.emplace(event, flag);
@@ -443,5 +477,37 @@ using KernelHostLifetimeEnv = EmuEnvState;
 #include "trophy_context_lifecycle_tests.inc"
 #include "trophy_stream_lifetime_tests.inc"
 #include "kernel_mutex_validation_tests.inc"
+#include "kernel_console_answers_tests.inc"
+
+// every pair of a priority and a set of cores was tried on a console (lab programs twin7 and twin31)
+TEST(KernelConsoleAnswers, a_game_gets_every_priority_with_every_set_of_cores) {
+    KernelState kernel;
+    for (const uint32_t sdk : { 0x01800000u, 0x02500000u, 0x03150000u, 0x03570000u }) {
+        for (const int priority : { 64, 65, 100, 127, 128, 160, 191 }) {
+            for (int cores = 0; cores < 8; cores++)
+                EXPECT_TRUE(kernel.cores_go_with_priority(priority, cores << 16, sdk)) << priority << " " << cores;
+        }
+    }
+}
+
+// a program of SDK 1.50 and before, or one that states no version, is held to stricter rules
+TEST(KernelConsoleAnswers, priorities_that_go_with_the_cores) {
+    KernelState kernel;
+    const int all = SCE_KERNEL_CPU_MASK_USER_ALL;
+    for (const uint32_t sdk : { 0u, 0x01000000u, 0x01500000u }) {
+        for (const int one : { 0x10000, 0x20000, 0x40000 }) {
+            EXPECT_TRUE(kernel.cores_go_with_priority(64, one, sdk));
+            EXPECT_TRUE(kernel.cores_go_with_priority(127, one, sdk));
+            EXPECT_FALSE(kernel.cores_go_with_priority(128, one, sdk));
+        }
+        for (const int two : { 0x30000, 0x50000, 0x60000 }) {
+            EXPECT_FALSE(kernel.cores_go_with_priority(100, two, sdk));
+            EXPECT_FALSE(kernel.cores_go_with_priority(160, two, sdk));
+        }
+        EXPECT_FALSE(kernel.cores_go_with_priority(127, all, sdk));
+        EXPECT_TRUE(kernel.cores_go_with_priority(128, all, sdk));
+        EXPECT_TRUE(kernel.cores_go_with_priority(191, 0, sdk));
+    }
+}
 #include "kernel_condition_signal_tests.inc"
 #include "cheat_execution_failure_tests.inc"

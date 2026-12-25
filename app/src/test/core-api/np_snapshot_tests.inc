@@ -63,8 +63,12 @@ TEST(NpSnapshotRestore, UninitializedSnapshotDoesNotForceInitialization) {
     state.inited = true;
     apply_np(state, std::move(snapshot));
     EXPECT_FALSE(state.inited);
-    EXPECT_TRUE(supports_engine_version(15));
-    EXPECT_TRUE(supports_engine_version(16));
+    // Only saves of this engine version are read.
+    EXPECT_TRUE(supports_engine_version(kEngineVersion));
+    EXPECT_FALSE(supports_engine_version(kEngineVersion - 1));
+    EXPECT_FALSE(supports_engine_version(kEngineVersion + 1));
+    EXPECT_FALSE(supports_engine_version(15));
+    EXPECT_FALSE(supports_engine_version(16));
 }
 
 TEST(NpSnapshotRestore, RejectsMalformedPayloadAndUnmappedCallback) {

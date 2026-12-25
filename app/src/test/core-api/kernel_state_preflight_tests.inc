@@ -125,7 +125,7 @@ TEST(KernelStatePreflight, excluded_display_uid_cannot_silently_lose_lock_owners
     EXPECT_TRUE(validate_excluded_thread_lock_ownership(env.kernel, display->id, error));
     env.kernel.mutexes.clear();
     auto rw = std::make_shared<RWLock>(0);
-    rw->owners.emplace(display, 1);
+    rw->take(display->id, true);
     env.kernel.rwlocks.emplace(501, rw);
     EXPECT_FALSE(validate_excluded_thread_lock_ownership(env.kernel, display->id, error));
     env.kernel.rwlocks.clear();
@@ -177,6 +177,25 @@ struct KernelPreflightFixture {
     }
 };
 } // namespace
+TEST(KernelStatePreflight, wait_for_a_gxm_notification_is_kept_with_its_address_and_value) {
+    KernelPreflightFixture fixture;
+    fixture.sync.objects.clear();
+    WaitContinuationSnapshot wait;
+    wait.frame_sequence = 1;
+    wait.operation = WaitOperation::gxm_notification;
+    wait.args = { 0x4000, 7, 1 };
+    wait.target = { SCE_KERNEL_WAITTYPE_EVENT, 0 };
+    fixture.threads[0].waits = { wait };
+    std::string error;
+    EXPECT_TRUE(fixture.valid(error)) << error;
+    emucorev::savestate::BufferWriter writer;
+    emucorev::savestate::write_thread_snapshots(writer, fixture.threads);
+    std::vector<ThreadState::Snapshot> decoded;
+    ASSERT_TRUE(emucorev::savestate::parse_thread_snapshots(writer.data(), decoded, error)) << error;
+    EXPECT_EQ(decoded[0].waits[0].args[1], 7u);
+    fixture.threads[0].waits[0].args[0] = 0x9000; // not memory of the game
+    EXPECT_FALSE(fixture.valid(error));
+}
 TEST(KernelStatePreflight, production_thread_codec_preserves_queue_and_callback_frames) {
     using namespace emucorev::savestate;
     KernelPreflightFixture fixture;
@@ -257,7 +276,7 @@ TEST(KernelStatePreflight, deleted_completed_object_is_valid_but_deleted_queued_
 }
 TEST(KernelStatePreflight, production_sync_decoder_rejects_invalid_boolean_and_duplicate_object_ids) {
     using namespace emucorev::savestate;
-    const auto encode = [](bool duplicate) {
+    const auto encode = [](bool duplicate, int count = 0) {
         BufferWriter writer;
         writer.u32(2);
         writer.u64(123);
@@ -273,7 +292,7 @@ TEST(KernelStatePreflight, production_sync_decoder_rejects_invalid_boolean_and_d
             std::array<char, KERNELOBJECT_MAX_NAME_LENGTH + 1> name{};
             writer.append(name.data(), name.size());
             writer.i32(2);
-            writer.i32(0);
+            writer.i32(count);
             writer.i32(0);
         }
         for (int family = 3; family < 10; ++family)
@@ -286,6 +305,10 @@ TEST(KernelStatePreflight, production_sync_decoder_rejects_invalid_boolean_and_d
     ASSERT_TRUE(parse_kernel_sync(bytes, parsed, error)) << error;
     ASSERT_EQ(parsed.objects.size(), 1u);
     EXPECT_FALSE(parse_kernel_sync(encode(true), parsed, error));
+    // a game may signal with a negative number, the count goes below zero (Mortal Kombat could not be saved)
+    ASSERT_TRUE(parse_kernel_sync(encode(false, -3), parsed, error)) << error;
+    EXPECT_EQ(static_cast<int32_t>(parsed.objects[0].values[1]), -3);
+    EXPECT_FALSE(parse_kernel_sync(encode(false, 3), parsed, error));
     // schema/time + two empty family counts + semaphore count + UID.
     bytes[4 + 8 + 4 + 4 + 4 + 4] = 2;
     EXPECT_FALSE(parse_kernel_sync(bytes, parsed, error));

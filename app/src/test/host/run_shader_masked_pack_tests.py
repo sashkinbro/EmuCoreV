@@ -32,10 +32,13 @@ int get_data_type_size(DataType t){return t==DataType::F16||t==DataType::UINT16|
 int get_packed_component_count(DataType t){return t==DataType::C10?3:4/get_data_type_size(t);}
 namespace spv {
 using Id=unsigned;constexpr Id NoResult=0;constexpr int NoPrecision=0;
-enum {OpAccessChain,OpVectorExtractDynamic,OpBitcast,OpBitwiseAnd,OpBitwiseOr};
+enum {OpAccessChain,OpVectorExtractDynamic,OpBitcast,OpBitwiseAnd,OpBitwiseOr,OpFConvert};
+enum {CapabilityFloat16};
 struct Builder {
  struct Value {std::vector<double> v;Id type;};std::map<Id,Value> values;std::map<Id,int> pointers;
  std::map<Id,std::pair<Id,int>> types{{1,{1,1}},{2,{2,1}},{3,{3,1}}};Id next=100;std::array<uint32_t,16> bank{};bool canonical=false;
+ // Only devices with half arithmetic reach these; this probe runs the path without it.
+ void addCapability(int){assert(false);}Id makeFloat16Constant(float){assert(false);return 0;}Id createCompositeExtract(Id,Id,int){assert(false);return 0;}
  Id value(std::vector<double> v,Id t){Id id=next++;values[id]={v,t};return id;}
  Id makeFloatType(int){return 1;}Id makeUintType(int){return 2;}Id makeIntType(int){return 3;}
  Id makeIntConstant(int n){return value({double(n)},3);}Id makeUintConstant(uint32_t n){return value({double(n)},2);}Id makeFloatConstant(float n){return value({n},1);}
@@ -57,15 +60,20 @@ uint16_t half(double x,bool canonical){if(std::isnan(x))return canonical?0x7e00:
 int bits(DataType t){return t==DataType::C10?10:get_data_type_size(t)*8;}
 uint32_t encode(double x,DataType t,bool canonical){if(t==DataType::F16)return half(x,canonical);if(t==DataType::C10)return uint32_t(int32_t(std::round(std::clamp(x,-2.0,2.0)*255)))&1023;return uint32_t(int64_t(x))&((1u<<bits(t))-1);}
 spv::Id unpack_one(spv::Builder&b,int,int,spv::Id raw,DataType t){uint32_t word=b.values.at(raw).v[0];std::vector<double> v;for(int i=0;i<get_packed_component_count(t);i++){uint32_t lane=(word>>(i*bits(t)))&((1u<<bits(t))-1);if(t==DataType::F16)v.push_back(util::decode_flt16<float>(uint16_t(lane)));else if(t==DataType::C10)v.push_back(double(int32_t(lane<<22)>>22)/255.0);else v.push_back(lane);}return b.value(v,b.makeVectorType(t==DataType::F16||t==DataType::C10?1:2,v.size()));}
-spv::Id pack_one(spv::Builder&b,int,int,spv::Id data,DataType t){uint32_t word=0;auto v=b.values.at(data).v;for(size_t i=0;i<v.size();i++)word|=encode(v[i],t,b.canonical)<<(i*bits(t));return b.value({double(word)},1);}
+template<class F> spv::Id pack_one(spv::Builder&b,int,const F&,spv::Id data,DataType t){uint32_t word=0;auto v=b.values.at(data).v;for(size_t i=0;i<v.size();i++)word|=encode(v[i],t,b.canonical)<<(i*bits(t));return b.value({double(word)},1);}
 struct Operand {DataType type;};
+constexpr float half_max=65504.0f;
+struct HalfValue {spv::Id id;float bound;};
+const HalfValue* find_half(int,spv::Id){assert(false);return nullptr;}
+spv::Id saturate_half(spv::Builder&,spv::Id h){assert(false);return h;}
+spv::Id make_vector_or_scalar_type(spv::Builder&,spv::Id t,int){assert(false);return t;}
 void packed_stage(spv::Builder&b,DataType t,int insert_offset,uint8_t dest_mask,std::vector<double> input){
  Operand dest{t};int num_comp_in_float=get_packed_component_count(t),nearest_swizz_on=0;
  if(dest_mask)while(!(dest_mask&(1<<nearest_swizz_on)))++nearest_swizz_on;
  nearest_swizz_on=nearest_swizz_on/num_comp_in_float*num_comp_in_float;
  int size_comp=get_data_type_size(t);spv::Id bank_base=9,comp_type=8,type_f32=1,elem=spv::NoResult;
  uint8_t total_comp_source=input.size();auto source=b.value(input,utils::make_vector_or_scalar_type(b,t==DataType::F16||t==DataType::C10?1:2,input.size()));
- int utils=0,features=0;
+ int utils=0,dest_span=0;struct {bool half_arithmetic=false;} features;
 ''' + stage + r'''
  auto values=b.values.at(source).v;int base=insert_offset+nearest_swizz_on/num_comp_in_float;
  for(size_t i=0;i<values.size();i++)b.bank.at(base+i)=uint32_t(values[i]);

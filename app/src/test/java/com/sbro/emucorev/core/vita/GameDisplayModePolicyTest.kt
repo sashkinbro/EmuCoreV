@@ -23,10 +23,17 @@ class GameDisplayModePolicyTest {
     }
 
     @Test
-    fun panelAlreadyOnAMultipleIsLeftAlone() {
+    fun panelAlreadyOnAMultipleKeepsItAndAsksForIt() {
         val modes = listOf(mode(1, 60f), mode(2, 120f))
-        assertNull(GameDisplayModePolicy.pick(mode(2, 120f), modes))
-        assertNull(GameDisplayModePolicy.pick(mode(1, 60f), modes))
+        assertEquals(2, GameDisplayModePolicy.pick(mode(2, 120f), modes)?.id)
+        assertEquals(1, GameDisplayModePolicy.pick(mode(1, 60f), modes)?.id)
+    }
+
+    /** The system tells a game "60 Hz" while the panel runs at 144: the mode has to be asked for all the same. */
+    @Test
+    fun aModeTheSystemOnlyClaimsIsAskedForTooSoThatThePanelReallyRunsAtIt() {
+        val modes = listOf(mode(1, 60f), mode(2, 144f), mode(3, 120f))
+        assertEquals(1, GameDisplayModePolicy.pick(mode(1, 60f), modes)?.id)
     }
 
     @Test

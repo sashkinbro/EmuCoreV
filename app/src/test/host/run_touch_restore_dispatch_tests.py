@@ -23,9 +23,10 @@ def block(source, marker):
 
 finger = block(touch, 'int handle_touch_event(')
 pad = block(touch, 'int handle_touchpad_event(')
-for body, decrement in ((finger, '--state.finger_count;'), (pad, '--state.touchpad_finger_count;')):
+for body, decrement in ((finger, 'touch_front::release(state.front, finger);'), (pad, '--state.touchpad_finger_count;')):
     assert body.count(decrement) == 1, 'review release synchronization seam after refactor'
-finger = finger.replace('--state.finger_count;', 'before_release(); --state.finger_count;')
+finger = finger.replace('touch_front::release(state.front, finger);', 'before_release(); touch_front::release(state.front, finger);')
+finger = block(touch, 'static int next_physical_touch_id(TouchState &state) {') + '\n' + finger
 pad = pad.replace('--state.touchpad_finger_count;', 'before_release(); --state.touchpad_finger_count;')
 finger_case = block(android, 'case hostio::EventType::Finger: {')
 # The shell reports no gamepad touchpad: only the finger path is dispatched.
@@ -36,6 +37,7 @@ out.mkdir(parents=True, exist_ok=True)
 cpp = r'''
 #include <emucorev/savestate/operation_mutex.h>
 #include <touch/state.h>
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -70,8 +72,9 @@ int main() {
             env.touch.touchpad_buffer[0].finger = 4;
             event.finger.type = hostio::FINGER_UP;
         } else {
-            env.touch.finger_count = 1;
-            env.touch.finger_buffer[0].fingerID = 4;
+            env.touch.front.count = 1;
+            env.touch.front.finger[0].fingerID = 4;
+            env.touch.front.samples[0] = touch_front::MIN_SAMPLES; // seen by the guest: UP removes it at once
             event.finger.type = hostio::FINGER_CANCELED;
             event.finger.fingerID = 4;
         }
@@ -82,27 +85,34 @@ int main() {
             dispatch(&env, event);
         });
         entered.get_future().wait();
+        // The handler also locks the touch state itself; the restore contract is the operation lock of the dispatch.
+        const bool operation_free = std::async(std::launch::async, [] {
+            auto& mutex = emucorev::savestate::save_state_operation_mutex();
+            if (!mutex.try_lock()) return false;
+            mutex.unlock();
+            return true;
+        }).get();
+        check(!operation_free, "release is dispatched under the save-state operation lock");
         std::promise<void> attempting;
         auto restore = std::async(std::launch::async, [&] {
             attempting.set_value();
             // JNI/startup read_input already owns this production operation lock.
             const std::lock_guard operation(emucorev::savestate::save_state_operation_mutex());
-            env.touch.finger_count = 0; env.touch.touchpad_finger_count = 0;
-            std::fill_n(env.touch.finger_buffer, 8, hostio::TouchFingerEvent{});
+            env.touch.front.clear(); env.touch.touchpad_finger_count = 0;
             std::fill_n(env.touch.touchpad_buffer, 8, hostio::GamepadTouchpadEvent{});
         });
         attempting.get_future().wait();
         check(restore.wait_for(80ms) == std::future_status::timeout,
             touchpad ? "restore excludes active touchpad release" : "restore excludes active finger release");
         continue_release.set_value(); handler.get(); restore.get();
-        check(env.touch.finger_count == 0 && env.touch.touchpad_finger_count == 0,
+        check(env.touch.front.count == 0 && env.touch.touchpad_finger_count == 0,
             touchpad ? "touchpad release cannot underflow cleared count to255" : "finger release cannot underflow cleared count to255");
         // Keep the RED probe safe after recording the underflow: do not let
         // another handler walk 255 contacts in an eight-element array.
-        env.touch.finger_count = 0; env.touch.touchpad_finger_count = 0;
+        env.touch.front.clear(); env.touch.touchpad_finger_count = 0;
         // A queued late UP after restoration remains a harmless no-contact event.
         dispatch(&env, event);
-        check(env.touch.finger_count == 0 && env.touch.touchpad_finger_count == 0, "late release after restore remains neutral");
+        check(env.touch.front.count == 0 && env.touch.touchpad_finger_count == 0, "late release after restore remains neutral");
     }
     std::printf("%s touch restore/dispatch serialization (%d failures)\n", failed ? "FAIL" : "PASS", failed);
     return failed != 0;

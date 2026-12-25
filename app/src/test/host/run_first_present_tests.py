@@ -12,7 +12,7 @@ cpp = r'''
 int main() {
     renderer::FirstPresentReadiness ready;
     std::vector<std::pair<uint64_t,bool>> events;
-    auto callback=[&](uint64_t generation,bool complete){events.emplace_back(generation,complete);};
+    auto callback=[&](uint64_t generation,bool complete){events.emplace_back(generation,complete);return true;};
     int failures=0;
     auto check=[&](bool condition,const char*label){if(!condition){++failures;std::printf("FAIL %s\n",label);}};
     ready.fresh_frame();
@@ -45,6 +45,7 @@ int main() {
         // Callbacks may query readiness without being invoked under its mutex.
         recreated.begin_frame(false);
         events.emplace_back(generation,complete);
+        return true;
     });
     check(fourth>third,"renderer recreation cannot reuse a stale JNI token");
     // No guest flip: a restored menu/game waiting for user input must still

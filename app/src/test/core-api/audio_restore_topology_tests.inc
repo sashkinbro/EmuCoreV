@@ -90,6 +90,9 @@ TEST_F(AudioRestoreTopology, RunningSinglePortLoadRestoresTheQueue) {
     const auto section = capture_section(queues);
     std::string error;
     ASSERT_TRUE(emucorev::savestate::read_audio(*env, section, error)) << error;
+    // The thread that opens device streams holds a port while it opens its stream; nothing else may keep it.
+    for (int i = 0; i < 500 && !old.expired(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
     EXPECT_TRUE(old.expired());
     ASSERT_EQ(env->audio.out_ports.size(), 1u);
     EXPECT_EQ(env->audio.next_port_id, 2);

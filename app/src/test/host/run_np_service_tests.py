@@ -29,9 +29,11 @@ cpp = r'''
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 using Address=uint32_t; using SceUID=int32_t; using SceUInt32=uint32_t;
@@ -52,13 +54,13 @@ void close_file(IOState&,int,const char*){++close_count;}
 #define RET_ERROR(x) (static_cast<int>(x))
 #define STUBBED(...) 0
 #define UNIMPLEMENTED() 0
-'''+source('np/include/np/common.h')+source('np/include/np/state.h')+r'''
+'''+source('util/include/util/system.h')+source('np/include/np/common.h')+source('np/include/np/state.h')+r'''
 struct GuestThread {std::vector<std::pair<Address,std::vector<uint32_t>>> calls;
  std::function<void(Address)> hook;
  uint32_t run_callback(Address pc,const std::vector<uint32_t>& args){calls.push_back({pc,args});if(hook)hook(pc);return 0;}};
 using ThreadStatePtr=std::shared_ptr<GuestThread>;
 struct EmuEnvState {NpState np;IOState io;int mem=0;
- struct {struct {bool psn_signed_in=false;}current_config;}cfg;
+ struct {struct {bool psn_signed_in=false;int sys_lang=SCE_SYSTEM_PARAM_LANG_ENGLISH_US;}current_config;}cfg;
  struct {std::mutex mutex;int next=0;ThreadStatePtr thread=std::make_shared<GuestThread>();
   int get_next_uid(){return ++next;} ThreadStatePtr get_thread(int){return thread;}}kernel;};
 #define EXPORT(ret,name,...) ret export_##name(EmuEnvState &emuenv,int thread_id,const char *export_name,##__VA_ARGS__)

@@ -8,7 +8,7 @@ out=root/'app/build/cold-gpu-idle-probe';out.mkdir(parents=True,exist_ok=True)
 source=(base/'renderer/src/vulkan/renderer.cpp').read_text()
 header=(base/'renderer/include/renderer/state.h').read_text()
 ctor=source[source.index('VKState::VKState(int gpu_idx)'):source.index('bool VKState::init()')]
-idle=source[source.index('void VKState::wait_gpu_idle()'):source.index('void VKState::unmap_memory')]
+idle=source[source.index('void VKState::wait_device_idle()'):source.index('void VKState::unmap_memory')]
 field=re.search(r'    Context \*context[^\n]*',header).group(0)
 helper_source=(base/'renderer/include/renderer/vulkan/frame_runtime_reset.h').read_text()
 helper=helper_source[helper_source.index('inline bool enqueue_gpu_request_callback'):helper_source.index('// Only after all old queue readers')]
@@ -17,6 +17,7 @@ cpp=r'''
 #include <chrono>
 #include <cstring>
 #include <future>
+#include <mutex>
 #include <functional>
 #include <cstdio>
 #include <new>
@@ -30,7 +31,7 @@ struct CallbackRequest {CallbackRequestFunction* callback;bool wait_for_gpu;};
 using WaitThreadRequest=std::variant<CallbackRequest>;
 HELPER
 struct Device {std::atomic<int> idle_calls{0};void waitIdle(){++idle_calls;}};
-struct VKState:State {int gpu_idx;Component surface_cache,pipeline_cache,texture_cache,screen_renderer,buffer_trapping;Device device;struct{bool enable_memory_mapping=true;}features;Queue<WaitThreadRequest> request_queue;std::atomic<size_t> gpu_request_reader_count{0};VKState(int);void wait_gpu_idle();};
+struct VKState:State {int gpu_idx;Component surface_cache,pipeline_cache,texture_cache,screen_renderer,buffer_trapping;Device device;struct{bool enable_memory_mapping=true;}features;Queue<WaitThreadRequest> request_queue;std::atomic<size_t> gpu_request_reader_count{0};VKState(int);std::mutex present_queue_mutex;void wait_device_idle();void wait_gpu_idle();};
 CTOR
 IDLE
 int checks=0,failures=0;

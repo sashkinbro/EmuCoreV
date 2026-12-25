@@ -26,22 +26,29 @@ cpp = r'''
 #include <mutex>
 #include <cstdio>
 #include <cstdint>
+#include <kernel/process_clock_pause.h>
+uint64_t fake_now=1000;uint64_t rtc_get_ticks(uint64_t){return fake_now++;}
+namespace guest_clock {void freeze(){} void thaw(){}}
+bool is_native_library(int){return false;}
 struct Env {
- struct {bool paused=true;bool is_threads_paused(){return paused;}void pause_threads(){paused=true;}void resume_threads(){paused=false;}} kernel;
- struct {bool adapter=true,paused=true;void switch_state(bool value){paused=value;}} audio;
+ struct {bool paused=true;ProcessClockPause process_clock_pause;bool is_threads_paused(){return paused;}void pause_threads(){paused=true;}void resume_threads(){paused=false;}} kernel;
+ struct {bool adapter=true,paused=true;std::atomic<float> global_volume=1.f;void set_global_volume(float v){global_volume=v;}void switch_state(bool value){paused=value;}} audio;
+ struct {std::atomic<bool> active=false;} load_warmup;
+ struct {void set_shell_suspended(bool){}} display;
  bool drop_inputs=false;
- struct {std::atomic<bool> overlay_input_intercepted=false;} ctrl;
- struct Renderer {std::atomic<bool> paused=false;} renderer_value;
+ struct {std::atomic<bool> host_input_intercepted=false;} ctrl;
+ struct Renderer {std::atomic<bool> paused=false;void set_shell_suspended(bool){}} renderer_value;
  Renderer *renderer=&renderer_value;
 };
 namespace app {
-enum class AppSessionPauseReason:uint32_t {User=1,Menu=2,Background=4,SaveState=8};
+enum class AppSessionPauseReason:uint32_t {User=1,Menu=2,Background=4,SaveState=8,LoadWarmup=16};
 enum class AppSessionPhase {Idle,Running,Stopping};
 uint32_t to_pause_mask(AppSessionPauseReason value){return uint32_t(value);}
 struct AppSessionController {
  Env &emuenv;std::atomic<uint32_t> active_pause_reasons=2;
  std::mutex mutex;std::atomic<AppSessionPhase> current_phase=AppSessionPhase::Running;
- bool input_intercepted=false,save_state_draining=false;
+ bool input_intercepted=false,save_state_draining=false,warm_applied=false;
+ float warm_saved_volume=1.f;int active_launch_request=0;
  void apply_runtime_state_locked();
  bool set_save_state_draining(bool);
 };
@@ -53,7 +60,7 @@ int main(){
  Env env;app::AppSessionController controller{env};
  controller.save_state_draining=true;controller.apply_runtime_state_locked();
  check(!env.kernel.paused,"menu-paused callback can finish during drain");
- check(env.audio.paused&&env.renderer->paused&&env.drop_inputs&&env.ctrl.overlay_input_intercepted,"drain preserves presentation, audio and input pause");
+ check(env.audio.paused&&env.renderer->paused&&env.drop_inputs&&env.ctrl.host_input_intercepted,"drain preserves presentation, audio and input pause");
  check(controller.active_pause_reasons==2,"drain preserves menu reason ownership");
  controller.active_pause_reasons=1;controller.apply_runtime_state_locked();
  check(!env.kernel.paused,"explicit user pause also permits bounded drain");
@@ -94,5 +101,5 @@ int main(){
 (out / 'probe.cpp').write_text(cpp)
 compiler = os.environ.get('CXX') or shutil.which('g++')
 assert compiler
-subprocess.run([compiler, '-std=c++20', '-pthread', str(out / 'probe.cpp'), '-o', str(out / 'probe.exe')], check=True)
+subprocess.run([compiler, '-std=c++20', '-pthread', '-I' + str(root / 'app/src/main/cpp/emucorev/ECV/ECV/kernel/include'), str(out / 'probe.cpp'), '-o', str(out / 'probe.exe')], check=True)
 raise SystemExit(subprocess.run([str(out / 'probe.exe')]).returncode)

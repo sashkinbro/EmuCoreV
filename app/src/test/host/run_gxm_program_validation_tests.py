@@ -6,9 +6,13 @@ import subprocess
 
 root = Path(__file__).resolve().parents[4]
 source = (root/'app/src/main/cpp/emucorev/ECV/ECV/renderer/src/state_set.cpp').read_text()
+wrapper = (root/'app/src/main/cpp/emucorev/ECV/ECV/renderer/include/renderer/program_source.h').read_text()
+# the production accessor: the owned source if the renderer keeps one, else the guest pointer
+wrapper = wrapper[wrapper.index('namespace detail {'):wrapper.index('inline ProgramSource capture_program_source')]
 out = root/'app/build/gxm-program-validation-probe'
 out.mkdir(parents=True,exist_ok=True)
 def function(marker):
+    assert source.count(marker)==1,marker
     start=source.index(marker); opening=source.index('{',start); depth=0
     for end in range(opening,len(source)):
         depth+=(source[end]=='{')-(source[end]=='}')
@@ -19,17 +23,23 @@ cpp=r'''
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include <memory>
+#include <vector>
 struct MemState {};
 struct SceGxmProgram {uint32_t magic=0x00505847;bool vertex=false;bool is_vertex()const{return vertex;}};
 struct GuestProgram {const SceGxmProgram* pointer;const SceGxmProgram* get(const MemState&)const{return pointer;}};
-struct SceGxmFragmentProgram {bool renderer_data=true;std::atomic<uint32_t> reference_count{1};GuestProgram program;};
-struct SceGxmVertexProgram {bool renderer_data=true;std::atomic<uint32_t> reference_count{1};GuestProgram program;};
-'''+function('static bool is_sane_fragment_program(')+'\n'+function('static bool is_sane_vertex_program(')+r'''
+struct RendererData {std::shared_ptr<const std::vector<uint8_t>> program_source;};
+static RendererData data;
+struct SceGxmFragmentProgram {RendererData* renderer_data=&data;std::atomic<uint32_t> reference_count{1};GuestProgram program;};
+struct SceGxmVertexProgram {RendererData* renderer_data=&data;std::atomic<uint32_t> reference_count{1};GuestProgram program;};
+namespace renderer {
+struct ProgramSource {std::shared_ptr<const std::vector<uint8_t>> owner;const SceGxmProgram* program=nullptr;};
+'''+wrapper+'}\n'+function('static bool is_sane_fragment_program(')+'\n'+function('static bool is_sane_vertex_program(')+r'''
 int main(){
  unsigned checks=0,failures=0;
  auto check=[&](bool good,const char*label){++checks;if(!good){++failures;printf("FAIL %s\n",label);}};
  MemState mem;SceGxmProgram fragment{},vertex{0x00505847,true};
- SceGxmFragmentProgram fp{true,1,{&fragment}};SceGxmVertexProgram vp{true,1,{&vertex}};
+ SceGxmFragmentProgram fp{&data,1,{&fragment}};SceGxmVertexProgram vp{&data,1,{&vertex}};
  for(uint32_t refs:{1u,99999u,100000u,100001u,198488u,1000000u,UINT32_MAX}){
   fp.reference_count=refs;vp.reference_count=refs;
   check(is_sane_fragment_program(mem,&fp),"live fragment program accepts a positive uint32 reference count");
@@ -37,9 +47,9 @@ int main(){
  }
  fp.reference_count=0;vp.reference_count=0;
  check(!is_sane_fragment_program(mem,&fp),"released fragment rejected");check(!is_sane_vertex_program(mem,&vp),"released vertex rejected");
- fp.reference_count=1;vp.reference_count=1;fp.renderer_data=false;vp.renderer_data=false;
+ fp.reference_count=1;vp.reference_count=1;fp.renderer_data=nullptr;vp.renderer_data=nullptr;
  check(!is_sane_fragment_program(mem,&fp),"missing fragment renderer object rejected");check(!is_sane_vertex_program(mem,&vp),"missing vertex renderer object rejected");
- fp.renderer_data=true;vp.renderer_data=true;fragment.magic=0;vertex.magic=0;
+ fp.renderer_data=&data;vp.renderer_data=&data;fragment.magic=0;vertex.magic=0;
  check(!is_sane_fragment_program(mem,&fp),"invalid fragment magic rejected");check(!is_sane_vertex_program(mem,&vp),"invalid vertex magic rejected");
  vertex.magic=0x00505847;vertex.vertex=false;
  check(!is_sane_vertex_program(mem,&vp),"fragment binary cannot be a vertex shader");

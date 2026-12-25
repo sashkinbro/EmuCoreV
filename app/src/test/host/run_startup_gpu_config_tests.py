@@ -15,7 +15,7 @@ cpp=r'''
 #include <string>
 #define LOG_ERROR(...) ((void)0)
 namespace app {enum class AppSessionStopReason {LaunchFailure};}
-struct Env {std::string mapping="disabled";float resolution=2;};
+struct Env {std::string mapping="disabled";float resolution=2;struct{struct{float resolution_multiplier=2;}current_config;}cfg;};
 struct Request {std::string app_path="PCSE00333";};
 struct Result {bool success=true;std::string error="invalid";bool ok()const{return success;}};
 std::mutex operation;int prepared=0,cleanup=0,errors=0;bool invalid=false;
@@ -37,6 +37,7 @@ void run(const std::string& load_state_path){
 ''' + body + r'''
   created=true;
   check(load_state_path.empty()||(emuenv->mapping=="double-buffer"&&emuenv->resolution==1),"saved GPU settings applied before renderer creation");
+  check(configured_resolution==(load_state_path.empty()?0.0f:2.0f),"configured resolution is kept for after the restore");
  }while(false);
  if(invalid&&!load_state_path.empty())check(!created&&exit_code==-1,"invalid archive cannot reach renderer creation");
  else check(created,"valid cold launch creates renderer");

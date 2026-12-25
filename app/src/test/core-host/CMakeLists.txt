@@ -24,7 +24,7 @@ add_executable(core_host_tests
     avc_picture_tests.cpp
     guest_atomics_tests.cpp
     evf_setter_history_tests.cpp
-    clib_chk_tests.cpp
+    clib_chk_tests.cpp guest_format_tests.cpp
     rwlock_policy_tests.cpp
     async_io_tests.cpp
     storage_pace_tests.cpp import_code_tests.cpp
@@ -37,7 +37,7 @@ add_executable(core_host_tests
     "${CORE_ROOT}/shader/src/usse_dynamic_uniform.cpp" "${CORE_ROOT}/shader/src/usse_decode_helpers.cpp" "${CORE_ROOT}/gxm/src/gxp.cpp"
     compile_gate_tests.cpp
     compile_stats_tests.cpp
-    priority_lend_tests.cpp fast_cores_tests.cpp
+    priority_lend_tests.cpp fast_cores_tests.cpp copy_pace_tests.cpp
     transfer_copy_tests.cpp repeated_copy_tests.cpp repeat_pace_tests.cpp
     transfer_fill_tests.cpp
     rtc_text_tests.cpp
@@ -61,6 +61,8 @@ add_executable(core_host_tests
     texture_memory_tests.cpp
     shared_images_tests.cpp
     memory_stock_tests.cpp
+    render_target_memory_tests.cpp
+    shared_memory_read_tests.cpp
     first_frame_settle_tests.cpp
     camera_mic_tests.cpp
     camera_pipeline_tests.cpp
@@ -72,6 +74,7 @@ add_executable(core_host_tests
     profile_overrides_tests.cpp
     title_defaults_tests.cpp
     guest_scheduler_tests.cpp
+    texture_rules_tests.cpp
     adpf_thread_scan_tests.cpp
     flip_pace_tests.cpp
     translator_inputs_tests.cpp
@@ -194,7 +197,7 @@ target_include_directories(ss_third_party_host PRIVATE ${SS_INCLUDES})
 target_compile_definitions(ss_third_party_host PRIVATE ${SS_DEFINES})
 add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     savestate_tests.cpp
-    "${SS_SRC}/memory_image.cpp" "${SS_SRC}/gxm_state_io.cpp" "${SS_SRC}/gpu_state_io.cpp" "${SS_SRC}/gpu_buffer_stream.cpp"
+    "${SS_SRC}/memory_image.cpp" "${SS_SRC}/gxm_state_io.cpp" "${SS_SRC}/gpu_state_io.cpp" "${SS_SRC}/gpu_buffer_stream.cpp" "${SS_SRC}/services_state_io.cpp"
     "${RENDERER_SRC}/command_snapshot.cpp" "${RENDERER_SRC}/finish.cpp"
     "${RENDERER_SRC}/vulkan/context_snapshot.cpp" "${RENDERER_SRC}/vulkan/surface_cache_snapshot.cpp"
     "${RENDERER_SRC}/vulkan/surface_cache_snapshot_codec.cpp" "${CORE_ROOT}/vkutil/src/image_snapshot.cpp"

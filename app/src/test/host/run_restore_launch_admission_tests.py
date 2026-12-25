@@ -27,13 +27,16 @@ struct Env {
  std::string self_name;
  struct R {void set_app(const char*,const char*){}} renderer_value;
  R* renderer=&renderer_value;
- int display=0,gxm=0,mem=0,cfg=0;
+ struct {bool follow_panel_vsync=false;} display;
+ int gxm=0,mem=0,cfg=0;
 };
 int load_app(int&,Env&,int){++loads;return load_ok?Success:1;}
 int run_app(Env&,int,int){++starts;return run_ok?Success:1;}
 void start_sync_thread(Env&){++syncs;}
 void prepare_game_launch_overlay(Env&){}
-namespace renderer {void start_render_thread(Env::R&,int&,int&,int&,int&){++renders;}}
+bool is_native_library(int){return false;}
+bool is_native_trophies(int){return false;}
+namespace renderer {template<class D> void start_render_thread(Env::R&,D&,int&,int&,int&){++renders;}}
 struct Frame {void prepare_for_render_thread(){} void finalize_render_thread_start(){}};
 struct FrameRef {Frame value; Frame& get(){return value;}};
 enum class AppSessionPhase {Launching,Running};

@@ -104,17 +104,17 @@ void lifecycle_memory(KernelLifecycleEnv &env) {
 TEST(KernelLifecycle, simple_event_cancel_preserves_pattern_then_delete_wakes) {
     KernelLifecycleEnv env;
     auto thread = lifecycle_thread(env, 1);
-    const auto id = simple_event_create(env.kernel, env.mem, "test", "event", 1, 0, 2);
+    const auto id = simple_event_create(env.kernel, env.mem, "test", "event", 1, 0, 0x2000000);
     const auto object = env.kernel.simple_events.at(id);
     for (bool cancel : { true, false }) {
-        auto waiting = lifecycle_async(thread, [&] {SceUInt32 timeout=1000000;return simple_event_waitorpoll(env.kernel,"test",1,id,4,nullptr,nullptr,&timeout,true,false); });
+        auto waiting = lifecycle_async(thread, [&] {SceUInt32 timeout=1000000;return simple_event_waitorpoll(env.kernel,"test",1,id,0x4000000,nullptr,nullptr,&timeout,true,false); });
         ASSERT_TRUE(lifecycle_queued(object));
         SceUInt32 count = 99;
         EXPECT_EQ(cancel ? simple_event_cancel(env.kernel, "test", id, &count) : simple_event_delete(env.kernel, "test", 1, id), 0);
         EXPECT_EQ(lifecycle_result(waiting, thread), cancel ? SCE_KERNEL_ERROR_WAIT_CANCEL : SCE_KERNEL_ERROR_WAIT_DELETE);
         if (cancel) {
             EXPECT_EQ(count, 1u);
-            EXPECT_EQ(object->pattern, 2u);
+            EXPECT_EQ(object->pattern, 0x2000004u);
         }
     }
     EXPECT_FALSE(object->lock());
@@ -212,48 +212,49 @@ TEST(KernelLifecycle, rwlock_cancel_counts_readers_and_writers_and_can_take_writ
     EXPECT_EQ(lifecycle_result(write, writer), SCE_KERNEL_ERROR_WAIT_CANCEL);
     EXPECT_EQ(readers, 1u);
     EXPECT_EQ(writers, 1u);
-    EXPECT_EQ(object->state, RWLockState::WriteLocked);
-    EXPECT_EQ(object->owners.size(), 1u);
-    EXPECT_TRUE(object->owners.contains(owner));
+    EXPECT_EQ(object->state(), RWLockState::WriteLocked);
+    EXPECT_EQ(object->writes, 1);
+    EXPECT_EQ(object->writer, owner->id);
     auto deleted = lifecycle_async(reader, [&] {SceUInt32 timeout=1000000;return rwlock_lock(env.kernel,env.mem,"test",2,id,&timeout,false,false); });
     ASSERT_TRUE(lifecycle_queued(object));
     EXPECT_EQ(rwlock_delete(env.kernel, env.mem, "test", 1, id), 0);
     EXPECT_EQ(lifecycle_result(deleted, reader), SCE_KERNEL_ERROR_WAIT_DELETE);
     EXPECT_FALSE(object->lock());
 }
-TEST(KernelLifecycle, msgpipe_cancel_clears_data_and_wakes_both_queues_and_delete_does_the_same) {
+TEST(KernelLifecycle, msgpipe_cancel_clears_data_and_wakes_who_waits_and_delete_does_the_same) {
     KernelLifecycleEnv env;
-    auto sender = lifecycle_thread(env, 1);
-    auto receiver = lifecycle_thread(env, 2);
-    for (bool cancel : { true, false }) {
-        const auto id = msgpipe_create(env.kernel, "test", "pipe", 1, 0, 4);
-        const auto object = env.kernel.msgpipes.at(id);
-        const std::array<uint8_t, 4> data = { 1, 2, 3, 4 };
-        std::array<uint8_t, 4> output{};
-        ASSERT_EQ(msgpipe_send(env.kernel, "test", 1, id, 0, data.data(), 2, nullptr, false), 2u);
-        auto send = lifecycle_async(sender, [&] {SceUInt32 timeout=1000000;return static_cast<SceInt32>(msgpipe_send(env.kernel,"test",1,id,SCE_KERNEL_MSG_PIPE_MODE_FULL,data.data(),3,&timeout,false)); });
-        auto receive = lifecycle_async(receiver, [&] {SceUInt32 timeout=1000000;return static_cast<SceInt32>(msgpipe_recv(env.kernel,"test",2,id,SCE_KERNEL_MSG_PIPE_MODE_FULL,output.data(),3,&timeout,false)); });
-        const auto deadline = std::chrono::steady_clock::now() + 1s;
-        bool queued = false;
-        while (std::chrono::steady_clock::now() < deadline) {
-            std::lock_guard guard(object->mutex);
-            if (!object->senders.empty() && !object->receivers.empty()) {
-                queued = true;
-                break;
+    const auto waiter = lifecycle_thread(env, 1);
+    lifecycle_thread(env, 2);
+    for (const bool cancel : { true, false }) {
+        for (const bool sending : { true, false }) {
+            const auto id = msgpipe_create(env.kernel, "test", "pipe", 1, 0, 4);
+            const auto object = env.kernel.msgpipes.at(id);
+            std::array<uint8_t, 4> data = { 1, 2, 3, 4 };
+            if (sending)
+                ASSERT_EQ(msgpipe_send(env.kernel, "test", 2, id, 0, data.data(), 4, nullptr, false), 4u);
+            auto waiting = lifecycle_async(waiter, [&] {
+                SceUInt32 timeout = 3000000;
+                return static_cast<SceInt32>(sending ? msgpipe_send(env.kernel, "test", 1, id, SCE_KERNEL_MSG_PIPE_MODE_FULL, data.data(), 3, &timeout, false)
+                                                     : msgpipe_recv(env.kernel, "test", 1, id, SCE_KERNEL_MSG_PIPE_MODE_FULL, data.data(), 3, &timeout, false));
+            });
+            const auto deadline = std::chrono::steady_clock::now() + 1s;
+            bool queued = false;
+            while (!queued && std::chrono::steady_clock::now() < deadline) {
+                const std::lock_guard guard(object->mutex);
+                queued = !(sending ? object->senders.empty() : object->receivers.empty());
             }
+            ASSERT_TRUE(queued);
+            SceUInt32 sends = 99, receives = 99;
+            EXPECT_EQ(cancel ? msgpipe_cancel(env.kernel, "test", id, &sends, &receives) : msgpipe_delete(env.kernel, "test", 2, id), 0);
+            EXPECT_EQ(lifecycle_result(waiting, waiter), cancel ? SCE_KERNEL_ERROR_WAIT_CANCEL : SCE_KERNEL_ERROR_WAIT_DELETE);
+            if (cancel) {
+                EXPECT_EQ(sends, sending ? 1u : 0u);
+                EXPECT_EQ(receives, sending ? 0u : 1u);
+                EXPECT_EQ(object->data_buffer.Used(), 0u);
+                EXPECT_EQ(msgpipe_delete(env.kernel, "test", 2, id), 0);
+            }
+            EXPECT_FALSE(object->lock());
         }
-        ASSERT_TRUE(queued);
-        SceUInt32 sends = 99, receives = 99;
-        EXPECT_EQ(cancel ? msgpipe_cancel(env.kernel, "test", id, &sends, &receives) : msgpipe_delete(env.kernel, "test", 1, id), 0);
-        EXPECT_EQ(lifecycle_result(send, sender), cancel ? SCE_KERNEL_ERROR_WAIT_CANCEL : SCE_KERNEL_ERROR_WAIT_DELETE);
-        EXPECT_EQ(lifecycle_result(receive, receiver), cancel ? SCE_KERNEL_ERROR_WAIT_CANCEL : SCE_KERNEL_ERROR_WAIT_DELETE);
-        if (cancel) {
-            EXPECT_EQ(sends, 1u);
-            EXPECT_EQ(receives, 1u);
-            EXPECT_EQ(object->data_buffer.Used(), 0u);
-            EXPECT_EQ(msgpipe_delete(env.kernel, "test", 1, id), 0);
-        }
-        EXPECT_FALSE(object->lock());
     }
 }
 TEST(KernelLifecycle, deleting_a_condition_does_not_reacquire_a_mutex_owned_elsewhere) {

@@ -8,7 +8,9 @@
 #include <Windows.h>
 #endif
 
+#include <cstring>
 #include <memory>
+#include <vector>
 
 namespace {
 
@@ -228,4 +230,62 @@ TEST(MemProtect, OverlappingClosedPages) {
     ASSERT_TRUE(handle_access_violation(state, arena.base + 0x7000, false));
     EXPECT_EQ(second, 1);
     EXPECT_EQ(host_perm(arena, 0x7000), MemPerm::ReadWrite);
+}
+
+namespace {
+// A small guest memory with nothing in use
+struct AllocArena : TestArena {
+    static constexpr uint32_t pages = MiB(1) / KiB(4);
+    AllocArena() {
+        state->allocator.free(1, 10);
+        state->allocator.allocate_at(0, 1); // as in a game: address 0 is nobody's
+        state->alloc_table = AllocPageTable(new AllocMemPage[pages]{});
+    }
+    int in_use() const { return static_cast<int>(pages) - 1 - state->allocator.free_slot_count(0, pages); }
+};
+} // namespace
+
+TEST(MemAlloc, AlignedBlocksTakeOnlyTheirOwnPages) {
+    AllocArena arena;
+    ASSERT_NE(arena.base, nullptr);
+    MemState &mem = *arena.state;
+    const Address first = alloc(mem, KiB(4), "first", KiB(4));
+    ASSERT_NE(first, 0u);
+    std::vector<Address> blocks;
+    int pages = 1;
+    for (const uint32_t size : { KiB(64), KiB(128), KiB(4), KiB(64) + 1 }) {
+        const Address address = alloc_aligned(mem, size, "aligned", KiB(64), KiB(4));
+        ASSERT_NE(address, 0u);
+        EXPECT_EQ(address % KiB(64), 0u);
+        pages += (size + KiB(4) - 1) / KiB(4);
+        EXPECT_EQ(arena.in_use(), pages);
+        EXPECT_EQ(arena.base[address], 0);
+        std::memset(arena.base + address, 0xAB, size);
+        blocks.push_back(address);
+    }
+    // what is between them goes to the small ones
+    EXPECT_LT(alloc(mem, KiB(8), "small", KiB(4)), KiB(64));
+    pages += 2;
+    for (const Address address : blocks)
+        free(mem, address);
+    EXPECT_EQ(arena.in_use(), 3);
+    const Address again = alloc_aligned(mem, KiB(128), "again", KiB(128), KiB(4));
+    ASSERT_NE(again, 0u);
+    for (uint32_t i = 0; i < KiB(128); i += 512)
+        ASSERT_EQ(arena.base[again + i], 0) << i;
+}
+
+TEST(MemAlloc, ImpossibleSizesAreRefused) {
+    AllocArena arena;
+    ASSERT_NE(arena.base, nullptr);
+    MemState &mem = *arena.state;
+    for (const uint32_t size : { static_cast<uint32_t>(MiB(2)), 0x7FFFF000u, 0xFFFFF000u, 0xFFFFFFFFu }) {
+        EXPECT_EQ(alloc(mem, size, "big", KiB(4)), 0u) << size;
+        EXPECT_EQ(alloc_aligned(mem, size, "big", KiB(64), KiB(4)), 0u) << size;
+    }
+    EXPECT_EQ(arena.in_use(), 0);
+    // the whole arena without one page has no place for a block that needs the alignment
+    ASSERT_NE(alloc(mem, KiB(4), "page", KiB(4)), 0u);
+    EXPECT_EQ(alloc_aligned(mem, MiB(1) - KiB(8), "nearly all", KiB(64), KiB(4)), 0u);
+    EXPECT_EQ(arena.in_use(), 1);
 }

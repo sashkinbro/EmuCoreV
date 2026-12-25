@@ -273,12 +273,21 @@ TEST(GpuContextCheckpoint, AcceptsOnlyEmptyBetweenBatchRecordings) {
     snapshot.scene_has_drawn = true;
     EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
     snapshot.scene_has_drawn = false;
+    // Any whole number of counters is a stride: sceGxmSetVisibilityBuffer takes it from the game as it is.
     snapshot.visibility_stride = 12;
+    EXPECT_TRUE(validate_vk_context_snapshot(snapshot, error)) << error;
+    snapshot.visibility_stride = 14;
     EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
     snapshot.visibility_stride = 16;
+    // An index past the buffer is the game's own business (those draws are not counted); only -1 means "off".
     snapshot.visibility_query_index = 4;
+    EXPECT_TRUE(validate_vk_context_snapshot(snapshot, error)) << error;
+    snapshot.visibility_query_index = -2;
     EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
     snapshot.visibility_query_index = 0;
+    snapshot.visibility_back_query_index = -2;
+    EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
+    snapshot.visibility_back_query_index = -1;
     snapshot.visibility_stride = kMaxVisibilityStrideInSnapshot + sizeof(uint32_t);
     EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
     snapshot.visibility_stride = kMaxVisibilityStrideInSnapshot;
@@ -315,6 +324,8 @@ TEST(GpuContextCheckpoint, PreservesPendingVisibilitySelectionWithoutPoolYet) {
 
     snapshot.viewport_width = 0.0f;
     snapshot.visibility_query_index = static_cast<int32_t>(kMaxVisibilityQueriesInSnapshot);
+    EXPECT_TRUE(validate_vk_context_snapshot(snapshot, error)) << error;
+    snapshot.visibility_query_index = -2;
     EXPECT_FALSE(validate_vk_context_snapshot(snapshot, error));
 }
 

@@ -16,7 +16,7 @@ CPUContext save_context(CPUState &) {
 thread_local ThreadState *g_tls_guest_thread = nullptr;
 void stop(CPUState &) {}
 void guest_sched_release_for_block() {}
-CPUState *guest_sched_token_cpu() { return nullptr; }
+void ThreadState::become_ready() {}
 struct KernelLifecycleEnv {
     KernelState kernel;
     MemState mem;
@@ -38,4 +38,5 @@ SceInt32 uid_class_query(KernelUidClassEnv &env, SceUID uid, bool) {
 
 #include "../core-api/kernel_mutex_cache_tests.inc"
 #include "../core-api/kernel_mutex_validation_tests.inc"
+#include "../core-api/kernel_console_answers_tests.inc"
 #include "../core-api/kernel_condition_signal_tests.inc"

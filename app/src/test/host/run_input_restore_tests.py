@@ -15,12 +15,25 @@ production = source[source.index(start):source.index(end)]
 motion = native / 'emucorev/ECV/ECV/motion'
 motion_runtime = (motion / 'src/motion.cpp').read_text(encoding='utf-8')
 motion_runtime = motion_runtime[motion_runtime.index('static void detect_device_motion_support'):motion_runtime.index('SceFVector3 get_acceleration')]
+touch_source = (native / 'emucorev/ECV/ECV/touch/src/touch.cpp').read_text(encoding='utf-8')
+# the production contact release that a restore calls
+touch_release = touch_source[touch_source.index('static void clear_front_contacts('):touch_source.index('void set_touch_mode(')]
 out = root / 'app/build/input-restore-probe'
 out.mkdir(parents=True, exist_ok=True)
+# savestate.h only names fs::path; boost is not on the host include path
+support = out / 'include'
+(support / 'util').mkdir(parents=True, exist_ok=True)
+(support / 'util/fs.h').write_text('#pragma once\n#include <filesystem>\nnamespace fs = std::filesystem;\n')
+# The recorded struct sizes are enforced by the product build itself; pulling every engine
+# header into a host probe is not needed to test the reader and writer.
+(support / 'emucorev/savestate').mkdir(parents=True, exist_ok=True)
+(support / 'emucorev/savestate/serialized_layout.h').write_text('#pragma once\n#include <cstddef>\n#include <emucorev/savestate/savestate.h>\n'
+    'namespace emucorev::savestate { template <typename T> struct SerializedLayout { static constexpr size_t size = sizeof(T); }; }\n')
 cpp = r'''
 #include <emucorev/savestate/state_io.h>
 #include <emucorev/savestate/motion_state_io.h>
 #include <touch/state.h>
+#include <touch/functions.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -36,9 +49,9 @@ void sensors_start() { ++sensors_started; }
 void sensors_stop() { ++sensors_stopped; }
 }
 namespace host_clock { inline uint64_t ticks_ns() { return 100000; } }
-}
+'''+touch_release+r'''
 '''+motion_runtime+r'''
-enum SceCtrlPadInputMode {SCE_CTRL_MODE_DIGITAL, SCE_CTRL_MODE_ANALOG, SCE_CTRL_MODE_ANALOG_WIDE};
+enum SceCtrlPadInputMode {SCE_CTRL_MODE_DIGITAL, SCE_CTRL_MODE_ANALOG, SCE_CTRL_MODE_ANALOG_WIDE, SCE_CTRL_MODE_ANALOG_WIDE_2};
 struct EmuEnvState {
  struct {SceCtrlPadInputMode input_mode=SCE_CTRL_MODE_DIGITAL,input_mode_ext=SCE_CTRL_MODE_DIGITAL;uint64_t last_vcount[5]={};}ctrl;
  TouchState touch;
@@ -56,11 +69,11 @@ int main(){int failed=0;auto check=[&](bool ok,const char *n){printf("%s %s\n",o
  BufferWriter old;old.i32(1);old.i32(2);for(int i=0;i<5;++i)old.u64(14990+i);
  EmuEnvState env;env.touch.last_vcount[0]=15893;env.touch.last_vcount[1]=17700;
  env.touch.touch_buffers[12][0].reportNum=1;env.touch.touch_buffers[12][0].report[0].x=999;env.touch.touch_buffer_idx=12;
- env.touch.finger_count=1;env.touch.touchpad_finger_count=1;env.touch.mouse_button_left=true;
+ env.touch.front.count=1;env.touch.rear.down[0]=true;env.touch.touchpad_finger_count=1;env.touch.mouse_button_left=true;
  check(read_input(env,old.data(),error),"legacy input section remains loadable");
  check(env.touch.last_vcount[0]<=15000&&env.touch.last_vcount[1]<=15000,"legacy restore cannot leave future touch cursors that freeze sceTouchRead");
  check(env.touch.touch_buffer_idx==0&&env.touch.touch_buffers[12][0].reportNum==0,"legacy restore discards touch reports from abandoned timeline");
- check(env.touch.finger_count==0&&env.touch.touchpad_finger_count==0&&!env.touch.mouse_button_left,"restore releases live physical touches");
+ check(env.touch.front.count==0&&!env.touch.rear.any_active()&&env.touch.touchpad_finger_count==0&&!env.touch.mouse_button_left,"restore releases live physical touches");
  check(env.ctrl.input_mode==SCE_CTRL_MODE_ANALOG&&env.ctrl.last_vcount[4]==14994,"controller input state preserved");
  EmuEnvState saved;saved.touch.touch_mode[0]=SCE_TOUCH_SAMPLING_STATE_START;saved.touch.force_touch_enabled[1]=true;
  saved.touch.last_vcount[0]=14997;saved.touch.last_vcount[1]=14999;saved.touch.touch_buffer_idx=63;
@@ -95,7 +108,7 @@ if os.name == 'nt':
     os.environ['PATH'] = 'C:/msys64/ucrt64/bin;' + os.environ['PATH']
 compiler = os.environ.get('CXX') or shutil.which('g++')
 assert compiler, 'host C++ compiler required'
-includes = [native / 'emucorev/include', native / 'emucorev/ECV/ECV/touch/include',
+includes = [support, native / 'emucorev/include', native / 'emucorev/ECV/ECV/touch/include',
             native / 'emucorev/ECV/ECV/util/include', native / 'emucorev/ECV/ECV/hostio/include']
 includes += [motion / 'include', native / 'emucorev/ECV/external/fmt/include']
 subprocess.run([compiler, '-std=c++20', '-O0', *['-I'+str(p) for p in includes],

@@ -185,8 +185,9 @@ TEST_F(GxmSysmemPreflight, DepthCacheUsesPhysicalStrideAndFormatByteFootprint) {
     auto memory = image(); ASSERT_TRUE(memory) << error;
     GpuSnapshot gpu;
     gpu.resolution = 1;
-    gpu.surfaces.colors.resize(20); gpu.surfaces.depth_stencil.resize(20);
-    for (uint8_t i = 0; i < 20; ++i) { gpu.surfaces.color_mru_order.push_back(i); gpu.surfaces.depth_stencil_mru_order.push_back(i); }
+    constexpr auto slots = renderer::vulkan::surface_cache_snapshot_slots;
+    gpu.surfaces.colors.resize(slots); gpu.surfaces.depth_stencil.resize(slots);
+    for (uint8_t i = 0; i < slots; ++i) { gpu.surfaces.color_mru_order.push_back(i); gpu.surfaces.depth_stencil_mru_order.push_back(i); }
     auto &depth = gpu.surfaces.depth_stencil[0];
     depth.active = true; depth.memory_width = 960; depth.memory_height = 800; depth.stride_samples = 704;
     depth.surface.set_stride(704); depth.surface.set_type(SCE_GXM_DEPTH_STENCIL_SURFACE_LINEAR);
@@ -292,7 +293,9 @@ TEST(GxmPreflightParser, CanonicalizesUnusedLegacyMaskButRejectsMeaningfulInvali
     writer.value(GxmContextState{});
     writer.boolean(false); writer.u64(0);
     for (int i = 0; i < 6; ++i) writer.u32(0);
-    writer.boolean(false); writer.boolean(false); writer.u32(0); // deferred lists
+    writer.boolean(false); writer.boolean(false); // reservations
+    for (const uint8_t profile : { 0, 2, 0, 2 }) writer.u8(profile); // YUV profiles
+    writer.u32(0); // deferred lists
     for (int i = 0; i < 11; ++i) writer.u32(0); // remaining tables
     auto bytes = writer.data();
     bytes[state_offset + offsetof(GxmContextState, writing_mask)] = 0xf0;

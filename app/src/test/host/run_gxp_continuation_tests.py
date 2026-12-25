@@ -41,7 +41,8 @@ struct SceGxmVertexProgram{std::atomic<uint32_t>reference_count=1;Ptr<const SceG
 using FragmentProgramCache=std::map<int,Ptr<SceGxmFragmentProgram>>;using VertexProgramCache=std::map<int,Ptr<SceGxmVertexProgram>>;
 struct SceGxmShaderPatcher{FragmentProgramCache fragment_program_cache;VertexProgramCache vertex_program_cache;};
 struct EmuEnvState{MemState&mem;struct{std::map<uint32_t,std::shared_ptr<const std::vector<uint8_t>>>fragment_programs,vertex_programs;}gxm;std::unique_ptr<int>renderer=std::make_unique<int>(0);};
-namespace renderer{void finish(int&,void*){}}
+namespace renderer{void finish(int&,void*){}template<class...A>void prewarm_program_released(A&&...){}}
+template<class...A>void wait_compile_threads_done(A&&...){}
 void guest_sched_release_for_block(){}
 template<class T>void free_callbacked(EmuEnvState&,int,SceGxmShaderPatcher*,Ptr<T>){} // guest allocator deliberately does not call a C++ destructor
 #define EXPORT(ret,name,...) ret name(EmuEnvState&emuenv,int thread_id,const char*export_name,##__VA_ARGS__)

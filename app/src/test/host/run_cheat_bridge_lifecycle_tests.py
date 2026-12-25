@@ -45,6 +45,7 @@ template<class T> struct Ptr {uint32_t addr;explicit Ptr(uint32_t v):addr(v){} T
 #define LOG_DEBUG(...) ((void)0)
 #define LOG_ERROR(...) ((void)0)
 #define LOG_INFO(...) ((void)0)
+#define LOG_DEBUG_ONCE(...) ((void)0)
 namespace cheat {
 fs::path find_cheat_file(const fs::path& dir,const std::string& id){auto p=dir/(id+".psv");return fs::exists(p)?p:fs::path{};}
 CheatFile parse_cheat_file(const fs::path& path,const std::string& id){
@@ -62,7 +63,7 @@ constexpr bool JNI_FALSE=false,JNI_TRUE=true;
 #define JNICALL
 struct EmuEnvState {CheatState cheat;MemState mem;fs::path directory;};
 EmuEnvState* current=nullptr;
-EmuEnvState* get_emuenv(){return current;}
+namespace ecv {struct Session{EmuEnvState* emuenv()const{return current;}};Session session(){return {};}}
 std::string jstring_to_string(JNIEnv*,jstring s){return s;}
 bool is_live_title(EmuEnvState*,const std::string&){return true;}
 fs::path cheats_directory(const EmuEnvState& env){return env.directory;}

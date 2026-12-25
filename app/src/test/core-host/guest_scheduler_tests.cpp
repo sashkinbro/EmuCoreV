@@ -17,6 +17,8 @@ namespace {
 
 struct FakeCpu {
     std::atomic<int> stops{ 0 };
+    Ticket ticket;
+    FakeCpu() { ticket.cpu = this; }
 };
 
 void fake_stop(void *cpu) {
@@ -47,7 +49,7 @@ struct FullMachine {
     explicit FullMachine(Scheduler &s, int priority = 100)
         : sched(s) {
         for (int i = 0; i < USER_CORES; i++)
-            core[i] = sched.acquire(&cpus[i], priority, ALL_USER_CORES, Requeue::Back);
+            core[i] = sched.acquire(cpus[i].ticket, priority, ALL_USER_CORES);
     }
 };
 
@@ -58,17 +60,17 @@ struct Recorder {
     std::vector<std::thread> threads;
     std::vector<std::unique_ptr<FakeCpu>> cpus;
 
-    void queue(Scheduler &sched, int tag, int priority, uint32_t cores = ALL_USER_CORES, Requeue where = Requeue::Back) {
+    void queue(Scheduler &sched, int tag, int priority, uint32_t cores = ALL_USER_CORES) {
         const int before = sched.waiting();
         cpus.push_back(std::make_unique<FakeCpu>());
         FakeCpu *cpu = cpus.back().get();
-        threads.emplace_back([&sched, this, tag, priority, cores, where, cpu] {
-            const int core = sched.acquire(cpu, priority, cores, where);
+        threads.emplace_back([&sched, this, tag, priority, cores, cpu] {
+            sched.acquire(cpu->ticket, priority, cores);
             {
                 const std::lock_guard<std::mutex> lock(mutex);
                 order.push_back(tag);
             }
-            sched.release(core);
+            sched.release(cpu->ticket);
         });
         // queue strictly one after the other: FIFO order is the arrival order
         ASSERT_TRUE(wait_until([&] { return sched.waiting() == before + 1; }));
@@ -96,7 +98,7 @@ TEST(GuestScheduler, ThreeCoresRunInParallel) {
     EXPECT_EQ(sched.running(), 3);
     EXPECT_EQ(sched.waiting(), 0);
     for (int i = 0; i < USER_CORES; i++)
-        sched.release(machine.core[i]);
+        sched.release(machine.cpus[i].ticket);
     EXPECT_EQ(sched.running(), 0);
 }
 
@@ -110,48 +112,39 @@ TEST(GuestScheduler, FreedCoreGoesToHighestPriorityThenFifo) {
     rec.queue(sched, 4, 64);
     rec.queue(sched, 5, 191);
     // one core: the waiters run one after the other, in scheduling order
-    sched.release(machine.core[0]);
+    sched.release(machine.cpus[0].ticket);
     rec.join();
     EXPECT_EQ(rec.order, (std::vector<int>{ 2, 4, 1, 3, 5 }));
-    sched.release(machine.core[1]);
-    sched.release(machine.core[2]);
+    sched.release(machine.cpus[1].ticket);
+    sched.release(machine.cpus[2].ticket);
 }
 
 TEST(GuestScheduler, PreemptedThreadKeepsItsPlaceAheadOfLaterArrivals) {
     Scheduler sched(fake_stop, no_min_slice());
     FullMachine machine(sched, 100);
-    // a higher-priority thread wakes up: exactly one holder is asked to stop
+    // a higher-priority thread wakes up: exactly one holder is asked to stop, of equal ones that on the last core
     FakeCpu high;
     std::atomic<int> high_core{ -1 };
-    std::thread waker([&] { high_core = sched.acquire(&high, 50, ALL_USER_CORES, Requeue::Back); });
-    ASSERT_TRUE(wait_until([&] { return machine.cpus[0].stops + machine.cpus[1].stops + machine.cpus[2].stops > 0; }));
-    int victim = -1;
-    for (int i = 0; i < USER_CORES; i++)
-        if (machine.cpus[i].stops > 0)
-            victim = victim < 0 ? i : 99;
-    ASSERT_GE(victim, 0);
-    ASSERT_NE(victim, 99) << "one waiter preempted more than one holder";
+    std::thread waker([&] { high_core = sched.acquire(high.ticket, 50, ALL_USER_CORES); });
+    ASSERT_TRUE(wait_until([&] { return machine.cpus[2].stops > 0; }));
+    EXPECT_EQ(machine.cpus[0].stops + machine.cpus[1].stops, 0);
+    EXPECT_FALSE(sched.yield_if_wanted(machine.cpus[0].ticket));
 
-    // the victim notices at its next yield point that it is outranked, and goes to the front
-    Requeue where = Requeue::Back;
-    const auto now = Clock::now();
-    ASSERT_TRUE(sched.should_yield(machine.core[victim], 100, now, now, where));
-    EXPECT_EQ(where, Requeue::Front);
-    // a holder on another core is not outranked by anybody once the waiter got its core
-    sched.release(machine.core[victim]);
-    waker.join();
-    EXPECT_EQ(high_core.load(), machine.core[victim]);
-
+    // the victim notices at its next yield point, and goes to the front
     Recorder rec;
-    rec.queue(sched, 1, 100); // became ready after the preemption
-    rec.queue(sched, 0, 100, ALL_USER_CORES, Requeue::Front); // the preempted thread re-enters
-    sched.release(high_core);
-    ASSERT_TRUE(wait_until([&] { return sched.waiting() == 0; }));
+    rec.queue(sched, 1, 100); // became ready before the preemption
+    ASSERT_TRUE(sched.may_have_to_yield(2));
+    ASSERT_TRUE(sched.yield_if_wanted(machine.cpus[2].ticket));
+    waker.join();
+    EXPECT_EQ(high_core.load(), 2);
+    EXPECT_FALSE(sched.yield_if_wanted(high.ticket));
+
+    sched.release(high.ticket);
+    EXPECT_EQ(sched.acquire(machine.cpus[2].ticket, 100, ALL_USER_CORES), 2);
+    EXPECT_EQ(sched.waiting(), 1);
+    for (FakeCpu &cpu : machine.cpus)
+        sched.release(cpu.ticket);
     rec.join();
-    EXPECT_EQ(rec.order, (std::vector<int>{ 0, 1 }));
-    for (int i = 0; i < USER_CORES; i++)
-        if (i != victim)
-            sched.release(machine.core[i]);
 }
 
 TEST(GuestScheduler, LowerPriorityWaiterNeverPreempts) {
@@ -162,35 +155,109 @@ TEST(GuestScheduler, LowerPriorityWaiterNeverPreempts) {
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     for (const FakeCpu &cpu : machine.cpus)
         EXPECT_EQ(cpu.stops.load(), 0);
-    Requeue where = Requeue::Back;
-    const auto start = Clock::now() - std::chrono::seconds(1);
-    EXPECT_FALSE(sched.should_yield(machine.core[0], 64, start, Clock::now(), where));
-    sched.release(machine.core[0]);
+    EXPECT_FALSE(sched.yield_if_wanted(machine.cpus[0].ticket));
+    sched.release(machine.cpus[0].ticket);
     rec.join();
-    sched.release(machine.core[1]);
-    sched.release(machine.core[2]);
+    sched.release(machine.cpus[1].ticket);
+    sched.release(machine.cpus[2].ticket);
 }
 
-TEST(GuestScheduler, EqualPriorityRotatesOnlyAfterTheTimeslice) {
-    Timing timing;
-    Scheduler sched(fake_stop, timing);
+// the console: a thread that does not block keeps its core for 1.5 seconds and more while an equal one is ready
+TEST(GuestScheduler, EqualPriorityNeverTakesTurns) {
+    Scheduler sched(fake_stop, no_min_slice());
     FullMachine machine(sched, 100);
     Recorder rec;
     rec.queue(sched, 1, 100);
-    Requeue where = Requeue::Front;
-    const auto start = Clock::now();
-    EXPECT_FALSE(sched.should_yield(machine.core[0], 100, start, start, where));
-    EXPECT_FALSE(sched.may_have_to_yield(machine.core[0], 100, Clock::now() + std::chrono::seconds(1)));
-    EXPECT_TRUE(sched.may_have_to_yield(machine.core[0], 100, start - timing.timeslice));
-    EXPECT_TRUE(sched.should_yield(machine.core[0], 100, start, start + timing.timeslice, where));
-    EXPECT_EQ(where, Requeue::Back);
-    // equal priority never preempts
-    for (const FakeCpu &cpu : machine.cpus)
-        EXPECT_EQ(cpu.stops.load(), 0);
-    sched.release(machine.core[0]);
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    for (int i = 0; i < USER_CORES; i++) {
+        EXPECT_FALSE(sched.may_have_to_yield(i));
+        EXPECT_EQ(machine.cpus[i].stops.load(), 0);
+    }
+    for (FakeCpu &cpu : machine.cpus)
+        sched.release(cpu.ticket);
     rec.join();
-    sched.release(machine.core[1]);
-    sched.release(machine.core[2]);
+}
+
+// the console: a woken thread takes the core of the least important holder, not of the one that woke it
+TEST(GuestScheduler, LeastImportantHolderMakesRoom) {
+    for (int least = 0; least < USER_CORES; least++) {
+        Scheduler sched(fake_stop);
+        std::array<FakeCpu, USER_CORES> cpus;
+        for (int i = 0; i < USER_CORES; i++)
+            sched.acquire(cpus[i].ticket, i == least ? 120 : 100, ALL_USER_CORES);
+        FakeCpu woken;
+        sched.make_ready(woken.ticket, 80, ALL_USER_CORES);
+        for (int i = 0; i < USER_CORES; i++)
+            EXPECT_EQ(sched.may_have_to_yield(i), i == least);
+        EXPECT_TRUE(sched.yield_if_wanted(cpus[least].ticket));
+        EXPECT_EQ(sched.acquire(woken.ticket, 80, ALL_USER_CORES), least);
+        sched.reset();
+    }
+}
+
+// the console: who is woken by one call runs in the order of priority, then of waking, however late the host threads are
+TEST(GuestScheduler, WokenThreadsAreOrderedAtTheMomentOfWaking) {
+    Scheduler sched(fake_stop);
+    FakeCpu waker, a, b, c;
+    constexpr uint32_t one = 1;
+    sched.acquire(waker.ticket, 70, one);
+    sched.make_ready(a.ticket, 100, one);
+    sched.make_ready(b.ticket, 99, one);
+    sched.make_ready(c.ticket, 100, one);
+    sched.make_ready(a.ticket, 100, one); // woken twice: keeps its place
+    EXPECT_EQ(sched.waiting(), 3);
+    EXPECT_FALSE(sched.may_have_to_yield(0));
+    sched.release(waker.ticket);
+    for (FakeCpu *next : { &b, &a, &c }) {
+        EXPECT_EQ(sched.holder(0), &next->ticket);
+        EXPECT_EQ(sched.acquire(next->ticket, 100, one), 0);
+        sched.release(next->ticket);
+    }
+    EXPECT_EQ(sched.running(), 0);
+}
+
+TEST(GuestScheduler, ThreadThatGoesOnWaitingGivesItsPlaceBack) {
+    Scheduler sched(fake_stop);
+    FullMachine machine(sched, 100);
+    FakeCpu woken;
+    sched.make_ready(woken.ticket, 50, ALL_USER_CORES);
+    EXPECT_TRUE(sched.may_have_to_yield(2));
+    sched.release(woken.ticket); // woken for nothing
+    EXPECT_FALSE(sched.may_have_to_yield(2));
+    EXPECT_EQ(sched.waiting(), 0);
+    sched.release(machine.cpus[0].ticket);
+    sched.make_ready(woken.ticket, 50, ALL_USER_CORES); // has a core before its host thread runs
+    EXPECT_EQ(sched.holder(0), &woken.ticket);
+    sched.release(woken.ticket);
+    EXPECT_EQ(sched.running(), 2);
+    sched.reset();
+}
+
+// the console: a new priority counts at once for the running thread and for the ready one, a new mask moves the thread
+TEST(GuestScheduler, NewPriorityAndMaskCountAtOnce) {
+    Scheduler sched(fake_stop);
+    FakeCpu running, ready;
+    constexpr uint32_t one = 1;
+    sched.acquire(running.ticket, 70, one);
+    sched.make_ready(ready.ticket, 80, one);
+    EXPECT_FALSE(sched.may_have_to_yield(0));
+    sched.update(running.ticket, 90, one);
+    EXPECT_TRUE(sched.may_have_to_yield(0));
+    sched.update(running.ticket, 70, one);
+    EXPECT_FALSE(sched.may_have_to_yield(0));
+    sched.update(ready.ticket, 65, one);
+    EXPECT_TRUE(sched.yield_if_wanted(running.ticket));
+    EXPECT_EQ(sched.holder(0), &ready.ticket);
+
+    sched.update(ready.ticket, 65, 2); // may not stay on core 0
+    EXPECT_TRUE(sched.may_have_to_yield(0));
+    EXPECT_TRUE(sched.yield_if_wanted(ready.ticket));
+    EXPECT_EQ(sched.holder(1), &ready.ticket);
+    EXPECT_EQ(sched.holder(0), &running.ticket);
+    sched.update(ready.ticket, 65, 0); // the system core only: none of ours
+    EXPECT_EQ(sched.running(), 1);
+    sched.release(running.ticket);
+    EXPECT_EQ(sched.running(), 0);
 }
 
 TEST(GuestScheduler, AffinityRestrictsCoresAndPreemption) {
@@ -202,34 +269,51 @@ TEST(GuestScheduler, AffinityRestrictsCoresAndPreemption) {
     ASSERT_TRUE(wait_until([&] { return machine.cpus[2].stops > 0; }));
     EXPECT_EQ(machine.cpus[0].stops.load(), 0);
     EXPECT_EQ(machine.cpus[1].stops.load(), 0);
-    Requeue where = Requeue::Back;
-    const auto now = Clock::now();
-    EXPECT_FALSE(sched.should_yield(machine.core[0], 100, now, now, where));
-    // the holders of the other cores do not even look at the queue
-    EXPECT_FALSE(sched.may_have_to_yield(machine.core[0], 100, now - std::chrono::seconds(1)));
-    EXPECT_FALSE(sched.may_have_to_yield(machine.core[1], 100, now - std::chrono::seconds(1)));
-    EXPECT_TRUE(sched.may_have_to_yield(machine.core[2], 100, now));
+    // the holders of the other cores are not bothered
+    EXPECT_FALSE(sched.may_have_to_yield(0));
+    EXPECT_FALSE(sched.may_have_to_yield(1));
+    EXPECT_TRUE(sched.may_have_to_yield(2));
     // freeing another core does not let it run
-    sched.release(machine.core[0]);
+    sched.release(machine.cpus[0].ticket);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     EXPECT_EQ(sched.waiting(), 1);
     // a default-affinity thread takes the free core
     FakeCpu other;
-    const int other_core = sched.acquire(&other, 150, ALL_USER_CORES, Requeue::Back);
+    const int other_core = sched.acquire(other.ticket, 150, ALL_USER_CORES);
     EXPECT_EQ(other_core, 0);
-    sched.release(machine.core[2]);
+    sched.release(machine.cpus[2].ticket);
     rec.join();
-    sched.release(other_core);
-    sched.release(machine.core[1]);
+    sched.release(other.ticket);
+    sched.release(machine.cpus[1].ticket);
+}
+
+// Measured on the console (twin32): the core it had last, when that one is free; else another one
+TEST(GuestScheduler, AThreadComesBackToTheCoreItHad) {
+    Scheduler sched(fake_stop);
+    FakeCpu pinned, worker;
+    ASSERT_EQ(sched.acquire(pinned.ticket, 160, 1u << 0), 0);
+    ASSERT_EQ(sched.acquire(worker.ticket, 160, ALL_USER_CORES), 1);
+    sched.release(worker.ticket);
+    sched.release(pinned.ticket);
+    EXPECT_EQ(sched.acquire(worker.ticket, 160, ALL_USER_CORES), 1); // core 0 is free too
+    EXPECT_EQ(sched.acquire(pinned.ticket, 160, 1u << 0), 0); // and waits for nobody
+    sched.release(worker.ticket);
+    FakeCpu other;
+    ASSERT_EQ(sched.acquire(other.ticket, 160, 1u << 1), 1);
+    EXPECT_EQ(sched.acquire(worker.ticket, 160, ALL_USER_CORES), 2);
+    sched.release(worker.ticket);
+    // a mask that does not allow the old core any more
+    sched.release(other.ticket);
+    EXPECT_EQ(sched.acquire(worker.ticket, 160, 1u << 1), 1);
+    sched.release(worker.ticket);
+    sched.release(pinned.ticket);
 }
 
 TEST(GuestScheduler, ResetAndForgetFreeCores) {
     Scheduler sched(fake_stop);
     FullMachine machine(sched, 100);
-    const auto info = sched.forget(&machine.cpus[1]);
-    EXPECT_TRUE(info.found);
-    EXPECT_EQ(info.priority, 100);
-    EXPECT_FALSE(sched.forget(&machine.cpus[1]).found);
+    EXPECT_TRUE(sched.forget(machine.cpus[1].ticket));
+    EXPECT_FALSE(sched.forget(machine.cpus[1].ticket));
     EXPECT_EQ(sched.running(), 2);
     EXPECT_EQ(sched.reset(), 2);
     EXPECT_EQ(sched.running(), 0);
@@ -246,28 +330,28 @@ Timing host_work_grace(std::chrono::microseconds grace) {
 TEST(GuestScheduler, ThreadBlockedInHostWorkLosesItsCoreToAReadyThread) {
     Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(100)));
     FullMachine machine(sched, 64);
-    sched.begin_host_work(machine.core[1], &machine.cpus[1]);
+    sched.begin_host_work(machine.cpus[1].ticket);
     // lower priority than every holder: only the core of the blocked thread is available to it
     FakeCpu other;
-    const int core = sched.acquire(&other, 160, ALL_USER_CORES, Requeue::Back);
+    const int core = sched.acquire(other.ticket, 160, ALL_USER_CORES);
     EXPECT_EQ(core, machine.core[1]);
     EXPECT_EQ(sched.running(), 3);
     for (const FakeCpu &cpu : machine.cpus)
         EXPECT_EQ(cpu.stops.load(), 0);
 
     // the I/O ends: the thread learns that the core is gone, and cannot free the new owner's core
-    EXPECT_FALSE(sched.end_host_work(core, &machine.cpus[1]));
-    sched.release(core, &machine.cpus[1]);
-    EXPECT_EQ(sched.holder(core), &other);
+    EXPECT_FALSE(sched.end_host_work(machine.cpus[1].ticket));
+    sched.release(machine.cpus[1].ticket);
+    EXPECT_EQ(sched.holder(core), &other.ticket);
     // the new owner is not in host work: nobody takes the core from it
     Recorder rec;
     rec.queue(sched, 1, 160);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     EXPECT_EQ(sched.waiting(), 1);
-    sched.release(core, &other);
+    sched.release(other.ticket);
     rec.join();
-    sched.release(machine.core[0]);
-    sched.release(machine.core[2]);
+    sched.release(machine.cpus[0].ticket);
+    sched.release(machine.cpus[2].ticket);
 }
 
 TEST(GuestScheduler, ShortHostWorkKeepsTheCore) {
@@ -276,28 +360,28 @@ TEST(GuestScheduler, ShortHostWorkKeepsTheCore) {
     Recorder rec;
     rec.queue(sched, 1, 100);
     for (int i = 0; i < 20; i++) {
-        sched.begin_host_work(machine.core[0], &machine.cpus[0]);
+        sched.begin_host_work(machine.cpus[0].ticket);
         std::this_thread::sleep_for(std::chrono::microseconds(200)); // the waiter rechecks meanwhile
-        ASSERT_TRUE(sched.end_host_work(machine.core[0], &machine.cpus[0]));
+        ASSERT_TRUE(sched.end_host_work(machine.cpus[0].ticket));
     }
-    EXPECT_EQ(sched.holder(machine.core[0]), &machine.cpus[0]);
+    EXPECT_EQ(sched.holder(machine.core[0]), &machine.cpus[0].ticket);
     EXPECT_EQ(sched.waiting(), 1);
     for (int i = 0; i < USER_CORES; i++)
-        sched.release(machine.core[i], &machine.cpus[i]);
+        sched.release(machine.cpus[i].ticket);
     rec.join();
 }
 
 TEST(GuestScheduler, FinishedHostWorkIsNotTakenOver) {
     Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(0)));
     FullMachine machine(sched, 100);
-    sched.begin_host_work(machine.core[0], &machine.cpus[0]);
-    EXPECT_TRUE(sched.end_host_work(machine.core[0], &machine.cpus[0]));
+    sched.begin_host_work(machine.cpus[0].ticket);
+    EXPECT_TRUE(sched.end_host_work(machine.cpus[0].ticket));
     Recorder rec;
     rec.queue(sched, 1, 160);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     EXPECT_EQ(sched.waiting(), 1);
     for (int i = 0; i < USER_CORES; i++)
-        sched.release(machine.core[i], &machine.cpus[i]);
+        sched.release(machine.cpus[i].ticket);
     rec.join();
 }
 
@@ -309,14 +393,14 @@ TEST(GuestScheduler, HostWorkCoreGoesToTheBestReadyThreadAndRespectsAffinity) {
     rec.queue(sched, 2, 120);
     rec.queue(sched, 3, 64, 1u << 2); // the most important one, but not allowed on core 0
     ASSERT_EQ(machine.core[0], 0);
-    sched.begin_host_work(0, &machine.cpus[0]);
+    sched.begin_host_work(machine.cpus[0].ticket);
     ASSERT_TRUE(wait_until([&] {
         const std::lock_guard<std::mutex> lock(rec.mutex);
         return rec.order.size() == 2;
     }));
-    EXPECT_FALSE(sched.end_host_work(0, &machine.cpus[0]));
-    sched.release(machine.core[1], &machine.cpus[1]);
-    sched.release(machine.core[2], &machine.cpus[2]);
+    EXPECT_FALSE(sched.end_host_work(machine.cpus[0].ticket));
+    sched.release(machine.cpus[1].ticket);
+    sched.release(machine.cpus[2].ticket);
     rec.join();
     EXPECT_EQ(rec.order, (std::vector<int>{ 2, 1, 3 }));
 }
@@ -325,14 +409,14 @@ TEST(GuestScheduler, OneReadyThreadTakesOnlyOneHostWorkCore) {
     Scheduler sched(fake_stop, host_work_grace(std::chrono::microseconds(0)));
     FullMachine machine(sched, 100);
     for (int i = 0; i < USER_CORES; i++)
-        sched.begin_host_work(machine.core[i], &machine.cpus[i]);
+        sched.begin_host_work(machine.cpus[i].ticket);
     FakeCpu other;
-    const int core = sched.acquire(&other, 100, ALL_USER_CORES, Requeue::Back);
+    const int core = sched.acquire(other.ticket, 100, ALL_USER_CORES);
     int kept = 0;
     for (int i = 0; i < USER_CORES; i++)
-        kept += sched.end_host_work(machine.core[i], &machine.cpus[i]);
+        kept += sched.end_host_work(machine.cpus[i].ticket);
     EXPECT_EQ(kept, 2);
-    EXPECT_EQ(sched.holder(core), &other);
+    EXPECT_EQ(sched.holder(core), &other.ticket);
     EXPECT_EQ(sched.running(), 3);
     sched.reset();
 }
@@ -347,19 +431,19 @@ TEST(GuestScheduler, HostWorkUnderContentionNeverLosesOrDuplicatesACore) {
     for (int t = 0; t < 8; t++) {
         threads.emplace_back([&, t] {
             for (int i = 0; i < 200; i++) {
-                int core = sched.acquire(&cpus[t], 100 + t % 3, ALL_USER_CORES, Requeue::Back);
+                int core = sched.acquire(cpus[t].ticket, 100 + t % 3, ALL_USER_CORES);
                 overlap = overlap || owners[core].fetch_add(1) != 0;
                 owners[core].fetch_sub(1);
-                sched.begin_host_work(core, &cpus[t]);
+                sched.begin_host_work(cpus[t].ticket);
                 if (i % 4 == 0)
                     std::this_thread::sleep_for(std::chrono::microseconds(100));
-                if (!sched.end_host_work(core, &cpus[t])) {
+                if (!sched.end_host_work(cpus[t].ticket)) {
                     taken_over++;
-                    core = sched.acquire(&cpus[t], 100 + t % 3, ALL_USER_CORES, Requeue::Back);
+                    core = sched.acquire(cpus[t].ticket, 100 + t % 3, ALL_USER_CORES);
                 }
                 overlap = overlap || owners[core].fetch_add(1) != 0;
                 owners[core].fetch_sub(1);
-                sched.release(core, &cpus[t]);
+                sched.release(cpus[t].ticket);
             }
         });
     }
@@ -377,17 +461,17 @@ TEST(GuestScheduler, PreemptionRequestEndsWhenTheWaiterGetsAnotherCore) {
     const auto total_stops = [&] { return machine.cpus[0].stops + machine.cpus[1].stops + machine.cpus[2].stops; };
     FakeCpu first, second;
     std::atomic<int> first_core{ -1 }, second_core{ -1 };
-    std::thread waker([&] { first_core = sched.acquire(&first, 50, 1u | 2u, Requeue::Back); });
+    std::thread waker([&] { first_core = sched.acquire(first.ticket, 50, 1u | 2u); });
     ASSERT_TRUE(wait_until([&] { return total_stops() > 0; }));
     const int victim = machine.cpus[0].stops > 0 ? 0 : 1;
     // the other core frees up first: the victim runs on, and is a candidate again for the next waiter
-    sched.release(1 - victim, &machine.cpus[1 - victim]);
+    sched.release(machine.cpus[1 - victim].ticket);
     waker.join();
     EXPECT_EQ(first_core.load(), 1 - victim);
     const int before = machine.cpus[victim].stops;
-    std::thread waker2([&] { second_core = sched.acquire(&second, 50, 1u << victim, Requeue::Back); });
+    std::thread waker2([&] { second_core = sched.acquire(second.ticket, 50, 1u << victim); });
     EXPECT_TRUE(wait_until([&] { return machine.cpus[victim].stops > before; }));
-    sched.release(victim, &machine.cpus[victim]);
+    sched.release(machine.cpus[victim].ticket);
     waker2.join();
     EXPECT_EQ(second_core.load(), victim);
     sched.reset();
@@ -399,12 +483,12 @@ TEST(GuestScheduler, SleepingWaiterIsWokenForHostWorkThatStartsLater) {
     Recorder rec;
     rec.queue(sched, 1, 160); // outranks nobody: it sleeps without a timer
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
-    sched.begin_host_work(machine.core[1], &machine.cpus[1]);
+    sched.begin_host_work(machine.cpus[1].ticket);
     ASSERT_TRUE(wait_until([&] { return sched.waiting() == 0; }));
     rec.join();
-    EXPECT_FALSE(sched.end_host_work(machine.core[1], &machine.cpus[1]));
-    sched.release(machine.core[0]);
-    sched.release(machine.core[2]);
+    EXPECT_FALSE(sched.end_host_work(machine.cpus[1].ticket));
+    sched.release(machine.cpus[0].ticket);
+    sched.release(machine.cpus[2].ticket);
 }
 
 TEST(GuestScheduler, EveryWaiterForACoreInHostWorkGetsItsTurn) {
@@ -415,15 +499,15 @@ TEST(GuestScheduler, EveryWaiterForACoreInHostWorkGetsItsTurn) {
     rec.queue(sched, 1, 100);
     rec.queue(sched, 2, 150);
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    sched.begin_host_work(machine.core[0], &machine.cpus[0]);
+    sched.begin_host_work(machine.cpus[0].ticket);
     FakeCpu keeper;
     std::atomic<bool> kept{ false };
     std::thread first([&] {
-        sched.acquire(&keeper, 5, ALL_USER_CORES, Requeue::Back);
+        sched.acquire(keeper.ticket, 5, ALL_USER_CORES);
         kept = true; // holds it for good
     });
     ASSERT_TRUE(wait_until([&] { return sched.waiting() == 3 || kept.load(); }));
-    sched.release(machine.core[1], &machine.cpus[1]); // goes to the best one, which stops watching
+    sched.release(machine.cpus[1].ticket); // goes to the best one, which stops watching
     ASSERT_TRUE(wait_until([&] { return sched.waiting() == 0; }));
     first.join();
     rec.join();
@@ -442,27 +526,26 @@ TEST(GuestScheduler, NoWakeupIsLostUnderMixedLoad) {
             FakeCpu cpu;
             const int priority = 64 + (t % 4) * 32;
             const uint32_t cores = t % 5 == 0 ? 1u << (t % 3) : ALL_USER_CORES;
-            Requeue next = Requeue::Back;
             for (int i = 0; i < 1500; i++) {
-                int core = sched.acquire(&cpu, priority, cores, next);
-                next = Requeue::Back;
+                const int core = sched.acquire(cpu.ticket, priority, cores);
                 if (owners[core].fetch_add(1) != 0)
                     errors++;
-                const auto start = Clock::now();
-                for (int spin = 0; spin < (i * 7 + t) % 40; spin++) {
-                    if (sched.should_yield(core, priority, start, Clock::now(), next))
-                        break;
-                }
+                bool wanted = false;
+                for (int spin = 0; spin < (i * 7 + t) % 40 && !wanted; spin++)
+                    wanted = sched.may_have_to_yield(core);
                 owners[core].fetch_sub(1);
+                if (wanted && sched.yield_if_wanted(cpu.ticket))
+                    continue;
                 if (i % 9 == t % 9) {
-                    sched.begin_host_work(core, &cpu);
+                    sched.begin_host_work(cpu.ticket);
                     if (i % 18 == t % 9)
                         std::this_thread::sleep_for(std::chrono::microseconds(80));
-                    if (!sched.end_host_work(core, &cpu))
+                    if (!sched.end_host_work(cpu.ticket))
                         continue; // taken over
                 }
-                sched.release(core, &cpu);
+                sched.release(cpu.ticket);
             }
+            sched.forget(cpu.ticket); // a thread that made room in its last round is among the ready ones
         });
     }
     for (auto &t : threads)

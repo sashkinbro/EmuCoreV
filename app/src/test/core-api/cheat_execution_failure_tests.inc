@@ -44,6 +44,14 @@ protected:
         ASSERT_EQ(pack.cheats.size(), 1u);
         ASSERT_TRUE(pack.cheats[0].enabled);
     }
+    // An unavailable target only drops its line: the cheat stays on and is tried again next vblank.
+    void expect_runnable() {
+        const auto pack = cheat::snapshot(state);
+        ASSERT_EQ(pack.cheats.size(), 1u);
+        EXPECT_FALSE(pack.cheats[0].broken);
+        EXPECT_TRUE(pack.cheats[0].enabled);
+        EXPECT_EQ(cheat::enabled_cheat_count(state), 1u);
+    }
     void expect_broken() {
         const auto pack = cheat::snapshot(state);
         ASSERT_EQ(pack.cheats.size(), 1u);
@@ -63,14 +71,14 @@ TEST_P(CheatExecutionFailure, ValidByteHalfwordAndWordWritesRemainRunnable) {
     EXPECT_EQ(cheat::enabled_cheat_count(state), 1u);
 }
 
-TEST_P(CheatExecutionFailure, NullAndOverflowingWritesFailBeforeLaterLines) {
+TEST_P(CheatExecutionFailure, NullAndOverflowingWritesAreSkippedAndLaterLinesRun) {
     for (const uint32_t address : {0u, 0xFFFFFFFEu}) {
         SCOPED_TRACE(address);
         word() = 0x11223344u;
         load(fmt::format("$0200 {:08X} DEADBEEF\n$0200 {:08X} 00000077\n", address, scratch));
         cheat::apply(state, mem, {});
-        expect_broken();
-        EXPECT_EQ(word(), 0x11223344u);
+        expect_runnable();
+        EXPECT_EQ(word(), 0x00000077u);
     }
 }
 
@@ -81,23 +89,23 @@ TEST_P(CheatExecutionFailure, RelativeBaseCannotWrapIntoMappedScratch) {
     word() = 0x11223344u;
     load(fmt::format("$B200 00000000 00000000\n$0200 {:08X} DEADBEEF\n", scratch + 0x1000u));
     cheat::apply(state, mem, {});
-    expect_broken();
+    expect_runnable();
     EXPECT_EQ(word(), 0x11223344u);
 }
 
-TEST_P(CheatExecutionFailure, RepeatedWriteOverflowStopsFollowingInstructions) {
+TEST_P(CheatExecutionFailure, RepeatedWriteOverflowEndsItsLineAndLaterLinesRun) {
     load(fmt::format("$4201 {:08X} 00000001\n$0002 {:08X} 00000000\n$0200 {:08X} 00000077\n",
         scratch, uint32_t(0u - scratch), scratch + 16));
     cheat::apply(state, mem, {});
-    expect_broken();
-    EXPECT_EQ(word(), 1u); // Earlier ordinary writes are intentionally retained.
-    EXPECT_EQ(word(16), 0u);
+    expect_runnable();
+    EXPECT_EQ(word(), 1u); // the writes before the overflow are kept
+    EXPECT_EQ(word(16), 0x00000077u);
 }
 
-TEST_P(CheatExecutionFailure, PointerReadWriteAndAdditionFailuresAreBroken) {
+TEST_P(CheatExecutionFailure, PointerReadWriteAndAdditionFailuresAreSkipped) {
     load("$3201 00000000 00000000\n$3300 00000000 00000063\n");
     cheat::apply(state, mem, {});
-    expect_broken();
+    expect_runnable();
     for (const uint32_t pointer : {0u, 0xFFFFFFFEu, 0xFFFFFFF0u}) {
         SCOPED_TRACE(pointer);
         word() = pointer;
@@ -105,7 +113,8 @@ TEST_P(CheatExecutionFailure, PointerReadWriteAndAdditionFailuresAreBroken) {
         const uint32_t offset = pointer == 0xFFFFFFF0u ? scratch + 32u : 0u;
         load(fmt::format("$3201 {:08X} {:08X}\n$3300 00000000 00000063\n", scratch, offset));
         cheat::apply(state, mem, {});
-        expect_broken();
+        expect_runnable();
+        EXPECT_EQ(word(), pointer);
         EXPECT_EQ(word(16), 0x11223344u);
     }
 }
@@ -116,7 +125,7 @@ TEST_P(CheatExecutionFailure, CopyRejectsNullSourceAndDestinationWithoutWriting)
         word() = 0x11223344u;
         load(fmt::format("$5200 {:08X} {:08X}\n", null_source ? scratch : 0u, null_source ? 0u : scratch));
         cheat::apply(state, mem, {});
-        expect_broken();
+        expect_runnable();
         EXPECT_EQ(word(), 0x11223344u);
     }
 }
@@ -128,13 +137,33 @@ TEST_P(CheatExecutionFailure, PointerCopyRejectsNullDestination) {
     load(fmt::format("$8201 {:08X} 00000000\n$8800 00000000 00000000\n$8601 {:08X} 00000000\n$8900 00000000 00000000\n",
         scratch, scratch + 4));
     cheat::apply(state, mem, {});
-    expect_broken();
+    expect_runnable();
+    EXPECT_EQ(word(), 0u);
+    EXPECT_EQ(word(4), scratch + 16);
     EXPECT_EQ(word(16), 0x11223344u);
 }
 
-TEST_P(CheatExecutionFailure, LaterFailureRestoresArmBytesAndInvalidatesInSameApply) {
+TEST_P(CheatExecutionFailure, LaterSkippedLineKeepsTheArmPatch) {
     word() = 0xE1A00000u;
     load(fmt::format("$A200 {:08X} EA01D709\n$0200 00000000 00000005\n", scratch));
+    unsigned invalidations = 0;
+    const auto invalidate = [&](uint32_t address, size_t size) {
+        EXPECT_EQ(address, scratch);
+        EXPECT_EQ(size, 4u);
+        ++invalidations;
+    };
+    cheat::apply(state, mem, invalidate);
+    cheat::apply(state, mem, invalidate);
+    expect_runnable();
+    EXPECT_EQ(word(), 0xEA01D709u);
+    EXPECT_EQ(cheat::snapshot(state).cheats[0].saved_memory.size(), 1u);
+    EXPECT_EQ(invalidations, 1u);
+}
+
+// `$0300` asks for a value width that does not exist: such a line can never run and breaks the cheat.
+TEST_P(CheatExecutionFailure, LaterFailureRestoresArmBytesAndInvalidatesInSameApply) {
+    word() = 0xE1A00000u;
+    load(fmt::format("$A200 {:08X} EA01D709\n$0300 00000000 00000005\n", scratch));
     unsigned invalidations = 0;
     cheat::apply(state, mem, [&](uint32_t address, size_t size) {
         EXPECT_EQ(address, scratch);
@@ -149,7 +178,7 @@ TEST_P(CheatExecutionFailure, LaterFailureRestoresArmBytesAndInvalidatesInSameAp
 
 TEST_P(CheatExecutionFailure, SettersRejectStaleIndicesAndCannotReenableBrokenEntry) {
     EXPECT_FALSE(cheat::set_all_cheats_enabled(state, true, mem, {}));
-    load("$0200 00000000 00000005\n");
+    load("$0300 00000000 00000005\n");
     EXPECT_FALSE(cheat::set_cheat_enabled(state, 1, true, mem, {}));
     EXPECT_FALSE(cheat::set_cheat_enabled(state, std::numeric_limits<size_t>::max(), false, mem, {}));
     cheat::apply(state, mem, {});
@@ -165,7 +194,7 @@ TEST_P(CheatExecutionFailure, SettersRejectStaleIndicesAndCannotReenableBrokenEn
 }
 
 TEST_P(CheatExecutionFailure, GroupEnableSkipsBrokenEntriesAndRunsValidEntry) {
-    load("$0200 00000000 00000005\n");
+    load("$0300 00000000 00000005\n");
     cheat::apply(state, mem, {});
     expect_broken();
     {

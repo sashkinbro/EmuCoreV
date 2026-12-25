@@ -273,9 +273,10 @@ reacquire_voice = update_body.index("voice_lock.lock();", abort_break)
 master_route = update_body.index("const bool can_route_to_master", reacquire_voice)
 assert finish_callback < reacquire_scheduler < abort_check < detach_voice_lock < abort_break < reacquire_voice < master_route, \
     "finished-callback release must abort and detach the destroyed voice lock before touching queue-copy, master, or routing pointers"
-assert update_body.index("std::vector<ngs::Voice *> queue_copy = queue;") < finish_callback
+# the copy now lives in per-update scratch storage, still taken before any guest callback
+assert update_body.index("auto &queue_copy = scratch.queue_copy;") < update_body.index("queue_copy = queue;") < finish_callback
 assert update_body.index("ngs::Voice *implicit_master = nullptr;") < finish_callback
-assert update_body.index("std::vector<ngs::Voice *> implicit_sources;") < finish_callback
+assert update_body.index("auto &implicit_sources = scratch.implicit_sources;") < update_body.index("implicit_sources.clear();") < finish_callback
 module_process_call = update_body.index("module_finished = voice->rack->modules[i]->process(")
 scope_reacquire = update_body.index("if (abort_update_after_callback())\n                        scheduler_lock.lock();", module_process_call)
 inner_abort_break = update_body.index("if (abort_update_after_callback())\n                    break;", scope_reacquire)

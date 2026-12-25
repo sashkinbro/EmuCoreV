@@ -24,10 +24,13 @@ stubs=out/'stubs/kernel';stubs.mkdir(parents=True,exist_ok=True)
 struct TestThread {void run_callback(uint32_t,std::initializer_list<uint32_t>){std::abort();}};
 struct KernelState {std::shared_ptr<TestThread> get_thread(int){std::abort();}};
 ''')
+(stubs/'thread').mkdir(exist_ok=True)
+(stubs/'thread/thread_state.h').write_text('#pragma once\n// no guest scheduler on the host: nothing to release while the update waits\ninline void guest_sched_release_for_block() {}\n')
 ngs=core/'ngs/src/ngs.cpp'
 errors=block(core/'modules/SceNgsUser/SceNgs.cpp','enum SceNgsErrorCode : uint32_t')+';'
 constructors='\n'.join(block(ngs,m) for m in ('Rack::Rack(', 'System::System(', 'ModuleData::ModuleData()', 'bool Patch::is_active()', 'void VoiceInputManager::reset_inputs()', 'void Voice::transition('))
-source_state_changes='\n'.join(block(core/('ngs/src/modules/'+name+'.cpp'), 'void '+cls+'::on_state_change(').replace('void '+cls+'::on_state_change', 'void '+name+'_state_change') for name,cls in [('player','PlayerModule'),('atrac9','Atrac9Module')])
+buffer_rule=block(core/'ngs/src/modules/player.cpp','static int32_t existing_buffer(')
+source_state_changes=buffer_rule+'\n'+'\n'.join(block(core/('ngs/src/modules/'+name+'.cpp'), 'void '+cls+'::on_state_change(').replace('void '+cls+'::on_state_change', 'void '+name+'_state_change') for name,cls in [('player','PlayerModule'),('atrac9','Atrac9Module')])
 keyoff=block(core/'modules/SceNgsUser/SceNgs.cpp','EXPORT(SceInt32, sceNgsVoiceKeyOff,').replace('EXPORT(SceInt32, sceNgsVoiceKeyOff, ngs::Voice *voice)', 'SceInt32 keyoff(TestEnv &emuenv, SceUID thread_id, ngs::Voice *voice)')
 probe=r'''
 #include <gtest/gtest.h>
@@ -52,16 +55,18 @@ namespace ngs {
 ''' + constructors + '\n' + source_state_changes + r'''
 // Guest execution seam: emulate attempting the game's nonrecursive spinlock,
 // report the reentry instead of hanging the baseline regression indefinitely.
-void Voice::invoke_callback(KernelState &,const MemState &,const SceUID thread,Ptr<void>,Ptr<void>,const uint32_t module,const uint32_t,const uint32_t,Address){
+bool Voice::invoke_callback(KernelState &,const MemState &,const SceUID thread,Ptr<void>,Ptr<void>,const uint32_t module,const uint32_t,const uint32_t,Address){
  record->calls++;record->thread=thread;record->module=module;
  if(record->lock.exchange(true))record->reacquired_held_lock=true;
  else record->lock=false;
  if(record->on_callback){auto action=std::move(record->on_callback);action();}
+ return false; // no rack was released inside the callback: the update goes on
 }
 bool deliver_data(const MemState &,const std::vector<Voice *> &,Voice *,const uint8_t,const VoiceProduct &){std::abort();}
 bool deliver_data_sorted(const MemState &,const std::vector<Voice *> &,Voice *,const uint8_t,const VoiceProduct &){std::abort();}
 bool deliver_data_to_master(const MemState &,Voice *,Voice *,const VoiceProduct &){std::abort();}
 void release_rack(State &,const MemState &,System *,Rack *){std::abort();}
+void invoke_rack_release_callback(KernelState &,const MemState &,SceUID,Address,Address,Ptr<void>){std::abort();}
 Ptr<Patch> Voice::patch(const MemState &,const int32_t,int32_t,int32_t,Ptr<Voice>,Ptr<Voice>){std::abort();}
 }
 ''' + keyoff + r'''
@@ -184,7 +189,7 @@ TEST_F(NgsKeyOffFixture, FinishedCallbackStopsOtherVoiceInSameUpdate){
 includes=[out/'stubs']+[core/(p+'/include') for p in ('ngs','mem','util','codec')]+[ext/'fmt/include',ext/'spdlog/include',ext/'boost',ext/'googletest/googletest/include',ext/'googletest/googletest']
 compiler=os.environ.get('CXX') or shutil.which('g++');assert compiler
 cmd=[compiler,'-std=c++23','-O0','-g0','-pthread','-ffunction-sections','-fdata-sections','-DFMT_HEADER_ONLY','-DSPDLOG_FMT_EXTERNAL','-DBOOST_ALL_NO_LIB']+['-I'+str(p) for p in includes]
-cmd += [str(out/'probe.cpp'),str(core/'ngs/src/scheduler.cpp'),str(core/'ngs/src/modules/envelope.cpp'),str(ext/'googletest/googletest/src/gtest-all.cc'),str(ext/'googletest/googletest/src/gtest_main.cc'),'-Wl,--gc-sections','-o',str(out/'probe.exe')]
+cmd += [str(out/'probe.cpp'),str(core/'ngs/src/scheduler.cpp'),str(core/'ngs/src/modules/envelope.cpp'),str(core/'ngs/src/rate_converter.cpp'),str(ext/'googletest/googletest/src/gtest-all.cc'),str(ext/'googletest/googletest/src/gtest_main.cc'),'-Wl,--gc-sections','-o',str(out/'probe.exe')]
 subprocess.run(cmd,check=True)
 run=subprocess.run([str(out/'probe.exe')],capture_output=True,text=True,timeout=15)
 print(run.stdout+run.stderr);(out/('red.log' if run.returncode else 'green.log')).write_text(run.stdout+run.stderr)

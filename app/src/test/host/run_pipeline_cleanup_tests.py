@@ -13,7 +13,13 @@ end = source.index('    {\n        std::lock_guard<std::mutex> guard(shaders_mut
 body = source[start:end].replace('void PipelineCache::cleanup()', 'void cleanup()') + '}\n'
 constants = '\n'.join(re.findall(r'^const vk::Pipeline kPipeline\w+ = .*?;$', source, re.M))
 cpp = r'''
+#include <atomic>
 #include <bit>
+#include <condition_variable>
+#include <deque>
+#include <mutex>
+#include <thread>
+#include <unordered_set>
 #include <cstdint>
 #include <cstdio>
 #include <map>
@@ -34,6 +40,23 @@ struct Probe {
         }
     };
     struct State { Device device; } state{{&joined}};
+    // background work the teardown stops first
+    struct { std::mutex mutex; std::condition_variable cv_work; bool stop = false; std::vector<std::thread> workers; } scene_compile_pool;
+    std::mutex gpl_lto_mutex;
+    std::condition_variable gpl_lto_cv;
+    std::deque<int> gpl_lto_queue;
+    std::unordered_set<uint64_t> gpl_lto_enqueued;
+    bool gpl_lto_stop = false;
+    std::thread gpl_lto_thread;
+    std::atomic<bool> gpl_lto_has_completed{false};
+    std::mutex gpl_lto_completed_mutex;
+    struct GplLtoResult { uint64_t key = 0; vk::Pipeline pipeline = nullptr; };
+    std::vector<GplLtoResult> gpl_lto_completed;
+    std::vector<vk::Pipeline> gpl_retired_pipelines;
+    struct FastKey { void invalidate() {} } last_pipeline_key[4];
+    void watch_foreign_blob(uint64_t, bool) {}
+    void prewarm_stop() {}
+    void destroy_pipeline(vk::Pipeline pipeline) { if (pipeline) state.device.destroy(pipeline); }
     void set_async_compilation(bool enable) {
         use_async_compilation = enable;
         joined = true;

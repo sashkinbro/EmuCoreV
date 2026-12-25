@@ -21,6 +21,17 @@
 namespace {
 
 namespace ss = emucorev::savestate;
+
+// the way a load takes the files of a state
+static bool load_files(EmuEnvState &emuenv, const std::vector<uint8_t> &section, std::string &error) {
+    ss::IoSnapshot snapshot;
+    IOState staged;
+    if (!ss::parse_io_state(section, snapshot, error) || !ss::stage_io(emuenv, snapshot, staged, true, error))
+        return false;
+    ss::commit_io(emuenv, snapshot, staged);
+    return true;
+}
+
 namespace iof = emucorev::savestate::io_files;
 
 fs::path lab_root() {
@@ -258,7 +269,7 @@ fs::path host_file(const fs::path &vita_fs, const char *guest) {
 std::vector<uint8_t> save_io_with_open_file(const fs::path &device_a, const char *path, const std::string &content, int64_t position,
     int32_t mode = SCE_O_WRONLY | SCE_O_CREAT) {
     FakeEnv env(device_a);
-    const SceUID fd = open_file(env.io, path, mode, device_a, "test");
+    const SceUID fd = open_file(env.io, path, mode, device_a, "test", true);
     EXPECT_GE(fd, 0);
     auto &file = env.io.std_files.at(fd);
     file.write(content.data(), static_cast<SceSize>(content.size()), 1);
@@ -397,7 +408,7 @@ TEST(SaveStateB018, MissingSavedataFileIsRecreatedFromTheState) {
     FakeEnv other(device_b); // another device: no savedata at all
     ASSERT_FALSE(fs::exists(host_file(device_b, kSaveFile)));
     std::string error;
-    ASSERT_TRUE(ss::read_io(*other.emuenv, section, error)) << error;
+    ASSERT_TRUE(load_files(*other.emuenv, section, error)) << error;
     EXPECT_EQ(read_all(host_file(device_b, kSaveFile)), bytes_of(content));
     ASSERT_EQ(other.io.std_files.size(), 1u);
     const auto &entry = *other.io.std_files.begin();
@@ -417,7 +428,7 @@ TEST(SaveStateB018, ExistingHostFileIsNeverOverwritten) {
     }
     FakeEnv other(device_b);
     std::string error;
-    ASSERT_TRUE(ss::read_io(*other.emuenv, section, error)) << error;
+    ASSERT_TRUE(load_files(*other.emuenv, section, error)) << error;
     EXPECT_EQ(read_all(target), bytes_of("NEWER PROGRESS ON THIS DEVICE"));
     other.io.std_files.clear();
 }
@@ -432,7 +443,7 @@ TEST(SaveStateB018, InstalledContentIsNotEmbeddedAndStillMustExist) {
     EXPECT_TRUE(snapshot.embedded.empty());
 
     FakeEnv other(device_b);
-    EXPECT_FALSE(ss::read_io(*other.emuenv, section, error));
+    EXPECT_FALSE(load_files(*other.emuenv, section, error));
     EXPECT_EQ(error, std::string("failed to reopen saved IO file: ") + asset);
 }
 
@@ -447,7 +458,7 @@ TEST(SaveStateB018, MissingSavedataDirectoryIsRecreated) {
     buffer.str("ux0:/user/00/savedata/PCSE00686");
     FakeEnv other(device_b);
     std::string error;
-    ASSERT_TRUE(ss::read_io(*other.emuenv, buffer.data(), error)) << error;
+    ASSERT_TRUE(load_files(*other.emuenv, buffer.data(), error)) << error;
     EXPECT_TRUE(fs::is_directory(device_b / "ux0/user/00/savedata/PCSE00686"));
     other.io.dir_entries.clear();
 }
@@ -546,7 +557,7 @@ TEST(SaveStateIoSession, RedirectionsAndPendingResultsSurviveALoad) {
     create_overlay(other.io, &stale);
     other.io.async_ops.push(9, 1);
     std::string error;
-    ASSERT_TRUE(ss::read_io(*other.emuenv, section, error)) << error;
+    ASSERT_TRUE(load_files(*other.emuenv, section, error)) << error;
     EXPECT_EQ(resolve_path(other.io, "app0:/game_data/lumps/weapon.CoreStream", 0, 255), expected);
     ASSERT_EQ(other.io.overlays.size(), 2u);
     for (size_t i = 0; i < 2; i++) {
@@ -588,7 +599,7 @@ TEST(SaveStateIoSession, AnOlderStateKeepsTheRedirectionsOfTheRunningGame) {
     std::strcpy(overlay.src, "ux0:/archive");
     create_overlay(env.io, &overlay);
     std::string error;
-    ASSERT_TRUE(ss::read_io(*env.emuenv, buffer.data(), error)) << error;
+    ASSERT_TRUE(load_files(*env.emuenv, buffer.data(), error)) << error;
     EXPECT_EQ(env.io.overlays.size(), 1u);
 }
 
@@ -1144,7 +1155,7 @@ TEST(IoReadB046, NullOrUnusableBuffersFailTheReadInsteadOfAborting) {
     EXPECT_EQ(read_file(reinterpret_cast<void *>(0x10), io, fd, 16, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
     EXPECT_EQ(write_file(fd, nullptr, 4, io, "sceIoWrite"), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
     char buffer[8] = {};
-    EXPECT_EQ(read_file(buffer, io, 0x40099, 8, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EBADFD));
+    EXPECT_EQ(read_file(buffer, io, 0x40099, 8, "sceIoRead"), static_cast<int>(SCE_ERROR_ERRNO_EBADF));
     EXPECT_EQ(read_file(buffer, io, fd, 8, "sceIoRead"), 8);
     EXPECT_EQ(std::string(buffer, 8), "01234567");
     io.std_files.clear();
@@ -1177,9 +1188,134 @@ TEST(IoFiles, AReadAtAPlaceLeavesThePositionAndSeesWhatWasJustWritten) {
     SceIoStat stat;
     ASSERT_EQ(stat_file_by_fd(io, 1, &stat, dir, "test"), 0);
     EXPECT_EQ(stat.st_size, 16);
-    EXPECT_EQ(stat.st_attr, SCE_SO_IFREG);
+    EXPECT_EQ(stat.st_attr, 0u); // measured, program twin2
     EXPECT_EQ(close_file(io, 1, "test"), 0);
-    EXPECT_EQ(read_file(buffer, io, 1, 1, "test"), static_cast<int>(SCE_ERROR_ERRNO_EBADFD));
+    EXPECT_EQ(read_file(buffer, io, 1, 1, "test"), static_cast<int>(SCE_ERROR_ERRNO_EBADF));
+}
+
+// What the console does (vita-real/probe/sysev.c): only the named parts change, a missing file and a missing structure are errors
+TEST(IoFiles, TheSizeAndTheDatesOfAFileCanBeChanged) {
+    const fs::path dir = scratch_dir("io-chstat");
+    const fs::path file = dir / "data.bin";
+    { std::ofstream(file.string(), std::ios::binary) << "0123456789abcdef"; }
+    IOState io;
+    io.std_files.emplace(1, FileStats("ux0:/data.bin", "data.bin", file, SCE_O_RDWR));
+    SceIoStat before, after;
+    ASSERT_EQ(stat_file_by_fd(io, 1, &before, dir, "test"), 0);
+    SceIoStat wanted = before;
+    wanted.st_mtime.year = 2017;
+    wanted.st_size = 4;
+    ASSERT_EQ(change_stat(io, nullptr, &wanted, SCE_CST_MT, dir, "test", 1), 0);
+    ASSERT_EQ(stat_file_by_fd(io, 1, &after, dir, "test"), 0);
+    EXPECT_EQ(after.st_mtime.year, 2017);
+    EXPECT_EQ(after.st_mtime.month, before.st_mtime.month);
+    EXPECT_EQ(after.st_mtime.second, before.st_mtime.second);
+    EXPECT_EQ(after.st_size, 16);
+    ASSERT_EQ(change_stat(io, nullptr, &wanted, SCE_CST_SIZE, dir, "test", 1), 0);
+    ASSERT_EQ(stat_file_by_fd(io, 1, &after, dir, "test"), 0);
+    EXPECT_EQ(after.st_size, 4);
+    EXPECT_EQ(change_stat(io, nullptr, nullptr, SCE_CST_MT, dir, "test", 1), static_cast<int>(SCE_ERROR_ERRNO_EINVAL));
+    EXPECT_EQ(change_stat(io, nullptr, &wanted, SCE_CST_MT, dir, "test", 2), static_cast<int>(SCE_ERROR_ERRNO_EBADF));
+    EXPECT_EQ(change_stat(io, "app0:/eboot.bin", &wanted, SCE_CST_SIZE, dir, "test"), static_cast<int>(SCE_ERROR_ERRNO_EROFS));
+    io.std_files.clear();
+}
+
+// Every answer here was given by a real console (lab program twin2).
+TEST(IoFiles, ErrorsAreThoseOfTheConsole) {
+    const fs::path root = scratch_dir("io-errors");
+    fs::create_directories(root / "ux0/data/dir");
+    fs::create_directories(root / "ux0/app/GAME00001");
+    { std::ofstream((root / "ux0/app/GAME00001/eboot.bin").string(), std::ios::binary) << "x"; }
+    IOState io;
+    io.app_path = "GAME00001";
+    init_device_paths(io);
+    const auto code = [](const auto value) { return static_cast<uint32_t>(value); };
+    const auto open = [&](const char *path, const int flags) { return open_file(io, path, flags, root, "test"); };
+    char buffer[16] = "0123456789";
+
+    EXPECT_EQ(code(open("ux0:data/none", SCE_O_RDONLY)), 0x80010002u);
+    EXPECT_EQ(code(open("nodev0:x", SCE_O_RDONLY)), 0x80010013u);
+    EXPECT_EQ(code(open("", SCE_O_RDONLY)), 0x80010002u);
+    EXPECT_EQ(code(open("ux0:data/dir", SCE_O_RDONLY)), 0x80010015u);
+    EXPECT_EQ(code(open("app0:eboot.bin", SCE_O_WRONLY)), 0x8001000Du);
+    EXPECT_EQ(code(open("app0:new", SCE_O_WRONLY | SCE_O_CREAT)), 0x8001000Du);
+
+    const SceUID written = open("ux0:data/a", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC);
+    ASSERT_GE(written, 0);
+    EXPECT_EQ(write_file(written, buffer, 10, io, "test"), 10);
+    EXPECT_EQ(code(read_file(buffer, io, written, 1, "test")), 0x8001000Du);
+    EXPECT_EQ(code(read_file_at(buffer, io, written, 1, 0, "test")), 0x8001000Du);
+    EXPECT_EQ(code(seek_file(written, -500, SCE_SEEK_CUR, io, "test")), 0x80010016u);
+    EXPECT_EQ(code(seek_file(written, 0, static_cast<SceIoSeekMode>(5), io, "test")), 0x80010016u);
+    EXPECT_EQ(close_file(io, written, "test"), 0);
+    EXPECT_EQ(code(close_file(io, written, "test")), 0x80010009u);
+    EXPECT_EQ(code(write_file(written, buffer, 1, io, "test")), 0x80010009u);
+    EXPECT_EQ(code(seek_file(written, 0, SCE_SEEK_SET, io, "test")), 0x80010009u);
+    EXPECT_EQ(code(close_file(io, -1, "test")), 0x80010009u);
+
+    EXPECT_EQ(code(open("ux0:data/a", SCE_O_WRONLY | SCE_O_CREAT | SCE_O_EXCL)), 0x80010011u);
+    const SceUID only_read = open("ux0:data/a", SCE_O_RDONLY);
+    ASSERT_GE(only_read, 0);
+    EXPECT_EQ(code(write_file(only_read, buffer, 1, io, "test")), 0x8001000Du);
+    EXPECT_EQ(code(write_file_at(only_read, buffer, 1, 0, io, "test")), 0x8001000Du);
+    EXPECT_EQ(close_file(io, only_read, "test"), 0);
+
+    ASSERT_EQ(close_file(io, open("ux0:data/b", SCE_O_WRONLY | SCE_O_CREAT), "test"), 0);
+    EXPECT_EQ(code(rename(io, "ux0:data/a", "ux0:data/b", root, "test")), 0x80010011u);
+    EXPECT_EQ(code(rename(io, "ux0:data/none", "ux0:data/c", root, "test")), 0x80010002u);
+    EXPECT_EQ(rename(io, "ux0:data/a", "ux0:data/c", root, "test"), 0);
+    EXPECT_EQ(code(remove_file(io, "ux0:data/dir", root, "test")), 0x80010015u);
+    EXPECT_EQ(code(remove_file(io, "ux0:data/none", root, "test")), 0x80010002u);
+
+    EXPECT_EQ(code(open_dir(io, "ux0:data/b", root, "test")), 0x80010014u);
+    EXPECT_EQ(code(open_dir(io, "ux0:data/none", root, "test")), 0x80010002u);
+    EXPECT_EQ(code(create_dir(io, "ux0:data/dir", 0, root, "test")), 0x80010011u);
+    EXPECT_EQ(code(create_dir(io, "ux0:data/no/such", 0, root, "test")), 0x80010002u);
+    const SceUID folder = open_dir(io, "ux0:data/dir", root, "test");
+    ASSERT_GE(folder, 0);
+    EXPECT_EQ(code(read_file(buffer, io, folder, 1, "test")), 0x80010015u);
+    EXPECT_EQ(code(close_file(io, folder, "test")), 0x80010015u);
+    EXPECT_EQ(close_dir(io, folder, "test"), 0);
+    EXPECT_EQ(code(close_dir(io, folder, "test")), 0x80010009u);
+    ASSERT_EQ(close_file(io, open("ux0:data/dir/in", SCE_O_WRONLY | SCE_O_CREAT), "test"), 0);
+    EXPECT_EQ(code(remove_dir(io, "ux0:data/dir", root, "test")), 0x8001005Au);
+    EXPECT_TRUE(fs::exists(root / "ux0/data/dir/in"));
+    EXPECT_EQ(remove_dir(io, "ux0:data/dir", root, "test", true), 0);
+    EXPECT_FALSE(fs::exists(root / "ux0/data/dir"));
+}
+
+// Program twin2 of the stand, answers of the console.
+TEST(IoFiles, AppendingFoldersAndModesAreThoseOfTheConsole) {
+    const fs::path device = scratch_dir("io-twin2");
+    FakeEnv env(device);
+    fs::create_directories(device / "ux0" / "data");
+
+    // a game has to make its own folders
+    EXPECT_EQ(static_cast<uint32_t>(open_file(env.io, "ux0:data/none/deep/a.bin", SCE_O_WRONLY | SCE_O_CREAT, device, "test")), 0x80010002u);
+    EXPECT_FALSE(fs::exists(device / "ux0" / "data" / "none"));
+
+    const char *name = "ux0:data/append.bin";
+    SceUID fd = open_file(env.io, name, SCE_O_WRONLY | SCE_O_CREAT, device, "test");
+    ASSERT_GE(fd, 0);
+    EXPECT_EQ(write_file(fd, "12345", 5, env.io, "test"), 5);
+    close_file(env.io, fd, "test");
+
+    fd = open_file(env.io, name, SCE_O_RDWR | SCE_O_APPEND, device, "test");
+    ASSERT_GE(fd, 0);
+    EXPECT_EQ(write_file(fd, "67", 2, env.io, "test"), 2);
+    EXPECT_EQ(seek_file(fd, 0, SCE_SEEK_CUR, env.io, "test"), 0); // the position did not move
+    EXPECT_EQ(seek_file(fd, 0, SCE_SEEK_END, env.io, "test"), 7);
+    SceIoStat stat{};
+    ASSERT_EQ(stat_file(env.io, name, &stat, device, "test"), 0);
+    EXPECT_EQ(static_cast<uint32_t>(stat.st_mode), 0x2186u);
+    EXPECT_EQ(static_cast<uint32_t>(stat.st_attr), 0u);
+    close_file(env.io, fd, "test");
+    EXPECT_EQ(read_all(device / "ux0" / "data" / "append.bin"), bytes_of("1234567"));
+
+    ASSERT_EQ(stat_file(env.io, "ux0:data", &stat, device, "test"), 0);
+    EXPECT_EQ(static_cast<uint32_t>(stat.st_mode), 0x1186u);
+    EXPECT_EQ(static_cast<uint32_t>(sync_device(env.io, "nodev0:", "test")), 0x80010013u);
+    EXPECT_EQ(sync_device(env.io, "ux0:", "test"), 0);
 }
 
 TEST(IoFiles, ABusyFileHoldsUpNeitherTheOthersNorItsOwnClose) {
@@ -1236,4 +1372,175 @@ TEST(IoFiles, ThreadsShareOneFileAndOpenAndCloseTheirOwn) {
     EXPECT_EQ(wrong, 0);
     EXPECT_EQ(tell_file(io, 1, "test"), 0);
     io.std_files.clear();
+}
+
+// --- what a save leaves out, and what it refuses ---
+
+namespace {
+
+// 0x81000000..0x82000000 but for the given holes
+std::unique_ptr<ss::MemoryImage> memory_with_holes(std::vector<std::pair<uint32_t, uint32_t>> holes) {
+    std::vector<ss::MemorySpanInfo> spans;
+    uint32_t at = 0x81000000;
+    for (const auto &[begin, end] : holes) {
+        if (begin > at) spans.push_back({ at, (begin - at) / 4096 });
+        at = end;
+    }
+    spans.push_back({ at, (0x82000000 - at) / 4096 });
+    return ss::MemoryImage::live(std::move(spans), [](uint64_t address, uint8_t *bytes, size_t size) {
+        for (size_t i = 0; i < size; ++i) bytes[i] = static_cast<uint8_t>(address + i);
+    });
+}
+
+ss::ServicesSnapshot sample_services() {
+    ss::ServicesSnapshot s;
+    s.present = true;
+    s.threads = { { 7, 160, 0x10000 }, { 9, 100, 0x20000 } };
+    s.event_flags = { { 11, 5 } };
+    s.app.start_event_waiting = false;
+    s.app.photo_title = "фото";
+    s.dialog.type = 2;
+    s.dialog.status = 1;
+    s.dialog.message = "Save?";
+    s.dialog.message_buttons[1] = "No";
+    s.dialog.slots.resize(2);
+    s.dialog.slots[1].title = "slot";
+    s.dialog.slots[1].icon = { 1, 2, 3 };
+    s.dialog.slots[1].empty_param = 0x81001000;
+    s.keyboard.open = true;
+    s.keyboard.text = { 'a', 0x0456 };
+    s.microphone.ports = { { 0, 512, 16000 } };
+    s.net.epolls = { 4, 6 };
+    s.net.ctl_inet = { { 0x81002000, 1 } };
+    s.http.templates.resize(1);
+    s.http.templates[0].agent = "game";
+    s.np.trophies.resize(1);
+    s.np.trophies[0].valid = true;
+    s.np.trophies[0].file = 5;
+    s.np.auth = { { 1, 0x81003000, 2 } };
+    s.power_callbacks = { 21, 22 };
+    s.shared_screen = { 9, 8, 7 };
+    return s;
+}
+
+} // namespace
+
+TEST(SaveStateChecks, TheLiveMemoryIsReadThroughTheSameInterface) {
+    const auto memory = memory_with_holes({ { 0x81100000, 0x81200000 } });
+    EXPECT_TRUE(memory->contains(0x81000000, 0x100000));
+    EXPECT_FALSE(memory->contains(0x81000000, 0x100001));
+    EXPECT_FALSE(memory->contains(0x81100000, 1));
+    uint8_t bytes[3];
+    std::string error;
+    ASSERT_TRUE(memory->read_bytes(0x81000010, bytes, 3, error)) << error;
+    EXPECT_EQ(bytes[2], 0x12);
+    EXPECT_FALSE(memory->read_bytes(0x81100000, bytes, 3, error));
+}
+
+TEST(SaveStateChecks, ReferencesToDestroyedObjectsLeaveTheState) {
+    ss::GxmSnapshot state = sample_gxm_snapshot();
+    auto &context = state.contexts[0];
+    context.state.vertex_program = Ptr<const SceGxmVertexProgram>(0x81900000); // is there
+    context.state.fragment_program = Ptr<const SceGxmFragmentProgram>(0x81880000); // destroyed
+    context.renderer_record.fragment_program = Ptr<SceGxmFragmentProgram>(0x81880000);
+    state.regions[0x81B00000] = MemoryMapInfo{ 0, 0x100000, 3 }; // freed without sceGxmUnmapMemory
+    const auto memory = memory_with_holes({ { 0x81B00000, 0x81C00000 } });
+    ASSERT_TRUE(ss::drop_dead_gxm_references(state, *memory));
+    EXPECT_EQ(state.contexts[0].state.vertex_program.address(), 0x81900000u);
+    EXPECT_FALSE(state.contexts[0].state.fragment_program);
+    EXPECT_FALSE(state.contexts[0].renderer_record.fragment_program);
+    EXPECT_EQ(state.regions.size(), 1u);
+    EXPECT_TRUE(state.regions.contains(0x81000000));
+    EXPECT_EQ(state.contexts[0].deferred_lists.size(), 1u); // the current list is never dropped
+
+    // the graphics part loses the very same region
+    ss::GpuSnapshot gpu;
+    gpu.buffers.resize(2);
+    gpu.buffers[0].address = 0x81000000;
+    gpu.buffers[1].address = 0x81B00000;
+    gpu.buffers[0].size = gpu.buffers[1].size = 0x100000;
+    ASSERT_TRUE(ss::drop_dead_gpu_memory(gpu, *memory));
+    ASSERT_EQ(gpu.buffers.size(), 1u);
+    EXPECT_EQ(gpu.buffers[0].address, 0x81000000u);
+}
+
+TEST(SaveStateChecks, AForgottenListOfAFreedArenaTakesItsCommandsAlong) {
+    ss::GxmSnapshot state = sample_gxm_snapshot();
+    state.batches.clear();
+    state.commands.assign(3, {});
+    auto &context = state.contexts[0];
+    context.pending_first = context.pending_last = 3;
+    auto current = context.deferred_lists[0];
+    current.first = current.last = 3;
+    auto dead = current;
+    dead.current = false;
+    dead.first = 1;
+    dead.last = 2;
+    dead.ranges = { { 0x81B00000, 0x81B00100 } };
+    state.commands[0].next = 2;
+    context.deferred_lists = { dead, current };
+    ASSERT_TRUE(ss::drop_dead_gxm_references(state, *memory_with_holes({ { 0x81B00000, 0x81C00000 } })));
+    ASSERT_EQ(state.contexts[0].deferred_lists.size(), 1u);
+    EXPECT_EQ(state.commands.size(), 1u);
+    EXPECT_EQ(state.contexts[0].deferred_lists[0].first, 1u);
+    EXPECT_EQ(state.contexts[0].pending_first, 1u);
+}
+
+TEST(SaveStateServices, EveryBlockComesBackAndTheBytesAreStable) {
+    auto original = sample_services();
+    ss::BufferWriter first;
+    ss::encode_services(original, first);
+    ss::ServicesSnapshot parsed;
+    std::string error;
+    ASSERT_TRUE(ss::parse_services(first.data(), parsed, error)) << error;
+    EXPECT_TRUE(parsed.present);
+    EXPECT_EQ(parsed.threads[1].affinity, 0x20000);
+    EXPECT_FALSE(parsed.app.start_event_waiting);
+    EXPECT_EQ(parsed.dialog.slots[1].icon, original.dialog.slots[1].icon);
+    EXPECT_EQ(parsed.keyboard.text, original.keyboard.text);
+    EXPECT_EQ(parsed.np.trophies[0].file, 5);
+    EXPECT_EQ(parsed.shared_screen, original.shared_screen);
+    ss::BufferWriter second;
+    ss::encode_services(parsed, second);
+    EXPECT_EQ(first.data(), second.data());
+
+    const auto inside = [](uint32_t address, size_t) { return address >= 0x81000000 && address < 0x82000000; };
+    EXPECT_TRUE(ss::validate_services(parsed, inside, error)) << error;
+    parsed.dialog.slots[1].empty_param = 0x90000000;
+    EXPECT_FALSE(ss::validate_services(parsed, inside, error));
+}
+
+TEST(SaveStateServices, OldNewerAndDamagedStates) {
+    ss::ServicesSnapshot parsed;
+    std::string error;
+    ASSERT_TRUE(ss::parse_services({}, parsed, error)) << error; // a state from before the section
+    EXPECT_FALSE(parsed.present);
+
+    auto original = sample_services();
+    ss::BufferWriter whole;
+    ss::encode_services(original, whole);
+    std::vector<uint8_t> newer = whole.data();
+    for (const int byte : { 0x4E, 0x45, 0x57, 0x21, 2, 0, 0, 0, 1, 2 }) newer.push_back(static_cast<uint8_t>(byte));
+    EXPECT_TRUE(ss::parse_services(newer, parsed, error)) << error; // a block we do not know
+    EXPECT_EQ(parsed.power_callbacks, original.power_callbacks);
+
+    std::vector<uint8_t> twice = whole.data();
+    twice.insert(twice.end(), whole.data().begin(), whole.data().end());
+    EXPECT_FALSE(ss::parse_services(twice, parsed, error));
+
+    // cut anywhere: an error or whole blocks, never a crash
+    size_t accepted = 0;
+    for (size_t size = 1; size < whole.size(); ++size)
+        accepted += ss::parse_services({ whole.data().begin(), whole.data().begin() + size }, parsed, error);
+    EXPECT_LE(accepted, 10u);
+}
+
+TEST(IoFiles, ANameNobodyHasYetStaysAsAskedFor) {
+    IOState io;
+    io.case_isens_find_enabled = true;
+    const auto root = fs::temp_directory_path() / "ecv-path-on-disk";
+    fs::create_directories(root / "Saves");
+    EXPECT_EQ(path_on_disk(io, root / "Saves" / "New.dat"), root / "Saves" / "New.dat");
+    EXPECT_EQ(path_on_disk(io, root / "Other" / "New.dat"), root / "Other" / "New.dat");
+    fs::remove_all(root);
 }

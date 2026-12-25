@@ -11,6 +11,15 @@ source = (native / 'emucorev/src/savestate/savestate.cpp').read_text(encoding='u
 reader = source[source.index('bool read_bounded_io_path('):source.index('bool valid_io_open_mode(')]
 out = root / 'app/build/io-path-probe'
 out.mkdir(parents=True, exist_ok=True)
+# savestate.h only names fs::path; boost is not on the host include path
+support = out / 'include'
+(support / 'util').mkdir(parents=True, exist_ok=True)
+(support / 'util/fs.h').write_text('#pragma once\n#include <filesystem>\nnamespace fs = std::filesystem;\n')
+# The recorded struct sizes are enforced by the product build itself; pulling every engine
+# header into a host probe is not needed to test the reader and writer.
+(support / 'emucorev/savestate').mkdir(parents=True, exist_ok=True)
+(support / 'emucorev/savestate/serialized_layout.h').write_text('#pragma once\n#include <cstddef>\n#include <emucorev/savestate/savestate.h>\n'
+    'namespace emucorev::savestate { template <typename T> struct SerializedLayout { static constexpr size_t size = sizeof(T); }; }\n')
 cpp = r'''
 #include <algorithm>
 #include <cstdio>
@@ -58,7 +67,7 @@ if os.name == 'nt':
     os.environ['PATH'] = 'C:/msys64/ucrt64/bin;' + os.environ['PATH']
 compiler = os.environ.get('CXX') or shutil.which('g++')
 assert compiler, 'host C++ compiler required'
-subprocess.run([compiler, '-std=c++20', '-O0', '-I', str(native / 'emucorev/include'),
+subprocess.run([compiler, '-std=c++20', '-O0', '-I', str(support), '-I', str(native / 'emucorev/include'),
                 str(out / 'probe.cpp'), '-o', str(out / 'probe.exe')], check=True)
 result = subprocess.run([str(out / 'probe.exe')], capture_output=True, text=True)
 print(result.stdout + result.stderr, end='')

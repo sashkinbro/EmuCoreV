@@ -45,12 +45,14 @@ int log_count = 0;
 namespace renderer {
 struct FrameHost {};
 struct Root {};
-struct Config { struct { int gpu_idx = 7; } current_config; };
+struct Config { struct { int gpu_idx = 7; bool v_sync = true; } current_config; };
 struct Queue { int maxPendingCount_ = 0; };
 struct State {
     virtual ~State() = default;
     FrameHost* frame = nullptr;
     Queue command_buffer_queue;
+    bool vsync = false;
+    void set_vsync_state(bool value) { vsync = value; }
     void init_paths(const Root&) { if (throw_paths) throw std::runtime_error("paths failed"); }
     static bool throw_paths;
 };
@@ -105,7 +107,11 @@ struct Allocator {
     std::vector<int> destroyed;
     void destroyBuffer(vk::Buffer buffer, vma::Allocation) { if (buffer) destroyed.push_back(buffer.id); }
 };
-struct VulkanState { Device device; Instance instance; Allocator allocator; };
+struct VulkanState { Device device; Instance instance; Allocator allocator; void wait_device_idle() { device.waitIdle(); } };
+struct ScreenRenderer;
+namespace emucorev::shaders { void unregisterScreenRenderer(ScreenRenderer*) {} }
+struct ShaderChain { void destroy() {} };
+struct StagingBuffer { void destroy() {} };
 struct Filter {};
 struct ScreenRenderer {
     VulkanState& state;
@@ -114,9 +120,11 @@ struct ScreenRenderer {
     uint32_t swapchain_size = 0;
     std::unique_ptr<Filter> filter;
     std::vector<vkutil::Image> vita_surface;
-    vk::Buffer vita_surface_staging;
-    vma::Allocation vita_surface_staging_alloc = 0;
-    vma::AllocationInfo vita_surface_staging_info;
+    std::vector<StagingBuffer> vita_surface_staging;
+    ShaderChain shader_chain;
+    void stop_present_thread() {}
+    void destroy_pre_rotation_targets() {}
+    void destroy_pre_rotation_pipeline() {}
     std::vector<vk::Framebuffer> swapchain_framebuffers;
     vk::RenderPass default_render_pass;
     vk::RenderPass post_filter_render_pass;

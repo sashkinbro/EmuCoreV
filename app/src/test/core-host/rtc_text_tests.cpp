@@ -244,3 +244,30 @@ TEST(RtcText, FormatParseRoundTrip) {
         }
     }
 }
+
+// Answers of the console (program twin2 of the stand).
+TEST(RtcText, DatesWithoutAPlaceInTheResult) {
+    std::uint32_t seconds = 77;
+    std::uint64_t wide = 77;
+    EXPECT_EQ(to_unix32({ 2023, 2, 29 }, seconds), 0x80251083u);
+    EXPECT_EQ(seconds, 77u);
+    EXPECT_EQ(to_unix32({ 1969, 12, 31, 23, 59, 59 }, seconds), 0x80251081u);
+    EXPECT_EQ(seconds, 0u);
+    EXPECT_EQ(to_unix32({ 2024, 2, 29, 23, 59, 59 }, seconds), 0u);
+    EXPECT_EQ(seconds, 0x65e11a7fu);
+    EXPECT_EQ(to_unix32({ 2038, 1, 19, 3, 14, 7 }, seconds), 0u);
+    EXPECT_EQ(to_unix32({ 2038, 1, 19, 3, 14, 8 }, seconds), 0x80251086u);
+    EXPECT_EQ(seconds, 0x7fffffffu);
+    EXPECT_EQ(to_unix32({ 2107, 1, 1 }, seconds), 0x80251081u);
+    EXPECT_EQ(to_unix64({ 9999, 12, 31, 23, 59, 59 }, wide), 0u);
+    EXPECT_EQ(wide, 0x3afff4417full);
+    EXPECT_EQ(to_unix64({ 1601, 1, 1 }, wide), 0x80251081u);
+    EXPECT_EQ(wide, 0u);
+    EXPECT_EQ(to_filetime({ 1600, 1, 1 }, wide), 0x80251081u);
+    EXPECT_EQ(to_filetime({ 1601, 1, 1, 0, 0, 0, 800016 }, wide), 0u);
+    EXPECT_EQ(wide, 0x7a12a0u);
+    EXPECT_EQ(check_valid({ 0, 1, 1 }), 0x80251081u);
+    EXPECT_EQ(check_valid({ 10000, 1, 1 }), 0x80251081u);
+    EXPECT_EQ(check_valid({ 2024, 1, 31, 1, 2, 3, 999999 }), 0u);
+    EXPECT_EQ(check_valid({ 2024, 1, 31, 1, 2, 3, 1000000 }), 0x80251087u);
+}

@@ -8,6 +8,7 @@
 #include <functional>
 #include <chrono>
 using namespace std::chrono_literals;
+thread_local ThreadState *g_tls_guest_thread=nullptr;
 namespace {
 std::function<uint32_t(ThreadState &,Address,const std::vector<uint32_t>&)> guest;
 struct StubCPU {
@@ -17,7 +18,6 @@ struct StubCPU {
     unsigned restorations=0;
 };
 StubCPU &registers(CPUState &cpu) {return *reinterpret_cast<StubCPU*>(&cpu);}
-thread_local CPUState *token_cpu=nullptr;
 std::atomic<unsigned> releases=0;
 void await_waiting(const ThreadStatePtr &thread) {
     std::unique_lock lock(thread->mutex);
@@ -57,8 +57,9 @@ void load_context(CPUState &cpu,const CPUContext &context) {++registers(cpu).res
 // Their logical guest addresses are outside this test boundary.
 Address host_to_guest(const MemState &, const void *) { return 0; }
 void stop(CPUState &) {}
-void guest_sched_release_for_block() {token_cpu=nullptr; ++releases;}
-CPUState *guest_sched_token_cpu() {return token_cpu;}
+std::atomic<unsigned> made_ready=0;
+void guest_sched_release_for_block() {++releases;}
+void ThreadState::become_ready() {++made_ready;}
 
 int main() {
     KernelState kernel; MemState mem;
@@ -236,9 +237,12 @@ int main() {
 
     // The actual transition to waiting must release a token belonging to this CPU.
     auto gated=std::make_shared<ThreadState>(5,kernel,mem);gated->priority=100;
-    token_cpu=gated->cpu.get(); const auto before=releases.load();
+    const auto before=releases.load();
     assert(*gated->delay_until(std::chrono::steady_clock::now()+2ms,false)==SCE_KERNEL_OK);
-    assert(token_cpu==nullptr && releases>before);
+    assert(releases==before); // not the thread this host thread runs
+    g_tls_guest_thread=gated.get();
+    assert(*gated->delay_until(std::chrono::steady_clock::now()+2ms,false)==SCE_KERNEL_OK);
+    assert(releases>before);
     assert(kernel.thread_wake_counter>0);
     std::cout<<"Thread wait late CB, self-notify, non-CB isolation, callback deletion/exit, exit-status, token-release and world/VM/debugger freeze tests passed\n";
 }

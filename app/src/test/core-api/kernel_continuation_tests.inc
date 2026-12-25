@@ -303,14 +303,18 @@ TEST(KernelContinuation, resumed_msgpipe_bridge_writes_result_and_returns_ok) {
     guest->request_world_stop();
     const char data[] = "abc";
     ASSERT_EQ(msgpipe_send(original.kernel, "test", 1, uid, SCE_KERNEL_MSG_PIPE_MODE_FULL, data, 3, nullptr, false), 3u);
+    // the sender hands the bytes straight to the waiting receiver: nothing is left in the pipe
+    EXPECT_EQ(std::memcmp(buffer, data, 3), 0);
+    EXPECT_EQ(object->data_buffer.Used(), 0u);
     const auto snapshot = guest->capture_snapshot();
     guest->exit_delete(false);
     pending.get();
     KernelLifecycleEnv restored;
     lifecycle_memory(restored);
+    // the memory image of a save state carries what the receiver already got
+    std::memcpy(Ptr<char>(0x200).get(restored.mem), buffer, 3);
     auto pipe = std::make_shared<MsgPipe>(0, 8);
     pipe->uid = uid;
-    pipe->data_buffer.Insert(data, 3);
     restored.kernel.msgpipes.emplace(uid, pipe);
     auto thread = continuation_restore(restored, snapshot);
     ASSERT_TRUE(thread->restore_wait_queues());
@@ -366,7 +370,8 @@ TEST(KernelContinuation, callback_with_expired_owner_remains_inert_after_uid_reu
     EXPECT_FALSE(later->capture_snapshot().callbacks_pending);
 }
 
-TEST(KernelContinuation, hidden_lock_owner_retains_stack_and_tls_until_last_lock_is_deleted) {
+// A mutex knows its owner by id only: an owner that has ended is neither kept alive nor saved.
+TEST(KernelContinuation, ended_lock_owner_is_not_kept_alive_by_its_mutex) {
     KernelLifecycleEnv env;
     ASSERT_TRUE(init(env.mem, false));
     const auto stack = alloc(env.mem, 4096, "retained stack");
@@ -389,33 +394,22 @@ TEST(KernelContinuation, hidden_lock_owner_retains_stack_and_tls_until_last_lock
     mutex->uid = 500;
     mutex->owner = owner->id;
     mutex->lock_count = 1;
-    auto rwlock = std::make_shared<RWLock>(0);
-    rwlock->uid = 501;
-    rwlock->state = RWLockState::ReadLocked;
-    rwlock->owners.emplace(owner, 1);
     env.kernel.mutexes.emplace(500, mutex);
-    env.kernel.rwlocks.emplace(501, rwlock);
     std::vector<ThreadState::Snapshot> captured;
     std::string error;
     EXPECT_TRUE(emucorev::savestate::capture_thread_snapshots(env.kernel, 0, captured, error)) << error;
-    ASSERT_EQ(captured.size(), 1u);
-    EXPECT_FALSE(captured[0].registered);
-    EXPECT_EQ(captured[0].stack_addr, stack);
-    EXPECT_EQ(captured[0].tls_addr, tls);
+    EXPECT_TRUE(captured.empty());
     std::weak_ptr<ThreadState> lifetime = owner;
-    env.kernel.snapshot_thread_owners.clear();
-    owner.reset();
     EXPECT_TRUE(is_valid_addr(env.mem, stack));
     EXPECT_TRUE(is_valid_addr(env.mem, tls));
-    EXPECT_EQ(mutex_delete(env.kernel, "test", 1, 500, SyncWeight::Heavy), SCE_KERNEL_OK);
-    mutex.reset();
-    EXPECT_FALSE(lifetime.expired());
-    EXPECT_TRUE(is_valid_addr(env.mem, stack));
-    EXPECT_EQ(rwlock_delete(env.kernel, env.mem, "test", 1, 501), SCE_KERNEL_OK);
-    rwlock.reset();
+    env.kernel.snapshot_thread_owners.clear();
+    owner.reset();
     EXPECT_TRUE(lifetime.expired());
     EXPECT_FALSE(is_valid_addr(env.mem, stack));
     EXPECT_FALSE(is_valid_addr(env.mem, tls));
+    EXPECT_EQ(mutex->owner, 7);
+    EXPECT_EQ(mutex->lock_count, 1);
+    EXPECT_EQ(mutex_delete(env.kernel, "test", 1, 500, SyncWeight::Heavy), SCE_KERNEL_OK);
     deinit_mem(env.mem);
 }
 

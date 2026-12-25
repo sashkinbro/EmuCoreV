@@ -9,11 +9,14 @@ DECL_EXPORT(SceInt32, _sceDisplaySetFrameBuf, const SceDisplayFrameBuf *frame, S
 
 TEST(DirectDisplayFrame, VulkanPresentationQueuesFrameRetirementButQueueCallbackDoesNotDuplicateIt) {
     EmuEnvState env;
+    ASSERT_TRUE(init(env.mem, false));
+    const Address buffer = alloc(env.mem, 960 * 544 * 4, "direct display frame");
+    ASSERT_NE(buffer, 0u);
     env.renderer = std::make_unique<SnapshotBatchTestRenderer>();
     env.gxm.display_queue_thread = 49;
     SceDisplayFrameBuf frame{};
     frame.size = sizeof(frame);
-    frame.base = Ptr<const void>(0x10000);
+    frame.base = Ptr<const void>(buffer);
     frame.pitch = frame.width = 960;
     frame.height = 544;
     frame.pixelformat = SCE_DISPLAY_PIXELFORMAT_A8B8G8R8;
@@ -33,6 +36,12 @@ TEST(DirectDisplayFrame, VulkanPresentationQueuesFrameRetirementButQueueCallback
     EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);
     frame.pitch = 0;
     EXPECT_NE(export__sceDisplaySetFrameBuf(env, 50, "test", &frame, SCE_DISPLAY_SETBUF_NEXTFRAME, nullptr), 0);
+    EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);
+    // A buffer outside guest memory is refused and presents nothing.
+    frame.pitch = 960;
+    frame.base = Ptr<const void>(0x100);
+    EXPECT_EQ(export__sceDisplaySetFrameBuf(env, 50, "test", &frame, SCE_DISPLAY_SETBUF_NEXTFRAME, nullptr),
+        static_cast<int>(SCE_KERNEL_ERROR_VA2PA_FAULT));
     EXPECT_EQ(env.renderer->command_buffer_queue.size(), 0u);
 }
 
@@ -126,20 +135,38 @@ TEST(GxmDisplayQueueContinuation, full_producer_parks_for_capture_and_restores_p
         Ptr<uint8_t>(entry->data).get(restored.env.mem) + 16), std::vector<uint8_t>(16, 0x69));
 }
 
-TEST(GxmDisplayQueueContinuation, single_pending_completion_restores_without_reenqueuing_or_new_frame) {
+// With displayQueueMaxPendingCount 1 the queue still holds that one swap and AddEntry returns once its entry is
+// queued: the caller never waits for its own flip (display_queue_capacity).
+TEST(GxmDisplayQueueContinuation, single_pending_producer_returns_without_waiting_for_its_own_entry) {
     DisplayQueueWaitEnv original;
     original.env.gxm.params.displayQueueMaxPendingCount = 1;
+    ASSERT_EQ(gxm::display_queue_capacity(original.env.gxm.params), 1u);
     original.prepare();
     auto pending = lifecycle_async(original.thread, [&] {
         return gxm::wait_display_queue(original.env.kernel, original.env.gxm, original.env.mem,
             *original.thread, false, original.commit());
     });
-    ASSERT_TRUE(original.waiting(1));
-    const auto snapshot = original.thread->capture_snapshot();
+    EXPECT_EQ(lifecycle_result(pending, original.thread), 0);
     EXPECT_EQ(original.commits.load(), 1u);
     EXPECT_TRUE(original.env.gxm.pending_display_submissions.empty());
+    EXPECT_EQ(original.env.gxm.display_queue.size(), 1u);
+    EXPECT_TRUE(original.thread->capture_snapshot().waits.empty());
+}
+
+// A producer saved after its entry was queued (phase 1: earlier builds kept it there until the flip) waits for
+// the queue to drain and never enqueues or commits again.
+TEST(GxmDisplayQueueContinuation, saved_queued_producer_restores_without_reenqueuing_or_new_frame) {
+    DisplayQueueWaitEnv original;
+    original.env.gxm.display_queue.push({});
+    auto pending = lifecycle_async(original.thread, [&] {
+        return gxm::wait_display_queue(original.env.kernel, original.env.gxm, original.env.mem,
+            *original.thread, true, {});
+    });
+    ASSERT_TRUE(original.waiting(1));
+    auto snapshot = original.thread->capture_snapshot();
     original.env.gxm.display_queue.pop();
     EXPECT_EQ(lifecycle_result(pending, original.thread), 0);
+    snapshot.waits[0].args[2] = 0; // an AddEntry, not a Finish
     DisplayQueueWaitEnv restored;
     restored.env.gxm.params.displayQueueMaxPendingCount = 1;
     restored.env.gxm.display_queue.push({});
@@ -344,15 +371,19 @@ TEST(GxmDisplayWorker, restore_replaces_old_queue_capacity_and_reports_missing_g
     fixture.env.gxm.display_queue.maxPendingCount_ = 1; // Previous session.
     fixture.env.gxm.restored_display_queue = {{}, {}};
     EXPECT_TRUE(gxm::restart_display_queue(fixture.env, true));
-    EXPECT_EQ(fixture.env.gxm.display_queue.maxPendingCount_, 2u);
+    // The capacity is the guest's displayQueueMaxPendingCount.
+    EXPECT_EQ(fixture.env.gxm.display_queue.maxPendingCount_, 3u);
     EXPECT_EQ(fixture.env.gxm.display_queue.size(), 2u);
+    EXPECT_TRUE(fixture.env.gxm.display_queue.try_push({}));
+    EXPECT_FALSE(fixture.env.gxm.display_queue.try_push({}));
     gxm::stop_display_queue_host(fixture.env);
     fixture.env.gxm.params.displayQueueMaxPendingCount = 2;
     fixture.env.gxm.display_queue.maxPendingCount_ = 99;
     fixture.env.gxm.restored_display_queue = {{}};
     EXPECT_TRUE(gxm::restart_display_queue(fixture.env, true));
-    EXPECT_EQ(fixture.env.gxm.display_queue.maxPendingCount_, 1u);
+    EXPECT_EQ(fixture.env.gxm.display_queue.maxPendingCount_, 2u);
     EXPECT_EQ(fixture.env.gxm.display_queue.size(), 1u);
+    EXPECT_TRUE(fixture.env.gxm.display_queue.try_push({}));
     EXPECT_FALSE(fixture.env.gxm.display_queue.try_push({}));
     gxm::stop_display_queue_host(fixture.env);
     fixture.env.gxm.display_queue_thread = 555;

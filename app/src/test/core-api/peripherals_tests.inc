@@ -46,9 +46,14 @@ TEST(GuestRearTouch, mapped_rear_and_screen_front_are_independent) {
     touch_vsync_update(env);
     EXPECT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].report[0].id, id);
     set_rear_touch_contact(env.touch, 0, false, 0, 0);
+    // A press stays for MIN_SAMPLES samplings; two of them are over.
+    static_assert(touch_rear::MIN_SAMPLES == 3);
+    touch_vsync_update(env);
+    EXPECT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 2u);
     touch_vsync_update(env);
     EXPECT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][0].reportNum, 1u);
-    EXPECT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 1u);
+    ASSERT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 1u);
+    EXPECT_NE(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].report[0].id, id);
 }
 
 TEST(GuestRearTouch, physical_touchpad_does_not_displace_screen_contacts) {
@@ -153,8 +158,11 @@ TEST(GuestRearTouch, quick_tap_between_vsyncs_is_reported_once) {
     peripheral_touch_fixture(env);
     set_rear_touch_contact(env.touch, 0, true, .5f, .5f);
     set_rear_touch_contact(env.touch, 0, false, 0, 0);
-    touch_vsync_update(env);
-    ASSERT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 1u);
+    // A quick tap lasts 50 ms for the game: three samplings, then it is gone.
+    for (int sampling = 0; sampling < 3; ++sampling) {
+        touch_vsync_update(env);
+        ASSERT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 1u) << sampling;
+    }
     touch_vsync_update(env);
     EXPECT_EQ(env.touch.touch_buffers[env.touch.touch_buffer_idx][1].reportNum, 0u);
 }

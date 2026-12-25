@@ -40,16 +40,18 @@ stubs.mkdir(parents=True, exist_ok=True)
 struct TestThread {void run_callback(uint32_t,std::initializer_list<uint32_t>){std::abort();}};
 struct KernelState {std::shared_ptr<TestThread> get_thread(int){std::abort();}};
 ''')
+(stubs / 'thread').mkdir(exist_ok=True)
+(stubs / 'thread/thread_state.h').write_text('#pragma once\n// no guest scheduler on the host: nothing to release while the update waits\ninline void guest_sched_release_for_block() {}\n')
 ngs = core / 'ngs/src/ngs.cpp'
 bodies = '\n'.join(block(ngs, marker) for marker in (
     'Rack::Rack(', 'System::System(', 'ModuleData::ModuleData()',
     'bool Patch::is_active()', 'void VoiceInputManager::init(',
     'void VoiceInputManager::reset_inputs()',
-    'VoiceInputManager::PCMInput *VoiceInputManager::get_input_buffer_queue(',
     'int32_t VoiceInputManager::receive(', 'void Voice::transition('))
 probe = r'''
 #include <gtest/gtest.h>
 #include <ngs/system.h>
+#include <ngs/dsp/mix.h>
 #include <ngs/modules/envelope.h>
 #include <kernel/state.h>
 #include <new>
@@ -68,7 +70,7 @@ struct SignalModule:ngs::Module {
  uint32_t get_buffer_parameter_size()const override{return 0;}
  uint32_t module_id()const override{return 0x5CAA;}
  bool process(KernelState&,const MemState&,SceUID,ngs::ModuleData &d,std::unique_lock<std::recursive_mutex>&,std::unique_lock<std::mutex>&)override{
-  if(pass)std::copy_n(reinterpret_cast<const float*>(d.parent->inputs.inputs[0].data()),16,pcm.begin());
+  if(pass)std::copy_n(reinterpret_cast<const float*>(d.parent->inputs.data(0)),16,pcm.begin());
   else for(int i=0;i<8;++i){pcm[i*2]=0.25f;pcm[i*2+1]=-0.125f;}
   d.parent->products[0].data=reinterpret_cast<uint8_t*>(pcm.data());return false;
  }
@@ -101,7 +103,7 @@ struct Routing:testing::Test {
  }
  void TearDown()override{for(auto*v:allocated)v->~Voice();}
  void update(){system.voice_scheduler.update(kern,mem,108);}
- void expect(ngs::Voice*v,float left,float right){const auto*pcm=reinterpret_cast<const float*>(v->inputs.inputs[0].data());for(int i=0;i<8;++i){EXPECT_NEAR(pcm[i*2],left,0.000001f);EXPECT_NEAR(pcm[i*2+1],right,0.000001f);}}
+ void expect(ngs::Voice*v,float left,float right){const auto*pcm=reinterpret_cast<const float*>(v->inputs.data(0));for(int i=0;i<8;++i){EXPECT_NEAR(pcm[i*2],left,0.000001f);EXPECT_NEAR(pcm[i*2+1],right,0.000001f);}}
 };
 TEST_F(Routing, UnpatchedSourcesStaySilent){update();expect(master,0,0);}
 TEST_F(Routing, GainCrossfeedAndMuteAreAppliedOnEveryUpdate){

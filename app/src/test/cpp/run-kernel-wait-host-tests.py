@@ -52,8 +52,8 @@ with tempfile.TemporaryDirectory(prefix="emucorev-kernel-waits-") as temporary:
             ("late-callback", callback, "        thread->notify_callbacks();", "        (void)thread;"),
             ("notification-retention", callback, "    this->reset();\n    return notification;", "    return notification;"),
             ("exit-status", wait, "*waiter.entry.exit_status = static_cast<SceInt32>(returned_value);", "*waiter.entry.exit_status = -99;"),
-            ("scheduler-token", wait, "if (status == ThreadStatus::waiting && cpu && cpu.get() == guest_sched_token_cpu())\n        guest_sched_release_for_block();", "if (status == ThreadStatus::waiting)\n        (void)0;"),
-            ("freeze-entry", wait, "if ((world_stop_requested || vm_suspended || debugger_suspended) && !exiting())", "if (false)"),
+            ("scheduler-token", wait, "if (status == ThreadStatus::waiting && g_tls_guest_thread == this)\n        guest_sched_release_for_block();", "if (status == ThreadStatus::waiting)\n        (void)0;"),
+            ("freeze-entry", wait, "if ((world_stop_requested || vm_suspended || debugger_suspended || session_suspended) && !exiting())", "if (false)"),
             ("freeze-restoration", frame, "if (!wait_for_guest_resume(thread_lock))\n        return returned_value;", "if (exiting())\n        return returned_value;"),
         ]
         for name, original, before, after in mutants:

@@ -14,6 +14,9 @@ root = Path(__file__).resolve().parents[4]
 out = root / 'app/build/release-logging-probe'
 out.mkdir(parents=True, exist_ok=True)
 source = (root / 'app/src/main/cpp/emucorev/ECV/ECV/util/include/util/log.h').read_text()
+# The lab's optimised build tells its errors through a branch of its own: no release has it.
+lab = source.index('#if defined(NDEBUG) && defined(__ANDROID__) && ECV_ORACLE')
+source = source[:lab] + '#if 1\n' + source[source.index('#else', lab) + len('#else\n'):]
 prefix = source[source.index('#define SPDLOG_ACTIVE_LEVEL'):source.index('namespace logging')]
 # Keep the build guards before the level definition, if present.
 guard = source.rfind('#ifdef NDEBUG', 0, source.index('#define SPDLOG_ACTIVE_LEVEL'))
