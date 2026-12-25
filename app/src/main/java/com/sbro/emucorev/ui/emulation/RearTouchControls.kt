@@ -1,6 +1,8 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.sbro.emucorev.core.ownSizeDensity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.foundation.BorderStroke
@@ -62,7 +64,11 @@ import kotlin.math.roundToInt
 
 /** Independent rear holds remain available even when the normal gamepad overlay is hidden. */
 @Composable
-fun RearTouchControls(profile: RearTouchProfile, input: RearTouchInput, modifier: Modifier = Modifier) {
+fun RearTouchControls(profile: RearTouchProfile, input: RearTouchInput, modifier: Modifier = Modifier) =
+    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) { RearTouchPoints(profile, input, modifier) }
+
+@Composable
+private fun RearTouchPoints(profile: RearTouchProfile, input: RearTouchInput, modifier: Modifier) {
     val rootView = LocalView.current
     var origin by remember { mutableStateOf(Offset.Zero) }
     var contactTick by remember { mutableIntStateOf(0) }

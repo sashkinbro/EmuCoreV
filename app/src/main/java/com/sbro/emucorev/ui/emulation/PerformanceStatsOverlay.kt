@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.sbro.emucorev.core.ownSizeDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -82,8 +84,13 @@ private fun frameRateColor(level: FrameRateLevel): Color = when (level) {
     FrameRateLevel.FULL -> Color(0xFF50D9A0)
 }
 
+/** It has a size setting of its own, so the interface scale leaves it as it is. */
 @Composable
-fun PerformanceStatsOverlay(visible: Boolean, modifier: Modifier = Modifier, titleId: String? = null) {
+fun PerformanceStatsOverlay(visible: Boolean, modifier: Modifier = Modifier, titleId: String? = null) =
+    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) { PerformanceStats(visible, modifier, titleId) }
+
+@Composable
+private fun PerformanceStats(visible: Boolean, modifier: Modifier, titleId: String?) {
     val context = LocalContext.current
     val preferences = remember(context, titleId) { PerformanceStatsPreferences(context, titleId) }
     val settings by preferences.settings.collectAsState()

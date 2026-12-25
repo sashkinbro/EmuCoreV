@@ -870,6 +870,7 @@
     <string name="customization_font_imported">فونت درون‌بری شد</string>
     <string name="customization_font_failed">استفاده از این فایل فونت ممکن نشد</string>
     <string name="customization_text_size">اندازه متن</string>
+    <string name="customization_interface_scale">مقیاس رابط کاربری</string>
     <string name="customization_reset_section">بازنشانی</string>
     <string name="customization_reset">بازنشانی شخصی‌سازی</string>
     <string name="customization_reset_description">بازگرداندن پس‌زمینه، اندازه کاور، فونت و اندازه متن پیش‌فرض</string>
@@ -2319,7 +2320,7 @@
     <string name="controls_editor_layout_applied">چیدمان اعمال شد</string>
     <string name="controls_editor_layout_delete">حذف</string>
     <string name="controls_editor_layout_delete_confirm">برای حذف، دوباره روی حذف بزنید</string>
-    <string name="controls_hotkeys_desc_v">Select را نگه دارید و دکمه‌ای را بزنید تا ذخیره، بارگذاری، توقف یا باز کردن منو انجام شود</string>
+    <string name="controls_hotkeys_desc_v">Select را نگه دارید و دکمه‌ای را بزنید تا ذخیره، بارگذاری، توقف، باز کردن راهنما یا منو انجام شود</string>
     <string name="controls_remap_help_v">نگاشت دوباره چیزی را که بازی از کنترل لمسی و دسته‌ها دریافت می‌کند تغییر می‌دهد. می‌توان آن را برای همه بازی‌ها یا در مدیر بازی برای یک بازی تنظیم کرد.</string>
     <string name="game_menu_handle_gestures_help_v">کارهای سریع یک پنل کوچک کنار دستگیره است: ذخیره سریع، بارگذاری سریع، عکس صفحه و منو، بدون توقف بازی. انتخاب کنید کدام حرکت آن را باز کند و کدام منوی کامل بازی را. در حالت «فقط کارهای سریع»، منو با یک دکمه در پنل باز می‌شود. عکس‌ها در Pictures/EmuCoreV ذخیره می‌شوند.</string>
     <string name="settings_help_gamepad_external_player_one_v">وقتی چند دسته وصل است اهمیت دارد، مثلاً در حالت PS TV: دسته Bluetooth یا USB پیش از کنترل‌های داخلی دستگاه دستی بازیکن ۱ می‌شود و کنترل‌های داخلی به بازیکن ۲ می‌روند. برای ماندن کنترل‌های داخلی به‌عنوان بازیکن ۱ آن را خاموش کنید.</string>
@@ -2384,6 +2385,7 @@
     <string name="settings_help_theme_mode">رنگ‌های کل برنامه را انتخاب می‌کند: پیروی از تنظیم اندروید، روشن، تیره، نئون یا پوسته‌ای که از Hub نصب کرده‌اید. پوسته‌ها فقط ظاهر EmuCoreV را تغییر می‌دهند و هرگز ظاهر بازی‌ها را عوض نمی‌کنند.</string>
     <string name="settings_help_app_font">فونت کل برنامه را تغییر می‌دهد. «پیش‌فرض سیستم» از فونت گوشی شما استفاده می‌کند، Rubik و Exo 2 داخلی هستند و فونت واردشده با نام «سفارشی» دیده می‌شود.</string>
     <string name="settings_help_text_size">همهٔ متن‌های برنامه را بزرگ‌تر یا کوچک‌تر می‌کند. این مقدار روی اندازهٔ فونت خود اندروید اعمال می‌شود، نه به‌جای آن.</string>
+    <string name="settings_help_interface_scale">همه‌چیز را در برنامه یک‌باره بزرگ‌تر یا کوچک‌تر می‌کند: متن‌ها، دکمه‌ها، کارت‌ها، منوها و پنجره‌ها. دکمه‌های لمسی داخل بازی و نمایشگر کارایی اندازهٔ خودشان را نگه می‌دارند. ۱۰۰٪ همان ظاهر همیشگی است.</string>
     <string name="settings_help_cover_size">کاورهای کوچک‌تر بازی‌های بیشتری را در صفحه جا می‌دهند و کاورهای بزرگ‌تر راحت‌تر خوانده و لمس می‌شوند. شبکه با حالت عمودی، افقی و تبلت سازگار می‌شود.</string>
     <string name="stats_help_enabled">هنگام بازی یک شمارندهٔ کوچک عملکرد را روی بازی نشان می‌دهد. فقط مقدارها را می‌خواند و روش اجرای بازی را تغییر نمی‌دهد.</string>
     <string name="stats_help_mode">FPS فقط نرخ فریم فعلی را نشان می‌دهد. حالت جزئیات مقدارهای بیشتری مثل زمان فریم، CPU، GPU، حافظه و دما را اضافه می‌کند.</string>
@@ -2544,4 +2546,28 @@
     <string name="tv_web_no_space">فضای کافی روی تلویزیون نیست</string>
     <string name="tv_web_wrong_code">کد نادرست است</string>
     <string name="tv_web_lost">تلویزیون پاسخ نمی‌دهد. صفحه انتقال را روی آن باز نگه دارید.</string>
+    <string name="guide_open">راهنمای بازی</string>
+    <string name="guide_list">راهنماهای بازی</string>
+    <string name="guide_empty">هنوز راهنمایی نیست</string>
+    <string name="guide_empty_text">راهنمای بازی را اضافه کنید: یک فایل متنی (TXT، MD، HTML) یا PDF. روی بازیِ متوقف‌شده باز می‌شود و جایی را که خواندن را رها کردید به یاد می‌سپارد.</string>
+    <string name="guide_add">افزودن فایل</string>
+    <string name="guide_read_percent">%1$d%% خوانده شده</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">بستن</string>
+    <string name="guide_delete">حذف راهنما</string>
+    <string name="guide_delete_text">«%1$s» از برنامه حذف می‌شود. فایل اصلی سر جایش می‌ماند.</string>
+    <string name="guide_delete_confirm">حذف</string>
+    <string name="guide_too_large">این فایل برای راهنما بیش از حد بزرگ است.</string>
+    <string name="guide_unreadable">این فایل را نمی‌توان به‌عنوان راهنما خواند. یک فایل متنی یا PDF انتخاب کنید.</string>
+    <string name="guide_search">جستجو</string>
+    <string name="guide_search_hint">متن مورد نظر</string>
+    <string name="guide_search_none">پیدا نشد</string>
+    <string name="guide_search_next">نتیجهٔ بعدی</string>
+    <string name="guide_search_previous">نتیجهٔ قبلی</string>
+    <string name="guide_search_close">بستن جستجو</string>
+    <string name="guide_smaller">متن کوچک‌تر</string>
+    <string name="guide_larger">متن بزرگ‌تر</string>
+    <string name="guide_encoding">رمزگذاری متن</string>
+    <string name="guide_encoding_auto">خودکار</string>
+    <string name="guide_encoding_text">اگر حروف راهنما نادرست نمایش داده می‌شوند، رمزگذاری‌ای را که با آن نوشته شده انتخاب کنید.</string>
 </resources>

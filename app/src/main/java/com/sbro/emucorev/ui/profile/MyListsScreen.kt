@@ -183,6 +183,7 @@ fun MyListsScreen(
                                 isSignedIn = uiState.isSignedIn,
                                 accountEmail = uiState.accountEmail,
                                 isBusy = uiState.isCloudBusy,
+                                isRestoring = uiState.isCloudRestoring,
                                 message = uiState.cloudMessage,
                                 onBackup = viewModel::backup,
                                 onRestore = viewModel::restore,
@@ -271,6 +272,7 @@ fun MyListsScreen(
                                 isSignedIn = uiState.isSignedIn,
                                 accountEmail = uiState.accountEmail,
                                 isBusy = uiState.isCloudBusy,
+                                isRestoring = uiState.isCloudRestoring,
                                 message = uiState.cloudMessage,
                                 onBackup = viewModel::backup,
                                 onRestore = viewModel::restore,
@@ -413,6 +415,7 @@ private fun MyListsCloudCard(
     isSignedIn: Boolean,
     accountEmail: String?,
     isBusy: Boolean,
+    isRestoring: Boolean,
     message: String?,
     onBackup: () -> Unit,
     onRestore: () -> Unit,
@@ -481,7 +484,7 @@ private fun MyListsCloudCard(
                         onClick = onBackup,
                         modifier = Modifier.weight(1f)
                     ) {
-                        if (isBusy) {
+                        if (isBusy && !isRestoring) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(Icons.Rounded.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -495,7 +498,11 @@ private fun MyListsCloudCard(
                         onClick = onRestore,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (isBusy && isRestoring) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(stringResource(R.string.profile_restore), maxLines = 1)
                     }

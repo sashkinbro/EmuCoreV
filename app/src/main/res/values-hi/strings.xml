@@ -884,6 +884,7 @@
     <string name="customization_font_imported">फ़ॉन्ट आयात हुआ</string>
     <string name="customization_font_failed">इस फ़ॉन्ट फ़ाइल का उपयोग नहीं हो सका</string>
     <string name="customization_text_size">टेक्स्ट का आकार</string>
+    <string name="customization_interface_scale">इंटरफ़ेस का आकार</string>
     <string name="customization_reset_section">रीसेट</string>
     <string name="customization_reset">मनपसंद सेटिंग रीसेट करें</string>
     <string name="customization_reset_description">डिफ़ॉल्ट पृष्ठभूमि, कवर आकार, फ़ॉन्ट और टेक्स्ट आकार वापस लाएँ</string>
@@ -2318,7 +2319,7 @@
     <string name="controls_editor_layout_applied">लेआउट लागू किया गया</string>
     <string name="controls_editor_layout_delete">हटाएँ</string>
     <string name="controls_editor_layout_delete_confirm">हटाने के लिए फिर से हटाएँ पर टैप करें</string>
-    <string name="controls_hotkeys_desc_v">Select दबाए रखें और सेव, लोड, पॉज़ या मेनू खोलने के लिए बटन दबाएँ</string>
+    <string name="controls_hotkeys_desc_v">Select दबाए रखें और सेव, लोड, पॉज़, गाइड या मेनू खोलने के लिए बटन दबाएँ</string>
     <string name="controls_remap_help_v">रीमैपिंग वह बदलती है जो गेम को टच ओवरले और गेमपैड से मिलता है। इसे सभी गेम के लिए या गेम मैनेजर में किसी एक गेम के लिए सेट किया जा सकता है।</string>
     <string name="game_menu_handle_gestures_help_v">त्वरित क्रियाएँ हैंडल के पास एक छोटा पैनल है: क्विक सेव, क्विक लोड, स्क्रीनशॉट और मेनू, गेम रोके बिना। चुनें कि कौन-सा जेस्चर इसे खोले और कौन-सा पूरा गेम मेनू। \"केवल त्वरित क्रियाएँ\" में मेनू पैनल के एक बटन से खुलता है। स्क्रीनशॉट Pictures/EmuCoreV में सहेजे जाते हैं।</string>
     <string name="settings_help_gamepad_external_player_one_v">कई कंट्रोलर जुड़े होने पर काम आता है, जैसे PS TV मोड में: Bluetooth या USB कंट्रोलर हैंडहेल्ड के बिल्ट-इन कंट्रोल से पहले प्लेयर 1 बनता है, और बिल्ट-इन कंट्रोल प्लेयर 2 पर चले जाते हैं। बिल्ट-इन कंट्रोल को प्लेयर 1 रखने के लिए इसे बंद करें।</string>
@@ -2383,6 +2384,7 @@
     <string name="settings_help_theme_mode">पूरे ऐप के रंग चुनता है: Android की सेटिंग के अनुसार, हल्का, गहरा, नियॉन या Hub से इंस्टॉल की गई थीम। थीम केवल EmuCoreV का रूप बदलती हैं, खेलों का रूप कभी नहीं बदलतीं।</string>
     <string name="settings_help_app_font">पूरे ऐप का फ़ॉन्ट बदलता है। “सिस्टम डिफ़ॉल्ट” आपके फ़ोन का फ़ॉन्ट इस्तेमाल करता है, Rubik और Exo 2 पहले से शामिल हैं, और इम्पोर्ट किया गया फ़ॉन्ट “कस्टम” के रूप में दिखता है।</string>
     <string name="settings_help_text_size">ऐप के सारे टेक्स्ट को बड़ा या छोटा करता है। यह Android के अपने फ़ॉन्ट आकार के ऊपर लागू होता है, उसकी जगह नहीं।</string>
+    <string name="settings_help_interface_scale">ऐप की हर चीज़ को एक साथ बड़ा या छोटा करता है: टेक्स्ट, बटन, कार्ड, मेन्यू और विंडो। गेम के टच बटन और परफ़ॉर्मेंस पैनल अपना आकार बनाए रखते हैं। 100% सामान्य रूप है।</string>
     <string name="settings_help_cover_size">छोटे कवर स्क्रीन पर ज़्यादा गेम दिखाते हैं; बड़े कवर पढ़ने और छूने में आसान होते हैं। ग्रिड पोर्ट्रेट, लैंडस्केप और टैबलेट के हिसाब से ढल जाता है।</string>
     <string name="stats_help_enabled">खेलते समय गेम के ऊपर एक छोटा परफ़ॉर्मेंस काउंटर दिखाता है। यह सिर्फ़ मान पढ़ता है और गेम के चलने के तरीके को नहीं बदलता।</string>
     <string name="stats_help_mode">FPS केवल मौजूदा फ़्रेम रेट दिखाता है। विस्तृत में फ़्रेम टाइम, CPU, GPU, मेमोरी और तापमान जैसे और मान जुड़ जाते हैं।</string>
@@ -2543,4 +2545,28 @@
     <string name="tv_web_no_space">TV पर पर्याप्त जगह नहीं है</string>
     <string name="tv_web_wrong_code">गलत कोड</string>
     <string name="tv_web_lost">TV जवाब नहीं दे रहा। उस पर ट्रांसफ़र स्क्रीन खुली रखें।</string>
+    <string name="guide_open">गाइड</string>
+    <string name="guide_list">गाइड</string>
+    <string name="guide_empty">अभी कोई गाइड नहीं है</string>
+    <string name="guide_empty_text">गेम का वॉकथ्रू जोड़ें: टेक्स्ट फ़ाइल (TXT, MD, HTML) या PDF। यह रुके हुए गेम के ऊपर खुलता है और याद रखता है कि आपने कहाँ तक पढ़ा था।</string>
+    <string name="guide_add">फ़ाइल जोड़ें</string>
+    <string name="guide_read_percent">%1$d%% पढ़ा</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">बंद करें</string>
+    <string name="guide_delete">गाइड हटाएँ</string>
+    <string name="guide_delete_text">“%1$s” ऐप से हटा दिया जाएगा। मूल फ़ाइल अपनी जगह पर रहेगी।</string>
+    <string name="guide_delete_confirm">हटाएँ</string>
+    <string name="guide_too_large">यह फ़ाइल गाइड के लिए बहुत बड़ी है।</string>
+    <string name="guide_unreadable">इस फ़ाइल को गाइड की तरह नहीं पढ़ा जा सकता। टेक्स्ट फ़ाइल या PDF चुनें।</string>
+    <string name="guide_search">खोजें</string>
+    <string name="guide_search_hint">खोजने का टेक्स्ट</string>
+    <string name="guide_search_none">नहीं मिला</string>
+    <string name="guide_search_next">अगला परिणाम</string>
+    <string name="guide_search_previous">पिछला परिणाम</string>
+    <string name="guide_search_close">खोज बंद करें</string>
+    <string name="guide_smaller">छोटा टेक्स्ट</string>
+    <string name="guide_larger">बड़ा टेक्स्ट</string>
+    <string name="guide_encoding">टेक्स्ट एन्कोडिंग</string>
+    <string name="guide_encoding_auto">अपने आप</string>
+    <string name="guide_encoding_text">अगर गाइड में गलत अक्षर दिखें, तो वह एन्कोडिंग चुनें जिसमें इसे लिखा गया था।</string>
 </resources>

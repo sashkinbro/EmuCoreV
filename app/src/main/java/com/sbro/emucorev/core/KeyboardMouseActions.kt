@@ -18,6 +18,7 @@ data class KeyboardMouseAction(
 object KeyboardMouseActions {
     const val ACTION_QUICK_SAVE = "quick_save"
     const val ACTION_QUICK_LOAD = "quick_load"
+    const val ACTION_OPEN_GUIDE = "open_guide"
 
     val all: List<KeyboardMouseAction> = listOf(
         KeyboardMouseAction("triangle", buttonMask = KeyboardMouseBindings.PAD_BUTTON_TRIANGLE),
@@ -77,7 +78,8 @@ object KeyboardMouseActions {
         KeyboardMouseAction("select", buttonMask = KeyboardMouseBindings.PAD_BUTTON_SELECT),
         KeyboardMouseAction("start", buttonMask = KeyboardMouseBindings.PAD_BUTTON_START),
         KeyboardMouseAction(ACTION_QUICK_SAVE, shortcut = true),
-        KeyboardMouseAction(ACTION_QUICK_LOAD, shortcut = true)
+        KeyboardMouseAction(ACTION_QUICK_LOAD, shortcut = true),
+        KeyboardMouseAction(ACTION_OPEN_GUIDE, shortcut = true)
     )
 
     val byId: Map<String, KeyboardMouseAction> = all.associateBy { it.id }

@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
 import com.sbro.emucorev.ui.common.focusText
 import com.sbro.emucorev.ui.common.tvChosen
 import com.sbro.emucorev.data.AppPreferences
@@ -1770,9 +1772,11 @@ private fun AppLanguageSettingRow(
     selectedLanguage: AppLanguage,
     onClick: () -> Unit
 ) {
+    val aside = remember { HelpAside() }
     Surface(
         modifier = (Modifier
             .fillMaxWidth()
+            .helpAside(aside, true)
             .padding(horizontal = SettingsSectionRowPadding)
             .neonCornerAccent(
                 accent = neonAccentColor(stringResource(R.string.settings_app_language).hashCode().mod(3)),
@@ -1811,6 +1815,8 @@ private fun AppLanguageSettingRow(
                     com.sbro.emucorev.ui.common.TitleWithHelp(
                         text = stringResource(R.string.settings_app_language),
                         helpText = stringResource(R.string.settings_help_app_language),
+                        focusRequester = aside.button,
+                        returnFocusRequester = aside.row,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
@@ -1831,9 +1837,11 @@ private fun VitaLanguageSettingRow(
     selectedLanguage: Int,
     onClick: () -> Unit
 ) {
+    val aside = remember { HelpAside() }
     Surface(
         modifier = (Modifier
             .fillMaxWidth()
+            .helpAside(aside, true)
             .padding(horizontal = SettingsSectionRowPadding)
             .neonCornerAccent(
                 accent = neonAccentColor(stringResource(R.string.settings_system_language).hashCode().mod(3)),
@@ -1872,6 +1880,8 @@ private fun VitaLanguageSettingRow(
                     com.sbro.emucorev.ui.common.TitleWithHelp(
                         text = stringResource(R.string.settings_system_language),
                         helpText = stringResource(R.string.settings_help_system_language),
+                        focusRequester = aside.button,
+                        returnFocusRequester = aside.row,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)

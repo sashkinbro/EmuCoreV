@@ -36,6 +36,7 @@ class CheatManagerViewModel(application: Application) : AndroidViewModel(applica
         val installed: Boolean = false,
         val installedCatalogId: String? = null,
         val busy: Boolean = false,
+        val downloadingId: String? = null,
         val messageRes: Int? = null
     )
 
@@ -150,7 +151,7 @@ class CheatManagerViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         if (_state.value.busy) return
-        _state.update { it.copy(busy = true) }
+        _state.update { it.copy(busy = true, downloadingId = entry.id) }
         viewModelScope.launch {
             try {
                 val success = catalogRepository.download(entry) != null
@@ -163,7 +164,7 @@ class CheatManagerViewModel(application: Application) : AndroidViewModel(applica
             } catch (_: Exception) {
                 _state.update { it.copy(messageRes = R.string.cheat_catalog_download_failed) }
             } finally {
-                _state.update { it.copy(busy = false) }
+                _state.update { it.copy(busy = false, downloadingId = null) }
             }
         }
     }

@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import com.sbro.emucorev.ui.theme.style.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.staysWhenScaled
 import com.sbro.emucorev.data.AppFont
 import com.sbro.emucorev.data.AppPreferences
 import com.sbro.emucorev.data.CoverArtRepository
@@ -367,6 +369,7 @@ fun CustomizationTab(
                 // The font card lays its rows out at the card inset.
                 horizontalPadding = 0.dp
             )
+            InterfaceScaleSlider(settings.interfaceScalePercent, viewModel::updateInterfaceScalePercent)
         }
 
         SectionCard(
@@ -624,6 +627,25 @@ private fun CustomizationPreview(settings: CustomizationSettings, libraryContent
     }
 }
 
+/** Everything on the screen changes with it, so the new size comes when the slider is let go. */
+@Composable
+private fun InterfaceScaleSlider(value: Int, onValueChange: (Int) -> Unit) {
+    var shown by remember(value) { mutableIntStateOf(value) }
+    Box(Modifier.staysWhenScaled()) {
+        CustomizationSlider(
+            title = stringResource(R.string.customization_interface_scale),
+            help = stringResource(R.string.settings_help_interface_scale),
+            valueLabel = stringResource(R.string.customization_percent_value, shown),
+            value = shown,
+            range = CustomizationSettings.MIN_INTERFACE_SCALE_PERCENT..CustomizationSettings.MAX_INTERFACE_SCALE_PERCENT,
+            onValueChange = { shown = it },
+            // The font card lays its rows out at the card inset.
+            horizontalPadding = 0.dp,
+            onValueChangeFinished = { if (shown != value) onValueChange(shown) }
+        )
+    }
+}
+
 @Composable
 private fun CustomizationSlider(
     title: String,
@@ -632,7 +654,8 @@ private fun CustomizationSlider(
     value: Int,
     range: IntRange,
     onValueChange: (Int) -> Unit,
-    horizontalPadding: Dp = SettingsRowHorizontalPadding
+    horizontalPadding: Dp = SettingsRowHorizontalPadding,
+    onValueChangeFinished: (() -> Unit)? = null
 ) {
     // Same layout as the other slider rows of Settings (SettingSliderRow): row inset, title, value.
     val sliderFocus = remember { SliderFocus() }
@@ -660,7 +683,8 @@ private fun CustomizationSlider(
                 onValueChange(stepped.coerceIn(range))
             },
             valueRange = range.first.toFloat()..range.last.toFloat(),
-            steps = ((range.last - range.first) / 5 - 1).coerceAtLeast(0)
+            steps = ((range.last - range.first) / 5 - 1).coerceAtLeast(0),
+            onValueChangeFinished = onValueChangeFinished
         )
     }
 }

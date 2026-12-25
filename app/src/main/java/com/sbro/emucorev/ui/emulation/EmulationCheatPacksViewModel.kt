@@ -19,6 +19,7 @@ import java.util.Locale
 
 internal data class EmulationCheatPacksState(
     val operation: CheatPackOperationState = CheatPackOperationState(),
+    val downloadingId: String? = null,
     val identityLoading: Boolean = true,
     val catalog: List<CheatCatalogEntry> = emptyList(),
     val loading: Boolean = false,
@@ -81,7 +82,8 @@ internal class EmulationCheatPacksViewModel(application: Application) : AndroidV
     }
 
     fun download(entry: CheatCatalogEntry) {
-        if (mutableState.value.identityLoading) return
+        if (mutableState.value.identityLoading || mutableState.value.operation.busy) return
+        mutableState.update { it.copy(downloadingId = entry.id) }
         operations.install(entry.titleId, entry.version) { canCommit ->
             repository.download(entry, canCommit) != null
         }

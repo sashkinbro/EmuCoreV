@@ -152,7 +152,8 @@ internal fun EmulationCheatPacksSection(
                                     compatibility = cheatVersionCompatibility(target?.version, entry.version),
                                     busy = busy,
                                     onDownload = { onDownload(entry) },
-                                    modifier = Modifier
+                                    modifier = Modifier,
+                                    downloading = state.operation.busy && state.downloadingId == entry.id
                                 )
                                 if (entry.sourceUrl.startsWith("https://")) TextButton(
                                     onClick = { val _ = runCatching { uriHandler.openUri(entry.sourceUrl) } }

@@ -678,6 +678,7 @@ private fun hotkeyActionLabel(action: String): String = when (action) {
     ControlPreferences.HOTKEY_QUICK_SAVE -> stringResource(R.string.emulation_quickbar_quick_save)
     ControlPreferences.HOTKEY_QUICK_LOAD -> stringResource(R.string.emulation_quickbar_quick_load)
     ControlPreferences.HOTKEY_PAUSE -> stringResource(R.string.emulation_pause)
+    ControlPreferences.HOTKEY_OPEN_GUIDE -> stringResource(R.string.guide_open)
     else -> stringResource(R.string.emulation_quickbar_open_menu)
 }
 

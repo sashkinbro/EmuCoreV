@@ -2,6 +2,9 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.InterfaceScale
+import com.sbro.emucorev.core.inOwnSize
+import com.sbro.emucorev.core.ownSizeDensity
 import com.sbro.emucorev.ui.common.steadyBarsPadding
 import com.sbro.emucorev.ui.settings.touchSettingsShown
 import com.sbro.emucorev.ui.common.ShoulderButtons
@@ -274,6 +277,7 @@ fun EmulationOverlayHost(
     val globalKeyboardMouseSettings by KeyboardMouseManager.globalSettings.collectAsState()
     var showKeyboardMouseSettings by remember(gameId) { mutableStateOf(false) }
     var showGamepadMapping by remember(gameId) { mutableStateOf(false) }
+    val guide = remember { GameGuide() }
     LaunchedEffect(keyboardMouseOverride) {
         KeyboardMouseManager.setPerGameOverride(keyboardMouseOverride)
     }
@@ -375,7 +379,7 @@ fun EmulationOverlayHost(
                         overlayBridge.effectiveOverlayMask != 0
                 )
             )
-    val effectivePaused = userPaused || menuOpen || controlsEditMode || saveStateBusyLoading ||
+    val effectivePaused = userPaused || menuOpen || guide.isOpen || controlsEditMode || saveStateBusyLoading ||
         saveStateBusySaving || autoSaving || activity.exitInProgress || pendingSaveStateAction != null || saveStateFailure != null
     val lifecycleOwner = LocalLifecycleOwner.current
     var inputResumed by remember(lifecycleOwner) {
@@ -456,7 +460,7 @@ fun EmulationOverlayHost(
                     saveStateBusy = false
                     saveStateBusySaving = false
                     saveStateBusyLoading = false
-                    activity.exitInProgress || activity.autoSaveInProgress || userPaused || menuOpen ||
+                    activity.exitInProgress || activity.autoSaveInProgress || userPaused || menuOpen || guide.isOpen ||
                         controlsEditMode || pendingSaveStateAction != null
                 }
             ) {
@@ -580,7 +584,7 @@ fun EmulationOverlayHost(
         }
     }
 
-    val keyboardMouseInputActive = inputResumed && !menuOpen && !controlsEditMode && !userPaused &&
+    val keyboardMouseInputActive = inputResumed && !menuOpen && !guide.isOpen && !controlsEditMode && !userPaused &&
         !nativeImeActive && !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame &&
         pendingSaveStateAction == null && saveStateFailure == null && !launchStateLoading.active
     LaunchedEffect(keyboardMouseInputActive) {
@@ -597,6 +601,7 @@ fun EmulationOverlayHost(
             when (shortcut) {
                 KeyboardMouseManager.ShortcutAction.QUICK_SAVE -> requestQuickSave()
                 KeyboardMouseManager.ShortcutAction.QUICK_LOAD -> requestQuickLoad()
+                KeyboardMouseManager.ShortcutAction.OPEN_GUIDE -> guide.open()
             }
         }
     }
@@ -997,6 +1002,7 @@ fun EmulationOverlayHost(
         val menuCallbacks = EmulationMenuCallbacks(
             onCloseMenu = { menuOpen = false },
             onRearTouchSettings = { showRearTouchSettings = true },
+            onOpenGuide = guide::open,
             onPauseToggle = {
                 if (effectivePaused) {
                     userPaused = false
@@ -1157,10 +1163,12 @@ fun EmulationOverlayHost(
             onCheatsReload = {
                 cheatSnapshot = withContext(cheatWorkDispatcher) { CheatBridge.snapshot(gameId) }
             },
-            onSaveStateSlotSelected = { slot -> selectedSaveStateSlot = slot },
+            // One save, load or delete at a time: the buttons keep their look meanwhile, so a second press ends here.
+            onSaveStateSlotSelected = { slot -> if (!saveStateBusy) selectedSaveStateSlot = slot },
             onSaveStateSave = { slot ->
                 val exists = saveStateSlots.firstOrNull { it.slot == slot }?.exists == true
-                if (exists && confirmSaveStateActions) {
+                if (saveStateBusy) Unit
+                else if (exists && confirmSaveStateActions) {
                     pendingSaveStateAction = SaveStateAction.Save(slot, overwrite = true)
                 } else {
                     performSaveStateAction(SaveStateAction.Save(slot, overwrite = exists))
@@ -1168,14 +1176,14 @@ fun EmulationOverlayHost(
             },
             onSaveStateLoad = { slot ->
                 val target = saveStateSlots.firstOrNull { it.slot == slot }
-                if (target != null && target.exists) {
+                if (!saveStateBusy && target != null && target.exists) {
                     if (confirmSaveStateActions) pendingSaveStateAction = SaveStateAction.Load(slot)
                     else performSaveStateAction(SaveStateAction.Load(slot))
                 }
             },
-            onSaveStateDelete = { slot -> pendingSaveStateAction = SaveStateAction.Delete(slot) },
-            onQuickSaveState = { requestQuickSave() },
-            onQuickLoadState = { requestQuickLoad() }
+            onSaveStateDelete = { slot -> if (!saveStateBusy) pendingSaveStateAction = SaveStateAction.Delete(slot) },
+            onQuickSaveState = { if (!saveStateBusy) requestQuickSave() },
+            onQuickLoadState = { if (!saveStateBusy) requestQuickLoad() }
         )
 
         // Gamepad hotkeys (Select + button, Settings → Controls) run the same actions as the menu.
@@ -1189,6 +1197,7 @@ fun EmulationOverlayHost(
                     ControlPreferences.HOTKEY_QUICK_SAVE -> if (!menuOpen && !controlsEditMode) requestQuickSave()
                     ControlPreferences.HOTKEY_QUICK_LOAD -> if (!menuOpen && !controlsEditMode) requestQuickLoad()
                     ControlPreferences.HOTKEY_PAUSE -> currentPauseToggle()
+                    ControlPreferences.HOTKEY_OPEN_GUIDE -> if (!controlsEditMode) guide.open()
                     ControlPreferences.HOTKEY_OPEN_MENU -> if (!controlsEditMode) {
                         menuOpen = !menuOpen
                         menuButtonVisible = true
@@ -1197,7 +1206,7 @@ fun EmulationOverlayHost(
             }
         }
 
-        val companionSaveReady = gameId.isNotBlank() && !saveStateBusy && !waitingForStateFrame && !launchStateLoading.active
+        val companionSaveReady = gameId.isNotBlank() && !launchStateLoading.active
         SecondDisplayHost(
             session = secondDisplaySession,
             active = activity.isGameSession && gameId.isNotBlank() && !activity.exitInProgress,
@@ -1296,7 +1305,7 @@ fun EmulationOverlayHost(
         ) {
             EmulationQuickBar(
                 paused = effectivePaused,
-                quickActionsEnabled = !saveStateBusy && gameId.isNotBlank(),
+                quickActionsEnabled = gameId.isNotBlank(),
                 onPauseToggle = menuCallbacks.onPauseToggle,
                 onQuickSave = menuCallbacks.onQuickSaveState,
                 onQuickLoad = menuCallbacks.onQuickLoadState,
@@ -1373,7 +1382,7 @@ fun EmulationOverlayHost(
                 icon = quickDockIcon(id, paused),
                 label = quickDockLabel(id, paused),
                 enabled = when (id) {
-                    QuickDockActionId.SAVE, QuickDockActionId.LOAD -> !saveStateBusy && gameId.isNotBlank()
+                    QuickDockActionId.SAVE, QuickDockActionId.LOAD -> gameId.isNotBlank()
                     else -> true
                 },
                 active = when (id) {
@@ -1384,12 +1393,13 @@ fun EmulationOverlayHost(
                 },
                 onClick = {
                     when (id) {
-                        QuickDockActionId.SAVE -> { quickDockOpen = false; requestQuickSave() }
-                        QuickDockActionId.LOAD -> { quickDockOpen = false; requestQuickLoad() }
+                        QuickDockActionId.SAVE -> { quickDockOpen = false; if (!saveStateBusy) requestQuickSave() }
+                        QuickDockActionId.LOAD -> { quickDockOpen = false; if (!saveStateBusy) requestQuickLoad() }
                         QuickDockActionId.SCREENSHOT -> { quickDockOpen = false; takeDockScreenshot() }
                         QuickDockActionId.PAUSE -> menuCallbacks.onPauseToggle()
                         QuickDockActionId.CONTROLS -> menuCallbacks.onControlsVisibility()
                         QuickDockActionId.MENU -> handleOpen(HandleTarget.MENU)
+                        QuickDockActionId.GUIDE -> { quickDockOpen = false; guide.open() }
                         QuickDockActionId.SWAP_SCREENS -> { quickDockOpen = false; swapScreens?.invoke() }
                     }
                 }
@@ -1482,6 +1492,7 @@ fun EmulationOverlayHost(
                                         selectedSlot = selectedSaveStateSlot,
                                         busy = saveStateBusy,
                                         busySaving = saveStateBusySaving || autoSaving,
+                                        busyLoading = saveStateBusyLoading,
                                         canInteract = !activity.exitInProgress
                                     ),
                                     paused = effectivePaused,
@@ -1513,6 +1524,8 @@ fun EmulationOverlayHost(
                 onDismiss = { showGamepadMapping = false }
             )
         }
+
+        GameGuideHost(guide, gameId, gameTitle)
 
         if (showKeyboardMouseSettings) {
             KeyboardMouseSettingsDialog(
@@ -1610,6 +1623,9 @@ internal fun OnScreenControls(
     val bottomInset = navInsets.calculateBottomPadding()
     val alpha = overlayOpacity / 100f
 
+    // Their layout has its own scale and must not move when the interface gets larger or smaller.
+    val interfaceDensity = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (editMode) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)))
@@ -1621,10 +1637,10 @@ internal fun OnScreenControls(
             touchLayoutSafeAreaPadding(
                 isLandscape = isLandscape,
                 density = density.density,
-                leftInsetPx = cutoutInsets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx(),
-                rightInsetPx = cutoutInsets.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx(),
-                topInsetPx = topInset.toPx(),
-                bottomInsetPx = bottomInset.toPx()
+                leftInsetPx = cutoutInsets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).inOwnSize().toPx(),
+                rightInsetPx = cutoutInsets.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).inOwnSize().toPx(),
+                topInsetPx = topInset.inOwnSize().toPx(),
+                bottomInsetPx = bottomInset.inOwnSize().toPx()
             )
         }
         val defaultLayout = remember(
@@ -2005,6 +2021,7 @@ internal fun OnScreenControls(
             }
         }
 
+        CompositionLocalProvider(LocalDensity provides interfaceDensity) {
         if (editMode && selected != null && selectedDescriptor != null) {
             val groupActive = selectedGroupIds != null
             key(editorProfileRevision) {
@@ -2110,7 +2127,7 @@ internal fun OnScreenControls(
                 onGroupScaleIncrease = { updateGroupScale(GROUP_SCALE_STEP_PERCENT) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .heightIn(max = maxHeight * 0.86f)
+                    .heightIn(max = maxHeight / InterfaceScale.current * 0.86f)
                 )
             }
         }
@@ -2161,6 +2178,8 @@ internal fun OnScreenControls(
                 }
             )
         }
+        }
+    }
     }
 }
 

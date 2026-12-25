@@ -269,12 +269,14 @@ class ControlPreferences(context: Context) {
         const val HOTKEY_QUICK_LOAD = "quick_load"
         const val HOTKEY_PAUSE = "pause"
         const val HOTKEY_OPEN_MENU = "open_menu"
-        val HOTKEY_ACTIONS = listOf(HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_PAUSE, HOTKEY_OPEN_MENU)
+        const val HOTKEY_OPEN_GUIDE = "open_guide"
+        val HOTKEY_ACTIONS = listOf(HOTKEY_QUICK_SAVE, HOTKEY_QUICK_LOAD, HOTKEY_PAUSE, HOTKEY_OPEN_MENU, HOTKEY_OPEN_GUIDE)
         val DEFAULT_HOTKEYS: Map<String, Int> = mapOf(
             HOTKEY_QUICK_SAVE to PadKeys.R1,
             HOTKEY_QUICK_LOAD to PadKeys.L1,
             HOTKEY_PAUSE to PadKeys.SQUARE,
-            HOTKEY_OPEN_MENU to PadKeys.START
+            HOTKEY_OPEN_MENU to PadKeys.START,
+            HOTKEY_OPEN_GUIDE to PadKeys.TRIANGLE
         )
 
         /** Buttons a hotkey can pair with Select: digital buttons the core gets as button bits. */

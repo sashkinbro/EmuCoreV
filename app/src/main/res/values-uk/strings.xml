@@ -872,6 +872,7 @@
     <string name="customization_font_imported">Шрифт імпортовано</string>
     <string name="customization_font_failed">Не вдалося використати цей файл шрифту</string>
     <string name="customization_text_size">Розмір тексту</string>
+    <string name="customization_interface_scale">Масштаб інтерфейсу</string>
     <string name="customization_reset_section">Скидання</string>
     <string name="customization_reset">Скинути налаштування кастомізації</string>
     <string name="customization_reset_description">Відновити стандартний фон, розмір обкладинок, шрифт і розмір тексту</string>
@@ -2328,7 +2329,7 @@
     <string name="controls_editor_layout_applied">Макет застосовано</string>
     <string name="controls_editor_layout_delete">Видалити</string>
     <string name="controls_editor_layout_delete_confirm">Натисніть «Видалити» ще раз, щоб прибрати макет</string>
-    <string name="controls_hotkeys_desc_v">Затисніть Select і натисніть кнопку, щоб зберегти, завантажити, поставити паузу чи відкрити меню</string>
+    <string name="controls_hotkeys_desc_v">Затисніть Select і натисніть кнопку, щоб зберегти, завантажити, поставити паузу, відкрити гайд чи меню</string>
     <string name="controls_remap_help_v">Переназначення змінює те, що гра отримує від сенсорного оверлея та геймпадів. Його можна задати для всіх ігор або для однієї гри в менеджері гри.</string>
     <string name="game_menu_handle_gestures_help_v">Швидкі дії — маленька панель біля ручки: швидке збереження, завантаження, знімок екрана і меню, без паузи гри. Оберіть, який жест відкриває її, а який — повне ігрове меню. У режимі «Лише швидкі дії» меню відкривається кнопкою в панелі. Знімки зберігаються в Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Має значення, коли під’єднано кілька контролерів, наприклад у режимі PS TV: Bluetooth- чи USB-контролер стає гравцем 1 раніше за вбудоване керування портативного пристрою, яке переходить до гравця 2. Вимкніть, щоб вбудоване керування лишалося гравцем 1.</string>
@@ -2393,6 +2394,7 @@
     <string name="settings_help_theme_mode">Обирає кольори всього застосунку: як у налаштуваннях Android, світла, темна, неонова або тема, встановлена з Hub. Теми змінюють лише вигляд EmuCoreV і ніколи не впливають на вигляд ігор.</string>
     <string name="settings_help_app_font">Змінює шрифт у всьому застосунку. «Системний» використовує шрифт телефона, Rubik та Exo 2 вбудовані, а імпортований шрифт з\'являється як «Власний».</string>
     <string name="settings_help_text_size">Збільшує або зменшує весь текст у застосунку. Застосовується поверх розміру шрифту Android, а не замість нього.</string>
+    <string name="settings_help_interface_scale">Збільшує або зменшує все в додатку одразу: тексти, кнопки, картки, меню й вікна. Сенсорні кнопки в грі та панель продуктивності мають власні розміри й не змінюються. 100% — звичайний вигляд.</string>
     <string name="settings_help_cover_size">Менші обкладинки вміщують на екрані більше ігор, більші легше читати й натискати. Сітка підлаштовується під портретну й альбомну орієнтацію та планшети.</string>
     <string name="stats_help_enabled">Показує невеликий лічильник продуктивності поверх гри. Він лише зчитує значення й не впливає на роботу гри.</string>
     <string name="stats_help_mode">FPS показує лише поточну частоту кадрів. «Докладно» додає інші показники: час кадру, CPU, GPU, пам\'ять і температуру.</string>
@@ -2553,4 +2555,28 @@
     <string name="tv_web_no_space">На телевізорі недостатньо місця</string>
     <string name="tv_web_wrong_code">Неправильний код</string>
     <string name="tv_web_lost">Телевізор не відповідає. Не закривайте на ньому екран передавання.</string>
+    <string name="guide_open">Гайд</string>
+    <string name="guide_list">Гайди</string>
+    <string name="guide_empty">Гайдів ще немає</string>
+    <string name="guide_empty_text">Додайте проходження: текстовий файл (TXT, MD, HTML) або PDF. Він відкриється поверх гри на паузі та запам’ятає, де ви зупинилися.</string>
+    <string name="guide_add">Додати файл</string>
+    <string name="guide_read_percent">Прочитано %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Закрити</string>
+    <string name="guide_delete">Видалити гайд</string>
+    <string name="guide_delete_text">«%1$s» буде видалено з додатка. Сам файл залишиться там, де був.</string>
+    <string name="guide_delete_confirm">Видалити</string>
+    <string name="guide_too_large">Цей файл завеликий для гайда.</string>
+    <string name="guide_unreadable">Цей файл не вдалося прочитати як гайд. Виберіть текстовий файл або PDF.</string>
+    <string name="guide_search">Пошук</string>
+    <string name="guide_search_hint">Що шукати</string>
+    <string name="guide_search_none">Не знайдено</string>
+    <string name="guide_search_next">Наступний збіг</string>
+    <string name="guide_search_previous">Попередній збіг</string>
+    <string name="guide_search_close">Закрити пошук</string>
+    <string name="guide_smaller">Менший текст</string>
+    <string name="guide_larger">Більший текст</string>
+    <string name="guide_encoding">Кодування тексту</string>
+    <string name="guide_encoding_auto">Автоматично</string>
+    <string name="guide_encoding_text">Якщо гайд показує не ті літери, виберіть кодування, у якому його написано.</string>
 </resources>

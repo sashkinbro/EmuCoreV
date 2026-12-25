@@ -358,7 +358,8 @@ fun CheatManagerScreen(
                     hasInstalledPack = state.installed,
                     compatibility = cheatVersionCompatibility(selectedGame?.version, entry.version),
                     busy = state.busy,
-                    onDownload = { viewModel.download(entry) }
+                    onDownload = { viewModel.download(entry) },
+                    downloading = state.downloadingId == entry.id
                 )
             }
         }
@@ -711,7 +712,8 @@ internal fun CheatCatalogCard(
     compatibility: CheatVersionCompatibility,
     busy: Boolean,
     onDownload: () -> Unit,
-    modifier: Modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)
+    modifier: Modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+    downloading: Boolean = false
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -784,7 +786,7 @@ internal fun CheatCatalogCard(
                 shape = neonButtonShape(),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                if (busy) {
+                if (downloading) {
                     CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))

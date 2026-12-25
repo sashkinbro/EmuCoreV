@@ -1,5 +1,7 @@
 package com.sbro.emucorev.ui.settings
 
+import com.sbro.emucorev.ui.common.helpAside
+import com.sbro.emucorev.ui.common.HelpAside
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.FocusRequester
 import com.sbro.emucorev.ui.common.tvFocusGroup
@@ -562,6 +564,7 @@ fun SettingToggleRow(
     enabled: Boolean = true,
     icon: ImageVector = LocalSettingsItemIcon.current
 ) {
+    val aside = remember { HelpAside() }
     val context = LocalContext.current
     val resetToastMessage = stringResource(R.string.settings_reset_toast, title)
     val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
@@ -569,6 +572,7 @@ fun SettingToggleRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .helpAside(aside, true)
             .padding(horizontal = SettingsRowHorizontalPadding)
             .neonCornerAccent(
                 accent = neonAccentColor(title.hashCode().mod(3)),
@@ -626,6 +630,8 @@ fun SettingToggleRow(
                     TitleWithHelp(
                         text = title,
                         helpText = description,
+                        focusRequester = aside.button,
+                        returnFocusRequester = aside.row,
                         onResetToDefault = onResetDefault,
                         style = MaterialTheme.typography.bodyLarge,
                         color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),

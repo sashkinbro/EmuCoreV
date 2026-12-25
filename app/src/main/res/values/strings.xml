@@ -870,6 +870,7 @@
     <string name="customization_font_imported">Font imported</string>
     <string name="customization_font_failed">Could not use this font file</string>
     <string name="customization_text_size">Text size</string>
+    <string name="customization_interface_scale">Interface scale</string>
     <string name="customization_reset_section">Reset</string>
     <string name="customization_reset">Reset customization</string>
     <string name="customization_reset_description">Restore the default background, cover size, font, and text size</string>
@@ -2321,7 +2322,7 @@
     <string name="controls_editor_layout_applied">Layout applied</string>
     <string name="controls_editor_layout_delete">Delete</string>
     <string name="controls_editor_layout_delete_confirm">Tap delete again to remove it</string>
-    <string name="controls_hotkeys_desc_v">Hold Select and press a button to save, load, pause or open the menu</string>
+    <string name="controls_hotkeys_desc_v">Hold Select and press a button to save, load, pause, open the guide or the menu</string>
     <string name="controls_remap_help_v">Remaps change what the game receives from the touch overlay and from gamepads. They can be set for all games or for one game in the game manager.</string>
     <string name="game_menu_handle_gestures_help_v">Quick actions is a small panel next to the handle: quick save, quick load, screenshot and the menu, without pausing the game. Choose which gesture opens it and which opens the full game menu. With \"Quick actions only\", the menu is one button away in the panel. Screenshots go to Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Matters when several controllers are connected, for example in PS TV mode: a Bluetooth or USB controller becomes Player 1 ahead of a handheld\'s built-in controls, which move to Player 2. Turn it off to keep the built-in controls as Player 1.</string>
@@ -2386,6 +2387,7 @@
     <string name="settings_help_theme_mode">Picks the colors of the whole app: follow the Android setting, Light, Dark, Neon, or a theme you installed from the Hub. Themes only restyle EmuCoreV; they never change how games look.</string>
     <string name="settings_help_app_font">Changes the font used across EmuCoreV. System default keeps your phone\'s font; Rubik and Exo 2 are built in, and an imported font appears as Custom.</string>
     <string name="settings_help_text_size">Makes every text in the app larger or smaller. It is applied on top of Android\'s own font size setting, not instead of it.</string>
+    <string name="settings_help_interface_scale">Makes everything in the app larger or smaller at once: text, buttons, cards, menus and windows. The on-screen touch controls and the performance overlay keep their own sizes. 100% is the usual look.</string>
     <string name="settings_help_cover_size">Smaller covers fit more games on the screen; larger covers are easier to read and tap. The grid adapts to portrait, landscape and tablets.</string>
     <string name="stats_help_enabled">Shows a small performance counter over the game while you play. It only reads numbers and does not change how the game runs.</string>
     <string name="stats_help_mode">FPS shows only the current frame rate. Detailed adds more readings such as frame time, CPU, GPU, memory and temperature.</string>
@@ -2579,4 +2581,28 @@
     <string name="tv_web_no_space">Not enough space on the TV</string>
     <string name="tv_web_wrong_code">Wrong code</string>
     <string name="tv_web_lost">The TV does not answer. Keep the transfer screen open on it.</string>
+    <string name="guide_open">Guide</string>
+    <string name="guide_list">Guides</string>
+    <string name="guide_empty">No guide yet</string>
+    <string name="guide_empty_text">Add a walkthrough: a text file (TXT, MD, HTML) or a PDF. It opens over the paused game and remembers where you stopped reading.</string>
+    <string name="guide_add">Add a file</string>
+    <string name="guide_read_percent">%1$d%% read</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Close</string>
+    <string name="guide_delete">Delete guide</string>
+    <string name="guide_delete_text">“%1$s” will be removed from the app. The original file stays where it is.</string>
+    <string name="guide_delete_confirm">Delete</string>
+    <string name="guide_too_large">This file is too large for a guide.</string>
+    <string name="guide_unreadable">This file cannot be read as a guide. Choose a text file or a PDF.</string>
+    <string name="guide_search">Search</string>
+    <string name="guide_search_hint">Text to find</string>
+    <string name="guide_search_none">Not found</string>
+    <string name="guide_search_next">Next match</string>
+    <string name="guide_search_previous">Previous match</string>
+    <string name="guide_search_close">Close search</string>
+    <string name="guide_smaller">Smaller text</string>
+    <string name="guide_larger">Larger text</string>
+    <string name="guide_encoding">Text encoding</string>
+    <string name="guide_encoding_auto">Automatic</string>
+    <string name="guide_encoding_text">If the guide shows wrong letters, choose the encoding it was written in.</string>
 </resources>
