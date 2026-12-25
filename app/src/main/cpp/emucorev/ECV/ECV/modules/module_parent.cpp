@@ -30,6 +30,9 @@
 #endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
 #endif
 #include <emuenv/state.h>
 #include <io/device.h>
@@ -49,6 +52,8 @@
 #include <util/string_utils.h>
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <iterator>
 #include <unordered_set>
 
@@ -194,7 +199,46 @@ static void log_import_call(char emulation_level, uint32_t nid, SceUID thread_id
 }
 #endif
 
+#if ECV_LAB_PROF && defined(__ANDROID__)
+// Every pair of function and error once, with who got it: the game or a module of the firmware. A build that suddenly gives an error it never gave
+// before is found by comparing two lists, long before somebody sees a game stand still.
+static void lab_note_error(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, uint32_t caller) {
+    const uint32_t result = read_reg(cpu, 0);
+    if (result < 0x80010000 || result > 0x80FFFFFF)
+        return;
+    static std::array<std::atomic<uint64_t>, 4096> told{};
+    const uint64_t key = (static_cast<uint64_t>(nid) << 32) | result;
+    uint32_t at = (nid ^ (result * 2654435761u)) % told.size();
+    for (uint32_t tries = 0; tries < 64; tries++, at = (at + 1) % told.size()) {
+        uint64_t there = told[at].load(std::memory_order_relaxed);
+        if (there == key)
+            return;
+        if (there == 0) {
+            if (told[at].compare_exchange_strong(there, key))
+                break;
+            if (there == key)
+                return;
+        }
+        if (tries == 63)
+            return;
+    }
+    bool firmware = false;
+    {
+        const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+        for (const auto &[uid, module] : emuenv.kernel.loaded_modules) {
+            const auto &code = module->info.segments[0];
+            if (caller - code.vaddr.address() < code.memsz)
+                firmware = !std::string_view(module->info.path).starts_with("app0:");
+        }
+    }
+    __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "given error: %s %08x to %s", import_name(nid), result, firmware ? "firmware" : "game");
+}
+#endif
+
 void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread_id) {
+#if ECV_LAB_PROF && defined(__ANDROID__)
+    const uint32_t lab_caller = read_lr(cpu);
+#endif
 #if ECV_ORACLE
     const bool hle_traced = ecv::oracle::hle::enter(emuenv, cpu, nid, thread_id);
 #endif
@@ -266,6 +310,9 @@ void call_import(EmuEnvState &emuenv, CPUState &cpu, uint32_t nid, SceUID thread
 #if ECV_LAB_PROF
     if (prof_t0)
         ecv::oracle::prof::hle_leave(nid, prof_t0);
+#endif
+#if ECV_LAB_PROF && defined(__ANDROID__)
+    lab_note_error(emuenv, cpu, nid, lab_caller);
 #endif
 }
 

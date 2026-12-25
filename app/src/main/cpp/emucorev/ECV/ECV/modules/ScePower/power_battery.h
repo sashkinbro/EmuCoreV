@@ -81,6 +81,7 @@ public:
         }
     }
     std::size_t size() const { return ids_.size(); }
+    const std::vector<std::int32_t> &ids() const { return ids_; }
     bool contains(std::int32_t id) const { return std::find(ids_.begin(), ids_.end(), id) != ids_.end(); }
 
 private:

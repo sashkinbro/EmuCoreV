@@ -55,5 +55,10 @@ bool deinit(NpTrophyState &state);
 np::trophy::ContextHandle create_trophy_context(NpState &np, IOState *io, const fs::path &vita_fs_path,
     const np::CommunicationID *custom_comm, const std::uint32_t lang, np::NpTrophyError *error);
 
+// A context of a loaded state: its trophy file is open already (`file`), what is unlocked is read from the user's file as it is now.
+// The contexts are restored in the order of their handles.
+void restore_trophy_context(NpState &np, IOState *io, const fs::path &vita_fs_path, const np::CommunicationID &comm,
+    std::uint32_t lang, bool valid, SceUID file);
+
 np::trophy::Context *get_trophy_context(NpTrophyState &state, const np::trophy::ContextHandle handle);
 bool destroy_trophy_context(NpTrophyState &state, const np::trophy::ContextHandle handle);

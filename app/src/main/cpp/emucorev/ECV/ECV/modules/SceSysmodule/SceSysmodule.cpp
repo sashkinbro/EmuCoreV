@@ -170,7 +170,7 @@ static bool is_module_enabled(EmuEnvState &emuenv, SceSysmoduleModuleId module_i
 
 EXPORT(int, sceSysmoduleIsLoaded, SceSysmoduleModuleId module_id) {
     TRACY_FUNC(sceSysmoduleIsLoaded, module_id);
-    if (module_id > SYSMODULE_COUNT)
+    if (module_id == 0 || module_id > SYSMODULE_COUNT)
         return RET_ERROR(SCE_SYSMODULE_ERROR_INVALID_VALUE);
 
     if (is_module_loaded(emuenv.kernel, module_id))
@@ -196,12 +196,16 @@ EXPORT(int, sceSysmoduleIsLoadedInternal, SceSysmoduleInternalModuleId module_id
 
 EXPORT(int, sceSysmoduleLoadModule, SceSysmoduleModuleId module_id) {
     TRACY_FUNC(sceSysmoduleLoadModule, module_id);
-    if (module_id > SYSMODULE_COUNT)
+    if (module_id == 0 || module_id > SYSMODULE_COUNT)
         return RET_ERROR(SCE_SYSMODULE_ERROR_INVALID_VALUE);
 
     LOG_INFO("Loading module ID: {}", to_debug_str(emuenv.mem, module_id));
-    if (is_module_loaded(emuenv.kernel, module_id))
+    if (is_module_loaded(emuenv.kernel, module_id)) {
+        // the console counts: as many unloads as loads
+        std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+        emuenv.kernel.sysmodule_extra_loads[module_id]++;
         return SCE_SYSMODULE_LOADED;
+    }
     if (is_module_enabled(emuenv, module_id)) {
         if (load_sys_module(emuenv, module_id))
             return SCE_SYSMODULE_LOADED;
@@ -239,14 +243,21 @@ EXPORT(int, sceSysmoduleLoadModuleInternalWithArg, SceSysmoduleInternalModuleId 
 EXPORT(int, sceSysmoduleUnloadModule, SceSysmoduleModuleId module_id) {
     TRACY_FUNC(sceSysmoduleUnloadModule, module_id);
 
-    if (is_module_enabled(emuenv, module_id)) {
-        return unload_sys_module(emuenv, module_id);
-    } else {
+    if (module_id == 0 || module_id > SYSMODULE_COUNT)
+        return RET_ERROR(SCE_SYSMODULE_ERROR_INVALID_VALUE);
+    {
         std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
-        emuenv.kernel.loaded_sysmodules.erase(module_id);
-
-        return 0;
+        if (const auto extra = emuenv.kernel.sysmodule_extra_loads.find(module_id); extra != emuenv.kernel.sysmodule_extra_loads.end()) {
+            if (--extra->second == 0)
+                emuenv.kernel.sysmodule_extra_loads.erase(extra);
+            return 0;
+        }
     }
+
+    if (is_module_enabled(emuenv, module_id))
+        return unload_sys_module(emuenv, module_id);
+    std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+    return emuenv.kernel.loaded_sysmodules.erase(module_id) ? 0 : RET_ERROR(SCE_SYSMODULE_ERROR_UNLOADED);
 }
 
 EXPORT(int, sceSysmoduleUnloadModuleInternal, SceSysmoduleInternalModuleId module_id) {

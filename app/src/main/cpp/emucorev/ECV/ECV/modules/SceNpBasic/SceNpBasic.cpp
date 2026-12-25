@@ -26,8 +26,8 @@ enum SceNpBasicError : uint32_t {
     // Recovered from the NP toolkit of Borderlands 2 (PCSE00383, eboot 0x817E16E0): its init accepts exactly this
     // sceNpBasicInit result as "already initialised"; any other error code aborts the toolkit init and the game crashes.
     SCE_NP_BASIC_ERROR_ALREADY_INITIALIZED = 0x80551d05,
-    // PROVISIONAL: the generic NP code stands in for the Basic-specific one (not recovered).
-    SCE_NP_BASIC_ERROR_NOT_INITIALIZED = 0x80550002,
+    // Measured on the console
+    SCE_NP_BASIC_ERROR_NOT_INITIALIZED = 0x80551d04,
 };
 
 // Offline: there is never an event to dispatch to the registered handler.
@@ -42,20 +42,35 @@ EXPORT(int, sceNpBasicCheckIfPlayerIsBlocked) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceNpBasicGetBlockListEntries) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpBasicGetBlockListEntries, uint32_t start, void *entries, uint32_t num_entries, uint32_t *num_retrieved) {
+    if (!num_retrieved)
+        return RET_ERROR(SCE_NP_BASIC_ERROR_INVALID_ARGUMENT);
+
+    STUBBED("Nobody is blocked");
+    *num_retrieved = 0;
+    return 0;
 }
 
-EXPORT(int, sceNpBasicGetBlockListEntryCount) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpBasicGetBlockListEntryCount, uint32_t *num_entries) {
+    if (!num_entries)
+        return RET_ERROR(SCE_NP_BASIC_ERROR_INVALID_ARGUMENT);
+
+    STUBBED("Nobody is blocked");
+    *num_entries = 0;
+    return 0;
 }
 
 EXPORT(int, sceNpBasicGetFriendContextState) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceNpBasicGetFriendListEntries) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpBasicGetFriendListEntries, uint32_t start, void *entries, uint32_t num_entries, uint32_t *num_retrieved) {
+    if (!num_retrieved)
+        return RET_ERROR(SCE_NP_BASIC_ERROR_INVALID_ARGUMENT);
+
+    STUBBED("No friends");
+    *num_retrieved = 0;
+    return 0;
 }
 
 EXPORT(int, sceNpBasicGetFriendListEntryCount, int *nb_friends) {
@@ -105,7 +120,7 @@ EXPORT(int, sceNpBasicGetRequestedFriendRequestEntryCount) {
 
 // The emulator is an offline console: the NP Basic service initialises and keeps its handler, but no
 // event (friends, presence, messages) is ever produced.
-// Double init answers SCE_NP_BASIC_ERROR_ALREADY_INITIALIZED (recovered, see the enum); not-initialised is still PROVISIONAL.
+// Double init answers SCE_NP_BASIC_ERROR_ALREADY_INITIALIZED (recovered, see the enum).
 EXPORT(int, sceNpBasicInit) {
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
     if (emuenv.np.offline.basic_inited)

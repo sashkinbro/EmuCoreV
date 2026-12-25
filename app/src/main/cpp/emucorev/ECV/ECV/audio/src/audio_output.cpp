@@ -39,7 +39,9 @@ void boost_audio_producer_priority() {
 #endif
 }
 
-constexpr int32_t invalid_port = static_cast<int32_t>(0x80260003U);
+// Measured on the console: a port that was released (or never opened with a number already given out) and a number never given out
+constexpr int32_t port_not_opened = static_cast<int32_t>(0x80260001U);
+constexpr int32_t port_never_existed = static_cast<int32_t>(0x8026000AU);
 uint64_t wall_us() {
     return std::chrono::duration_cast<std::chrono::microseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -48,6 +50,16 @@ AudioOutPortPtr find_port(AudioState &audio, int id) {
     const std::lock_guard lock(audio.mutex);
     const auto found = audio.out_ports.find(id);
     return found == audio.out_ports.end() ? nullptr : found->second;
+}
+int32_t missing_port(AudioState &audio, int id) {
+    const std::lock_guard lock(audio.mutex);
+    return id > 0 && id < audio.next_port_id ? port_not_opened : port_never_existed;
+}
+// The port a thread was outputting to is gone. sceAudioOutSetConfig puts another one in its place under the same number: the
+// caller's port still exists, only this buffer is lost.
+int32_t port_gone(AudioState &audio, const AudioOutPortPtr &port, int id) {
+    const auto now = find_port(audio, id);
+    return now && now != port ? 0 : port_not_opened;
 }
 bool matching_port(const AudioOutPort &port, const std::array<uint32_t, 8> &args) {
     return !port.stopping && args[7] == 1 && args[2] <= 2
@@ -78,10 +90,10 @@ struct OutputSubscription {
 
 // sceAudioOutOutput without a buffer: back when the last buffer has been played, one grain after it was taken (measured on the
 // console). Our queue is longer than the console's, so the time counts, not the queue. A save meanwhile keeps it as phase 1.
-static int32_t audio_output_drain(KernelState &kernel, ThreadState &thread, const AudioOutPortPtr &port, const int id) {
+static int32_t audio_output_drain(KernelState &kernel, AudioState &audio, ThreadState &thread, const AudioOutPortPtr &port, const int id) {
     const auto self = kernel.get_thread(thread.id);
     if (!self)
-        return invalid_port;
+        return port_gone(audio, port, id);
     Deadline end;
     {
         const std::lock_guard lock(port->mutex);
@@ -94,7 +106,7 @@ static int32_t audio_output_drain(KernelState &kernel, ThreadState &thread, cons
     {
         const std::lock_guard lock(record.mutex);
         if (!matching_port(*port, record.state.args))
-            return invalid_port;
+            return port_gone(audio, port, id);
         record.object = port;
         record.state.target = { SCE_KERNEL_WAITTYPE_EVENT, id };
     }
@@ -104,20 +116,20 @@ static int32_t audio_output_drain(KernelState &kernel, ThreadState &thread, cons
         if (!waited)
             return guest_result(waited);
     }
-    return port->stopping ? invalid_port : 0;
+    return port->stopping ? port_gone(audio, port, id) : 0;
 }
 
 int32_t audio_output_wait(KernelState &kernel, AudioState &audio, MemState &mem,
     ThreadState &thread, int id, Address buffer) {
     const auto port = find_port(audio, id);
     if (!port || !audio.adapter)
-        return invalid_port;
+        return missing_port(audio, id);
     if (!buffer)
-        return audio_output_drain(kernel, thread, port, id);
+        return audio_output_drain(kernel, audio, thread, port, id);
     boost_audio_producer_priority();
     const auto self = kernel.get_thread(thread.id);
     if (!self)
-        return invalid_port;
+        return port_gone(audio, port, id);
     const uint64_t capacity_timeout = audio.adapter->output_wait_timeout_us(*port);
     const auto initial_deadline = capacity_timeout ? std::chrono::steady_clock::now()
         + std::chrono::microseconds(capacity_timeout) : Deadline::max();
@@ -129,7 +141,7 @@ int32_t audio_output_wait(KernelState &kernel, AudioState &audio, MemState &mem,
     {
         const std::lock_guard lock(record.mutex);
         if (!matching_port(*port, record.state.args))
-            return invalid_port;
+            return port_gone(audio, port, id);
         record.object = port;
         record.state.target = {SCE_KERNEL_WAITTYPE_EVENT, id};
         phase = record.state.args[2];
@@ -161,7 +173,7 @@ int32_t audio_output_wait(KernelState &kernel, AudioState &audio, MemState &mem,
             }
         }
         if (result == AudioSubmitResult::stopped || result == AudioSubmitResult::error)
-            return invalid_port;
+            return port_gone(audio, port, id);
         if (result == AudioSubmitResult::would_block) {
             const auto waited = thread.wait({SCE_KERNEL_WAITTYPE_EVENT, id}, record.deadline, false);
             if (!waited)
@@ -170,7 +182,7 @@ int32_t audio_output_wait(KernelState &kernel, AudioState &audio, MemState &mem,
     }
     while (phase == 1) {
         if (port->stopping)
-            return invalid_port;
+            return port_gone(audio, port, id);
         if (std::chrono::steady_clock::now() >= record.deadline)
             break;
         const auto waited = thread.wait({SCE_KERNEL_WAITTYPE_EVENT, id}, record.deadline, false);

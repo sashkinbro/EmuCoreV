@@ -255,6 +255,7 @@ EXPORT(int, sceNpTrophyGetGameInfo, np::trophy::ContextHandle context_handle, Sc
     if (details) {
         details->numGroups = context->group_count;
         details->numTrophies = context->trophy_count;
+        details->numPlatinum = details->numGold = details->numSilver = details->numBronze = 0;
 
         std::string name, detail;
         if (!context->get_trophy_set(name, detail))
@@ -285,6 +286,7 @@ EXPORT(int, sceNpTrophyGetGameInfo, np::trophy::ContextHandle context_handle, Sc
 
     if (data) {
         data->unlockedTrophies = context->total_trophy_unlocked();
+        data->unlockedPlatinum = data->unlockedGold = data->unlockedSilver = data->unlockedBronze = 0;
 
         for (uint32_t i = 0; i < context->trophy_count; i++) {
             if (context->is_trophy_unlocked(i)) {
@@ -307,7 +309,7 @@ EXPORT(int, sceNpTrophyGetGameInfo, np::trophy::ContextHandle context_handle, Sc
             }
         }
 
-        data->progressPercentage = data->unlockedTrophies * 100 / context->trophy_count;
+        data->progressPercentage = context->trophy_count ? data->unlockedTrophies * 100 / context->trophy_count : 0;
     }
 
     return 0;
@@ -346,6 +348,7 @@ EXPORT(int, sceNpTrophyGetGroupInfo, np::trophy::ContextHandle context_handle, S
     if (details) {
         details->groupId = group_id;
         details->numTrophies = context->trophy_count;
+        details->numPlatinum = details->numGold = details->numSilver = details->numBronze = 0;
 
         std::string name, detail;
         if (!context->get_trophy_set(name, detail))
@@ -376,6 +379,7 @@ EXPORT(int, sceNpTrophyGetGroupInfo, np::trophy::ContextHandle context_handle, S
 
     if (data) {
         data->unlockedTrophies = context->total_trophy_unlocked();
+        data->unlockedPlatinum = data->unlockedGold = data->unlockedSilver = data->unlockedBronze = 0;
 
         for (uint32_t i = 0; i < context->trophy_count; i++) {
             if (context->is_trophy_unlocked(i)) {
@@ -398,7 +402,7 @@ EXPORT(int, sceNpTrophyGetGroupInfo, np::trophy::ContextHandle context_handle, S
             }
         }
 
-        data->progressPercentage = data->unlockedTrophies * 100 / context->trophy_count;
+        data->progressPercentage = context->trophy_count ? data->unlockedTrophies * 100 / context->trophy_count : 0;
     }
     return 0;
 }

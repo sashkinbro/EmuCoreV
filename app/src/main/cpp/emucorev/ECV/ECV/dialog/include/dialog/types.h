@@ -476,9 +476,10 @@ struct SceSaveDataDialogParam {
 
 struct SceSaveDataDialogSlotInfo {
     SceUInt32 isExist;
-    SceAppUtilSaveDataSlotParam *slotParam;
+    Ptr<SceAppUtilSaveDataSlotParam> slotParam; // room of the game, filled with the description of the slot
     SceChar8 reserved[32];
 };
+static_assert(sizeof(SceSaveDataDialogSlotInfo) == 40);
 
 struct SceSaveDataDialogResult {
     SceInt32 mode;

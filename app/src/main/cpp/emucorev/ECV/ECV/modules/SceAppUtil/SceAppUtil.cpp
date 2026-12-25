@@ -179,9 +179,38 @@ EXPORT(SceInt32, sceAppUtilAppParamGetInt, SceAppUtilAppParamId paramId, SceInt3
     return 0;
 }
 
-EXPORT(int, sceAppUtilBgdlGetStatus) {
-    TRACY_FUNC(sceAppUtilBgdlGetStatus);
-    return UNIMPLEMENTED();
+struct SceAppUtilBgdlStatus {
+    SceUInt32 type;
+    SceUInt32 addcontNumReady;
+    SceUInt32 addcontNumNotReady;
+    SceUInt32 licenseReady;
+    SceChar8 reserved[28];
+};
+static_assert(sizeof(SceAppUtilBgdlStatus) == 44, "SceAppUtilBgdlStatus is an invalid size");
+
+EXPORT(int, sceAppUtilBgdlGetStatus, SceAppUtilBgdlStatus *stat) {
+    TRACY_FUNC(sceAppUtilBgdlGetStatus, stat);
+    if (!stat)
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    *stat = {}; // nothing is being downloaded for the application
+    return 0;
+}
+
+// Measured on the console: the second mount and the second unmount fail.
+static int mount_storage(app::ServiceState &services, bool &mounted, const char *export_name) {
+    const std::lock_guard<std::mutex> lock(services.mutex);
+    if (mounted)
+        return RET_ERROR(SCE_APPUTIL_ERROR_BUSY);
+    mounted = true;
+    return 0;
+}
+
+static int unmount_storage(app::ServiceState &services, bool &mounted, const char *export_name) {
+    const std::lock_guard<std::mutex> lock(services.mutex);
+    if (!mounted)
+        return RET_ERROR(SCE_APPUTIL_ERROR_NOT_MOUNTED);
+    mounted = false;
+    return 0;
 }
 
 static bool is_addcont_exist(EmuEnvState &emuenv, const SceChar8 *path) {
@@ -250,22 +279,22 @@ EXPORT(int, sceAppUtilLaunchWebBrowser) {
 
 EXPORT(int, sceAppUtilMusicMount) {
     TRACY_FUNC(sceAppUtilMusicMount);
-    return UNIMPLEMENTED();
+    return mount_storage(emuenv.app.services, emuenv.app.services.music_mounted, export_name);
 }
 
 EXPORT(int, sceAppUtilMusicUmount) {
     TRACY_FUNC(sceAppUtilMusicUmount);
-    return UNIMPLEMENTED();
+    return unmount_storage(emuenv.app.services, emuenv.app.services.music_mounted, export_name);
 }
 
 EXPORT(int, sceAppUtilPhotoMount) {
     TRACY_FUNC(sceAppUtilPhotoMount);
-    return UNIMPLEMENTED();
+    return mount_storage(emuenv.app.services, emuenv.app.services.photo_mounted, export_name);
 }
 
 EXPORT(int, sceAppUtilPhotoUmount) {
     TRACY_FUNC(sceAppUtilPhotoUmount);
-    return UNIMPLEMENTED();
+    return unmount_storage(emuenv.app.services, emuenv.app.services.photo_mounted, export_name);
 }
 
 EXPORT(int, sceAppUtilPspSaveDataGetDirNameList) {
@@ -286,11 +315,23 @@ struct SceAppUtilAppEventParam {
 };
 static_assert(sizeof(SceAppUtilAppEventParam) == 0x404, "SceAppUtilAppEventParam is an invalid size");
 
+// the answer of the application manager, handed on by the library as it is
+constexpr uint32_t SCE_APPMGR_ERROR_NO_EVENT = 0x80802015;
+
 EXPORT(int, sceAppUtilReceiveAppEvent, SceAppUtilAppEventParam *eventParam) {
     TRACY_FUNC(sceAppUtilReceiveAppEvent, eventParam);
     if (!eventParam)
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
     std::memset(eventParam, 0, sizeof(*eventParam));
+
+    // Measured on the console: the first event is the start of the game itself, then there are none, which is an error. Games ask until they
+    // get one.
+    const std::lock_guard<std::mutex> lock(emuenv.app.services.mutex);
+    if (!emuenv.app.services.start_event_waiting)
+        return static_cast<int>(SCE_APPMGR_ERROR_NO_EVENT);
+    emuenv.app.services.start_event_waiting = false;
+    const std::string start = "psgm:play?titleid=" + emuenv.io.title_id;
+    std::memcpy(eventParam->dat, start.data(), std::min(start.size(), sizeof(eventParam->dat) - 1));
     return 0;
 }
 
@@ -307,22 +348,78 @@ std::string construct_slotparam_path(const unsigned int data) {
     return construct_savedata0_path("SlotParam_" + std::to_string(data), "bin");
 }
 
+// Everything below was measured on the console with programs twin25 and twin26.
+static bool read_slot(EmuEnvState &emuenv, const char *export_name, const unsigned int id, SceAppUtilSaveDataSlotParam &param) {
+    const SceUID fd = open_file(emuenv.io, construct_slotparam_path(id).c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
+    if (fd < 0)
+        return false;
+    param = {};
+    if (read_file(&param, emuenv.io, fd, sizeof(param), export_name) != static_cast<int>(sizeof(param)))
+        param = {}; // a file cut short is a slot without a description
+    close_file(emuenv.io, fd, export_name);
+    return true;
+}
+
+// The time of a slot is always the time of the last change, whatever the game gives.
+static bool write_slot(EmuEnvState &emuenv, const char *export_name, const unsigned int id, SceAppUtilSaveDataSlotParam param) {
+    const std::time_t time = std::time(nullptr);
+    tm local = {};
+    SAFE_LOCALTIME(&time, &local);
+    SceDateTime modified = {};
+    modified.year = local.tm_year + 1900;
+    modified.month = local.tm_mon + 1;
+    modified.day = local.tm_mday;
+    modified.hour = local.tm_hour;
+    modified.minute = local.tm_min;
+    modified.second = local.tm_sec;
+    param.modifiedTime = modified;
+
+    const SceUID fd = open_file(emuenv.io, construct_slotparam_path(id).c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
+    if (fd < 0)
+        return false;
+    const int written = write_file(fd, &param, sizeof(param), emuenv.io, export_name);
+    close_file(emuenv.io, fd, export_name);
+    return written == static_cast<int>(sizeof(param));
+}
+
+// Every text of a description has to end inside its field.
+static bool slot_texts_end(const SceAppUtilSaveDataSlotParam &param) {
+    const auto ends = [](const auto &text) { return memchr(text, 0, sizeof(text)) != nullptr; };
+    return ends(param.title) && ends(param.subTitle) && ends(param.detail) && ends(param.iconPath);
+}
+
 EXPORT(int, sceAppUtilSaveDataDataRemove, SceAppUtilSaveDataFileSlot *slot, SceAppUtilSaveDataRemoveItem *files, unsigned int fileNum, SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataDataRemove, slot, files, fileNum, mountPoint);
 
-    if (slot && (slot->id >= SCE_APPUTIL_SAVEDATA_SLOT_MAX))
+    if (!files || fileNum == 0 || (slot && (slot->id >= SCE_APPUTIL_SAVEDATA_SLOT_MAX)))
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+
+    // With the default mode the slot goes too, so there is nothing to describe any more.
+    const bool slot_goes = slot && files[0].mode == SCE_APPUTIL_SAVEDATA_DATA_REMOVE_MODE_DEFAULT;
+    if (slot_goes && slot->slotParam)
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    for (unsigned int i = 0; i < fileNum; i++) {
+        if (!files[i].dataPath || files[i].mode < SCE_APPUTIL_SAVEDATA_DATA_REMOVE_MODE_DEFAULT || files[i].mode > SCE_APPUTIL_SAVEDATA_DATA_REMOVE_MODE_NO_SLOT)
+            return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    }
 
     for (unsigned int i = 0; i < fileNum; i++) {
         const auto file = fs::path(construct_savedata0_path(files[i].dataPath.get(emuenv.mem)));
         if (fs::is_regular_file(file)) {
             remove_file(emuenv.io, file.string().c_str(), emuenv.vita_fs_path, export_name);
         } else
-            remove_dir(emuenv.io, file.string().c_str(), emuenv.vita_fs_path, export_name);
+            remove_dir(emuenv.io, file.string().c_str(), emuenv.vita_fs_path, export_name, true);
     }
 
-    if (slot && files[0].mode == SCE_APPUTIL_SAVEDATA_DATA_REMOVE_MODE_DEFAULT) {
+    if (slot_goes) {
         remove_file(emuenv.io, construct_slotparam_path(slot->id).c_str(), emuenv.vita_fs_path, export_name);
+    } else if (slot && slot->slotParam) {
+        SceAppUtilSaveDataSlotParam param;
+        if (read_slot(emuenv, export_name, slot->id, param)) { // only a slot that is there gets the new description
+            param = *slot->slotParam.get(emuenv.mem);
+            param.status = 0;
+            write_slot(emuenv, export_name, slot->id, param);
+        }
     }
 
     return 0;
@@ -337,6 +434,23 @@ EXPORT(int, sceAppUtilSaveDataDataSave, SceAppUtilSaveDataFileSlot *slot, SceApp
     if (fileNum && !files)
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
 
+    // The slot is looked at first: nothing is written when it is wrong.
+    SceAppUtilSaveDataSlotParam slot_param{};
+    if (slot) {
+        if (slot->slotParam) {
+            slot_param = *slot->slotParam.get(emuenv.mem);
+            if (!slot_texts_end(slot_param))
+                return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+        } else if (!read_slot(emuenv, export_name, slot->id, slot_param)) {
+            return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+        }
+        slot_param.status = 0;
+    }
+    for (unsigned int i = 0; i < fileNum; i++) {
+        if (files[i].mode < SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE || files[i].mode > SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_DIRECTORY)
+            return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    }
+
     if (requiredSizeKiB)
         // requiredSizeKiB must be set to 0 if there is enough space available
         *requiredSizeKiB = 0;
@@ -349,7 +463,7 @@ EXPORT(int, sceAppUtilSaveDataDataSave, SceAppUtilSaveDataFileSlot *slot, SceApp
         SceUID fd = -1;
 
         bool open() {
-            fd = open_file(emuenv.io, path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name);
+            fd = open_file(emuenv.io, path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
             return fd >= 0;
         }
         bool seek(std::uint64_t offset) {
@@ -392,42 +506,8 @@ EXPORT(int, sceAppUtilSaveDataDataSave, SceAppUtilSaveDataFileSlot *slot, SceApp
         }
     }
 
-    if (slot) {
-        SceAppUtilSaveDataSlotParam param{};
-        auto *slot_param = slot->slotParam ? slot->slotParam.get(emuenv.mem) : &param;
-        const auto slot_path = construct_slotparam_path(slot->id);
-
-        if (!slot->slotParam) {
-            // Keep the stored parameters; a missing or short SlotParam file starts from an empty one.
-            const SceUID rfd = open_file(emuenv.io, slot_path.c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
-            if (rfd >= 0) {
-                const int read = read_file(slot_param, emuenv.io, rfd, sizeof(SceAppUtilSaveDataSlotParam), export_name);
-                close_file(emuenv.io, rfd, export_name);
-                if (read != static_cast<int>(sizeof(SceAppUtilSaveDataSlotParam)))
-                    param = {};
-            }
-        }
-
-        SceDateTime modified_time;
-        std::time_t time = std::time(0);
-        tm local = {};
-        SAFE_LOCALTIME(&time, &local);
-        modified_time.year = local.tm_year + 1900;
-        modified_time.month = local.tm_mon + 1;
-        modified_time.day = local.tm_mday;
-        modified_time.hour = local.tm_hour;
-        modified_time.minute = local.tm_min;
-        modified_time.second = local.tm_sec;
-        slot_param->modifiedTime = modified_time;
-
-        const SceUID wfd = open_file(emuenv.io, slot_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name);
-        if (wfd < 0)
-            return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
-        const int written = write_file(wfd, slot_param, sizeof(SceAppUtilSaveDataSlotParam), emuenv.io, export_name);
-        close_file(emuenv.io, wfd, export_name);
-        if (written != static_cast<int>(sizeof(SceAppUtilSaveDataSlotParam)))
-            return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
-    }
+    if (slot && !write_slot(emuenv, export_name, slot->id, slot_param))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
 
     return 0;
 }
@@ -467,38 +547,51 @@ EXPORT(int, sceAppUtilSaveDataMount) {
 
 EXPORT(int, sceAppUtilSaveDataSlotCreate, unsigned int slotId, SceAppUtilSaveDataSlotParam *param, SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataSlotCreate, slotId, param, mountPoint);
-    const auto fd = open_file(emuenv.io, construct_slotparam_path(slotId).c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name);
-    write_file(fd, param, sizeof(SceAppUtilSaveDataSlotParam), emuenv.io, export_name);
-    close_file(emuenv.io, fd, export_name);
+    if (slotId >= SCE_APPUTIL_SAVEDATA_SLOT_MAX || !param || !slot_texts_end(*param))
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    SceAppUtilSaveDataSlotParam stored;
+    if (read_slot(emuenv, export_name, slotId, stored))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_SLOT_EXISTS);
+    if (!write_slot(emuenv, export_name, slotId, *param))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
     return 0;
 }
 
 EXPORT(int, sceAppUtilSaveDataSlotDelete, unsigned int slotId, SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataSlotDelete, slotId, mountPoint);
+    if (slotId >= SCE_APPUTIL_SAVEDATA_SLOT_MAX)
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    SceAppUtilSaveDataSlotParam stored;
+    if (!read_slot(emuenv, export_name, slotId, stored))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_SLOT_NOT_FOUND);
     remove_file(emuenv.io, construct_slotparam_path(slotId).c_str(), emuenv.vita_fs_path, export_name);
     return 0;
 }
 
 EXPORT(int, sceAppUtilSaveDataSlotGetParam, unsigned int slotId, SceAppUtilSaveDataSlotParam *param, SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataSlotGetParam, slotId, param, mountPoint);
-    const auto fd = open_file(emuenv.io, construct_slotparam_path(slotId).c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
-    if (fd < 0)
-        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_SLOT_NOT_FOUND);
-    read_file(param, emuenv.io, fd, sizeof(SceAppUtilSaveDataSlotParam), export_name);
-    close_file(emuenv.io, fd, export_name);
-    param->status = 0;
-    return 0;
+    if (slotId >= SCE_APPUTIL_SAVEDATA_SLOT_MAX || !param)
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    SceAppUtilSaveDataSlotParam stored{};
+    const bool found = read_slot(emuenv, export_name, slotId, stored);
+    *param = stored; // an empty description when there is no such slot
+    return found ? 0 : RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_SLOT_NOT_FOUND);
 }
 
 EXPORT(SceInt32, sceAppUtilSaveDataSlotSearch, SceAppUtilWorkBuffer *workBuf, const SceAppUtilSaveDataSlotSearchCond *cond,
     SceAppUtilSlotSearchResult *result, const SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataSlotSearch, workBuf, cond, result, mountPoint);
 
-    if (!cond || !result)
+    if (!cond || !result || !workBuf || !workBuf->buf)
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    const bool known = (cond->type == SCE_APPUTIL_SAVEDATA_SLOT_SEARCH_TYPE_EXIST_SLOT || cond->type == SCE_APPUTIL_SAVEDATA_SLOT_SEARCH_TYPE_EMPTY_SLOT)
+        && cond->key >= SCE_APPUTIL_SAVEDATA_SLOT_SORT_KEY_SLOT_ID && cond->key <= SCE_APPUTIL_SAVEDATA_SLOT_SORT_KEY_MODIFIED_TIME
+        && (cond->order == SCE_APPUTIL_SAVEDATA_SLOT_SORT_TYPE_ASCENT || cond->order == SCE_APPUTIL_SAVEDATA_SLOT_SORT_TYPE_DESCENT);
+    if (!known || cond->range == 0 || cond->range > SCE_APPUTIL_SAVEDATA_SLOT_MAX || cond->from > SCE_APPUTIL_SAVEDATA_SLOT_MAX - cond->range
+        || workBuf->bufSize < cond->range * sizeof(SceAppUtilSaveDataSlot))
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
 
-    if (workBuf)
-        result->slotList = Ptr<SceAppUtilSaveDataSlot>(workBuf->buf.address());
+    result->slotList = Ptr<SceAppUtilSaveDataSlot>(workBuf->buf.address());
 
     // Collect the matching slots in id order, then order them by the requested key.
     std::vector<app_util::SlotEntry> hits;
@@ -548,6 +641,12 @@ EXPORT(SceInt32, sceAppUtilSaveDataSlotSearch, SceAppUtilWorkBuffer *workBuf, co
             slotList[n].userParam = hits[n].user_param;
             slotList[n].emptyParam = Ptr<SceAppUtilSaveDataSlotEmptyParam>(0);
         }
+        // the rest of the list up to the range asked for is marked as no slot; the pointer in it is left alone
+        for (size_t n = hits.size(); n < cond->range; n++) {
+            slotList[n].id = static_cast<SceAppUtilSaveDataSlotId>(-1);
+            slotList[n].status = 0;
+            slotList[n].userParam = 0;
+        }
     }
 
     return 0;
@@ -555,11 +654,13 @@ EXPORT(SceInt32, sceAppUtilSaveDataSlotSearch, SceAppUtilWorkBuffer *workBuf, co
 
 EXPORT(SceInt32, sceAppUtilSaveDataSlotSetParam, SceAppUtilSaveDataSlotId slotId, SceAppUtilSaveDataSlotParam *param, SceAppUtilMountPoint *mountPoint) {
     TRACY_FUNC(sceAppUtilSaveDataSlotSetParam, slotId, param, mountPoint);
-    const auto fd = open_file(emuenv.io, construct_slotparam_path(slotId).c_str(), SCE_O_WRONLY, emuenv.vita_fs_path, export_name);
-    if (fd < 0)
+    if (slotId >= SCE_APPUTIL_SAVEDATA_SLOT_MAX || !param || !slot_texts_end(*param))
+        return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
+    SceAppUtilSaveDataSlotParam stored;
+    if (!read_slot(emuenv, export_name, slotId, stored))
         return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_SLOT_NOT_FOUND);
-    write_file(fd, param, sizeof(SceAppUtilSaveDataSlotParam), emuenv.io, export_name);
-    close_file(emuenv.io, fd, export_name);
+    if (!write_slot(emuenv, export_name, slotId, *param))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
     return 0;
 }
 
@@ -568,49 +669,43 @@ EXPORT(int, sceAppUtilSaveDataUmount) {
     return UNIMPLEMENTED();
 }
 
-static SceInt32 SafeMemory(EmuEnvState &emuenv, void *buf, SceSize bufSize, SceOff offset, const char *export_name, bool save) {
+// What was never written reads as zeros.
+static std::vector<char> read_safe_memory(EmuEnvState &emuenv, const char *export_name) {
     std::vector<char> safe_mem(SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE);
-    const auto safe_mem_path = construct_savedata0_path("sce_sys/safemem", "dat");
-    SceInt32 res = 0;
-
-    // Open file when it exist
-    const auto fd = open_file(emuenv.io, safe_mem_path.c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
-    if (fd > 0) {
-        // Read file for set data inside safe mem when it exist
-        res = read_file(safe_mem.data(), emuenv.io, fd, SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, export_name);
+    const auto fd = open_file(emuenv.io, construct_savedata0_path("sce_sys/safemem", "dat").c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
+    if (fd >= 0) {
+        read_file(safe_mem.data(), emuenv.io, fd, SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, export_name);
         close_file(emuenv.io, fd, export_name);
     }
+    return safe_mem;
+}
 
-    if ((fd < 0) || save) {
-        // When safe mem no exist or in save mode, write it with set buffer inside data
-        const auto fd = open_file(emuenv.io, safe_mem_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name);
-        memcpy(&safe_mem[offset], buf, bufSize);
-        write_file(fd, safe_mem.data(), SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, emuenv.io, export_name);
-        close_file(emuenv.io, fd, export_name);
-    } else
-        memcpy(buf, &safe_mem[offset], bufSize);
-
-    return res;
+static bool in_safe_memory(const void *buf, const SceSize size, const SceOff offset) {
+    return buf && offset >= 0 && offset <= SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE && size <= SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE - offset;
 }
 
 EXPORT(SceInt32, sceAppUtilLoadSafeMemory, void *buf, SceSize bufSize, SceOff offset) {
     TRACY_FUNC(sceAppUtilLoadSafeMemory, buf, bufSize, offset);
-    if (!buf || (offset + bufSize > SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE))
+    if (!in_safe_memory(buf, bufSize, offset))
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
 
-    const auto res = SafeMemory(emuenv, buf, bufSize, offset, export_name, false);
-
-    // Load can return 0 when file no exist
-    return res > 0 ? bufSize : 0;
+    const auto safe_mem = read_safe_memory(emuenv, export_name);
+    memcpy(buf, safe_mem.data() + offset, bufSize);
+    return bufSize;
 }
 
 EXPORT(SceInt32, sceAppUtilSaveSafeMemory, const void *buf, SceSize bufSize, SceOff offset) {
     TRACY_FUNC(sceAppUtilSaveSafeMemory, buf, bufSize, offset);
-    if (!buf || (offset + bufSize > SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE))
+    if (!in_safe_memory(buf, bufSize, offset))
         return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
 
-    SafeMemory(emuenv, const_cast<void *>(buf), bufSize, offset, export_name, true);
-
+    auto safe_mem = read_safe_memory(emuenv, export_name);
+    memcpy(safe_mem.data() + offset, buf, bufSize);
+    const auto fd = open_file(emuenv.io, construct_savedata0_path("sce_sys/safemem", "dat").c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
+    if (fd < 0)
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
+    write_file(fd, safe_mem.data(), SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, emuenv.io, export_name);
+    close_file(emuenv.io, fd, export_name);
     return bufSize;
 }
 
@@ -669,7 +764,7 @@ EXPORT(int, sceAppUtilSystemParamGetString, unsigned int paramId, SceChar8 *buf,
     TRACY_FUNC(sceAppUtilSystemParamGetString, paramId, buf, bufSize);
     switch (paramId) {
     case SCE_SYSTEM_PARAM_ID_USER_NAME: {
-        if (buf == nullptr || bufSize == 0) {
+        if (buf == nullptr || bufSize < SCE_SYSTEM_PARAM_USERNAME_MAXSIZE) {
             return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
         }
         // copy user name into buf with size SCE_SYSTEM_PARAM_USERNAME_MAXSIZE or bufSize, whichever is smaller

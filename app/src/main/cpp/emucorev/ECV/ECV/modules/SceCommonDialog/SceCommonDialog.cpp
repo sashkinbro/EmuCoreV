@@ -191,7 +191,7 @@ EXPORT(int, sceCommonDialogGetWorkerThreadId) {
 
 EXPORT(int, sceCommonDialogIsRunning) {
     TRACY_FUNC(sceCommonDialogIsRunning);
-    return UNIMPLEMENTED();
+    return emuenv.common_dialog.type != NO_DIALOG && emuenv.common_dialog.status == SCE_COMMON_DIALOG_STATUS_RUNNING;
 }
 
 // Out-of-range language/enter-button values (0xFFFFFFFF = "use the system setting") are kept as "not set".
@@ -1445,7 +1445,13 @@ EXPORT(SceInt32, sceSaveDataDialogGetResult, SceSaveDataDialogResult *result) {
         }
         if (result->slotInfo && selected < save_dialog.slot_info.size()) {
             result_slotinfo->isExist = save_dialog.slot_info[selected].isExist;
-            result_slotinfo->slotParam = save_dialog.slot_info[selected].slotParam;
+            if (result_slotinfo->isExist && result_slotinfo->slotParam.valid(emuenv.mem)) {
+                const SceUID fd = open_file(emuenv.io, construct_slotparam_path(save_dialog.slot_id[selected]).c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
+                if (fd >= 0) {
+                    read_file(result_slotinfo->slotParam.get(emuenv.mem), emuenv.io, fd, sizeof(SceAppUtilSaveDataSlotParam), export_name);
+                    close_file(emuenv.io, fd, export_name);
+                }
+            }
         }
         result->userdata = save_dialog.userdata;
         return 0;

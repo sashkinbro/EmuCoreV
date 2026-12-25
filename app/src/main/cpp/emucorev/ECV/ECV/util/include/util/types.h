@@ -192,7 +192,6 @@ typedef union SceUnion32 {
     unsigned char uc[4];
     char c[4];
     float f;
-    void *p;
 } SceUnion32;
 
 typedef union SceUnion64 {

@@ -110,6 +110,8 @@ EXPORT(int, sceTouchGetPanelInfo, SceUInt32 port, SceTouchPanelInfo *pPanelInfo)
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
 
+    memset(pPanelInfo->reserved, 0, sizeof(pPanelInfo->reserved));
+
     // Active Area
     pPanelInfo->minAaX = 0;
     pPanelInfo->minAaY = 0;
@@ -129,12 +131,7 @@ EXPORT(int, sceTouchGetPanelInfo, SceUInt32 port, SceTouchPanelInfo *pPanelInfo)
     if (port == SCE_TOUCH_PORT_BACK) {
         pPanelInfo->minAaY = 108;
         pPanelInfo->maxAaY = 889;
-        // The rear panel only covers y 108..889 (touch.cpp reports 108 + y * 781 on this port), so the
-        // display area follows the active area instead of the full 1920x1088 screen.
-        // PROVISIONAL: the active-area bounds match what we report; reusing them for the display
-        // area is not proven from firmware (the SDK header only documents the field meanings).
-        pPanelInfo->minDispY = 108;
-        pPanelInfo->maxDispY = 889;
+        // The area of the display is the whole screen here too (measured, program twin3).
     }
 
     return SCE_TOUCH_OK;
@@ -216,7 +213,7 @@ EXPORT(int, sceTouchPeek, SceUInt32 port, SceTouchData *pData, SceUInt32 nBufs) 
     if (pData == nullptr) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
-    if (nBufs > MAX_TOUCH_BUFFER_SAVED) {
+    if (nBufs == 0 || nBufs > MAX_TOUCH_BUFFER_SAVED) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
 
@@ -231,7 +228,7 @@ EXPORT(int, sceTouchPeek2, SceUInt32 port, SceTouchData *pData, SceUInt32 nBufs)
     if (pData == nullptr) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
-    if (nBufs > MAX_TOUCH_BUFFER_SAVED) {
+    if (nBufs == 0 || nBufs > MAX_TOUCH_BUFFER_SAVED) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
 
@@ -269,7 +266,7 @@ EXPORT(int, sceTouchRead, SceUInt32 port, SceTouchData *pData, SceUInt32 nBufs) 
     if (pData == nullptr) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
-    if (nBufs > MAX_TOUCH_BUFFER_SAVED) {
+    if (nBufs == 0 || nBufs > MAX_TOUCH_BUFFER_SAVED) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
 
@@ -284,7 +281,7 @@ EXPORT(int, sceTouchRead2, SceUInt32 port, SceTouchData *pData, SceUInt32 nBufs)
     if (pData == nullptr) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
-    if (nBufs > MAX_TOUCH_BUFFER_SAVED) {
+    if (nBufs == 0 || nBufs > MAX_TOUCH_BUFFER_SAVED) {
         return RET_ERROR(SCE_TOUCH_ERROR_INVALID_ARG);
     }
 

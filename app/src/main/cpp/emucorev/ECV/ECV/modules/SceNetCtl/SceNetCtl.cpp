@@ -20,6 +20,7 @@
 #include <../SceNpManager/SceNpManager.h>
 
 #include <module/module.h>
+#include <modules/saved_services.h>
 
 #include <dialog/state.h>
 #include <kernel/state.h>
@@ -538,7 +539,13 @@ EXPORT(int, sceNetCtlGetNatInfo, SceNetCtlNatInfo *natinfo) {
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
     }
 
-    return UNIMPLEMENTED();
+    if (natinfo->size != sizeof(SceNetCtlNatInfo))
+        return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_SIZE);
+    // What a console behind a home router answers
+    natinfo->stun_status = 2;
+    natinfo->nat_type = 2;
+    natinfo->mapped_addr = {};
+    return 0;
 }
 
 EXPORT(int, sceNetCtlGetPhoneMaxDownloadableSize, SceInt64 *maxDownloadableSize) {
@@ -663,6 +670,11 @@ EXPORT(int, sceNetCtlInetUnregisterCallback, int cid) {
     return 0;
 }
 
+static void start_adhoc_thread(EmuEnvState &emuenv, SceUID thread_id) {
+    emuenv.netctl.adhocThreadRun = true;
+    emuenv.netctl.adhocThread = std::thread(adhoc_thread, std::ref(emuenv), thread_id);
+}
+
 EXPORT(int, sceNetCtlInit) {
     TRACY_FUNC(sceNetCtlInit);
     sync_inet(emuenv); // the state at init needs no event
@@ -671,9 +683,17 @@ EXPORT(int, sceNetCtlInit) {
     if (res != 0)
         return RET_ERROR(res);
 
-    emuenv.netctl.adhocThreadRun = true;
-    emuenv.netctl.adhocThread = std::thread(adhoc_thread, std::ref(emuenv), thread_id);
+    start_adhoc_thread(emuenv, thread_id);
     return 0;
+}
+
+void saved_services::set_net_ctl(EmuEnvState &emuenv, const netctl::Model::Saved &saved) {
+    emuenv.netctl.deinit(); // a connection of the running game is not one of the state
+    sync_inet(emuenv);
+    const std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
+    emuenv.netctl.model.restore(saved);
+    if (saved.inited)
+        start_adhoc_thread(emuenv, emuenv.main_thread_id);
 }
 
 EXPORT(void, sceNetCtlTerm) {

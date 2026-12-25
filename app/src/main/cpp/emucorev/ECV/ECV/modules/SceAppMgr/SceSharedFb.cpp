@@ -17,6 +17,7 @@
 
 #include "../SceDisplay/SceDisplay.h"
 #include <module/module.h>
+#include <modules/saved_services.h>
 
 #include <gxm/types.h>
 
@@ -76,6 +77,34 @@ struct SharedFbState {
 
 LIBRARY_INIT(SceSharedFb) {
     emuenv.kernel.obj_store.create<SharedFbState>();
+}
+
+// Both infos hold guest addresses and plain numbers only.
+std::vector<uint8_t> saved_services::shared_screen(EmuEnvState &emuenv) {
+    const auto state = emuenv.kernel.obj_store.get_shared<SharedFbState>();
+    if (!state || !state->info.memsize)
+        return {};
+    const std::lock_guard<std::mutex> lock(state->handoff_mutex);
+    std::vector<uint8_t> bytes(sizeof(state->info) + sizeof(state->pending) + 1);
+    std::memcpy(bytes.data(), &state->info, sizeof(state->info));
+    std::memcpy(bytes.data() + sizeof(state->info), &state->pending, sizeof(state->pending));
+    bytes.back() = state->pending_valid;
+    return bytes;
+}
+
+void saved_services::set_shared_screen(EmuEnvState &emuenv, const std::vector<uint8_t> &bytes) {
+    const auto state = emuenv.kernel.obj_store.get_shared<SharedFbState>();
+    if (!state)
+        return;
+    const std::lock_guard<std::mutex> lock(state->handoff_mutex);
+    state->info = {};
+    state->pending = {};
+    state->pending_valid = false;
+    if (bytes.size() != sizeof(state->info) + sizeof(state->pending) + 1)
+        return;
+    std::memcpy(&state->info, bytes.data(), sizeof(state->info));
+    std::memcpy(&state->pending, bytes.data() + sizeof(state->info), sizeof(state->pending));
+    state->pending_valid = bytes.back() != 0;
 }
 
 DECL_EXPORT(int, sceSharedFbCreate, int smth);

@@ -767,10 +767,21 @@ EXPORT(int, sceVideodecQueryInstanceNongameapp) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceVideodecQueryMemSize) {
-    TRACY_FUNC(sceVideodecQueryMemSize);
-    STUBBED("estimated size, real one is unknown");
-    return 0x40000;
+struct SceVideodecQueryInitInfo {
+    uint32_t size;
+    uint32_t horizontal;
+    uint32_t vertical;
+    uint32_t numOfRefFrames;
+    uint32_t numOfStreams;
+};
+
+EXPORT(int, sceVideodecQueryMemSize, uint32_t codec_type, const SceVideodecQueryInitInfo *init_info, uint32_t *mem_size) {
+    TRACY_FUNC(sceVideodecQueryMemSize, codec_type, init_info, mem_size);
+    if (!init_info || !mem_size)
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
+    // measured (lab program twin28): one size for small pictures, one for all others
+    *mem_size = init_info->horizontal <= 480 && init_info->vertical <= 272 ? 0x240000 : 0x580000;
+    return 0;
 }
 
 EXPORT(int, sceVideodecQueryMemSizeInternal) {

@@ -918,9 +918,11 @@ EXPORT(SceInt32, sceNgsVoiceGetOutputPatch, ngs::Voice *voice, const SceInt32 ou
     return 0;
 }
 
-EXPORT(int, sceNgsVoiceGetParamsOutOfRange) {
-    TRACY_FUNC(sceNgsVoiceGetParamsOutOfRange);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNgsVoiceGetParamsOutOfRange, ngs::Voice *voice, const SceUInt32 module, char *message) {
+    TRACY_FUNC(sceNgsVoiceGetParamsOutOfRange, voice, module, message);
+    if (message)
+        *message = '\0'; // no parameter is out of its range
+    return 0;
 }
 
 EXPORT(SceInt32, sceNgsVoiceGetStateData, ngs::Voice *voice, const SceUInt32 module, void *mem, const SceUInt32 mem_size) {
@@ -1070,12 +1072,17 @@ EXPORT(SceUInt32, sceNgsVoiceLockParams, ngs::Voice *voice, SceUInt32 module, Sc
     return SCE_NGS_OK;
 }
 
+// The volume matrix of a patch is 2 x 2: a channel number of the guest outside of it would write over the patch itself.
+static bool matrix_channel_exists(const SceInt32 channel) {
+    return channel >= 0 && channel < 2;
+}
+
 EXPORT(SceInt32, sceNgsVoicePatchSetVolume, ngs::Patch *patch, const SceInt32 output_channel, const SceInt32 input_channel, const SceFloat32 vol) {
     TRACY_FUNC(sceNgsVoicePatchSetVolume, patch, output_channel, input_channel, vol);
     if (!emuenv.cfg.current_config.ngs_enable)
         return SCE_NGS_OK;
 
-    if (!patch || patch->output_sub_index == -1)
+    if (!patch || patch->output_sub_index == -1 || !matrix_channel_exists(output_channel) || !matrix_channel_exists(input_channel))
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
 
     patch->volume_matrix[output_channel][input_channel] = vol;
@@ -1088,7 +1095,7 @@ EXPORT(SceInt32, sceNgsVoicePatchSetVolumes, ngs::Patch *patch, const SceInt32 o
     if (!emuenv.cfg.current_config.ngs_enable)
         return SCE_NGS_OK;
 
-    if (!patch || patch->output_sub_index == -1)
+    if (!patch || patch->output_sub_index == -1 || !matrix_channel_exists(output_channel) || !volumes)
         return RET_ERROR(SCE_NGS_ERROR_INVALID_ARG);
 
     for (int i = 0; i < std::min(vols, 2); i++)

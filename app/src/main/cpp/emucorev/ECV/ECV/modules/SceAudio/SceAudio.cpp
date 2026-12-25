@@ -139,8 +139,21 @@ std::string to_debug_str<SceAudioOutChannelFlag>(const MemState &mem, SceAudioOu
     return std::to_string(type);
 }
 
+// The length of one output of a port: whole blocks of 64 samples
+static bool port_length_ok(int len) {
+    return len >= 64 && len <= 65472 && (len & 63) == 0;
+}
+
+// What a call with a port that is not open answers: a port that was open once, and a number that never was a port
+static int no_such_port(AudioState &audio, int port) {
+    const std::lock_guard<std::mutex> lock(audio.mutex);
+    return static_cast<int>(port > 0 && port < audio.next_port_id ? SCE_AUDIO_OUT_ERROR_NOT_OPENED : SCE_AUDIO_OUT_ERROR_INVALID_PORT_TYPE);
+}
+
 EXPORT(int, sceAudioOutGetAdopt, SceAudioOutPortType type) {
     TRACY_FUNC(sceAudioOutGetAdopt, type);
+    if (type < SCE_AUDIO_OUT_PORT_TYPE_MAIN || type > SCE_AUDIO_OUT_PORT_TYPE_VOICE)
+        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT_TYPE);
     // this is used in case the vita is using voice chat, not useful for us
     // all types of audio ports are always enabled
     return 1;
@@ -150,7 +163,7 @@ EXPORT(int, sceAudioOutGetConfig, int port, SceAudioOutConfigType type) {
     TRACY_FUNC(sceAudioOutGetConfig, port, type);
     const AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
     if (!prt)
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
+        return RET_ERROR(no_such_port(emuenv.audio, port));
     const int value = audio_out_config::get_config(type, prt->len, prt->freq, prt->mode);
     if (value < 0)
         return RET_ERROR(value);
@@ -173,8 +186,14 @@ EXPORT(int, sceAudioOutOpenPort, SceAudioOutPortType type, int len, int freq, Sc
     if ((mode != SCE_AUDIO_OUT_MODE_MONO) && (mode != SCE_AUDIO_OUT_MODE_STEREO)) {
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_FORMAT);
     }
-    if (len <= 0) {
+    if (!port_length_ok(len))
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_SIZE);
+    if (type != SCE_AUDIO_OUT_PORT_TYPE_MAIN) { // one port of background music and one of voice at a time
+        const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
+        for (const auto &[_, open] : emuenv.audio.out_ports) {
+            if (open->type == type)
+                return RET_ERROR(SCE_AUDIO_OUT_ERROR_PORT_FULL);
+        }
     }
 
     const int channels = (mode == SCE_AUDIO_OUT_MODE_MONO) ? 1 : 2;
@@ -208,9 +227,8 @@ EXPORT(int, sceAudioOutOutput, int port, const void *buf) {
 EXPORT(int, sceAudioOutGetRestSample, int port) {
     TRACY_FUNC(sceAudioOutGetRestSample, port);
     const AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
-    if (!prt) {
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
-    }
+    if (!prt)
+        return RET_ERROR(no_such_port(emuenv.audio, port));
     int samples_available = emuenv.audio.get_rest_sample(*prt);
     if (prt->type == SCE_AUDIO_OUT_PORT_TYPE_MAIN) {
         samples_available = std::clamp(samples_available, 0, prt->len);
@@ -235,12 +253,14 @@ EXPORT(int, sceAudioOutReleasePort, int port) {
     {
         const std::lock_guard guard(emuenv.audio.mutex);
         const auto found = emuenv.audio.out_ports.find(port);
-        if (found == emuenv.audio.out_ports.end())
-            return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
-        removed = std::move(found->second);
-        emuenv.audio.out_ports.erase(found);
-        removed->stopping = true;
+        if (found != emuenv.audio.out_ports.end()) {
+            removed = std::move(found->second);
+            emuenv.audio.out_ports.erase(found);
+            removed->stopping = true;
+        }
     }
+    if (!removed)
+        return RET_ERROR(no_such_port(emuenv.audio, port));
     removed->notify_output_ready();
 
     return 0;
@@ -269,7 +289,7 @@ EXPORT(int, sceAudioOutSetCompress, int port, int enable) {
     TRACY_FUNC(sceAudioOutSetCompress, port, enable);
     const AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
     if (!prt)
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
+        return RET_ERROR(no_such_port(emuenv.audio, port));
     if (const int err = audio_out_config::check_compress_port_type(prt->type))
         return RET_ERROR(err);
     prt->compressed = enable != 0;
@@ -278,7 +298,7 @@ EXPORT(int, sceAudioOutSetCompress, int port, int enable) {
 
 EXPORT(int, sceAudioOutSetConfig, int port, int len, int freq, int mode) {
     TRACY_FUNC(sceAudioOutSetConfig, port, len, freq, mode);
-    if (len == 0)
+    if (len >= 0 && !port_length_ok(len))
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_SIZE);
 
     if ((mode >= 0) && (mode != SCE_AUDIO_OUT_MODE_MONO) && (mode != SCE_AUDIO_OUT_MODE_STEREO))
@@ -286,7 +306,7 @@ EXPORT(int, sceAudioOutSetConfig, int port, int len, int freq, int mode) {
 
     AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
     if (!prt)
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
+        return RET_ERROR(no_such_port(emuenv.audio, port));
 
     if ((freq >= 0) && (prt->type == SCE_AUDIO_OUT_PORT_TYPE_MAIN) && (freq != 48000))
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_SAMPLE_FREQ);
@@ -298,22 +318,33 @@ EXPORT(int, sceAudioOutSetConfig, int port, int len, int freq, int mode) {
     if ((set_len == prt->len) && (set_freq == prt->freq) && (set_mode == prt->mode))
         return 0;
 
-    if (CALL_EXPORT(sceAudioOutReleasePort, port) != 0)
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
-
     const auto channels = (set_mode == SCE_AUDIO_OUT_MODE_MONO) ? 1 : 2;
 
+    const AudioOutPortPtr before = prt;
     prt = emuenv.audio.open_port(channels, set_freq, set_len);
     if (!prt)
         return RET_ERROR(SCE_AUDIO_OUT_ERROR_NOT_OPENED);
 
-    // Save the port configuration
+    // Save the port configuration; it stays the same port with the same volume
+    prt->type = before->type;
+    prt->compressed = before->compressed;
+    prt->left_channel_volume = before->left_channel_volume;
+    prt->right_channel_volume = before->right_channel_volume;
+    emuenv.audio.set_volume(*prt, before->volume);
     prt->freq = set_freq;
     prt->len = set_len;
     prt->mode = set_mode;
 
-    const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
-    emuenv.audio.out_ports.emplace(port, prt);
+    // The number names a port at every moment: another thread that outputs to it meanwhile must not get "no such port".
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.audio.mutex);
+        const auto found = emuenv.audio.out_ports.find(port);
+        if (found == emuenv.audio.out_ports.end() || found->second != before)
+            return RET_ERROR(SCE_AUDIO_OUT_ERROR_NOT_OPENED); // released (or set) by another thread meanwhile
+        found->second = prt;
+        before->stopping = true;
+    }
+    before->notify_output_ready();
 
     return 0;
 }
@@ -340,10 +371,13 @@ EXPORT(int, sceAudioOutSetVolume, int port, SceAudioOutChannelFlag ch, int *vol)
     const AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
 
     if (!prt)
-        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_PORT);
+        return RET_ERROR(no_such_port(emuenv.audio, port));
 
-    const int left = (ch & SCE_AUDIO_VOLUME_FLAG_L_CH) ? vol[0] : prt->left_channel_volume;
-    const int right = (ch & SCE_AUDIO_VOLUME_FLAG_R_CH) ? vol[1] : prt->right_channel_volume;
+    if (((ch & SCE_AUDIO_VOLUME_FLAG_L_CH) && vol[0] < 0) || ((ch & SCE_AUDIO_VOLUME_FLAG_R_CH) && vol[1] < 0))
+        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_VOLUME);
+    // more than the highest volume is accepted and sounds like the highest
+    const int left = (ch & SCE_AUDIO_VOLUME_FLAG_L_CH) ? std::min(vol[0], SCE_AUDIO_VOLUME_0DB) : prt->left_channel_volume;
+    const int right = (ch & SCE_AUDIO_VOLUME_FLAG_R_CH) ? std::min(vol[1], SCE_AUDIO_VOLUME_0DB) : prt->right_channel_volume;
     const float volume_level = (static_cast<float>(left + right) / static_cast<float>(SCE_AUDIO_VOLUME_0DB * 2));
 
     // then update channel volumes in case there was a change

@@ -595,9 +595,12 @@ EXPORT(int, sceNetResolverDestroy, int rid) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceNetResolverGetError) {
-    TRACY_FUNC(sceNetResolverGetError);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNetResolverGetError, int rid, int *result) {
+    TRACY_FUNC(sceNetResolverGetError, rid, result);
+    if (!result)
+        RET_NET_ERRNO(SCE_NET_ERROR_EINVAL);
+    *result = 0;
+    return 0;
 }
 
 EXPORT(int, sceNetResolverStartAton, int rid, const SceNetInAddr *addr, char *hostname, int len, int timeout, int retry, int flags) {

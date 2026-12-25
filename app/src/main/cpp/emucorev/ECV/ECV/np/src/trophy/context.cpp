@@ -171,7 +171,7 @@ static constexpr std::uint32_t TROPHY_USR_MAGIC = 0x12D5819A;
 
 void Context::save_trophy_progress_file() {
     // Open the file
-    const SceUID output = open_file(*io, trophy_progress_output_file_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, vita_fs_path, "save_trophy_progress");
+    const SceUID output = open_file(*io, trophy_progress_output_file_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, vita_fs_path, "save_trophy_progress", true);
 
     auto write_stuff = [&](const void *data, std::uint32_t amount) -> int {
         return write_file(output, data, amount, *io, "save_trophy_progress_file");
@@ -377,7 +377,7 @@ int Context::install_trophy_conf(IOState *io, const fs::path &vita_fs_path, cons
         copy_file_data_from_trophy_file(file.filename.c_str(), &buf[0], &size);
 
         auto trophy_conf_file = trophy_conf_path + file.filename;
-        const SceUID trophy_conf_id = open_file(*io, trophy_conf_file.c_str(), SCE_O_WRONLY | SCE_O_CREAT, vita_fs_path, "install_trophy_context");
+        const SceUID trophy_conf_id = open_file(*io, trophy_conf_file.c_str(), SCE_O_WRONLY | SCE_O_CREAT, vita_fs_path, "install_trophy_context", true);
 
         write_file(trophy_conf_id, buf.data(), size, *io, "install_trophy_context");
 
@@ -440,6 +440,7 @@ np::trophy::ContextHandle create_trophy_context(NpState &np, IOState *io, const 
             context.valid = true;
 
             new_context = &context;
+            break; // one slot is enough: the others keep their handles free
         }
     }
 
@@ -467,6 +468,32 @@ np::trophy::ContextHandle create_trophy_context(NpState &np, IOState *io, const 
 #undef TROPHY_RET_ERROR
 
     return new_context->id;
+}
+
+void restore_trophy_context(NpState &np, IOState *io, const fs::path &vita_fs_path, const np::CommunicationID &comm,
+    std::uint32_t lang, bool valid, SceUID file) {
+    const auto folder = fmt::format("{}_{:0>2d}/", std::string(comm.data, 9), comm.num);
+    const auto progress_path = device::construct_normalized_path(VitaIoDevice::ux0, "user/" + io->user_id + "/trophy/data/" + folder) + "TROPUSR.DAT";
+    if (valid && !io->std_files.contains(file)) {
+        file = open_file(*io, device::construct_normalized_path(VitaIoDevice::app0, "sce_sys/trophy/" + folder + "TROPHY.TRP").c_str(),
+            SCE_O_RDONLY, vita_fs_path, "restore_trophy_context");
+        valid = file >= 0;
+    }
+    auto &context = np.trophy_state.contexts.emplace_back(comm, io, file, progress_path);
+    context.id = static_cast<np::trophy::ContextHandle>(np.trophy_state.contexts.size());
+    context.vita_fs_path = vita_fs_path;
+    context.lang = lang;
+    context.valid = valid;
+    if (!valid)
+        return;
+    context.trophy_file.header_parse();
+    const SceUID progress = open_file(*io, progress_path.c_str(), SCE_O_RDONLY, vita_fs_path, "restore_trophy_context");
+    if (progress > 0) {
+        context.load_trophy_progress_file(progress);
+        close_file(*io, progress, "restore_trophy_context");
+    } else {
+        context.init_info_from_trp();
+    }
 }
 
 np::trophy::Context *get_trophy_context(NpTrophyState &state, const np::trophy::ContextHandle handle) {

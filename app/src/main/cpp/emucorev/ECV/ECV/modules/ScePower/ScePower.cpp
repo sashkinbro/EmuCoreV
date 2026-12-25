@@ -16,6 +16,7 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include <module/module.h>
+#include <modules/saved_services.h>
 
 #include "power_battery.h"
 
@@ -40,6 +41,20 @@ static int host_battery_percent() {
 
 static power_battery::CallbackRegistry g_power_callbacks;
 static std::mutex g_power_callbacks_mutex;
+
+std::vector<int32_t> saved_services::power_callbacks(EmuEnvState &emuenv) {
+    const std::lock_guard<std::mutex> lock(g_power_callbacks_mutex);
+    g_power_callbacks.bind_process(emuenv.kernel.sync_cache_generation.load(std::memory_order_acquire));
+    return g_power_callbacks.ids();
+}
+
+void saved_services::set_power_callbacks(EmuEnvState &emuenv, const std::vector<int32_t> &ids) {
+    const std::lock_guard<std::mutex> lock(g_power_callbacks_mutex);
+    g_power_callbacks.bind_process(emuenv.kernel.sync_cache_generation.load(std::memory_order_acquire));
+    g_power_callbacks.prune([](std::int32_t) { return false; });
+    for (const int32_t id : ids)
+        g_power_callbacks.add(id);
+}
 
 enum ScePowerErrorCode {
     SCE_POWER_ERROR_INVALID_VALUE = 0x802B0000,

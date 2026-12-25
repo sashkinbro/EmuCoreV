@@ -25,6 +25,11 @@
 
 namespace ngs {
 
+// The number of a buffer comes from the guest; anything but one of the four means "none", like -1.
+static int32_t existing_buffer(const int32_t index) {
+    return index >= 0 && index < SCE_NGS_PLAYER_MAX_BUFFERS ? index : -1;
+}
+
 std::unique_ptr<ModuleLogicalState> PlayerModule::create_logical_state() const {
     return std::make_unique<PlayerLogicalState>();
 }
@@ -41,7 +46,7 @@ void PlayerModule::on_state_change(const MemState &mem, ModuleData &data, const 
     if (data.parent->state == VOICE_STATE_ACTIVE && previous == VOICE_STATE_AVAILABLE) {
         state->samples_generated_since_key_on = 0;
         state->bytes_consumed_since_key_on = 0;
-        state->current_buffer = params->start_buffer;
+        state->current_buffer = existing_buffer(params->start_buffer);
         state->current_byte_position_in_buffer = params->start_bytes;
         logical->current_loop_count = 0;
         logical->decoded_pcm.clear();
@@ -52,7 +57,7 @@ void PlayerModule::on_state_change(const MemState &mem, ModuleData &data, const 
 
         std::memset(&logical->adpcm_history, 0, sizeof(logical->adpcm_history));
     } else if (data.parent->is_keyed_off && data.parent->state == VOICE_STATE_AVAILABLE) {
-        state->current_buffer = params->start_buffer;
+        state->current_buffer = existing_buffer(params->start_buffer);
         state->current_byte_position_in_buffer = params->start_bytes;
         logical->current_loop_count = 0;
         logical->rate_converter.reset();
@@ -109,7 +114,8 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
 
     // The firmware default player parameters ("None initialized state.") leave channels at -1 until the
     // game sets them; keep decoding a voice that never did as stereo instead of with a negative count.
-    if (params->channels <= 0) {
+    // More than two channels do not exist either (the decoder keeps a history of two).
+    if (params->channels <= 0 || params->channels > 2) {
         params->channels = 2;
     }
 
@@ -263,6 +269,9 @@ bool PlayerModule::process(KernelState &kern, const MemState &mem, const SceUID 
             scheduler_lock.lock();
             voice_lock.lock();
             params = data.get_parameters<SceNgsPlayerParams>(mem);
+            // the callback may have given a new block of parameters whose channel count was never set
+            if (params->channels <= 0 || params->channels > 2)
+                params->channels = 2;
             continue;
         }
 

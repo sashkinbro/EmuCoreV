@@ -286,7 +286,7 @@ EXPORT(int, sceCtrlSetRapidFire) {
 EXPORT(int, sceCtrlSetSamplingMode, SceCtrlPadInputMode mode) {
     TRACY_FUNC(sceCtrlSetSamplingMode, mode);
     SceCtrlPadInputMode old = emuenv.ctrl.input_mode;
-    if (mode < SCE_CTRL_MODE_DIGITAL || mode > SCE_CTRL_MODE_ANALOG_WIDE) {
+    if (mode < SCE_CTRL_MODE_DIGITAL || mode > SCE_CTRL_MODE_ANALOG_WIDE_2) {
         return RET_ERROR(SCE_CTRL_ERROR_INVALID_ARG);
     }
     emuenv.ctrl.input_mode = mode;
@@ -296,7 +296,7 @@ EXPORT(int, sceCtrlSetSamplingMode, SceCtrlPadInputMode mode) {
 EXPORT(int, sceCtrlSetSamplingModeExt, SceCtrlPadInputMode mode) {
     TRACY_FUNC(sceCtrlSetSamplingModeExt, mode);
     SceCtrlPadInputMode old = emuenv.ctrl.input_mode_ext;
-    if (mode < SCE_CTRL_MODE_DIGITAL || mode > SCE_CTRL_MODE_ANALOG_WIDE) {
+    if (mode < SCE_CTRL_MODE_DIGITAL || mode > SCE_CTRL_MODE_ANALOG_WIDE_2) {
         return RET_ERROR(SCE_CTRL_ERROR_INVALID_ARG);
     }
     emuenv.ctrl.input_mode_ext = mode;

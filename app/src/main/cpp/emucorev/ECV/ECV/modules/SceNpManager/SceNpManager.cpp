@@ -26,7 +26,10 @@
 
 #include <np/functions.h>
 
+#include <util/system.h>
 #include <util/tracy.h>
+
+#include <iterator>
 TRACY_MODULE_NAME(SceNpManager);
 
 enum SceNpErrorCode : uint32_t {
@@ -180,9 +183,26 @@ EXPORT(int, sceNpInit, np::CommunicationConfig *comm_config, void *dontcare) {
     return 0;
 }
 
-EXPORT(int, sceNpManagerGetAccountRegion) {
-    TRACY_FUNC(sceNpManagerGetAccountRegion);
-    return UNIMPLEMENTED();
+struct SceNpCountryCode {
+    char data[2];
+    char term;
+    char padding[1];
+};
+static_assert(sizeof(SceNpCountryCode) == 4, "SceNpCountryCode is an invalid size");
+
+EXPORT(int, sceNpManagerGetAccountRegion, SceNpCountryCode *countryCode, SceInt *languageCode) {
+    TRACY_FUNC(sceNpManagerGetAccountRegion, countryCode, languageCode);
+    if (!countryCode || !languageCode)
+        return RET_ERROR(SCE_NP_MANAGER_ERROR_INVALID_ARGUMENT);
+
+    // The account lives where the language of the system is spoken
+    static constexpr const char *countries[] = { "jp", "us", "fr", "es", "de", "it", "nl", "pt", "ru", "kr", "hk", "cn", "fi", "se", "dk", "no", "pl", "br", "gb", "tr" };
+    static_assert(std::size(countries) == SCE_SYSTEM_PARAM_LANG_TURKISH + 1);
+    const int language = emuenv.cfg.current_config.sys_lang;
+    const char *const country = language >= 0 && language < static_cast<int>(std::size(countries)) ? countries[language] : "us";
+    *countryCode = { { country[0], country[1] }, 0, { 0 } };
+    *languageCode = language;
+    return 0;
 }
 
 constexpr size_t SCE_NP_AVATAR_URL_MAX_LENGTH = 127;

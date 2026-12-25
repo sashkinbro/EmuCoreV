@@ -23,7 +23,6 @@
 
 namespace audio_out_config {
 
-constexpr int ERR_INVALID_PORT = static_cast<int>(0x80260003);
 constexpr int ERR_INVALID_PORT_TYPE = static_cast<int>(0x8026000A);
 constexpr int ERR_INVALID_FX_TYPE = static_cast<int>(0x8026000B);
 constexpr int ERR_INVALID_CONF_TYPE = static_cast<int>(0x8026000C);

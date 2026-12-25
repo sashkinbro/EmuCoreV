@@ -91,6 +91,7 @@ public:
     }
 
     void clear() { slots_.fill({}); }
+    void set(const std::array<Handler, CALLBACK_MAX> &slots) { slots_ = slots; }
 
     const std::array<Handler, CALLBACK_MAX> &slots() const { return slots_; }
 
@@ -171,6 +172,22 @@ public:
             adhoc_notified_ = adhoc_event_;
         }
         return calls;
+    }
+
+    // A quick save carries this. The connection itself is the host's and stays as it is.
+    struct Saved {
+        bool inited = false;
+        std::array<Handler, CALLBACK_MAX> inet{}, adhoc{};
+        int inet_event = EVENT_NONE, adhoc_event = EVENT_NONE, adhoc_notified = EVENT_NONE;
+    };
+    Saved save() const { return { inited_, inet.slots(), adhoc.slots(), inet_event_, adhoc_event_, adhoc_notified_ }; }
+    void restore(const Saved &saved) {
+        inited_ = saved.inited;
+        inet.set(saved.inet);
+        adhoc.set(saved.adhoc);
+        inet_event_ = saved.inet_event;
+        adhoc_event_ = saved.adhoc_event;
+        adhoc_notified_ = saved.adhoc_notified;
     }
 
     HandlerTable inet;

@@ -114,6 +114,8 @@ struct AudioInPort {
 bool audio_in_has_open_ports(AudioInPort &in);
 // Closes all guest ports and releases the capture (session end).
 void audio_in_close_all(AudioInPort &in);
+// A port of a loaded state: open again, the capture starts at its next read.
+void audio_in_restore_port(AudioInPort &in, int slot, int len_bytes, int freq);
 // Capture control for the UI/JNI thread; all safe to call from any thread.
 void audio_in_release_capture(AudioInPort &in);
 // Menu pause / background: releases the capture stream and asks for a re-open on resume.

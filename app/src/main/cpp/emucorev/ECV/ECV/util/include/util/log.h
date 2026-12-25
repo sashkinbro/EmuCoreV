@@ -50,8 +50,30 @@
 #define LOG_DEBUG(...) LOG_AT_LEVEL(spdlog::level::debug, __VA_ARGS__)
 #define LOG_INFO(...) LOG_AT_LEVEL(spdlog::level::info, __VA_ARGS__)
 #define LOG_WARN(...) LOG_AT_LEVEL(spdlog::level::warn, __VA_ARGS__)
+#if defined(NDEBUG) && defined(__ANDROID__) && ECV_ORACLE
+// The lab's optimised build tells its errors too, a few from every place, so that a game that fails there says why.
+namespace logging {
+void lab_error(const std::string &text);
+template <typename T>
+std::string lab_text(const T &text) {
+    return std::string(text);
+}
+template <typename First, typename... Rest>
+std::string lab_text(fmt::format_string<First, Rest...> format, First &&first, Rest &&...rest) {
+    return fmt::format(format, std::forward<First>(first), std::forward<Rest>(rest)...);
+}
+} // namespace logging
+#define LOG_ERROR(...)                                                   \
+    do {                                                                 \
+        static std::atomic<int> told{ 0 };                               \
+        if (told.load(std::memory_order_relaxed) < 4 && told.fetch_add(1) < 4) \
+            logging::lab_error(logging::lab_text(__VA_ARGS__));          \
+    } while (0)
+#define LOG_CRITICAL(...) LOG_ERROR(__VA_ARGS__)
+#else
 #define LOG_ERROR(...) LOG_AT_LEVEL(spdlog::level::err, __VA_ARGS__)
 #define LOG_CRITICAL(...) LOG_AT_LEVEL(spdlog::level::critical, __VA_ARGS__)
+#endif
 
 #ifdef NDEBUG
 #define LOG_IF(level, log_function, flag, ...) static_cast<void>(0)

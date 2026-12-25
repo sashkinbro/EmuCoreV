@@ -75,6 +75,12 @@ struct ServiceState {
 
     // sceAppUtilInit / sceAppUtilShutdown
     bool apputil_inited = false;
+    // the start of the application is its first event (sceAppUtilReceiveAppEvent)
+    bool start_event_waiting = true;
+
+    // sceAppUtilPhotoMount / sceAppUtilMusicMount
+    bool photo_mounted = false;
+    bool music_mounted = false;
 
     // sceAppMgrAcquireBgmPort / sceAppMgrReleaseBgmPort: the application owns the BGM port.
     bool bgm_port_acquired = false;
@@ -92,6 +98,9 @@ struct ServiceState {
     void reset() {
         const std::lock_guard<std::mutex> lock(mutex);
         apputil_inited = false;
+        start_event_waiting = true;
+        photo_mounted = false;
+        music_mounted = false;
         bgm_port_acquired = false;
         screenshot_enabled = true;
         screenshot_param_set = false;

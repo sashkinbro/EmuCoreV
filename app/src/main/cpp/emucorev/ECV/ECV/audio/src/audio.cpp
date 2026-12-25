@@ -50,15 +50,8 @@ bool AudioState::init() {
 }
 
 void AudioState::stop_all_ports() {
-    {
-        const std::lock_guard<std::mutex> lock(mutex);
-        for (auto &[_, port] : out_ports) {
-            port->stopping = true;
-            port->notify_output_ready();
-        }
-    }
-    if (adapter)
-        adapter->wake_all_ports();
+    // the adapter walks the port table too: it does so under the same lock
+    wake_all_ports();
 }
 
 void AudioState::deinit() {
@@ -94,6 +87,16 @@ void audio_in_close_all(AudioInPort &in) {
     for (MonoFeed *feed : feeds)
         delete feed;
     audio_in_release_capture(in);
+}
+
+void audio_in_restore_port(AudioInPort &in, int slot, int len_bytes, int freq) {
+    if (slot < 0 || slot >= ecv_audio_in::kPortSlots)
+        return;
+    const std::lock_guard<std::mutex> lock(in.capture_mutex);
+    delete static_cast<MonoFeed *>(in.slot[slot].feed);
+    in.ports.open[slot] = true;
+    in.slot[slot] = AudioInSlot{ .len_bytes = len_bytes, .freq = freq, .feed = new MonoFeed(ecv_audio_in::kCaptureFreq, freq) };
+    in.reopen_requested = true;
 }
 
 void audio_in_release_capture(AudioInPort &in) {
