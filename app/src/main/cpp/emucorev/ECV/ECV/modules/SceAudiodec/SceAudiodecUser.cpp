@@ -76,6 +76,7 @@ struct DecoderRecord {
     std::array<uint32_t, 4> config{};
     bool snapshotable = true;
     size_t journal_bytes = 0;
+    uint32_t journal_packets = 0;
     std::vector<ReplayEvent> journal;
     Atrac9DecoderSavedState at9_history{};
     uint32_t at9_es_size_used = 0;
@@ -108,6 +109,9 @@ constexpr uint32_t kSnapshotVersion = 1;
 constexpr size_t kMaxSnapshotBytes = 256u * 1024u * 1024u;
 constexpr uint32_t kMaxDecoderCount = 1024;
 constexpr uint32_t kMaxJournalEvents = 1'000'000;
+// How many packets of a stream are kept for a save: an MP3 frame reaches back at most 511 bytes (some ten frames of the lowest
+// rates) and overlaps with one, AAC with one. After this many the decoder is in the state it had, whatever came before.
+constexpr uint32_t kJournalPackets = 48;
 constexpr uint32_t kMaxReplayInputBytes = 16u * 1024u * 1024u;
 constexpr uint32_t kMaxScratchOutputBytes = 64u * 1024u;
 
@@ -258,6 +262,31 @@ bool valid_at9_history(const DecoderRecord &record, size_t expected_result_size)
     return true;
 }
 
+// A journal that begins with a Flush was shortened: its first packets may decode differently than they did (what they reach back
+// to is gone), so only its end state counts (replay_journal). A real flush by the game starts an empty journal instead.
+bool journal_shortened(const DecoderRecord &record) {
+    return !record.journal.empty() && record.journal.front().op == ReplayOp::Flush;
+}
+
+// Keeps the last kJournalPackets packets and what followed them.
+void shorten_journal(DecoderRecord &record) {
+    uint32_t packets = 0;
+    size_t first = record.journal.size();
+    while (first > 0 && packets < kJournalPackets) {
+        --first;
+        if (record.journal[first].op == ReplayOp::Send)
+            ++packets;
+    }
+    if (first == 0)
+        return;
+    record.journal[--first] = ReplayEvent{ .op = ReplayOp::Flush };
+    record.journal.erase(record.journal.begin(), record.journal.begin() + static_cast<ptrdiff_t>(first));
+    record.journal_packets = packets;
+    record.journal_bytes = 0;
+    for (const ReplayEvent &event : record.journal)
+        record.journal_bytes += 16 + event.bytes.size();
+}
+
 bool append_journal(DecoderRecord &record, ReplayEvent event) {
     if (record.codec == SCE_AUDIODEC_TYPE_AT9 || !record.snapshotable)
         return true;
@@ -270,6 +299,8 @@ bool append_journal(DecoderRecord &record, ReplayEvent event) {
     }
     record.journal_bytes += event_size;
     record.journal.push_back(std::move(event));
+    if (record.journal.back().op == ReplayOp::Send && ++record.journal_packets >= 2 * kJournalPackets)
+        shorten_journal(record);
     return true;
 }
 
@@ -286,7 +317,9 @@ void journal_send(DecoderRecord *record, const uint8_t *data, uint32_t size, boo
         record->journal_bytes = 0;
         return;
     }
-    if (size) event.bytes.assign(data, data + size);
+    // the guest names the largest packet, the decoder takes one frame of it
+    const uint32_t taken = succeeded && es_size && es_size < size ? es_size : size;
+    if (taken) event.bytes.assign(data, data + taken);
     append_journal(*record, std::move(event));
 }
 
@@ -301,13 +334,16 @@ void journal_receive(DecoderRecord *record, bool output, bool succeeded, uint32_
 
 void journal_flush(DecoderRecord *record) {
     if (!record || record->codec == SCE_AUDIODEC_TYPE_AT9) return;
-    ReplayEvent event;
-    event.op = ReplayOp::Flush;
-    append_journal(*record, std::move(event));
+    // the decoder is as new again: nothing before this matters
+    record->journal.clear();
+    record->journal_bytes = 0;
+    record->journal_packets = 0;
+    record->snapshotable = true;
 }
 
 bool replay_journal(DecoderState &decoder, const DecoderRecord &record, std::string &error) {
     std::array<uint8_t, kMaxScratchOutputBytes> scratch{};
+    const bool shortened = journal_shortened(record);
     for (const ReplayEvent &event : record.journal) {
         bool succeeded = false;
         uint32_t samples = 0;
@@ -315,7 +351,7 @@ bool replay_journal(DecoderState &decoder, const DecoderRecord &record, std::str
         case ReplayOp::Send: {
             const uint8_t *data = event.input_was_null ? nullptr : event.bytes.data();
             succeeded = decoder.send(data, static_cast<uint32_t>(event.bytes.size()));
-            if (succeeded && decoder.get_es_size() != event.es_size) {
+            if (!shortened && succeeded && decoder.get_es_size() != event.es_size) {
                 error = "audio decoder replay consumed a different input size";
                 return false;
             }
@@ -340,7 +376,7 @@ bool replay_journal(DecoderState &decoder, const DecoderRecord &record, std::str
             error = "invalid audio decoder replay operation";
             return false;
         }
-        if (succeeded != event.succeeded || (succeeded && samples != event.samples)) {
+        if (!shortened && (succeeded != event.succeeded || (succeeded && samples != event.samples))) {
             error = "audio decoder replay diverged from its saved operation history";
             return false;
         }
@@ -517,6 +553,7 @@ bool parse_snapshot(const std::vector<uint8_t> &blob, CodecDecodersMap &librarie
                     return false;
                 }
                 record.journal_bytes += 16 + data_size;
+                record.journal_packets += event.op == ReplayOp::Send;
                 if (record.journal_bytes > kMaxSnapshotBytes) {
                     error = "audio decoder replay journal exceeds size limit";
                     return false;
@@ -989,9 +1026,11 @@ EXPORT(int, sceAudiodecGetContextSize, SceAudiodecCtrl *pCtrl, SceAudiodecCodec 
     }
 }
 
-EXPORT(int, sceAudiodecGetInternalError) {
-    TRACY_FUNC(sceAudiodecGetInternalError);
-    return UNIMPLEMENTED();
+EXPORT(int, sceAudiodecGetInternalError, const void *ctrl, SceInt32 *error) {
+    TRACY_FUNC(sceAudiodecGetInternalError, ctrl, error);
+    if (error)
+        *error = 0;
+    return 0;
 }
 
 EXPORT(SceInt32, sceAudiodecInitLibrary, SceAudiodecCodec codecType, SceAudiodecInitParam *pInitParam) {

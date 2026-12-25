@@ -174,14 +174,13 @@ bool Mp3DecoderState::receive(uint8_t *data, DecoderSize *size) {
     }
 
     if (data) {
-        int data_size = av_get_bytes_per_sample(context->sample_fmt);
+        // planar samples of the decoder -> interleaved samples of the guest
+        const size_t data_size = av_get_bytes_per_sample(context->sample_fmt);
+        const size_t channels = context->ch_layout.nb_channels;
 
-        for (int i = 0; i < frame->nb_samples; i++) {
-            for (int ch = 0; ch < context->ch_layout.nb_channels; ch++) {
-                for (int j = 0; j < data_size; j++) {
-                    data[((data_size + context->ch_layout.nb_channels) * i) + (ch * context->ch_layout.nb_channels) + j] = frame->data[ch][data_size * i + j];
-                }
-            }
+        for (size_t i = 0; i < static_cast<size_t>(frame->nb_samples); i++) {
+            for (size_t ch = 0; ch < channels; ch++)
+                memcpy(data + data_size * (channels * i + ch), frame->data[ch] + data_size * i, data_size);
         }
     }
 

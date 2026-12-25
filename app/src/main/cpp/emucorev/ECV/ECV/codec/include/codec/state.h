@@ -160,9 +160,21 @@ struct MJpegPitch {
 struct MJpegDecoderOptions {
     bool use_standard_decoder;
     int downscale_ratio;
+    size_t room; // bytes of the memory the picture goes to
+};
+
+// Why there is no picture
+enum class MJpegRefusal {
+    None,
+    Broken, // not a file the decoder understands
+    Room, // the picture is larger than the memory given for it
+    Colours, // the standard decoding takes no grey pictures
+    Sampling, // and of the others only 4:2:0 and 4:2:2
 };
 
 struct MjpegDecoderState : public DecoderState {
+    MJpegRefusal refusal = MJpegRefusal::None;
+    size_t room = 0; // bytes of the memory the picture goes to
     bool use_standard_decoder = false;
     int downscale_ratio = 1;
 
@@ -349,7 +361,13 @@ struct PlayerState {
 };
 
 void convert_rgb_to_yuv(const uint8_t *rgba, uint8_t *yuv, uint32_t width, uint32_t height, const DecoderColorSpace color_space, bool is_bgra, int32_t in_pitch);
-void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *rgba, uint32_t frame_width, const DecoderColorSpace color_space, bool is_bgra, MJpegPitch pitch[4]);
+// What a game asks a picture to be turned into. The brightness has the full range (0..255), as JPEG files have it; bt601: 16..235.
+struct JpegOutput {
+    bool bgr = false;
+    bool bits16 = false; // 5-6-5
+    bool bt601 = false;
+};
+void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *out, uint32_t frame_width, const DecoderColorSpace color_space, JpegOutput output, MJpegPitch pitch[4]);
 int convert_yuv_to_jpeg(const uint8_t *yuv, uint8_t *jpeg, uint32_t width, uint32_t height, uint32_t max_size, const DecoderColorSpace color_space, int32_t compress_ratio);
 void copy_yuv_data_from_frame(AVFrame *frame, uint8_t *dest, const uint32_t width, const uint32_t height, bool is_p3);
 void calculate_pitch_info(uint32_t width, uint32_t height, int downscale_ratio, DecoderColorSpace color_space, bool use_standard_decoder, MJpegPitch output_pitch[4]);

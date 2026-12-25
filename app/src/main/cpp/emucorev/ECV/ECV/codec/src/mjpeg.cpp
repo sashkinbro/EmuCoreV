@@ -29,27 +29,32 @@ extern "C" {
 
 #include <cassert>
 
-void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *rgba, uint32_t frame_width, const DecoderColorSpace color_space, const bool is_bgra, MJpegPitch pitch[4]) {
-    AVPixelFormat format = AV_PIX_FMT_YUVJ444P;
-    int width = pitch[0].x, height = pitch[0].y;
+void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *out, uint32_t frame_width, const DecoderColorSpace color_space, const JpegOutput output, MJpegPitch pitch[4]) {
+    AVPixelFormat format = AV_PIX_FMT_NONE;
+    const int width = pitch[0].x, height = pitch[0].y;
 
+    // the formats with a J have the full range of brightness
     switch (color_space) {
     case COLORSPACE_YUV444P:
-        format = AV_PIX_FMT_YUV444P;
+        format = output.bt601 ? AV_PIX_FMT_YUV444P : AV_PIX_FMT_YUVJ444P;
         break;
     case COLORSPACE_YUV422P:
-        format = AV_PIX_FMT_YUV422P;
+        format = output.bt601 ? AV_PIX_FMT_YUV422P : AV_PIX_FMT_YUVJ422P;
         break;
     case COLORSPACE_YUV420P:
-        format = AV_PIX_FMT_YUV420P;
+        format = output.bt601 ? AV_PIX_FMT_YUV420P : AV_PIX_FMT_YUVJ420P;
         break;
     default:
         LOG_WARN("An attempt was made to use an unsupported color space.");
         return;
     }
 
-    SwsContext *context = sws_getContext(width, height, format, width, height, is_bgra ? AV_PIX_FMT_BGRA : AV_PIX_FMT_RGBA, SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
-    assert(context);
+    const AVPixelFormat target = output.bgr ? AV_PIX_FMT_BGRA : AV_PIX_FMT_RGBA;
+    SwsContext *context = sws_getContext(width, height, format, width, height, target, SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
+    if (!context) {
+        LOG_ERROR("No conversion of a {}x{} picture", width, height);
+        return;
+    }
 
     const uint8_t *slices[] = {
         &yuv[0], // Y Slice
@@ -63,17 +68,29 @@ void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *rgba, uint32_t frame_width,
         static_cast<int>(pitch[2].x),
     };
 
+    // The console cuts the low bits off for 5-6-5; the library would scatter dots.
+    std::vector<uint8_t> whole(output.bits16 ? static_cast<size_t>(width) * height * 4 : 0);
     uint8_t *dst_slices[] = {
-        rgba,
+        output.bits16 ? whole.data() : out,
     };
 
     const int dst_strides[] = {
-        static_cast<int>(frame_width * 4),
+        static_cast<int>((output.bits16 ? width : frame_width) * 4),
     };
 
-    int error = sws_scale(context, slices, strides, 0, height, dst_slices, dst_strides);
-    assert(error == height);
+    sws_scale(context, slices, strides, 0, height, dst_slices, dst_strides);
     sws_freeContext(context);
+
+    if (output.bits16) {
+        for (int y = 0; y < height; y++) {
+            const uint8_t *from = whole.data() + static_cast<size_t>(y) * width * 4;
+            uint8_t *to = out + static_cast<size_t>(y) * frame_width * 2;
+            for (int x = 0; x < width; x++, from += 4, to += 2) {
+                const uint16_t pixel = static_cast<uint16_t>(from[0] >> 3 | from[1] >> 2 << 5 | from[2] >> 3 << 11);
+                memcpy(to, &pixel, sizeof(pixel));
+            }
+        }
+    }
 }
 
 void convert_rgb_to_yuv(const uint8_t *rgba, uint8_t *yuv, uint32_t width, uint32_t height, const DecoderColorSpace color_space, bool is_bgra, int32_t in_pitch) {
@@ -82,19 +99,20 @@ void convert_rgb_to_yuv(const uint8_t *rgba, uint8_t *yuv, uint32_t width, uint3
     int strides_divisor = 1;
     int slice_position = 8;
 
+    // J: the full range of brightness, as in a JPEG file (measured on the console, program twin21)
     switch (color_space) {
     case COLORSPACE_YUV444P:
-        format = AV_PIX_FMT_YUV444P;
+        format = AV_PIX_FMT_YUVJ444P;
         strides_divisor = 1;
         slice_position = 8; // 2
         break;
     case COLORSPACE_YUV422P:
-        format = AV_PIX_FMT_YUV422P;
+        format = AV_PIX_FMT_YUVJ422P;
         strides_divisor = 2;
         slice_position = 6; // 1.5
         break;
     case COLORSPACE_YUV420P:
-        format = AV_PIX_FMT_YUV420P;
+        format = AV_PIX_FMT_YUVJ420P;
         strides_divisor = 2;
         slice_position = 5; // 1.25
         break;
@@ -105,7 +123,10 @@ void convert_rgb_to_yuv(const uint8_t *rgba, uint8_t *yuv, uint32_t width, uint3
 
     SwsContext *context = sws_getContext(width, height, input_format, width, height, format,
         SWS_FULL_CHR_H_INT | SWS_ACCURATE_RND, nullptr, nullptr, nullptr);
-    assert(context);
+    if (!context) {
+        LOG_ERROR("No conversion of a {}x{} picture", width, height);
+        return;
+    }
 
     const uint8_t *slices[] = {
         rgba,
@@ -341,9 +362,13 @@ void MjpegDecoderState::configure(void *options) {
 
     use_standard_decoder = opt->use_standard_decoder;
     downscale_ratio = opt->downscale_ratio;
+    room = opt->room;
 }
 
 bool MjpegDecoderState::send(const uint8_t *data, uint32_t size) {
+    refusal = MJpegRefusal::Broken;
+    if (size <= 2 || data[0] != 0xFF || data[1] != 0xD8)
+        return false; // ffmpeg looks for a beginning further on, the console does not
     std::vector<uint8_t> jpeg_buffer(size + AV_INPUT_BUFFER_PADDING_SIZE);
     std::memcpy(jpeg_buffer.data(), data, size);
 
@@ -381,6 +406,21 @@ bool MjpegDecoderState::receive(uint8_t *data, DecoderSize *size) {
     int original_height = frame->height;
 
     calculate_pitch_info(frame->width, frame->height, this->downscale_ratio, this->color_space_out, this->use_standard_decoder, this->pitch);
+
+    refusal = MJpegRefusal::None;
+    if (use_standard_decoder && color_space_out != COLORSPACE_YUV420P && color_space_out != COLORSPACE_YUV422P) {
+        refusal = color_space_out == COLORSPACE_GRAYSCALE ? MJpegRefusal::Colours : MJpegRefusal::Sampling;
+    } else if (data) {
+        size_t needed = 0;
+        for (const MJpegPitch &plane : this->pitch)
+            needed += static_cast<size_t>(plane.x) * plane.y;
+        if (needed > room)
+            refusal = MJpegRefusal::Room;
+    }
+    if (data && refusal != MJpegRefusal::None) {
+        av_frame_free(&frame);
+        return false;
+    }
 
     if (data) {
         MJpegPitch original_pitch[4];

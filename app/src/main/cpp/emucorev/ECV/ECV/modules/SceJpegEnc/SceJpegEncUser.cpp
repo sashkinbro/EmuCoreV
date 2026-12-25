@@ -43,6 +43,11 @@ struct SceJpegEncoderContext {
 };
 
 static int sceJpegEncoderInitImpl(SceJpegEncoderContext *context, int32_t inWidth, int32_t inHeight, int32_t pixelFormat, Ptr<uint8_t> outBuffer, uint32_t outSize, SceJpegEncoderInitParamOption option = SCE_JPEGENC_INIT_PARAM_OPTION_NONE) {
+    // planes of 4:2:0 or 4:2:2, with or without the conversion from colours (0x10); measured, program twin21
+    const int32_t planes = pixelFormat & ~SCE_JPEGENC_PIXEL_CSC;
+    if (planes != SCE_JPEGENC_PIXEL_YCBCR420 && planes != SCE_JPEGENC_PIXEL_YCBCR422)
+        return SCE_JPEGENC_ERROR_INVALID_PIXELFORMAT;
+
     context->inWidth = inWidth;
     context->inHeight = inHeight;
     context->pixelFormat = pixelFormat;
@@ -63,6 +68,9 @@ EXPORT(int, sceJpegEncoderCsc, SceJpegEncoderContext *context, Ptr<uint8_t> outB
     TRACY_FUNC(sceJpegEncoderCsc, context, outBuffer, inBuffer, inPitch, inPixelFormat);
     auto inBufferData = inBuffer.get(emuenv.mem);
     auto outBufferData = outBuffer.get(emuenv.mem);
+
+    if (!(context->pixelFormat & SCE_JPEGENC_PIXEL_CSC))
+        return SCE_JPEGENC_ERROR_INVALID_PIXELFORMAT;
 
     DecoderColorSpace color_space = COLORSPACE_UNKNOWN;
     bool is_bgra;
@@ -155,7 +163,8 @@ EXPORT(int, sceJpegEncoderEnd, SceJpegEncoderContext *context) {
 
 EXPORT(int, sceJpegEncoderGetContextSize) {
     TRACY_FUNC(sceJpegEncoderGetContextSize);
-    return sizeof(SceJpegEncoderContext);
+    static_assert(sizeof(SceJpegEncoderContext) <= 0x180);
+    return 0x180; // measured, program twin21
 }
 
 EXPORT(int, sceJpegEncoderInit, SceJpegEncoderContext *context, int32_t inWidth, int32_t inHeight, int32_t pixelFormat, Ptr<uint8_t> outBuffer, uint32_t outSize) {
