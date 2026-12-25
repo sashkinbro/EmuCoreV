@@ -22,15 +22,16 @@ object GameDisplayModePolicy {
     }
 
     /**
-     * The mode to request, or null to keep the current one: the current mode when it already is a
-     * multiple of 60 Hz, else the lowest multiple of 60 Hz that has the current resolution (lowest
-     * rate = least compositor/GPU power; the emulator renders at the guest rate anyway).
-     * A panel without such a mode keeps its rate and the native side paces presentation instead.
+     * The mode to request, or null when the panel has no mode the game fits. A current mode that is a multiple of
+     * 60 Hz is requested as well: Android gives a game a view of the display in which the panel seems to run at the
+     * rate of the game (frame rate override), a tablet at 144 Hz said "60 Hz", nothing was requested and every game
+     * stuttered. Otherwise the lowest multiple of 60 Hz with the current resolution (least compositor and GPU power;
+     * the emulator renders at the guest rate anyway). Without one the native side paces presentation instead.
      */
     fun pick(current: Mode, supported: List<Mode>): Mode? {
-        if (isMultipleOfGuestRate(current.refreshRate)) return null
-        return supported
-            .filter { it.width == current.width && it.height == current.height && isMultipleOfGuestRate(it.refreshRate) }
-            .minByOrNull { it.refreshRate }
+        val fitting = supported.filter {
+            it.width == current.width && it.height == current.height && isMultipleOfGuestRate(it.refreshRate)
+        }
+        return fitting.firstOrNull { it.id == current.id } ?: fitting.minByOrNull { it.refreshRate }
     }
 }

@@ -622,7 +622,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             fun toPolicyMode(m: android.view.Display.Mode) =
                 GameDisplayModePolicy.Mode(m.modeId, m.physicalWidth, m.physicalHeight, m.refreshRate)
             GameDisplayModePolicy.pick(toPolicyMode(current), display.supportedModes.map(::toPolicyMode))?.let { target ->
-                Log.i(TAG, "Display mode ${current.refreshRate} Hz -> ${target.refreshRate} Hz for the game session")
+                Log.i(TAG, "Display mode ${target.refreshRate} Hz asked for the game session, the system says ${current.refreshRate} Hz")
                 window.attributes = window.attributes.apply { preferredDisplayModeId = target.id }
             }
         }
