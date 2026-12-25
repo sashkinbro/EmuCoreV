@@ -789,9 +789,15 @@ public:
         for (int i = 0; i < 16; i++)
             text += fmt::format(" r{}={:08X}", i, c.cpu_registers[i]);
         __android_log_print(ANDROID_LOG_FATAL, "ECVLAB", "%s", text.c_str());
-        for (const uint32_t base : { (pc & ~15u) - 32, (c.cpu_registers[14] & ~15u) - 32, c.cpu_registers[13] & ~15u }) {
+        std::vector<uint32_t> places{ (pc & ~15u) - 32, (c.cpu_registers[14] & ~15u) - 32, c.cpu_registers[13] & ~15u, (c.cpu_registers[13] & ~15u) + 96 };
+        for (int i = 0; i < 13; i++) { // what the registers point to
+            const uint32_t place = c.cpu_registers[i] & ~15u;
+            if (place >= 0x10000 && std::find(places.begin(), places.end(), place) == places.end())
+                places.push_back(place);
+        }
+        for (const uint32_t base : places) {
             text = fmt::format("cpu error: {:08X}:", base);
-            uint32_t words[24];
+            uint32_t words[128]; // half a kilobyte: a whole record of the game
             if (debug_safe_copy_guest(*parent->mem, base, words, sizeof(words)))
                 for (const uint32_t w : words)
                     text += fmt::format(" {:08X}", w);
@@ -803,7 +809,7 @@ public:
     void ExceptionRaised(uint32_t pc, Dynarmic::A32::Exception exception) override {
 #if ECV_ORACLE && defined(__ANDROID__)
         using E = Dynarmic::A32::Exception;
-        if (exception == E::UndefinedInstruction || exception == E::DecodeError || exception == E::NoExecuteFault || exception == E::UnpredictableInstruction)
+        if (exception == E::UndefinedInstruction || exception == E::DecodeError || exception == E::NoExecuteFault || exception == E::UnpredictableInstruction || exception == E::Breakpoint)
             lab_report(pc, static_cast<int>(exception));
 #endif
         switch (exception) {
@@ -1330,6 +1336,8 @@ class CodeAhead {
         while (true) {
             callbacks.forget();
             const bool worked = code->TranslateAhead(config);
+            // Android may have put a thread of the game on this very core; without this it waits for a whole time slice, 6 ms
+            std::this_thread::yield();
 #if ECV_ORACLE
             pieces += worked;
 #endif

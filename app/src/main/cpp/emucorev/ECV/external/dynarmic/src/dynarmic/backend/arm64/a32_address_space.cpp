@@ -270,21 +270,19 @@ ThreadCode A32AddressSpace::NewThreadCode() {
 }
 
 void A32AddressSpace::Join(ThreadCode& thread) {
-    std::scoped_lock lock{mutex};
+    const GuestLock lock{*this};
     threads.push_back(&thread);
 }
 
 void A32AddressSpace::Leave(ThreadCode& thread) {
-    std::scoped_lock lock{mutex};
+    const GuestLock lock{*this};
     std::erase(threads, &thread);
 }
 
 CodePtr A32AddressSpace::CodeFor(IR::LocationDescriptor location, A32JitState& state, ThreadCode& thread, bool remember) {
     CodePtr result = nullptr;
-    waiting.fetch_add(1, std::memory_order_relaxed);
     {
-        std::scoped_lock lock{mutex};
-        waiting.fetch_sub(1, std::memory_order_relaxed);
+        const GuestLock lock{*this};
         if (!retired) {
             serving = state.conf;
             result = Get(location);
@@ -394,7 +392,7 @@ A32AddressSpace::Experience A32AddressSpace::Learned() {
 }
 
 void A32AddressSpace::Retire() {
-    std::scoped_lock lock{mutex};
+    const GuestLock lock{*this};
     if (!retired) {
         retired = true;
         ForgetAllBlocks();
@@ -676,7 +674,7 @@ void A32AddressSpace::RemoveWrongCode() {
 }
 
 void A32AddressSpace::InvalidateCacheRanges(const boost::icl::interval_set<u32>& ranges) {
-    std::scoped_lock lock{mutex};
+    const GuestLock lock{*this};
     flag_use.Clear();
     prepared.clear();
     InvalidateBasicBlocks(block_ranges.InvalidateRanges(ranges));
@@ -693,7 +691,7 @@ void A32AddressSpace::InvalidateCacheRanges(const boost::icl::interval_set<u32>&
 }
 
 FakeCall A32AddressSpace::FastmemCallback(u64 host_pc) {
-    std::scoped_lock lock{mutex};
+    const GuestLock lock{*this};
     return AddressSpace::FastmemCallback(host_pc);
 }
 

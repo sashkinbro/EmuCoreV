@@ -202,13 +202,12 @@ bool TranslatorVisitor::arm_STLH(Cond cond, Reg n, Reg t) {
     return true;
 }
 
+// The status register of an exclusive store may be the register of the value or of the address. The manual calls that unpredictable, but games
+// do it (STREX r1, r1, [r2] in Sonic & All-Stars Racing Transformed), and the console gives the plain answer, measured for every size: what the
+// registers held before is stored where they pointed, then the status is written.
 // STLEXB<c> <Rd>, <Rt>, [<Rn>]
 bool TranslatorVisitor::arm_STLEXB(Cond cond, Reg n, Reg d, Reg t) {
     if (n == Reg::PC || d == Reg::PC || t == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    if (d == n || d == t) {
         return UnpredictableInstruction();
     }
 
@@ -225,10 +224,6 @@ bool TranslatorVisitor::arm_STLEXB(Cond cond, Reg n, Reg d, Reg t) {
 // STLEXD<c> <Rd>, <Rt>, <Rt2>, [<Rn>]
 bool TranslatorVisitor::arm_STLEXD(Cond cond, Reg n, Reg d, Reg t) {
     if (n == Reg::PC || d == Reg::PC || t == Reg::LR || static_cast<size_t>(t) % 2 == 1) {
-        return UnpredictableInstruction();
-    }
-
-    if (d == n || d == t || d == t + 1) {
         return UnpredictableInstruction();
     }
 
@@ -251,10 +246,6 @@ bool TranslatorVisitor::arm_STLEXH(Cond cond, Reg n, Reg d, Reg t) {
         return UnpredictableInstruction();
     }
 
-    if (d == n || d == t) {
-        return UnpredictableInstruction();
-    }
-
     if (!ArmConditionPassed(cond)) {
         return true;
     }
@@ -269,10 +260,6 @@ bool TranslatorVisitor::arm_STLEXH(Cond cond, Reg n, Reg d, Reg t) {
 // STLEX<c> <Rd>, <Rt>, [<Rn>]
 bool TranslatorVisitor::arm_STLEX(Cond cond, Reg n, Reg d, Reg t) {
     if (n == Reg::PC || d == Reg::PC || t == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    if (d == n || d == t) {
         return UnpredictableInstruction();
     }
 
@@ -356,10 +343,6 @@ bool TranslatorVisitor::arm_STREX(Cond cond, Reg n, Reg d, Reg t) {
         return UnpredictableInstruction();
     }
 
-    if (d == n || d == t) {
-        return UnpredictableInstruction();
-    }
-
     if (!ArmConditionPassed(cond)) {
         return true;
     }
@@ -374,10 +357,6 @@ bool TranslatorVisitor::arm_STREX(Cond cond, Reg n, Reg d, Reg t) {
 // STREXB<c> <Rd>, <Rt>, [<Rn>]
 bool TranslatorVisitor::arm_STREXB(Cond cond, Reg n, Reg d, Reg t) {
     if (n == Reg::PC || d == Reg::PC || t == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    if (d == n || d == t) {
         return UnpredictableInstruction();
     }
 
@@ -398,10 +377,6 @@ bool TranslatorVisitor::arm_STREXD(Cond cond, Reg n, Reg d, Reg t) {
         return UnpredictableInstruction();
     }
 
-    if (d == n || d == t || d == t + 1) {
-        return UnpredictableInstruction();
-    }
-
     if (!ArmConditionPassed(cond)) {
         return true;
     }
@@ -418,10 +393,6 @@ bool TranslatorVisitor::arm_STREXD(Cond cond, Reg n, Reg d, Reg t) {
 // STREXH<c> <Rd>, <Rt>, [<Rn>]
 bool TranslatorVisitor::arm_STREXH(Cond cond, Reg n, Reg d, Reg t) {
     if (n == Reg::PC || d == Reg::PC || t == Reg::PC) {
-        return UnpredictableInstruction();
-    }
-
-    if (d == n || d == t) {
         return UnpredictableInstruction();
     }
 

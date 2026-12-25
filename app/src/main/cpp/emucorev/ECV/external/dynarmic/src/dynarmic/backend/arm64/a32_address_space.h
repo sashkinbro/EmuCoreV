@@ -69,6 +69,21 @@ protected:
     FakeCall FastmemCallback(u64 host_pc) override;
     void HasNoCodeYet(IR::LocationDescriptor location) override;
 
+    // The mutex for a thread of the guest: the one who translates ahead takes it again and again, and stays away while somebody waits here.
+    // Without that a thread that is born, ends or meets a watched page can lose the mutex to it for many milliseconds.
+    class GuestLock {
+    public:
+        explicit GuestLock(A32AddressSpace& space)
+                : lock(space.mutex, std::defer_lock) {
+            space.waiting.fetch_add(1, std::memory_order_relaxed);
+            lock.lock();
+            space.waiting.fetch_sub(1, std::memory_order_relaxed);
+        }
+
+    private:
+        std::unique_lock<std::mutex> lock;
+    };
+
     std::mutex mutex;
     const A32::UserConfig conf;                // what all threads have in common
     const A32::UserConfig* serving = nullptr;  // that of the thread code is made for right now
