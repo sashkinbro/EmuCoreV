@@ -60,6 +60,7 @@
 #include <algorithm>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <unordered_set>
 
 #include <xxhash.h>
@@ -190,6 +191,41 @@ static uint32_t instance_api_version(const vk::detail::DispatchLoaderDynamic &di
 }
 
 namespace renderer::vulkan {
+// What the allocator calls instead of vkAllocateMemory and vkFreeMemory: ordinary blocks come from the stock. The functions of Vulkan
+// carry no pointer of ours, and there is one device at a time.
+static MemoryStock<VkDeviceMemory> *block_stock = nullptr;
+
+// The kinds the stock can prepare: nothing chained, or only the flags every block of the allocator has
+static std::optional<MemoryKind> stock_kind(const VkMemoryAllocateInfo &info) {
+    MemoryKind kind{ .type = info.memoryTypeIndex, .size = info.allocationSize };
+    if (info.pNext) {
+        const auto &flags = *static_cast<const VkMemoryAllocateFlagsInfo *>(info.pNext);
+        if (flags.sType != VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO || flags.pNext || flags.deviceMask != 0)
+            return std::nullopt;
+        kind.flags = flags.flags;
+    }
+    return kind;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL allocate_block(VkDevice device, const VkMemoryAllocateInfo *info, const VkAllocationCallbacks *callbacks, VkDeviceMemory *memory) {
+#if ECV_LAB_PROF
+    const ecv::oracle::prof::Timer prof_block_timer(ecv::oracle::prof::C_mem_block_ns);
+    ecv::oracle::prof::count(ecv::oracle::prof::C_mem_block_bytes, info->allocationSize);
+#endif
+    const std::optional<MemoryKind> kind = stock_kind(*info);
+    if (kind && block_stock->pick(*kind, *memory))
+        return VK_SUCCESS;
+    const VkResult result = VULKAN_HPP_DEFAULT_DISPATCHER.vkAllocateMemory(device, info, callbacks, memory);
+    if (result == VK_SUCCESS && kind)
+        block_stock->taken(*kind, *memory);
+    return result;
+}
+
+static VKAPI_ATTR void VKAPI_CALL free_block(VkDevice device, VkDeviceMemory memory, const VkAllocationCallbacks *callbacks) {
+    if (memory != VK_NULL_HANDLE && !block_stock->release(memory))
+        VULKAN_HPP_DEFAULT_DISPATCHER.vkFreeMemory(device, memory, callbacks);
+}
+
 
 #if defined(__ANDROID__) && defined(USE_ADRENO_TOOLS)
 // need to avoid patching bcn per custom driver more than once
@@ -1331,9 +1367,28 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
 
     // Allocate Memory for Images and Buffers
     {
+        const uint64_t block_bytes = memory_block_bytes(config.current_config.resolution_multiplier);
+        block_stock = &memory_stock;
+        memory_stock.start(
+            block_bytes,
+            [device = static_cast<VkDevice>(device)](const MemoryKind &kind, VkDeviceMemory &memory) {
+                const VkMemoryAllocateFlagsInfo flags{ .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO, .flags = kind.flags };
+                const VkMemoryAllocateInfo info{ .sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = kind.flags ? &flags : nullptr,
+                    .allocationSize = kind.size, .memoryTypeIndex = kind.type };
+                return VULKAN_HPP_DEFAULT_DISPATCHER.vkAllocateMemory(device, &info, nullptr, &memory) == VK_SUCCESS;
+            },
+            [device = static_cast<VkDevice>(device)](const VkDeviceMemory &memory) { VULKAN_HPP_DEFAULT_DISPATCHER.vkFreeMemory(device, memory, nullptr); },
+            [] {
+#ifdef __ANDROID__
+                pthread_setname_np(pthread_self(), "ecv-gpu-memory");
+#endif
+            });
+
         vma::VulkanFunctions vulkan_functions{
             .vkGetInstanceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr,
-            .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr
+            .vkGetDeviceProcAddr = VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr,
+            .vkAllocateMemory = allocate_block,
+            .vkFreeMemory = free_block
         };
 
         vma::AllocatorCreateInfo allocator_info = {
@@ -1342,6 +1397,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             .flags = {},
             .physicalDevice = physical_device,
             .device = device,
+            .preferredLargeHeapBlockSize = block_bytes,
             .pVulkanFunctions = &vulkan_functions,
             .instance = instance,
             .vulkanApiVersion = VK_API_VERSION_1_0,
@@ -2106,6 +2162,7 @@ void VKState::cleanup() {
     multithread_command_pool = nullptr;
 
     allocator.destroy();
+    memory_stock.stop();
 
     vkutil::deinit();
 

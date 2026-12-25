@@ -16,6 +16,8 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 
+#pragma once
+
 // Images that belong to a content, not to an address. Games that stream their textures push them together in memory all the time
 // (Killzone: 95 of 100 uploads were of pixels the GPU had already, at another address), and the same pixels often lie at several
 // addresses at once. Every address with the same content uses the same image; an image nobody uses any more is kept for a while, for

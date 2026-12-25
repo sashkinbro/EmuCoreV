@@ -60,6 +60,7 @@ add_executable(core_host_tests
     texture_policy_tests.cpp
     texture_memory_tests.cpp
     shared_images_tests.cpp
+    memory_stock_tests.cpp
     first_frame_settle_tests.cpp
     camera_mic_tests.cpp
     camera_pipeline_tests.cpp

@@ -23,6 +23,7 @@
 #include <renderer/vulkan/colour_format_model.h>
 #include <renderer/vulkan/depth_stencil_model.h>
 #include <renderer/vulkan/gpu_caps.h>
+#include <renderer/vulkan/memory_stock.h>
 #include <renderer/vulkan/msaa.h>
 #include <renderer/vulkan/overlay_renderer.h>
 #include <renderer/vulkan/decode_cost.h>
@@ -167,6 +168,8 @@ struct VKState : public renderer::State {
     }
 
     vma::Allocator allocator;
+    // the memory blocks the allocator cuts images and buffers out of (create_allocator)
+    MemoryStock<VkDeviceMemory> memory_stock;
 
     uint32_t general_family_index = 0;
     uint32_t transfer_family_index = 0;
