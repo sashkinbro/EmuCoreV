@@ -2329,7 +2329,7 @@
     <string name="controls_editor_layout_applied">Układ zastosowany</string>
     <string name="controls_editor_layout_delete">Usuń</string>
     <string name="controls_editor_layout_delete_confirm">Dotknij Usuń ponownie, aby go usunąć</string>
-    <string name="controls_hotkeys_desc_v">Przytrzymaj Select i naciśnij przycisk, by zapisać, wczytać, wstrzymać lub otworzyć menu</string>
+    <string name="controls_hotkeys_desc_v">Przytrzymaj Select i naciśnij przycisk, by zapisać, wczytać, wstrzymać, otworzyć poradnik lub menu</string>
     <string name="controls_remap_help_v">Zmiana przypisań zmienia to, co gra otrzymuje z nakładki dotykowej i z padów. Można ją ustawić dla wszystkich gier lub dla jednej w menedżerze gry.</string>
     <string name="game_menu_handle_gestures_help_v">Szybkie akcje to mały panel obok uchwytu: szybki zapis, szybkie wczytanie, zrzut ekranu i menu, bez pauzowania gry. Wybierz, który gest otwiera panel, a który pełne menu gry. W trybie „Tylko szybkie akcje” menu otwiera przycisk w panelu. Zrzuty trafiają do Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Ma znaczenie, gdy podłączono kilka kontrolerów, np. w trybie PS TV: kontroler Bluetooth lub USB staje się graczem 1 przed wbudowanym sterowaniem urządzenia przenośnego, które przechodzi na gracza 2. Wyłącz, aby wbudowane sterowanie zostało graczem 1.</string>
@@ -2555,4 +2555,28 @@
     <string name="tv_web_no_space">Za mało miejsca na telewizorze</string>
     <string name="tv_web_wrong_code">Zły kod</string>
     <string name="tv_web_lost">Telewizor nie odpowiada. Nie zamykaj na nim ekranu przesyłania.</string>
+    <string name="guide_open">Poradnik</string>
+    <string name="guide_list">Poradniki</string>
+    <string name="guide_empty">Nie ma jeszcze poradnika</string>
+    <string name="guide_empty_text">Dodaj opis przejścia: plik tekstowy (TXT, MD, HTML) lub PDF. Otwiera się nad wstrzymaną grą i pamięta, gdzie skończono czytać.</string>
+    <string name="guide_add">Dodaj plik</string>
+    <string name="guide_read_percent">Przeczytano %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Zamknij</string>
+    <string name="guide_delete">Usuń poradnik</string>
+    <string name="guide_delete_text">„%1$s” zostanie usunięty z aplikacji. Oryginalny plik zostanie na swoim miejscu.</string>
+    <string name="guide_delete_confirm">Usuń</string>
+    <string name="guide_too_large">Ten plik jest za duży na poradnik.</string>
+    <string name="guide_unreadable">Tego pliku nie da się odczytać jako poradnika. Wybierz plik tekstowy lub PDF.</string>
+    <string name="guide_search">Szukaj</string>
+    <string name="guide_search_hint">Szukany tekst</string>
+    <string name="guide_search_none">Nie znaleziono</string>
+    <string name="guide_search_next">Następny wynik</string>
+    <string name="guide_search_previous">Poprzedni wynik</string>
+    <string name="guide_search_close">Zamknij wyszukiwanie</string>
+    <string name="guide_smaller">Mniejszy tekst</string>
+    <string name="guide_larger">Większy tekst</string>
+    <string name="guide_encoding">Kodowanie tekstu</string>
+    <string name="guide_encoding_auto">Automatyczne</string>
+    <string name="guide_encoding_text">Jeśli poradnik pokazuje złe litery, wybierz kodowanie, w którym go zapisano.</string>
 </resources>

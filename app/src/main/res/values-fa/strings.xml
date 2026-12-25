@@ -2320,7 +2320,7 @@
     <string name="controls_editor_layout_applied">چیدمان اعمال شد</string>
     <string name="controls_editor_layout_delete">حذف</string>
     <string name="controls_editor_layout_delete_confirm">برای حذف، دوباره روی حذف بزنید</string>
-    <string name="controls_hotkeys_desc_v">Select را نگه دارید و دکمه‌ای را بزنید تا ذخیره، بارگذاری، توقف یا باز کردن منو انجام شود</string>
+    <string name="controls_hotkeys_desc_v">Select را نگه دارید و دکمه‌ای را بزنید تا ذخیره، بارگذاری، توقف، باز کردن راهنما یا منو انجام شود</string>
     <string name="controls_remap_help_v">نگاشت دوباره چیزی را که بازی از کنترل لمسی و دسته‌ها دریافت می‌کند تغییر می‌دهد. می‌توان آن را برای همه بازی‌ها یا در مدیر بازی برای یک بازی تنظیم کرد.</string>
     <string name="game_menu_handle_gestures_help_v">کارهای سریع یک پنل کوچک کنار دستگیره است: ذخیره سریع، بارگذاری سریع، عکس صفحه و منو، بدون توقف بازی. انتخاب کنید کدام حرکت آن را باز کند و کدام منوی کامل بازی را. در حالت «فقط کارهای سریع»، منو با یک دکمه در پنل باز می‌شود. عکس‌ها در Pictures/EmuCoreV ذخیره می‌شوند.</string>
     <string name="settings_help_gamepad_external_player_one_v">وقتی چند دسته وصل است اهمیت دارد، مثلاً در حالت PS TV: دسته Bluetooth یا USB پیش از کنترل‌های داخلی دستگاه دستی بازیکن ۱ می‌شود و کنترل‌های داخلی به بازیکن ۲ می‌روند. برای ماندن کنترل‌های داخلی به‌عنوان بازیکن ۱ آن را خاموش کنید.</string>
@@ -2546,4 +2546,28 @@
     <string name="tv_web_no_space">فضای کافی روی تلویزیون نیست</string>
     <string name="tv_web_wrong_code">کد نادرست است</string>
     <string name="tv_web_lost">تلویزیون پاسخ نمی‌دهد. صفحه انتقال را روی آن باز نگه دارید.</string>
+    <string name="guide_open">راهنمای بازی</string>
+    <string name="guide_list">راهنماهای بازی</string>
+    <string name="guide_empty">هنوز راهنمایی نیست</string>
+    <string name="guide_empty_text">راهنمای بازی را اضافه کنید: یک فایل متنی (TXT، MD، HTML) یا PDF. روی بازیِ متوقف‌شده باز می‌شود و جایی را که خواندن را رها کردید به یاد می‌سپارد.</string>
+    <string name="guide_add">افزودن فایل</string>
+    <string name="guide_read_percent">%1$d%% خوانده شده</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">بستن</string>
+    <string name="guide_delete">حذف راهنما</string>
+    <string name="guide_delete_text">«%1$s» از برنامه حذف می‌شود. فایل اصلی سر جایش می‌ماند.</string>
+    <string name="guide_delete_confirm">حذف</string>
+    <string name="guide_too_large">این فایل برای راهنما بیش از حد بزرگ است.</string>
+    <string name="guide_unreadable">این فایل را نمی‌توان به‌عنوان راهنما خواند. یک فایل متنی یا PDF انتخاب کنید.</string>
+    <string name="guide_search">جستجو</string>
+    <string name="guide_search_hint">متن مورد نظر</string>
+    <string name="guide_search_none">پیدا نشد</string>
+    <string name="guide_search_next">نتیجهٔ بعدی</string>
+    <string name="guide_search_previous">نتیجهٔ قبلی</string>
+    <string name="guide_search_close">بستن جستجو</string>
+    <string name="guide_smaller">متن کوچک‌تر</string>
+    <string name="guide_larger">متن بزرگ‌تر</string>
+    <string name="guide_encoding">رمزگذاری متن</string>
+    <string name="guide_encoding_auto">خودکار</string>
+    <string name="guide_encoding_text">اگر حروف راهنما نادرست نمایش داده می‌شوند، رمزگذاری‌ای را که با آن نوشته شده انتخاب کنید.</string>
 </resources>

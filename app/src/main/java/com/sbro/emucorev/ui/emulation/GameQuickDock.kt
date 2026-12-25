@@ -1,5 +1,6 @@
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.tvFocusFrame
 import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.foundation.BorderStroke
@@ -93,6 +94,7 @@ internal fun quickDockIcon(id: QuickDockActionId, paused: Boolean = false): Imag
     QuickDockActionId.CONTROLS -> Icons.Rounded.Gamepad
     QuickDockActionId.MENU -> Icons.Rounded.Menu
     QuickDockActionId.SWAP_SCREENS -> Icons.Rounded.SwapVert
+    QuickDockActionId.GUIDE -> Icons.AutoMirrored.Rounded.MenuBook
 }
 
 /** The label of a dock button. */
@@ -105,6 +107,7 @@ internal fun quickDockLabel(id: QuickDockActionId, paused: Boolean = false): Str
     QuickDockActionId.CONTROLS -> stringResource(R.string.game_dock_controls)
     QuickDockActionId.MENU -> stringResource(R.string.game_menu_title_short)
     QuickDockActionId.SWAP_SCREENS -> stringResource(R.string.dual_swap_screens)
+    QuickDockActionId.GUIDE -> stringResource(R.string.guide_open)
 }
 
 @Composable

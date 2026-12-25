@@ -2315,7 +2315,7 @@
     <string name="controls_editor_layout_applied">Tata letak diterapkan</string>
     <string name="controls_editor_layout_delete">Hapus</string>
     <string name="controls_editor_layout_delete_confirm">Ketuk hapus sekali lagi untuk menghapusnya</string>
-    <string name="controls_hotkeys_desc_v">Tahan Select lalu tekan tombol untuk simpan, muat, jeda, atau buka menu</string>
+    <string name="controls_hotkeys_desc_v">Tahan Select lalu tekan tombol untuk simpan, muat, jeda, buka panduan, atau buka menu</string>
     <string name="controls_remap_help_v">Pemetaan ulang mengubah apa yang diterima game dari kontrol sentuh dan gamepad. Bisa diatur untuk semua game atau untuk satu game di pengelola game.</string>
     <string name="game_menu_handle_gestures_help_v">Aksi cepat adalah panel kecil di samping gagang: simpan cepat, muat cepat, tangkapan layar, dan menu, tanpa menjeda game. Pilih gestur yang membukanya dan gestur yang membuka menu game lengkap. Dengan \"Hanya aksi cepat\", menu ada di satu tombol pada panel. Tangkapan layar disimpan ke Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Berlaku saat beberapa kontroler terhubung, misalnya dalam mode PS TV: kontroler Bluetooth atau USB menjadi Pemain 1 mendahului kontrol bawaan perangkat genggam, yang pindah ke Pemain 2. Matikan agar kontrol bawaan tetap menjadi Pemain 1.</string>
@@ -2541,4 +2541,28 @@
     <string name="tv_web_no_space">Ruang di TV tidak cukup</string>
     <string name="tv_web_wrong_code">Kode salah</string>
     <string name="tv_web_lost">TV tidak menjawab. Biarkan layar transfer tetap terbuka di TV.</string>
+    <string name="guide_open">Panduan</string>
+    <string name="guide_list">Panduan</string>
+    <string name="guide_empty">Belum ada panduan</string>
+    <string name="guide_empty_text">Tambahkan panduan permainan: berkas teks (TXT, MD, HTML) atau PDF. Panduan terbuka di atas game yang dijeda dan mengingat tempat terakhir Anda membaca.</string>
+    <string name="guide_add">Tambah berkas</string>
+    <string name="guide_read_percent">%1$d%% dibaca</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Tutup</string>
+    <string name="guide_delete">Hapus panduan</string>
+    <string name="guide_delete_text">“%1$s” akan dihapus dari aplikasi. Berkas aslinya tetap di tempatnya.</string>
+    <string name="guide_delete_confirm">Hapus</string>
+    <string name="guide_too_large">Berkas ini terlalu besar untuk panduan.</string>
+    <string name="guide_unreadable">Berkas ini tidak dapat dibaca sebagai panduan. Pilih berkas teks atau PDF.</string>
+    <string name="guide_search">Cari</string>
+    <string name="guide_search_hint">Teks yang dicari</string>
+    <string name="guide_search_none">Tidak ditemukan</string>
+    <string name="guide_search_next">Hasil berikutnya</string>
+    <string name="guide_search_previous">Hasil sebelumnya</string>
+    <string name="guide_search_close">Tutup pencarian</string>
+    <string name="guide_smaller">Teks lebih kecil</string>
+    <string name="guide_larger">Teks lebih besar</string>
+    <string name="guide_encoding">Enkode teks</string>
+    <string name="guide_encoding_auto">Otomatis</string>
+    <string name="guide_encoding_text">Jika panduan menampilkan huruf yang salah, pilih enkode yang dipakai saat menulisnya.</string>
 </resources>

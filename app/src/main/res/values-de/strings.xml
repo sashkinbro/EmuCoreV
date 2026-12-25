@@ -2319,7 +2319,7 @@
     <string name="controls_editor_layout_applied">Layout angewendet</string>
     <string name="controls_editor_layout_delete">Löschen</string>
     <string name="controls_editor_layout_delete_confirm">Zum Entfernen erneut auf Löschen tippen</string>
-    <string name="controls_hotkeys_desc_v">Select halten und eine Taste drücken: speichern, laden, pausieren oder Menü öffnen</string>
+    <string name="controls_hotkeys_desc_v">Select halten und eine Taste drücken: speichern, laden, pausieren, Lösung oder Menü öffnen</string>
     <string name="controls_remap_help_v">Neubelegungen ändern, was das Spiel vom Touch-Overlay und von Gamepads empfängt. Sie gelten für alle Spiele oder im Spielmanager für ein einzelnes Spiel.</string>
     <string name="game_menu_handle_gestures_help_v">Schnellaktionen sind ein kleines Panel neben dem Griff: Schnellspeichern, Schnellladen, Screenshot und Menü, ohne das Spiel zu pausieren. Wähle, welche Geste das Panel und welche das volle Spielmenü öffnet. Bei „Nur Schnellaktionen“ ist das Menü eine Taste im Panel. Screenshots landen in Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Wirkt, wenn mehrere Controller verbunden sind, etwa im PS-TV-Modus: Ein Bluetooth- oder USB-Controller wird Spieler 1 vor der eingebauten Steuerung eines Handhelds, die zu Spieler 2 wechselt. Ausschalten, damit die eingebaute Steuerung Spieler 1 bleibt.</string>
@@ -2545,4 +2545,28 @@
     <string name="tv_web_no_space">Nicht genug Platz auf dem Fernseher</string>
     <string name="tv_web_wrong_code">Falscher Code</string>
     <string name="tv_web_lost">Der Fernseher antwortet nicht. Lass dort den Übertragungsbildschirm offen.</string>
+    <string name="guide_open">Lösung</string>
+    <string name="guide_list">Lösungen</string>
+    <string name="guide_empty">Noch keine Lösung</string>
+    <string name="guide_empty_text">Füge eine Komplettlösung hinzu: eine Textdatei (TXT, MD, HTML) oder ein PDF. Sie öffnet sich über dem pausierten Spiel und merkt sich, wo du aufgehört hast.</string>
+    <string name="guide_add">Datei hinzufügen</string>
+    <string name="guide_read_percent">%1$d %% gelesen</string>
+    <string name="guide_place">%1$s · %2$d %%</string>
+    <string name="guide_close">Schließen</string>
+    <string name="guide_delete">Lösung löschen</string>
+    <string name="guide_delete_text">„%1$s“ wird aus der App entfernt. Die ursprüngliche Datei bleibt, wo sie ist.</string>
+    <string name="guide_delete_confirm">Löschen</string>
+    <string name="guide_too_large">Diese Datei ist für eine Lösung zu groß.</string>
+    <string name="guide_unreadable">Diese Datei lässt sich nicht als Lösung lesen. Wähle eine Textdatei oder ein PDF.</string>
+    <string name="guide_search">Suchen</string>
+    <string name="guide_search_hint">Gesuchter Text</string>
+    <string name="guide_search_none">Nicht gefunden</string>
+    <string name="guide_search_next">Nächster Treffer</string>
+    <string name="guide_search_previous">Vorheriger Treffer</string>
+    <string name="guide_search_close">Suche schließen</string>
+    <string name="guide_smaller">Kleinerer Text</string>
+    <string name="guide_larger">Größerer Text</string>
+    <string name="guide_encoding">Textkodierung</string>
+    <string name="guide_encoding_auto">Automatisch</string>
+    <string name="guide_encoding_text">Zeigt die Lösung falsche Buchstaben, wähle die Kodierung, in der sie geschrieben wurde.</string>
 </resources>

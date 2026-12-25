@@ -42,7 +42,8 @@ object KeyboardMouseManager {
 
     enum class ShortcutAction {
         QUICK_SAVE,
-        QUICK_LOAD
+        QUICK_LOAD,
+        OPEN_GUIDE
     }
 
     data class ConnectionState(
@@ -686,6 +687,7 @@ object KeyboardMouseManager {
         val shortcut = when (actionId) {
             KeyboardMouseActions.ACTION_QUICK_SAVE -> ShortcutAction.QUICK_SAVE
             KeyboardMouseActions.ACTION_QUICK_LOAD -> ShortcutAction.QUICK_LOAD
+            KeyboardMouseActions.ACTION_OPEN_GUIDE -> ShortcutAction.OPEN_GUIDE
             else -> return
         }
         _shortcuts.tryEmit(shortcut)

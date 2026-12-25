@@ -898,5 +898,6 @@ internal fun keyboardMouseActionLabel(actionId: String): String = when (actionId
     "r3" -> "R3"
     KeyboardMouseActions.ACTION_QUICK_SAVE -> stringResource(R.string.emulation_quickbar_quick_save)
     KeyboardMouseActions.ACTION_QUICK_LOAD -> stringResource(R.string.emulation_quickbar_quick_load)
+    KeyboardMouseActions.ACTION_OPEN_GUIDE -> stringResource(R.string.guide_open)
     else -> actionId.replace('_', ' ')
 }

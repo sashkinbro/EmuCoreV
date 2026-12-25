@@ -2339,7 +2339,7 @@
     <string name="controls_editor_layout_applied">تم تطبيق التخطيط</string>
     <string name="controls_editor_layout_delete">حذف</string>
     <string name="controls_editor_layout_delete_confirm">اضغط على حذف مرة أخرى لإزالته</string>
-    <string name="controls_hotkeys_desc_v">اضغط مع الاستمرار على Select ثم زرًا للحفظ أو التحميل أو الإيقاف المؤقت أو فتح القائمة</string>
+    <string name="controls_hotkeys_desc_v">اضغط مع الاستمرار على Select ثم زرًا للحفظ أو التحميل أو الإيقاف المؤقت أو فتح الدليل أو القائمة</string>
     <string name="controls_remap_help_v">تغيّر إعادة التعيين ما تستقبله اللعبة من الأزرار اللمسية وأذرع التحكم. يمكن ضبطها لكل الألعاب أو للعبة واحدة من مدير اللعبة.</string>
     <string name="game_menu_handle_gestures_help_v">الإجراءات السريعة لوحة صغيرة بجانب المقبض: حفظ سريع وتحميل سريع ولقطة شاشة والقائمة، دون إيقاف اللعبة. اختر الإيماءة التي تفتحها والإيماءة التي تفتح قائمة اللعبة الكاملة. في وضع \"الإجراءات السريعة فقط\" تُفتح القائمة بزر في اللوحة. تُحفظ اللقطات في Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">يهم عند توصيل عدة أذرع تحكم، مثلًا في وضع PS TV: يصبح ذراع Bluetooth أو USB هو اللاعب 1 قبل أزرار الجهاز المحمول المدمجة، التي تنتقل إلى اللاعب 2. أوقفه لإبقاء الأزرار المدمجة للاعب 1.</string>
@@ -2565,4 +2565,28 @@
     <string name="tv_web_no_space">لا توجد مساحة كافية على التلفاز</string>
     <string name="tv_web_wrong_code">رمز خاطئ</string>
     <string name="tv_web_lost">التلفاز لا يستجيب. أبقِ شاشة النقل مفتوحة عليه.</string>
+    <string name="guide_open">دليل اللعبة</string>
+    <string name="guide_list">أدلة اللعبة</string>
+    <string name="guide_empty">لا يوجد دليل بعد</string>
+    <string name="guide_empty_text">أضف دليلًا للعبة: ملفًا نصيًا (TXT أو MD أو HTML) أو ملف PDF. يُفتح فوق اللعبة المتوقفة مؤقتًا ويتذكر الموضع الذي توقفت عنده.</string>
+    <string name="guide_add">إضافة ملف</string>
+    <string name="guide_read_percent">قُرئ %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">إغلاق</string>
+    <string name="guide_delete">حذف الدليل</string>
+    <string name="guide_delete_text">سيُزال «%1$s» من التطبيق. يبقى الملف الأصلي في مكانه.</string>
+    <string name="guide_delete_confirm">حذف</string>
+    <string name="guide_too_large">هذا الملف أكبر من أن يكون دليلًا.</string>
+    <string name="guide_unreadable">تتعذر قراءة هذا الملف كدليل. اختر ملفًا نصيًا أو ملف PDF.</string>
+    <string name="guide_search">بحث</string>
+    <string name="guide_search_hint">النص المطلوب</string>
+    <string name="guide_search_none">لم يُعثر على شيء</string>
+    <string name="guide_search_next">النتيجة التالية</string>
+    <string name="guide_search_previous">النتيجة السابقة</string>
+    <string name="guide_search_close">إغلاق البحث</string>
+    <string name="guide_smaller">تصغير النص</string>
+    <string name="guide_larger">تكبير النص</string>
+    <string name="guide_encoding">ترميز النص</string>
+    <string name="guide_encoding_auto">تلقائي</string>
+    <string name="guide_encoding_text">إذا ظهرت حروف خاطئة في الدليل فاختر الترميز الذي كُتب به.</string>
 </resources>

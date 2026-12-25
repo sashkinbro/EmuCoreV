@@ -2313,7 +2313,7 @@
     <string name="controls_editor_layout_applied">布局已应用</string>
     <string name="controls_editor_layout_delete">删除</string>
     <string name="controls_editor_layout_delete_confirm">再次点击删除即可移除</string>
-    <string name="controls_hotkeys_desc_v">按住 Select 再按按键即可存档、读档、暂停或打开菜单</string>
+    <string name="controls_hotkeys_desc_v">按住 Select 再按按键即可存档、读档、暂停、打开攻略或菜单</string>
     <string name="controls_remap_help_v">重映射会改变游戏从触屏按键和手柄收到的输入。可对所有游戏生效，也可在游戏管理器中为单个游戏设置。</string>
     <string name="game_menu_handle_gestures_help_v">快捷操作是把手旁的小面板：快速存档、快速读档、截图和菜单，无需暂停游戏。选择用哪个手势打开它、哪个手势打开完整的游戏菜单。选择“仅快捷操作”时，可通过面板中的按钮打开菜单。截图保存在 Pictures/EmuCoreV。</string>
     <string name="settings_help_gamepad_external_player_one_v">连接多个手柄时生效，例如 PS TV 模式：蓝牙或 USB 手柄会先于掌机内置按键成为玩家 1，内置按键改为玩家 2。关闭后内置按键保持为玩家 1。</string>
@@ -2539,4 +2539,28 @@
     <string name="tv_web_no_space">电视空间不足</string>
     <string name="tv_web_wrong_code">验证码错误</string>
     <string name="tv_web_lost">电视没有响应。请在电视上保持传输屏幕打开。</string>
+    <string name="guide_open">攻略</string>
+    <string name="guide_list">攻略</string>
+    <string name="guide_empty">还没有攻略</string>
+    <string name="guide_empty_text">添加游戏攻略：文本文件（TXT、MD、HTML）或 PDF。它会在暂停的游戏上方打开，并记住你读到的位置。</string>
+    <string name="guide_add">添加文件</string>
+    <string name="guide_read_percent">已读 %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">关闭</string>
+    <string name="guide_delete">删除攻略</string>
+    <string name="guide_delete_text">“%1$s”将从应用中移除，原文件不受影响。</string>
+    <string name="guide_delete_confirm">删除</string>
+    <string name="guide_too_large">文件太大，不能作为攻略。</string>
+    <string name="guide_unreadable">无法将此文件作为攻略读取。请选择文本文件或 PDF。</string>
+    <string name="guide_search">搜索</string>
+    <string name="guide_search_hint">要查找的文字</string>
+    <string name="guide_search_none">未找到</string>
+    <string name="guide_search_next">下一个结果</string>
+    <string name="guide_search_previous">上一个结果</string>
+    <string name="guide_search_close">关闭搜索</string>
+    <string name="guide_smaller">缩小文字</string>
+    <string name="guide_larger">放大文字</string>
+    <string name="guide_encoding">文字编码</string>
+    <string name="guide_encoding_auto">自动</string>
+    <string name="guide_encoding_text">如果攻略显示乱码，请选择它所用的编码。</string>
 </resources>

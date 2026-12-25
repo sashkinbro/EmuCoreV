@@ -277,6 +277,7 @@ fun EmulationOverlayHost(
     val globalKeyboardMouseSettings by KeyboardMouseManager.globalSettings.collectAsState()
     var showKeyboardMouseSettings by remember(gameId) { mutableStateOf(false) }
     var showGamepadMapping by remember(gameId) { mutableStateOf(false) }
+    val guide = remember { GameGuide() }
     LaunchedEffect(keyboardMouseOverride) {
         KeyboardMouseManager.setPerGameOverride(keyboardMouseOverride)
     }
@@ -378,7 +379,7 @@ fun EmulationOverlayHost(
                         overlayBridge.effectiveOverlayMask != 0
                 )
             )
-    val effectivePaused = userPaused || menuOpen || controlsEditMode || saveStateBusyLoading ||
+    val effectivePaused = userPaused || menuOpen || guide.isOpen || controlsEditMode || saveStateBusyLoading ||
         saveStateBusySaving || autoSaving || activity.exitInProgress || pendingSaveStateAction != null || saveStateFailure != null
     val lifecycleOwner = LocalLifecycleOwner.current
     var inputResumed by remember(lifecycleOwner) {
@@ -459,7 +460,7 @@ fun EmulationOverlayHost(
                     saveStateBusy = false
                     saveStateBusySaving = false
                     saveStateBusyLoading = false
-                    activity.exitInProgress || activity.autoSaveInProgress || userPaused || menuOpen ||
+                    activity.exitInProgress || activity.autoSaveInProgress || userPaused || menuOpen || guide.isOpen ||
                         controlsEditMode || pendingSaveStateAction != null
                 }
             ) {
@@ -583,7 +584,7 @@ fun EmulationOverlayHost(
         }
     }
 
-    val keyboardMouseInputActive = inputResumed && !menuOpen && !controlsEditMode && !userPaused &&
+    val keyboardMouseInputActive = inputResumed && !menuOpen && !guide.isOpen && !controlsEditMode && !userPaused &&
         !nativeImeActive && !activity.exitInProgress && !saveStateBusy && !waitingForStateFrame &&
         pendingSaveStateAction == null && saveStateFailure == null && !launchStateLoading.active
     LaunchedEffect(keyboardMouseInputActive) {
@@ -600,6 +601,7 @@ fun EmulationOverlayHost(
             when (shortcut) {
                 KeyboardMouseManager.ShortcutAction.QUICK_SAVE -> requestQuickSave()
                 KeyboardMouseManager.ShortcutAction.QUICK_LOAD -> requestQuickLoad()
+                KeyboardMouseManager.ShortcutAction.OPEN_GUIDE -> guide.open()
             }
         }
     }
@@ -1000,6 +1002,7 @@ fun EmulationOverlayHost(
         val menuCallbacks = EmulationMenuCallbacks(
             onCloseMenu = { menuOpen = false },
             onRearTouchSettings = { showRearTouchSettings = true },
+            onOpenGuide = guide::open,
             onPauseToggle = {
                 if (effectivePaused) {
                     userPaused = false
@@ -1192,6 +1195,7 @@ fun EmulationOverlayHost(
                     ControlPreferences.HOTKEY_QUICK_SAVE -> if (!menuOpen && !controlsEditMode) requestQuickSave()
                     ControlPreferences.HOTKEY_QUICK_LOAD -> if (!menuOpen && !controlsEditMode) requestQuickLoad()
                     ControlPreferences.HOTKEY_PAUSE -> currentPauseToggle()
+                    ControlPreferences.HOTKEY_OPEN_GUIDE -> if (!controlsEditMode) guide.open()
                     ControlPreferences.HOTKEY_OPEN_MENU -> if (!controlsEditMode) {
                         menuOpen = !menuOpen
                         menuButtonVisible = true
@@ -1393,6 +1397,7 @@ fun EmulationOverlayHost(
                         QuickDockActionId.PAUSE -> menuCallbacks.onPauseToggle()
                         QuickDockActionId.CONTROLS -> menuCallbacks.onControlsVisibility()
                         QuickDockActionId.MENU -> handleOpen(HandleTarget.MENU)
+                        QuickDockActionId.GUIDE -> { quickDockOpen = false; guide.open() }
                         QuickDockActionId.SWAP_SCREENS -> { quickDockOpen = false; swapScreens?.invoke() }
                     }
                 }
@@ -1516,6 +1521,8 @@ fun EmulationOverlayHost(
                 onDismiss = { showGamepadMapping = false }
             )
         }
+
+        GameGuideHost(guide, gameId, gameTitle)
 
         if (showKeyboardMouseSettings) {
             KeyboardMouseSettingsDialog(

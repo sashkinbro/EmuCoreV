@@ -2329,7 +2329,7 @@
     <string name="controls_editor_layout_applied">Макет применён</string>
     <string name="controls_editor_layout_delete">Удалить</string>
     <string name="controls_editor_layout_delete_confirm">Нажмите «Удалить» ещё раз, чтобы убрать макет</string>
-    <string name="controls_hotkeys_desc_v">Зажмите Select и нажмите кнопку, чтобы сохранить, загрузить, поставить паузу или открыть меню</string>
+    <string name="controls_hotkeys_desc_v">Зажмите Select и нажмите кнопку, чтобы сохранить, загрузить, поставить паузу, открыть гайд или меню</string>
     <string name="controls_remap_help_v">Переназначение меняет то, что игра получает от сенсорного оверлея и геймпадов. Его можно задать для всех игр или для одной игры в менеджере игры.</string>
     <string name="game_menu_handle_gestures_help_v">Быстрые действия — маленькая панель у ручки: быстрое сохранение, загрузка, снимок экрана и меню, без паузы игры. Выберите, какой жест открывает её, а какой — полное игровое меню. В режиме «Только быстрые действия» меню открывается кнопкой в панели. Снимки сохраняются в Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Важно, когда подключено несколько контроллеров, например в режиме PS TV: Bluetooth- или USB-контроллер становится игроком 1 раньше встроенного управления портативного устройства, которое переходит к игроку 2. Выключите, чтобы встроенное управление оставалось игроком 1.</string>
@@ -2555,4 +2555,28 @@
     <string name="tv_web_no_space">На телевизоре недостаточно места</string>
     <string name="tv_web_wrong_code">Неверный код</string>
     <string name="tv_web_lost">Телевизор не отвечает. Не закрывайте на нём экран передачи.</string>
+    <string name="guide_open">Гайд</string>
+    <string name="guide_list">Гайды</string>
+    <string name="guide_empty">Гайдов пока нет</string>
+    <string name="guide_empty_text">Добавьте прохождение: текстовый файл (TXT, MD, HTML) или PDF. Он откроется поверх игры на паузе и запомнит, где вы остановились.</string>
+    <string name="guide_add">Добавить файл</string>
+    <string name="guide_read_percent">Прочитано %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Закрыть</string>
+    <string name="guide_delete">Удалить гайд</string>
+    <string name="guide_delete_text">«%1$s» будет удалён из приложения. Сам файл останется там, где был.</string>
+    <string name="guide_delete_confirm">Удалить</string>
+    <string name="guide_too_large">Этот файл слишком большой для гайда.</string>
+    <string name="guide_unreadable">Этот файл не удалось прочитать как гайд. Выберите текстовый файл или PDF.</string>
+    <string name="guide_search">Поиск</string>
+    <string name="guide_search_hint">Что искать</string>
+    <string name="guide_search_none">Не найдено</string>
+    <string name="guide_search_next">Следующее совпадение</string>
+    <string name="guide_search_previous">Предыдущее совпадение</string>
+    <string name="guide_search_close">Закрыть поиск</string>
+    <string name="guide_smaller">Мельче текст</string>
+    <string name="guide_larger">Крупнее текст</string>
+    <string name="guide_encoding">Кодировка текста</string>
+    <string name="guide_encoding_auto">Автоматически</string>
+    <string name="guide_encoding_text">Если гайд показывает не те буквы, выберите кодировку, в которой он написан.</string>
 </resources>

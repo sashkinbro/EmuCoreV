@@ -2319,7 +2319,7 @@
     <string name="controls_editor_layout_applied">Düzen uygulandı</string>
     <string name="controls_editor_layout_delete">Sil</string>
     <string name="controls_editor_layout_delete_confirm">Kaldırmak için sil\'e tekrar dokunun</string>
-    <string name="controls_hotkeys_desc_v">Select basılıyken bir düğmeye basarak kaydet, yükle, duraklat veya menüyü aç</string>
+    <string name="controls_hotkeys_desc_v">Select basılıyken bir düğmeye basarak kaydet, yükle, duraklat, rehberi veya menüyü aç</string>
     <string name="controls_remap_help_v">Yeniden atama, oyunun dokunmatik kontrollerden ve oyun kumandalarından aldığı girdiyi değiştirir. Tüm oyunlar için ya da oyun yöneticisinde tek bir oyun için ayarlanabilir.</string>
     <string name="game_menu_handle_gestures_help_v">Hızlı işlemler, tutamacın yanında açılan küçük bir paneldir: hızlı kayıt, hızlı yükleme, ekran görüntüsü ve menü, oyunu duraklatmadan. Hangi hareketin paneli, hangisinin tam oyun menüsünü açacağını seçin. \"Yalnızca hızlı işlemler\" modunda menü paneldeki bir düğmeyle açılır. Ekran görüntüleri Pictures/EmuCoreV klasörüne kaydedilir.</string>
     <string name="settings_help_gamepad_external_player_one_v">Birden fazla kumanda bağlıyken, örneğin PS TV modunda önemlidir: Bluetooth veya USB kumanda, el cihazının yerleşik kontrollerinden önce Oyuncu 1 olur; yerleşik kontroller Oyuncu 2 olur. Yerleşik kontrollerin Oyuncu 1 kalması için kapatın.</string>
@@ -2545,4 +2545,28 @@
     <string name="tv_web_no_space">TV\'de yeterli yer yok</string>
     <string name="tv_web_wrong_code">Yanlış kod</string>
     <string name="tv_web_lost">TV yanıt vermiyor. Aktarım ekranını TV\'de açık tutun.</string>
+    <string name="guide_open">Rehber</string>
+    <string name="guide_list">Rehberler</string>
+    <string name="guide_empty">Henüz rehber yok</string>
+    <string name="guide_empty_text">Bir oyun rehberi ekleyin: metin dosyası (TXT, MD, HTML) veya PDF. Duraklatılmış oyunun üzerinde açılır ve kaldığınız yeri hatırlar.</string>
+    <string name="guide_add">Dosya ekle</string>
+    <string name="guide_read_percent">%%%1$d okundu</string>
+    <string name="guide_place">%1$s · %%%2$d</string>
+    <string name="guide_close">Kapat</string>
+    <string name="guide_delete">Rehberi sil</string>
+    <string name="guide_delete_text">“%1$s” uygulamadan kaldırılacak. Asıl dosya olduğu yerde kalır.</string>
+    <string name="guide_delete_confirm">Sil</string>
+    <string name="guide_too_large">Bu dosya bir rehber için fazla büyük.</string>
+    <string name="guide_unreadable">Bu dosya rehber olarak okunamıyor. Bir metin dosyası veya PDF seçin.</string>
+    <string name="guide_search">Ara</string>
+    <string name="guide_search_hint">Aranacak metin</string>
+    <string name="guide_search_none">Bulunamadı</string>
+    <string name="guide_search_next">Sonraki sonuç</string>
+    <string name="guide_search_previous">Önceki sonuç</string>
+    <string name="guide_search_close">Aramayı kapat</string>
+    <string name="guide_smaller">Daha küçük metin</string>
+    <string name="guide_larger">Daha büyük metin</string>
+    <string name="guide_encoding">Metin kodlaması</string>
+    <string name="guide_encoding_auto">Otomatik</string>
+    <string name="guide_encoding_text">Rehber yanlış harfler gösteriyorsa yazıldığı kodlamayı seçin.</string>
 </resources>

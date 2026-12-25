@@ -2324,7 +2324,7 @@
     <string name="controls_editor_layout_applied">Layout applicato</string>
     <string name="controls_editor_layout_delete">Elimina</string>
     <string name="controls_editor_layout_delete_confirm">Tocca di nuovo Elimina per rimuoverlo</string>
-    <string name="controls_hotkeys_desc_v">Tieni premuto Select e premi un pulsante per salvare, caricare, mettere in pausa o aprire il menu</string>
+    <string name="controls_hotkeys_desc_v">Tieni premuto Select e premi un pulsante per salvare, caricare, mettere in pausa, aprire la guida o il menu</string>
     <string name="controls_remap_help_v">La rimappatura cambia ciò che il gioco riceve dai controlli touch e dai gamepad. Si può impostare per tutti i giochi o per un singolo gioco nel gestore giochi.</string>
     <string name="game_menu_handle_gestures_help_v">Le azioni rapide sono un piccolo pannello accanto alla linguetta: salvataggio rapido, caricamento rapido, screenshot e menu, senza mettere in pausa il gioco. Scegli quale gesto lo apre e quale apre il menu di gioco completo. Con «Solo azioni rapide», il menu è un pulsante nel pannello. Gli screenshot vanno in Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Conta quando sono collegati più controller, per esempio in modalità PS TV: un controller Bluetooth o USB diventa il Giocatore 1 prima dei comandi integrati di una console portatile, che passano al Giocatore 2. Disattivalo per tenere i comandi integrati come Giocatore 1.</string>
@@ -2550,4 +2550,28 @@
     <string name="tv_web_no_space">Spazio insufficiente sul televisore</string>
     <string name="tv_web_wrong_code">Codice errato</string>
     <string name="tv_web_lost">Il televisore non risponde. Tieni aperta la schermata di trasferimento.</string>
+    <string name="guide_open">Guida</string>
+    <string name="guide_list">Guide</string>
+    <string name="guide_empty">Ancora nessuna guida</string>
+    <string name="guide_empty_text">Aggiungi una soluzione del gioco: un file di testo (TXT, MD, HTML) o un PDF. Si apre sopra il gioco in pausa e ricorda dove hai smesso di leggere.</string>
+    <string name="guide_add">Aggiungi file</string>
+    <string name="guide_read_percent">Letto al %1$d%%</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">Chiudi</string>
+    <string name="guide_delete">Elimina guida</string>
+    <string name="guide_delete_text">«%1$s» verrà rimosso dall’app. Il file originale resta dov’è.</string>
+    <string name="guide_delete_confirm">Elimina</string>
+    <string name="guide_too_large">Questo file è troppo grande per una guida.</string>
+    <string name="guide_unreadable">Questo file non può essere letto come guida. Scegli un file di testo o un PDF.</string>
+    <string name="guide_search">Cerca</string>
+    <string name="guide_search_hint">Testo da trovare</string>
+    <string name="guide_search_none">Non trovato</string>
+    <string name="guide_search_next">Risultato successivo</string>
+    <string name="guide_search_previous">Risultato precedente</string>
+    <string name="guide_search_close">Chiudi ricerca</string>
+    <string name="guide_smaller">Testo più piccolo</string>
+    <string name="guide_larger">Testo più grande</string>
+    <string name="guide_encoding">Codifica del testo</string>
+    <string name="guide_encoding_auto">Automatica</string>
+    <string name="guide_encoding_text">Se la guida mostra lettere sbagliate, scegli la codifica con cui è stata scritta.</string>
 </resources>

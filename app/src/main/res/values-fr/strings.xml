@@ -2324,7 +2324,7 @@
     <string name="controls_editor_layout_applied">Disposition appliquée</string>
     <string name="controls_editor_layout_delete">Supprimer</string>
     <string name="controls_editor_layout_delete_confirm">Touchez à nouveau Supprimer pour la retirer</string>
-    <string name="controls_hotkeys_desc_v">Maintenez Select et appuyez sur un bouton pour sauvegarder, charger, mettre en pause ou ouvrir le menu</string>
+    <string name="controls_hotkeys_desc_v">Maintenez Select et appuyez sur un bouton pour sauvegarder, charger, mettre en pause, ouvrir le guide ou le menu</string>
     <string name="controls_remap_help_v">La réaffectation change ce que le jeu reçoit des commandes tactiles et des manettes. Elle s’applique à tous les jeux ou à un seul via le gestionnaire de jeu.</string>
     <string name="game_menu_handle_gestures_help_v">Les actions rapides sont un petit panneau près de la poignée : sauvegarde rapide, chargement rapide, capture et menu, sans mettre le jeu en pause. Choisissez quel geste l’ouvre et lequel ouvre le menu de jeu complet. Avec « Actions rapides uniquement », le menu est accessible par un bouton du panneau. Les captures vont dans Pictures/EmuCoreV.</string>
     <string name="settings_help_gamepad_external_player_one_v">Utile quand plusieurs manettes sont connectées, par exemple en mode PS TV : une manette Bluetooth ou USB devient le joueur 1 avant les commandes intégrées d’une console portable, qui passent au joueur 2. Désactivez-le pour garder les commandes intégrées en joueur 1.</string>
@@ -2550,4 +2550,28 @@
     <string name="tv_web_no_space">Pas assez d’espace sur le téléviseur</string>
     <string name="tv_web_wrong_code">Code incorrect</string>
     <string name="tv_web_lost">Le téléviseur ne répond pas. Gardez-y l’écran de transfert ouvert.</string>
+    <string name="guide_open">Guide</string>
+    <string name="guide_list">Guides</string>
+    <string name="guide_empty">Aucun guide pour l’instant</string>
+    <string name="guide_empty_text">Ajoutez une solution du jeu : un fichier texte (TXT, MD, HTML) ou un PDF. Elle s’ouvre par-dessus le jeu en pause et retient l’endroit où vous vous êtes arrêté.</string>
+    <string name="guide_add">Ajouter un fichier</string>
+    <string name="guide_read_percent">%1$d %% lu</string>
+    <string name="guide_place">%1$s · %2$d %%</string>
+    <string name="guide_close">Fermer</string>
+    <string name="guide_delete">Supprimer le guide</string>
+    <string name="guide_delete_text">« %1$s » sera retiré de l’application. Le fichier d’origine reste à sa place.</string>
+    <string name="guide_delete_confirm">Supprimer</string>
+    <string name="guide_too_large">Ce fichier est trop volumineux pour un guide.</string>
+    <string name="guide_unreadable">Ce fichier ne peut pas être lu comme un guide. Choisissez un fichier texte ou un PDF.</string>
+    <string name="guide_search">Rechercher</string>
+    <string name="guide_search_hint">Texte à trouver</string>
+    <string name="guide_search_none">Introuvable</string>
+    <string name="guide_search_next">Résultat suivant</string>
+    <string name="guide_search_previous">Résultat précédent</string>
+    <string name="guide_search_close">Fermer la recherche</string>
+    <string name="guide_smaller">Texte plus petit</string>
+    <string name="guide_larger">Texte plus grand</string>
+    <string name="guide_encoding">Encodage du texte</string>
+    <string name="guide_encoding_auto">Automatique</string>
+    <string name="guide_encoding_text">Si le guide affiche de mauvaises lettres, choisissez l’encodage dans lequel il a été écrit.</string>
 </resources>

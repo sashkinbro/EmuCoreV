@@ -2319,7 +2319,7 @@
     <string name="controls_editor_layout_applied">लेआउट लागू किया गया</string>
     <string name="controls_editor_layout_delete">हटाएँ</string>
     <string name="controls_editor_layout_delete_confirm">हटाने के लिए फिर से हटाएँ पर टैप करें</string>
-    <string name="controls_hotkeys_desc_v">Select दबाए रखें और सेव, लोड, पॉज़ या मेनू खोलने के लिए बटन दबाएँ</string>
+    <string name="controls_hotkeys_desc_v">Select दबाए रखें और सेव, लोड, पॉज़, गाइड या मेनू खोलने के लिए बटन दबाएँ</string>
     <string name="controls_remap_help_v">रीमैपिंग वह बदलती है जो गेम को टच ओवरले और गेमपैड से मिलता है। इसे सभी गेम के लिए या गेम मैनेजर में किसी एक गेम के लिए सेट किया जा सकता है।</string>
     <string name="game_menu_handle_gestures_help_v">त्वरित क्रियाएँ हैंडल के पास एक छोटा पैनल है: क्विक सेव, क्विक लोड, स्क्रीनशॉट और मेनू, गेम रोके बिना। चुनें कि कौन-सा जेस्चर इसे खोले और कौन-सा पूरा गेम मेनू। \"केवल त्वरित क्रियाएँ\" में मेनू पैनल के एक बटन से खुलता है। स्क्रीनशॉट Pictures/EmuCoreV में सहेजे जाते हैं।</string>
     <string name="settings_help_gamepad_external_player_one_v">कई कंट्रोलर जुड़े होने पर काम आता है, जैसे PS TV मोड में: Bluetooth या USB कंट्रोलर हैंडहेल्ड के बिल्ट-इन कंट्रोल से पहले प्लेयर 1 बनता है, और बिल्ट-इन कंट्रोल प्लेयर 2 पर चले जाते हैं। बिल्ट-इन कंट्रोल को प्लेयर 1 रखने के लिए इसे बंद करें।</string>
@@ -2545,4 +2545,28 @@
     <string name="tv_web_no_space">TV पर पर्याप्त जगह नहीं है</string>
     <string name="tv_web_wrong_code">गलत कोड</string>
     <string name="tv_web_lost">TV जवाब नहीं दे रहा। उस पर ट्रांसफ़र स्क्रीन खुली रखें।</string>
+    <string name="guide_open">गाइड</string>
+    <string name="guide_list">गाइड</string>
+    <string name="guide_empty">अभी कोई गाइड नहीं है</string>
+    <string name="guide_empty_text">गेम का वॉकथ्रू जोड़ें: टेक्स्ट फ़ाइल (TXT, MD, HTML) या PDF। यह रुके हुए गेम के ऊपर खुलता है और याद रखता है कि आपने कहाँ तक पढ़ा था।</string>
+    <string name="guide_add">फ़ाइल जोड़ें</string>
+    <string name="guide_read_percent">%1$d%% पढ़ा</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">बंद करें</string>
+    <string name="guide_delete">गाइड हटाएँ</string>
+    <string name="guide_delete_text">“%1$s” ऐप से हटा दिया जाएगा। मूल फ़ाइल अपनी जगह पर रहेगी।</string>
+    <string name="guide_delete_confirm">हटाएँ</string>
+    <string name="guide_too_large">यह फ़ाइल गाइड के लिए बहुत बड़ी है।</string>
+    <string name="guide_unreadable">इस फ़ाइल को गाइड की तरह नहीं पढ़ा जा सकता। टेक्स्ट फ़ाइल या PDF चुनें।</string>
+    <string name="guide_search">खोजें</string>
+    <string name="guide_search_hint">खोजने का टेक्स्ट</string>
+    <string name="guide_search_none">नहीं मिला</string>
+    <string name="guide_search_next">अगला परिणाम</string>
+    <string name="guide_search_previous">पिछला परिणाम</string>
+    <string name="guide_search_close">खोज बंद करें</string>
+    <string name="guide_smaller">छोटा टेक्स्ट</string>
+    <string name="guide_larger">बड़ा टेक्स्ट</string>
+    <string name="guide_encoding">टेक्स्ट एन्कोडिंग</string>
+    <string name="guide_encoding_auto">अपने आप</string>
+    <string name="guide_encoding_text">अगर गाइड में गलत अक्षर दिखें, तो वह एन्कोडिंग चुनें जिसमें इसे लिखा गया था।</string>
 </resources>

@@ -2314,7 +2314,7 @@
     <string name="controls_editor_layout_applied">레이아웃을 적용했습니다</string>
     <string name="controls_editor_layout_delete">삭제</string>
     <string name="controls_editor_layout_delete_confirm">삭제하려면 삭제를 한 번 더 탭하세요</string>
-    <string name="controls_hotkeys_desc_v">Select를 누른 채 버튼을 눌러 저장, 불러오기, 일시정지, 메뉴 열기</string>
+    <string name="controls_hotkeys_desc_v">Select를 누른 채 버튼을 눌러 저장, 불러오기, 일시정지, 공략 열기, 메뉴 열기</string>
     <string name="controls_remap_help_v">재배치는 터치 오버레이와 게임패드에서 게임이 받는 입력을 바꿉니다. 모든 게임에 적용하거나 게임 관리자에서 게임별로 설정할 수 있습니다.</string>
     <string name="game_menu_handle_gestures_help_v">빠른 작업은 탭 옆에 나타나는 작은 패널로, 게임을 멈추지 않고 빠른 저장, 빠른 불러오기, 스크린샷, 메뉴를 쓸 수 있습니다. 어떤 제스처로 패널을 열고 어떤 제스처로 전체 게임 메뉴를 열지 고르세요. \"빠른 작업만\"에서는 패널의 버튼으로 메뉴를 엽니다. 스크린샷은 Pictures/EmuCoreV에 저장됩니다.</string>
     <string name="settings_help_gamepad_external_player_one_v">여러 컨트롤러를 연결했을 때(예: PS TV 모드) 적용됩니다. Bluetooth나 USB 컨트롤러가 휴대 기기 내장 컨트롤보다 먼저 플레이어 1이 되고, 내장 컨트롤은 플레이어 2로 바뀝니다. 내장 컨트롤을 플레이어 1로 유지하려면 끄세요.</string>
@@ -2540,4 +2540,28 @@
     <string name="tv_web_no_space">TV 공간이 부족합니다</string>
     <string name="tv_web_wrong_code">코드가 틀렸습니다</string>
     <string name="tv_web_lost">TV가 응답하지 않습니다. TV에서 전송 화면을 열어 두세요.</string>
+    <string name="guide_open">공략</string>
+    <string name="guide_list">공략</string>
+    <string name="guide_empty">아직 공략이 없습니다</string>
+    <string name="guide_empty_text">게임 공략을 추가하세요. 텍스트 파일(TXT, MD, HTML)이나 PDF를 쓸 수 있습니다. 일시정지된 게임 위에 열리고 읽던 위치를 기억합니다.</string>
+    <string name="guide_add">파일 추가</string>
+    <string name="guide_read_percent">%1$d%% 읽음</string>
+    <string name="guide_place">%1$s · %2$d%%</string>
+    <string name="guide_close">닫기</string>
+    <string name="guide_delete">공략 삭제</string>
+    <string name="guide_delete_text">‘%1$s’이(가) 앱에서 삭제됩니다. 원본 파일은 그대로 남습니다.</string>
+    <string name="guide_delete_confirm">삭제</string>
+    <string name="guide_too_large">공략으로 쓰기에는 파일이 너무 큽니다.</string>
+    <string name="guide_unreadable">이 파일은 공략으로 읽을 수 없습니다. 텍스트 파일이나 PDF를 선택하세요.</string>
+    <string name="guide_search">검색</string>
+    <string name="guide_search_hint">찾을 내용</string>
+    <string name="guide_search_none">찾을 수 없음</string>
+    <string name="guide_search_next">다음 결과</string>
+    <string name="guide_search_previous">이전 결과</string>
+    <string name="guide_search_close">검색 닫기</string>
+    <string name="guide_smaller">글자 작게</string>
+    <string name="guide_larger">글자 크게</string>
+    <string name="guide_encoding">텍스트 인코딩</string>
+    <string name="guide_encoding_auto">자동</string>
+    <string name="guide_encoding_text">글자가 깨져 보이면 공략이 작성된 인코딩을 선택하세요.</string>
 </resources>

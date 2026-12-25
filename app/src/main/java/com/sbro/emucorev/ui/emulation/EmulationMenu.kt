@@ -2,6 +2,7 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import com.sbro.emucorev.ui.common.focusFrame
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -578,6 +579,12 @@ private fun GameTab(
     config: VitaCoreConfig,
     callbacks: EmulationMenuCallbacks
 ) {
+    MenuTopAction(
+        icon = Icons.AutoMirrored.Rounded.MenuBook,
+        text = stringResource(R.string.guide_open),
+        onClick = callbacks.onOpenGuide,
+        modifier = Modifier.fillMaxWidth()
+    )
     MenuSection(title = stringResource(R.string.stats_title), subtitle = "", badge = null) {
         com.sbro.emucorev.ui.settings.PerformanceStatsSettingsSection(compact = true, showTitle = false, titleId = gameId,
             scrollBleed = LocalMenuScrollInset.current,
@@ -1810,6 +1817,7 @@ data class EmulationMenuCallbacks(
     val onQuickSaveState: () -> Unit,
     val onQuickLoadState: () -> Unit,
     val onRearTouchSettings: () -> Unit = {},
+    val onOpenGuide: () -> Unit = {},
     val onCloseMenu: () -> Unit = {}
 )
 

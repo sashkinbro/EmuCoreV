@@ -2315,7 +2315,7 @@
     <string name="controls_editor_layout_applied">レイアウトを適用しました</string>
     <string name="controls_editor_layout_delete">削除</string>
     <string name="controls_editor_layout_delete_confirm">もう一度削除をタップすると削除されます</string>
-    <string name="controls_hotkeys_desc_v">Selectを押しながらボタンでセーブ・ロード・一時停止・メニュー</string>
+    <string name="controls_hotkeys_desc_v">Selectを押しながらボタンでセーブ・ロード・一時停止・攻略ガイド・メニュー</string>
     <string name="controls_remap_help_v">割り当て変更は、タッチ操作とゲームパッドからゲームが受け取る入力を変えます。全ゲーム共通、またはゲームマネージャーでゲームごとに設定できます。</string>
     <string name="game_menu_handle_gestures_help_v">クイック操作はタブの横に出る小さなパネルで、ゲームを止めずにクイックセーブ、クイックロード、スクリーンショット、メニューを使えます。どの操作でパネルを開き、どの操作でゲームメニュー全体を開くかを選べます。「クイック操作のみ」ではメニューはパネルのボタンから開きます。スクリーンショットは Pictures/EmuCoreV に保存されます。</string>
     <string name="settings_help_gamepad_external_player_one_v">複数のコントローラーを接続したとき（PS TVモードなど）に効きます。BluetoothやUSBのコントローラーが携帯機の内蔵コントロールより先にプレイヤー1になり、内蔵コントロールはプレイヤー2になります。内蔵コントロールをプレイヤー1のままにするにはオフにします。</string>
@@ -2541,4 +2541,28 @@
     <string name="tv_web_no_space">テレビの空き容量が足りません</string>
     <string name="tv_web_wrong_code">コードが違います</string>
     <string name="tv_web_lost">テレビが応答しません。テレビの転送画面を開いたままにしてください。</string>
+    <string name="guide_open">攻略ガイド</string>
+    <string name="guide_list">攻略ガイド</string>
+    <string name="guide_empty">ガイドはまだありません</string>
+    <string name="guide_empty_text">攻略ガイドを追加できます。テキストファイル（TXT、MD、HTML）またはPDFに対応しています。一時停止したゲームの上に開き、読んだ位置を覚えています。</string>
+    <string name="guide_add">ファイルを追加</string>
+    <string name="guide_read_percent">%1$d%% 読了</string>
+    <string name="guide_place">%1$s・%2$d%%</string>
+    <string name="guide_close">閉じる</string>
+    <string name="guide_delete">ガイドを削除</string>
+    <string name="guide_delete_text">「%1$s」をアプリから削除します。元のファイルはそのまま残ります。</string>
+    <string name="guide_delete_confirm">削除</string>
+    <string name="guide_too_large">このファイルはガイドには大きすぎます。</string>
+    <string name="guide_unreadable">このファイルはガイドとして読めません。テキストファイルかPDFを選んでください。</string>
+    <string name="guide_search">検索</string>
+    <string name="guide_search_hint">検索する文字</string>
+    <string name="guide_search_none">見つかりません</string>
+    <string name="guide_search_next">次の一致</string>
+    <string name="guide_search_previous">前の一致</string>
+    <string name="guide_search_close">検索を閉じる</string>
+    <string name="guide_smaller">文字を小さく</string>
+    <string name="guide_larger">文字を大きく</string>
+    <string name="guide_encoding">文字コード</string>
+    <string name="guide_encoding_auto">自動</string>
+    <string name="guide_encoding_text">文字化けする場合は、ガイドが書かれた文字コードを選んでください。</string>
 </resources>
