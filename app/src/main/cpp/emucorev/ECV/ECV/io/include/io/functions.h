@@ -39,6 +39,9 @@ bool init(IOState &io, const fs::path &cache_path, const fs::path &log_path, con
 void io_deinit(IOState &io);
 
 bool find_case_isens_path(IOState &io, VitaIoDevice &device, const fs::path &translated_path, const fs::path &system_path);
+// The drives of the console do not tell upper from lower case, the storage of the phone does: the path as it is written on the disk.
+// A name nobody has yet stays as asked for, inside the folder that is there.
+fs::path path_on_disk(const IOState &io, const fs::path &path);
 fs::path find_in_cache(IOState &io, const std::string &system_path);
 
 fs::path expand_path(IOState &io, const char *path, const fs::path &vita_fs_path);
@@ -57,7 +60,8 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
  */
 bool copy_path(const fs::path &src_path, const fs::path &vita_fs_path, const std::string &app_title_id, const std::string &app_category);
 
-SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name);
+// make_folders: for the emulator's own writers. A game gets "no such file" for a new file in a folder that is not there, as on the console.
+SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name, bool make_folders = false);
 int read_file(void *data, IOState &io, SceUID fd, SceSize size, const char *export_name);
 int read_file_at(void *data, IOState &io, SceUID fd, SceSize size, SceOff offset, const char *export_name);
 int write_file_at(SceUID fd, const void *data, SceSize size, SceOff offset, IOState &io, const char *export_name);
@@ -67,7 +71,11 @@ SceOff seek_file(SceUID fd, SceOff offset, SceIoSeekMode whence, IOState &io, co
 SceOff tell_file(IOState &io, const SceUID fd, const char *export_name);
 int stat_file(IOState &io, const char *file, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name, SceUID fd = invalid_fd);
 int stat_file_by_fd(IOState &io, const SceUID fd, SceIoStat *statp, const fs::path &vita_fs_path, const char *export_name);
+// what: SceIoChangeStat, the parts of `stat` that are written
+int change_stat(IOState &io, const char *file, const SceIoStat *stat, uint32_t what, const fs::path &vita_fs_path, const char *export_name, SceUID fd = invalid_fd);
 int close_file(IOState &io, SceUID fd, const char *export_name);
+// Everything written so far goes to the drive.
+int sync_device(IOState &io, const char *device, const char *export_name);
 int remove_file(IOState &io, const char *file, const fs::path &vita_fs_path, const char *export_name);
 int rename(IOState &io, const char *old_name, const char *new_name, const fs::path &vita_fs_path, const char *export_name);
 
@@ -75,7 +83,8 @@ SceUID open_dir(IOState &io, const char *path, const fs::path &vita_fs_path, con
 SceUID read_dir(IOState &io, SceUID fd, SceIoDirent *dent, const fs::path &vita_fs_path, const char *export_name);
 int create_dir(IOState &io, const char *dir, int mode, const fs::path &vita_fs_path, const char *export_name, const bool recursive = false);
 int close_dir(IOState &io, SceUID fd, const char *export_name);
-int remove_dir(IOState &io, const char *dir, const fs::path &vita_fs_path, const char *export_name);
+// sceIoRmdir refuses a directory that is not empty; the save data library removes one with all that is in it.
+int remove_dir(IOState &io, const char *dir, const fs::path &vita_fs_path, const char *export_name, bool with_contents = false);
 
 // SceFios functions
 SceUID create_overlay(IOState &io, SceFiosProcessOverlay *fios_overlay);

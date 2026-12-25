@@ -33,17 +33,22 @@
 // mutex and lives until its last user is done, even when the guest closes the descriptor meanwhile.
 class FileStream {
 public:
-    FileStream(FilePtr file, const bool writable)
+    FileStream(FilePtr file, const bool writable, const bool readable = true, const bool append = false)
         : file(std::move(file))
-        , writable(writable) {}
+        , writable(writable)
+        , readable(readable)
+        , append(append) {}
 
     FILE *get() const { return file.get(); }
     bool can_write() const { return writable; }
+    bool can_read() const { return readable; }
 
     SceOff read(void *input_data, int element_size, SceSize element_count) const;
     // Reads at a place of its own and leaves the position alone.
     SceOff read_at(void *input_data, SceSize size, SceOff offset) const;
     SceOff write(const void *data, SceSize size, int count) const;
+    // At the position the stream has, also when it was opened to append.
+    SceOff write_here(const void *data, size_t size) const;
     int truncate(SceSize size) const;
     bool seek(SceOff offset, SceIoSeekMode seek_mode) const;
     SceOff tell() const;
@@ -53,6 +58,9 @@ public:
 private:
     FilePtr file;
     bool writable;
+    bool readable;
+    // What is written goes to the end and the position stays where it was, as on the console (measured, program twin2).
+    bool append;
 };
 
 // Class for all needed information to access files on Vita3K.
@@ -69,7 +77,7 @@ public:
         file_info.open_mode = open;
         file_info.file_mode = SCE_SO_IFREG | SCE_SO_IROTH;
         file_info.access_mode = SCE_S_IFREG;
-        stream = std::make_shared<FileStream>(create_shared_file(file, open), can_write_file());
+        stream = std::make_shared<FileStream>(create_shared_file(file, open), can_write_file(), can_read(open), (open & SCE_O_WRONLY) && (open & SCE_O_APPEND));
     }
 
     const std::shared_ptr<FileStream> &get_stream() const {

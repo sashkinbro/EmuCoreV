@@ -107,6 +107,14 @@ struct SceIoStat {
     unsigned int st_private[6]; //!< Device-specific data
 };
 
+enum SceIoChangeStat : uint32_t {
+    SCE_CST_MODE = 0x01,
+    SCE_CST_SIZE = 0x04,
+    SCE_CST_CT = 0x08,
+    SCE_CST_AT = 0x10,
+    SCE_CST_MT = 0x20,
+};
+
 struct SceIoDirent {
     SceIoStat d_stat;
     char d_name[256];

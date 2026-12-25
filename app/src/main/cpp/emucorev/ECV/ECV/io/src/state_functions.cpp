@@ -97,17 +97,31 @@ SceOff FileStream::read_at(void *input_data, const SceSize size, const SceOff of
 
 SceOff FileStream::write(const void *data, const SceSize size, const int count) const {
     if (!file || !writable)
-        return SCE_ERROR_ERRNO_EBADFD;
+        return SCE_ERROR_ERRNO_EBADF;
 
     if (!data || size == 0 || count <= 0)
         return 0;
-    const size_t done = host_pieces::write(data, static_cast<size_t>(size) * count, [this](const uint8_t *from, const size_t bytes) { return fwrite(from, 1, bytes, file.get()); });
-    return static_cast<SceOff>(done / size);
+    if (!append)
+        return write_here(data, static_cast<size_t>(size) * count) / size;
+    const SceOff position = tell();
+    if (position < 0 || !seek(0, SCE_SEEK_END))
+        return -1;
+    const SceOff done = write_here(data, static_cast<size_t>(size) * count);
+    seek(position, SCE_SEEK_SET);
+    return done / size;
+}
+
+SceOff FileStream::write_here(const void *data, const size_t size) const {
+    if (!file || !writable)
+        return SCE_ERROR_ERRNO_EBADF;
+    if (!data || size == 0)
+        return 0;
+    return static_cast<SceOff>(host_pieces::write(data, size, [this](const uint8_t *from, const size_t bytes) { return fwrite(from, 1, bytes, file.get()); }));
 }
 
 int FileStream::truncate(const SceSize size) const {
     if (!file || !writable)
-        return SCE_ERROR_ERRNO_EBADFD;
+        return SCE_ERROR_ERRNO_EBADF;
 #ifdef _WIN32
     return _chsize_s(_fileno(file.get()), size);
 #else

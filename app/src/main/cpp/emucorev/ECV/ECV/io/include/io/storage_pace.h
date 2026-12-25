@@ -49,7 +49,7 @@ constexpr microseconds min_sleep{ 500 };
 class ReadPace {
 public:
     // A read of `bytes` ran from `begin` to `end`; returns how long the thread still has to stay blocked.
-    microseconds after_read(Clock::time_point begin, Clock::time_point end, int64_t bytes) {
+    microseconds after_read(Clock::time_point begin, Clock::time_point end, int64_t bytes, int64_t rate = bytes_per_us) {
         if (begin - last_end > burst_gap) {
             debt = {};
             spent = {};
@@ -60,7 +60,7 @@ public:
         if (bytes <= 0)
             return {};
         const auto took = std::chrono::duration_cast<microseconds>(end - begin);
-        debt = std::max(microseconds{}, debt + microseconds(bytes / bytes_per_us) - took);
+        debt = std::max(microseconds{}, debt + microseconds(bytes / rate) - took);
         const microseconds hold = std::min(debt, burst_budget - spent);
         if (hold < min_sleep)
             return {};

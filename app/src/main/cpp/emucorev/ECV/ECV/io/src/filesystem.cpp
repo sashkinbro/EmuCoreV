@@ -23,18 +23,12 @@
 const wchar_t *translate_open_mode(const int flags) {
     if (flags & SCE_O_WRONLY) {
         if (flags & SCE_O_RDONLY) {
-            if (flags & SCE_O_APPEND) {
-                return L"ab+";
-            }
-            if (flags & SCE_O_TRUNC) {
+            if ((flags & SCE_O_TRUNC) && !(flags & SCE_O_APPEND)) {
                 return L"wb+";
             }
             return L"rb+";
         }
-        if (flags & SCE_O_APPEND) {
-            return L"ab";
-        }
-        if (flags & SCE_O_TRUNC) {
+        if ((flags & SCE_O_TRUNC) && !(flags & SCE_O_APPEND)) {
             return L"wb";
         }
         return L"rb+";
@@ -45,18 +39,12 @@ const wchar_t *translate_open_mode(const int flags) {
 const char *translate_open_mode(const int flags) {
     if (flags & SCE_O_WRONLY) {
         if (flags & SCE_O_RDONLY) {
-            if (flags & SCE_O_APPEND) {
-                return "ab+";
-            }
-            if (flags & SCE_O_TRUNC) {
+            if ((flags & SCE_O_TRUNC) && !(flags & SCE_O_APPEND)) {
                 return "wb+";
             }
             return "rb+";
         }
-        if (flags & SCE_O_APPEND) {
-            return "ab";
-        }
-        if (flags & SCE_O_TRUNC) {
+        if ((flags & SCE_O_TRUNC) && !(flags & SCE_O_APPEND)) {
             return "wb";
         }
         return "rb+";

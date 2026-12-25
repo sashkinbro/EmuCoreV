@@ -45,6 +45,10 @@ struct FileInfo {
         , access_mode(SCE_S_IRUSR) {}
 };
 
+inline bool can_read(const int mode) {
+    return (mode & SCE_O_RDONLY) || !(mode & SCE_O_WRONLY);
+}
+
 inline bool can_write(const int mode) {
     return mode & SCE_O_WRONLY || mode & SCE_O_APPEND || mode & SCE_O_CREAT;
 }
