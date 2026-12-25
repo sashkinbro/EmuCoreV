@@ -63,6 +63,8 @@ data class CustomizationSettings(
     val appFont: AppFont = AppFont.SYSTEM,
     val customFontPath: String? = null,
     val textSizePercent: Int = DEFAULT_TEXT_SIZE_PERCENT,
+    /** The size of everything in the app; the touch controls have their own. */
+    val interfaceScalePercent: Int = DEFAULT_INTERFACE_SCALE_PERCENT,
     val touchControlVisualStyle: TouchControlVisualStyle = TouchControlVisualStyle.CLASSIC,
     val touchControlPressEffect: TouchControlPressEffect = TouchControlPressEffect.GROW,
     val gameMenuLayoutStyle: GameMenuLayoutStyle = GameMenuLayoutStyle.SIDEBAR,
@@ -77,6 +79,9 @@ data class CustomizationSettings(
         const val DEFAULT_TEXT_SIZE_PERCENT = 100
         const val MIN_TEXT_SIZE_PERCENT = 85
         const val MAX_TEXT_SIZE_PERCENT = 130
+        const val DEFAULT_INTERFACE_SCALE_PERCENT = 100
+        const val MIN_INTERFACE_SCALE_PERCENT = 50
+        const val MAX_INTERFACE_SCALE_PERCENT = 150
     }
 }
 
@@ -154,6 +159,18 @@ class CustomizationPreferences(context: Context) : Closeable {
         }
     }
 
+    fun setInterfaceScalePercent(value: Int) {
+        prefs.edit {
+            putInt(
+                KEY_INTERFACE_SCALE_PERCENT,
+                value.coerceIn(
+                    CustomizationSettings.MIN_INTERFACE_SCALE_PERCENT,
+                    CustomizationSettings.MAX_INTERFACE_SCALE_PERCENT
+                )
+            )
+        }
+    }
+
     fun setTouchControlVisualStyle(style: TouchControlVisualStyle) {
         prefs.edit { putString(KEY_TOUCH_CONTROL_VISUAL_STYLE, style.name) }
     }
@@ -214,6 +231,13 @@ class CustomizationPreferences(context: Context) : Closeable {
                 CustomizationSettings.MIN_TEXT_SIZE_PERCENT,
                 CustomizationSettings.MAX_TEXT_SIZE_PERCENT
             ),
+            interfaceScalePercent = prefs.getInt(
+                KEY_INTERFACE_SCALE_PERCENT,
+                CustomizationSettings.DEFAULT_INTERFACE_SCALE_PERCENT
+            ).coerceIn(
+                CustomizationSettings.MIN_INTERFACE_SCALE_PERCENT,
+                CustomizationSettings.MAX_INTERFACE_SCALE_PERCENT
+            ),
             touchControlVisualStyle = prefs.enumValue(
                 KEY_TOUCH_CONTROL_VISUAL_STYLE,
                 TouchControlVisualStyle.CLASSIC
@@ -249,6 +273,7 @@ class CustomizationPreferences(context: Context) : Closeable {
         const val KEY_APP_FONT = "app_font"
         const val KEY_CUSTOM_FONT_PATH = "custom_font_path"
         const val KEY_TEXT_SIZE_PERCENT = "text_size_percent"
+        const val KEY_INTERFACE_SCALE_PERCENT = "interface_scale_percent"
         const val KEY_TOUCH_CONTROL_VISUAL_STYLE = "touch_control_visual_style"
         const val KEY_TOUCH_CONTROL_PRESS_EFFECT = "touch_control_press_effect"
         const val KEY_GAME_MENU_LAYOUT_STYLE = "game_menu_layout_style"
@@ -261,6 +286,7 @@ class CustomizationPreferences(context: Context) : Closeable {
             KEY_APP_FONT,
             KEY_CUSTOM_FONT_PATH,
             KEY_TEXT_SIZE_PERCENT,
+            KEY_INTERFACE_SCALE_PERCENT,
             KEY_TOUCH_CONTROL_VISUAL_STYLE,
             KEY_TOUCH_CONTROL_PRESS_EFFECT,
             KEY_GAME_MENU_LAYOUT_STYLE,

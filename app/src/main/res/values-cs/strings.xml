@@ -872,6 +872,7 @@
     <string name="customization_font_imported">Písmo importováno</string>
     <string name="customization_font_failed">Tento soubor písma se nepodařilo použít</string>
     <string name="customization_text_size">Velikost textu</string>
+    <string name="customization_interface_scale">Měřítko rozhraní</string>
     <string name="customization_reset_section">Obnovit výchozí</string>
     <string name="customization_reset">Obnovit výchozí přizpůsobení</string>
     <string name="customization_reset_description">Obnoví výchozí pozadí, velikost obalu, písmo a velikost textu</string>
@@ -2394,6 +2395,7 @@
     <string name="settings_help_theme_mode">Vybírá barvy celé aplikace: podle nastavení Androidu, světlý, tmavý, neonový nebo motiv nainstalovaný z Hubu. Motivy mění jen vzhled EmuCoreV, nikdy vzhled her.</string>
     <string name="settings_help_app_font">Mění písmo v celé aplikaci. „Výchozí systémové“ používá písmo telefonu, Rubik a Exo 2 jsou vestavěné a importované písmo se zobrazí jako „Vlastní“.</string>
     <string name="settings_help_text_size">Zvětšuje nebo zmenšuje všechny texty v aplikaci. Platí navíc k velikosti písma v Androidu, ne místo ní.</string>
+    <string name="settings_help_interface_scale">Zvětší nebo zmenší najednou všechno v aplikaci: texty, tlačítka, karty, nabídky i okna. Dotykové ovládání ve hře a panel výkonu mají vlastní velikost a nemění se. 100 % je obvyklý vzhled.</string>
     <string name="settings_help_cover_size">Menší obaly se vejdou na obrazovku ve větším počtu, větší se lépe čtou a ťukají. Mřížka se přizpůsobí na výšku, na šířku i tabletům.</string>
     <string name="stats_help_enabled">Při hraní zobrazí nad hrou malé počítadlo výkonu. Jen čte hodnoty a nemění, jak hra běží.</string>
     <string name="stats_help_mode">FPS ukazuje jen aktuální snímkovou frekvenci. Podrobný přidává další údaje, například dobu snímku, CPU, GPU, paměť a teplotu.</string>

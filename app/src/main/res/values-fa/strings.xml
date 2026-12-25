@@ -870,6 +870,7 @@
     <string name="customization_font_imported">فونت درون‌بری شد</string>
     <string name="customization_font_failed">استفاده از این فایل فونت ممکن نشد</string>
     <string name="customization_text_size">اندازه متن</string>
+    <string name="customization_interface_scale">مقیاس رابط کاربری</string>
     <string name="customization_reset_section">بازنشانی</string>
     <string name="customization_reset">بازنشانی شخصی‌سازی</string>
     <string name="customization_reset_description">بازگرداندن پس‌زمینه، اندازه کاور، فونت و اندازه متن پیش‌فرض</string>
@@ -2384,6 +2385,7 @@
     <string name="settings_help_theme_mode">رنگ‌های کل برنامه را انتخاب می‌کند: پیروی از تنظیم اندروید، روشن، تیره، نئون یا پوسته‌ای که از Hub نصب کرده‌اید. پوسته‌ها فقط ظاهر EmuCoreV را تغییر می‌دهند و هرگز ظاهر بازی‌ها را عوض نمی‌کنند.</string>
     <string name="settings_help_app_font">فونت کل برنامه را تغییر می‌دهد. «پیش‌فرض سیستم» از فونت گوشی شما استفاده می‌کند، Rubik و Exo 2 داخلی هستند و فونت واردشده با نام «سفارشی» دیده می‌شود.</string>
     <string name="settings_help_text_size">همهٔ متن‌های برنامه را بزرگ‌تر یا کوچک‌تر می‌کند. این مقدار روی اندازهٔ فونت خود اندروید اعمال می‌شود، نه به‌جای آن.</string>
+    <string name="settings_help_interface_scale">همه‌چیز را در برنامه یک‌باره بزرگ‌تر یا کوچک‌تر می‌کند: متن‌ها، دکمه‌ها، کارت‌ها، منوها و پنجره‌ها. دکمه‌های لمسی داخل بازی و نمایشگر کارایی اندازهٔ خودشان را نگه می‌دارند. ۱۰۰٪ همان ظاهر همیشگی است.</string>
     <string name="settings_help_cover_size">کاورهای کوچک‌تر بازی‌های بیشتری را در صفحه جا می‌دهند و کاورهای بزرگ‌تر راحت‌تر خوانده و لمس می‌شوند. شبکه با حالت عمودی، افقی و تبلت سازگار می‌شود.</string>
     <string name="stats_help_enabled">هنگام بازی یک شمارندهٔ کوچک عملکرد را روی بازی نشان می‌دهد. فقط مقدارها را می‌خواند و روش اجرای بازی را تغییر نمی‌دهد.</string>
     <string name="stats_help_mode">FPS فقط نرخ فریم فعلی را نشان می‌دهد. حالت جزئیات مقدارهای بیشتری مثل زمان فریم، CPU، GPU، حافظه و دما را اضافه می‌کند.</string>

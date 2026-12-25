@@ -884,6 +884,7 @@
     <string name="customization_font_imported">Schriftart importiert</string>
     <string name="customization_font_failed">Diese Schriftdatei konnte nicht verwendet werden</string>
     <string name="customization_text_size">Textgröße</string>
+    <string name="customization_interface_scale">Größe der Oberfläche</string>
     <string name="customization_reset_section">Zurücksetzen</string>
     <string name="customization_reset">Anpassung zurücksetzen</string>
     <string name="customization_reset_description">Standardhintergrund, Covergröße, Schriftart und Textgröße wiederherstellen</string>
@@ -2383,6 +2384,7 @@
     <string name="settings_help_theme_mode">Legt die Farben der ganzen App fest: Android-Einstellung folgen, Hell, Dunkel, Neon oder ein Theme aus dem Hub. Themes ändern nur das Aussehen von EmuCoreV, nie das der Spiele.</string>
     <string name="settings_help_app_font">Ändert die Schriftart in der ganzen App. „Systemstandard“ nutzt die Schrift deines Geräts, Rubik und Exo 2 sind eingebaut, eine importierte Schrift erscheint als „Benutzerdefiniert“.</string>
     <string name="settings_help_text_size">Macht alle Texte der App größer oder kleiner. Das gilt zusätzlich zur Schriftgröße von Android, nicht anstelle davon.</string>
+    <string name="settings_help_interface_scale">Macht alles in der App auf einmal größer oder kleiner: Texte, Tasten, Karten, Menüs und Fenster. Die Touch-Tasten im Spiel und die Leistungsanzeige behalten ihre eigene Größe. 100 % ist das gewohnte Aussehen.</string>
     <string name="settings_help_cover_size">Kleinere Cover zeigen mehr Spiele auf dem Bildschirm, größere sind besser lesbar und leichter zu treffen. Das Raster passt sich an Hoch- und Querformat sowie Tablets an.</string>
     <string name="stats_help_enabled">Zeigt während des Spielens einen kleinen Leistungszähler über dem Spiel an. Er liest nur Werte aus und beeinflusst das Spiel nicht.</string>
     <string name="stats_help_mode">FPS zeigt nur die aktuelle Bildrate. Detailliert ergänzt weitere Werte wie Frametime, CPU, GPU, Speicher und Temperatur.</string>

@@ -884,6 +884,7 @@
     <string name="customization_font_imported">फ़ॉन्ट आयात हुआ</string>
     <string name="customization_font_failed">इस फ़ॉन्ट फ़ाइल का उपयोग नहीं हो सका</string>
     <string name="customization_text_size">टेक्स्ट का आकार</string>
+    <string name="customization_interface_scale">इंटरफ़ेस का आकार</string>
     <string name="customization_reset_section">रीसेट</string>
     <string name="customization_reset">मनपसंद सेटिंग रीसेट करें</string>
     <string name="customization_reset_description">डिफ़ॉल्ट पृष्ठभूमि, कवर आकार, फ़ॉन्ट और टेक्स्ट आकार वापस लाएँ</string>
@@ -2383,6 +2384,7 @@
     <string name="settings_help_theme_mode">पूरे ऐप के रंग चुनता है: Android की सेटिंग के अनुसार, हल्का, गहरा, नियॉन या Hub से इंस्टॉल की गई थीम। थीम केवल EmuCoreV का रूप बदलती हैं, खेलों का रूप कभी नहीं बदलतीं।</string>
     <string name="settings_help_app_font">पूरे ऐप का फ़ॉन्ट बदलता है। “सिस्टम डिफ़ॉल्ट” आपके फ़ोन का फ़ॉन्ट इस्तेमाल करता है, Rubik और Exo 2 पहले से शामिल हैं, और इम्पोर्ट किया गया फ़ॉन्ट “कस्टम” के रूप में दिखता है।</string>
     <string name="settings_help_text_size">ऐप के सारे टेक्स्ट को बड़ा या छोटा करता है। यह Android के अपने फ़ॉन्ट आकार के ऊपर लागू होता है, उसकी जगह नहीं।</string>
+    <string name="settings_help_interface_scale">ऐप की हर चीज़ को एक साथ बड़ा या छोटा करता है: टेक्स्ट, बटन, कार्ड, मेन्यू और विंडो। गेम के टच बटन और परफ़ॉर्मेंस पैनल अपना आकार बनाए रखते हैं। 100% सामान्य रूप है।</string>
     <string name="settings_help_cover_size">छोटे कवर स्क्रीन पर ज़्यादा गेम दिखाते हैं; बड़े कवर पढ़ने और छूने में आसान होते हैं। ग्रिड पोर्ट्रेट, लैंडस्केप और टैबलेट के हिसाब से ढल जाता है।</string>
     <string name="stats_help_enabled">खेलते समय गेम के ऊपर एक छोटा परफ़ॉर्मेंस काउंटर दिखाता है। यह सिर्फ़ मान पढ़ता है और गेम के चलने के तरीके को नहीं बदलता।</string>
     <string name="stats_help_mode">FPS केवल मौजूदा फ़्रेम रेट दिखाता है। विस्तृत में फ़्रेम टाइम, CPU, GPU, मेमोरी और तापमान जैसे और मान जुड़ जाते हैं।</string>

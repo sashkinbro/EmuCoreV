@@ -888,6 +888,7 @@
     <string name="customization_font_imported">تم استيراد الخط</string>
     <string name="customization_font_failed">تعذر استخدام ملف الخط هذا</string>
     <string name="customization_text_size">حجم النص</string>
+    <string name="customization_interface_scale">حجم الواجهة</string>
     <string name="customization_reset_section">إعادة الضبط</string>
     <string name="customization_reset">إعادة ضبط التخصيص</string>
     <string name="customization_reset_description">استعادة الخلفية وحجم الأغلفة والخط وحجم النص الافتراضي</string>
@@ -2403,6 +2404,7 @@
     <string name="settings_help_theme_mode">يختار ألوان التطبيق بالكامل: اتباع إعداد أندرويد، أو فاتح، أو داكن، أو نيون، أو سمة مثبتة من Hub. السمات تغيّر مظهر EmuCoreV فقط ولا تغيّر مظهر الألعاب أبدًا.</string>
     <string name="settings_help_app_font">يغيّر الخط المستخدم في التطبيق كله. «افتراضي النظام» يستخدم خط هاتفك، وخطا Rubik وExo 2 مدمجان، والخط المستورد يظهر باسم «مخصص».</string>
     <string name="settings_help_text_size">يكبّر كل النصوص في التطبيق أو يصغّرها. يُطبَّق فوق حجم الخط في أندرويد وليس بدلًا منه.</string>
+    <string name="settings_help_interface_scale">يكبّر أو يصغّر كل ما في التطبيق دفعة واحدة: النصوص والأزرار والبطاقات والقوائم والنوافذ. تحتفظ أزرار اللمس داخل اللعبة ولوحة الأداء بأحجامها الخاصة. القيمة 100% هي المظهر المعتاد.</string>
     <string name="settings_help_cover_size">الأغلفة الأصغر تعرض ألعابًا أكثر على الشاشة، والأكبر أسهل قراءةً ولمسًا. تتكيف الشبكة مع الوضع الرأسي والأفقي والأجهزة اللوحية.</string>
     <string name="stats_help_enabled">يعرض عدّادًا صغيرًا للأداء فوق اللعبة أثناء اللعب. هو يقرأ القيم فقط ولا يغيّر طريقة عمل اللعبة.</string>
     <string name="stats_help_mode">FPS يعرض معدل الإطارات الحالي فقط. المفصّل يضيف قراءات أخرى مثل زمن الإطار والمعالج والرسوميات والذاكرة ودرجة الحرارة.</string>

@@ -869,6 +869,7 @@
     <string name="customization_font_imported">글꼴을 가져왔습니다</string>
     <string name="customization_font_failed">이 글꼴 파일을 사용할 수 없습니다</string>
     <string name="customization_text_size">텍스트 크기</string>
+    <string name="customization_interface_scale">인터페이스 배율</string>
     <string name="customization_reset_section">초기화</string>
     <string name="customization_reset">사용자 지정 초기화</string>
     <string name="customization_reset_description">기본 배경, 커버 크기, 글꼴, 텍스트 크기를 복원합니다</string>
@@ -2378,6 +2379,7 @@
     <string name="settings_help_theme_mode">앱 전체의 색상을 고릅니다. Android 설정 따르기, 라이트, 다크, 네온 또는 Hub에서 설치한 테마. 테마는 EmuCoreV의 모양만 바꾸며 게임의 화면은 바꾸지 않습니다.</string>
     <string name="settings_help_app_font">앱 전체의 글꼴을 바꿉니다. “시스템 기본”은 휴대폰의 글꼴을 쓰고, Rubik과 Exo 2는 기본 내장이며, 가져온 글꼴은 “사용자 지정”으로 표시됩니다.</string>
     <string name="settings_help_text_size">앱의 모든 글자를 더 크게 또는 작게 만듭니다. Android 자체 글꼴 크기 설정을 대체하지 않고 그 위에 더해 적용됩니다.</string>
+    <string name="settings_help_interface_scale">글자, 버튼, 카드, 메뉴, 창 등 앱 안의 모든 것을 한꺼번에 키우거나 줄입니다. 게임 중 터치 버튼과 성능 표시는 각자의 크기를 그대로 유지합니다. 100%가 평소 모습입니다.</string>
     <string name="settings_help_cover_size">커버가 작으면 화면에 더 많은 게임이 보이고, 크면 읽고 누르기가 더 쉽습니다. 그리드는 세로, 가로, 태블릿 화면에 맞게 조정됩니다.</string>
     <string name="stats_help_enabled">플레이하는 동안 게임 위에 작은 성능 카운터를 표시합니다. 값을 읽기만 하며 게임의 동작 방식은 바꾸지 않습니다.</string>
     <string name="stats_help_mode">FPS는 현재 프레임 속도만 보여 줍니다. 상세는 프레임 시간, CPU, GPU, 메모리, 온도 같은 값을 더 보여 줍니다.</string>

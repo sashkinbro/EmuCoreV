@@ -123,6 +123,7 @@ private val vitaAppEntries: List<Pair<Int, CustomPreview>> by lazy {
         }),
         R.string.settings_help_app_font to side(aaAppFont, labelText = PreviewLabelText { it.getString(R.string.customization_font_system) to "Rubik" }),
         R.string.settings_help_text_size to side(aaFontSize, LESS_MORE),
+        R.string.settings_help_interface_scale to CustomPreview(aaInterfaceScale, labels = LESS_MORE),
         R.string.settings_help_cover_size to side(aaGridSize, LESS_MORE)
     )
 }

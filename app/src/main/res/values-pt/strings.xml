@@ -885,6 +885,7 @@
     <string name="customization_font_imported">Tipo de letra importado</string>
     <string name="customization_font_failed">Não foi possível usar este ficheiro de tipo de letra</string>
     <string name="customization_text_size">Tamanho do texto</string>
+    <string name="customization_interface_scale">Escala da interface</string>
     <string name="customization_reset_section">Repor</string>
     <string name="customization_reset">Repor personalização</string>
     <string name="customization_reset_description">Restaurar fundo, tamanho das capas, tipo de letra e tamanho do texto predefinidos</string>
@@ -2388,6 +2389,7 @@
     <string name="settings_help_theme_mode">Escolhe as cores de todo o app: seguir a configuração do Android, Claro, Escuro, Neon ou um tema instalado pelo Hub. Os temas mudam apenas a aparência do EmuCoreV, nunca a dos jogos.</string>
     <string name="settings_help_app_font">Muda a fonte usada em todo o app. “Padrão do sistema” usa a fonte do celular, Rubik e Exo 2 já vêm incluídas e uma fonte importada aparece como “Personalizada”.</string>
     <string name="settings_help_text_size">Aumenta ou diminui todos os textos do app. Vale em cima do tamanho de fonte do Android, não no lugar dele.</string>
+    <string name="settings_help_interface_scale">Aumenta ou diminui de uma só vez tudo o que há no aplicativo: textos, botões, cartões, menus e janelas. Os controles de toque do jogo e o painel de desempenho mantêm o próprio tamanho. 100% é a aparência habitual.</string>
     <string name="settings_help_cover_size">Capas menores mostram mais jogos na tela; capas maiores são mais fáceis de ler e tocar. A grade se adapta ao modo retrato, paisagem e a tablets.</string>
     <string name="stats_help_enabled">Mostra um pequeno contador de desempenho sobre o jogo enquanto você joga. Ele só lê valores e não muda o funcionamento do jogo.</string>
     <string name="stats_help_mode">FPS mostra só a taxa de quadros atual. Detalhado acrescenta outras leituras, como tempo de quadro, CPU, GPU, memória e temperatura.</string>

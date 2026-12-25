@@ -882,6 +882,7 @@
     <string name="customization_font_imported">字体已导入</string>
     <string name="customization_font_failed">无法使用此字体文件</string>
     <string name="customization_text_size">文字大小</string>
+    <string name="customization_interface_scale">界面缩放</string>
     <string name="customization_reset_section">重置</string>
     <string name="customization_reset">重置个性化设置</string>
     <string name="customization_reset_description">恢复默认背景、封面大小、字体和文字大小</string>
@@ -2377,6 +2378,7 @@
     <string name="settings_help_theme_mode">选择整个应用的配色：跟随 Android 设置、浅色、深色、霓虹，或从 Hub 安装的主题。主题只改变 EmuCoreV 的外观，不会改变游戏画面。</string>
     <string name="settings_help_app_font">更改整个应用使用的字体。“系统默认”使用手机自带字体，Rubik 和 Exo 2 为内置字体，导入的字体会显示为“自定义”。</string>
     <string name="settings_help_text_size">放大或缩小应用中的所有文字。它叠加在 Android 自身的字体大小设置之上，而不是取代它。</string>
+    <string name="settings_help_interface_scale">一次性放大或缩小应用中的所有内容：文字、按钮、卡片、菜单和窗口。游戏中的触控按键和性能面板有各自的大小设置，不受影响。100% 为平常的外观。</string>
     <string name="settings_help_cover_size">封面越小，屏幕上能显示的游戏越多；封面越大，越容易阅读和点按。网格会自动适应竖屏、横屏和平板。</string>
     <string name="stats_help_enabled">游戏时在画面上方显示一个小型性能计数器。它只读取数值，不会改变游戏的运行方式。</string>
     <string name="stats_help_mode">FPS 仅显示当前帧率。详细模式还会加入帧时间、CPU、GPU、内存和温度等读数。</string>

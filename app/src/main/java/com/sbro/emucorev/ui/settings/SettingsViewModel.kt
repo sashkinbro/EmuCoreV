@@ -451,6 +451,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         customizationPreferences.setTextSizePercent(value)
     }
 
+    fun updateInterfaceScalePercent(value: Int) {
+        customizationPreferences.setInterfaceScalePercent(value)
+    }
+
     fun updateAppFont(font: AppFont) {
         if (font == AppFont.CUSTOM && customizationPreferences.current.customFontPath == null) return
         customizationPreferences.setAppFont(font)

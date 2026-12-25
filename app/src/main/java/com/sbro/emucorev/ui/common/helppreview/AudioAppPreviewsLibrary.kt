@@ -300,6 +300,42 @@ private fun aaFontFile(c: Canvas, x: Float, y: Float, s: Float, a: Float) {
 
 private val aaPERSON_SCALE = "×1.2"
 
+/** Interface scale: a page of the app with everything on it, which all grows or shrinks together. */
+internal val aaInterfaceScale = PreviewDrawer { c, w, h, t, after, _, d ->
+    AudioAppKit.backdrop(c, w, h, d)
+    val scale = if (after) 1.3f else 0.78f
+    val left = w * 0.1f; val top = h * 0.1f; val right = w * 0.9f; val bottom = h * 0.94f
+    rr(c, left, top, right, bottom, h * 0.06f, 0xCC131B26.toInt())
+    c.save()
+    c.clipRect(left, top, right, bottom)
+    val u = h * 0.05f * scale
+    val pad = u * 1.1f
+    // The header: a back button, the title and a round button.
+    val headerY = top + pad + u
+    dot(c, left + pad + u * 0.7f, headerY, u * 0.7f, alpha(TEAL, 0.35f))
+    bar(c, left + pad + u * 2f, headerY - u * 0.35f, u * 5.5f, u * 0.7f, INK)
+    dot(c, right - pad - u * 0.7f, headerY, u * 0.7f, TEAL)
+    // Rows of two cards, each with an icon, two lines and a switch; more of them fit when all is small.
+    val cardH = u * 3.4f
+    val gap = u * 0.7f
+    val cardW = (right - left - pad * 2 - gap) / 2
+    var y = headerY + u * 1.5f
+    var i = 0
+    val lit = (t / 1.2f).toInt() % 4
+    while (y < bottom) {
+        for (column in 0..1) {
+            val x = left + pad + column * (cardW + gap)
+            rr(c, x, y, x + cardW, y + cardH, u * 0.6f, alpha(if (i == lit) TEAL else MUTED, if (i == lit) 0.3f else 0.16f))
+            dot(c, x + u * 1.2f, y + cardH / 2, u * 0.65f, if (i == lit) TEAL else FAINT)
+            bar(c, x + u * 2.3f, y + cardH * 0.27f, minOf(u * 3.6f, cardW - u * 3f), u * 0.55f, INK)
+            bar(c, x + u * 2.3f, y + cardH * 0.57f, minOf(u * 2.6f, cardW - u * 3f), u * 0.4f, alpha(MUTED, 0.8f))
+            i++
+        }
+        y += cardH + gap
+    }
+    c.restore()
+}
+
 /** Text size: the app scale multiplies Android's own font scale; the text grows or shrinks everywhere. */
 internal val aaFontSize = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)

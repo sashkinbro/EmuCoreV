@@ -2,6 +2,9 @@
 
 package com.sbro.emucorev.ui.emulation
 
+import com.sbro.emucorev.core.InterfaceScale
+import com.sbro.emucorev.core.inOwnSize
+import com.sbro.emucorev.core.ownSizeDensity
 import com.sbro.emucorev.ui.common.steadyBarsPadding
 import com.sbro.emucorev.ui.settings.touchSettingsShown
 import com.sbro.emucorev.ui.common.ShoulderButtons
@@ -1610,6 +1613,9 @@ internal fun OnScreenControls(
     val bottomInset = navInsets.calculateBottomPadding()
     val alpha = overlayOpacity / 100f
 
+    // Their layout has its own scale and must not move when the interface gets larger or smaller.
+    val interfaceDensity = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (editMode) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)))
@@ -1621,10 +1627,10 @@ internal fun OnScreenControls(
             touchLayoutSafeAreaPadding(
                 isLandscape = isLandscape,
                 density = density.density,
-                leftInsetPx = cutoutInsets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx(),
-                rightInsetPx = cutoutInsets.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx(),
-                topInsetPx = topInset.toPx(),
-                bottomInsetPx = bottomInset.toPx()
+                leftInsetPx = cutoutInsets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).inOwnSize().toPx(),
+                rightInsetPx = cutoutInsets.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).inOwnSize().toPx(),
+                topInsetPx = topInset.inOwnSize().toPx(),
+                bottomInsetPx = bottomInset.inOwnSize().toPx()
             )
         }
         val defaultLayout = remember(
@@ -2005,6 +2011,7 @@ internal fun OnScreenControls(
             }
         }
 
+        CompositionLocalProvider(LocalDensity provides interfaceDensity) {
         if (editMode && selected != null && selectedDescriptor != null) {
             val groupActive = selectedGroupIds != null
             key(editorProfileRevision) {
@@ -2110,7 +2117,7 @@ internal fun OnScreenControls(
                 onGroupScaleIncrease = { updateGroupScale(GROUP_SCALE_STEP_PERCENT) },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .heightIn(max = maxHeight * 0.86f)
+                    .heightIn(max = maxHeight / InterfaceScale.current * 0.86f)
                 )
             }
         }
@@ -2161,6 +2168,8 @@ internal fun OnScreenControls(
                 }
             )
         }
+        }
+    }
     }
 }
 

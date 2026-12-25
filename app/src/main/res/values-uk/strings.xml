@@ -872,6 +872,7 @@
     <string name="customization_font_imported">Шрифт імпортовано</string>
     <string name="customization_font_failed">Не вдалося використати цей файл шрифту</string>
     <string name="customization_text_size">Розмір тексту</string>
+    <string name="customization_interface_scale">Масштаб інтерфейсу</string>
     <string name="customization_reset_section">Скидання</string>
     <string name="customization_reset">Скинути налаштування кастомізації</string>
     <string name="customization_reset_description">Відновити стандартний фон, розмір обкладинок, шрифт і розмір тексту</string>
@@ -2393,6 +2394,7 @@
     <string name="settings_help_theme_mode">Обирає кольори всього застосунку: як у налаштуваннях Android, світла, темна, неонова або тема, встановлена з Hub. Теми змінюють лише вигляд EmuCoreV і ніколи не впливають на вигляд ігор.</string>
     <string name="settings_help_app_font">Змінює шрифт у всьому застосунку. «Системний» використовує шрифт телефона, Rubik та Exo 2 вбудовані, а імпортований шрифт з\'являється як «Власний».</string>
     <string name="settings_help_text_size">Збільшує або зменшує весь текст у застосунку. Застосовується поверх розміру шрифту Android, а не замість нього.</string>
+    <string name="settings_help_interface_scale">Збільшує або зменшує все в додатку одразу: тексти, кнопки, картки, меню й вікна. Сенсорні кнопки в грі та панель продуктивності мають власні розміри й не змінюються. 100% — звичайний вигляд.</string>
     <string name="settings_help_cover_size">Менші обкладинки вміщують на екрані більше ігор, більші легше читати й натискати. Сітка підлаштовується під портретну й альбомну орієнтацію та планшети.</string>
     <string name="stats_help_enabled">Показує невеликий лічильник продуктивності поверх гри. Він лише зчитує значення й не впливає на роботу гри.</string>
     <string name="stats_help_mode">FPS показує лише поточну частоту кадрів. «Докладно» додає інші показники: час кадру, CPU, GPU, пам\'ять і температуру.</string>

@@ -869,6 +869,7 @@
     <string name="customization_font_imported">フォントをインポートしました</string>
     <string name="customization_font_failed">このフォントファイルを使用できませんでした</string>
     <string name="customization_text_size">テキストサイズ</string>
+    <string name="customization_interface_scale">インターフェースの倍率</string>
     <string name="customization_reset_section">初期化</string>
     <string name="customization_reset">カスタマイズを初期化</string>
     <string name="customization_reset_description">背景、カバーサイズ、フォント、テキストサイズをデフォルトに戻します</string>
@@ -2379,6 +2380,7 @@
     <string name="settings_help_theme_mode">アプリ全体の色を選びます。Androidの設定に従う、ライト、ダーク、ネオン、またはHubからインストールしたテーマ。テーマが変えるのはEmuCoreVの見た目だけで、ゲームの見た目は変わりません。</string>
     <string name="settings_help_app_font">アプリ全体のフォントを変更します。「システム標準」は端末のフォント、RubikとExo 2は内蔵、インポートしたフォントは「カスタム」として表示されます。</string>
     <string name="settings_help_text_size">アプリ内のすべての文字を大きく、または小さくします。Android自体のフォントサイズ設定の代わりではなく、その上に重ねて適用されます。</string>
+    <string name="settings_help_interface_scale">文字、ボタン、カード、メニュー、ウィンドウなど、アプリ内のすべてをまとめて拡大・縮小します。ゲーム中のタッチ操作ボタンとパフォーマンス表示は、それぞれの大きさのまま変わりません。100%が通常の表示です。</string>
     <string name="settings_help_cover_size">カバーを小さくすると画面に多くのゲームが並び、大きくすると読みやすくタップしやすくなります。グリッドは縦向き、横向き、タブレットに合わせて調整されます。</string>
     <string name="stats_help_enabled">プレイ中、ゲームの上に小さなパフォーマンスカウンターを表示します。数値を読み取るだけで、ゲームの動作は変わりません。</string>
     <string name="stats_help_mode">FPSは現在のフレームレートだけを表示します。詳細ではフレームタイム、CPU、GPU、メモリ、温度などの項目も加わります。</string>

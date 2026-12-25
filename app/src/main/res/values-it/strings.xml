@@ -885,6 +885,7 @@
     <string name="customization_font_imported">Carattere importato</string>
     <string name="customization_font_failed">Impossibile usare questo file di carattere</string>
     <string name="customization_text_size">Dimensione del testo</string>
+    <string name="customization_interface_scale">Scala dell’interfaccia</string>
     <string name="customization_reset_section">Ripristino</string>
     <string name="customization_reset">Ripristina personalizzazione</string>
     <string name="customization_reset_description">Ripristina sfondo, dimensione delle copertine, carattere e testo predefiniti</string>
@@ -2388,6 +2389,7 @@
     <string name="settings_help_theme_mode">Sceglie i colori di tutta l\'app: seguire l\'impostazione di Android, Chiaro, Scuro, Neon o un tema installato dall\'Hub. I temi cambiano solo l\'aspetto di EmuCoreV, mai quello dei giochi.</string>
     <string name="settings_help_app_font">Cambia il carattere usato in tutta l\'app. «Predefinito di sistema» usa il carattere del telefono, Rubik ed Exo 2 sono incluse e un carattere importato compare come «Personalizzato».</string>
     <string name="settings_help_text_size">Ingrandisce o riduce tutti i testi dell\'app. Si somma alla dimensione del carattere di Android, non la sostituisce.</string>
+    <string name="settings_help_interface_scale">Ingrandisce o riduce insieme tutto ciò che c’è nell’app: testi, pulsanti, schede, menu e finestre. I comandi touch del gioco e il pannello delle prestazioni mantengono le proprie dimensioni. Il 100% è l’aspetto consueto.</string>
     <string name="settings_help_cover_size">Copertine più piccole mostrano più giochi sullo schermo; quelle più grandi si leggono e si toccano meglio. La griglia si adatta a verticale, orizzontale e tablet.</string>
     <string name="stats_help_enabled">Mostra un piccolo contatore delle prestazioni sopra il gioco mentre giochi. Legge soltanto dei valori e non cambia il funzionamento del gioco.</string>
     <string name="stats_help_mode">FPS mostra solo il frame rate attuale. Dettagliato aggiunge altre misure come tempo di frame, CPU, GPU, memoria e temperatura.</string>

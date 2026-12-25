@@ -1,5 +1,7 @@
 package com.sbro.emucorev.core.vita
 
+import android.content.res.Configuration
+import com.sbro.emucorev.core.InterfaceScale
 import com.sbro.emucorev.tv.TvPickerActivity
 import androidx.compose.runtime.remember
 import com.sbro.emucorev.core.LocalTvUiEnvironment
@@ -568,6 +570,20 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         }
     }
 
+    /** The window as Android describes it, without [InterfaceScale]. */
+    private var windowConfiguration = Configuration()
+
+    override fun attachBaseContext(newBase: Context) {
+        windowConfiguration = Configuration(newBase.resources.configuration)
+        super.attachBaseContext(InterfaceScale.wrap(newBase))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        windowConfiguration = Configuration(newConfig)
+        InterfaceScale.apply(this, windowConfiguration, InterfaceScale.current)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         Log.i(TAG, "onCreate action=${intent?.action} flags=0x${Integer.toHexString(intent?.flags ?: 0)} " +
             "restored=${savedInstanceState != null}")
@@ -660,6 +676,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     override fun onResume() {
         super.onResume()
+        InterfaceScale.refresh(this, windowConfiguration)
         inputGateWatchdog.setPaused(false)
         if (rebirthRequested || isFinishing) return
         if (isNativeShellSession && shellLaunchPending.getAndSet(false)) {

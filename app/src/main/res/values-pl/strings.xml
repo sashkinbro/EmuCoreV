@@ -872,6 +872,7 @@
     <string name="customization_font_imported">Czcionka zaimportowana</string>
     <string name="customization_font_failed">Nie udało się użyć tego pliku czcionki</string>
     <string name="customization_text_size">Rozmiar tekstu</string>
+    <string name="customization_interface_scale">Skala interfejsu</string>
     <string name="customization_reset_section">Przywracanie domyślnych</string>
     <string name="customization_reset">Przywróć domyślną personalizację</string>
     <string name="customization_reset_description">Przywróć domyślne tło, rozmiar okładki, czcionkę i rozmiar tekstu</string>
@@ -2393,6 +2394,7 @@
     <string name="settings_help_theme_mode">Wybiera kolory całej aplikacji: zgodnie z ustawieniem Androida, jasny, ciemny, neonowy albo motyw zainstalowany z Hubu. Motywy zmieniają tylko wygląd EmuCoreV, nigdy wygląd gier.</string>
     <string name="settings_help_app_font">Zmienia czcionkę w całej aplikacji. „Domyślna systemowa” używa czcionki telefonu, Rubik i Exo 2 są wbudowane, a zaimportowana czcionka pojawia się jako „Własna”.</string>
     <string name="settings_help_text_size">Powiększa lub zmniejsza wszystkie teksty w aplikacji. Działa razem z rozmiarem czcionki w Androidzie, a nie zamiast niego.</string>
+    <string name="settings_help_interface_scale">Powiększa lub pomniejsza jednocześnie wszystko w aplikacji: teksty, przyciski, karty, menu i okna. Przyciski dotykowe w grze i panel wydajności zachowują własne rozmiary. 100% to zwykły wygląd.</string>
     <string name="settings_help_cover_size">Mniejsze okładki mieszczą więcej gier na ekranie, większe łatwiej odczytać i trafić palcem. Siatka dopasowuje się do trybu pionowego, poziomego i tabletów.</string>
     <string name="stats_help_enabled">Pokazuje mały licznik wydajności nad grą podczas grania. Tylko odczytuje wartości i nie zmienia działania gry.</string>
     <string name="stats_help_mode">FPS pokazuje tylko aktualną liczbę klatek na sekundę. Szczegółowy dodaje kolejne odczyty, takie jak czas klatki, CPU, GPU, pamięć i temperaturę.</string>

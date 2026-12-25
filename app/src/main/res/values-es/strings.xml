@@ -885,6 +885,7 @@
     <string name="customization_font_imported">Fuente importada</string>
     <string name="customization_font_failed">No se pudo usar este archivo de fuente</string>
     <string name="customization_text_size">Tamaño del texto</string>
+    <string name="customization_interface_scale">Escala de la interfaz</string>
     <string name="customization_reset_section">Restablecer</string>
     <string name="customization_reset">Restablecer personalización</string>
     <string name="customization_reset_description">Restaurar el fondo, tamaño de carátulas, fuente y tamaño de texto predeterminados</string>
@@ -2388,6 +2389,7 @@
     <string name="settings_help_theme_mode">Elige los colores de toda la app: seguir el ajuste de Android, Claro, Oscuro, Neón o un tema instalado desde el Hub. Los temas solo cambian el aspecto de EmuCoreV, nunca el de los juegos.</string>
     <string name="settings_help_app_font">Cambia la fuente de toda la app. «Predeterminada del sistema» usa la fuente del teléfono, Rubik y Exo 2 vienen incluidas y una fuente importada aparece como «Personalizada».</string>
     <string name="settings_help_text_size">Hace más grandes o más pequeños todos los textos de la app. Se aplica sobre el tamaño de fuente de Android, no en su lugar.</string>
+    <string name="settings_help_interface_scale">Agranda o reduce a la vez todo lo que hay en la aplicación: textos, botones, tarjetas, menús y ventanas. Los controles táctiles del juego y el panel de rendimiento conservan su propio tamaño. El 100 % es el aspecto habitual.</string>
     <string name="settings_help_cover_size">Las portadas pequeñas permiten ver más juegos en pantalla; las grandes se leen y se tocan mejor. La cuadrícula se adapta a vertical, horizontal y tabletas.</string>
     <string name="stats_help_enabled">Muestra un pequeño contador de rendimiento sobre el juego mientras juegas. Solo lee valores y no cambia cómo funciona el juego.</string>
     <string name="stats_help_mode">FPS muestra solo la tasa de fotogramas actual. Detallado añade más datos, como el tiempo de fotograma, la CPU, la GPU, la memoria y la temperatura.</string>

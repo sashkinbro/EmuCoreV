@@ -870,6 +870,7 @@
     <string name="customization_font_imported">Font imported</string>
     <string name="customization_font_failed">Could not use this font file</string>
     <string name="customization_text_size">Text size</string>
+    <string name="customization_interface_scale">Interface scale</string>
     <string name="customization_reset_section">Reset</string>
     <string name="customization_reset">Reset customization</string>
     <string name="customization_reset_description">Restore the default background, cover size, font, and text size</string>
@@ -2386,6 +2387,7 @@
     <string name="settings_help_theme_mode">Picks the colors of the whole app: follow the Android setting, Light, Dark, Neon, or a theme you installed from the Hub. Themes only restyle EmuCoreV; they never change how games look.</string>
     <string name="settings_help_app_font">Changes the font used across EmuCoreV. System default keeps your phone\'s font; Rubik and Exo 2 are built in, and an imported font appears as Custom.</string>
     <string name="settings_help_text_size">Makes every text in the app larger or smaller. It is applied on top of Android\'s own font size setting, not instead of it.</string>
+    <string name="settings_help_interface_scale">Makes everything in the app larger or smaller at once: text, buttons, cards, menus and windows. The on-screen touch controls and the performance overlay keep their own sizes. 100% is the usual look.</string>
     <string name="settings_help_cover_size">Smaller covers fit more games on the screen; larger covers are easier to read and tap. The grid adapts to portrait, landscape and tablets.</string>
     <string name="stats_help_enabled">Shows a small performance counter over the game while you play. It only reads numbers and does not change how the game runs.</string>
     <string name="stats_help_mode">FPS shows only the current frame rate. Detailed adds more readings such as frame time, CPU, GPU, memory and temperature.</string>

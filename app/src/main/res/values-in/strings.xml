@@ -869,6 +869,7 @@
     <string name="customization_font_imported">Font diimpor</string>
     <string name="customization_font_failed">Tidak dapat menggunakan file font ini</string>
     <string name="customization_text_size">Ukuran teks</string>
+    <string name="customization_interface_scale">Skala antarmuka</string>
     <string name="customization_reset_section">Atur ulang</string>
     <string name="customization_reset">Atur ulang kustomisasi</string>
     <string name="customization_reset_description">Pulihkan latar, ukuran sampul, font, dan ukuran teks default</string>
@@ -2379,6 +2380,7 @@
     <string name="settings_help_theme_mode">Memilih warna seluruh aplikasi: ikuti pengaturan Android, Terang, Gelap, Neon, atau tema yang dipasang dari Hub. Tema hanya mengubah tampilan EmuCoreV, tidak pernah mengubah tampilan game.</string>
     <string name="settings_help_app_font">Mengubah font di seluruh aplikasi. “Default sistem” memakai font ponsel Anda, Rubik dan Exo 2 sudah tersedia, dan font yang diimpor muncul sebagai “Kustom”.</string>
     <string name="settings_help_text_size">Memperbesar atau memperkecil semua teks di aplikasi. Ini diterapkan di atas ukuran font Android, bukan menggantikannya.</string>
+    <string name="settings_help_interface_scale">Memperbesar atau memperkecil semua yang ada di aplikasi sekaligus: teks, tombol, kartu, menu, dan jendela. Kontrol sentuh dalam game dan panel performa tetap memakai ukurannya sendiri. 100% adalah tampilan biasa.</string>
     <string name="settings_help_cover_size">Sampul yang lebih kecil memuat lebih banyak game di layar; sampul yang lebih besar lebih mudah dibaca dan disentuh. Kisi menyesuaikan mode potret, lanskap, dan tablet.</string>
     <string name="stats_help_enabled">Menampilkan penghitung kinerja kecil di atas game saat Anda bermain. Ia hanya membaca nilai dan tidak mengubah cara game berjalan.</string>
     <string name="stats_help_mode">FPS hanya menampilkan frame rate saat ini. Terperinci menambahkan bacaan lain seperti waktu frame, CPU, GPU, memori, dan suhu.</string>

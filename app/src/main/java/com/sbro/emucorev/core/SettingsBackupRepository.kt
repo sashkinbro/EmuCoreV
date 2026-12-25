@@ -64,6 +64,7 @@ class SettingsBackupRepository(
                             ?.name ?: AppFont.SYSTEM.name
                     )
                     .put("textSizePercent", customizationPreferences.current.textSizePercent)
+                    .put("interfaceScalePercent", customizationPreferences.current.interfaceScalePercent)
                     .put("touchControlVisualStyle", customizationPreferences.current.touchControlVisualStyle.name)
                     .put("touchControlPressEffect", customizationPreferences.current.touchControlPressEffect.name)
                     .put("gameMenuLayoutStyle", customizationPreferences.current.gameMenuLayoutStyle.name)
@@ -174,6 +175,12 @@ class SettingsBackupRepository(
                 customization.optInt(
                     "textSizePercent",
                     customizationPreferences.current.textSizePercent
+                )
+            )
+            customizationPreferences.setInterfaceScalePercent(
+                customization.optInt(
+                    "interfaceScalePercent",
+                    customizationPreferences.current.interfaceScalePercent
                 )
             )
             customizationPreferences.setTouchControlVisualStyle(
