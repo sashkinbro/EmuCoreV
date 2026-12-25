@@ -44,6 +44,10 @@ public:
     static std::unique_ptr<MemoryImage> preflight(
         Reader &reader, const fs::path &staging_directory, std::string &error);
 
+    // The memory of the stopped game itself, for the checks a state passes before it replaces the previous one. Has no chunks to visit.
+    using LiveReader = std::function<void(uint64_t address, uint8_t *bytes, size_t size)>;
+    static std::unique_ptr<MemoryImage> live(std::vector<MemorySpanInfo> spans, LiveReader reader);
+
     const std::vector<MemorySpanInfo> &spans() const { return spans_; }
     // These access only the staged snapshot, never the current guest arena.
     bool contains(uint64_t address, uint64_t size) const;
@@ -68,6 +72,7 @@ private:
     uint32_t chunk_size_ = 0;
     std::vector<MemorySpanInfo> spans_;
     std::vector<Chunk> chunks_;
+    LiveReader live_;
 };
 
 } // namespace emucorev::savestate

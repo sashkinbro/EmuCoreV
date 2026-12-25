@@ -180,6 +180,10 @@ bool Writer::flush_pending(std::string &error) {
 }
 
 bool Writer::write_section(SectionId id, const void *data, size_t size, bool compress, std::string &error) {
+    if (kept_ && id != SectionId::Gpu) {
+        const auto *bytes = static_cast<const uint8_t *>(data);
+        (*kept_)[id].assign(bytes, bytes + size);
+    }
     if (!begin_section(id, compress, error))
         return false;
     if (!append_section_data(data, size, error)) {

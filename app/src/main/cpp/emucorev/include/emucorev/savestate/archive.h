@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -55,6 +56,8 @@ enum class SectionId : uint32_t {
     VideoCodecs = 18,
     // Optional (absent in engine 20 saves recorded before it existed): per-thread TPIDRURW.
     ThreadTls = 19,
+    // Optional (absent in states recorded before it existed): dialogs, keyboard, microphone, network, trophies (services_state_io.h).
+    Services = 20,
 };
 
 enum SectionFlags : uint32_t {
@@ -96,6 +99,8 @@ public:
 
     bool open(const fs::path &path, std::string &error);
     bool write_section(SectionId id, const void *data, size_t size, bool compress, std::string &error);
+    // From now on every section written by write_section() is copied there too, but for the graphics (it holds the images).
+    void keep_sections(std::map<SectionId, std::vector<uint8_t>> *kept) { kept_ = kept; }
 
     bool begin_section(SectionId id, bool compress, std::string &error);
     bool append_section_data(const void *data, size_t size, std::string &error);
@@ -119,6 +124,7 @@ private:
     bool finalized_ = false;
 
     std::vector<SectionIndexEntry> index_;
+    std::map<SectionId, std::vector<uint8_t>> *kept_ = nullptr;
 
     bool in_section_ = false;
     SectionId section_id_ = SectionId::Meta;

@@ -47,6 +47,9 @@ bool encode_gpu_state_metadata(const GpuSnapshot &, std::vector<uint8_t> &, std:
 bool parse_gpu_state(const std::vector<uint8_t> &, GpuSnapshot &, std::string &error);
 bool write_gpu_buffer_pages(Writer &, const GpuSnapshot &, std::string &error);
 bool parse_gpu_buffer_pages(SectionReader &, GpuSnapshot &, const fs::path &staging_directory, std::string &error);
+// Buffers mapped over memory the game has freed since (without sceGxmUnmapMemory), and a visibility buffer that is gone. The same
+// rule takes the same regions out of the GXM state (drop_dead_gxm_references). Always true.
+bool drop_dead_gpu_memory(GpuSnapshot &, const MemoryImage &);
 uint64_t gpu_buffer_page_payload_bound(const GpuSnapshot &);
 // A surface-cache entry keeps describing its guest range after the game frees that memory
 // (the entry just sits in the LRU queue until the slot is reused), so a live cache can hold

@@ -50,7 +50,8 @@ bool audio_parameters_valid(const ngs::ModuleDataInfo &module, uint32_t id, bool
     // buffers until the guest publishes new parameters before playing them.
     if (!processing || state.current_buffer == -1) return true;
     const auto check_buffers = [&](const auto &params) {
-        if (params.channels < 0 || params.channels > 2 || !std::isfinite(params.playback_frequency)
+        // -1 = never set by the game (the firmware's default block): the player takes it as stereo
+        if (params.channels < -1 || params.channels > 2 || !std::isfinite(params.playback_frequency)
             || params.playback_frequency < 0 || params.playback_frequency > 192000
             || !std::isfinite(params.playback_scalar) || params.playback_scalar < 0) return false;
         int index = state.current_buffer;
@@ -58,6 +59,8 @@ bool audio_parameters_valid(const ngs::ModuleDataInfo &module, uint32_t id, bool
         while (index != -1 && visited.insert(index).second) {
             if (index < 0 || index >= 4) return false;
             const auto &buffer = params.buffer_params[index];
+            // Only the buffer being played must exist now: the ones behind it are published while it plays.
+            if (index != state.current_buffer && (!buffer.buffer || buffer.bytes_count <= 0)) break;
             if (buffer.bytes_count < 0
                 || (buffer.bytes_count > 0 && (!buffer.buffer || !memory.contains(buffer.buffer.address(), buffer.bytes_count)))) return false;
             // Empty buffers park/end decoding until the guest publishes more.
@@ -72,7 +75,7 @@ bool audio_parameters_valid(const ngs::ModuleDataInfo &module, uint32_t id, bool
             SceNgsPlayerParams params{};
             std::memcpy(&params, bytes.data(), sizeof(params));
             return check_buffers(params) && params.start_buffer >= -1 && params.start_buffer < 4
-                && params.start_bytes >= 0 && (params.type == ParameterAudioTypePCM || params.type == ParameterAudioTypeADPCM);
+                && params.start_bytes >= 0 && (params.type == -1 || params.type == ParameterAudioTypePCM || params.type == ParameterAudioTypeADPCM);
         }
         if (id == 0x5CAA) {
             if (bytes.size() != sizeof(SceNgsAT9Params)) return false;

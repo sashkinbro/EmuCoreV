@@ -730,11 +730,232 @@ bool matrix_attribute_valid(const SceGxmVertexAttribute &attribute, Address addr
     }
     return false;
 }
+
+// The guest bytes a surface covers are in the saved memory (exactly what the colour cache reads and writes).
+bool color_extent(const SceGxmColorSurface &surface, const MemoryImage &memory) {
+    if (surface.disabled || !surface.data) return true;
+    const auto bpp = gxm::bits_per_pixel(gxm::get_base_format(surface.colorFormat));
+    if (!bpp || !surface.width || !surface.height || surface.width > 4096 || surface.height > 4096
+        || surface.strideInPixels < surface.width || surface.strideInPixels > 8192
+        || (surface.surfaceType != SCE_GXM_COLOR_SURFACE_LINEAR && surface.surfaceType != SCE_GXM_COLOR_SURFACE_TILED
+            && surface.surfaceType != SCE_GXM_COLOR_SURFACE_SWIZZLED)) return false;
+    return memory.contains(surface.data.address(), uint64_t(surface.strideInPixels) * surface.height * (bpp / 8));
+}
+
+bool depth_extent(const GxmSnapshot &state, const SceGxmDepthStencilSurface &surface, Address target_address, const MemoryImage &memory) {
+    if (surface.disabled() || (!surface.depth_data && !surface.stencil_data)) return true;
+    const auto target = std::find_if(state.render_targets.begin(), state.render_targets.end(),
+        [&](const auto &t) { return t.address == target_address; });
+    if (target == state.render_targets.end()) return false;
+    const auto format = surface.get_format();
+    if (format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_S8
+        && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32_S8 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32M
+        && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32M_S8 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_S8D24
+        && format != SCE_GXM_DEPTH_STENCIL_FORMAT_D16) return false;
+    uint64_t height = target->height;
+    if (target->params.multisampleMode != SCE_GXM_MULTISAMPLE_NONE) height *= 2;
+    // A scene may use a narrower guest surface inside a retained larger
+    // render target. Its physical row stride is independent of that allocation.
+    const uint64_t samples = uint64_t(surface.get_stride()) * height;
+    const uint32_t depth_bytes = format == SCE_GXM_DEPTH_STENCIL_FORMAT_D16 ? 2
+        : format == SCE_GXM_DEPTH_STENCIL_FORMAT_S8 ? 1 : 4;
+    return (!surface.depth_data || memory.contains(surface.depth_data.address(), samples * depth_bytes))
+        && (!surface.stencil_data || memory.contains(surface.stencil_data.address(), samples));
+}
+
+struct KnownObjects {
+    std::set<Address> immediate, targets, vertex, fragment, syncs;
+    explicit KnownObjects(const GxmSnapshot &state) {
+        for (const auto &context : state.contexts) if (!context.deferred) immediate.insert(context.address);
+        for (const auto &target : state.render_targets) targets.insert(target.address);
+        for (const auto &program : state.vertex_programs) vertex.insert(program.address);
+        for (const auto &program : state.fragment_programs) fragment.insert(program.address);
+        for (const auto &sync : state.sync_objects) syncs.insert(sync.address);
+    }
+};
+
+// Everything a recorded command names (memory, programs, targets, sync objects) is in the save.
+bool command_references_valid(const GxmSnapshot &state, const KnownObjects &known, const renderer::CommandSnapshot &command,
+    const MemoryImage &memory, std::string &error) {
+    const auto fail = [&](const char *message) { error = message; return false; };
+    const auto optional = [&](Address address, uint64_t length) { return !address || memory.contains(address, length ? length : 1); };
+    const auto read32 = [&](size_t offset) { uint32_t value; std::memcpy(&value, command.data.data() + offset, sizeof(value)); return value; };
+    const auto span = [&](Address address, uint64_t length) { return length == 0 || (address && memory.contains(address, length)); };
+    std::vector<renderer::CommandGuestRange> ranges;
+    if (!renderer::command_snapshot_guest_ranges(command, ranges, error)) return false;
+    for (const auto &range : ranges)
+        if (!memory.contains(range.address, range.size)) return fail("unmapped pending renderer command extent");
+    if (command.new_frame_context_address && !known.immediate.contains(command.new_frame_context_address))
+        return fail("unknown pending NewFrame context");
+    switch (command.opcode) {
+    case renderer::CommandOpcode::SetContext:
+        if (!known.targets.contains(command.render_target_address)) return fail("unknown pending GXM render target");
+        if (command.has_color_surface && !color_extent(command.color_surface, memory)) return fail("invalid pending color surface extent");
+        if (command.has_depth_surface && !depth_extent(state, command.depth_surface, command.render_target_address, memory)) return fail("invalid pending depth surface extent");
+        break;
+    case renderer::CommandOpcode::Draw: {
+        const uint32_t format = read32(4), count = read32(12);
+        if ((format != SCE_GXM_INDEX_FORMAT_U16 && format != SCE_GXM_INDEX_FORMAT_U32) || !span(read32(8), uint64_t(count) * (format == SCE_GXM_INDEX_FORMAT_U16 ? 2 : 4)))
+            return fail("invalid pending GXM index range");
+        break;
+    }
+    case renderer::CommandOpcode::SignalSyncObject:
+    case renderer::CommandOpcode::WaitSyncObject:
+        if (!known.syncs.contains(read32(0))) return fail("unknown pending GXM sync object");
+        break;
+    case renderer::CommandOpcode::SyncSurfaceData:
+        if (!optional(read32(8), 4)) return fail("unmapped pending fragment notification");
+        [[fallthrough]];
+    case renderer::CommandOpcode::SignalNotification:
+    case renderer::CommandOpcode::MidSceneFlush:
+        if (!optional(read32(0), 4)) return fail("unmapped pending GXM notification");
+        break;
+    case renderer::CommandOpcode::SetState: {
+        uint16_t tag; std::memcpy(&tag, command.data.data(), sizeof(tag));
+        switch (static_cast<renderer::GXMState>(tag)) {
+        case renderer::GXMState::Program:
+            if (command.data[6] ? !known.fragment.contains(read32(2)) : !known.vertex.contains(read32(2))) return fail("unknown pending GXM program");
+            break;
+        case renderer::GXMState::VertexStream: {
+            size_t length; std::memcpy(&length, command.data.data() + 6 + sizeof(size_t), sizeof(length));
+            if (!span(read32(2), length)) return fail("unmapped pending vertex stream"); break;
+        }
+        case renderer::GXMState::UniformBuffer:
+            if (!span(read32(2), read32(11))) return fail("unmapped pending uniform buffer"); break;
+        case renderer::GXMState::VisibilityBuffer: {
+            const Address address = read32(2); const uint32_t stride = read32(6);
+            if ((!address && stride) || (address && ((address & 3) || stride < 4 || stride % 4
+                || stride > renderer::vulkan::kMaxVisibilityStrideInSnapshot || !memory.contains(address, stride))))
+                return fail("invalid pending visibility buffer extent");
+            break;
+        }
+        // (the index of a visibility test may be anything: a game sets one while the test is off, and the renderer does not count past the buffer)
+        default: break;
+        }
+        break;
+    }
+    default: break;
+    }
+    return true;
+}
+}
+
+bool drop_dead_gxm_references(GxmSnapshot &state, const MemoryImage &memory) {
+    const KnownObjects known(state);
+    size_t dropped = 0;
+    const auto drop = [&](auto &pointer, const std::set<Address> &objects) {
+        if (!pointer || objects.contains(pointer.address())) return;
+        pointer = std::remove_reference_t<decltype(pointer)>();
+        ++dropped;
+    };
+    const auto drop_ring = [&](auto &pointer, auto &size, auto &used) {
+        if (!pointer || memory.contains(pointer.address(), size ? size : 1)) return;
+        pointer = std::remove_reference_t<decltype(pointer)>();
+        size = 0;
+        used = 0;
+        ++dropped;
+    };
+
+    // Lists of a deferred context the game recorded, executed and forgot: the context keeps them until their memory is used
+    // again. One that names something gone cannot be executed any more. Its commands leave the save with it.
+    std::vector<bool> shared(state.commands.size() + 1), gone(state.commands.size() + 1);
+    const auto chain = [&](uint32_t first, uint32_t last, const auto &visit) {
+        size_t budget = state.commands.size();
+        for (uint32_t id = first; id && id <= state.commands.size() && budget--; id = state.commands[id - 1].next) {
+            if (!visit(id)) return false;
+            if (id == last) return true;
+        }
+        return !first;
+    };
+    const auto share = [&](uint32_t id) { shared[id] = true; return true; };
+    for (const auto &context : state.contexts) chain(context.pending_first, context.pending_last, share);
+    for (const auto &batch : state.batches) chain(batch.first, batch.last, share);
+    for (auto &context : state.contexts) {
+        std::erase_if(context.deferred_lists, [&](const gxm::DeferredListSnapshot &list) {
+            if (list.current) return false;
+            std::string reason;
+            const bool alive = std::ranges::all_of(list.ranges, [&](const auto &range) {
+                return range.second >= range.first && memory.contains(range.first, uint64_t(range.second) - range.first);
+            }) && chain(list.first, list.last, [&](uint32_t id) {
+                return command_references_valid(state, known, state.commands[id - 1], memory, reason);
+            });
+            if (alive || !chain(list.first, list.last, [&](uint32_t id) { return !shared[id]; })) return false;
+            chain(list.first, list.last, [&](uint32_t id) { gone[id] = true; return true; });
+            ++dropped;
+            return true;
+        });
+    }
+    if (std::find(gone.begin(), gone.end(), true) != gone.end()) {
+        std::vector<uint32_t> number(gone.size());
+        std::vector<renderer::CommandSnapshot> kept;
+        for (uint32_t id = 1; id < gone.size(); ++id) {
+            if (gone[id]) continue;
+            kept.push_back(std::move(state.commands[id - 1]));
+            number[id] = static_cast<uint32_t>(kept.size());
+        }
+        state.commands = std::move(kept);
+        for (auto &command : state.commands) command.next = number[command.next];
+        const auto renumber = [&](auto &owner_first, auto &owner_last) { owner_first = number[owner_first]; owner_last = number[owner_last]; };
+        for (auto &context : state.contexts) {
+            renumber(context.pending_first, context.pending_last);
+            for (auto &list : context.deferred_lists) renumber(list.first, list.last);
+        }
+        for (auto &batch : state.batches) renumber(batch.first, batch.last);
+    }
+
+    // What a context was last told. The game may destroy all of it afterwards, the context is told anew before the next draw.
+    for (auto &context : state.contexts) {
+        auto &s = context.state;
+        auto &record = context.renderer_record;
+        drop(s.vertex_program, known.vertex);
+        drop(s.fragment_program, known.fragment);
+        drop(record.vertex_program, known.vertex);
+        drop(record.fragment_program, known.fragment);
+        drop(s.fragment_sync_object, known.syncs);
+        if (!color_extent(record.color_surface, memory)) {
+            record.color_surface.disabled = 1;
+            ++dropped;
+        }
+        if (!depth_extent(state, record.depth_stencil_surface, context.render_target_address, memory)) {
+            record.depth_stencil_surface.depth_data = decltype(record.depth_stencil_surface.depth_data)();
+            record.depth_stencil_surface.stencil_data = decltype(record.depth_stencil_surface.stencil_data)();
+            ++dropped;
+        }
+        drop_ring(s.vertex_ring_buffer, s.vertex_ring_buffer_size, s.vertex_ring_buffer_used);
+        drop_ring(s.fragment_ring_buffer, s.fragment_ring_buffer_size, s.fragment_ring_buffer_used);
+        if (s.vdm_buffer && !memory.contains(s.vdm_buffer.address(), s.vdm_buffer_size ? s.vdm_buffer_size : 1)) {
+            s.vdm_buffer = decltype(s.vdm_buffer)();
+            s.vdm_buffer_size = 0;
+            ++dropped;
+        }
+        if (context.deferred && !s.active) {
+            const Address begin = context.alloc_space.address(), end = context.alloc_space_end.address(), start = context.alloc_space_start;
+            if ((begin && end >= begin && !memory.contains(begin, uint64_t(end) - begin))
+                || (start && (start > begin || !memory.contains(start, uint64_t(begin) - start)))) {
+                context.alloc_space = decltype(context.alloc_space)();
+                context.alloc_space_end = decltype(context.alloc_space_end)();
+                context.alloc_space_start = 0;
+                ++dropped;
+            }
+        }
+    }
+    // memory the game gave back without sceGxmUnmapMemory first
+    dropped += std::erase_if(state.regions, [&](const auto &region) {
+        return region.second.size && !memory.contains(region.first, region.second.size);
+    });
+    if (state.notification_region && !memory.contains(state.notification_region, 4)) {
+        state.notification_region = 0;
+        ++dropped;
+    }
+    if (dropped)
+        LOG_WARN("[savestate] left out {} references of the graphics state to things the game has destroyed", dropped);
+    return true;
 }
 
 bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std::string &error) {
     const auto fail = [&](const char *message) { error = message; return false; };
     const auto sizes = gxm::snapshot_object_sizes();
+    const KnownObjects known(state);
     std::map<uint64_t, uint64_t> objects;
     const auto object = [&](Address address, size_t size, size_t alignment = 8) {
         if (!address || (address & (alignment - 1)) || !memory.contains(address, size)) return false;
@@ -800,36 +1021,6 @@ bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std
             || !callback(p.vertexUsseAllocCallback.address()) || !callback(p.vertexUsseFreeCallback.address())
             || !callback(p.fragmentUsseAllocCallback.address()) || !callback(p.fragmentUsseFreeCallback.address())) return fail("invalid saved shader patcher");
     }
-    const auto color_extent = [&](const SceGxmColorSurface &surface) {
-        if (surface.disabled || !surface.data) return true;
-        const auto bpp = gxm::bits_per_pixel(gxm::get_base_format(surface.colorFormat));
-        if (!bpp || !surface.width || !surface.height || surface.width > 4096 || surface.height > 4096
-            || surface.strideInPixels < surface.width || surface.strideInPixels > 8192
-            || (surface.surfaceType != SCE_GXM_COLOR_SURFACE_LINEAR && surface.surfaceType != SCE_GXM_COLOR_SURFACE_TILED
-                && surface.surfaceType != SCE_GXM_COLOR_SURFACE_SWIZZLED)) return false;
-        // This is the exact guest byte footprint used by the color cache.
-        return memory.contains(surface.data.address(), uint64_t(surface.strideInPixels) * surface.height * (bpp / 8));
-    };
-    const auto depth_extent = [&](const SceGxmDepthStencilSurface &surface, Address target_address) {
-        if (surface.disabled() || (!surface.depth_data && !surface.stencil_data)) return true;
-        const auto target = std::find_if(state.render_targets.begin(), state.render_targets.end(),
-            [&](const auto &t) { return t.address == target_address; });
-        if (target == state.render_targets.end()) return false;
-        const auto format = surface.get_format();
-        if (format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_S8
-            && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32_S8 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32M
-            && format != SCE_GXM_DEPTH_STENCIL_FORMAT_DF32M_S8 && format != SCE_GXM_DEPTH_STENCIL_FORMAT_S8D24
-            && format != SCE_GXM_DEPTH_STENCIL_FORMAT_D16) return false;
-        uint64_t height = target->height;
-        if (target->params.multisampleMode != SCE_GXM_MULTISAMPLE_NONE) height *= 2;
-        // A scene may use a narrower guest surface inside a retained larger
-        // render target. Its physical row stride is independent of that allocation.
-        const uint64_t samples = uint64_t(surface.get_stride()) * height;
-        const uint32_t depth_bytes = format == SCE_GXM_DEPTH_STENCIL_FORMAT_D16 ? 2
-            : format == SCE_GXM_DEPTH_STENCIL_FORMAT_S8 ? 1 : 4;
-        return (!surface.depth_data || memory.contains(surface.depth_data.address(), samples * depth_bytes))
-            && (!surface.stencil_data || memory.contains(surface.stencil_data.address(), samples));
-    };
     // Program bytes are read again by later draws; guest host-object placement
     // must not overwrite the saved binary during reconstruction.
     const auto binary_disjoint = [&](Address address,
@@ -872,8 +1063,8 @@ bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std
                 || !memory.contains(context.alloc_space_start, uint64_t(context.alloc_space.address()) - context.alloc_space_start)))
             return fail("invalid saved deferred allocator cursor");
         const auto &s = context.state;
-        if (!color_extent(context.renderer_record.color_surface)
-            || !depth_extent(context.renderer_record.depth_stencil_surface, context.render_target_address)) return fail("invalid saved logical surface extent");
+        if (!color_extent(context.renderer_record.color_surface, memory)
+            || !depth_extent(state, context.renderer_record.depth_stencil_surface, context.render_target_address, memory)) return fail("invalid saved logical surface extent");
         if ((context.render_target_address && !targets.contains(context.render_target_address))
             || (s.vertex_program && !vertex.contains(s.vertex_program.address())) || (s.fragment_program && !fragment.contains(s.fragment_program.address()))
             || (context.renderer_record.vertex_program && !vertex.contains(context.renderer_record.vertex_program.address()))
@@ -890,65 +1081,8 @@ bool validate_gxm_state(const GxmSnapshot &state, const MemoryImage &memory, std
                              : context.command_allocator_size != (uint64_t(end) - begin) / sizeof(renderer::Command))
             return fail("invalid saved GXM command allocator");
     }
-    for (const auto &command : state.commands) {
-        const auto read32 = [&](size_t offset) { uint32_t value; std::memcpy(&value, command.data.data() + offset, sizeof(value)); return value; };
-        const auto span = [&](Address address, uint64_t length) { return length == 0 || (address && memory.contains(address, length)); };
-        std::vector<renderer::CommandGuestRange> ranges;
-        if (!renderer::command_snapshot_guest_ranges(command, ranges, error)) return false;
-        for (const auto &range : ranges)
-            if (!memory.contains(range.address, range.size)) return fail("unmapped pending renderer command extent");
-        if (command.new_frame_context_address && !immediate.contains(command.new_frame_context_address))
-            return fail("unknown pending NewFrame context");
-        switch (command.opcode) {
-        case renderer::CommandOpcode::SetContext:
-            if (!targets.contains(command.render_target_address)) return fail("unknown pending GXM render target");
-            if (command.has_color_surface && !color_extent(command.color_surface)) return fail("invalid pending color surface extent");
-            if (command.has_depth_surface && !depth_extent(command.depth_surface, command.render_target_address)) return fail("invalid pending depth surface extent");
-            break;
-        case renderer::CommandOpcode::Draw: {
-            const uint32_t format = read32(4), count = read32(12);
-            if ((format != SCE_GXM_INDEX_FORMAT_U16 && format != SCE_GXM_INDEX_FORMAT_U32) || !span(read32(8), uint64_t(count) * (format == SCE_GXM_INDEX_FORMAT_U16 ? 2 : 4)))
-                return fail("invalid pending GXM index range");
-            break;
-        }
-        case renderer::CommandOpcode::SignalSyncObject:
-        case renderer::CommandOpcode::WaitSyncObject:
-            if (!syncs.contains(read32(0))) return fail("unknown pending GXM sync object");
-            break;
-        case renderer::CommandOpcode::SyncSurfaceData:
-            if (!optional(read32(8), 4)) return fail("unmapped pending fragment notification");
-            [[fallthrough]];
-        case renderer::CommandOpcode::SignalNotification:
-        case renderer::CommandOpcode::MidSceneFlush:
-            if (!optional(read32(0), 4)) return fail("unmapped pending GXM notification");
-            break;
-        case renderer::CommandOpcode::SetState: {
-            uint16_t tag; std::memcpy(&tag, command.data.data(), sizeof(tag));
-            switch (static_cast<renderer::GXMState>(tag)) {
-            case renderer::GXMState::Program:
-                if (command.data[6] ? !fragment.contains(read32(2)) : !vertex.contains(read32(2))) return fail("unknown pending GXM program");
-                break;
-            case renderer::GXMState::VertexStream: {
-                size_t length; std::memcpy(&length, command.data.data() + 6 + sizeof(size_t), sizeof(length));
-                if (!span(read32(2), length)) return fail("unmapped pending vertex stream"); break;
-            }
-            case renderer::GXMState::UniformBuffer:
-                if (!span(read32(2), read32(11))) return fail("unmapped pending uniform buffer"); break;
-            case renderer::GXMState::VisibilityBuffer: {
-                const Address address = read32(2); const uint32_t stride = read32(6);
-                if ((!address && stride) || (address && ((address & 3) || stride < 4 || stride % 4
-                    || stride > renderer::vulkan::kMaxVisibilityStrideInSnapshot || !memory.contains(address, stride))))
-                    return fail("invalid pending visibility buffer extent");
-                break;
-            }
-            // (the index of a visibility test may be anything: a game sets one while the test is off, and the renderer does not count past the buffer)
-            default: break;
-            }
-            break;
-        }
-        default: break;
-        }
-    }
+    for (const auto &command : state.commands)
+        if (!command_references_valid(state, known, command, memory, error)) return false;
     if ((state.renderer_context_address && !immediate.contains(state.renderer_context_address))
         || (state.last_immediate_context && !immediate.contains(state.last_immediate_context))
         || !callback(state.params.displayQueueCallback.address())

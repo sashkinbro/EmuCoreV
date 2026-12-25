@@ -24,9 +24,7 @@ inline std::map<SceUID, ThreadStatePtr> collect_retained_lock_owners(KernelState
         if constexpr (std::is_same_v<Object, Mutex>) {
             retain_thread(object->owner);
         } else if constexpr (std::is_same_v<Object, RWLock>) {
-            for (const auto &[owner, _] : object->owners)
-                if (owner)
-                    retained_owners.emplace(owner->id, owner);
+            retain_thread(object->writer);
         } else if constexpr (std::is_same_v<Object, Condvar>) {
             if (object->associated_mutex)
                 retain_thread(object->associated_mutex->owner);
@@ -83,7 +81,7 @@ inline bool capture_thread_snapshots(KernelState &kernel, SceUID excluded_thread
         for (const auto &wait : snapshot.waits) {
             if ((wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::audio_output
                     || wait.operation == WaitOperation::gxm_display_queue || wait.operation == WaitOperation::renderer_finish
-                    || wait.operation == WaitOperation::gxm_ring_reuse)
+                    || wait.operation == WaitOperation::gxm_ring_reuse || wait.operation == WaitOperation::gxm_notification)
                 && !kernel.wait_resume_handlers.contains(wait.operation)) {
                 error = "module wait has no durable continuation handler (operation "
                     + std::to_string(static_cast<unsigned>(wait.operation)) + ", thread "
@@ -283,7 +281,7 @@ inline bool parse_thread_snapshots(const std::vector<uint8_t> &data,
             return false;
         }
         for (const auto &wait : snapshot.waits) {
-            if (wait.operation == WaitOperation::none || wait.operation > WaitOperation::gxm_ring_reuse || wait.phase > WaitPhase::complete || wait.remaining_us > std::numeric_limits<SceUInt32>::max()) {
+            if (wait.operation == WaitOperation::none || wait.operation > WaitOperation::gxm_notification || wait.phase > WaitPhase::complete || wait.remaining_us > std::numeric_limits<SceUInt32>::max()) {
                 error = "invalid wait continuation";
                 return false;
             }
@@ -422,7 +420,8 @@ inline bool parse_kernel_sync(const std::vector<uint8_t> &data,
             case SyncSnapshotKind::semaphore:
                 for (int j = 0; j < 3; ++j)
                     v[j] = static_cast<uint32_t>(reader.i32());
-                if (static_cast<int32_t>(v[0]) <= 0 || static_cast<int32_t>(v[1]) < 0 || v[1] > v[0] || static_cast<int32_t>(v[2]) < 0 || v[2] > v[0]) {
+                // the count may be below zero: the console takes a negative number to signal with (measured, program twin1)
+                if (static_cast<int32_t>(v[0]) <= 0 || static_cast<int32_t>(v[1]) > static_cast<int32_t>(v[0]) || static_cast<int32_t>(v[2]) < 0 || static_cast<int32_t>(v[2]) > static_cast<int32_t>(v[0])) {
                     error = "invalid semaphore counts";
                     return false;
                 }
@@ -452,7 +451,7 @@ inline bool parse_kernel_sync(const std::vector<uint8_t> &data,
                 for (uint32_t j = 0; j < owners && reader.ok(); ++j) {
                     const auto uid = reader.i32();
                     const auto depth = reader.i32();
-                    if (uid <= 0 || depth <= 0 || !owner_ids.insert(uid).second) {
+                    if (uid < 0 || (uid == 0 && v[0] != static_cast<uint32_t>(RWLockState::ReadLocked)) || depth <= 0 || !owner_ids.insert(uid).second) {
                         error = "invalid RW lock owner";
                         return false;
                     }
@@ -573,6 +572,8 @@ inline bool validate_kernel_continuations(
         }
         case SyncSnapshotKind::rwlock:
             for (const auto &[uid, _] : object.owners) {
+                if (uid == 0) // the readers have no names
+                    continue;
                 owner_references.insert(uid);
                 if (!thread_ids.contains(uid))
                     return fail("missing RW lock owner");
@@ -665,6 +666,15 @@ inline bool validate_kernel_continuations(
                     || wait.phase != WaitPhase::queued)
                     return fail("invalid GXM uniform ring continuation");
                 break;
+            case WaitOperation::gxm_notification:
+                // args: address of the notification, value awaited, 1
+                object_wait = false;
+                target_type = SCE_KERNEL_WAITTYPE_EVENT;
+                if (!valid_range(a[0], 4) || a[2] != 1 || a[3] || a[4] || a[5] || a[6] || a[7]
+                    || !wait.infinite || wait.timeout_address || wait.callbacks || wait.queued || wait.has_result || wait.sequence
+                    || wait.phase != WaitPhase::queued)
+                    return fail("invalid GXM notification continuation");
+                break;
             case WaitOperation::callback_dispatch:
                 object_wait = false;
                 if (!restartable_callback_import(a[0]) || !wait.infinite || wait.timeout_address)
@@ -734,15 +744,15 @@ inline bool validate_kernel_continuations(
             case WaitOperation::pipe_recv:
                 kind = SyncSnapshotKind::msgpipe;
                 target_type = SCE_KERNEL_WAITTYPE_MSG_PIPE;
-                if (a[3] == 0 || !valid_range(a[2], a[3]) || !optional_range(a[4], 4) || a[5] > 1)
+                if (a[3] == 0 || !valid_range(a[2], a[3]) || !optional_range(a[4], 4) || a[5] > 1 || a[6] > a[3])
                     return fail("invalid message pipe continuation buffer");
                 break;
             default:
                 return fail("unknown wait operation");
             }
-            if ((wait.target.type & 0x7fffffffU) != target_type || wait.target.id != (wait.operation == WaitOperation::delay || wait.operation == WaitOperation::signal || wait.operation == WaitOperation::creation_import || wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::callback_dispatch || wait.operation == WaitOperation::renderer_finish || wait.operation == WaitOperation::gxm_ring_reuse ? 0 : uid))
+            if ((wait.target.type & 0x7fffffffU) != target_type || wait.target.id != (wait.operation == WaitOperation::delay || wait.operation == WaitOperation::signal || wait.operation == WaitOperation::creation_import || wait.operation == WaitOperation::display_vblank || wait.operation == WaitOperation::callback_dispatch || wait.operation == WaitOperation::renderer_finish || wait.operation == WaitOperation::gxm_ring_reuse || wait.operation == WaitOperation::gxm_notification ? 0 : uid))
                 return fail("wait target does not match continuation");
-            if (wait.operation != WaitOperation::delay && wait.operation != WaitOperation::signal && wait.operation != WaitOperation::creation_import && wait.operation != WaitOperation::audio_output && wait.operation != WaitOperation::gxm_display_queue && wait.operation != WaitOperation::callback_dispatch && wait.operation != WaitOperation::renderer_finish && wait.operation != WaitOperation::gxm_ring_reuse) {
+            if (wait.operation != WaitOperation::delay && wait.operation != WaitOperation::signal && wait.operation != WaitOperation::creation_import && wait.operation != WaitOperation::audio_output && wait.operation != WaitOperation::gxm_display_queue && wait.operation != WaitOperation::callback_dispatch && wait.operation != WaitOperation::renderer_finish && wait.operation != WaitOperation::gxm_ring_reuse && wait.operation != WaitOperation::gxm_notification) {
                 if (wait.queued == wait.has_result || wait.sequence == 0 || wait.sequence == std::numeric_limits<uint64_t>::max() || !queue_sequences.insert(wait.sequence).second)
                     return fail("invalid saved queue result or ordering");
             } else if (wait.queued || wait.has_result)

@@ -28,6 +28,9 @@ struct GxmSnapshot {
 // The GXM section codec: encode writes exactly what parse reads (program source extension included).
 bool encode_gxm_state(const GxmSnapshot &, BufferWriter &, std::string &);
 bool parse_gxm_state(const std::vector<uint8_t> &, GxmSnapshot &, std::string &);
+// A game destroys programs, sync objects and surfaces while a context still names the last ones it was given, and frees memory it
+// had mapped: harmless while it runs, but nothing a save can point at. Takes such references out. Always true.
+bool drop_dead_gxm_references(GxmSnapshot &, const MemoryImage &);
 bool validate_gxm_state(const GxmSnapshot &, const MemoryImage &, std::string &);
 // Append the optional, bounded GXP source extension used by new save states.
 bool append_gxm_program_source_extension(BufferWriter &, const std::vector<gxm::FragmentProgramSnapshot> &,

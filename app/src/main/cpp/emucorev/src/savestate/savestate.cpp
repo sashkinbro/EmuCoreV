@@ -23,6 +23,7 @@
 #include <emucorev/savestate/kernel_import_io.h>
 #include <emucorev/savestate/motion_state_io.h>
 #include <emucorev/savestate/np_state_io.h>
+#include <emucorev/savestate/services_state_io.h>
 #include <emucorev/savestate/io_embedded_files.h>
 #include <emucorev/savestate/io_session.h>
 
@@ -596,11 +597,14 @@ bool read_kernel_base(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, s
     for (const auto &[uid, module] : snapshot.loaded_modules)
         kernel.loaded_modules.emplace(uid, module ? std::make_shared<KernelModule>(*module) : nullptr);
     kernel.loaded_sysmodules = snapshot.loaded_sysmodules;
+    kernel.sysmodule_extra_loads.clear();
     kernel.loaded_internal_sysmodules = snapshot.loaded_internal_sysmodules;
     kernel.export_nids = snapshot.export_nids;
     kernel.export_nids_by_lib = snapshot.export_nids_by_lib;
     kernel.export_nid_owners = snapshot.export_nid_owners;
     kernel.func_binding_infos = snapshot.func_binding_infos;
+    // they lie in guest memory that has just been replaced; the imports of the snapshot keep their own
+    kernel.large_copy_entries.clear();
     kernel.var_binding_infos.clear();
     for (const auto &[nid, saved] : snapshot.var_binding_infos)
         kernel.var_binding_infos.emplace(nid, VarBindingInfo{Ptr<void>(saved.entries).get(emuenv.mem), saved.size, saved.module_nid});
@@ -739,9 +743,11 @@ bool write_kernel_sync(EmuEnvState &emuenv, Writer &writer, std::string &error) 
     write_objects(kernel.condvars, write_cond);
     write_objects(kernel.lwcondvars, write_cond, true);
     write_objects(kernel.rwlocks, [&](const RWLock &object) {
-        buffer.u32(static_cast<uint32_t>(object.state));
-        buffer.u32(static_cast<uint32_t>(object.owners.size()));
-        for (const auto &[owner, hold] : object.owners) { buffer.i32(owner ? owner->id : 0); buffer.i32(rwlock_pack_hold(hold)); }
+        const RWLockState state = object.state();
+        buffer.u32(static_cast<uint32_t>(state));
+        buffer.u32(state == RWLockState::Unlocked ? 0 : 1);
+        if (state == RWLockState::WriteLocked) { buffer.i32(object.writer); buffer.i32(rwlock_saved_writes(object.writes)); }
+        else if (state == RWLockState::ReadLocked) { buffer.i32(0); buffer.i32(object.readers); }
     });
     write_objects(kernel.eventflags, [&](const EventFlag &object) { buffer.i32(object.flags); });
     write_objects(kernel.msgpipes, [&](const MsgPipe &object) {
@@ -816,8 +822,11 @@ bool read_kernel_sync(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std
         case SyncSnapshotKind::rwlock: {
             auto object = std::make_shared<RWLock>(header.attr);
             const auto saved_state = static_cast<RWLockState>(v[0]);
-            for (const auto &[uid, count] : saved.owners) object->owners.emplace(owner_thread(uid), rwlock_unpack_hold(count, saved_state));
-            object->recompute_state();
+            for (const auto &[uid, count] : saved.owners) {
+                if (const int writes = rwlock_loaded_writes(count, saved_state); writes > 0) { object->writer = uid; object->writes = writes; }
+                else object->readers += count;
+            }
+            if (object->writes > 0) object->readers = 0;
             install_sync_object(kernel, kernel.rwlocks, header, std::move(object)); break;
         }
         case SyncSnapshotKind::event_flag: {
@@ -887,7 +896,7 @@ bool read_display(EmuEnvState &emuenv, const DisplaySnapshot &snapshot, std::str
     return true;
 }
 
-bool write_gxm(EmuEnvState &emuenv, Writer &writer, std::string &error) {
+bool write_gxm(EmuEnvState &emuenv, const MemoryImage &memory, Writer &writer, std::string &error) {
     GxmState &gxm = emuenv.gxm;
     GxmSnapshot snapshot;
     snapshot.params = gxm.params;
@@ -921,15 +930,14 @@ bool write_gxm(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         snapshot.regions = gxm.memory_mapped_regions;
     }
 
+    drop_dead_gxm_references(snapshot, memory);
     BufferWriter buffer;
     if (!encode_gxm_state(snapshot, buffer, error))
         return false;
     return writer.write_section(SectionId::Gxm, buffer.data().data(), buffer.size(), true, error);
 }
 
-bool read_gxm(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string &error) {
-    GxmSnapshot snapshot;
-    if (!parse_gxm_state(data, snapshot, error)) return false;
+bool read_gxm(EmuEnvState &emuenv, const GxmSnapshot &snapshot, std::string &error) {
     GxmState &gxm = emuenv.gxm;
     const auto &params = snapshot.params;
     const auto &global_timestamp = snapshot.global_timestamp;
@@ -1029,9 +1037,14 @@ bool read_obj_store(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::
         vm_blocks.emplace(uid, owner->second);
     }
     sysmem->next_uid = snapshot.next_uid;
-    sysmem->allocated_user = snapshot.allocated_user;
-    sysmem->allocated_cdram = snapshot.allocated_cdram;
-    sysmem->allocated_phycont = snapshot.allocated_phycont;
+    // counted again from the blocks: older states have too much in use here
+    sysmem->allocated_user = sysmem->allocated_cdram = sysmem->allocated_phycont = 0;
+    for (const auto &[uid, block] : blocks) {
+        auto &in_use = block->type == SCE_KERNEL_MEMBLOCK_TYPE_USER_CDRAM_RW ? sysmem->allocated_cdram
+            : block->type == SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_RW || block->type == SCE_KERNEL_MEMBLOCK_TYPE_USER_MAIN_PHYCONT_NC_RW ? sysmem->allocated_phycont
+                                                                                                                                              : sysmem->allocated_user;
+        in_use += block->mappedSize;
+    }
     sysmem->blocks = std::move(blocks);
     sysmem->vm_blocks = std::move(vm_blocks);
     return true;
@@ -1478,8 +1491,8 @@ bool parse_input_state(const std::vector<uint8_t> &data, InputSnapshot &snapshot
             return false;
     }
     if (!reader.ok() || reader.remaining() != 0 ||
-        parsed.input_mode < SCE_CTRL_MODE_DIGITAL || parsed.input_mode > SCE_CTRL_MODE_ANALOG_WIDE ||
-        parsed.input_mode_ext < SCE_CTRL_MODE_DIGITAL || parsed.input_mode_ext > SCE_CTRL_MODE_ANALOG_WIDE) {
+        parsed.input_mode < SCE_CTRL_MODE_DIGITAL || parsed.input_mode > SCE_CTRL_MODE_ANALOG_WIDE_2 ||
+        parsed.input_mode_ext < SCE_CTRL_MODE_DIGITAL || parsed.input_mode_ext > SCE_CTRL_MODE_ANALOG_WIDE_2) {
         error = "invalid input state";
         return false;
     }
@@ -1544,6 +1557,13 @@ bool write_io(EmuEnvState &emuenv, Writer &writer, std::string &error) {
     IOState &io = emuenv.io;
     const std::lock_guard<std::mutex> lock(io.file_mutex);
 
+    // What the game wrote is in the host files before any of them is read below: two descriptors may share one file.
+    for (const auto &[fd, stats] : io.std_files) {
+        const std::lock_guard<std::mutex> use(stats.get_stream()->use);
+        if (stats.can_write_file() && stats.get_file_pointer())
+            std::fflush(stats.get_file_pointer());
+    }
+
     buffer.i32(io.next_fd);
 
     buffer.u32(static_cast<uint32_t>(io.tty_files.size()));
@@ -1578,9 +1598,6 @@ bool write_io(EmuEnvState &emuenv, Writer &writer, std::string &error) {
         if (embedded.size() >= io_files::kMaxFiles || !io_files::embeddable_path(path) || io_files::find_embedded(embedded, path))
             continue;
         const std::lock_guard<std::mutex> use(stats.get_stream()->use);
-        // Buffered guest writes must reach the host file before it is read.
-        if (stats.can_write_file() && stats.get_file_pointer())
-            std::fflush(stats.get_file_pointer());
         io_files::EmbeddedFile file;
         file.path = path;
         if (!io_files::read_host_file(stats.get_system_location(), file.data)
@@ -1759,14 +1776,10 @@ bool preflight_io(const std::vector<uint8_t> &data, std::string &error) {
     return parse_io_state(data, snapshot, error);
 }
 
-bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string &error) {
-    IoSnapshot snapshot;
-    if (!parse_io_state(data, snapshot, error))
-        return false;
-
-    // Prepare all replacement handles outside the live tables. Never create or
-    // truncate files while restoring a saved descriptor.
-    IOState staged;
+// Opens every file of the state beside the live tables: a load learns that one is missing while the running game is still whole.
+// Never creates or truncates a file, but for one that is gone and whose content the state carries; `recreate` off (the check of a
+// fresh save) only takes note that such a file could be made.
+bool stage_io(EmuEnvState &emuenv, const IoSnapshot &snapshot, IOState &staged, bool recreate, std::string &error) {
     IOState &io = emuenv.io;
     staged.device_paths = io.device_paths;
     staged.redirect_stdio = io.redirect_stdio;
@@ -1780,7 +1793,10 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
 
     for (const IoFileInfo &file : snapshot.files) {
         const int32_t safe_mode = file.open_mode & ~(SCE_O_CREAT | SCE_O_TRUNC | SCE_O_EXCL);
-        const SceUID opened = io_files::reopen_saved_file(staged, emuenv.vita_fs_path, snapshot.embedded, file.path, file.fd, safe_mode);
+        static const std::vector<io_files::EmbeddedFile> none;
+        const SceUID opened = io_files::reopen_saved_file(staged, emuenv.vita_fs_path, recreate ? snapshot.embedded : none, file.path, file.fd, safe_mode);
+        if (opened != file.fd && !recreate && io_files::find_embedded(snapshot.embedded, file.path))
+            continue;
         if (opened != file.fd) {
             error = "failed to reopen saved IO file: " + file.path;
             return false;
@@ -1792,6 +1808,8 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
         }
     }
     for (const IoDirInfo &dir : snapshot.dirs) {
+        if (!recreate && io_files::embeddable_path(dir.path))
+            continue;
         const SceUID opened = io_files::reopen_saved_dir(staged, emuenv.vita_fs_path, dir.path, dir.fd);
         if (opened != dir.fd) {
             error = "failed to reopen saved IO directory: " + dir.path;
@@ -1799,7 +1817,11 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
         }
     }
     staged.next_fd = snapshot.next_fd;
+    return true;
+}
 
+void commit_io(EmuEnvState &emuenv, IoSnapshot &snapshot, IOState &staged) {
+    IOState &io = emuenv.io;
     {
         const std::lock_guard<std::mutex> lock(io.file_mutex);
         io.tty_files.swap(staged.tty_files);
@@ -1810,8 +1832,6 @@ bool read_io(EmuEnvState &emuenv, const std::vector<uint8_t> &data, std::string 
     if (!snapshot.session.present)
         LOG_WARN("[savestate] load: the state is from an older version and has no path redirections: a game that streams from an archive may miss files");
     io_session::apply(io, std::move(snapshot.session));
-
-    return true;
 }
 
 bool write_kernel(EmuEnvState &emuenv, Writer &writer, std::string &error) {
@@ -1914,6 +1934,119 @@ void begin_load_warmup(EmuEnvState &emuenv, const ProgressCallback &progress) {
         warm.apply(true);
 }
 
+using SavedSections = std::map<SectionId, std::vector<uint8_t>>;
+
+// What a load needs of the small sections, parsed and proven to fit together.
+struct CheckedState {
+    std::shared_ptr<audiodec::PreparedState> audio_decoders;
+    std::shared_ptr<videocodec::PreparedState> video_decoders;
+    SysmemSnapshot sysmem;
+    KernelBaseSnapshot kernel;
+    NgsSnapshot ngs;
+    DisplaySnapshot display;
+    ParsedKernelSync sync;
+    std::vector<ThreadState::Snapshot> threads;
+    std::vector<ThreadTlsEntry> thread_tls;
+    NpSnapshot np;
+    GxmSnapshot gxm;
+    ServicesSnapshot services;
+    uint64_t process_elapsed_us = 0;
+};
+
+// Every check of a state that touches nothing of the running game. A load runs it before it lets the game go, a save on its own
+// bytes before the previous state is replaced. The graphics section is checked by the caller (its images are large).
+bool check_state(EmuEnvState &emuenv, uint32_t engine_version, const SavedSections &sections, const GpuSnapshot &gpu,
+    const MemoryImage &memory, CheckedState &out, std::string &error) {
+    const auto fail = [&](const char *reason) { error = reason; return false; };
+    static const std::vector<uint8_t> absent;
+    const auto bytes = [&](SectionId id) -> const std::vector<uint8_t> & {
+        const auto section = sections.find(id);
+        return section == sections.end() ? absent : section->second;
+    };
+    if (engine_version >= 16 && !sections.contains(SectionId::Audiodec))
+        return fail("save state is missing guest audio decoders");
+    if (engine_version >= 17 && !sections.contains(SectionId::Np))
+        return fail("save state is missing NP callback state");
+    if (engine_version >= 18 && !sections.contains(SectionId::VideoCodecs))
+        return fail("save state is missing video codec state");
+    // The host's decoders are built here (reference frames are not saved): a corrupt history cannot end the running game.
+    if ((sections.contains(SectionId::Audiodec) && !audiodec::prepare_state(bytes(SectionId::Audiodec), out.audio_decoders, error))
+        || (sections.contains(SectionId::VideoCodecs) && !videocodec::prepare_state(bytes(SectionId::VideoCodecs), out.video_decoders, error)))
+        return false;
+
+    const auto valid_range = [&](Address address, size_t size) { return memory.contains(address, size); };
+    const auto external_tag = [&](uint32_t tag) { return emuenv.kernel.callback_resume_handlers.contains(tag); };
+    if ((sections.contains(SectionId::Np)
+            && (!parse_np(bytes(SectionId::Np), out.np, error) || !validate_np_callbacks(out.np, valid_range, error)))
+        || !parse_kernel_base(bytes(SectionId::Kernel), out.kernel, error)
+        || !validate_kernel_base(out.kernel, memory, error)
+        || !validate_kernel_modules(out.kernel, memory, error)
+        || !parse_kernel_sync(bytes(SectionId::KernelSync), out.sync, error)
+        || !parse_thread_snapshots(bytes(SectionId::Threads), out.threads, error)
+        || !parse_thread_tpidrurw(bytes(SectionId::ThreadTls), out.thread_tls, error)
+        || !validate_kernel_continuations(out.threads, out.kernel.callbacks, out.sync, valid_range, external_tag, error)
+        || !validate_kernel_import_abis(out.threads, memory, error)
+        || !validate_kernel_thread_allocations(out.threads, out.kernel.tls_msize, memory, error)
+        || !parse_gxm_state(bytes(SectionId::Gxm), out.gxm, error)
+        || !drop_dead_gxm_references(out.gxm, memory)
+        || !validate_gxm_state(out.gxm, memory, error)
+        || !validate_gpu_gxm_references(gpu, out.gxm, error))
+        return false;
+    if (!kernel_process_elapsed_at_capture(out.kernel.start_tick, out.kernel.base_tick, out.sync.saved_time, out.process_elapsed_us))
+        return fail("invalid saved process clock epoch");
+    if (!parse_sysmem_state(bytes(SectionId::ObjStore), out.sysmem, error)
+        || !validate_sysmem_state(out.sysmem, memory, error)
+        || !validate_gxm_display_continuations(out.gxm, out.threads, memory, error, &out.sysmem)
+        || !validate_gxm_finish_continuations(out.gxm, out.threads, error)
+        || !parse_ngs_state(bytes(SectionId::Ngs), out.ngs, error)
+        || !validate_ngs_state(out.ngs, memory, error)
+        || !parse_display_state(bytes(SectionId::Display), out.display, error)
+        || !validate_display_state(out.display, memory, error)
+        || !preflight_audio(bytes(SectionId::Audio), out.threads, memory,
+            emuenv.audio.adapter ? emuenv.audio.adapter->state_codec() : 0, error)
+        || !preflight_input_timeline(bytes(SectionId::Input), out.display.vblank_count, error)
+        || !parse_services(bytes(SectionId::Services), out.services, error)
+        || !validate_services(out.services, valid_range, error))
+        return false;
+
+    std::set<SceUID> kernel_ids;
+    const auto unique_uid = [&](SceUID uid) {
+        return uid > 0 && uid < out.kernel.next_uid && kernel_ids.insert(uid).second;
+    };
+    bool valid_ids = true;
+    bool main_thread_found = out.kernel.main_thread_id == 0;
+    for (const auto &[uid, block] : out.kernel.codec_blocks) valid_ids &= unique_uid(uid);
+    for (const auto &[uid, module] : out.kernel.loaded_modules) valid_ids &= unique_uid(uid);
+    for (const auto &thread : out.threads) {
+        valid_ids &= unique_uid(thread.id);
+        main_thread_found |= thread.registered && thread.id == out.kernel.main_thread_id;
+    }
+    std::set<SceUID> callback_ids;
+    for (const auto &callback : out.kernel.callbacks) {
+        valid_ids &= unique_uid(callback.uid);
+        callback_ids.insert(callback.uid);
+    }
+    for (const auto &object : out.sync.objects) valid_ids &= unique_uid(object.header.uid);
+    if (out.audio_decoders)
+        for (const auto uid : audiodec::decoder_handles(*out.audio_decoders)) valid_ids &= unique_uid(uid);
+    if (out.video_decoders)
+        for (const auto uid : videocodec::decoder_handles(*out.video_decoders)) valid_ids &= unique_uid(uid);
+    for (const auto uid : out.display.callbacks) valid_ids &= callback_ids.contains(uid);
+    if (!valid_ids || !main_thread_found)
+        return fail("inconsistent kernel UID references");
+    return true;
+}
+
+// The memory of the stopped game as the checks see it.
+std::unique_ptr<MemoryImage> live_memory_image(const MemState &mem) {
+    std::vector<MemorySpanInfo> spans;
+    for (const MemorySpan &span : collect_memory_spans(mem))
+        spans.push_back({ span.address, span.page_count });
+    return MemoryImage::live(std::move(spans), [&mem](uint64_t address, uint8_t *bytes, size_t size) {
+        read_guest_chunk(mem, static_cast<Address>(address), bytes, size);
+    });
+}
+
 } // namespace
 
 std::string unsupported_engine_version_reason(uint32_t version) {
@@ -2006,13 +2139,22 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         result.error = error;
         return result;
     }
-    if (!capture_gpu_state(emuenv, gpu_snapshot, error) || !encode_gpu_state_metadata(gpu_snapshot, gpu_data, error)) {
+    const auto live_memory = live_memory_image(emuenv.mem);
+    if (!capture_gpu_state(emuenv, gpu_snapshot, error)
+        || !drop_stale_gpu_surfaces(gpu_snapshot, *live_memory)
+        || !drop_dead_gpu_memory(gpu_snapshot, *live_memory)
+        || !validate_gpu_state(gpu_snapshot, *live_memory, error)
+        || !encode_gpu_state_metadata(gpu_snapshot, gpu_data, error)) {
+        LOG_ERROR("[savestate] save refused: {}", error);
         result.status = Status::InternalError;
         result.error = error;
         return result;
     }
     // gpu_data now carries the render-target and surface images; drop the captured copies (B156).
-    gpu_snapshot.targets = {};
+    for (auto &target : gpu_snapshot.targets) {
+        target.color.bytes = {};
+        target.depth_stencil.bytes = {};
+    }
     gpu_snapshot.surfaces = {};
 
     Writer writer;
@@ -2028,6 +2170,9 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         result.error = message;
         return result;
     };
+
+    SavedSections sections;
+    writer.keep_sections(&sections);
 
     report(progress, 0.02f, "meta");
     BufferWriter meta;
@@ -2057,7 +2202,7 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
         return fail(Status::IoError, error);
 
     report(progress, 0.97f, "gpu");
-    if (!write_gxm(emuenv, writer, error))
+    if (!write_gxm(emuenv, *live_memory, writer, error))
         return fail(Status::IoError, error);
     if (!writer.write_section(SectionId::Gpu, gpu_data.data(), gpu_data.size(), true, error))
         return fail(Status::IoError, error);
@@ -2090,6 +2235,28 @@ Result save_state(EmuEnvState &emuenv, const fs::path &path, const std::string &
 
     if (!write_io(emuenv, writer, error))
         return fail(Status::IoError, error);
+
+    ServicesSnapshot services;
+    capture_services(emuenv, services);
+    BufferWriter services_data;
+    encode_services(services, services_data);
+    if (!writer.write_section(SectionId::Services, services_data.data().data(), services_data.size(), true, error))
+        return fail(Status::IoError, error);
+
+    // The very checks a load makes, on the bytes just written, while the previous state is still there: a state that could not be
+    // loaded never takes its place.
+    report(progress, 0.98f, "check");
+    {
+        CheckedState checked;
+        IoSnapshot files;
+        IOState opened;
+        if (!check_state(emuenv, kEngineVersion, sections, gpu_snapshot, *live_memory, checked, error)
+            || !parse_io_state(sections.at(SectionId::Io), files, error)
+            || !stage_io(emuenv, files, opened, false, error)) {
+            LOG_ERROR("[savestate] save refused, it could not be loaded: {}", error);
+            return fail(Status::InternalError, "the state could not be loaded again: " + error);
+        }
+    }
 
     report(progress, 0.99f, "commit");
     result.bytes = writer.bytes_written();
@@ -2163,120 +2330,34 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         result.error = error;
         return result;
     }
-    std::vector<uint8_t> kernel_data;
-    std::vector<uint8_t> kernel_sync_data;
-    std::vector<uint8_t> threads_data;
-    std::vector<uint8_t> display_data;
-    std::vector<uint8_t> gxm_data;
-    std::vector<uint8_t> gpu_data;
-    std::vector<uint8_t> ngs_data;
-    std::vector<uint8_t> objstore_data;
-    std::vector<uint8_t> audio_data;
-    std::vector<uint8_t> audiodec_data;
-    std::vector<uint8_t> videocodec_data;
-    std::vector<uint8_t> input_data;
-    std::vector<uint8_t> np_data;
-    std::vector<uint8_t> io_data;
-    std::vector<uint8_t> thread_tls_data;
-
-    if (!reader.read_section(SectionId::Kernel, kernel_data, error)
-        || !reader.read_section(SectionId::KernelSync, kernel_sync_data, error)
-        || !reader.read_section(SectionId::Threads, threads_data, error)
-        || !reader.read_section(SectionId::Display, display_data, error)
-        || !reader.read_section(SectionId::Gxm, gxm_data, error)
-        || !reader.read_section(SectionId::Gpu, gpu_data, error)
-        || !reader.read_section(SectionId::ObjStore, objstore_data, error)
-        || !reader.read_section(SectionId::Ngs, ngs_data, error)
-        || !reader.read_section(SectionId::Audio, audio_data, error)
-        || !reader.read_section(SectionId::Input, input_data, error)
-        || !reader.read_section(SectionId::Io, io_data, error)
-        || (reader.has_section(SectionId::Audiodec)
-            && !reader.read_section(SectionId::Audiodec, audiodec_data, error))
-        || (reader.has_section(SectionId::VideoCodecs)
-            && !reader.read_section(SectionId::VideoCodecs, videocodec_data, error))
-        || (reader.has_section(SectionId::Np)
-            && !reader.read_section(SectionId::Np, np_data, error))
-        || (reader.has_section(SectionId::ThreadTls)
-            && !reader.read_section(SectionId::ThreadTls, thread_tls_data, error))) {
-        result.status = Status::InvalidFile;
-        result.error = error;
-        return result;
+    SavedSections sections;
+    for (const SectionId id : { SectionId::Kernel, SectionId::KernelSync, SectionId::Threads, SectionId::Display, SectionId::Gxm,
+             SectionId::ObjStore, SectionId::Ngs, SectionId::Audio, SectionId::Input, SectionId::Io }) {
+        if (!reader.read_section(id, sections[id], error)) {
+            result.status = Status::InvalidFile;
+            result.error = error;
+            return result;
+        }
     }
-
-    if (result.meta.engine_version >= 16 && !reader.has_section(SectionId::Audiodec)) {
-        result.status = Status::InvalidFile;
-        result.error = "save state is missing guest audio decoders";
-        return result;
-    }
-    // Build host-only codecs during preflight so a corrupt history cannot
-    // destroy the running session before reconstruction fails.
-    std::shared_ptr<audiodec::PreparedState> prepared_audiodec;
-    if (reader.has_section(SectionId::Audiodec)
-        && !audiodec::prepare_state(audiodec_data, prepared_audiodec, error)) {
-        result.status = Status::InvalidFile;
-        result.error = error;
-        return result;
-    }
-
-    if (result.meta.engine_version >= 18 && !reader.has_section(SectionId::VideoCodecs)) {
-        result.status = Status::InvalidFile;
-        result.error = "save state is missing video codec state";
-        return result;
-    }
-    // Fresh FFmpeg decoders are built here too (reference frames are not serialised).
-    std::shared_ptr<videocodec::PreparedState> prepared_videocodec;
-    if (reader.has_section(SectionId::VideoCodecs)
-        && !videocodec::prepare_state(videocodec_data, prepared_videocodec, error)) {
-        result.status = Status::InvalidFile;
-        result.error = error;
-        return result;
+    for (const SectionId id : { SectionId::Audiodec, SectionId::VideoCodecs, SectionId::Np, SectionId::ThreadTls, SectionId::Services }) {
+        if (reader.has_section(id) && !reader.read_section(id, sections[id], error)) {
+            result.status = Status::InvalidFile;
+            result.error = error;
+            return result;
+        }
     }
 
     GpuSnapshot gpu_snapshot;
-    GxmSnapshot gxm_snapshot;
-    SysmemSnapshot sysmem_snapshot;
-    KernelBaseSnapshot kernel_snapshot;
-    NgsSnapshot ngs_snapshot;
-    DisplaySnapshot display_snapshot;
-    ParsedKernelSync sync_snapshot;
-    std::vector<ThreadState::Snapshot> thread_snapshots;
-    std::vector<ThreadTlsEntry> thread_tls;
-    const auto valid_range = [&](Address address, size_t size) { return memory_image->contains(address, size); };
-    NpSnapshot np_snapshot;
-    if ((result.meta.engine_version >= 17 && !reader.has_section(SectionId::Np))
-        || (reader.has_section(SectionId::Np)
-            && (!parse_np(np_data, np_snapshot, error)
-                || !validate_np_callbacks(np_snapshot, valid_range, error)))) {
-        result.status = Status::InvalidFile;
-        result.error = error.empty() ? "save state is missing NP callback state" : error;
-        return result;
-    }
-    const auto external_tag = [&](uint32_t tag) { return emuenv.kernel.callback_resume_handlers.contains(tag); };
-    if (!parse_kernel_base(kernel_data, kernel_snapshot, error)
-        || !validate_kernel_base(kernel_snapshot, *memory_image, error)
-        || !validate_kernel_modules(kernel_snapshot, *memory_image, error)
-        || !parse_kernel_sync(kernel_sync_data, sync_snapshot, error)
-        || !parse_thread_snapshots(threads_data, thread_snapshots, error)
-        || !parse_thread_tpidrurw(thread_tls_data, thread_tls, error)
-        || !validate_kernel_continuations(thread_snapshots, kernel_snapshot.callbacks, sync_snapshot, valid_range, external_tag, error)
-        || !validate_kernel_import_abis(thread_snapshots, *memory_image, error)
-        || !validate_kernel_thread_allocations(thread_snapshots, kernel_snapshot.tls_msize, *memory_image, error)
-        || !parse_gpu_state(gpu_data, gpu_snapshot, error)
-        || !drop_stale_gpu_surfaces(gpu_snapshot, *memory_image)
-        || !parse_gxm_state(gxm_data, gxm_snapshot, error)
-        || !validate_gxm_state(gxm_snapshot, *memory_image, error)
-        || !validate_gpu_state(gpu_snapshot, *memory_image, error)
-        || !validate_gpu_gxm_references(gpu_snapshot, gxm_snapshot, error)) {
-        result.status = Status::InvalidFile;
-        result.error = error;
-        return result;
-    }
-    uint64_t saved_process_elapsed_us = 0;
-    if (!kernel_process_elapsed_at_capture(kernel_snapshot.start_tick, kernel_snapshot.base_tick,
-            sync_snapshot.saved_time, saved_process_elapsed_us)) {
-        result.status = Status::InvalidFile;
-        result.error = "invalid saved process clock epoch";
-        return result;
+    {
+        std::vector<uint8_t> gpu_data;
+        if (!reader.read_section(SectionId::Gpu, gpu_data, error)
+            || !parse_gpu_state(gpu_data, gpu_snapshot, error)
+            || !drop_stale_gpu_surfaces(gpu_snapshot, *memory_image)
+            || !validate_gpu_state(gpu_snapshot, *memory_image, error)) {
+            result.status = Status::InvalidFile;
+            result.error = error;
+            return result;
+        }
     }
     if (gpu_snapshot.schema_version == 3) {
         auto page_section = reader.open_section(SectionId::GpuBufferPages, error);
@@ -2292,23 +2373,20 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         result.error = "legacy GPU snapshot has an unexpected GPU buffer page section";
         return result;
     }
-    if (!validate_gpu_state(gpu_snapshot, *memory_image, error)
-        || !parse_sysmem_state(objstore_data, sysmem_snapshot, error)
-        || !validate_sysmem_state(sysmem_snapshot, *memory_image, error)
-        || !validate_gxm_display_continuations(gxm_snapshot, thread_snapshots, *memory_image, error, &sysmem_snapshot)
-        || !validate_gxm_finish_continuations(gxm_snapshot, thread_snapshots, error)
-        || !parse_ngs_state(ngs_data, ngs_snapshot, error)
-        || !validate_ngs_state(ngs_snapshot, *memory_image, error)
-        || !parse_display_state(display_data, display_snapshot, error)
-        || !validate_display_state(display_snapshot, *memory_image, error)
-        || !preflight_audio(audio_data, thread_snapshots, *memory_image,
-            emuenv.audio.adapter ? emuenv.audio.adapter->state_codec() : 0, error)
-        || !preflight_input_timeline(input_data, display_snapshot.vblank_count, error)
-        || !preflight_io(io_data, error)) {
+    CheckedState checked;
+    IoSnapshot io_snapshot;
+    IOState staged_io;
+    if (!drop_dead_gpu_memory(gpu_snapshot, *memory_image)
+        || !validate_gpu_state(gpu_snapshot, *memory_image, error)
+        || !check_state(emuenv, result.meta.engine_version, sections, gpu_snapshot, *memory_image, checked, error)
+        || !parse_io_state(sections.at(SectionId::Io), io_snapshot, error)
+        || !stage_io(emuenv, io_snapshot, staged_io, true, error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
     }
+    auto &[prepared_audiodec, prepared_videocodec, sysmem_snapshot, kernel_snapshot, ngs_snapshot, display_snapshot, sync_snapshot,
+        thread_snapshots, thread_tls, np_snapshot, gxm_snapshot, services_snapshot, saved_process_elapsed_us] = checked;
 
     // The internal resolution can be changed live from the pause menu, so a save made at another
     // resolution is common. Switch the running session to the save's resolution first (same path as
@@ -2331,35 +2409,6 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         || emuenv.renderer->res_multiplier != gpu_snapshot.resolution) {
         result.status = Status::ConfigurationMismatch;
         result.error = "GPU configuration differs from save state";
-        return result;
-    }
-
-    std::set<SceUID> kernel_ids;
-    const auto unique_uid = [&](SceUID uid) {
-        return uid > 0 && uid < kernel_snapshot.next_uid && kernel_ids.insert(uid).second;
-    };
-    bool valid_ids = true;
-    bool main_thread_found = kernel_snapshot.main_thread_id == 0;
-    for (const auto &[uid, block] : kernel_snapshot.codec_blocks) valid_ids &= unique_uid(uid);
-    for (const auto &[uid, module] : kernel_snapshot.loaded_modules) valid_ids &= unique_uid(uid);
-    for (const auto &thread : thread_snapshots) {
-        valid_ids &= unique_uid(thread.id);
-        main_thread_found |= thread.registered && thread.id == kernel_snapshot.main_thread_id;
-    }
-    std::set<SceUID> callback_ids;
-    for (const auto &callback : kernel_snapshot.callbacks) {
-        valid_ids &= unique_uid(callback.uid);
-        callback_ids.insert(callback.uid);
-    }
-    for (const auto &object : sync_snapshot.objects) valid_ids &= unique_uid(object.header.uid);
-    if (prepared_audiodec)
-        for (const auto uid : audiodec::decoder_handles(*prepared_audiodec)) valid_ids &= unique_uid(uid);
-    if (prepared_videocodec)
-        for (const auto uid : videocodec::decoder_handles(*prepared_videocodec)) valid_ids &= unique_uid(uid);
-    for (const auto uid : display_snapshot.callbacks) valid_ids &= callback_ids.contains(uid);
-    if (!valid_ids || !main_thread_found) {
-        result.status = Status::InvalidFile;
-        result.error = "inconsistent kernel UID references";
         return result;
     }
 
@@ -2423,6 +2472,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: gxm runtime destroyed");
     renderer::stop_render_thread(*emuenv.renderer);
     LOG_DEBUG("[savestate] load: render thread stopped");
+    close_services(emuenv, services_snapshot);
     renderer::abort_finish_operations(*emuenv.renderer);
 
     clear_display_waiters_for_restore(emuenv.display);
@@ -2492,13 +2542,13 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: renderer restarted");
 
     report(progress, 0.86f, "runtime");
-    if (!read_obj_store(emuenv, objstore_data, error)) {
+    if (!read_obj_store(emuenv, sections.at(SectionId::ObjStore), error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
     }
     LOG_DEBUG("[savestate] load: objstore restored");
-    if (!read_gxm(emuenv, gxm_data, error)) {
+    if (!read_gxm(emuenv, gxm_snapshot, error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
@@ -2529,7 +2579,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: ngs restored");
 
     // Audio ports are host objects the restored guest state still refers to.
-    if (!audio_data.empty() && !read_audio(emuenv, audio_data, error)) {
+    if (!read_audio(emuenv, sections.at(SectionId::Audio), error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
@@ -2559,25 +2609,23 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     if (reader.has_section(SectionId::Np))
         apply_np(emuenv.np, std::move(np_snapshot));
 
-    if (!input_data.empty() && !read_input(emuenv, input_data, error)) {
+    if (!read_input(emuenv, sections.at(SectionId::Input), error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
     }
     LOG_DEBUG("[savestate] load: input restored");
 
-    if (!io_data.empty() && !read_io(emuenv, io_data, error)) {
-        result.status = Status::InvalidFile;
-        result.error = error;
-        return result;
-    }
+    commit_io(emuenv, io_snapshot, staged_io);
     LOG_DEBUG("[savestate] load: io restored");
+    restore_services(emuenv, services_snapshot);
+    LOG_DEBUG("[savestate] load: services restored");
 
     // Create the guest threads parked, restore the kernel objects they depend
     // on, and only then let them run.
     report(progress, 0.94f, "threads");
     std::vector<ThreadState::Snapshot> deferred_threads;
-    if (!read_threads(emuenv, threads_data, deferred_threads, session_paused, error)) {
+    if (!read_threads(emuenv, sections.at(SectionId::Threads), deferred_threads, session_paused, error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
@@ -2597,11 +2645,12 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     LOG_DEBUG("[savestate] load: display restored");
 
 
-    if (!read_kernel_sync(emuenv, kernel_sync_data, error)) {
+    if (!read_kernel_sync(emuenv, sections.at(SectionId::KernelSync), error)) {
         result.status = Status::InvalidFile;
         result.error = error;
         return result;
     }
+    restore_kernel_starts(emuenv, services_snapshot);
     LOG_DEBUG("[savestate] load: kernel sync restored");
 
     gxm_host.release();
@@ -2616,6 +2665,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     register_audio_wait_handlers(kernel, emuenv.audio, emuenv.mem);
     gxm::register_display_queue_wait_handlers(emuenv);
     gxm::register_ring_reuse_wait_handlers(emuenv);
+    gxm::register_notification_wait_handlers(emuenv);
     renderer::register_finish_wait_handlers(kernel, *emuenv.renderer);
     for (const auto &snapshot : deferred_threads) {
         if (!snapshot.registered)

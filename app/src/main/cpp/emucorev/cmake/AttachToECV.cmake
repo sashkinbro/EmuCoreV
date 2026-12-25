@@ -105,6 +105,8 @@ set(EMUCOREV_BRIDGE_SOURCES
     "${EMUCOREV_BRIDGE_DIR}/src/savestate/kernel_module_validation.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/savestate/ngs_state_io.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/savestate/ngs_state_validation.cpp"
+    "${EMUCOREV_BRIDGE_DIR}/src/savestate/services_state_io.cpp"
+    "${EMUCOREV_BRIDGE_DIR}/src/savestate/services_state_host.cpp"
     "${EMUCOREV_BRIDGE_DIR}/src/savestate/savestate.cpp"
 )
 
@@ -143,3 +145,6 @@ if(ANDROID AND CMAKE_BUILD_TYPE STREQUAL "Debug")
     target_include_directories(emucorev-ngs-parity PRIVATE "${VITA3K_CORE_DIR}/ngs/include")
     target_link_libraries(emucorev-ngs-parity PRIVATE ffmpeg googletest)
 endif()
+
+# Last: every target exists now.
+include("${EMUCOREV_BRIDGE_DIR}/cmake/ReleaseOptimization.cmake")

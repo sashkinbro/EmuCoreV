@@ -199,6 +199,13 @@ std::unique_ptr<MemoryImage> MemoryImage::preflight(
     return image;
 }
 
+std::unique_ptr<MemoryImage> MemoryImage::live(std::vector<MemorySpanInfo> spans, LiveReader reader) {
+    auto image = std::unique_ptr<MemoryImage>(new MemoryImage());
+    image->spans_ = std::move(spans);
+    image->live_ = std::move(reader);
+    return image;
+}
+
 bool MemoryImage::open_staging_file(const fs::path &directory, std::string &error) {
     boost::system::error_code ec;
     // Boost's exists(path, ec) can set ENOENT for a missing cache directory.
@@ -268,12 +275,16 @@ bool MemoryImage::contains(uint64_t address, uint64_t size) const {
 
 bool MemoryImage::read_bytes(uint64_t address, void *destination, size_t size, std::string &error) const {
     error.clear();
-    if (!contains(address, size) || (size && (!destination || !staging_file_))) {
+    if (!contains(address, size) || (size && (!destination || (!staging_file_ && !live_)))) {
         error = "reference is outside saved guest memory";
         return false;
     }
     if (!size)
         return true;
+    if (live_) {
+        live_(address, static_cast<uint8_t *>(destination), size);
+        return true;
+    }
     auto chunk = std::upper_bound(chunks_.begin(), chunks_.end(), address,
         [](uint64_t start, const Chunk &entry) { return start < entry.address; });
     --chunk; // contains() proved a chunk covers the starting byte.

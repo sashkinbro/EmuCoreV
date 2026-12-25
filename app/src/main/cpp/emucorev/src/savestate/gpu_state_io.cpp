@@ -562,6 +562,17 @@ size_t drop_unmapped_surface_cache_entries(renderer::vulkan::SurfaceCacheSnapsho
     return dropped;
 }
 
+bool drop_dead_gpu_memory(GpuSnapshot &snapshot, const MemoryImage &memory) {
+    std::erase_if(snapshot.buffers, [&](const GpuBufferSnapshot &buffer) { return !memory.contains(buffer.address, buffer.size); });
+    for (auto &context : snapshot.contexts) {
+        if (context.visibility_buffer_address && !memory.contains(context.visibility_buffer_address, context.visibility_stride)) {
+            context.visibility_buffer_address = 0;
+            context.visibility_stride = 0;
+        }
+    }
+    return true;
+}
+
 bool validate_gpu_state(const GpuSnapshot &snapshot, const MemoryImage &memory, std::string &error) {
     error.clear();
     const auto fail = [&](const std::string &reason) {
@@ -605,8 +616,6 @@ bool validate_gpu_state(const GpuSnapshot &snapshot, const MemoryImage &memory, 
             return fail("mapped buffer exceeds size limit at " + address_text(buffer.address));
         if (!ranges.emplace(buffer.address, buffer.size).second)
             return fail("duplicate mapped buffer address " + address_text(buffer.address));
-        if (!memory.contains(buffer.address, buffer.size))
-            return fail("mapped buffer is outside saved memory at " + address_text(buffer.address));
         const uint64_t declared_page_count = snapshot.schema_version == 3
             ? buffer.expected_page_count : buffer.pages.size();
         if (declared_page_count > (uint64_t(buffer.size) + page_size) / page_size)
@@ -616,6 +625,9 @@ bool validate_gpu_state(const GpuSnapshot &snapshot, const MemoryImage &memory, 
                 return fail("schema-v3 mapped buffer has pages before page stream at " + address_text(buffer.address));
             continue;
         }
+        // (before the pages are read, a buffer whose memory is gone is still needed to walk their stream)
+        if (!memory.contains(buffer.address, buffer.size))
+            return fail("mapped buffer is outside saved memory at " + address_text(buffer.address));
         if (snapshot.schema_version == 3 && buffer.expected_page_count)
             return fail("schema-v3 mapped buffer retains an expected page count at " + address_text(buffer.address));
         uint64_t end = 0;
@@ -846,6 +858,9 @@ bool restore_gpu_state(EmuEnvState &env, const GpuSnapshot &snapshot, std::strin
 bool wait_gpu_snapshot_idle(EmuEnvState &env, std::string &error) {
     auto &state = static_cast<renderer::vulkan::VKState &>(*env.renderer);
     try {
+        // transfers recorded since the last scene go out first: what they write to guest memory belongs into the state
+        for (const auto &[_, context] : physical_gpu_contexts<renderer::vulkan::VKContext>(gxm::runtime_contexts(env)))
+            context->submit_between_scenes();
         state.wait_device_idle();
     } catch (const std::exception &exception) {
         error = std::string("Vulkan device idle wait failed: ") + exception.what();
