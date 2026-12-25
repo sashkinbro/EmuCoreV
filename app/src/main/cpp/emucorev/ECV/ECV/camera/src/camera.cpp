@@ -194,7 +194,7 @@ static bool init_web_camera(Camera *self) {
     impl.web_selected = true;
     impl.capture_failed = false;
     impl.have_timestamp_base = false;
-    // A new capture asks for the permission again after an earlier denial; the prompt appears right away.
+    // A new capture asks for the permission right away; the Activity shows the prompt once per session.
     ecv_camera::reset_camera_permission();
     ecv_camera::camera_permission_state();
     return true;

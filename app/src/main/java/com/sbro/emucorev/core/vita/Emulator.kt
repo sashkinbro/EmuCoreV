@@ -1236,7 +1236,8 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
 
     private val guestInstallExecutor by lazy { java.util.concurrent.Executors.newSingleThreadExecutor() }
 
-    private val recordAudioGate = RecordAudioPermissionGate()
+    private val recordAudioGate = CapturePermissionGate(CapturePermissionGate.MICROPHONE)
+    private val cameraGate = CapturePermissionGate(CapturePermissionGate.CAMERA)
 
     /** Called from the guest thread (sceAudioInOpenPort): cheap, never blocks. */
     @Suppress("unused") // JNI
@@ -1258,7 +1259,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
             androidx.core.app.ActivityCompat.requestPermissions(
                 this,
                 arrayOf(android.Manifest.permission.RECORD_AUDIO),
-                RecordAudioPermissionGate.REQUEST_CODE
+                CapturePermissionGate.MICROPHONE
             )
         }
     }
@@ -1273,16 +1274,21 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
     /**
      * Called from the guest thread when the host camera is needed without the permission. The prompt is
      * issued on the UI thread and the call returns immediately; the answer arrives in
-     * [onRequestPermissionsResult] and is passed on to the core, which asks again only for a new capture.
+     * [onRequestPermissionsResult] and is passed on to the core. The user is asked once per session: the core
+     * asks for every new capture, and gets the answer given before without a prompt.
      */
     @Suppress("unused") // JNI
     fun requestCameraPermission() {
+        if (!cameraGate.shouldRequest(hasCameraPermission())) {
+            notifyCameraPermissionResult(hasCameraPermission())
+            return
+        }
         runOnUiThread {
             if (isFinishing || isDestroyed) return@runOnUiThread
             androidx.core.app.ActivityCompat.requestPermissions(
                 this,
                 arrayOf(android.Manifest.permission.CAMERA),
-                CAMERA_PERMISSION_REQUEST_CODE
+                CapturePermissionGate.CAMERA
             )
         }
     }
@@ -1299,7 +1305,7 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         if (recordAudioGate.shouldReopenCapture(requestCode, granted)) {
             notifyRecordAudioGranted()
         }
-        if (requestCode == CAMERA_PERMISSION_REQUEST_CODE) {
+        if (requestCode == CapturePermissionGate.CAMERA) {
             notifyCameraPermissionResult(granted)
         }
     }
@@ -2031,7 +2037,6 @@ open class Emulator : HostActivity(), InputManager.InputDeviceListener {
         const val APP_RESTART_PARAMETERS = "AppStartParameters"
         const val EXTRA_TITLE_ID = "titleId"
         const val EXTRA_GAME_ID = "gameId"
-        const val CAMERA_PERMISSION_REQUEST_CODE = 0x4D1D
         const val FILE_DIALOG_CODE = 545
         const val FOLDER_DIALOG_CODE = 546
         const val CHEAT_IMPORT_CODE = 547
