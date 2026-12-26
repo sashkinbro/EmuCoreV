@@ -19,6 +19,16 @@ class PerformanceStatsTest {
         assertEquals(25.0, meter.sample(1010, 1002)!!, 0.0001)
     }
 
+    @Test fun gpuShareComesFromTheTimeTheRendererSaw() {
+        assertEquals(1234L, parseNativePerformanceStats("""{"gpuBusyMs":1234}""").gpuBusyMs)
+        assertEquals(0L, parseNativePerformanceStats("""{"gpuBusyMs":0}""").gpuBusyMs)
+        for (text in listOf("{}", """{"gpuBusyMs":-1}""", """{"gpuBusyMs":"12"}""")) assertNull(parseNativePerformanceStats(text).gpuBusyMs)
+        val meter = ProcessCpuMeter(1)
+        assertNull(meter.sample(0, 5000))
+        assertEquals(70.0, meter.sample(1000, 5700)!!, 0.0001)
+        assertNull(meter.sample(2000, 3)) // another game: counted from zero
+    }
+
     @Test fun kgslCounterUsesReportedIntervalAndRejectsInvalidCounters() {
         assertEquals(25.0, parseKgslBusyPercent(" 250 1000\n")!!, 0.0001)
         assertEquals(0.0, parseKgslBusyPercent("0 1000")!!, 0.0001)

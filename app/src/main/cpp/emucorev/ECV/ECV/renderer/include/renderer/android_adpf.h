@@ -235,11 +235,17 @@ public:
             busy_ns_.fetch_add(done_ns - start, std::memory_order_relaxed);
         last_done_ns_ = std::max(last_done_ns_, done_ns);
     }
-    /** Any thread: the time since the last call. */
-    int64_t Take() { return busy_ns_.exchange(0, std::memory_order_relaxed); }
+    /** One thread: the time since the last call. */
+    int64_t Take() {
+        const int64_t total = Total();
+        return total - std::exchange(taken_ns_, total);
+    }
+    /** Any thread: the time since the start. */
+    int64_t Total() const { return busy_ns_.load(std::memory_order_relaxed); }
 
 private:
     int64_t last_done_ns_ = 0; // waiting thread only
+    int64_t taken_ns_ = 0; // of the thread that calls Take
     std::atomic<int64_t> busy_ns_{ 0 };
 };
 

@@ -37,7 +37,8 @@ Java_com_sbro_emucorev_core_PerformanceStatsBridge_nativeSnapshot(JNIEnv *env, j
     std::ostringstream out;
     out << "{\"gpu\":" << quote(state.get_gpu_name())
         << ",\"core\":" << quote(core_version)
-        << ",\"paused\":" << (controller->is_paused() ? "true" : "false");
+        << ",\"paused\":" << (controller->is_paused() ? "true" : "false")
+        << ",\"gpuBusyMs\":" << state.gpu_busy.Total() / 1'000'000;
     if (updated > 0 && renderer::PerformanceStatsTelemetry::now_ms() - updated < 3000 && !controller->is_paused())
         out << ",\"fps\":" << uint32_t(packed) << ",\"frameMs\":" << uint32_t(packed >> 32);
     {
