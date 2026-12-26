@@ -51,6 +51,7 @@ class SaveDataRepository {
     private val installedGameRepository = InstalledGameRepository()
 
     fun list(context: Context): List<VitaSaveDataEntry> {
+        SaveDirectoryExchange.recover(EmulatorStorage.ux0SaveDataRoot(context))
         migrateLegacySaveData(context)
         val installedGames = installedGameRepository.loadInstalledGames(context)
         val gamesBySaveId = installedGames
@@ -155,7 +156,7 @@ class SaveDataRepository {
                 singleRoot != null -> singleRoot
                 else -> extractedRoot
             }
-            replaceSaveDirectory(context, saveId, contentRoot)
+            SaveDirectoryExchange.replace(EmulatorStorage.ux0SaveDataRoot(context), mapOf(saveId to contentRoot))
             SaveDataImportResult.Success(saveId)
         } catch (error: Throwable) {
             SaveDataImportResult.Failure(error)
@@ -189,68 +190,12 @@ class SaveDataRepository {
             }
             if (saveDirectories.isEmpty()) return SaveDataBulkImportResult.EmptyArchive
 
-            replaceSaveDirectories(context, saveDirectories.associateBy { it.name })
+            SaveDirectoryExchange.replace(EmulatorStorage.ux0SaveDataRoot(context), saveDirectories.associateBy { it.name })
             SaveDataBulkImportResult.Success(saveDirectories.size)
         } catch (error: Throwable) {
             SaveDataBulkImportResult.Failure(error)
         } finally {
             importRoot.deleteRecursively()
-        }
-    }
-
-    private fun replaceSaveDirectory(context: Context, saveId: String, source: File) {
-        val saveRoot = EmulatorStorage.ux0SaveDataRoot(context)
-        val target = File(saveRoot, saveId)
-        val backup = File(EmulatorStorage.cacheRoot(context), "save_backup/$saveId-${System.currentTimeMillis()}")
-        runCatching {
-            if (target.exists()) {
-                backup.parentFile?.mkdirs()
-                target.copyRecursively(backup, overwrite = true)
-                target.deleteRecursively()
-            }
-            target.mkdirs()
-            source.copyRecursively(target, overwrite = true)
-            backup.deleteRecursively()
-        }.onFailure { error ->
-            target.deleteRecursively()
-            if (backup.exists()) {
-                backup.copyRecursively(target, overwrite = true)
-                backup.deleteRecursively()
-            }
-            throw error
-        }
-    }
-
-    private fun replaceSaveDirectories(context: Context, sourcesBySaveId: Map<String, File>) {
-        val saveRoot = EmulatorStorage.ux0SaveDataRoot(context).apply { mkdirs() }
-        val backupRoot = File(EmulatorStorage.cacheRoot(context), "save_bulk_restore/${System.currentTimeMillis()}").apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        val touchedSaveIds = mutableListOf<String>()
-        try {
-            sourcesBySaveId.forEach { (saveId, source) ->
-                val target = File(saveRoot, saveId)
-                touchedSaveIds += saveId
-                if (target.exists()) {
-                    target.copyRecursively(File(backupRoot, saveId), overwrite = true)
-                    target.deleteRecursively()
-                }
-                target.mkdirs()
-                source.copyRecursively(target, overwrite = true)
-            }
-            backupRoot.deleteRecursively()
-        } catch (error: Throwable) {
-            touchedSaveIds.forEach { saveId ->
-                val target = File(saveRoot, saveId)
-                target.deleteRecursively()
-                val backup = File(backupRoot, saveId)
-                if (backup.exists()) {
-                    backup.copyRecursively(target, overwrite = true)
-                }
-            }
-            backupRoot.deleteRecursively()
-            throw error
         }
     }
 

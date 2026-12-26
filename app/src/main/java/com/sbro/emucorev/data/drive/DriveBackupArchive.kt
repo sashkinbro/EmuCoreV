@@ -64,23 +64,6 @@ class DriveBackupArchive(private val context: Context) {
         )
     }
 
-    private fun allowed(name: String): Boolean {
-        if (name in JSON_FILES) return true
-        val parts = name.split('/')
-        if (parts.size < 2 || parts.any { it.isBlank() || it == "." || it == ".." || '\\' in it || ':' in it }) return false
-        return when (parts[0]) {
-            "customization" -> parts.size == 2 && (
-                parts[1].startsWith("background.") && parts[1].substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "mp4", "webm")
-                || parts[1].startsWith("font.") && parts[1].substringAfterLast('.').lowercase() in setOf("ttf", "otf")
-                )
-            "per-game" -> parts.size == 2 && parts[1].matches(Regex("config_[A-Za-z0-9_\\-]{1,40}\\.xml"))
-            "cheats" -> parts.size == 2 && parts[1].endsWith(".psv", true)
-            "save-data" -> parts.size >= 3 && parts[0].matches(Regex("[A-Za-z0-9]{1,16}")) && parts[1] == "savedata"
-            "trophies" -> parts.size >= 3 && parts[0].matches(Regex("[A-Za-z0-9]{1,16}")) && parts[1] == "trophy"
-            else -> false
-        }
-    }
-
     suspend fun create(includeSaveData: Boolean = true): DriveSnapshot = BackupSessionGate.whileStopped {
         recoverPending()
         val file = File(workDir, "snapshot-new.zip")
@@ -219,13 +202,14 @@ class DriveBackupArchive(private val context: Context) {
                 }
             }
         }
-        val record = JSONObject().put("changes", changes).put("committed", false)
+        val startedAt = System.currentTimeMillis()
+        val record = JSONObject().put("changes", changes).put("committed", false).put("startedAt", startedAt)
         writeAtomic(journal.baseFile, record)
         try {
             for (i in 0 until changes.length()) {
                 currentCoroutineContext().ensureActive()
                 val change = changes.getJSONObject(i)
-                replaceFile(File(stage, change.getString("name")), File(change.getString("target")))
+                replaceFile(File(stage, change.getString("name")), File(change.getString("target")), startedAt)
             }
             val restoredSettings = JSONObject(File(stage, "settings.json").readText())
             settingsRepository.restoreJson(
@@ -252,9 +236,13 @@ class DriveBackupArchive(private val context: Context) {
         val record = JSONObject(journal.openRead().bufferedReader().use { it.readText() })
         if (!record.optBoolean("committed")) {
             val changes = record.getJSONArray("changes")
+            val startedAt = record.optLong("startedAt", Long.MAX_VALUE / 2)
             for (i in 0 until changes.length()) {
                 val change = changes.getJSONObject(i)
                 val target = File(change.getString("target"))
+                // the way back came too late: a game has written this save since, and that is what the user has now
+                val written = target.invariantSeparatorsPath.contains("/ux0/user/")
+                if (written && target.isFile && target.lastModified() > startedAt + PLAYED_SINCE_MS) continue
                 if (change.getBoolean("existed")) replaceFile(File(transaction, "old/${change.getString("name")}"), target)
                 else if (target.exists() && !target.delete()) throw DriveBackupException("restore")
             }
@@ -286,11 +274,12 @@ class DriveBackupArchive(private val context: Context) {
         return settings
     }
 
-    private fun replaceFile(source: File, target: File) {
+    private fun replaceFile(source: File, target: File, modifiedAt: Long? = null) {
         target.parentFile!!.mkdirs()
         val temporary = File(target.parentFile, ".${target.name}.drive-restore")
         try {
             source.inputStream().use { input -> temporary.outputStream().use { output -> input.copyTo(output); output.fd.sync() } }
+            if (modifiedAt != null) { val _ = temporary.setLastModified(modifiedAt) }
             Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally { temporary.delete() }
     }
@@ -315,7 +304,28 @@ class DriveBackupArchive(private val context: Context) {
         const val FORMAT = "emucorev-drive-backup"
         val ALL_CATEGORIES = setOf("settings", "customization", "save-data", "trophies", "per-game", "cheats")
         private val JSON_FILES = setOf("settings.json")
+        private val USER_ID = Regex("[A-Za-z0-9]{1,16}")
+
+        /** Only these places of the data go into a backup and out of one. */
+        internal fun allowed(name: String): Boolean {
+            if (name in JSON_FILES) return true
+            val parts = name.split('/')
+            if (parts.size < 2 || parts.any { it.isBlank() || it == "." || it == ".." || '\\' in it || ':' in it }) return false
+            return when (parts[0]) {
+                "customization" -> parts.size == 2 && (
+                    parts[1].startsWith("background.") && parts[1].substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png", "gif", "webp", "bmp", "mp4", "webm")
+                    || parts[1].startsWith("font.") && parts[1].substringAfterLast('.').lowercase() in setOf("ttf", "otf")
+                    )
+                "per-game" -> parts.size == 2 && parts[1].matches(Regex("config_[A-Za-z0-9_\\-]{1,40}\\.xml"))
+                "cheats" -> parts.size == 2 && parts[1].endsWith(".psv", true)
+                "save-data" -> parts.size >= 4 && parts[1].matches(USER_ID) && parts[2] == "savedata"
+                "trophies" -> parts.size >= 4 && parts[1].matches(USER_ID) && parts[2] == "trophy"
+                else -> false
+            }
+        }
+
         private const val MAX_JSON_BYTES = 32L * 1024 * 1024
+        private const val PLAYED_SINCE_MS = 5_000L
         private const val SPACE_RESERVE = 32L * 1024 * 1024
         fun hasPendingRecovery(context: Context): Boolean =
             File(context.noBackupFilesDir, "drive-restore/journal.json").exists() ||
