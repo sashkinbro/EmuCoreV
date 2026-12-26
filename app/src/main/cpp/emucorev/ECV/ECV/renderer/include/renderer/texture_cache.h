@@ -174,7 +174,6 @@ public:
     // other color format
     bool support_x8d24 = false;
     bool support_e5rgb9 = false;
-    bool support_a2rgb10 = false;
 
     // Disarms the write traps of an entry that is dropped or reused (the callbacks keep their own state alive).
     static void reset_tracking(TextureCacheInfo &info);

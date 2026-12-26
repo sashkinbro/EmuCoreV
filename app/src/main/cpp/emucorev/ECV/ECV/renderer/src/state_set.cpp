@@ -66,29 +66,6 @@ COMMAND_SET_STATE(region_clip) {
     vulkan::sync_clipping(*static_cast<vulkan::VKContext *>(render_context));
 }
 
-// A guest program struct can go stale after a save-state load: the memory may
-// have been freed and reused, leaving garbage in the struct. Validate the
-// fields the renderer is about to dereference.
-static bool is_sane_fragment_program(const MemState &mem, const SceGxmFragmentProgram *program) {
-    if (!program || !program->renderer_data)
-        return false;
-    const uint32_t refs = program->reference_count.load();
-    if (refs == 0)
-        return false;
-    const SceGxmProgram *gxp = renderer::get_program(*program, mem);
-    return gxp && gxp->magic == 0x00505847; // "GXP\0"
-}
-
-static bool is_sane_vertex_program(const MemState &mem, const SceGxmVertexProgram *program) {
-    if (!program || !program->renderer_data)
-        return false;
-    const uint32_t refs = program->reference_count.load();
-    if (refs == 0)
-        return false;
-    const SceGxmProgram *gxp = renderer::get_program(*program, mem);
-    return gxp && gxp->magic == 0x00505847 && gxp->is_vertex();
-}
-
 COMMAND_SET_STATE(program) {
     TRACY_FUNC_COMMANDS_SET_STATE(program);
     const Ptr<void> program = helper.pop<Ptr<void>>();
@@ -99,7 +76,7 @@ COMMAND_SET_STATE(program) {
     if (is_fragment) {
         const Ptr<SceGxmFragmentProgram> next_program = program.cast<SceGxmFragmentProgram>();
         const SceGxmFragmentProgram *gxm_program = next_program.get(mem);
-        if (!is_sane_fragment_program(mem, gxm_program)) {
+        if (!renderer::is_live_program(gxm_program, mem)) {
             LOG_CRITICAL_ONCE("Rejected invalid fragment program {:#x}", program.address());
             return;
         }
@@ -118,7 +95,7 @@ COMMAND_SET_STATE(program) {
     } else {
         const Ptr<SceGxmVertexProgram> next_program = program.cast<SceGxmVertexProgram>();
         const SceGxmVertexProgram *gxm_program = next_program.get(mem);
-        if (!is_sane_vertex_program(mem, gxm_program)) {
+        if (!renderer::is_live_program(gxm_program, mem)) {
             LOG_CRITICAL_ONCE("Rejected invalid vertex program {:#x}", program.address());
             return;
         }

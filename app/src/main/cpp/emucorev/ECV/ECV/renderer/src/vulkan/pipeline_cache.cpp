@@ -3615,7 +3615,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 if (is_fragment) {
                     const Ptr<SceGxmFragmentProgram> next_program = program.cast<SceGxmFragmentProgram>();
                     const SceGxmFragmentProgram *gxm_program = next_program.get(mem);
-                    if (!gxm_program || !gxm_program->renderer_data) {
+                    if (!is_live_program(gxm_program, mem)) {
                         shadow_rec.fragment_program = Ptr<SceGxmFragmentProgram>(0);
                         break;
                     }
@@ -3626,7 +3626,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
                 } else {
                     const Ptr<SceGxmVertexProgram> next_program = program.cast<SceGxmVertexProgram>();
                     const SceGxmVertexProgram *gxm_program = next_program.get(mem);
-                    if (!gxm_program || !gxm_program->renderer_data) {
+                    if (!is_live_program(gxm_program, mem)) {
                         shadow_rec.vertex_program = Ptr<SceGxmVertexProgram>(0);
                         break;
                     }
@@ -4039,6 +4039,8 @@ bool scene_blends_ahead(VKContext &context, Command *first_cmd, Command *last_cm
             const Ptr<void> next = helper.pop<Ptr<void>>();
             if (helper.pop<bool>()) {
                 program = next.cast<SceGxmFragmentProgram>().get(mem);
+                if (!is_live_program(program, mem))
+                    program = nullptr;
                 looked_at = false;
             }
             break;

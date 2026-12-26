@@ -1650,8 +1650,9 @@ static void verify_local_read_road(VKState &s) {
     try {
         std::ifstream in(cache_path.string());
         std::string cached_key, cached_result;
-        if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && cached_key == key) {
-            result = cached_result == "pass" ? st::Result::Pass : (cached_result == "fail" ? st::Result::Fail : st::Result::NotRun);
+        if (in && std::getline(in, cached_key) && std::getline(in, cached_result) && cached_key == key
+            && (cached_result == "pass" || cached_result == "fail")) { // a test that could not run is tried again
+            result = cached_result == "pass" ? st::Result::Pass : st::Result::Fail;
             source = "cache";
         }
     } catch (...) {
@@ -1672,8 +1673,10 @@ static void verify_local_read_road(VKState &s) {
             result = report.result;
         }
         try {
-            std::ofstream out(cache_path.string(), std::ios::trunc);
-            out << key << "\n" << st::to_string(result) << "\n";
+            if (result != st::Result::NotRun) {
+                std::ofstream out(cache_path.string(), std::ios::trunc);
+                out << key << "\n" << st::to_string(result) << "\n";
+            }
         } catch (...) {
         }
     }

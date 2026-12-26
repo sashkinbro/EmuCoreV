@@ -138,7 +138,7 @@ void destroy_command_payload(Command &cmd);
 
 template <typename... Args>
 bool add_command(Context *ctx, const CommandOpcode opcode, int *status, Args... arguments) {
-    if (!ctx) {
+    if (!ctx || !ctx->alloc_func) { // a deferred context without a list yet: its state goes with the first one
         return false;
     }
     auto cmd_maked = make_command(ctx->alloc_func, ctx->free_func, opcode, status, arguments...);

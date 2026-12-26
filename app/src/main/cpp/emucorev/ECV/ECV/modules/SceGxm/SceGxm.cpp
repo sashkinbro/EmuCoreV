@@ -65,6 +65,7 @@
 #include <gxm/savestate.h>
 #include <gxm/state.h>
 #include <gxm/types.h>
+#include <gxm/uniform_write.h>
 #include <kernel/state.h>
 #include <mem/state.h>
 #include <mem/functions.h>
@@ -3303,15 +3304,20 @@ EXPORT(int, sceGxmCreateDeferredContext, SceGxmDeferredContextParams *params, Pt
     return 0;
 }
 
+// What sceGxmCreateRenderTarget and sceGxmGetRenderTargetMemSize both refuse (programs twin3 and twin44)
+static bool refused_render_target(const SceGxmRenderTargetParams &params) {
+    return (params.flags & 0xFFFF00EC) || !params.width || params.width > 4096 || !params.height || params.height > 4096
+        || !params.scenesPerFrame || params.scenesPerFrame > 8 || params.multisampleMode > SCE_GXM_MULTISAMPLE_4X;
+}
+
 EXPORT(int, sceGxmCreateRenderTarget, const SceGxmRenderTargetParams *params, Ptr<SceGxmRenderTarget> *renderTarget) {
     TRACY_FUNC(sceGxmCreateRenderTarget, params, renderTarget);
     if (!params) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     }
 
-    if (params->flags & 0xFFFF00EC) {
+    if (refused_render_target(*params))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-    }
 
     if (!renderTarget) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
@@ -3984,6 +3990,10 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
 
     const SceGxmFragmentProgram &gxm_fragment_program = *frag_program_ptr.get(emuenv.mem);
     const SceGxmVertexProgram &gxm_vertex_program = *vert_program_ptr.get(emuenv.mem);
+    if (!gxm_fragment_program.renderer_data || !gxm_vertex_program.renderer_data) {
+        LOG_WARN_ONCE("Draw with a released program, left out");
+        return 0;
+    }
 
     // Set uniforms
     const SceGxmProgram &vertex_program_gxp = *renderer::get_program(gxm_vertex_program, emuenv.mem);
@@ -4004,7 +4014,8 @@ static int gxmDrawElementGeneral(EmuEnvState &emuenv, const char *export_name, c
         renderer::set_program(*emuenv.renderer, context->renderer.get(), vert_program_ptr, false);
         renderer::set_program(*emuenv.renderer, context->renderer.get(), frag_program_ptr, true);
 
-        context->last_precomputed = false;
+        // the renderer has the programs of the precomputed states now, not those of the context
+        context->last_precomputed = pre_vert || pre_frag;
     }
 
     gxmSetUniformBuffers(*emuenv.renderer, emuenv.gxm, context, vertex_program_gxp, vert_buffers, gxm_vertex_program.renderer_data->uniform_buffer_sizes,
@@ -4154,6 +4165,10 @@ EXPORT(int, sceGxmDrawPrecomputed, SceGxmContext *context, SceGxmPrecomputedDraw
     if (!vertex_program || !fragment_program) {
         return RET_ERROR(SCE_GXM_ERROR_NULL_PROGRAM);
     }
+    if (!vertex_program->renderer_data || !fragment_program->renderer_data) {
+        LOG_WARN_ONCE("Precomputed draw with a released program, left out");
+        return 0;
+    }
 
     consume_default_uniform_reservations(emuenv, context, true, true);
 
@@ -4289,7 +4304,7 @@ EXPORT(int, sceGxmEndScene, SceGxmContext *context, SceGxmNotification *vertexNo
     }
 
     if (!context->state.active) {
-        return RET_ERROR(SCE_GXM_ERROR_WITHIN_SCENE);
+        return RET_ERROR(SCE_GXM_ERROR_NOT_WITHIN_SCENE);
     }
 
     SceGxmNotification empty_notification = { Ptr<uint32_t>(0), 0 };
@@ -4486,6 +4501,7 @@ EXPORT(SceGxmPassType, sceGxmFragmentProgramGetPassType, const SceGxmFragmentPro
     if (gxp && gxp->is_discard_used())
         return SCE_GXM_PASS_TYPE_DISCARD;
 
+    const std::shared_lock programs(emuenv.gxm.programs_mutex);
     const auto info = emuenv.gxm.fragment_programs.find(Ptr<const SceGxmFragmentProgram>(fragmentProgram, emuenv.mem).address());
     if (info != emuenv.gxm.fragment_programs.end() && info->second.has_blend
         && (info->second.blend.colorFunc != SCE_GXM_BLEND_FUNC_NONE || info->second.blend.alphaFunc != SCE_GXM_BLEND_FUNC_NONE))
@@ -4555,6 +4571,7 @@ EXPORT(bool, sceGxmFragmentProgramIsEnabled, const SceGxmFragmentProgram *fragme
     const SceGxmProgram *const gxp = fragmentProgram->program.get(emuenv.mem);
     if (!gxp)
         return true;
+    const std::shared_lock programs(emuenv.gxm.programs_mutex);
     const auto info = emuenv.gxm.fragment_programs.find(Ptr<const SceGxmFragmentProgram>(fragmentProgram, emuenv.mem).address());
     const SceGxmBlendInfo *blend = (info != emuenv.gxm.fragment_programs.end() && info->second.has_blend) ? &info->second.blend : nullptr;
     return !fragment_program_cannot_write(gxp->program_flags, blend);
@@ -4674,7 +4691,7 @@ EXPORT(SceUInt32, sceGxmGetPrecomputedFragmentStateSize, const SceGxmFragmentPro
     assert(fragmentProgram);
 
     auto &renderer_data = fragmentProgram->renderer_data;
-    return get_precomputed_state_size(renderer_data->buffer_count, renderer_data->texture_count);
+    return renderer_data ? get_precomputed_state_size(renderer_data->buffer_count, renderer_data->texture_count) : SCE_GXM_PRECOMPUTED_OVERHEAD;
 }
 
 EXPORT(SceUInt32, sceGxmGetPrecomputedVertexStateSize, const SceGxmVertexProgram *vertexProgram) {
@@ -4682,7 +4699,7 @@ EXPORT(SceUInt32, sceGxmGetPrecomputedVertexStateSize, const SceGxmVertexProgram
     assert(vertexProgram);
 
     auto &renderer_data = vertexProgram->renderer_data;
-    return get_precomputed_state_size(renderer_data->buffer_count, renderer_data->texture_count);
+    return renderer_data ? get_precomputed_state_size(renderer_data->buffer_count, renderer_data->texture_count) : SCE_GXM_PRECOMPUTED_OVERHEAD;
 }
 
 EXPORT(int, sceGxmGetRenderTargetMemSize, const SceGxmRenderTargetParams *params, uint32_t *hostMemSize) {
@@ -4690,13 +4707,7 @@ EXPORT(int, sceGxmGetRenderTargetMemSize, const SceGxmRenderTargetParams *params
     if (!params || !hostMemSize)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
-    // Same validation as sceGxmCreateRenderTarget.
-    if (params->flags & 0xFFFF00EC)
-        return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
-
-    // refused by the console (program twin3)
-    if (!params->width || params->width > 4096 || !params->height || params->height > 4096 || !params->scenesPerFrame
-        || params->scenesPerFrame > 8 || params->multisampleMode > SCE_GXM_MULTISAMPLE_4X)
+    if (refused_render_target(*params))
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
     *hostMemSize = gxm::render_target_memory(params->width, params->height, params->scenesPerFrame, params->multisampleMode);
@@ -4716,6 +4727,9 @@ EXPORT(int, sceGxmInitialize, const SceGxmInitializeParams *params) {
     if ((params->displayQueueMaxPendingCount * params->displayQueueCallbackDataSize) > 0x200) {
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
     }
+
+    if (emuenv.gxm.display_host_thread.joinable())
+        return RET_ERROR(SCE_GXM_ERROR_ALREADY_INITIALIZED);
 
     emuenv.gxm.params = *params;
     emuenv.gxm.display_queue.maxPendingCount_ = gxm::display_queue_capacity(emuenv.gxm.params);
@@ -4970,9 +4984,11 @@ EXPORT(int, sceGxmPrecomputedDrawSetParamsInstanced, SceGxmPrecomputedDraw *prec
     precomputedDraw->type = primType;
     precomputedDraw->index_format = indexType;
     precomputedDraw->index_data = indexData;
-    if (indexWrap == 0) {
-        precomputedDraw->vertex_count = 0;
-        precomputedDraw->instance_count = 0;
+    // as sceGxmDrawInstanced: without a wrap, or with one the indices do not reach, it is one instance
+    indexWrap &= 0x3FFFFF;
+    if (indexWrap == 0 || indexCount < indexWrap) {
+        precomputedDraw->vertex_count = indexCount;
+        precomputedDraw->instance_count = 1;
     } else {
         precomputedDraw->vertex_count = indexWrap;
         precomputedDraw->instance_count = indexCount / indexWrap;
@@ -5021,6 +5037,8 @@ EXPORT(int, sceGxmPrecomputedFragmentStateInit, SceGxmPrecomputedFragmentState *
     new_state.program = program;
 
     auto &renderer_data = program.get(emuenv.mem)->renderer_data;
+    if (!renderer_data) // released
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     new_state.texture_count = renderer_data->texture_count;
     new_state.buffer_count = renderer_data->buffer_count;
 
@@ -5143,6 +5161,8 @@ EXPORT(int, sceGxmPrecomputedVertexStateInit, SceGxmPrecomputedVertexState *stat
     new_state.program = program;
 
     auto &renderer_data = program.get(emuenv.mem)->renderer_data;
+    if (!renderer_data) // released
+        return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
     new_state.texture_count = renderer_data->texture_count;
     new_state.buffer_count = renderer_data->buffer_count;
 
@@ -5886,7 +5906,8 @@ EXPORT(void, sceGxmSetFragmentProgram, SceGxmContext *context, Ptr<const SceGxmF
 
     {
         const bool valid_address = is_valid_addr(emuenv.mem, fragmentProgram.address());
-        const bool registered = emuenv.gxm.fragment_programs.find(fragmentProgram.address()) != emuenv.gxm.fragment_programs.end();
+        const std::shared_lock programs(emuenv.gxm.programs_mutex);
+        const bool registered = emuenv.gxm.fragment_programs.contains(fragmentProgram.address());
         if (!valid_address || !registered) {
             return;
         }
@@ -6108,156 +6129,22 @@ EXPORT(void, sceGxmSetTwoSidedEnable, SceGxmContext *context, SceGxmTwoSidedMode
     }
 }
 
-template <typename T>
-static uint8_t *convert_uniform_data(uint8_t *stack_buf, size_t stack_cap, std::vector<std::uint8_t> &heap_buf, const float *sourceData, uint32_t componentCount) {
-    const size_t bytes = static_cast<size_t>(componentCount) * sizeof(T);
-    uint8_t *dst = stack_buf;
-    if (bytes > stack_cap) {
-        heap_buf.resize(bytes);
-        dst = heap_buf.data();
-    }
-    for (std::uint32_t i = 0; i < componentCount; ++i) {
-        const T converted = static_cast<T>(sourceData[i]);
-        std::memcpy(dst + static_cast<size_t>(i) * sizeof(T), &converted, sizeof(T));
-    }
-    return dst;
-}
-
 EXPORT(int, sceGxmSetUniformDataF, void *uniformBuffer, const SceGxmProgramParameter *parameter, uint32_t componentOffset, uint32_t componentCount, const float *sourceData) {
     TRACY_FUNC(sceGxmSetUniformDataF, uniformBuffer, parameter, componentOffset, componentCount, sourceData);
-    assert(parameter);
-
     if (!uniformBuffer || !parameter || !sourceData)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_POINTER);
 
     if (parameter->category != SceGxmParameterCategory::SCE_GXM_PARAMETER_CATEGORY_UNIFORM)
         return RET_ERROR(SCE_GXM_ERROR_INVALID_VALUE);
 
-    // By far the most frequent: floats that lie in the buffer without gaps
-    if (parameter->type == SCE_GXM_PARAMETER_TYPE_F32 && (parameter->array_size == 1 || parameter->component_count != 3)) {
-        memcpy(static_cast<float *>(uniformBuffer) + parameter->resource_index + componentOffset, sourceData, componentCount * sizeof(float));
-        return 0;
-    }
-
-    const HostFloatMode host_float_mode;
-    size_t size = 0;
-    size_t offset = 0;
-    bool is_float = false;
-
-    const std::uint16_t param_type = parameter->type;
-
-    // Component size is in bytes
-    int comp_size = gxp::get_parameter_type_size(static_cast<SceGxmParameterType>(param_type));
-    const std::uint8_t *source = reinterpret_cast<const std::uint8_t *>(sourceData);
-    alignas(16) std::uint8_t stack_buf[512];
-    std::vector<std::uint8_t> heap_buf;
-
-    switch (parameter->type) {
-    case SCE_GXM_PARAMETER_TYPE_S8: {
-        source = convert_uniform_data<int8_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_U8: {
-        source = convert_uniform_data<uint8_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_U16: {
-        source = convert_uniform_data<uint16_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_S16: {
-        source = convert_uniform_data<int16_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_U32: {
-        source = convert_uniform_data<uint32_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_S32: {
-        source = convert_uniform_data<int32_t>(stack_buf, sizeof(stack_buf), heap_buf, sourceData, componentCount);
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_F16: {
-        const size_t bytes = ((static_cast<size_t>(componentCount) + 7) / 8) * 8 * 2;
-        std::uint8_t *dst = stack_buf;
-        if (bytes > sizeof(stack_buf)) {
-            heap_buf.resize(bytes);
-            dst = heap_buf.data();
-        }
-        float_to_half(sourceData, reinterpret_cast<std::uint16_t *>(dst), componentCount);
-
-        source = dst;
-        is_float = true;
-        break;
-    }
-
-    case SCE_GXM_PARAMETER_TYPE_F32: {
-        is_float = true;
-        break;
-    }
-    default:
-        assert(false);
-    }
-
-    if (parameter->array_size == 1 || parameter->component_count == 1) {
-        // Case 1: No array. Only a single vector. Don't apply any alignment
-        // Case 2: Array but component count equals to 1. This case, a scalar array, align it to 32-bit bound
-        if (parameter->component_count == 1) {
-            // Apply 32 bit alignment, by making each component has 4 bytes
-            comp_size = 4;
-        }
-
-        size = componentCount * comp_size;
-        offset = parameter->resource_index * sizeof(float) + componentOffset * comp_size;
-
-        memcpy(static_cast<uint8_t *>(uniformBuffer) + offset, source, size);
+    int result;
+    if (parameter->type == SCE_GXM_PARAMETER_TYPE_F32) { // copied as it is
+        result = gxm::write_uniform(uniformBuffer, *parameter, componentOffset, componentCount, sourceData);
     } else {
-        // This is the size of each element.
-        size = parameter->component_count * comp_size;
-        int align_bytes = 0;
-
-        if (is_float) {
-            // Align it to 64-bit boundary (8 bytes)
-            if ((size & 7) != 0) {
-                align_bytes = 8 - (size & 7);
-            }
-        } else {
-            // Align it to 32-bit boundary (4 bytes)
-            if ((size & 3) != 0) {
-                align_bytes = 4 - (size & 3);
-            }
-        }
-
-        // wtf
-        // wtf
-        const int vec_to_start_write = componentOffset / parameter->component_count;
-        int component_cursor_inside_vector = (componentOffset % parameter->component_count);
-        std::uint8_t *dest = static_cast<uint8_t *>(uniformBuffer) + parameter->resource_index * sizeof(float)
-            + vec_to_start_write * (size + align_bytes) + component_cursor_inside_vector * comp_size;
-
-        int in_this_vector = parameter->component_count - component_cursor_inside_vector;
-        int component_left_to_copy = componentCount;
-
-        while (component_left_to_copy > 0) {
-            const int copied = std::min(in_this_vector, component_left_to_copy);
-            memcpy(dest, source, copied * comp_size);
-
-            // The next vector starts behind the padding of this one
-            dest += comp_size * in_this_vector + align_bytes;
-            source += copied * comp_size;
-
-            component_left_to_copy -= copied;
-            in_this_vector = parameter->component_count;
-        }
+        const HostFloatMode host_float_mode;
+        result = gxm::write_uniform(uniformBuffer, *parameter, componentOffset, componentCount, sourceData);
     }
-
-    return 0;
+    return result < 0 ? RET_ERROR(result) : result;
 }
 
 // libgxm 3.74: argument and scene checks; the marker is recorded only while the Razor HUD is attached (never on retail)
@@ -6292,9 +6179,10 @@ EXPORT(void, sceGxmSetVertexProgram, SceGxmContext *context, Ptr<const SceGxmVer
     if (!context || !vertexProgram)
         return;
 
-    if (!is_valid_addr(emuenv.mem, vertexProgram.address())
-        || emuenv.gxm.vertex_programs.find(vertexProgram.address()) == emuenv.gxm.vertex_programs.end()) {
-        return;
+    {
+        const std::shared_lock programs(emuenv.gxm.programs_mutex);
+        if (!is_valid_addr(emuenv.mem, vertexProgram.address()) || !emuenv.gxm.vertex_programs.contains(vertexProgram.address()))
+            return;
     }
 
     context->state.vertex_program = vertexProgram;
@@ -6497,6 +6385,23 @@ static void free_callbacked(EmuEnvState &emuenv, SceUID thread_id, SceGxmShaderP
     thread->run_callback(shaderPatcher->params.hostFreeCallback.address(), { shaderPatcher->params.userData.address(), data });
 }
 
+// The end of a program object: its place in the table and what it holds on the host. The memory is the game's to free; until
+// it is used again the object stays a whole one that is_live_program refuses, a late draw may still ask it.
+template <typename Table, typename T>
+static void forget_program(EmuEnvState &emuenv, Table &table, Ptr<T> program) {
+    {
+        const std::unique_lock programs(emuenv.gxm.programs_mutex);
+        table.erase(program.address());
+    }
+    T *const object = program.get(emuenv.mem);
+    object->reference_count = 0;
+    object->renderer_data.reset();
+    if constexpr (requires { object->streams; }) {
+        object->streams = std::vector<SceGxmVertexStream>();
+        object->attributes = std::vector<SceGxmVertexAttribute>();
+    }
+}
+
 template <typename T>
 static void free_callbacked(EmuEnvState &emuenv, SceUID thread_id, SceGxmShaderPatcher *shaderPatcher, Ptr<T> data) {
     free_callbacked(emuenv, thread_id, shaderPatcher, data.address());
@@ -6608,7 +6513,10 @@ EXPORT(int, sceGxmShaderPatcherCreateFragmentProgram, SceGxmShaderPatcher *shade
     fp->renderer_data->program_source = program_info.program_source;
     fp->renderer_data->output_format = program_info.output_format;
     fp->renderer_data->vertex_gxp_hash = program_info.vertex_gxp_hash;
-    emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
+    {
+        const std::unique_lock programs(emuenv.gxm.programs_mutex);
+        emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
+    }
 
     shaderPatcher->fragment_program_cache.emplace(key, *fragmentProgram);
     // its shaders and the pipelines of earlier sessions are made in the background from now on (pipeline prewarm)
@@ -6647,7 +6555,10 @@ EXPORT(int, sceGxmShaderPatcherCreateMaskUpdateFragmentProgram, SceGxmShaderPatc
     }
 
     fp->renderer_data->program_source = program_info.program_source;
-    emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
+    {
+        const std::unique_lock programs(emuenv.gxm.programs_mutex);
+        emuenv.gxm.fragment_programs[fragmentProgram->address()] = program_info;
+    }
     renderer::prewarm_program_created(*emuenv.renderer, *fp);
 
     return 0;
@@ -6713,7 +6624,10 @@ EXPORT(int, sceGxmShaderPatcherCreateVertexProgram, SceGxmShaderPatcher *shaderP
     }
 
     vp->renderer_data->program_source = program_info.program_source;
-    emuenv.gxm.vertex_programs[vertexProgram->address()] = program_info;
+    {
+        const std::unique_lock programs(emuenv.gxm.programs_mutex);
+        emuenv.gxm.vertex_programs[vertexProgram->address()] = program_info;
+    }
 
     shaderPatcher->vertex_program_cache.emplace(key, *vertexProgram);
     // its shader and the pipelines of earlier sessions are made in the background from now on (pipeline prewarm)
@@ -6752,7 +6666,7 @@ EXPORT(int, sceGxmShaderPatcherForceUnregisterProgram, SceGxmShaderPatcher *shad
                 wait_compile_threads_done(vertex_program->compile_threads_on);
 
                 renderer::release_program_source(*vertex_program);
-                emuenv.gxm.vertex_programs.erase(it->second.address());
+                forget_program(emuenv, emuenv.gxm.vertex_programs, it->second);
                 free_callbacked(emuenv, thread_id, shaderPatcher, it->second.address());
                 it = shaderPatcher->vertex_program_cache.erase(it);
             } else {
@@ -6767,7 +6681,7 @@ EXPORT(int, sceGxmShaderPatcherForceUnregisterProgram, SceGxmShaderPatcher *shad
                 wait_compile_threads_done(frag_program->compile_threads_on);
 
                 renderer::release_program_source(*frag_program);
-                emuenv.gxm.fragment_programs.erase(it->second.address());
+                forget_program(emuenv, emuenv.gxm.fragment_programs, it->second);
                 free_callbacked(emuenv, thread_id, shaderPatcher, it->second.address());
                 it = shaderPatcher->fragment_program_cache.erase(it);
             } else {
@@ -6872,10 +6786,10 @@ EXPORT(int, sceGxmShaderPatcherReleaseFragmentProgram, SceGxmShaderPatcher *shad
     --fp->reference_count;
     if (fp->reference_count == 0) {
         guest_sched_release_for_block();
+        // the draws still in the queue first: one of them can start a compile of this program
+        renderer::finish(*emuenv.renderer, nullptr);
         renderer::prewarm_program_released(*emuenv.renderer, *fp);
         wait_compile_threads_done(fp->compile_threads_on);
-
-        renderer::finish(*emuenv.renderer, nullptr);
 
         for (FragmentProgramCache::const_iterator it = shaderPatcher->fragment_program_cache.begin(); it != shaderPatcher->fragment_program_cache.end(); ++it) {
             if (it->second == fragmentProgram) {
@@ -6884,7 +6798,7 @@ EXPORT(int, sceGxmShaderPatcherReleaseFragmentProgram, SceGxmShaderPatcher *shad
             }
         }
         renderer::release_program_source(*fp);
-        emuenv.gxm.fragment_programs.erase(fragmentProgram.address());
+        forget_program(emuenv, emuenv.gxm.fragment_programs, fragmentProgram);
         free_callbacked(emuenv, thread_id, shaderPatcher, fragmentProgram);
     }
 
@@ -6900,10 +6814,10 @@ EXPORT(int, sceGxmShaderPatcherReleaseVertexProgram, SceGxmShaderPatcher *shader
     --vp->reference_count;
     if (vp->reference_count == 0) {
         guest_sched_release_for_block();
+        // the draws still in the queue first: one of them can start a compile of this program
+        renderer::finish(*emuenv.renderer, nullptr);
         renderer::prewarm_program_released(*emuenv.renderer, *vp);
         wait_compile_threads_done(vp->compile_threads_on);
-
-        renderer::finish(*emuenv.renderer, nullptr);
 
         for (VertexProgramCache::const_iterator it = shaderPatcher->vertex_program_cache.begin(); it != shaderPatcher->vertex_program_cache.end(); ++it) {
             if (it->second == vertexProgram) {
@@ -6912,7 +6826,7 @@ EXPORT(int, sceGxmShaderPatcherReleaseVertexProgram, SceGxmShaderPatcher *shader
             }
         }
         renderer::release_program_source(*vp);
-        emuenv.gxm.vertex_programs.erase(vertexProgram.address());
+        forget_program(emuenv, emuenv.gxm.vertex_programs, vertexProgram);
         free_callbacked(emuenv, thread_id, shaderPatcher, vertexProgram);
     }
 
@@ -6984,6 +6898,8 @@ EXPORT(int, sceGxmSyncObjectDestroy, Ptr<SceGxmSyncObject> syncObject) {
 
 EXPORT(int, sceGxmTerminate) {
     TRACY_FUNC(sceGxmTerminate);
+    if (!emuenv.gxm.display_host_thread.joinable())
+        return RET_ERROR(SCE_GXM_ERROR_UNINITIALIZED);
     // Make sure everything is done on the host side before killing Vita thread
     guest_sched_release_for_block();
     emuenv.gxm.display_queue.wait_empty();
@@ -6991,7 +6907,12 @@ EXPORT(int, sceGxmTerminate) {
     gxm::destroy_all_render_targets(emuenv, false);
     // A later sceGxmInitialize must not overwrite a joinable host thread.
     gxm::stop_display_queue_host(emuenv);
-    emuenv.kernel.get_thread(emuenv.gxm.display_queue_thread)->exit_delete();
+    if (const ThreadStatePtr queue_thread = emuenv.kernel.get_thread(emuenv.gxm.display_queue_thread))
+        queue_thread->exit_delete();
+    if (emuenv.gxm.notification_region) {
+        free(emuenv.mem, emuenv.gxm.notification_region.address());
+        emuenv.gxm.notification_region = Ptr<uint32_t>();
+    }
     return 0;
 }
 

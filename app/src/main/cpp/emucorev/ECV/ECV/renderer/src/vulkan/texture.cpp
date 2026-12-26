@@ -760,9 +760,7 @@ bool VKTextureCache::init(const fs::path &texture_folder, const std::string_view
 
     // other format
     const vk::FormatProperties e5rgb9_support = state.physical_device.getFormatProperties(vk::Format::eE5B9G9R9UfloatPack32);
-    const vk::FormatProperties a2rgb10_support = state.physical_device.getFormatProperties(vk::Format::eA2R10G10B10UnormPack32);
     support_e5rgb9 = static_cast<bool>(e5rgb9_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
-    support_a2rgb10 = static_cast<bool>(a2rgb10_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
 
     // PVRTC is mapped to RGBA8, so keep software decoding until native PVRTC formats are mapped.
     support_pvrt = false;
@@ -1003,6 +1001,10 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
     uint32_t mip_index, const void *pixels, int face, uint32_t pixels_per_stride) {
     if (!is_texture_transfer_ready)
         prepare_staging_buffer();
+    if (!is_texture_transfer_ready) { // the device is lost or the game is being closed
+        upload_failed = true;
+        return;
+    }
 
     vkutil::Image &image = current_texture->image().texture;
     TextureStagingBuffer &staging_buffer = staging_buffers[staging_idx];

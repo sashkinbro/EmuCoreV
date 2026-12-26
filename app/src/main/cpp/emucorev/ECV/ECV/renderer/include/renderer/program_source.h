@@ -42,6 +42,16 @@ inline const SceGxmProgram *get_program(const SceGxmFragmentProgram &program, co
 inline const SceGxmProgram *get_program(const SceGxmVertexProgram &program, const MemState &mem) {
     return detail::get_wrapper_program(program, mem);
 }
+// The structure of a program lies in guest memory: after a quick load it can have been freed and used for something else.
+// Asked before anything it points to is followed.
+template <typename Program>
+inline bool is_live_program(const Program *program, const MemState &mem) {
+    if (!program || !program->renderer_data || program->reference_count.load() == 0)
+        return false;
+    const SceGxmProgram *gxp = get_program(*program, mem);
+    return gxp && gxp->magic == 0x00505847 // "GXP\0"
+        && (!std::is_same_v<Program, SceGxmVertexProgram> || gxp->is_vertex());
+}
 inline ProgramSource capture_program_source(const SceGxmFragmentProgram &program, const MemState &mem) {
     return detail::capture_wrapper_program(program, mem);
 }

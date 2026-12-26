@@ -1613,6 +1613,7 @@ void VKContext::stop_recording(const SceGxmNotification &notif1, const SceGxmNot
         if (surface_info && surface_info->need_post_surface_sync && !post_sync_after_notifications) {
             state.request_queue.push(PostSurfaceSyncRequest{ make_post_surface_sync(*surface_info) });
         }
+        state.surface_cache.tell_arrived();
 
         if (notif1.address || notif2.address) {
             NotificationRequest request = {

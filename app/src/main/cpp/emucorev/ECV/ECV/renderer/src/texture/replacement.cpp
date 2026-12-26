@@ -476,6 +476,7 @@ bool TextureCache::import_configure_texture() {
             LOG_ERROR("Failed to read {}", file_name);
             return false;
         }
+        const uint64_t file_size = imported_texture_raw_data.size();
         if (imported_texture_raw_data.size() < ddspp::MAX_HEADER_SIZE) {
             imported_texture_raw_data.resize(ddspp::MAX_HEADER_SIZE);
         }
@@ -515,6 +516,21 @@ bool TextureCache::import_configure_texture() {
             // this issue is most likely to happen on android
             ecv::android_jni::show_toast("BCn textures are not supported by this device!");
 #endif
+            return false;
+        }
+
+        // all levels of all sides have to be in the file, a cut one would be read past its end
+        constexpr uint32_t MAX_LEVELS = 15;
+        if (mipcount == 0 || mipcount > MAX_LEVELS || width == 0 || height == 0) {
+            LOG_ERROR("Texture {} has a wrong size: {}x{}, {} levels", file_name, width, height, mipcount);
+            return false;
+        }
+        const uint32_t last = mipcount - 1;
+        const uint64_t last_rows = align(std::max(height >> last, 1u), dds_descriptor->blockHeight) / dds_descriptor->blockHeight;
+        const uint64_t needed = dds_descriptor->headerSize + uint64_t{ ddspp::get_offset(*dds_descriptor, last, is_cube ? 5 : 0) }
+            + ddspp::get_row_pitch(*dds_descriptor, last) * last_rows;
+        if (needed > file_size) {
+            LOG_ERROR("Texture {} is cut: {} bytes of {}", file_name, file_size, needed);
             return false;
         }
 

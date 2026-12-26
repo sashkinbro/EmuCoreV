@@ -14,10 +14,11 @@ root = next(p for p in Path(__file__).resolve().parents if (p / 'app/src/main/cp
 native = root / 'app/src/main/cpp/emucorev/ECV/ECV'
 out = root / 'tools/retro-crash/gxp-continuation-host'
 out.mkdir(parents=True, exist_ok=True)
-state = (native / 'renderer/src/state_set.cpp').read_text(encoding='utf-8')
-predicates = state[state.index('static bool is_sane_fragment_program'):state.index('COMMAND_SET_STATE(program)')]
 module = (native / 'modules/SceGxm/SceGxm.cpp').read_text(encoding='utf-8')
 releases = module[module.index('EXPORT(int, sceGxmShaderPatcherReleaseFragmentProgram'):module.index('EXPORT(int, sceGxmShaderPatcherSetAuxiliarySurface')]
+# the production end of a program object
+forget = module[module.index('template <typename Table, typename T>\nstatic void forget_program('):]
+forget = forget[:forget.index('\n}\n') + 3]
 pipeline = (native / 'renderer/src/vulkan/pipeline_cache.cpp').read_text(encoding='utf-8')
 pipeline = pipeline[pipeline.index('vk::Pipeline PipelineCache::compile_pipeline'):]
 fragment_expression = re.search(r'const SceGxmProgram \*gxm_fragment_shader = ([^;]+);', pipeline).group(1)
@@ -31,24 +32,29 @@ cpp = r'''
 #include <cstring>
 #include <memory>
 #include <map>
+#include <mutex>
+#include <shared_mutex>
+#include <type_traits>
 #include <thread>
 #include <vector>
 struct MemState {alignas(16) uint8_t bytes[4096]{};};
 template<class T>struct Ptr{uint32_t addr=0;uint32_t address()const{return addr;}explicit operator bool()const{return addr!=0;}bool operator==(const Ptr&)const=default;T*get(const MemState&m)const{return addr?reinterpret_cast<T*>(const_cast<uint8_t*>(m.bytes)+addr):nullptr;}};
 namespace renderer {struct ShaderProgram{std::shared_ptr<const std::vector<uint8_t>> program_source;};}
 struct SceGxmFragmentProgram{std::atomic<uint32_t>reference_count=1;Ptr<const SceGxmProgram>program;std::unique_ptr<renderer::ShaderProgram>renderer_data;std::atomic<int>compile_threads_on=0;};
-struct SceGxmVertexProgram{std::atomic<uint32_t>reference_count=1;Ptr<const SceGxmProgram>program;std::unique_ptr<renderer::ShaderProgram>renderer_data;std::atomic<int>compile_threads_on=0;};
+
+struct SceGxmVertexProgram{std::vector<SceGxmVertexStream>streams{4};std::vector<SceGxmVertexAttribute>attributes{4};std::atomic<uint32_t>reference_count=1;Ptr<const SceGxmProgram>program;std::unique_ptr<renderer::ShaderProgram>renderer_data;std::atomic<int>compile_threads_on=0;};
 using FragmentProgramCache=std::map<int,Ptr<SceGxmFragmentProgram>>;using VertexProgramCache=std::map<int,Ptr<SceGxmVertexProgram>>;
 struct SceGxmShaderPatcher{FragmentProgramCache fragment_program_cache;VertexProgramCache vertex_program_cache;};
-struct EmuEnvState{MemState&mem;struct{std::map<uint32_t,std::shared_ptr<const std::vector<uint8_t>>>fragment_programs,vertex_programs;}gxm;std::unique_ptr<int>renderer=std::make_unique<int>(0);};
-namespace renderer{void finish(int&,void*){}template<class...A>void prewarm_program_released(A&&...){}}
-template<class...A>void wait_compile_threads_done(A&&...){}
+struct EmuEnvState{MemState&mem;struct{std::shared_mutex programs_mutex;std::map<uint32_t,std::shared_ptr<const std::vector<uint8_t>>>fragment_programs,vertex_programs;}gxm;std::unique_ptr<int>renderer=std::make_unique<int>(0);};
+static bool finished=false,waited_last=true;
+namespace renderer{void finish(int&,void*){finished=true;}template<class...A>void prewarm_program_released(A&&...){}}
+template<class...A>void wait_compile_threads_done(A&&...){waited_last=waited_last&&finished;finished=false;}
 void guest_sched_release_for_block(){}
 template<class T>void free_callbacked(EmuEnvState&,int,SceGxmShaderPatcher*,Ptr<T>){} // guest allocator deliberately does not call a C++ destructor
 #define EXPORT(ret,name,...) ret name(EmuEnvState&emuenv,int thread_id,const char*export_name,##__VA_ARGS__)
 #define TRACY_FUNC(...)
 #define RET_ERROR(x) x
-'''+accessor+predicates+releases+r'''
+'''+accessor+forget+releases+r'''
 int main(){int failed=0;auto check=[&](bool ok,const char*name){printf("%s %s\n",ok?"PASS":"FAIL",name);failed+=!ok;};
  MemState mem;SceGxmFragmentProgram fragment_program_gxm;SceGxmVertexProgram vertex_program_gxm;
  fragment_program_gxm.program.addr=128;vertex_program_gxm.program.addr=1024;
@@ -58,8 +64,8 @@ int main(){int failed=0;auto check=[&](bool ok,const char*name){printf("%s %s\n"
  auto fp=make(true),vp=make(false);
  fragment_program_gxm.renderer_data->program_source=fp;vertex_program_gxm.renderer_data->program_source=vp;
  memset(mem.bytes+128,0xA5,sizeof(SceGxmProgram));memset(mem.bytes+1024,0xA5,sizeof(SceGxmProgram));
- check(is_sane_fragment_program(mem,&fragment_program_gxm),"poisoned guest fragment can rebind using retained GXP");
- check(is_sane_vertex_program(mem,&vertex_program_gxm),"poisoned guest vertex can rebind using retained GXP");
+ check(renderer::is_live_program(&fragment_program_gxm,mem),"poisoned guest fragment can rebind using retained GXP");
+ check(renderer::is_live_program(&vertex_program_gxm,mem),"poisoned guest vertex can rebind using retained GXP");
 '''
 if accessor:
     cpp += r'''
@@ -82,6 +88,7 @@ if accessor:
  env.gxm.fragment_programs[2048]=released_fragment->renderer_data->program_source;
  sceGxmShaderPatcherReleaseFragmentProgram(env,0,"test",&patcher,Ptr<SceGxmFragmentProgram>{2048});
  check(released_fp.expired(),"actual fragment release drops source before guest wrapper memory is reused");
+ check(!released_fragment->renderer_data&&!renderer::is_live_program(released_fragment,mem),"released fragment holds nothing on the host and is refused by a late draw");
  released_fragment->~SceGxmFragmentProgram();
  auto *released_vertex=new(mem.bytes+2048)SceGxmVertexProgram;
  released_vertex->renderer_data=std::make_unique<renderer::ShaderProgram>();
@@ -90,7 +97,9 @@ if accessor:
  env.gxm.vertex_programs[2048]=released_vertex->renderer_data->program_source;
  sceGxmShaderPatcherReleaseVertexProgram(env,0,"test",&patcher,Ptr<SceGxmVertexProgram>{2048});
  check(released_vp.expired(),"actual vertex release drops source before guest wrapper memory is reused");
+ check(!released_vertex->renderer_data&&released_vertex->streams.capacity()==0&&released_vertex->attributes.capacity()==0&&!renderer::is_live_program(released_vertex,mem),"released vertex holds nothing on the host and is refused by a late draw");
  released_vertex->~SceGxmVertexProgram();
+ check(waited_last,"compiles are waited for after the draws in the queue, which can start new ones");
  std::weak_ptr<const std::vector<uint8_t>> weak_fp=fp,weak_vp=vp;
  fragment_program_gxm.renderer_data.reset();vertex_program_gxm.renderer_data.reset();fp.reset();vp.reset();
  check(!weak_fp.expired()&&!weak_vp.expired(),"async captured inputs retain both owners after wrapper data is released");

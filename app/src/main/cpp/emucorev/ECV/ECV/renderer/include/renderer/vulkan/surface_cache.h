@@ -382,6 +382,10 @@ private:
     uint64_t surface_budget = 0;
     // ranges whose surface was retired with a write-back: new surfaces there start from guest memory
     std::vector<surface_policy::PreservedRange> preserved_ranges;
+    // every surface has been written back and the images are about to go (flush_all_surfaces): the new ones start from guest memory
+    bool all_written_back = false;
+    // pictures that were left on the GPU and are on their way with the write-back of their scene: told behind it (tell_arrived)
+    std::vector<Address> arriving;
     // set while a surface is written back for eviction: the sync must cover the surface's own written
     // region, not the rect of the scene that happens to be recording
     // the write-back that runs now takes the whole surface, not only what the current scene drew, and is never put off
@@ -621,6 +625,9 @@ private:
 public:
     // destroys every cached surface/framebuffer and clears the host-side tables
     void reset();
+
+    // Once the write-backs recorded so far are in the request queue: nobody has to wait for these pictures any more
+    void tell_arrived();
 
     // Pictures nobody reads stay in their images (unread_pictures.h). Before anybody uses guest memory or the mapped buffer in [begin, end),
     // they have to be there. With `wait` the CPU can read them when this returns; without, only what the GPU does from now on.

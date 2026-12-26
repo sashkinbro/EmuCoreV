@@ -515,7 +515,8 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             // palette expansion (and the layout change) on the GPU
             const bool is_p8 = base_format == SCE_GXM_TEXTURE_BASE_FORMAT_P8;
             const uint32_t *palette = get_texture_palette(gxm_texture, mem);
-            if (!palette || !upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, palette, is_p8 ? 1024 : 64, pixels_per_stride,
+            const Address palette_address = static_cast<Address>(gxm_texture.palette_addr) << 6;
+            if (!palette || !is_valid_addr_range(mem, palette_address, palette_address + (is_p8 ? 1024 : 64)) || !upload_gather_gpu(static_cast<const uint8_t *>(pixels), (pixels_per_stride * memory_height * gxm::bits_per_pixel(base_format)) / 8, palette, is_p8 ? 1024 : 64, pixels_per_stride,
                     memory_height, width, upload_height, mip_index, upload_type, gpu_layout, is_p8 ? 1u : 2u, 1))
                 fail_upload("GPU palette texture decode");
             gpu_decoded = true;
@@ -561,14 +562,12 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
             pixels = texture_data_decompressed.data();
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_U2F10F10F10:
-            if (support_a2rgb10) {
-                LOG_INFO_ONCE("Your device support SCE_GXM_TEXTURE_BASE_FORMAT_U2F10F10F10");
-                break;
-            }
+            // the image is one of half floats on every device
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 8);
             convert_u2f10f10f10_to_f16f16f16f16(texture_data_decompressed.data(), pixels, pixels_per_stride, memory_height, fmt);
             pixels = texture_data_decompressed.data();
             upload_format = SCE_GXM_TEXTURE_BASE_FORMAT_F16F16F16F16;
+            bpp = 64;
             break;
         case SCE_GXM_TEXTURE_BASE_FORMAT_X8U24:
             texture_data_decompressed.resize(pixels_per_stride * memory_height * 4);
@@ -653,8 +652,8 @@ void TextureCache::upload_texture(const SceGxmTexture &gxm_texture, MemState &me
         }
 
         if (!gpu_decoded && texture_type != SCE_GXM_TEXTURE_LINEAR && texture_type != SCE_GXM_TEXTURE_LINEAR_STRIDED && !gxm::is_pvrt_format(base_format)) {
-            // Convert data to linear layout
-            texture_pixels_lineared.resize(pixels_per_stride * memory_height * bytes_per_pixel);
+            // Convert data to linear layout (of the texels as they are now: a conversion above may have made them larger)
+            texture_pixels_lineared.resize(static_cast<size_t>(pixels_per_stride) * memory_height * ((bpp + 7) / 8));
 
             if (is_swizzled)
                 swizzled_texture_to_linear_texture(texture_pixels_lineared.data(), static_cast<const uint8_t *>(pixels), pixels_per_stride, memory_height,

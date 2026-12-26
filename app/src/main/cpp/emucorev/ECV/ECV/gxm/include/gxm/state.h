@@ -171,6 +171,8 @@ struct GxmState {
     std::unordered_map<SceGxmRenderTarget *, Address> render_targets;
 
     gxm::ProgramSources program_sources{ 32ull * 1024 * 1024 };
+    // a loading thread makes programs while another one draws; saving and loading a state happens with both at rest
+    mutable std::shared_mutex programs_mutex;
     std::unordered_map<Address, FragmentProgramInfo> fragment_programs;
     std::unordered_map<Address, VertexProgramInfo> vertex_programs;
     std::unordered_map<Address, SceGxmShaderPatcherParams> shader_patchers;
