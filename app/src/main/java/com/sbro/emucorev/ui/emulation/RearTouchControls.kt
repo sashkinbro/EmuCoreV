@@ -44,10 +44,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import com.sbro.emucorev.ui.common.ImmersiveMaterialAlertDialog as AlertDialog
@@ -65,7 +67,7 @@ import kotlin.math.roundToInt
 /** Independent rear holds remain available even when the normal gamepad overlay is hidden. */
 @Composable
 fun RearTouchControls(profile: RearTouchProfile, input: RearTouchInput, modifier: Modifier = Modifier) =
-    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) { RearTouchPoints(profile, input, modifier) }
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalDensity provides ownSizeDensity()) { RearTouchPoints(profile, input, modifier) }
 
 @Composable
 private fun RearTouchPoints(profile: RearTouchProfile, input: RearTouchInput, modifier: Modifier) {

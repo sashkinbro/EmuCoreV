@@ -36,7 +36,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -143,7 +143,7 @@ internal fun GameMenuEdgeHandleHost(
                 dragged = null
             },
             modifier = Modifier
-                .align(if (look.left) Alignment.TopStart else Alignment.TopEnd)
+                .align(if (look.left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
                 .offset { IntOffset(0, topPx.roundToInt()) }
                 .onGloballyPositioned { tapGuard?.handleBounds = it.boundsInWindow() }
         )
@@ -155,7 +155,7 @@ internal fun GameMenuEdgeHandleHost(
                 slideInHorizontally(tween(220)) { if (look.left) -it / 3 else it / 3 },
             exit = fadeOut(tween(120)) + scaleOut(tween(140), targetScale = 0.9f, transformOrigin = dockOrigin(look.left)),
             modifier = Modifier
-                .align(if (look.left) Alignment.TopStart else Alignment.TopEnd)
+                .align(if (look.left) AbsoluteAlignment.TopLeft else AbsoluteAlignment.TopRight)
                 .layout { measurable, constraints ->
                     // Centre the dock on the handle, kept inside the screen, just inside the handle.
                     val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -274,7 +274,7 @@ internal fun GameMenuEdgeHandle(
                 this.contentDescription = contentDescription
                 onClick { currentOnTap(); true }
             },
-        contentAlignment = if (look.left) Alignment.CenterStart else Alignment.CenterEnd
+        contentAlignment = if (look.left) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight
     ) {
         GameMenuHandleGlyph(
             look = look,

@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -234,11 +235,11 @@ fun HelpPreviewPanel(spec: HelpPreviewSpec, modifier: Modifier = Modifier) {
                             }
                         }
                         // Each label keeps to its own half, so long option names wrap instead of meeting.
-                        Box(Modifier.align(Alignment.TopStart).fillMaxWidth(0.5f).padding(8.dp)) {
-                            PreviewChip(before, Modifier.align(Alignment.TopStart))
+                        Box(Modifier.align(AbsoluteAlignment.TopLeft).fillMaxWidth(0.5f).padding(8.dp)) {
+                            PreviewChip(before, Modifier.align(AbsoluteAlignment.TopLeft))
                         }
-                        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.5f).padding(8.dp)) {
-                            PreviewChip(after, Modifier.align(Alignment.TopEnd))
+                        Box(Modifier.align(AbsoluteAlignment.TopRight).fillMaxWidth(0.5f).padding(8.dp)) {
+                            PreviewChip(after, Modifier.align(AbsoluteAlignment.TopRight))
                         }
                     }
                 }

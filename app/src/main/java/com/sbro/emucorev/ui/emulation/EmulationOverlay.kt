@@ -169,6 +169,8 @@ import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.automirrored.rounded.ExitToApp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.flow.collectLatest
 
 private sealed interface SaveStateAction {
@@ -1476,8 +1478,8 @@ fun EmulationOverlayHost(
                     ) {
                         AnimatedVisibility(
                             visibleState = menuVisibleState,
-                            enter = gameMenuMotion.enterTransition(),
-                            exit = gameMenuMotion.exitTransition()
+                            enter = gameMenuMotion.enterTransition(gameMenuSideIsRight()),
+                            exit = gameMenuMotion.exitTransition(gameMenuSideIsRight())
                         ) {
                             CompositionLocalProvider(LocalSecondaryDisplaySession provides secondDisplaySession) {
                                 EmulationGameMenu(
@@ -1623,9 +1625,11 @@ internal fun OnScreenControls(
     val bottomInset = navInsets.calculateBottomPadding()
     val alpha = overlayOpacity / 100f
 
+    // Positions and touches follow the physical screen whatever the app's language; the editor's tools keep its direction.
+    val editorLayoutDirection = LocalLayoutDirection.current
     // Their layout has its own scale and must not move when the interface gets larger or smaller.
     val interfaceDensity = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides ownSizeDensity()) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr, LocalDensity provides ownSizeDensity()) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         if (editMode) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)))
@@ -2021,7 +2025,7 @@ internal fun OnScreenControls(
             }
         }
 
-        CompositionLocalProvider(LocalDensity provides interfaceDensity) {
+        CompositionLocalProvider(LocalDensity provides interfaceDensity, LocalLayoutDirection provides editorLayoutDirection) {
         if (editMode && selected != null && selectedDescriptor != null) {
             val groupActive = selectedGroupIds != null
             key(editorProfileRevision) {
