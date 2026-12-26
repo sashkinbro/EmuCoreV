@@ -159,7 +159,7 @@ AudioOutPortPtr AudioState::open_port_for_restore(int nb_channels, int freq, int
 
 void AudioState::set_volume(AudioOutPort &out_port, float volume) {
     out_port.volume = volume;
-    adapter->set_volume(out_port, volume * global_volume);
+    adapter->set_volume(out_port, global_volume); // the port has the volumes of its channels
 }
 
 void AudioState::set_global_volume(float volume) {
@@ -171,7 +171,7 @@ void AudioState::set_global_volume(float volume) {
     if (!adapter)
         return;
     for (const auto &[_, port] : out_ports) {
-        adapter->set_volume(*port, port->volume * volume);
+        adapter->set_volume(*port, volume);
     }
 }
 

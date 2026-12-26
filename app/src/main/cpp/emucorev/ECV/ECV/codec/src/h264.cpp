@@ -182,6 +182,11 @@ bool H264DecoderState::send(const uint8_t *data, uint32_t size) {
     return true;
 }
 
+bool H264DecoderState::drain() {
+    std::lock_guard<std::mutex> lock(codec_mutex);
+    return avcodec_send_packet(context, nullptr) >= 0;
+}
+
 bool H264DecoderState::receive(uint8_t *data, DecoderSize *size) {
     AVFrame *frame = av_frame_alloc();
 

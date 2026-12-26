@@ -28,8 +28,10 @@ extern "C" {
 #include <cassert>
 
 uint64_t PlayerState::get_framerate_microseconds() {
-    AVRational rational = format->streams[video_stream_id]->avg_frame_rate;
-    return 1000000ull * rational.den / rational.num;
+    if (!format || video_stream_id < 0)
+        return 0;
+    const AVRational rational = format->streams[video_stream_id]->avg_frame_rate;
+    return rational.num > 0 && rational.den > 0 ? 1000000ull * rational.den / rational.num : 33'333;
 }
 
 DecoderSize PlayerState::get_size() {
@@ -69,16 +71,29 @@ void PlayerState::free_video() {
     video_playing.clear();
 }
 
-void PlayerState::switch_video(const std::string &path) {
+bool PlayerState::next_video() {
+    if (!videos_queue.empty()) {
+        const std::string path = std::move(videos_queue.front());
+        videos_queue.pop();
+        return switch_video(path);
+    }
+    if (loop && !video_playing.empty())
+        return switch_video(std::string(video_playing));
+    video_playing.clear();
+    return false;
+}
+
+bool PlayerState::switch_video(const std::string &path) {
     free_video();
+    video_stream_id = -1;
+    audio_stream_id = -1;
+
+    if (avformat_open_input(&format, path.c_str(), nullptr, nullptr) != 0 || avformat_find_stream_info(format, nullptr) < 0) {
+        LOG_ERROR("Cannot open video: {}", path);
+        free_video();
+        return false;
+    }
     video_playing = path;
-
-    int error = avformat_open_input(&format, path.c_str(), nullptr, nullptr);
-    assert(error == 0);
-
-    // Load stream info.
-    error = avformat_find_stream_info(format, nullptr);
-    assert(error >= 0);
 
     video_stream_id = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
     audio_stream_id = av_find_best_stream(format, AVMEDIA_TYPE_AUDIO, -1, -1, nullptr, 0);
@@ -98,6 +113,7 @@ void PlayerState::switch_video(const std::string &path) {
         avcodec_parameters_to_context(audio_context, audio_stream->codecpar);
         avcodec_open2(audio_context, audio_codec, nullptr);
     }
+    return true;
 }
 
 bool PlayerState::next_packet(int32_t stream_id) {
@@ -124,8 +140,10 @@ bool PlayerState::next_packet(int32_t stream_id) {
         }
 
         AVPacket *packet = av_packet_alloc();
-        if (av_read_frame(format, packet) != 0)
+        if (av_read_frame(format, packet) != 0) {
+            av_packet_free(&packet);
             return false;
+        }
 
         if (packet->stream_index == stream_id) {
             this_queue.push(packet);
@@ -144,6 +162,7 @@ std::vector<int16_t> PlayerState::receive_audio() {
 
     AVFrame *frame = av_frame_alloc();
     std::vector<int16_t> data;
+    bool switched = false;
     while (true) {
         int error = avcodec_receive_frame(audio_context, frame);
 
@@ -151,16 +170,14 @@ std::vector<int16_t> PlayerState::receive_audio() {
             continue;
 
         if (error != 0) {
-            if (videos_queue.empty()) {
-                // Stop playing videos or
-                video_playing.clear();
+            // one that gives nothing even from its beginning is not begun for ever
+            if (switched || !next_video() || audio_stream_id < 0) {
+                if (switched)
+                    video_playing.clear();
                 break;
-            } else {
-                // Play the next video (if there is any).
-                switch_video(videos_queue.front());
-                videos_queue.pop();
-                continue;
             }
+            switched = true;
+            continue;
         }
 
         LOG_WARN_IF(frame->format != AV_SAMPLE_FMT_FLTP, "Unknown audio format {}.", frame->format);
@@ -197,6 +214,7 @@ std::vector<uint8_t> PlayerState::receive_video() {
 
     AVFrame *frame = av_frame_alloc();
     std::vector<uint8_t> data;
+    bool switched = false;
     while (true) {
         int error = avcodec_receive_frame(video_context, frame);
 
@@ -204,16 +222,13 @@ std::vector<uint8_t> PlayerState::receive_video() {
             continue;
 
         if (error != 0) {
-            if (videos_queue.empty()) {
-                // Stop playing videos or
-                video_playing.clear();
+            if (switched || !next_video() || video_stream_id < 0) {
+                if (switched)
+                    video_playing.clear();
                 break;
-            } else {
-                // Play the next video (if there is any).
-                switch_video(videos_queue.front());
-                videos_queue.pop();
-                continue;
             }
+            switched = true;
+            continue;
         }
 
         last_timestamp = frame->best_effort_timestamp;

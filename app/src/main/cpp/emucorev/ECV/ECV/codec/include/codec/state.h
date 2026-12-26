@@ -138,6 +138,8 @@ struct H264DecoderState : public DecoderState {
 
     bool send(const uint8_t *data, uint32_t size) override;
     bool receive(uint8_t *data, DecoderSize *size = nullptr) override;
+    // No more data comes: the pictures still inside can be received; flush() makes it ready for a new stream.
+    bool drain();
     void configure(void *options);
     void set_res(const uint32_t width, const uint32_t height);
     void get_res(uint32_t &width, uint32_t &height);
@@ -343,12 +345,17 @@ struct PlayerState {
     uint32_t last_sample_rate = 0;
     uint32_t last_sample_count = 0;
 
+    // at the end of the last video begin it again
+    bool loop = false;
+
     DecoderSize get_size();
     uint64_t get_framerate_microseconds();
 
     void pop_video();
     void free_video();
-    void switch_video(const std::string &path);
+    bool switch_video(const std::string &path);
+    // The next video of the queue, or the same one when it loops; false when it is over.
+    bool next_video();
 
     bool next_packet(int32_t stream_id);
 

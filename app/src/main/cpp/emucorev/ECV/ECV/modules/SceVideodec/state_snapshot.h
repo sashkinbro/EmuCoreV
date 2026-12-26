@@ -42,6 +42,9 @@ void apply_state(EmuEnvState &emuenv, std::shared_ptr<PreparedState> prepared);
 
 } // namespace videocodec
 
+// Implemented by SceAvPlayer.cpp: a load of either kind ends the movies that are playing.
+void drop_av_players(EmuEnvState &emuenv);
+
 // Implemented by SceJpegUser.cpp: MJpeg keeps no state besides "initialised" (the decoder is
 // re-configured on every call), so it is carried in the same section.
 namespace mjpegstate {

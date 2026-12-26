@@ -253,6 +253,48 @@ static int query_mem_size_impl(const char *export_name, VideoCodecKind kind, uin
     return 0;
 }
 
+// Where a picture goes and how it has to look; 0 or the error the game gets.
+static int picture_target(EmuEnvState &emuenv, const char *export_name, const SceAvcdecFrame &frame, H264PictureRequest &request, uint8_t *&output) {
+    if (!avc_picture::is_valid_pixel_type(frame.pixelType))
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_COLOR_FORMAT);
+    const uint32_t pitch = avc_picture::effective_pitch(frame.framePitch, frame.frameWidth);
+    const uint64_t needed = avc_picture::picture_buffer_size(frame.pixelType, pitch, frame.frameHeight);
+    if (frame.frameWidth == 0 || needed == 0)
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
+    if (avc_picture::is_rgb(frame.pixelType) && !avc_picture::is_valid_csc(frame.opt.rgba.cscCoefficient))
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
+
+    output = frame.pPicture[0].cast<uint8_t>().get(emuenv.mem);
+    if (!output)
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
+    const uint64_t output_end = static_cast<uint64_t>(frame.pPicture[0].address()) + needed;
+    if (output_end > 0xffffffffull || !is_valid_addr_range(emuenv.mem, frame.pPicture[0].address(), static_cast<Address>(output_end)))
+        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
+
+    request.pixel_type = frame.pixelType;
+    request.pitch = pitch;
+    request.width = frame.frameWidth;
+    request.height = frame.frameHeight;
+    request.alpha = frame.opt.rgba.alpha;
+    request.csc_coefficient = static_cast<uint8_t>(frame.opt.rgba.cscCoefficient);
+    return 0;
+}
+
+// Writes the next finished picture of the decoder; false when it has none.
+static bool deliver_picture(H264DecoderState &decoder, SceAvcdecPicture &picture, uint8_t *output, const H264PictureRequest &request) {
+    if (!decoder.receive_picture(output, request))
+        return false;
+    SceAvcdecFrame &frame = picture.frame;
+    decoder.get_res(frame.horizontalSize, frame.verticalSize);
+    // FFmpeg already removed the cropped area: the whole picture is visible.
+    frame.frameCropLeftOffset = 0;
+    frame.frameCropRightOffset = 0;
+    frame.frameCropTopOffset = 0;
+    frame.frameCropBottomOffset = 0;
+    decoder.get_pts(picture.info.pts.upper, picture.info.pts.lower);
+    return true;
+}
+
 // Shared by sceAvcdecDecode, sceAvcdecDecodeNalAu, the WithWorkPicture variants and sceM4vdecDecode.
 // nal_units: the access unit holds NAL units that may lack Annex-B start codes (they are added).
 static int decode_impl(EmuEnvState &emuenv, const char *export_name, VideoCodecKind kind, SceAvcdecCtrl *decoder, const SceAvcdecAu *au, SceAvcdecArrayPicture *picture, bool nal_units) {
@@ -278,21 +320,12 @@ static int decode_impl(EmuEnvState &emuenv, const char *export_name, VideoCodecK
         return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
     SceAvcdecFrame &frame = pPicture->frame;
 
-    if (!avc_picture::is_valid_pixel_type(frame.pixelType))
-        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_COLOR_FORMAT);
-    const uint32_t pitch = avc_picture::effective_pitch(frame.framePitch, frame.frameWidth);
-    const uint64_t needed = avc_picture::picture_buffer_size(frame.pixelType, pitch, frame.frameHeight);
-    if (frame.frameWidth == 0 || needed == 0)
-        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
-    if (avc_picture::is_rgb(frame.pixelType) && !avc_picture::is_valid_csc(frame.opt.rgba.cscCoefficient))
-        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_PARAM);
-
-    uint8_t *output = frame.pPicture[0].cast<uint8_t>().get(emuenv.mem);
+    H264PictureRequest request = {};
+    uint8_t *output = nullptr;
+    if (const int refused = picture_target(emuenv, export_name, frame, request, output))
+        return refused;
     const uint8_t *es_data = au->es.pBuf.cast<uint8_t>().get(emuenv.mem);
-    if (!es_data || !output)
-        return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
-    const uint64_t output_end = static_cast<uint64_t>(frame.pPicture[0].address()) + needed;
-    if (output_end > 0xffffffffull || !is_valid_addr_range(emuenv.mem, frame.pPicture[0].address(), static_cast<Address>(output_end)))
+    if (!es_data)
         return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
 
     decoder_info->set_pixel_type(frame.pixelType);
@@ -310,24 +343,8 @@ static int decode_impl(EmuEnvState &emuenv, const char *export_name, VideoCodecK
     decoder_info->configure(&options);
     const auto send = decoder_info->send(es_data, es_size);
     decoder_info->set_res(frame.frameWidth, frame.frameHeight);
-    H264PictureRequest request = {};
-    request.pixel_type = frame.pixelType;
-    request.pitch = pitch;
-    request.width = frame.frameWidth;
-    request.height = frame.frameHeight;
-    request.alpha = frame.opt.rgba.alpha;
-    request.csc_coefficient = static_cast<uint8_t>(frame.opt.rgba.cscCoefficient);
-    const bool got_frame = send && decoder_info->receive_picture(output, request);
-    if (got_frame) {
-        decoder_info->get_res(frame.horizontalSize, frame.verticalSize);
-        // FFmpeg already removed the cropped area: the whole picture is visible.
-        frame.frameCropLeftOffset = 0;
-        frame.frameCropRightOffset = 0;
-        frame.frameCropTopOffset = 0;
-        frame.frameCropBottomOffset = 0;
-        decoder_info->get_pts(pPicture->info.pts.upper, pPicture->info.pts.lower);
+    if (send && deliver_picture(*decoder_info, *pPicture, output, request))
         picture->numOfOutput++;
-    }
 
     decoder_info->is_stopped = false;
 
@@ -348,11 +365,17 @@ static int decode_stop_impl(EmuEnvState &emuenv, const char *export_name, VideoC
         if (!pPicture)
             return RET_ERROR(SCE_AVCDEC_ERROR_INVALID_POINTER);
 
-        // we get the values from the last frame, maybe we should slightly increase the pts value?
-        decoder_info->get_res(pPicture->frame.horizontalSize, pPicture->frame.verticalSize);
-        decoder_info->get_pts(pPicture->info.pts.upper, pPicture->info.pts.lower);
-
-        picture->numOfOutput = 1;
+        // The end of the stream: the decoder still holds pictures it was going to put in order. The game gets the next one,
+        // and no picture at all is said to be there when none is.
+        picture->numOfOutput = 0;
+        H264PictureRequest request = {};
+        uint8_t *output = nullptr;
+        if (picture_target(emuenv, export_name, pPicture->frame, request, output) == 0 && decoder_info->drain()) {
+            decoder_info->set_res(pPicture->frame.frameWidth, pPicture->frame.frameHeight);
+            if (deliver_picture(*decoder_info, *pPicture, output, request))
+                picture->numOfOutput = 1;
+        }
+        decoder_info->flush();
     } else if (picture) {
         picture->numOfOutput = 0;
     }

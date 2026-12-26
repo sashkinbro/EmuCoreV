@@ -44,6 +44,9 @@ void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *out, uint32_t frame_width, 
     case COLORSPACE_YUV420P:
         format = output.bt601 ? AV_PIX_FMT_YUV420P : AV_PIX_FMT_YUVJ420P;
         break;
+    case COLORSPACE_GRAYSCALE:
+        format = AV_PIX_FMT_GRAY8;
+        break;
     default:
         LOG_WARN("An attempt was made to use an unsupported color space.");
         return;
@@ -56,16 +59,17 @@ void convert_yuv_to_rgb(const uint8_t *yuv, uint8_t *out, uint32_t frame_width, 
         return;
     }
 
+    const bool grey = color_space == COLORSPACE_GRAYSCALE;
     const uint8_t *slices[] = {
         &yuv[0], // Y Slice
-        &yuv[pitch[0].x * pitch[0].y], // U Slice
-        &yuv[pitch[0].x * pitch[0].y + pitch[1].x * pitch[1].y], // V Slice
+        grey ? nullptr : &yuv[pitch[0].x * pitch[0].y], // U Slice
+        grey ? nullptr : &yuv[pitch[0].x * pitch[0].y + pitch[1].x * pitch[1].y], // V Slice
     };
 
     int strides[] = {
         static_cast<int>(pitch[0].x),
-        static_cast<int>(pitch[1].x),
-        static_cast<int>(pitch[2].x),
+        grey ? 0 : static_cast<int>(pitch[1].x),
+        grey ? 0 : static_cast<int>(pitch[2].x),
     };
 
     // The console cuts the low bits off for 5-6-5; the library would scatter dots.

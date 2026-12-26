@@ -364,9 +364,11 @@ EXPORT(int, sceAudioOutSetPortVolume_forUser) {
 }
 
 EXPORT(int, sceAudioOutSetVolume, int port, SceAudioOutChannelFlag ch, int *vol) {
-    TRACY_FUNC(sceAudioOutSetVolume, port, ch, vol[0], vol[1]);
+    TRACY_FUNC(sceAudioOutSetVolume, port, ch, vol);
     if (ch == 0) // no channel selected, no changes
         return 0;
+    if (!vol)
+        return RET_ERROR(SCE_AUDIO_OUT_ERROR_INVALID_POINTER);
 
     const AudioOutPortPtr prt = lock_and_find(port, emuenv.audio.out_ports, emuenv.audio.mutex);
 

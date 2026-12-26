@@ -461,7 +461,10 @@ bool Atrac9Module::process(KernelState &kern, const MemState &mem, const SceUID 
     // Assume a live unpaused stream decoding just silence for ~15s is an abandoned stream
     constexpr bool NGS_FINISH_DEAD_STREAMS = true;
     constexpr uint32_t DEAD_STREAM_SILENT_SUPERFRAMES = 700;
-    if (NGS_FINISH_DEAD_STREAMS && !is_finished && logical->diag_silent_streak >= DEAD_STREAM_SILENT_SUPERFRAMES) {
+    // not a buffer the game loops without end: there the silence is meant
+    const bool endless = state->current_buffer >= 0 && state->current_buffer < static_cast<int32_t>(std::size(params->buffer_params))
+        && params->buffer_params[state->current_buffer].loop_count == -1;
+    if (NGS_FINISH_DEAD_STREAMS && !endless && !is_finished && logical->diag_silent_streak >= DEAD_STREAM_SILENT_SUPERFRAMES) {
         LOG_DEBUG("Finishing ATRAC9 stream after {} silent superframes", logical->diag_silent_streak);
         voice_lock.unlock();
         scheduler_lock.unlock();

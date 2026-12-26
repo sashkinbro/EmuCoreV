@@ -143,7 +143,8 @@ public:
     // Called with out_port.mutex held; must never block for capacity.
     virtual AudioSubmitResult try_audio_output(AudioOutPort &out_port, const void *buffer, bool allow_overflow) { return AudioSubmitResult::error; }
     virtual uint64_t output_wait_timeout_us(const AudioOutPort &out_port) const { return 0; }
-    virtual void set_volume(AudioOutPort &out_port, float volume) {}
+    // `master` comes on top of the volumes of the two channels of the port
+    virtual void set_volume(AudioOutPort &out_port, float master) {}
     virtual void switch_state(const bool pause) {}
     virtual int get_rest_sample(AudioOutPort &out_port) { return 0; };
     virtual void wake_all_ports() {}

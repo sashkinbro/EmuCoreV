@@ -125,10 +125,17 @@ bool EnvelopeModule::process(KernelState &kern, const MemState &mem, const SceUI
         logical->position_in_segment_ms += tick_ms;
         logical->total_position_ms += tick_ms;
         // consume completed segments (0-length segments advance instantly)
+        int32_t instant = 0; // points in a row that take no time
         while (logical->current_point < point_count - 1) {
             const double seg_ms = std::max<double>(params->envelopePoints[logical->current_point].uMsecsToNextPoint, 0.0);
             if (logical->position_in_segment_ms < seg_ms)
                 break;
+            // a loop over nothing but such points holds its last height; it would be walked for ever
+            instant = seg_ms > 0.0 ? 0 : instant + 1;
+            if (instant > point_count) {
+                logical->position_in_segment_ms = 0.0;
+                break;
+            }
             logical->position_in_segment_ms -= seg_ms;
             logical->current_point++;
             // loop while held: after passing nLoopEnd, wrap back to uLoopStart

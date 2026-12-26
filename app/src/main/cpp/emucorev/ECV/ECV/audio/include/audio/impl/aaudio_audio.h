@@ -47,7 +47,7 @@ struct AAudioOutPort : public AudioOutPort, public std::enable_shared_from_this<
     size_t ring_head = 0;
     size_t ring_size = 0;
 
-    std::atomic<float> gain{ 1.0f };
+    std::atomic<float> gain_left{ 1.0f }, gain_right{ 1.0f };
     std::atomic<bool> stream_lost{ false };
     std::atomic<int32_t> last_xruns{ 0 };
     int callbacks_since_tuning = 0;
@@ -74,7 +74,7 @@ public:
     AudioOutPortPtr open_port_for_restore(int nb_channels, int freq, int nb_sample) override;
     uint64_t output_wait_timeout_us(const AudioOutPort &port) const override { return port.len_microseconds * 2; }
     AudioSubmitResult try_audio_output(AudioOutPort &out_port, const void *buffer, bool allow_overflow) override;
-    void set_volume(AudioOutPort &out_port, float volume) override;
+    void set_volume(AudioOutPort &out_port, float master) override;
     int get_rest_sample(AudioOutPort &out_port) override;
     void wake_all_ports() override;
     bool save_port_state(AudioOutPort &out_port, std::vector<uint8_t> &state) override;

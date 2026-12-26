@@ -17,6 +17,8 @@
 
 #include <module/module.h>
 
+#include "../SceVideodec/state_snapshot.h"
+
 #include <codec/state.h>
 #include <io/functions.h>
 #include <kernel/state.h>
@@ -97,7 +99,6 @@ struct PlayerInfoState {
     uint32_t audio_buffer_size = 0;
     std::array<Ptr<uint8_t>, RING_BUFFER_COUNT> audio_buffer;
 
-    bool do_loop = false;
     bool paused = false;
 
     uint64_t last_frame_time = 0;
@@ -257,6 +258,9 @@ EXPORT(int32_t, sceAvPlayerAddSource, SceUID player_handle, Ptr<const char> path
         return RET_ERROR(SCE_AVPLAYER_ERROR_INVALID_ARGUMENT);
     }
 
+    if (!path)
+        return RET_ERROR(SCE_AVPLAYER_ERROR_ILLEGAL_ADDR);
+
     const auto thread = emuenv.kernel.get_thread(thread_id);
 
     auto file_path = expand_path(emuenv.io, path.get(emuenv.mem), emuenv.vita_fs_path);
@@ -310,8 +314,19 @@ EXPORT(int, sceAvPlayerClose, SceUID player_handle) {
         return RET_ERROR(SCE_AVPLAYER_ERROR_INVALID_ARGUMENT);
     const auto thread = emuenv.kernel.get_thread(thread_id);
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_STOP, 0, Ptr<void>(0));
-    std::lock_guard<std::mutex> lock(state->mutex);
-    state->players.erase(player_handle);
+    {
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        state->players.erase(player_handle);
+    }
+    const auto player_lock = lock_player(player_info);
+    for (auto *ring : { &player_info->video_buffer, &player_info->audio_buffer })
+        for (Ptr<uint8_t> &buffer : *ring) {
+            if (buffer)
+                free(emuenv.mem, buffer);
+            buffer = Ptr<uint8_t>();
+        }
+    player_info->video_buffer_size = 0;
+    player_info->audio_buffer_size = 0;
     return 0;
 }
 
@@ -323,6 +338,7 @@ EXPORT(uint64_t, sceAvPlayerCurrentTime, SceUID player_handle) {
     if (!player_info)
         return 0;
 
+    const auto player_lock = lock_player(player_info);
     return player_info->player.last_timestamp;
 }
 
@@ -431,6 +447,8 @@ EXPORT(bool, sceAvPlayerGetVideoData, SceUID player_handle, SceAvPlayerFrameInfo
     Ptr<uint8_t> buffer;
     const auto player_lock = lock_player(player_info);
 
+    if (player_info->player.video_playing.empty() || player_info->player.video_stream_id < 0)
+        return false;
     DecoderSize size = player_info->player.get_size();
 
     uint64_t framerate = player_info->player.get_framerate_microseconds();
@@ -448,9 +466,11 @@ EXPORT(bool, sceAvPlayerGetVideoData, SceUID player_handle, SceAvPlayerFrameInfo
             else
                 buffer = get_buffer(player_info, MediaType::VIDEO, emuenv.mem, H264DecoderState::buffer_size(size), false);
         } else {
-            buffer = get_buffer(player_info, MediaType::VIDEO, emuenv.mem, H264DecoderState::buffer_size(size), true);
-
             std::vector<uint8_t> data = player_info->player.receive_video();
+            if (data.empty()) // it is over
+                return false;
+            size = player_info->player.get_size(); // the next video may have another one
+            buffer = get_buffer(player_info, MediaType::VIDEO, emuenv.mem, static_cast<uint32_t>(data.size()), true);
             std::memcpy(buffer.get(emuenv.mem), data.data(), data.size());
         }
     } else {
@@ -475,18 +495,22 @@ EXPORT(bool, sceAvPlayerGetVideoDataEx, SceUID player_handle, SceAvPlayerFrameIn
 }
 
 EXPORT(SceUID, sceAvPlayerInit, SceAvPlayerInfo *info) {
+    if (!info)
+        return RET_ERROR(SCE_AVPLAYER_ERROR_ILLEGAL_ADDR);
     emuenv.kernel.obj_store.create<AvPlayerState>();
     const auto state = emuenv.kernel.obj_store.get<AvPlayerState>();
     if (!state)
         return RET_ERROR(SCE_AVPLAYER_ERROR_NOT_ENOUGH_MEMORY);
     SceUID player_handle = emuenv.kernel.get_next_uid();
     PlayerPtr player = std::make_shared<PlayerInfoState>();
-    state->players[player_handle] = player;
-
     player->last_frame_time = current_time();
     player->memory_allocator = info->memory_allocator;
     player->file_manager = info->file_manager;
     player->event_manager = info->event_manager;
+    {
+        const std::lock_guard<std::mutex> lock(state->mutex);
+        state->players[player_handle] = player;
+    }
 
     // Result is defined as a void *, but I just call it SceUID because it is easier to deal with. Same size.
     return player_handle;
@@ -539,7 +563,12 @@ EXPORT(int, sceAvPlayerResume, SceUID player_handle) {
         const auto thread = emuenv.kernel.get_thread(thread_id);
         run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_PLAY, 0, Ptr<void>(0));
     }
-    player_info->paused = false;
+    {
+        const auto player_lock = lock_player(player_info);
+        if (player_info->paused) // the time of the pause is not to be caught up with
+            player_info->last_frame_time = current_time();
+        player_info->paused = false;
+    }
     return 0;
 }
 
@@ -550,9 +579,9 @@ EXPORT(int, sceAvPlayerSetLooping, SceUID player_handle, bool do_loop) {
     const PlayerPtr &player_info = lock_and_find(player_handle, state->players, state->mutex);
     if (!player_info)
         return RET_ERROR(SCE_AVPLAYER_ERROR_INVALID_ARGUMENT);
-    player_info->do_loop = do_loop;
-
-    return STUBBED("LOOPING NOT IMPLEMENTED");
+    const auto player_lock = lock_player(player_info);
+    player_info->player.loop = do_loop;
+    return 0;
 }
 
 EXPORT(int, sceAvPlayerSetTrickSpeed) {
@@ -570,6 +599,9 @@ EXPORT(int, sceAvPlayerStart, SceUID player_handle) {
         const auto player_lock = lock_player(player_info);
         if (!player_info->player.videos_queue.empty())
             player_info->player.pop_video();
+        // the first picture is due at once
+        if (!player_info->player.video_playing.empty() && player_info->player.video_stream_id >= 0)
+            player_info->last_frame_time = current_time() - player_info->player.get_framerate_microseconds() - 1;
     }
     const auto thread = emuenv.kernel.get_thread(thread_id);
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_PLAY, 0, Ptr<void>(0));
@@ -590,4 +622,10 @@ EXPORT(int, sceAvPlayerStop, SceUID player_handle) {
     const auto thread = emuenv.kernel.get_thread(thread_id);
     run_event_callback(emuenv, thread, player_info, SCE_AVPLAYER_STATE_STOP, 0, Ptr<void>(0));
     return 0;
+}
+
+// Players are not part of a save state: after a load of either kind there are none, the movie is over for the game. Those of
+// the time before the load would write into memory that belongs to somebody else now.
+void drop_av_players(EmuEnvState &emuenv) {
+    emuenv.kernel.obj_store.erase<AvPlayerState>();
 }

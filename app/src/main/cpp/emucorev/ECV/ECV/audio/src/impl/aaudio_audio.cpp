@@ -264,12 +264,14 @@ void AAudioAdapter::on_device_pull(AAudioOutPort &port, void *audio, int32_t fra
     if (got < wanted)
         std::memset(dst + got, 0, wanted - got);
 
-    const float gain = port.gain.load(std::memory_order_relaxed);
-    if (gain != 1.0f && got > 0) {
+    const float left = port.gain_left.load(std::memory_order_relaxed), right = port.gain_right.load(std::memory_order_relaxed);
+    if ((left != 1.0f || right != 1.0f) && got > 0) {
         auto *samples = reinterpret_cast<int16_t *>(dst);
         const size_t count = got / sizeof(int16_t);
+        // a port with one channel sounds on both sides of the device alike
+        const float gain[2] = { port.channels == 2 ? left : (left + right) / 2, port.channels == 2 ? right : (left + right) / 2 };
         for (size_t i = 0; i < count; ++i)
-            samples[i] = static_cast<int16_t>(std::clamp(static_cast<int32_t>(std::lround(samples[i] * gain)), -32768, 32767));
+            samples[i] = static_cast<int16_t>(std::clamp(static_cast<int32_t>(std::lround(samples[i] * gain[i & 1])), -32768, 32767));
     }
 
     // Grow the device buffer one burst at a time while it underruns.
@@ -322,8 +324,13 @@ AudioSubmitResult AAudioAdapter::try_audio_output(AudioOutPort &out_port, const 
     return put ? AudioSubmitResult::submitted : AudioSubmitResult::error;
 }
 
-void AAudioAdapter::set_volume(AudioOutPort &out_port, float volume) {
-    static_cast<AAudioOutPort &>(out_port).gain.store(std::isnan(volume) ? 1.0f : std::max(volume, 0.0f), std::memory_order_relaxed);
+void AAudioAdapter::set_volume(AudioOutPort &out_port, float master) {
+    auto &port = static_cast<AAudioOutPort &>(out_port);
+    if (std::isnan(master))
+        master = 1.0f;
+    const auto gain = [master](const int channel) { return std::max(master, 0.0f) * static_cast<float>(channel) / static_cast<float>(SCE_AUDIO_VOLUME_0DB); };
+    port.gain_left.store(gain(port.left_channel_volume), std::memory_order_relaxed);
+    port.gain_right.store(gain(port.right_channel_volume), std::memory_order_relaxed);
 }
 
 int AAudioAdapter::get_rest_sample(AudioOutPort &out_port) {
