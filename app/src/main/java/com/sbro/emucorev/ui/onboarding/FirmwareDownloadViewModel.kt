@@ -1,10 +1,11 @@
 package com.sbro.emucorev.ui.onboarding
 
 import android.app.Application
-import android.os.Environment
+import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.FirmwareDownloadException
 import com.sbro.emucorev.core.FirmwareDownloader
 import com.sbro.emucorev.core.FirmwareKind
@@ -17,6 +18,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -37,16 +39,26 @@ data class FirmwareDownloadState(
     val resultFileUri: String? = null,
     val errorMessage: String? = null,
     /** The file arrived but failed validation (truncated / not a PUP / wrong hash), as opposed to a network error. */
-    val corruptDownload: Boolean = false
+    val corruptDownload: Boolean = false,
+    /** The file could not be written. */
+    val storageFull: Boolean = false
 )
 
+/** One download at a time, for the first setup and for the settings. */
 class FirmwareDownloadViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = getApplication<Application>()
     private val _state = MutableStateFlow(FirmwareDownloadState())
     val state: StateFlow<FirmwareDownloadState> = _state.asStateFlow()
 
-    private var currentJob: Job? = null
+    private class Running(val downloader: FirmwareDownloader) {
+        var job: Job? = null
+    }
+
+    @Volatile private var current: Running? = null
+
+    /** Ends after the last started download has let go of its files, a cancelled one included. */
+    private var lastJob: Job? = null
 
     fun start(kind: FirmwareKind) {
         if (_state.value.status == FirmwareDownloadStatus.Running) return
@@ -56,66 +68,80 @@ class FirmwareDownloadViewModel(application: Application) : AndroidViewModel(app
             kind = kind,
             totalBytes = source.sizeBytes
         )
-        currentJob = viewModelScope.launch {
+        val previous = lastJob
+        val running = Running(FirmwareDownloader())
+        current = running
+        running.job = viewModelScope.launch {
+            // A cancelled download may still be closing its connection; both use the same files.
+            previous?.join()
             try {
-                val file = download(source)
-                withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(
+                val file = download(source, running)
+                update(running) {
+                    it.copy(
                         status = FirmwareDownloadStatus.Completed,
                         progress = 1f,
                         bytesDownloaded = file.length(),
                         totalBytes = file.length(),
-                        resultFileUri = "file://${file.absolutePath}"
+                        resultFileUri = Uri.fromFile(file).toString()
                     )
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: Throwable) {
+            } catch (error: Exception) {
                 Log.e(TAG, "Firmware download failed", error)
-                withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(
+                val reason = (error as? FirmwareDownloadException)?.reason
+                update(running) {
+                    it.copy(
                         status = FirmwareDownloadStatus.Failed,
                         errorMessage = error.message,
-                        corruptDownload = (error as? FirmwareDownloadException)?.isCorruptDownload == true
+                        corruptDownload = (error as? FirmwareDownloadException)?.isCorruptDownload == true,
+                        storageFull = reason == FirmwareDownloadException.Reason.STORAGE
                     )
                 }
-            } finally {
-                currentJob = null
             }
         }
+        lastJob = running.job
     }
 
     fun cancel() {
-        currentJob?.cancel()
-        currentJob = null
+        val running = current ?: return
+        current = null
         _state.value = FirmwareDownloadState()
+        running.job?.cancel()
+        // Closing the connection ends a read that waits for the network; it may not run on the main thread.
+        Thread({ running.downloader.abort() }, "FirmwareDownloadAbort").apply { isDaemon = true; start() }
     }
 
     fun consumeResult() {
+        current = null
         _state.value = FirmwareDownloadState()
     }
 
-    private suspend fun download(source: FirmwareSource): File = withContext(Dispatchers.IO) {
-        val dir = File(
-            appContext.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: appContext.cacheDir,
-            "firmware-downloads"
-        )
+    override fun onCleared() {
+        cancel()
+    }
+
+    /** Only the download on screen may change what the screen shows. */
+    private fun update(running: Running, change: (FirmwareDownloadState) -> FirmwareDownloadState) {
+        _state.update { if (current === running) change(it) else it }
+    }
+
+    private suspend fun download(source: FirmwareSource, running: Running): File = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()[Job]
         try {
-            FirmwareDownloader().downloadWithFallbacks(
+            running.downloader.downloadWithFallbacks(
                 source = source,
-                directory = dir,
-                fallbackBranches = listOf(
-                    listOf(FirmwareSources.oracleRelayUrl(source.kind)),
-                    listOf(FirmwareSources.cloudflareRelayUrl(source.kind))
-                ),
+                directory = EmulatorStorage.firmwareDownloadDirectory(appContext),
+                fallbackBranches = FirmwareSources.relayBranches(source.kind),
                 isCancelled = { job?.isActive == false }
             ) { downloaded, total ->
-                _state.value = _state.value.copy(
-                    bytesDownloaded = downloaded,
-                    totalBytes = total,
-                    progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
-                )
+                update(running) {
+                    it.copy(
+                        bytesDownloaded = downloaded,
+                        totalBytes = total,
+                        progress = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else 0f
+                    )
+                }
             }
         } catch (error: FirmwareDownloadException) {
             if (error.reason == FirmwareDownloadException.Reason.CANCELLED) throw CancellationException("Firmware download cancelled")

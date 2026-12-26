@@ -53,7 +53,10 @@
     <string name="nav_setup">ゲーム</string>
     <string name="nav_library">ライブラリ</string>
     <string name="nav_vita_mode">PS Vitaモード</string>
-    <string name="vita_mode_requires_firmware">PS Vitaモードにはファームウェアが必要です。先に「ゲーム」画面でインストールしてください。</string>
+    <string name="vita_mode_requires_firmware">PS Vitaモードにはファームウェアが必要です。先にインストールしてください：設定 › システム</string>
+    <string name="settings_help_firmware_base">基本ファームウェアにはPS Vitaのシステムファイルが入っています。これがないとゲームもPS Vitaモードも起動しません。ここでダウンロードするか、お持ちのPUPファイルを選んでください。再インストールすると壊れたシステムファイルが修復され、ゲームとセーブデータはそのまま残ります。</string>
+    <string name="settings_help_firmware_fonts">フォントパッケージは、システム画面、メッセージ、画面キーボードの文字を表示します。これがないとゲームは起動せず、文字の代わりに空の四角が表示されます。ここでダウンロードするか、お持ちのPUPファイルを選んでください。再インストールしてもゲームとセーブデータには影響しません。</string>
+    <string name="settings_firmware_reinstall_message">新しいファイルは、すべての準備ができてから古いファイルと入れ替わります。ゲーム、セーブデータ、設定は残ります。</string>
     <string name="nav_game_manager">ゲームマネージャー</string>
     <string name="nav_play_time">プレイ時間</string>
     <string name="nav_achievements">実績</string>

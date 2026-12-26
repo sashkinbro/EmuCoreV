@@ -77,6 +77,8 @@ private val vitaGraphicsEntries: List<Pair<Int, CustomPreview>> by lazy {
 /** System, audio, microphone, camera, input and network options. */
 private val vitaSystemEntries: List<Pair<Int, CustomPreview>> by lazy {
     listOf(
+        R.string.settings_help_firmware_base to side(vpFirmwareBase, R.string.help_preview_before to R.string.help_preview_after),
+        R.string.settings_help_firmware_fonts to side(vpFirmwareFonts, R.string.help_preview_before to R.string.help_preview_after),
         R.string.settings_help_ngs_enable to side(vpNgs),
         R.string.settings_help_mic_enable to side(vpMicEnable),
         R.string.settings_help_mic_input_device to side(vpMicDevice, R.string.settings_mic_device_builtin to R.string.settings_mic_device_wired),

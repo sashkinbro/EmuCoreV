@@ -1,6 +1,7 @@
 package com.sbro.emucorev.core
 
 import android.content.Context
+import android.util.Log
 import com.sbro.emucorev.nativeui.FirmwarePack
 
 data class NativeInstallProgress(
@@ -127,7 +128,9 @@ object VitaInstallBridge {
         firmwarePath: String,
         systemLanguage: Int
     ): FirmwareInstallResult {
-        CoreMaintenanceRepository(context).ensureCoreUpdated()
+        // The firmware does not depend on the core's caches: a reset that did not work out is not its problem.
+        runCatching { CoreMaintenanceRepository(context).ensureCoreUpdated() }
+            .onFailure { Log.w("VitaInstallBridge", "Core reset before the firmware install failed", it) }
         NativeLibraryLoader.ensureLoaded(context)
         val vitaRoot = EmulatorStorage.vitaRoot(context)
         val result = FirmwareInstallResult.parse(

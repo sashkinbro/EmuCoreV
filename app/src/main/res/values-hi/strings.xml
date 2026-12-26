@@ -49,7 +49,10 @@
     <string name="nav_setup">गेम</string>
     <string name="nav_library">लाइब्रेरी</string>
     <string name="nav_vita_mode">PS Vita मोड</string>
-    <string name="vita_mode_requires_firmware">PS Vita मोड के लिए फ़र्मवेयर ज़रूरी है। पहले इसे गेम स्क्रीन से इंस्टॉल करें।</string>
+    <string name="vita_mode_requires_firmware">PS Vita मोड के लिए फ़र्मवेयर ज़रूरी है। पहले इसे इंस्टॉल करें: सेटिंग्स › सिस्टम।</string>
+    <string name="settings_help_firmware_base">बेस फ़र्मवेयर में PS Vita की सिस्टम फ़ाइलें होती हैं। इसके बिना गेम और PS Vita मोड शुरू नहीं होते। इसे यहाँ से डाउनलोड करें या अपने पास मौजूद PUP फ़ाइल चुनें। दोबारा इंस्टॉल करने से खराब सिस्टम फ़ाइलें ठीक हो जाती हैं; गेम और सेव बने रहते हैं।</string>
+    <string name="settings_help_firmware_fonts">फ़ॉन्ट पैकेज सिस्टम विंडो, संदेशों और ऑन-स्क्रीन कीबोर्ड का टेक्स्ट दिखाता है। इसके बिना गेम शुरू नहीं होते और अक्षरों की जगह खाली डिब्बे दिखते हैं। इसे यहाँ से डाउनलोड करें या अपने पास मौजूद PUP फ़ाइल चुनें। दोबारा इंस्टॉल करने से गेम और सेव पर असर नहीं पड़ता।</string>
+    <string name="settings_firmware_reinstall_message">नई फ़ाइलें पुरानी की जगह तभी लेती हैं जब सब कुछ तैयार हो। गेम, सेव और सेटिंग्स बनी रहती हैं।</string>
     <string name="nav_catalog">कैटलॉग</string>
     <string name="nav_settings">सेटिंग्स</string>
     <string name="library_title">गेम लाइब्रेरी</string>

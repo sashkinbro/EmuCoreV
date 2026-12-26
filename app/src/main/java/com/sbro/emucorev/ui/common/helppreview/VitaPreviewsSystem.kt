@@ -44,6 +44,81 @@ import kotlin.math.sin
 private const val TAU = (2.0 * PI).toFloat()
 private val vpFull = RectF()
 
+/** Base firmware: a console whose system chip is missing and whose game stays dark, then the chip in place and the game on. */
+internal val vpFirmwareBase = PreviewDrawer { c, w, h, t, after, _, d ->
+    VitaKit.landscape(c, w, h, d)
+    val s = vpFull.apply { set(screen) }
+    val sw = s.width()
+    val sh = s.height()
+    val cx = s.centerX()
+    if (!after) {
+        // The game is called again and again and nothing comes.
+        val p = frac(t / 2.4f)
+        val shake = if (p < 0.25f) sin(p * 60f) * sw * 0.012f else 0f
+        val y = s.centerY()
+        rr(c, cx - sh * 0.3f + shake, y - sh * 0.3f, cx + sh * 0.3f + shake, y + sh * 0.3f, 8f * d, alpha(FAINT, 0.55f))
+        rrStroke(c, cx - sh * 0.3f + shake, y - sh * 0.3f, cx + sh * 0.3f + shake, y + sh * 0.3f, 8f * d, alpha(MUTED, 0.6f), d)
+        AudioAppKit.chipIcon(c, cx + shake, y, sh * 0.34f, alpha(MUTED, 0.6f))
+        AudioAppKit.badge(c, cx + sh * 0.3f + shake, y - sh * 0.3f, sh * 0.09f, false)
+        return@PreviewDrawer
+    }
+    // One loop: the package slides in, its files fill the bar, the game opens.
+    val p = frac(t / 5f)
+    val open = smooth(0.52f, 0.62f, p) * (1f - smooth(0.95f, 1f, p))
+    val slide = ease(p / 0.14f)
+    val chipY = lerp(s.top - sh * 0.2f, s.top + sh * 0.4f, slide)
+    c.save()
+    c.clipRect(s)
+    if (open < 1f) {
+        AudioAppKit.chipIcon(c, cx, chipY, sh * 0.36f, TEAL)
+        glow(c, cx, chipY, sh * 0.36f, TEAL, slide)
+        val l = s.left + sw * 0.24f
+        bar(c, l, s.top + sh * 0.78f, sw * 0.52f, sh * 0.06f, FAINT)
+        bar(c, l, s.top + sh * 0.78f, sw * 0.52f * smooth(0.14f, 0.5f, p), sh * 0.06f, GREEN)
+    }
+    c.restore()
+    if (open > 0f) {
+        val hw = sw * 0.5f * open
+        val hh = sh * 0.5f * open
+        VitaKit.thumb(c, cx - hw, s.centerY() - hh, cx + hw, s.centerY() + hh, false, d)
+        AudioAppKit.badge(c, s.right - sh * 0.16f, s.top + sh * 0.16f, sh * 0.09f * open, true)
+    }
+}
+
+/** Font package: a system message made of empty boxes, then the same message in letters that appear one by one. */
+internal val vpFirmwareFonts = PreviewDrawer { c, w, h, t, after, _, d ->
+    VitaKit.landscape(c, w, h, d)
+    val s = vpFull.apply { set(screen) }
+    val sw = s.width()
+    val sh = s.height()
+    VitaKit.card(c, s.left + sw * 0.1f, s.top + sh * 0.12f, s.right - sw * 0.1f, s.bottom - sh * 0.12f, d)
+    val lines = arrayOf("PS VITA", "Aa Bb Cc", "あ 가 Я ß 9")
+    val size = sh * 0.15f
+    val shown = if (after) frac(t / 4.5f) * 40f else 99f
+    var index = 0
+    lines.forEachIndexed { row, text ->
+        val y = s.top + sh * (0.28f + 0.19f * row)
+        val step = sw * 0.066f
+        val x0 = s.centerX() - step * (text.length - 1) / 2f
+        text.forEachIndexed { i, ch ->
+            if (ch != ' ') {
+                val x = x0 + i * step
+                val on = smooth(index.toFloat(), index + 1.5f, shown)
+                if (after) {
+                    label(c, ch.toString(), x, y, size, alpha(if (row == 0) TEAL else INK, on))
+                } else {
+                    rrStroke(c, x - size * 0.28f, y - size * 0.4f, x + size * 0.28f, y + size * 0.4f, d, alpha(MUTED, 0.75f + 0.2f * sin(t * 3f + index)), d)
+                }
+                index++
+            }
+        }
+    }
+    val by = s.top + sh * 0.79f
+    val pulse = 0.75f + 0.25f * sin(t * 3f)
+    rr(c, s.centerX() - sw * 0.1f, by - sh * 0.055f, s.centerX() + sw * 0.1f, by + sh * 0.055f, sh * 0.055f, alpha(if (after) BLUE else FAINT, pulse))
+    if (after) label(c, "OK", s.centerX(), by, size * 0.62f, INK)
+}
+
 /** NGS audio: a single faint voice against four voices mixing into the sound output. */
 internal val vpNgs = PreviewDrawer { c, w, h, t, after, _, d ->
     AudioAppKit.backdrop(c, w, h, d)

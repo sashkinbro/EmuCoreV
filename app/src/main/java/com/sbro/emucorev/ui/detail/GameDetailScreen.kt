@@ -175,8 +175,9 @@ fun GameDetailScreen(
     val backClick = rememberDebouncedClick(onClick = onBack)
     val launchFailedMessage = stringResource(R.string.game_launch_failed)
     val storageUnavailableMessage = stringResource(R.string.storage_unavailable_message)
-    val launchRequiresFirmwareMessage = stringResource(R.string.game_launch_requires_firmware)
-    val launchRequiresFirmwareUpdateMessage = stringResource(R.string.game_launch_requires_firmware_update)
+    val firmwarePlace = "\n${stringResource(R.string.settings_title)} › ${stringResource(R.string.settings_tab_system)}"
+    val launchRequiresFirmwareMessage = stringResource(R.string.game_launch_requires_firmware) + firmwarePlace
+    val launchRequiresFirmwareUpdateMessage = stringResource(R.string.game_launch_requires_firmware_update) + firmwarePlace
     val deleteGameLabel = stringResource(R.string.detail_delete_game)
     val installDlcLabel = stringResource(R.string.detail_install_dlc)
     val manageSaveDataLabel = stringResource(R.string.save_manager_open_for_game)
@@ -316,8 +317,8 @@ fun GameDetailScreen(
                             launchScope.launch {
                                 when (VitaLaunchBridge.launchInstalledTitle(context, it.titleId)) {
                                     LaunchResult.Success, LaunchResult.Busy -> Unit
-                                    LaunchResult.MissingFirmware -> Toast.makeText(context, launchRequiresFirmwareMessage, Toast.LENGTH_SHORT).show()
-                                    LaunchResult.MissingFirmwareUpdate -> Toast.makeText(context, launchRequiresFirmwareUpdateMessage, Toast.LENGTH_SHORT).show()
+                                    LaunchResult.MissingFirmware -> Toast.makeText(context, launchRequiresFirmwareMessage, Toast.LENGTH_LONG).show()
+                                    LaunchResult.MissingFirmwareUpdate -> Toast.makeText(context, launchRequiresFirmwareUpdateMessage, Toast.LENGTH_LONG).show()
                                     LaunchResult.StorageUnavailable -> Toast.makeText(context, storageUnavailableMessage, Toast.LENGTH_LONG).show()
                                     LaunchResult.Failure -> Toast.makeText(context, launchFailedMessage, Toast.LENGTH_SHORT).show()
                                 }
