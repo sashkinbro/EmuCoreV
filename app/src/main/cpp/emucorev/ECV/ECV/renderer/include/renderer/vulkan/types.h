@@ -592,6 +592,7 @@ struct VKContext : public renderer::Context {
         bool stencil_test = false;
         GxmStencilStateOp front_stencil{};
         GxmStencilStateOp back_stencil{};
+        bool stencil_values_new = false; // a reference or mask was recorded after them (sync_stencil_func)
         uint64_t vids_program_addr = 0;
         uint64_t vids_program_key = 0;
     };

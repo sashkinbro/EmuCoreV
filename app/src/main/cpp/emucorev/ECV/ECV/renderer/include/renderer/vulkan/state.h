@@ -92,7 +92,9 @@ struct VKState : public renderer::State {
     bool use_dynamic_rendering = false;
     // Strategy::extended_dynamic_state: cull mode is dynamic state set per draw (pipeline_cache.cpp, scene.cpp)
     bool use_extended_dynamic_state = false;
-    // Full EDS1 (topology class + depth/stencil dynamic state); disabled on Mali arm-blob where dynamic depth/stencil drops geometry
+    // DriverFacts::stencil_ops_lost_with_reference: the dynamic stencil state is recorded again after each new reference or mask
+    bool stencil_ops_lost_with_reference = false;
+    // Full EDS1 (topology class + depth/stencil dynamic state)
     bool use_extended_dynamic_state_full = false;
     // Fine-grained EDS1 mask (EdsDynamicBits in pipeline_fast_key.h)
     uint32_t eds_dynamic_mask = 0;

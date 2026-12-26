@@ -1081,11 +1081,8 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             use_vertex_input_dynamic_state = support_vertex_input_dynamic_state
                 && !is_arm_proprietary(gpu_caps.identity)
                 && !is_qualcomm_proprietary(gpu_caps.identity);
-            // ARM Mali proprietary drivers miscompile or ignore dynamic stencil test/op under VK_EXT_extended_dynamic_state
-            // when stencilTestEnable is baked false in the pipeline (breaks stencil-clipped UI such as FIFA 15 menus).
-            eds_dynamic_mask = support_ext_dyn_state
-                ? (is_arm_proprietary(gpu_caps.identity) ? (EDS_ALL_FULL & ~EDS_STENCIL_STATE) : EDS_ALL_FULL)
-                : EDS_NONE;
+            eds_dynamic_mask = support_ext_dyn_state ? EDS_ALL_FULL : EDS_NONE;
+            stencil_ops_lost_with_reference = driver_facts(gpu_caps.identity).stencil_ops_lost_with_reference;
 #if ECV_ORACLE
             {
                 fs::path eds_root = vita_fs_path;

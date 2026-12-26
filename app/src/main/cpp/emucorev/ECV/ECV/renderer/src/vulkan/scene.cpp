@@ -1781,7 +1781,10 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             const GxmStencilStateOp front_op = rec.front_stencil_state_op;
             const GxmStencilStateOp back_op = (rec.two_sided == SCE_GXM_TWO_SIDED_ENABLED) ? rec.back_stencil_state_op : rec.front_stencil_state_op;
 
-            if (first || eds.stencil_test != stencil_test) {
+            // a new reference may have taken the test and the operations with it (gpu_caps.h)
+            const bool all = first || (eds.stencil_values_new && context.state.stencil_ops_lost_with_reference);
+            eds.stencil_values_new = false;
+            if (all || eds.stencil_test != stencil_test) {
                 context.render_cmd.setStencilTestEnableEXT(stencil_test ? VK_TRUE : VK_FALSE);
                 eds.stencil_test = stencil_test;
 #if ECV_LAB_PROF
@@ -1789,7 +1792,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
             }
             if (front_op == back_op) {
-                if (first || eds.front_stencil != front_op || eds.back_stencil != back_op) {
+                if (all || eds.front_stencil != front_op || eds.back_stencil != back_op) {
                     context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eFrontAndBack,
                         translate_stencil_op(front_op.stencil_fail), translate_stencil_op(front_op.depth_pass),
                         translate_stencil_op(front_op.depth_fail), translate_stencil_func(front_op.func));
@@ -1800,7 +1803,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
                 }
             } else {
-                if (first || eds.front_stencil != front_op) {
+                if (all || eds.front_stencil != front_op) {
                     context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eFront,
                         translate_stencil_op(front_op.stencil_fail), translate_stencil_op(front_op.depth_pass),
                         translate_stencil_op(front_op.depth_fail), translate_stencil_func(front_op.func));
@@ -1809,7 +1812,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
                     sets++;
 #endif
                 }
-                if (first || eds.back_stencil != back_op) {
+                if (all || eds.back_stencil != back_op) {
                     context.render_cmd.setStencilOpEXT(vk::StencilFaceFlagBits::eBack,
                         translate_stencil_op(back_op.stencil_fail), translate_stencil_op(back_op.depth_pass),
                         translate_stencil_op(back_op.depth_fail), translate_stencil_func(back_op.func));

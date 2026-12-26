@@ -74,6 +74,7 @@ void sync_stencil_func(VKContext &context, const bool is_back) {
     context.render_cmd.setStencilCompareMask(face, state->compare_mask);
     context.render_cmd.setStencilReference(face, state->ref);
     context.render_cmd.setStencilWriteMask(face, state->write_mask);
+    context.applied_eds.stencil_values_new = true;
 }
 
 void apply_depth_bias(VKContext &context, const bool back) {

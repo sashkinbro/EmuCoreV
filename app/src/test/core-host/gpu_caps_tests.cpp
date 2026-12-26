@@ -69,8 +69,10 @@ TEST(GpuCaps, ArmUnknownDriverIdFallsBackToArmProprietary) {
     constexpr GpuIdentity arm_unknown{ vendor_id_arm, 0, 0 };
     constexpr GpuIdentity panvk{ vendor_id_arm, 20, 0 };
     EXPECT_TRUE(driver_facts(arm_unknown).fixed_texture_decode_budget);
+    EXPECT_TRUE(driver_facts(arm_unknown).stencil_ops_lost_with_reference); // FIFA 15: only the reference changes between two draws
     EXPECT_TRUE(needs_mali_fence_tracking(arm_unknown, "Mali-G57 MC2"));
     EXPECT_FALSE(driver_facts(panvk).fixed_texture_decode_budget);
+    EXPECT_FALSE(driver_facts(panvk).stencil_ops_lost_with_reference);
     EXPECT_FALSE(needs_mali_fence_tracking(panvk, "Mali-G57 MC2"));
 }
 
