@@ -62,6 +62,7 @@ static void reverse_comp3_order(const void *src, void *dst, uint32_t nb_pixels);
 static bool dds_swap_rb(const ddspp::DXGIFormat format);
 
 void TextureCache::set_replacement_state(bool import_textures, bool export_textures, bool export_as_png) {
+    ++changes;
     if (this->import_textures == import_textures
         && this->export_textures == export_textures
         && this->save_as_png == export_as_png)

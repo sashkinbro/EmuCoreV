@@ -1101,6 +1101,8 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         }
     }
     current_info = info;
+    if (configure || upload)
+        ++changes;
 #if ECV_LAB_PROF
     const bool prof_new_entry = cached_gxm_texture_index == -1;
     if (ecv::oracle::prof::on() && hashed) {
@@ -1294,6 +1296,7 @@ int TextureCache::cache_and_bind_sampler(const SceGxmTexture &gxm_texture, bool 
     }
 
     // we didn't find a matching sampler, create a new one
+    ++changes;
     SamplerCacheInfo *info = sampler_queue.get_lru();
     if (info->value != 0) {
         // the compact representation can never be 0, so we can erase the previous value

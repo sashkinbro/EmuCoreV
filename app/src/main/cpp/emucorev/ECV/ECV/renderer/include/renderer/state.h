@@ -131,6 +131,8 @@ struct State {
     uint32_t programs_count_pre_compiled = 0;
 
     std::atomic<uint64_t> progress_counter{ 0 };
+    // Commands that neither draw nor set a state: any of them may change what a texture is bound to (texture_answers.h). Render thread only
+    uint64_t other_commands = 0;
     std::atomic<int64_t> last_mem_transition_epoch_ms{ 0 };
     // Identical-remap deferral (creation.cpp): the last unmap of this renderer's
     // mapped memory, applied lazily. Per renderer so a new session never flushes

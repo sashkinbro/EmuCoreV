@@ -706,6 +706,8 @@ public:
     void drop_transfer_snapshots(Address first, Address end, uint32_t stride_bytes = 0);
     // A queued RGBA8 downscale made a mip level (addresses of the first pixels): a texture whose first level is a cached surface samples it
     void note_mip_downscale(const MipDownscales::Level &level) { mip_downscales.note(level); }
+    // Counts everything that can make a texture come from another surface, or from none (texture_answers.h)
+    uint64_t changes = 0;
     bool has_transfer_snapshots() const { return !transfer_snapshots.empty(); }
     // the snapshot a texture binds from exactly (address, size, row stride), while its CPU copy is still queued
     std::optional<TextureLookupResult> retrieve_transfer_snapshot(const SceGxmTexture &texture);

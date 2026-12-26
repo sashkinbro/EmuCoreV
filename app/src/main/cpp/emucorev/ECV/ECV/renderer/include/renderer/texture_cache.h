@@ -138,6 +138,8 @@ public:
     uint32_t upload_row_offset = 0;
     // a part of the texture being uploaded did not reach the image
     bool upload_failed = false;
+    // Counts everything that can give a texture another image or sampler than it had (texture_answers.h)
+    uint64_t changes = 0;
     // Scene the renderer is currently replaying
     uint64_t current_scene = 0;
     // use a separate sampler cache

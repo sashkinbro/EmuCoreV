@@ -194,6 +194,8 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
                 }
             }
 #endif
+            if (cmd->opcode != CommandOpcode::Draw && cmd->opcode != CommandOpcode::SetState)
+                ++state.other_commands;
             const bool begins_scene = cmd->opcode == CommandOpcode::SetContext && cmd != command_list.last && cmd->next;
             if (begins_scene) {
                 if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context)) {

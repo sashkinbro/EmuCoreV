@@ -473,6 +473,7 @@ struct SurfaceCacheSnapshotAccess {
             if (source.surface.stencil_data)
                 cache.stencil_address_lookup.emplace(source.surface.stencil_data.address(), &target);
         }
+        ++cache.changes;
         restore_lru_order(cache.color_surface_queue, snapshot.color_mru_order);
         restore_lru_order(cache.ds_surface_queue, snapshot.depth_stencil_mru_order);
         cache.cpu_surfaces_changed = snapshot.cpu_surfaces_changed;

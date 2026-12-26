@@ -36,6 +36,13 @@
 #if ECV_ORACLE
 #include <ecv_gpu_trace.h>
 #endif
+#if ECV_ORACLE || ECV_LAB_PROF
+#include <cstdlib>
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <sys/system_properties.h>
+#endif
+#endif
 #if ECV_LAB_PROF
 #include <ecv_prof.h>
 #endif
@@ -73,6 +80,7 @@ VKTextureCache::VKTextureCache(VKState &state)
     , tex_decoder(state) {}
 
 uint64_t VKTextureCache::release_all_cached_textures() {
+    ++changes;
     const uint64_t before = resident_bytes();
     for (auto &item : texture_queue.items) {
         TextureCacheInfo &info = item.content;
@@ -379,6 +387,7 @@ bool VKTextureCache::gpu_may_write_guest_range(uint32_t begin, uint32_t end) con
 }
 
 void VKTextureCache::cleanup() {
+    ++changes;
     // the device is idle here (reset() waits, the renderer cleanup runs after the contexts are gone)
     retired_images.flush([&](RetiredImage &r) { destroy_retired_image(state, r); });
     images.clear([](TextureImage &image) {
@@ -448,6 +457,42 @@ void VKTextureCache::reset() {
     current_info = nullptr;
 }
 
+#if ECV_ORACLE || ECV_LAB_PROF
+// lab: how a texture named again is bound. 1 (always, unless told otherwise): by the answer it got; 0: the whole way every time;
+// 2: the whole way, and what comes out is compared with the answer. `setprop debug.ecv.texknown N`, on the PC the environment ECV_TEXKNOWN
+static int lab_texture_answers() {
+    static uint32_t calls = 0;
+    static int mode = 1;
+    if (calls++ % 8192 == 0) {
+#ifdef __ANDROID__
+        char text[PROP_VALUE_MAX] = {};
+        const int now = __system_property_get("debug.ecv.texknown", text) > 0 ? std::atoi(text) : 1;
+        if (now != mode)
+            __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "textures named again: %s", now == 0 ? "left out" : now == 2 ? "compared" : "made");
+        mode = now;
+#else
+        const char *text = std::getenv("ECV_TEXKNOWN");
+        mode = text ? std::atoi(text) : 1;
+#endif
+    }
+    return mode;
+}
+
+static void lab_compare_answers(const TextureAnswer &answer, const TextureAnswer &found, const std::array<uint32_t, 4> &key) {
+    static uint64_t same = 0, other = 0;
+    const bool right = answer == found;
+    ++(right ? same : other);
+    if ((!right && other <= 50) || same + other == 100 || (same + other) % 100000 == 0) {
+        const std::string line = fmt::format("texture answers: {} the same, {} WRONG{}", same, other,
+            right ? std::string{} : fmt::format("; this one {:08x} {:08x} {:08x} {:08x}", key[0], key[1], key[2], key[3]));
+        LOG_WARN("{}", line);
+#ifdef __ANDROID__
+        __android_log_print(ANDROID_LOG_INFO, "ECVLAB", "%s", line.c_str());
+#endif
+    }
+}
+#endif
+
 void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTexture texture, const Config &config) {
     // A save-state load can resume mid-scene: there is no render target until
     // the guest starts its next scene, so skip the texture sync.
@@ -466,6 +511,60 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     ecv::oracle::gpu::tex_begin();
 #endif
     bool is_vertex = index >= SCE_GXM_MAX_TEXTURE_UNITS;
+
+    const auto bind = [&](const TextureAnswer &bound) {
+        vk::DescriptorImageInfo &image_info = is_vertex
+            ? context.vertex_textures[index - SCE_GXM_MAX_TEXTURE_UNITS]
+            : context.fragment_textures[index];
+        if (image_info.sampler != bound.sampler || image_info.imageView != bound.view) {
+            image_info = vk::DescriptorImageInfo{
+                .sampler = bound.sampler,
+                .imageView = bound.view,
+                .imageLayout = bound.layout
+            };
+            // invalidate last descriptor set
+            if (is_vertex)
+                context.last_vert_texture_count = ~0;
+            else
+                context.last_frag_texture_count = ~0;
+        }
+
+        if (!is_vertex) {
+            context.curr_frag_ublock.set_cast_sampler_bit(index, bound.is_typeless_cast, bound.cast_phase_hi);
+            context.curr_frag_ublock.set_raw_cast_bit(index, bound.is_raw_bits);
+        }
+    };
+
+    // The same texture as a moment ago in this scene, and nothing has changed since
+    const auto key = std::bit_cast<std::array<uint32_t, 4>>(texture);
+    auto &answers = context.state.texture_cache.answers;
+    const auto current_changes = [&]() { return context.state.texture_cache.changes + context.state.surface_cache.changes + context.state.other_commands; };
+    answers.enter(context.scene_timestamp, current_changes());
+    const TextureAnswer *known = answers.find(key);
+#if ECV_ORACLE || ECV_LAB_PROF
+    std::optional<TextureAnswer> compare;
+    int lab = lab_texture_answers();
+#if ECV_ORACLE
+    if (lab == 1 && ecv::oracle::gpu::enabled())
+        lab = 0; // a trace holds every bind
+#endif
+    if (lab != 1) {
+        if (lab == 2 && known)
+            compare = *known;
+        known = nullptr;
+    }
+#endif
+    if (known) {
+        if (is_vertex)
+            context.shader_hints.vertex_textures[index - SCE_GXM_MAX_TEXTURE_UNITS] = known->guest_format;
+        else
+            context.shader_hints.fragment_textures[index] = known->guest_format;
+        bind(*known);
+#if ECV_LAB_PROF
+        ecv::oracle::prof::count(ecv::oracle::prof::C_tex_known);
+#endif
+        return;
+    }
 
     // A CPU transfer that check_for_surface deferred (its source is a GPU surface) runs on the wait thread behind the write-back of that
     // source. This texture is read from guest memory right here on the render thread: without waiting it would read the bytes the
@@ -529,6 +628,8 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
     const ecv::oracle::prof::Timer prof_bind_timer(ecv::oracle::prof::C_tex_bind_ns);
 #endif
     bool is_depth_surface = false;
+    // What the answer holds until the end of the scene for: an image of the texture cache, a depth surface nobody draws to now
+    bool lasting = !lookup_result.has_value() && !gxm::is_yuv_format(base_format);
     if (!lookup_result.has_value() && !texture_is_cube && is_depth_stencil_compatible_format(base_format, is_depth_surface)) {
         // Try to retrieve depth/stencil cache
         lookup_result = context.state.surface_cache.retrieve_depth_stencil_as_texture(texture);
@@ -543,6 +644,8 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
                                                                      : ecv::oracle::prof::TS_CACHE;
 #endif
     if (lookup_result.has_value()) {
+        // (a copy of the depth being drawn is another matter: it may have to end the drawing first)
+        lasting = lasting && lookup_result->layout == vkutil::ImageLayout::DepthStencilReadOnly;
         const bool needs_nearest = !context.state.texture_cache.format_supports_linear_filter(lookup_result->format);
         context.state.texture_cache.cache_and_bind_sampler(texture, needs_nearest);
     } else {
@@ -558,28 +661,24 @@ void sync_texture(VKContext &context, MemState &mem, std::size_t index, SceGxmTe
         };
     }
 
-    const vk::ImageLayout layout = vkutil::get_underlying_layout(lookup_result->layout);
-    const vk::Sampler sampler = context.state.texture_cache.get_retrieved_sampler();
-
-    vk::DescriptorImageInfo &image_info = is_vertex
-        ? context.vertex_textures[index - SCE_GXM_MAX_TEXTURE_UNITS]
-        : context.fragment_textures[index];
-    if (image_info.sampler != sampler || image_info.imageView != lookup_result->view) {
-        image_info = vk::DescriptorImageInfo{
-            .sampler = sampler,
-            .imageView = lookup_result->view,
-            .imageLayout = layout
-        };
-        // invalidate last descriptor set
-        if (is_vertex)
-            context.last_vert_texture_count = ~0;
-        else
-            context.last_frag_texture_count = ~0;
-    }
-
-    if (!is_vertex) {
-        context.curr_frag_ublock.set_cast_sampler_bit(index, lookup_result->is_typeless_cast, lookup_result->cast_phase_hi);
-        context.curr_frag_ublock.set_raw_cast_bit(index, lookup_result->is_raw_bits);
+    const TextureAnswer bound{
+        .view = lookup_result->view,
+        .sampler = context.state.texture_cache.get_retrieved_sampler(),
+        .layout = vkutil::get_underlying_layout(lookup_result->layout),
+        .guest_format = format,
+        .is_typeless_cast = lookup_result->is_typeless_cast,
+        .cast_phase_hi = lookup_result->cast_phase_hi,
+        .is_raw_bits = lookup_result->is_raw_bits
+    };
+#if ECV_ORACLE || ECV_LAB_PROF
+    if (compare)
+        lab_compare_answers(*compare, bound, key);
+#endif
+    bind(bound);
+    if (lasting) {
+        // the way here may have changed something itself: a new image, a new sampler
+        answers.enter(context.scene_timestamp, current_changes());
+        answers.learn(key, bound);
     }
 #if ECV_ORACLE
     if (ecv::oracle::gpu::enabled())

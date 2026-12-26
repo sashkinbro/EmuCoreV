@@ -1287,6 +1287,7 @@ bool VKSurfaceCache::evict_color_surface(ColorSurfaceCacheInfo &info, MemState &
         auto it = color_address_lookup.find(info.data.address());
         if (it != color_address_lookup.end() && it->second == &info)
             color_address_lookup.erase(it);
+            ++changes;
     }
     if (last_written_surface == &info)
         last_written_surface = nullptr;
@@ -1373,6 +1374,7 @@ void VKSurfaceCache::reset() {
     // still have submitted work (and descriptor sets) referencing them
     state.wait_device_idle();
     cleanup();
+    ++changes;
     color_address_lookup.clear();
     depth_address_lookup.clear();
     stencil_address_lookup.clear();
@@ -1541,6 +1543,7 @@ void VKSurfaceCache::cleanup() {
     transfer_snapshots.clear();
     mip_downscales.clear();
 
+    ++changes;
     color_address_lookup.clear();
     depth_address_lookup.clear();
     stencil_address_lookup.clear();
@@ -1991,6 +1994,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     }
 
     color_address_lookup[address] = &info_added;
+    ++changes;
 
     info_added.width = width;
     info_added.height = height;
@@ -3087,6 +3091,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(Sce
         cached_info = &claim_depth_slot();
     }
 
+    ++changes;
     // erase it if it was used previously
     if (cached_info->surface.depth_data)
         depth_address_lookup.erase(cached_info->surface.depth_data.address());
@@ -3635,6 +3640,7 @@ bool VKSurfaceCache::check_for_surface(MemState &mem, Address source_address, Ca
                 pending_transfers.push_back({ id, target_address, range_end, ++op_seq });
             }
             pending_transfer_count.fetch_add(1, std::memory_order_relaxed);
+            ++changes;
             CallbackRequestFunction inner = std::move(callback);
             callback = [this, id, first = target_address, range_end, inner = std::move(inner)]() {
                 inner();
@@ -3895,6 +3901,7 @@ bool VKSurfaceCache::record_transfer_snapshot(MemState &mem, const SceGxmTransfe
     context.transfer_unsubmitted = true;
 
     transfer_snapshots.push_back(std::move(snapshot));
+    ++changes;
     return true;
 }
 

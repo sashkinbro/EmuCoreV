@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <renderer/texture_answers.h>
 #include <renderer/texture_cache.h>
 #include <renderer/vulkan/texture_sets.h>
 #include <renderer/vulkan/msaa.h>
@@ -101,8 +102,23 @@ struct RetiredImage {
     vma::Allocation allocation;
 };
 
+// What sync_texture binds for one texture of the guest
+struct TextureAnswer {
+    vk::ImageView view;
+    vk::Sampler sampler;
+    vk::ImageLayout layout{};
+    SceGxmTextureFormat guest_format{};
+    bool is_typeless_cast = false;
+    bool cast_phase_hi = false;
+    bool is_raw_bits = false;
+
+    bool operator==(const TextureAnswer &) const = default;
+};
+
 struct VKTextureCache : public TextureCache {
     VKState &state;
+
+    TextureAnswers<TextureAnswer> answers;
 
     uint64_t release_all_cached_textures();
 

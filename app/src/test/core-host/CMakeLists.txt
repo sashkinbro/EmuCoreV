@@ -70,6 +70,7 @@ add_executable(core_host_tests
     pair_guess_tests.cpp
     pipeline_prewarm_tests.cpp
     program_store_tests.cpp
+    texture_answers_tests.cpp
     session_lifecycle_tests.cpp
     hostio_quit_scope_tests.cpp "${CORE_ROOT}/hostio/src/hostio.cpp"
     pacing_tests.cpp
