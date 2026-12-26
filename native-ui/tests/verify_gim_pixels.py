@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Compare native GIM output with an independent Python decoder.
 
 Local owned GIM inputs are explicit; no original assets are bundled. The tool

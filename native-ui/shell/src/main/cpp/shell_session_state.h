@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #pragma once
 // Persistable part of the shell session: what the host stores so a recreated shell (after the
 // process was killed while a game ran) comes back unlocked on the same Home focus and open

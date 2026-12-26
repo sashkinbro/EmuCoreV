@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Prepare local debug-only bubble reference data, never tracked in Git."""
 import argparse
 from pathlib import Path

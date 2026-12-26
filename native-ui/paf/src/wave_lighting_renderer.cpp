@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include <emucorev/paf/wave_lighting_renderer.h>
 
 #include "wave_lighting_shaders.h"

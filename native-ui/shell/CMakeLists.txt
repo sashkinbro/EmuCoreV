@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 cmake_minimum_required(VERSION 3.22)
 project(EmuCoreVNativeShell LANGUAGES C CXX)
 

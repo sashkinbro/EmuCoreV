@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include <emucorev/paf/plane_div.h>
 
 #include <array>

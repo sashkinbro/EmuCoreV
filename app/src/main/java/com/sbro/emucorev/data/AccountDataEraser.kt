@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 package com.sbro.emucorev.data
 
 /** How a signed-in account can prove it is still its owner before it is deleted (B066). */

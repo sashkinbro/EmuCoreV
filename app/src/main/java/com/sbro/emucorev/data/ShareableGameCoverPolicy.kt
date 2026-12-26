@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 package com.sbro.emucorev.data
 
 /** Outgoing game metadata may use custom web art or an exact identity; never a title guess. */

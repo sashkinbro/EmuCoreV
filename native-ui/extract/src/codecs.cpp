@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // SHA-256, PNG, DDS, HE-VAG/WAV and lookup generators used by the on-device
 // firmware asset extractor. Standalone: no emulator, SDL or guest CPU.
 

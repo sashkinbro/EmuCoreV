@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #pragma once
 // Internal helpers of the on-device firmware asset extractor. Not a public API.
 

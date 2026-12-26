@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Generate a reference corpus from paf.elf wave heightfield routines via Unicorn.
 
 Runs original ARMv7/NEON routines in paf.elf:

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Prepare local WAV assets offline, preserving original sound IDs/event bindings.
 
 Requires the standalone Android RCO exporter and a local vgmstream CLI supporting

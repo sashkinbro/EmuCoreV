@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Copy locally supplied SFNT PVF fonts into the ignored ready resource pack."""
 import argparse
 import hashlib

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Compare native extraction to independent Python zlib and UTF-16 decoding.
 
 Owned RCO inputs are supplied explicitly and never bundled. Each Android run

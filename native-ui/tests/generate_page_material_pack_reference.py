@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Capture the original PageTurn MaterialPack setter for the native builder."""
 import argparse
 import hashlib

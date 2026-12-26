@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Compare the native Android reader with paired XML/RCO reference inputs.
 
 Inputs are supplied locally; firmware and third-party samples are not bundled.

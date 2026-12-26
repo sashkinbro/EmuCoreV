@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Generate top-surface vertex material corpus for the native controller.
 
 Each record stores the fixture inputs (size, shape point, style) and the exact

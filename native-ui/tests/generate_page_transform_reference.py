@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Capture page model/MVP matrices from the original renderer's CPU assembly.
 
 Uses the reviewed host from generate_page_material_reference. Original rotation,

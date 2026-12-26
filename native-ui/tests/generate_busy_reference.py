@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Run the reviewed PAF BusyIndicator offline; no original code enters the UI.
 
 The object host is minimal: record positions/sizes, retain the original packed

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Prepare local shell effect textures and the lock wallpaper, offline only.
 
 Accepts the observed uncompressed BGRA8/A8 DDS variants. Every supplied mip is

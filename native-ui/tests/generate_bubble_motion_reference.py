@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Execute the reviewed shell wobble function offline with explicit trig samples.
 
 This verifies phase stepping and basis construction, not the original libm or

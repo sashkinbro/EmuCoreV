@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // JNI entry of the firmware asset extractor (FirmwarePack.kt). Standalone: no
 // emulator, SDL or guest CPU; it only reads the installed firmware files.
 

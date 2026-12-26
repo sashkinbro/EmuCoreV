@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Cross-validate the traced PageTurn material setter slots against verified builders.
 
 Runs the committed offline draw tracer for the flat and folded fixtures, then

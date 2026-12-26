@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include <emucorev/paf/home_layout.h>
 #include <emucorev/paf/animation_curve.h>
 

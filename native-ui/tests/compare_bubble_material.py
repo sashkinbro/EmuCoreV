@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Compare actual native draws against externally supplied reference shaders.
 
 This verifies the opaque material on one supplied mesh/vertex-parameter fixture,

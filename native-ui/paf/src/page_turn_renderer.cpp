@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include <emucorev/paf/page_turn_renderer.h>
 #include <GLES3/gl32.h>
 #include <algorithm>

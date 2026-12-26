@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Record the original PageTurn renderer's GPU draw protocol offline.
 
 Runs a reviewed libpaf renderer entry in Unicorn with hosted graphics calls and

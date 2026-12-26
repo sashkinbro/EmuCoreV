@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Extract all PS Vita firmware wave themes from paf.elf FUN_810a8286 via Unicorn."""
 
 import json

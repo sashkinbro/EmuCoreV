@@ -1,0 +1,24 @@
+EmuCoreV
+Copyright (C) 2026 EmuCore Team
+
+The Android application, Native-UI shell, tooling, build integration, and
+platform-specific components authored for EmuCoreV are created by the
+EmuCore Team and licensed under the GNU General Public License v2.0 or later
+(SPDX-License-Identifier: GPL-2.0-or-later). See LICENSE for the full license text.
+
+Attribution & Copyleft Notice:
+- Any copy, fork, derivative work, or redistribution of this software or
+  substantial portions of it must retain all EmuCore Team copyright notices,
+  SPDX headers, and this NOTICE file.
+- Modified versions must be clearly marked as changed from the original
+  EmuCore Team work.
+- Under the terms of the GNU General Public License v2.0 or later, any distributed
+  derivative work must be accompanied by its complete corresponding source
+  code under the same license.
+
+Upstream Cores & Third-Party Components:
+- Emulation cores and bundled third-party libraries remain the property of
+  their respective copyright holders and remain subject to their original
+  licenses and copyright notices preserved inside this repository.
+- Official firmware files, BIOS files, keys, and game assets are not bundled
+  or distributed by EmuCore Team.

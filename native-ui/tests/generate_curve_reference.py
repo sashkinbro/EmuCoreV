@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Execute original PAF Thumb functions offline to generate comparison vectors.
 
 Requires Python unicorn. An owned, already decrypted SELF is supplied locally;

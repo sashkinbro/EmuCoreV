@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 package com.sbro.emucorev.ui.emulation
 
 /** Keeps shared actions held while any standard, duplicate or combo button owns them. */

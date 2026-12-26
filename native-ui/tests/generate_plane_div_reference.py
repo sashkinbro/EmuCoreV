@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Generate bit-exact PlaneObj 9-slice / div reference corpus from Vita paf.elf via Unicorn."""
 
 import hashlib

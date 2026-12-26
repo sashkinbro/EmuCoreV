@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Run the offline PageTurn reconstruction checks that need no Android device.
 
     python native-ui/tests/run_offline_checks.py [OWNED_DECRYPTED_LIBPAF]

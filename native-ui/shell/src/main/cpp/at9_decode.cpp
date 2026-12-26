@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // Theme BGM: decodes a PS Vita ATRAC9 RIFF file (.at9) into a PCM16 WAV so
 // the host can play it with a standard player. Uses LibAtrac9 (MIT); no
 // emulator code is involved.

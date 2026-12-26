@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Validate the committed PageTurn material-order reference.
 
 Checks that the recorded material registration order matches the labels the

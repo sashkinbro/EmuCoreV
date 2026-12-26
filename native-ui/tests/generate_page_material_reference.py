@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Record common PageTurn material assembly from the reviewed original renderer.
 
 The original renderer's parameter assembly executes, including fold-plane,

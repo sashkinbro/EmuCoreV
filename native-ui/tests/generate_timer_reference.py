@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Execute original scalar PAF Timer functions offline, never in the UI runtime.
 
 Requires Unicorn and the exact locally reviewed decrypted reference binary.

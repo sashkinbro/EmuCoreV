@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Inventory embedded GXP programs from owned decrypted SELF reference files.
 
 This is research tooling, not a runtime loader or decryption implementation.

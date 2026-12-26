@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 package com.sbro.emucorev.core
 
 /** Outcome of the native firmware installer; mirrors `emucorev::firmware::Status`. */

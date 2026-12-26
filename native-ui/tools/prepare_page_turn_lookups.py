@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Prepare PageTurn's original procedural lookup images during development.
 
 Runs the reviewed original generators, including PAF's own expf, in an offline

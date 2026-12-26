@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Host golden test for the on-device firmware asset extractor.
 
 Runs against a pack produced by `paf_extract_pack VITA_ROOT OUT` (same code as the

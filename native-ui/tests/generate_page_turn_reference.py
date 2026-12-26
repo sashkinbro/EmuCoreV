@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Record reviewed PageTurn calculations/events from an owned PAF, offline.
 
 Widget notifications, pointer acquisition/coordinates and the base draw host are

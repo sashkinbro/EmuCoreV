@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 // Builds the native shell's resource pack from the user's installed firmware.
 // The conversions mirror the offline prepare_*.py tools; the golden manifests
 // recorded for firmware 3.74 are verified by native-ui/tests/verify_extracted_pack.py.

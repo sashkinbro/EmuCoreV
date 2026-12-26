@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 EmuCore Team
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 """Validate a debug-only original PAF mesh capture, without starting emulation.
 
 The capture and optional original GXP files are local research inputs. This
