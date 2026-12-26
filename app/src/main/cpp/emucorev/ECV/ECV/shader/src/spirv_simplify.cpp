@@ -317,8 +317,12 @@ public:
         declarations();
         find_cells();
         walk_entry();
+        find_numbers();
         drop_unseen_saturation();
+        drop_empty_steps();
+        limit_numbers();
         mark();
+        lower_reads();
         write();
         return { out.begin(), out.end() };
     }
@@ -471,6 +475,50 @@ private:
         const Node &n = nodes[node];
         return options.rounding_target_constant != none && n.kind == N_COMP && recs[n.a].kind == R_GLOBAL && spec_id_of[recs[n.a].id] == options.rounding_target_constant;
     }
+    // The value is never above (below) the limit. The ranges of the nodes are kept a little wider than the values, a limit the program
+    // itself puts is exact.
+    bool stays(const uint32_t node, const float limit, const bool below, const uint32_t depth = 0) const {
+        const Node &n = nodes[node];
+        if (below ? n.high <= limit : n.low >= limit)
+            return true;
+        if (n.kind != N_COMP || recs[n.a].kind != R_LANES || depth > 6)
+            return false;
+        const Rec &r = recs[n.a];
+        const auto of = [&](const uint32_t which) { return stays(operand(r, which, n.b), limit, below, depth + 1); };
+        switch (r.op) {
+        case spv::OpFConvert:
+            return (limit == 0.0f || limit == 1.0f) && of(0); // both are halves, so the rounding does not pass them
+        case spv::OpSelect:
+            return of(1) && of(2);
+        case spv::OpExtInst:
+            switch (r.ext) {
+            case GLSLstd450FMin:
+            case GLSLstd450NMin:
+                return below ? of(0) || of(1) : of(0) && of(1);
+            case GLSLstd450FMax:
+            case GLSLstd450NMax:
+                return below ? of(0) && of(1) : of(0) || of(1);
+            case GLSLstd450FClamp:
+            case GLSLstd450NClamp:
+                return below ? of(2) : of(1);
+            default:
+                return false;
+            }
+        default:
+            return false;
+        }
+    }
+    // A lane of the colour the target already holds, as it was read (a float: the raw copy is read as whole numbers)
+    bool is_old_colour(const uint32_t node) const {
+        const Node &n = nodes[node];
+        if (n.kind != N_COMP || n.width != 32 || recs[n.a].kind != R_PLAIN || recs[n.a].op != spv::OpImageRead || recs[n.a].relaxed)
+            return false;
+        const Value &image = operands[recs[n.a].operand_first].value;
+        if (image.kind != V_OPAQUE || recs[image.first].op != spv::OpLoad)
+            return false;
+        const Type &t = type(recs[image.first].type);
+        return t.op == spv::OpTypeImage && t.count == spv::DimSubpassData;
+    }
     // float(uint(round(v * 255))) / 255 -> v, any other value stays what it is
     uint32_t before_rounding(const uint32_t node) const {
         const uint32_t scale = std::bit_cast<uint32_t>(255.0f);
@@ -545,14 +593,22 @@ private:
     uint32_t insert_bits(uint32_t base, uint32_t bits, uint32_t offset, uint32_t count);
     uint32_t fold(spv::Op op, uint32_t ext, uint32_t type_id, const uint32_t *types_in, const uint32_t *a, uint32_t count);
     void range(spv::Op op, uint32_t ext, uint32_t type_id, const uint32_t *a, float &low, float &high) const;
+    void dot_range(bool in_halves, const Value &a, const Value &b, float &low, float &high) const;
     Value plain_op(spv::Op op, uint32_t result_type, List<Operand> list, Shape shape, uint8_t flag);
     uint32_t make_phi(std::span<const PhiOp> ops, bool loop, uint32_t width);
     bool copied_from(uint32_t node, uint32_t &load, int32_t &place) const;
     bool same_array(uint32_t load_a, uint32_t load_b) const;
     Value pick_row(const Pick &p, uint32_t result_type);
     void drop_unseen_saturation();
+    void drop_empty_steps();
+    void find_numbers();
+    void limit_numbers();
+    bool looks_for_nan() const;
     void mark();
+    void lower_reads();
     void write();
+
+    List<uint8_t> is_number; // per node: never a NaN, whatever the program is given
 
     // ---- step 3
     Table<List<uint32_t>, uint32_t, WordsHash> declared; // new types and constants
@@ -827,10 +883,12 @@ void Simplifier::declarations() {
             throw Refused{ "decoration group" };
         case spv::OpTypeVoid:
         case spv::OpTypeSampler:
-        case spv::OpTypeImage:
         case spv::OpTypeSampledImage:
         case spv::OpTypeFunction:
             types[check(x[1])].op = op;
+            break;
+        case spv::OpTypeImage:
+            types[check(x[1])] = { .op = op, .count = x[3] }; // the dimension
             break;
         case spv::OpTypeBool:
             types[check(x[1])] = { .op = op, .width = 1 };
@@ -1715,8 +1773,23 @@ void Simplifier::range(const spv::Op op, const uint32_t ext, const uint32_t type
             high = n(0).high >= 0 && n(0).high < infinity ? std::max(1.0f, n(0).high) : infinity;
             break;
         case GLSLstd450InverseSqrt:
-        case GLSLstd450Exp2:
+            // a number below the smallest half may be flushed to 0 on the way
             low = 0.0f;
+            if (n(0).low >= 0x1p-14f)
+                high = 1.01f / std::sqrt(n(0).low);
+            break;
+        case GLSLstd450Exp2:
+            // a little more than the precision a driver may give a half
+            low = 0.0f;
+            if (n(0).high < 100.0f)
+                high = std::exp2(n(0).high + 0.05f);
+            break;
+        case GLSLstd450Log2:
+            // of 0 it is -infinity, of a negative number a NaN
+            if (n(0).high > 0 && n(0).high < infinity)
+                high = std::log2(n(0).high) + 0.1f;
+            if (n(0).low >= 0x1p-14f)
+                low = std::log2(n(0).low) - 0.1f;
             break;
         case GLSLstd450Round:
         case GLSLstd450RoundEven:
@@ -1751,6 +1824,31 @@ void Simplifier::range(const spv::Op op, const uint32_t ext, const uint32_t type
         // the rounding of the sums above
         low = low > 0 ? low * (1 - 0x1p-20f) : low * (1 + 0x1p-20f);
         high = high > 0 ? high * (1 + 0x1p-20f) : high * (1 - 0x1p-20f);
+    }
+}
+
+// The same for the dot product of two vectors, worked out in halves or not
+void Simplifier::dot_range(const bool in_halves, const Value &a, const Value &b, float &low, float &high) const {
+    low = -infinity;
+    high = infinity;
+    if (a.kind != V_LANES || b.kind != V_LANES || a.count != b.count)
+        return;
+    float sum_low = 0.0f, sum_high = 0.0f, size = 0.0f;
+    for (uint32_t i = 0; i < a.count; i++) {
+        const uint32_t pair[2] = { node_lists[a.first + i], node_lists[b.first + i] };
+        float l, h;
+        range(spv::OpFMul, 0, scalar_of(a.type), pair, l, h);
+        sum_low += l;
+        sum_high += h;
+        size += std::max(std::fabs(l), std::fabs(h));
+    }
+    // the squares of a vector are never below 0, whatever their size is
+    if (sum_low >= 0.0f)
+        low = 0.0f;
+    // a part of the sum that leaves the numbers is an infinity, whatever comes after it
+    if (size < (in_halves ? half_largest : 0x1p100f)) {
+        low = std::max(low, sum_low - size * 0x1p-8f);
+        high = sum_high + size * 0x1p-8f;
     }
 }
 
@@ -1805,6 +1903,12 @@ Value Simplifier::lane_op(const spv::Op op, const uint32_t ext, const uint32_t r
                 list[lane] = is_constant(a[0], 0) ? a[1] : a[0];
                 continue;
             }
+        }
+        // a value between the limits already
+        if (op == spv::OpExtInst && (ext == GLSLstd450FClamp || ext == GLSLstd450NClamp) && is_constant(a[1]) && is_constant(a[2])
+            && nodes[a[1]].low <= nodes[a[2]].low && stays(a[0], nodes[a[2]].low, true) && stays(a[0], nodes[a[1]].low, false)) {
+            list[lane] = a[0];
+            continue;
         }
         const LaneKey key{ key_op, scalar, a[0], a[1], a[2] };
         if (const auto it = computed.find(key); it != computed.end() && dominates(recs[nodes[it->second].a].block, current)) {
@@ -1881,8 +1985,12 @@ Value Simplifier::plain_op(const spv::Op op, const uint32_t result_type, List<Op
     if (!has_lanes(result_type))
         return { V_OPAQUE, result_type, rec, 0 };
     List<uint32_t> made;
-    for (uint32_t i = 0; i < lanes_of(result_type); i++)
-        made.push_back(intern({ N_COMP, static_cast<uint8_t>(type(scalar_of(result_type)).width), rec, i }));
+    for (uint32_t i = 0; i < lanes_of(result_type); i++) {
+        Node node{ N_COMP, static_cast<uint8_t>(type(scalar_of(result_type)).width), rec, i };
+        if (op == spv::OpDot)
+            dot_range(node.width == 16 || (flag & F_RELAXED), operands[recs[rec].operand_first].value, operands[recs[rec].operand_first + 1].value, node.low, node.high);
+        made.push_back(intern(node));
+    }
     return lanes_value(result_type, made);
 }
 
@@ -2723,6 +2831,30 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
         values[x[2]] = lane_op(op, 0, x[1], args, flag());
         return;
     }
+    case spv::OpDot: {
+        // The programs give every product four lanes: (v, 0) . (v, 1). In the square of a vector the lane that is 0 adds nothing
+        // (elsewhere it decides the sign of a zero).
+        const Value a = value(x[3]), b = value(x[4]);
+        if (a.kind != V_LANES || b.kind != V_LANES)
+            break;
+        const List<uint32_t> list_a = lanes(a), list_b = lanes(b);
+        List<uint32_t> kept_a, kept_b;
+        bool square = list_a.size() == list_b.size();
+        for (uint32_t i = 0; square && i < list_a.size(); i++) {
+            const uint32_t p = list_a[i], q = list_b[i];
+            const auto finite = [&](const uint32_t node) { return is_constant(node) && std::isfinite(nodes[node].low); };
+            if (finite(p) && finite(q) && (nodes[p].low == 0.0f || nodes[q].low == 0.0f))
+                continue;
+            square = p == q;
+            kept_a.push_back(p);
+            kept_b.push_back(q);
+        }
+        if (!square || kept_a.size() < 2 || kept_a.size() == list_a.size())
+            break;
+        const uint32_t kept_type = vector_type(scalar_of(a.type), static_cast<uint32_t>(kept_a.size()));
+        values[x[2]] = plain_op(op, x[1], { Operand{ false, 0, lanes_value(kept_type, kept_a) }, Operand{ false, 0, lanes_value(kept_type, kept_b) } }, S_PURE, flag());
+        return;
+    }
     case spv::OpVectorTimesScalar: {
         const Value args[2] = { value(x[3]), value(x[4]) };
         values[x[2]] = lane_op(spv::OpFMul, 0, x[1], args, flag());
@@ -3020,6 +3152,82 @@ void Simplifier::drop_unseen_saturation() {
             n.a = instead[n.a];
             n.b = instead[n.b];
         }
+}
+
+// Two detours that the other rules still had to see:
+// - float(uint(round(v))) is round(v) without the sign of a zero;
+// - the old colour in steps of a byte. A target that rounds the colours by itself holds nothing else, so there it is the colour as it was read.
+void Simplifier::drop_empty_steps() {
+    uint32_t target = none;
+    List<uint32_t> divided(recs.size(), none); // the node of the first lane
+    for (uint32_t i = 0; i < nodes.size(); i++) {
+        if (is_rounding_target(i))
+            target = i;
+        const Node &n = nodes[i];
+        if (n.kind == N_COMP && n.b == 0 && n.width == 32 && recs[n.a].kind == R_LANES && recs[n.a].op == spv::OpFDiv)
+            divided[n.a] = i;
+    }
+    const auto put_list = [&](const List<uint32_t> &list) {
+        const auto first = static_cast<uint32_t>(node_lists.size());
+        node_lists.insert(node_lists.end(), list.begin(), list.end());
+        return first;
+    };
+    const auto count = static_cast<uint32_t>(recs.size());
+    // the colours first: they are known by the conversions
+    for (uint32_t index = 0; target != none && index < count; index++) {
+        if (divided[index] == none)
+            continue;
+        const Rec r = recs[index];
+        List<uint32_t> list(r.lanes, target);
+        for (uint32_t lane = 0; lane < r.lanes && !list.empty(); lane++) {
+            const uint32_t node = intern(Node{ N_COMP, 32, index, lane });
+            const uint32_t limited = before_rounding(node);
+            const Rec *clamp = limited != node ? source(limited, spv::OpExtInst) : nullptr;
+            const uint32_t colour = clamp && (clamp->ext == GLSLstd450FClamp || clamp->ext == GLSLstd450NClamp) ? operand(*clamp, 0, nodes[limited].b) : none;
+            if (colour != none && is_old_colour(colour))
+                list.push_back(colour);
+            else
+                list.clear();
+        }
+        if (list.empty())
+            continue;
+        // the division goes to a record of its own right before this one, which becomes the choice between the two
+        const auto division = static_cast<uint32_t>(recs.size());
+        recs.push_back(r);
+        List<uint32_t> &order = blocks[r.block].recs;
+        order.insert(std::find(order.begin(), order.end(), index), division);
+        for (uint32_t lane = 0; lane < r.lanes; lane++)
+            list.push_back(intern(Node{ N_COMP, 32, division, lane, 0.0f, 1.001f }));
+        Rec &choice = recs[index];
+        choice.op = spv::OpSelect;
+        choice.relaxed = choice.no_contraction = false;
+        choice.operand_count = 3;
+        choice.operand_first = put_list(list);
+        choice.operand_types[0] = recs[nodes[target].a].type;
+        choice.operand_types[1] = choice.operand_types[2] = r.type;
+    }
+    for (uint32_t index = 0; index < count; index++) {
+        const Rec r = recs[index];
+        if (r.kind != R_LANES || r.op != spv::OpConvertUToF || type(r.type).width != 32)
+            continue;
+        List<uint32_t> list;
+        for (uint32_t lane = 0; lane < r.lanes; lane++) {
+            const uint32_t number = operand(r, 0, lane);
+            const Rec *whole_number = source(number, spv::OpConvertFToU);
+            const uint32_t rounded = whole_number && type(whole_number->type).width == 32 ? operand(*whole_number, 0, nodes[number].b) : none;
+            const Rec *round = rounded != none && nodes[rounded].width == 32 ? source(rounded, spv::OpExtInst) : nullptr;
+            if (!round || (round->ext != GLSLstd450Round && round->ext != GLSLstd450RoundEven) || !(nodes[rounded].low > -1.0f && nodes[rounded].high < 0x1p31f))
+                break;
+            list.push_back(rounded);
+        }
+        if (list.size() != r.lanes)
+            continue;
+        Rec &absolute = recs[index];
+        absolute.op = spv::OpExtInst;
+        absolute.ext = GLSLstd450FAbs;
+        absolute.operand_first = put_list(list);
+        absolute.operand_types[0] = r.type;
+    }
 }
 
 void Simplifier::mark() {
@@ -3366,6 +3574,259 @@ uint32_t Simplifier::value_id(const Value &v) {
     }
 }
 
+// Which values can never be a NaN. A NaN comes from outside (a uniform, an input, a texture of floats) or from an operation on infinities;
+// what is below stays a number. The console interpolates a NaN of a vertex as a NaN, and an infinity of a vertex as a NaN too, and its max(NaN, 0)
+// is 0 (vita-real/probe/nanin.c): an input is never taken for a number. Asked before anything is rewritten: the operands of a node are older than the node.
+void Simplifier::find_numbers() {
+    is_number.assign(nodes.size(), 0);
+    const auto finite = [&](const uint32_t i) {
+        const float most = nodes[i].width == 16 ? half_overflow - 1.0f : 0x1p126f;
+        return is_number[i] && nodes[i].low >= -most && nodes[i].high <= most;
+    };
+    for (uint32_t i = 0; i < nodes.size(); i++) {
+        const Node &n = nodes[i];
+        if (n.kind == N_CONST) {
+            is_number[i] = n.width == 16 ? (n.a & 0x7FFFu) <= 0x7C00u : n.width == 32 && (n.a & 0x7FFFFFFFu) <= 0x7F800000u;
+            continue;
+        }
+        if (n.kind != N_COMP)
+            continue;
+        const Rec &r = recs[n.a];
+        if (r.kind == R_PHI) {
+            bool all = true;
+            for (const PhiOp &o : phi_ops[r.operand_first])
+                all &= o.node < i && is_number[o.node];
+            is_number[i] = all;
+            continue;
+        }
+        if (r.kind == R_PLAIN) {
+            if (r.op == spv::OpDot) {
+                // no product and no sum of products gets near an infinity
+                bool small = true;
+                for (uint32_t which = 0; which < 2; which++) {
+                    const Value &v = operands[r.operand_first + which].value;
+                    small &= v.kind == V_LANES;
+                    for (uint32_t lane = 0; small && lane < v.count; lane++) {
+                        const uint32_t part = node_lists[v.first + lane];
+                        small = finite(part) && std::max(std::fabs(nodes[part].low), std::fabs(nodes[part].high)) <= (n.width == 16 ? 0x1p6f : 0x1p60f);
+                    }
+                }
+                is_number[i] = small;
+            } else if (r.op == spv::OpImageSampleImplicitLod || r.op == spv::OpImageSampleExplicitLod) {
+                // channels of normalized whole numbers
+                const Value &image = operands[r.operand_first].value;
+                is_number[i] = image.kind == V_OPAQUE && recs[image.first].op == spv::OpLoad && recs[image.first].ext == 2;
+            }
+            continue;
+        }
+        if (r.kind != R_LANES)
+            continue;
+        const auto a = [&](const uint32_t which) { return operand(r, which, n.b); };
+        const auto number = [&](const uint32_t which) { return a(which) < i && is_number[a(which)]; };
+        const auto limited = [&](const uint32_t which) { return a(which) < i && finite(a(which)); };
+        switch (r.op) {
+        case spv::OpFConvert:
+        case spv::OpFNegate:
+            is_number[i] = number(0);
+            break;
+        case spv::OpConvertUToF:
+        case spv::OpConvertSToF:
+            is_number[i] = 1;
+            break;
+        case spv::OpSelect:
+            is_number[i] = number(1) && number(2);
+            break;
+        case spv::OpFAdd:
+        case spv::OpFSub:
+        case spv::OpFMul:
+            is_number[i] = limited(0) && limited(1);
+            break;
+        case spv::OpFDiv:
+            is_number[i] = limited(0) && is_constant(a(1)) && number(1) && nodes[a(1)].low != 0.0f;
+            break;
+        case spv::OpExtInst:
+            switch (r.ext) {
+            case GLSLstd450Fma:
+                is_number[i] = limited(0) && limited(1) && limited(2);
+                break;
+            case GLSLstd450FMin:
+            case GLSLstd450FMax:
+                is_number[i] = number(0) && number(1);
+                break;
+            case GLSLstd450FClamp:
+                is_number[i] = number(0) && number(1) && number(2);
+                break;
+            case GLSLstd450FAbs:
+            case GLSLstd450Exp2:
+                is_number[i] = number(0);
+                break;
+            case GLSLstd450Fract:
+            case GLSLstd450Floor:
+            case GLSLstd450Ceil:
+            case GLSLstd450Trunc:
+            case GLSLstd450Round:
+            case GLSLstd450RoundEven:
+                is_number[i] = limited(0);
+                break;
+            case GLSLstd450Sqrt:
+            case GLSLstd450InverseSqrt:
+            case GLSLstd450Log2:
+                is_number[i] = limited(0) && nodes[a(0)].low >= 0.0f;
+                break;
+            default:
+                break;
+            }
+            break;
+        default:
+            break;
+        }
+    }
+}
+
+// v > most ? most : v lets a NaN through, FMin does not say what it does with one. Where v is a number the two are the same, and one
+// instruction instead of two; both limits of a half together are one FClamp.
+void Simplifier::limit_numbers() {
+    const auto put_list = [&](const List<uint32_t> &list) {
+        const auto first = static_cast<uint32_t>(node_lists.size());
+        node_lists.insert(node_lists.end(), list.begin(), list.end());
+        return first;
+    };
+    for (uint32_t index = 0; index < recs.size(); index++) {
+        const Rec r = recs[index];
+        if (r.kind != R_LANES || r.op != spv::OpSelect || type(r.type).op != spv::OpTypeFloat)
+            continue;
+        const Rec *test = source(operand(r, 0, 0), spv::OpFOrdGreaterThan);
+        const bool upper = test != nullptr;
+        if (!upper)
+            test = source(operand(r, 0, 0), spv::OpFOrdLessThan);
+        if (!test)
+            continue;
+        List<uint32_t> values_in, limits, before, lower; // the lanes; those of the limit already put on them
+        for (uint32_t lane = 0; lane < r.lanes; lane++) {
+            const uint32_t condition = operand(r, 0, lane), limit = operand(r, 1, lane), v = operand(r, 2, lane);
+            if (source(condition, test->op) != test || !is_constant(limit) || nodes[limit].low == 0.0f || operand(*test, 0, nodes[condition].b) != v
+                || operand(*test, 1, nodes[condition].b) != limit || v >= is_number.size() || !is_number[v] || !is_number[limit])
+                break;
+            values_in.push_back(v);
+            limits.push_back(limit);
+            const Rec *other = source(v, spv::OpExtInst);
+            const uint32_t at = nodes[v].b;
+            if (other && other->ext == (upper ? GLSLstd450FMax : GLSLstd450FMin) && is_constant(operand(*other, 1, at))
+                && (upper ? nodes[operand(*other, 1, at)].low <= nodes[limit].low : nodes[operand(*other, 1, at)].low >= nodes[limit].low)) {
+                before.push_back(operand(*other, 0, at));
+                lower.push_back(operand(*other, 1, at));
+            }
+        }
+        if (limits.size() != r.lanes)
+            continue;
+        Rec &one = recs[index];
+        one.op = spv::OpExtInst;
+        one.operand_types[0] = one.operand_types[1] = one.operand_types[2] = r.type;
+        if (before.size() == r.lanes) {
+            List<uint32_t> list = before;
+            const List<uint32_t> &least = upper ? lower : limits, &most = upper ? limits : lower;
+            list.insert(list.end(), least.begin(), least.end());
+            list.insert(list.end(), most.begin(), most.end());
+            one.ext = GLSLstd450FClamp;
+            one.operand_count = 3;
+            one.operand_first = put_list(list);
+        } else {
+            values_in.insert(values_in.end(), limits.begin(), limits.end());
+            one.ext = upper ? GLSLstd450FMin : GLSLstd450FMax;
+            one.operand_count = 2;
+            one.operand_first = put_list(values_in);
+        }
+    }
+}
+
+// Is there still something in the program that treats a NaN on purpose?
+bool Simplifier::looks_for_nan() const {
+    for (const Block &b : blocks)
+        for (const uint32_t index : b.recs) {
+            const Rec &r = recs[index];
+            if (!r.live)
+                continue;
+            if (r.op == spv::OpIsNan || r.op == spv::OpIsInf)
+                return true;
+            if (r.kind != R_LANES || r.op != spv::OpSelect || type(r.type).op != spv::OpTypeFloat || type(r.type).width != 16)
+                continue;
+            for (uint32_t lane = 0; lane < r.lanes; lane++)
+                if ((r.live >> lane & 1) && (is_constant(operand(r, 1, lane), 0x7BFF) || is_constant(operand(r, 1, lane), 0xFBFF)))
+                    return true;
+        }
+    return false;
+}
+
+// Texels that only go into halves are read as halves: the GPU then has no second register and no conversion for them. Asked after mark():
+// a texture that holds raw words is read for its 16 bits as well, and is left alone as long as that part of the program lives.
+void Simplifier::lower_reads() {
+    List<uint8_t> whole_use(recs.size(), 0);
+    List<uint32_t> work;
+    const auto use = [&](const uint32_t node) {
+        work.push_back(node);
+        while (!work.empty()) {
+            const Node &n = nodes[work.back()];
+            work.pop_back();
+            if (n.kind == N_COMP)
+                whole_use[n.a] = 1;
+            else if (n.kind == N_HALF || n.kind == N_PAIR) {
+                work.push_back(n.a);
+                if (n.kind == N_PAIR)
+                    work.push_back(n.b);
+            }
+        }
+    };
+    const auto use_value = [&](const Value &v) {
+        if (v.kind == V_LANES)
+            for (uint32_t i = 0; i < v.count; i++)
+                use(node_lists[v.first + i]);
+        else if (v.kind == V_OPAQUE)
+            whole_use[v.first] = 1;
+    };
+    for (const Block &b : blocks) {
+        if (b.condition != none)
+            use(b.condition);
+        for (const uint32_t index : b.recs) {
+            const Rec &r = recs[index];
+            if (!r.live || r.kind == R_GLOBAL)
+                continue;
+            if (r.kind == R_LANES) {
+                const bool to_halves = r.op == spv::OpFConvert && type(r.type).width == 16;
+                for (uint32_t i = 0; i < r.operand_count; i++)
+                    for (uint32_t lane = 0; lane < r.lanes; lane++)
+                        if (r.live >> lane & 1)
+                            if (const uint32_t node = operand(r, i, lane); !to_halves || nodes[node].kind != N_COMP)
+                                use(node);
+            } else if (r.kind == R_PLAIN) {
+                for (uint32_t i = 0; i < r.operand_count; i++)
+                    if (!operands[r.operand_first + i].literal)
+                        use_value(operands[r.operand_first + i].value);
+            } else {
+                for (const PhiOp &o : phi_ops[r.operand_first])
+                    use(o.node);
+            }
+        }
+    }
+    for (uint32_t index = 0; index < recs.size(); index++) {
+        Rec &r = recs[index];
+        if (!r.live || r.kind != R_PLAIN || whole_use[index])
+            continue;
+        switch (r.op) {
+        case spv::OpImageSampleImplicitLod:
+        case spv::OpImageSampleExplicitLod:
+        case spv::OpImageSampleProjImplicitLod:
+        case spv::OpImageSampleProjExplicitLod: {
+            const Type &t = type(r.type);
+            const Type &lane = t.op == spv::OpTypeVector ? type(t.elem) : t;
+            r.relaxed |= lane.op == spv::OpTypeFloat && lane.width == 32;
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
 void Simplifier::write_rec(Rec &r) {
     if (!r.live)
         return;
@@ -3548,6 +4009,9 @@ void Simplifier::write_declarations(const List<uint32_t> &body) {
         }
     }
 
+    // SignedZeroInfNanPreserve is there for the tests for a NaN and for the limits that let one through. It is not free: without it a
+    // driver joins and reorders more.
+    const bool nan_matters = looks_for_nan();
     out.assign(w.begin(), w.begin() + 5);
     const auto copy = [&](const uint32_t *x) { out.insert(out.end(), x, x + (x[0] >> 16)); };
     bool decorated = false;
@@ -3559,6 +4023,14 @@ void Simplifier::write_declarations(const List<uint32_t> &body) {
             decorated = true;
         }
         switch (op) {
+        case spv::OpExecutionMode:
+            if (nan_matters || x[2] != spv::ExecutionModeSignedZeroInfNanPreserve)
+                copy(x);
+            break;
+        case spv::OpCapability:
+            if (nan_matters || x[1] != spv::CapabilitySignedZeroInfNanPreserve)
+                copy(x);
+            break;
         case spv::OpSource:
         case spv::OpSourceExtension:
         case spv::OpSourceContinued:

@@ -1,0 +1,57 @@
+OpCapability Shader
+OpCapability SignedZeroInfNanPreserve
+OpCapability Float16
+OpExtension "SPV_KHR_float_controls"
+%glsl = OpExtInstImport "GLSL.std.450"
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %uv %out
+OpExecutionMode %main OriginUpperLeft
+OpExecutionMode %main SignedZeroInfNanPreserve 16
+OpDecorate %uv Location 4
+OpDecorate %out Location 0
+OpDecorate %a DescriptorSet 3
+OpDecorate %a Binding 0
+OpDecorate %b DescriptorSet 3
+OpDecorate %b Binding 1
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%bool = OpTypeBool
+%float = OpTypeFloat 32
+%half = OpTypeFloat 16
+%v2float = OpTypeVector %float 2
+%v4float = OpTypeVector %float 4
+%image = OpTypeImage %float 2D 0 0 0 1 Unknown
+%sampled = OpTypeSampledImage %image
+%ptrs = OpTypePointer UniformConstant %sampled
+%ptri = OpTypePointer Input %v2float
+%ptro = OpTypePointer Output %float
+%uv = OpVariable %ptri Input
+%out = OpVariable %ptro Output
+%a = OpVariable %ptrs UniformConstant
+%b = OpVariable %ptrs UniformConstant
+%much = OpConstant %half 0x1.8p+15
+%most = OpConstant %half 0x1.ffcp+15
+%least = OpConstant %half -0x1.ffcp+15
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%where = OpLoad %v2float %uv
+%sa = OpLoad %sampled %a
+%ta = OpImageSampleImplicitLod %v4float %sa %where
+%sb = OpLoad %sampled %b
+%tb = OpImageSampleImplicitLod %v4float %sb %where
+%xa = OpCompositeExtract %float %ta 0
+%xb = OpCompositeExtract %float %tb 0
+%ha = OpFConvert %half %xa
+%hb = OpFConvert %half %xb
+%apart = OpFSub %half %ha %hb
+%scaled = OpFMul %half %apart %much
+%sum = OpFAdd %half %scaled %scaled
+%over = OpFOrdGreaterThan %bool %sum %most
+%top = OpSelect %half %over %most %sum
+%under = OpFOrdLessThan %bool %top %least
+%all = OpSelect %half %under %least %top
+%r = OpFConvert %float %all
+%whole = OpFAdd %float %r %r
+OpStore %out %whole
+OpReturn
+OpFunctionEnd

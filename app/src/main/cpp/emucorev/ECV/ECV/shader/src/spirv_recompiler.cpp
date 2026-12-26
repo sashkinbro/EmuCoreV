@@ -1122,6 +1122,9 @@ static void create_fragment_inputs(spv::Builder &b, SpirvShaderParameters &param
         if (target_to_store.type == DataType::INT16 || target_to_store.type == DataType::UINT16)
             // a F16 cannot hold a INT16 or UINT16
             precision = spv::NoPrecision;
+        if (get_data_type_size(target_to_store.type) == 1)
+            // read as n / 255 exactly the bytes need no rounding (spirv_simplify.cpp drop_empty_steps); a half is only close to it
+            precision = spv::NoPrecision;
 
         auto store_source_result = [&](const bool direct_store = false) {
             if (source != spv::NoResult) {

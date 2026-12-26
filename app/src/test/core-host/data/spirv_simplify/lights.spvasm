@@ -1,0 +1,70 @@
+OpCapability Shader
+OpCapability Float16
+%glsl = OpExtInstImport "GLSL.std.450"
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %color %out
+OpExecutionMode %main OriginUpperLeft
+OpDecorate %color Location 1
+OpDecorate %out Location 0
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%bool = OpTypeBool
+%half = OpTypeFloat 16
+%float = OpTypeFloat 32
+%v3float = OpTypeVector %float 3
+%v4float = OpTypeVector %float 4
+%ptri = OpTypePointer Input %v4float
+%ptro = OpTypePointer Output %v4float
+%color = OpVariable %ptri Input
+%out = OpVariable %ptro Output
+%zero = OpConstant %float 0
+%one = OpConstant %float 1
+%less = OpConstant %float -1
+%most = OpConstant %half 0x1.ffcp+15
+%least = OpConstant %half -0x1.ffcp+15
+%ones = OpConstantComposite %v4float %one %one %one %one
+%lesss = OpConstantComposite %v4float %less %less %less %less
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%c = OpLoad %v4float %color
+%near = OpExtInst %v4float %glsl NClamp %c %lesss %ones
+; the square of a vector within one: no saturation, and the lane 0 * 1 goes
+%na = OpCompositeInsert %v4float %zero %near 3
+%nb = OpCompositeInsert %v4float %one %near 3
+%d0 = OpDot %float %na %nb
+%h0 = OpFConvert %half %d0
+%g0 = OpFOrdGreaterThan %bool %h0 %most
+%s0 = OpSelect %half %g0 %most %h0
+%l0 = OpFOrdLessThan %bool %s0 %least
+%t0 = OpSelect %half %l0 %least %s0
+%f0 = OpFConvert %float %t0
+; the square of any vector: only the upper saturation stays
+%ca = OpCompositeInsert %v4float %zero %c 3
+%cb = OpCompositeInsert %v4float %one %c 3
+%d1 = OpDot %float %ca %cb
+%h1 = OpFConvert %half %d1
+%g1 = OpFOrdGreaterThan %bool %h1 %most
+%s1 = OpSelect %half %g1 %most %h1
+%l1 = OpFOrdLessThan %bool %s1 %least
+%t1 = OpSelect %half %l1 %least %s1
+%f1 = OpFConvert %float %t1
+; two different vectors: the lane decides the sign of a zero and stays, as both saturations do
+%nc = OpVectorShuffle %v4float %c %ones 1 2 0 4
+%d2 = OpDot %float %ca %nc
+%h2 = OpFConvert %half %d2
+%g2 = OpFOrdGreaterThan %bool %h2 %most
+%s2 = OpSelect %half %g2 %most %h2
+%l2 = OpFOrdLessThan %bool %s2 %least
+%t2 = OpSelect %half %l2 %least %s2
+%f2 = OpFConvert %float %t2
+; 2 to the power of a number that is not above 1
+%x = OpCompositeExtract %float %near 0
+%e = OpExtInst %float %glsl Exp2 %x
+%h3 = OpFConvert %half %e
+%g3 = OpFOrdGreaterThan %bool %h3 %most
+%s3 = OpSelect %half %g3 %most %h3
+%f3 = OpFConvert %float %s3
+%o = OpCompositeConstruct %v4float %f0 %f1 %f2 %f3
+OpStore %out %o
+OpReturn
+OpFunctionEnd

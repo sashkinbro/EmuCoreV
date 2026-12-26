@@ -1,0 +1,59 @@
+OpCapability Shader
+OpCapability InputAttachment
+%glsl = OpExtInstImport "GLSL.std.450"
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %out
+OpExecutionMode %main OriginUpperLeft
+OpDecorate %old InputAttachmentIndex 0
+OpDecorate %old Binding 0
+OpDecorate %old DescriptorSet 1
+OpDecorate %out Location 0
+OpDecorate %rounds SpecId 3
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%bool = OpTypeBool
+%v4bool = OpTypeVector %bool 4
+%uint = OpTypeInt 32 0
+%v4uint = OpTypeVector %uint 4
+%float = OpTypeFloat 32
+%v4float = OpTypeVector %float 4
+%int = OpTypeInt 32 1
+%v2int = OpTypeVector %int 2
+%here = OpConstant %int 0
+%heres = OpConstantComposite %v2int %here %here
+%image = OpTypeImage %float SubpassData 0 0 0 2 Unknown
+%ptri = OpTypePointer UniformConstant %image
+%ptro = OpTypePointer Output %v4float
+%old = OpVariable %ptri UniformConstant
+%out = OpVariable %ptro Output
+%rounds = OpSpecConstantFalse %bool
+%zero = OpConstant %float 0
+%one = OpConstant %float 1
+%steps = OpConstant %float 255
+%zeros = OpConstantComposite %v4float %zero %zero %zero %zero
+%ones = OpConstantComposite %v4float %one %one %one %one
+%stepss = OpConstantComposite %v4float %steps %steps %steps %steps
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%i = OpLoad %image %old
+%c = OpImageRead %v4float %i %heres
+%within = OpExtInst %v4float %glsl FClamp %c %zeros %ones
+%scaled = OpFMul %v4float %within %stepss
+%near = OpExtInst %v4float %glsl Round %scaled
+%bytes = OpConvertFToU %v4uint %near
+%back = OpConvertUToF %v4float %bytes
+%old_colour = OpFDiv %v4float %back %stepss
+%sum = OpFAdd %v4float %old_colour %old_colour
+%low = OpExtInst %v4float %glsl FMin %sum %ones
+%high = OpExtInst %v4float %glsl FMax %low %zeros
+%limited = OpExtInst %v4float %glsl FClamp %high %zeros %ones
+%scaled2 = OpFMul %v4float %limited %stepss
+%near2 = OpExtInst %v4float %glsl Round %scaled2
+%bytes2 = OpConvertFToU %v4uint %near2
+%back2 = OpConvertUToF %v4float %bytes2
+%rounded = OpFDiv %v4float %back2 %stepss
+%every = OpCompositeConstruct %v4bool %rounds %rounds %rounds %rounds
+%chosen = OpSelect %v4float %every %rounded %rounded
+OpStore %out %chosen
+OpReturn
+OpFunctionEnd
