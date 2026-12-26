@@ -81,6 +81,7 @@ void MotionState::stop_sensor_sampling() {
 
 void MotionState::stop_sensor_sampling_locked() {
     is_sampling = false;
+    history.clear();
     if (device_sensors_running) {
         hostio::sensors_stop();
         device_sensors_running = false;
@@ -118,6 +119,7 @@ void MotionState::reset_runtime_locked() {
     gyro_clock = {};
     accel_clock = {};
     minimum_event_timestamp = 0;
+    history.clear();
 }
 
 uint64_t MotionState::SensorClock::map(uint64_t raw, uint64_t latest) {
@@ -166,6 +168,7 @@ bool MotionState::apply_snapshot(const Snapshot &s, std::string &error) {
     gyro_clock = { false, 0, 0 };
     accel_clock = { false, 0, 0 };
     minimum_event_timestamp = host_clock::ticks_ns();
+    history.clear();
     return true;
 }
 
@@ -281,6 +284,15 @@ void handle_motion_event(EmuEnvState &emuenv, const hostio::SensorEvent &sensor)
         sensor_data /= 2.f * std::numbers::pi_v<float>;
         emuenv.motion.motion_data.SetGyroscope(sensor_data);
         emuenv.motion.last_updated_gyro_timestamp = emuenv.motion.gyro_clock.map(sensor_timestamp, emuenv.motion.last_updated_gyro_timestamp);
+
+        // one sample for the guest with every reading of the gyroscope
+        SceMotionSensorState sample{};
+        sample.accelerometer = get_acceleration(emuenv.motion);
+        sample.gyro = get_gyroscope(emuenv.motion);
+        sample.timestamp = static_cast<SceUInt32>(emuenv.motion.last_updated_gyro_timestamp);
+        sample.hostTimestamp = emuenv.motion.last_updated_gyro_timestamp;
+        sample.counter = ++emuenv.motion.last_counter;
+        emuenv.motion.history.push(sample);
     }
 }
 
@@ -298,6 +310,4 @@ void refresh_motion(MotionState &state, CtrlState &ctrl_state) {
 
     state.last_accel_timestamp = state.last_updated_accel_timestamp;
     state.last_gyro_timestamp = state.last_updated_gyro_timestamp;
-
-    state.last_counter++;
 }

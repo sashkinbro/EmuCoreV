@@ -10,7 +10,7 @@ if '--dto' in sys.argv:
  production='''bool write_input(EmuEnvState &env, Writer &writer, std::string &error){auto s=env.motion.capture_snapshot();if(!MotionState::validate_snapshot(s,error))return false;BufferWriter b;write_motion_snapshot(b,s);return writer.write_section(SectionId::Input,b.data().data(),b.size(),true,error);}
 bool read_input(EmuEnvState &env,const std::vector<uint8_t>&data,std::string&error){BufferReader r(data.data(),data.size());MotionState::Snapshot s;if(!read_motion_snapshot(r,s,error)||r.remaining())return false;return env.motion.apply_snapshot(s,error);}'''
 motion_source=(motion/'src/motion.cpp').read_text(encoding='utf-8');methods=motion_source[motion_source.index('static void detect_device_motion_support'):motion_source.index('SceFVector3 get_acceleration')]
-events=motion_source[motion_source.index('constexpr uint64_t to_microseconds'):]
+events=motion_source[motion_source.index('SceFVector3 get_acceleration'):motion_source.index('Util::Quaternion<SceFloat> get_orientation')]+motion_source[motion_source.index('constexpr uint64_t to_microseconds'):]
 touch_source=(native/'emucorev/ECV/ECV/touch/src/touch.cpp').read_text(encoding='utf-8')
 touch_release=touch_source[touch_source.index('static void clear_front_contacts('):touch_source.index('void set_touch_mode(')]
 out=root/'app/build/motion-snapshot-probe';out.mkdir(exist_ok=True)

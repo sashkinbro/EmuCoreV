@@ -71,43 +71,36 @@ EXPORT(SceBool, sceMotionGetMagnetometerState) {
     return UNIMPLEMENTED();
 }
 
+// Answers and records measured on the console (programs twin44 and twin45)
 EXPORT(int, sceMotionGetSensorState, SceMotionSensorState *sensorState, int numRecords) {
     TRACY_FUNC(sceMotionGetSensorState, sensorState, numRecords);
     const std::lock_guard guard(emuenv.motion.mutex);
-    if (!emuenv.motion.is_sampling) {
+    if (!emuenv.motion.is_sampling)
         return SCE_MOTION_ERROR_NOT_SAMPLING;
-    }
-    if (numRecords >= SCE_MOTION_MAX_NUM_STATES) {
+    if (numRecords < 1 || numRecords > static_cast<int>(SensorHistory::capacity))
         return SCE_MOTION_ERROR_OUT_OF_BOUNDS;
-    }
-    if (sensorState == nullptr) {
+    if (!sensorState)
         return RET_ERROR(SCE_MOTION_ERROR_NULL_PARAMETER);
+
+    const bool sensors = (emuenv.ctrl.has_motion_support || emuenv.motion.has_device_motion_support) && !emuenv.cfg.disable_motion;
+    if (sensors && !emuenv.motion.history.empty()) {
+        emuenv.motion.history.read(sensorState, numRecords);
+        return SCE_MOTION_OK;
     }
 
-    if ((emuenv.ctrl.has_motion_support || emuenv.motion.has_device_motion_support) && !emuenv.cfg.disable_motion) {
-        sensorState->accelerometer = get_acceleration(emuenv.motion);
-        sensorState->gyro = get_gyroscope(emuenv.motion);
-
-        sensorState->timestamp = emuenv.motion.last_accel_timestamp;
-        sensorState->counter = emuenv.motion.last_counter;
-        sensorState->hostTimestamp = sensorState->timestamp;
-        sensorState->dataInfo = 0;
-    } else {
-        // some default values
-        memset(sensorState, 0, sizeof(*sensorState));
-        sensorState->accelerometer.z = -1.0;
-
-        std::chrono::time_point<std::chrono::steady_clock> ts = std::chrono::steady_clock::now();
-        uint64_t timestamp = std::chrono::duration_cast<std::chrono::microseconds>(ts.time_since_epoch()).count();
-        sensorState->timestamp = timestamp;
-        sensorState->hostTimestamp = timestamp;
-
-        sensorState->counter = emuenv.motion.last_counter++;
+    SceMotionSensorState newest{};
+    if (sensors) { // no reading has come yet
+        newest.accelerometer = get_acceleration(emuenv.motion);
+        newest.gyro = get_gyroscope(emuenv.motion);
+        newest.hostTimestamp = emuenv.motion.last_accel_timestamp;
+        newest.counter = emuenv.motion.last_counter;
+    } else { // lies on its back
+        newest.accelerometer.z = -1.0f;
+        newest.hostTimestamp = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        newest.counter = static_cast<SceUInt32>(newest.hostTimestamp / SensorHistory::period_us);
     }
-
-    for (int i = 1; i < numRecords; i++)
-        sensorState[i] = sensorState[0];
-
+    newest.timestamp = static_cast<SceUInt32>(newest.hostTimestamp);
+    SensorHistory::read_resting(sensorState, numRecords, newest);
     return SCE_MOTION_OK;
 }
 

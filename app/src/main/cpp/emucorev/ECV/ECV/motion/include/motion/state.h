@@ -18,6 +18,7 @@
 #pragma once
 
 #include <motion/motion_input.h>
+#include <motion/sensor_history.h>
 
 #include <hostio/hostio.h>
 
@@ -65,6 +66,7 @@ struct MotionState {
         uint64_t map(uint64_t raw_timestamp, uint64_t last_logical_timestamp);
     } gyro_clock, accel_clock;
     uint64_t minimum_event_timestamp = 0;
+    SensorHistory history; // of the host sensors; a quick load starts it anew
 
     void init();
     void clear_device_motion_support();
