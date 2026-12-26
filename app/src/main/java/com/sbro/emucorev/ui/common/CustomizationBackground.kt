@@ -152,6 +152,10 @@ private fun VideoBackground(file: File, modifier: Modifier) {
         modifier = modifier,
         factory = { ctx ->
             VideoView(ctx).also { view ->
+                // Only a picture behind the screen: it takes the focus by itself, and Android lights up what has it.
+                view.isFocusable = false
+                view.isFocusableInTouchMode = false
+                view.defaultFocusHighlightEnabled = false
                 videoViewHolder[0] = view
                 view.setOnPreparedListener { player: MediaPlayer ->
                     player.isLooping = true
