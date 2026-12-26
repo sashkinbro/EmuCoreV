@@ -1161,8 +1161,9 @@ void VKContext::emit_pass(bool scene_end) {
             pass = current_shader_interlock_pass;
             framebuffer = current_shader_interlock_framebuffer;
         } else {
+            // the attachments the framebuffer has, not the ones the format could have (raw_copy_policy.h)
             pass = state.pipeline_cache.retrieve_render_pass(current_color_format, depth_load, stencil_load, store, !record.color_surface.data, false,
-                record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16, ds_host_format);
+                current_color_raw_image != nullptr, ds_host_format);
             framebuffer = current_framebuffer;
         }
         // sync tracker: the pass' external dependencies cover the tracked state of the attachments, else an explicit barrier first
