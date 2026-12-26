@@ -214,7 +214,7 @@ internal fun PerformanceStatsHud(settings: PerformanceStatsSettings, sample: Per
                     StatsMetric.CPU -> listOfNotNull(sample.cpuModel, sample.cpuPercent?.let { number(it, "%") }).joinToString(" · ").ifEmpty { unavailable }
                     StatsMetric.CPU_MODEL -> sample.cpuModel ?: unavailable
                     StatsMetric.GPU_MODEL -> listOfNotNull(sample.native.gpu, sample.gpuPercent?.let { number(it, "%") }).joinToString(" · ").ifEmpty { unavailable }
-                    StatsMetric.GPU_USAGE -> number(sample.gpuPercent, "%")
+                    StatsMetric.GPU_USAGE -> listOfNotNull(number(sample.gpuPercent, "%"), sample.gpuClock?.let { "${it.mhz}${it.highestMhz?.let { most -> "/$most" }.orEmpty()} MHz" }).joinToString(" · ")
                     StatsMetric.MEMORY -> number(sample.memoryMiB, " MiB")
                     StatsMetric.TEMPERATURE -> number(sample.batteryCelsius, " °C")
                     StatsMetric.THERMAL -> thermal ?: unavailable

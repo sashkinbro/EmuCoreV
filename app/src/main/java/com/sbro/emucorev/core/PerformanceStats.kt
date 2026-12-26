@@ -30,6 +30,8 @@ data class PerformanceStatsSample(
     val cpuPercent: Double? = null,
     val cpuModel: String? = null,
     val gpuPercent: Double? = null,
+    /** The clock [gpuPercent] was measured at. The driver lowers it while there is little to do, so 70 % of a low clock is far from the limit. */
+    val gpuClock: GpuClock? = null,
     val memoryMiB: Double? = null,
     val batteryCelsius: Double? = null,
     val thermalStatus: Int? = null
@@ -43,6 +45,8 @@ internal fun parseNativePerformanceStats(text: String): NativePerformanceStats =
     NativePerformanceStats(positive("fps"), positive("frameMs"), PerformanceHardwareLabels.gpu(name("gpu"), null)?.text, name("core"),
         positive("width"), positive("height"), json.optBoolean("paused", false))
 }.getOrDefault(NativePerformanceStats())
+
+data class GpuClock(val mhz: Int, val highestMhz: Int?)
 
 /** App CPU time divided by elapsed time and logical core count; not a guest CPU usage estimate. */
 internal class ProcessCpuMeter(private val cores: Int) {
@@ -65,6 +69,13 @@ internal fun parseKgslBusyPercent(text: String): Double? {
     return busy.toDouble() / total * 100
 }
 
+/** Both in Hz, as KGSL gives them; null when the clock is unreadable or makes no sense. */
+internal fun parseKgslClock(current: String?, highest: String?): GpuClock? {
+    fun mhz(text: String?) = text?.trim()?.toLongOrNull()?.div(1_000_000)?.takeIf { it in 1..10_000 }?.toInt()
+    val now = mhz(current) ?: return null
+    return GpuClock(now, mhz(highest)?.takeIf { it >= now })
+}
+
 @Keep
 object PerformanceStatsBridge {
     @Keep private external fun nativeSnapshot(): String
@@ -80,6 +91,8 @@ class PerformanceStatsSampler(context: Context) {
     private val context = context.applicationContext
     private val cpu = ProcessCpuMeter(Runtime.getRuntime().availableProcessors())
     private val gpuBusy = File("/sys/class/kgsl/kgsl-3d0/gpubusy")
+    private val gpuClock = File("/sys/class/kgsl/kgsl-3d0/gpuclk")
+    private val gpuHighestClock = File("/sys/class/kgsl/kgsl-3d0/max_gpuclk")
     private val statusFile = File("/proc/self/status")
 
     suspend fun sample(): PerformanceStatsSample = withContext(Dispatchers.IO) {
@@ -97,8 +110,9 @@ class PerformanceStatsSampler(context: Context) {
         }.getOrNull() else null
         // Read only this documented KGSL interface. Other GPU drivers/denied access remain unavailable.
         val gpu = runCatching { gpuBusy.bufferedReader().use { it.readLine()?.let(::parseKgslBusyPercent) } }.getOrNull()
+        val clock = if (gpu == null) null else parseKgslClock(runCatching { gpuClock.readText() }.getOrNull(), runCatching { gpuHighestClock.readText() }.getOrNull())
         PerformanceStatsSample(native, cpu.sample(SystemClock.elapsedRealtime(), android.os.Process.getElapsedCpuTime()),
-            DeviceGpuInfoProvider.cpuName(), gpu, memory, battery, thermal)
+            DeviceGpuInfoProvider.cpuName(), gpu, clock, memory, battery, thermal)
     }
 }
 

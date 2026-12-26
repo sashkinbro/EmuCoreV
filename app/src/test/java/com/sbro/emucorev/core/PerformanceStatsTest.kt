@@ -27,6 +27,13 @@ class PerformanceStatsTest {
         }
     }
 
+    @Test fun gpuLoadIsShownWithTheClockItWasMeasuredAt() {
+        assertEquals(GpuClock(443, 903), parseKgslClock("443000000\n", "903000000"))
+        assertEquals(GpuClock(443, null), parseKgslClock("443000000", null))
+        assertEquals(GpuClock(443, null), parseKgslClock("443000000", "231000000"))
+        for (input in listOf(null, "", "no access", "0", "-5", "443")) assertNull(input, parseKgslClock(input, "903000000"))
+    }
+
     @Test fun nativeSnapshotDoesNotInventMissingOrMalformedMeasurements() {
         assertEquals(NativePerformanceStats(), parseNativePerformanceStats("{}"))
         val data = parseNativePerformanceStats("""{"fps":60,"frameMs":17,"gpu":"Adreno 740","core":"Vita3K 0.2.0","paused":false}""")

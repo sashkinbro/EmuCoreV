@@ -73,7 +73,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
     // one session (start_sync_thread / DisplayState::deinit), so every session starts
     // it fresh instead of inheriting the previous session's stall state (B151).
     struct HangWatchdog {
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE
         uint64_t next_forced_dump_vblank = 0;
         uint64_t last_dumped_setframe = ~0ull;
         bool never_flip_redumped = false;
@@ -202,7 +202,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             if (vblanks < watchdog.last_seen_vblanks)
                 watchdog = HangWatchdog{};
             watchdog.last_seen_vblanks = vblanks;
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE
             uint64_t &last_dumped_setframe = watchdog.last_dumped_setframe;
             bool &never_flip_redumped = watchdog.never_flip_redumped;
 #endif
@@ -229,7 +229,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
             const uint64_t renderer_idle_vblanks = vblanks - last_progress_change_vblank;
             const uint64_t guest_idle_vblanks = vblanks - last_wake_change_vblank;
 
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE
             // Full 10s dump for diagnostics (once per distinct stall).
             if (stall_vblanks > 600 && unpaused && last_dumped_setframe != setframe) {
                 last_dumped_setframe = setframe; // one dump per distinct stall
@@ -275,7 +275,7 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
                 if (!full_wedge && !partial_wedge) {
                     LOG_WARN("HANG WATCHDOG: no flip for {} vblanks but still alive (renderer executed a command {} vblanks ago, a guest thread woke {} vblanks ago) — breaker suppressed", stall_vblanks, renderer_idle_vblanks, guest_idle_vblanks);
                 } else {
-#ifndef NDEBUG
+#if !defined(NDEBUG) || ECV_ORACLE
                     // dump BEFORE mutating anything so the log always records what was stuck on what
                     LOG_ERROR("HANG WATCHDOG: no flip for {} vblanks, renderer idle {}, guest wake-idle {} — dumping guest threads, then breaking", stall_vblanks, renderer_idle_vblanks, guest_idle_vblanks);
                     emuenv.kernel.log_thread_hang_dump();
