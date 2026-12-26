@@ -35,9 +35,9 @@ int main() {
         expect(SCE_GXM_TEXTURE_ADDR_REPEAT, mc, AddressKind::Repeat, false, "repeat");
         expect(SCE_GXM_TEXTURE_ADDR_MIRROR, mc, AddressKind::MirroredRepeat, false, "mirror");
         expect(SCE_GXM_TEXTURE_ADDR_CLAMP, mc, AddressKind::ClampToEdge, false, "clamp");
-        expect(SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER, mc, AddressKind::Repeat, false, "repeat ignore border");
-        expect(SCE_GXM_TEXTURE_ADDR_CLAMP_IGNORE_BORDER, mc, AddressKind::ClampToEdge, false, "clamp ignore border");
-        expect(SCE_GXM_TEXTURE_ADDR_CLAMP_FULL_BORDER, mc, AddressKind::ClampToBorder, false, "clamp full border");
+        expect(SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER, mc, AddressKind::Repeat, true, "repeat ignore border (its border is in memory, measured)");
+        expect(SCE_GXM_TEXTURE_ADDR_CLAMP_IGNORE_BORDER, mc, AddressKind::ClampToEdge, true, "clamp ignore border (the same)");
+        expect(SCE_GXM_TEXTURE_ADDR_CLAMP_FULL_BORDER, mc, AddressKind::ClampToBorder, true, "clamp full border (the same)");
         expect(SCE_GXM_TEXTURE_ADDR_CLAMP_HALF_BORDER, mc, AddressKind::ClampToBorder, true, "clamp half border (documented approximation)");
         expect(99, mc, AddressKind::ClampToEdge, true, "unknown mode");
     }
