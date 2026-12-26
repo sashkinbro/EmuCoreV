@@ -24,6 +24,7 @@ def source(path):
 
 cpp = r'''
 #include <algorithm>
+#include <utility>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -54,7 +55,7 @@ void close_file(IOState&,int,const char*){++close_count;}
 #define RET_ERROR(x) (static_cast<int>(x))
 #define STUBBED(...) 0
 #define UNIMPLEMENTED() 0
-'''+source('util/include/util/system.h')+source('np/include/np/common.h')+source('np/include/np/requests.h')+source('np/include/np/state.h')+r'''
+'''+source('util/include/util/system.h')+source('np/include/np/common.h')+source('np/include/np/requests.h')+source('np/include/np/store.h')+source('np/include/np/voice.h')+source('np/include/np/state.h')+r'''
 struct GuestThread {std::vector<std::pair<Address,std::vector<uint32_t>>> calls;
  std::function<void(Address)> hook;
  uint32_t run_callback(Address pc,const std::vector<uint32_t>& args){calls.push_back({pc,args});if(hook)hook(pc);return 0;}};

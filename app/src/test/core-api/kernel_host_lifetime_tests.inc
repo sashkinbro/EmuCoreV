@@ -85,16 +85,24 @@ TEST(KernelHostLifetime,
     shutdown_waits_for_a_finished_worker_claimed_by_another_reaper) {
     using namespace std::chrono_literals;
     KernelHostLifetimeEnv env;
-    std::promise<void> tls_entered, release_tls, join_entered;
+    std::promise<void> tls_entered, release_tls, join_entered, exit_ready, exit_go;
     auto started = tls_entered.get_future();
-    auto joining = join_entered.get_future();
+    auto joining = join_entered.get_future().share();
     auto release = release_tls.get_future().share();
     std::atomic<bool> destroyed{ false };
     auto owner = std::make_shared<ThreadState>(1, env.kernel, env.mem);
-    std::thread worker([owner, &tls_entered, release, &destroyed] {
+    // Windows starts no thread while another one runs its thread_local destructors: every thread is there before the worker ends.
+    auto shutdown = std::async(std::launch::async, [&] {
+        exit_ready.set_value();
+        exit_go.get_future().wait();
+        env.kernel.process_exit();
+    });
+    exit_ready.get_future().wait();
+    std::thread worker([owner, &tls_entered, release, &destroyed, joining] {
         thread_local std::unique_ptr<HostLifetimeTls> tls;
         tls = std::make_unique<HostLifetimeTls>(owner, &tls_entered, release,
             &destroyed);
+        joining.wait_for(5s);
     });
     env.kernel.host_threads.add(1, [&] {
         join_entered.set_value();
@@ -103,9 +111,9 @@ TEST(KernelHostLifetime,
     env.kernel.host_threads.finished(1);
     auto reaper = std::async(std::launch::async,
         [&] { env.kernel.host_threads.join_finished(); });
-    const bool entered = started.wait_for(1s) == std::future_status::ready;
-    const bool claimed = joining.wait_for(1s) == std::future_status::ready;
-    auto shutdown = std::async(std::launch::async, [&] { env.kernel.process_exit(); });
+    const bool claimed = joining.wait_for(5s) == std::future_status::ready;
+    const bool entered = started.wait_for(5s) == std::future_status::ready;
+    exit_go.set_value();
     const auto while_joining = shutdown.wait_for(20ms);
     release_tls.set_value();
     shutdown.get();
