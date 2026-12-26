@@ -17,6 +17,7 @@
 
 #pragma once
 
+#include <renderer/fetch_watch.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
 
@@ -252,6 +253,8 @@ struct VKState : public renderer::State {
     // support for the VK_KHR_uniform_buffer_standard_layout extension, needed for memory mapping and texture viewport
     bool support_standard_layout = false;
     bool dual_source_blend = false; // two sources in the blend of one attachment (shader/fetch_blend.h)
+    vkutil::Buffer fetch_watch_buffer;
+    renderer::FetchWatch fetch_watch;
     bool support_rasterized_order_access = false;
     LinuxSurfaceType linux_surface_type = LinuxSurfaceType::Unknown;
 

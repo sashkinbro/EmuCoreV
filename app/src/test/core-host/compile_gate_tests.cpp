@@ -1,3 +1,5 @@
+#include <stdexcept>
+#include <string>
 #include <gtest/gtest.h>
 
 #include <renderer/compile_gate.h>
@@ -159,4 +161,39 @@ TEST(CompileGate, AWaiterLearnsTheNewOwnerAfterATransientFailure) {
     int value = 0;
     EXPECT_TRUE(gate.try_get(value));
     EXPECT_EQ(static_cast<uint64_t>(value), owner);
+}
+
+// The shaders of the last session are loaded by the render thread while the prewarm threads make pipelines with the same ones.
+TEST(CompileGate, AShaderWantedByManyThreadsIsMadeOnce) {
+    for (int round = 0; round < 200; round++) {
+        renderer::CompileGate<int> gate;
+        std::atomic<int> made{ 0 }, wrong{ 0 };
+        std::vector<std::thread> threads;
+        for (int t = 0; t < 4; t++) {
+            threads.emplace_back([&] {
+                const auto acquired = gate.acquire();
+                const int value = acquired.status == renderer::CompileGate<int>::Status::Owner
+                    ? renderer::fill_gate(gate, [&] { return 41 + ++made; }, [](const std::exception &) {})
+                    : acquired.value;
+                wrong += value != 42;
+            });
+        }
+        for (auto &t : threads)
+            t.join();
+        ASSERT_EQ(made, 1);
+        ASSERT_EQ(wrong, 0);
+    }
+}
+
+TEST(CompileGate, AFailedOrThrowingLoadNeverLocksTheOthersOut) {
+    renderer::CompileGate<int> gate;
+    ASSERT_EQ(gate.acquire().status, renderer::CompileGate<int>::Status::Owner);
+    EXPECT_EQ(renderer::fill_gate(gate, [] { return 0; }, [](const std::exception &) {}), 0);
+    ASSERT_EQ(gate.acquire().status, renderer::CompileGate<int>::Status::Owner) << "the next one tries again";
+    std::string told;
+    EXPECT_EQ(renderer::fill_gate(gate, []() -> int { throw std::runtime_error("no memory"); }, [&](const std::exception &e) { told = e.what(); }), 0);
+    EXPECT_EQ(told, "no memory");
+    ASSERT_EQ(gate.acquire().status, renderer::CompileGate<int>::Status::Owner);
+    EXPECT_EQ(renderer::fill_gate(gate, [] { return 7; }, [](const std::exception &) {}), 7);
+    EXPECT_EQ(gate.acquire().value, 7);
 }

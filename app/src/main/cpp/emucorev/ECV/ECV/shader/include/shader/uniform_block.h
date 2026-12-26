@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <utility>
 
@@ -53,9 +54,12 @@ struct RenderFragUniformBlock {
     // point sprite coordinates by the polygon mode (raster_model.h point_uv): 1 when they run over the point, 1 when v runs from 1 to 0
     float point_uv_runs = 0.0f;
     float point_flip_v = 0.0f;
+    // for the programs that watch their own blend (shader/fetch_blend.h): the written channels and the word they report to
+    uint32_t watch_mask = 0;
+    uint32_t watch_address[2] = {};
     // the extended members that follow must start 16 byte aligned (uniform buffer layout of the arrays): keep sizeof a multiple of 16
-    float reserved[3] = {};
 };
+static_assert(offsetof(RenderFragUniformBlock, watch_mask) == 52 && offsetof(RenderFragUniformBlock, watch_address) == 56, "fetch_blend.cpp reads them there");
 static_assert(sizeof(RenderFragUniformBlock) % 16 == 0, "RenderFragUniformBlock must stay a multiple of 16 bytes");
 
 enum FragUniformFieldId : uint32_t {

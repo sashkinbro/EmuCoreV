@@ -31,6 +31,9 @@ namespace shader {
 // words: a translated and simplified fragment program (spirv_simplify.h) with its fetch read from the float subpass input. False: the
 // program uses the colour in a way that cannot be doubled; the words are unchanged. Whether the result draws the same picture is what
 // FetchLiftModule::evaluate proves for a draw.
-bool make_fetch_blend(std::vector<uint32_t> &words);
+// watched: the program also compares, for every fragment, what the blend unit makes of s and f with s + dst * f. Where they differ by more than
+// half a step of an 8-bit channel it writes 1 to the word at RenderFragUniformBlock::watch_address (channels outside of watch_mask are not
+// looked at). Only for programs that end where they have written their colour.
+bool make_fetch_blend(std::vector<uint32_t> &words, bool watched = false);
 
 } // namespace shader

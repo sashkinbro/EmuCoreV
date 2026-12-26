@@ -1421,6 +1421,16 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
     {
         default_buffer = vkutil::Buffer(KiB(4));
         default_buffer.init_buffer(vk::BufferUsageFlagBits::eVertexBuffer);
+        if (supported_mapping_methods_mask > 1 && dual_source_blend && gpu_caps.fragment_stores_and_atomics) { // > 1: the GPU knows addresses
+            fetch_watch_buffer = vkutil::Buffer(renderer::FetchWatch::bytes);
+            constexpr vma::AllocationCreateInfo watched = {
+                .flags = vma::AllocationCreateFlagBits::eHostAccessRandom | vma::AllocationCreateFlagBits::eMapped,
+                .usage = vma::MemoryUsage::eAutoPreferHost,
+                .requiredFlags = vk::MemoryPropertyFlagBits::eHostCoherent,
+            };
+            fetch_watch_buffer.init_buffer(vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eShaderDeviceAddress, watched);
+            fetch_watch.start(static_cast<uint32_t *>(fetch_watch_buffer.mapped_data), device.getBufferAddress(vk::BufferDeviceAddressInfo{ .buffer = fetch_watch_buffer.buffer }));
+        }
 
         // create the default image, it must be cleared then transitioned
         default_image = vkutil::Image(1, 1, vk::Format::eR8G8B8A8Unorm);
@@ -2143,6 +2153,8 @@ void VKState::cleanup() {
     default_image.destroy();
     default_raw_image.destroy();
     default_buffer.destroy();
+    fetch_watch.stop();
+    fetch_watch_buffer.destroy();
 
     for (auto &pool : frame_descriptor_pools)
         device.destroy(pool);
@@ -2376,7 +2388,6 @@ void VKState::swap_window() {
     const bool presented = screen_renderer.swap_window();
     restore_presentation.presented(restore_presentation_ticket, presented);
     restore_presentation_ticket = {};
-    pipeline_cache.last_present_ms.store(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(), std::memory_order_relaxed);
 
     // Android asked us to give memory back!
     const int trim_level = mem_diag::pending_trim_level.exchange(-1, std::memory_order_relaxed);

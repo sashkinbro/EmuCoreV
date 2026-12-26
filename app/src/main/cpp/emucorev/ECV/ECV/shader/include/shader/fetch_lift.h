@@ -33,6 +33,10 @@
 // More programs do an ordinary blend by themselves: o = s + dst * f, with s and f different in every fragment (textures, varyings). Such a
 // draw is a blend with two sources (ONE, SRC1), fed by the variant of fetch_blend.h that outputs s and f. This holds when s >= 0 and f lies
 // in [0, 1] for every fragment of the draw; the analysis proves it with bounds for the unknown values.
+//
+// Where the light of a scene comes from the vertices, nothing bounds it, though it never is negative. Such a draw is blended on trust: the
+// variant checks every fragment itself and writes a word when the blend unit would have drawn another colour (fetch_blend.h). From then on
+// the program reads the colour again.
 
 #include <cstddef>
 #include <cstdint>
@@ -61,6 +65,8 @@ struct FetchLiftIo {
     bool block_decides_per_draw = true;
     // with block_decides_per_draw = false: from this offset on the block is the draw's own data all the same (its constants)
     uint32_t block_draw_data = ~0u;
+    // the caller can draw a program that watches its bounds itself: Unproven is an answer and no refusal
+    bool can_watch = false;
 };
 
 // How a fetching draw is drawn without reading the colour
@@ -68,11 +74,13 @@ enum class FetchLift : uint8_t {
     None, // it reads the colour
     Scale, // Hints::fetch_as_one, dst * src
     Blend, // Hints::fetch_as_blend, src0 + dst * src1
+    Watched, // Hints::fetch_as_blend with fetch_watched, the same on trust
 };
 
 enum class FetchLiftStatus : uint8_t {
     Lift, // factor[] holds F_c of every written channel
     Blend, // every written channel is s + dst * f with s >= 0 and f in [0, 1]
+    Unproven, // every written channel is s + dst * f, but nothing is known about s and f (FetchLiftIo::can_watch)
     Refused, // this program never lifts (its fetched colour is used in another way)
     RefusedForDraw, // the program lifts in general but not with the values of this draw
 };
@@ -100,6 +108,9 @@ public:
 
     // the program can be turned into its two-source variant (make_fetch_blend)
     virtual bool can_blend() = 0;
+    // the same for the variant that watches its bounds
+    virtual bool can_watch() = 0;
+    uint32_t watch_word = 0; // renderer/fetch_watch.h, 0: none yet
 };
 
 } // namespace shader

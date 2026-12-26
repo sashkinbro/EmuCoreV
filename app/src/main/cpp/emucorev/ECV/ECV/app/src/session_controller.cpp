@@ -30,6 +30,7 @@
 #include <io/state.h>
 #include <kernel/state.h>
 #include <motion/state.h>
+#include <renderer/shaders.h>
 #include <renderer/functions.h>
 #include <util/guest_clock.h>
 #include <util/log.h>
@@ -162,6 +163,8 @@ bool AppSessionController::load_and_run(bool restore_state) {
         // are needed here; do not execute another guest timeline before Load.
         start_sync_thread(emuenv);
     } else if (run_app(emuenv, main_module_id, active_launch_request) != Success) {
+        if (emuenv.renderer->precompile_requested)
+            renderer::shader_cache_end_warmup(*emuenv.renderer); // not the fault of the shaders
         return false;
     }
 

@@ -59,6 +59,10 @@ struct Hints {
     // sources of the attachment, and the pipeline blends them. No input attachment is declared.
     bool fetch_as_blend = false;
 
+    // With fetch_as_blend: nobody has proven the bounds of the two sources, so the program tells the renderer when a fragment leaves them
+    // (RenderFragUniformBlock::watch_address)
+    bool fetch_watched = false;
+
     // The draw samples a texture that is a view of a surface of another scale or format: the module carries the corrections for it
     // (SAMPLER_CASTS_SPECIALIZATION_ID). Few draws do, and the corrections are a quarter of a module.
     bool sampler_casts = false;

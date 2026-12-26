@@ -6773,6 +6773,10 @@ EXPORT(int, sceGxmShaderPatcherRegisterProgram, SceGxmShaderPatcher *shaderPatch
 
     SceGxmRegisteredProgram *const rp = programId->get(emuenv.mem);
     rp->program = programHeader;
+#if ECV_LAB_PROF && defined(__ANDROID__)
+    // lab: the order of registration (core-lab/gxpscan/guess.py)
+    __android_log_print(ANDROID_LOG_INFO, "ECVPAIR", "R at=%08x thread=%d", programHeader.address(), thread_id);
+#endif
 
     return 0;
 }

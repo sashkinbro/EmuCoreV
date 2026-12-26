@@ -66,6 +66,7 @@ struct Lane {
     uint8_t kind = L_FREE;
     uint8_t ext = 0; // a Const computed from the draw's data (a decision taken on it depends on the draw)
     uint8_t ch[2] = {}; // Scaled, Affine: ch[0]; Packed: channel of the lo / hi half
+    uint8_t cut[2] = {}; // Affine: a half may have saturated it by a visible amount, so nothing may be computed from it any more (bounds_may_miss)
     uint8_t half[2] = {}; // Packed: kind of the lo / hi half (the bits of a known one are in `bits`)
     uint32_t bits = 0;
     float k[2] = {};
@@ -74,6 +75,8 @@ struct Lane {
 
 // a value was refused because of the bounds of the draw's data: another draw of the same program can do better
 thread_local bool refused_by_bounds = false;
+// FetchLiftIo::can_watch: a value that is linear in dst is kept when nothing bounds its two parts (the bounds are infinite then)
+thread_local bool bounds_may_miss = false;
 
 uint32_t f2u(float f) {
     uint32_t u;
@@ -221,8 +224,10 @@ Lane range(float lo, float hi) {
 }
 
 Lane affine(uint8_t ch, const Form &f) {
-    if (!std::isfinite(f.lo) || !std::isfinite(f.hi) || !std::isfinite(f.flo) || !std::isfinite(f.fhi))
-        return bounds_poison();
+    if (!std::isfinite(f.lo) || !std::isfinite(f.hi) || !std::isfinite(f.flo) || !std::isfinite(f.fhi)) {
+        if (!bounds_may_miss || std::isnan(f.lo) || std::isnan(f.hi) || std::isnan(f.flo) || std::isnan(f.fhi))
+            return bounds_poison();
+    }
     Lane l;
     l.kind = L_AFFINE;
     l.ch[0] = ch;
@@ -250,6 +255,29 @@ Form form_of(const Lane &l) {
     return l.kind == L_SCALED ? Form{ 0.0f, 0.0f, l.k[0], l.k[0] } : l.form[0];
 }
 
+// The bounds of the other side of an operation with a linear value. An unknown one has none, which only a watched blend can use.
+bool as_partner(const Lane &l, float &lo, float &hi) {
+    if (as_range(l, lo, hi))
+        return true;
+    if (!bounds_may_miss || l.kind != L_FREE)
+        return false;
+    hi = std::numeric_limits<float>::infinity();
+    lo = -hi;
+    return true;
+}
+
+// a linear value that has been through the saturation of a half, or may have become infinite in one
+Lane saturated(const Lane &l) {
+    Lane r = l;
+    const Form f = l.kind == L_SCALED ? Form{ 0.0f, 0.0f, l.k[0], l.k[0] } : l.form[0];
+    // Such a value is beyond 65504. While dst moves it by a few units only, so it stays, whatever is computed from it: far outside of what
+    // an attachment holds, or the units are nothing. A larger factor makes a bend within the range of dst.
+    constexpr float few = 16.0f;
+    if (!(f.flo >= -few && f.fhi <= few))
+        r.cut[0] = 1;
+    return r;
+}
+
 // the bounds of an affine value over dst in [0, 1]
 void affine_range(const Lane &l, float &lo, float &hi) {
     const Form f = form_of(l);
@@ -273,6 +301,8 @@ void mul_bounds(float alo, float ahi, float blo, float bhi, float &lo, float &hi
 }
 
 Lane fmul(const Lane &a, const Lane &b) {
+    if (a.cut[0] || b.cut[0])
+        return bounds_poison();
     if (both_const(a, b))
         return cstf(fv(a) * fv(b), a.ext | b.ext);
     if (a.kind == L_SCALED && b.kind == L_CONST)
@@ -281,7 +311,7 @@ Lane fmul(const Lane &a, const Lane &b) {
         return scaled(b.ch[0], b.k[0] * fv(a));
     const Lane &x = is_affine(b) ? b : a, &y = is_affine(b) ? a : b;
     float ylo, yhi;
-    if (as_range(y, ylo, yhi)) {
+    if (is_affine(x) ? as_partner(y, ylo, yhi) : as_range(y, ylo, yhi)) {
         if (is_affine(x)) {
             const Form f = form_of(x);
             Form r;
@@ -304,6 +334,8 @@ bool is_zero(const Lane &l) {
 }
 
 Lane fadd(const Lane &a, const Lane &b) {
+    if (a.cut[0] || b.cut[0])
+        return bounds_poison();
     if (both_const(a, b))
         return cstf(fv(a) + fv(b), a.ext | b.ext);
     if (is_affine(a) && is_zero(b))
@@ -320,7 +352,7 @@ Lane fadd(const Lane &a, const Lane &b) {
     }
     const Lane &x = is_affine(b) ? b : a, &y = is_affine(b) ? a : b;
     float ylo, yhi;
-    if (as_range(y, ylo, yhi)) {
+    if (is_affine(x) ? as_partner(y, ylo, yhi) : as_range(y, ylo, yhi)) {
         if (is_affine(x)) {
             const Form f = form_of(x);
             return affine(x.ch[0], { f.lo + ylo, f.hi + yhi, f.flo, f.fhi });
@@ -333,6 +365,8 @@ Lane fadd(const Lane &a, const Lane &b) {
 }
 
 Lane fneg(const Lane &a) {
+    if (a.cut[0])
+        return bounds_poison();
     if (a.kind == L_CONST)
         return cst(a.bits ^ 0x80000000u, a.ext);
     if (a.kind == L_SCALED)
@@ -346,6 +380,8 @@ Lane fneg(const Lane &a) {
 }
 
 Lane fabs_lane(const Lane &a) {
+    if (a.cut[0])
+        return bounds_poison();
     if (a.kind == L_CONST)
         return cst(a.bits & 0x7FFFFFFFu, a.ext);
     if (a.kind == L_SCALED)
@@ -377,6 +413,9 @@ Lane fminmax_lane(const Lane &a, const Lane &b, bool max) {
             return s;
         if (max ? clo >= hi : chi <= lo)
             return c;
+        // the saturation of a half
+        if (bounds_may_miss && (max ? chi <= -65504.0f : clo >= 65504.0f))
+            return saturated(s);
         return bounds_poison();
     }
     const bool ra = as_range(a, lo, hi), rb = as_range(b, clo, chi);
@@ -402,14 +441,20 @@ Lane fmin_lane(const Lane &a, const Lane &b) {
 // one of the two, it is not known which
 Lane either(const Lane &a, const Lane &b) {
     float alo, ahi, blo, bhi;
-    const bool ra = as_range(a, alo, ahi), rb = as_range(b, blo, bhi);
+    bool ra = as_range(a, alo, ahi), rb = as_range(b, blo, bhi);
     if (ra && rb)
         return range(std::min(alo, blo), std::max(ahi, bhi));
+    if (is_affine(b))
+        ra = ra || as_partner(a, alo, ahi);
+    if (is_affine(a))
+        rb = rb || as_partner(b, blo, bhi);
     if ((is_affine(a) || ra) && (is_affine(b) || rb)) {
         if (is_affine(a) && is_affine(b) && a.ch[0] != b.ch[0])
             return poison();
         const Form x = ra ? Form{ alo, ahi, 0.0f, 0.0f } : form_of(a), y = rb ? Form{ blo, bhi, 0.0f, 0.0f } : form_of(b);
-        return affine(ra ? b.ch[0] : a.ch[0], { std::min(x.lo, y.lo), std::max(x.hi, y.hi), std::min(x.flo, y.flo), std::max(x.fhi, y.fhi) });
+        Lane r = affine(ra ? b.ch[0] : a.ch[0], { std::min(x.lo, y.lo), std::max(x.hi, y.hi), std::min(x.flo, y.flo), std::max(x.fhi, y.fhi) });
+        r.cut[0] = a.cut[0] | b.cut[0];
+        return r;
     }
     return opaque(a, b);
 }
@@ -427,7 +472,7 @@ Lane round_to_half(const Lane &l) {
         float lo, hi;
         affine_range(l, lo, hi);
         if (lo < -65504.0f || hi > 65504.0f)
-            return bounds_poison();
+            return bounds_may_miss ? saturated(l) : bounds_poison();
     }
     return l;
 }
@@ -436,6 +481,7 @@ Lane round_to_half(const Lane &l) {
 struct HalfLane {
     uint8_t kind = L_FREE;
     uint8_t ch = 0;
+    uint8_t cut = 0;
     uint16_t bits = 0;
     float k = 0.0f;
     Form form;
@@ -463,6 +509,7 @@ HalfLane half_of(const Lane &value) {
     HalfLane h;
     h.kind = l.kind;
     h.ch = l.ch[0];
+    h.cut = l.cut[0];
     h.k = l.k[0];
     h.form = l.form[0];
     return h;
@@ -475,6 +522,7 @@ void split_halves(const Lane &l, HalfLane out[2]) {
         } else if (l.kind == L_PACKED) {
             out[i].kind = l.half[i];
             out[i].ch = l.ch[i];
+            out[i].cut = l.cut[i];
             out[i].k = l.k[i];
             out[i].form = l.form[i];
         } else {
@@ -495,6 +543,7 @@ Lane join_halves(const HalfLane &lo, const HalfLane &hi, uint8_t ext) {
     for (int i = 0; i < 2; i++) {
         l.half[i] = halves[i]->kind;
         l.ch[i] = halves[i]->ch;
+        l.cut[i] = halves[i]->cut;
         l.k[i] = halves[i]->k;
         l.form[i] = halves[i]->form;
         l.bits |= static_cast<uint32_t>(halves[i]->bits) << (16 * i);
@@ -515,7 +564,10 @@ void unpack_half(const Lane &l, Lane out[2]) {
         case L_CONST: out[i] = cstf(half_to_float(h.bits), l.ext); break;
         case L_SCALED: out[i] = scaled(h.ch, h.k); break;
         case L_RANGE: out[i] = range(h.form.lo, h.form.hi); break;
-        case L_AFFINE: out[i] = affine(h.ch, h.form); break;
+        case L_AFFINE:
+            out[i] = affine(h.ch, h.form);
+            out[i].cut[0] = h.cut;
+            break;
         case L_POISON: out[i] = poison(); break;
         default: out[i] = free_lane(); break;
         }
@@ -719,6 +771,7 @@ public:
     std::vector<uint8_t> ways;
     size_t ways_met = 0;
     uint32_t fruitless = 0;
+    bool watch_tried = false, watch_possible = false;
     bool blend_tried = false, blend_possible = false; // make_fetch_blend, tried when a draw first asks for it
 
     // the constants and the global variables as init_globals leaves them: computed once for the same specialization values
@@ -769,6 +822,7 @@ public:
     bool parse_module(const uint32_t *code, size_t count);
     FetchLiftResult evaluate(const FetchLiftIo &io, uint32_t write_mask) override;
     bool can_blend() override;
+    bool can_watch() override;
 
     // both ways of a branch on an unknown value are followed, one run each
     bool choose_way() {
@@ -2563,6 +2617,7 @@ FetchLiftResult Module::evaluate(const FetchLiftIo &io_, uint32_t write_mask) {
     failed = false;
     failed_on_draw = false;
     refused_by_bounds = false;
+    bounds_may_miss = io_.can_watch;
 
     if (base_ready && base_still_valid()) {
         for (size_t i = 0; i < paths.size(); i++) {
@@ -2646,6 +2701,15 @@ bool Module::can_blend() {
         blend_possible = make_fetch_blend(variant);
     }
     return blend_possible;
+}
+
+bool Module::can_watch() {
+    if (!watch_tried) {
+        watch_tried = true;
+        std::vector<uint32_t> variant = words;
+        watch_possible = make_fetch_blend(variant, true);
+    }
+    return watch_possible;
 }
 
 static uint64_t hash_words(const std::vector<uint32_t> &words) {
@@ -2758,20 +2822,30 @@ void Module::read_factors(uint32_t write_mask, const std::array<Lane, 4> &colour
     // s + dst * f: the blend unit clamps s and f to [0, 1] before it uses them, the attachment only the sum. That is the same for s >= 0 and
     // f in [0, 1]. The slack is far below a step of an 8-bit channel.
     constexpr float slack = 1.0f / 8192.0f;
+    bool unproven = false;
     for (uint32_t c = 0; c < 4; c++) {
         if (!(write_mask & (1u << c)))
             continue;
         const Lane &l = colour[c];
         float lo, hi;
+        bool linear = true;
         if (as_range(l, lo, hi)) {
             if (lo >= -slack)
                 continue;
+            refused_by_bounds = true;
+        } else if (bounds_may_miss && l.kind == L_FREE) {
             refused_by_bounds = true;
         } else if (is_affine(l) && l.ch[0] == c) {
             const Form f = form_of(l);
             if (f.lo >= -slack && f.flo >= -slack && f.fhi <= 1.0f + slack)
                 continue;
             refused_by_bounds = true;
+        } else {
+            linear = false; // another channel's colour, or no blend at all
+        }
+        if (bounds_may_miss && linear) {
+            unproven = true;
+            continue;
         }
         const Form f = is_affine(l) ? form_of(l) : l.form[0];
         result.refused_channel = static_cast<uint8_t>(c);
@@ -2782,7 +2856,7 @@ void Module::read_factors(uint32_t write_mask, const std::array<Lane, 4> &colour
         fail();
         return;
     }
-    result.status = FetchLiftStatus::Blend;
+    result.status = unproven ? FetchLiftStatus::Unproven : FetchLiftStatus::Blend;
 }
 
 } // namespace

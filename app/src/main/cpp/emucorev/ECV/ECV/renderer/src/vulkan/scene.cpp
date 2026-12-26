@@ -993,7 +993,8 @@ static shader::FetchLiftResult fetch_lift_refusal; // the last answer, for the l
 // draw needs no input attachment read, no self-dependency and no per-primitive split. Proven per draw from the translated program and the
 // draw's own uniform data; any doubt keeps the exact fetch path.
 // A program that does an ordinary blend by itself (o = s + dst * f) is likewise given to the blend unit, with two sources (fetch_blend.h).
-static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const char *&why) {
+// large: the draw has so many primitives that reading the colour in their order costs more than the draw itself (serialize_fbfetch_primitives)
+static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const bool large, const char *&why) {
     VKState &state = context.state;
     const GxmRecordState &record = context.record;
     if (!state.features.direct_fragcolor || !state.features.enable_memory_mapping || !fragment_program_gxp.is_frag_color_used())
@@ -1032,6 +1033,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     hints.ms_color_input = false;
     hints.fetch_as_one = false;
     hints.fetch_as_blend = false;
+    hints.fetch_watched = false;
     hints.sampler_casts = false; // a sampled colour is unknown to the analysis, corrected or not
     std::shared_ptr<shader::FetchLiftModule> &slot = state.pipeline_cache.fetch_lift_slot(fragment_program_gxp, vk_fragment, hints);
     if (!slot)
@@ -1058,6 +1060,7 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     shader::FetchLiftIo io;
     io.block_decides_per_draw = false;
     io.block_draw_data = Block::get_constants_offset(buffer_count);
+    io.can_watch = state.fetch_watch.ready();
     // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off. A sampled colour is unknown to it
     // with and without the cast corrections. A colour that is blended is rounded by the program.
     io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
@@ -1127,6 +1130,32 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
         }
         return slot->can_blend() ? shader::FetchLift::Blend : (why = "blend: program", shader::FetchLift::None);
     }
+    if (result.status == shader::FetchLiftStatus::Unproven) {
+        // An ordinary blend whose light nobody bounds: worth a try where the other way is one primitive after the other
+        if (!large)
+            return (why = "watched: small", shader::FetchLift::None);
+        if (!slot->can_watch())
+            return (why = "watched: program", shader::FetchLift::None);
+        if (!state.fetch_watch.trusts(slot->watch_word)) {
+#ifndef NDEBUG
+            static std::unordered_set<uint32_t> named;
+            if (named.insert(slot->watch_word).second)
+                LOG_WARN("fetch lift: program {:02x}{:02x}{:02x}{:02x} left the bounds of the blend", vk_fragment.hash[0], vk_fragment.hash[1], vk_fragment.hash[2], vk_fragment.hash[3]);
+#endif
+            return (why = "watched: left the bounds", shader::FetchLift::None);
+        }
+        const uint64_t word = state.fetch_watch.address_of(slot->watch_word);
+        auto &watch = context.curr_frag_ublock.base_block;
+        watch.watch_mask = write_mask;
+        watch.watch_address[0] = static_cast<uint32_t>(word);
+        watch.watch_address[1] = static_cast<uint32_t>(word >> 32);
+#ifndef NDEBUG
+        static std::unordered_set<uint32_t> named;
+        if (named.insert(slot->watch_word).second)
+            LOG_WARN("fetch lift: program {:02x}{:02x}{:02x}{:02x} is blended on trust", vk_fragment.hash[0], vk_fragment.hash[1], vk_fragment.hash[2], vk_fragment.hash[3]);
+#endif
+        return shader::FetchLift::Watched;
+    }
     if (result.status != shader::FetchLiftStatus::Lift)
         return (why = "refused for draw", shader::FetchLift::None);
     for (uint32_t c = 0; c < 4; c++) {
@@ -1138,16 +1167,16 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     return shader::FetchLift::Scale;
 }
 
-static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp) {
+static shader::FetchLift decide_fetch_lift(VKContext &context, MemState &mem, const SceGxmFragmentProgram &gxm_fragment_program, const SceGxmProgram &fragment_program_gxp, const bool large) {
     const char *why = "";
-    const shader::FetchLift lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, why);
-#if ECV_ORACLE
+    const shader::FetchLift lift = decide_fetch_lift_impl(context, mem, gxm_fragment_program, fragment_program_gxp, large, why);
+#if ECV_ORACLE || !defined(NDEBUG)
     // debug builds: log each distinct (program, reason) decision at most once per session
     if (fragment_program_gxp.is_frag_color_used()) {
         static std::unordered_set<uint64_t> logged;
         uint64_t key = 0;
         std::memcpy(&key, gxm_fragment_program.renderer_data->hash.data(), sizeof(key));
-        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : why;
+        const char *now = lift == shader::FetchLift::Scale ? "lifted" : lift == shader::FetchLift::Blend ? "blended" : lift == shader::FetchLift::Watched ? "blended on trust" : why;
         const uint64_t pair_key = key ^ (reinterpret_cast<uintptr_t>(now) * 0x9e3779b97f4a7c15ull);
         if (logged.size() < 4096 && logged.insert(pair_key).second) {
             LOG_WARN("fetch lift {:016x}: {}", key, now);
@@ -1351,8 +1380,17 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const SceGxmProgram &fragment_program_gxp = *renderer::get_program(gxm_fragment_program, mem);
     finish_draw_constants(context, context.curr_vert_ublock, true, context.record.vertex_program.get(mem)->renderer_data->constants);
     finish_draw_constants(context, context.curr_frag_ublock, false, gxm_fragment_program.renderer_data->constants);
+#ifndef NDEBUG
+    // host replay (debug builds only): small draws are blended on trust as well, so that a few captured frames try more programs
+    static const bool trust_small = std::getenv("ECV_DBG_TRUST_SMALL") != nullptr;
+#endif
     // a lifted fetching draw (decide_fetch_lift) blends instead of reading the framebuffer: it is not a fetching draw for the pass
-    const shader::FetchLift fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp);
+    const shader::FetchLift fetch_lift = decide_fetch_lift(context, mem, gxm_fragment_program, fragment_program_gxp,
+        context.state.features.serialize_fbfetch_primitives && (instance_count > 1 || count > 24
+#ifndef NDEBUG
+            || trust_small
+#endif
+        ));
     if (fetch_lift != context.fetch_lift) {
         context.fetch_lift = fetch_lift;
         context.refresh_pipeline = true;

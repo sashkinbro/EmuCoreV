@@ -744,3 +744,128 @@ TEST(PrewarmWorkers, HoldKeepsPairJobsBackOnly) {
     w.stop();
     EXPECT_EQ(pairs, 1);
 }
+
+TEST(PrewarmPairs, AGuessedPairCountsOnlyWhenADrawComesForIt) {
+    PrewarmPairs p;
+    const PrewarmPairs::Pair right{ 1, 10 }, wrong{ 1, 11 };
+    EXPECT_TRUE(p.adopt(right));
+    EXPECT_FALSE(p.adopt(right));
+    EXPECT_TRUE(p.adopt(wrong));
+    for (const auto &pair : { right, wrong }) {
+        ASSERT_TRUE(p.begin(pair, 5));
+        p.finish(pair, true);
+    }
+    EXPECT_TRUE(p.built().empty()) << "a guess is not worth building for further surfaces";
+    EXPECT_TRUE(p.settle(right));
+    EXPECT_TRUE(p.settle(right));
+    const auto built = p.built();
+    ASSERT_EQ(built.size(), 1u);
+    EXPECT_EQ(built[0], right);
+    const auto c = p.get_counters();
+    EXPECT_EQ(c.guessed, 2u);
+    EXPECT_EQ(c.guessed_right, 1u);
+}
+
+TEST(PrewarmWorkers, SpareWorkOnlyWhenNothingIsQueuedOrHeld) {
+    PrewarmWorkers w;
+    std::atomic<int> given{ 0 }, spare_done{ 0 }, queued_done{ 0 };
+    w.configure(
+        2, [&](const PrewarmJob &job) { (job.guessed ? spare_done : queued_done)++; }, {},
+        [&]() -> PrewarmWorkers::Spare {
+            if (given.fetch_add(1) < 5)
+                return { .job = PrewarmJob{ .kind = PrewarmJob::Kind::Pair, .guessed = true } };
+            return {};
+        });
+    {
+        const PrewarmWorkers::Hold hold(w);
+        w.offer_spare();
+        w.enqueue({ .kind = PrewarmJob::Kind::Shader });
+        while (queued_done == 0)
+            std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(30));
+        EXPECT_EQ(spare_done, 0);
+    }
+    w.wait_idle();
+    EXPECT_EQ(spare_done, 5);
+    // nothing asks again by itself
+    const int asked = given;
+    std::this_thread::sleep_for(PrewarmWorkers::spare_retry + std::chrono::milliseconds(100));
+    EXPECT_EQ(given, asked);
+}
+
+TEST(PrewarmWorkers, SpareWorkForLaterIsAskedForAgain) {
+    PrewarmWorkers w;
+    std::atomic<bool> loading{ false }, taken{ false };
+    std::atomic<int> done{ 0 }, asked{ 0 };
+    w.configure(
+        2, [&](const PrewarmJob &) { done++; }, {},
+        [&]() -> PrewarmWorkers::Spare {
+            asked++;
+            if (!loading)
+                return { .job = std::nullopt, .later = true };
+            if (taken.exchange(true))
+                return {};
+            return { .job = PrewarmJob{ .kind = PrewarmJob::Kind::Pair, .guessed = true } };
+        });
+    w.offer_spare();
+    std::this_thread::sleep_for(PrewarmWorkers::spare_retry * 2 + std::chrono::milliseconds(100));
+    EXPECT_EQ(done, 0);
+    EXPECT_GE(asked, 2);
+    EXPECT_LE(asked, 12) << "it waits between two questions";
+    loading = true;
+    for (int i = 0; i < 1000 && done == 0; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    EXPECT_EQ(done, 1);
+    w.stop(); // also while it would ask again
+}
+
+TEST(PrewarmScheduler, TellsHowManyJobsAreNotDone) {
+    PrewarmScheduler s;
+    std::vector<PrewarmEntry> entries(3);
+    for (uint64_t i = 0; i < 3; i++)
+        entries[i] = { .key = i + 1, .check = 0, .vertex_id = 10 + i, .fragment_id = 20 + i, .state = {} };
+    s.load(entries);
+    EXPECT_EQ(s.outstanding(), 0u) << "programs nobody has registered are not waited for";
+    for (uint64_t i = 0; i < 2; i++) {
+        s.on_registered(PrewarmSide::Vertex, 10 + i);
+        s.on_registered(PrewarmSide::Fragment, 20 + i);
+    }
+    EXPECT_EQ(s.outstanding(), 2u);
+    PrewarmEntry e;
+    ASSERT_TRUE(s.begin(1, e));
+    EXPECT_EQ(s.outstanding(), 2u);
+    s.finish(1, 77);
+    EXPECT_EQ(s.outstanding(), 1u);
+    ASSERT_TRUE(s.begin(2, e));
+    s.finish(2, 0);
+    EXPECT_EQ(s.outstanding(), 0u) << "a failed one is done as well";
+}
+
+TEST(LoadingSignal, KnowsLoadingFromPlaying) {
+    LoadingSignal signal;
+    EXPECT_TRUE(signal.draws_nothing(5)) << "before the first picture, whatever the clock says";
+    EXPECT_TRUE(signal.loads(5));
+    signal.drew(10000);
+    EXPECT_FALSE(signal.draws_nothing(10250));
+    EXPECT_FALSE(signal.loads(10250)) << "a game that plays is left alone";
+    EXPECT_TRUE(signal.draws_nothing(10251));
+    // an animated loading screen: pictures all the time, but programs are made
+    signal.made_program(10300);
+    signal.drew(10310);
+    EXPECT_TRUE(signal.loads(10320));
+    EXPECT_FALSE(signal.draws_nothing(10320)) << "the background threads keep their low priority";
+    signal.drew(11900);
+    EXPECT_FALSE(signal.loads(11910)) << "a while after the last program it plays again";
+}
+
+TEST(PreparationProgress, NeverGoesBackAndEndsAtTheTotal) {
+    PreparationProgress progress(10, 5);
+    EXPECT_EQ(progress.total(), 15);
+    EXPECT_EQ(progress.update(0, 5), 0);
+    EXPECT_EQ(progress.update(4, 3), 6);
+    EXPECT_EQ(progress.update(4, 40), 6) << "the running game brought programs of other pipelines";
+    EXPECT_EQ(progress.update(10, 9), 12);
+    EXPECT_EQ(progress.update(10, 0), 15);
+    EXPECT_EQ(progress.update(10, 3), 15) << "what comes later is not waited for";
+    EXPECT_EQ(PreparationProgress(0, 0).update(0, 7), 0);
+}

@@ -38,6 +38,10 @@
 #include <map>
 #include <optional>
 #include <string>
+#if ECV_LAB_PROF && defined(__ANDROID__)
+#include <string_view>
+#include <sys/system_properties.h>
+#endif
 #include <string_view>
 #include <thread>
 #include <vector>
@@ -202,6 +206,7 @@ struct State {
 
     std::vector<ShadersHash> precompile_queue;
     bool precompile_requested = false;
+    int precompile_pipelines = 0; // pipelines the prewarm threads make before the game starts
     std::atomic<bool> precompile_complete{ false };
     std::atomic<int> precompile_progress{ 0 }; // written by the render thread, read by a save-state load waiting for the launch precompile
     int precompile_total = 0;
@@ -324,6 +329,12 @@ struct State {
     void set_app(const char *title_id, const char *self_name) {
         current_title_id = title_id ? title_id : "";
         shaders_path = cache_path / "shaders" / title_id / self_name;
+#if ECV_LAB_PROF && defined(__ANDROID__)
+        // lab: `setprop debug.ecv.cold NAME` plays with an empty cache of its own; the one of the user stays as it is
+        char cold[PROP_VALUE_MAX]{};
+        if (__system_property_get("debug.ecv.cold", cold) > 0 && std::string_view(cold).find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789") == std::string_view::npos)
+            shaders_path = cache_path / "shaders-lab" / cold / title_id / self_name;
+#endif
         shaders_log_path = log_path / "shaderlog" / title_id / self_name;
     }
 };

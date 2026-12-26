@@ -21,6 +21,7 @@
 
 #include <gtest/gtest.h>
 
+#include <renderer/fetch_watch.h>
 #include <shader/fetch_blend.h>
 #include <shader/fetch_lift.h>
 
@@ -44,11 +45,12 @@ std::unique_ptr<FetchLiftModule> parse(const uint32_t (&words)[N]) {
     return FetchLiftModule::parse(words, N);
 }
 
-FetchLiftResult run(FetchLiftModule &module, const float k[4], uint32_t write_mask = 0xF, uint32_t unit_inputs = 0) {
+FetchLiftResult run(FetchLiftModule &module, const float k[4], uint32_t write_mask = 0xF, uint32_t unit_inputs = 0, bool can_watch = false) {
     float block[8] = {};
     std::memcpy(block + 4, k, sizeof(float) * 4);
     FetchLiftIo io;
     io.unit_inputs = unit_inputs;
+    io.can_watch = can_watch;
     io.read_block = [&](uint32_t set, uint32_t binding, uint32_t offset, uint32_t size, void *out) {
         if (set != 0 || binding != 1 || offset + size > sizeof(block))
             return false;
@@ -178,7 +180,7 @@ TEST(FetchLift, BlendByAnUnboundedFactorRefuses) {
 namespace {
 
 struct Seen {
-    int input_attachments = 0, reads = 0, second_sources = 0, stores = 0, interfaces = 0, kills = 0;
+    int addressing = 0, early_tests = 0, flags = 0, input_attachments = 0, reads = 0, second_sources = 0, stores = 0, interfaces = 0, kills = 0;
 };
 
 Seen look(const std::vector<uint32_t> &words) {
@@ -188,7 +190,12 @@ Seen look(const std::vector<uint32_t> &words) {
         const uint32_t n = w[0] >> 16;
         switch (w[0] & 0xFFFFu) {
         case 15: seen.interfaces = static_cast<int>(n) - 5; break; // OpEntryPoint, "main" takes two words
-        case 62: seen.stores++; break;
+        case 14: seen.addressing = static_cast<int>(w[1]); break;
+        case 16: seen.early_tests += w[2] == 9; break; // EarlyFragmentTests
+        case 62:
+            seen.stores++;
+            seen.flags += n == 5 && w[3] == 2 && w[4] == 4; // Aligned 4: through an address
+            break;
         case 71:
             seen.input_attachments += w[2] == 43; // InputAttachmentIndex
             seen.second_sources += w[2] == 32 && w[3] == 1; // Index
@@ -202,9 +209,9 @@ Seen look(const std::vector<uint32_t> &words) {
 }
 
 template <size_t N>
-bool blend_variant(const uint32_t (&words)[N], std::vector<uint32_t> &out) {
+bool blend_variant(const uint32_t (&words)[N], std::vector<uint32_t> &out, bool watched = false) {
     out.assign(words, words + N);
-    return shader::make_fetch_blend(out);
+    return shader::make_fetch_blend(out, watched);
 }
 
 } // namespace
@@ -227,6 +234,80 @@ TEST(FetchBlend, ABranchOnTheColourCannotBeDoubled) {
     EXPECT_TRUE(std::equal(words.begin(), words.end(), std::begin(kBranchOnDst), std::end(kBranchOnDst)));
     std::vector<uint32_t> junk = { 0x07230203u, 0x00010000u, 0, 16, 0, 0xFFFFFFFFu, 1, 2 };
     EXPECT_FALSE(shader::make_fetch_blend(junk));
+}
+
+// Mortal Kombat's invisible Reptile: an ordinary overlay, but its light comes from the vertices and nothing bounds it. Reading the colour
+// for it meant one triangle after the other on an Adreno 750, 20 frames a second.
+TEST(FetchLift, AnOverlayOfUnboundedLightIsBlendedOnTrustOnly) {
+    auto module = parse(kOverlay);
+    ASSERT_TRUE(module);
+    const float k[4] = { 0.5f, 2.0f, 1.0f, 1.0f };
+    const FetchLiftStatus proven = run(*module, k).status;
+    EXPECT_TRUE(proven == FetchLiftStatus::Refused || proven == FetchLiftStatus::RefusedForDraw);
+    module = parse(kOverlay);
+    EXPECT_EQ(run(*module, k, 0xF, 0, true).status, FetchLiftStatus::Unproven);
+    EXPECT_TRUE(module->can_watch());
+    // what can be proven needs no trust
+    auto bounded = parse(kBlendByVarying);
+    EXPECT_EQ(run(*bounded, k, 0xF, 1u << 1, true).status, FetchLiftStatus::Blend);
+}
+
+TEST(FetchLift, TrustIsForBlendsOnly) {
+    const float k[4] = { 0.5f, 0.5f, 0.5f, 0.5f };
+    const auto refused = [&](auto module) {
+        const FetchLiftStatus status = run(*module, k, 0xF, 0, true).status;
+        return status == FetchLiftStatus::Refused || status == FetchLiftStatus::RefusedForDraw;
+    };
+    EXPECT_TRUE(refused(parse(kSaturatesInside))); // right for a colour of 0 and of 1 and wrong in between: the program could not see it
+    EXPECT_TRUE(refused(parse(kSwizzled)));
+    EXPECT_TRUE(refused(parse(kBranchOnDst)));
+}
+
+TEST(FetchBlend, AWatchedVariantReportsThroughItsAddress) {
+    std::vector<uint32_t> words;
+    ASSERT_TRUE(blend_variant(kOverlay, words, true));
+    Seen seen = look(words);
+    EXPECT_EQ(seen.flags, 1);
+    EXPECT_EQ(seen.second_sources, 1);
+    EXPECT_EQ(seen.input_attachments, 0);
+    EXPECT_EQ(seen.early_tests, 1); // hidden fragments are still thrown away before the program runs
+    ASSERT_TRUE(blend_variant(kOverlay, words));
+    seen = look(words);
+    EXPECT_EQ(seen.flags, 0);
+    EXPECT_EQ(seen.early_tests, 0);
+    // a module without addresses learns them; it throws fragments away, so its tests stay late
+    ASSERT_TRUE(blend_variant(kBlendByVarying, words, true));
+    seen = look(words);
+    EXPECT_EQ(seen.flags, 1);
+    EXPECT_EQ(seen.addressing, 5348);
+    EXPECT_EQ(seen.early_tests, 0);
+}
+
+TEST(FetchWatch, AProgramThatHasReportedIsNeverTrustedAgain) {
+    std::vector<uint32_t> memory(renderer::FetchWatch::capacity, 7);
+    renderer::FetchWatch watch;
+    uint32_t first = 0, second = 0;
+    EXPECT_FALSE(watch.ready());
+    EXPECT_FALSE(watch.trusts(first));
+    watch.start(memory.data(), 0x1000);
+    EXPECT_TRUE(watch.trusts(first));
+    EXPECT_TRUE(watch.trusts(second));
+    EXPECT_NE(first, second);
+    EXPECT_NE(first, 0u);
+    memory[(watch.address_of(first) - 0x1000) / 4] = 1; // the GPU
+    EXPECT_FALSE(watch.trusts(first));
+    EXPECT_FALSE(watch.trusts(first));
+    EXPECT_TRUE(watch.trusts(second));
+    // no word left: nobody could report, so nobody is trusted
+    for (uint32_t i = 3; i < renderer::FetchWatch::capacity; i++) {
+        uint32_t word = 0;
+        ASSERT_TRUE(watch.trusts(word));
+        ASSERT_LT(word, renderer::FetchWatch::capacity);
+    }
+    uint32_t late = 0;
+    EXPECT_FALSE(watch.trusts(late));
+    watch.stop();
+    EXPECT_FALSE(watch.trusts(second));
 }
 
 TEST(FetchLift, GarbageIsNotParsed) {

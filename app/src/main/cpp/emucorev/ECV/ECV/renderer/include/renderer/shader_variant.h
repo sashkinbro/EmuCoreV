@@ -265,6 +265,8 @@ inline std::vector<uint8_t> vulkan_shader_variant_key_bytes(bool is_vertex, cons
             put(0x4C, 1);
         if (hints.fetch_as_blend)
             put(0x42, 1);
+        if (hints.fetch_watched)
+            put(0x57, 1);
         // and the one with the corrections of casted textures
         if (hints.sampler_casts)
             put(0x43, 1);
@@ -295,7 +297,7 @@ struct FragmentVariantKey {
         , used_textures_mask(textures_mask)
         , color(canonical_color_hint_key(hints.color_format))
         , vertex_output_mask(hints.vertex_output_mask)
-        , flags((hints.raw_color_attachment_input ? 1u : 0u) | (hints.ms_color_input ? 2u : 0u) | (hints.fetch_as_one ? 4u : 0u) | (hints.sampler_casts ? 8u : 0u) | (hints.fetch_as_blend ? 16u : 0u)) {
+        , flags((hints.raw_color_attachment_input ? 1u : 0u) | (hints.ms_color_input ? 2u : 0u) | (hints.fetch_as_one ? 4u : 0u) | (hints.sampler_casts ? 8u : 0u) | (hints.fetch_as_blend ? 16u : 0u) | (hints.fetch_watched ? 32u : 0u)) {
         for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; ++i) {
             if (textures_mask & (1u << i))
                 textures[i] = canonical_texture_hint_key(hints.fragment_textures[i]);

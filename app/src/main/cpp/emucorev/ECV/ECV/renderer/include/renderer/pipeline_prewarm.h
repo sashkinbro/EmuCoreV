@@ -32,12 +32,15 @@
 #include <xxhash.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
 #include <unordered_map>
 #include <unordered_set>
@@ -214,6 +217,7 @@ struct PrewarmJob {
     uint64_t program_id = 0; // Shader jobs: identity of the program to translate; Pair jobs: the fragment program
     bool from_list = true; // false: a shader job not backed by a list entry (first-run translation at registration)
     uint64_t vertex_id = 0; // Pair jobs: the vertex program
+    bool guessed = false; // Pair jobs: nobody named the pair (pair_guess.h)
     bool further_surface = false; // Pair jobs: built already, now for another surface such programs are drawn to, if there is one; no draw waits for it
 };
 
@@ -434,6 +438,12 @@ public:
         return take_unclaimed_locked();
     }
 
+    // pipelines whose programs are there and that are not made yet
+    size_t outstanding() {
+        std::lock_guard<std::mutex> lock(mutex);
+        return static_cast<size_t>(std::count_if(table.begin(), table.end(), [](const auto &entry) { return entry.second.state == State::Queued || entry.second.state == State::Running; }));
+    }
+
     Counters get_counters() {
         std::lock_guard<std::mutex> lock(mutex);
         return counters;
@@ -508,6 +518,8 @@ public:
         size_t ready = 0; // a draw found its pair built
         size_t missed = 0; // a draw needed a pair that was not built (unknown, not started or failed)
         size_t waited = 0; // a draw waited for a running build (also counted in ready or missed)
+        size_t guessed = 0; // pairs nobody named, built on a guess
+        size_t guessed_right = 0; // of those: a draw came for them
     };
     static constexpr size_t max_layouts = 4; // vertex programs (attribute layouts) built per fragment program
     static constexpr size_t max_pairs = 2048;
@@ -537,13 +549,23 @@ public:
         return out;
     }
 
+    // A pair nobody named (pair_guess.h). False when it is known already.
+    bool adopt(const Pair &pair) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!table.try_emplace(pair, Slot{ State::Queued, 0, true }).second)
+            return false;
+        counters.guessed++;
+        return true;
+    }
+
     // Worker. False when a draw took the pair meanwhile.
     bool begin(const Pair &pair, uint64_t runner) {
         std::lock_guard<std::mutex> lock(mutex);
         const auto it = table.find(pair);
         if (it == table.end() || it->second.state != State::Queued)
             return false;
-        it->second = { State::Running, runner };
+        it->second.state = State::Running;
+        it->second.runner = runner;
         return true;
     }
 
@@ -578,15 +600,19 @@ public:
         }
         const bool built = it != table.end() && it->second.state == State::Built;
         (built ? counters.ready : counters.missed)++;
+        if (built && it->second.guessed) {
+            it->second.guessed = false; // counted once, and a pair like any other from now on
+            counters.guessed_right++;
+        }
         return built;
     }
 
-    // The pairs the driver has seen
+    // The pairs the driver has seen that are drawn, or that the game named: no mere guesses
     std::vector<Pair> built() {
         std::lock_guard<std::mutex> lock(mutex);
         std::vector<Pair> out;
         for (const auto &[pair, slot] : table)
-            if (slot.state == State::Built)
+            if (slot.state == State::Built && !slot.guessed)
                 out.push_back(pair);
         return out;
     }
@@ -627,6 +653,7 @@ private:
     struct Slot {
         State state = State::Queued;
         uint64_t runner = 0;
+        bool guessed = false;
     };
     struct PairHash {
         size_t operator()(const Pair &pair) const { return static_cast<size_t>(XXH3_64bits(&pair, sizeof(pair))); }
@@ -666,6 +693,13 @@ class PrewarmWorkers {
 public:
     using Run = std::function<void(const PrewarmJob &)>;
     using ThreadInit = std::function<void()>;
+    // Work for workers that have nothing else to do, asked for one job at a time; later: there is some, but not at this moment
+    struct Spare {
+        std::optional<PrewarmJob> job;
+        bool later = false;
+    };
+    using MoreFn = std::function<Spare()>;
+    static constexpr std::chrono::milliseconds spare_retry{ 200 };
 
     // hardware_concurrency / 2, at least 1, at most 4
     static unsigned default_thread_count(unsigned hardware_threads) {
@@ -674,12 +708,13 @@ public:
 
     ~PrewarmWorkers() { shutdown(); }
 
-    void configure(unsigned threads, Run run_fn, ThreadInit init_fn = {}) {
+    void configure(unsigned threads, Run run_fn, ThreadInit init_fn = {}, MoreFn more_fn = {}) {
         shutdown();
         std::lock_guard<std::mutex> lock(mutex);
         thread_count = std::max(1u, threads);
         run = std::move(run_fn);
         init = std::move(init_fn);
+        more = std::move(more_fn);
         shut = false;
     }
 
@@ -697,11 +732,22 @@ public:
             (job.kind == PrewarmJob::Kind::Pair ? pair_jobs : job.from_list || job.kind == PrewarmJob::Kind::Pipeline ? jobs
                                                                                                               : single_jobs)
                 .push_back(job);
-            if (threads.empty()) {
-                const uint64_t generation = ++started;
-                for (unsigned i = 0; i < thread_count; i++)
-                    threads.emplace_back([this, generation] { worker(generation); });
-            }
+            start_locked();
+        }
+        cv.notify_all();
+    }
+
+    // There may be new spare work. It is done only while nothing is queued and no Hold exists.
+    void offer_spare() {
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (!run || !more || shut)
+                return;
+            offers++;
+            if (spare_open)
+                return;
+            spare_open = true;
+            start_locked();
         }
         cv.notify_all();
     }
@@ -738,7 +784,7 @@ public:
     // test helper: blocks until the queue is empty and no job runs
     void wait_idle() {
         std::unique_lock<std::mutex> lock(mutex);
-        idle_cv.wait(lock, [&] { return none_queued() && busy == 0; });
+        idle_cv.wait(lock, [&] { return none_queued() && busy == 0 && !spare_open; });
     }
 
     // test helper
@@ -760,6 +806,7 @@ private:
             jobs.clear();
             pair_jobs.clear();
             single_jobs.clear();
+            spare_open = spare_later = false;
             joining.swap(threads);
         }
         cv.notify_all();
@@ -769,14 +816,54 @@ private:
         idle_cv.notify_all();
     }
 
-    void worker(uint64_t generation) {
+    void start_locked() {
+        if (!threads.empty())
+            return;
+        const uint64_t generation = ++started;
+        for (unsigned i = 0; i < thread_count; i++)
+            threads.emplace_back([this, generation, i] { worker(generation, i == 0); });
+    }
+
+    void worker(uint64_t generation, bool first) {
         if (init)
             init();
         std::unique_lock<std::mutex> lock(mutex);
+        const auto queued = [&] { return !jobs.empty() || (!pair_jobs.empty() && holds == 0) || !single_jobs.empty(); };
+        const auto something = [&] { return generation <= retired || queued() || (spare_open && holds == 0); };
         while (true) {
-            cv.wait(lock, [&] { return generation <= retired || !jobs.empty() || (!pair_jobs.empty() && holds == 0) || !single_jobs.empty(); });
+            if (first && spare_later) {
+                if (!cv.wait_for(lock, spare_retry, something)) {
+                    spare_later = false;
+                    spare_open = true;
+                    cv.notify_all();
+                    continue;
+                }
+            } else {
+                cv.wait(lock, something);
+            }
             if (generation <= retired)
                 break;
+            if (!queued()) {
+                const uint64_t asked = offers;
+                busy++;
+                lock.unlock();
+                const Spare spare = more();
+                if (spare.job)
+                    run(*spare.job);
+                lock.lock();
+                busy--;
+                if (!spare.job && generation > retired) {
+                    if (offers == asked) // otherwise something new came while this thread looked
+                        spare_open = false;
+                    if (spare.later) {
+                        spare_later = true;
+                        cv.notify_all(); // the first thread asks again after a while
+                    }
+                }
+                if (none_queued() && busy == 0)
+                    idle_cv.notify_all();
+                continue;
+            }
             std::deque<PrewarmJob> &queue = !jobs.empty() ? jobs : !pair_jobs.empty() && holds == 0 ? pair_jobs : single_jobs;
             const PrewarmJob job = queue.front();
             queue.pop_front();
@@ -805,9 +892,56 @@ private:
     unsigned holds = 0;
     uint64_t started = 0; // generation of the newest pool
     uint64_t retired = 0; // every pool up to this generation is stopping
+    uint64_t offers = 0;
+    bool spare_open = false; // the spare work was not asked for since the last offer, or it still gave a job
+    bool spare_later = false;
     bool shut = false;
     Run run;
     ThreadInit init;
+    MoreFn more;
+};
+
+// Does the game load something, or does it play? Times in ms of any one clock. Any thread.
+class LoadingSignal {
+public:
+    static constexpr int64_t quiet_ms = 250; // nothing drawn for so long
+    static constexpr int64_t after_program_ms = 1500; // it made a program this short ago
+
+    void drew(int64_t now) { scene.store(now, std::memory_order_relaxed); }
+    void made_program(int64_t now) { program.store(now, std::memory_order_relaxed); }
+
+    // The cores are free: a repeated picture and the progress screen count as nothing drawn
+    bool draws_nothing(int64_t now) const { return now - scene.load(std::memory_order_relaxed) > quiet_ms; }
+    // Time to get ahead of the next draws; an animated loading screen draws as well
+    bool loads(int64_t now) const { return draws_nothing(now) || now - program.load(std::memory_order_relaxed) < after_program_ms; }
+
+private:
+    static constexpr int64_t never = -(int64_t{ 1 } << 40);
+    std::atomic<int64_t> scene{ never };
+    std::atomic<int64_t> program{ never };
+};
+
+// What the progress screen before the game shows. The game runs already and may bring programs of further pipelines: the number never
+// goes back, and nobody waits for those.
+class PreparationProgress {
+public:
+    PreparationProgress(int shaders, int pipelines)
+        : shaders(shaders)
+        , pipelines(pipelines) {}
+
+    int total() const { return shaders + pipelines; }
+    // shaders_loaded so far, and how many pipelines are not made yet
+    int update(int shaders_loaded, size_t outstanding) {
+        made = std::max(made, pipelines - static_cast<int>(std::min(outstanding, static_cast<size_t>(pipelines))));
+        shown = std::max(shown, std::min(shaders_loaded, shaders) + made);
+        return shown;
+    }
+
+private:
+    int shaders;
+    int pipelines;
+    int made = 0;
+    int shown = 0;
 };
 
 } // namespace renderer

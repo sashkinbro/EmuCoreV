@@ -18,11 +18,13 @@
 // See fetch_blend.h.
 
 #define SPV_ENABLE_UTILITY_CODE
+#include <SPIRV/GLSL.std.450.h>
 #include <SPIRV/spirv.hpp>
 
 #include <shader/fetch_blend.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <initializer_list>
 #include <span>
@@ -113,6 +115,24 @@ struct Maker {
     bool scan();
     bool spread();
     void write();
+
+    // the watched variant (make_fetch_blend)
+    struct Watch {
+        bool wanted = false;
+        uint32_t entry = 0, mask = 0, address = 0; // the entry point, the two members of the block
+        uint32_t flag_pointer = 0, one = 0;
+        uint32_t f32 = 0, u32 = 0, boolean = 0, vec = 0, uvec = 0, bvec = 0, glsl = 0;
+        uint32_t zero4 = 0, one4 = 0, step4 = 0, over4 = 0, lane_bits4 = 0, uzero4 = 0;
+        bool early_tests = true;
+        bool addresses = false; // the module knows them already
+    } watch;
+    std::vector<uint32_t> watch_decorations;
+
+    bool plan_watch();
+    void report(uint32_t type, uint32_t colour, uint32_t factor);
+    uint32_t declared(spv::Op op, std::initializer_list<uint32_t> operands);
+    uint32_t constant(uint32_t type, uint32_t bits);
+    uint32_t constant4(uint32_t type, uint32_t bits);
 };
 
 // The declarations, and the results of the only function
@@ -262,6 +282,118 @@ bool Maker::spread() {
     return true;
 }
 
+// A type or constant with these operands: the module's own, or a new one
+uint32_t Maker::declared(const spv::Op op, const std::initializer_list<uint32_t> operands) {
+    const bool typed = op == spv::OpConstant || op == spv::OpConstantComposite; // the result is the second word
+    const auto search = [&](const std::vector<uint32_t> &words, size_t pc, const size_t end) -> uint32_t {
+        for (; pc < end; pc += words[pc] >> 16) {
+            const uint32_t *w = &words[pc];
+            if ((w[0] & 0xFFFFu) != op || (w[0] >> 16) != operands.size() + 2)
+                continue;
+            const uint32_t *operand = operands.begin();
+            if (typed ? (w[1] == operand[0] && std::equal(operand + 1, operands.end(), w + 3)) : std::equal(operand, operands.end(), w + 2))
+                return typed ? w[2] : w[1];
+        }
+        return 0;
+    };
+    uint32_t id = search(in, 5, declarations_end);
+    if (!id)
+        id = search(declarations, 0, declarations.size());
+    if (id)
+        return id;
+    id = bound++;
+    declarations.push_back(static_cast<uint32_t>(op) | static_cast<uint32_t>(operands.size() + 2) << 16);
+    const uint32_t *operand = operands.begin();
+    if (typed)
+        declarations.push_back(*operand++);
+    declarations.push_back(id);
+    declarations.insert(declarations.end(), operand, operands.end());
+    return id;
+}
+
+uint32_t Maker::constant(const uint32_t type, const uint32_t bits) {
+    return declared(spv::OpConstant, { type, bits });
+}
+
+uint32_t Maker::constant4(const uint32_t type, const uint32_t bits) {
+    const uint32_t lane = constant(in[def[type] + 2], bits);
+    return declared(spv::OpConstantComposite, { type, lane, lane, lane, lane });
+}
+
+// Can the program watch its blend: it ends where it has written its colour, a vector of four 32-bit floats
+bool Maker::plan_watch() {
+    bool stored = false;
+    uint32_t vector = 0;
+    for (size_t pc = 5; pc < in.size(); pc += size_at(pc)) {
+        const spv::Op op = op_at(pc);
+        const uint32_t *w = &in[pc];
+        if (op == spv::OpMemoryModel)
+            watch.addresses = w[1] == spv::AddressingModelPhysicalStorageBuffer64;
+        else if (op == spv::OpExtInstImport && !watch.glsl)
+            watch.glsl = w[1];
+        else if (op == spv::OpEntryPoint)
+            watch.entry = w[2];
+        else if (op == spv::OpExecutionMode && (w[2] == spv::ExecutionModeDepthReplacing || w[2] == spv::ExecutionModeEarlyFragmentTests))
+            watch.early_tests = false; // it has to come late, or it is said already
+        else if (op == spv::OpKill || op == spv::OpTerminateInvocation || op == spv::OpDemoteToHelperInvocation)
+            watch.early_tests = false; // a discarded fragment must leave the depth as it is
+        else if (op == spv::OpStore && root[w[1]] == colour_var) {
+            if (w[1] != colour_var)
+                return false; // channel by channel
+            stored = true;
+            vector = type_of[w[2]];
+        } else if (stored && op != spv::OpStore) {
+            // nothing between the colour and the end that a new block could disturb
+            if (op == spv::OpReturn)
+                stored = false;
+            else if (op == spv::OpLabel || op == spv::OpBranch || op == spv::OpBranchConditional || op == spv::OpSwitch || op == spv::OpKill || op == spv::OpUnreachable
+                || op == spv::OpLoopMerge || op == spv::OpSelectionMerge)
+                return false;
+        }
+    }
+    if (!vector || !watch.glsl || !watch.entry)
+        return false;
+    const uint32_t *v = &in[def[vector]];
+    if ((v[0] & 0xFFFFu) != spv::OpTypeVector || v[3] != 4 || (in[def[v[2]]] & 0xFFFFu) != spv::OpTypeFloat || in[def[v[2]] + 2] != 32)
+        return false;
+    watch.vec = vector;
+    watch.f32 = v[2];
+    return true;
+}
+
+// what the blend unit gets for this fragment against what the program means, behind the store of the two sources
+void Maker::report(const uint32_t type, const uint32_t colour, const uint32_t factor) {
+    const auto make = [&](const spv::Op op, const uint32_t result_type, const std::initializer_list<uint32_t> operands) {
+        const uint32_t id = bound++;
+        out.push_back(static_cast<uint32_t>(op) | static_cast<uint32_t>(operands.size() + 3) << 16);
+        out.push_back(result_type);
+        out.push_back(id);
+        out.insert(out.end(), operands);
+        return id;
+    };
+    const auto clamp = [&](const uint32_t value) { return make(spv::OpExtInst, type, { watch.glsl, GLSLstd450FClamp, value, watch.zero4, watch.one4 }); };
+    // over a white pixel: the largest error of a source below 0 and of a factor below 0
+    const uint32_t meant = clamp(make(spv::OpFAdd, type, { colour, factor }));
+    const uint32_t drawn = clamp(make(spv::OpFAdd, type, { clamp(colour), clamp(factor) }));
+    const uint32_t error = make(spv::OpExtInst, type, { watch.glsl, GLSLstd450FAbs, make(spv::OpFSub, type, { meant, drawn }) });
+    const uint32_t same = make(spv::OpFOrdLessThanEqual, watch.bvec, { error, watch.step4 });
+    // a factor above 1 errs in between, unless the source alone is white already
+    const uint32_t factor_fits = make(spv::OpLogicalOr, watch.bvec, { make(spv::OpFOrdLessThanEqual, watch.bvec, { factor, watch.over4 }), make(spv::OpFOrdGreaterThanEqual, watch.bvec, { colour, watch.one4 }) });
+    const uint32_t fits = make(spv::OpLogicalAnd, watch.bvec, { same, factor_fits });
+    const uint32_t mask = make(spv::OpLoad, watch.u32, { watch.mask });
+    const uint32_t lanes = make(spv::OpBitwiseAnd, watch.uvec, { make(spv::OpCompositeConstruct, watch.uvec, { mask, mask, mask, mask }), watch.lane_bits4 });
+    const uint32_t not_written = make(spv::OpIEqual, watch.bvec, { lanes, watch.uzero4 });
+    const uint32_t good = make(spv::OpAll, watch.boolean, { make(spv::OpLogicalOr, watch.bvec, { fits, not_written }) });
+    const uint32_t tell = bound++, end = bound++;
+    put(out, spv::OpSelectionMerge, { end, 0 });
+    put(out, spv::OpBranchConditional, { good, end, tell });
+    put(out, spv::OpLabel, { tell });
+    const uint32_t word = make(spv::OpBitcast, watch.flag_pointer, { make(spv::OpLoad, declared(spv::OpTypeVector, { watch.u32, 2 }), { watch.address }) });
+    put(out, spv::OpStore, { word, watch.one, spv::MemoryAccessAlignedMask, 4 });
+    put(out, spv::OpBranch, { end });
+    put(out, spv::OpLabel, { end });
+}
+
 void Maker::write() {
     // the constants of the two colours
     uint32_t read_type = 0;
@@ -278,12 +410,44 @@ void Maker::write() {
         put(declarations, spv::OpConstantComposite, { read_type, one, lane_one, lane_one, lane_one, lane_one });
     }
 
+    uint32_t block = 0;
+    if (watch.wanted) {
+        // its own view of the block of the renderer: a second variable of the same binding
+        watch.boolean = declared(spv::OpTypeBool, {});
+        watch.u32 = declared(spv::OpTypeInt, { 32, 0 });
+        watch.uvec = declared(spv::OpTypeVector, { watch.u32, 4 });
+        watch.bvec = declared(spv::OpTypeVector, { watch.boolean, 4 });
+        const uint32_t pair = declared(spv::OpTypeVector, { watch.u32, 2 });
+        watch.flag_pointer = declared(spv::OpTypePointer, { spv::StorageClassPhysicalStorageBuffer, watch.u32 });
+        watch.zero4 = constant4(watch.vec, 0);
+        watch.one4 = constant4(watch.vec, 0x3F800000u);
+        watch.step4 = constant4(watch.vec, 0x3B000000u); // 1 / 512
+        watch.over4 = constant4(watch.vec, 0x3F804000u); // 1 + 1 / 512
+        watch.one = constant(watch.u32, 1);
+        watch.uzero4 = declared(spv::OpConstantComposite, { watch.uvec, constant(watch.u32, 0), constant(watch.u32, 0), constant(watch.u32, 0), constant(watch.u32, 0) });
+        watch.lane_bits4 = declared(spv::OpConstantComposite, { watch.uvec, constant(watch.u32, 1), constant(watch.u32, 2), constant(watch.u32, 4), constant(watch.u32, 8) });
+        const uint32_t members = bound++;
+        block = bound++;
+        put(declarations, spv::OpTypeStruct, { members, watch.u32, pair });
+        put(declarations, spv::OpVariable, { declared(spv::OpTypePointer, { spv::StorageClassUniform, members }), block, spv::StorageClassUniform });
+        put(watch_decorations, spv::OpDecorate, { members, spv::DecorationBlock });
+        put(watch_decorations, spv::OpMemberDecorate, { members, 0, spv::DecorationOffset, 52 });
+        put(watch_decorations, spv::OpMemberDecorate, { members, 1, spv::DecorationOffset, 56 });
+        put(watch_decorations, spv::OpDecorate, { block, spv::DecorationDescriptorSet, 0 });
+        put(watch_decorations, spv::OpDecorate, { block, spv::DecorationBinding, 1 });
+    }
+
     std::vector<uint32_t> body;
     out.swap(body); // the function first: it asks for constants
+    std::array<uint32_t, 3> pending{}; // the colour to report on at the end
     for (size_t pc = declarations_end; pc < in.size(); pc += size_at(pc)) {
         const spv::Op op = op_at(pc);
         const uint32_t n = size_at(pc);
         const uint32_t *w = &in[pc];
+        if (op == spv::OpReturn && pending[0]) {
+            report(pending[0], pending[1], pending[2]);
+            pending = {};
+        }
         if (op == spv::OpLoad && w[3] == fetch_var)
             continue;
         if (op == spv::OpImageRead && twin[w[2]]) {
@@ -303,6 +467,13 @@ void Maker::write() {
                     factor = null_of(type);
                 }
                 put(out, spv::OpStore, { twin[w[1]], factor });
+                if (watch.wanted) {
+                    const uint32_t mask_pointer = declared(spv::OpTypePointer, { spv::StorageClassUniform, watch.u32 });
+                    const uint32_t pair_pointer = declared(spv::OpTypePointer, { spv::StorageClassUniform, declared(spv::OpTypeVector, { watch.u32, 2 }) });
+                    put(out, spv::OpAccessChain, { mask_pointer, watch.mask = bound++, block, constant(watch.u32, 0) });
+                    put(out, spv::OpAccessChain, { pair_pointer, watch.address = bound++, block, constant(watch.u32, 1) });
+                    pending = { type, w[2], factor };
+                }
             } else if (root[w[1]] && twin[root[w[1]]]) {
                 put(out, spv::OpStore, { twin[w[1]], doubled(w[2]) });
             }
@@ -342,6 +513,21 @@ void Maker::write() {
             continue;
         if (op == spv::OpName && w[1] < twin.size() && def[w[1]] && op_at(def[w[1]]) == spv::OpLoad && in[def[w[1]] + 3] == fetch_var)
             continue;
+        if (watch.wanted && !watch.addresses && op == spv::OpMemoryModel) {
+            put(out, spv::OpMemoryModel, { spv::AddressingModelPhysicalStorageBuffer64, w[2] });
+            continue;
+        }
+        if (watch.wanted && !watch.addresses && op == spv::OpCapability && w[1] == spv::CapabilityShader)
+            put(out, spv::OpCapability, { spv::CapabilityPhysicalStorageBufferAddresses });
+        if (watch.wanted && !watch.addresses && op == spv::OpExtInstImport && w[1] == watch.glsl) {
+            // extensions stand before the imports
+            const char name[] = "SPV_KHR_physical_storage_buffer";
+            std::array<uint32_t, sizeof(name) / 4> text{};
+            static_assert(sizeof(name) % 4 == 0);
+            std::memcpy(text.data(), name, sizeof(name));
+            out.push_back(static_cast<uint32_t>(spv::OpExtension) | static_cast<uint32_t>(text.size() + 1) << 16);
+            out.insert(out.end(), text.begin(), text.end());
+        }
         if (op == spv::OpEntryPoint) {
             const size_t at = out.size();
             uint32_t names_end = 3;
@@ -357,6 +543,9 @@ void Maker::write() {
                     && std::find(w + names_end, w + n, id) != w + n)
                     out.push_back(twin[id]);
             out[at] = static_cast<uint32_t>(spv::OpEntryPoint) | static_cast<uint32_t>(out.size() - at) << 16;
+            // the report must not cost the early depth test
+            if (watch.wanted && watch.early_tests)
+                put(out, spv::OpExecutionMode, { watch.entry, spv::ExecutionModeEarlyFragmentTests });
             continue;
         }
         if (!decorated && ((op >= spv::OpTypeVoid && op <= spv::OpTypeForwardPointer) || (op >= spv::OpConstantTrue && op <= spv::OpSpecConstantOp) || op == spv::OpVariable)) {
@@ -364,6 +553,7 @@ void Maker::write() {
             put(out, spv::OpDecorate, { colour_var, spv::DecorationIndex, 0 });
             put(out, spv::OpDecorate, { colour_twin, spv::DecorationLocation, 0 });
             put(out, spv::OpDecorate, { colour_twin, spv::DecorationIndex, 1 });
+            out.insert(out.end(), watch_decorations.begin(), watch_decorations.end());
         }
         copy(pc);
         if (op == spv::OpVariable && twin[w[2]]) {
@@ -379,10 +569,11 @@ void Maker::write() {
 
 } // namespace
 
-bool make_fetch_blend(std::vector<uint32_t> &words) {
+bool make_fetch_blend(std::vector<uint32_t> &words, const bool watched) {
     Maker maker(words);
-    if (!maker.scan() || !maker.spread())
+    if (!maker.scan() || (watched && !maker.plan_watch()) || !maker.spread())
         return false;
+    maker.watch.wanted = watched;
     maker.write();
     words = std::move(maker.out);
     return true;

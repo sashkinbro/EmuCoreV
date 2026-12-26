@@ -306,10 +306,27 @@ TEST(ShaderCacheWarmupGuard, SkipsAfterTwoUncleanRunsAndRecoversWhenCleared) {
     EXPECT_EQ(unclean, 1u);
     EXPECT_FALSE(begin_shader_cache_warmup(marker, &unclean)); // two unclean runs: disabled
     EXPECT_EQ(unclean, 2u);
-    EXPECT_FALSE(begin_shader_cache_warmup(marker)); // stays disabled
     // wiping the cache (translator change) removes the marker
     end_shader_cache_warmup(marker);
     EXPECT_TRUE(begin_shader_cache_warmup(marker));
+}
+
+TEST(ShaderCacheWarmupGuard, TriesAgainAfterEverLongerPauses) {
+    TempDir dir;
+    const auto marker = dir.path / shader_cache_warmup_marker_name;
+    std::string runs; // no run ever finishes
+    for (int i = 0; i < 30; i++)
+        runs += begin_shader_cache_warmup(marker) ? 'R' : '-';
+    EXPECT_EQ(runs, "RR-R----R" + std::string(16, '-') + "R----");
+    end_shader_cache_warmup(marker); // one that does
+    EXPECT_TRUE(begin_shader_cache_warmup(marker));
+    EXPECT_TRUE(begin_shader_cache_warmup(marker));
+}
+
+TEST(ShaderCacheFile, TheProgramsOfTheGameOutliveATranslator) {
+    EXPECT_FALSE(is_translated_shader_file("programs.dat"));
+    EXPECT_FALSE(is_translated_shader_file("pipeline-list-0123456789abcdef.dat"));
+    EXPECT_TRUE(is_translated_shader_file("hashs-vk.dat"));
 }
 
 TEST(ShaderCacheWarmupGuard, CleanRunsNeverAccumulate) {

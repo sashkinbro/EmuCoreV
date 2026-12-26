@@ -271,18 +271,30 @@ inline uint32_t read_warmup_marker(const std::filesystem::path &marker) {
         return 0;
     uint32_t v[2];
     std::memcpy(v, bytes.data(), sizeof(v));
-    return v[1] == (v[0] ^ 0xC0DE5CA5u) ? v[0] : 0; // checked count; garbage counts as a clean state
+    return v[1] == (v[0] ^ 0xC0DE5CA5u) ? v[0] : 0; // checked value; garbage counts as a clean state
+}
+
+// Low half: unclean runs in a row, high half: starts without the warm-up since the last of them
+inline void write_warmup_marker(const std::filesystem::path &marker, uint32_t unclean, uint32_t skipped) {
+    const uint32_t value = (unclean & 0xFFFF) | skipped << 16;
+    const uint32_t v[2] = { value, value ^ 0xC0DE5CA5u };
+    write_file_atomic(marker, v, sizeof(v));
 }
 
 // Returns false when the warm-up must be skipped. Otherwise the marker is (re)written with the count + 1.
+// Skipped are the start after max_unclean runs that never finished, and after every further one four times as many: a game closed
+// while its shaders were prepared looks like a crash and must not cost the preparation for good, one that crashes there must not
+// crash at every other start.
 inline bool begin_shader_cache_warmup(const std::filesystem::path &marker, uint32_t *unclean_runs = nullptr, uint32_t max_unclean = shader_cache_max_unclean_warmups) {
-    const uint32_t previous = read_warmup_marker(marker);
+    const uint32_t value = read_warmup_marker(marker);
+    const uint32_t previous = value & 0xFFFF, skipped = value >> 16;
     if (unclean_runs)
         *unclean_runs = previous;
-    if (previous >= max_unclean)
+    if (previous >= max_unclean && skipped < 1u << std::min(2 * (previous - max_unclean), 6u)) {
+        write_warmup_marker(marker, previous, skipped + 1);
         return false;
-    const uint32_t v[2] = { previous + 1, (previous + 1) ^ 0xC0DE5CA5u };
-    write_file_atomic(marker, v, sizeof(v));
+    }
+    write_warmup_marker(marker, std::min(previous + 1, 0xFFFFu), 0);
     return true;
 }
 
@@ -344,7 +356,8 @@ inline bool adopt_versioned_prewarm_list(const std::filesystem::path &dir, const
 // What the translator made: entries, manifest and markers. The driver's pipeline cache (keyed by the SPIR-V itself) and
 // the prewarm list (guest state and program ids) stay valid and rebuild the pipelines in the background.
 inline bool is_translated_shader_file(const std::string &name) {
-    return name.rfind("pipeline-", 0) != 0; // pipeline-cache-*, pipeline-list-* and the marker of the former
+    // pipeline-cache-*, pipeline-list-* and the marker of the former; the programs of the game itself (renderer/program_store.h)
+    return name.rfind("pipeline-", 0) != 0 && name != "programs.dat";
 }
 
 inline void remove_translated_shaders(const std::filesystem::path &dir) {

@@ -24,6 +24,7 @@
 
 #include <condition_variable>
 #include <cstdint>
+#include <exception>
 #include <mutex>
 
 namespace renderer {
@@ -112,5 +113,23 @@ private:
     uint64_t owner_ = 0; // Compiling: the owner's `self`
     T value_ = T();
 };
+
+// The caller owns the gate (Status::Owner): make() is run and the gate is released whatever happens, or every waiter would block for
+// good. A value that is false or an exception (handed to on_error) leaves the slot empty: the next one who needs it tries again.
+template <typename T, typename Make, typename OnError>
+T fill_gate(CompileGate<T> &gate, Make &&make, OnError &&on_error) {
+    T value = T();
+    try {
+        value = make();
+    } catch (const std::exception &e) {
+        value = T();
+        on_error(e);
+    }
+    if (value)
+        gate.finish(value);
+    else
+        gate.fail(false);
+    return value;
+}
 
 } // namespace renderer

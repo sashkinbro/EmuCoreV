@@ -19,7 +19,9 @@
 
 #include <blockingconcurrentqueue.h>
 #include <renderer/compile_gate.h>
+#include <renderer/pair_guess.h>
 #include <renderer/pipeline_prewarm.h>
+#include <renderer/program_store.h>
 #include <renderer/shader_variant.h>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/depth_stencil_model.h>
@@ -263,6 +265,17 @@ private:
         uint32_t uses = 0;
     };
     PrewarmPairs prewarm_pairs;
+    PairGuess pair_guess; // the partners of the programs whose pair the game does not name
+    PrewarmWorkers::Spare next_guess();
+    LoadingSignal loading_signal;
+    CurrentShelf program_shelf;
+    // the programs of the file, registered in the place of the game's until the game ends or a save state is loaded
+    std::vector<std::unique_ptr<SceGxmVertexProgram>> stored_vertex_programs;
+    std::vector<std::unique_ptr<SceGxmFragmentProgram>> stored_fragment_programs;
+    void drop_stored_programs(); // no worker runs
+    void shelve(const SceGxmVertexProgram &program, uint64_t id);
+    void shelve(const SceGxmFragmentProgram &program, uint64_t id);
+    void note_drawn_pair(uint64_t fragment_id, uint64_t vertex_id);
     std::mutex pair_targets_mutex;
     std::array<std::vector<PairTarget>, 9> pair_targets; // by SceGxmOutputRegisterFormat
     std::unordered_set<uint64_t> pair_targets_built; // pair_target_key()
@@ -347,7 +360,6 @@ public:
         return { std::move(lock), pipeline_cache };
     }
     // when the last frame was presented (steady clock, ms); nothing is drawn for a while: a loading screen
-    std::atomic<int64_t> last_present_ms{ 0 };
     // a blob another build wrote is in use and has not proved itself yet (render thread; 0: no such blob)
     uint64_t foreign_blob_since_s = 0;
     // once a frame: the marker goes away after enough pipelines were made with that blob
@@ -387,7 +399,7 @@ public:
     // using private per-worker VkPipelineCaches merged into pipeline_cache afterward.
     void precompile_scene_pipelines(VKContext &context, void *first_cmd, void *last_cmd, MemState &mem);
 
-    vk::ShaderModule precompile_shader(const Sha256Hash &hash, bool search_first = true);
+    vk::ShaderModule precompile_shader(const Sha256Hash &hash);
 
     void set_async_compilation(bool enable);
 
@@ -402,6 +414,10 @@ public:
     // game launch: read_file after the shader cache manifest was accepted (read_pipeline_cache), else only a reset
     void prewarm_load_list(bool read_file = true);
     void prewarm_save_list();
+    // Before the game starts: the programs of the pipelines in the list are read from the file and registered as if the game had made
+    // them, so the workers build the pipelines at once. Returns how many there are.
+    size_t prewarm_stored_programs();
+    size_t prewarm_outstanding() { return prewarm.outstanding(); }
     // "prewarm: N pipelines from list, M ready before first use, K compiled on demand ..." (only when it changed)
     void prewarm_log();
     // end of the game: stop the workers for good (until the next prewarm_load_list), destroy what was created and never used

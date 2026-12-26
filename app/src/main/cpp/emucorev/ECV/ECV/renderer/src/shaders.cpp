@@ -80,7 +80,7 @@ bool shader_cache_begin_warmup(State &renderer) {
     uint32_t unclean = 0;
     if (begin_shader_cache_warmup(warmup_marker_path(renderer), &unclean))
         return true;
-    LOG_WARN("shader cache: pre-warm disabled ({} unclean runs in a row), shaders load on demand", unclean);
+    LOG_WARN("shader cache: no pre-warm this time ({} unclean runs in a row), shaders load on demand", unclean);
     return false;
 }
 

@@ -20,6 +20,7 @@
 #include <renderer/commands.h>
 #include <renderer/driver_functions.h>
 #include <renderer/functions.h>
+#include <renderer/pipeline_prewarm.h>
 #include <renderer/state.h>
 #include <renderer/types.h>
 #include <renderer/shaders.h>
@@ -327,26 +328,49 @@ static void render_loop_body(renderer::State &state, DisplayState &display, GxmS
                 progress_overlay->set_background_image(std::move(bg));
         }
 
-        const int total = static_cast<int>(state.precompile_queue.size());
+        const int shaders = static_cast<int>(state.precompile_queue.size());
+        PreparationProgress progress(shaders, state.precompile_pipelines);
+        const int total = progress.total();
         state.precompile_total = total;
         auto last_overlay_present = std::chrono::steady_clock::now() - std::chrono::milliseconds(50);
 
-        for (int i = 0; i < total && !state.render_abort.load(std::memory_order_relaxed); ++i) {
+        for (int i = 0; i < shaders && !state.render_abort.load(std::memory_order_relaxed); ++i) {
             if (!state.set_current())
                 break;
 
             state.precompile_shader(state.precompile_queue[i]);
-            state.precompile_progress = i + 1;
+            const int done = progress.update(i + 1, prewarm_outstanding(state));
+            state.precompile_progress = done;
 
             if (progress_overlay) {
                 const auto now = std::chrono::steady_clock::now();
-                if (i + 1 == total || now - last_overlay_present >= std::chrono::milliseconds(50)) {
-                    progress_overlay->set_progress(i + 1, total);
+                if (done == total || now - last_overlay_present >= std::chrono::milliseconds(50)) {
+                    progress_overlay->set_progress(done, total);
                     state.render_frame(display, gxm, mem);
                     state.swap_window();
                     last_overlay_present = now;
                 }
             }
+        }
+
+        // The prewarm threads make the pipelines; nobody waits longer than for the ones on their way. With a cache the driver still
+        // accepts that is a moment, and no progress is shown for it.
+        const auto pipelines_since = std::chrono::steady_clock::now();
+        while (!state.render_abort.load(std::memory_order_relaxed)) {
+            const int done = progress.update(shaders, prewarm_outstanding(state));
+            state.precompile_progress = done;
+            if (done >= total)
+                break;
+            const auto now = std::chrono::steady_clock::now();
+            if (progress_overlay && now - pipelines_since >= std::chrono::milliseconds(300) && now - last_overlay_present >= std::chrono::milliseconds(50)) {
+                if (!state.set_current())
+                    break;
+                progress_overlay->set_progress(done, total);
+                state.render_frame(display, gxm, mem);
+                state.swap_window();
+                last_overlay_present = now;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
 
         state.precompile_queue.clear();

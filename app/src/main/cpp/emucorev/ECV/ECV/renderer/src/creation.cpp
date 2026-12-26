@@ -280,6 +280,14 @@ void prewarm_program_released(State &state, SceGxmFragmentProgram &program) {
     prewarm_call(state, program, false);
 }
 
+size_t prewarm_stored_programs(State &state) {
+    return dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_stored_programs();
+}
+
+size_t prewarm_outstanding(State &state) {
+    return dynamic_cast<vulkan::VKState &>(state).pipeline_cache.prewarm_outstanding();
+}
+
 void prewarm_forget_programs(State *state) {
     if (auto *vulkan_state = dynamic_cast<vulkan::VKState *>(state))
         vulkan_state->pipeline_cache.prewarm_forget_programs();

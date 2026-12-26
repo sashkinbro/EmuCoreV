@@ -67,7 +67,9 @@ add_executable(core_host_tests
     camera_mic_tests.cpp
     camera_pipeline_tests.cpp
     shader_cache_file_tests.cpp
+    pair_guess_tests.cpp
     pipeline_prewarm_tests.cpp
+    program_store_tests.cpp
     session_lifecycle_tests.cpp
     hostio_quit_scope_tests.cpp "${CORE_ROOT}/hostio/src/hostio.cpp"
     pacing_tests.cpp

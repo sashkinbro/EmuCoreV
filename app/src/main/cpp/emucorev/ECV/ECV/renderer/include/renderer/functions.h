@@ -50,6 +50,8 @@ void prewarm_program_created(State &state, SceGxmVertexProgram &program);
 void prewarm_program_created(State &state, SceGxmFragmentProgram &program);
 void prewarm_program_released(State &state, SceGxmVertexProgram &program);
 void prewarm_program_released(State &state, SceGxmFragmentProgram &program);
+size_t prewarm_stored_programs(State &state); // before the game starts: how many pipelines of earlier sessions are being made
+size_t prewarm_outstanding(State &state);
 void prewarm_forget_programs(State *state); // null: a session that ended before it had graphics
 void destroy(SceGxmSyncObject *sync, State &state, std::function<void()> dealloc = nullptr);
 void finish(State &state, Context *context);

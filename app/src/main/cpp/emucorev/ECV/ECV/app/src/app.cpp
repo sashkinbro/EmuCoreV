@@ -253,12 +253,20 @@ void prepare_game_launch_overlay(EmuEnvState &emuenv) {
     if (fs::exists(bg_path))
         renderer.precompile_bg_path = fs_utils::path_to_utf8(bg_path);
 
-    if (renderer.persist_shader_cache && renderer::get_shaders_cache_hashs(renderer) && renderer::shader_cache_begin_warmup(renderer)) {
+    renderer.precompile_pipelines = 0;
+    if (!renderer.persist_shader_cache)
+        return;
+    const bool translated = renderer::get_shaders_cache_hashs(renderer);
+    if (!renderer::shader_cache_begin_warmup(renderer))
+        return;
+    if (translated)
         renderer.precompile_queue = renderer.shaders_cache_hashs;
-        renderer.precompile_progress = 0;
-        renderer.precompile_complete.store(false, std::memory_order_relaxed);
-        renderer.precompile_requested = true;
+    renderer.precompile_pipelines = static_cast<int>(renderer::prewarm_stored_programs(renderer));
+    if (renderer.precompile_queue.empty() && renderer.precompile_pipelines == 0) {
+        renderer::shader_cache_end_warmup(renderer);
+        return;
     }
+    renderer.precompile_requested = true;
 }
 
 bool update_runtime_metrics(EmuEnvState &emuenv, LaunchRuntimeMetrics &metrics) {
