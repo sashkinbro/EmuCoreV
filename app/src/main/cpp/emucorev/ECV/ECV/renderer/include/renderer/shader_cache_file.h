@@ -320,6 +320,27 @@ inline size_t prune_cache_variants(const std::filesystem::path &dir, const std::
     return removed;
 }
 
+// The prewarm list names programs of the game and states of the guest, nothing the translator made. Up to version 45 its name
+// told the version of the translator, and every update of it threw the list away: the newest of those files is taken over.
+inline std::string prewarm_list_name(const uint64_t path) {
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(path));
+    return std::string("pipeline-list-") + hex + ".dat";
+}
+
+inline bool adopt_versioned_prewarm_list(const std::filesystem::path &dir, const std::string &name) {
+    std::error_code ec;
+    if (std::filesystem::exists(dir / name, ec))
+        return false;
+    for (int version = 45; version > 0; --version) {
+        const std::string old = "pipeline-list-vk" + std::to_string(version) + name.substr(name.find_last_of('-'));
+        std::filesystem::rename(dir / old, dir / name, ec);
+        if (!ec)
+            return true;
+    }
+    return false;
+}
+
 // What the translator made: entries, manifest and markers. The driver's pipeline cache (keyed by the SPIR-V itself) and
 // the prewarm list (guest state and program ids) stay valid and rebuild the pipelines in the background.
 inline bool is_translated_shader_file(const std::string &name) {

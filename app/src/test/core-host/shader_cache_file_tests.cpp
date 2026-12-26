@@ -442,3 +442,26 @@ TEST(ShaderCacheFiles, OnlyTheNewestDriverVariantsStay) {
     EXPECT_TRUE(fsx::exists(dir.path / "pipeline-cache.marker"));
     EXPECT_TRUE(fsx::exists(dir.path / "pipeline-list-vk34-0000000000000002.dat"));
 }
+
+// After every change of the translator the first minutes of a game stopped for its pipelines again: the list that builds them
+// ahead was looked for under a name with the new version.
+TEST(ShaderCacheFile, ThePrewarmListOutlivesTheTranslator) {
+    const auto dir = std::filesystem::temp_directory_path() / "ecv-prewarm-list-name";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const auto put = [&](const std::string &name, const char *text) { std::ofstream(dir / name) << text; };
+    const auto get = [&](const std::string &name) { std::string text; std::ifstream(dir / name) >> text; return text; };
+    const std::string name = renderer::prewarm_list_name(0xABCDull);
+    EXPECT_EQ(name, "pipeline-list-000000000000abcd.dat"); // no version in it
+    EXPECT_FALSE(renderer::adopt_versioned_prewarm_list(dir, name));
+    put("pipeline-list-vk44-000000000000abcd.dat", "older");
+    put("pipeline-list-vk45-000000000000abcd.dat", "newest");
+    put("pipeline-list-vk45-000000000000abce.dat", "other");
+    EXPECT_TRUE(renderer::adopt_versioned_prewarm_list(dir, name));
+    EXPECT_EQ(get(name), "newest");
+    EXPECT_FALSE(renderer::adopt_versioned_prewarm_list(dir, name));
+    renderer::prune_cache_variants(dir, "pipeline-list-", "pipeline-list-", name);
+    EXPECT_EQ(get(name), "newest");
+    EXPECT_FALSE(std::filesystem::exists(dir / "pipeline-list-vk44-000000000000abcd.dat"));
+    std::filesystem::remove_all(dir);
+}

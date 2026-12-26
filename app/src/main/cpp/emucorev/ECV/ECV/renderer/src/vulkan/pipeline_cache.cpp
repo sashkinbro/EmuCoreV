@@ -3056,7 +3056,7 @@ PrewarmListIdentity PipelineCache::prewarm_identity() {
 // one list per render path, like the pipeline caches: the path follows from the driver
 static fs::path prewarm_list_path(const VKState &state, const PrewarmListIdentity &id) {
     const uint64_t parts[] = { id.path_key, id.shader_key };
-    return state.shaders_path / fmt::format("pipeline-list-vk{}-{:016x}.dat", shader::CURRENT_VERSION, XXH3_64bits(parts, sizeof(parts)));
+    return state.shaders_path / renderer::prewarm_list_name(XXH3_64bits(parts, sizeof(parts)));
 }
 
 void PipelineCache::prewarm_load_list(bool read_file) {
@@ -3078,8 +3078,9 @@ void PipelineCache::prewarm_load_list(bool read_file) {
     if (read_file && !state.shaders_path.empty()) {
         const PrewarmListIdentity identity = prewarm_identity();
         const fs::path path = prewarm_list_path(state, identity);
-        renderer::prune_cache_variants(std::filesystem::path(state.shaders_path.native()), "pipeline-list-vk",
-            fmt::format("pipeline-list-vk{}-", shader::CURRENT_VERSION), path.filename().string());
+        const std::filesystem::path dir(state.shaders_path.native());
+        renderer::adopt_versioned_prewarm_list(dir, path.filename().string());
+        renderer::prune_cache_variants(dir, "pipeline-list-", "pipeline-list-", path.filename().string());
         std::vector<uint8_t> bytes;
         if (renderer::read_shader_cache_file(path, bytes)) {
             const PrewarmListReject reject = decode_prewarm_list(bytes.data(), bytes.size(), identity, entries);
