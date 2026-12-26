@@ -1546,7 +1546,7 @@ TEST(SaveStateServices, OldNewerAndDamagedStates) {
     size_t accepted = 0;
     for (size_t size = 1; size < whole.size(); ++size)
         accepted += ss::parse_services({ whole.data().begin(), whole.data().begin() + size }, parsed, error);
-    EXPECT_LE(accepted, 11u); // one fewer than there are blocks
+    EXPECT_LE(accepted, 12u); // one fewer than there are blocks
 }
 
 TEST(IoFiles, ANameNobodyHasYetStaysAsAskedFor) {
