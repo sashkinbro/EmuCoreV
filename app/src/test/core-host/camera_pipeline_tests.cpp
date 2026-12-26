@@ -9,6 +9,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -452,4 +453,40 @@ TEST(CameraPipeline, DifferentRangeIsNotAPassthrough) {
     plan.zoom_x10 = kZoomMin;
     plan.kind = GuestKind::Argb;
     EXPECT_FALSE(yuv_is_passthrough(YuvStd::Bt601Limited, plan, 4, 4));
+}
+
+TEST(CameraPipeline, ACameraThatWakesUpIsNotAnError) {
+    constexpr uint64_t ms = 1000000, frame = 33 * ms, limit = 1000 * ms;
+    // not started long ago: never an error, however long it takes
+    for (const uint64_t waited : { uint64_t{ 0 }, 32 * ms, 33 * ms, 5000 * ms }) {
+        EXPECT_EQ(without_new_frame(false, false, waited, frame, limit), NoFrame::WakingUp);
+        EXPECT_EQ(without_new_frame(false, true, waited, frame, limit), waited < frame ? NoFrame::Wait : NoFrame::WakingUp);
+    }
+    // running
+    EXPECT_EQ(without_new_frame(true, false, 0, frame, limit), NoFrame::AlreadyRead);
+    EXPECT_EQ(without_new_frame(true, true, 999 * ms, frame, limit), NoFrame::Wait);
+    EXPECT_EQ(without_new_frame(true, true, limit, frame, limit), NoFrame::Timeout);
+}
+
+// The camera delivers a picture every 33.3 ms, a read takes 10 ms: every picture reaches the game
+TEST(CameraPipeline, NoPictureOfTheCameraIsMissed) {
+    constexpr uint64_t frame = 33333, work = 10000;
+    const auto last_picture = [&](const uint64_t between_reads, const int reads) {
+        uint64_t now = 0, due = 0, picture = 0; // picture n is there at n * frame + 0..4 ms
+        const auto there = [&](const uint64_t n) { return n * frame + n % 5 * 1000; };
+        for (int i = 0; i < reads; i++) {
+            now = std::max(now, due);
+            now = std::max(now, there(picture + 1)); // waits for a new one
+            while (there(picture + 1) <= now)
+                picture++; // only the newest is kept
+            due = next_frame_due(due, now, frame);
+            now += work + between_reads;
+        }
+        return picture;
+    };
+    EXPECT_EQ(last_picture(0, 300), 300u);
+    EXPECT_EQ(last_picture(15000, 300), 300u);
+    // a slow game gets the newest one each time and never a pause on top
+    EXPECT_EQ(next_frame_due(1000, 100000, frame), 100000u);
+    EXPECT_EQ(next_frame_due(0, 5000, frame), 5000u + frame);
 }

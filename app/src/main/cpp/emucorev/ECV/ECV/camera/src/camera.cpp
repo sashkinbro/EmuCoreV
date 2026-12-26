@@ -504,6 +504,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
     bool diag_sample = false;
 #endif
     uint64_t timestamp_ns = 0;
+    uint64_t taken_us = 0;
     if (type == CameraType::WebCamera && (pImpl->web_selected || !pImpl->frame)) {
         for (;;) {
             if (!pImpl->web_selected || camera_disconnected(this))
@@ -514,16 +515,19 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
                 LOG_WARN_ONCE("Camera permission denied for '{}'; using a dark frame", id);
                 if (!init_dark_frame(this)) return SCE_CAMERA_ERROR_NOT_MOUNTED;
                 timestamp_ns = host_clock::ticks_ns();
+                taken_us = timestamp_ns / host_clock::ns_per_us;
                 break;
             }
             if (permission == 0) {
+                // the user is still being asked: to the game a camera that is waking up
                 read->status = SCE_CAMERA_STATUS_IS_NOT_STABLE;
-                return SCE_CAMERA_ERROR_NOT_ACTIVE;
+                return 0;
             }
             if (camera_disconnected(this))
                 return SCE_CAMERA_ERROR_NOT_MOUNTED;
             // The newest queued image only: older ones are dropped, a read returns a genuinely new frame.
             bool converted = true;
+            taken_us = host_clock::ticks_ns() / host_clock::ns_per_us;
             const auto result = pImpl->capture->acquire_latest(
                 [&](const ecv_camera::Yuv420View &view, ecv_camera::YuvStd standard, uint64_t camera_ns) {
                     // The camera clock is mapped onto the host clock at the first frame; later frames keep their spacing.
@@ -549,11 +553,19 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
                 if (!converted) return SCE_CAMERA_ERROR_FATAL;
                 break;
             }
-            if (read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_OFF) {
-                read->status = frame_idx ? SCE_CAMERA_STATUS_IS_ALREADY_READ : SCE_CAMERA_STATUS_IS_NOT_STABLE;
-                return frame_idx ? 0 : SCE_CAMERA_ERROR_NOT_ACTIVE;
+            switch (ecv_camera::without_new_frame(frame_idx != 0, read->mode == SCE_CAMERA_READ_MODE_WAIT_NEXTFRAME_ON,
+                host_clock::ticks_ns() - (deadline - host_clock::ns_per_second), frame_interval_us * host_clock::ns_per_us, host_clock::ns_per_second)) {
+            case ecv_camera::NoFrame::AlreadyRead:
+                read->status = SCE_CAMERA_STATUS_IS_ALREADY_READ;
+                return 0;
+            case ecv_camera::NoFrame::WakingUp:
+                read->status = SCE_CAMERA_STATUS_IS_NOT_STABLE;
+                return 0;
+            case ecv_camera::NoFrame::Timeout:
+                return SCE_CAMERA_ERROR_TIMEOUT;
+            case ecv_camera::NoFrame::Wait:
+                break;
             }
-            if (host_clock::ticks_ns() >= deadline) return SCE_CAMERA_ERROR_TIMEOUT;
             lock.unlock();
             host_clock::delay_ms(1);
             lock.lock();
@@ -575,7 +587,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
             if (!is_started) return SCE_CAMERA_ERROR_NOT_START;
         }
         timestamp_ns = host_clock::ticks_ns();
-        next_frame_timestamp_us = timestamp_ns / host_clock::ns_per_us + frame_interval_us;
+        taken_us = timestamp_ns / host_clock::ns_per_us;
     }
     if (!pImpl->frame || pImpl->frame->w != info.width || pImpl->frame->h != info.height)
         return SCE_CAMERA_ERROR_FATAL;
@@ -601,7 +613,7 @@ int Camera::read(SceCameraRead *read, void *pIBase, void *pUBase, void *pVBase, 
 #endif
     if (!copied) return SCE_CAMERA_ERROR_PARAM;
     last_frame_timestamp_us = timestamp_ns / host_clock::ns_per_us + tick_diff_us;
-    next_frame_timestamp_us = host_clock::ticks_ns() / host_clock::ns_per_us + frame_interval_us;
+    next_frame_timestamp_us = ecv_camera::next_frame_due(next_frame_timestamp_us, taken_us, frame_interval_us);
     read->frame = ++frame_idx;
     read->timestamp = last_frame_timestamp_us;
     read->status = SCE_CAMERA_STATUS_IS_ACTIVE;

@@ -520,4 +520,25 @@ inline bool render_yuv_frame(const Yuv420View &src, YuvStd std_, const RenderPla
     return render_guest_frame(scratch.a, primaries_of(std_), plan, scratch, out);
 }
 
+// What a read answers while the host camera has no new picture. The console (measured, 26 Dec 2026): a camera that has just been started
+// answers without an error, status "not stable", in the waiting mode as well, until its first picture is there. An error here makes a
+// game believe that there is no camera. Only a camera that was already running can time out.
+enum class NoFrame { Wait, AlreadyRead, WakingUp, Timeout };
+constexpr NoFrame without_new_frame(const bool had_frame, const bool waits, const uint64_t waited_ns, const uint64_t frame_ns, const uint64_t limit_ns) {
+    if (!had_frame)
+        return waits && waited_ns < frame_ns ? NoFrame::Wait : NoFrame::WakingUp;
+    if (!waits)
+        return NoFrame::AlreadyRead;
+    return waited_ns < limit_ns ? NoFrame::Wait : NoFrame::Timeout;
+}
+
+// When the picture after this one is due. Counted from when this one was due, not from when the game has got it: otherwise the time
+// spent on each picture adds up until one of the camera's is missed (19 pictures took 700-800 ms on a tablet, 634 ms on the console).
+// `taken_us`: when this one was taken. A game that reads more slowly than the camera delivers does not collect a debt.
+constexpr uint64_t next_frame_due(const uint64_t due_us, const uint64_t taken_us, const uint64_t frame_us) {
+    if (due_us == 0)
+        return taken_us + frame_us;
+    return due_us + frame_us > taken_us ? due_us + frame_us : taken_us;
+}
+
 } // namespace ecv_camera
