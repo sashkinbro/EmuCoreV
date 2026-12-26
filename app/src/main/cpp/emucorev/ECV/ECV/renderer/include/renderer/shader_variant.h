@@ -2,6 +2,7 @@
 
 #include <gxm/types.h>
 #include <shader/hints.h>
+#include <shader/texel_range.h>
 #include <shader/vertex_pull.h>
 #include <util/hash.h>
 
@@ -58,7 +59,7 @@ inline Sha256Hash fragment_shader_variant_hash(const Sha256Hash &hash, SceGxmCol
 //  - maskupdate: changes the generated entry point
 // used_textures_mask is gxp::get_textures_used() of the program (bit i = texture slot i).
 // Canonical texture format identity covering ONLY what shader::convert_gxp reads
-// (gxp_parser.cpp: get_texture_component_type + get_texture_component_count).
+// (gxp_parser.cpp: get_texture_component_type + get_texture_component_count, texel_range.h: the range of the texels).
 // Equivalent layouts like U8U8U8U8_ABGR / RGBA / UBC1..3 / U4U4U4U4 share one SPIR-V module.
 inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
     const auto base = static_cast<SceGxmTextureBaseFormat>(static_cast<uint32_t>(format) & SCE_GXM_TEXTURE_BASE_FORMAT_MASK);
@@ -80,7 +81,6 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
     case SCE_GXM_TEXTURE_BASE_FORMAT_U8U3U3U2:
     case SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5:
     case SCE_GXM_TEXTURE_BASE_FORMAT_U5U6U5:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_S5S5U6:
     case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8:
     case SCE_GXM_TEXTURE_BASE_FORMAT_P4:
     case SCE_GXM_TEXTURE_BASE_FORMAT_P8:
@@ -93,13 +93,16 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
     case SCE_GXM_TEXTURE_BASE_FORMAT_UBC2:
     case SCE_GXM_TEXTURE_BASE_FORMAT_UBC3:
     case SCE_GXM_TEXTURE_BASE_FORMAT_UBC4:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_SBC4:
     case SCE_GXM_TEXTURE_BASE_FORMAT_UBC5:
+        comp_type = 1;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_S5S5U6:
+    case SCE_GXM_TEXTURE_BASE_FORMAT_SBC4:
     case SCE_GXM_TEXTURE_BASE_FORMAT_SBC5:
     case SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P2:
     case SCE_GXM_TEXTURE_BASE_FORMAT_YUV420P3:
     case SCE_GXM_TEXTURE_BASE_FORMAT_YUV422:
-        comp_type = 1;
+        comp_type = 8; // read like the ones above, but not only within [0, 1] (shader::texture_is_unit)
         break;
 
     case SCE_GXM_TEXTURE_BASE_FORMAT_S8:
@@ -125,8 +128,10 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
         comp_count = (swizzle == SCE_GXM_TEXTURE_SWIZZLE2_GR) ? 2u : 4u;
         break;
     case SCE_GXM_TEXTURE_BASE_FORMAT_U2U10U10U10:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U16U16U16U16:
         comp_type = 3;
+        break;
+    case SCE_GXM_TEXTURE_BASE_FORMAT_U16U16U16U16:
+        comp_type = 9; // likewise
         break;
 
     case SCE_GXM_TEXTURE_BASE_FORMAT_S16:
@@ -181,14 +186,14 @@ inline uint32_t canonical_texture_hint_key(SceGxmTextureFormat format) {
 }
 
 // What the texture formats of a draw change in its fragment shader. type_units / count_units: the units whose component type / count
-// the program depends on, range_units: the units it reads, where a 32-bit texture makes another module (shader/hint_use.h). 0 for a program that does not depend on them, and for plain 8-bit colour textures.
+// the program depends on, range_units: the units it reads, where the range of the texels makes another module (shader/hint_use.h). 0 for a program that does not depend on them, and for plain 8-bit colour textures.
 inline uint64_t fragment_format_key(uint32_t type_units, uint32_t count_units, uint32_t range_units, const SceGxmTextureFormat *textures) {
     uint64_t key = 0;
     for (uint32_t units = type_units | count_units | range_units; units; units &= units - 1) {
         const uint32_t unit = static_cast<uint32_t>(std::countr_zero(units));
         uint32_t format = canonical_texture_hint_key(textures[unit]);
         if (!((type_units >> unit) & 1))
-            format = (((count_units >> unit) & 1) ? format & 0xFF : 4) | (((range_units >> unit) & 1) && (format >> 8 == 6 || format >> 8 == 0) ? 0x600 : 0x100);
+            format = (((count_units >> unit) & 1) ? format & 0xFF : 4) | (!((range_units >> unit) & 1) || shader::texture_is_unit(textures[unit]) ? 0x100 : shader::texture_fits_half(textures[unit]) ? 0x500 : 0x600);
         if (format != 0x104)
             key = (key ^ (format | (unit << 16) | 0x1000000u)) * 0x9E3779B97F4A7C15ull;
     }

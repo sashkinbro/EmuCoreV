@@ -340,7 +340,8 @@ private:
         F_NO_CONTRACTION = 2,
         F_MEMORY = 4, // a private variable that is indexed at run time and stays in memory
         F_BOUNDED = 8,
-        F_LOCAL = 16 };
+        F_LOCAL = 16,
+        F_UNIT = 32 };
     List<Value> values; // by id
     List<uint32_t> set_of, binding_of, spec_id_of, location_of;
     uint32_t glsl = 0;
@@ -465,6 +466,37 @@ private:
         return r.kind == R_LANES && r.op == op ? &r : nullptr;
     }
     uint32_t operand(const Rec &r, const uint32_t which, const uint32_t lane) const { return node_lists[r.operand_first + which * r.lanes + lane]; }
+
+    bool is_rounding_target(const uint32_t node) const {
+        const Node &n = nodes[node];
+        return options.rounding_target_constant != none && n.kind == N_COMP && recs[n.a].kind == R_GLOBAL && spec_id_of[recs[n.a].id] == options.rounding_target_constant;
+    }
+    // float(uint(round(v * 255))) / 255 -> v, any other value stays what it is
+    uint32_t before_rounding(const uint32_t node) const {
+        const uint32_t scale = std::bit_cast<uint32_t>(255.0f);
+        uint32_t at = node;
+        const auto step = [&](const spv::Op op) -> const Rec * {
+            const Rec *r = source(at, op);
+            if (r && r->operand_types[0] && type(r->operand_types[0]).width != 32)
+                return nullptr;
+            if (r)
+                at = operand(*r, 0, nodes[at].b);
+            return r;
+        };
+        const Rec *r = source(at, spv::OpFDiv);
+        if (!r || !is_constant(operand(*r, 1, nodes[at].b), scale) || !step(spv::OpFDiv) || !step(spv::OpConvertUToF) || !step(spv::OpConvertFToU))
+            return node;
+        r = step(spv::OpExtInst);
+        if (!r || (r->ext != GLSLstd450Round && r->ext != GLSLstd450RoundEven))
+            return node;
+        r = source(at, spv::OpFMul);
+        for (uint32_t i = 0; r && i < 2; i++) {
+            const uint32_t v = operand(*r, i, nodes[at].b);
+            if (is_constant(operand(*r, 1 - i, nodes[at].b), scale) && nodes[v].width == 32 && nodes[v].low >= 0.0f && nodes[v].high < 1.001f) // ranges are kept a little wider than the values
+                return v;
+        }
+        return node;
+    }
 
     Value lanes_value(const uint32_t type_id, std::span<const uint32_t> list) {
         const Value v{ V_LANES, type_id, static_cast<uint32_t>(node_lists.size()), static_cast<uint32_t>(list.size()) };
@@ -914,7 +946,7 @@ void Simplifier::declarations() {
         case spv::OpVariable:
             values[check(x[2])] = { V_ID, x[1], x[2], 0 };
             if (set_of[x[2]] == options.bounded_set && binding_of[x[2]] < 32 && (options.bounded_bindings >> binding_of[x[2]] & 1))
-                flags[x[2]] |= F_BOUNDED;
+                flags[x[2]] |= F_BOUNDED | (options.unit_bindings >> binding_of[x[2]] & 1 ? F_UNIT : 0);
             if (x[3] == spv::StorageClassInput && location_of[x[2]] < 32 && (options.unit_inputs >> location_of[x[2]] & 1))
                 flags[x[2]] |= F_BOUNDED;
             break;
@@ -2541,7 +2573,7 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
             || ((storage == spv::StorageClassUniform || storage == spv::StorageClassStorageBuffer || storage == spv::StorageClassPhysicalStorageBuffer) && !writes_memory);
         values[x[2]] = plain_op(op, x[1], std::move(list), fixed ? S_PURE : S_READ, flag());
         if (from.kind == V_ID && (flags[from.first] & F_BOUNDED) && values[x[2]].kind == V_OPAQUE)
-            recs[values[x[2]].first].ext = 1; // an image with bounded texels
+            recs[values[x[2]].first].ext = flags[from.first] & F_UNIT ? 2 : 1; // an image with bounded texels
         if (from.kind == V_ID && (flags[from.first] & F_BOUNDED) && values[x[2]].kind == V_LANES)
             for (uint32_t i = 0; i < values[x[2]].count; i++) {
                 // the interpolation may leave the range by its rounding
@@ -2680,6 +2712,14 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
         const Value args[3] = { value(x[3]), value(x[4]), value(x[5]) };
         if (args[1].kind != V_LANES || args[2].kind != V_LANES)
             throw Refused{ "select of a pointer" };
+        if (is_rounding_target(lanes(args[0])[0])) {
+            List<uint32_t> exact = lanes(args[1]);
+            for (uint32_t &lane : exact)
+                lane = before_rounding(lane);
+            const Value arms[3] = { args[0], lanes_value(args[1].type, exact), args[2] };
+            values[x[2]] = lane_op(op, 0, x[1], arms, flag());
+            return;
+        }
         values[x[2]] = lane_op(op, 0, x[1], args, flag());
         return;
     }
@@ -2749,12 +2789,14 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
             list.push_back(i == fixed ? literal(i) : id(i));
         const Value image = value(x[3]);
         const Value v = plain_op(op, x[1], std::move(list), op == spv::OpImageSampleExplicitLod || op == spv::OpImageFetch ? S_PURE : S_READ, flag());
-        if (image.kind == V_OPAQUE && recs[image.first].op == spv::OpLoad && recs[image.first].ext == 1)
+        if (image.kind == V_OPAQUE && recs[image.first].op == spv::OpLoad && recs[image.first].ext != 0) {
+            const bool unit = recs[image.first].ext == 2;
             for (uint32_t i = 0; i < v.count; i++) {
                 Node &node = nodes[node_lists[v.first + i]];
-                node.low = -options.texture_limit;
-                node.high = options.texture_limit;
+                node.low = unit ? 0.0f : -options.texture_limit;
+                node.high = unit ? 1.0f : options.texture_limit;
             }
+        }
         values[x[2]] = v;
         return;
     }

@@ -1,0 +1,42 @@
+OpCapability Shader
+%glsl = OpExtInstImport "GLSL.std.450"
+OpMemoryModel Logical GLSL450
+OpEntryPoint Fragment %main "main" %color %out
+OpExecutionMode %main OriginUpperLeft
+OpDecorate %color Location 1
+OpDecorate %out Location 0
+OpDecorate %rounds SpecId 3
+%void = OpTypeVoid
+%fn = OpTypeFunction %void
+%bool = OpTypeBool
+%v4bool = OpTypeVector %bool 4
+%uint = OpTypeInt 32 0
+%v4uint = OpTypeVector %uint 4
+%float = OpTypeFloat 32
+%v4float = OpTypeVector %float 4
+%ptri = OpTypePointer Input %v4float
+%ptro = OpTypePointer Output %v4float
+%color = OpVariable %ptri Input
+%out = OpVariable %ptro Output
+%rounds = OpSpecConstantFalse %bool
+%zero = OpConstant %float 0
+%one = OpConstant %float 1
+%steps = OpConstant %float 255
+%zeros = OpConstantComposite %v4float %zero %zero %zero %zero
+%ones = OpConstantComposite %v4float %one %one %one %one
+%stepss = OpConstantComposite %v4float %steps %steps %steps %steps
+%main = OpFunction %void None %fn
+%entry = OpLabel
+%c = OpLoad %v4float %color
+%squared = OpFMul %v4float %c %c
+%within = OpExtInst %v4float %glsl FClamp %squared %zeros %ones
+%scaled = OpFMul %v4float %within %stepss
+%near = OpExtInst %v4float %glsl Round %scaled
+%bytes = OpConvertFToU %v4uint %near
+%back = OpConvertUToF %v4float %bytes
+%rounded = OpFDiv %v4float %back %stepss
+%every = OpCompositeConstruct %v4bool %rounds %rounds %rounds %rounds
+%chosen = OpSelect %v4float %every %rounded %rounded
+OpStore %out %chosen
+OpReturn
+OpFunctionEnd

@@ -46,8 +46,14 @@ struct SimplifyOptions {
     uint32_t bounded_set = ~0u;
     uint32_t bounded_bindings = 0;
     float texture_limit = 65504.0f;
+    // and those of them whose texels all are within [0, 1]
+    uint32_t unit_bindings = 0;
     // Inputs (bit n: location n) within [0, 1]: the vertex colours, which the hardware clamps
     uint32_t unit_inputs = 0;
+    // SpecId of the specialization constant that is true where the colour goes, unblended, to an attachment of 8-bit unorm channels: the
+    // attachment rounds as the program does right before the store. A select by this constant between the stored colour and itself gets the
+    // colour before that rounding as its first choice.
+    uint32_t rounding_target_constant = ~0u;
     // Take register arrays apart that are only read at computed places: a row is read from where it came from (a uniform buffer, constants).
     // That reads the buffer at a computed place, so make_draw_constants() has to be done before.
     bool split_arrays = false;

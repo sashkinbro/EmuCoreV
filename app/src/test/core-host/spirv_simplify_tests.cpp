@@ -113,6 +113,53 @@ TEST(SpirvSimplify, AHalfIsSaturatedOnlyWhereItCanOverflow) {
     EXPECT_EQ(count_ops(code)[spv::OpSelect], 4);
 }
 
+// Two texels of plain textures cannot leave a half together; two of the largest halves can, and a surface read through another format may hold them
+TEST(SpirvSimplify, TexelsOfPlainTexturesAreWithinOne) {
+    shader::SimplifyOptions options;
+    options.bounded_set = 3;
+    options.bounded_bindings = 0b11;
+    const auto selects = [&](const uint32_t unit) {
+        options.unit_bindings = unit;
+        auto code = module_of(kTwoTextures);
+        EXPECT_TRUE(shader::simplify_spirv(code, options));
+        return count_ops(code)[spv::OpSelect];
+    };
+    EXPECT_EQ(selects(0b11), 0);
+    EXPECT_EQ(selects(0b01), 0); // below 65520 a sum rounds back to the largest half
+    EXPECT_EQ(selects(0), 2);
+}
+
+// The attachment rounds an unblended colour as the program does: the pipeline chooses by a constant which of the two does it
+TEST(SpirvSimplify, TheLastRoundingIsLeftToTheAttachment) {
+    std::map<uint32_t, uint32_t> op_of, first, second; // id -> what makes it, the arms of a select
+    const auto look = [&](const uint32_t constant) {
+        shader::SimplifyOptions options;
+        options.unit_inputs = 1u << 1;
+        options.rounding_target_constant = constant;
+        auto code = module_of(kRounded);
+        EXPECT_TRUE(shader::simplify_spirv(code, options));
+        op_of.clear(), first.clear(), second.clear();
+        uint32_t stored = 0;
+        for (size_t pc = 5; pc < code.size(); pc += code[pc] >> 16) {
+            const uint32_t op = code[pc] & 0xFFFFu;
+            if (op == spv::OpStore)
+                stored = code[pc + 2];
+            else if (op == spv::OpSelect)
+                first[code[pc + 2]] = code[pc + 4], second[code[pc + 2]] = code[pc + 5];
+            if (op == spv::OpSelect || op == spv::OpFDiv || op == spv::OpFMul || op == spv::OpExtInst)
+                op_of[code[pc + 2]] = op;
+        }
+        return stored;
+    };
+    const uint32_t stored = look(3);
+    ASSERT_EQ(op_of[stored], spv::OpSelect);
+    EXPECT_NE(op_of[first[stored]], spv::OpFDiv); // the colour before the rounding
+    EXPECT_EQ(op_of[second[stored]], spv::OpFDiv); // the rounded one, for a blended draw
+    // another constant, or none: the colour is what it was
+    EXPECT_EQ(op_of[look(4)], spv::OpFDiv);
+    EXPECT_EQ(op_of[look(~0u)], spv::OpFDiv);
+}
+
 TEST(SpirvSimplify, AConstantKnownToBeFalseTakesItsBranchAway) {
     auto code = module_of(kRegisters);
     shader::SimplifyOptions options;

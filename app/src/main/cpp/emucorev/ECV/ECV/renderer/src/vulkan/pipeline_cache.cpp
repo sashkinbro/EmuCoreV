@@ -982,24 +982,25 @@ void PipelineCache::cleanup() {
 }
 
 // The specialization constants of the fragment shaders (an entry for a constant a module lacks is ignored). Booleans are 32 bits wide.
-static const vk::SpecializationMapEntry fragment_spec_entries[3] = {
+static const vk::SpecializationMapEntry fragment_spec_entries[4] = {
     { .constantID = shader::GAMMA_CORRECTION_SPECIALIZATION_ID, .offset = 0, .size = sizeof(vk::Bool32) },
     { .constantID = shader::MASK_TEST_SPECIALIZATION_ID, .offset = sizeof(vk::Bool32), .size = sizeof(vk::Bool32) },
     { .constantID = shader::SAMPLER_CASTS_SPECIALIZATION_ID, .offset = 2 * sizeof(vk::Bool32), .size = sizeof(vk::Bool32) },
+    { .constantID = shader::ROUNDING_TARGET_SPECIALIZATION_ID, .offset = 3 * sizeof(vk::Bool32), .size = sizeof(vk::Bool32) },
 };
 
 static const vk::SpecializationInfo *resolve_shader_spec_info(bool is_vertex, const FragmentVariantState &variant) {
-    using Values = std::array<vk::Bool32, 3>;
-    static const std::array<Values, 8> values = [] {
-        std::array<Values, 8> all{};
+    using Values = std::array<vk::Bool32, 4>;
+    static const std::array<Values, 16> values = [] {
+        std::array<Values, 16> all{};
         for (uint32_t i = 0; i < all.size(); i++)
-            all[i] = { i & 1, (i >> 1) & 1, (i >> 2) & 1 };
+            all[i] = { i & 1, (i >> 1) & 1, (i >> 2) & 1, (i >> 3) & 1 };
         return all;
     }();
-    static const std::array<vk::SpecializationInfo, 8> infos = [] {
-        std::array<vk::SpecializationInfo, 8> all{};
+    static const std::array<vk::SpecializationInfo, 16> infos = [] {
+        std::array<vk::SpecializationInfo, 16> all{};
         for (size_t i = 0; i < all.size(); i++)
-            all[i] = { .mapEntryCount = 3, .pMapEntries = fragment_spec_entries, .dataSize = sizeof(Values), .pData = values[i].data() };
+            all[i] = { .mapEntryCount = 4, .pMapEntries = fragment_spec_entries, .dataSize = sizeof(Values), .pData = values[i].data() };
         return all;
     }();
     return is_vertex ? nullptr : &infos[variant.bits()];
@@ -2005,10 +2006,16 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
     bool with_raw_attachment = false;
     const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, fragment_input_mask, samples, with_raw_attachment);
 
+    // what the blend unit gets has to be rounded, and so has a colour that is encoded for an sRGB attachment
+    const auto host_colour = state.colour_entry(record.color_base_format);
+    const bool rounding_target = !fragment_program_gxm.is_maskupdate && !record.is_gamma_corrected && !fragment_program.blending.blendEnable
+        && !fragment_hints.fetch_as_one && !fragment_hints.fetch_as_blend
+        && (host_colour ? host_colour->format : color::translate_surface_format(record.color_base_format)) == vk::Format::eR8G8B8A8Unorm;
     const FragmentVariantState fragment_variant{
         .is_srgb = record.is_gamma_corrected,
         .mask_test = record.mask_test && !fragment_program_gxm.is_maskupdate,
         .sampler_casts = record.sampler_casts,
+        .rounding_target = rounding_target,
     };
     Sha256Hash vert_variant_hash{};
     Sha256Hash frag_variant_hash{};

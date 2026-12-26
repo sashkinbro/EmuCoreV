@@ -2090,7 +2090,16 @@ static spv::Function *make_frag_finalize_function(spv::Builder &b, const SpirvSh
         spv::Id out = b.createVariable(precision, spv::StorageClassOutput, b.makeVectorType(b.makeFloatType(32), 4), "out_color");
         translate_state.interfaces.push_back(out);
         b.addDecoration(out, spv::DecorationLocation, 0);
-        b.createStore(color, out);
+        if (!translate_state.hints->fetch_as_one && !translate_state.hints->fetch_as_blend) { // those are blended
+            // the same colour twice here: simplify_spirv() finds the one before the last rounding, if there is one
+            const spv::Id rounds = b.makeBoolConstant(false, true);
+            b.addDecoration(rounds, spv::DecorationSpecId, static_cast<int>(ROUNDING_TARGET_SPECIALIZATION_ID));
+            b.addName(rounds, "rounding_target");
+            const spv::Id every = b.createCompositeConstruct(b.makeVectorType(b.makeBoolType(), 4), { rounds, rounds, rounds, rounds });
+            b.createStore(b.createTriOp(spv::OpSelect, b.getTypeId(color), every, color, color), out);
+        } else {
+            b.createStore(color, out);
+        }
 
         // the raw alias (colour attachment 1) exists only for an F16F16F16F16 surface (retrieve_render_pass / the MSAA pass /
         // dynamic rendering): any other target has no attachment at Location 1 (Undefined-Value-ShaderOutputNotConsumed)
@@ -2756,10 +2765,14 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     // registers become values, constants are computed, halves are saturated only where they can overflow (spirv_simplify.h)
     SimplifyOptions options;
     options.false_constants = program.is_fragment() && !hints.sampler_casts ? 1u << SAMPLER_CASTS_SPECIALIZATION_ID : 0u;
+    options.rounding_target_constant = ROUNDING_TARGET_SPECIALIZATION_ID;
     options.bounded_set = program.is_fragment() ? 3 : 2;
     const SceGxmTextureFormat *textures = program.is_fragment() ? hints.fragment_textures : hints.vertex_textures;
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
         options.bounded_bindings |= texture_fits_half(textures[i]) ? 1u << i : 0u;
+    // a surface read through another format returns what the surface holds, not what the format could
+    for (uint32_t i = 0; program.is_fragment() && !hints.sampler_casts && i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
+        options.unit_bindings |= texture_is_unit(textures[i]) ? 1u << i : 0u;
     options.unit_inputs = program.is_fragment() ? VARYING_COLOR_LOCATIONS : 0;
     options.split_arrays = translation_state.constants.size == 0;
     SimplifyStats simplified;

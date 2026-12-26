@@ -2,6 +2,8 @@
 // must change the key of the stage that reads it.
 #include <gtest/gtest.h>
 
+#include <map>
+
 #include <renderer/shader_variant.h>
 
 #include <vector>
@@ -252,6 +254,17 @@ TEST(ShaderVariantKey, FragmentKeyOfADrawSplitsWhereTheIdentitySplits) {
     EXPECT_FALSE(renderer::FragmentVariantKey(program, base, 1) == renderer::FragmentVariantKey(Sha256Hash{ 9 }, base, 1));
 }
 
+// Two formats with one identity share a module, so their texels must have the same range: a wrong pair would drop the
+// saturation of a value that needs it.
+TEST(FragmentVariantKey, FormatsOfOneIdentityHaveOneRange) {
+    std::map<uint32_t, shader::TexelRange> ranges;
+    for (uint32_t base = 0; base < 0xA0; base++) {
+        const auto format = static_cast<SceGxmTextureFormat>(base << 24);
+        const shader::TexelRange range = shader::texel_range(format);
+        EXPECT_EQ(ranges.emplace(renderer::canonical_texture_hint_key(format), range).first->second, range) << "base format " << std::hex << (base << 24);
+    }
+}
+
 // The pipeline identity names the texture formats only where the program depends on them.
 TEST(FragmentFormatKey, OnlyWhatTheProgramDependsOn) {
     using renderer::fragment_format_key;
@@ -271,14 +284,18 @@ TEST(FragmentFormatKey, OnlyWhatTheProgramDependsOn) {
     t[3] = SCE_GXM_TEXTURE_FORMAT_F16_R;
     EXPECT_EQ(fragment_format_key(0, 1 << 3, 0, t), one); // the type is not looked at
     EXPECT_NE(fragment_format_key(1 << 3, 1 << 3, 0, t), one);
-    // only a texture that can exceed a half makes another module
-    EXPECT_EQ(fragment_format_key(0, 0, 1 << 3, t), 0u);
+    // the range of the texels makes another module: within [0, 1], within a half, anything
+    const uint64_t half = fragment_format_key(0, 0, 1 << 3, t);
+    EXPECT_NE(half, 0u);
     t[3] = SCE_GXM_TEXTURE_FORMAT_X8U24_SD;
+    EXPECT_EQ(fragment_format_key(0, 0, 1 << 3, t), half);
+    t[3] = SCE_GXM_TEXTURE_FORMAT_UBC3_ABGR;
     EXPECT_EQ(fragment_format_key(0, 0, 1 << 3, t), 0u);
     t[3] = SCE_GXM_TEXTURE_FORMAT_F32_R;
     EXPECT_EQ(fragment_format_key(0, 0, 0, t), 0u);
     const uint64_t wide = fragment_format_key(0, 0, 1 << 3, t);
     EXPECT_NE(wide, 0u);
+    EXPECT_NE(wide, half);
     EXPECT_NE(fragment_format_key(0, 1 << 3, 1 << 3, t), wide);
     // another unit
     t[3] = SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;

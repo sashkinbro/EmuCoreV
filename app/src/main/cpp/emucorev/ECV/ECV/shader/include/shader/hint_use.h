@@ -6,6 +6,7 @@
 #include <features/state.h>
 #include <gxm/functions.h>
 #include <gxm/types.h>
+#include <shader/texel_range.h>
 #include <shader/fragment_output.h>
 #include <shader/gxp_parser.h>
 #include <shader/hints.h>
@@ -19,7 +20,7 @@ namespace shader {
 struct FragmentTextureUse {
     uint32_t type = 0; // units whose component type reaches the shader
     uint32_t count = 0; // units whose component count reaches the shader
-    uint32_t range = 0; // units read at all: a 32-bit texture may return more than a half holds, any other cannot
+    uint32_t range = 0; // units read at all: the range of the texels decides which results can overflow a half (texture_fits_half, texture_is_unit)
 };
 
 inline FragmentTextureUse fragment_texture_use(const SceGxmProgram &program) {
@@ -73,45 +74,6 @@ inline FragmentTextureUse fragment_texture_use(const SceGxmProgram &program) {
     return use;
 }
 
-// Whether no texel of the format is larger in magnitude than the largest half
-inline bool texture_fits_half(SceGxmTextureFormat format) {
-    if (gxm::get_base_format(format) == SCE_GXM_TEXTURE_BASE_FORMAT_X8U24)
-        return true;
-    const usse::DataType type = get_texture_component_type(format);
-    return type != usse::DataType::F32 && type != usse::DataType::UNK;
-}
-
-// Whether every texel of the format is read as values in [0, 1]
-inline bool texture_is_unit(SceGxmTextureFormat format) {
-    switch (gxm::get_base_format(format)) {
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U8:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U4U4U4U4:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U3U3U2:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U1U5U5U5:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U5U6U5:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U16:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U2U10U10U10:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_U16U16:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT2BPP:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRT4BPP:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII2BPP:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_PVRTII4BPP:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC1:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC2:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC3:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC4:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_UBC5:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_P4:
-    case SCE_GXM_TEXTURE_BASE_FORMAT_P8:
-        return true;
-    default:
-        return false;
-    }
-}
-
 // The format that stands for every format a program cannot tell apart from this one
 inline SceGxmTextureFormat canonical_texture_format(SceGxmTextureFormat format, bool type_used, bool count_used, bool range_used) {
     if (type_used)
@@ -120,6 +82,9 @@ inline SceGxmTextureFormat canonical_texture_format(SceGxmTextureFormat format, 
     if (range_used && !texture_fits_half(format))
         return count == 1 ? SCE_GXM_TEXTURE_FORMAT_F32_R : count == 2 ? SCE_GXM_TEXTURE_FORMAT_F32F32_GR
                                                                       : SCE_GXM_TEXTURE_FORMAT_F32_1RRR;
+    if (range_used && !texture_is_unit(format))
+        return count == 1 ? SCE_GXM_TEXTURE_FORMAT_F16_R : count == 2 ? SCE_GXM_TEXTURE_FORMAT_F16F16_GR
+                                                                      : SCE_GXM_TEXTURE_FORMAT_F16F16F16F16_ABGR;
     return count == 1 ? SCE_GXM_TEXTURE_FORMAT_U8_R : count == 2 ? SCE_GXM_TEXTURE_FORMAT_U8U8_GR
                                                                  : SCE_GXM_TEXTURE_FORMAT_U8U8U8U8_ABGR;
 }

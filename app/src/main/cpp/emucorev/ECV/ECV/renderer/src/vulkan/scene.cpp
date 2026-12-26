@@ -1059,9 +1059,10 @@ static shader::FetchLift decide_fetch_lift_impl(VKContext &context, MemState &me
     io.block_decides_per_draw = false;
     io.block_draw_data = Block::get_constants_offset(buffer_count);
     // the analysis runs the colour path only: the mask test and the shader gamma (interlock only) are off. A sampled colour is unknown to it
-    // with and without the cast corrections.
+    // with and without the cast corrections. A colour that is blended is rounded by the program.
     io.spec_constant = [](uint32_t spec_id, uint32_t &value) {
-        if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID && spec_id != shader::SAMPLER_CASTS_SPECIALIZATION_ID)
+        if (spec_id != shader::MASK_TEST_SPECIALIZATION_ID && spec_id != shader::GAMMA_CORRECTION_SPECIALIZATION_ID && spec_id != shader::SAMPLER_CASTS_SPECIALIZATION_ID
+            && spec_id != shader::ROUNDING_TARGET_SPECIALIZATION_ID)
             return false;
         value = 0;
         return true;
