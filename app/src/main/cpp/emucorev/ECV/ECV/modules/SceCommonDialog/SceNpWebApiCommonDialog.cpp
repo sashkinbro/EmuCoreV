@@ -17,42 +17,57 @@
 
 #include <module/module.h>
 
+#include "stub_dialog_calls.h"
+
+#include <util/tracy.h>
+TRACY_MODULE_NAME(SceNpWebApiCommonDialog);
+
 EXPORT(int, sceGameCustomDataDialogAbort) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceGameCustomDataDialogAbort);
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::GameCustomData);
 }
 
-EXPORT(int, sceGameCustomDataDialogGetResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGameCustomDataDialogGetResult, void *result) {
+    TRACY_FUNC(sceGameCustomDataDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::GameCustomData, result, 0);
 }
 
 EXPORT(int, sceGameCustomDataDialogGetStatus) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceGameCustomDataDialogGetStatus);
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::GameCustomData);
 }
 
-EXPORT(int, sceGameCustomDataDialogInit) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGameCustomDataDialogInit, const void *param) {
+    TRACY_FUNC(sceGameCustomDataDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::GameCustomData, param);
 }
 
 EXPORT(int, sceGameCustomDataDialogTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceGameCustomDataDialogTerm);
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::GameCustomData);
 }
 
 EXPORT(int, sceInvitationDialogAbort) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceInvitationDialogAbort);
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::Invitation);
 }
 
-EXPORT(int, sceInvitationDialogGetResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceInvitationDialogGetResult, void *result) {
+    TRACY_FUNC(sceInvitationDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::Invitation, result, 0);
 }
 
 EXPORT(int, sceInvitationDialogGetStatus) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceInvitationDialogGetStatus);
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::Invitation);
 }
 
-EXPORT(int, sceInvitationDialogInit) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceInvitationDialogInit, const void *param) {
+    TRACY_FUNC(sceInvitationDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::Invitation, param);
 }
 
 EXPORT(int, sceInvitationDialogTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceInvitationDialogTerm);
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::Invitation);
 }

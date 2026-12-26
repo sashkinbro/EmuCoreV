@@ -22,6 +22,8 @@
 
 #include "codec_engine_alloc.h"
 
+#include <numeric>
+
 #include <util/tracy.h>
 TRACY_MODULE_NAME(SceCodecEngineUser);
 
@@ -34,47 +36,31 @@ enum SceCodecEngineErrorCode : uint32_t {
 
 EXPORT(int32_t, sceCodecEngineAllocMemoryFromUnmapMemBlock, SceUID uid, uint32_t size, uint32_t alignment) {
     TRACY_FUNC(sceCodecEngineAllocMemoryFromUnmapMemBlock, uid, size, alignment);
-    auto guard = std::lock_guard<std::mutex>(emuenv.kernel.mutex);
-    auto it = emuenv.kernel.codec_blocks.find(uid);
+    const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+    const auto it = emuenv.kernel.codec_blocks.find(uid);
     if (it == emuenv.kernel.codec_blocks.end())
-        return SCE_CODECENGINE_ERROR_INVALID_VALUE;
-    auto &block = it->second;
-
-    // CodecEngineBlock::vaddr is the next free offset of the bump allocation.
-    const codec_engine::AllocResult result = codec_engine::alloc(uid, block.size, block.vaddr, size, alignment);
-    switch (result.status) {
-    case codec_engine::AllocStatus::InvalidSize:
-        return SCE_CODECENGINE_ERROR_INVALID_SIZE;
-    case codec_engine::AllocStatus::InvalidValue:
-        return SCE_CODECENGINE_ERROR_INVALID_VALUE;
-    case codec_engine::AllocStatus::Ok:
-        break;
-    }
-    return static_cast<int32_t>(result.vaddr);
+        return 0;
+    CodecEngineBlock &block = it->second;
+    const uint32_t vaddr = codec_engine::alloc(uid, block.size, block.vaddr, block.parts, size, alignment);
+    if (!vaddr)
+        LOG_WARN("No {} bytes in the codec memory {}: {} of {} bytes in {} parts are taken", size, uid,
+            std::accumulate(block.parts.begin(), block.parts.end(), 0u, [](uint32_t sum, const auto &part) { return sum + part.second; }), block.size, block.parts.size());
+    return static_cast<int32_t>(vaddr);
 }
 
 EXPORT(int, sceCodecEngineCloseUnmapMemBlock, SceUID uid) {
     TRACY_FUNC(sceCodecEngineCloseUnmapMemBlock, uid);
-    auto guard = std::lock_guard<std::mutex>(emuenv.kernel.mutex);
-    if (!emuenv.kernel.codec_blocks.contains(uid))
-        return SCE_CODECENGINE_ERROR_INVALID_VALUE;
-
-    emuenv.kernel.codec_blocks.erase(uid);
-    return 0;
+    const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
+    return emuenv.kernel.codec_blocks.erase(uid) ? 0 : RET_ERROR(SCE_KERNEL_ERROR_INVALID_UID);
 }
 
 EXPORT(int, sceCodecEngineFreeMemoryFromUnmapMemBlock, SceUID uid, uint32_t vaddr) {
     TRACY_FUNC(sceCodecEngineFreeMemoryFromUnmapMemBlock, uid, vaddr);
-    auto guard = std::lock_guard<std::mutex>(emuenv.kernel.mutex);
+    const std::lock_guard<std::mutex> guard(emuenv.kernel.mutex);
     const auto it = emuenv.kernel.codec_blocks.find(uid);
     if (it == emuenv.kernel.codec_blocks.end())
-        return SCE_CODECENGINE_ERROR_INVALID_VALUE;
-
-    if (!codec_engine::owns(uid, it->second.size, vaddr))
-        return SCE_CODECENGINE_ERROR_INVALID_POINTER;
-
-    // Bump allocation: the range is not reused, the block is released as a whole by sceCodecEngineCloseUnmapMemBlock.
-    return 0;
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_UID);
+    return codec_engine::free(uid, it->second.vaddr, it->second.parts, vaddr) ? 0 : RET_ERROR(SCE_CODECENGINE_ERROR_INVALID_POINTER);
 }
 
 EXPORT(SceUID, sceCodecEngineOpenUnmapMemBlock, Address memBlock, uint32_t size) {
@@ -82,7 +68,7 @@ EXPORT(SceUID, sceCodecEngineOpenUnmapMemBlock, Address memBlock, uint32_t size)
     auto uid = emuenv.kernel.get_next_uid();
     auto guard = std::lock_guard<std::mutex>(emuenv.kernel.mutex);
     CodecEngineBlock block{};
-    block.size = size;
+    block.size = size ? std::min(size, codec_engine::DEVICE_STRIDE) : codec_engine::DEVICE_STRIDE;
     emuenv.kernel.codec_blocks.emplace(uid, block);
     return uid;
 }

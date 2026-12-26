@@ -18,7 +18,7 @@
 #pragma once
 
 // State machine for the common dialogs that have no UI here (store checkout, NP profile/friend list/message,
-// photo import/review, camera import). They behave like a dialog the user dismissed at once: Init
+// photo/video import, photo review, camera import, Facebook, Twitter, invitations, ...). They behave like a dialog the user dismissed at once: Init
 // succeeds, the dialog finishes with RESULT_USER_CANCELED, Term returns to NONE.
 // Values mirror psp2/common_dialog.h (vita-headers); the module static_asserts the equality with the
 // SceCommonDialog* enums. No emulator dependencies so it can be unit tested on the host.
@@ -36,7 +36,18 @@ enum class Kind : uint8_t {
     NpMessage,
     PhotoImport,
     PhotoReview,
-    CameraImport
+    CameraImport,
+    SnsFacebook,
+    Twitter,
+    TwitterLogin,
+    CrossController,
+    VideoImport,
+    CompanionUtil,
+    RemoteOsk,
+    GameCustomData,
+    Invitation,
+    PspSaveData,
+    Last = PspSaveData // the numbers are in quick saves: new ones only at the end
 };
 
 constexpr int32_t STATUS_NONE = 0;

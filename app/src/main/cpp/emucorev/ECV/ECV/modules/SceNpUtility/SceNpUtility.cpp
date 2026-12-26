@@ -17,6 +17,11 @@
 
 #include <module/module.h>
 
+#include "../SceNpScore/offline_answer.h"
+
+#include <util/tracy.h>
+TRACY_MODULE_NAME(SceNpUtility);
+
 EXPORT(int, sceNpBandwidthTestAbort) {
     return UNIMPLEMENTED();
 }
@@ -33,122 +38,182 @@ EXPORT(int, sceNpBandwidthTestShutdown) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceNpLookupAbortRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupAbortRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupAbortRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.abort(reqId));
 }
 
-EXPORT(int, sceNpLookupAvatarImage) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupAvatarImage, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupAvatarImage, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpLookupAvatarImageAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupAvatarImageAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupAvatarImageAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpLookupCreateRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupCreateRequest, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpLookupCreateRequest, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.create_request(titleCtxId));
 }
 
 EXPORT(int, sceNpLookupCreateTitleCtx) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpLookupCreateTitleCtx);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.create_context());
 }
 
-EXPORT(int, sceNpLookupDeleteRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupDeleteRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupDeleteRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.delete_request(reqId));
 }
 
-EXPORT(int, sceNpLookupDeleteTitleCtx) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupDeleteTitleCtx, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpLookupDeleteTitleCtx, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.delete_context(titleCtxId));
 }
 
 EXPORT(int, sceNpLookupInit) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpLookupInit);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.init());
 }
 
-EXPORT(int, sceNpLookupNpId) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupNpId, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupNpId, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpLookupNpIdAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupNpIdAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupNpIdAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpLookupPollAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupPollAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpLookupPollAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.poll(reqId, result));
 }
 
-EXPORT(int, sceNpLookupSetTimeout) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupSetTimeout, SceInt32 id, SceUInt32 timeout) {
+    TRACY_FUNC(sceNpLookupSetTimeout, id, timeout);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.set_timeout(id, timeout));
 }
 
 EXPORT(int, sceNpLookupTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpLookupTerm);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.term());
 }
 
-EXPORT(int, sceNpLookupUserProfile) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupUserProfile, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupUserProfile, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpLookupUserProfileAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupUserProfileAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpLookupUserProfileAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpLookupWaitAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpLookupWaitAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpLookupWaitAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.lookup.wait(reqId, result));
 }
 
-EXPORT(int, sceNpWordFilterAbortRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterAbortRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterAbortRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.abort(reqId));
 }
 
-EXPORT(int, sceNpWordFilterCensorComment) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterCensorComment, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterCensorComment, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpWordFilterCensorCommentAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterCensorCommentAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterCensorCommentAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpWordFilterCreateRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterCreateRequest, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpWordFilterCreateRequest, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.create_request(titleCtxId));
 }
 
 EXPORT(int, sceNpWordFilterCreateTitleCtx) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpWordFilterCreateTitleCtx);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.create_context());
 }
 
-EXPORT(int, sceNpWordFilterDeleteRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterDeleteRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterDeleteRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.delete_request(reqId));
 }
 
-EXPORT(int, sceNpWordFilterDeleteTitleCtx) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterDeleteTitleCtx, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpWordFilterDeleteTitleCtx, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.delete_context(titleCtxId));
 }
 
 EXPORT(int, sceNpWordFilterInit) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpWordFilterInit);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.init());
 }
 
-EXPORT(int, sceNpWordFilterPollAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterPollAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpWordFilterPollAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.poll(reqId, result));
 }
 
-EXPORT(int, sceNpWordFilterSanitizeComment) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterSanitizeComment, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterSanitizeComment, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpWordFilterSanitizeCommentAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterSanitizeCommentAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpWordFilterSanitizeCommentAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpWordFilterSetTimeout) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterSetTimeout, SceInt32 id, SceUInt32 timeout) {
+    TRACY_FUNC(sceNpWordFilterSetTimeout, id, timeout);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.set_timeout(id, timeout));
 }
 
 EXPORT(int, sceNpWordFilterTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpWordFilterTerm);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.term());
 }
 
-EXPORT(int, sceNpWordFilterWaitAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpWordFilterWaitAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpWordFilterWaitAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.word_filter.wait(reqId, result));
 }

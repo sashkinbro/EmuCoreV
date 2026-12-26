@@ -17,151 +17,199 @@
 
 #include <module/module.h>
 
-#include <np/state.h>
+#include "../SceNpScore/offline_answer.h"
 
-#include <mutex>
+#include <util/tracy.h>
+TRACY_MODULE_NAME(SceNpScore);
 
-// Generic NP codes (see SceNpManager).
-enum : uint32_t {
-    SCE_NP_ERROR_ALREADY_INITIALIZED = 0x80550001,
-    SCE_NP_ERROR_NOT_INITIALIZED = 0x80550002,
-    SCE_NP_ERROR_INVALID_ARGUMENT = 0x80550003,
-};
-
-EXPORT(int, sceNpScoreAbortRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreAbortRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreAbortRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.abort(reqId));
 }
 
-EXPORT(int, sceNpScoreCensorComment) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreCensorComment, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreCensorComment, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpScoreCensorCommentAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreCensorCommentAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreCensorCommentAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
 }
 
 EXPORT(int, sceNpScoreChangeModeForOtherSaveDataOwners) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpScoreChangeModeForOtherSaveDataOwners);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.inited ? 0 : static_cast<int>(np::COMMUNITY_NOT_INITIALIZED));
 }
 
-EXPORT(int, sceNpScoreCreateRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreCreateRequest, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpScoreCreateRequest, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.create_request(titleCtxId));
 }
 
 EXPORT(int, sceNpScoreCreateTitleCtx) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreDeleteRequest) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreDeleteTitleCtx) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetBoardInfo) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetBoardInfoAsync) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetFriendsRanking) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetFriendsRankingAsync) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetGameData) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetGameDataAsync) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByNpId) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByNpIdAsync) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByNpIdPcId) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByNpIdPcIdAsync) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByRange) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpScoreGetRankingByRangeAsync) {
-    return UNIMPLEMENTED();
-}
-
-// Offline console: the service initialises, but any request needing the PlayStation Network is not served.
-// PROVISIONAL: double init reuses the generic SCE_NP_ERROR_ALREADY_INITIALIZED (service-specific code unrecovered).
-EXPORT(int, sceNpScoreInit) {
+    TRACY_FUNC(sceNpScoreCreateTitleCtx);
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (emuenv.np.offline.score_inited)
-        return RET_ERROR(SCE_NP_ERROR_ALREADY_INITIALIZED);
-    emuenv.np.offline.score_inited = true;
-    return 0;
+    return answer(export_name, emuenv.np.offline.score.create_context());
 }
 
-EXPORT(int, sceNpScorePollAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreDeleteRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreDeleteRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.delete_request(reqId));
 }
 
-EXPORT(int, sceNpScoreRecordGameData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreDeleteTitleCtx, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpScoreDeleteTitleCtx, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.delete_context(titleCtxId));
 }
 
-EXPORT(int, sceNpScoreRecordGameDataAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetBoardInfo, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetBoardInfo, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpScoreRecordScore) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetBoardInfoAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetBoardInfoAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpScoreRecordScoreAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetFriendsRanking, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetFriendsRanking, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpScoreSanitizeComment) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetFriendsRankingAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetFriendsRankingAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpScoreSanitizeCommentAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetGameData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetGameData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpScoreSetPlayerCharacterId) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetGameDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetGameDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpScoreSetTimeout) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreGetRankingByNpId, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByNpId, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreGetRankingByNpIdAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByNpIdAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreGetRankingByNpIdPcId, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByNpIdPcId, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreGetRankingByNpIdPcIdAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByNpIdPcIdAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreGetRankingByRange, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByRange, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreGetRankingByRangeAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreGetRankingByRangeAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreInit) {
+    TRACY_FUNC(sceNpScoreInit);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.init());
+}
+
+EXPORT(int, sceNpScorePollAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpScorePollAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.poll(reqId, result));
+}
+
+EXPORT(int, sceNpScoreRecordGameData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreRecordGameData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreRecordGameDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreRecordGameDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreRecordScore, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreRecordScore, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreRecordScoreAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreRecordScoreAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreSanitizeComment, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreSanitizeComment, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), false));
+}
+
+EXPORT(int, sceNpScoreSanitizeCommentAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpScoreSanitizeCommentAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.start(reqId, offline_result(emuenv), true));
+}
+
+EXPORT(int, sceNpScoreSetPlayerCharacterId, SceInt32 id, SceInt32 pcId) {
+    TRACY_FUNC(sceNpScoreSetPlayerCharacterId, id, pcId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.set(id));
+}
+
+EXPORT(int, sceNpScoreSetTimeout, SceInt32 id, SceUInt32 timeout) {
+    TRACY_FUNC(sceNpScoreSetTimeout, id, timeout);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.set_timeout(id, timeout));
 }
 
 EXPORT(int, sceNpScoreTerm) {
+    TRACY_FUNC(sceNpScoreTerm);
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (!emuenv.np.offline.score_inited)
-        return RET_ERROR(SCE_NP_ERROR_NOT_INITIALIZED);
-    emuenv.np.offline.score_inited = false;
-    return 0;
+    return answer(export_name, emuenv.np.offline.score.term());
 }
 
-EXPORT(int, sceNpScoreWaitAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpScoreWaitAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpScoreWaitAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.score.wait(reqId, result));
 }

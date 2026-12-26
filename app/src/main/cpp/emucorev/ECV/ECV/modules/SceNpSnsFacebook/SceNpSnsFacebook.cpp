@@ -17,30 +17,44 @@
 
 #include <module/module.h>
 
-EXPORT(int, sceNpSnsFacebookAbortRequest) {
-    return UNIMPLEMENTED();
+#include <util/tracy.h>
+TRACY_MODULE_NAME(SceNpSnsFacebook);
+
+// There is no account to ask for: the library starts and makes requests, a request for the token fails. The library gives this code for
+// every failure of the account service that has no code of its own (np_sns_facebook.suprx).
+constexpr uint32_t SCE_NP_SNS_FACEBOOK_ERROR_UNKNOWN = 0x80552601;
+
+EXPORT(int, sceNpSnsFacebookAbortRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpSnsFacebookAbortRequest, reqId);
+    return 0;
 }
 
 EXPORT(int, sceNpSnsFacebookCreateRequest) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpSnsFacebookCreateRequest);
+    return 1; // the id: a zero would be no request
 }
 
-EXPORT(int, sceNpSnsFacebookDeleteRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookDeleteRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpSnsFacebookDeleteRequest, reqId);
+    return 0;
 }
 
-EXPORT(int, sceNpSnsFacebookGetAccessToken) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookGetAccessToken, SceInt32 reqId) {
+    TRACY_FUNC(sceNpSnsFacebookGetAccessToken, reqId);
+    return RET_ERROR(SCE_NP_SNS_FACEBOOK_ERROR_UNKNOWN);
 }
 
-EXPORT(int, sceNpSnsFacebookGetLongAccessToken) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookGetLongAccessToken, SceInt32 reqId) {
+    TRACY_FUNC(sceNpSnsFacebookGetLongAccessToken, reqId);
+    return RET_ERROR(SCE_NP_SNS_FACEBOOK_ERROR_UNKNOWN);
 }
 
 EXPORT(int, sceNpSnsFacebookInit) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpSnsFacebookInit);
+    return 0;
 }
 
 EXPORT(int, sceNpSnsFacebookTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpSnsFacebookTerm);
+    return 0;
 }

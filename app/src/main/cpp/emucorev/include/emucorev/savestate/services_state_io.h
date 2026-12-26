@@ -16,6 +16,7 @@
 // and read by one and the same description (services_state_io.cpp), the two cannot drift apart.
 
 #include <emucorev/savestate/state_io.h>
+#include <np/requests.h>
 
 #include <array>
 #include <cstdint>
@@ -145,6 +146,17 @@ struct ServicesSnapshot {
         int32_t id = 0;
         uint32_t callback = 0, arg = 0;
     };
+    struct NpRequests {
+        bool inited = false;
+        int32_t next_id = 1;
+        std::vector<int32_t> contexts;
+        std::vector<np::Requests::Request> requests;
+    } np_score, np_tus, np_lookup, np_word_filter;
+    struct CodecPart {
+        int32_t block = 0; // number of the codec engine block
+        uint32_t start = 0, size = 0;
+    };
+    std::vector<CodecPart> codec_parts;
     struct Np {
         bool trophy_inited = false;
         std::vector<TrophyContext> trophies; // the handle is the position + 1

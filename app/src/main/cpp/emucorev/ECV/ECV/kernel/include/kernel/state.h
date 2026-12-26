@@ -89,7 +89,8 @@ struct LeafImports {
 
 struct CodecEngineBlock {
     uint32_t size;
-    int32_t vaddr;
+    int32_t vaddr; // below it everything counts as taken: how far a saved game of an older version had come
+    std::map<uint32_t, uint32_t> parts; // what is taken: start -> length
 };
 
 using LoadedSysmodules = std::map<SceSysmoduleModuleId, std::vector<SceUID>>;

@@ -358,7 +358,10 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
         const auto &o = emuenv.np.offline;
         s.np.basic_inited = o.basic_inited;
         s.np.activity_inited = o.activity_inited;
-        s.np.score_inited = o.score_inited;
+        s.np.score_inited = o.score.inited;
+        for (const auto &[now, saved] : { std::pair{ &o.score, &s.np_score }, std::pair{ &o.tus, &s.np_tus },
+                 std::pair{ &o.lookup, &s.np_lookup }, std::pair{ &o.word_filter, &s.np_word_filter } })
+            *saved = { now->inited, now->next_id, now->contexts, now->requests };
         s.np.commerce2_inited = o.commerce2_inited;
         s.np.basic_pc = o.basic_handler_pc;
         s.np.basic_arg = o.basic_handler_arg;
@@ -367,6 +370,12 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
         s.np.auth_next = o.auth_next_request_id;
         for (const auto &request : o.auth_requests)
             s.np.auth.push_back({ request.id, request.callback, request.arg });
+    }
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+        for (const auto &[uid, block] : emuenv.kernel.codec_blocks)
+            for (const auto &[start, size] : block.parts)
+                s.codec_parts.push_back({ uid, start, size });
     }
     s.power_callbacks = saved_services::power_callbacks(emuenv);
     s.shared_screen = saved_services::shared_screen(emuenv);
@@ -470,7 +479,14 @@ void restore_services(EmuEnvState &emuenv, const ServicesSnapshot &s) {
         auto &o = emuenv.np.offline;
         o.basic_inited = s.np.basic_inited;
         o.activity_inited = s.np.activity_inited;
-        o.score_inited = s.np.score_inited;
+        for (const auto &[now, saved] : { std::pair{ &o.score, &s.np_score }, std::pair{ &o.tus, &s.np_tus },
+                 std::pair{ &o.lookup, &s.np_lookup }, std::pair{ &o.word_filter, &s.np_word_filter } }) {
+            now->inited = saved->inited;
+            now->next_id = std::max(saved->next_id, 1);
+            now->contexts = saved->contexts;
+            now->requests = saved->requests;
+        }
+        o.score.inited = s.np.score_inited; // saves of 0.3.4 know no more than that
         o.commerce2_inited = s.np.commerce2_inited;
         o.basic_handler_pc = s.np.basic_pc;
         o.basic_handler_arg = s.np.basic_arg;
@@ -480,6 +496,12 @@ void restore_services(EmuEnvState &emuenv, const ServicesSnapshot &s) {
         o.auth_requests.clear();
         for (const auto &request : s.np.auth)
             o.auth_requests.push_back({ request.id, request.callback, request.arg });
+    }
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+        for (const auto &part : s.codec_parts) // the blocks themselves came with the kernel
+            if (const auto block = emuenv.kernel.codec_blocks.find(part.block); block != emuenv.kernel.codec_blocks.end())
+                block->second.parts.insert_or_assign(part.start, part.size);
     }
     saved_services::set_shared_screen(emuenv, s.shared_screen);
 }

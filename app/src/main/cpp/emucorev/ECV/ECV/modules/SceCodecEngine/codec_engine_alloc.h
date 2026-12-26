@@ -1,8 +1,13 @@
-// Allocation rules of the codec engine unmap memory blocks (sceCodecEngineAllocMemoryFromUnmapMemBlock /
-// FreeMemoryFromUnmapMemBlock), kept free of kernel types so that they can be unit tested on the host.
+// The memory of the codec engine (sceCodecEngine*UnmapMemBlock): the program gives a block away and takes parts of it for
+// its decoders. Kept free of kernel types so that it can be tested on the host.
+// Measured on the console (lab program twin40, SDK 3.15): what was given back is given out again, parts are taken from
+// the end of the block and start at multiples of 256 bytes, an alignment that is no power of two is not refused, and
+// when there is no room (or the size is 0) the answer is 0: an address that is none, not an error code.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
+#include <map>
 
 namespace codec_engine {
 
@@ -11,45 +16,41 @@ namespace codec_engine {
 // positive (callers test the int result for < 0) and distinct per block.
 constexpr uint32_t DEVICE_BASE = 0x00100000;
 constexpr uint32_t DEVICE_STRIDE = 0x03000000;
+constexpr uint32_t UNIT = 0x100;
 
-enum class AllocStatus {
-    Ok,
-    InvalidSize,
-    InvalidValue
-};
-
-struct AllocResult {
-    AllocStatus status;
-    uint32_t vaddr; // device address, valid when status == Ok
-};
+using Parts = std::map<uint32_t, uint32_t>; // start inside the block -> length
 
 constexpr uint32_t device_base(int32_t uid) {
     return DEVICE_BASE + (static_cast<uint32_t>(uid) & 0x1F) * DEVICE_STRIDE;
 }
 
-// Bump allocation inside a block of block_size bytes; `cursor` is the next free offset and is advanced.
-// A block opened with size 0 (rejected by the real engine, never seen so far) is not bounded.
-inline AllocResult alloc(int32_t uid, uint32_t block_size, int32_t &cursor, uint32_t size, uint32_t alignment) {
-    if (size == 0)
-        return { AllocStatus::InvalidSize, 0 };
-    if (alignment == 0)
-        alignment = 1;
-    if (alignment & (alignment - 1))
-        return { AllocStatus::InvalidValue, 0 };
-
-    const uint64_t offset = (static_cast<uint64_t>(static_cast<uint32_t>(cursor)) + alignment - 1) & ~static_cast<uint64_t>(alignment - 1);
-    // PROVISIONAL: the real error for an exhausted block is not documented, InvalidSize is the closest known code.
-    if (block_size != 0 && offset + size > block_size)
-        return { AllocStatus::InvalidSize, 0 };
-
-    cursor = static_cast<int32_t>(offset + size);
-    return { AllocStatus::Ok, device_base(uid) + static_cast<uint32_t>(offset) };
+// The address of a new part, 0 = no room. Nothing below `floor` is given out: a saved game of a version that never
+// took parts back knows only how far it had come.
+inline uint32_t alloc(int32_t uid, uint32_t block_size, uint32_t floor, Parts &parts, uint32_t size, uint32_t alignment) {
+    if (size == 0 || size > block_size)
+        return 0;
+    if (alignment < UNIT || (alignment & (alignment - 1)))
+        alignment = UNIT;
+    uint32_t end = block_size; // of the free room looked at, from the last one down
+    for (auto next = parts.rbegin();; ++next) {
+        const uint32_t from = next == parts.rend() ? floor : std::max(floor, next->first + next->second);
+        if (end >= from && end - from >= size) {
+            const uint32_t start = (end - size) & ~(alignment - 1);
+            if (start >= from) {
+                parts.emplace(start, size);
+                return device_base(uid) + start;
+            }
+        }
+        if (next == parts.rend())
+            return 0;
+        end = next->first;
+    }
 }
 
-// True when vaddr lies inside the block (the only check a bump allocator can make on a free).
-constexpr bool owns(int32_t uid, uint32_t block_size, uint32_t vaddr) {
-    const uint32_t base = device_base(uid);
-    return vaddr >= base && (block_size == 0 || vaddr - base < block_size);
+// False = no part starts at this address.
+inline bool free(int32_t uid, uint32_t floor, Parts &parts, uint32_t vaddr) {
+    const uint32_t start = vaddr - device_base(uid);
+    return parts.erase(start) != 0 || start < floor;
 }
 
 } // namespace codec_engine

@@ -17,6 +17,8 @@
 
 #include <module/module.h>
 
+#include "stub_dialog_calls.h"
+
 #include <dialog/state.h>
 #include <dialog/stub_dialog.h>
 #include <dialog/types.h>
@@ -70,70 +72,6 @@ static_assert(stub_dialog::ERR_NULL == static_cast<int32_t>(SCE_COMMON_DIALOG_ER
 static_assert(stub_dialog::ERR_NOT_RUNNING == static_cast<int32_t>(SCE_COMMON_DIALOG_ERROR_NOT_RUNNING));
 static_assert(stub_dialog::ERR_NOT_FINISHED == static_cast<int32_t>(SCE_COMMON_DIALOG_ERROR_NOT_FINISHED));
 static_assert(stub_dialog::ERR_NOT_IN_USE == static_cast<int32_t>(SCE_COMMON_DIALOG_ERROR_NOT_IN_USE));
-
-// Shared by the dialogs that have no UI (see stub_dialog.h). There is nothing to display, so the dialog is
-// finished right after Init; the shared DialogState is kept in sync for the renderer/touch checks.
-void sync_stub_dialog(DialogState &dialog) {
-    dialog.status = static_cast<SceCommonDialogStatus>(dialog.stub.status);
-    dialog.result = static_cast<SceCommonDialogResult>(dialog.stub.result);
-}
-
-int stub_dialog_init(DialogState &dialog, stub_dialog::Kind kind, const void *param) {
-    if (!param)
-        return static_cast<int>(SCE_COMMON_DIALOG_ERROR_NULL);
-    std::lock_guard<std::recursive_mutex> lock(dialog.mutex);
-    const int32_t err = stub_dialog::init(dialog.stub, kind, dialog.type != NO_DIALOG);
-    if (err != 0)
-        return err;
-    stub_dialog::update(dialog.stub);
-    dialog.type = STUB_DIALOG;
-    sync_stub_dialog(dialog);
-    return 0;
-}
-
-int stub_dialog_get_status(DialogState &dialog, stub_dialog::Kind kind) {
-    std::lock_guard<std::recursive_mutex> lock(dialog.mutex);
-    stub_dialog::update(dialog.stub);
-    if (dialog.type == STUB_DIALOG)
-        sync_stub_dialog(dialog);
-    return stub_dialog::get_status(dialog.stub, kind);
-}
-
-int stub_dialog_abort(DialogState &dialog, stub_dialog::Kind kind) {
-    std::lock_guard<std::recursive_mutex> lock(dialog.mutex);
-    const int32_t err = stub_dialog::abort(dialog.stub, kind);
-    if (err == 0)
-        sync_stub_dialog(dialog);
-    return err;
-}
-
-// The result structs of these dialogs begin with SceInt32 result. result_size is the full struct size when
-// vita-headers documents it (zero-filled), otherwise 0 and only the leading result code is written.
-int stub_dialog_get_result(DialogState &dialog, stub_dialog::Kind kind, void *out, size_t result_size) {
-    if (!out)
-        return static_cast<int>(SCE_COMMON_DIALOG_ERROR_NULL);
-    std::lock_guard<std::recursive_mutex> lock(dialog.mutex);
-    stub_dialog::update(dialog.stub);
-    int32_t result = 0;
-    const int32_t err = stub_dialog::get_result(dialog.stub, kind, result);
-    if (err != 0)
-        return err;
-    if (result_size)
-        memset(out, 0, result_size);
-    memcpy(out, &result, sizeof(result));
-    return 0;
-}
-
-int stub_dialog_term(DialogState &dialog, stub_dialog::Kind kind) {
-    std::lock_guard<std::recursive_mutex> lock(dialog.mutex);
-    const int32_t err = stub_dialog::term(dialog.stub, kind);
-    if (err != 0)
-        return err;
-    dialog.type = NO_DIALOG;
-    dialog.status = SCE_COMMON_DIALOG_STATUS_NONE;
-    dialog.result = SCE_COMMON_DIALOG_RESULT_OK;
-    return 0;
-}
 } // namespace
 
 template <>
@@ -238,52 +176,52 @@ EXPORT(int, sceCommonDialogUpdate) {
 
 EXPORT(int, sceCompanionUtilDialogAbort) {
     TRACY_FUNC(sceCompanionUtilDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::CompanionUtil);
 }
 
-EXPORT(int, sceCompanionUtilDialogGetResult) {
-    TRACY_FUNC(sceCompanionUtilDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceCompanionUtilDialogGetResult, void *result) {
+    TRACY_FUNC(sceCompanionUtilDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::CompanionUtil, result, 0);
 }
 
 EXPORT(int, sceCompanionUtilDialogGetStatus) {
     TRACY_FUNC(sceCompanionUtilDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::CompanionUtil);
 }
 
-EXPORT(int, sceCompanionUtilDialogInit) {
-    TRACY_FUNC(sceCompanionUtilDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceCompanionUtilDialogInit, const void *param) {
+    TRACY_FUNC(sceCompanionUtilDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::CompanionUtil, param);
 }
 
 EXPORT(int, sceCompanionUtilDialogTerm) {
     TRACY_FUNC(sceCompanionUtilDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::CompanionUtil);
 }
 
 EXPORT(int, sceCrossControllerDialogAbort) {
     TRACY_FUNC(sceCrossControllerDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::CrossController);
 }
 
-EXPORT(int, sceCrossControllerDialogGetResult) {
-    TRACY_FUNC(sceCrossControllerDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceCrossControllerDialogGetResult, void *result) {
+    TRACY_FUNC(sceCrossControllerDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::CrossController, result, 0);
 }
 
 EXPORT(int, sceCrossControllerDialogGetStatus) {
     TRACY_FUNC(sceCrossControllerDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::CrossController);
 }
 
-EXPORT(int, sceCrossControllerDialogInit) {
-    TRACY_FUNC(sceCrossControllerDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceCrossControllerDialogInit, const void *param) {
+    TRACY_FUNC(sceCrossControllerDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::CrossController, param);
 }
 
 EXPORT(int, sceCrossControllerDialogTerm) {
     TRACY_FUNC(sceCrossControllerDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::CrossController);
 }
 
 EXPORT(int, sceImeDialogAbort) {
@@ -861,32 +799,32 @@ EXPORT(int, sceNpProfileDialogTerm) {
 
 EXPORT(int, sceNpSnsFacebookDialogAbort) {
     TRACY_FUNC(sceNpSnsFacebookDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook);
 }
 
-EXPORT(int, sceNpSnsFacebookDialogGetResult) {
-    TRACY_FUNC(sceNpSnsFacebookDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookDialogGetResult, void *result) {
+    TRACY_FUNC(sceNpSnsFacebookDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook, result, 0);
 }
 
-EXPORT(int, sceNpSnsFacebookDialogGetResultLongToken) {
-    TRACY_FUNC(sceNpSnsFacebookDialogGetResultLongToken);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookDialogGetResultLongToken, void *result) {
+    TRACY_FUNC(sceNpSnsFacebookDialogGetResultLongToken, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook, result, 0);
 }
 
 EXPORT(int, sceNpSnsFacebookDialogGetStatus) {
     TRACY_FUNC(sceNpSnsFacebookDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook);
 }
 
-EXPORT(int, sceNpSnsFacebookDialogInit) {
-    TRACY_FUNC(sceNpSnsFacebookDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpSnsFacebookDialogInit, const void *param) {
+    TRACY_FUNC(sceNpSnsFacebookDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook, param);
 }
 
 EXPORT(int, sceNpSnsFacebookDialogTerm) {
     TRACY_FUNC(sceNpSnsFacebookDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::SnsFacebook);
 }
 
 EXPORT(int, sceNpTrophySetupDialogAbort) {
@@ -995,44 +933,44 @@ EXPORT(int, scePspSaveDataDialogContinue) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, scePspSaveDataDialogGetResult) {
-    TRACY_FUNC(scePspSaveDataDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, scePspSaveDataDialogGetResult, void *result) {
+    TRACY_FUNC(scePspSaveDataDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::PspSaveData, result, 0);
 }
 
-EXPORT(int, scePspSaveDataDialogInit) {
-    TRACY_FUNC(scePspSaveDataDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, scePspSaveDataDialogInit, const void *param) {
+    TRACY_FUNC(scePspSaveDataDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::PspSaveData, param);
 }
 
 EXPORT(int, scePspSaveDataDialogTerm) {
     TRACY_FUNC(scePspSaveDataDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::PspSaveData);
 }
 
 EXPORT(int, sceRemoteOSKDialogAbort) {
     TRACY_FUNC(sceRemoteOSKDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::RemoteOsk);
 }
 
-EXPORT(int, sceRemoteOSKDialogGetResult) {
-    TRACY_FUNC(sceRemoteOSKDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceRemoteOSKDialogGetResult, void *result) {
+    TRACY_FUNC(sceRemoteOSKDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::RemoteOsk, result, 0);
 }
 
 EXPORT(int, sceRemoteOSKDialogGetStatus) {
     TRACY_FUNC(sceRemoteOSKDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::RemoteOsk);
 }
 
-EXPORT(int, sceRemoteOSKDialogInit) {
-    TRACY_FUNC(sceRemoteOSKDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceRemoteOSKDialogInit, const void *param) {
+    TRACY_FUNC(sceRemoteOSKDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::RemoteOsk, param);
 }
 
 EXPORT(int, sceRemoteOSKDialogTerm) {
     TRACY_FUNC(sceRemoteOSKDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::RemoteOsk);
 }
 
 EXPORT(int, sceSaveDataDialogAbort) {
@@ -1722,70 +1660,70 @@ EXPORT(int, sceStoreCheckoutDialogTerm) {
 
 EXPORT(int, sceTwDialogAbort) {
     TRACY_FUNC(sceTwDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::Twitter);
 }
 
-EXPORT(int, sceTwDialogGetResult) {
-    TRACY_FUNC(sceTwDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceTwDialogGetResult, void *result) {
+    TRACY_FUNC(sceTwDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::Twitter, result, 0);
 }
 
 EXPORT(int, sceTwDialogGetStatus) {
     TRACY_FUNC(sceTwDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::Twitter);
 }
 
-EXPORT(int, sceTwDialogInit) {
-    TRACY_FUNC(sceTwDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceTwDialogInit, const void *param) {
+    TRACY_FUNC(sceTwDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::Twitter, param);
 }
 
 EXPORT(int, sceTwDialogTerm) {
     TRACY_FUNC(sceTwDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::Twitter);
 }
 
 EXPORT(int, sceTwLoginDialogAbort) {
     TRACY_FUNC(sceTwLoginDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::TwitterLogin);
 }
 
-EXPORT(int, sceTwLoginDialogGetResult) {
-    TRACY_FUNC(sceTwLoginDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceTwLoginDialogGetResult, void *result) {
+    TRACY_FUNC(sceTwLoginDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::TwitterLogin, result, 0);
 }
 
 EXPORT(int, sceTwLoginDialogGetStatus) {
     TRACY_FUNC(sceTwLoginDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::TwitterLogin);
 }
 
 EXPORT(int, sceTwLoginDialogTerm) {
     TRACY_FUNC(sceTwLoginDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::TwitterLogin);
 }
 
 EXPORT(int, sceVideoImportDialogAbort) {
     TRACY_FUNC(sceVideoImportDialogAbort);
-    return UNIMPLEMENTED();
+    return stub_dialog_abort(emuenv.common_dialog, stub_dialog::Kind::VideoImport);
 }
 
-EXPORT(int, sceVideoImportDialogGetResult) {
-    TRACY_FUNC(sceVideoImportDialogGetResult);
-    return UNIMPLEMENTED();
+EXPORT(int, sceVideoImportDialogGetResult, void *result) {
+    TRACY_FUNC(sceVideoImportDialogGetResult, result);
+    return stub_dialog_get_result(emuenv.common_dialog, stub_dialog::Kind::VideoImport, result, 0);
 }
 
 EXPORT(int, sceVideoImportDialogGetStatus) {
     TRACY_FUNC(sceVideoImportDialogGetStatus);
-    return UNIMPLEMENTED();
+    return stub_dialog_get_status(emuenv.common_dialog, stub_dialog::Kind::VideoImport);
 }
 
-EXPORT(int, sceVideoImportDialogInit) {
-    TRACY_FUNC(sceVideoImportDialogInit);
-    return UNIMPLEMENTED();
+EXPORT(int, sceVideoImportDialogInit, const void *param) {
+    TRACY_FUNC(sceVideoImportDialogInit, param);
+    return stub_dialog_init(emuenv.common_dialog, stub_dialog::Kind::VideoImport, param);
 }
 
 EXPORT(int, sceVideoImportDialogTerm) {
     TRACY_FUNC(sceVideoImportDialogTerm);
-    return UNIMPLEMENTED();
+    return stub_dialog_term(emuenv.common_dialog, stub_dialog::Kind::VideoImport);
 }

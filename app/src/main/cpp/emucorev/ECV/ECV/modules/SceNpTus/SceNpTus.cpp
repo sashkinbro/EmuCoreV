@@ -17,6 +17,11 @@
 
 #include <module/module.h>
 
+#include "../SceNpScore/offline_answer.h"
+
+#include <util/tracy.h>
+TRACY_MODULE_NAME(SceNpTus);
+
 enum SceNpCommunityServerErrorCode : uint32_t {
     SCE_NP_COMMUNITY_SERVER_ERROR_BAD_REQUEST = 0x80550801,
     SCE_NP_COMMUNITY_SERVER_ERROR_INVALID_TICKET = 0x80550802,
@@ -91,20 +96,28 @@ enum SceNpCommunityErrorCode : uint32_t {
     SCE_NP_COMMUNITY_ERROR_NO_RESOURCE = 0x80550716
 };
 
-EXPORT(int, sceNpTssGetData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTssGetDataAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTssGetDataNoLimit) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetDataNoLimit, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetDataNoLimit, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTssGetDataNoLimitAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetDataNoLimitAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetDataNoLimitAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
 EXPORT(int, sceNpTssGetSmallStorage, SceInt32 requestId, char *pBuffer, SceSize bSize, SceSize *contentLength, void *optionPtr) {
@@ -127,246 +140,368 @@ EXPORT(int, sceNpTssGetSmallStorageAsync, SceInt32 requestId, char *pBuffer, Sce
     return SCE_NP_COMMUNITY_ERROR_NO_RESOURCE;
 }
 
-EXPORT(int, sceNpTssGetStorage) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetStorage, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetStorage, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTssGetStorageAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTssGetStorageAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTssGetStorageAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusAbortRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusAbortRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusAbortRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.abort(reqId));
 }
 
-EXPORT(int, sceNpTusAddAndGetVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusAddAndGetVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusAddAndGetVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusAddAndGetVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusAddAndGetVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusAddAndGetVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusAddAndGetVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusAddAndGetVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusAddAndGetVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusAddAndGetVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusAddAndGetVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusAddAndGetVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
 EXPORT(int, sceNpTusChangeModeForOtherSaveDataOwners) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpTusChangeModeForOtherSaveDataOwners);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.inited ? 0 : static_cast<int>(np::COMMUNITY_NOT_INITIALIZED));
 }
 
-EXPORT(int, sceNpTusCreateRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusCreateRequest, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpTusCreateRequest, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.create_request(titleCtxId));
 }
 
 EXPORT(int, sceNpTusCreateTitleCtx) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpTusCreateTitleCtx);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.create_context());
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotDataAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotDataVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotDataVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotDataVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotDataVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotDataVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotDataVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusDeleteMultiSlotVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteMultiSlotVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteMultiSlotVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusDeleteRequest) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteRequest, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusDeleteRequest, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.delete_request(reqId));
 }
 
-EXPORT(int, sceNpTusDeleteTitleCtx) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusDeleteTitleCtx, SceInt32 titleCtxId) {
+    TRACY_FUNC(sceNpTusDeleteTitleCtx, titleCtxId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.delete_context(titleCtxId));
 }
 
-EXPORT(int, sceNpTusGetData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetDataAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetDataVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetDataVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetDataVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetDataVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetDataVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetDataVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetFriendsDataStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetFriendsDataStatus, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetFriendsDataStatus, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetFriendsDataStatusAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetFriendsDataStatusAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetFriendsDataStatusAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetFriendsVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetFriendsVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetFriendsVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetFriendsVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetFriendsVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetFriendsVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotDataStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotDataStatus, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotDataStatus, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotDataStatusAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotDataStatusAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotDataStatusAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotDataStatusVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotDataStatusVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotDataStatusVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotDataStatusVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotDataStatusVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotDataStatusVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiSlotVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiSlotVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiSlotVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiUserDataStatus) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserDataStatus, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserDataStatus, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiUserDataStatusAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserDataStatusAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserDataStatusAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiUserDataStatusVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserDataStatusVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserDataStatusVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiUserDataStatusVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserDataStatusVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserDataStatusVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiUserVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiUserVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusGetMultiUserVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusGetMultiUserVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusGetMultiUserVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusGetMultiUserVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
 EXPORT(int, sceNpTusInit) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpTusInit);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.init());
 }
 
-EXPORT(int, sceNpTusPollAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusPollAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpTusPollAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.poll(reqId, result));
 }
 
-EXPORT(int, sceNpTusSetData) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetData, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetData, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusSetDataAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetDataAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetDataAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusSetDataVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetDataVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetDataVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusSetDataVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetDataVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetDataVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusSetMultiSlotVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetMultiSlotVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetMultiSlotVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusSetMultiSlotVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetMultiSlotVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetMultiSlotVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusSetMultiSlotVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetMultiSlotVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetMultiSlotVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusSetMultiSlotVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetMultiSlotVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusSetMultiSlotVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusSetTimeout) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusSetTimeout, SceInt32 id, SceUInt32 timeout) {
+    TRACY_FUNC(sceNpTusSetTimeout, id, timeout);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.set_timeout(id, timeout));
 }
 
 EXPORT(int, sceNpTusTerm) {
-    return UNIMPLEMENTED();
+    TRACY_FUNC(sceNpTusTerm);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.term());
 }
 
-EXPORT(int, sceNpTusTryAndSetVariable) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusTryAndSetVariable, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusTryAndSetVariable, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusTryAndSetVariableAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusTryAndSetVariableAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusTryAndSetVariableAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusTryAndSetVariableVUser) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusTryAndSetVariableVUser, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusTryAndSetVariableVUser, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), false));
 }
 
-EXPORT(int, sceNpTusTryAndSetVariableVUserAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusTryAndSetVariableVUserAsync, SceInt32 reqId) {
+    TRACY_FUNC(sceNpTusTryAndSetVariableVUserAsync, reqId);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.start(reqId, offline_result(emuenv), true));
 }
 
-EXPORT(int, sceNpTusWaitAsync) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpTusWaitAsync, SceInt32 reqId, SceInt32 *result) {
+    TRACY_FUNC(sceNpTusWaitAsync, reqId, result);
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.tus.wait(reqId, result));
 }

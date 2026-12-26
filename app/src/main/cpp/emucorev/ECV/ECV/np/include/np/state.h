@@ -18,6 +18,7 @@
 #pragma once
 
 #include <np/common.h>
+#include <np/requests.h>
 #include <np/trophy/context.h>
 
 #include <mem/util.h> // Address.
@@ -97,7 +98,10 @@ struct NpOfflineServices {
     Address basic_handler_pc = 0;
     Address basic_handler_arg = 0;
     bool activity_inited = false;
-    bool score_inited = false;
+    np::Requests score;
+    np::Requests tus;
+    np::Requests lookup;
+    np::Requests word_filter;
     bool commerce2_inited = false;
     uint32_t commerce2_next_ctx_id = 1;
     std::set<uint32_t> commerce2_ctxs;

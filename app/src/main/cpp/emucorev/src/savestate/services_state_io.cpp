@@ -10,6 +10,8 @@
 
 #include <emucorev/savestate/services_state_io.h>
 
+#include <dialog/stub_dialog.h>
+
 #include <type_traits>
 
 namespace emucorev::savestate {
@@ -179,6 +181,19 @@ void np_fields(F &f, ServicesSnapshot &s) {
 }
 
 template <typename F>
+void np_request_fields(F &f, ServicesSnapshot &s) {
+    for (ServicesSnapshot::NpRequests *const n : { &s.np_score, &s.np_tus, &s.np_lookup, &s.np_word_filter }) {
+        f(n->inited); f(n->next_id); f(n->contexts);
+        f.each(n->requests, [](auto &g, auto &r) { g(r.id); g(r.stage); g(r.result); });
+    }
+}
+
+template <typename F>
+void codec_fields(F &f, ServicesSnapshot &s) {
+    f.each(s.codec_parts, [](auto &g, auto &part) { g(part.block); g(part.start); g(part.size); });
+}
+
+template <typename F>
 void power_fields(F &f, ServicesSnapshot &s) { f(s.power_callbacks); }
 
 template <typename F>
@@ -199,6 +214,8 @@ void blocks(Visit &&visit) {
     ECV_BLOCK("NETW", net_fields);
     ECV_BLOCK("HTTP", http_fields);
     ECV_BLOCK("NPSV", np_fields);
+    ECV_BLOCK("NPRQ", np_request_fields);
+    ECV_BLOCK("CDEC", codec_fields);
     ECV_BLOCK("POWR", power_fields);
     ECV_BLOCK("SHFB", screen_fields);
 #undef ECV_BLOCK
@@ -274,7 +291,7 @@ bool validate_services(const ServicesSnapshot &s, const std::function<bool(uint3
     const auto &d = s.dialog;
     // DialogType, SceCommonDialogStatus, stub_dialog::Kind
     if (!within(d.type, 0, 6) || !within(d.status, 0, 2) || !within(d.substatus, 0, 2)
-        || !within(d.stub_kind, 0, 8) || !within(d.stub_status, 0, 2))
+        || !within(d.stub_kind, 0, static_cast<int32_t>(stub_dialog::Kind::Last)) || !within(d.stub_status, 0, 2))
         return fail("dialog state");
     if (d.message_button_count > d.message_buttons.size() || d.save_button_count > d.save_buttons.size())
         return fail("dialog buttons");

@@ -179,9 +179,14 @@ EXPORT(int, sceKernelAllocMemBlockForVM, const char *pName, SceSize size) {
     return uid;
 }
 
-EXPORT(int, sceKernelAllocUnmapMemBlock) {
-    TRACY_FUNC(sceKernelAllocUnmapMemBlock);
-    return UNIMPLEMENTED();
+// Memory for the decoder library (sceVideodecInitLibraryWithUnmapMem): whole megabytes with an address (measured, lab program twin39)
+EXPORT(SceUID, sceKernelAllocUnmapMemBlock, const char *pName, SceSize size) {
+    TRACY_FUNC(sceKernelAllocUnmapMemBlock, pName, size);
+    if (!size)
+        return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
+    if (size % MiB(1))
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_MEMBLOCK_SIZE);
+    return CALL_EXPORT(sceKernelAllocMemBlock, pName, SCE_KERNEL_MEMBLOCK_TYPE_USER_RW_UNCACHE, size, nullptr);
 }
 
 EXPORT(int, sceKernelCheckModelCapability) {

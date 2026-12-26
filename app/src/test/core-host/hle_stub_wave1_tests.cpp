@@ -9,49 +9,64 @@
 #include <chrono>
 #include <thread>
 
-TEST(CodecEngineAlloc, ReturnsPositiveDistinctAlignedAddressesInsideTheBlock) {
-    int32_t cursor = 0;
-    const auto a = codec_engine::alloc(7, 0x100000, cursor, 0x1000, 0x100);
-    ASSERT_EQ(a.status, codec_engine::AllocStatus::Ok);
-    EXPECT_EQ(a.vaddr, codec_engine::device_base(7));
-    EXPECT_LT(static_cast<int32_t>(a.vaddr), 0x7FFFFFFF);
-    EXPECT_GT(static_cast<int32_t>(a.vaddr), 0);
-
-    const auto b = codec_engine::alloc(7, 0x100000, cursor, 0x20, 0x4000);
-    ASSERT_EQ(b.status, codec_engine::AllocStatus::Ok);
-    EXPECT_EQ(b.vaddr, codec_engine::device_base(7) + 0x4000u);
-    EXPECT_EQ(b.vaddr % 0x4000u, codec_engine::device_base(7) % 0x4000u);
-
-    const auto c = codec_engine::alloc(7, 0x100000, cursor, 0x10, 0);
-    ASSERT_EQ(c.status, codec_engine::AllocStatus::Ok);
-    EXPECT_EQ(c.vaddr, codec_engine::device_base(7) + 0x4020u);
-    EXPECT_NE(codec_engine::device_base(7), codec_engine::device_base(8));
+TEST(CodecEngineAlloc, PartsLieApartInsideTheBlockAndStartWhereAsked) {
+    codec_engine::Parts parts;
+    const uint32_t base = codec_engine::device_base(7);
+    EXPECT_NE(base, codec_engine::device_base(8));
+    std::vector<std::pair<uint32_t, uint32_t>> given;
+    for (const auto &[size, alignment] : { std::pair{ 0x40000u, 0x40000u }, { 0x1000u, 0x100u }, { 0x20u, 0x4000u }, { 0x10u, 0u }, { 0x10u, 3u }, { 1u, 1u } }) {
+        const uint32_t at = codec_engine::alloc(7, 0x100000, 0, parts, size, alignment);
+        ASSERT_GT(static_cast<int32_t>(at), 0);
+        EXPECT_EQ((at - base) % std::max(alignment == 3 ? 0 : alignment, codec_engine::UNIT), 0u);
+        EXPECT_LE(at - base + size, 0x100000u);
+        for (const auto &[start, length] : given)
+            EXPECT_TRUE(at + size <= start || start + length <= at);
+        given.emplace_back(at, size);
+    }
 }
 
-TEST(CodecEngineAlloc, RejectsBadArgumentsAndExhaustionWithoutMovingTheCursor) {
-    int32_t cursor = 0x40;
-    EXPECT_EQ(codec_engine::alloc(1, 0x1000, cursor, 0, 4).status, codec_engine::AllocStatus::InvalidSize);
-    EXPECT_EQ(codec_engine::alloc(1, 0x1000, cursor, 16, 3).status, codec_engine::AllocStatus::InvalidValue);
-    EXPECT_EQ(codec_engine::alloc(1, 0x1000, cursor, 0x1000, 4).status, codec_engine::AllocStatus::InvalidSize);
-    EXPECT_EQ(cursor, 0x40);
-    // exactly filling the rest of the block works, one byte more does not
-    EXPECT_EQ(codec_engine::alloc(1, 0x1000, cursor, 0x1000 - 0x40 + 1, 1).status, codec_engine::AllocStatus::InvalidSize);
-    EXPECT_EQ(codec_engine::alloc(1, 0x1000, cursor, 0x1000 - 0x40, 1).status, codec_engine::AllocStatus::Ok);
-    EXPECT_EQ(cursor, 0x1000);
+// The two parts Ridge Racer takes for its first film. Counted from the start of the block the second one found no room.
+TEST(CodecEngineAlloc, BothPartsOfRidgeRacersFilmFindRoom) {
+    codec_engine::Parts parts;
+    const uint32_t frames = codec_engine::alloc(5, 0x800000, 0, parts, 0x580000, 0x40000), rest = codec_engine::alloc(5, 0x800000, 0, parts, 0x240000, 0x100000);
+    EXPECT_NE(frames, 0u);
+    EXPECT_NE(rest, 0u);
+    EXPECT_EQ(frames % 0x40000, 0u);
+    EXPECT_EQ(rest % 0x100000, 0u);
 }
 
-TEST(CodecEngineAlloc, SizeZeroBlockIsNotBounded) {
-    int32_t cursor = 0;
-    EXPECT_EQ(codec_engine::alloc(1, 0, cursor, 0x800000, 0x100).status, codec_engine::AllocStatus::Ok);
+// parts given back were lost once, and a refusal was an error code where the console answers 0
+TEST(CodecEngineAlloc, WhatIsGivenBackIsGivenOutAgain) {
+    codec_engine::Parts parts;
+    for (int film = 0; film < 100; film++) {
+        const uint32_t frames = codec_engine::alloc(3, 0x400000, 0, parts, 0x300000, 0x100000), rest = codec_engine::alloc(3, 0x400000, 0, parts, 0x100000, 0x100);
+        ASSERT_NE(frames, 0u);
+        ASSERT_NE(rest, 0u);
+        EXPECT_EQ(codec_engine::alloc(3, 0x400000, 0, parts, 1, 1), 0u);
+        EXPECT_TRUE(codec_engine::free(3, 0, parts, frames));
+        EXPECT_FALSE(codec_engine::free(3, 0, parts, frames));
+        EXPECT_TRUE(codec_engine::free(3, 0, parts, rest));
+    }
+    EXPECT_TRUE(parts.empty());
 }
 
-TEST(CodecEngineAlloc, OwnsChecksTheBlockRange) {
-    const uint32_t base = codec_engine::device_base(3);
-    EXPECT_TRUE(codec_engine::owns(3, 0x1000, base));
-    EXPECT_TRUE(codec_engine::owns(3, 0x1000, base + 0xFFF));
-    EXPECT_FALSE(codec_engine::owns(3, 0x1000, base + 0x1000));
-    EXPECT_FALSE(codec_engine::owns(3, 0x1000, base - 1));
-    EXPECT_FALSE(codec_engine::owns(3, 0x1000, 0xDEADBEAF));
+TEST(CodecEngineAlloc, NoRoomIsAnsweredWithZero) {
+    codec_engine::Parts parts;
+    EXPECT_EQ(codec_engine::alloc(1, 0x1000, 0, parts, 0, 0x100), 0u);
+    EXPECT_EQ(codec_engine::alloc(1, 0x1000, 0, parts, 0x1001, 0x100), 0u);
+    EXPECT_EQ(codec_engine::alloc(1, 0x1000, 0, parts, 0xFFFFFFFF, 0x100), 0u);
+    EXPECT_NE(codec_engine::alloc(1, 0x1000, 0, parts, 0x1000, 0x100), 0u);
+    EXPECT_FALSE(codec_engine::free(1, 0, parts, 0));
+    EXPECT_FALSE(codec_engine::free(1, 0, parts, 0xDEADBEAF));
+}
+
+TEST(CodecEngineAlloc, ASavedGameOfAnOlderVersionKeepsWhatItHadTaken) {
+    codec_engine::Parts parts;
+    const uint32_t base = codec_engine::device_base(2);
+    const uint32_t at = codec_engine::alloc(2, 0x2000, 0x1000, parts, 0x1000, 0x100);
+    EXPECT_EQ(at, base + 0x1000);
+    EXPECT_EQ(codec_engine::alloc(2, 0x2000, 0x1000, parts, 0x100, 0x100), 0u);
+    EXPECT_TRUE(codec_engine::free(2, 0x1000, parts, base + 0x40)); // a part of before
 }
 
 TEST(EpollAbort, PollResultEndsTheWait) {
