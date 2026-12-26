@@ -368,6 +368,7 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
         s.np.commerce2_next = o.store.next_context;
         s.np.commerce2.assign(o.store.contexts.begin(), o.store.contexts.end());
         s.store_next_request = o.store.next_request;
+        s.voice = o.voice;
         for (const auto &request : o.store.requests)
             s.store_requests.push_back({ request.id, request.aborted });
         s.np.auth_next = o.auth_next_request_id;
@@ -490,6 +491,7 @@ void restore_services(EmuEnvState &emuenv, const ServicesSnapshot &s) {
             now->requests = saved->requests;
         }
         o.score.inited = s.np.score_inited; // saves of 0.3.4 know no more than that
+        o.voice = s.voice;
         o.store = {};
         o.store.inited = s.np.commerce2_inited;
         o.basic_handler_pc = s.np.basic_pc;

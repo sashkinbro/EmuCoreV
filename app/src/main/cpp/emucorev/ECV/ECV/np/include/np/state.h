@@ -20,6 +20,7 @@
 #include <np/common.h>
 #include <np/requests.h>
 #include <np/store.h>
+#include <np/voice.h>
 #include <np/trophy/context.h>
 
 #include <mem/util.h> // Address.
@@ -104,6 +105,7 @@ struct NpOfflineServices {
     np::Requests lookup;
     np::Requests word_filter;
     np::Store store; // SceNpCommerce2
+    np::Voice voice; // SceVoice
 
     // sceNpAuthCreateStartRequest: the ticket callback of a request is answered from sceNpCheckCallback (see SceNpCommon).
     struct AuthRequest {

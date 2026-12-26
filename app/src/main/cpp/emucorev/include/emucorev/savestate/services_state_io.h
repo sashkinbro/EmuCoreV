@@ -17,6 +17,7 @@
 
 #include <emucorev/savestate/state_io.h>
 #include <np/requests.h>
+#include <np/voice.h>
 
 #include <array>
 #include <cstdint>
@@ -158,6 +159,7 @@ struct ServicesSnapshot {
     };
     std::vector<StoreRequest> store_requests; // of np.commerce2
     uint32_t store_next_request = 1;
+    np::Voice voice;
     struct CodecPart {
         int32_t block = 0; // number of the codec engine block
         uint32_t start = 0, size = 0;

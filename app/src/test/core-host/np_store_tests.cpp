@@ -9,6 +9,7 @@
 
 #include <http/uri.h>
 #include <np/store.h>
+#include <np/voice.h>
 
 #include <filesystem>
 #include <fstream>
@@ -136,4 +137,33 @@ TEST(HttpUri, UnescapesLikeTheConsole) {
     EXPECT_EQ(http::uri::unescape(out, &size, sizeof(out), "a%2", 0x03150000), http::uri::NOT_ESCAPED);
     EXPECT_EQ(http::uri::unescape(out, &size, sizeof(out), "a b", 0x01800000), http::uri::NOT_ESCAPED);
     EXPECT_EQ(http::uri::unescape(out, &size, 3, "a%20b", 0x03150000), http::uri::NO_ROOM);
+}
+
+// Thirty-nine games open the voice chat; the numbers of the ports were left unwritten.
+TEST(NpVoice, PortsAreMadeJoinedAndForgotten) {
+    np::Voice voice;
+    np::Voice::Port in, out;
+    in.type = np::Voice::IN_DEVICE;
+    out.type = np::Voice::OUT_VOICE;
+    uint32_t a = 99, b = 99;
+    EXPECT_EQ(voice.create(a, in), np::Voice::NOT_STARTED);
+    EXPECT_EQ(voice.init(), 0u);
+    EXPECT_EQ(voice.init(), np::Voice::ALREADY_STARTED);
+    EXPECT_EQ(voice.create(a, in), 0u);
+    EXPECT_EQ(voice.create(b, out), 0u);
+    EXPECT_NE(a, b);
+    EXPECT_EQ(voice.join(b, a, true), np::Voice::UNKNOWN_PORT);
+    EXPECT_EQ(voice.join(a, b, true), 0u);
+    EXPECT_EQ(voice.state(voice.ports[a]), np::Voice::IDLE);
+    EXPECT_EQ(voice.run(true), 0u);
+    EXPECT_EQ(voice.state(voice.ports[a]), np::Voice::RUNNING);
+    EXPECT_EQ(voice.remove(b), 0u);
+    EXPECT_EQ(voice.state(voice.ports[a]), np::Voice::READY);
+    EXPECT_EQ(voice.remove(b), np::Voice::UNKNOWN_PORT);
+    EXPECT_EQ(voice.remove(0x40), np::Voice::INVALID_ID);
+    for (uint32_t i = 1; i < np::Voice::MOST_PORTS; ++i)
+        EXPECT_EQ(voice.create(b, out), 0u);
+    EXPECT_EQ(voice.create(b, out), np::Voice::NO_MORE_PORTS);
+    EXPECT_EQ(voice.end(), 0u);
+    EXPECT_EQ(voice.end(), np::Voice::NOT_STARTED);
 }
