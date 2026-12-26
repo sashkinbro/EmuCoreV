@@ -1,6 +1,7 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
 /*
  * EmuCoreV project
- * Copyright (C) 2026 EmuCoreV team
+ * Copyright (C) 2026 EmuCore Team
  */
 
 package com.sbro.emucorev.core

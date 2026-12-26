@@ -1,5 +1,6 @@
+// SPDX-FileCopyrightText: 2026 EmuCore Team
 // EmuCoreV project
-// Copyright (C) 2026 EmuCoreV team
+// Copyright (C) 2026 EmuCore Team
 // SPDX-License-Identifier: GPL-2.0-or-later
 #include <emucorev/paf/page_index.h>
 
