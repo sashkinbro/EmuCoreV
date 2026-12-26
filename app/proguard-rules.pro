@@ -101,3 +101,9 @@
 # Readable stack traces in release crash reports.
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
+
+# WorkManager keeps the class name of a request in its database and makes the worker by that name, also after an update of the app.
+# GuestPackageInstallWorker is only there for requests of older versions: nothing in the code names it, so R8 removed it.
+-keep,allowoptimization class com.sbro.emucorev.** extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
