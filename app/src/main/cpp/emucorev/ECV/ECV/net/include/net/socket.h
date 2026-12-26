@@ -95,6 +95,9 @@ struct PosixSocket : public Socket {
 
     static int translate_return_value(int retval);
 
+    // A call to receive (or accept), or to send, would have to wait now
+    bool would_wait(bool to_send) const;
+
     int abort(int flags) override;
     int close() override;
     int shutdown_socket(int how) override;

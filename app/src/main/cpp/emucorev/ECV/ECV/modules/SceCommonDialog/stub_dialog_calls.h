@@ -26,6 +26,7 @@ inline int stub_dialog_init(DialogState &dialog, stub_dialog::Kind kind, const v
         return err;
     stub_dialog::update(dialog.stub);
     dialog.type = STUB_DIALOG;
+    dialog.opened++;
     sync_stub_dialog(dialog);
     return 0;
 }

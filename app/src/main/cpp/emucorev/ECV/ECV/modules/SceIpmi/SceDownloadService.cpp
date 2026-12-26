@@ -30,6 +30,7 @@
 #include <emuenv/state.h>
 #include <io/functions.h>
 #include <io/state.h>
+#include <kernel/thread/thread_state.h>
 #include <mem/ptr.h>
 #include <mem/state.h>
 #include <util/fs.h>
@@ -113,6 +114,7 @@ std::optional<uint32_t> probe_content_type(const std::string &url_text) {
     const auto url = ecv::http::parse_url(url_text);
     if (!url || !host_network::snapshot().connected)
         return std::nullopt;
+    guest_sched_release_for_block(); // up to 15 s of network
     ecv::http::RequestConfig config;
     config.method = "GET";
     config.url = *url;

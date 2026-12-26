@@ -73,8 +73,10 @@ static bool read_trophy_entry_to_buffer(TRPFile &trophy_file, const char *fname,
 int Context::copy_file_data_from_trophy_file(const char *filename, void *buffer, SceSize *size) {
     const std::int32_t file_index = trophy_file.search_file(filename);
 
-    if (file_index == -1)
-        return false;
+    if (file_index == -1) {
+        *size = 0; // nothing to copy
+        return 0;
+    }
 
     if (!buffer) {
         // Set the needed size for the target buffer
@@ -279,6 +281,16 @@ bool Context::is_trophy_hidden(const uint32_t &trophy_index) {
 
 bool Context::is_trophy_unlocked(const uint32_t &trophy_index) {
     return trophy_progress[trophy_index >> 5] & (1 << (trophy_index & 31));
+}
+
+bool Context::base_set_complete() {
+    // The trophies of the game itself come first, those of its add-ons behind them; only the former count for the platinum one.
+    const uint32_t count = std::min<uint32_t>(trophy_count_by_group[0] ? trophy_count_by_group[0] : trophy_count, MAX_TROPHIES);
+    for (uint32_t id = 0; id < count; id++) {
+        if (static_cast<int32_t>(id) != platinum_trophy_id && !is_trophy_unlocked(id))
+            return false;
+    }
+    return count != 0;
 }
 
 int Context::total_trophy_unlocked() {

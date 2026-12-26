@@ -273,6 +273,7 @@ EXPORT(int, sceImeDialogInit, const Ptr<SceImeDialogParam> param) {
 
     emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_RUNNING;
     emuenv.common_dialog.type = IME_DIALOG;
+    emuenv.common_dialog.opened++;
 
     emuenv.common_dialog.ime.status = SCE_IME_DIALOG_BUTTON_NONE;
     snprintf(emuenv.common_dialog.ime.title, sizeof(emuenv.common_dialog.ime.title), "%s", string_utils::utf16_to_utf8(title).c_str());
@@ -385,6 +386,7 @@ EXPORT(int, sceMsgDialogInit, const Ptr<SceMsgDialogParam> param) {
 
     emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_RUNNING;
     emuenv.common_dialog.type = MESSAGE_DIALOG;
+    emuenv.common_dialog.opened++;
     emuenv.common_dialog.msg.has_progress_bar = false;
 
     emuenv.common_dialog.msg.mode = p->mode;
@@ -666,6 +668,7 @@ EXPORT(int, sceNetCheckDialogInit, const SceNetCheckDialogParam *param) {
         return RET_ERROR(SCE_COMMON_DIALOG_ERROR_BUSY);
 
     emuenv.common_dialog.type = NETCHECK_DIALOG;
+    emuenv.common_dialog.opened++;
     emuenv.common_dialog.netcheck.mode = param->mode;
 
     switch (param->mode) {
@@ -860,6 +863,7 @@ EXPORT(int, sceNpTrophySetupDialogInit, const Ptr<SceNpTrophySetupDialogParam> p
 
     emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_RUNNING;
     emuenv.common_dialog.type = TROPHY_SETUP_DIALOG;
+    emuenv.common_dialog.opened++;
     emuenv.common_dialog.trophy.tick = host_clock::ticks_ms() + ((param.get(emuenv.mem)->options & 0x01) ? 3000 : 0);
     return 0;
 }
@@ -983,8 +987,9 @@ EXPORT(int, sceSaveDataDialogAbort) {
     emuenv.common_dialog.savedata.bar_percent = 0;
     emuenv.common_dialog.status = SCE_COMMON_DIALOG_STATUS_FINISHED;
     emuenv.common_dialog.savedata.button_id = SCE_SAVEDATA_DIALOG_BUTTON_ID_INVALID;
+    // it stays the dialog in use until the game ends it: the game waits for its status first, in the fixed mode too
+    emuenv.common_dialog.substatus = SCE_COMMON_DIALOG_STATUS_RUNNING;
     emuenv.common_dialog.result = SCE_COMMON_DIALOG_RESULT_ABORTED;
-    emuenv.common_dialog.type = NO_DIALOG;
     return 0;
 }
 
@@ -1564,6 +1569,7 @@ EXPORT(int, sceSaveDataDialogInit, const SceSaveDataDialogParam *p) {
         break;
     }
     emuenv.common_dialog.type = SAVEDATA_DIALOG;
+    emuenv.common_dialog.opened++;
     return 0;
 }
 

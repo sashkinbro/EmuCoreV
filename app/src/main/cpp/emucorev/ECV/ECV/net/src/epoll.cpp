@@ -22,6 +22,7 @@
 #include <thread>
 
 int Epoll::add(int id, std::weak_ptr<Socket> sock, SceNetEpollEvent *ev) {
+    const std::lock_guard<std::mutex> lock(entries_mutex);
     if (!eventEntries.try_emplace(id, EpollSocket{ ev->events, ev->data, sock }).second) {
         return SCE_NET_ERROR_EEXIST;
     }
@@ -30,6 +31,7 @@ int Epoll::add(int id, std::weak_ptr<Socket> sock, SceNetEpollEvent *ev) {
 }
 
 int Epoll::del(int id) {
+    const std::lock_guard<std::mutex> lock(entries_mutex);
     if (eventEntries.erase(id) == 0) {
         return SCE_NET_ERROR_ENOENT;
     }
@@ -38,6 +40,7 @@ int Epoll::del(int id) {
 }
 
 int Epoll::mod(int id, SceNetEpollEvent *ev) {
+    const std::lock_guard<std::mutex> lock(entries_mutex);
     auto it = eventEntries.find(id);
     if (it == eventEntries.end()) {
         return SCE_NET_ERROR_ENOENT;
@@ -64,6 +67,11 @@ int Epoll::wait(SceNetEpollEvent *events, int maxevents, int timeout_microsecond
     FD_ZERO(&writeFds);
     FD_ZERO(&exceptFds);
     int maxFd = 0;
+    // other threads of the game may change the list while this one waits
+    const std::map<int, EpollSocket> entries = [&]() {
+        const std::lock_guard<std::mutex> lock(entries_mutex);
+        return eventEntries;
+    }();
 
     const auto get_valid_posix_socket = [](const std::weak_ptr<Socket> &weak_sock, int id) -> std::optional<abs_socket> {
         const auto sock = weak_sock.lock();
@@ -77,7 +85,7 @@ int Epoll::wait(SceNetEpollEvent *events, int maxevents, int timeout_microsecond
         return posixSocket->sock;
     };
 
-    for (const auto &[id, entry] : eventEntries) {
+    for (const auto &[id, entry] : entries) {
         const auto sock = get_valid_posix_socket(entry.sock, id);
         if (!sock)
             continue;
@@ -126,7 +134,7 @@ int Epoll::wait(SceNetEpollEvent *events, int maxevents, int timeout_microsecond
     exceptFds = exceptOut;
 
     int eventCount = 0;
-    for (const auto &[id, entry] : eventEntries) {
+    for (const auto &[id, entry] : entries) {
         unsigned int eventTypes = 0;
         const auto sock = get_valid_posix_socket(entry.sock, id);
         if (!sock)

@@ -737,7 +737,7 @@ EXPORT(SceInt, sceHttpParseStatusLine, const char *statusLine, SceSize lineLen, 
     auto statusCodeLine = cleanLine.substr(cleanLine.find(' ') + 1, 3);
     *responseCode = code;
 
-    auto h = Ptr<char>(alloc(emuenv.mem, sizeof(char), "reasonPhrase"));
+    auto h = Ptr<char>(alloc(emuenv.mem, reason.length() + 1, "reasonPhrase"));
     memcpy(h.get(emuenv.mem), reason.data(), reason.length() + 1);
     emuenv.http.guestPointers.emplace_back(h);
     *reasonPhrase = h;
@@ -759,6 +759,7 @@ EXPORT(SceInt, sceHttpReadData, SceInt reqId, void *data, SceSize size) {
     if (!data && size != 0)
         return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
 
+    guest_sched_release_for_block(); // the server can take its time: the other threads of the game go on
     const std::lock_guard<std::mutex> lock(req->io);
     // the answer comes by system calls, which cannot write into closed guest pages; the game asks again for what is left
     const uint32_t wanted = static_cast<uint32_t>(std::min<size_t>(size, host_pieces::piece_size));
@@ -830,6 +831,7 @@ EXPORT(SceInt, sceHttpSendRequest, SceInt reqId, const char *postData, SceSize s
     // emulator are enabled).
     const bool online = emuenv.cfg.http_enable && host_network::snapshot().connected;
 
+    guest_sched_release_for_block();
     const std::lock_guard<std::mutex> lock(req->io);
     ecv::http::TlsError tls;
     const uint32_t res = req->request->send(*req->conn, reinterpret_cast<const uint8_t *>(postData), size, online, tls);

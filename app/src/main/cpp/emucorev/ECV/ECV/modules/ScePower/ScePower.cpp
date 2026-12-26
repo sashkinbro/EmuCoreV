@@ -209,7 +209,7 @@ EXPORT(int, scePowerIsLowBattery) {
     TRACY_FUNC(scePowerIsLowBattery);
     int res;
     res = host_power::query().percent;
-    if (res <= LOW_BATTERY_PERCENT) {
+    if (res >= 0 && res <= LOW_BATTERY_PERCENT) { // below zero: the device has not said
         return SCE_TRUE;
     }
     return SCE_FALSE;

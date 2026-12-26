@@ -19,6 +19,10 @@
 #include <net/socket.h>
 #include <util/host_pieces.h>
 
+#ifndef _WIN32
+#include <poll.h>
+#endif
+
 // NOTE: This should be SCE_NET_##errname but it causes vitaQuake to softlock in online games
 #ifdef _WIN32
 #define ERROR_CASE(errname) \
@@ -228,7 +232,22 @@ int PosixSocket::abort(int flags) {
 #endif
 }
 
+bool PosixSocket::would_wait(const bool to_send) const {
+    if (sockopt_so_nbio)
+        return false;
+#ifdef _WIN32
+    WSAPOLLFD entry{ sock, static_cast<SHORT>(to_send ? POLLOUT : POLLIN), 0 };
+    return WSAPoll(&entry, 1, 0) == 0;
+#else
+    pollfd entry{ sock, static_cast<short>(to_send ? POLLOUT : POLLIN), 0 };
+    return ::poll(&entry, 1, 0) == 0;
+#endif
+}
+
 int PosixSocket::close() {
+    // whoever waits in this socket has to come back: closing the number alone does not wake them
+    is_aborted = true;
+    ::shutdown(sock, 2); // both directions (SHUT_RDWR, SD_BOTH)
 #ifdef _WIN32
     auto out = closesocket(sock);
 #else

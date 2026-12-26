@@ -45,6 +45,7 @@ public:
 
 private:
     int m_active_type = 0;
+    uint32_t m_opened = 0; // DialogState::opened of the one that is built
 
     overlay_element m_dim_background;
     rounded_rect m_card_background;

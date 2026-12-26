@@ -550,7 +550,7 @@ static int do_trophy_callback(EmuEnvState &emuenv, np::trophy::Context *context,
             context->copy_file_data_from_trophy_file(trophy_icon_filename.c_str(), nullptr, &buf_size);
 
             callback_data.icon_buf.resize(buf_size);
-            context->copy_file_data_from_trophy_file(trophy_icon_filename.c_str(), &callback_data.icon_buf[0], &buf_size);
+            context->copy_file_data_from_trophy_file(trophy_icon_filename.c_str(), callback_data.icon_buf.data(), &buf_size);
 
             for (auto &cb : emuenv.np.trophy_state.trophy_unlock_callbacks) {
                 cb(callback_data);
@@ -599,12 +599,15 @@ EXPORT(int, sceNpTrophyUnlockTrophy, np::trophy::ContextHandle context_handle, S
         }
     }
 
-    if ((context->platinum_trophy_id != np::SCE_NP_TROPHY_INVALID_TROPHY_ID) && (context->total_trophy_unlocked() == (context->trophy_count - 1))) {
+    SceNpTrophyID platinum = np::SCE_NP_TROPHY_INVALID_TROPHY_ID;
+    if ((context->platinum_trophy_id != np::SCE_NP_TROPHY_INVALID_TROPHY_ID) && !context->is_trophy_unlocked(context->platinum_trophy_id)
+        && context->base_set_complete()) {
         // Force unlock platinum trophy
         context->unlock_trophy(context->platinum_trophy_id, &error, true);
-        *platinum_id = context->platinum_trophy_id;
-    } else
-        *platinum_id = np::SCE_NP_TROPHY_INVALID_TROPHY_ID;
+        platinum = context->platinum_trophy_id;
+    }
+    if (platinum_id)
+        *platinum_id = platinum;
 
     const int err = do_trophy_callback(emuenv, context, trophy_id);
 
@@ -612,7 +615,7 @@ EXPORT(int, sceNpTrophyUnlockTrophy, np::trophy::ContextHandle context_handle, S
         return err;
     }
 
-    if (*platinum_id != np::SCE_NP_TROPHY_INVALID_TROPHY_ID) {
+    if (platinum != np::SCE_NP_TROPHY_INVALID_TROPHY_ID) {
         // Do trophy callback for platinum too! But this time, ignore the error
         do_trophy_callback(emuenv, context, context->platinum_trophy_id);
     }

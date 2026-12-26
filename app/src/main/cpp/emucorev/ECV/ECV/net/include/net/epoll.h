@@ -3,6 +3,10 @@
 #include <net/epoll_abort.h>
 #include <net/socket.h>
 
+#include <map>
+#include <memory>
+#include <mutex>
+
 struct EpollSocket {
     unsigned int events;
     SceNetEpollData data;
@@ -10,6 +14,7 @@ struct EpollSocket {
 };
 
 struct Epoll {
+    std::mutex entries_mutex;
     std::map<int, EpollSocket> eventEntries;
 
     int add(int id, std::weak_ptr<Socket> sock, SceNetEpollEvent *ev);

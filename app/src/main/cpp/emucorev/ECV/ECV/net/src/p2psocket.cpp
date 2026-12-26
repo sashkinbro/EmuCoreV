@@ -94,7 +94,7 @@ int P2PSocket::recv_packet(void *buf, unsigned int len, int flags, SceNetSockadd
 
 int P2PSocket::send_packet(const void *msg, unsigned int len, int flags, const SceNetSockaddr *to, unsigned int tolen) {
     const auto p2p_to = convertP2PToPosix(to);
-    return PosixSocket::send_packet(msg, len, flags, &p2p_to, tolen);
+    return PosixSocket::send_packet(msg, len, flags, to ? &p2p_to : nullptr, tolen);
 }
 
 int P2PSocket::bind(const SceNetSockaddr *addr, unsigned int addrlen) {

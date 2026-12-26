@@ -428,10 +428,14 @@ EXPORT(int, sceNetCtlAdhocGetPeerList, SceSize *peerInfoNum, SceNetCtlAdhocPeerI
         return RET_ERROR(SCE_NET_CTL_ERROR_INVALID_ADDR);
 
     std::lock_guard<std::mutex> lock(emuenv.netctl.mutex);
-    if (peerInfo)
-        memcpy(peerInfo, emuenv.netctl.adhocPeers.data(), emuenv.netctl.adhocPeers.size() * sizeof(*peerInfo));
+    // with an array the number says how much room it has; without one it is asked how many there are
+    SceSize count = static_cast<SceSize>(emuenv.netctl.adhocPeers.size());
+    if (peerInfo) {
+        count = std::min(count, *peerInfoNum);
+        memcpy(peerInfo, emuenv.netctl.adhocPeers.data(), count * sizeof(*peerInfo));
+    }
 
-    *peerInfoNum = emuenv.netctl.adhocPeers.size();
+    *peerInfoNum = count;
 
     return 0;
 }

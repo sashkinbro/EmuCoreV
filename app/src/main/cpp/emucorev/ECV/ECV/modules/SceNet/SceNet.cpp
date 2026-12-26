@@ -154,6 +154,20 @@ static bool offline_unreachable(EmuEnvState &emuenv, const SocketPtr &sock, cons
     return !netctl::offline_route_exists(in.sin_addr.s_addr);
 }
 
+// A call that has to wait for the network gives its core to the other threads of the game meanwhile; one that is answered at once keeps it
+static void leave_core_to_wait(const SocketPtr &sock, const bool to_send, const int flags = 0) {
+    const auto posix = std::dynamic_pointer_cast<PosixSocket>(sock);
+    if (posix && !(flags & SCE_NET_MSG_DONTWAIT) && posix->would_wait(to_send))
+        guest_sched_release_for_block();
+}
+
+static int add_socket(EmuEnvState &emuenv, const SocketPtr &sock) {
+    const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+    const int id = ++emuenv.net.next_id;
+    emuenv.net.socks.emplace(id, sock);
+    return id;
+}
+
 EXPORT(int, sceNetAccept, int sid, SceNetSockaddr *addr, unsigned int *addrlen) {
     TRACY_FUNC(sceNetAccept, sid, addr, addrlen);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
@@ -161,13 +175,12 @@ EXPORT(int, sceNetAccept, int sid, SceNetSockaddr *addr, unsigned int *addrlen) 
         RET_NET_ERRNO(SCE_NET_ERROR_EBADF);
 
     int err = 0;
+    leave_core_to_wait(sock, false);
     auto newsock = sock->accept(addr, addrlen, err);
     if (!newsock)
         RET_NET_ERRNO(err);
 
-    auto id = ++emuenv.net.next_id;
-    emuenv.net.socks.emplace(id, newsock);
-    return id;
+    return add_socket(emuenv, newsock);
 }
 
 EXPORT(int, sceNetBind, int sid, const SceNetSockaddr *addr, unsigned int addrlen) {
@@ -188,6 +201,10 @@ EXPORT(int, sceNetConnect, int sid, const SceNetSockaddr *addr, unsigned int add
     if (sock && offline_unreachable(emuenv, sock, addr, addrlen))
         RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
 
+    // a stream waits here for the other side (a socket that is not connected yet does not say so when it is asked)
+    if (const auto posix = std::dynamic_pointer_cast<PosixSocket>(sock); posix && !posix->sockopt_so_nbio
+        && (sock->sce_type == SCE_NET_SOCK_STREAM || sock->sce_type == SCE_NET_SOCK_STREAM_P2P))
+        guest_sched_release_for_block();
     RET_NET_ERRNO(sock ? sock->connect(addr, addrlen) : SCE_NET_ERROR_EBADF);
 }
 
@@ -564,6 +581,7 @@ EXPORT(int, sceNetRecv, int sid, void *buf, unsigned int len, int flags) {
     TRACY_FUNC(sceNetRecv, sid, buf, len, flags);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
 
+    leave_core_to_wait(sock, false, flags);
     RET_NET_ERRNO(sock ? sock->recv_packet(buf, len, flags, nullptr, 0) : SCE_NET_ERROR_EBADF);
 }
 
@@ -571,6 +589,7 @@ EXPORT(int, sceNetRecvfrom, int sid, void *buf, unsigned int len, int flags, Sce
     TRACY_FUNC(sceNetRecvfrom, sid, buf, len, flags, from, fromlen);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
 
+    leave_core_to_wait(sock, false, flags);
     RET_NET_ERRNO(sock ? sock->recv_packet(buf, len, flags, from, fromlen) : SCE_NET_ERROR_EBADF);
 }
 
@@ -625,6 +644,7 @@ EXPORT(int, sceNetSend, int sid, const void *msg, unsigned int len, int flags) {
     TRACY_FUNC(sceNetSend, sid, msg, len, flags);
     auto sock = lock_and_find(sid, emuenv.net.socks, emuenv.kernel.mutex);
 
+    leave_core_to_wait(sock, true, flags);
     RET_NET_ERRNO(sock ? sock->send_packet(msg, len, flags, nullptr, 0) : SCE_NET_ERROR_EBADF);
 }
 
@@ -652,6 +672,7 @@ EXPORT(int, sceNetSendmsg, int sid, const SceNetMsghdr *msg, int flags) {
 
     if (offline_unreachable(emuenv, sock, msg->msg_name.get(emuenv.mem), msg->msg_namelen))
         RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
+    leave_core_to_wait(sock, true, flags);
     RET_NET_ERRNO(sock->send_packet(buf.data(), total_len, flags, msg->msg_name.get(emuenv.mem), msg->msg_namelen));
 }
 
@@ -663,6 +684,9 @@ EXPORT(int, sceNetSendto, int sid, const void *msg, unsigned int len, int flags,
     if (offline_unreachable(emuenv, sock, to, tolen))
         RET_NET_ERRNO(SCE_NET_ERROR_ENETUNREACH);
 
+    leave_core_to_wait(sock, true, flags);
+    if (!to) // a connected socket knows where to
+        RET_NET_ERRNO(sock->send_packet(msg, len, flags, nullptr, 0));
     SceNetSockaddrIn to_in;
     std::memcpy(&to_in, to, sizeof(SceNetSockaddrIn));
     if (!sock->sockopt_so_onesbcast && (to_in.sin_addr.s_addr == INADDR_BROADCAST))
@@ -718,9 +742,7 @@ EXPORT(int, sceNetSocket, const char *name, int domain, SceNetSocketType type, S
 
     SocketPtr sock = isP2P ? std::make_shared<P2PSocket>(domain, type, protocol) : std::make_shared<PosixSocket>(domain, type, protocol);
 
-    auto id = ++emuenv.net.next_id;
-    emuenv.net.socks.emplace(id, sock);
-    return id;
+    return add_socket(emuenv, sock);
 }
 
 EXPORT(int, sceNetSocketAbort, int sid, int flags) {

@@ -61,7 +61,7 @@ int main(int argc,char**argv){int failed=0,checks=0;auto check=[&](bool ok,const
  if(argc==2){std::ifstream file(argv[1],std::ios::binary);std::vector<uint8_t>payload((std::istreambuf_iterator<char>(file)),{});check(!payload.empty(),"actual local PNG fixture readable");if(!payload.empty())run(payload,"actual local PNG");}
  {np::trophy::Context context;bool accessed=false;context.trophy_file.seek_func=[&](int){accessed=true;return false;};
   std::vector<uint8_t>buffer(64,0xCD);SceSize size=17;int result=context.copy_file_data_from_trophy_file("MISSING.PNG",buffer.data(),&size);
-  check(!accessed&&size==17&&std::all_of(buffer.begin(),buffer.end(),[](uint8_t b){return b==0xCD;}),"missing entry preserves output/size without stream access");
+  check(!accessed&&size==0&&result==0&&std::all_of(buffer.begin(),buffer.end(),[](uint8_t b){return b==0xCD;}),"a missing picture has the size 0 and the buffer stays as it was");
   printf("OBSERVATION missing entry existing return=%d size=%u\n",result,size);}
  for(size_t fail_at:{size_t(0),size_t(65536)}){
   np::trophy::Context context;context.trophy_file.entries.push_back({"ICON0.PNG",0,147157});size_t cursor=0;context.trophy_file.seek_func=[&](int){cursor=0;return true;};

@@ -42,7 +42,8 @@ bool TRPFile::header_parse() {
 
     entry_count = network_to_host_order(entry_count);
 
-    // Resize to total of entry
+    // Resize to total of entry (a context can be used again for another set)
+    entries.clear();
     entries.resize(entry_count);
 
     // Read the data area offset

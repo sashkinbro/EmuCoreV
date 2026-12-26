@@ -86,6 +86,8 @@ struct Context {
     bool is_trophy_hidden(const uint32_t &trophy_index);
     bool is_trophy_unlocked(const uint32_t &trophy_index);
     int total_trophy_unlocked();
+    // Everything the platinum trophy asks for is there
+    bool base_set_complete();
     bool get_trophy_details(const int32_t id, std::string &name, std::string &detail);
     bool get_trophy_set(std::string &name, std::string &detail);
 

@@ -233,9 +233,10 @@ bool common_dialog_overlay::poll_dialog(DialogState &dialog, int date_format, in
 
     const int new_type = static_cast<int>(dialog.type);
 
-    // Dialog type changed — rebuild
-    if (m_active_type != new_type) {
+    // Another dialog — rebuild
+    if (m_active_type != new_type || m_opened != dialog.opened) {
         clear_all();
+        m_opened = dialog.opened;
         m_active_type = new_type;
 
         switch (dialog.type) {

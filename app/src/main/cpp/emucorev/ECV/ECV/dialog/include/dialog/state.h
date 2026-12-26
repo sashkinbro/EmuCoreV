@@ -113,6 +113,7 @@ struct DialogState {
     mutable std::recursive_mutex mutex;
 
     DialogType type = NO_DIALOG;
+    uint32_t opened = 0; // how many there have been: two of one type can follow each other between two looks of the screen
     SceCommonDialogStatus status = SCE_COMMON_DIALOG_STATUS_NONE;
     SceCommonDialogStatus substatus = SCE_COMMON_DIALOG_STATUS_NONE;
     SceCommonDialogResult result = SCE_COMMON_DIALOG_RESULT_OK;
