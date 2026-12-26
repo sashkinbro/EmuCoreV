@@ -50,8 +50,8 @@ struct RenderFragUniformBlock {
     float raw_cast_mask = 0.0f;
     // 1 when the colour surface has its dither bit set (only read by shaders writing a surface with less than 8 bits per channel)
     float dither_enabled = 0.0f;
-    // point sprite coordinate modes of the polygon mode (1: that axis runs from 1 to 0)
-    float point_flip_u = 0.0f;
+    // point sprite coordinates by the polygon mode (raster_model.h point_uv): 1 when they run over the point, 1 when v runs from 1 to 0
+    float point_uv_runs = 0.0f;
     float point_flip_v = 0.0f;
     // the extended members that follow must start 16 byte aligned (uniform buffer layout of the arrays): keep sizeof a multiple of 16
     float reserved[3] = {};
@@ -70,7 +70,7 @@ enum FragUniformFieldId : uint32_t {
     FRAG_UNIFORM_inv_frag_height,
     FRAG_UNIFORM_raw_cast_mask,
     FRAG_UNIFORM_dither_enabled,
-    FRAG_UNIFORM_point_flip_u,
+    FRAG_UNIFORM_point_uv_runs,
     FRAG_UNIFORM_point_flip_v,
     FRAG_UNIFORM_count // all of them are floats
 };

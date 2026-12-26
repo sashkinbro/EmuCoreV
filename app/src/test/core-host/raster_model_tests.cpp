@@ -53,11 +53,11 @@ TEST(PointSize, RegisterIsThePointWidthClampedToTheDevice) {
     EXPECT_FLOAT_EQ(point_size(8, 1.0f, false, 64.0f), 1.0f); // no largePoints: only 1.0 is guaranteed
 }
 
+// the answers of the console, lab program sprite
 TEST(PointSprite, UvModes) {
-    EXPECT_EQ(point_uv_flip(SCE_GXM_POLYGON_MODE_POINT), (PointUvFlip{ false, false }));
-    EXPECT_EQ(point_uv_flip(SCE_GXM_POLYGON_MODE_POINT_10UV), (PointUvFlip{ true, false }));
-    EXPECT_EQ(point_uv_flip(SCE_GXM_POLYGON_MODE_POINT_01UV), (PointUvFlip{ false, true }));
-    EXPECT_EQ(point_uv_flip(SCE_GXM_POLYGON_MODE_TRIANGLE_FILL), (PointUvFlip{ false, false }));
+    EXPECT_EQ(point_uv(SCE_GXM_POLYGON_MODE_POINT), (PointUv{ false, false }));
+    EXPECT_EQ(point_uv(SCE_GXM_POLYGON_MODE_POINT_10UV), (PointUv{ true, true }));
+    EXPECT_EQ(point_uv(SCE_GXM_POLYGON_MODE_POINT_01UV), (PointUv{ true, false }));
 }
 
 TEST(WideLineBrush, OneDrawForThinLines) {

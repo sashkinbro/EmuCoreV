@@ -52,27 +52,27 @@ struct AddressTranslation {
     bool approximate;
 };
 
-// GXM border semantics. The texture unit has no programmable border colour (there is no GXM call for it), the
-// "border" modes sample a transparent black border: CLAMP_FULL_BORDER and CLAMP_HALF_BORDER clamp to it, the
-// *_IGNORE_BORDER modes ignore it and behave like plain REPEAT / CLAMP.
-// PROVISIONAL: HALF_BORDER (the border blends with the edge texel at the half-texel line) is mapped to the full
-// border; the colour of the border is not backed by a firmware capture.
+// GXM border semantics. Measured on the console (lab programs addr, addr2): the four border modes belong to swizzled
+// textures that keep a border IN MEMORY before the picture. For n x n texels the picture starts at texel 48 + 8n of the
+// swizzled order, FULL_BORDER reads the border outside of it, the *_IGNORE_BORDER modes repeat / clamp the picture.
+// No game known uses them; here they read the picture from texel 0 and a transparent border, so they are approximate.
 // MIRROR_CLAMP without VK_KHR_sampler_mirror_clamp_to_edge falls back to CLAMP (exact outside of (-1, 0)).
 inline AddressTranslation translate_address(uint32_t gxm_mode, bool mirror_clamp_supported) {
     switch (gxm_mode) {
     case SCE_GXM_TEXTURE_ADDR_REPEAT:
-    case SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER:
         return { AddressKind::Repeat, false };
+    case SCE_GXM_TEXTURE_ADDR_REPEAT_IGNORE_BORDER:
+        return { AddressKind::Repeat, true };
     case SCE_GXM_TEXTURE_ADDR_MIRROR:
         return { AddressKind::MirroredRepeat, false };
     case SCE_GXM_TEXTURE_ADDR_CLAMP:
-    case SCE_GXM_TEXTURE_ADDR_CLAMP_IGNORE_BORDER:
         return { AddressKind::ClampToEdge, false };
+    case SCE_GXM_TEXTURE_ADDR_CLAMP_IGNORE_BORDER:
+        return { AddressKind::ClampToEdge, true };
     case SCE_GXM_TEXTURE_ADDR_MIRROR_CLAMP:
         return mirror_clamp_supported ? AddressTranslation{ AddressKind::MirrorClampToEdge, false }
                                       : AddressTranslation{ AddressKind::ClampToEdge, true };
     case SCE_GXM_TEXTURE_ADDR_CLAMP_FULL_BORDER:
-        return { AddressKind::ClampToBorder, false };
     case SCE_GXM_TEXTURE_ADDR_CLAMP_HALF_BORDER:
         return { AddressKind::ClampToBorder, true };
     default:

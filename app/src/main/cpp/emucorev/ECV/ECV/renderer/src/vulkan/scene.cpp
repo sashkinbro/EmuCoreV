@@ -917,9 +917,9 @@ static void fill_frag_ublock(VKContext &context) {
     frag_ublock.writing_mask = context.record.writing_mask;
     frag_ublock.res_multiplier = context.state.res_multiplier;
     frag_ublock.dither_enabled = context.record.color_surface.dither ? 1.0f : 0.0f;
-    const raster::PointUvFlip point_flip = raster::point_uv_flip(context.record.front_polygon_mode);
-    frag_ublock.point_flip_u = point_flip.flip_u ? 1.0f : 0.0f;
-    frag_ublock.point_flip_v = point_flip.flip_v ? 1.0f : 0.0f;
+    const raster::PointUv point_uv = raster::point_uv(context.record.front_polygon_mode);
+    frag_ublock.point_uv_runs = point_uv.runs ? 1.0f : 0.0f;
+    frag_ublock.point_flip_v = point_uv.flip_v ? 1.0f : 0.0f;
     frag_ublock.use_raw_image = (context.state.features.preserve_f16_nan_as_u16
                                     && context.record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16
                                     && context.state.surface_cache.current_surface_raw_is_valid())

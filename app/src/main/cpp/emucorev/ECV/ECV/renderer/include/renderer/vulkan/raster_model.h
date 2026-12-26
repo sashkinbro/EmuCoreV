@@ -67,17 +67,18 @@ inline float point_size(const uint32_t width_register, const float res_multiplie
     return std::clamp(wanted, 1.0f, limit);
 }
 
-// Point sprite coordinates: PROVISIONAL reading of the mode names (the first digit is where U starts, the second where V
-// starts): POINT_10UV runs U from 1 to 0, POINT_01UV runs V from 1 to 0, every other mode keeps the host (0, 0) at the top left.
-struct PointUvFlip {
-    bool flip_u = false;
+// How a texture lies on a point. Measured on the console (lab program sprite): POINT_01UV has (0, 0) at the top left, as
+// Vulkan has it, POINT_10UV has (0, 0) at the bottom left, and under POINT the coordinates are the same in the whole
+// point: (0, 0).
+struct PointUv {
+    bool runs = false;
     bool flip_v = false;
-    bool operator==(const PointUvFlip &) const = default;
+    bool operator==(const PointUv &) const = default;
 };
-inline PointUvFlip point_uv_flip(const SceGxmPolygonMode mode) {
+inline PointUv point_uv(const SceGxmPolygonMode mode) {
     switch (mode) {
-    case SCE_GXM_POLYGON_MODE_POINT_10UV: return { true, false };
-    case SCE_GXM_POLYGON_MODE_POINT_01UV: return { false, true };
+    case SCE_GXM_POLYGON_MODE_POINT_10UV: return { true, true };
+    case SCE_GXM_POLYGON_MODE_POINT_01UV: return { true, false };
     default: return {};
     }
 }
