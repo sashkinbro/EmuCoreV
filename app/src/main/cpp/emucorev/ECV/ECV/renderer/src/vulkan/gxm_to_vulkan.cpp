@@ -164,7 +164,7 @@ vk::PrimitiveTopology translate_primitive(SceGxmPrimitiveType primitive) {
     case SCE_GXM_PRIMITIVE_POINTS:
         return vk::PrimitiveTopology::ePointList;
     case SCE_GXM_PRIMITIVE_TRIANGLE_EDGES:
-        // the edges of the triangles: a triangle list rasterised as lines (the pipeline sets the polygon mode)
+        // four indices a triangle, the last one marks edges: every triangle is a draw of its own (scene.cpp issue_draw)
         return vk::PrimitiveTopology::eTriangleList;
     default:
         LOG_ERROR("Unknown primitive: {}", fmt::underlying(primitive));

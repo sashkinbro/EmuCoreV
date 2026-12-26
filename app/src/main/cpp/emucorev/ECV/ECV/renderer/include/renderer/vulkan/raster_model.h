@@ -2,6 +2,7 @@
 //
 // Pure logic, no Vulkan calls, so that it can be unit tested on the host:
 //  - region clip: which pixels of the target a mode and an area leave
+//  - what a primitive becomes under a polygon mode
 //  - the point size register: the size of a point whose vertex shader writes no PSIZE, clamped to the device range
 //  - point sprite texture coordinate modes of the polygon mode
 //  - wide lines without the wideLines feature: the line is repeated shifted by sub-pixel steps (a brush)
@@ -37,6 +38,25 @@ inline Rect region_clip(const SceGxmRegionClipMode mode, const int32_t x_min, co
     if (w <= 0 || h <= 0)
         return {};
     return { x, y, static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
+}
+
+// What the tile engine makes of the corners of one primitive. Measured on the console (lab programs lines, lines2): the
+// polygon mode names the object, the primitive only says which corners belong together, and an object that needs more
+// corners than the primitive has is not drawn. So lines appear only under LINE, points only under the POINT modes and only
+// if the vertex program writes their size. A triangle becomes under LINE the line of its first two corners, under POINT the
+// point of its first one, under TRIANGLE_POINT three points as wide as the point width register says.
+enum class Object { Nothing, Triangle, Line, Point, Outline, Corners };
+inline Object object_of(const SceGxmPrimitiveType primitive, const SceGxmPolygonMode mode, const bool writes_point_size) {
+    const int corners = primitive == SCE_GXM_PRIMITIVE_POINTS ? 1 : primitive == SCE_GXM_PRIMITIVE_LINES ? 2 : 3;
+    switch (mode) {
+    case SCE_GXM_POLYGON_MODE_LINE: return corners >= 2 ? Object::Line : Object::Nothing;
+    case SCE_GXM_POLYGON_MODE_POINT_10UV:
+    case SCE_GXM_POLYGON_MODE_POINT:
+    case SCE_GXM_POLYGON_MODE_POINT_01UV: return writes_point_size ? Object::Point : Object::Nothing;
+    case SCE_GXM_POLYGON_MODE_TRIANGLE_LINE: return corners == 3 ? Object::Outline : Object::Nothing;
+    case SCE_GXM_POLYGON_MODE_TRIANGLE_POINT: return corners == 3 ? Object::Corners : Object::Nothing;
+    default: return corners == 3 ? Object::Triangle : Object::Nothing;
+    }
 }
 
 // The point size of a point whose vertex program writes no PSIZE: the point width register in pixels. Without largePoints

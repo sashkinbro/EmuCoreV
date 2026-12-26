@@ -28,6 +28,23 @@ TEST(RegionClip, TheWholeScreenUnderInsideIsTheWholeScreen) {
     EXPECT_GE(kept.h, 544u);
 }
 
+// the answers of the console, lab programs lines and lines2
+TEST(PolygonMode, NamesTheObjectAndThePrimitiveMustHaveItsCorners) {
+    using enum Object;
+    const SceGxmPolygonMode modes[] = { SCE_GXM_POLYGON_MODE_TRIANGLE_FILL, SCE_GXM_POLYGON_MODE_LINE, SCE_GXM_POLYGON_MODE_POINT_10UV, SCE_GXM_POLYGON_MODE_POINT, SCE_GXM_POLYGON_MODE_POINT_01UV,
+        SCE_GXM_POLYGON_MODE_TRIANGLE_LINE, SCE_GXM_POLYGON_MODE_TRIANGLE_POINT };
+    const Object triangle[] = { Triangle, Line, Point, Point, Point, Outline, Corners }, point[] = { Nothing, Nothing, Point, Point, Point, Nothing, Nothing };
+    for (int m = 0; m < 7; m++) {
+        for (const auto p : { SCE_GXM_PRIMITIVE_TRIANGLES, SCE_GXM_PRIMITIVE_TRIANGLE_STRIP, SCE_GXM_PRIMITIVE_TRIANGLE_FAN, SCE_GXM_PRIMITIVE_TRIANGLE_EDGES })
+            EXPECT_EQ(object_of(p, modes[m], true), triangle[m]) << m;
+        EXPECT_EQ(object_of(SCE_GXM_PRIMITIVE_POINTS, modes[m], true), point[m]) << m;
+        EXPECT_EQ(object_of(SCE_GXM_PRIMITIVE_POINTS, modes[m], false), Nothing) << m; // no size written: no point
+    }
+    EXPECT_EQ(object_of(SCE_GXM_PRIMITIVE_LINES, SCE_GXM_POLYGON_MODE_LINE, false), Line);
+    EXPECT_EQ(object_of(SCE_GXM_PRIMITIVE_LINES, SCE_GXM_POLYGON_MODE_TRIANGLE_FILL, false), Nothing);
+    EXPECT_EQ(object_of(SCE_GXM_PRIMITIVE_LINES, SCE_GXM_POLYGON_MODE_TRIANGLE_LINE, false), Nothing);
+}
+
 TEST(PointSize, RegisterIsThePointWidthClampedToTheDevice) {
     EXPECT_FLOAT_EQ(point_size(4, 1.0f, true, 64.0f), 4.0f);
     EXPECT_FLOAT_EQ(point_size(4, 2.0f, true, 64.0f), 8.0f); // scaled with the resolution

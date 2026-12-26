@@ -1217,6 +1217,20 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         return;
     }
 
+    // lines and points whose polygon mode asks for another object are not drawn on the console either
+    if (type == SCE_GXM_PRIMITIVE_LINES || type == SCE_GXM_PRIMITIVE_POINTS) {
+        const SceGxmPolygonMode mode = context.record.front_polygon_mode;
+        const SceGxmProgram *const program = renderer::get_program(*vert_program, mem);
+        const bool sized = program && (gxp::get_vertex_outputs(*program) & SCE_GXM_VERTEX_PROGRAM_OUTPUT_PSIZE);
+        if (raster::object_of(type, mode, sized) == raster::Object::Nothing) {
+            LOG_INFO_ONCE("Primitive {:x} under polygon mode {:x}: nothing to draw", fmt::underlying(type), fmt::underlying(mode));
+#if ECV_LAB_PROF
+            prof_draw(prof::SK_NONE);
+#endif
+            return;
+        }
+    }
+
     // the fragment shader reads (0,0,0,1) for an input the vertex program does not write (hints.vertex_output_mask)
     {
         const SceGxmVertexProgram *gxm_vp = context.record.vertex_program.get(mem);
@@ -1834,15 +1848,16 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
     const auto issue_draw = [&]() {
         uint32_t step = 0, size = 0, min_size = 0;
         switch (type) {
-        case SCE_GXM_PRIMITIVE_TRIANGLES:
-        case SCE_GXM_PRIMITIVE_TRIANGLE_EDGES: step = size = min_size = 3; break;
+        case SCE_GXM_PRIMITIVE_TRIANGLES: step = size = min_size = 3; break;
+        case SCE_GXM_PRIMITIVE_TRIANGLE_EDGES: step = 4, size = min_size = 3; break; // the fourth index marks edges
         case SCE_GXM_PRIMITIVE_TRIANGLE_STRIP: step = 2, size = 4, min_size = 3; break;
         case SCE_GXM_PRIMITIVE_LINES: step = size = min_size = 2; break;
         case SCE_GXM_PRIMITIVE_POINTS: step = size = min_size = 1; break;
         default: break;
         }
         const uint32_t total = static_cast<uint32_t>(count);
-        if (!serialize_prims || (instance_count <= 1 && (step == 0 || total <= size))) {
+        const bool one_by_one = serialize_prims || type == SCE_GXM_PRIMITIVE_TRIANGLE_EDGES;
+        if (!one_by_one || (instance_count <= 1 && (step == 0 || total <= size))) {
             if (serialize_prims && prims_issued)
                 fbfetch_self_dependency(context);
             prims_issued = true;
@@ -1852,7 +1867,8 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
 #endif
             return;
         }
-        LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
+        if (serialize_prims)
+            LOG_INFO_ONCE("Framebuffer fetch without in-draw order: fetching draws are issued one primitive at a time");
         for (uint32_t n = 0; n < instance_count; n++) {
             const uint32_t inst = prof_reverse_fetch ? instance_count - 1 - n : n;
             if (step == 0) {
@@ -1889,7 +1905,7 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
             const uint32_t last = total >= min_size ? (total - min_size) / step * step : 0;
             for (uint32_t k = 0; k * step + min_size <= total; k++) {
                 const uint32_t i = prof_reverse_fetch ? last - k * step : k * step;
-                if (prims_issued)
+                if (serialize_prims && prims_issued)
                     fbfetch_self_dependency(context);
                 prims_issued = true;
                 context.render_cmd.drawIndexed(std::min(size, total - i), 1, i, 0, inst);

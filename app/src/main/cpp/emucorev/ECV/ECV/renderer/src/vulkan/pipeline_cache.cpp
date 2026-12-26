@@ -2050,12 +2050,6 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
         LOG_WARN_ONCE("Polygon mode line/point requested but the device has no fillModeNonSolid: drawing filled");
         polygon_mode = vk::PolygonMode::eFill;
     }
-    if (type == SCE_GXM_PRIMITIVE_TRIANGLE_EDGES) {
-        if (state.gpu_caps.fill_mode_non_solid)
-            polygon_mode = vk::PolygonMode::eLine;
-        else
-            LOG_WARN_ONCE("SCE_GXM_PRIMITIVE_TRIANGLE_EDGES needs fillModeNonSolid, which the device lacks: drawing filled triangles");
-    }
     // with extended dynamic state the cull mode is set per draw (draw_cull_mode), the pipeline does not carry it
     const vk::CullModeFlags cull_mode = (eds_mask & EDS_CULL_MODE) ? vk::CullModeFlags() : draw_cull_mode(record.cull_mode, variant);
 
