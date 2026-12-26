@@ -1936,30 +1936,18 @@ void draw(VKContext &context, SceGxmPrimitiveType type, SceGxmIndexFormat format
         brush = raster::line_brush(line_pixels);
         LOG_INFO_ONCE("Wide lines without the wideLines feature: drawn as a brush of {} shifted lines", brush.size());
     }
-    // Region clip INSIDE: one draw per rectangle of the target outside the region
-    const bool clip_inside = context.record.region_clip_mode == SCE_GXM_REGION_CLIP_INSIDE;
-    const uint32_t strip_count = clip_inside ? context.inside_clip.count : 1;
-
-    for (uint32_t strip = 0; strip < strip_count; strip++) {
-        if (clip_inside) {
-            const raster::Rect &r = context.inside_clip.rect[strip];
-            context.render_cmd.setScissor(0, vk::Rect2D{ { r.x, r.y }, { r.w, r.h } });
-        }
-        if (brush.empty()) {
+    if (brush.empty()) {
+        draw_faces();
+    } else {
+        for (const raster::Offset &offset : brush) {
+            vk::Viewport shifted = context.viewport;
+            shifted.x += offset.x;
+            shifted.y += offset.y;
+            context.render_cmd.setViewport(0, shifted);
             draw_faces();
-        } else {
-            for (const raster::Offset &offset : brush) {
-                vk::Viewport shifted = context.viewport;
-                shifted.x += offset.x;
-                shifted.y += offset.y;
-                context.render_cmd.setViewport(0, shifted);
-                draw_faces();
-            }
-            context.render_cmd.setViewport(0, context.viewport);
         }
+        context.render_cmd.setViewport(0, context.viewport);
     }
-    if (clip_inside)
-        context.render_cmd.setScissor(0, context.scissor);
 #if ECV_LAB_PROF
     prof_draw(prof::SK_NONE); // issued (recorded after the issue: the pass it went into is known)
 #endif

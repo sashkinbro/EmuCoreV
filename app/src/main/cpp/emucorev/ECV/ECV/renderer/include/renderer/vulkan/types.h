@@ -467,8 +467,6 @@ struct VKContext : public renderer::Context {
     uint64_t visibility_activations_seen = 0;
     bool is_in_query = false;
     int current_query_idx = -1;
-    // region clip INSIDE: the rectangles outside the region, one draw per rectangle (count 0 for the other modes)
-    raster::Strips inside_clip;
     bool is_query_op_increment = false;
     // back face visibility state (current_query_idx / is_query_op_increment are the front face ones); -1: disabled
     int back_query_idx = -1;

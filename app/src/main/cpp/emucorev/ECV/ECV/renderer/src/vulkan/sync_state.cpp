@@ -37,48 +37,15 @@ void sync_clipping(VKContext &context) {
 
     const float res_multiplier = context.state.res_multiplier * context.surface_downscale;
 
-    const int scissor_x = context.record.region_clip_min.x;
-    const int scissor_y = context.record.region_clip_min.y;
-
-    const unsigned int scissor_w = std::max(context.record.region_clip_max.x - context.record.region_clip_min.x + 1, 0);
-    const unsigned int scissor_h = std::max(context.record.region_clip_max.y - context.record.region_clip_min.y + 1, 0);
-
-    switch (context.record.region_clip_mode) {
-    case SCE_GXM_REGION_CLIP_NONE:
-        // make the scissor the size of the framebuffer
-        context.scissor = vk::Rect2D{ { 0, 0 }, { context.render_target->width, context.render_target->height } };
-        break;
-    case SCE_GXM_REGION_CLIP_ALL:
-        context.scissor = vk::Rect2D{};
-        break;
-    case SCE_GXM_REGION_CLIP_OUTSIDE:
-        context.scissor = vk::Rect2D{
-            { static_cast<int32_t>(scissor_x * res_multiplier), static_cast<int32_t>(scissor_y * res_multiplier) },
-            { static_cast<uint32_t>(scissor_w * res_multiplier), static_cast<uint32_t>(scissor_h * res_multiplier) }
-        };
-        break;
-    case SCE_GXM_REGION_CLIP_INSIDE:
-        // the pixels inside the region are clipped: the whole target is the scissor of the state, the draws are repeated
-        // once per rectangle of the target outside the region (see draw)
-        context.scissor = vk::Rect2D{ { 0, 0 }, { context.render_target->width, context.render_target->height } };
-        context.inside_clip = raster::outside_of_hole(context.render_target->width, context.render_target->height,
-            static_cast<int64_t>(scissor_x * res_multiplier), static_cast<int64_t>(scissor_y * res_multiplier),
-            static_cast<int64_t>((scissor_x + static_cast<int>(scissor_w)) * res_multiplier), static_cast<int64_t>((scissor_y + static_cast<int>(scissor_h)) * res_multiplier));
-        break;
-    }
-    if (context.record.region_clip_mode != SCE_GXM_REGION_CLIP_INSIDE)
-        context.inside_clip.count = 0;
-
-    // Vulkan does not allow the offset to be negative
-    if (context.scissor.offset.x < 0) {
-        context.scissor.extent.width = std::max(context.scissor.extent.width - context.scissor.offset.x, 0U);
-        context.scissor.offset.x = 0;
-    }
-
-    if (context.scissor.offset.y < 0) {
-        context.scissor.extent.height = std::max(context.scissor.extent.height - context.scissor.offset.y, 0U);
-        context.scissor.offset.y = 0;
-    }
+    const auto &record = context.record;
+    const raster::Rect kept = raster::region_clip(record.region_clip_mode, record.region_clip_min.x, record.region_clip_min.y,
+        record.region_clip_max.x, record.region_clip_max.y, context.render_target->width, context.render_target->height);
+    // the size of the target is in host pixels already
+    const float scale = record.region_clip_mode == SCE_GXM_REGION_CLIP_NONE ? 1.0f : res_multiplier;
+    context.scissor = vk::Rect2D{
+        { static_cast<int32_t>(kept.x * scale), static_cast<int32_t>(kept.y * scale) },
+        { static_cast<uint32_t>(kept.w * scale), static_cast<uint32_t>(kept.h * scale) }
+    };
 
     if (!context.is_recording)
         return;

@@ -1,4 +1,4 @@
-// P15: region clip INSIDE strips, point size register, point sprite UV flips, wide line brush.
+// P15: region clip, point size register, point sprite UV flips, wide line brush.
 #include <renderer/vulkan/raster_model.h>
 
 #include <gtest/gtest.h>
@@ -8,49 +8,24 @@
 
 using namespace renderer::vulkan::raster;
 
-namespace {
-// brute force reference: which pixels of the target do the strips cover, and how often
-std::vector<int> coverage(const Strips &s, const uint32_t w, const uint32_t h) {
-    std::vector<int> c(static_cast<size_t>(w) * h, 0);
-    for (uint32_t i = 0; i < s.count; i++) {
-        const Rect &r = s.rect[i];
-        for (uint32_t y = 0; y < r.h; y++)
-            for (uint32_t x = 0; x < r.w; x++)
-                c[static_cast<size_t>(r.y + y) * w + (r.x + x)]++;
-    }
-    return c;
-}
-} // namespace
-
-TEST(RegionClipInside, StripsCoverExactlyThePixelsOutsideTheHole) {
-    const uint32_t w = 40, h = 30;
-    for (const auto &hole : { std::array<int, 4>{ 10, 5, 25, 20 }, { 0, 0, 40, 10 }, { 5, 0, 15, 30 }, { 0, 0, 1, 1 }, { 39, 29, 40, 30 }, { -5, -5, 8, 8 }, { 30, 20, 100, 100 } }) {
-        const Strips s = outside_of_hole(w, h, hole[0], hole[1], hole[2], hole[3]);
-        const auto c = coverage(s, w, h);
-        for (uint32_t y = 0; y < h; y++)
-            for (uint32_t x = 0; x < w; x++) {
-                const bool inside = static_cast<int>(x) >= std::max(hole[0], 0) && static_cast<int>(x) < std::min<int>(hole[2], w)
-                    && static_cast<int>(y) >= std::max(hole[1], 0) && static_cast<int>(y) < std::min<int>(hole[3], h);
-                EXPECT_EQ(c[y * w + x], inside ? 0 : 1) << x << "," << y << " hole " << hole[0] << "," << hole[1] << "," << hole[2] << "," << hole[3];
-            }
+// the answers of the console, lab program rclip: a target of 512x256
+TEST(RegionClip, EveryModeButNoneLeavesTheTilesOfTheArea) {
+    struct Case { int32_t x0, y0, x1, y1; Rect kept; };
+    for (const Case &t : { Case{ 0, 0, 511, 255, { 0, 0, 512, 256 } }, { 64, 64, 191, 127, { 64, 64, 128, 64 } }, { 70, 70, 185, 120, { 64, 64, 128, 64 } },
+             { 0, 0, 31, 31, { 0, 0, 32, 32 } }, { 0, 0, 0, 0, { 0, 0, 32, 32 } }, { 64, 64, 511, 255, { 64, 64, 448, 192 } }, { 100, 100, 50, 50, {} }, { 64, 0, 64, 255, { 64, 0, 32, 256 } } }) {
+        for (const auto mode : { SCE_GXM_REGION_CLIP_ALL, SCE_GXM_REGION_CLIP_OUTSIDE, SCE_GXM_REGION_CLIP_INSIDE })
+            EXPECT_EQ(region_clip(mode, t.x0, t.y0, t.x1, t.y1, 512, 256), t.kept) << std::hex << mode << std::dec << " " << t.x0 << "," << t.y0 << "," << t.x1 << "," << t.y1;
+        EXPECT_EQ(region_clip(SCE_GXM_REGION_CLIP_NONE, t.x0, t.y0, t.x1, t.y1, 512, 256), (Rect{ 0, 0, 512, 256 }));
     }
 }
 
-TEST(RegionClipInside, EmptyOrOutsideHoleLeavesTheWholeTarget) {
-    const Strips a = outside_of_hole(64, 32, 10, 10, 10, 20);
-    ASSERT_EQ(a.count, 1u);
-    EXPECT_EQ(a.rect[0], (Rect{ 0, 0, 64, 32 }));
-    const Strips b = outside_of_hole(64, 32, 100, 100, 120, 120);
-    ASSERT_EQ(b.count, 1u);
-    EXPECT_EQ(b.rect[0], (Rect{ 0, 0, 64, 32 }));
-}
-
-TEST(RegionClipInside, HoleCoveringTheTargetLeavesNothing) {
-    EXPECT_EQ(outside_of_hole(64, 32, -10, -10, 100, 100).count, 0u);
-}
-
-TEST(RegionClipInside, NeverMoreThanFourRects) {
-    EXPECT_EQ(outside_of_hole(64, 32, 10, 10, 20, 20).count, 4u);
+// Ridge Racer: the whole screen under INSIDE was taken for "nothing is left", the game stood black from its title on
+TEST(RegionClip, TheWholeScreenUnderInsideIsTheWholeScreen) {
+    const Rect kept = region_clip(SCE_GXM_REGION_CLIP_INSIDE, 0, 0, 959, 543, 960, 544);
+    EXPECT_EQ(kept.x, 0);
+    EXPECT_EQ(kept.y, 0);
+    EXPECT_GE(kept.w, 960u);
+    EXPECT_GE(kept.h, 544u);
 }
 
 TEST(PointSize, RegisterIsThePointWidthClampedToTheDevice) {

@@ -1,8 +1,7 @@
 // EmuCoreV: rasteriser odds and ends of the Vulkan renderer (P15).
 //
 // Pure logic, no Vulkan calls, so that it can be unit tested on the host:
-//  - region clip INSIDE: the pixels INSIDE the region are clipped, which a single scissor rectangle cannot express; the
-//    complement of the region inside the target is covered by up to four rectangles, one draw per rectangle
+//  - region clip: which pixels of the target a mode and an area leave
 //  - the point size register: the size of a point whose vertex shader writes no PSIZE, clamped to the device range
 //  - point sprite texture coordinate modes of the polygon mode
 //  - wide lines without the wideLines feature: the line is repeated shifted by sub-pixel steps (a brush)
@@ -25,33 +24,19 @@ struct Rect {
     bool operator==(const Rect &) const = default;
 };
 
-struct Strips {
-    std::array<Rect, 4> rect{};
-    uint32_t count = 0;
-};
-
-// The target minus the hole [hx0, hx1) x [hy0, hy1) (hole in target pixels, may extend outside the target).
-// An empty hole (or one outside the target) leaves the whole target. A hole covering the target leaves nothing (count 0).
-inline Strips outside_of_hole(const uint32_t target_w, const uint32_t target_h, int64_t hx0, int64_t hy0, int64_t hx1, int64_t hy1) {
-    Strips s;
-    hx0 = std::clamp<int64_t>(hx0, 0, target_w);
-    hx1 = std::clamp<int64_t>(hx1, 0, target_w);
-    hy0 = std::clamp<int64_t>(hy0, 0, target_h);
-    hy1 = std::clamp<int64_t>(hy1, 0, target_h);
-    if (hx1 <= hx0 || hy1 <= hy0) {
-        s.rect[0] = { 0, 0, target_w, target_h };
-        s.count = target_w && target_h ? 1 : 0;
-        return s;
-    }
-    const auto add = [&](const int64_t x, const int64_t y, const int64_t w, const int64_t h) {
-        if (w > 0 && h > 0)
-            s.rect[s.count++] = { static_cast<int32_t>(x), static_cast<int32_t>(y), static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
-    };
-    add(0, 0, target_w, hy0); // above the hole, full width
-    add(0, hy1, target_w, static_cast<int64_t>(target_h) - hy1); // below the hole, full width
-    add(0, hy0, hx0, hy1 - hy0); // left of the hole, between the two
-    add(hx1, hy0, static_cast<int64_t>(target_w) - hx1, hy1 - hy0); // right of the hole
-    return s;
+// What sceGxmSetRegionClip leaves of the target. Measured on the console (lab program rclip, with and without
+// antialiasing): NONE leaves everything, every other mode, ALL and INSIDE too, leaves the area, and the area is made of
+// whole tiles of 32x32 pixels: the tile of the first pixel to the tile of the last one. Ridge Racer draws its menus under
+// INSIDE with the area of the whole screen.
+constexpr int32_t CLIP_TILE = 32, CLIP_LAST = 4095; // no target is wider or higher
+inline Rect region_clip(const SceGxmRegionClipMode mode, const int32_t x_min, const int32_t y_min, const int32_t x_max, const int32_t y_max, const uint32_t target_w, const uint32_t target_h) {
+    if (mode == SCE_GXM_REGION_CLIP_NONE)
+        return { 0, 0, target_w, target_h };
+    const int32_t x = std::max(x_min, 0) & ~(CLIP_TILE - 1), y = std::max(y_min, 0) & ~(CLIP_TILE - 1);
+    const int32_t w = (std::min(x_max, CLIP_LAST) | (CLIP_TILE - 1)) + 1 - x, h = (std::min(y_max, CLIP_LAST) | (CLIP_TILE - 1)) + 1 - y;
+    if (w <= 0 || h <= 0)
+        return {};
+    return { x, y, static_cast<uint32_t>(w), static_cast<uint32_t>(h) };
 }
 
 // The point size of a point whose vertex program writes no PSIZE: the point width register in pixels. Without largePoints
