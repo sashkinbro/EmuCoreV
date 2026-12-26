@@ -79,6 +79,7 @@ struct PipelineDsInfo {
     vk::Format format = vk::Format::eUndefined;
     bool depth_test = true;
     bool stencil_test = true;
+    bool raw_dropped = false; // an F16F16F16F16 surface without its second copy as whole numbers (raw_copy_policy.h)
 };
 
 using PipelineCompileQueue = moodycamel::BlockingConcurrentQueue<CompileRequest *>;

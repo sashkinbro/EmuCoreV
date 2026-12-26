@@ -91,7 +91,8 @@ inline SceGxmTextureFormat canonical_texture_format(SceGxmTextureFormat format, 
 
 // Replaces the formats a fragment program does not depend on, so that every draw that would get the same SPIR-V asks for the same
 // variant. The shader corpus checks that the translation stays the same word by word (corpus_translate --hints).
-inline void canonicalize_fragment_hints(const SceGxmProgram &program, const FeatureState &features, Hints &hints) {
+// raw_dropped: the surface has no second attachment for the raw bits of an F16F16F16F16 one.
+inline void canonicalize_fragment_hints(const SceGxmProgram &program, const FeatureState &features, Hints &hints, const bool raw_dropped = false) {
     const FragmentTextureUse use = fragment_texture_use(program);
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
         hints.fragment_textures[i] = canonical_texture_format(hints.fragment_textures[i], (use.type >> i) & 1, (use.count >> i) & 1, (use.range >> i) & 1);
@@ -109,7 +110,7 @@ inline void canonicalize_fragment_hints(const SceGxmProgram &program, const Feat
     case SCE_GXM_COLOR_BASE_FORMAT_U4U4U4U4:
         return;
     case SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16: // has the raw alias as a second output
-        if (features.preserve_f16_nan_as_u16)
+        if (features.preserve_f16_nan_as_u16 && !raw_dropped)
             return;
         break;
     case SCE_GXM_COLOR_BASE_FORMAT_F32F32: // four halves in two floats

@@ -193,8 +193,15 @@ bool process_batch_until_wait(renderer::State &state, const FeatureState &featur
                 }
             }
 #endif
+            const bool begins_scene = cmd->opcode == CommandOpcode::SetContext && cmd != command_list.last && cmd->next;
+            if (begins_scene) {
+                if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context)) {
+                    vk_ctx->scene_ahead_first = cmd->next;
+                    vk_ctx->scene_ahead_last = command_list.last;
+                }
+            }
             handler_fn(state, mem, config, helper, features, command_list.context);
-            if (cmd->opcode == CommandOpcode::SetContext && cmd != command_list.last && cmd->next) {
+            if (begins_scene) {
                 if (auto *vk_ctx = dynamic_cast<vulkan::VKContext *>(command_list.context))
                     vulkan::precompile_scene_pipelines(*vk_ctx, cmd->next, command_list.last, mem);
             }

@@ -524,9 +524,16 @@ static void configure_context_scene(VKContext &context, MemState &mem, VKRenderT
         if (use_ds_depth_validity && game_stores && !depth_content_valid)
             depth_load = false;
     }
-    const bool color_has_raw = context.record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16;
+    const bool color_may_have_raw = context.record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && color_surface_fin != nullptr
+        && state.features.preserve_f16_nan_as_u16;
+    const bool color_has_raw = color_may_have_raw
+        && state.surface_cache.choose_raw_copy(*color_surface_fin, scene_blends_ahead(context, context.scene_ahead_first, context.scene_ahead_last, mem));
+    context.scene_ahead_first = context.scene_ahead_last = nullptr;
+    context.raw_dropped = color_may_have_raw && !color_has_raw;
+    if (context.raw_dropped)
+        LOG_INFO_ONCE("F16 surface {}x{}: drawn without its second copy as whole numbers (something is blended into it)", color_surface_fin->width, color_surface_fin->height);
     // what the pass instances of this scene begin with; the store and a content-based load are decided when an instance ends (emit_pass)
-    context.dyn_pass.has_raw = color_has_raw && color_surface_fin != nullptr && state.features.preserve_f16_nan_as_u16 && vk_format == vk::Format::eR16G16B16A16Sfloat;
+    context.dyn_pass.has_raw = color_has_raw && vk_format == vk::Format::eR16G16B16A16Sfloat;
     context.dyn_pass.depth_load = depth_load;
     context.dyn_pass.stencil_load = stencil_load;
     context.dyn_pass.guest_store = ds_surface_fin != nullptr && context.record.depth_stencil_surface.force_store;

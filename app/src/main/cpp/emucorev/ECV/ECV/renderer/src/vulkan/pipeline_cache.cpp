@@ -28,6 +28,7 @@
 #include <cstring>
 #include <renderer/vulkan/buffer_store_model.h>
 #include <renderer/vulkan/pipeline_cache_file.h>
+#include <renderer/vulkan/raw_copy_policy.h>
 #include <renderer/vulkan/render_pass_sync.h>
 
 #include <renderer/compile_stats.h>
@@ -1951,9 +1952,9 @@ void PipelineCache::gpl_drain_completed() {
 }
 
 // The fragment shader's hints of a pipeline (also used by the prewarm's early fragment translation, so both name the same variant)
-static shader::Hints derive_fragment_hints(const VKState &state, const shader::Hints &hints, const GxmRecordState &record, const SceGxmProgram &fragment_shader, uint32_t vertex_output_mask, uint32_t fragment_input_mask, vk::SampleCountFlagBits samples, bool &with_raw_attachment) {
+static shader::Hints derive_fragment_hints(const VKState &state, const shader::Hints &hints, const GxmRecordState &record, const SceGxmProgram &fragment_shader, uint32_t vertex_output_mask, uint32_t fragment_input_mask, vk::SampleCountFlagBits samples, bool raw_dropped, bool &with_raw_attachment) {
     const bool use_shader_interlock = state.features.support_shader_interlock && fragment_shader.is_frag_color_used();
-    with_raw_attachment = state.features.preserve_f16_nan_as_u16 && !use_shader_interlock
+    with_raw_attachment = state.features.preserve_f16_nan_as_u16 && !raw_dropped && !use_shader_interlock
         && record.color_base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && record.color_surface.data;
     shader::Hints fragment_hints = hints;
     fragment_hints.raw_color_attachment_input = with_raw_attachment && state.features.direct_fragcolor && fragment_shader.is_frag_color_used();
@@ -1970,7 +1971,7 @@ static shader::Hints derive_fragment_hints(const VKState &state, const shader::H
         && !fragment_hints.raw_color_attachment_input && !fragment_hints.ms_color_input;
     fragment_hints.sampler_casts = record.sampler_casts;
     // formats that change nothing in this program must not make another module of it
-    shader::canonicalize_fragment_hints(fragment_shader, state.features, fragment_hints);
+    shader::canonicalize_fragment_hints(fragment_shader, state.features, fragment_hints, raw_dropped);
     return fragment_hints;
 }
 
@@ -2004,7 +2005,7 @@ vk::Pipeline PipelineCache::compile_pipeline(SceGxmPrimitiveType type, vk::Rende
 
     const bool use_shader_interlock = state.features.support_shader_interlock && gxm_fragment_shader->is_frag_color_used();
     bool with_raw_attachment = false;
-    const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, fragment_input_mask, samples, with_raw_attachment);
+    const shader::Hints fragment_hints = derive_fragment_hints(state, hints, record, *gxm_fragment_shader, vertex_program.varying_location_mask, fragment_input_mask, samples, ds.raw_dropped, with_raw_attachment);
 
     // what the blend unit gets has to be rounded, and so has a colour that is encoded for an sRGB attachment
     const auto host_colour = state.colour_entry(record.color_base_format);
@@ -2400,6 +2401,8 @@ static std::pair<uint64_t, uint64_t> compute_pipeline_key(
     // B140: the sample count of the render pass the pipeline is used in
     if (samples != vk::SampleCountFlagBits::e1)
         key ^= 0x9E3779B97F4A7C15ull * static_cast<uint64_t>(samples);
+    if (ds_info.raw_dropped)
+        key ^= 0x5D1C7A93E4B8206Full;
 
     return { key, check };
 }
@@ -2414,7 +2417,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
     const VKFragmentProgram &fragment_program = *reinterpret_cast<VKFragmentProgram *>(
         fragment_program_gxm.renderer_data.get());
     SceGxmVertexProgram &vertex_program_gxm = *record.vertex_program.get(mem);
-    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
+    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test, context.raw_dropped };
     const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
     const uint32_t eds_mask = state.eds_dynamic_mask;
     const bool eds_topo = (eds_mask & EDS_PRIMITIVE_TOPO) != 0;
@@ -2443,7 +2446,7 @@ vk::Pipeline PipelineCache::retrieve_pipeline(VKContext &context, SceGxmPrimitiv
         .variant = static_cast<uint64_t>(pipe_variant) | (static_cast<uint64_t>(context.fetch_lift) << 8),
         .color_format = static_cast<uint64_t>(canonical_color_hint_key(record.color_surface.colorFormat)),
         .ds_format = static_cast<uint64_t>(ds_info.format),
-        .ds_tests = (pipe_depth_test ? 1u : 0u) | (pipe_stencil_test ? 2u : 0u),
+        .ds_tests = (pipe_depth_test ? 1u : 0u) | (pipe_stencil_test ? 2u : 0u) | (ds_info.raw_dropped ? 4u : 0u),
         .samples = static_cast<uint64_t>(samples),
         .texture_formats = texture_formats,
     };
@@ -2799,7 +2802,9 @@ bool parse_prewarm_recipe(const std::vector<uint8_t> &state, PrewarmRecipe &r) {
     r.variant = static_cast<dsmodel::PassVariant>(u32());
     r.samples = static_cast<vk::SampleCountFlagBits>(u32());
     r.ds.format = static_cast<vk::Format>(u32());
-    r.ds.depth_test = u32() != 0;
+    const uint32_t depth_and_raw = u32();
+    r.ds.depth_test = (depth_and_raw & 1) != 0;
+    r.ds.raw_dropped = (depth_and_raw & 2) != 0; // (0 in the lists made before it could be)
     r.ds.stencil_test = u32() != 0;
     r.has_pass = u32() != 0;
     r.pass.format = u32();
@@ -2878,7 +2883,7 @@ bool PipelineCache::make_prewarm_entry(PrewarmEntry &entry, uint64_t key, uint64
     put_u32(out, static_cast<uint32_t>(pipe_variant));
     put_u32(out, static_cast<uint32_t>(samples));
     put_u32(out, static_cast<uint32_t>(ds.format));
-    put_u32(out, pipe_depth_test ? 1 : 0);
+    put_u32(out, (pipe_depth_test ? 1 : 0) | (ds.raw_dropped ? 2 : 0));
     put_u32(out, pipe_stencil_test ? 1 : 0);
     put_u32(out, render_pass ? 1 : 0);
     put_u32(out, pass.format);
@@ -2934,7 +2939,8 @@ bool PipelineCache::note_pair_target(const SceGxmFragmentProgram &program, const
     for (PairTarget &target : targets) {
         // what the shaders depend on; the driver reuses its code across all other pass state
         if (canonical_color_hint_key(target.color_format) == canonical_color_hint_key(record.color_surface.colorFormat) && target.gamma == record.is_gamma_corrected
-            && target.mask_test == record.mask_test && target.pass.format == pass.format && target.pass.has_raw_attachment == pass.has_raw_attachment) {
+            && target.mask_test == record.mask_test && target.pass.format == pass.format && target.pass.has_raw_attachment == pass.has_raw_attachment
+            && target.ds.raw_dropped == ds.raw_dropped) {
             return ++target.uses == further_target_evidence;
         }
     }
@@ -2944,7 +2950,7 @@ bool PipelineCache::note_pair_target(const SceGxmFragmentProgram &program, const
 }
 
 uint64_t PipelineCache::pair_target_key(const PrewarmPairs::Pair &pair, const PairTarget &target) {
-    const uint64_t flags = (target.pass.has_raw_attachment ? 1u : 0u) | (target.gamma ? 2u : 0u) | (target.mask_test ? 4u : 0u);
+    const uint64_t flags = (target.pass.has_raw_attachment ? 1u : 0u) | (target.gamma ? 2u : 0u) | (target.mask_test ? 4u : 0u) | (target.ds.raw_dropped ? 8u : 0u);
     const std::array<uint64_t, 5> parts{ pair.fragment_id, pair.vertex_id, canonical_color_hint_key(target.color_format), target.pass.format, flags };
     return XXH3_64bits(parts.data(), sizeof(parts));
 }
@@ -2996,13 +3002,14 @@ PipelineCache::PairTarget PipelineCache::assumed_pair_target(const SceGxmFragmen
     }
     const auto entry = state.colour_entry(base);
     target.ds.format = state.deep_stencil_use;
+    // the scenes with most of the programs blend something: their F16 surface has no second copy
+    target.ds.raw_dropped = state.features.preserve_f16_nan_as_u16 && base == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16;
     target.pass = RenderPassArgs{
         .format = static_cast<uint32_t>(entry ? entry->format : color::translate_surface_format(base)),
         .ds_format = static_cast<uint32_t>(state.deep_stencil_use),
         .depth_load = true,
         .stencil_load = true,
         .force_store = true,
-        .has_raw_attachment = state.features.preserve_f16_nan_as_u16 && base == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16,
     };
     return target;
 }
@@ -3463,7 +3470,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                     shader::Hints base = recipe.hints;
                     base.attributes = &no_attributes; // fragment shaders do not read them
                     base.vertex_streams = nullptr;
-                    const shader::Hints hints = derive_fragment_hints(state, base, recipe.record, *source.get(), recipe.vertex_output_mask, fs_in_mask, recipe.samples, with_raw_attachment);
+                    const shader::Hints hints = derive_fragment_hints(state, base, recipe.record, *source.get(), recipe.vertex_output_mask, fs_in_mask, recipe.samples, recipe.ds.raw_dropped, with_raw_attachment);
                     retrieve_shader(source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, { .is_srgb = recipe.record.is_gamma_corrected });
                 } else {
                     const PairTarget target = state.use_graphics_pipeline_library ? PairTarget{} : assumed_pair_target(*fragment_program);
@@ -3475,7 +3482,7 @@ void PipelineCache::prewarm_run(const PrewarmJob &job) {
                     GxmRecordState def_rec{};
                     def_rec.color_base_format = gxm::get_base_format(target.color_format);
                     def_rec.color_surface.data = Ptr<void>(1u);
-                    const shader::Hints hints = derive_fragment_hints(state, base, def_rec, *source.get(), 0xFFFFFFFFu, fs_in_mask, vk::SampleCountFlagBits::e1, with_raw_attachment);
+                    const shader::Hints hints = derive_fragment_hints(state, base, def_rec, *source.get(), 0xFFFFFFFFu, fs_in_mask, vk::SampleCountFlagBits::e1, target.ds.raw_dropped, with_raw_attachment);
                     Sha256Hash frag_variant_hash{};
                     const vk::PipelineShaderStageCreateInfo stage = retrieve_shader(
                         source.get(), fragment_program->renderer_data->hash, false, fragment_program->is_maskupdate, mem, hints, {}, &frag_variant_hash);
@@ -3544,7 +3551,7 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         ? visibility::Face{ context.back_query_idx, context.back_query_op_increment }
         : visibility::Face{};
 
-    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test };
+    const PipelineDsInfo ds_info{ context.ds_host_format, context.ds_depth_test, context.ds_stencil_test, context.raw_dropped };
     const vk::SampleCountFlagBits samples = context.ms_scene.active ? context.ms_scene.samples : vk::SampleCountFlagBits::e1;
     const uint32_t eds_mask = state.eds_dynamic_mask;
     const bool eds_topo = (eds_mask & EDS_PRIMITIVE_TOPO) != 0;
@@ -4011,6 +4018,49 @@ void PipelineCache::precompile_scene_pipelines(VKContext &context, void *first_c
         const auto time_s = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         next_pipeline_cache_save = time_s + pipeline_cache_save_delay;
     }
+}
+
+bool scene_blends_ahead(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem) {
+    raw_copy::SceneAhead scene;
+    const SceGxmFragmentProgram *program = context.record.fragment_program.get(mem);
+    bool blends = false, reads_colour = false, looked_at = false;
+    for (Command *cmd = first_cmd; cmd; cmd = cmd == last_cmd ? nullptr : cmd->next) {
+        prefetch_commands_behind(cmd);
+        switch (cmd->opcode) {
+        case CommandOpcode::SetContext:
+        case CommandOpcode::DestroyContext:
+        case CommandOpcode::DestroyRenderTarget:
+        case CommandOpcode::NewFrame:
+            return scene.blends();
+        case CommandOpcode::SetState: {
+            CommandHelper helper(cmd);
+            if (helper.pop<GXMState>() != GXMState::Program)
+                break;
+            const Ptr<void> next = helper.pop<Ptr<void>>();
+            if (helper.pop<bool>()) {
+                program = next.cast<SceGxmFragmentProgram>().get(mem);
+                looked_at = false;
+            }
+            break;
+        }
+        case CommandOpcode::Draw:
+            if (!program || !program->renderer_data || program->is_maskupdate)
+                break;
+            if (!looked_at) {
+                const auto &host = *reinterpret_cast<const VKFragmentProgram *>(program->renderer_data.get());
+                const SceGxmProgram *gxp = get_program(*program, mem);
+                blends = host.blending.blendEnable;
+                reads_colour = gxp && gxp->is_frag_color_used();
+                looked_at = true;
+            }
+            if (!scene.draw(blends, reads_colour))
+                return scene.blends();
+            break;
+        default:
+            break;
+        }
+    }
+    return scene.blends();
 }
 
 void precompile_scene_pipelines(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem) {

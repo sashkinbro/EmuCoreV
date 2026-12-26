@@ -462,7 +462,7 @@ private:
     // buffer in every frame gets the same two images again and again instead of new memory, views and framebuffers per frame.
     struct ParkedSurface {
         vkutil::Image texture;
-        std::unique_ptr<vkutil::Image> raw_image; // framebuffers of the texture hold its view as well: they stay together
+        std::unique_ptr<vkutil::Image> raw_image; // framebuffers of the texture hold its view as well: they go when it changes
         std::unique_ptr<vkutil::Image> blit_image;
         SurfaceUploadStaging upload_staging;
         // The scene and the frame it was parked in. The new content is recorded in a prerender command buffer, which runs ahead of the
@@ -501,6 +501,17 @@ private:
 
     // destroy all framebuffers using view as their color or depth-stencil
     void destroy_framebuffers(vk::ImageView view);
+
+    // The live surface that begins at or covers the address of `color`, and whether a scene goes on drawing into it
+    struct FramebufferSurface {
+        std::map<Address, ColorSurfaceCacheInfo *>::iterator it;
+        bool overlaps = false;
+        bool reused = false;
+    };
+    FramebufferSurface find_framebuffer_surface(const SceGxmColorSurface &color);
+    bool raw_copy_chosen = true; // choose_raw_copy()
+    void drop_raw_image(ColorSurfaceCacheInfo &info);
+    void copy_into_raw_image(ColorSurfaceCacheInfo &info, vk::CommandBuffer cmd);
 
     // `park`: keep the image for the next surface of its size and format (see ParkedSurface)
     void destroy_surface(ColorSurfaceCacheInfo &info, bool park = false);
@@ -645,6 +656,9 @@ public:
     void cleanup();
 
     SurfaceRetrieveResult retrieve_color_surface_for_framebuffer(MemState &mem, SceGxmColorSurface *color);
+    // Decides for the scene that begins whether this F16F16F16F16 surface is drawn as whole numbers as well (raw_copy_policy.h).
+    // The next retrieve_color_surface_for_framebuffer() follows it.
+    bool choose_raw_copy(const SceGxmColorSurface &color, bool blends_ahead);
     // a live colour surface kept in sync with guest memory overlaps [begin, end): the GPU side writes those bytes
     bool gpu_writes_guest_range(Address begin, Address end) const;
     std::optional<TextureLookupResult> retrieve_color_surface_as_texture(const SceGxmTexture &texture, const SceGxmColorBaseFormat base_format);

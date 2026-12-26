@@ -1,5 +1,6 @@
 // Host proofs for the surface/texture cache ownership rules (B130, B131): renderer/vulkan/surface_policy.h
 // is pure logic, so each rule is checked here without a GPU. Integration is covered by the replay regress.
+#include <renderer/vulkan/raw_copy_policy.h>
 #include <renderer/vulkan/surface_policy.h>
 
 #include <gtest/gtest.h>
@@ -361,4 +362,34 @@ TEST(SurfacePolicy, RowsTheGpuCanTakeFromTheMirror) {
     EXPECT_EQ(rows_in_mirror(rgba8_bytes - 1, 2560, 368), 367u); // only whole rows
     EXPECT_EQ(rows_in_mirror(100, 5120, 368), 0u);
     EXPECT_EQ(rows_in_mirror(100, 0, 368), 0u);
+}
+
+// The second copy of an F16F16F16F16 surface as whole numbers is read only while nothing has been blended into the surface
+TEST(RawCopyPolicy, LeftOutOnlyWhereNobodyReadsIt) {
+    using namespace renderer::vulkan::raw_copy;
+    const Surface made_new{}, unblended{ .reused = true, .has_copy = true }, blended{ .reused = true, .has_copy = true, .blended = true }, left_out{ .reused = true };
+    EXPECT_TRUE(is_wanted(made_new, false));
+    EXPECT_TRUE(is_wanted(unblended, false)); // numbers packed into halves
+    EXPECT_FALSE(is_wanted(blended, false));
+    EXPECT_FALSE(is_wanted(left_out, false)); // it would miss what was drawn since
+    for (const Surface &surface : { made_new, unblended, blended, left_out })
+        EXPECT_FALSE(is_wanted(surface, true));
+}
+
+TEST(RawCopyPolicy, ASceneThatReadsItsColourBeforeItBlendsKeepsTheCopy) {
+    using renderer::vulkan::raw_copy::SceneAhead;
+    SceneAhead plain;
+    EXPECT_TRUE(plain.draw(false, false));
+    EXPECT_FALSE(plain.blends());
+    EXPECT_FALSE(plain.draw(true, false)); // known: no need to look further
+    EXPECT_TRUE(plain.blends());
+
+    SceneAhead reads;
+    EXPECT_TRUE(reads.draw(false, false));
+    EXPECT_FALSE(reads.draw(false, true));
+    EXPECT_FALSE(reads.blends());
+
+    SceneAhead both; // the draw that blends is the one that reads
+    EXPECT_FALSE(both.draw(true, true));
+    EXPECT_TRUE(both.blends());
 }

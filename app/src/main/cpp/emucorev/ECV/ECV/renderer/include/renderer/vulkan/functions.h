@@ -75,5 +75,7 @@ namespace renderer {
 struct Command;
 namespace vulkan {
 void precompile_scene_pipelines(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem);
+// something is blended in the scene that begins with these commands, and its colour is not read back before (raw_copy_policy.h)
+bool scene_blends_ahead(VKContext &context, Command *first_cmd, Command *last_cmd, MemState &mem);
 } // namespace vulkan
 } // namespace renderer

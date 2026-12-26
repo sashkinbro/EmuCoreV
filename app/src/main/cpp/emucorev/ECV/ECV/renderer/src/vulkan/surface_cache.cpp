@@ -28,6 +28,7 @@
 #include <renderer/vulkan/surface_sync.h>
 #include <renderer/vulkan/state.h>
 #include <renderer/vulkan/types.h>
+#include <renderer/vulkan/raw_copy_policy.h>
 #include <renderer/vulkan/render_pass_sync.h>
 #include <vkutil/vkutil.h>
 #if ECV_ORACLE
@@ -1077,10 +1078,25 @@ void VKSurfaceCache::retire_parked_surface(ParkedSurface &parked) {
 
 bool VKSurfaceCache::take_parked_surface(ColorSurfaceCacheInfo &info, std::unique_ptr<vkutil::Image> &raw, const uint32_t width, const uint32_t height, const vk::Format format, const bool with_raw) {
     const VKContext &context = *static_cast<VKContext *>(state.context);
+    const auto fits = [&](const ParkedSurface &parked) {
+        return parked.scene < context.scene_timestamp && parked.texture.width == width && parked.texture.height == height && parked.texture.format == format;
+    };
+    auto wanted = std::ranges::find_if(parked_surfaces, [&](const ParkedSurface &parked) { return fits(parked) && (parked.raw_image != nullptr) == with_raw; });
+    if (wanted == parked_surfaces.end()) {
+        wanted = std::ranges::find_if(parked_surfaces, fits);
+        if (wanted != parked_surfaces.end()) {
+            // with the raw image or without it: the framebuffers are other ones
+            destroy_framebuffers(wanted->texture.view);
+            if (wanted->raw_image)
+                state.frame().destroy_queue.add_image(*wanted->raw_image);
+            wanted->raw_image.reset();
+        }
+    }
+    const size_t wanted_index = static_cast<size_t>(wanted - parked_surfaces.begin());
+    size_t index = 0;
     bool taken = false;
-    for (auto it = parked_surfaces.begin(); it != parked_surfaces.end();) {
-        if (!taken && it->scene < context.scene_timestamp && it->texture.width == width && it->texture.height == height && it->texture.format == format
-            && (it->raw_image != nullptr) == with_raw) {
+    for (auto it = parked_surfaces.begin(); it != parked_surfaces.end(); index++) {
+        if (index == wanted_index) {
             info.texture = std::move(it->texture);
             raw = std::move(it->raw_image);
             info.blit_image = std::move(it->blit_image);
@@ -1558,7 +1574,6 @@ bool VKSurfaceCache::try_upload_guest_content(ColorSurfaceCacheInfo &info, MemSt
         // 24 bit packed RGB is expanded to RGBA8 by the sync only
         && info.format != SCE_GXM_COLOR_BASE_FORMAT_U8U8U8
         && info.swizzle.r == vk::ComponentSwizzle::eR
-        && !info.raw_image
         && host_bytes_pp > 0 && guest_bytes_pp > 0;
     if (upload_supported) {
         if (repack == colourmodel::Repack::None)
@@ -1722,6 +1737,95 @@ void VKSurfaceCache::note_scene_draw_rect(int32_t x0, int32_t y0, int32_t x1, in
     info.written_y1 = std::max(info.written_y1, uy1);
 }
 
+static SurfaceTiling surface_tiling(const SceGxmColorSurface &color) {
+    if (color.surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR)
+        return SurfaceTiling::Linear;
+    return color.surfaceType == SCE_GXM_COLOR_SURFACE_SWIZZLED ? SurfaceTiling::Swizzled : SurfaceTiling::Tiled;
+}
+
+VKSurfaceCache::FramebufferSurface VKSurfaceCache::find_framebuffer_surface(const SceGxmColorSurface &color) {
+    const uint32_t address = color.data.address();
+    FramebufferSurface result{ color_address_lookup.upper_bound(address) };
+    auto &ite = result.it;
+    // Of course, this works under the assumption that range must be unique :D
+    if (ite == color_address_lookup.begin())
+        // no match
+        return result;
+    --ite;
+    // ite is now the first item with an address lower or equal to key
+    result.overlaps = (ite->first + ite->second->total_bytes) > address;
+    if (!result.overlaps && ite != color_address_lookup.begin()) {
+        --ite;
+        result.overlaps = (ite->first + ite->second->total_bytes) > address;
+    }
+    if (!result.overlaps)
+        return result;
+
+    const ColorSurfaceCacheInfo &info = *ite->second;
+    const SceGxmColorBaseFormat base_format = gxm::get_base_format(color.colorFormat);
+    const uint32_t width = static_cast<uint32_t>(color.width * state.res_multiplier);
+    const uint32_t height = static_cast<uint32_t>(color.height * state.res_multiplier);
+    const uint32_t bytes_per_stride = color.strideInPixels * gxm::bits_per_pixel(base_format) / 8;
+    const uint32_t total_surface_size = bytes_per_stride * color.height;
+
+    // There are four situations I think of:
+    // 1. Different base address, lookup for write, in this case, if the cached surface range contains the given address, then
+    // probably this cached surface has already been freed GPU-wise. So erase.
+    // 2. Same base address, but width and height change to be larger, or format change if write. Remake a new one for both read and write situation.
+    // 3. Out of cache range. In write case, create a new one, in read case, lul
+    // 4. Read situation with smaller width and height, probably need to extract the needed region out.
+    // 5. the surface is a gbuffer and we are currently trying to read the 2nd component, in this case key == ite->first + 4
+    // B131: the decision is a pure rule (surface_policy::framebuffer_action); both replace actions
+    // save the old content to guest memory before the image goes away (evict_color_surface)
+    surface_policy::FramebufferRequest request;
+    request.same_base = ite->first == address;
+    request.new_range_inside_old = (address + total_surface_size) <= (ite->first + info.total_bytes + 4);
+    request.extent_or_layout_changed = info.height < height || bytes_per_stride != info.stride_bytes || surface_tiling(color) != info.tiling;
+    request.wider_or_other_format = info.width < width || base_format != info.format;
+    result.reused = surface_policy::framebuffer_action(request) == surface_policy::FramebufferAction::Reuse;
+    return result;
+}
+
+bool VKSurfaceCache::choose_raw_copy(const SceGxmColorSurface &color, const bool blends_ahead) {
+    raw_copy::Surface surface;
+    if (const FramebufferSurface found = find_framebuffer_surface(color); found.reused) {
+        const ColorSurfaceCacheInfo &info = *found.it->second;
+        surface = { .reused = true, .has_copy = info.raw_image != nullptr, .blended = info.content_is_blended };
+    }
+    return raw_copy_chosen = raw_copy::is_wanted(surface, blends_ahead);
+}
+
+void VKSurfaceCache::drop_raw_image(ColorSurfaceCacheInfo &info) {
+    // queued casted copies may read it
+    flush_all_pending_casts();
+    vkutil::DestroyQueue &destroy_queue = state.frame().destroy_queue;
+    destroy_framebuffers(info.texture.view);
+    for (const ColorSurfaceCacheInfo::View &other : info.other_views)
+        destroy_framebuffers(other.view);
+    if (info.reinterpret_store_view && info.reinterpret_view_is_raw) {
+        destroy_queue.add(info.reinterpret_store_view);
+        info.reinterpret_store_view = nullptr;
+        info.reinterpret_view_is_raw = false;
+    }
+    destroy_queue.add_image(*info.raw_image);
+    info.raw_image.reset();
+}
+
+// The bits of a surface whose content came from memory
+void VKSurfaceCache::copy_into_raw_image(ColorSurfaceCacheInfo &info, vk::CommandBuffer cmd) {
+    vkutil::Image &raw = *info.raw_image;
+    info.texture.transition_to(cmd, vkutil::ImageLayout::TransferSrc);
+    raw.transition_to_discard(cmd, vkutil::ImageLayout::TransferDst);
+    const vk::ImageCopy whole{
+        .srcSubresource = vkutil::color_subresource_layer,
+        .dstSubresource = vkutil::color_subresource_layer,
+        .extent = { info.texture.width, info.texture.height, 1 }
+    };
+    cmd.copyImage(info.texture.image, vk::ImageLayout::eTransferSrcOptimal, raw.image, vk::ImageLayout::eTransferDstOptimal, whole);
+    raw.transition_to(cmd, vkutil::ImageLayout::StorageImage);
+    info.texture.transition_to(cmd, vkutil::ImageLayout::ColorAttachmentReadWrite);
+}
+
 SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(MemState &mem, SceGxmColorSurface *color) {
     // Create the key to access the cache struct
     const uint32_t address = color->data.address();
@@ -1732,35 +1836,13 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     uint32_t width = static_cast<uint32_t>(original_width * state.res_multiplier);
     uint32_t height = static_cast<uint32_t>(original_height * state.res_multiplier);
 
-    bool overlap = true;
-
-    // Of course, this works under the assumption that range must be unique :D
-    auto ite = color_address_lookup.upper_bound(address);
-    if (ite == color_address_lookup.begin())
-        // no match
-        overlap = false;
-    else
-        --ite;
-    // ite is now the first item with an address lower or equal to key
-
-    overlap = (overlap && (ite->first + ite->second->total_bytes) > address);
-
-    if (!overlap && ite != color_address_lookup.begin()) {
-        --ite;
-        overlap = (ite->first + ite->second->total_bytes) > address;
-    }
+    const auto [ite, overlap, reused] = find_framebuffer_surface(*color);
 
     const SceGxmColorBaseFormat base_format = gxm::get_base_format(color->colorFormat);
     const auto colour_entry = state.colour_entry(base_format);
     vk::Format vk_format = colour_entry ? colour_entry->format : color::translate_surface_format(base_format);
 
-    SurfaceTiling tiling;
-    if (color->surfaceType == SCE_GXM_COLOR_SURFACE_LINEAR)
-        tiling = SurfaceTiling::Linear;
-    else if (color->surfaceType == SCE_GXM_COLOR_SURFACE_SWIZZLED)
-        tiling = SurfaceTiling::Swizzled;
-    else
-        tiling = SurfaceTiling::Tiled;
+    const SurfaceTiling tiling = surface_tiling(*color);
 
     const bool is_srgb = color->gamma != 0 && colourmodel::gamma_applies(base_format);
     if (is_srgb) {
@@ -1786,37 +1868,12 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     if (overlap) {
         ColorSurfaceCacheInfo &info = *ite->second;
 
-        // There are four situations I think of:
-        // 1. Different base address, lookup for write, in this case, if the cached surface range contains the given address, then
-        // probably this cached surface has already been freed GPU-wise. So erase.
-        // 2. Same base address, but width and height change to be larger, or format change if write. Remake a new one for both read and write situation.
-        // 3. Out of cache range. In write case, create a new one, in read case, lul
-        // 4. Read situation with smaller width and height, probably need to extract the needed region out.
-        // 5. the surface is a gbuffer and we are currently trying to read the 2nd component, in this case key == ite->first + 4
-        const bool addr_in_range_of_cache = ((address + total_surface_size) <= (ite->first + info.total_bytes + 4));
-        const bool cache_probably_freed = (ite->first != address) && addr_in_range_of_cache;
-        const bool surface_extent_changed = info.height < height || bytes_per_stride != info.stride_bytes || tiling != info.tiling;
-        bool surface_stat_changed = false;
-
-        if (ite->first == address)
-            surface_stat_changed = surface_extent_changed || info.width < width || base_format != info.format;
-
-        (void)cache_probably_freed;
-        (void)surface_stat_changed;
-        // B131: the decision is a pure rule (surface_policy::framebuffer_action); both replace actions
-        // save the old content to guest memory before the image goes away (evict_color_surface)
-        surface_policy::FramebufferRequest request;
-        request.same_base = ite->first == address;
-        request.new_range_inside_old = addr_in_range_of_cache;
-        request.extent_or_layout_changed = surface_extent_changed;
-        request.wider_or_other_format = info.width < width || base_format != info.format;
-        const bool invalidated = surface_policy::framebuffer_action(request) != surface_policy::FramebufferAction::Reuse;
 #if ECV_ORACLE
         if (ecv::oracle::gpu::enabled())
             ecv::oracle::gpu::rt_surface("INVALIDATE", ite->first, info.total_bytes, info.original_width, info.original_height,
                 static_cast<uint32_t>(info.format), info.stride_bytes, static_cast<uint32_t>(info.tiling), *info.dirty, false, info.last_frame_rendered);
 #endif
-        if (invalidated) {
+        if (!reused) {
 #if ECV_LAB_PROF
             ecv::oracle::prof::surf_evt(ecv::oracle::prof::SE_INVALIDATE, ite->first, info.total_bytes, info.original_width, info.original_height,
                 info.last_frame_rendered, info.last_scene_rendered);
@@ -1842,6 +1899,9 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             const bool oracle_was_dirty = info.data && *info.dirty;
             const uint64_t oracle_prev_lfr = info.last_frame_rendered;
 #endif
+            if (info.raw_image && !raw_copy_chosen)
+                drop_raw_image(info);
+
             refresh_guest_trap(mem, info);
             if (info.data && *info.dirty) {
 #if ECV_LAB_PROF
@@ -1851,7 +1911,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
                     ecv::oracle::prof::count(ecv::oracle::prof::C_surface_guest_reuploads);
                 }
 #endif
-                try_upload_guest_content(info, mem);
+                if (try_upload_guest_content(info, mem) && info.raw_image)
+                    copy_into_raw_image(info, context->prerender_cmd);
                 info.mirror_complete = false; // the CPU wrote guest memory, not the mapped buffer
                 arm_guest_trap(mem, info);
             }
@@ -1884,7 +1945,7 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
 
     // B130: take a free slot, else evict by the byte budget / slot rules (never a surface the recording
     // scene uses); an evicted surface is written back to guest memory first
-    const bool carries_raw_image = state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16;
+    const bool carries_raw_image = state.features.preserve_f16_nan_as_u16 && base_format == SCE_GXM_COLOR_BASE_FORMAT_F16F16F16F16 && raw_copy_chosen;
     const uint64_t incoming_bytes = static_cast<uint64_t>(width) * height * vk::blockSize(vk_format) * (carries_raw_image ? 2 : 1);
     // the new surface goes over what others have drawn here
     bring_back(address, static_cast<uint64_t>(address) + total_surface_size, false);
@@ -2001,11 +2062,15 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
             raw.init_image(vk::ImageUsageFlagBits::eStorage | vk::ImageUsageFlagBits::eSampled | vk::ImageUsageFlagBits::eColorAttachment
                 | vk::ImageUsageFlagBits::eInputAttachment | vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eTransferSrc,
             vkutil::default_comp_mapping, vk::ImageCreateFlagBits::eMutableFormat);
-        raw.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst);
-        vk::ClearColorValue clear_zero{};
-        clear_zero.setUint32({ 0, 0, 0, 0 });
-        cmd_buffer.clearColorImage(raw.image, vk::ImageLayout::eTransferDstOptimal, clear_zero, vkutil::color_subresource_range);
-        raw.transition_to(cmd_buffer, vkutil::ImageLayout::StorageImage);
+        if (loaded) {
+            copy_into_raw_image(info_added, cmd_buffer);
+        } else {
+            raw.transition_to_discard(cmd_buffer, vkutil::ImageLayout::TransferDst);
+            vk::ClearColorValue clear_zero{};
+            clear_zero.setUint32({ 0, 0, 0, 0 });
+            cmd_buffer.clearColorImage(raw.image, vk::ImageLayout::eTransferDstOptimal, clear_zero, vkutil::color_subresource_range);
+            raw.transition_to(cmd_buffer, vkutil::ImageLayout::StorageImage);
+        }
     }
 
     last_written_surface = &info_added;

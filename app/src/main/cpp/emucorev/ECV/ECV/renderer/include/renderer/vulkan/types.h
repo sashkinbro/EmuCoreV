@@ -414,6 +414,11 @@ struct VKContext : public renderer::Context {
     uint32_t current_fb_width = 0;
     uint32_t current_fb_height = 0;
 
+    // The commands of the scene after the one that begins it, while it begins (null: unknown)
+    Command *scene_ahead_first = nullptr;
+    Command *scene_ahead_last = nullptr;
+    bool raw_dropped = false; // PipelineDsInfo::raw_dropped of the scene
+
     vk::ImageView current_color_raw_view = nullptr;
     vkutil::Image *current_color_raw_image = nullptr;
     vkutil::Image *shell_fetch_snapshot = nullptr;
