@@ -44,6 +44,8 @@ class EmuSurface(context: Context) : SurfaceView(context),
 
     init {
         holder.addCallback(this)
+        // The picture must not get Android's light overlay while it has the focus.
+        defaultFocusHighlightEnabled = false
         isFocusable = true
         isFocusableInTouchMode = true
         requestFocus()
