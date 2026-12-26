@@ -104,6 +104,10 @@ constexpr uint32_t none = ~0u;
 struct Refused {
     const char *why;
 };
+// The private array `variable` is better left in memory: the walk starts again with that known
+struct KeepInMemory {
+    uint32_t variable;
+};
 
 float half_to_float(const uint32_t h) {
     const uint32_t sign = (h & 0x8000u) << 16;
@@ -176,6 +180,7 @@ enum ValueKind : uint8_t {
     V_OPAQUE, // the result of rec first
     V_ID, // the declared id first
     V_CELLS, // a pointer to the registers from first on
+    V_PICK, // a pointer to the row of an array of registers that picks[first] works out
 };
 
 struct Value {
@@ -183,6 +188,12 @@ struct Value {
     uint32_t type = 0; // V_CELLS: the type pointed to
     uint32_t first = 0;
     uint32_t count = 0;
+};
+
+// What a word can be, read as a signed whole number
+struct Whole {
+    int64_t low = std::numeric_limits<int32_t>::min();
+    int64_t high = std::numeric_limits<int32_t>::max();
 };
 
 // operand of a R_PLAIN
@@ -209,6 +220,22 @@ struct Rec {
     // step 3
     uint32_t id = 0;
     uint32_t emitted_lanes = 0;
+};
+
+// A row of an array of registers, read at a place the program works out
+struct Pick {
+    uint32_t variable;
+    uint32_t cells; // the first one of the array
+    uint32_t rows;
+    uint32_t pointer_type; // to a row
+    Value index;
+};
+// Part of such an array that is a copy of memory: float n of the array is float n + shift of what `load` reads from
+struct Copied {
+    uint32_t load; // one of the loads
+    int32_t shift;
+    int32_t low, high; // floats of the array
+    uint32_t hits;
 };
 
 struct PhiOp {
@@ -281,9 +308,10 @@ enum Shape : uint8_t {
 
 class Simplifier {
 public:
-    Simplifier(const std::vector<uint32_t> &code, const SimplifyOptions &options)
+    Simplifier(const std::vector<uint32_t> &code, const SimplifyOptions &options, const std::vector<uint32_t> &in_memory)
         : w(code)
-        , options(options) {}
+        , options(options)
+        , in_memory(in_memory) {}
 
     std::vector<uint32_t> run() {
         declarations();
@@ -296,10 +324,12 @@ public:
     }
 
     uint32_t written = 0;
+    uint32_t arrays_in_memory = 0;
 
 private:
     const std::vector<uint32_t> &w;
     const SimplifyOptions &options;
+    const std::vector<uint32_t> &in_memory; // arrays that are not to be taken apart
     List<uint32_t> out;
 
     // ---- declarations
@@ -308,7 +338,7 @@ private:
     List<uint8_t> flags; // by id
     enum : uint8_t { F_RELAXED = 1,
         F_NO_CONTRACTION = 2,
-        F_MEMORY = 4, // a private variable that is indexed at run time: it stays in memory
+        F_MEMORY = 4, // a private variable that is indexed at run time and stays in memory
         F_BOUNDED = 8,
         F_LOCAL = 16 };
     List<Value> values; // by id
@@ -334,6 +364,9 @@ private:
     Table<LaneKey, uint32_t, LaneKeyHash> interned; // nodes
     Table<LaneKey, uint32_t, LaneKeyHash> computed; // lanes of R_LANES
     Table<List<uint32_t>, uint32_t, WordsHash> plain; // R_PLAIN
+    List<Pick> picks;
+    Table<List<uint32_t>, uint32_t, WordsHash> constant_arrays; // nodes -> variable
+    uint32_t pick_cost = 0;
     uint32_t current = 0; // block
     uint32_t type_f32 = 0, type_half = 0, type_u32 = 0, type_bool = 0; // type_half: 16 bits wide, 0 if the module has no such type
 
@@ -470,12 +503,21 @@ private:
     void walk(const Function &f, Value *result);
     void instruction(spv::Op op, const uint32_t *x, uint32_t n);
     Value lane_op(spv::Op op, uint32_t ext, uint32_t result_type, std::span<const Value> args, uint8_t flag);
-    uint32_t extract_bits(uint32_t word, uint32_t offset, uint32_t count);
+    uint32_t extract_bits(uint32_t &word, uint32_t &offset, uint32_t count);
+    bool follow_bits(uint32_t &word, uint32_t &offset, uint32_t count) const;
+    bool has_no_bits(uint32_t word, uint32_t mask) const;
+    uint32_t largest(uint32_t word) const;
+    Whole whole(uint32_t word, uint32_t depth = 0) const;
+    bool is_plain(uint32_t node, uint32_t depth = 0) const;
+    uint32_t same_step(uint32_t rounded, uint32_t lane_type) const;
     uint32_t insert_bits(uint32_t base, uint32_t bits, uint32_t offset, uint32_t count);
     uint32_t fold(spv::Op op, uint32_t ext, uint32_t type_id, const uint32_t *types_in, const uint32_t *a, uint32_t count);
     void range(spv::Op op, uint32_t ext, uint32_t type_id, const uint32_t *a, float &low, float &high) const;
     Value plain_op(spv::Op op, uint32_t result_type, List<Operand> list, Shape shape, uint8_t flag);
     uint32_t make_phi(std::span<const PhiOp> ops, bool loop, uint32_t width);
+    bool copied_from(uint32_t node, uint32_t &load, int32_t &place) const;
+    bool same_array(uint32_t load_a, uint32_t load_b) const;
+    Value pick_row(const Pick &p, uint32_t result_type);
     void drop_unseen_saturation();
     void mark();
     void write();
@@ -891,7 +933,12 @@ void Simplifier::declarations() {
 
 // Private and function variables become registers of the walk; the ones that are indexed at run time stay in memory
 void Simplifier::find_cells() {
-    List<uint8_t> candidate(bound, 0);
+    List<uint8_t> candidate(bound, 0); // 1: every index is known, 2: read at computed places, 3: stays in memory
+    List<uint32_t> computed_place(bound, 0); // a pointer into an array at a computed place -> the array
+    const auto into_memory = [&](const uint32_t pointer) {
+        if (pointer < bound && computed_place[pointer])
+            candidate[computed_place[pointer]] = 3;
+    };
     List<std::pair<uint32_t, uint32_t>> variables; // id, position
     const auto look = [&](const uint32_t from, const uint32_t to) {
         for (uint32_t pc = from; pc < to; pc += w[pc] >> 16) {
@@ -908,22 +955,32 @@ void Simplifier::find_cells() {
                 break;
             case spv::OpAccessChain:
             case spv::OpInBoundsAccessChain:
+                into_memory(x[3]);
                 if (candidate[x[3]]) {
                     for (uint32_t i = 4; i < n; i++) {
                         const Value &index = values[x[i]];
-                        if (index.kind != V_LANES || !is_constant(node_lists[index.first]))
-                            candidate[x[3]] = 2;
+                        if (index.kind == V_LANES && is_constant(node_lists[index.first]))
+                            continue;
+                        const Type &row = type(type(x[1]).elem);
+                        const bool readable = options.split_arrays && n == 5 && row.op == spv::OpTypeVector && row.count == 4 && row.elem == type_f32
+                            && std::find(in_memory.begin(), in_memory.end(), x[3]) == in_memory.end();
+                        candidate[x[3]] = std::max<uint8_t>(candidate[x[3]], readable ? 2 : 3);
+                        computed_place[x[2]] = x[3];
                     }
                 }
                 break;
             case spv::OpFunctionCall:
-                for (uint32_t i = 4; i < n; i++)
+                for (uint32_t i = 4; i < n; i++) {
                     if (candidate[x[i]])
                         throw Refused{ "a variable as an argument" };
+                    into_memory(x[i]);
+                }
                 break;
             case spv::OpStore:
                 if (candidate[x[2]])
                     throw Refused{ "a pointer is stored" };
+                into_memory(x[1]);
+                into_memory(x[2]);
                 break;
             case spv::OpCopyMemory:
                 throw Refused{ "copy memory" };
@@ -944,10 +1001,11 @@ void Simplifier::find_cells() {
     look(declarations_end, static_cast<uint32_t>(w.size()));
 
     for (const auto &[id, pc] : variables) {
-        if (candidate[id] == 2) {
+        if (candidate[id] == 3 || (candidate[id] == 2 && w[pc + 3] != spv::StorageClassPrivate)) {
             if (w[pc + 3] != spv::StorageClassPrivate)
                 throw Refused{ "a local array indexed at run time" };
             flags[id] |= F_MEMORY;
+            arrays_in_memory++;
             continue;
         }
         const uint32_t pointee = type(w[pc + 1]).elem;
@@ -982,28 +1040,267 @@ void Simplifier::find_cells() {
 }
 
 // The node an operation gives without computing anything, none if there is no such node
-// Bit fields at a fixed place, none if the instruction has to stay
-uint32_t Simplifier::extract_bits(const uint32_t word, const uint32_t offset, const uint32_t count) {
+// Between which whole numbers a word lies. The numbers a game works places in memory out of are narrow: a 16 bit index times the size of a
+// matrix can not leave the memory window it starts in, and the checks for that go away.
+Whole Simplifier::whole(const uint32_t word, const uint32_t depth) const {
+    const Whole any;
+    const Node &n = nodes[word];
+    if (n.width != 32 || depth > 10)
+        return any;
+    if (n.kind == N_CONST)
+        return { static_cast<int32_t>(n.a), static_cast<int32_t>(n.a) };
+    if (n.kind != N_COMP)
+        return any;
+    const auto within = [&](const int64_t low, const int64_t high) { return low >= any.low && high <= any.high ? Whole{ low, high } : any; };
+    const Rec &r = recs[n.a];
+    if (r.kind == R_PLAIN && (r.op == spv::OpBitFieldSExtract || r.op == spv::OpBitFieldUExtract)) {
+        const uint32_t count = lanes(operands[r.operand_first + 2].value)[0];
+        if (!is_constant(count) || nodes[count].a == 0 || nodes[count].a >= 32)
+            return any;
+        const int64_t values = int64_t{ 1 } << nodes[count].a;
+        return r.op == spv::OpBitFieldUExtract ? Whole{ 0, values - 1 } : Whole{ -values / 2, values / 2 - 1 };
+    }
+    if (r.kind != R_LANES || type(r.type).width != 32 || is_float(r.type))
+        return any;
+    const auto of = [&](const uint32_t i) { return whole(operand(r, i, n.b), depth + 1); };
+    const auto by = [&] { const uint32_t c = operand(r, 1, n.b); return is_constant(c) && nodes[c].a < 32 ? static_cast<int>(nodes[c].a) : -1; };
+    switch (r.op) {
+    case spv::OpConvertFToS:
+    case spv::OpConvertFToU: {
+        const Node &from = nodes[operand(r, 0, n.b)];
+        if (!(from.low > -0x1p31f && from.high < 0x1p31f) || (r.op == spv::OpConvertFToU && from.low <= -1.0f))
+            return any;
+        return { static_cast<int64_t>(from.low), static_cast<int64_t>(from.high) };
+    }
+    case spv::OpIAdd: {
+        const Whole a = of(0), b = of(1);
+        return within(a.low + b.low, a.high + b.high);
+    }
+    case spv::OpISub: {
+        const Whole a = of(0), b = of(1);
+        return within(a.low - b.high, a.high - b.low);
+    }
+    case spv::OpIMul: {
+        const Whole a = of(0), b = of(1);
+        const auto [low, high] = std::minmax({ a.low * b.low, a.low * b.high, a.high * b.low, a.high * b.high });
+        return within(low, high);
+    }
+    case spv::OpShiftLeftLogical: {
+        const Whole a = of(0);
+        return by() < 0 ? any : within(a.low * (int64_t{ 1 } << by()), a.high * (int64_t{ 1 } << by()));
+    }
+    case spv::OpShiftRightArithmetic: {
+        const Whole a = of(0);
+        return by() < 0 ? any : Whole{ a.low >> by(), a.high >> by() };
+    }
+    case spv::OpShiftRightLogical: {
+        const Whole a = of(0);
+        if (by() < 0 || (a.low < 0 && by() == 0))
+            return any;
+        return a.low >= 0 ? Whole{ a.low >> by(), a.high >> by() } : Whole{ 0, int64_t{ 0xFFFFFFFF } >> by() };
+    }
+    case spv::OpBitwiseAnd: {
+        const Whole a = of(0), b = of(1);
+        if (a.low < 0 && b.low < 0)
+            return any;
+        return { 0, a.low < 0 ? b.high : b.low < 0 ? a.high : std::min(a.high, b.high) };
+    }
+    case spv::OpSelect: {
+        const Whole a = of(1), b = of(2);
+        return { std::min(a.low, b.low), std::max(a.high, b.high) };
+    }
+    default:
+        return any;
+    }
+}
+
+// The largest number a word can be, read as an unsigned one
+uint32_t Simplifier::largest(const uint32_t word) const {
+    const Node &n = nodes[word];
+    if (n.kind == N_CONST)
+        return n.a;
+    if (n.kind == N_PAIR && is_constant(n.b))
+        return nodes[n.b].a << 16 | 0xFFFFu;
+    if (n.kind != N_COMP)
+        return ~0u;
+    const Rec &r = recs[n.a];
+    if (r.kind == R_LANES && r.op == spv::OpConvertFToU) {
+        const Node &from = nodes[operand(r, 0, n.b)];
+        return from.low > -1.0f && from.high < 0x1p31f ? static_cast<uint32_t>(from.high) : ~0u;
+    }
+    if (r.kind == R_LANES && r.op == spv::OpBitwiseAnd) {
+        uint32_t least = ~0u;
+        for (uint32_t i = 0; i < 2; i++)
+            if (is_constant(operand(r, i, n.b)))
+                least = std::min(least, nodes[operand(r, i, n.b)].a);
+        return least;
+    }
+    if (r.kind == R_PLAIN && r.op == spv::OpBitFieldUExtract) {
+        const uint32_t count = lanes(operands[r.operand_first + 2].value)[0];
+        if (is_constant(count) && nodes[count].a < 32)
+            return (1u << nodes[count].a) - 1;
+    }
+    const Whole range = whole(word);
+    return range.low >= 0 ? static_cast<uint32_t>(range.high) : ~0u;
+}
+
+// Is a float known to be a finite number that is not below 0 and no negative zero: then 0 times it is 0, and 0 more is the same number
+bool Simplifier::is_plain(const uint32_t node, const uint32_t depth) const {
+    const Node &n = nodes[node];
+    if (n.kind == N_CONST) {
+        const float v = n.width == 16 ? half_to_float(n.a) : std::bit_cast<float>(n.a);
+        return n.width >= 16 && std::isfinite(v) && !std::signbit(v);
+    }
+    if (n.kind != N_COMP || recs[n.a].kind != R_LANES || depth > 8)
+        return false;
+    const Rec &r = recs[n.a];
+    const float limit = n.width == 16 ? half_largest : 0x1p100f;
+    switch (r.op) {
+    case spv::OpConvertUToF:
+        return n.high < limit;
+    case spv::OpFDiv: {
+        const uint32_t by = operand(r, 1, n.b);
+        return is_constant(by) && nodes[by].low >= 1.0f && nodes[by].low < limit && is_plain(operand(r, 0, n.b), depth + 1);
+    }
+    case spv::OpFAdd:
+    case spv::OpFMul:
+        return n.high < limit && is_plain(operand(r, 0, n.b), depth + 1) && is_plain(operand(r, 1, n.b), depth + 1);
+    case spv::OpFConvert:
+        return n.high < limit && is_plain(operand(r, 0, n.b), depth + 1);
+    default:
+        return false;
+    }
+}
+
+// A whole number u became the colour u / c and is now put into steps of c again: round(clamp(u / c, 0, 1) * c) is u, none if it is not that
+uint32_t Simplifier::same_step(const uint32_t rounded, const uint32_t lane_type) const {
+    const auto ext_source = [&](const uint32_t node, const std::initializer_list<uint32_t> which) -> const Rec * {
+        const Rec *r = source(node, spv::OpExtInst);
+        return r && std::find(which.begin(), which.end(), r->ext) != which.end() ? r : nullptr;
+    };
+    const Rec *round = ext_source(rounded, { GLSLstd450Round, GLSLstd450RoundEven });
+    if (!round || type(lane_type).width != 32)
+        return none;
+    const uint32_t product = operand(*round, 0, nodes[rounded].b);
+    const Rec *mul = source(product, spv::OpFMul);
+    if (!mul)
+        return none;
+    const uint32_t clamped = operand(*mul, 0, nodes[product].b), steps = operand(*mul, 1, nodes[product].b);
+    const Rec *clamp = ext_source(clamped, { GLSLstd450FClamp, GLSLstd450NClamp });
+    if (!clamp || !is_constant(steps) || !is_constant(operand(*clamp, 1, nodes[clamped].b), 0) || !is_constant(operand(*clamp, 2, nodes[clamped].b), 0x3F800000u))
+        return none;
+    const uint32_t color = operand(*clamp, 0, nodes[clamped].b);
+    const Rec *div = source(color, spv::OpFDiv);
+    if (!div || operand(*div, 1, nodes[color].b) != steps)
+        return none;
+    const uint32_t number = operand(*div, 0, nodes[color].b);
+    const Rec *convert = source(number, spv::OpConvertUToF);
+    if (!convert)
+        return none;
+    // up to 16 bits the error of the division stays far below half a step
+    const uint32_t whole = operand(*convert, 0, nodes[number].b);
+    const float c = nodes[steps].low;
+    return c >= 1.0f && c <= 65535.0f && c == std::floor(c) && static_cast<float>(largest(whole)) <= c ? whole : none;
+}
+
+// Follows a field of a word to where its bits come from, through the words that were put together on the way. False: there is nothing to follow
+bool Simplifier::follow_bits(uint32_t &word, uint32_t &offset, const uint32_t count) const {
+    const Node &n = nodes[word];
+    if (n.kind != N_COMP)
+        return false;
+    const Rec &r = recs[n.a];
+    if (r.kind == R_PLAIN && (r.op == spv::OpBitFieldInsert || r.op == spv::OpBitFieldUExtract)) {
+        const auto operand_node = [&](const uint32_t i) { return lanes(operands[r.operand_first + i].value)[i < r.operand_count - 2 ? n.b : 0]; };
+        const uint32_t at_node = operand_node(r.operand_count - 2), size_node = operand_node(r.operand_count - 1);
+        if (!is_constant(at_node) || !is_constant(size_node))
+            return false;
+        const uint32_t at = nodes[at_node].a, size = nodes[size_node].a;
+        if (r.op == spv::OpBitFieldUExtract) {
+            if (offset + count > size)
+                return false;
+            word = operand_node(0);
+            offset += at;
+            return true;
+        }
+        if (offset >= at + size || at >= offset + count) {
+            word = operand_node(0);
+            return true;
+        }
+        if (offset < at || offset + count > at + size)
+            return false;
+        word = operand_node(1);
+        offset -= at;
+        return true;
+    }
+    if (r.kind != R_LANES || type(r.type).width != 32)
+        return false;
+    const uint32_t field = ((1u << count) - 1) << offset;
+    if (r.op == spv::OpBitwiseAnd || r.op == spv::OpBitwiseOr) {
+        for (uint32_t i = 0; i < 2; i++) {
+            const uint32_t mask = operand(r, i, n.b), other = operand(r, 1 - i, n.b);
+            if (r.op == spv::OpBitwiseAnd && is_constant(mask) && (nodes[mask].a & field) == field) {
+                word = other;
+                return true;
+            }
+            if (r.op == spv::OpBitwiseOr && has_no_bits(mask, field)) {
+                word = other;
+                return true;
+            }
+        }
+        return false;
+    }
+    const uint32_t by = r.operand_count == 2 ? operand(r, 1, n.b) : none;
+    if (by == none || !is_constant(by) || nodes[by].a >= 32)
+        return false;
+    if (r.op == spv::OpShiftLeftLogical && offset >= nodes[by].a) {
+        word = operand(r, 0, n.b);
+        offset -= nodes[by].a;
+        return true;
+    }
+    if (r.op == spv::OpShiftRightLogical && offset + count + nodes[by].a <= 32) {
+        word = operand(r, 0, n.b);
+        offset += nodes[by].a;
+        return true;
+    }
+    return false;
+}
+
+// Are the bits of the mask known to be 0
+bool Simplifier::has_no_bits(const uint32_t word, const uint32_t mask) const {
+    if (is_constant(word))
+        return (nodes[word].a & mask) == 0;
+    if (const Rec *r = source(word, spv::OpBitwiseAnd))
+        for (uint32_t i = 0; i < 2; i++)
+            if (const uint32_t kept = operand(*r, i, nodes[word].b); is_constant(kept) && (nodes[kept].a & mask) == 0)
+                return true;
+    const uint32_t lowest = mask & (0u - mask);
+    return largest(word) < lowest;
+}
+
+// Bit fields at a fixed place, none if the instruction has to stay: then word and offset say where the bits are found first
+uint32_t Simplifier::extract_bits(uint32_t &word, uint32_t &offset, const uint32_t count) {
     if (count == 32)
         return word;
     const uint32_t mask = (1u << count) - 1;
-    if (is_constant(word))
-        return constant(nodes[word].a >> offset & mask, 32);
-    if (nodes[word].kind == N_PAIR && count == 16 && offset % 16 == 0)
-        return pair_of(half_of(word, offset / 16), constant(0, 16));
-    // out of a word that was put together of fields
-    if (nodes[word].kind == N_COMP) {
-        const Rec r = recs[nodes[word].a];
-        if (r.kind == R_PLAIN && r.op == spv::OpBitFieldInsert && r.lanes == 1) {
-            const auto operand_node = [&](const uint32_t i) { return lanes(operands[r.operand_first + i].value)[0]; };
-            const uint32_t at = nodes[operand_node(2)].a, size = nodes[operand_node(3)].a;
-            if (is_constant(operand_node(2)) && is_constant(operand_node(3)) && (offset >= at + size || at >= offset + count)) {
-                const uint32_t base = operand_node(0);
-                return extract_bits(base, offset, count);
-            }
+    uint32_t fits = none; // a word that is just these bits; where they come from may be simpler still
+    while (true) {
+        if (is_constant(word))
+            return constant(nodes[word].a >> offset & mask, 32);
+        if (nodes[word].kind == N_PAIR) {
+            if (count == 16 && offset % 16 == 0)
+                return pair_of(half_of(word, offset / 16), constant(0, 16));
+            const uint32_t half = offset / 16 == (offset + count - 1) / 16 ? half_of(word, offset / 16) : none;
+            if (half != none && is_constant(half))
+                return constant(nodes[half].a >> offset % 16 & mask, 32);
+            return fits;
         }
+        if (offset == 0 && largest(word) <= mask)
+            fits = word;
+        if (has_no_bits(word, mask << offset))
+            return constant(0, 32);
+        if (!follow_bits(word, offset, count))
+            return fits;
     }
-    return none;
 }
 
 uint32_t Simplifier::insert_bits(const uint32_t base, const uint32_t bits, const uint32_t offset, const uint32_t count) {
@@ -1031,6 +1328,15 @@ uint32_t Simplifier::fold(const spv::Op op, const uint32_t ext, const uint32_t t
     bool known = true;
     for (uint32_t i = 0; i < count; i++)
         known = known && is_constant(a[i]);
+    // the result of numbers that are known, unless a GPU may see it in another way: denormals (which it may flush), infinities, NaN
+    const auto exact = [&](const double v) {
+        const double least = width == 16 ? 0x1p-14 : 0x1p-126, most = width == 16 ? half_largest : 0x1.fffffep127;
+        const auto common = [&](const double x) { return x == 0.0 || (std::fabs(x) >= least && std::fabs(x) <= most); };
+        for (uint32_t i = 0; i < count; i++)
+            if (!common(real(i)))
+                return none;
+        return width <= 32 && common(v) ? result(v) : none;
+    };
 
     switch (op) {
     case spv::OpSelect:
@@ -1077,10 +1383,32 @@ uint32_t Simplifier::fold(const spv::Op op, const uint32_t ext, const uint32_t t
         }
         return none;
     case spv::OpFMul:
-        for (uint32_t i = 0; i < 2; i++)
+        for (uint32_t i = 0; i < 2; i++) {
             if (is_constant(a[i], width == 16 ? 0x3C00u : 0x3F800000u))
                 return a[1 - i];
-        return none;
+            if (is_constant(a[i], 0) && is_plain(a[1 - i]))
+                return a[i];
+        }
+        return known ? exact(real(0) * static_cast<double>(real(1))) : none;
+    case spv::OpFAdd:
+        for (uint32_t i = 0; i < 2; i++)
+            if (is_constant(a[i], 0) && is_plain(a[1 - i]))
+                return a[1 - i];
+        return known ? exact(real(0) + static_cast<double>(real(1))) : none;
+    case spv::OpFSub:
+        if (is_constant(a[1], 0))
+            return a[0];
+        return known ? exact(real(0) - static_cast<double>(real(1))) : none;
+    case spv::OpFDiv:
+        if (is_constant(a[1], width == 16 ? 0x3C00u : 0x3F800000u))
+            return a[0];
+        return known && real(1) != 0.0f ? exact(real(0) / static_cast<double>(real(1))) : none;
+    case spv::OpConvertFToU:
+        if (width != 32 || width_in != 32)
+            return none;
+        if (known)
+            return real(0) >= 0.0f && real(0) < 0x1p32f ? constant(static_cast<uint32_t>(real(0)), 32) : none;
+        return same_step(a[0], types_in[0]);
 
     case spv::OpBitwiseAnd:
         if (width != 32)
@@ -1132,14 +1460,33 @@ uint32_t Simplifier::fold(const spv::Op op, const uint32_t ext, const uint32_t t
             return a[0];
         if (known)
             return constant(op == spv::OpShiftLeftLogical ? u(0) << u(1) : u(0) >> u(1), 32);
+        if (op == spv::OpShiftRightLogical)
+            if (const Whole range = whole(a[0]); range.low >= 0 && range.low >> u(1) == range.high >> u(1))
+                return constant(static_cast<uint32_t>(range.low >> u(1)), 32);
         if (u(1) == 16 && nodes[a[0]].kind == N_PAIR)
             return op == spv::OpShiftLeftLogical ? pair_of(constant(0, 16), half_of(a[0], 0)) : pair_of(half_of(a[0], 1), constant(0, 16));
         return none;
     case spv::OpShiftRightArithmetic:
         if (width != 32 || !is_constant(a[1]) || u(1) >= 32)
             return none;
-        return u(1) == 0 ? a[0] : known ? constant(static_cast<uint32_t>(s(0) >> u(1)), 32)
-                                        : none;
+        if (u(1) == 0)
+            return a[0];
+        if (const Whole range = whole(a[0]); range.low >> u(1) == range.high >> u(1))
+            return constant(static_cast<uint32_t>(range.low >> u(1)), 32);
+        return none;
+
+    case spv::OpSGreaterThan:
+    case spv::OpSGreaterThanEqual:
+    case spv::OpSLessThan:
+    case spv::OpSLessThanEqual: {
+        if (width_in != 32)
+            return none;
+        const bool swap = op == spv::OpSLessThan || op == spv::OpSLessThanEqual;
+        const Whole x = whole(a[swap]), y = whole(a[!swap]); // is x greater than y
+        const int64_t least = op == spv::OpSGreaterThan || op == spv::OpSLessThan;
+        return x.low >= y.high + least ? boolean(true) : x.high < y.low + least ? boolean(false)
+                                                                                 : none;
+    }
 
     case spv::OpIAdd:
         if (width != 32)
@@ -1185,6 +1532,19 @@ uint32_t Simplifier::fold(const spv::Op op, const uint32_t ext, const uint32_t t
         }
         if (is_float(type_id) && width <= 32 && ext == GLSLstd450FAbs)
             return constant(u(0) & (width == 16 ? 0x7FFFu : 0x7FFFFFFFu), width);
+        if (is_float(type_id) && width == 32) {
+            switch (ext) {
+            case GLSLstd450FClamp:
+            case GLSLstd450NClamp:
+                return real(1) <= real(2) && !std::isnan(real(0)) ? exact(std::clamp(real(0), real(1), real(2))) : none;
+            case GLSLstd450Round:
+            case GLSLstd450RoundEven:
+                // which way a tie goes is left to the GPU
+                return std::fabs(real(0)) < 0x1p22f && std::fabs(real(0) - std::trunc(real(0))) != 0.5f ? exact(std::copysign(std::round(real(0)), real(0))) : none;
+            default:
+                return none;
+            }
+        }
         return none;
     }
     if (width_in != 32 || is_float(types_in[0])) {
@@ -1266,7 +1626,13 @@ void Simplifier::range(const spv::Op op, const uint32_t ext, const uint32_t type
     }
     case spv::OpConvertUToF:
         low = 0.0f;
-        high = 0x1p32f;
+        high = static_cast<float>(largest(a[0]));
+        break;
+    case spv::OpFDiv:
+        if (is_constant(a[1]) && n(1).low >= 0x1p-60f && n(1).low < 0x1p60f) {
+            low = n(0).low / n(1).low;
+            high = n(0).high / n(1).low;
+        }
         break;
     case spv::OpConvertSToF:
         low = -0x1p31f;
@@ -1320,10 +1686,14 @@ void Simplifier::range(const spv::Op op, const uint32_t ext, const uint32_t type
         case GLSLstd450Exp2:
             low = 0.0f;
             break;
-        case GLSLstd450Floor:
-        case GLSLstd450Ceil:
         case GLSLstd450Round:
         case GLSLstd450RoundEven:
+            // a tie goes either way
+            low = std::ceil(n(0).low - 0.5f);
+            high = std::floor(n(0).high + 0.5f);
+            break;
+        case GLSLstd450Floor:
+        case GLSLstd450Ceil:
         case GLSLstd450Trunc:
             low = n(0).low - 1.0f;
             high = n(0).high + 1.0f;
@@ -1382,6 +1752,28 @@ Value Simplifier::lane_op(const spv::Op op, const uint32_t ext, const uint32_t r
         list[lane] = fold(op, ext, scalar, types_in, a, arity);
         if (list[lane] != none)
             continue;
+        // x + 60 + 4: one sum
+        if (op == spv::OpIAdd && type(scalar).width == 32) {
+            for (uint32_t i = 0; i < 2; i++) {
+                const Rec *inner = is_constant(a[i]) ? source(a[1 - i], op) : nullptr;
+                for (uint32_t k = 0; inner && k < 2; k++) {
+                    const uint32_t more = operand(*inner, k, nodes[a[1 - i]].b);
+                    if (!is_constant(more))
+                        continue;
+                    const uint32_t sum = constant(nodes[a[i]].a + nodes[more].a, 32);
+                    a[1 - i] = operand(*inner, 1 - k, nodes[a[1 - i]].b);
+                    a[i] = sum;
+                    in[0][lane] = a[0];
+                    in[1][lane] = a[1];
+                    i = 2;
+                    break;
+                }
+            }
+            if (is_constant(a[0], 0) || is_constant(a[1], 0)) {
+                list[lane] = is_constant(a[0], 0) ? a[1] : a[0];
+                continue;
+            }
+        }
         const LaneKey key{ key_op, scalar, a[0], a[1], a[2] };
         if (const auto it = computed.find(key); it != computed.end() && dominates(recs[nodes[it->second].a].block, current)) {
             list[lane] = it->second;
@@ -1627,11 +2019,17 @@ void Simplifier::walk(const Function &f, Value *result) {
                             if (base.kind != V_CELLS)
                                 continue;
                             uint32_t t = base.type, first = base.first;
+                            bool known = true; // nothing is written at a computed place (find_cells)
                             for (uint32_t i = 4; i < (w[pc] >> 16); i++) {
+                                const Value &index = values[w[pc + i]];
+                                known = known && index.kind == V_LANES && is_constant(node_lists[index.first]);
+                                if (!known)
+                                    break;
                                 t = type(t).elem;
-                                first += cells_of(t) * nodes[node_lists[value(w[pc + i]).first]].a;
+                                first += cells_of(t) * nodes[node_lists[index.first]].a;
                             }
-                            chains[w[pc + 2]] = { first, cells_of(t) };
+                            if (known)
+                                chains[w[pc + 2]] = { first, cells_of(t) };
                         } else if (op == spv::OpStore) {
                             std::pair<uint32_t, uint32_t> to_cells{ 0, 0 };
                             if (const auto it = chains.find(w[pc + 1]); it != chains.end())
@@ -1857,6 +2255,219 @@ void Simplifier::walk(const Function &f, Value *result) {
                     throw Refused{ "loop without a way back" };
 }
 
+// Is a register a float of an array of vectors in memory nobody writes to? Then the load it came with, and which float of the array it is
+bool Simplifier::copied_from(const uint32_t node, uint32_t &load, int32_t &place) const {
+    const Node &n = nodes[node];
+    if (n.kind != N_COMP || writes_memory)
+        return false;
+    const Rec &r = recs[n.a];
+    if (r.kind != R_PLAIN || r.op != spv::OpLoad || r.lanes != 4 || scalar_of(r.type) != type_f32 || operands[r.operand_first].value.kind != V_OPAQUE)
+        return false;
+    const Rec &chain = recs[operands[r.operand_first].value.first];
+    if ((chain.op != spv::OpAccessChain && chain.op != spv::OpInBoundsAccessChain) || chain.operand_count < 2)
+        return false;
+    const uint32_t storage = type(chain.type).storage;
+    if (storage != spv::StorageClassUniform && storage != spv::StorageClassStorageBuffer && storage != spv::StorageClassPhysicalStorageBuffer)
+        return false;
+    const auto constant_operand = [&](const uint32_t i, uint32_t &number) {
+        const Value &v = operands[chain.operand_first + i].value;
+        if (v.kind != V_LANES || v.count != 1 || !is_constant(node_lists[v.first]))
+            return false;
+        number = nodes[node_lists[v.first]].a;
+        return true;
+    };
+    uint32_t held = type(operands[chain.operand_first].value.type).elem;
+    for (uint32_t i = 1; i + 1 < chain.operand_count; i++) {
+        uint32_t member = 0;
+        if (type(held).op != spv::OpTypeStruct)
+            held = type(held).elem;
+        else if (constant_operand(i, member) && member < type(held).members.size())
+            held = type(held).members[member];
+        else
+            return false;
+    }
+    const spv::Op array = type(held).op;
+    uint32_t row = 0;
+    if ((array != spv::OpTypeArray && array != spv::OpTypeRuntimeArray) || !constant_operand(chain.operand_count - 1, row) || row > 0xFFFFFFu)
+        return false;
+    load = n.a;
+    place = static_cast<int32_t>(row * 4 + n.b);
+    return true;
+}
+
+// Do two loads copied_from() accepts read from one array?
+bool Simplifier::same_array(const uint32_t load_a, const uint32_t load_b) const {
+    if (load_a == load_b)
+        return true;
+    const Rec &a = recs[operands[recs[load_a].operand_first].value.first], &b = recs[operands[recs[load_b].operand_first].value.first];
+    if (a.type != b.type || a.operand_count != b.operand_count)
+        return false;
+    for (uint32_t i = 0; i + 1 < a.operand_count; i++) {
+        const Value &x = operands[a.operand_first + i].value, &y = operands[b.operand_first + i].value;
+        if (x.kind != y.kind || x.count != y.count)
+            return false;
+        if (x.kind != V_LANES && x.first != y.first)
+            return false;
+        for (uint32_t k = 0; x.kind == V_LANES && k < x.count; k++)
+            if (node_lists[x.first + k] != node_lists[y.first + k])
+                return false;
+    }
+    return true;
+}
+
+// A row of an array of registers at a computed place, without the array. A program that fills an array and then reads it at a computed place
+// needs real memory for every vertex, and the driver of the Mali takes twice as long for it. But what is in the array is known: constants,
+// a copy of a uniform buffer, and a few rows that were worked out. The row is read from where it came from.
+Value Simplifier::pick_row(const Pick &p, const uint32_t result_type) {
+    constexpr uint32_t COST_LIMIT = 96; // selections; with more of them the memory is cheaper
+    if (!type_u32 || !glsl || lanes_of(result_type) != 4)
+        throw KeepInMemory{ p.variable };
+    const int32_t floats = static_cast<int32_t>(p.rows * 4);
+    const auto cell = [&](const int32_t i) { return cells[p.cells + i]; };
+
+    // the parts that are copies
+    List<Copied> parts;
+    List<uint32_t> load_of(floats, none);
+    List<int32_t> shift_of(floats, 0);
+    for (int32_t i = 0; i < floats; i++) {
+        uint32_t load = 0;
+        int32_t place = 0;
+        if (!copied_from(cell(i), load, place))
+            continue;
+        load_of[i] = load;
+        shift_of[i] = place - i;
+        const auto part = std::find_if(parts.begin(), parts.end(), [&](const Copied &c) { return c.shift == place - i && same_array(c.load, load); });
+        if (part == parts.end()) {
+            parts.push_back({ load, place - i, i, i, 1 });
+        } else {
+            part->high = i;
+            part->hits++;
+        }
+    }
+    std::erase_if(parts, [](const Copied &c) { return c.hits < 8 || c.hits * 4 < static_cast<uint32_t>(c.high - c.low + 1) * 3; });
+
+    // what the parts do not give
+    const auto part_at = [&](const int32_t i) {
+        uint32_t found = none;
+        for (uint32_t k = 0; k < parts.size(); k++)
+            if (i >= parts[k].low && i <= parts[k].high)
+                found = k; // the later one is chosen last
+        return found;
+    };
+    List<uint32_t> fixed(floats, constant(0, 32));
+    List<uint32_t> worked_out; // rows
+    List<uint8_t> single(floats, 0);
+    for (int32_t i = 0; i < floats; i++) {
+        const uint32_t part = part_at(i);
+        if (part != none && load_of[i] != none && shift_of[i] == parts[part].shift && same_array(load_of[i], parts[part].load))
+            continue;
+        if (part == none && is_constant(cell(i))) {
+            fixed[i] = cell(i);
+            continue;
+        }
+        single[i] = 1;
+        if (worked_out.empty() || worked_out.back() != static_cast<uint32_t>(i) / 4)
+            worked_out.push_back(static_cast<uint32_t>(i) / 4);
+    }
+    pick_cost += static_cast<uint32_t>(worked_out.size() + parts.size() * 2);
+    if (pick_cost > COST_LIMIT)
+        throw KeepInMemory{ p.variable };
+
+    const uint32_t vec4_u32 = vector_type(type_u32, 4), vec4_bool = vector_type(type_bool, 4);
+    const auto number = [&](const uint32_t v) {
+        const uint32_t node = constant(v, 32);
+        return lanes_value(type_u32, { &node, 1 });
+    };
+    const auto op2 = [&](const spv::Op op, const uint32_t type_id, const Value &a, const Value &b) {
+        const Value args[] = { a, b };
+        return lane_op(op, 0, type_id, args, 0);
+    };
+    const auto at_most = [&](const Value &a, const uint32_t limit) {
+        const Value args[] = { a, number(limit) };
+        return lane_op(spv::OpExtInst, GLSLstd450UMin, type_u32, args, 0);
+    };
+    Value row = p.index;
+    row.type = type_u32;
+
+    // the constants
+    Value result{};
+    const bool one_value = [&] {
+        for (int32_t i = 4; i < floats; i++)
+            if (fixed[i] != fixed[i & 3])
+                return false;
+        return true;
+    }();
+    if (one_value) {
+        result = lanes_value(result_type, std::span(fixed).first(4));
+    } else {
+        uint32_t &variable = constant_arrays[fixed];
+        uint32_t pointer = none; // the type of the variable
+        for (uint32_t pc = 5; pc < declarations_end; pc += w[pc] >> 16)
+            if ((w[pc] & 0xFFFFu) == spv::OpVariable && w[pc + 2] == p.variable)
+                pointer = w[pc + 1];
+        if (!variable) {
+            const uint32_t array = type(pointer).elem;
+            List<uint32_t> rows;
+            for (int32_t i = 0; i < floats; i += 4) {
+                List<uint32_t> four;
+                for (int32_t k = 0; k < 4; k++)
+                    four.push_back(constant_id(fixed[i + k], type_f32));
+                rows.push_back(declare(spv::OpConstantComposite, result_type, std::move(four)));
+            }
+            const uint32_t content = declare(spv::OpConstantComposite, array, std::move(rows));
+            variable = new_id();
+            put(new_declarations, spv::OpVariable, { pointer, variable, spv::StorageClassPrivate, content });
+        }
+        const Value chain = plain_op(spv::OpAccessChain, p.pointer_type, { { false, 0, { V_ID, pointer, variable, 0 } }, { false, 0, at_most(row, p.rows - 1) } }, S_PURE, 0);
+        result = plain_op(spv::OpLoad, result_type, { { false, 0, chain } }, S_PURE, 0);
+    }
+
+    // the copies
+    for (const Copied &c : parts) {
+        const auto floor4 = [](const int32_t v) { return v >> 2; };
+        const int32_t first_row = floor4(c.low + c.shift), last_row = floor4(c.high + c.shift);
+        const auto vector_at = [&](const int32_t beside) {
+            // row + beside, kept within the rows that are there
+            const Value from_first = op2(spv::OpIAdd, type_u32, row, number(static_cast<uint32_t>(beside - first_row)));
+            const Value place = op2(spv::OpIAdd, type_u32, at_most(from_first, static_cast<uint32_t>(last_row - first_row)), number(static_cast<uint32_t>(first_row)));
+            const Rec load = recs[c.load];
+            const Rec chain = recs[operands[load.operand_first].value.first];
+            List<Operand> way(operands.begin() + chain.operand_first, operands.begin() + chain.operand_first + chain.operand_count);
+            way.back().value = place;
+            List<Operand> from(operands.begin() + load.operand_first, operands.begin() + load.operand_first + load.operand_count);
+            from[0].value = plain_op(chain.op, chain.type, std::move(way), S_PURE, 0);
+            return lanes(plain_op(spv::OpLoad, result_type, std::move(from), S_PURE, 0));
+        };
+        List<uint32_t> got, lowest, count;
+        for (int32_t lane = 0; lane < 4; lane++) {
+            got.push_back(vector_at(floor4(lane + c.shift))[(lane + c.shift) & 3]);
+            const int32_t from = floor4(c.low - lane + 3), to = floor4(c.high - lane);
+            lowest.push_back(constant(static_cast<uint32_t>(from), 32));
+            count.push_back(constant(static_cast<uint32_t>(std::max(to - from + 1, 0)), 32));
+        }
+        const Value copy = lanes_value(result_type, got);
+        if (c.low == 0 && c.high == floats - 1) {
+            result = copy;
+            continue;
+        }
+        const Value behind = op2(spv::OpISub, vec4_u32, row, lanes_value(vec4_u32, lowest));
+        const Value args[] = { op2(spv::OpULessThan, vec4_bool, behind, lanes_value(vec4_u32, count)), copy, result };
+        result = lane_op(spv::OpSelect, 0, result_type, args, 0);
+    }
+
+    // the rows that were worked out
+    for (const uint32_t r : worked_out) {
+        const Value here = op2(spv::OpIEqual, type_bool, row, number(r));
+        List<uint32_t> list = lanes(result);
+        for (uint32_t lane = 0; lane < 4; lane++)
+            if (single[r * 4 + lane])
+                list[lane] = cell(static_cast<int32_t>(r * 4 + lane));
+        const Value args[] = { here, lanes_value(result_type, list), result };
+        result = lane_op(spv::OpSelect, 0, result_type, args, 0);
+    }
+    return result;
+}
+
 void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t n) {
     const auto id = [&](const uint32_t i) { return Operand{ false, 0, value(x[i]) }; };
     const auto literal = [&](const uint32_t i) { return Operand{ true, x[i], {} }; };
@@ -1887,6 +2498,11 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
                 const Type &t = type(v.type);
                 const uint32_t node = lanes(value(x[i]))[0];
                 const uint32_t index = nodes[node].a;
+                if (!is_constant(node) && n == 5 && t.op == spv::OpTypeArray) {
+                    picks.push_back({ x[3], v.first, t.count, x[1], value(x[i]) });
+                    values[x[2]] = { V_PICK, t.elem, static_cast<uint32_t>(picks.size()) - 1, 0 };
+                    return;
+                }
                 if (!is_constant(node) || index >= t.count)
                     throw Refused{ "index" };
                 v.type = t.elem;
@@ -1908,6 +2524,11 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
             if (from.count != cells_of(x[1]) || !has_lanes(x[1]))
                 throw Refused{ "load" };
             values[x[2]] = lanes_value(x[1], List<uint32_t>(cells.begin() + from.first, cells.begin() + from.first + from.count));
+            return;
+        }
+        if (from.kind == V_PICK) {
+            const Pick p = picks[from.first];
+            values[x[2]] = pick_row(p, x[1]);
             return;
         }
         if (n > 4 && (x[4] & spv::MemoryAccessVolatileMask))
@@ -2148,6 +2769,19 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
         break;
     }
 
+    if (op == spv::OpBitFieldSExtract && has_lanes(x[1]) && lanes_of(x[1]) == 1 && type(scalar_of(x[1])).width == 32) {
+        const uint32_t offset = lanes(value(x[4]))[0], count = lanes(value(x[5]))[0];
+        if (is_constant(offset) && is_constant(count) && nodes[count].a > 0 && nodes[count].a < 32 && nodes[offset].a <= 32 - nodes[count].a) {
+            uint32_t word = lanes(value(x[3]))[0], place = nodes[offset].a;
+            while (follow_bits(word, place, nodes[count].a)) {
+            }
+            const int64_t numbers = int64_t{ 1 } << nodes[count].a;
+            if (const Whole range = whole(word); place == 0 && range.low >= -numbers / 2 && range.high < numbers / 2) {
+                values[x[2]] = lanes_value(x[1], { &word, 1 });
+                return;
+            }
+        }
+    }
     if ((op == spv::OpBitFieldInsert || op == spv::OpBitFieldUExtract) && has_lanes(x[1]) && type(scalar_of(x[1])).width == 32) {
         const uint32_t operands_here = op == spv::OpBitFieldInsert ? 4 : 3;
         const uint32_t offset = lanes(value(x[1 + operands_here]))[0], count = lanes(value(x[2 + operands_here]))[0];
@@ -2157,12 +2791,26 @@ void Simplifier::instruction(const spv::Op op, const uint32_t *x, const uint32_t
             List<uint32_t> list(base.size());
             bool folded = true;
             for (size_t i = 0; i < base.size() && folded; i++) {
-                list[i] = insert.empty() ? extract_bits(base[i], nodes[offset].a, nodes[count].a) : insert_bits(base[i], insert[i], nodes[offset].a, nodes[count].a);
+                uint32_t word = base[i], place = nodes[offset].a;
+                list[i] = insert.empty() ? extract_bits(word, place, nodes[count].a) : insert_bits(base[i], insert[i], nodes[offset].a, nodes[count].a);
                 folded = list[i] != none;
             }
             if (folded) {
                 values[x[2]] = lanes_value(x[1], list);
                 return;
+            }
+            if (insert.empty() && base.size() == 1) {
+                // straight out of the word the bits were in first
+                uint32_t word = base[0], place = nodes[offset].a;
+                extract_bits(word, place, nodes[count].a);
+                if (word != base[0]) {
+                    const Value size = value(x[5]);
+                    const uint32_t from = word, at = constant(place, 32);
+                    const Value taken = lanes_value(x[1], { &from, 1 });
+                    const Value where = lanes_value(value(x[4]).type, { &at, 1 });
+                    values[x[2]] = plain_op(op, x[1], { Operand{ false, 0, taken }, Operand{ false, 0, where }, Operand{ false, 0, size } }, S_PURE, flag());
+                    return;
+                }
             }
         }
     }
@@ -2930,13 +3578,23 @@ bool simplify_spirv(std::vector<uint32_t> &code, const SimplifyOptions &options,
     if (stats)
         stats->instructions_before = count_instructions(code);
     try {
-        const Arena arena;
-        Simplifier s(code, options);
-        std::vector<uint32_t> result = s.run();
-        code = std::move(result);
-        if (stats)
-            stats->instructions_after = count_instructions(code);
-        return true;
+        std::vector<uint32_t> in_memory;
+        for (;;) {
+            const Arena arena;
+            Simplifier s(code, options, in_memory);
+            try {
+                std::vector<uint32_t> result = s.run();
+                code = std::move(result);
+            } catch (const KeepInMemory &keep) {
+                in_memory.push_back(keep.variable);
+                continue;
+            }
+            if (stats) {
+                stats->instructions_after = count_instructions(code);
+                stats->arrays_in_memory = s.arrays_in_memory;
+            }
+            return true;
+        }
     } catch (const Refused &r) {
         if (stats)
             stats->refused = r.why;

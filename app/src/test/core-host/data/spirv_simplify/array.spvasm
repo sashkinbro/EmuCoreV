@@ -1,0 +1,84 @@
+; EmuCoreV project / Copyright (C) 2026 EmuCoreV team
+; An array of registers: rows 0..3 are a copy of the uniform block, w of row 1 is worked out, rows 4 and 5 are constants, the others are 0.
+; It is read at a place the program works out.
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Vertex %main "main" %place %result
+               OpDecorate %place Location 0
+               OpDecorate %result Location 0
+               OpDecorate %rows ArrayStride 16
+               OpDecorate %block Block
+               OpMemberDecorate %block 0 Offset 0
+               OpDecorate %info DescriptorSet 0
+               OpDecorate %info Binding 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+        %int = OpTypeInt 32 1
+       %uint = OpTypeInt 32 0
+       %bool = OpTypeBool
+         %v4 = OpTypeVector %float 4
+     %uint_8 = OpConstant %uint 8
+     %uint_4 = OpConstant %uint 4
+         %i0 = OpConstant %int 0
+         %i1 = OpConstant %int 1
+         %i2 = OpConstant %int 2
+         %i3 = OpConstant %int 3
+         %i4 = OpConstant %int 4
+         %i5 = OpConstant %int 5
+         %f1 = OpConstant %float 1
+         %f2 = OpConstant %float 2
+         %f3 = OpConstant %float 3
+         %c4 = OpConstantComposite %v4 %f1 %f2 %f3 %f1
+         %c5 = OpConstantComposite %v4 %f2 %f2 %f1 %f3
+       %bank = OpTypeArray %v4 %uint_8
+       %rows = OpTypeArray %v4 %uint_4
+      %block = OpTypeStruct %rows
+     %p_bank = OpTypePointer Private %bank
+     %p_priv = OpTypePointer Private %v4
+    %p_block = OpTypePointer Uniform %block
+      %p_uni = OpTypePointer Uniform %v4
+       %p_in = OpTypePointer Input %int
+      %p_out = OpTypePointer Output %v4
+       %zero = OpConstantNull %bank
+         %sa = OpVariable %p_bank Private %zero
+       %info = OpVariable %p_block Uniform
+      %place = OpVariable %p_in Input
+     %result = OpVariable %p_out Output
+       %main = OpFunction %void None %fn
+      %label = OpLabel
+         %u0 = OpAccessChain %p_uni %info %i0 %i0
+         %u1 = OpAccessChain %p_uni %info %i0 %i1
+         %u2 = OpAccessChain %p_uni %info %i0 %i2
+         %u3 = OpAccessChain %p_uni %info %i0 %i3
+         %l0 = OpLoad %v4 %u0
+         %l1 = OpLoad %v4 %u1
+         %l2 = OpLoad %v4 %u2
+         %l3 = OpLoad %v4 %u3
+         %s0 = OpAccessChain %p_priv %sa %i0
+         %s1 = OpAccessChain %p_priv %sa %i1
+         %s2 = OpAccessChain %p_priv %sa %i2
+         %s3 = OpAccessChain %p_priv %sa %i3
+         %s4 = OpAccessChain %p_priv %sa %i4
+         %s5 = OpAccessChain %p_priv %sa %i5
+               OpStore %s0 %l0
+               OpStore %s1 %l1
+               OpStore %s2 %l2
+               OpStore %s3 %l3
+               OpStore %s4 %c4
+               OpStore %s5 %c5
+          %x = OpCompositeExtract %float %l0 0
+       %over = OpFDiv %float %f1 %x
+        %row = OpCompositeInsert %v4 %over %l1 3
+               OpStore %s1 %row
+         %at = OpLoad %int %place
+       %next = OpIAdd %int %at %i1
+         %d0 = OpAccessChain %p_priv %sa %at
+         %d1 = OpAccessChain %p_priv %sa %next
+          %a = OpLoad %v4 %d0
+          %b = OpLoad %v4 %d1
+        %sum = OpFAdd %v4 %a %b
+               OpStore %result %sum
+               OpReturn
+               OpFunctionEnd

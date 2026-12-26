@@ -60,7 +60,7 @@ static spv::Id get_correspond_constant_with_channel(spv::Builder &b, shader::uss
     return spv::NoResult;
 }
 
-spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask) {
+spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 swizz, spv::Id offset, const Imm4 dest_mask, const bool odd_offset) {
     if (first == spv::NoResult || second == spv::NoResult) {
         return spv::NoResult;
     }
@@ -78,13 +78,11 @@ spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 
     }
 
     const spv::Id i32 = b.makeIntType(32);
-    // if offset is not constant, threshold to be considered in the first base
-    spv::Id first_base_threshold = 0;
-    if (!offset_is_const) {
-        // threshold is 4 - offset % 4
-        spv::Id off_mod_4 = b.createBinOp(spv::OpBitwiseAnd, i32, offset, b.makeIntConstant(3));
-        first_base_threshold = b.createBinOp(spv::OpISub, i32, b.makeIntConstant(4), off_mod_4);
-    }
+    // An index register counts pairs of floats, so an offset that is not constant is known to be even or odd (odd_offset),
+    // and all that is left to find out is which half of the first vector it starts in
+    spv::Id upper_half = spv::NoResult;
+    if (!offset_is_const)
+        upper_half = b.createBinOp(spv::OpINotEqual, b.makeBoolType(), b.createBinOp(spv::OpBitwiseAnd, i32, offset, b.makeIntConstant(2)), b.makeIntConstant(0));
 
     // Try to plant a composite construct
     for (auto i = 0; i < 4; i++) {
@@ -110,16 +108,13 @@ spv::Id finalize(spv::Builder &b, spv::Id first, spv::Id second, const Swizzle4 
                     LOG_ERROR("Unhandled non-const offset without a vec4 entry");
                     return spv::NoResult;
                 }
-                // do exactly as above, but in spirv
-                spv::Id delta = b.makeIntConstant((int)swizz[i] - (int)SwizzleChannel::C_X);
-                spv::Id access_offset = b.createBinOp(spv::OpIAdd, i32, offset, delta);
-                access_offset = b.createBinOp(spv::OpBitwiseAnd, i32, access_offset, b.makeIntConstant(3));
-
-                spv::Id first_base = b.createOp(spv::OpVectorExtractDynamic, target_type, { first, access_offset });
-                spv::Id second_base = b.createOp(spv::OpVectorExtractDynamic, target_type, { second, access_offset });
-                // select one if (int)swizz[i] - (int)SwizzleChannel::C_X < 4 - offset % 4
-                spv::Id cond = b.createBinOp(spv::OpSLessThan, b.makeBoolType(), delta, first_base_threshold);
-                ops.push_back(b.createOp(spv::OpSelect, target_type, { cond, first_base, second_base }));
+                const int place = (int)swizz[i] - (int)SwizzleChannel::C_X + (odd_offset ? 1 : 0);
+                const auto float_at = [&](const int at) {
+                    return b.createOp(spv::OpVectorExtractDynamic, target_type, { at < 4 ? first : second, b.makeIntConstant(at & 3) });
+                };
+                const spv::Id if_upper = float_at(place + 2);
+                const spv::Id if_lower = float_at(place);
+                ops.push_back(b.createOp(spv::OpSelect, target_type, { upper_half, if_upper, if_lower }));
             }
         }
     }
@@ -1408,6 +1403,7 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     spv::Id idx_in_arr_2 = spv::NoResult;
 
     spv::Id finalize_offset = b.makeIntConstant(op.num + shift_offset);
+    bool odd_offset = false;
     if (op.bank == RegisterBank::INDEXED1 || op.bank == RegisterBank::INDEXED2) {
         // Decode the info. Usually the number of bits in a INDEXED number is 7.
         // TODO: Fix the assumption
@@ -1446,9 +1442,10 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
         spv::Id real_idx = b.createBinOp(spv::OpIAdd, type_i32, b.createBinOp(spv::OpIMul, type_i32, idx_reg_val, b.makeIntConstant(2)), b.makeIntConstant(add_off));
         finalize_offset = real_idx;
 
-        idx_in_arr_1 = b.createBinOp(spv::OpSDiv, type_i32, real_idx, b.makeIntConstant(4));
-        idx_in_arr_2 = b.createBinOp(spv::OpSDiv, type_i32, b.createBinOp(spv::OpIAdd, type_i32, real_idx, b.makeIntConstant(3)),
-            b.makeIntConstant(4));
+        odd_offset = (add_off & 1) != 0;
+        idx_in_arr_1 = b.createBinOp(spv::OpShiftRightArithmetic, type_i32, real_idx, b.makeIntConstant(2));
+        idx_in_arr_2 = b.createBinOp(spv::OpShiftRightArithmetic, type_i32, b.createBinOp(spv::OpIAdd, type_i32, real_idx, b.makeIntConstant(3)),
+            b.makeIntConstant(2));
     }
 
     const int num_comp_in_single_float = get_packed_component_count(op.type);
@@ -1550,7 +1547,7 @@ spv::Id load(spv::Builder &b, const SpirvShaderParameters &params, SpirvUtilFunc
     connected_friend = b.createOp(spv::OpAccessChain, comp_type, second_pass_operands);
 
     first_pass = finalize(b, b.createLoad(first_pass, spv::NoPrecision), b.createLoad(connected_friend, spv::NoPrecision), extract_swizz,
-        finalize_offset, extract_mask);
+        finalize_offset, extract_mask, odd_offset);
 
     if (first_pass == spv::NoResult) {
         return first_pass;
@@ -1993,10 +1990,11 @@ spv::Id convert_to_int(spv::Builder &b, const SpirvUtilFunctions &utils, spv::Id
     } else if (type == DataType::UINT8 || type == DataType::INT8 || type == DataType::UINT16 || type == DataType::INT16) {
         // Unscaled packing into a narrow type still saturates to its range. Converting to 32 bits first and keeping the low lane wraps
         // bright colors (300 becomes 44) and leaves negative conversions to unsigned undefined.
+        // The number may be a place in memory: a NaN has to become one of the range as well.
         const float highest = get_int_normalize_range_constants(type);
         const auto range_begin_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(is_uint ? 0.f : -highest - 1.f), comp_count);
         const auto range_end_vec = create_constant_vector_or_scalar(b, b.makeFloatConstant(highest), comp_count);
-        opr = b.createBuiltinCall(opr_type, utils.std_builtins, GLSLstd450FClamp, { opr, range_begin_vec, range_end_vec });
+        opr = b.createBuiltinCall(opr_type, utils.std_builtins, GLSLstd450NClamp, { opr, range_begin_vec, range_end_vec });
     }
 
     if (!is_uint) {

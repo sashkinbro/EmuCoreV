@@ -37,6 +37,7 @@ struct SimplifyStats {
     uint32_t instructions_before = 0;
     uint32_t instructions_after = 0; // both without the declarations
     const char *refused = nullptr; // why the module was left alone
+    uint32_t arrays_in_memory = 0; // register arrays the program reads at computed places that are still arrays
 };
 
 struct SimplifyOptions {
@@ -47,6 +48,9 @@ struct SimplifyOptions {
     float texture_limit = 65504.0f;
     // Inputs (bit n: location n) within [0, 1]: the vertex colours, which the hardware clamps
     uint32_t unit_inputs = 0;
+    // Take register arrays apart that are only read at computed places: a row is read from where it came from (a uniform buffer, constants).
+    // That reads the buffer at a computed place, so make_draw_constants() has to be done before.
+    bool split_arrays = false;
 };
 
 // false: the module has something the pass does not know; it is unchanged

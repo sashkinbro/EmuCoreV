@@ -1,0 +1,74 @@
+; EmuCoreV project / Copyright (C) 2026 EmuCoreV team
+; Where a matrix lies: index * 48 + 60 + 4 from the start of a buffer, with the checks that keep an address in its window of memory.
+; The first index is a number of 16 bits and can not leave the window, the second one can be anything.
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %number %any %out_place
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %number Location 0
+               OpDecorate %any Location 1
+               OpDecorate %any Flat
+               OpDecorate %out_place Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+       %bool = OpTypeBool
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+        %int = OpTypeInt 32 1
+        %v2u = OpTypeVector %uint 2
+     %uint_0 = OpConstant %uint 0
+      %int_0 = OpConstant %int 0
+      %int_4 = OpConstant %int 4
+     %int_16 = OpConstant %int 16
+     %int_28 = OpConstant %int 28
+     %int_48 = OpConstant %int 48
+     %int_60 = OpConstant %int 60
+    %int_16m = OpConstant %int 16777216
+ %int_window = OpConstant %int 134217728
+     %lowest = OpConstant %float -32768
+    %highest = OpConstant %float 32767
+       %p_f = OpTypePointer Input %float
+       %p_i = OpTypePointer Input %int
+      %p_out = OpTypePointer Output %v2u
+     %number = OpVariable %p_f Input
+        %any = OpVariable %p_i Input
+  %out_place = OpVariable %p_out Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+          %n = OpLoad %float %number
+    %clamped = OpExtInst %float %1 NClamp %n %lowest %highest
+      %whole = OpConvertFToS %int %clamped
+       %bits = OpBitcast %uint %whole
+        %low = OpBitFieldInsert %uint %uint_0 %bits %int_0 %int_16
+       %word = OpBitcast %int %low
+         %si = OpBitFieldSExtract %int %word %int_0 %int_16
+        %sm = OpIMul %int %si %int_48
+        %sa = OpIAdd %int %sm %int_60
+        %sb = OpIAdd %int %sa %int_4
+        %sc = OpIAdd %int %sb %int_window
+        %sd = OpShiftRightLogical %int %sc %int_28
+        %se = OpSGreaterThan %bool %sd %int_0
+        %sf = OpSelect %int %se %int_0 %sd
+        %sg = OpShiftLeftLogical %int %sf %int_28
+        %sh = OpISub %int %sb %sg
+        %sk = OpSGreaterThan %bool %sh %int_16m
+        %sl = OpSelect %int %sk %int_0 %sh
+        %so = OpBitcast %uint %sl
+         %wi = OpLoad %int %any
+        %wm = OpIMul %int %wi %int_48
+        %wa = OpIAdd %int %wm %int_60
+        %wb = OpIAdd %int %wa %int_4
+        %wc = OpIAdd %int %wb %int_window
+        %wd = OpShiftRightLogical %int %wc %int_28
+        %we = OpSGreaterThan %bool %wd %int_0
+        %wf = OpSelect %int %we %int_0 %wd
+        %wg = OpShiftLeftLogical %int %wf %int_28
+        %wh = OpISub %int %wb %wg
+        %wk = OpSGreaterThan %bool %wh %int_16m
+        %wl = OpSelect %int %wk %int_0 %wh
+        %wo = OpBitcast %uint %wl
+      %place = OpCompositeConstruct %v2u %so %wo
+               OpStore %out_place %place
+               OpReturn
+               OpFunctionEnd

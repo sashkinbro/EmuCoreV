@@ -1,0 +1,61 @@
+; EmuCoreV project / Copyright (C) 2026 EmuCoreV team
+; A colour is put into the four bytes of a word and taken out again, as the translator does it for every register of the type U8.
+; o = (byte 0, byte 1 after another program part masked byte 3 away, byte 2 through a shift, a byte of `wide`, which does not fit into its field)
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %color %out_color
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %color Location 4
+               OpDecorate %out_color Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+         %v4 = OpTypeVector %float 4
+        %v4u = OpTypeVector %uint 4
+     %uint_0 = OpConstant %uint 0
+     %uint_4 = OpConstant %uint 4
+     %uint_8 = OpConstant %uint 8
+    %uint_16 = OpConstant %uint 16
+    %uint_24 = OpConstant %uint 24
+      %three = OpConstant %uint 0x00FFFFFF
+    %float_0 = OpConstant %float 0
+    %float_1 = OpConstant %float 1
+  %float_255 = OpConstant %float 255
+      %zeros = OpConstantComposite %v4 %float_0 %float_0 %float_0 %float_0
+       %ones = OpConstantComposite %v4 %float_1 %float_1 %float_1 %float_1
+      %range = OpConstantComposite %v4 %float_255 %float_255 %float_255 %float_255
+       %p_in = OpTypePointer Input %v4
+      %p_out = OpTypePointer Output %v4
+      %color = OpVariable %p_in Input
+  %out_color = OpVariable %p_out Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+          %c = OpLoad %v4 %color
+    %clamped = OpExtInst %v4 %1 FClamp %c %zeros %ones
+     %scaled = OpFMul %v4 %clamped %range
+      %whole = OpExtInst %v4 %1 Round %scaled
+      %bytes = OpConvertFToU %v4u %whole
+         %b0 = OpCompositeExtract %uint %bytes 0
+         %b1 = OpCompositeExtract %uint %bytes 1
+         %b2 = OpCompositeExtract %uint %bytes 2
+         %b3 = OpCompositeExtract %uint %bytes 3
+         %w0 = OpBitFieldInsert %uint %uint_0 %b0 %uint_0 %uint_8
+         %w1 = OpBitFieldInsert %uint %w0 %b1 %uint_8 %uint_8
+         %w2 = OpBitFieldInsert %uint %w1 %b2 %uint_16 %uint_8
+         %w3 = OpBitFieldInsert %uint %w2 %b3 %uint_24 %uint_8
+         %r0 = OpBitFieldUExtract %uint %w3 %uint_0 %uint_8
+     %masked = OpBitwiseAnd %uint %w3 %three
+         %r1 = OpBitFieldUExtract %uint %masked %uint_8 %uint_8
+    %shifted = OpShiftRightLogical %uint %masked %uint_16
+         %r2 = OpBitFieldUExtract %uint %shifted %uint_0 %uint_8
+         %cx = OpCompositeExtract %float %c 0
+       %wide = OpBitcast %uint %cx
+         %w4 = OpBitFieldInsert %uint %w3 %wide %uint_4 %uint_16
+         %r3 = OpBitFieldUExtract %uint %w4 %uint_8 %uint_8
+        %all = OpCompositeConstruct %v4u %r0 %r1 %r2 %r3
+          %o = OpConvertUToF %v4 %all
+               OpStore %out_color %o
+               OpReturn
+               OpFunctionEnd

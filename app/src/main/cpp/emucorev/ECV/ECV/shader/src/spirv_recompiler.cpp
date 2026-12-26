@@ -2762,6 +2762,7 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
     for (uint32_t i = 0; i < SCE_GXM_MAX_TEXTURE_UNITS; i++)
         options.bounded_bindings |= texture_fits_half(textures[i]) ? 1u << i : 0u;
     options.unit_inputs = program.is_fragment() ? VARYING_COLOR_LOCATIONS : 0;
+    options.split_arrays = translation_state.constants.size == 0;
     SimplifyStats simplified;
     if (simplify && !shader.spirv.empty() && !simplify_spirv(shader.spirv, options, &simplified))
         LOG_WARN("Shader {} is not simplified: {}", shader_hash, simplified.refused);
@@ -2773,6 +2774,11 @@ GeneratedShader convert_gxp(const SceGxmProgram &program, const std::string &sha
             still_read |= translation_state.constants.computed;
         if (!done || (still_read & translation_state.constants.whole) || ((still_read & COMPUTED_BUFFER) && translation_state.constants.computed == 0))
             LOG_ERROR("Shader {} reads the constants of its draw from memory: {} buffers {:x} of {:x}", shader_hash, done, still_read, translation_state.constants.whole);
+        // only now the registers are copies of the uniform block and not of memory
+        if (done && simplified.arrays_in_memory != 0) {
+            options.split_arrays = true;
+            simplify_spirv(shader.spirv, options);
+        }
     }
     // asked for only after FetchLiftModule::can_blend said that it works for this program
     if (hints.fetch_as_blend && !shader.spirv.empty() && !make_fetch_blend(shader.spirv))

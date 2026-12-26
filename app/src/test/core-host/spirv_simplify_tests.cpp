@@ -53,6 +53,35 @@ int private_variables(const std::vector<uint32_t> &code) {
     return count;
 }
 
+int stores_to_private(const std::vector<uint32_t> &code) {
+    std::set<uint32_t> variables, chains;
+    int count = 0;
+    for (size_t pc = 5; pc < code.size(); pc += code[pc] >> 16) {
+        const uint32_t op = code[pc] & 0xFFFFu;
+        if (op == spv::OpVariable && code[pc + 3] == spv::StorageClassPrivate)
+            variables.insert(code[pc + 2]);
+        else if (op == spv::OpAccessChain && variables.contains(code[pc + 3]))
+            chains.insert(code[pc + 2]);
+        else if (op == spv::OpStore)
+            count += chains.contains(code[pc + 1]);
+    }
+    return count;
+}
+
+// a product of a vector counts as many times as it has lanes
+int lanes_of_products(const std::vector<uint32_t> &code) {
+    std::map<uint32_t, int> width;
+    int count = 0;
+    for (size_t pc = 5; pc < code.size(); pc += code[pc] >> 16) {
+        const uint32_t op = code[pc] & 0xFFFFu;
+        if (op == spv::OpTypeVector)
+            width[code[pc + 1]] = static_cast<int>(code[pc + 3]);
+        else if (op == spv::OpFMul)
+            count += width.contains(code[pc + 1]) ? width[code[pc + 1]] : 1;
+    }
+    return count;
+}
+
 } // namespace
 
 TEST(SpirvSimplify, RegistersAndFunctionsDisappear) {
@@ -137,6 +166,82 @@ TEST(SpirvSimplify, BitFieldsAtAFixedPlaceAreParts) {
     auto ops = count_ops(code);
     EXPECT_EQ(ops[spv::OpBitFieldInsert], 0);
     EXPECT_EQ(ops[spv::OpBitFieldUExtract], 0);
+}
+
+// An array that is filled for every vertex and then read at a computed place costs the Mali driver twice the time, and memory for every vertex.
+TEST(SpirvSimplify, ARowIsReadFromWhereItCameFrom) {
+    auto code = module_of(kArray);
+    shader::SimplifyOptions options;
+    shader::SimplifyStats stats;
+    ASSERT_TRUE(shader::simplify_spirv(code, options, &stats)) << stats.refused;
+    EXPECT_EQ(stats.arrays_in_memory, 1u); // not asked for: the block is not laid out yet
+    EXPECT_EQ(stores_to_private(code), 7);
+
+    options.split_arrays = true;
+    // also of a module that went through the pass already, as the recompiler does it
+    for (auto start : { module_of(kArray), code }) {
+        ASSERT_TRUE(shader::simplify_spirv(start, options, &stats)) << stats.refused;
+        EXPECT_EQ(stats.arrays_in_memory, 0u);
+        EXPECT_EQ(stores_to_private(start), 0);
+        EXPECT_EQ(private_variables(start), 1); // the constants
+        auto ops = count_ops(start);
+        EXPECT_EQ(ops[spv::OpIEqual], 2); // the row that is worked out, once for each read
+        EXPECT_EQ(ops[spv::OpULessThan], 2); // the part that is a copy
+    }
+}
+
+TEST(SpirvSimplify, AnArrayWrittenAtAComputedPlaceStays) {
+    auto code = module_of(kArrayWritten);
+    shader::SimplifyOptions options;
+    options.split_arrays = true;
+    shader::SimplifyStats stats;
+    ASSERT_TRUE(shader::simplify_spirv(code, options, &stats)) << stats.refused;
+    EXPECT_EQ(stats.arrays_in_memory, 1u);
+    EXPECT_EQ(stores_to_private(code), 8);
+}
+
+// Half of the shaders of the games put a colour into bytes and took it out right after: nine operations for every pixel that did nothing.
+TEST(SpirvSimplify, AByteIsTakenFromWhereItWasMade) {
+    auto code = module_of(kBytes);
+    shader::SimplifyStats stats;
+    ASSERT_TRUE(shader::simplify_spirv(code, {}, &stats)) << stats.refused;
+    auto ops = count_ops(code);
+    EXPECT_EQ(ops[spv::OpBitFieldInsert], 0);
+    EXPECT_EQ(ops[spv::OpBitwiseAnd], 0);
+    EXPECT_EQ(ops[spv::OpShiftRightLogical], 0);
+    EXPECT_EQ(ops[spv::OpBitFieldUExtract], 1); // out of the word that is wider than its field, straight from it
+    EXPECT_EQ(ops[spv::OpExtInst], 2); // the clamp and the rounding stay: they are what a byte does to a colour
+}
+
+// A third of the shaders of the games: the old pixel was read from the screen, multiplied with 0 and added.
+TEST(SpirvSimplify, ABlendingThatIsOffLeavesTheColour) {
+    auto code = module_of(kBlend);
+    shader::SimplifyStats stats;
+    ASSERT_TRUE(shader::simplify_spirv(code, {}, &stats)) << stats.refused;
+    auto ops = count_ops(code);
+    EXPECT_EQ(ops[spv::OpFSub], 0);
+    EXPECT_EQ(ops[spv::OpFAdd], 0);
+    EXPECT_EQ(ops[spv::OpBitFieldUExtract], 1); // the old pixel is not looked at any more, the number of 16 bits is
+    EXPECT_EQ(ops[spv::OpConvertFToU], 2); // the colour once, the number that does not fit into a byte
+    // times 255 twice, the unknown number times 0, times 3/4
+    EXPECT_EQ(lanes_of_products(code), 4);
+}
+
+// The shaders that move the bones of a figure worked out every address with ten checks, though an index of 16 bits can not get that far.
+TEST(SpirvSimplify, ANarrowIndexNeedsNoChecks) {
+    auto code = module_of(kPlace);
+    shader::SimplifyStats stats;
+    ASSERT_TRUE(shader::simplify_spirv(code, {}, &stats)) << stats.refused;
+    auto ops = count_ops(code);
+    EXPECT_EQ(ops[spv::OpBitFieldInsert], 0);
+    EXPECT_EQ(ops[spv::OpBitFieldSExtract], 0);
+    // those of the other index, which can be any number, stay
+    EXPECT_EQ(ops[spv::OpSGreaterThan], 2);
+    EXPECT_EQ(ops[spv::OpSelect], 2);
+    EXPECT_EQ(ops[spv::OpShiftRightLogical], 1);
+    EXPECT_EQ(ops[spv::OpISub], 1);
+    EXPECT_EQ(ops[spv::OpIMul], 2);
+    EXPECT_EQ(ops[spv::OpIAdd], 3); // 60 and 4 are one sum
 }
 
 TEST(SpirvSimplify, AnUnknownInstructionLeavesTheModuleAlone) {

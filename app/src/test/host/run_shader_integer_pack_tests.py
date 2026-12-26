@@ -37,7 +37,7 @@ cpp = r'''
 #include <vector>
 enum class DataType {UINT8,INT8,UINT16,INT16,UINT32,INT32,C10};
 bool is_unsigned_integer_data_type(DataType t){return t==DataType::UINT8||t==DataType::UINT16||t==DataType::UINT32;}
-constexpr int GLSLstd450FClamp=1,GLSLstd450Round=2;
+constexpr int GLSLstd450FClamp=1,GLSLstd450Round=2,GLSLstd450NClamp=3;
 namespace spv {
 using Id=unsigned;constexpr int OpFMul=1,OpConvertFToS=2,OpConvertFToU=3;
 struct Builder {
@@ -53,7 +53,7 @@ struct Builder {
  Id makeFloatConstant(float v){return value({v},1);}
  Id createBuiltinCall(Id type,int,int op,const std::vector<Id>& args){
   auto v=values.at(args[0]).components;
-  for(size_t i=0;i<v.size();++i){if(op==GLSLstd450FClamp)v[i]=std::clamp(v[i],values.at(args[1]).components[i],values.at(args[2]).components[i]);else if(op==GLSLstd450Round)v[i]=std::round(v[i]);else assert(false);}
+  for(size_t i=0;i<v.size();++i){if(op==GLSLstd450NClamp&&std::isnan(v[i]))v[i]=values.at(args[1]).components[i];else if(op==GLSLstd450FClamp||op==GLSLstd450NClamp)v[i]=std::clamp(v[i],values.at(args[1]).components[i],values.at(args[2]).components[i]);else if(op==GLSLstd450Round)v[i]=std::round(v[i]);else assert(false);}
   return value(v,type);
  }
  Id createBinOp(int op,Id type,Id a,Id b){assert(op==OpFMul);auto v=values.at(a).components;for(size_t i=0;i<v.size();++i)v[i]*=values.at(b).components[i];return value(v,type);}

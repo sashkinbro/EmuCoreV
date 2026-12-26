@@ -1,0 +1,74 @@
+; EmuCoreV project / Copyright (C) 2026 EmuCoreV team
+; What a game leaves when it switches its blending off: colour * (1 - 0) + old colour * 0, in bytes before and after.
+; o = (that: only the byte of the colour is left of it, a colour that may be a NaN or below 0 times 0: stays,
+;      a number of 16 bits as a colour of 8: is clamped, so it stays, 1 - 0.25 times a colour: one product)
+               OpCapability Shader
+          %1 = OpExtInstImport "GLSL.std.450"
+               OpMemoryModel Logical GLSL450
+               OpEntryPoint Fragment %main "main_fs" %color %behind %out_color
+               OpExecutionMode %main OriginUpperLeft
+               OpDecorate %color Location 4
+               OpDecorate %behind Location 5
+               OpDecorate %out_color Location 0
+       %void = OpTypeVoid
+         %fn = OpTypeFunction %void
+      %float = OpTypeFloat 32
+       %uint = OpTypeInt 32 0
+         %v4 = OpTypeVector %float 4
+     %uint_0 = OpConstant %uint 0
+     %uint_8 = OpConstant %uint 8
+    %uint_16 = OpConstant %uint 16
+    %float_0 = OpConstant %float 0
+    %quarter = OpConstant %float 0.25
+    %float_1 = OpConstant %float 1
+  %float_255 = OpConstant %float 255
+       %p_in = OpTypePointer Input %v4
+      %p_out = OpTypePointer Output %v4
+      %color = OpVariable %p_in Input
+     %behind = OpVariable %p_in Input
+  %out_color = OpVariable %p_out Output
+       %main = OpFunction %void None %fn
+         %l0 = OpLabel
+          %c = OpLoad %v4 %color
+          %d = OpLoad %v4 %behind
+         %c0 = OpCompositeExtract %float %c 0
+         %d0 = OpCompositeExtract %float %d 0
+         %c1 = OpCompositeExtract %float %c 1
+         %c2 = OpCompositeExtract %float %c 2
+         %c3 = OpCompositeExtract %float %c 3
+         %k0 = OpExtInst %float %1 FClamp %c0 %float_0 %float_1
+         %s0 = OpFMul %float %k0 %float_255
+         %r0 = OpExtInst %float %1 Round %s0
+         %b0 = OpConvertFToU %uint %r0
+         %e0 = OpBitcast %uint %d0
+         %e1 = OpBitFieldUExtract %uint %e0 %uint_8 %uint_8
+         %f0 = OpConvertUToF %float %b0
+         %g0 = OpFDiv %float %f0 %float_255
+         %f1 = OpConvertUToF %float %e1
+         %g1 = OpFDiv %float %f1 %float_255
+     %factor = OpFSub %float %float_1 %float_0
+          %x = OpFMul %float %g0 %factor
+          %y = OpFMul %float %g1 %float_0
+        %sum = OpFAdd %float %x %y
+         %k1 = OpExtInst %float %1 FClamp %sum %float_0 %float_1
+         %s1 = OpFMul %float %k1 %float_255
+         %r1 = OpExtInst %float %1 Round %s1
+         %b1 = OpConvertFToU %uint %r1
+         %f2 = OpConvertUToF %float %b1
+         %o0 = OpFDiv %float %f2 %float_255
+         %o1 = OpFMul %float %c1 %float_0
+         %w0 = OpBitcast %uint %c2
+         %w1 = OpBitFieldUExtract %uint %w0 %uint_0 %uint_16
+         %f3 = OpConvertUToF %float %w1
+         %g3 = OpFDiv %float %f3 %float_255
+         %k3 = OpExtInst %float %1 FClamp %g3 %float_0 %float_1
+         %s3 = OpFMul %float %k3 %float_255
+         %r3 = OpExtInst %float %1 Round %s3
+         %b3 = OpConvertFToU %uint %r3
+         %o2 = OpConvertUToF %float %b3
+       %rest = OpFSub %float %float_1 %quarter
+         %o3 = OpFMul %float %c3 %rest
+          %o = OpCompositeConstruct %v4 %o0 %o1 %o2 %o3
+               OpStore %out_color %o
+               OpReturn
+               OpFunctionEnd
