@@ -1220,6 +1220,49 @@ TEST(IoFiles, TheSizeAndTheDatesOfAFileCanBeChanged) {
     io.std_files.clear();
 }
 
+// "savedata0:" leads into a folder of "ux0:": the new name was looked for on the device of the old one
+TEST(IoFiles, ARenameStaysInTheFolderOfTheSaves) {
+    const fs::path root = scratch_dir("io-rename");
+    IOState io;
+    io.app_path = "GAME00001";
+    io.title_id = "GAME00001";
+    init_device_paths(io);
+    io.device_paths.savedata0 = "user/00/savedata/GAME00001";
+    fs::create_directories(root / "ux0/user/00/savedata/GAME00001");
+    fs::create_directories(root / "ux0/data");
+    const SceUID fd = open_file(io, "savedata0:a.tmp", SCE_O_WRONLY | SCE_O_CREAT, root, "test");
+    ASSERT_GE(fd, 0);
+    ASSERT_EQ(write_file(fd, "12345", 5, io, "test"), 5);
+    ASSERT_EQ(close_file(io, fd, "test"), 0);
+    ASSERT_EQ(rename(io, "savedata0:a.tmp", "savedata0:a.bin", root, "test"), 0);
+    EXPECT_TRUE(fs::exists(root / "ux0/user/00/savedata/GAME00001/a.bin"));
+    EXPECT_FALSE(fs::exists(root / "ux0/a.bin"));
+    ASSERT_EQ(rename(io, "savedata0:a.bin", "ux0:data/b.bin", root, "test"), 0);
+    EXPECT_TRUE(fs::exists(root / "ux0/data/b.bin"));
+}
+
+// The lowest order is asked first, of equal ones the last that came; a folder holds only what is inside it
+TEST(IoFiles, OverlaysAreAskedInTheirOrderAndForWholeNames) {
+    IOState io;
+    const auto add = [&](const char *dst, const char *src, uint8_t order) {
+        SceFiosProcessOverlay overlay{};
+        overlay.type = SCE_FIOS_OVERLAY_TYPE_OPAQUE;
+        overlay.order = order;
+        std::strncpy(overlay.dst, dst, sizeof(overlay.dst) - 1);
+        std::strncpy(overlay.src, src, sizeof(overlay.src) - 1);
+        return create_overlay(io, &overlay);
+    };
+    add("app0:/data", "ux0:/last", 200);
+    add("app0:/data", "ux0:/first", 10);
+    add("app0:/data", "ux0:/middle", 100);
+    ASSERT_EQ(io.overlays.size(), 3u);
+    EXPECT_EQ(io.overlays[0].src, "ux0:/first");
+    EXPECT_EQ(io.overlays[1].src, "ux0:/middle");
+    EXPECT_EQ(io.overlays[2].src, "ux0:/last");
+    EXPECT_EQ(resolve_path(io, "app0:/data2/x.bin", 0, 255), "app0:/data2/x.bin");
+    EXPECT_NE(resolve_path(io, "app0:/data/x.bin", 0, 255), "app0:/data/x.bin");
+}
+
 // Every answer here was given by a real console (lab program twin2).
 TEST(IoFiles, ErrorsAreThoseOfTheConsole) {
     const fs::path root = scratch_dir("io-errors");
@@ -1427,6 +1470,8 @@ ss::ServicesSnapshot sample_services() {
     s.codec_parts = { { 44, 0x100, 0x40000 }, { 44, 0x80000, 0x1000 } };
     s.power_callbacks = { 21, 22 };
     s.shared_screen = { 9, 8, 7 };
+    s.module_loads = { { 0x80000001, 2 } };
+    s.directories = { { 12, 3 } };
     return s;
 }
 
@@ -1519,6 +1564,10 @@ TEST(SaveStateServices, EveryBlockComesBackAndTheBytesAreStable) {
     EXPECT_EQ(parsed.voice.ports[0].type, np::Voice::FREE);
     ASSERT_EQ(parsed.codec_parts.size(), 2u);
     EXPECT_EQ(parsed.codec_parts[1].start, 0x80000u);
+    ASSERT_EQ(parsed.module_loads.size(), 1u);
+    EXPECT_EQ(parsed.module_loads[0].extra, 2u);
+    ASSERT_EQ(parsed.directories.size(), 1u);
+    EXPECT_EQ(parsed.directories[0].read, 3u);
     EXPECT_EQ(parsed.shared_screen, original.shared_screen);
     ss::BufferWriter second;
     ss::encode_services(parsed, second);
@@ -1552,7 +1601,7 @@ TEST(SaveStateServices, OldNewerAndDamagedStates) {
     size_t accepted = 0;
     for (size_t size = 1; size < whole.size(); ++size)
         accepted += ss::parse_services({ whole.data().begin(), whole.data().begin() + size }, parsed, error);
-    EXPECT_LE(accepted, 13u); // one fewer than there are blocks
+    EXPECT_LE(accepted, 15u); // one fewer than there are blocks
 }
 
 TEST(IoFiles, ANameNobodyHasYetStaysAsAskedFor) {

@@ -102,6 +102,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_applyRuntimeCoreSettings(
     jint frameLimit,
     jboolean showCompileShaders,
     jboolean pstvMode) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex()); // the session can be started, loaded into or ended meanwhile
     if (auto *emuenv = ecv::session().emuenv()) {
         auto &cfg = emuenv->cfg;
         auto &current = cfg.current_config;
@@ -141,6 +142,7 @@ extern "C" JNIEXPORT jfloat JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getLiveResolutionLimit(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
@@ -153,6 +155,7 @@ extern "C" JNIEXPORT jfloat JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getLiveResolutionMultiplier(
     JNIEnv * /*env*/,
     jobject /*thiz*/) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     auto *controller = ecv::session().controller();
     if (!emuenv || !emuenv->renderer || !controller || !controller->is_running())
@@ -166,6 +169,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplier(
     JNIEnv * /*env*/,
     jobject /*thiz*/,
     jfloat multiplier) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
@@ -189,6 +193,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplierAtBoundary(
     jobject /*thiz*/,
     jfloat multiplier,
     jboolean allow_mid_scene) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     auto *controller = ecv::session().controller();
     if (!emuenv || !controller || !controller->is_running())
@@ -206,6 +211,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveResolutionMultiplierAtBoundary(
 
 extern "C" JNIEXPORT jint JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_getLiveScreenFilterMask(JNIEnv *, jobject) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !emuenv->renderer)
         return 0;
@@ -217,6 +223,7 @@ Java_com_sbro_emucorev_core_vita_Emulator_setLiveScreenFilter(
     JNIEnv *env,
     jobject /*thiz*/,
     jstring filter) {
+    std::lock_guard lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
     if (!emuenv || !filter)
         return;
@@ -235,11 +242,14 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_sbro_emucorev_core_vita_Emulator_requestScreenshot(
     JNIEnv *env,
     jobject /*thiz*/) {
+    std::unique_lock lock(emucorev::savestate::save_state_operation_mutex());
     auto *emuenv = ecv::session().emuenv();
-    if (!emuenv)
+    auto *controller = ecv::session().controller();
+    if (!emuenv || !controller || !controller->is_running())
         return nullptr;
     fs::path saved_file;
-    if (!take_screenshot(*emuenv, saved_file))
+    // the input of the game waits for the same lock: it is not held while the file is written
+    if (!take_screenshot(*emuenv, saved_file, [&] { lock.unlock(); }))
         return nullptr;
     const std::string path = fs_utils::path_to_utf8(saved_file);
     return env->NewStringUTF(path.c_str());

@@ -266,13 +266,11 @@ static void vblank_sync_thread(EmuEnvState &emuenv) {
 
             // Deadlock breaker for stuck event flags
             constexpr uint64_t BREAK_STALL_VBLANKS = 300; // ~5s at 60Hz
-            constexpr uint64_t BREAK_SLOW_VBLANKS = 900; // ~15s fallback when guest threads still wake
             if (!emuenv.kernel.is_system_process && !never_flipped && stall_vblanks > BREAK_STALL_VBLANKS && unpaused
                 && (last_break_vblanks == 0 || vblanks - last_break_vblanks > BREAK_STALL_VBLANKS)) {
                 last_break_vblanks = vblanks;
                 const bool full_wedge = renderer_idle_vblanks > BREAK_STALL_VBLANKS && guest_idle_vblanks > BREAK_STALL_VBLANKS;
-                const bool partial_wedge = stall_vblanks > BREAK_SLOW_VBLANKS && renderer_idle_vblanks > BREAK_SLOW_VBLANKS;
-                if (!full_wedge && !partial_wedge) {
+                if (!full_wedge) {
                     LOG_WARN("HANG WATCHDOG: no flip for {} vblanks but still alive (renderer executed a command {} vblanks ago, a guest thread woke {} vblanks ago) — breaker suppressed", stall_vblanks, renderer_idle_vblanks, guest_idle_vblanks);
                 } else {
 #if !defined(NDEBUG) || ECV_ORACLE

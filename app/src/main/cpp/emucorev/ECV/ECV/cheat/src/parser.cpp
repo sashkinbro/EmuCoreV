@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -347,7 +348,12 @@ bool save_cheat_file(const CheatFile &file) {
         line[marker + 2] = cheat.enabled ? '1' : '0';
     }
 
-    std::ofstream out(file.path.c_str(), std::ios::binary | std::ios::trunc);
+    // written beside it first: a full storage or a stopped process leaves the old file whole
+    const std::filesystem::path target(file.path.c_str());
+    std::filesystem::path fresh = target;
+    fresh += ".new";
+    std::error_code error;
+    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
     if (!out.is_open()) {
         LOG_ERROR("Failed to open cheat file {} for writing", file.path);
         return false;
@@ -356,9 +362,12 @@ bool save_cheat_file(const CheatFile &file) {
     for (const auto &line : lines)
         out << line << '\n';
 
-    out.flush();
-    if (!out) {
+    out.close();
+    if (out)
+        std::filesystem::rename(fresh, target, error);
+    if (!out || error) {
         LOG_ERROR("Failed to write cheat file {}", file.path);
+        std::filesystem::remove(fresh, error);
         return false;
     }
 

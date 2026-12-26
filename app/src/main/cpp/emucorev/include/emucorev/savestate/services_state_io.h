@@ -43,6 +43,18 @@ struct ServicesSnapshot {
     std::vector<ThreadStart> threads;
     std::vector<EventFlagStart> event_flags;
 
+    // Loads of a system module beyond the first one: the game unloads it as often as it loaded it
+    struct ModuleLoads {
+        uint32_t id = 0, extra = 0;
+    };
+    std::vector<ModuleLoads> module_loads;
+    // How many entries of an open directory the game has read
+    struct Directory {
+        int32_t fd = 0;
+        uint32_t read = 0;
+    };
+    std::vector<Directory> directories;
+
     struct App {
         bool apputil_inited = false, start_event_waiting = true, photo_mounted = false, music_mounted = false;
         bool bgm_port_acquired = false, screenshot_enabled = true, screenshot_param_set = false;

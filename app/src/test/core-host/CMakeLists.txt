@@ -82,6 +82,8 @@ add_executable(core_host_tests
     http_protocol_tests.cpp
     ring_reuse_tests.cpp unread_frames_tests.cpp serial_worker_tests.cpp program_sources_tests.cpp location_map_tests.cpp code_table_tests.cpp render_thread_tools_tests.cpp
     default_uniform_reservation_tests.cpp
+    uniform_write_tests.cpp
+    sensor_history_tests.cpp
     vertex_pull_tests.cpp
     pkg_staging_tests.cpp
     arena_pins_tests.cpp
@@ -105,7 +107,7 @@ target_include_directories(core_host_tests PRIVATE
     "${CORE_ROOT}/display/include"
     "${CORE_ROOT}/renderer/include"
     "${CORE_ROOT}/shader/include"
-    "${CORE_ROOT}/gxm/include" "${CORE_ROOT}/threads/include" "${CORE_ROOT}/vkutil/include"
+    "${CORE_ROOT}/gxm/include" "${CORE_ROOT}/motion/include" "${CORE_ROOT}/threads/include" "${CORE_ROOT}/vkutil/include"
     "${CORE_ROOT}/util/include"
     "${CORE_ROOT}/mem/include"
     "${CORE_ROOT}/rtc/include"
@@ -206,7 +208,7 @@ add_executable(savestate_host_tests EXCLUDE_FROM_ALL
     "${CORE_ROOT}/io/src/device.cpp" "${CORE_ROOT}/io/src/file.cpp" "${CORE_ROOT}/io/src/filesystem.cpp"
     "${CORE_ROOT}/io/src/io.cpp" "${CORE_ROOT}/io/src/state_functions.cpp" "${CORE_ROOT}/rtc/src/rtc.cpp"
     "${CORE_ROOT}/util/src/string_utils.cpp" "${CORE_ROOT}/util/src/fs_utils.cpp")
-target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp)
+target_sources(savestate_host_tests PRIVATE archive_host_shim.cpp staged_install_tests.cpp)
 target_include_directories(savestate_host_tests PRIVATE ${SS_INCLUDES})
 target_compile_definitions(savestate_host_tests PRIVATE ${SS_DEFINES})
 set_target_properties(savestate_host_tests PROPERTIES CXX_STANDARD 23) # kernel headers use std::expected

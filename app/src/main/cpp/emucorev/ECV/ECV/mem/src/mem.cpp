@@ -204,6 +204,11 @@ void remove_constant_range(MemState &state, Address start) {
     state.constant_ranges.erase(start);
 }
 
+void clear_constant_ranges(MemState &state) {
+    const std::lock_guard<std::shared_mutex> lock(state.constant_ranges_mutex);
+    state.constant_ranges.clear();
+}
+
 bool is_constant(const MemState &state, Address addr) {
     const std::shared_lock<std::shared_mutex> lock(state.constant_ranges_mutex);
     const auto behind = state.constant_ranges.upper_bound(addr);

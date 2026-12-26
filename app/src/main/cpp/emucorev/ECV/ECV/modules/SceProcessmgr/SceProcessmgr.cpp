@@ -130,7 +130,9 @@ EXPORT(int, sceKernelGetProcessName, char *process_name, uint32_t len) {
     TRACY_FUNC(sceKernelGetProcessName, process_name, len);
     if (!process_name || len > 32 || len == 0)
         return RET_ERROR(SCE_KERNEL_ERROR_INVALID_ARGUMENT);
-    strncpy(process_name, emuenv.kernel.process_param.get(emuenv.mem)->process_name.get(emuenv.mem), len);
+    const auto *param = emuenv.kernel.process_param.get(emuenv.mem);
+    const char *name = param ? param->process_name.get(emuenv.mem) : nullptr;
+    strncpy(process_name, name ? name : "", len);
     return 0;
 }
 

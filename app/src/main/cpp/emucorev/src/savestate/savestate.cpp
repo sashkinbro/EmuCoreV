@@ -40,7 +40,9 @@
 #include <gxm/state.h>
 #include <io/functions.h>
 #include <io/state.h>
+#include <interface.h>
 #include <kernel/callback.h>
+#include <kernel/load_self.h>
 #include <kernel/state.h>
 #include <kernel/sync_primitives.h>
 #include <kernel/thread/thread_state.h>
@@ -48,7 +50,6 @@
 #include <mem/state.h>
 #include <modules/sysmem_state.h>
 #include <modules/SceAudiodec/state_snapshot.h>
-#include <modules/SceVideodec/state_snapshot.h>
 #include <modules/SceVideodec/state_snapshot.h>
 #include <ngs/state.h>
 #include <renderer/functions.h>
@@ -596,8 +597,12 @@ bool read_kernel_base(EmuEnvState &emuenv, const KernelBaseSnapshot &snapshot, s
     kernel.loaded_modules.clear();
     for (const auto &[uid, module] : snapshot.loaded_modules)
         kernel.loaded_modules.emplace(uid, module ? std::make_shared<KernelModule>(*module) : nullptr);
+    clear_constant_ranges(emuenv.mem);
+    for (const auto &[_, module] : kernel.loaded_modules)
+        if (module)
+            add_constant_segments(emuenv.mem, module->info);
     kernel.loaded_sysmodules = snapshot.loaded_sysmodules;
-    kernel.sysmodule_extra_loads.clear();
+    kernel.sysmodule_extra_loads.clear(); // restore_kernel_starts
     kernel.loaded_internal_sysmodules = snapshot.loaded_internal_sysmodules;
     kernel.export_nids = snapshot.export_nids;
     kernel.export_nids_by_lib = snapshot.export_nids_by_lib;
@@ -878,7 +883,7 @@ bool read_display(EmuEnvState &emuenv, const DisplaySnapshot &snapshot, std::str
     }
     display.vblank_count.store(snapshot.vblank_count);
     display.last_setframe_vblank_count.store(snapshot.last_setframe_vblank_count);
-    display.fps_hack = snapshot.fps_hack;
+    // fps_hack stays that of the mode chosen now (frame_rate_after_load)
     {
         const std::lock_guard<std::mutex> lock(display.mutex);
         display.vblank_callbacks.clear();
@@ -2595,6 +2600,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
     }
     LOG_DEBUG("[savestate] load: guest audio decoders restored");
 
+    drop_av_players(emuenv);
     if (reader.has_section(SectionId::VideoCodecs)) {
         videocodec::apply_state(emuenv, std::move(prepared_videocodec));
     } else {
@@ -2651,6 +2657,7 @@ Result load_state(EmuEnvState &emuenv, const fs::path &path, bool allow_cross_se
         return result;
     }
     restore_kernel_starts(emuenv, services_snapshot);
+    frame_rate_after_load(emuenv);
     LOG_DEBUG("[savestate] load: kernel sync restored");
 
     gxm_host.release();

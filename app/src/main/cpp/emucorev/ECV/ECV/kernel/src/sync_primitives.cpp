@@ -1769,6 +1769,12 @@ int KernelState::try_break_frame_sync_deadlock(std::vector<SceUID> &already_nudg
     std::vector<std::pair<SceUID, SceUInt32>> nudges;
     {
         const std::lock_guard<std::mutex> lock(mutex);
+        // A thread that still runs (a long load, unpacking) sets the flags the others wait for when it is done. Waking the idle
+        // workers before that hands them a job that is not there.
+        for (const auto &[tid, thread] : threads) {
+            if (thread->status == ThreadStatus::running)
+                return 0;
+        }
         for (auto &[uid, event] : eventflags) {
             if (std::find(already_nudged.begin(), already_nudged.end(), uid) != already_nudged.end())
                 continue;

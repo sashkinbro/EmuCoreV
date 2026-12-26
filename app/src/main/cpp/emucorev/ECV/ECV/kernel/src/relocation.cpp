@@ -698,7 +698,12 @@ bool relocate(const void *entries, uint32_t size, const SegmentInfosForReloc &se
         switch (generic_entry->format) {
         case 0: entry = static_cast<const EntryFormat0 *>(entry) + 1; break;
         case 1: entry = static_cast<const EntryFormat1 *>(entry) + 1; break;
-        case 2: entry = static_cast<const EntryFormat2 *>(entry) + 1; break;
+        case 2:
+            if (is_var_import)
+                entry = static_cast<const EntryFormat2Alt *>(entry) + 1; // three words
+            else
+                entry = static_cast<const EntryFormat2 *>(entry) + 1;
+            break;
         case 3: entry = static_cast<const EntryFormat3 *>(entry) + 1; break;
         case 4: entry = static_cast<const EntryFormat4 *>(entry) + 1; break;
         case 5: entry = static_cast<const EntryFormat5 *>(entry) + 1; break;

@@ -108,6 +108,16 @@ void kernel_fields(F &f, ServicesSnapshot &s) {
 }
 
 template <typename F>
+void module_fields(F &f, ServicesSnapshot &s) {
+    f.each(s.module_loads, [](auto &g, auto &m) { g(m.id); g(m.extra); });
+}
+
+template <typename F>
+void directory_fields(F &f, ServicesSnapshot &s) {
+    f.each(s.directories, [](auto &g, auto &d) { g(d.fd); g(d.read); });
+}
+
+template <typename F>
 void app_fields(F &f, ServicesSnapshot &s) {
     auto &a = s.app;
     f(a.apputil_inited); f(a.start_event_waiting); f(a.photo_mounted); f(a.music_mounted);
@@ -243,6 +253,8 @@ void blocks(Visit &&visit) {
     ECV_BLOCK("CDEC", codec_fields);
     ECV_BLOCK("POWR", power_fields);
     ECV_BLOCK("SHFB", screen_fields);
+    ECV_BLOCK("SYSM", module_fields);
+    ECV_BLOCK("DIRS", directory_fields);
 #undef ECV_BLOCK
 }
 

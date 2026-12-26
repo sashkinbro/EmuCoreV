@@ -43,6 +43,7 @@ bool reload(CheatState &state, const fs::path &cheats_dir, const std::string &ti
 
 // Module index 0 of a `$B2` code is whichever module is registered first.
 void add_module(CheatState &state, const CheatModule &module);
+bool has_modules(const CheatState &state);
 
 void set_buttons(CheatState &state, uint32_t buttons);
 

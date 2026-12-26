@@ -135,6 +135,8 @@ EXPORT(int, sceKernelGetModuleIdByAddr, Ptr<void> addr) {
 
 EXPORT(int, sceKernelGetModuleInfo, SceUID modid, SceKernelModuleInfo *info) {
     TRACY_FUNC(sceKernelGetModuleInfo, modid, info);
+    if (!info)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
     const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
 
     auto module = emuenv.kernel.loaded_modules.find(modid);
@@ -149,6 +151,9 @@ EXPORT(int, sceKernelGetModuleInfo, SceUID modid, SceKernelModuleInfo *info) {
 
 EXPORT(int, sceKernelGetModuleList, int flags, SceUID *modids, int *num) {
     TRACY_FUNC(sceKernelGetModuleList, flags, modids, num);
+    if (!modids || !num)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
+    const int room = *num; // of the array
     const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
     // for Maidump main module should be the last module
     int i = 0;
@@ -156,12 +161,12 @@ EXPORT(int, sceKernelGetModuleList, int flags, SceUID *modids, int *num) {
     for (auto &[module_id, module] : emuenv.kernel.loaded_modules) {
         if (module->info.path == "app0:" + emuenv.self_path) {
             main_module_id = module_id;
-        } else {
+        } else if (i < room) {
             modids[i] = module_id;
             i++;
         }
     }
-    if (main_module_id != 0) {
+    if (main_module_id != 0 && i < room) {
         modids[i] = main_module_id;
         i++;
     }

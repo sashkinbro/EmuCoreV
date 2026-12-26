@@ -689,14 +689,20 @@ fun EmulationOverlayHost(
         }
     }
 
+    // The core takes these between two operations on the session (a quick load can last seconds): one after another, never on the UI thread.
+    val coreSettingsDispatcher = remember { Dispatchers.Default.limitedParallelism(1) }
+
     fun applyRuntimeCoreSettings() {
-        activity.applyRuntimeCoreSettings(
-            config.vSync,
-            config.stretchDisplayArea,
-            config.frameLimit,
-            config.showCompileShaders,
-            config.pstvMode
-        )
+        val now = config
+        overlayScope.launch(coreSettingsDispatcher) {
+            activity.applyRuntimeCoreSettings(
+                now.vSync,
+                now.stretchDisplayArea,
+                now.frameLimit,
+                now.showCompileShaders,
+                now.pstvMode
+            )
+        }
     }
 
     // Read once at session start (so the row is ready when the menu opens) and again on every open.
@@ -1111,7 +1117,7 @@ fun EmulationOverlayHost(
             },
             onScreenFilter = { filter ->
                 persistConfig { it.copy(screenFilter = filter) }
-                activity.setLiveScreenFilter(filter)
+                overlayScope.launch(coreSettingsDispatcher) { activity.setLiveScreenFilter(filter) }
             },
             onStretchDisplay = { enabled -> persistConfig { it.copy(stretchDisplayArea = enabled) } },
             onFrameLimit = { limit -> persistConfig { it.copy(frameLimit = limit) } },

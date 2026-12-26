@@ -294,6 +294,13 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
             s.threads.push_back({ id, thread->init_priority, static_cast<int32_t>(thread->init_affinity_mask) });
         for (const auto &[id, flag] : emuenv.kernel.eventflags)
             s.event_flags.push_back({ id, static_cast<uint32_t>(flag->init_flags) });
+        for (const auto &[id, extra] : emuenv.kernel.sysmodule_extra_loads)
+            s.module_loads.push_back({ static_cast<uint32_t>(id), extra });
+    }
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.io.file_mutex);
+        for (const auto &[fd, dir] : emuenv.io.dir_entries)
+            s.directories.push_back({ fd, dir.entries_read() });
     }
     {
         auto &live = emuenv.app.services;
@@ -529,6 +536,18 @@ void restore_kernel_starts(EmuEnvState &emuenv, const ServicesSnapshot &s) {
         const auto flag = emuenv.kernel.eventflags.find(start.id);
         if (flag != emuenv.kernel.eventflags.end())
             flag->second->init_flags = static_cast<int>(start.pattern);
+    }
+    for (const auto &loads : s.module_loads) {
+        const auto id = static_cast<SceSysmoduleModuleId>(loads.id);
+        if (loads.extra && emuenv.kernel.loaded_sysmodules.contains(id))
+            emuenv.kernel.sysmodule_extra_loads[id] = loads.extra;
+    }
+    const std::lock_guard<std::mutex> files(emuenv.io.file_mutex);
+    for (const auto &saved : s.directories) {
+        const auto dir = emuenv.io.dir_entries.find(saved.fd);
+        if (dir == emuenv.io.dir_entries.end()) continue;
+        while (dir->second.entries_read() < saved.read && dir->second.get_dir_ptr())
+            ;
     }
 }
 

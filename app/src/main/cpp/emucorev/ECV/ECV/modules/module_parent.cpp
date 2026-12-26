@@ -24,6 +24,8 @@
 #include <modules/gxm_at_once.h>
 #include <modules/import_code.h>
 
+#include <cheat/functions.h>
+#include <cheat/state.h>
 #include <cpu/functions.h>
 #if ECV_ORACLE
 #include <ecv_hle_trace.h>
@@ -575,6 +577,16 @@ struct SceKernelBootimageInfo {
 
 constexpr uint32_t nid_sceKernelBootimageInfo = 0x9C08E88A;
 
+void register_cheat_module(EmuEnvState &emuenv, const SceKernelModuleInfo &info) {
+    CheatModule module;
+    module.name = std::string(info.module_name, strnlen(info.module_name, sizeof(info.module_name)));
+    for (size_t i = 0; i < module.segments.size(); i++) {
+        module.segments[i].address = info.segments[i].vaddr.address();
+        module.segments[i].size = info.segments[i].memsz;
+    }
+    cheat::add_module(emuenv.cheat, module);
+}
+
 SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
     // Check if module is already loaded
     {
@@ -626,6 +638,8 @@ SceUID load_module(EmuEnvState &emuenv, const std::string &module_path) {
         if (module_id >= 0) {
             const auto module = lock_and_find(module_id, emuenv.kernel.loaded_modules, emuenv.kernel.mutex);
             apply_guest_code_fixes(emuenv, module->info);
+            if (cheat::has_modules(emuenv.cheat)) // the main one is there: this is a module of the running game
+                register_cheat_module(emuenv, module->info);
             LOG_INFO("Module {} (at \"{}\") loaded", module->info.module_name, module_path);
         } else {
             LOG_ERROR("Failed to load module {}", module_path);

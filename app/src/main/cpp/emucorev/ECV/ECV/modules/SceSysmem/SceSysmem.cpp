@@ -327,6 +327,8 @@ EXPORT(bool, sceKernelIsPSVitaTV) {
 
 EXPORT(SceUID, sceKernelOpenMemBlock, const char *pName, int flags) {
     TRACY_FUNC(sceKernelOpenMemBlock, pName, flags);
+    if (!pName)
+        return RET_ERROR(SCE_KERNEL_ERROR_ILLEGAL_ADDR);
     const auto state = emuenv.kernel.obj_store.get<SysmemState>();
     const std::lock_guard<std::mutex> memblock_lock(state->mutex);
 

@@ -25,6 +25,9 @@
 struct KernelState;
 struct MemState;
 struct KernelModule;
+struct SceKernelModuleInfo;
 
 SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std::string &self_path, const fs::path &dump_path);
+// The segments of a module that nobody writes (the JIT may take their words as known)
+void add_constant_segments(MemState &mem, const SceKernelModuleInfo &info);
 int unload_self(KernelState &kernel, MemState &mem, KernelModule &module);

@@ -43,6 +43,8 @@ bool has_hle_implementation(uint32_t nid);
  */
 SceUID load_module(EmuEnvState &emuenv, const std::string &module_path);
 int unload_module(EmuEnvState &emuenv, SceUID module_id);
+// Makes a module known to the `$B2` cheat codes, which count the modules in the order they come.
+void register_cheat_module(EmuEnvState &emuenv, const SceKernelModuleInfo &info);
 
 uint32_t start_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, SceSize args = 0, Ptr<const void> argp = Ptr<const void>{});
 uint32_t stop_module(EmuEnvState &emuenv, const SceKernelModuleInfo &module, SceSize args = 0, Ptr<const void> argp = Ptr<const void>{});

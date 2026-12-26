@@ -58,6 +58,14 @@ static constexpr uint32_t NID_MEMMOVE = 0xAF5C218D;
 
 static constexpr bool LOG_MODULE_LOADING = false;
 
+void add_constant_segments(MemState &mem, const SceKernelModuleInfo &info) {
+    for (const auto &segment : info.segments) {
+        constexpr uint32_t executable = 1, writable = 2; // p_flags of an ELF segment
+        if (segment.size > 0 && (segment.perms & executable) && !(segment.perms & writable))
+            add_constant_range(mem, segment.vaddr.address(), segment.memsz);
+    }
+}
+
 struct VarImportsHeader {
     uint32_t unk : 4; // Must be zero
     uint32_t reloc_data_size : 24; // Size of Relocation data in bytes, includes this header.
@@ -886,11 +894,7 @@ SceUID load_self(KernelState &kernel, MemState &mem, const void *self, const std
     }
     const SceUID uid = kernel.get_next_uid();
     sceKernelModuleInfo->modid = uid;
-    for (const auto &segment : sceKernelModuleInfo->segments) {
-        constexpr uint32_t executable = 1, writable = 2; // p_flags of an ELF segment
-        if (segment.size > 0 && (segment.perms & executable) && !(segment.perms & writable))
-            add_constant_range(mem, segment.vaddr.address(), segment.memsz);
-    }
+    add_constant_segments(mem, *sceKernelModuleInfo);
     // whoever looked here ahead of time saw a module that was not complete
     for (const auto &segment : sceKernelModuleInfo->segments) {
         if (segment.size > 0)

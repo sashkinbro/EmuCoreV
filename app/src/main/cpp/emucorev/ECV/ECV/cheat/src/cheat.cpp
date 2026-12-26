@@ -608,6 +608,12 @@ void add_module(CheatState &state, const CheatModule &module) {
     state.modules.push_back(module);
 }
 
+bool has_modules(const CheatState &state) {
+    const std::lock_guard<std::mutex> lock(state.mutex);
+
+    return !state.modules.empty();
+}
+
 void set_buttons(CheatState &state, uint32_t buttons) {
     state.buttons.store(buttons, std::memory_order_relaxed);
 }

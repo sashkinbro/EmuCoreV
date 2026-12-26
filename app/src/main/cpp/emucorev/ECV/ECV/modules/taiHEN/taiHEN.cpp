@@ -24,6 +24,7 @@
 #include <modules/module_parent.h>
 #include <nids/functions.h>
 #include <util/arm.h>
+#include <util/lock_and_find.h>
 #include <util/log.h>
 #include <util/tracy.h>
 
@@ -921,13 +922,9 @@ EXPORT(SceUID, taiLoadStartKernelModuleForUser, const char *path, Ptr<void> args
     if (uid < 0)
         return uid;
 
-    {
-        const std::lock_guard<std::mutex> kernel_lock(emuenv.kernel.mutex);
-        const auto mod_it = emuenv.kernel.loaded_modules.find(uid);
-        if (mod_it != emuenv.kernel.loaded_modules.end()) {
-            start_module(emuenv, mod_it->second->info);
-        }
-    }
+    // starting makes a thread, which takes the lock of the kernel itself
+    if (const auto module = lock_and_find(uid, emuenv.kernel.loaded_modules, emuenv.kernel.mutex))
+        start_module(emuenv, module->info);
     return uid;
 }
 
@@ -941,13 +938,9 @@ EXPORT(SceUID, taiLoadStartModuleForPidForUser, const char *path, Ptr<void> args
     if (uid < 0)
         return uid;
 
-    {
-        const std::lock_guard<std::mutex> kernel_lock(emuenv.kernel.mutex);
-        const auto mod_it = emuenv.kernel.loaded_modules.find(uid);
-        if (mod_it != emuenv.kernel.loaded_modules.end()) {
-            start_module(emuenv, mod_it->second->info);
-        }
-    }
+    // starting makes a thread, which takes the lock of the kernel itself
+    if (const auto module = lock_and_find(uid, emuenv.kernel.loaded_modules, emuenv.kernel.mutex))
+        start_module(emuenv, module->info);
     return uid;
 }
 
