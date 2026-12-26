@@ -33,6 +33,7 @@
 #include <emuenv/state.h>
 #include <io/functions.h>
 
+#include <packages/staged_install.h>
 #include <packages/exfat.h>
 #include <packages/functions.h>
 #include <packages/license.h>
@@ -219,15 +220,16 @@ bool install_vci(const fs::path &vci_path, EmuEnvState &emuenv, const std::funct
         return false;
     }
     vfs::FileBuffer param;
-    fs_utils::read_data(param_sfo, param);
-    sfo::get_param_info(emuenv.app_info, param, emuenv.cfg.sys_lang);
+    if (!fs_utils::read_data(param_sfo, param) || !sfo::get_param_info(emuenv.app_info, param, emuenv.cfg.sys_lang) || emuenv.app_info.app_title_id != title_id) {
+        LOG_ERROR("VCI: param.sfo of {} cannot be read", title_id);
+        return false;
+    }
     LOG_INFO("Found {} [{}], category: {}, content id: {}", emuenv.app_info.app_title, emuenv.app_info.app_title_id, emuenv.app_info.app_category, emuenv.app_info.app_content_id);
 
     // 8) Choose the ux0 destination (a cart image is always a full app)
-    auto path{ emuenv.vita_fs_path / "ux0" };
-    path /= fs::path("app") / emuenv.app_info.app_title_id;
-    if (fs::exists(path))
-        fs::remove_all(path);
+    const fs::path output_path = emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id;
+    const fs::path path = staged_install::beside(output_path, "install");
+    staged_install::Cleanup cleanup{ path };
     emuenv.app_info.app_title += " (App)";
 
     // 9) Read the on-card RIF: gro0:/license/app/<title_id>/<*.rif>
@@ -274,12 +276,14 @@ bool install_vci(const fs::path &vci_path, EmuEnvState &emuenv, const std::funct
     const auto decrypt_progress = [&](float frac) { progress(60.f + frac * 40.f); };
     if (!decrypt_install_nonpdrm(emuenv, drmlicpath, path, decrypt_progress)) {
         LOG_ERROR("VCI: failed to decrypt {} [{}]", emuenv.app_info.app_title, emuenv.app_info.app_title_id);
-        fs::remove_all(path);
         fs::remove_all(staging);
         return false;
     }
 
     fs::remove_all(staging);
+    if (!staged_install::commit(path, output_path))
+        return false;
+    cleanup.release();
     progress(100);
     LOG_INFO("{} [{}] installed successfully!", emuenv.app_info.app_title, emuenv.app_info.app_title_id);
     return true;

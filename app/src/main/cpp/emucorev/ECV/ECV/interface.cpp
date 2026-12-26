@@ -34,6 +34,7 @@
 #include <cpu/translate_ahead.h>
 #include <kernel/state.h>
 #include <lang/state.h>
+#include <packages/staged_install.h>
 #include <packages/pkg.h>
 #include <packages/sfo.h>
 #include <packages/vci.h>
@@ -191,79 +192,6 @@ static bool is_vitamin_marker_path(const std::string &path) {
     return normalized.size() > marker.size() &&
         normalized.compare(normalized.size() - marker.size(), marker.size(), marker) == 0 &&
         normalized[normalized.size() - marker.size() - 1] == '/';
-}
-
-struct StagingDirectoryCleanup {
-    fs::path path;
-    bool active = true;
-
-    ~StagingDirectoryCleanup() {
-        if (active) {
-            boost::system::error_code error;
-            fs::remove_all(path, error);
-        }
-    }
-
-    void release() {
-        active = false;
-    }
-};
-
-static bool commit_staged_directory(const fs::path &staging_path, const fs::path &output_path) {
-    const fs::path backup_path = output_path.parent_path() /
-        (output_path.filename().string() + ".backup-" + fs::unique_path().string());
-    bool moved_existing = false;
-
-    try {
-        if (fs::exists(output_path)) {
-            fs::rename(output_path, backup_path);
-            moved_existing = true;
-        }
-        fs::rename(staging_path, output_path);
-    } catch (const fs::filesystem_error &error) {
-        LOG_ERROR("Unable to commit staged install at {}: {}", output_path, error.what());
-        if (moved_existing && !fs::exists(output_path)) {
-            try {
-                fs::rename(backup_path, output_path);
-            } catch (const fs::filesystem_error &restore_error) {
-                LOG_CRITICAL("Unable to restore previous install at {}: {}", output_path, restore_error.what());
-            }
-        }
-        return false;
-    }
-
-    if (moved_existing) {
-        boost::system::error_code error;
-        fs::remove_all(backup_path, error);
-        if (error)
-            LOG_WARN("Installed content but could not remove backup {}: {}", backup_path, error.message());
-    }
-    return true;
-}
-
-static bool apply_staged_patch(EmuEnvState &emuenv, const fs::path &patch_path) {
-    const fs::path app_path = emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id;
-    const fs::path app_staging_path = app_path.parent_path() /
-        (app_path.filename().string() + ".patch-" + fs::unique_path().string());
-    if (!fs::create_directory(app_staging_path)) {
-        LOG_ERROR("Unable to create temporary patched app directory {}", app_staging_path);
-        return false;
-    }
-    StagingDirectoryCleanup app_staging_cleanup{ app_staging_path };
-
-    if (!fs_utils::copy_directory_contents(app_path, app_staging_path)) {
-        LOG_ERROR("Unable to copy installed app to patch staging directory {}", app_staging_path);
-        return false;
-    }
-    if (!fs_utils::copy_directory_contents(patch_path, app_staging_path)) {
-        LOG_ERROR("Unable to merge patch contents into staging directory {}", app_staging_path);
-        return false;
-    }
-    if (!commit_staged_directory(app_staging_path, app_path))
-        return false;
-
-    app_staging_cleanup.release();
-    return true;
 }
 
 static bool is_nonpdrm(EmuEnvState &emuenv, const fs::path &output_path) {
@@ -427,8 +355,8 @@ static bool install_archive_content(
         LOG_ERROR("Unable to create temporary install directory {}", staging_path);
         return false;
     }
-    StagingDirectoryCleanup staging_cleanup{ staging_path };
-    StagingDirectoryCleanup decrypt_staging_cleanup{ fs_utils::path_concat(staging_path, "_dec") };
+    staged_install::Cleanup staging_cleanup{ staging_path };
+    staged_install::Cleanup decrypt_staging_cleanup{ fs_utils::path_concat(staging_path, "_dec") };
 
     float file_progress = 0;
     float decrypt_progress = 0;
@@ -504,14 +432,12 @@ static bool install_archive_content(
     }
 
     if (emuenv.app_info.app_category.contains("gp")) {
-        if (!apply_staged_patch(emuenv, staging_path))
+        if (!staged_install::merge_patch(emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id, staging_path))
             return false;
     } else {
-        if (!commit_staged_directory(staging_path, output_path))
+        if (!staged_install::commit(staging_path, output_path))
             return false;
         staging_cleanup.release();
-        if (!copy_path(output_path, emuenv.vita_fs_path, emuenv.app_info.app_title_id, emuenv.app_info.app_category))
-            return false;
     }
 
     update_progress();
@@ -712,9 +638,6 @@ static bool install_content(EmuEnvState &emuenv, const fs::path &content_path) {
         if (!set_content_path(emuenv, is_theme, dst_path))
             return false;
 
-        if (exists(dst_path))
-            fs::remove_all(dst_path);
-
     } else if (fs_utils::read_data(theme_path, buffer)) {
         set_theme_name(emuenv, buffer, fs_utils::path_to_utf8(content_path.filename()));
         dst_path /= fs::path("theme") / emuenv.app_info.app_title_id;
@@ -723,16 +646,27 @@ static bool install_content(EmuEnvState &emuenv, const fs::path &content_path) {
         return false;
     }
 
-    if (!fs_utils::copy_directory_contents(content_path, dst_path)) {
-        LOG_ERROR("Failed to copy directory to: {}", dst_path);
+    // beside it first: what is installed now stays until the new copy is whole
+    fs::create_directories(dst_path.parent_path());
+    const fs::path staging_path = dst_path.parent_path() / (dst_path.filename().string() + ".install-" + fs::unique_path().string());
+    staged_install::Cleanup staging_cleanup{ staging_path };
+    staged_install::Cleanup decrypt_staging_cleanup{ fs_utils::path_concat(staging_path, "_dec") };
+    if (!fs_utils::copy_directory_contents(content_path, staging_path)) {
+        LOG_ERROR("Failed to copy directory to: {}", staging_path);
         return false;
     }
 
-    if (fs::exists(dst_path / "sce_sys/package/") && !is_nonpdrm(emuenv, dst_path))
+    if (fs::exists(staging_path / "sce_sys/package/") && !is_nonpdrm(emuenv, staging_path))
         return false;
 
-    if (!copy_path(dst_path, emuenv.vita_fs_path, emuenv.app_info.app_title_id, emuenv.app_info.app_category))
-        return false;
+    if (emuenv.app_info.app_category.contains("gp")) {
+        if (!staged_install::merge_patch(emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id, staging_path))
+            return false;
+    } else {
+        if (!staged_install::commit(staging_path, dst_path))
+            return false;
+        staging_cleanup.release();
+    }
 
     LOG_INFO("{} [{}] installed successfully!", emuenv.app_info.app_title, emuenv.app_info.app_title_id);
 
@@ -808,6 +742,13 @@ struct FrameRateSession {
     std::string self_name;
     // Bytes the current patch overwrote, so switching modes in game can put the executable back as it was.
     std::vector<std::pair<Address, std::vector<uint8_t>>> originals;
+    // Every place a patch of either mode can write, as the executable was loaded: the memory of a quick save can hold either.
+    struct Place {
+        Address address;
+        std::vector<uint8_t> loaded, patched;
+    };
+    std::vector<Place> places;
+    int target = 0;
 };
 
 FrameRateSession &frame_rate_session() {
@@ -843,7 +784,31 @@ size_t write_frame_rate_patch(EmuEnvState &emuenv, FrameRateSession &session, co
     return written;
 }
 
+void note_frame_rate_places(EmuEnvState &emuenv, FrameRateSession &session) {
+    session.places.clear();
+    const std::string patchlist = read_text_file(emuenv.patch_path / "fps" / "patchlist.txt");
+    if (patchlist.empty())
+        return;
+    for (const int mode : { 1, 2 }) {
+        vitagrafix::FpsPatchSet set;
+        std::string error;
+        if (vitagrafix::find_fps_patches(patchlist, emuenv.io.title_id, session.self_name, session.module_nid, mode, set, &error) != vitagrafix::LookupResult::Found)
+            continue;
+        for (const auto &patch : set.patches) {
+            if (patch.seg >= MODULE_INFO_NUM_SEGMENTS)
+                continue;
+            const auto &seg = session.module_info.segments[patch.seg];
+            if (!seg.vaddr || patch.offset + patch.values.size() > seg.memsz)
+                continue;
+            const Address address = seg.vaddr.address() + patch.offset;
+            const uint8_t *now = Ptr<uint8_t>(address).get(emuenv.mem);
+            session.places.push_back({ address, { now, now + patch.values.size() }, { patch.values.begin(), patch.values.end() } });
+        }
+    }
+}
+
 int apply_frame_rate_target(EmuEnvState &emuenv, FrameRateSession &session, int target) {
+    session.target = target;
     restore_frame_rate_patch(emuenv, session);
     emuenv.display.setbuf_wait_vblanks = 0;
     emuenv.display.fps_hack = false;
@@ -897,6 +862,7 @@ static void apply_frame_rate_mode(EmuEnvState &emuenv, const SceKernelModuleInfo
     std::lock_guard lock(session.mutex);
     // A fresh executable: whatever an earlier boot patched is gone with its memory.
     session.originals.clear();
+    session.places.clear();
     session.game = is_game;
     session.module_info = module_info;
     session.module_nid = 0;
@@ -917,9 +883,27 @@ static void apply_frame_rate_mode(EmuEnvState &emuenv, const SceKernelModuleInfo
         return;
     }
 
+    note_frame_rate_places(emuenv, session);
     std::string mode_text = read_text_file(emuenv.patch_path / "fps" / (emuenv.io.title_id + ".txt"));
     mode_text.erase(std::remove_if(mode_text.begin(), mode_text.end(), [](unsigned char c) { return std::isspace(c); }), mode_text.end());
     apply_frame_rate_target(emuenv, session, mode_text == "60" ? 60 : mode_text == "30" ? 30 : 0);
+}
+
+void frame_rate_after_load(EmuEnvState &emuenv) {
+    auto &session = frame_rate_session();
+    std::lock_guard lock(session.mutex);
+    if (!session.game)
+        return;
+    // the memory is that of the save, with the patches of its mode: first the executable as it was, then the mode chosen now
+    session.originals.clear();
+    for (const auto &place : session.places) {
+        uint8_t *now = Ptr<uint8_t>(place.address).get(emuenv.mem);
+        if (std::equal(place.patched.begin(), place.patched.end(), now) && place.patched != place.loaded) {
+            std::memcpy(now, place.loaded.data(), place.loaded.size());
+            emuenv.kernel.invalidate_jit_cache(place.address, place.loaded.size());
+        }
+    }
+    apply_frame_rate_target(emuenv, session, session.target);
 }
 
 int set_frame_rate_mode(EmuEnvState &emuenv, int target) {
@@ -938,14 +922,18 @@ static void load_cheats(EmuEnvState &emuenv, const SceKernelModuleInfo &module_i
     };
     cheat::set_enabled(emuenv.cheat, emuenv.cfg.enable_cheats, emuenv.mem, invalidate_jit);
 
-    // A `$B2` code with module index 0 refers to the main executable.
-    CheatModule main_module;
-    main_module.name = std::string(module_info.module_name, strnlen(module_info.module_name, sizeof(module_info.module_name)));
-    for (size_t i = 0; i < main_module.segments.size(); i++) {
-        main_module.segments[i].address = module_info.segments[i].vaddr.address();
-        main_module.segments[i].size = module_info.segments[i].memsz;
+    // A `$B2` code with module index 0 refers to the main executable, the next ones to the modules in the order they were
+    // loaded; those that come later follow from load_module.
+    register_cheat_module(emuenv, module_info);
+    std::map<SceUID, SceKernelModulePtr> others;
+    {
+        const std::lock_guard<std::mutex> lock(emuenv.kernel.mutex);
+        for (const auto &[uid, module] : emuenv.kernel.loaded_modules)
+            if (module && module->info.modid != module_info.modid)
+                others.emplace(uid, module);
     }
-    cheat::add_module(emuenv.cheat, main_module);
+    for (const auto &[_, module] : others)
+        register_cheat_module(emuenv, module->info);
 
     if (cheat::load(emuenv.cheat, emuenv.cheat_path, emuenv.io.title_id)) {
         LOG_INFO("{} cheats are turned on for {}", cheat::enabled_cheat_count(emuenv.cheat), emuenv.io.title_id);
@@ -1114,7 +1102,14 @@ void toggle_texture_replacement(EmuEnvState &emuenv) {
 
 static std::vector<uint32_t> get_current_app_frame(EmuEnvState &emuenv, uint32_t &width, uint32_t &height) {
     // Dump the current frame from the emulator display
-    std::vector<uint32_t> frame = emuenv.renderer->dump_frame(emuenv.display, width, height);
+    // on the thread that draws: the pictures and the queue belong to it
+    std::vector<uint32_t> frame;
+    if (!emuenv.renderer || !emuenv.renderer->run_on_render_thread([&] {
+            frame = emuenv.renderer->dump_frame(emuenv.display, width, height);
+            return !frame.empty();
+        },
+            std::chrono::seconds(2)))
+        return {};
     if (frame.empty() || (frame.size() != (width * height))) {
         return {};
     }
@@ -1132,7 +1127,7 @@ void take_screenshot(EmuEnvState &emuenv) {
     take_screenshot(emuenv, saved_file);
 }
 
-bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file) {
+bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file, const std::function<void()> &taken) {
     saved_file.clear();
     if (emuenv.cfg.screenshot_format == None)
         return false;
@@ -1149,7 +1144,11 @@ bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file) {
         return false;
     }
 
-    const fs::path save_folder = emuenv.shared_path / "screenshots" / fmt::format("{}", string_utils::remove_special_chars(emuenv.current_app_title));
+    const std::string title = string_utils::remove_special_chars(emuenv.current_app_title);
+    const bool as_jpeg = emuenv.cfg.screenshot_format == JPEG;
+    const fs::path save_folder = emuenv.shared_path / "screenshots" / title;
+    if (taken)
+        taken();
     fs::create_directories(save_folder);
 
     // Millisecond timestamp plus a process-wide counter: two captures in the same second
@@ -1165,11 +1164,11 @@ bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file) {
     localtime_r(&t, &localtime);
 #endif
 
-    const auto img_format = emuenv.cfg.screenshot_format == JPEG ? ".jpg" : ".png";
-    const fs::path save_file = save_folder / fmt::format("{}_{:%Y-%m-%d-%H%M%S}-{:03}-{}{}", string_utils::remove_special_chars(emuenv.current_app_title), localtime, millis, screenshot_counter.fetch_add(1), img_format);
+    const auto img_format = as_jpeg ? ".jpg" : ".png";
+    const fs::path save_file = save_folder / fmt::format("{}_{:%Y-%m-%d-%H%M%S}-{:03}-{}{}", title, localtime, millis, screenshot_counter.fetch_add(1), img_format);
     constexpr int quality = 85; // google recommended value
     int written;
-    if (emuenv.cfg.screenshot_format == JPEG)
+    if (as_jpeg)
         written = stbi_write_jpg(fs_utils::path_to_utf8(save_file).c_str(), width, height, 4, frame.data(), quality);
     else
         written = stbi_write_png(fs_utils::path_to_utf8(save_file).c_str(), width, height, 4, frame.data(), width * 4);

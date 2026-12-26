@@ -67,8 +67,12 @@ int run_promotion(EmuEnvState &emuenv, const char *guest_path, int sync) {
     p.result = 0;
     LOG_INFO("Promoter: promoting {} ({})", guest_path, sync ? "sync" : "async");
     const auto work = [&p, folder, vita_fs_path, cache_path, sys_lang] {
-        const promote::Outcome outcome = promote::promote_folder(vita_fs_path, cache_path, sys_lang, folder);
-        p.result = static_cast<int>(outcome.error);
+        try { // a full or removed storage is an answer for the caller, not the end of the process
+            p.result = static_cast<int>(promote::promote_folder(vita_fs_path, cache_path, sys_lang, folder).error);
+        } catch (const std::exception &error) {
+            LOG_ERROR("Promoter: {} not installed: {}", folder, error.what());
+            p.result = static_cast<int>(promote::ERROR_IO);
+        }
         p.state = 0;
     };
     if (sync) {

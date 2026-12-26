@@ -5,6 +5,7 @@ package com.sbro.emucorev.data
 
 import android.content.Context
 import com.sbro.emucorev.core.EmulatorStorage
+import com.sbro.emucorev.core.InstallLeftovers
 import com.sbro.emucorev.core.SaveStateRepository
 import com.sbro.emucorev.core.TitleIds
 import com.sbro.emucorev.core.VitaGameSettingsRepository
@@ -17,7 +18,7 @@ class InstalledGameRepository {
         if (EmulatorStorage.isStorageUnavailable(context)) return emptyList()
         val root = EmulatorStorage.ux0AppRoot(context)
         return root.listFiles().orEmpty()
-            .filter(File::isDirectory)
+            .filter { it.isDirectory && !InstallLeftovers.isLeftover(it.name) }
             .map { directory ->
                 val titleId = directory.name
                 val metadata = readInstalledGameMetadata(directory)
@@ -71,8 +72,11 @@ class InstalledGameRepository {
         val safeTitleId = titleId.trim().takeIf(::isSafePathSegment) ?: return false
         val deleted = mutableListOf<File>()
         val failed = mutableListOf<File>()
+        val folders = findInstalledGameFolders(context, safeTitleId)
+        // a demo or a variant can use the saves of another title: those go with their owner only
+        val savesOfOthers = saveDirectoriesOfOthers(context, folders)
 
-        findInstalledGameFolders(context, safeTitleId).forEach { appFolder ->
+        folders.forEach { appFolder ->
             val vitaRoot = appFolder.parentFile?.parentFile?.parentFile ?: return@forEach
             // Read before the application (and its param.sfo) is gone.
             val saveDataId = readInstalledGameMetadata(appFolder).saveDataId
@@ -84,6 +88,7 @@ class InstalledGameRepository {
             )
             listOfNotNull(saveDataId, appFolder.name, safeTitleId).distinct()
                 .filter(::isSafePathSegment)
+                .filterNot { it.uppercase() in savesOfOthers }
                 .forEach { segment -> deleteSaveData(vitaRoot, segment, deleted, failed) }
         }
 
@@ -95,7 +100,13 @@ class InstalledGameRepository {
                 deleted = deleted,
                 failed = failed
             )
-            deleteSaveData(vitaRoot, safeTitleId, deleted, failed)
+            if (safeTitleId.uppercase() !in savesOfOthers) deleteSaveData(vitaRoot, safeTitleId, deleted, failed)
+            // what a killed install left of the title
+            listOf("app", "patch", "addcont").forEach { place ->
+                File(vitaRoot, "ux0/$place").listFiles(File::isDirectory).orEmpty()
+                    .filter { InstallLeftovers.ownerOf(it.name).equals(safeTitleId, ignoreCase = true) }
+                    .forEach { deleteRecursively(it, deleted, failed) }
+            }
         }
 
         // Only for a title that was there: a stray id never wipes emulator data on its own.
@@ -104,10 +115,20 @@ class InstalledGameRepository {
         return deleted.isNotEmpty() && failed.isEmpty() && findInstalledGameFolders(context, safeTitleId).isEmpty()
     }
 
+    private fun saveDirectoriesOfOthers(context: Context, folders: Set<File>): Set<String> =
+        EmulatorStorage.knownStorageRoots(context)
+            .flatMap { File(it, "vita/ux0/app").listFiles(File::isDirectory).orEmpty().toList() }
+            .filter { it !in folders && !InstallLeftovers.isLeftover(it.name) }
+            .flatMap { folder ->
+                val metadata = readInstalledGameMetadata(folder)
+                listOfNotNull(metadata.saveDataId ?: metadata.titleId ?: folder.name)
+            }
+            .mapTo(mutableSetOf()) { it.uppercase() }
+
     private fun findInstalledGameFolders(context: Context, titleId: String): Set<File> {
         return EmulatorStorage.knownStorageRoots(context)
             .map { storageRoot -> File(storageRoot, "vita/ux0/app") }
-            .flatMap { appRoot -> appRoot.listFiles().orEmpty().filter(File::isDirectory) }
+            .flatMap { appRoot -> appRoot.listFiles().orEmpty().filter { it.isDirectory && !InstallLeftovers.isLeftover(it.name) } }
             .filter { directory ->
                 directory.name.equals(titleId, ignoreCase = true) ||
                     VitaSfoParser.parse(File(directory, "sce_sys/param.sfo"))

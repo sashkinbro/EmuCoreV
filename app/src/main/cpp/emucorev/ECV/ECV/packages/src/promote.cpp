@@ -21,11 +21,13 @@
 #include <emuenv/state.h>
 #include <packages/pkg.h>
 #include <packages/sfo.h>
+#include <packages/staged_install.h>
 #include <util/fs.h>
 #include <util/log.h>
 
 #include <algorithm>
 #include <chrono>
+#include <ctime>
 #include <memory>
 #include <mutex>
 
@@ -120,6 +122,8 @@ Outcome promote_folder(const fs::path &vita_fs_path, const fs::path &cache_path,
     const fs::path staging = destination.parent_path() / (destination.filename().string() + ".promote-" + fs::unique_path().string());
     if (!move_folder(folder, staging))
         return fail(ERROR_IO, "cannot move the package folder");
+    // a moved folder keeps its old time, and what is old here is swept away as the rest of a stopped install
+    fs::last_write_time(staging, std::time(nullptr), ec);
     if (p.license_from_folder)
         license = staging / "sce_sys/package/work.bin";
 
@@ -151,15 +155,12 @@ Outcome promote_folder(const fs::path &vita_fs_path, const fs::path &cache_path,
 
     if (p.kind == Kind::Patch) {
         // the core runs a patch from the application folder it is merged into (as the app's installer does)
-        const bool merged = fs_utils::copy_directory_contents(staging, app_path);
+        const bool merged = staged_install::merge_patch(app_path, staging);
         fs::remove_all(staging, ec);
         if (!merged)
             return fail(ERROR_IO, "cannot merge the patch into the application");
     } else {
-        if (fs::exists(destination))
-            fs::remove_all(destination, ec);
-        fs::rename(staging, destination, ec);
-        if (ec) {
+        if (!staged_install::commit(staging, destination)) {
             fs::remove_all(staging, ec);
             return fail(ERROR_IO, "cannot commit the installed folder");
         }

@@ -20,6 +20,7 @@
 #include <util/exit_code.h>
 #include <util/fs.h>
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,9 +35,12 @@ ExitCode load_app(int32_t &main_module_id, EmuEnvState &emuenv, const AppLaunchR
  * frame-rate patch first. Returns 0 (own rate), 1 (patch), 2 (vblank hack), 3 (presentation cap), -1 (no game).
  */
 int set_frame_rate_mode(EmuEnvState &emuenv, int target);
+// A quick load has put the memory of the save back, patched for the mode that was on then: the mode chosen now is applied again.
+void frame_rate_after_load(EmuEnvState &emuenv);
 ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id);
 ExitCode run_app(EmuEnvState &emuenv, int32_t main_module_id, const AppLaunchRequest &launch_request);
 void toggle_texture_replacement(EmuEnvState &emuenv);
 void take_screenshot(EmuEnvState &emuenv);
 // Captures the current frame; on success returns true and sets saved_file to the written image.
-bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file);
+// `taken` runs as soon as the picture and everything else that is needed of the session has been copied: writing the file takes long
+bool take_screenshot(EmuEnvState &emuenv, fs::path &saved_file, const std::function<void()> &taken = {});

@@ -21,7 +21,8 @@ class PortedUpstreamFixesContractTest {
         assertFalse(state.contains("Address immediate_context = 0"))
 
         val gxm = native("modules/SceGxm/SceGxm.cpp")
-        assertFalse(gxm.contains("SCE_GXM_ERROR_ALREADY_INITIALIZED"))
+        val createContext = gxm.substringAfter("EXPORT(int, sceGxmCreateContext,").substringBefore("EXPORT(")
+        assertFalse(createContext.contains("SCE_GXM_ERROR_ALREADY_INITIALIZED")) // only sceGxmInitialize refuses a second call
         assertTrue(gxm.contains("emuenv.gxm.immediate_contexts.emplace(ctx, context->address())"))
         assertTrue(gxm.contains("emuenv.gxm.immediate_contexts.begin(); immediate_context != emuenv.gxm.immediate_contexts.end();"))
     }

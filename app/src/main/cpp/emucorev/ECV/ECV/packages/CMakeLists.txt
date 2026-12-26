@@ -15,6 +15,7 @@ add_library(packages STATIC
             include/packages/promote.h
             include/packages/sce_types.h
             include/packages/sfo.h
+            include/packages/staged_install.h
             include/packages/vci.h
 )
 target_include_directories(packages PUBLIC include)

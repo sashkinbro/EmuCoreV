@@ -37,6 +37,7 @@
 #include <packages/license.h>
 #include <packages/pkg.h>
 #include <packages/pkg_staging.h>
+#include <packages/staged_install.h>
 #include <packages/sce_types.h>
 #include <packages/sfo.h>
 
@@ -75,20 +76,6 @@ static int execute(std::string &zrif, fs::path &title_src, fs::path &title_dst, 
 namespace {
 
 using PkgFileHandle = std::unique_ptr<FILE, decltype(&fclose)>;
-
-struct RemovePathOnExit {
-    fs::path path;
-    bool active = true;
-
-    ~RemovePathOnExit() {
-        if (active) {
-            boost::system::error_code error;
-            fs::remove_all(path, error);
-        }
-    }
-
-    void release() { active = false; }
-};
 
 // 64-bit offsets on every host: PKGs are larger than 2 GiB and `long` is 32-bit on Windows (host installer).
 static bool seek_to(FILE *file, uint64_t offset) {
@@ -144,59 +131,6 @@ static std::optional<fs::path> safe_pkg_entry_path(std::string name) {
     for (const auto &component : components)
         output /= fs_utils::utf8_to_path(component);
     return output;
-}
-
-static bool commit_staged_directory(const fs::path &staging_path, const fs::path &output_path) {
-    const fs::path backup_path = output_path.parent_path() /
-        (output_path.filename().string() + ".backup-" + fs::unique_path().string());
-    bool moved_existing = false;
-
-    try {
-        if (fs::exists(output_path)) {
-            fs::rename(output_path, backup_path);
-            moved_existing = true;
-        }
-        fs::rename(staging_path, output_path);
-    } catch (const fs::filesystem_error &error) {
-        LOG_ERROR("Unable to commit PKG install at {}: {}", output_path, error.what());
-        if (moved_existing && !fs::exists(output_path)) {
-            try {
-                fs::rename(backup_path, output_path);
-            } catch (const fs::filesystem_error &restore_error) {
-                LOG_CRITICAL("Unable to restore previous install at {}: {}", output_path, restore_error.what());
-            }
-        }
-        return false;
-    }
-
-    if (moved_existing) {
-        boost::system::error_code error;
-        fs::remove_all(backup_path, error);
-        if (error)
-            LOG_WARN("Installed PKG but could not remove backup {}: {}", backup_path, error.message());
-    }
-    return true;
-}
-
-static bool merge_pkg_patch_into_app(EmuEnvState &emuenv, const fs::path &patch_path) {
-    const fs::path app_path = emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id;
-    const fs::path staging_path = app_path.parent_path() /
-        (app_path.filename().string() + ".patch-" + fs::unique_path().string());
-    if (!fs::create_directory(staging_path)) {
-        LOG_ERROR("Unable to create PKG patch staging directory {}", staging_path);
-        return false;
-    }
-    RemovePathOnExit cleanup{ staging_path };
-
-    if (!fs_utils::copy_directory_contents(app_path, staging_path) ||
-        !fs_utils::copy_directory_contents(patch_path, staging_path)) {
-        LOG_ERROR("Unable to merge PKG patch into staged app {}", staging_path);
-        return false;
-    }
-    if (!commit_staged_directory(staging_path, app_path))
-        return false;
-    cleanup.release();
-    return true;
 }
 
 static bool decrypt_theme_pfs(
@@ -502,9 +436,9 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
         LOG_ERROR("Unable to create PKG staging directory {}", staging_path);
         return false;
     }
-    RemovePathOnExit staging_cleanup{ staging_path };
+    staged_install::Cleanup staging_cleanup{ staging_path };
     const fs::path decrypted_path = fs_utils::path_concat(staging_path, "_dec");
-    RemovePathOnExit decrypted_cleanup{ decrypted_path };
+    staged_install::Cleanup decrypted_cleanup{ decrypted_path };
 
     const auto decrypt_ctr = [&](uint64_t byte_offset, uint8_t *data, size_t size) {
         if (size > static_cast<size_t>(INT_MAX))
@@ -658,17 +592,25 @@ bool install_pkg(const fs::path &pkg_path, EmuEnvState &emuenv, std::string &p_z
 
     bool installed = false;
     if (type == PkgType::PKG_TYPE_VITA_PATCH) {
-        installed = merge_pkg_patch_into_app(emuenv, staging_path);
+        installed = staged_install::merge_patch(emuenv.vita_fs_path / "ux0/app" / emuenv.app_info.app_title_id, staging_path);
     } else {
-        installed = commit_staged_directory(staging_path, output_path);
+        installed = staged_install::commit(staging_path, output_path);
         if (installed)
             staging_cleanup.release();
     }
     if (!installed)
         return false;
 
-    if (type != PkgType::PKG_TYPE_VITA_DLC && type != PkgType::PKG_TYPE_VITA_THEME)
-        create_license(emuenv, zrif);
+    if (type != PkgType::PKG_TYPE_VITA_DLC && type != PkgType::PKG_TYPE_VITA_THEME) {
+        if (zrif.empty()) // it was opened with its own key
+            LOG_WARN("The PKG is installed without a license");
+        else
+            installed = create_license(emuenv, zrif);
+    }
+    if (!installed) {
+        LOG_ERROR("The license of the installed PKG cannot be stored");
+        return false;
+    }
 
     report_progress(100);
     return true;

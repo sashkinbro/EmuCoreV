@@ -6,6 +6,7 @@ package com.sbro.emucorev.core
 import android.content.Context
 import android.os.Environment
 import com.sbro.emucorev.data.AppPreferences
+import com.sbro.emucorev.data.SaveDirectoryExchange
 import java.io.File
 
 data class VitaStorageLocation(
@@ -203,7 +204,14 @@ object EmulatorStorage {
             }
         }
 
-        if (!storageUnavailable) purgeOrphanedInstallStaging(context)
+        if (!storageUnavailable) {
+            purgeOrphanedInstallStaging(context)
+            val _ = runCatching { InstallLeftovers.sweep(context) }
+            // the save of a process that ended in the middle of an import
+            File(vitaRoot, "ux0/user").listFiles(File::isDirectory).orEmpty().forEach { user ->
+                val _ = runCatching { SaveDirectoryExchange.recover(File(user, LEGACY_SAVE_DATA_SEGMENT)) }
+            }
+        }
     }
 
     /**
@@ -217,7 +225,7 @@ object EmulatorStorage {
     private fun purgeOrphanedInstallStaging(context: Context) {
         // An install in another process (or an earlier prepareRuntime caller) may be using the
         // staging directories right now; only a stale or absent marker means they are orphaned.
-        if (isInstallMarkerActive(installMarker(context).lastModified(), System.currentTimeMillis())) return
+        if (isInstallRunning(context)) return
         val stagingDirs = buildSet {
             add(File(runtimeRoot(context), "cache/install_cache"))
             add(File(storageRoot(context), "cache/install_cache"))
@@ -237,6 +245,9 @@ object EmulatorStorage {
     internal const val INSTALL_MARKER_STALE_MS = 30 * 60 * 1000L
 
     private fun installMarker(context: Context) = File(runtimeRoot(context), INSTALL_MARKER_NAME)
+
+    fun isInstallRunning(context: Context): Boolean =
+        isInstallMarkerActive(installMarker(context).lastModified(), System.currentTimeMillis())
 
     /** An install heartbeat is live while it was refreshed within [INSTALL_MARKER_STALE_MS]. */
     internal fun isInstallMarkerActive(lastModifiedMs: Long, nowMs: Long): Boolean =
@@ -415,7 +426,9 @@ object EmulatorStorage {
         migrationItems.forEach { name ->
             val source = File(sourceRoot, name)
             if (source.exists()) {
-                copyMissing(source, File(targetRoot, name)) { copiedDelta, skippedDelta, current ->
+                // on the storage of the target, outside of what is moved: the next move does not carry it along
+                val replaced = File(targetRoot, "replaced-saves/${System.currentTimeMillis()}")
+                StorageCopy(replaced) { copiedDelta, skippedDelta, current ->
                     copied += copiedDelta
                     skipped += skippedDelta
                     onProgress?.invoke(
@@ -428,7 +441,7 @@ object EmulatorStorage {
                             currentPath = current.relativeToOrSelf(sourceRoot).path
                         )
                     )
-                }
+                }.copy(source, File(targetRoot, name))
             }
         }
         return StorageMigrationResult(
@@ -437,34 +450,6 @@ object EmulatorStorage {
             copiedFiles = copied,
             skippedFiles = skipped
         )
-    }
-
-    private fun copyMissing(
-        source: File,
-        target: File,
-        onFileVisited: (copiedDelta: Int, skippedDelta: Int, current: File) -> Unit
-    ): Pair<Int, Int> {
-        if (source.isDirectory) {
-            if (!target.exists()) {
-                target.mkdirs()
-            }
-            var copied = 0
-            var skipped = 0
-            source.listFiles().orEmpty().forEach { child ->
-                val result = copyMissing(child, File(target, child.name), onFileVisited)
-                copied += result.first
-                skipped += result.second
-            }
-            return copied to skipped
-        }
-        if (target.exists()) {
-            onFileVisited(0, 1, source)
-            return 0 to 1
-        }
-        target.parentFile?.mkdirs()
-        source.copyTo(target, overwrite = false)
-        onFileVisited(1, 0, source)
-        return 1 to 0
     }
 
     private fun File.countFiles(): Int {
@@ -478,7 +463,7 @@ object EmulatorStorage {
         val legacyCache = File(legacyBase, "vita_cache")
         val targetCache = cacheRoot(context)
         if (legacyCache.exists() && legacyCache.absolutePath != targetCache.absolutePath) {
-            copyMissing(legacyCache, targetCache) { _, _, _ -> }
+            StorageCopy().copy(legacyCache, targetCache)
         }
     }
 
