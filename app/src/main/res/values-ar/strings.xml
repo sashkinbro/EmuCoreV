@@ -51,7 +51,10 @@
     <string name="nav_setup">الألعاب</string>
     <string name="nav_library">المكتبة</string>
     <string name="nav_vita_mode">وضع PS Vita</string>
-    <string name="vita_mode_requires_firmware">يحتاج وضع PS Vita إلى البرامج الثابتة. ثبّتها أولًا من شاشة الألعاب.</string>
+    <string name="vita_mode_requires_firmware">يحتاج وضع PS Vita إلى البرامج الثابتة. ثبّتها أولًا: الإعدادات › النظام.</string>
+    <string name="settings_help_firmware_base">تحتوي البرامج الثابتة الأساسية على ملفات نظام PS Vita. بدونها لا تعمل الألعاب ولا وضع PS Vita. نزّلها من هنا أو اختر ملف PUP موجودًا لديك. إعادة التثبيت تصلح ملفات النظام التالفة، وتبقى الألعاب والحفظ كما هي.</string>
+    <string name="settings_help_firmware_fonts">تعرض حزمة الخطوط نص نوافذ النظام والرسائل ولوحة المفاتيح على الشاشة. بدونها لا تعمل الألعاب وتظهر مربعات فارغة مكان الحروف. نزّلها من هنا أو اختر ملف PUP موجودًا لديك. إعادة التثبيت لا تمس الألعاب ولا الحفظ.</string>
+    <string name="settings_firmware_reinstall_message">تحل الملفات الجديدة محل القديمة فقط عندما يصبح كل شيء جاهزًا. تبقى الألعاب والحفظ والإعدادات كما هي.</string>
     <string name="nav_game_manager">مدير الألعاب</string>
     <string name="nav_play_time">وقت اللعب</string>
     <string name="nav_save_manager">ملفات الحفظ</string>

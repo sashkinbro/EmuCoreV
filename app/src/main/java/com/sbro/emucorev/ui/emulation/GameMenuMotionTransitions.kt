@@ -18,9 +18,16 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.sbro.emucorev.data.GameMenuMotionPart
 import com.sbro.emucorev.data.GameMenuMotionSpec
 import kotlin.math.roundToInt
+
+/** The menu sits at the end edge: the right one, or the left one in a right-to-left language. */
+@Composable
+internal fun gameMenuSideIsRight(): Boolean = LocalLayoutDirection.current == LayoutDirection.Ltr
 
 /**
  * Turns a [GameMenuMotionSpec] into Compose transitions. [sideIsRight] says which screen edge the menu

@@ -53,7 +53,10 @@
     <string name="nav_setup">Gry</string>
     <string name="nav_library">Biblioteka</string>
     <string name="nav_vita_mode">Tryb PS Vita</string>
-    <string name="vita_mode_requires_firmware">Tryb PS Vita wymaga oprogramowania układowego. Najpierw zainstaluj je na ekranie Gry.</string>
+    <string name="vita_mode_requires_firmware">Tryb PS Vita wymaga oprogramowania układowego. Najpierw je zainstaluj: Ustawienia › System.</string>
+    <string name="settings_help_firmware_base">Bazowe oprogramowanie układowe zawiera pliki systemowe PS Vita. Bez niego nie uruchomią się gry ani tryb PS Vita. Pobierz je tutaj lub wybierz posiadany plik PUP. Ponowna instalacja naprawia uszkodzone pliki systemowe, a gry i zapisy pozostają.</string>
+    <string name="settings_help_firmware_fonts">Pakiet czcionek wyświetla tekst okien systemowych, komunikatów i klawiatury ekranowej. Bez niego gry się nie uruchamiają, a zamiast liter widać puste kwadraty. Pobierz go tutaj lub wybierz posiadany plik PUP. Ponowna instalacja nie narusza gier ani zapisów.</string>
+    <string name="settings_firmware_reinstall_message">Nowe pliki zastąpią stare dopiero wtedy, gdy wszystko będzie gotowe. Gry, zapisy i ustawienia pozostaną.</string>
     <string name="nav_game_manager">Menedżer gier</string>
     <string name="nav_play_time">Czas gry</string>
     <string name="nav_achievements">Osiągnięcia</string>

@@ -51,7 +51,10 @@
     <string name="nav_setup">Oyunlar</string>
     <string name="nav_library">Kütüphane</string>
     <string name="nav_vita_mode">PS Vita modu</string>
-    <string name="vita_mode_requires_firmware">PS Vita modu için ürün yazılımı gerekir. Önce Oyunlar ekranından yükleyin.</string>
+    <string name="vita_mode_requires_firmware">PS Vita modu için ürün yazılımı gerekir. Önce yükleyin: Ayarlar › Sistem.</string>
+    <string name="settings_help_firmware_base">Temel ürün yazılımı PS Vita sistem dosyalarını içerir. O olmadan oyunlar ve PS Vita modu başlamaz. Buradan indirin veya elinizdeki bir PUP dosyasını seçin. Yeniden yüklemek bozuk sistem dosyalarını onarır; oyunlar ve kayıtlar kalır.</string>
+    <string name="settings_help_firmware_fonts">Yazı tipi paketi sistem pencerelerinin, iletilerin ve ekran klavyesinin metnini gösterir. O olmadan oyunlar başlamaz ve harflerin yerinde boş kutular görünür. Buradan indirin veya elinizdeki bir PUP dosyasını seçin. Yeniden yüklemek oyunlara ve kayıtlara dokunmaz.</string>
+    <string name="settings_firmware_reinstall_message">Yeni dosyalar, ancak her şey hazır olduğunda eskilerin yerini alır. Oyunlar, kayıtlar ve ayarlar kalır.</string>
     <string name="nav_catalog">Katalog</string>
     <string name="nav_settings">Ayarlar</string>
     <string name="library_title">Oyun kütüphanesi</string>

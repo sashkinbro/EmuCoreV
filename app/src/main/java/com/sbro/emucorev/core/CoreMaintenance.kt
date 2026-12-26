@@ -25,9 +25,19 @@ internal val REGENERABLE_CORE_ENTRIES =
  */
 internal const val KEPT_CORE_CACHE = "cache/shaders"
 
-/** Deletes regenerable core entries; the shader cache and user files such as patches, play time and saves stay. */
+/**
+ * Packages copied here wait for their installation. The first installation after an app update starts the reset itself,
+ * so the reset must not delete the very file that is about to be installed. What is orphaned here is removed by
+ * EmulatorStorage.prepareRuntime.
+ */
+internal const val KEPT_INSTALL_STAGING = "cache/install_cache"
+
+private fun keptEntries(runtimeRoot: File): Set<File> =
+    setOf(File(runtimeRoot, KEPT_CORE_CACHE), File(runtimeRoot, KEPT_INSTALL_STAGING))
+
+/** Deletes regenerable core entries; the shader cache, waiting packages and user files (patches, play time, saves) stay. */
 internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
-    val kept = File(runtimeRoot, KEPT_CORE_CACHE)
+    val kept = keptEntries(runtimeRoot)
     var deletedFiles = 0
     for (name in REGENERABLE_CORE_ENTRIES) {
         val entry = File(runtimeRoot, name)
@@ -36,8 +46,8 @@ internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
                 if (entry.delete()) deletedFiles++
             }
             entry.isDirectory -> {
-                entry.walkBottomUp().onEnter { it != kept }.forEach { child ->
-                    if (child == entry || child == kept) return@forEach
+                entry.walkBottomUp().onEnter { it !in kept }.forEach { child ->
+                    if (child == entry || child in kept) return@forEach
                     if (child.isFile) {
                         if (child.delete()) deletedFiles++
                     } else if (child.isDirectory) {
@@ -51,11 +61,13 @@ internal fun clearRegenerableCoreState(runtimeRoot: File): Int {
     return deletedFiles
 }
 
-/** An entry that is still there although it had to go; the folder around the kept shader cache is not one. */
+/**
+ * A file that is still there although it had to go. Empty folders do not count: the app start creates them anew at the
+ * same time (EmulatorStorage.prepareRuntime), and that used to fail the whole reset now and then.
+ */
 internal fun isLeftOver(runtimeRoot: File, name: String): Boolean {
-    val entry = File(runtimeRoot, name)
-    val kept = File(runtimeRoot, KEPT_CORE_CACHE)
-    return entry.exists() && !(kept.exists() && entry.listFiles()?.all { it == kept } == true)
+    val kept = keptEntries(runtimeRoot)
+    return File(runtimeRoot, name).walkTopDown().onEnter { it !in kept }.any { it.isFile }
 }
 
 internal enum class CoreUpdateResetAction { NONE, STORE_SILENTLY, RESET_AUTOMATICALLY }

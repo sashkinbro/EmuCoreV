@@ -30,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -64,7 +66,11 @@ import com.sbro.emucorev.ui.feedback.FeedbackScreen
 import com.sbro.emucorev.ui.gamemanager.GameManagerScreen
 import com.sbro.emucorev.ui.home.HomeScreen
 import com.sbro.emucorev.ui.library.LibraryScreen
+import com.sbro.emucorev.ui.onboarding.FirmwareDownloadStatus
+import com.sbro.emucorev.ui.onboarding.FirmwareDownloadViewModel
 import com.sbro.emucorev.ui.onboarding.OnboardingScreen
+import com.sbro.emucorev.ui.settings.FirmwareSetup
+import com.sbro.emucorev.ui.settings.LocalFirmwareSetup
 import com.sbro.emucorev.ui.playtime.PlayTimeScreen
 import com.sbro.emucorev.ui.projects.OurProjectsScreen
 import com.sbro.emucorev.ui.profile.MyListsScreen
@@ -82,6 +88,11 @@ import com.sbro.emucorev.ui.settings.SettingsViewModel
 import com.sbro.emucorev.ui.settings.VitaLanguageScreen
 import com.sbro.emucorev.ui.settings.settingsTabFromRoute
 import com.sbro.emucorev.ui.setup.InstallGameChoiceDialog
+import com.sbro.emucorev.ui.setup.InstallOperation
+import com.sbro.emucorev.ui.setup.InstallStatus
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import com.sbro.emucorev.ui.setup.ArchivePackageSelectionDialog
 import com.sbro.emucorev.ui.setup.SetupInstallDialog
 import com.sbro.emucorev.ui.setup.SetupInstallViewModel
@@ -152,6 +163,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     val context = LocalContext.current
     val preferences = remember(context) { AppPreferences(context) }
     val installViewModel: SetupInstallViewModel = viewModel()
+    val firmwareDownloads: FirmwareDownloadViewModel = viewModel()
     val settingsViewModel: SettingsViewModel = viewModel()
     val installUiState by installViewModel.uiState.collectAsState()
     val archivePackageSelection by installViewModel.archivePackageSelection.collectAsState()
@@ -195,6 +207,30 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             android.util.Log.e("CoreMaintenance", "Automatic core reset failed", error)
             Toast.makeText(context, R.string.settings_clear_cache_failed, Toast.LENGTH_LONG).show()
             coreMaintenanceReady.complete(false)
+        }
+    }
+
+    // A finished download is installed as soon as the installer is free, whichever screen is open.
+    LaunchedEffect(firmwareDownloads, installViewModel) {
+        combine(firmwareDownloads.state, installViewModel.uiState) { download, install ->
+            download.resultFileUri?.takeIf { install.status != InstallStatus.Running }
+        }.distinctUntilChanged().filterNotNull().collect { downloaded ->
+            installViewModel.installFirmware(downloaded)
+            firmwareDownloads.consumeResult()
+        }
+    }
+    val firmwareWork by remember(firmwareDownloads, installViewModel) {
+        combine(firmwareDownloads.state, installViewModel.uiState) { download, install ->
+            download.status == FirmwareDownloadStatus.Running ||
+                install.status == InstallStatus.Running && install.operation == InstallOperation.Firmware
+        }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    if (firmwareWork) {
+        // With the screen off the system may cut the network of the app in the middle of the download.
+        val view = LocalView.current
+        DisposableEffect(view) {
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = false }
         }
     }
 
@@ -304,14 +340,23 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     }
 
 
+    val openFirmwareSettings = {
+        navController.navigate(settingsRoute(SettingsTab.System)) { launchSingleTop = true }
+    }
     val launchInstalledGame: (String) -> Unit = { titleId ->
         launchScope.launch {
             // Cache/config migration must finish before the core can read or recreate them.
             if (!coreMaintenanceReady.await()) return@launch
             when (VitaLaunchBridge.launchInstalledTitle(context, titleId)) {
                 VitaLaunchBridge.LaunchResult.Success, VitaLaunchBridge.LaunchResult.Busy -> Unit
-                VitaLaunchBridge.LaunchResult.MissingFirmware -> Toast.makeText(context, launchRequiresFirmwareMessage, Toast.LENGTH_SHORT).show()
-                VitaLaunchBridge.LaunchResult.MissingFirmwareUpdate -> Toast.makeText(context, launchRequiresFirmwareUpdateMessage, Toast.LENGTH_SHORT).show()
+                VitaLaunchBridge.LaunchResult.MissingFirmware -> {
+                    Toast.makeText(context, launchRequiresFirmwareMessage, Toast.LENGTH_LONG).show()
+                    openFirmwareSettings()
+                }
+                VitaLaunchBridge.LaunchResult.MissingFirmwareUpdate -> {
+                    Toast.makeText(context, launchRequiresFirmwareUpdateMessage, Toast.LENGTH_LONG).show()
+                    openFirmwareSettings()
+                }
                 VitaLaunchBridge.LaunchResult.StorageUnavailable -> Toast.makeText(context, storageUnavailableMessage, Toast.LENGTH_LONG).show()
                 VitaLaunchBridge.LaunchResult.Failure -> Toast.makeText(context, gameLaunchFailed, Toast.LENGTH_SHORT).show()
             }
@@ -355,7 +400,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
             context.startActivity(com.sbro.emucorev.core.vita.NativeLibraryMode.intent(context))
         } else {
             Toast.makeText(context, vitaModeRequiresFirmware, Toast.LENGTH_LONG).show()
-            navController.navigate(ROUTE_SETUP) { launchSingleTop = true }
+            openFirmwareSettings()
         }
     }
     val openStore: (String?) -> Unit = { tab ->
@@ -366,6 +411,12 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
     CompositionLocalProvider(
         LocalOpenProjects provides navigateProjects,
         LocalOpenHub provides navigateHub,
+        LocalFirmwareSetup provides FirmwareSetup(
+            baseInstalled = firmwareInstalled,
+            fontsInstalled = firmwareUpdateInstalled,
+            downloads = firmwareDownloads,
+            onChooseFile = openFirmwareInstall
+        ),
         LocalOpenVitaMode provides openVitaMode.takeIf { com.sbro.emucorev.BuildConfig.NATIVE_SHELL },
         com.sbro.emucorev.ui.store.LocalOpenStore provides openStore
     ) {
@@ -403,7 +454,7 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     firmwareUpdateInstalled = firmwareUpdateInstalled,
                     onInstallFirmware = openFirmwareInstall,
                     onInstallFirmwareUpdate = openFirmwareInstall,
-                    onInstallDownloadedFirmware = installViewModel::installFirmware,
+                    firmwareDownloadViewModel = firmwareDownloads,
                     onComplete = {
                         showWelcomeDialog = !preferences.welcomeDialogShown
                         navController.navigate(ROUTE_LIBRARY) {

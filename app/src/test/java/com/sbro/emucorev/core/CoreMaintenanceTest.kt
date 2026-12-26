@@ -67,6 +67,25 @@ class CoreMaintenanceTest {
     }
 
     @Test
+    fun `reset leaves a package that waits for its installation and ignores empty folders`() {
+        val root = Files.createTempDirectory("core-maintenance-staging").toFile()
+        try {
+            val waiting = File(File(root, "cache/install_cache").apply { mkdirs() }, "PSVUPDAT.PUP").apply { writeText("SCEUF") }
+            File(File(root, "cache/logs").apply { mkdirs() }, "ecv.log").writeText("log")
+
+            assertEquals(1, clearRegenerableCoreState(root))
+
+            assertEquals("SCEUF", waiting.readText())
+            // the app start creates its folders again while the reset runs
+            File(root, "cache/logs").mkdirs()
+            File(root, "shaderlog").mkdirs()
+            assertTrue(REGENERABLE_CORE_ENTRIES.none { isLeftOver(root, it) })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `reset tolerates a runtime root without regenerable entries`() {
         val root = Files.createTempDirectory("core-maintenance-empty").toFile()
         try {

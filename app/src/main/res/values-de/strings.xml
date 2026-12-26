@@ -49,7 +49,10 @@
     <string name="nav_setup">Spiele</string>
     <string name="nav_library">Bibliothek</string>
     <string name="nav_vita_mode">PS-Vita-Modus</string>
-    <string name="vita_mode_requires_firmware">Der PS-Vita-Modus benötigt die Firmware. Installiere sie zuerst im Bereich „Spiele“.</string>
+    <string name="vita_mode_requires_firmware">Der PS-Vita-Modus benötigt die Firmware. Installiere sie zuerst: Einstellungen › System.</string>
+    <string name="settings_help_firmware_base">Die Basis-Firmware enthält die Systemdateien der PS Vita. Ohne sie starten weder Spiele noch der PS-Vita-Modus. Lade sie hier herunter oder wähle eine vorhandene PUP-Datei. Eine erneute Installation repariert beschädigte Systemdateien; Spiele und Spielstände bleiben erhalten.</string>
+    <string name="settings_help_firmware_fonts">Das Schriftpaket zeigt den Text von Systemfenstern, Meldungen und der Bildschirmtastatur. Ohne es starten Spiele nicht, und statt Buchstaben erscheinen leere Kästchen. Lade es hier herunter oder wähle eine vorhandene PUP-Datei. Eine erneute Installation lässt Spiele und Spielstände unberührt.</string>
+    <string name="settings_firmware_reinstall_message">Die neuen Dateien ersetzen die alten erst, wenn alles bereit ist. Spiele, Spielstände und Einstellungen bleiben erhalten.</string>
     <string name="nav_catalog">Katalog</string>
     <string name="nav_settings">Einstellungen</string>
     <string name="library_title">Spielebibliothek</string>

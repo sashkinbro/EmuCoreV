@@ -49,7 +49,10 @@
     <string name="nav_setup">游戏</string>
     <string name="nav_library">收藏库</string>
     <string name="nav_vita_mode">PS Vita 模式</string>
-    <string name="vita_mode_requires_firmware">PS Vita 模式需要固件。请先在“游戏”界面安装。</string>
+    <string name="vita_mode_requires_firmware">PS Vita 模式需要固件。请先安装：设置 › 系统。</string>
+    <string name="settings_help_firmware_base">基础固件包含 PS Vita 的系统文件。没有它，游戏和 PS Vita 模式都无法启动。可在此下载，或选择您已有的 PUP 文件。重新安装可修复损坏的系统文件，游戏和存档会保留。</string>
+    <string name="settings_help_firmware_fonts">字体包用于显示系统窗口、消息和屏幕键盘的文字。没有它，游戏无法启动，文字会变成空白方框。可在此下载，或选择您已有的 PUP 文件。重新安装不会影响游戏和存档。</string>
+    <string name="settings_firmware_reinstall_message">只有在一切准备就绪后，新文件才会替换旧文件。游戏、存档和设置都会保留。</string>
     <string name="nav_catalog">目录</string>
     <string name="nav_settings">设置</string>
     <string name="library_title">游戏收藏库</string>

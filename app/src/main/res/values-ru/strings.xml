@@ -49,7 +49,10 @@
     <string name="nav_setup">Игры</string>
     <string name="nav_library">Библиотека</string>
     <string name="nav_vita_mode">Режим PS Vita</string>
-    <string name="vita_mode_requires_firmware">Для режима PS Vita нужна прошивка. Сначала установите её на экране «Игры».</string>
+    <string name="vita_mode_requires_firmware">Для режима PS Vita нужна прошивка. Сначала установите её: Настройки › Система.</string>
+    <string name="settings_help_firmware_base">Базовая прошивка содержит системные файлы PS Vita. Без неё не запускаются игры и режим PS Vita. Скачайте её здесь или выберите имеющийся файл PUP. Повторная установка чинит повреждённые системные файлы, а игры и сохранения остаются.</string>
+    <string name="settings_help_firmware_fonts">Пакет шрифтов показывает текст системных окон, сообщений и экранной клавиатуры. Без него игры не запускаются, а вместо букв видны пустые квадратики. Скачайте его здесь или выберите имеющийся файл PUP. Повторная установка не затрагивает игры и сохранения.</string>
+    <string name="settings_firmware_reinstall_message">Новые файлы заменят старые только тогда, когда всё будет готово. Игры, сохранения и настройки останутся.</string>
     <string name="nav_catalog">Каталог</string>
     <string name="nav_settings">Настройки</string>
     <string name="library_title">Библиотека игр</string>

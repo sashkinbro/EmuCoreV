@@ -10,6 +10,7 @@ import com.sbro.emucorev.R
 import com.sbro.emucorev.core.DocumentPathResolver
 import com.sbro.emucorev.core.EmulatorStorage
 import com.sbro.emucorev.core.FirmwareInstallPreflight
+import com.sbro.emucorev.core.FirmwareInstallResult
 import com.sbro.emucorev.core.FirmwareInstallStatus
 import com.sbro.emucorev.core.FirmwareProgressDetail
 import com.sbro.emucorev.core.InstallStateBus
@@ -143,10 +144,13 @@ class SetupInstallViewModel(application: Application) : AndroidViewModel(applica
                 finishNoSpace(FirmwareInstallPreflight.requiredBytes(packageBytes))
                 return@runInstall
             }
-            val result = VitaInstallBridge.installFirmware(appContext, path, systemLanguage())
+            val result = installFirmwarePackage(path)
             Log.i(TAG, "Firmware install finished: ${result.status} version='${result.version}' ${result.detail.orEmpty()}")
             when (result.status) {
-                FirmwareInstallStatus.OK -> finishSuccess(appContext.getString(R.string.install_dialog_firmware_done))
+                FirmwareInstallStatus.OK -> {
+                    EmulatorStorage.deleteDownloadedFirmware(appContext, path)
+                    finishSuccess(appContext.getString(R.string.install_dialog_firmware_done))
+                }
                 FirmwareInstallStatus.CANCELLED -> finishCancelled()
                 FirmwareInstallStatus.NO_SPACE -> finishNoSpace(result.requiredBytes)
                 else -> {
@@ -158,6 +162,26 @@ class SetupInstallViewModel(application: Application) : AndroidViewModel(applica
                 }
             }
         }
+    }
+
+    /**
+     * The package itself is checked before anything is replaced, so a failure to write or to start the core says nothing
+     * about it: it is installed once more before the user hears of an error.
+     */
+    private fun installFirmwarePackage(path: String): FirmwareInstallResult {
+        fun attempt() = try {
+            VitaInstallBridge.installFirmware(appContext, path, systemLanguage())
+        } catch (error: Exception) {
+            FirmwareInstallResult(FirmwareInstallStatus.INTERNAL, detail = error.toString())
+        } catch (error: LinkageError) {
+            FirmwareInstallResult(FirmwareInstallStatus.INTERNAL, detail = error.toString())
+        }
+
+        val first = attempt()
+        val temporary = first.status == FirmwareInstallStatus.IO_ERROR || first.status == FirmwareInstallStatus.INTERNAL
+        if (!temporary || firmwareCancelRequested) return first
+        Log.w(TAG, "Firmware install failed (${first.status} ${first.detail.orEmpty()}); trying once more")
+        return attempt()
     }
 
     fun installContent(uriString: String, repairArchive: Boolean = false) {

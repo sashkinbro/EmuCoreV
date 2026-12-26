@@ -53,7 +53,10 @@
     <string name="nav_setup">Games</string>
     <string name="nav_library">Library</string>
     <string name="nav_vita_mode">PS Vita mode</string>
-    <string name="vita_mode_requires_firmware">PS Vita mode needs the firmware. Install it on the Games screen first.</string>
+    <string name="vita_mode_requires_firmware">PS Vita mode needs the firmware. Install it first: Settings › System.</string>
+    <string name="settings_help_firmware_base">The base firmware holds the PS Vita system files. Games and the PS Vita mode do not start without it. Download it here or choose a PUP file you already have. Installing it again repairs damaged system files; games and saves stay.</string>
+    <string name="settings_help_firmware_fonts">The font package draws the text of system windows, messages and the on-screen keyboard. Without it games do not start and text turns into empty boxes. Download it here or choose a PUP file you already have. Installing it again does not touch games and saves.</string>
+    <string name="settings_firmware_reinstall_message">The new files replace the old ones only when everything is ready. Games, saves and settings stay.</string>
     <string name="nav_game_manager">Game Manager</string>
     <string name="nav_play_time">Play Time</string>
     <string name="nav_achievements">Achievements</string>

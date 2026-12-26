@@ -107,7 +107,9 @@ import com.sbro.emucorev.ui.common.AppDialog as Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sbro.emucorev.R
+import com.sbro.emucorev.core.FirmwareInstallPreflight
 import com.sbro.emucorev.core.FirmwareKind
+import com.sbro.emucorev.core.FirmwareSources
 import com.sbro.emucorev.core.VitaStorageLocation
 import com.sbro.emucorev.ui.common.rememberDebouncedClick
 import com.sbro.emucorev.ui.pro.ProBenefitCards
@@ -127,7 +129,6 @@ fun OnboardingScreen(
     firmwareUpdateInstalled: Boolean,
     onInstallFirmware: () -> Unit,
     onInstallFirmwareUpdate: () -> Unit,
-    onInstallDownloadedFirmware: (String) -> Unit = {},
     firmwareDownloadViewModel: FirmwareDownloadViewModel = viewModel(),
     viewModel: OnboardingViewModel = viewModel()
 ) {
@@ -148,13 +149,6 @@ fun OnboardingScreen(
     LaunchedEffect(pagerState.currentPage) {
         if (!television && pagerState.currentPage != uiState.currentPage) {
             viewModel.setCurrentPage(pagerState.currentPage)
-        }
-    }
-    LaunchedEffect(downloadState.status, downloadState.resultFileUri) {
-        val resultUri = downloadState.resultFileUri
-        if (downloadState.status == FirmwareDownloadStatus.Completed && resultUri != null) {
-            onInstallDownloadedFirmware(resultUri)
-            firmwareDownloadViewModel.consumeResult()
         }
     }
     LaunchedEffect(uiState.storageErrorMessage) {
@@ -1026,9 +1020,14 @@ internal fun firmwareDownloadStatusText(
             stringResource(R.string.onboarding_firmware_downloading, percent)
         }
 
-        FirmwareDownloadStatus.Failed -> stringResource(
-            if (state.corruptDownload) R.string.onboarding_firmware_download_corrupt else R.string.onboarding_firmware_download_failed
-        )
+        FirmwareDownloadStatus.Failed -> when {
+            state.storageFull -> stringResource(
+                R.string.install_dialog_firmware_no_space,
+                (FirmwareInstallPreflight.requiredBytes(FirmwareSources.forKind(kind).sizeBytes) / (1024L * 1024L)).toInt()
+            )
+            state.corruptDownload -> stringResource(R.string.onboarding_firmware_download_corrupt)
+            else -> stringResource(R.string.onboarding_firmware_download_failed)
+        }
         else -> null
     }
 }

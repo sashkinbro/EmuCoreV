@@ -127,7 +127,7 @@ import com.sbro.emucorev.core.LiveGraphicsSettings
 import kotlin.math.roundToInt
 import com.sbro.emucorev.ui.common.fadingVerticalScroll
 
-private val SettingsSectionContentPadding = 14.dp
+internal val SettingsSectionContentPadding = 14.dp
 private val SettingsSectionRowPadding = ScreenHorizontalPadding
 private val SettingsCardInnerPadding = 14.dp
 private const val EmuCoreRepositoryUrl = "https://github.com/sashkinbro/EmuCoreV"
@@ -946,6 +946,7 @@ private fun MicTestRow(deviceId: Int, gainPercent: Int, permissionGranted: Boole
 
 @Composable
 private fun SystemTab(uiState: SettingsUiState, defaults: VitaCoreConfig, viewModel: SettingsViewModel) {
+    FirmwareSection(uiState.storagePath)
     SectionCard(title = stringResource(R.string.settings_tab_system), contentPadding = androidx.compose.foundation.layout.PaddingValues(SettingsSectionContentPadding)) {
         SliderRow(
             stringResource(R.string.settings_frame_limit),

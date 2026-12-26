@@ -49,7 +49,10 @@
     <string name="nav_setup">Juegos</string>
     <string name="nav_library">Biblioteca</string>
     <string name="nav_vita_mode">Modo PS Vita</string>
-    <string name="vita_mode_requires_firmware">El modo PS Vita necesita el firmware. Instálalo primero en la pantalla Juegos.</string>
+    <string name="vita_mode_requires_firmware">El modo PS Vita necesita el firmware. Instálalo primero: Ajustes › Sistema.</string>
+    <string name="settings_help_firmware_base">El firmware base contiene los archivos de sistema de PS Vita. Sin él no se inician los juegos ni el modo PS Vita. Descárgalo aquí o elige un archivo PUP que ya tengas. Volver a instalarlo repara los archivos de sistema dañados; los juegos y las partidas guardadas se conservan.</string>
+    <string name="settings_help_firmware_fonts">El paquete de fuentes muestra el texto de las ventanas del sistema, los mensajes y el teclado en pantalla. Sin él los juegos no se inician y en lugar de letras aparecen cuadros vacíos. Descárgalo aquí o elige un archivo PUP que ya tengas. Volver a instalarlo no afecta a los juegos ni a las partidas guardadas.</string>
+    <string name="settings_firmware_reinstall_message">Los archivos nuevos sustituyen a los antiguos solo cuando todo está listo. Los juegos, las partidas guardadas y los ajustes se conservan.</string>
     <string name="nav_catalog">Catálogo</string>
     <string name="nav_settings">Ajustes</string>
     <string name="library_title">Biblioteca de juegos</string>

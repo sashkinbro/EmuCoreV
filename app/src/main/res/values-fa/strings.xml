@@ -53,7 +53,10 @@
     <string name="nav_setup">بازی‌ها</string>
     <string name="nav_library">کتابخانه</string>
     <string name="nav_vita_mode">حالت PS Vita</string>
-    <string name="vita_mode_requires_firmware">حالت PS Vita به فرم‌ور نیاز دارد. ابتدا آن را از صفحهٔ بازی‌ها نصب کنید.</string>
+    <string name="vita_mode_requires_firmware">حالت PS Vita به فرم‌ور نیاز دارد. ابتدا آن را نصب کنید: تنظیمات › سیستم.</string>
+    <string name="settings_help_firmware_base">فرم‌ور پایه شامل فایل‌های سیستمی PS Vita است. بدون آن بازی‌ها و حالت PS Vita اجرا نمی‌شوند. آن را از اینجا دانلود کنید یا فایل PUP موجود خود را انتخاب کنید. نصب دوباره فایل‌های سیستمی خراب را ترمیم می‌کند و بازی‌ها و ذخیره‌ها باقی می‌مانند.</string>
+    <string name="settings_help_firmware_fonts">بستهٔ فونت متن پنجره‌های سیستم، پیام‌ها و صفحه‌کلید روی صفحه را نشان می‌دهد. بدون آن بازی‌ها اجرا نمی‌شوند و به‌جای حروف مربع‌های خالی دیده می‌شود. آن را از اینجا دانلود کنید یا فایل PUP موجود خود را انتخاب کنید. نصب دوباره به بازی‌ها و ذخیره‌ها دست نمی‌زند.</string>
+    <string name="settings_firmware_reinstall_message">فایل‌های جدید فقط وقتی همه‌چیز آماده شد جای فایل‌های قدیمی را می‌گیرند. بازی‌ها، ذخیره‌ها و تنظیمات باقی می‌مانند.</string>
     <string name="nav_game_manager">مدیر بازی</string>
     <string name="nav_play_time">زمان بازی</string>
     <string name="nav_achievements">دستاوردها</string>
