@@ -83,17 +83,20 @@ EXPORT(int, sceNpAuthDestroyRequest, int requestId) {
 
 EXPORT(int, sceNpAuthGetEntitlementById) {
     TRACY_FUNC(sceNpAuthGetEntitlementById);
-    return UNIMPLEMENTED();
+    // A look into a ticket, and there never was one (see sceNpAuthCreateStartRequest)
+    return RET_ERROR(0x80550603);
 }
 
 EXPORT(int, sceNpAuthGetEntitlementByIdPrefix) {
     TRACY_FUNC(sceNpAuthGetEntitlementByIdPrefix);
-    return UNIMPLEMENTED();
+    // A look into a ticket, and there never was one (see sceNpAuthCreateStartRequest)
+    return RET_ERROR(0x80550603);
 }
 
 EXPORT(int, sceNpAuthGetEntitlementIdList) {
     TRACY_FUNC(sceNpAuthGetEntitlementIdList);
-    return UNIMPLEMENTED();
+    // A look into a ticket, and there never was one (see sceNpAuthCreateStartRequest)
+    return RET_ERROR(0x80550603);
 }
 
 EXPORT(int, sceNpAuthGetTicket) {
@@ -104,17 +107,18 @@ EXPORT(int, sceNpAuthGetTicket) {
 
 EXPORT(int, sceNpAuthGetTicketParam) {
     TRACY_FUNC(sceNpAuthGetTicketParam);
-    return UNIMPLEMENTED();
+    // A look into a ticket, and there never was one (see sceNpAuthCreateStartRequest)
+    return RET_ERROR(0x80550603);
 }
 
 EXPORT(int, sceNpAuthInit) {
     TRACY_FUNC(sceNpAuthInit);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpAuthTerm) {
     TRACY_FUNC(sceNpAuthTerm);
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpCmpNpId, np::SceNpId *npid1, np::SceNpId *npid2) {

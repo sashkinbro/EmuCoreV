@@ -17,46 +17,55 @@
 
 #include <module/module.h>
 
+// The box of messages of the PlayStation Network: always empty here.
+constexpr uint32_t SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT = 0x80551E03;
+
 EXPORT(int, sceNpMessageAbort) {
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpMessageGetAttachedData) {
-    return UNIMPLEMENTED();
+    return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT); // PROVISIONAL: no message has this number
 }
 
 EXPORT(int, sceNpMessageGetMessage) {
-    return UNIMPLEMENTED();
+    return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT); // PROVISIONAL: no message has this number
 }
 
-EXPORT(int, sceNpMessageGetMessageEntries) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpMessageGetMessageEntries, int start, int most, void *entries, uint32_t *count) {
+    if (start < 0 || most <= 0 || most > 50 || !entries || !count)
+        return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT);
+    *count = 0;
+    return 0;
 }
 
 EXPORT(int, sceNpMessageGetMessageEntry) {
-    return UNIMPLEMENTED();
+    return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT); // PROVISIONAL: no message has this number
 }
 
-EXPORT(int, sceNpMessageGetMessageEntryCount) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpMessageGetMessageEntryCount, uint32_t type, uint32_t *count) {
+    if (!type || !count)
+        return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT);
+    *count = 0;
+    return 0;
 }
 
 EXPORT(int, sceNpMessageInit) {
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpMessageInitWithParam) {
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpMessageSetAttachedDataUsedFlag) {
-    return UNIMPLEMENTED();
+    return RET_ERROR(SCE_NP_MESSAGE_ERROR_INVALID_ARGUMENT); // PROVISIONAL: no message has this number
 }
 
 EXPORT(int, sceNpMessageSyncMessage) {
-    return UNIMPLEMENTED();
+    return 0;
 }
 
 EXPORT(int, sceNpMessageTerm) {
-    return UNIMPLEMENTED();
+    return 0;
 }

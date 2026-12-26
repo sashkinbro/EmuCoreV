@@ -22,6 +22,7 @@
 #include <cstring>
 #include <http/client.h>
 #include <http/state.h>
+#include <http/uri.h>
 
 #include <kernel/state.h>
 #include <net/host_network.h>
@@ -1073,13 +1074,8 @@ EXPORT(SceInt, sceHttpUriBuild, char *out, SceSize *require, SceSize prepare, co
 
 EXPORT(SceInt, sceHttpUriEscape, char *out, SceSize *require, SceSize prepare, const char *in) {
     TRACY_FUNC(sceHttpUriEscape, out, require, prepare, in);
-    if (!emuenv.http.inited)
-        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
-
-    if (!out || !in)
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
-
-    return UNIMPLEMENTED();
+    const uint32_t result = http::uri::escape(out, require, prepare, in, emuenv.kernel.compiled_sdk_version(emuenv.mem));
+    return result ? RET_ERROR(result) : 0;
 }
 
 EXPORT(SceInt, sceHttpUriMerge, char *mergedUrl, const char *url, const char *relativeUrl, SceSize *require, SceSize prepare, SceUInt option) {
@@ -1185,15 +1181,10 @@ EXPORT(SceInt, sceHttpUriSweepPath, char *dst, const char *src, SceSize srcSize)
     return 0;
 }
 
-EXPORT(int, sceHttpUriUnescape, char *out, SceSize *require, SceSize prepare, const char *in) {
+EXPORT(SceInt, sceHttpUriUnescape, char *out, SceSize *require, SceSize prepare, const char *in) {
     TRACY_FUNC(sceHttpUriUnescape, out, require, prepare, in);
-    if (!emuenv.http.inited)
-        return RET_ERROR(SCE_HTTP_ERROR_BEFORE_INIT);
-
-    if (!out || !in)
-        return RET_ERROR(SCE_HTTP_ERROR_INVALID_VALUE);
-
-    return UNIMPLEMENTED();
+    const uint32_t result = http::uri::unescape(out, require, prepare, in, emuenv.kernel.compiled_sdk_version(emuenv.mem));
+    return result ? RET_ERROR(result) : 0;
 }
 
 EXPORT(int, sceHttpWaitRequest) {

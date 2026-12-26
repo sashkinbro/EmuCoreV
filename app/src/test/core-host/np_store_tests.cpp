@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <http/uri.h>
 #include <np/store.h>
 
 #include <filesystem>
@@ -87,6 +88,16 @@ TEST(NpStore, NoFunctionWithAnAnswerIsEmpty) {
     EXPECT_EQ(empty, "");
 }
 
+// Seventy-six games look for people nearby, over a hundred for messages and tickets.
+TEST(NpServices, NearMessagesAndTicketsAnswerSomething) {
+    for (const char *const module : { "SceNearUtil", "SceNpMessage" }) {
+        std::ifstream file(std::filesystem::path(ECV_MODULES_DIR) / module / (std::string(module) + ".cpp"), std::ios::binary);
+        const std::string text{ std::istreambuf_iterator<char>(file), {} };
+        EXPECT_NE(text.find("EXPORT("), std::string::npos) << module;
+        EXPECT_EQ(text.find("UNIMPLEMENTED()"), std::string::npos) << module;
+    }
+}
+
 // A request to a room or a lobby is answered by a callback: one that nobody took may not be called "done".
 TEST(NpMatching, NoRequestIsTakenWithoutAContextThatStarted) {
     std::ifstream file(std::filesystem::path(ECV_MODULES_DIR) / "SceNpMatching2" / "SceNpMatching2.cpp", std::ios::binary);
@@ -99,3 +110,30 @@ TEST(NpMatching, NoRequestIsTakenWithoutAContextThatStarted) {
 }
 
 } // namespace
+
+// Fifty-eight games build an address with it; before, the text was left unwritten.
+TEST(HttpUri, EscapesLikeTheConsole) {
+    char out[64];
+    uint32_t size = 0;
+    EXPECT_EQ(http::uri::escape(out, &size, sizeof(out), "a b/~*+%", 0x03150000), 0u);
+    EXPECT_STREQ(out, "a%20b%2F~%2A%2B%25");
+    EXPECT_EQ(size, 19u);
+    EXPECT_EQ(http::uri::escape(out, &size, sizeof(out), "~*", 0x01800000), 0u);
+    EXPECT_STREQ(out, "%7E*");
+    size = 0;
+    EXPECT_EQ(http::uri::escape(nullptr, &size, 0, "a b", 0x03150000), 0u);
+    EXPECT_EQ(size, 6u);
+    EXPECT_EQ(http::uri::escape(out, nullptr, 5, "a b", 0x03150000), http::uri::NO_ROOM);
+    EXPECT_EQ(http::uri::escape(nullptr, nullptr, 0, "a b", 0x03150000), http::uri::INVALID_VALUE);
+}
+
+TEST(HttpUri, UnescapesLikeTheConsole) {
+    char out[64];
+    uint32_t size = 0;
+    EXPECT_EQ(http::uri::unescape(out, &size, sizeof(out), "a%20b%2f+", 0x03150000), 0u);
+    EXPECT_STREQ(out, "a b/+");
+    EXPECT_EQ(size, 6u);
+    EXPECT_EQ(http::uri::unescape(out, &size, sizeof(out), "a%2", 0x03150000), http::uri::NOT_ESCAPED);
+    EXPECT_EQ(http::uri::unescape(out, &size, sizeof(out), "a b", 0x01800000), http::uri::NOT_ESCAPED);
+    EXPECT_EQ(http::uri::unescape(out, &size, 3, "a%20b", 0x03150000), http::uri::NO_ROOM);
+}
