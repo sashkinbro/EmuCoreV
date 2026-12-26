@@ -30,12 +30,18 @@ enum SceNpMatching2ErrorCode {
 constexpr uint32_t SCE_NP_MATCHING2_CONTEXT_EVENT_START = 2;
 constexpr uint32_t MATCHING2_NO_SERVER_ERROR = 0x80410123;
 
+// Everything a room, a lobby or another player is needed for goes through a started context, and without the network none ever starts
+// (see sceNpMatching2ContextStart). "Done" here made a game wait for the callback of a request nobody had taken.
+static int not_started(const char *export_name) {
+    return RET_ERROR(SCE_NP_MATCHING2_ERROR_CONTEXT_NOT_STARTED);
+}
+
 EXPORT(int, sceNpMatching2AbortContextStart) {
     return UNIMPLEMENTED();
 }
 
 EXPORT(int, sceNpMatching2AbortRequest) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2ContextStart, SceUInt32 ctxId, SceUInt32 pad, SceUInt32 timeout_lo, SceUInt32 timeout_hi) {
@@ -68,7 +74,7 @@ EXPORT(int, sceNpMatching2CreateContext, Ptr<void> npId, Ptr<void> commId, Ptr<v
 }
 
 EXPORT(int, sceNpMatching2CreateJoinRoom) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2DestroyContext) {
@@ -76,7 +82,7 @@ EXPORT(int, sceNpMatching2DestroyContext) {
 }
 
 EXPORT(int, sceNpMatching2GetLobbyInfoList) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetMemoryInfo) {
@@ -84,47 +90,47 @@ EXPORT(int, sceNpMatching2GetMemoryInfo) {
 }
 
 EXPORT(int, sceNpMatching2GetRoomDataExternalList) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetRoomDataInternal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetRoomMemberDataExternalList) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetRoomMemberDataInternal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetRoomMemberIdListLocal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetRoomPasswordLocal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetServerLocal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetSignalingOptParamLocal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetUserInfoList) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GetWorldInfoList) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2GrantRoomOwner) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2Init) {
@@ -132,23 +138,23 @@ EXPORT(int, sceNpMatching2Init) {
 }
 
 EXPORT(int, sceNpMatching2JoinLobby) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2JoinRoom) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2KickoutRoomMember) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2LeaveLobby) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2LeaveRoom) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2RegisterContextCallback, Ptr<void> cbFunc, Ptr<void> cbFuncArg) {
@@ -184,19 +190,19 @@ EXPORT(int, sceNpMatching2RegisterSignalingCallback) {
 }
 
 EXPORT(int, sceNpMatching2SearchRoom) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SendLobbyChatMessage) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SendRoomChatMessage) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SendRoomMessage) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SetDefaultRequestOptParam) {
@@ -204,15 +210,15 @@ EXPORT(int, sceNpMatching2SetDefaultRequestOptParam) {
 }
 
 EXPORT(int, sceNpMatching2SetRoomDataExternal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SetRoomDataInternal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SetRoomMemberDataInternal) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SetSignalingOptParam) {
@@ -220,35 +226,35 @@ EXPORT(int, sceNpMatching2SetSignalingOptParam) {
 }
 
 EXPORT(int, sceNpMatching2SetUserInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingCancelPeerNetInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetConnectionInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetConnectionStatus) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetLocalNetInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetPeerNetInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetPeerNetInfoResult) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2SignalingGetPingInfo) {
-    return UNIMPLEMENTED();
+    return not_started(export_name);
 }
 
 EXPORT(int, sceNpMatching2Term) {

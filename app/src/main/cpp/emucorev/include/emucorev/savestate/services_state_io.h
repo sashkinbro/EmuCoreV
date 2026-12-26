@@ -152,6 +152,12 @@ struct ServicesSnapshot {
         std::vector<int32_t> contexts;
         std::vector<np::Requests::Request> requests;
     } np_score, np_tus, np_lookup, np_word_filter;
+    struct StoreRequest {
+        uint32_t id = 0;
+        bool aborted = false;
+    };
+    std::vector<StoreRequest> store_requests; // of np.commerce2
+    uint32_t store_next_request = 1;
     struct CodecPart {
         int32_t block = 0; // number of the codec engine block
         uint32_t start = 0, size = 0;

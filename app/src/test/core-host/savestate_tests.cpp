@@ -1419,6 +1419,9 @@ ss::ServicesSnapshot sample_services() {
     s.np.trophies[0].file = 5;
     s.np.auth = { { 1, 0x81003000, 2 } };
     s.np_tus = { true, 4, { 1 }, { { 2, 1, -1 }, { 3, 2, 5 } } };
+    s.np.commerce2 = { 1 };
+    s.store_requests = { { 0x10001, false }, { 0x10002, true } };
+    s.store_next_request = 3;
     s.codec_parts = { { 44, 0x100, 0x40000 }, { 44, 0x80000, 0x1000 } };
     s.power_callbacks = { 21, 22 };
     s.shared_screen = { 9, 8, 7 };
@@ -1505,6 +1508,9 @@ TEST(SaveStateServices, EveryBlockComesBackAndTheBytesAreStable) {
     EXPECT_EQ(parsed.np_tus.requests[1].result, 5);
     EXPECT_EQ(parsed.np_tus.next_id, 4);
     EXPECT_FALSE(parsed.np_score.inited);
+    ASSERT_EQ(parsed.store_requests.size(), 2u);
+    EXPECT_TRUE(parsed.store_requests[1].aborted);
+    EXPECT_EQ(parsed.store_next_request, 3u);
     ASSERT_EQ(parsed.codec_parts.size(), 2u);
     EXPECT_EQ(parsed.codec_parts[1].start, 0x80000u);
     EXPECT_EQ(parsed.shared_screen, original.shared_screen);

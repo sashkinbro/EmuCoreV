@@ -362,11 +362,14 @@ void capture_services(EmuEnvState &emuenv, ServicesSnapshot &s) {
         for (const auto &[now, saved] : { std::pair{ &o.score, &s.np_score }, std::pair{ &o.tus, &s.np_tus },
                  std::pair{ &o.lookup, &s.np_lookup }, std::pair{ &o.word_filter, &s.np_word_filter } })
             *saved = { now->inited, now->next_id, now->contexts, now->requests };
-        s.np.commerce2_inited = o.commerce2_inited;
+        s.np.commerce2_inited = o.store.inited;
         s.np.basic_pc = o.basic_handler_pc;
         s.np.basic_arg = o.basic_handler_arg;
-        s.np.commerce2_next = o.commerce2_next_ctx_id;
-        s.np.commerce2.assign(o.commerce2_ctxs.begin(), o.commerce2_ctxs.end());
+        s.np.commerce2_next = o.store.next_context;
+        s.np.commerce2.assign(o.store.contexts.begin(), o.store.contexts.end());
+        s.store_next_request = o.store.next_request;
+        for (const auto &request : o.store.requests)
+            s.store_requests.push_back({ request.id, request.aborted });
         s.np.auth_next = o.auth_next_request_id;
         for (const auto &request : o.auth_requests)
             s.np.auth.push_back({ request.id, request.callback, request.arg });
@@ -487,11 +490,15 @@ void restore_services(EmuEnvState &emuenv, const ServicesSnapshot &s) {
             now->requests = saved->requests;
         }
         o.score.inited = s.np.score_inited; // saves of 0.3.4 know no more than that
-        o.commerce2_inited = s.np.commerce2_inited;
+        o.store = {};
+        o.store.inited = s.np.commerce2_inited;
         o.basic_handler_pc = s.np.basic_pc;
         o.basic_handler_arg = s.np.basic_arg;
-        o.commerce2_next_ctx_id = s.np.commerce2_next;
-        o.commerce2_ctxs = { s.np.commerce2.begin(), s.np.commerce2.end() };
+        o.store.next_context = std::clamp(s.np.commerce2_next, 1u, 0xFFFFu);
+        o.store.contexts = { s.np.commerce2.begin(), s.np.commerce2.end() };
+        o.store.next_request = std::clamp(s.store_next_request, 1u, 0xFFFFu);
+        for (const auto &request : s.store_requests)
+            o.store.requests.push_back({ request.id, request.aborted });
         o.auth_next_request_id = s.np.auth_next;
         o.auth_requests.clear();
         for (const auto &request : s.np.auth)

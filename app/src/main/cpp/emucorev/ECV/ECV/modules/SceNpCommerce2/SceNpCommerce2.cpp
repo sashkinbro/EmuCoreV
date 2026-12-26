@@ -17,212 +17,250 @@
 
 #include <module/module.h>
 
-#include <np/state.h>
+#include "../SceNpScore/offline_answer.h"
 
-#include <mutex>
+// The buttons of a shop call these. Every request ends with an error, so a game never gets goods to look into.
 
-// Generic NP codes (see SceNpManager).
-enum : uint32_t {
-    SCE_NP_ERROR_ALREADY_INITIALIZED = 0x80550001,
-    SCE_NP_ERROR_NOT_INITIALIZED = 0x80550002,
-    SCE_NP_ERROR_INVALID_ARGUMENT = 0x80550003,
-};
-
-EXPORT(int, sceNpCommerce2AbortReq) {
-    return UNIMPLEMENTED();
+static int start(EmuEnvState &emuenv, const uint32_t request, const bool arguments_right) {
+    const np::Store &store = emuenv.np.offline.store;
+    return store.inited && !arguments_right ? np::Store::error(np::STORE_INVALID_ARGUMENT) : store.start(request);
 }
 
-// PROVISIONAL signature: (version, npId, handler, handler argument, out ctxId). The context only
-// records its id; every request made on it needs the network, which this offline console lacks.
-EXPORT(int, sceNpCommerce2CreateCtx, uint32_t version, Ptr<const void> npId, uint32_t handler, uint32_t arg, Ptr<int32_t> ctxId) {
-    // The 5-argument layout is unconfirmed on the Vita (Crazy Market passed ctxId = 0x2C, which
-    // crashed the host when it was written blindly): validate before writing and log the raw
-    // arguments once so the real ABI can be confirmed.
-    LOG_WARN_ONCE("sceNpCommerce2CreateCtx(version={:#x}, npId={:#x}, handler={:#x}, arg={:#x}, ctxId={:#x})",
-        version, npId.address(), handler, arg, ctxId.address());
-    if (!npId || !ctxId || !ctxId.valid(emuenv.mem))
-        return RET_ERROR(SCE_NP_ERROR_INVALID_ARGUMENT);
-    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (!emuenv.np.offline.commerce2_inited)
-        return RET_ERROR(SCE_NP_ERROR_NOT_INITIALIZED);
-    const uint32_t id = emuenv.np.offline.commerce2_next_ctx_id++;
-    emuenv.np.offline.commerce2_ctxs.insert(id);
-    *ctxId.get(emuenv.mem) = static_cast<int32_t>(id);
+// PROVISIONAL: the error of a session without a sign-in comes from the shell of the console and was not measured
+static int result(EmuEnvState &emuenv, const uint32_t request, const bool arguments_right) {
+    const np::Store &store = emuenv.np.offline.store;
+    return store.inited && !arguments_right ? np::Store::error(np::STORE_INVALID_ARGUMENT) : store.result(request, offline_result(emuenv));
+}
+
+static int goods(EmuEnvState &emuenv, const uint32_t request, const void *buffer, const uint32_t size, const uint32_t *filled) {
+    if (emuenv.np.offline.store.inited && size < np::Store::smallest_buffer)
+        return np::Store::error(np::STORE_SMALL_BUFFER);
+    return result(emuenv, request, buffer && filled);
+}
+
+// How much more memory the library would need for its own connections: none are made
+static int shortfall_of_pool(EmuEnvState &emuenv, const uint32_t context, uint32_t *shortfall) {
+    const np::Store &store = emuenv.np.offline.store;
+    if (!store.inited)
+        return np::Store::error(np::STORE_NOT_INITIALIZED);
+    if (!shortfall)
+        return np::Store::error(np::STORE_INVALID_ARGUMENT);
+    if (!store.contexts.contains(context))
+        return np::Store::error(np::STORE_UNKNOWN_CONTEXT);
+    *shortfall = 0;
     return 0;
 }
 
-EXPORT(int, sceNpCommerce2CreateSessionCreateReq) {
-    return UNIMPLEMENTED();
+// A look into an answer that never came
+static int look_into_answer(EmuEnvState &emuenv, const bool arguments_right) {
+    if (!emuenv.np.offline.store.inited)
+        return np::Store::error(np::STORE_NOT_INITIALIZED);
+    return np::Store::error(arguments_right ? np::STORE_BROKEN_ANSWER : np::STORE_INVALID_ARGUMENT);
 }
 
-EXPORT(int, sceNpCommerce2CreateSessionGetResult) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpCommerce2CreateSessionStart) {
-    return UNIMPLEMENTED();
-}
-
-EXPORT(int, sceNpCommerce2DestroyCtx, int32_t ctxId) {
+EXPORT(int, sceNpCommerce2AbortReq, uint32_t reqId) {
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (!emuenv.np.offline.commerce2_inited)
-        return RET_ERROR(SCE_NP_ERROR_NOT_INITIALIZED);
-    if (emuenv.np.offline.commerce2_ctxs.erase(static_cast<uint32_t>(ctxId)) == 0)
-        return RET_ERROR(SCE_NP_ERROR_INVALID_ARGUMENT);
-    return 0;
+    return answer(export_name, emuenv.np.offline.store.abort(reqId));
+}
+
+EXPORT(int, sceNpCommerce2CreateCtx, uint32_t version, uint32_t *ctxId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.create_context(version, ctxId));
+}
+
+EXPORT(int, sceNpCommerce2CreateSessionCreateReq, uint32_t ctxId, uint32_t *reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.create_request(ctxId, reqId));
+}
+
+EXPORT(int, sceNpCommerce2CreateSessionGetResult, uint32_t reqId, void *buffer, uint32_t size, uint32_t *filled) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, result(emuenv, reqId, buffer && size && filled));
+}
+
+EXPORT(int, sceNpCommerce2CreateSessionStart, uint32_t reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.start(reqId));
+}
+
+EXPORT(int, sceNpCommerce2DestroyCtx, uint32_t ctxId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.destroy_context(ctxId));
 }
 
 EXPORT(int, sceNpCommerce2DestroyGetCategoryContentsResult) {
-    return UNIMPLEMENTED();
+    return 0; // nothing to give back, as on the console
 }
 
 EXPORT(int, sceNpCommerce2DestroyGetProductInfoListResult) {
-    return UNIMPLEMENTED();
+    return 0; // nothing to give back, as on the console
 }
 
 EXPORT(int, sceNpCommerce2DestroyGetProductInfoResult) {
-    return UNIMPLEMENTED();
+    return 0; // nothing to give back, as on the console
 }
 
-EXPORT(int, sceNpCommerce2DestroyReq) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2DestroyReq, uint32_t reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.destroy_request(reqId));
 }
 
-EXPORT(int, sceNpCommerce2GetCategoryContentsCreateReq) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetCategoryContentsCreateReq, uint32_t ctxId, uint32_t *reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.create_request(ctxId, reqId));
 }
 
-EXPORT(int, sceNpCommerce2GetCategoryContentsGetResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetCategoryContentsGetResult, uint32_t reqId, void *buffer, uint32_t size, uint32_t *filled) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, goods(emuenv, reqId, buffer, size, filled));
 }
 
-EXPORT(int, sceNpCommerce2GetCategoryContentsStart) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetCategoryContentsStart, uint32_t reqId, const char *categoryId, uint32_t startPosition, uint32_t maxCount) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, start(emuenv, reqId, categoryId && maxCount <= 60));
 }
 
 EXPORT(int, sceNpCommerce2GetCategoryInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetCategoryInfoFromContentInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetContentInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetContentRatingDescriptor) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetContentRatingInfoFromCategoryInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetContentRatingInfoFromGameProductInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetGameProductInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetGameProductInfoFromContentInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetGameProductInfoFromGetProductInfoListResult) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetGameSkuInfoFromGameProductInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
 EXPORT(int, sceNpCommerce2GetPrice) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoCreateReq) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoCreateReq, uint32_t ctxId, uint32_t *reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.create_request(ctxId, reqId));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoGetResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoGetResult, uint32_t reqId, void *buffer, uint32_t size, uint32_t *filled) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, goods(emuenv, reqId, buffer, size, filled));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoListCreateReq) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoListCreateReq, uint32_t ctxId, uint32_t *reqId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, emuenv.np.offline.store.create_request(ctxId, reqId));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoListGetResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoListGetResult, uint32_t reqId, void *buffer, uint32_t size, uint32_t *filled) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, goods(emuenv, reqId, buffer, size, filled));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoListStart) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoListStart, uint32_t reqId, const Ptr<const char> *productIds, uint32_t count) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, start(emuenv, reqId, productIds && count && count <= 60));
 }
 
-EXPORT(int, sceNpCommerce2GetProductInfoStart) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetProductInfoStart, uint32_t reqId, const char *categoryId, const char *productId) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, start(emuenv, reqId, productId));
 }
 
 EXPORT(int, sceNpCommerce2GetSessionInfo) {
-    return UNIMPLEMENTED();
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, true));
 }
 
-EXPORT(int, sceNpCommerce2GetShortfallOfLibhttpPool) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetShortfallOfLibhttpPool, uint32_t ctxId, uint32_t *shortfall) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, shortfall_of_pool(emuenv, ctxId, shortfall));
 }
 
-EXPORT(int, sceNpCommerce2GetShortfallOfLibsslPool) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2GetShortfallOfLibsslPool, uint32_t ctxId, uint32_t *shortfall) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, shortfall_of_pool(emuenv, ctxId, shortfall));
 }
 
 EXPORT(int, sceNpCommerce2HidePsStoreIcon) {
     return UNIMPLEMENTED();
 }
 
-// Offline console: the service initialises, but any request needing the PlayStation Network is not served.
-// PROVISIONAL: double init reuses the generic SCE_NP_ERROR_ALREADY_INITIALIZED (service-specific code unrecovered).
 EXPORT(int, sceNpCommerce2Init) {
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (emuenv.np.offline.commerce2_inited)
-        return RET_ERROR(SCE_NP_ERROR_ALREADY_INITIALIZED);
-    emuenv.np.offline.commerce2_inited = true;
-    return 0;
+    return answer(export_name, emuenv.np.offline.store.init());
 }
 
-EXPORT(int, sceNpCommerce2InitGetCategoryContentsResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2InitGetCategoryContentsResult, void *result, const void *answer_data, uint32_t size) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, result && answer_data && size));
 }
 
-EXPORT(int, sceNpCommerce2InitGetProductInfoListResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2InitGetProductInfoListResult, void *result, const void *answer_data, uint32_t size) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, result && answer_data && size));
 }
 
-EXPORT(int, sceNpCommerce2InitGetProductInfoResult) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2InitGetProductInfoResult, void *result, const void *answer_data, uint32_t size) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    return answer(export_name, look_into_answer(emuenv, result && answer_data && size));
 }
 
 EXPORT(int, sceNpCommerce2ShowPsStoreIcon) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceNpCommerce2StartEmptyStoreCheck) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceNpCommerce2StartEmptyStoreCheck, int mode, const char *categoryId, const void *arg3, const void *arg4, const void *arg5) {
+    const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
+    // Makes a session of its own and asks for the category in the call itself
+    if (mode < 1 || mode > 2 || !categoryId || !arg3 || !arg4 || !arg5)
+        return RET_ERROR(np::STORE_INVALID_ARGUMENT);
+    return RET_ERROR(emuenv.np.offline.store.inited ? static_cast<uint32_t>(offline_result(emuenv)) : np::STORE_NOT_INITIALIZED);
 }
 
 EXPORT(int, sceNpCommerce2StopEmptyStoreCheck) {
-    return UNIMPLEMENTED();
+    return 0; // no check goes on after the call that started it
 }
 
 EXPORT(int, sceNpCommerce2Term) {
     const std::lock_guard<std::mutex> lock(emuenv.np.mutex);
-    if (!emuenv.np.offline.commerce2_inited)
-        return RET_ERROR(SCE_NP_ERROR_NOT_INITIALIZED);
-    emuenv.np.offline.commerce2_inited = false;
-    emuenv.np.offline.commerce2_ctxs.clear();
-    return 0;
+    return answer(export_name, emuenv.np.offline.store.term());
 }

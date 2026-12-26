@@ -189,6 +189,12 @@ void np_request_fields(F &f, ServicesSnapshot &s) {
 }
 
 template <typename F>
+void store_fields(F &f, ServicesSnapshot &s) {
+    f(s.store_next_request);
+    f.each(s.store_requests, [](auto &g, auto &r) { g(r.id); g(r.aborted); });
+}
+
+template <typename F>
 void codec_fields(F &f, ServicesSnapshot &s) {
     f.each(s.codec_parts, [](auto &g, auto &part) { g(part.block); g(part.start); g(part.size); });
 }
@@ -215,6 +221,7 @@ void blocks(Visit &&visit) {
     ECV_BLOCK("HTTP", http_fields);
     ECV_BLOCK("NPSV", np_fields);
     ECV_BLOCK("NPRQ", np_request_fields);
+    ECV_BLOCK("NPST", store_fields);
     ECV_BLOCK("CDEC", codec_fields);
     ECV_BLOCK("POWR", power_fields);
     ECV_BLOCK("SHFB", screen_fields);

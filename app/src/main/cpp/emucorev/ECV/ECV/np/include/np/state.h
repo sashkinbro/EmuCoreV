@@ -19,6 +19,7 @@
 
 #include <np/common.h>
 #include <np/requests.h>
+#include <np/store.h>
 #include <np/trophy/context.h>
 
 #include <mem/util.h> // Address.
@@ -102,9 +103,7 @@ struct NpOfflineServices {
     np::Requests tus;
     np::Requests lookup;
     np::Requests word_filter;
-    bool commerce2_inited = false;
-    uint32_t commerce2_next_ctx_id = 1;
-    std::set<uint32_t> commerce2_ctxs;
+    np::Store store; // SceNpCommerce2
 
     // sceNpAuthCreateStartRequest: the ticket callback of a request is answered from sceNpCheckCallback (see SceNpCommon).
     struct AuthRequest {
