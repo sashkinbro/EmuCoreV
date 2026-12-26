@@ -323,7 +323,8 @@ void get_bin_value(RegMgrState &regmgr, const std::string &category, const std::
     std::lock_guard<std::mutex> lock(regmgr.mutex);
     const auto &sys = regmgr.system_dreg[fix_category(category)][name];
 
-    memcpy(buf, sys.data(), bufSize);
+    memset(buf, 0, bufSize);
+    memcpy(buf, sys.data(), std::min<size_t>(bufSize, sys.size()));
 }
 
 void set_bin_value(RegMgrState &regmgr, const std::string &category, const std::string &name, const void *buf, const uint32_t bufSize) {
@@ -344,9 +345,10 @@ int32_t get_int_value(RegMgrState &regmgr, const std::string &category, const st
 
     std::lock_guard<std::mutex> lock(regmgr.mutex);
 
-    const auto cat = fix_category(category);
-
-    return byte_swap(*reinterpret_cast<const uint32_t *>(regmgr.system_dreg[cat][name].data()));
+    const auto &sys = regmgr.system_dreg[fix_category(category)][name];
+    uint32_t value = 0; // of a key nobody has
+    memcpy(&value, sys.data(), std::min(sizeof(value), sys.size()));
+    return byte_swap(value);
 }
 
 void set_int_value(RegMgrState &regmgr, const std::string &category, const std::string &name, const int32_t value) {
@@ -355,7 +357,11 @@ void set_int_value(RegMgrState &regmgr, const std::string &category, const std::
 
     std::lock_guard<std::mutex> lock(regmgr.mutex);
 
-    *reinterpret_cast<int32_t *>(regmgr.system_dreg[fix_category(category)][name].data()) = byte_swap(value);
+    auto &sys = regmgr.system_dreg[fix_category(category)][name];
+    if (sys.size() < sizeof(value))
+        sys.resize(sizeof(value));
+    const int32_t stored = byte_swap(value);
+    memcpy(sys.data(), &stored, sizeof(stored));
 
     save_system_dreg(regmgr);
 }

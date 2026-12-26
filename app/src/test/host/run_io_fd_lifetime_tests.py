@@ -91,9 +91,11 @@ constexpr int SCE_ERROR_ERRNO_EISDIR = -21;
 constexpr int SCE_ERROR_ERRNO_EMFILE = -24;
 constexpr int SCE_ERROR_ERRNO_EINVAL = -22;
 constexpr int SCE_ERROR_ERRNO_EBADF = -10;
+constexpr int SCE_ERROR_ERRNO_ENOSPC = -28;
 #define LOG_TRACE_IF(...) ((void)0)
 #define LOG_DEBUG_IF(...) ((void)0)
 #define LOG_WARN(...) ((void)0)
+#define LOG_ERROR(...) ((void)0)
 #define IO_ERROR(code) (code)
 #define IO_ERROR_UNK() (-1)
 static int log_hex(int value) { return value; }
@@ -114,6 +116,8 @@ struct FileStream {
     ~FileStream() { probe->destroyed = true; }
     const void *get() const { return this; }
     bool can_read() const { return true; }
+    bool can_write() const { return false; }
+    bool store() const { return true; }
     int read(void *, int, SceSize size) const {
         auto held_probe = probe;
         {

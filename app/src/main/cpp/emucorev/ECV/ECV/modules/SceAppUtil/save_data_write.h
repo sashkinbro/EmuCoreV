@@ -41,7 +41,7 @@ enum class SaveWriteResult {
 //   bool seek(std::uint64_t offset);                 absolute seek
 //   bool write(const void *data, std::uint64_t size) must write all bytes
 //   bool truncate(std::uint64_t length);
-//   void close();                                    called once if open() succeeded
+//   bool close();                                    called once if open() succeeded; false when the storage did not take it all
 // A null buffer is accepted only in FileTruncate mode (pure resize to offset + size).
 template <typename Ops>
 SaveWriteResult save_data_write(Ops &ops, SaveWriteMode mode, const void *buf, std::uint64_t size, std::uint64_t offset) {
@@ -59,7 +59,8 @@ SaveWriteResult save_data_write(Ops &ops, SaveWriteMode mode, const void *buf, s
     if (result == SaveWriteResult::Ok && mode == SaveWriteMode::FileTruncate && !ops.truncate(offset + size))
         result = SaveWriteResult::IoError;
 
-    ops.close();
+    if (!ops.close())
+        result = SaveWriteResult::IoError;
     return result;
 }
 

@@ -46,7 +46,11 @@ struct MemFile {
         content.resize(length, '\0');
         return true;
     }
-    void close() { ++closes; }
+    bool close() {
+        ++closes;
+        return stores;
+    }
+    bool stores = true;
 };
 
 } // namespace
@@ -137,4 +141,12 @@ TEST(GuestPath, CannotEscapeDeviceRoot) {
     EXPECT_EQ(resolve_guest_subpath(".."), "");
     EXPECT_EQ(resolve_guest_subpath("/../.."), "");
     EXPECT_EQ(resolve_guest_subpath("/"), "");
+}
+
+// A full storage shows at the close: the game was told that its save is there.
+TEST(SaveDataWrite, WhatTheStorageDidNotTakeIsAnError) {
+    MemFile f;
+    f.stores = false;
+    EXPECT_EQ(app_util::save_data_write(f, SaveWriteMode::File, "ab", 2, 0), SaveWriteResult::IoError);
+    EXPECT_EQ(f.closes, 1);
 }

@@ -106,6 +106,8 @@ EXPORT(SceInt32, _sceAppMgrAppParamGetString, int pid, int param, char *string, 
     if (!sfo::get_data_by_id(res, emuenv.sfo_handle, param))
         return RET_ERROR(SCE_APPMGR_ERROR_INVALID);
     else {
+        if (!optParam)
+            return RET_ERROR(SCE_APPMGR_ERROR_INVALID_PARAMETER);
         uint32_t size = optParam->size;
         if (size > 400)
             size = 400;
@@ -113,7 +115,7 @@ EXPORT(SceInt32, _sceAppMgrAppParamGetString, int pid, int param, char *string, 
         if (res.size() >= size)
             return RET_ERROR(SCE_APPMGR_ERROR_INVALID_PARAMETER2);
 
-        res.copy(string, size);
+        memcpy(string, res.c_str(), res.size() + 1);
         return 0;
     }
 }

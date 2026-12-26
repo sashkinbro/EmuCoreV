@@ -24,6 +24,7 @@ constexpr int SCE_ERROR_ERRNO_ENODEV = 0x80010013; // There is no such device
 constexpr int SCE_ERROR_ERRNO_ENOTDIR = 0x80010014; // Not a directory
 constexpr int SCE_ERROR_ERRNO_EISDIR = 0x80010015; // Is a directory
 constexpr int SCE_ERROR_ERRNO_ENOTEMPTY = 0x8001005A; // Directory not empty
+constexpr int SCE_ERROR_ERRNO_ENOSPC = 0x8001001C; // No space left on the storage
 constexpr int SCE_ERROR_ERRNO_EROFS = 0x8001001E; // Read-only file system
 constexpr int SCE_ERROR_ERRNO_EMFILE = 0x80010018; // Too many files are open
 constexpr int SCE_ERROR_ERRNO_EBADF = 0x80010009; // No such file descriptor

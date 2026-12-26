@@ -16,6 +16,8 @@
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 #include "SceAppMgrUser.h"
+#include "../SceAppUtil/save_data_file.h"
+#include "../SceAppUtil/save_data_write.h"
 
 #include <emuenv/app_util.h>
 #include <io/device.h>
@@ -633,7 +635,8 @@ EXPORT(int, sceAppMgrSaveDataDataRemove2) {
 
 EXPORT(int, sceAppMgrSaveDataDataSave, Ptr<SceAppMgrSaveDataData> data) {
     TRACY_FUNC(sceAppMgrSaveDataDataSave, data);
-    SceUID fd;
+    if (!data)
+        return RET_ERROR(SCE_APPMGR_ERROR_INVALID_PARAMETER);
 
     for (int i = 0; i < data.get(emuenv.mem)->fileNum; i++) {
         auto files = data.get(emuenv.mem)->files.get(emuenv.mem);
@@ -644,25 +647,16 @@ EXPORT(int, sceAppMgrSaveDataDataSave, Ptr<SceAppMgrSaveDataData> data) {
             create_dir(emuenv.io, file_path.c_str(), 0777, emuenv.vita_fs_path, export_name);
             break;
         case SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE_TRUNCATE:
-            if (files[i].buf) {
-                fd = open_file(emuenv.io, file_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
-                seek_file(fd, static_cast<int>(files[i].offset), SCE_SEEK_SET, emuenv.io, export_name);
-                write_file(fd, files[i].buf.get(emuenv.mem), files[i].bufSize, emuenv.io, export_name);
-                close_file(emuenv.io, fd, export_name);
-            }
-            fd = open_file(emuenv.io, file_path.c_str(), SCE_O_WRONLY | SCE_O_APPEND | SCE_O_TRUNC, emuenv.vita_fs_path, export_name);
-            truncate_file(fd, files[i].bufSize + files[i].offset, emuenv.io, export_name);
-            close_file(emuenv.io, fd, export_name);
-            break;
         case SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE:
-        default:
-            fd = open_file(emuenv.io, file_path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
-            seek_file(fd, static_cast<int>(files[i].offset), SCE_SEEK_SET, emuenv.io, export_name);
-            if (files[i].buf.get(emuenv.mem)) {
-                write_file(fd, files[i].buf.get(emuenv.mem), files[i].bufSize, emuenv.io, export_name);
-            }
-            close_file(emuenv.io, fd, export_name);
+        default: {
+            const auto mode = files[i].mode == SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE_TRUNCATE ? app_util::SaveWriteMode::FileTruncate : app_util::SaveWriteMode::File;
+            app_util::HostFile file{ emuenv, export_name, file_path };
+            const auto result = app_util::save_data_write(file, mode, files[i].buf.get(emuenv.mem), files[i].buf ? files[i].bufSize : (mode == app_util::SaveWriteMode::File ? 0 : files[i].bufSize),
+                static_cast<std::uint64_t>(files[i].offset));
+            if (result != app_util::SaveWriteResult::Ok)
+                return RET_ERROR(SCE_ERROR_ERRNO_ENOSPC);
             break;
+        }
         }
     }
     return 0;

@@ -324,15 +324,18 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     emitter << out_node;
     emitter << YAML::EndDoc;
 
-    fs::ofstream fo(output);
-    if (!fo) {
-        return InvalidApplicationPath;
+    // written beside it first: whatever stops the process, the settings are the old or the new ones, never a part
+    const fs::path fresh = fs_utils::path_concat(output, ".new");
+    {
+        fs::ofstream fo(fresh);
+        fo << emitter.c_str();
+        fo.close();
+        if (!fo)
+            return InvalidApplicationPath;
     }
-
-    fo << emitter.c_str();
-    fo.close();
-
-    return Success;
+    boost::system::error_code error;
+    fs::rename(fresh, output, error);
+    return error ? InvalidApplicationPath : Success;
 }
 
 ExitCode init_config(Config &cfg, int argc, char **argv, const Root &root_paths, bool portable) {

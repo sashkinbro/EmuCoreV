@@ -885,12 +885,10 @@ int sync_device(IOState &io, const char *device, const char *export_name) {
                 streams.push_back(file.get_stream());
         }
     }
-    for (const auto &stream : streams) {
-        const std::lock_guard<std::mutex> lock(stream->use);
-        if (stream->get())
-            fflush(stream->get());
-    }
-    return 0;
+    bool stored = true;
+    for (const auto &stream : streams)
+        stored &= stream->store();
+    return stored ? 0 : IO_ERROR(SCE_ERROR_ERRNO_ENOSPC);
 }
 
 int close_file(IOState &io, const SceUID fd, const char *export_name) {
@@ -913,6 +911,11 @@ int close_file(IOState &io, const SceUID fd, const char *export_name) {
     }
     if (!found)
         return IO_ERROR(not_a_file_result(io, fd));
+    // what was written may still wait in memory: a full storage shows only now, and the game has to hear of it
+    if (stream && stream->can_write() && !stream->store()) {
+        LOG_ERROR("{}: the storage did not take the last bytes of fd {}", export_name, log_hex(fd));
+        return IO_ERROR(SCE_ERROR_ERRNO_ENOSPC);
+    }
 
     return 0;
 }
@@ -964,7 +967,13 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    const auto translated_new_path = translate_path(new_name, device, io.device_paths);
+    // the new name has its own device: `device` is already where the old one leads ("savedata0:" to "ux0:")
+    auto new_device = device::get_device(new_name);
+    if (new_device == VitaIoDevice::_INVALID) {
+        LOG_ERROR("Cannot find device for path: {}", new_name);
+        return IO_ERROR(no_device_result(new_name));
+    }
+    const auto translated_new_path = translate_path(new_name, new_device, io.device_paths);
     if (translated_new_path.empty()) {
         LOG_ERROR("Cannot translate path: {}", translated_new_path);
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
@@ -976,7 +985,7 @@ int rename(IOState &io, const char *old_name, const char *new_name, const fs::pa
         return IO_ERROR(SCE_ERROR_ERRNO_ENOENT);
     }
 
-    auto emulated_new_path = device::construct_emulated_path(device, translated_new_path, vita_fs_path, io.redirect_stdio);
+    auto emulated_new_path = device::construct_emulated_path(new_device, translated_new_path, vita_fs_path, io.redirect_stdio);
 
     // the console does not write over what is there; only the letters of the name may change
     boost::system::error_code same_error{};
@@ -1090,20 +1099,6 @@ SceUID read_dir(IOState &io, const SceUID fd, SceIoDirent *dent, const fs::path 
     return IO_ERROR(SCE_ERROR_ERRNO_EBADF);
 }
 
-bool copy_path(const fs::path &src_path, const fs::path &vita_fs_path, const std::string &app_title_id, const std::string &app_category) {
-    // Check if is path
-    if (app_category.contains("gp")) {
-        const auto app_path{ vita_fs_path / "ux0/app" / app_title_id };
-        const auto result = fs_utils::copy_directory_contents(src_path, app_path);
-
-        fs::remove_all(src_path);
-
-        return result;
-    }
-
-    return true;
-}
-
 int create_dir(IOState &io, const char *dir, int mode, const fs::path &vita_fs_path, const char *export_name, const bool recursive) {
     auto device = device::get_device(dir);
     if (device == VitaIoDevice::_INVALID)
@@ -1190,6 +1185,12 @@ static std::string standardize_path(std::string_view path) {
         return std::string(path);
 }
 
+// "app0:/data" holds "app0:/data/x", not "app0:/data2"
+static bool covers(const std::string &folder, const std::string &path) {
+    return !folder.empty() && path.starts_with(folder)
+        && (path.size() == folder.size() || folder.back() == '/' || folder.back() == ':' || path[folder.size()] == '/');
+}
+
 SceUID create_overlay(IOState &io, SceFiosProcessOverlay *fios_overlay) {
     std::lock_guard<std::mutex> lock(io.overlay_mutex);
 
@@ -1205,7 +1206,7 @@ SceUID create_overlay(IOState &io, SceFiosProcessOverlay *fios_overlay) {
     // find location where to put it
     size_t overlay_index = 0;
     // lower order first and in case of equality, last one inserted first
-    while (overlay_index < io.overlays.size() && overlay.order < io.overlays[overlay_index].order)
+    while (overlay_index < io.overlays.size() && io.overlays[overlay_index].order < overlay.order)
         overlay_index++;
     auto res = overlay.id;
     LAB_IO("overlay {}: order {} type {} '{}' -> '{}'", res, overlay.order, fmt::underlying(overlay.type), overlay.dst, overlay.src);
@@ -1230,7 +1231,7 @@ std::string resolve_path(IOState &io, const char *input, const SceUInt32 min_ord
         if (overlay.order > max_order)
             break;
 
-        if (!curr_path.starts_with(overlay.dst))
+        if (!covers(overlay.dst, curr_path))
             continue;
 
         // replace dst with src

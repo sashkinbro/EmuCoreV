@@ -58,7 +58,6 @@ std::string translate_path(const char *path, VitaIoDevice &device, const IOState
  * @return true Success
  * @return false Error
  */
-bool copy_path(const fs::path &src_path, const fs::path &vita_fs_path, const std::string &app_title_id, const std::string &app_category);
 
 // make_folders: for the emulator's own writers. A game gets "no such file" for a new file in a folder that is not there, as on the console.
 SceUID open_file(IOState &io, const char *path, const int flags, const fs::path &vita_fs_path, const char *export_name, bool make_folders = false);

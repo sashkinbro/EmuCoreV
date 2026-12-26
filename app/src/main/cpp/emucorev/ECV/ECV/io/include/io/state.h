@@ -52,6 +52,11 @@ public:
     int truncate(SceSize size) const;
     bool seek(SceOff offset, SceIoSeekMode seek_mode) const;
     SceOff tell() const;
+    // Hands what waits in memory to the storage; false when it does not take it.
+    bool store() const {
+        const std::lock_guard<std::mutex> lock(use);
+        return !file || fflush(file.get()) == 0;
+    }
 
     mutable std::mutex use;
 
@@ -123,6 +128,7 @@ public:
 class DirStats : public VitaStats {
     // Shared directory pointer
     DirPtr dir_ptr;
+    std::shared_ptr<std::atomic<uint32_t>> read = std::make_shared<std::atomic<uint32_t>>(0); // entries so far
 
 public:
     DirStats(const char *vita, const std::string &t, const fs::path &file, DirPtr ptr) {
@@ -137,7 +143,14 @@ public:
     }
 
     auto get_dir_ptr() const {
-        return get_system_dir_ptr(dir_ptr);
+        const auto entry = get_system_dir_ptr(dir_ptr);
+        if (entry)
+            read->fetch_add(1);
+        return entry;
+    }
+
+    uint32_t entries_read() const {
+        return read->load();
     }
 
     bool is_directory() const {

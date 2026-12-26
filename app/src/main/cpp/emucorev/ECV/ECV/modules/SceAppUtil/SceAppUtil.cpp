@@ -17,6 +17,7 @@
 
 #include "SceAppUtil.h"
 #include "app_util_helpers.h"
+#include "save_data_file.h"
 #include "save_data_write.h"
 
 #include <app/state.h>
@@ -378,8 +379,7 @@ static bool write_slot(EmuEnvState &emuenv, const char *export_name, const unsig
     if (fd < 0)
         return false;
     const int written = write_file(fd, &param, sizeof(param), emuenv.io, export_name);
-    close_file(emuenv.io, fd, export_name);
-    return written == static_cast<int>(sizeof(param));
+    return close_file(emuenv.io, fd, export_name) >= 0 && written == static_cast<int>(sizeof(param));
 }
 
 // Every text of a description has to end inside its field.
@@ -455,31 +455,6 @@ EXPORT(int, sceAppUtilSaveDataDataSave, SceAppUtilSaveDataFileSlot *slot, SceApp
         // requiredSizeKiB must be set to 0 if there is enough space available
         *requiredSizeKiB = 0;
 
-    // Adapter of the host I/O layer for app_util::save_data_write: one open, no truncation on open.
-    struct FileOps {
-        EmuEnvState &emuenv;
-        const char *export_name;
-        const std::string &path;
-        SceUID fd = -1;
-
-        bool open() {
-            fd = open_file(emuenv.io, path.c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
-            return fd >= 0;
-        }
-        bool seek(std::uint64_t offset) {
-            return seek_file(fd, static_cast<SceOff>(offset), SCE_SEEK_SET, emuenv.io, export_name) >= 0;
-        }
-        bool write(const void *data, std::uint64_t size) {
-            return write_file(fd, data, static_cast<SceSize>(size), emuenv.io, export_name) == static_cast<int>(size);
-        }
-        bool truncate(std::uint64_t length) {
-            return truncate_file(fd, length, emuenv.io, export_name) >= 0;
-        }
-        void close() {
-            close_file(emuenv.io, fd, export_name);
-        }
-    };
-
     for (unsigned int i = 0; i < fileNum; i++) {
         if (!files[i].dataPath)
             return RET_ERROR(SCE_APPUTIL_ERROR_PARAMETER);
@@ -492,7 +467,7 @@ EXPORT(int, sceAppUtilSaveDataDataSave, SceAppUtilSaveDataFileSlot *slot, SceApp
         case SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE:
         default: {
             const auto mode = files[i].mode == SCE_APPUTIL_SAVEDATA_DATA_SAVE_MODE_FILE_TRUNCATE ? app_util::SaveWriteMode::FileTruncate : app_util::SaveWriteMode::File;
-            FileOps ops{ emuenv, export_name, file_path };
+            app_util::HostFile ops{ emuenv, export_name, file_path };
             switch (app_util::save_data_write(ops, mode, files[i].buf ? files[i].buf.get(emuenv.mem) : nullptr, files[i].bufSize, static_cast<std::uint64_t>(files[i].offset))) {
             case app_util::SaveWriteResult::Ok:
                 break;
@@ -601,7 +576,7 @@ EXPORT(SceInt32, sceAppUtilSaveDataSlotSearch, SceAppUtilWorkBuffer *workBuf, co
         const auto fd = open_file(emuenv.io, construct_slotparam_path(i).c_str(), SCE_O_RDONLY, emuenv.vita_fs_path, export_name);
         switch (cond->type) {
         case SCE_APPUTIL_SAVEDATA_SLOT_SEARCH_TYPE_EXIST_SLOT:
-            if (fd > 0) {
+            if (fd >= 0) {
                 SceAppUtilSaveDataSlotParam param{};
                 read_file(&param, emuenv.io, fd, sizeof(SceAppUtilSaveDataSlotParam), export_name);
                 app_util::SlotEntry entry;
@@ -624,7 +599,7 @@ EXPORT(SceInt32, sceAppUtilSaveDataSlotSearch, SceAppUtilWorkBuffer *workBuf, co
         default: break;
         }
 
-        if (fd > 0)
+        if (fd >= 0)
             close_file(emuenv.io, fd, export_name);
     }
 
@@ -704,8 +679,9 @@ EXPORT(SceInt32, sceAppUtilSaveSafeMemory, const void *buf, SceSize bufSize, Sce
     const auto fd = open_file(emuenv.io, construct_savedata0_path("sce_sys/safemem", "dat").c_str(), SCE_O_WRONLY | SCE_O_CREAT, emuenv.vita_fs_path, export_name, true);
     if (fd < 0)
         return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
-    write_file(fd, safe_mem.data(), SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, emuenv.io, export_name);
-    close_file(emuenv.io, fd, export_name);
+    const int written = write_file(fd, safe_mem.data(), SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE, emuenv.io, export_name);
+    if (close_file(emuenv.io, fd, export_name) < 0 || written != static_cast<int>(SCE_APPUTIL_SAFEMEMORY_MEMORY_SIZE))
+        return RET_ERROR(SCE_APPUTIL_ERROR_SAVEDATA_NO_SPACE_FS);
     return bufSize;
 }
 
