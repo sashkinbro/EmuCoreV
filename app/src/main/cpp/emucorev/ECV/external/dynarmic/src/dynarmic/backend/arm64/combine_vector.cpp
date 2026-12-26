@@ -118,7 +118,9 @@ static bool TouchesQuad(const IR::Inst& inst, size_t quad) {
     switch (inst.GetOpcode()) {
     case IR::Opcode::A32SetVector:
     case IR::Opcode::A32SetExtendedRegister32:
-    case IR::Opcode::A32SetExtendedRegister64: {
+    case IR::Opcode::A32SetExtendedRegister64:
+    case IR::Opcode::A32SetLane32:
+    case IR::Opcode::A32SetLane64: {
         const A32::ExtReg reg = inst.GetArg(0).GetA32ExtRegRef();
         return A32::RegNumber(reg) / (A32::IsQuadExtReg(reg) ? 1 : A32::IsDoubleExtReg(reg) ? 2 : 4) == quad;
     }
@@ -268,9 +270,172 @@ static void CombineProducts(IR::Block& block) {
     }
 }
 
-void CombineVectorOperations(IR::Block& block) {
+// (kept & ~mask) | (value << n) with the mask of what the shift fills: VSLI and VSRI
+static bool CombineShiftInsert(IR::Block& block, IR::Block::iterator iter) {
+    IR::Inst& inst = *iter;
+    for (const size_t arg : {size_t{0}, size_t{1}}) {
+        IR::Inst* const kept = InstOf(inst.GetArg(arg), IR::Opcode::VectorAndNot);
+        if (!kept || kept->UseCount() != 1 || inst.GetArg(1 - arg).IsImmediate() || kept->GetArg(1).IsImmediate()) {
+            continue;
+        }
+        const IR::Inst* const shift = inst.GetArg(1 - arg).GetInstRecursive();
+        const IR::Inst* const mask = kept->GetArg(1).GetInstRecursive();
+        size_t size;
+        bool left;
+        switch (shift->GetOpcode()) {
+#define SHIFT(bits)                                    \
+    case IR::Opcode::VectorLogicalShiftLeft##bits:     \
+    case IR::Opcode::VectorLogicalShiftRight##bits:    \
+        size = bits;                                   \
+        left = shift->GetOpcode() == IR::Opcode::VectorLogicalShiftLeft##bits; \
+        break;
+            SHIFT(8)
+            SHIFT(16)
+            SHIFT(32)
+            SHIFT(64)
+#undef SHIFT
+        default:
+            continue;
+        }
+        const IR::Opcode broadcast = size == 8 ? IR::Opcode::VectorBroadcast8 : size == 16 ? IR::Opcode::VectorBroadcast16 : size == 32 ? IR::Opcode::VectorBroadcast32 : IR::Opcode::VectorBroadcast64;
+        const u8 amount = shift->GetArg(1).GetU8();
+        if (mask->GetOpcode() != broadcast || !mask->GetArg(0).IsImmediate() || amount == 0 || amount >= size) {
+            continue;
+        }
+        const u64 all = ~u64{0} >> (64 - size);
+        if (mask->GetArg(0).GetImmediateAsU64() != (left ? all << amount & all : all >> amount)) {
+            continue;
+        }
+        const auto combined = block.PrependNewInst(iter, left ? IR::Opcode::VectorShiftLeftInsert : IR::Opcode::VectorShiftRightInsert, {kept->GetArg(0), shift->GetArg(0), IR::Value{static_cast<u8>(size)}, IR::Value{amount}});
+        inst.ReplaceUsesWith(IR::Value{&*combined});
+        return true;
+    }
+    return false;
+}
+
+// Sums and products of single registers
+static void CombineScalars(IR::Block& block, bool default_nan) {
+    const auto only_use = [](const IR::Value& value, IR::Opcode opcode) -> IR::Inst* {
+        IR::Inst* const inst = InstOf(value, opcode);
+        return inst && inst->UseCount() == 1 ? inst : nullptr;
+    };
+    // -a + b = b - a, but for the sign of a NaN
+    for (auto iter = block.begin(); default_nan && iter != block.end(); ++iter) {
+        IR::Inst& inst = *iter;
+        const bool single = inst.GetOpcode() == IR::Opcode::FPAdd32;
+        if ((!single && inst.GetOpcode() != IR::Opcode::FPAdd64) || inst.GetArg(0).IsImmediate() || inst.GetArg(1).IsImmediate()) {
+            continue;
+        }
+        for (const size_t arg : {size_t{0}, size_t{1}}) {
+            IR::Inst* const minus = only_use(inst.GetArg(arg), single ? IR::Opcode::FPNeg32 : IR::Opcode::FPNeg64);
+            if (minus && !minus->GetArg(0).IsImmediate()) {
+                const auto difference = block.PrependNewInst(iter, single ? IR::Opcode::FPSub32 : IR::Opcode::FPSub64, {inst.GetArg(1 - arg), minus->GetArg(0)});
+                inst.ReplaceUsesWith(IR::Value{&*difference});
+                minus->Invalidate();
+                break;
+            }
+        }
+    }
+    // -(a * b): FNMUL turns the sign of a NaN as well. The product has to go: it is never dead by itself, it writes the exception flags
+    for (auto iter = block.begin(); iter != block.end(); ++iter) {
+        IR::Inst& inst = *iter;
+        const bool single = inst.GetOpcode() == IR::Opcode::FPNeg32;
+        if (!single && inst.GetOpcode() != IR::Opcode::FPNeg64) {
+            continue;
+        }
+        if (IR::Inst* const product = only_use(inst.GetArg(0), single ? IR::Opcode::FPMul32 : IR::Opcode::FPMul64)) {
+            const auto negated = block.PrependNewInst(IR::Block::iterator{*product}, single ? IR::Opcode::FPNegMul32 : IR::Opcode::FPNegMul64, {product->GetArg(0), product->GetArg(1)});
+            inst.ReplaceUsesWith(IR::Value{&*negated});
+            product->Invalidate();
+        }
+    }
+    // S1-S3 and the odd D registers are lanes: a product reads its second factor from there
+    for (auto iter = block.begin(); iter != block.end(); ++iter) {
+        IR::Inst& inst = *iter;
+        const bool single = inst.GetOpcode() == IR::Opcode::FPMul32;
+        if ((!single && inst.GetOpcode() != IR::Opcode::FPMul64) || inst.GetArg(0).IsImmediate() || inst.GetArg(1).IsImmediate()) {
+            continue;
+        }
+        const size_t lanes = single ? 4 : 2;
+        const auto lane_in = [&](size_t arg) -> IR::Inst* {
+            IR::Inst* const get = only_use(inst.GetArg(arg), single ? IR::Opcode::A32GetExtendedRegister32 : IR::Opcode::A32GetExtendedRegister64);
+            return get && A32::RegNumber(get->GetArg(0).GetA32ExtRegRef()) % lanes != 0 ? get : nullptr;
+        };
+        size_t arg = 1;
+        IR::Inst* get = lane_in(1);
+        if (!get && default_nan) {
+            arg = 0;
+            get = lane_in(0);
+        }
+        if (!get) {
+            continue;
+        }
+        const size_t number = A32::RegNumber(get->GetArg(0).GetA32ExtRegRef());
+        const auto whole = block.PrependNewInst(IR::Block::iterator{*get}, IR::Opcode::A32GetVector, {IR::Value{static_cast<A32::ExtReg>(static_cast<size_t>(A32::ExtReg::Q0) + number / lanes)}});
+        const auto product = block.PrependNewInst(iter, single ? IR::Opcode::FPMulElement32 : IR::Opcode::FPMulElement64, {inst.GetArg(1 - arg), IR::Value{&*whole}, IR::Value{static_cast<u8>(number % lanes)}});
+        inst.ReplaceUsesWith(IR::Value{&*product});
+    }
+}
+
+static IR::Value QuadRegister(size_t number) {
+    return IR::Value{static_cast<A32::ExtReg>(static_cast<size_t>(A32::ExtReg::Q0) + number)};
+}
+
+// The whole register, if these are its two halves as they are at one moment
+static std::optional<IR::Value> WholeOf(IR::Block& block, const IR::Value& low, const IR::Value& high) {
+    IR::Inst* const get_low = InstOf(low, IR::Opcode::A32GetVector);
+    IR::Inst* const get_high = InstOf(high, IR::Opcode::A32GetVector);
+    if (!get_low || !get_high) {
+        return std::nullopt;
+    }
+    const A32::ExtReg reg_low = get_low->GetArg(0).GetA32ExtRegRef(), reg_high = get_high->GetArg(0).GetA32ExtRegRef();
+    if (!A32::IsDoubleExtReg(reg_low) || !A32::IsDoubleExtReg(reg_high) || A32::RegNumber(reg_low) % 2 != 0 || A32::RegNumber(reg_high) != A32::RegNumber(reg_low) + 1) {
+        return std::nullopt;
+    }
+    const size_t quad = A32::RegNumber(reg_low) / 2;
+    const auto untouched_until = [&](IR::Inst* from, const IR::Inst* to) {
+        for (auto iter = IR::Block::iterator{*from}; iter != block.end() && !TouchesQuad(*iter, quad) && !IsCallOrMemory(*iter, false); ++iter) {
+            if (&*iter == to) {
+                return true;
+            }
+        }
+        return false;
+    };
+    IR::Inst* const first = untouched_until(get_low, get_high) ? get_low : untouched_until(get_high, get_low) ? get_high : nullptr;
+    if (!first) {
+        return std::nullopt;
+    }
+    return IR::Value{&*block.PrependNewInst(IR::Block::iterator{*first}, IR::Opcode::A32GetVector, {QuadRegister(quad)})};
+}
+
+// S1-S3 and the odd D registers are lanes: a move of one goes from lane to lane
+static void CombineLaneMoves(IR::Block& block) {
+    for (auto iter = block.begin(); iter != block.end(); ++iter) {
+        IR::Inst& inst = *iter;
+        const bool single = inst.GetOpcode() == IR::Opcode::A32SetExtendedRegister32;
+        const bool vector = inst.GetOpcode() == IR::Opcode::A32SetVector && A32::IsDoubleExtReg(inst.GetArg(0).GetA32ExtRegRef());
+        if (!single && !vector && inst.GetOpcode() != IR::Opcode::A32SetExtendedRegister64) {
+            continue;
+        }
+        IR::Inst* const get = InstOf(inst.GetArg(1), single ? IR::Opcode::A32GetExtendedRegister32 : vector ? IR::Opcode::A32GetVector : IR::Opcode::A32GetExtendedRegister64);
+        if (!get || get->UseCount() != 1 || A32::IsQuadExtReg(get->GetArg(0).GetA32ExtRegRef())) {
+            continue;
+        }
+        const size_t lanes = single ? 4 : 2, number = A32::RegNumber(get->GetArg(0).GetA32ExtRegRef());
+        if (number % lanes == 0) {
+            continue;
+        }
+        const auto whole = block.PrependNewInst(IR::Block::iterator{*get}, IR::Opcode::A32GetVector, {QuadRegister(number / lanes)});
+        const IR::Value to = inst.GetArg(0);
+        block.PrependNewInst(iter, single ? IR::Opcode::A32SetLane32 : IR::Opcode::A32SetLane64, {to, IR::Value{&*whole}, IR::Value{static_cast<u8>(number % lanes)}});
+        inst.Invalidate();
+    }
+}
+
+void CombineVectorOperations(IR::Block& block, bool default_nan) {
     SimplifyShifts(block);
     CombineProducts(block);
+    CombineScalars(block, default_nan);
     CombineHalves(block);
     CombineHalvesInMemory(block);
     for (auto iter = block.begin(); iter != block.end(); ++iter) {
@@ -292,6 +457,9 @@ void CombineVectorOperations(IR::Block& block) {
             break;
         }
         case IR::Opcode::VectorOr: {
+            if (CombineShiftInsert(block, iter)) {
+                break;
+            }
             // (a & mask) | (b & ~mask)
             IR::Inst* with = InstOf(inst.GetArg(0), IR::Opcode::VectorAnd);
             IR::Inst* without = InstOf(inst.GetArg(1), IR::Opcode::VectorAndNot);
@@ -310,6 +478,17 @@ void CombineVectorOperations(IR::Block& block) {
             }
             break;
         }
+        case IR::Opcode::FPVectorPairedAddLower32:
+            if (const auto whole = WholeOf(block, inst.GetArg(0), inst.GetArg(1))) {
+                const auto combined = block.PrependNewInst(iter, IR::Opcode::FPVectorPairedAddAcross32, {*whole, inst.GetArg(2)});
+                inst.ReplaceUsesWith(IR::Value{&*combined});
+            }
+            break;
+        case IR::Opcode::VectorInterleaveLower64:
+            if (const auto whole = WholeOf(block, inst.GetArg(0), inst.GetArg(1))) {
+                inst.ReplaceUsesWith(*whole);
+            }
+            break;
         case IR::Opcode::VectorZeroUpper:
             if (IR::Inst* const upper = InstOf(inst.GetArg(0), IR::Opcode::VectorInterleaveUpper64); upper && Same(upper->GetArg(0), upper->GetArg(1))) {
                 const auto combined = block.PrependNewInst(iter, IR::Opcode::VectorHighHalf, {upper->GetArg(0)});
@@ -320,6 +499,7 @@ void CombineVectorOperations(IR::Block& block) {
             break;
         }
     }
+    CombineLaneMoves(block);
 }
 
 }  // namespace Dynarmic::Backend::Arm64

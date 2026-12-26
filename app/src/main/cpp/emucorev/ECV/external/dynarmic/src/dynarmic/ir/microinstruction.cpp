@@ -9,6 +9,7 @@
 
 #include <mcl/assert.hpp>
 
+#include "dynarmic/ir/host_vector.h"
 #include "dynarmic/ir/opcodes.h"
 #include "dynarmic/ir/type.h"
 
@@ -226,6 +227,8 @@ bool Inst::WritesToCoreRegister() const {
     case Opcode::A32SetExtendedRegister32:
     case Opcode::A32SetExtendedRegister64:
     case Opcode::A32SetVector:
+    case Opcode::A32SetLane32:
+    case Opcode::A32SetLane64:
     case Opcode::A32BXWritePC:
     case Opcode::A64SetW:
     case Opcode::A64SetX:
@@ -291,6 +294,10 @@ bool Inst::WritesToFPSRCumulativeExceptionBits() const {
 
 bool Inst::ReadsFromAndWritesToFPSRCumulativeExceptionBits() const {
     switch (op) {
+    case Opcode::HostVector1:
+    case Opcode::HostVector2:
+    case Opcode::HostVector3:
+        return (GetArg(NumArgs() - 1).GetU64() & HostVector::standard_fp) != 0;
     case Opcode::FPMulX32:
     case Opcode::FPMulX64:
     case Opcode::FPDoubleToFixedS16:
@@ -328,6 +335,10 @@ bool Inst::ReadsFromAndWritesToFPSRCumulativeExceptionBits() const {
     case Opcode::FPMinNumeric64:
     case Opcode::FPMul32:
     case Opcode::FPMul64:
+    case Opcode::FPNegMul32:
+    case Opcode::FPNegMul64:
+    case Opcode::FPMulElement32:
+    case Opcode::FPMulElement64:
     case Opcode::FPMulAdd16:
     case Opcode::FPMulAdd32:
     case Opcode::FPMulAdd64:
@@ -403,6 +414,7 @@ bool Inst::ReadsFromAndWritesToFPSRCumulativeExceptionBits() const {
     case Opcode::FPVectorMulAdd32:
     case Opcode::FPVectorMulAdd64:
     case Opcode::FPVectorPairedAddLower32:
+    case Opcode::FPVectorPairedAddAcross32:
     case Opcode::FPVectorPairedAddLower64:
     case Opcode::FPVectorPairedAdd32:
     case Opcode::FPVectorPairedAdd64:
@@ -444,6 +456,10 @@ bool Inst::ReadsFromFPSRCumulativeSaturationBit() const {
 
 bool Inst::WritesToFPSRCumulativeSaturationBit() const {
     switch (op) {
+    case Opcode::HostVector1:
+    case Opcode::HostVector2:
+    case Opcode::HostVector3:
+        return (GetArg(NumArgs() - 1).GetU64() & HostVector::saturates) != 0;
     case Opcode::SignedSaturatedAdd8:
     case Opcode::SignedSaturatedAdd16:
     case Opcode::SignedSaturatedAdd32:

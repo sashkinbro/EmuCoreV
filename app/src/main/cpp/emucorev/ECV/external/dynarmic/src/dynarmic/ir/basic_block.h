@@ -170,7 +170,7 @@ private:
     std::unique_ptr<Common::Pool> instruction_alloc_pool;
     /// Terminal instruction of this block.
     Terminal terminal = Term::Invalid{};
-    u32 flags_live_behind = 0xF000'0000;
+    u32 flags_live_behind = 0xFC00'0000;
     bool flags_end_at_calls = false;
     std::vector<std::pair<u32, u32>> other_code;
 

@@ -17,6 +17,9 @@ A32OPC(SetRegister,                                         Void,           A32R
 A32OPC(SetExtendedRegister32,                               Void,           A32ExtReg,      U32                                             )
 A32OPC(SetExtendedRegister64,                               Void,           A32ExtReg,      U64                                             )
 A32OPC(SetVector,                                           Void,           A32ExtReg,      U128                                            )
+// an S or D register gets a lane of a vector
+A32OPC(SetLane32,                                           Void,           A32ExtReg,      U128,           U8                              )
+A32OPC(SetLane64,                                           Void,           A32ExtReg,      U128,           U8                              )
 A32OPC(GetCpsr,                                             U32,                                                                            )
 A32OPC(SetCpsr,                                             Void,           U32                                                             )
 A32OPC(SetCpsrNZCV,                                         Void,           NZCV                                                            )
@@ -323,6 +326,13 @@ OPCODE(VectorBroadcastElement32,                            U128,           U128
 OPCODE(VectorBroadcastElement64,                            U128,           U128,           U8                                              )
 // These are made by the ARM64 backend for itself (combine_vector.cpp). BitSelect: mask ? a : b
 OPCODE(VectorBitSelect,                                     U128,           U128,           U128,           U128                     )
+// what the shift leaves free keeps the bits of the first operand: first, shifted, size of an element, shift
+OPCODE(VectorShiftLeftInsert,                               U128,           U128,           U128,           U8,             U8       )
+OPCODE(VectorShiftRightInsert,                              U128,           U128,           U128,           U8,             U8       )
+// Any one instruction of an ARM64 host (ir/host_vector.h). Of three operands the first becomes the result.
+OPCODE(HostVector1,                                         U128,           U128,           U64                                             )
+OPCODE(HostVector2,                                         U128,           U128,           U128,           U64                             )
+OPCODE(HostVector3,                                         U128,           U128,           U128,           U128,           U64      )
 OPCODE(VectorFromHalves,                                    U128,           U64,            U64                                      )
 OPCODE(VectorHighHalf,                                      U128,           U128                                                     )
 OPCODE(VectorCountLeadingZeros8,                            U128,           U128                                                            )
@@ -581,6 +591,11 @@ OPCODE(FPMinNumeric32,                                      U32,            U32,
 OPCODE(FPMinNumeric64,                                      U64,            U64,            U64                                             )
 OPCODE(FPMul32,                                             U32,            U32,            U32                                             )
 OPCODE(FPMul64,                                             U64,            U64,            U64                                             )
+// -(a * b), and the second factor from a lane of a vector
+OPCODE(FPNegMul32,                                          U32,            U32,            U32                                             )
+OPCODE(FPNegMul64,                                          U64,            U64,            U64                                             )
+OPCODE(FPMulElement32,                                      U32,            U32,            U128,           U8                              )
+OPCODE(FPMulElement64,                                      U64,            U64,            U128,           U8                              )
 OPCODE(FPMulAdd16,                                          U16,            U16,            U16,            U16                             )
 OPCODE(FPMulAdd32,                                          U32,            U32,            U32,            U32                             )
 OPCODE(FPMulAdd64,                                          U64,            U64,            U64,            U64                             )
@@ -695,6 +710,8 @@ OPCODE(FPVectorNeg64,                                       U128,           U128
 OPCODE(FPVectorPairedAdd32,                                 U128,           U128,           U128,           U1                              )
 OPCODE(FPVectorPairedAdd64,                                 U128,           U128,           U128,           U1                              )
 OPCODE(FPVectorPairedAddLower32,                            U128,           U128,           U128,           U1                              )
+// both halves of one vector: the lower half is a0 + a1, a2 + a3
+OPCODE(FPVectorPairedAddAcross32,                           U128,           U128,           U1                                              )
 OPCODE(FPVectorPairedAddLower64,                            U128,           U128,           U128,           U1                              )
 OPCODE(FPVectorRecipEstimate16,                             U128,           U128,           U1                                              )
 OPCODE(FPVectorRecipEstimate32,                             U128,           U128,           U1                                              )

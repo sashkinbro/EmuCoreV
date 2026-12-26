@@ -323,6 +323,10 @@ public:
     U128 VectorUnsignedSaturatedShiftLeft(size_t esize, const U128& a, const U128& b);
     U128 VectorZeroExtend(size_t original_esize, const U128& a);
     U128 VectorZeroUpper(const U128& a);
+    // Of three operands the first becomes the result (ir/host_vector.h)
+    U128 HostVector(u64 instruction, const U128& a);
+    U128 HostVector(u64 instruction, const U128& a, const U128& b);
+    U128 HostVector(u64 instruction, const U128& a, const U128& b, const U128& c);
     U128 ZeroVector();
 
     U16U32U64 FPAbs(const U16U32U64& a);

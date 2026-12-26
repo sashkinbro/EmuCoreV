@@ -137,6 +137,20 @@ set_source_files_properties("${CORE_ROOT}/shader/src/draw_constants.cpp" "${CORE
 target_link_libraries(core_host_tests PRIVATE gtest_host)
 target_compile_options(core_host_tests PRIVATE -Wall -Wextra)
 
+# The translator of the guest's instructions as far as the backends (host_vector_tests.cpp): no code of the host comes out of it
+set(DYNARMIC_ROOT "${ECV_ROOT}/external/dynarmic")
+file(GLOB DYNARMIC_FRONTEND "${DYNARMIC_ROOT}/src/dynarmic/frontend/A32/*.cpp" "${DYNARMIC_ROOT}/src/dynarmic/frontend/A32/translate/*.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/frontend/A32/translate/impl/*.cpp" "${DYNARMIC_ROOT}/src/dynarmic/ir/*.cpp")
+file(GLOB BOOST_LIB_INCLUDES_EARLY "${ECV_ROOT}/external/boost/libs/*/include")
+add_library(dynarmic_frontend_host STATIC ${DYNARMIC_FRONTEND} "${DYNARMIC_ROOT}/src/dynarmic/frontend/A64/a64_types.cpp" "${DYNARMIC_ROOT}/src/dynarmic/frontend/imm.cpp"
+    "${DYNARMIC_ROOT}/src/dynarmic/common/memory_pool.cpp" "${DYNARMIC_ROOT}/externals/mcl/src/assert.cpp")
+target_include_directories(dynarmic_frontend_host PUBLIC "${DYNARMIC_ROOT}/src" "${DYNARMIC_ROOT}/externals/mcl/include" "${ECV_ROOT}/external/fmt/include" "${ECV_ROOT}/external/boost")
+target_include_directories(dynarmic_frontend_host SYSTEM PUBLIC ${BOOST_LIB_INCLUDES_EARLY})
+target_compile_definitions(dynarmic_frontend_host PUBLIC FMT_HEADER_ONLY)
+target_compile_options(dynarmic_frontend_host PRIVATE -w)
+target_sources(core_host_tests PRIVATE host_vector_tests.cpp)
+target_link_libraries(core_host_tests PRIVATE dynarmic_frontend_host)
+
 # ATRAC9: the vendored LibAtrac9 and the real decoder wrapper (codec/src/atrac9.cpp) with a stub log header,
 # plus the header-only NGS voice input validation. Run with run-core-host-tests.ps1 -Target atrac9_host_tests.
 set(LIBATRAC9_SRC "${ECV_ROOT}/external/LibAtrac9/C/src")

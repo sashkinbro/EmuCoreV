@@ -9,6 +9,7 @@
 #include <mcl/bit/bit_field.hpp>
 
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
+#include "dynarmic/frontend/A32/translate/impl/host_vector.h"
 
 namespace Dynarmic::A32 {
 namespace {
@@ -83,6 +84,25 @@ bool ScalarMultiplyLong(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t 
     const auto d = ToVector(true, Vd, D);
     const auto n = ToVector(false, Vn, N);
     const auto [m, index] = GetScalarLocation(esize, M, Vm);
+
+    if (v.options.host_vector) {
+        const bool add = multiply != MultiplyBehavior::Multiply, upper = IsUpperHalf(n);
+        const IR::U128 factor = v.ir.GetVector(upper ? QuadOf(n) : n);
+        u64 instruction = (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22) | (upper ? u64{host_q} : IR::HostVector::ReadsLower(add ? 1 : 0));
+        IR::U128 lanes;
+        if (esize == 32) {
+            // SMULL, SMLAL, SMLSL by element
+            instruction |= multiply == MultiplyBehavior::Multiply ? 0x0F00'A000 : multiply == MultiplyBehavior::MultiplyAccumulate ? 0x0F00'2000 : 0x0F00'6000;
+            instruction |= (index & 1) << 21 | (index >> 1) << 11;
+            lanes = v.ir.GetVector(m);  // the whole register, as the index counts
+        } else {
+            // Elements of 16 bits are only reached in V0-V15, and the registers of the guest are the others
+            instruction |= multiply == MultiplyBehavior::Multiply ? 0x0E20'C000 : multiply == MultiplyBehavior::MultiplyAccumulate ? 0x0E20'8000 : 0x0E20'A000;
+            lanes = v.ir.VectorBroadcastElement(esize, v.ir.GetVector(m), index);
+        }
+        v.ir.SetVector(d, add ? v.ir.HostVector(instruction, v.ir.GetVector(d), factor, lanes) : v.ir.HostVector(instruction, factor, lanes));
+        return true;
+    }
 
     const auto scalar = v.ir.VectorGetElement(esize, v.ir.GetVector(m), index);
     const auto reg_n = v.ir.GetVector(n);

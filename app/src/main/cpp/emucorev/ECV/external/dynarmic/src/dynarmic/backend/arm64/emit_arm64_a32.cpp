@@ -71,7 +71,7 @@ void EmitStoreGuestFlags(oaknut::CodeGenerator& code, EmitContext& ctx, std::opt
 }
 
 void EmitFlagsForNextBlock(oaknut::CodeGenerator& code, EmitContext& ctx) {
-    if (ctx.conf.FlagsStayInHost() && ctx.block.FlagsLiveBehind() != 0) {
+    if (ctx.conf.FlagsStayInHost() && (ctx.block.FlagsLiveBehind() & 0xF000'0000) != 0) {
         EmitLoadGuestFlags(code, ctx, IR::Cond::GT);  // reads N, Z and V: all of them
     }
 }
@@ -606,6 +606,20 @@ void EmitIR<IR::Opcode::A32SetExtendedRegister64>(oaknut::CodeGenerator& code, E
 
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     ctx.reg_alloc.SetGuestVectorLane(index / 2, 64, index % 2, args[1]);
+}
+
+template<>
+void EmitIR<IR::Opcode::A32SetLane32>(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst) {
+    const size_t index = A32::RegNumber(inst->GetArg(0).GetA32ExtRegRef());
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    ctx.reg_alloc.CopyLaneToGuest(index / 4, 32, index % 4, args[1], args[2].GetImmediateU8());
+}
+
+template<>
+void EmitIR<IR::Opcode::A32SetLane64>(oaknut::CodeGenerator&, EmitContext& ctx, IR::Inst* inst) {
+    const size_t index = A32::RegNumber(inst->GetArg(0).GetA32ExtRegRef());
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    ctx.reg_alloc.CopyLaneToGuest(index / 2, 64, index % 2, args[1], args[2].GetImmediateU8());
 }
 
 template<>

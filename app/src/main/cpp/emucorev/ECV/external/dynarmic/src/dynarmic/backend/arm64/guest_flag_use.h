@@ -22,7 +22,7 @@
 
 namespace Dynarmic::Backend::Arm64 {
 
-// Which of the NZCV flags (as the mask they have in the CPSR) the code of the guest may still read. Compilers set flags with nearly every
+// Which of the NZCV flags (as the mask they have in the CPSR), and whether the flags VCMP leaves in the FPSCR, the code of the guest may still read. Compilers set flags with nearly every
 // Thumb instruction and look at few of them, so a block looks ahead into the blocks behind it and does not produce what nobody reads.
 class GuestFlagUse {
 public:
@@ -97,7 +97,7 @@ private:
     Summary Get(IR::LocationDescriptor location);
     const Summary& Summarize(const IR::Block& block);
     // unknown: the flags to report where it is not known who comes next
-    u32 LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown = 0xF000'0000);
+    u32 LiveAt(IR::LocationDescriptor location, int depth, LookedAt& looked_at, u32 unknown = 0xFC00'0000);
     bool EndOfFunction(const IR::Block& block) const;
     // A call of an address that is not known. No function gets something in the flags: they are undefined at the start of one (AAPCS).
     bool CallsSomebody(const IR::Block& block) const;

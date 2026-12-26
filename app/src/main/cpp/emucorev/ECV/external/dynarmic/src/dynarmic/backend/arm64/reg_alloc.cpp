@@ -351,8 +351,12 @@ void RegAlloc::SetGuestVectorLane(size_t guest_q, size_t lane_bits, size_t lane,
     };
 
     if (arg.IsImmediate()) {
-        if (const u64 value = arg.value.GetImmediateAsU64(); value == 0) {
+        const u64 value = arg.value.GetImmediateAsU64();
+        const auto known = lane_bits == 32 ? std::find(constant_in.begin(), constant_in.end(), std::optional<u32>{static_cast<u32>(value)}) : constant_in.end();
+        if (value == 0) {
             from_general(31);
+        } else if (known != constant_in.end()) {
+            from_general(static_cast<int>(known - constant_in.begin()));
         } else {
             code.MOV(Xscratch0, value);
             from_general(Xscratch0.index());
@@ -376,6 +380,32 @@ void RegAlloc::SetGuestVectorLane(size_t guest_q, size_t lane_bits, size_t lane,
         from_general(Xscratch0.index());
         break;
     }
+}
+
+void RegAlloc::CopyLaneToGuest(size_t guest_q, size_t lane_bits, size_t lane, Argument& vector, size_t from_lane) {
+    const int index = HostVectorOfGuest(guest_q);
+    const auto copy = [&](oaknut::QReg Qfrom) {
+        const oaknut::QReg Qguest{index};
+        const u32 to = static_cast<u32>(lane), from = static_cast<u32>(from_lane);
+        lane_bits == 64 ? code.INS(Qguest.Delem()[to], Qfrom.Delem()[from]) : code.INS(Qguest.Selem()[to], Qfrom.Selem()[from]);
+    };
+    // Within one register, and nobody needs its old contents after this
+    if (const auto& info = fprs[index]; info.Contains(vector.value.GetInst()) && info.accumulated_uses + info.uses_this_inst == info.expected_uses) {
+        GuestVectorChanges(index);
+        copy(oaknut::QReg{index});
+        return;
+    }
+    VacateGuestVector(index, lane * lane_bits);
+    GuestVectorChanges(index);
+
+    const HostLoc from = *ValueLocation(vector.value.GetInst());
+    if (from.kind == HostLoc::Kind::Spill) {
+        code.LDR(Q0, SP, spill_offset + from.index * spill_slot_size);
+        copy(Q0);
+        return;
+    }
+    ASSERT(from.kind == HostLoc::Kind::Fpr);
+    copy(oaknut::QReg{from.index});
 }
 
 int RegAlloc::AllocateResultFpr(const IR::Inst* value) {
@@ -548,6 +578,36 @@ void RegAlloc::EmitVerboseDebuggingOutput() {
     }
 }
 
+// The constant of FMOV that gives these bits: abcdefgh -> aBbbbbcd efgh0000 0..0
+static std::optional<oaknut::FImm8> FloatConstant(u32 bits) {
+    const u32 exponent = (bits >> 25) & 0x3F;
+    if ((bits & 0x7'FFFF) != 0 || (exponent != 0x1F && exponent != 0x20)) {
+        return std::nullopt;
+    }
+    return oaknut::FImm8{static_cast<u8>((bits >> 24 & 0x80) | (exponent == 0x1F ? 0x40 : 0) | (bits >> 19 & 0x3F))};
+}
+
+void RegAlloc::EmitVectorConstant(int index, u64 value) {
+    if (value == 0) {
+        code.MOVI(oaknut::DReg{index}, oaknut::RepImm{0});
+        return;
+    }
+    if (value <= 0xFFFF'FFFF) {
+        if (const auto constant = FloatConstant(static_cast<u32>(value))) {
+            code.FMOV(oaknut::SReg{index}, *constant);
+            return;
+        }
+        for (int i = 0; i < 32; i++) {
+            if (constant_in[i] && *constant_in[i] == value) {
+                code.FMOV(oaknut::SReg{index}, oaknut::WReg{i});
+                return;
+            }
+        }
+    }
+    code.MOV(Xscratch0, value);
+    code.FMOV(oaknut::DReg{index}, Xscratch0);
+}
+
 template<HostLoc::Kind kind>
 int RegAlloc::GenerateImmediate(const IR::Value& value) {
     ASSERT(value.GetType() != IR::Type::U1);
@@ -575,8 +635,7 @@ int RegAlloc::GenerateImmediate(const IR::Value& value) {
         SpillFpr(new_location_index);
         fprs[new_location_index].SetupScratchLocation();
 
-        code.MOV(Xscratch0, value.GetImmediateAsU64());
-        code.FMOV(oaknut::DReg{new_location_index}, Xscratch0);
+        EmitVectorConstant(new_location_index, value.GetImmediateAsU64());
 
         return new_location_index;
     } else if constexpr (kind == HostLoc::Kind::Flags) {
@@ -695,6 +754,19 @@ int RegAlloc::RealizeWriteImpl(const IR::Inst* value) {
     }
 }
 
+bool RegAlloc::IsNextInGuestVector(const IR::Inst* value, int index) const {
+    return vector_hints[0].inst == value && vector_hints[0].reg == index;
+}
+
+bool RegAlloc::BecomesResult(const Argument& arg, const IR::Inst* result) const {
+    const auto from = arg.IsImmediate() ? std::nullopt : ValueLocation(arg.value.GetInst());
+    if (!from || from->kind != HostLoc::Kind::Fpr || !IsNextInGuestVector(result, from->index)) {
+        return false;
+    }
+    const HostLocInfo& info = fprs[from->index];
+    return info.IsOneRemainingUse() && info.locked == 0 && !info.realized;
+}
+
 template<HostLoc::Kind kind>
 int RegAlloc::RealizeReadWriteImpl(const IR::Value& read_value, const IR::Inst* write_value) {
     write_value->SetDefined();
@@ -703,7 +775,7 @@ int RegAlloc::RealizeReadWriteImpl(const IR::Value& read_value, const IR::Inst* 
         // The operand ends here: its register becomes the result. That of a guest register only if that is what comes next into it.
         if (const auto from = read_value.IsImmediate() ? std::nullopt : ValueLocation(read_value.GetInst()); from && from->kind == kind) {
             HostLocInfo& info = fprs[from->index];
-            const bool allowed = !HoldsGuestVector(from->index) || (vector_hints[0].inst == write_value && vector_hints[0].reg == from->index);
+            const bool allowed = !HoldsGuestVector(from->index) || IsNextInGuestVector(write_value, from->index);
             if (allowed && info.IsOneRemainingUse() && info.locked == 1 && !info.realized) {
                 if (HoldsGuestVector(from->index)) {
                     GuestVectorChanges(from->index);

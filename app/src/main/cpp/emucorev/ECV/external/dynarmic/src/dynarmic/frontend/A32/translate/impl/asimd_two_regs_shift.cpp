@@ -8,6 +8,7 @@
 #include <mcl/bit/bit_field.hpp>
 
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
+#include "dynarmic/frontend/A32/translate/impl/host_vector.h"
 
 namespace Dynarmic::A32 {
 namespace {
@@ -58,6 +59,11 @@ std::pair<size_t, size_t> ElementSizeAndShiftAmount(bool right_shift, bool L, si
     }
 }
 
+// The amount stands in the instructions of both processors in the same way. D registers of one element have the scalar form.
+u32 HostShift(u32 instruction, bool U, bool L, bool Q, size_t imm6) {
+    return instruction | (U ? 0x2000'0000 : 0) | (L ? 0x0040'0000 : 0) | static_cast<u32>(imm6 << 16) | (L && !Q ? 0x5000'0000 : 0);
+}
+
 bool ShiftRight(TranslatorVisitor& v, bool U, bool D, size_t imm6, size_t Vd, bool L, bool Q, bool M, size_t Vm, Accumulating accumulate, Rounding rounding) {
     if (!L && mcl::bit::get_bits<3, 5>(imm6) == 0) {
         return v.DecodeError();
@@ -70,6 +76,13 @@ bool ShiftRight(TranslatorVisitor& v, bool U, bool D, size_t imm6, size_t Vd, bo
     const auto [esize, shift_amount] = ElementSizeAndShiftAmount(true, L, imm6);
     const auto d = ToVector(Q, Vd, D);
     const auto m = ToVector(Q, Vm, M);
+
+    if (v.options.host_vector) {
+        // SSHR, SSRA, SRSHR, SRSRA
+        const bool add = accumulate == Accumulating::Accumulate;
+        const u32 instruction = 0x0F00'0400 | (add ? 0x1000 : 0) | (rounding == Rounding::Round ? 0x2000 : 0);
+        return HostSame(v, HostShift(instruction, U, L, Q, imm6), Q, d, m, add);
+    }
 
     const auto reg_m = v.ir.GetVector(m);
     auto result = U ? v.ir.VectorLogicalShiftRight(esize, reg_m, static_cast<u8>(shift_amount))
@@ -104,6 +117,19 @@ bool ShiftRightNarrowing(TranslatorVisitor& v, bool D, size_t imm6, size_t Vd, b
 
     const auto d = ToVector(false, Vd, D);
     const auto m = ToVector(true, Vm, M);
+
+    if (v.options.host_vector) {
+        const u32 round = rounding == Rounding::Round ? 0x0800 : 0;
+        const bool is_signed = signedness == Signedness::Signed;
+        switch (narrowing) {
+        case Narrowing::Truncation:  // SHRN, RSHRN
+            return HostNarrow(v, HostShift(0x0F00'8400 | round, false, false, true, imm6), d, m);
+        case Narrowing::SaturateToUnsigned:  // SQSHRUN, SQRSHRUN, UQSHRN, UQRSHRN
+            return HostNarrow(v, IR::HostVector::saturates | HostShift((is_signed ? 0x0F00'8400 : 0x0F00'9400) | round, true, false, true, imm6), d, m);
+        case Narrowing::SaturateToSigned:  // SQSHRN, SQRSHRN
+            return HostNarrow(v, IR::HostVector::saturates | HostShift(0x0F00'9400 | round, false, false, true, imm6), d, m);
+        }
+    }
 
     const auto reg_m = v.ir.GetVector(m);
     auto wide_result = [&] {
@@ -226,6 +252,10 @@ bool TranslatorVisitor::asimd_VQSHL(bool U, bool D, size_t imm6, size_t Vd, bool
 
     const auto d = ToVector(Q, Vd, D);
     const auto m = ToVector(Q, Vm, M);
+    if (options.host_vector) {
+        // SQSHL, UQSHL, SQSHLU
+        return HostSame(*this, IR::HostVector::saturates | HostShift(op ? 0x0F00'7400 : 0x0F00'6400, U, L, Q, imm6), Q, d, m);
+    }
     const auto result = [&] {
         const auto reg_m = ir.GetVector(m);
         const auto [esize, shift_amount] = ElementSizeAndShiftAmount(false, L, imm6);
@@ -312,6 +342,10 @@ bool TranslatorVisitor::asimd_VSHLL(bool U, bool D, size_t imm6, size_t Vd, bool
 
     const auto d = ToVector(true, Vd, D);
     const auto m = ToVector(false, Vm, M);
+
+    if (options.host_vector) {
+        return HostLong(*this, HostShift(0x0F00'A400, U, false, true, imm6), d, m);  // SSHLL
+    }
 
     const auto reg_m = ir.GetVector(m);
     const auto ext_vec = U ? ir.VectorZeroExtend(esize, reg_m) : ir.VectorSignExtend(esize, reg_m);

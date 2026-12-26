@@ -24,6 +24,7 @@ class Block;
 namespace Dynarmic::Backend::Arm64 {
 
 // Puts operations together that ARM64 has one instruction for, most of them on vectors. Leaves the parts to the dead code elimination.
-void CombineVectorOperations(IR::Block& block);
+// default_nan: the guest has set FPSCR.DN, so every NaN a scalar operation gives is the same one
+void CombineVectorOperations(IR::Block& block, bool default_nan);
 
 }  // namespace Dynarmic::Backend::Arm64

@@ -25,7 +25,13 @@ constexpr u32 flag_n = 0x8000'0000;
 constexpr u32 flag_z = 0x4000'0000;
 constexpr u32 flag_c = 0x2000'0000;
 constexpr u32 flag_v = 0x1000'0000;
-constexpr u32 all_flags = 0xF000'0000;
+constexpr u32 cpsr_flags = 0xF000'0000;
+// The flags of VCMP in the FPSCR, all four together: as VMRS APSR_nzcv wants them, and as a reader of the whole register sees them. (These bits are
+// others in the CPSR, but nobody asks here for those.)
+constexpr u32 flag_compared = 0x0800'0000;
+constexpr u32 flag_fpscr = 0x0400'0000;
+constexpr u32 fpscr_flags = flag_compared | flag_fpscr;
+constexpr u32 all_flags = cpsr_flags | fpscr_flags;
 
 // How far to look: compilers overwrite the flags within a few instructions, so what is not decided soon is taken for read
 constexpr int max_depth = 4;
@@ -127,7 +133,14 @@ Effect EffectOf(const IR::Inst& inst, bool end_at_calls) {
     case IR::Opcode::A32SetCpsrNZCVRaw:
     case IR::Opcode::A32SetCpsrNZCVQ:
     case IR::Opcode::A32SetCpsr:
-        return {0, all_flags};
+        return {0, cpsr_flags};
+    case IR::Opcode::A32SetFpscrNZCV:
+    case IR::Opcode::A32SetFpscr:
+        return {0, fpscr_flags};
+    case IR::Opcode::A32GetFpscrNZCV:
+        return {flag_compared, 0};
+    case IR::Opcode::A32GetFpscr:
+        return {flag_fpscr, 0};
     case IR::Opcode::A32SetCpsrNZ:
         return {0, flag_n | flag_z};
     case IR::Opcode::A32SetCpsrNZC:
@@ -139,7 +152,7 @@ Effect EffectOf(const IR::Inst& inst, bool end_at_calls) {
     case IR::Opcode::ConditionalSelectNZCV:
         return {FlagsOfCond(inst.GetArg(0).GetCond()), 0};
     case IR::Opcode::A32GetCpsr:
-        return {all_flags, 0};
+        return {cpsr_flags, 0};
     // C++ code runs that may look at anything
     case IR::Opcode::A32CallSupervisor:
         return end_at_calls ? Effect{0, all_flags} : Effect{all_flags, 0};
@@ -315,11 +328,11 @@ GuestFlagUse::ReadsBehind GuestFlagUse::ReadsFlagsBehindCall(const IR::Block& bl
             continue;
         }
         const Effect effect = EffectOf(inst, true);
-        if ((effect.reads & ~written) != 0) {
+        if ((effect.reads & ~written & ~flag_fpscr) != 0) {
             return ReadsBehind::SupervisorCall;
         }
         written |= effect.writes;
-        if (calls && inst.GetOpcode() == IR::Opcode::PushRSB && LiveAt(IR::LocationDescriptor{inst.GetArg(0).GetU64()}, max_depth, looked_at, 0) != 0) {
+        if (calls && inst.GetOpcode() == IR::Opcode::PushRSB && (LiveAt(IR::LocationDescriptor{inst.GetArg(0).GetU64()}, max_depth, looked_at, 0) & ~flag_fpscr) != 0) {
             return boost::get<IR::Term::LinkBlock>(&terminal) ? ReadsBehind::Callee : ReadsBehind::SomeCallee;
         }
     }
@@ -336,7 +349,8 @@ GuestFlagUse::ReadsBehind GuestFlagUse::ReadsFlagsBehindCall(const IR::Block& bl
     for (size_t i = 0; i < next_count; i++) {
         end_reads |= LiveAt(next[i], max_depth, looked_at, 0);
     }
-    return (end_reads & ~written) != 0 ? ReadsBehind::SupervisorCall : ReadsBehind::Nothing;
+    // (whoever reads the whole FPSCR wants the mode or the exceptions)
+    return (end_reads & ~written & ~flag_fpscr) != 0 ? ReadsBehind::SupervisorCall : ReadsBehind::Nothing;
 }
 
 boost::icl::interval_set<u32> GuestFlagUse::KeepFlagsOf(const IR::Block& call) {
@@ -392,7 +406,7 @@ static u32 LiveAtTerminal(const IR::Block& block) {
 }
 
 bool FlagsNeededFrom(const IR::Block& block, const IR::Inst* inst) {
-    u32 undecided = all_flags;
+    u32 undecided = cpsr_flags;
     for (auto iter = IR::Block::const_iterator{*inst}; iter != block.end(); ++iter) {
         const Effect effect = EffectOf(*iter, block.FlagsEndAtCalls());
         if ((effect.reads & undecided) != 0) {
@@ -417,11 +431,11 @@ static void BranchOnValue(IR::Block& block, u32 live_behind) {
         --iter;
         IR::Inst& inst = *iter;
         const Effect effect = EffectOf(inst, block.FlagsEndAtCalls());
-        if (inst.GetOpcode() == IR::Opcode::A32SetCheckBit || effect.reads != 0) {
+        if (inst.GetOpcode() == IR::Opcode::A32SetCheckBit || (effect.reads & cpsr_flags) != 0) {
             return;
         }
         if ((effect.writes & flag_z) == 0) {
-            if (effect.writes != 0) {
+            if ((effect.writes & cpsr_flags) != 0) {
                 return;
             }
             continue;
@@ -463,7 +477,8 @@ void RemoveUnusedFlagWrites(IR::Block& block, u32 live_behind) {
         switch (inst.GetOpcode()) {
         case IR::Opcode::A32SetCpsrNZCV:
         case IR::Opcode::A32SetCpsrNZCVRaw:
-            if (live == 0) {
+        case IR::Opcode::A32SetFpscrNZCV:
+            if ((live & effect.writes) == 0) {
                 inst.Invalidate();
             }
             break;
@@ -471,7 +486,7 @@ void RemoveUnusedFlagWrites(IR::Block& block, u32 live_behind) {
         case IR::Opcode::A32SetCpsrNZC:
             if ((live & (effect.writes | effect.may_write)) == 0) {
                 inst.Invalidate();
-            } else if ((live & ~(flag_n | flag_z)) == 0 && !inst.GetArg(0).IsImmediate()) {
+            } else if ((live & cpsr_flags & ~(flag_n | flag_z)) == 0 && !inst.GetArg(0).IsImmediate()) {
                 // No need to keep the others
                 const IR::Value nz = inst.GetArg(0);
                 block.PrependNewInst(iter, IR::Opcode::A32SetCpsrNZCV, {nz});

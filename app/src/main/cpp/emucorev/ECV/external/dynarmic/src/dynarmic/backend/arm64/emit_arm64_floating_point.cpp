@@ -311,6 +311,38 @@ void EmitIR<IR::Opcode::FPMul64>(oaknut::CodeGenerator& code, EmitContext& ctx, 
 }
 
 template<>
+void EmitIR<IR::Opcode::FPNegMul32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitThreeOp<32>(code, ctx, inst, [&](auto& Sresult, auto& Sa, auto& Sb) { code.FNMUL(Sresult, Sa, Sb); });
+}
+
+template<>
+void EmitIR<IR::Opcode::FPNegMul64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitThreeOp<64>(code, ctx, inst, [&](auto& Dresult, auto& Da, auto& Db) { code.FNMUL(Dresult, Da, Db); });
+}
+
+template<>
+void EmitIR<IR::Opcode::FPMulElement32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Sresult = ctx.reg_alloc.WriteS(inst);
+    auto Sa = ctx.reg_alloc.ReadS(args[0]);
+    auto Qb = ctx.reg_alloc.ReadQ(args[1]);
+    RegAlloc::Realize(Sresult, Sa, Qb);
+    ctx.fpsr.Load();
+    code.FMUL(Sresult, Sa, Qb->Selem()[args[2].GetImmediateU8()]);
+}
+
+template<>
+void EmitIR<IR::Opcode::FPMulElement64>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Dresult = ctx.reg_alloc.WriteD(inst);
+    auto Da = ctx.reg_alloc.ReadD(args[0]);
+    auto Qb = ctx.reg_alloc.ReadQ(args[1]);
+    RegAlloc::Realize(Dresult, Da, Qb);
+    ctx.fpsr.Load();
+    code.FMUL(Dresult, Da, Qb->Delem()[args[2].GetImmediateU8()]);
+}
+
+template<>
 void EmitIR<IR::Opcode::FPMulAdd16>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     (void)code;
     (void)ctx;

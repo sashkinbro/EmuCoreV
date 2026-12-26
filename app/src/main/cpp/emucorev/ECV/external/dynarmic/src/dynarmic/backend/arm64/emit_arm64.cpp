@@ -25,6 +25,7 @@
 #include "dynarmic/frontend/A32/a32_types.h"
 #include "dynarmic/ir/acc_type.h"
 #include "dynarmic/ir/basic_block.h"
+#include "dynarmic/ir/host_vector.h"
 #include "dynarmic/ir/microinstruction.h"
 #include "dynarmic/ir/opcodes.h"
 
@@ -269,6 +270,8 @@ static bool WorksLaneByLane(IR::Opcode opcode) {
     case IR::Opcode::VectorEor:
     case IR::Opcode::VectorNot:
     case IR::Opcode::VectorBitSelect:
+    case IR::Opcode::VectorShiftLeftInsert:
+    case IR::Opcode::VectorShiftRightInsert:
     case IR::Opcode::VectorEqual8:
     case IR::Opcode::VectorEqual16:
     case IR::Opcode::VectorEqual32:
@@ -320,9 +323,16 @@ static void FindOnlyLower(EmitContext& ctx) {
                     return opcode == IR::Opcode::VectorZeroUpper || inst.GetArg(1).GetU8() < (opcode == IR::Opcode::VectorGetElement8 ? 8 : opcode == IR::Opcode::VectorGetElement16 ? 4 : 1);
                 case IR::Opcode::VectorInterleaveLower64:
                 case IR::Opcode::FPVectorPairedAddLower32:
+                case IR::Opcode::VectorExtractLower:
                     return true;
                 case IR::Opcode::A32SetVector:
                     return A32::IsDoubleExtReg(inst.GetArg(0).GetA32ExtRegRef());
+                case IR::Opcode::HostVector1:
+                case IR::Opcode::HostVector2:
+                case IR::Opcode::HostVector3:
+                    return (inst.GetArg(inst.NumArgs() - 1).GetU64() & IR::HostVector::ReadsLower(i)) != 0;
+                case IR::Opcode::FPMulElement32:
+                    return inst.GetArg(2).GetU8() < 2;
                 case IR::Opcode::FPVectorMulElement32:
                     return i == 0 ? only_lower : inst.GetArg(2).GetU8() < 2;
                 case IR::Opcode::VectorBroadcastElement32:
@@ -571,6 +581,8 @@ static std::vector<ResultHint> FindVectorHints(IR::Block& block) {
         case IR::Opcode::A32GetExtendedRegister64:
         case IR::Opcode::A32SetExtendedRegister32:
         case IR::Opcode::A32SetExtendedRegister64:
+        case IR::Opcode::A32SetLane32:
+        case IR::Opcode::A32SetLane64:
             next_value[quad(inst)] = nullptr;
             continue;
         case IR::Opcode::A32CallSupervisor:
@@ -590,13 +602,18 @@ static std::vector<ResultHint> FindVectorHints(IR::Block& block) {
 }
 
 // The code of these is one instruction
-static bool MayReuseVectorOperand(IR::Opcode opcode) {
+static bool MayReuseVectorOperand(const IR::Inst& inst) {
+    const IR::Opcode opcode = inst.GetOpcode();
     switch (opcode) {
+    case IR::Opcode::HostVector2:
+        return !IR::HostVector::IsAccumulatingShift(inst.GetArg(2).GetU64());
     case IR::Opcode::VectorBitSelect:
+    case IR::Opcode::VectorShiftLeftInsert:
+    case IR::Opcode::VectorShiftRightInsert:
     case IR::Opcode::VectorMultiply8:
     case IR::Opcode::VectorMultiply16:
     case IR::Opcode::VectorMultiply32:
-        return opcode != IR::Opcode::VectorBitSelect;
+        return opcode != IR::Opcode::VectorBitSelect && opcode != IR::Opcode::VectorShiftLeftInsert && opcode != IR::Opcode::VectorShiftRightInsert;
     case IR::Opcode::VectorLogicalShiftLeft8:
     case IR::Opcode::VectorLogicalShiftLeft16:
     case IR::Opcode::VectorLogicalShiftLeft32:
@@ -612,6 +629,7 @@ static bool MayReuseVectorOperand(IR::Opcode opcode) {
     case IR::Opcode::VectorInterleaveUpper64:
     case IR::Opcode::VectorExtract:
     case IR::Opcode::VectorFromHalves:
+    case IR::Opcode::HostVector1:
         return true;
     default:
         return WorksLaneByLane(opcode);
@@ -731,7 +749,7 @@ static void EmitUsualWay(oaknut::CodeGenerator& code, BlockEmission& emission) {
         ctx.current_inst = inst;
 
         if (!vector_hints.empty() && vector_hints.back().inst == inst) {
-            reg_alloc.SetVectorResultHint(inst, vector_hints.back().host_reg, MayReuseVectorOperand(inst->GetOpcode()));
+            reg_alloc.SetVectorResultHint(inst, vector_hints.back().host_reg, MayReuseVectorOperand(*inst));
             vector_hints.pop_back();
         }
 

@@ -41,6 +41,9 @@ struct TranslationOptions {
 
     /// The backend has A32ReadMemory128 and A32WriteMemory128: loads and stores of several extension registers use the largest accesses there are.
     bool vector_memory = false;
+
+    /// The host is an ARM64 processor: Advanced SIMD instructions that it has as well become that one instruction (ir/host_vector.h).
+    bool host_vector = false;
 };
 
 /**

@@ -17,6 +17,7 @@
 #include "dynarmic/frontend/A32/a32_ir_emitter.h"
 #include "dynarmic/frontend/A32/a32_types.h"
 #include "dynarmic/ir/basic_block.h"
+#include "dynarmic/ir/host_vector.h"
 #include "dynarmic/ir/opcodes.h"
 #include "dynarmic/ir/opt/passes.h"
 #include "dynarmic/ir/value.h"
@@ -196,6 +197,10 @@ bool UpperIsZero(const IR::Value& value, int depth = 4) {
     case IR::Opcode::ZeroVector:
     case IR::Opcode::ZeroExtendLongToQuad:
         return true;
+    case IR::Opcode::HostVector1:
+    case IR::Opcode::HostVector2:
+    case IR::Opcode::HostVector3:
+        return (inst->GetArg(inst->NumArgs() - 1).GetU64() & IR::HostVector::clears_upper) != 0;
     case IR::Opcode::A32GetVector:
         return A32::IsDoubleExtReg(inst->GetArg(0).GetA32ExtRegRef());
     case IR::Opcode::VectorAnd:

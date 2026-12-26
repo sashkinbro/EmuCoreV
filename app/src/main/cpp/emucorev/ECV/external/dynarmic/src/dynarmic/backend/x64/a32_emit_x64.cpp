@@ -364,6 +364,14 @@ void A32EmitX64::EmitA32SetExtendedRegister64(A32EmitContext& ctx, IR::Inst* ins
     }
 }
 
+void A32EmitX64::EmitA32SetLane32(A32EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void A32EmitX64::EmitA32SetLane64(A32EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
 void A32EmitX64::EmitA32SetVector(A32EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     const A32::ExtReg reg = inst->GetArg(0).GetA32ExtRegRef();

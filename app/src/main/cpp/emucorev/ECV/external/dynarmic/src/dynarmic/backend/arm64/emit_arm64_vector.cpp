@@ -14,6 +14,7 @@
 #include "dynarmic/backend/arm64/reg_alloc.h"
 #include "dynarmic/common/always_false.h"
 #include "dynarmic/ir/basic_block.h"
+#include "dynarmic/ir/host_vector.h"
 #include "dynarmic/ir/microinstruction.h"
 #include "dynarmic/ir/opcodes.h"
 
@@ -1957,7 +1958,14 @@ template<>
 void EmitIR<IR::Opcode::VectorBitSelect>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     auto args = ctx.reg_alloc.GetArgumentInfo(inst);
     // One of the three registers becomes the result: rather one that nobody needs any more
-    const size_t reused = ctx.reg_alloc.IsLastUse(args[2]) ? 2 : ctx.reg_alloc.IsLastUse(args[1]) ? 1 : 0;
+    const size_t reused = [&]() -> size_t {
+        for (const size_t i : {0, 1, 2}) {
+            if (ctx.reg_alloc.BecomesResult(args[i], inst)) {
+                return i;
+            }
+        }
+        return ctx.reg_alloc.IsLastUse(args[2]) ? 2 : ctx.reg_alloc.IsLastUse(args[1]) ? 1 : 0;
+    }();
     auto Qresult = ctx.reg_alloc.ReadWriteQ(args[reused], inst);
     auto Qfirst = ctx.reg_alloc.ReadQ(args[reused == 0 ? 1 : 0]);
     auto Qsecond = ctx.reg_alloc.ReadQ(args[reused == 2 ? 1 : 2]);
@@ -1973,6 +1981,88 @@ void EmitIR<IR::Opcode::VectorBitSelect>(oaknut::CodeGenerator& code, EmitContex
         code.BIT(Qresult->B16(), Qsecond->B16(), Qfirst->B16());
         break;
     }
+}
+
+static void PrepareHostVector(oaknut::CodeGenerator& code, EmitContext& ctx, u64 instruction) {
+    if ((instruction & (IR::HostVector::saturates | IR::HostVector::standard_fp)) != 0) {
+        ctx.fpsr.Load();
+    }
+    if ((instruction & IR::HostVector::standard_fp) != 0) {
+        EmitUseFPCR(code, ctx, ctx.FPCR(false));
+    }
+}
+
+template<>
+void EmitIR<IR::Opcode::HostVector1>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Qresult = ctx.reg_alloc.WriteQ(inst);
+    auto Qa = ctx.reg_alloc.ReadQ(args[0]);
+    const u64 instruction = args[1].GetImmediateU64();
+    RegAlloc::Realize(Qresult, Qa);
+    PrepareHostVector(code, ctx, instruction);
+    code.dw(static_cast<u32>(instruction) | static_cast<u32>(Qa->index() << 5 | Qresult->index()));
+}
+
+template<>
+void EmitIR<IR::Opcode::HostVector2>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    const u64 instruction = args[2].GetImmediateU64();
+    if (IR::HostVector::IsAccumulatingShift(instruction)) {
+        auto Qresult = ctx.reg_alloc.ReadWriteQ(args[0], inst);
+        auto Qa = ctx.reg_alloc.ReadQ(args[1]);
+        RegAlloc::Realize(Qresult, Qa);
+        PrepareHostVector(code, ctx, instruction);
+        code.dw(static_cast<u32>(instruction) | static_cast<u32>(Qa->index() << 5 | Qresult->index()));
+        return;
+    }
+    auto Qresult = ctx.reg_alloc.WriteQ(inst);
+    auto Qa = ctx.reg_alloc.ReadQ(args[0]);
+    auto Qb = ctx.reg_alloc.ReadQ(args[1]);
+    RegAlloc::Realize(Qresult, Qa, Qb);
+    PrepareHostVector(code, ctx, instruction);
+    code.dw(static_cast<u32>(instruction) | static_cast<u32>(Qb->index() << 16 | Qa->index() << 5 | Qresult->index()));
+}
+
+template<>
+void EmitIR<IR::Opcode::HostVector3>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Qresult = ctx.reg_alloc.ReadWriteQ(args[0], inst);
+    auto Qa = ctx.reg_alloc.ReadQ(args[1]);
+    auto Qb = ctx.reg_alloc.ReadQ(args[2]);
+    const u64 instruction = args[3].GetImmediateU64();
+    RegAlloc::Realize(Qresult, Qa, Qb);
+    PrepareHostVector(code, ctx, instruction);
+    code.dw(static_cast<u32>(instruction) | static_cast<u32>(Qb->index() << 16 | Qa->index() << 5 | Qresult->index()));
+}
+
+template<typename Emit>
+static void EmitShiftInsert(EmitContext& ctx, IR::Inst* inst, Emit emit) {
+    auto args = ctx.reg_alloc.GetArgumentInfo(inst);
+    auto Qresult = ctx.reg_alloc.ReadWriteQ(args[0], inst);
+    auto Qshifted = ctx.reg_alloc.ReadQ(args[1]);
+    const u8 amount = args[3].GetImmediateU8();
+    RegAlloc::Realize(Qresult, Qshifted);
+    switch (args[2].GetImmediateU8()) {
+    case 8:
+        return emit(Qresult->B16(), Qshifted->B16(), amount);
+    case 16:
+        return emit(Qresult->H8(), Qshifted->H8(), amount);
+    case 32:
+        return emit(Qresult->S4(), Qshifted->S4(), amount);
+    case 64:
+        return emit(Qresult->D2(), Qshifted->D2(), amount);
+    }
+    UNREACHABLE();
+}
+
+template<>
+void EmitIR<IR::Opcode::VectorShiftLeftInsert>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitShiftInsert(ctx, inst, [&](auto Vresult, auto Vshifted, u8 amount) { code.SLI(Vresult, Vshifted, amount); });
+}
+
+template<>
+void EmitIR<IR::Opcode::VectorShiftRightInsert>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitShiftInsert(ctx, inst, [&](auto Vresult, auto Vshifted, u8 amount) { code.SRI(Vresult, Vshifted, amount); });
 }
 
 template<>

@@ -334,6 +334,8 @@ public:
     void DefineAsGuestVector(IR::Inst* inst, size_t guest_q);
     void SetGuestVector(size_t guest_q, Argument& arg);
     void SetGuestVectorLane(size_t guest_q, size_t lane_bits, size_t lane, Argument& arg);
+    // The same from any lane of a vector
+    void CopyLaneToGuest(size_t guest_q, size_t lane_bits, size_t lane, Argument& vector, size_t from_lane);
     void SetVectorResultHint(const IR::Inst* inst, int host_reg, bool may_reuse_operand) { vector_hints = {{{inst, host_reg, may_reuse_operand}, {}}}; }
     void SetSecondVectorResultHint(const IR::Inst* inst, int host_reg) { vector_hints[1] = {inst, host_reg, false}; }
     // Whether nobody looks at the upper half of a vector
@@ -359,6 +361,8 @@ public:
     void DefineAsExisting(IR::Inst* inst, Argument& arg);
     // Nobody needs the value after the instruction that has got these arguments
     bool IsLastUse(const Argument& arg);
+    // The operand ends in the guest register that the result goes to: a destructive instruction needs no copy
+    bool BecomesResult(const Argument& arg, const IR::Inst* result) const;
     void DefineAsRegister(IR::Inst* inst, oaknut::Reg reg);
 
     void ReadWriteFlags(Argument& read, IR::Inst* write);
@@ -436,6 +440,7 @@ private:
     void GuestRegisterChanges(int index);
     std::array<int, 32> vector_copy_of = [] { std::array<int, 32> none; none.fill(-1); return none; }();
     void EmitConstant(int host_reg, u64 value);
+    void EmitVectorConstant(int index, u64 value);
 
     bool sp_is_pointer = false, sp_written = false, zero_register_allowed = false;
 
@@ -445,6 +450,7 @@ private:
         bool may_reuse_operand = false;
     };
     std::array<Hint, 2> hints;
+    bool IsNextInGuestVector(const IR::Inst* value, int index) const;
     std::array<Hint, 2> vector_hints;
 
     mutable size_t next_victim = 0;

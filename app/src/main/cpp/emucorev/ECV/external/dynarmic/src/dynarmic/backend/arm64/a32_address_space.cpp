@@ -530,7 +530,7 @@ static void LinkKnownTarget(IR::Block& block) {
 }
 
 IR::Block A32AddressSpace::Translate(IR::LocationDescriptor descriptor) const {
-    return A32::Translate(A32::LocationDescriptor{descriptor}, serving->callbacks, {conf.arch_version, conf.define_unpredictable_behaviour, conf.hook_hint_instructions, conf.hook_wfi_instruction, !conf.check_halt_on_memory_access});
+    return A32::Translate(A32::LocationDescriptor{descriptor}, serving->callbacks, {conf.arch_version, conf.define_unpredictable_behaviour, conf.hook_hint_instructions, conf.hook_wfi_instruction, !conf.check_halt_on_memory_access, true});
 }
 
 std::optional<IR::LocationDescriptor> A32AddressSpace::BlockBehind(const IR::Block& block) const {
@@ -646,7 +646,7 @@ IR::Block A32AddressSpace::GenerateIR(IR::LocationDescriptor descriptor) {
     if (conf.HasOptimization(OptimizationFlag::GetSetElimination)) {
         Optimization::IdentityRemovalPass(ir_block);
         if (!ECV_LAB_OFF(lab_combine_vectors)) {
-            CombineVectorOperations(ir_block);
+            CombineVectorOperations(ir_block, A32::LocationDescriptor{ir_block.Location()}.FPSCR().DN());
         }
         Optimization::DeadCodeElimination(ir_block);
     }

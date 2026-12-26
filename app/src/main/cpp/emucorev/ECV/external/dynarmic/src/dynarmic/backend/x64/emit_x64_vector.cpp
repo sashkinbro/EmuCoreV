@@ -6024,11 +6024,47 @@ void EmitX64::EmitVectorBitSelect(EmitContext&, IR::Inst*) {
     ASSERT_FALSE("Only for the ARM64 backend");
 }
 
+void EmitX64::EmitHostVector1(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitHostVector2(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitHostVector3(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitVectorShiftLeftInsert(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitVectorShiftRightInsert(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
 void EmitX64::EmitVectorFromHalves(EmitContext&, IR::Inst*) {
     ASSERT_FALSE("Only for the ARM64 backend");
 }
 
 void EmitX64::EmitVectorHighHalf(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitFPNegMul32(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitFPNegMul64(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitFPMulElement32(EmitContext&, IR::Inst*) {
+    ASSERT_FALSE("Only for the ARM64 backend");
+}
+
+void EmitX64::EmitFPMulElement64(EmitContext&, IR::Inst*) {
     ASSERT_FALSE("Only for the ARM64 backend");
 }
 

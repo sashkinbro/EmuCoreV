@@ -2052,6 +2052,18 @@ U128 IREmitter::VectorZeroUpper(const U128& a) {
     return Inst<U128>(Opcode::VectorZeroUpper, a);
 }
 
+U128 IREmitter::HostVector(u64 instruction, const U128& a) {
+    return Inst<U128>(Opcode::HostVector1, a, Imm64(instruction));
+}
+
+U128 IREmitter::HostVector(u64 instruction, const U128& a, const U128& b) {
+    return Inst<U128>(Opcode::HostVector2, a, b, Imm64(instruction));
+}
+
+U128 IREmitter::HostVector(u64 instruction, const U128& a, const U128& b, const U128& c) {
+    return Inst<U128>(Opcode::HostVector3, a, b, c, Imm64(instruction));
+}
+
 U128 IREmitter::ZeroVector() {
     return Inst<U128>(Opcode::ZeroVector);
 }

@@ -6,6 +6,7 @@
 #include <mcl/bit/bit_field.hpp>
 
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
+#include "dynarmic/frontend/A32/translate/impl/host_vector.h"
 
 namespace Dynarmic::A32 {
 namespace {
@@ -90,6 +91,11 @@ bool IntegerComparison(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t V
     const auto m = ToVector(Q, Vm, M);
     const auto n = ToVector(Q, Vn, N);
 
+    if (v.options.host_vector && comparison != Comparison::EQ) {
+        // CMGT, CMGE, CMHI, CMHS
+        return HostSame(v, (comparison == Comparison::GT ? 0x0E20'3400 : 0x0E20'3C00) | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), Q, d, n, m);
+    }
+
     const auto reg_n = v.ir.GetVector(n);
     const auto reg_m = v.ir.GetVector(m);
     const auto result = [&] {
@@ -123,6 +129,11 @@ bool FloatComparison(TranslatorVisitor& v, bool D, bool sz, size_t Vn, size_t Vd
     const auto d = ToVector(Q, Vd, D);
     const auto m = ToVector(Q, Vm, M);
     const auto n = ToVector(Q, Vn, N);
+
+    if (v.options.host_vector && (comparison == Comparison::AbsoluteGE || comparison == Comparison::AbsoluteGT)) {
+        // FACGE, FACGT
+        return HostSame(v, IR::HostVector::standard_fp | (comparison == Comparison::AbsoluteGE ? 0x2E20'EC00 : 0x2EA0'EC00), Q, d, n, m);
+    }
 
     const auto reg_n = v.ir.GetVector(n);
     const auto reg_m = v.ir.GetVector(m);
@@ -161,6 +172,12 @@ bool AbsoluteDifference(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t 
     const auto m = ToVector(Q, Vm, M);
     const auto n = ToVector(Q, Vn, N);
 
+    if (v.options.host_vector) {
+        // SABD, SABA, UABD, UABA
+        const bool add = accumulate == AccumulateBehavior::Accumulate;
+        return HostSame(v, (add ? 0x0E20'7C00 : 0x0E20'7400) | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), Q, d, n, m, add);
+    }
+
     const auto reg_m = v.ir.GetVector(m);
     const auto reg_n = v.ir.GetVector(n);
     const auto result = [&] {
@@ -193,6 +210,12 @@ bool AbsoluteDifferenceLong(TranslatorVisitor& v, bool U, bool D, size_t sz, siz
     const auto m = ToVector(false, Vm, M);
     const auto n = ToVector(false, Vn, N);
 
+    if (v.options.host_vector) {
+        // SABDL, SABAL, UABDL, UABAL
+        const bool add = accumulate == AccumulateBehavior::Accumulate;
+        return HostLong(v, (add ? 0x0E20'5000 : 0x0E20'7000) | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), d, n, m, add);
+    }
+
     const auto reg_m = v.ir.GetVector(m);
     const auto reg_n = v.ir.GetVector(n);
     const auto operand_m = v.ir.VectorZeroExtend(esize, v.ir.ZeroExtendToQuad(v.ir.VectorGetElement(64, reg_m, 0)));
@@ -214,7 +237,7 @@ bool AbsoluteDifferenceLong(TranslatorVisitor& v, bool U, bool D, size_t sz, siz
 }
 
 template<typename Callable>
-bool WideInstruction(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm, WidenBehaviour widen_behaviour, Callable fn) {
+bool WideInstruction(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool N, bool M, size_t Vm, WidenBehaviour widen_behaviour, u32 host_long, Callable fn) {
     const size_t esize = 8U << sz;
     const bool widen_first = widen_behaviour == WidenBehaviour::Both;
 
@@ -229,6 +252,11 @@ bool WideInstruction(TranslatorVisitor& v, bool U, bool D, size_t sz, size_t Vn,
     const auto d = ToVector(true, Vd, D);
     const auto m = ToVector(false, Vm, M);
     const auto n = ToVector(!widen_first, Vn, N);
+
+    if (v.options.host_vector) {
+        const u32 instruction = host_long | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22);
+        return widen_first ? HostLong(v, instruction, d, n, m) : HostWide(v, instruction | 0x1000, d, n, m);
+    }
 
     const auto reg_d = v.ir.GetVector(d);
     const auto reg_m = v.ir.GetVector(m);
@@ -330,7 +358,10 @@ bool TranslatorVisitor::asimd_VORR_reg(bool D, size_t Vn, size_t Vd, bool N, boo
 }
 
 bool TranslatorVisitor::asimd_VORN_reg(bool D, size_t Vn, size_t Vd, bool N, bool Q, bool M, size_t Vm) {
-    return BitwiseInstruction<false>(*this, D, Vn, Vd, N, Q, M, Vm, [this](const auto& reg_n, const auto& reg_m) {
+    return BitwiseInstruction<false>(*this, D, Vn, Vd, N, Q, M, Vm, [this, Q](const auto& reg_n, const auto& reg_m) {
+        if (options.host_vector) {
+            return ir.HostVector(HostSize(0x0EE0'1C00, Q), reg_n, reg_m);  // ORN
+        }
         return ir.VectorOr(reg_n, ir.VectorNot(reg_m));
     });
 }
@@ -556,6 +587,10 @@ bool TranslatorVisitor::asimd_VTST(bool D, size_t sz, size_t Vn, size_t Vd, bool
     const auto m = ToVector(Q, Vm, M);
     const auto n = ToVector(Q, Vn, N);
 
+    if (options.host_vector) {
+        return HostSame(*this, 0x0E20'8C00 | static_cast<u32>(sz << 22), Q, d, n, m);  // CMTST
+    }
+
     const auto reg_n = ir.GetVector(n);
     const auto reg_m = ir.GetVector(m);
     const auto anded = ir.VectorAnd(reg_n, reg_m);
@@ -626,6 +661,10 @@ bool TranslatorVisitor::asimd_VPMAX_int(bool U, bool D, size_t sz, size_t Vn, si
     const auto d = ToVector(false, Vd, D);
     const auto m = ToVector(false, Vm, M);
     const auto n = ToVector(false, Vn, N);
+
+    if (options.host_vector) {
+        return HostSame(*this, (op ? 0x0E20'AC00 : 0x0E20'A400) | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), false, d, n, m);  // SMINP, SMAXP
+    }
 
     const auto reg_m = ir.GetVector(m);
     const auto reg_n = ir.GetVector(n);
@@ -713,6 +752,10 @@ bool TranslatorVisitor::asimd_VPADD(bool D, size_t sz, size_t Vn, size_t Vd, boo
     const auto m = ToVector(Q, Vm, M);
     const auto n = ToVector(Q, Vn, N);
 
+    if (options.host_vector) {
+        return HostSame(*this, 0x0E20'BC00 | static_cast<u32>(sz << 22), false, d, n, m);  // ADDP
+    }
+
     const auto reg_n = ir.GetVector(n);
     const auto reg_m = ir.GetVector(m);
     const auto result = ir.VectorPairedAddLower(esize, reg_n, reg_m);
@@ -755,7 +798,10 @@ bool TranslatorVisitor::asimd_VPADD_float(bool D, bool sz, size_t Vn, size_t Vd,
 }
 
 bool TranslatorVisitor::asimd_VABD_float(bool D, bool sz, size_t Vn, size_t Vd, bool N, bool Q, bool M, size_t Vm) {
-    return FloatingPointInstruction(*this, D, sz, Vn, Vd, N, Q, M, Vm, [this](const auto&, const auto& reg_n, const auto& reg_m) {
+    return FloatingPointInstruction(*this, D, sz, Vn, Vd, N, Q, M, Vm, [this, Q](const auto&, const auto& reg_n, const auto& reg_m) {
+        if (options.host_vector) {
+            return ir.HostVector(IR::HostVector::standard_fp | HostSize(0x2EA0'D400, Q), reg_n, reg_m);  // FABD
+        }
         return ir.FPVectorAbs(32, ir.FPVectorSub(32, reg_n, reg_m, false));
     });
 }
@@ -814,6 +860,9 @@ bool TranslatorVisitor::asimd_VPMAX_float(bool D, bool sz, size_t Vn, size_t Vd,
         return UndefinedInstruction();
     }
     return FloatingPointInstruction(*this, D, sz, Vn, Vd, N, Q, M, Vm, [this](const auto&, const auto& reg_n, const auto& reg_m) {
+        if (options.host_vector) {
+            return ir.HostVector(IR::HostVector::clears_upper | IR::HostVector::standard_fp | IR::HostVector::ReadsLower(0) | IR::HostVector::ReadsLower(1) | 0x2E20'F400, reg_n, reg_m);  // FMAXP
+        }
         const auto bottom = ir.VectorDeinterleaveEvenLower(32, reg_n, reg_m);
         const auto top = ir.VectorDeinterleaveOddLower(32, reg_n, reg_m);
         return ir.FPVectorMax(32, bottom, top, false);
@@ -825,6 +874,9 @@ bool TranslatorVisitor::asimd_VPMIN_float(bool D, bool sz, size_t Vn, size_t Vd,
         return UndefinedInstruction();
     }
     return FloatingPointInstruction(*this, D, sz, Vn, Vd, N, Q, M, Vm, [this](const auto&, const auto& reg_n, const auto& reg_m) {
+        if (options.host_vector) {
+            return ir.HostVector(IR::HostVector::clears_upper | IR::HostVector::standard_fp | IR::HostVector::ReadsLower(0) | IR::HostVector::ReadsLower(1) | 0x2EA0'F400, reg_n, reg_m);  // FMINP
+        }
         const auto bottom = ir.VectorDeinterleaveEvenLower(32, reg_n, reg_m);
         const auto top = ir.VectorDeinterleaveOddLower(32, reg_n, reg_m);
         return ir.FPVectorMin(32, bottom, top, false);
@@ -914,6 +966,12 @@ static bool HighNarrowInstruction(TranslatorVisitor& v, bool D, size_t sz, size_
     const auto n = ToVector(true, Vn, N);
     const auto m = ToVector(true, Vm, M);
 
+    if (v.options.host_vector) {
+        // ADDHN, SUBHN, RADDHN, RSUBHN
+        v.ir.SetVector(d, v.ir.HostVector(IR::HostVector::clears_upper | (subtract ? 0x0E20'6000 : 0x0E20'4000) | (round ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), v.ir.GetVector(n), v.ir.GetVector(m)));
+        return true;
+    }
+
     const auto reg_n = v.ir.GetVector(n);
     const auto reg_m = v.ir.GetVector(m);
     IR::U128 wide = subtract ? v.ir.VectorSub(2 * esize, reg_n, reg_m)
@@ -944,13 +1002,13 @@ bool TranslatorVisitor::asimd_VRSUBHN(bool D, size_t sz, size_t Vn, size_t Vd, b
 }
 
 bool TranslatorVisitor::asimd_VADDL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm) {
-    return WideInstruction(*this, U, D, sz, Vn, Vd, N, M, Vm, op ? WidenBehaviour::Second : WidenBehaviour::Both, [this](size_t esize, const auto&, const auto& reg_n, const auto& reg_m) {
+    return WideInstruction(*this, U, D, sz, Vn, Vd, N, M, Vm, op ? WidenBehaviour::Second : WidenBehaviour::Both, 0x0E20'0000, [this](size_t esize, const auto&, const auto& reg_n, const auto& reg_m) {  // SADDL, SADDW
         return ir.VectorAdd(esize, reg_n, reg_m);
     });
 }
 
 bool TranslatorVisitor::asimd_VSUBL(bool U, bool D, size_t sz, size_t Vn, size_t Vd, bool op, bool N, bool M, size_t Vm) {
-    return WideInstruction(*this, U, D, sz, Vn, Vd, N, M, Vm, op ? WidenBehaviour::Second : WidenBehaviour::Both, [this](size_t esize, const auto&, const auto& reg_n, const auto& reg_m) {
+    return WideInstruction(*this, U, D, sz, Vn, Vd, N, M, Vm, op ? WidenBehaviour::Second : WidenBehaviour::Both, 0x0E20'2000, [this](size_t esize, const auto&, const auto& reg_n, const auto& reg_m) {  // SSUBL, SSUBW
         return ir.VectorSub(esize, reg_n, reg_m);
     });
 }
@@ -978,6 +1036,11 @@ bool TranslatorVisitor::asimd_VMLAL(bool U, bool D, size_t sz, size_t Vn, size_t
     const auto m = ToVector(false, Vm, M);
     const auto n = ToVector(false, Vn, N);
 
+    if (options.host_vector) {
+        // SMLAL, SMLSL
+        return HostLong(*this, (op ? 0x0E20'A000 : 0x0E20'8000) | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), d, n, m, true);
+    }
+
     const auto reg_d = ir.GetVector(d);
     const auto reg_m = ir.GetVector(m);
     const auto reg_n = ir.GetVector(n);
@@ -1003,6 +1066,11 @@ bool TranslatorVisitor::asimd_VMULL(bool U, bool D, size_t sz, size_t Vn, size_t
     const auto d = ToVector(true, Vd, D);
     const auto m = ToVector(false, Vm, M);
     const auto n = ToVector(false, Vn, N);
+
+    if (options.host_vector && esize != 64) {
+        // PMULL, SMULL
+        return HostLong(*this, P ? 0x0E20'E000 : 0x0E20'C000 | (U ? 0x2000'0000 : 0) | static_cast<u32>(sz << 22), d, n, m);
+    }
 
     const auto reg_n = ir.GetVector(n);
     const auto reg_m = ir.GetVector(m);

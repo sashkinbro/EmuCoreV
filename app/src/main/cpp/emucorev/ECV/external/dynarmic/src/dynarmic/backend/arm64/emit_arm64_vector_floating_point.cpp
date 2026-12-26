@@ -535,6 +535,16 @@ void EmitIR<IR::Opcode::FPVectorPairedAdd64>(oaknut::CodeGenerator& code, EmitCo
 }
 
 template<>
+void EmitIR<IR::Opcode::FPVectorPairedAddAcross32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
+    EmitTwoOp(code, ctx, inst, [&](auto& Qresult, auto& Qa) {
+        code.FADDP(Qresult->S4(), Qa->S4(), Qa->S4());
+        if (!ctx.OnlyLower(inst)) {
+            code.FMOV(Qresult->toD(), Qresult->toD());
+        }
+    });
+}
+
+template<>
 void EmitIR<IR::Opcode::FPVectorPairedAddLower32>(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Inst* inst) {
     EmitThreeOp(code, ctx, inst, [&](auto& Qresult, auto& Qa, auto& Qb) {
         code.FADDP(Qresult->toD().S2(), Qa->toD().S2(), Qb->toD().S2());

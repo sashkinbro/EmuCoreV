@@ -8,6 +8,7 @@
 #include <mcl/bit/bit_field.hpp>
 
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
+#include "dynarmic/frontend/A32/translate/impl/host_vector.h"
 
 namespace Dynarmic::A32 {
 namespace {
@@ -441,6 +442,9 @@ bool TranslatorVisitor::asimd_VNEG(bool D, size_t sz, size_t Vd, bool F, bool Q,
 
     const auto d = ToVector(Q, Vd, D);
     const auto m = ToVector(Q, Vm, M);
+    if (options.host_vector && !F) {
+        return HostSame(*this, 0x2E20'B800 | static_cast<u32>(sz << 22), Q, d, m);  // NEG
+    }
     const auto result = [this, F, m, sz] {
         const auto reg_m = ir.GetVector(m);
 
@@ -628,6 +632,10 @@ bool TranslatorVisitor::asimd_VSHLL_max(bool D, size_t sz, size_t Vd, bool M, si
     const size_t esize = 8U << sz;
     const auto d = ToVector(true, Vd, D);
     const auto m = ToVector(false, Vm, M);
+
+    if (options.host_vector) {
+        return HostLong(*this, 0x2E21'3800 | static_cast<u32>(sz << 22), d, m);  // SHLL
+    }
 
     const auto reg_m = ir.GetVector(m);
     const auto result = ir.VectorLogicalShiftLeft(2 * esize, ir.VectorZeroExtend(esize, reg_m), static_cast<u8>(esize));

@@ -260,6 +260,16 @@ void EmitIR<IR::Opcode::A32SetExtendedRegister64>(biscuit::Assembler&, EmitConte
 }
 
 template<>
+void EmitIR<IR::Opcode::A32SetLane32>(biscuit::Assembler&, EmitContext&, IR::Inst*) {
+    UNIMPLEMENTED();
+}
+
+template<>
+void EmitIR<IR::Opcode::A32SetLane64>(biscuit::Assembler&, EmitContext&, IR::Inst*) {
+    UNIMPLEMENTED();
+}
+
+template<>
 void EmitIR<IR::Opcode::A32SetVector>(biscuit::Assembler&, EmitContext&, IR::Inst*) {
     UNIMPLEMENTED();
 }

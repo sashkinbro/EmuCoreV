@@ -133,6 +133,8 @@ bool IsHarmless(const IR::Inst& inst, bool may_set_registers) {
     case IR::Opcode::A32SetExtendedRegister32:
     case IR::Opcode::A32SetExtendedRegister64:
     case IR::Opcode::A32SetVector:
+    case IR::Opcode::A32SetLane32:
+    case IR::Opcode::A32SetLane64:
         return may_set_registers;
     default:
         return false;
