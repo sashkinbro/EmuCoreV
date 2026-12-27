@@ -122,7 +122,7 @@ class FeedbackUploadWorker(
         return linkedMapOf(
             "appVersion" to "EmuCoreV ${BuildConfig.VERSION_NAME}",
             "appBuild" to BuildConfig.VERSION_CODE.toString(),
-            "coreVersion" to "ECV 0.5",
+            "coreVersion" to com.sbro.emucorev.data.ProfileDeviceInfoProvider.CORE_VERSION,
             "androidVersion" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
             "device" to listOf(Build.MANUFACTURER, Build.MODEL).filter(String::isNotBlank).joinToString(" "),
             "soc" to runCatching { MobileSocNameMapper.currentDeviceName() }.getOrDefault(Build.HARDWARE),

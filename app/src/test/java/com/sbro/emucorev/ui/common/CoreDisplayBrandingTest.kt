@@ -4,29 +4,29 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CoreDisplayBrandingTest {
-    private val canonicalCore = "ECV 0.5 (based on Vita3K 0.2.1)"
+    private val canonicalCore = "ECV 0.6 (based on Vita3K 0.2.1)"
 
     @Test fun missingTelemetryStillIdentifiesTheModifiedCore() {
-        for (raw in listOf(null, "", " \n\t ")) assertEquals("ECV 0.5", formatCoreDisplayName(raw, canonicalCore))
+        for (raw in listOf(null, "", " \n\t ")) assertEquals("ECV 0.6", formatCoreDisplayName(raw, canonicalCore))
     }
 
     @Test fun legacyUpstreamVersionIsNeverMisreportedAsTheModifiedCoreVersion() {
-        assertEquals("ECV 0.5", formatCoreDisplayName("Vita3K 0.2.1 (9bd372fab)", canonicalCore))
+        assertEquals("ECV 0.6", formatCoreDisplayName("Vita3K 0.2.1 (9bd372fab)", canonicalCore))
     }
 
     @Test fun canonicalNativeForkVersionIsNeverReplacedByTheAppVersion() {
-        assertEquals("ECV 0.5-dev+abc123", formatCoreDisplayName("ECV 0.5-dev+abc123", canonicalCore))
+        assertEquals("ECV 0.6-dev+abc123", formatCoreDisplayName("ECV 0.6-dev+abc123", canonicalCore))
     }
 
     @Test fun bareLegacyBrandDoesNotProduceADuplicateBrand() {
-        assertEquals("ECV 0.5", formatCoreDisplayName("Vita3K", canonicalCore))
-        assertEquals("ECV 0.5", formatCoreDisplayName("ECV", canonicalCore))
-        assertEquals("ECV 0.5", formatCoreDisplayName("ECV (based on Vita3K 0.2.1)", canonicalCore))
+        assertEquals("ECV 0.6", formatCoreDisplayName("Vita3K", canonicalCore))
+        assertEquals("ECV 0.6", formatCoreDisplayName("ECV", canonicalCore))
+        assertEquals("ECV 0.6", formatCoreDisplayName("ECV (based on Vita3K 0.2.1)", canonicalCore))
     }
 
     @Test fun alreadyAdaptedAndPaddedSamplesAreIdempotent() {
-        val once = formatCoreDisplayName("  ecv  0.5  ", canonicalCore)
-        assertEquals("ECV 0.5", once)
+        val once = formatCoreDisplayName("  ecv  0.6  ", canonicalCore)
+        assertEquals("ECV 0.6", once)
         assertEquals(once, formatCoreDisplayName(once, canonicalCore))
     }
 
@@ -35,7 +35,7 @@ class CoreDisplayBrandingTest {
     }
 
     @Test fun upstreamAttributionIsSeparatedFromTheHudVersionWithoutLosingBuildDetails() {
-        assertEquals("ECV 0.5 +abc123", formatCoreDisplayName("ECV 0.5 (based on Vita3K 0.2.1) +abc123", canonicalCore))
+        assertEquals("ECV 0.6 +abc123", formatCoreDisplayName("ECV 0.6 (based on Vita3K 0.2.1) +abc123", canonicalCore))
         assertEquals("Vita3K 0.2.1", upstreamCoreDisplayName(canonicalCore))
     }
 
@@ -44,7 +44,7 @@ class CoreDisplayBrandingTest {
     }
 
     @Test fun missingUpstreamMetadataDoesNotInventAnUpstreamVersion() {
-        assertEquals(null, upstreamCoreDisplayName("ECV 0.5-dev"))
+        assertEquals(null, upstreamCoreDisplayName("ECV 0.6-dev"))
         assertEquals("Vita3K 0.2.1", upstreamCoreDisplayName("Vita3K 0.2.1"))
     }
 
@@ -53,5 +53,13 @@ class CoreDisplayBrandingTest {
         assertEquals("ECV 1.7", formatCoreDisplayName(null, future))
         assertEquals("ECV 1.7", formatCoreDisplayName("Vita3K 0.9.2", future))
         assertEquals("Vita3K 0.9.2", upstreamCoreDisplayName(future))
+    }
+
+    @Test fun theCoreTheAppAndTheReadmeNameTheSameVersion() {
+        val cmake = java.io.File("src/main/cpp/emucorev/ECV/CMakeLists.txt").readText()
+        fun part(name: String) = Regex("""set\(EMUCOREV_VERSION_$name (\d+)\)""").find(cmake)!!.groupValues[1]
+        val core = "ECV ${part("MAJOR")}.${part("MINOR")}"
+        assertEquals(core, com.sbro.emucorev.data.ProfileDeviceInfoProvider.CORE_VERSION)
+        assertEquals(core, Regex("""modified core `([^`]+)`""").find(java.io.File("../README.md").readText())!!.groupValues[1])
     }
 }
