@@ -32,7 +32,11 @@ internal val miscPreviews: List<Pair<Int, CustomPreview>> by lazy {
     val side = PreviewLayout.SideBySide
     listOf(
         R.string.emulation_auto_save_on_exit_desc to CustomPreview(autoSaveOnExitDrawer, layout = side, labels = offOn),
-        R.string.emulation_auto_load_on_start_desc to CustomPreview(autoLoadOnStartDrawer, layout = side, labels = offOn)
+        R.string.emulation_auto_load_on_start_desc to CustomPreview(autoLoadOnStartDrawer, layout = side, labels = offOn),
+        R.string.files_help to CustomPreview(
+            fileManagerDrawer, layout = side,
+            labels = R.string.files_other to R.string.files_title
+        )
     ) + miscNetPreviews
 }
 
@@ -987,6 +991,67 @@ private val dataLocationDrawer = PreviewDrawer { c, w, h, t, after, _, d ->
             if (k == 0) MiscKit.memoryCard(c, x, y, u * 9f, Ck.alpha(Ck.TEAL, a), a) else Ck.icon(c, Ck.ICON_SAVE, x, y, u * 3.6f, Ck.INK, a)
         }
     }
+}
+
+// ---- File manager ---------------------------------------------------------------------------------------
+
+/**
+ * Files on their way from the phone into the app's folder. Another file manager finds it locked and they bounce
+ * off; the app's own one opens it and they settle inside as rows.
+ */
+private val fileManagerDrawer = PreviewDrawer { c, w, h, t, after, _, d ->
+    Ck.begin(c, w, h, d, panel = true)
+    val u = h / 100f
+    val sx = w * 0.17f
+    val fx = w * 0.68f
+    val fy = h * 0.5f
+    val p = Ck.frac(t / 3.6f)
+    // The phone's own storage, where the files come from.
+    MiscKit.folder(c, sx, fy, u * 26f, Ck.BLUE)
+    if (after) {
+        // The open folder: what has arrived stays as a row until the round starts again.
+        val l = w * 0.44f
+        val r = w * 0.93f
+        val top = h * 0.12f
+        val fade = 1f - MiscKit.span(p, 0.92f, 1f)
+        Ck.glow(c, fx, fy, u * 34f, Ck.TEAL, 0.25f)
+        MiscKit.rr(c, l, top, r, h * 0.88f, u * 6f, Ck.BODY)
+        MiscKit.rrStroke(c, l, top, r, h * 0.88f, u * 6f, Ck.TEAL, 1.4f * d)
+        MiscKit.folder(c, l + u * 10f, top + u * 10f, u * 11f, Ck.TEAL)
+        MiscKit.line(c, l + u * 20f, top + u * 10f, r - u * 8f, top + u * 10f, Ck.alpha(Ck.WHITE, 0.4f), u * 2f)
+        for (i in 0 until 3) {
+            val y = top + u * (28f + i * 18f)
+            val start = 0.06f + i * 0.2f
+            val fly = MiscKit.span(p, start, start + 0.24f)
+            val x = Ck.lerp(sx, l + u * 10f, fly)
+            val at = Ck.lerp(fy, y, fly) - sin(fly * PIF) * u * 12f
+            val shown = Ck.window(p, start, 1f, 0.05f) * fade
+            val row = MiscKit.span(p, start + 0.2f, start + 0.28f) * fade
+            if (row > 0f) {
+                Ck.card(c, l + u * 3f, y - u * 7f, r - u * 3f, y + u * 7f, u * 3f, a = row)
+                MiscKit.line(c, l + u * 20f, y, r - u * (10f + i * 6f), y, Ck.alpha(Ck.WHITE, 0.45f * row), u * 1.8f)
+            }
+            if (shown > 0f) carriedFile(c, i, x, at, u, shown)
+        }
+    } else {
+        // The folder is there but will not open.
+        val hit = Ck.window(p, 0.3f, 0.5f, 0.06f)
+        val shake = sin(p * 90f) * u * 1.6f * hit
+        MiscKit.folder(c, fx + shake, fy, u * 46f, Ck.MUTED)
+        if (hit > 0f) Ck.glow(c, fx, fy, u * 26f, Ck.RED, hit * 0.6f)
+        lock(c, fx + shake, fy + u * 2f, u * 20f, Ck.mixColor(Ck.INK, Ck.RED, hit))
+        val there = MiscKit.span(p, 0.06f, 0.34f)
+        val back = MiscKit.span(p, 0.4f, 0.75f)
+        val x = Ck.lerp(sx, fx - u * 28f, there * (1f - back))
+        val shown = Ck.window(p, 0.04f, 0.8f, 0.05f)
+        if (shown > 0f) carriedFile(c, 0, x, fy - sin(there * (1f - back) * PIF) * u * 12f, u, shown)
+    }
+}
+
+private fun carriedFile(c: Canvas, kind: Int, x: Float, y: Float, u: Float, a: Float) = when (kind) {
+    0 -> MiscKit.memoryCard(c, x, y, u * 13f, Ck.TEAL, a)
+    1 -> Ck.icon(c, Ck.ICON_SAVE, x, y, u * 5f, Ck.INK, a)
+    else -> MiscKit.folder(c, x, y, u * 12f, Ck.AMBER, a)
 }
 
 /** A padlock. */

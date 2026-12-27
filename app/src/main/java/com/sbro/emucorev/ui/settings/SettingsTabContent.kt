@@ -53,6 +53,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -180,6 +181,7 @@ fun SettingsTabContent(
     viewModel: SettingsViewModel,
     onOpenLanguageSettings: () -> Unit,
     onOpenVitaLanguageSettings: () -> Unit = {},
+    onOpenFileManager: () -> Unit = {},
     onOpenGpuDriverSettings: () -> Unit = {},
     onOpenDiscord: () -> Unit = {},
     createBackupClick: () -> Unit,
@@ -210,6 +212,7 @@ fun SettingsTabContent(
             SettingsTab.Storage -> StorageTab(
                 uiState = uiState,
                 viewModel = viewModel,
+                onOpenFileManager = onOpenFileManager,
                 selectStorageLocation = viewModel::selectStorageLocation,
                 dismissStorageMigrationDialog = viewModel::dismissStorageMigrationDialog,
                 createBackupClick = createBackupClick,
@@ -1002,6 +1005,7 @@ private fun AdvancedTab(uiState: SettingsUiState, defaults: VitaCoreConfig, view
 private fun StorageTab(
     uiState: SettingsUiState,
     viewModel: SettingsViewModel,
+    onOpenFileManager: () -> Unit,
     selectStorageLocation: (String) -> Unit,
     dismissStorageMigrationDialog: () -> Unit,
     createBackupClick: () -> Unit,
@@ -1040,6 +1044,7 @@ private fun StorageTab(
             Text(stringResource(R.string.settings_change_storage))
         }
     }
+    FileManagerSettingRow(onClick = onOpenFileManager)
     SettingsStorageDialog(
         visible = storagePickerVisible,
         storageLocations = uiState.storageLocations,
@@ -1766,6 +1771,68 @@ private fun VibrationTestRow(
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.settings_test_vibration_button))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileManagerSettingRow(onClick: () -> Unit) {
+    val aside = remember { HelpAside() }
+    Surface(
+        modifier = (Modifier
+            .fillMaxWidth()
+            .helpAside(aside, true)
+            .padding(horizontal = SettingsSectionRowPadding)
+            .neonCornerAccent(
+                accent = neonAccentColor(stringResource(R.string.files_title).hashCode().mod(3)),
+                markSize = 9.dp
+            )).controllerFocus(shape = neonShape(18.dp)),
+        shape = neonShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+        onClick = onClick
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = SettingsCardInnerPadding, vertical = SettingsCardInnerPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(neonShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderCopy,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    com.sbro.emucorev.ui.common.TitleWithHelp(
+                        text = stringResource(R.string.files_title),
+                        helpText = stringResource(R.string.files_help),
+                        focusRequester = aside.button,
+                        returnFocusRequester = aside.row,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.files_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

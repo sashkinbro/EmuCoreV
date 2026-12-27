@@ -85,6 +85,7 @@ import com.sbro.emucorev.ui.pro.ProWelcomeDialog
 import com.sbro.emucorev.ui.saves.SaveDataScreen
 import com.sbro.emucorev.ui.savestates.SaveStatesScreen
 import com.sbro.emucorev.ui.settings.AppLanguageScreen
+import com.sbro.emucorev.ui.files.FileManagerScreen
 import com.sbro.emucorev.ui.settings.GpuDriverScreen
 import com.sbro.emucorev.ui.settings.SettingsScreen
 import com.sbro.emucorev.ui.settings.SettingsTab
@@ -140,6 +141,7 @@ private const val ROUTE_SETTINGS_WITH_TAB = "settings/{tab}"
 private const val ROUTE_APP_LANGUAGE = "app-language"
 private const val ROUTE_VITA_LANGUAGE = "vita-language"
 private const val ROUTE_GPU_DRIVER = "gpu-driver"
+private const val ROUTE_FILE_MANAGER = "file-manager"
 private const val ROUTE_GPU_DRIVER_WITH_TITLE = "gpu-driver/{titleId}"
 private const val ROUTE_DETAIL_PREFIX = "detail"
 private const val ROUTE_CATALOG_DETAIL_PREFIX = "catalog-detail"
@@ -727,6 +729,9 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         onOpenVitaLanguageSettings = {
                             navController.navigate(ROUTE_VITA_LANGUAGE) { launchSingleTop = true }
                         },
+                    onOpenFileManager = {
+                        navController.navigate(ROUTE_FILE_MANAGER) { launchSingleTop = true }
+                    },
                     onOpenGpuDriverSettings = {
                         navController.navigate(ROUTE_GPU_DRIVER) { launchSingleTop = true }
                     },
@@ -782,6 +787,9 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                         onOpenVitaLanguageSettings = {
                             navController.navigate(ROUTE_VITA_LANGUAGE) { launchSingleTop = true }
                         },
+                    onOpenFileManager = {
+                        navController.navigate(ROUTE_FILE_MANAGER) { launchSingleTop = true }
+                    },
                     onOpenGpuDriverSettings = {
                         navController.navigate(ROUTE_GPU_DRIVER) { launchSingleTop = true }
                     },
@@ -804,6 +812,9 @@ fun AppNavigation(navController: NavHostController = rememberNavController()) {
                     onBackClick = { navController.popBackStack() },
                     viewModel = settingsViewModel
                 )
+            }
+            page(ROUTE_FILE_MANAGER) {
+                FileManagerScreen(onBackClick = { navController.popBackStack() })
             }
             page(ROUTE_GPU_DRIVER) {
                 GpuDriverScreen(
